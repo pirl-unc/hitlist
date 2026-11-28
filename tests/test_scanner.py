@@ -235,10 +235,11 @@ def test_scan_attributes_resolved_prediction_without_rewriting_restriction(tmp_p
         mhc_species="Bos taurus",
     ).iloc[0]
 
-    # The scanner canonicalizes the source's BoLA spelling to mhcgnomes'
-    # Bos-taurus prefix, but must preserve the same resolved molecule.
-    assert result["mhc_restriction"] == "Bota-6*014:01"
-    assert result["mhc_allele_set"] == "Bota-6*014:01"
+    # Preserves the source's canonical BoLA-* prefix under compatible Bos taurus
+    # species context (#998) while still attributing the exact sample and species.
+    assert result["mhc_restriction"] == "BoLA-6*014:01"
+    assert result["mhc_allele_set"] == "BoLA-6*014:01"
+    assert result["mhc_species"] == "Bos taurus"
     assert result["mhc_allele_provenance"] == "exact"
     assert result["restriction_evidence"] == "predicted"
     assert result["attributed_sample_label"] == "2824TP (T. parva-infected, BoLA-I A19)"

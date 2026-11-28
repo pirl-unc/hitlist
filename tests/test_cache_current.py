@@ -31,17 +31,30 @@ from hitlist.parquet_io import atomic_write_parquet
 # ── observations ────────────────────────────────────────────────────────────
 
 
-def _seed_observation_cache(tmp_path, monkeypatch, *, artifact_version=None):
-    """A registered source plus the four parquets and metadata that match them."""
+def _seed_observation_cache(
+    tmp_path,
+    monkeypatch,
+    *,
+    artifact_version=None,
+    with_mappings=False,
+    include_summaries=True,
+    include_flank_summaries=True,
+):
+    """A registered source plus the parquets and metadata that match them."""
     monkeypatch.setattr(downloads, "_override_data_dir", tmp_path)
-    for name in (
+    names = [
         "observations",
         "binding",
         "other_assays",
         "bulk_proteomics",
         "line_expression",
         "observation_contributors",
-    ):
+    ]
+    if include_summaries:
+        names.extend(("samples", "alleles"))
+    if with_mappings and include_flank_summaries:
+        names.extend(("proteomes", "primary_flanks"))
+    for name in names:
         atomic_write_parquet(pd.DataFrame({"peptide": ["AAAAAAAAA"]}), tmp_path / f"{name}.parquet")
     source = tmp_path / "iedb.csv"
     source.write_text("source")
@@ -61,6 +74,7 @@ def _seed_observation_cache(tmp_path, monkeypatch, *, artifact_version=None):
                 },
                 "sources": builder._source_fingerprints(paths, fetch_missing_assets=False),
                 "parquets": builder._parquet_fingerprints(),
+                "with_mappings": with_mappings,
             }
         )
     )
@@ -106,6 +120,39 @@ def test_observations_predicate_false_when_a_parquet_is_replaced(tmp_path, monke
     )
 
     assert observations_cache_is_current() is False
+
+
+@pytest.mark.parametrize("missing_file", ["samples.parquet", "alleles.parquet"])
+def test_observations_predicate_false_when_summary_table_missing(
+    tmp_path, monkeypatch, missing_file
+):
+    """#999: pre-2.38.0 caches missing samples.parquet or alleles.parquet must rebuild."""
+    _seed_observation_cache(tmp_path, monkeypatch)
+    (tmp_path / missing_file).unlink()
+
+    assert observations_cache_is_current() is False
+
+
+@pytest.mark.parametrize("missing_file", ["proteomes.parquet", "primary_flanks.parquet"])
+def test_observations_predicate_false_when_flank_summary_missing_for_mapped_bundle(
+    tmp_path, monkeypatch, missing_file
+):
+    """#999: mapped bundles missing proteomes.parquet or primary_flanks.parquet must rebuild."""
+    _seed_observation_cache(tmp_path, monkeypatch, with_mappings=True)
+    assert observations_cache_is_current() is True
+
+    (tmp_path / missing_file).unlink()
+    assert observations_cache_is_current() is False
+
+
+def test_observations_predicate_true_without_flank_summaries_when_unmapped(tmp_path, monkeypatch):
+    """#999: unmapped bundles (with_mappings=False) do not require flank summary tables."""
+    _seed_observation_cache(
+        tmp_path, monkeypatch, with_mappings=False, include_flank_summaries=False
+    )
+    assert not (tmp_path / "proteomes.parquet").exists()
+    assert not (tmp_path / "primary_flanks.parquet").exists()
+    assert observations_cache_is_current() is True
 
 
 def test_observations_predicate_false_when_nothing_is_built(tmp_path, monkeypatch, capsys):

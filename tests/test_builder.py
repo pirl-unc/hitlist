@@ -64,6 +64,8 @@ def test_cache_invalidates_curation_content_changes(isolated_curation, filename)
         "bulk_proteomics",
         "line_expression",
         "observation_contributors",
+        "samples",
+        "alleles",
     ):
         atomic_write_parquet(
             pd.DataFrame({"peptide": ["AAAAAAAAA"]}), builder.data_dir() / f"{name}.parquet"
@@ -199,6 +201,8 @@ def test_cache_valid_when_sources_unchanged(tmp_path, monkeypatch):
     (tmp_path / "bulk_proteomics.parquet").write_bytes(b"fake parquet")
     (tmp_path / "line_expression.parquet").write_bytes(b"fake parquet")
     (tmp_path / "observation_contributors.parquet").write_bytes(b"fake parquet")
+    (tmp_path / "samples.parquet").write_bytes(b"fake parquet")
+    (tmp_path / "alleles.parquet").write_bytes(b"fake parquet")
     _meta_path().write_text(
         json.dumps(
             {
@@ -331,6 +335,8 @@ def test_cache_invalid_when_parquet_fingerprint_changes(tmp_path, monkeypatch):
     bulk_p.write_bytes(b"original bulk")
     le_p.write_bytes(b"original line expression")
     (tmp_path / "observation_contributors.parquet").write_bytes(b"contributors")
+    (tmp_path / "samples.parquet").write_bytes(b"samples")
+    (tmp_path / "alleles.parquet").write_bytes(b"alleles")
 
     monkeypatch.setattr(builder, "_source_fingerprints", lambda paths, **_kw: {})
     _meta_path().write_text(

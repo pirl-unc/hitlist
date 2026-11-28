@@ -3814,3 +3814,61 @@ def test_serotype_source_is_persisted_with_the_annotation():
     assert fields["serotype"] == "HLA-A24"
     assert fields["serotype_source"] == "derived"
     assert fields["serotypes"] == "HLA-A24;HLA-A9;HLA-Bw4"
+
+
+@pytest.mark.parametrize(
+    ("raw", "species_context", "expected_class"),
+    [
+        ("DLA-88*501:01", "Canis lupus familiaris", "I"),
+        ("DLA-88*508:01", "Canis lupus familiaris", "I"),
+        ("BoLA-6*013:01", "Bos taurus", "I"),
+        ("BoLA-1*023:01", "Bos taurus", "I"),
+        ("BoLA-DRB3*011:01", "Bos taurus", "II"),
+        ("SLA-1*04:01", "Sus scrofa", "I"),
+    ],
+)
+def test_resolve_mhc_annotation_preserves_canonical_explicit_prefix_under_context(
+    raw, species_context, expected_class
+):
+    """#998: compatible species_context must refine mhc_species without rewriting DLA/BoLA/SLA."""
+    import mhcseqs
+
+    from hitlist.curation import resolve_allele_identity, resolve_mhc_annotation
+
+    ann = resolve_mhc_annotation(raw, expected_class, species_context)
+    assert ann.restriction == raw
+    assert ann.mhc_species == species_context
+    assert ann.mhc_species_source == "context"
+    assert ann.mhc_species_context_disagrees is False
+    assert ann.mhc_class == expected_class
+    assert ann.allele_resolution == "four_digit"
+
+    assert normalize_allele(raw, species_context) == raw
+    assert resolve_allele_identity(raw, species_context) == raw
+    assert mhcseqs.normalize_allele_name(ann.restriction) == raw
+
+
+def test_resolve_mhc_annotation_context_behavior_unchanged_for_generic_and_cross_species():
+    """#998: generic tokens still adopt context; incompatible cross-species alleles stay intact."""
+    from hitlist.curation import expand_allele_set, resolve_mhc_annotation
+
+    generic = resolve_mhc_annotation("class I", "I", "Canis lupus familiaris")
+    assert generic.restriction == "class I"
+    assert generic.mhc_species == "Canis lupus familiaris"
+    assert generic.mhc_species_source == "context"
+
+    cross = resolve_mhc_annotation("HLA-A*02:01", "I", "Mus musculus")
+    assert cross.restriction == "HLA-A*02:01"
+    assert cross.mhc_species == "Homo sapiens"
+    assert cross.mhc_species_source == "explicit"
+
+    # Candidate set expansion under dog context must also keep DLA-* prefixes intact.
+    allele_set, prov, count = expand_allele_set(
+        "class I",
+        "DLA-88*501:01;DLA-88*508:01",
+        mhc_class="I",
+        species_context="Canis lupus familiaris",
+    )
+    assert allele_set == "DLA-88*501:01;DLA-88*508:01"
+    assert prov == "sample_allele_match"
+    assert count == 2

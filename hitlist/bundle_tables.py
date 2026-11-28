@@ -237,38 +237,92 @@ def _first_non_empty(series: pd.Series) -> str:
     return ""
 
 
+_UNKNOWN_ORGANISM_TOKENS = frozenset({"", "unknown", "unidentified"})
+
+
+def _clean_species_column(df: pd.DataFrame, col: str) -> pd.Series:
+    cand = df[col].astype("string").fillna("").str.strip()
+    return cand.mask(cand.str.lower().isin(_UNKNOWN_ORGANISM_TOKENS), "")
+
+
 def _resolve_row_proteome_species(df: pd.DataFrame) -> pd.Series:
     """Resolve canonical host/source ``proteome_id`` per row without mutating ``df``.
 
     Uses ``normalize_species`` followed by ``lookup_proteome`` canonical species
     mapping so subspecies like ``Canis lupus familiaris`` match the exact
     ``proteome`` label (``Canis lupus``) written into ``peptide_mappings.parquet``.
+    When ``source_organism`` is an unregistered strain string (e.g.
+    ``ZIKV/H.sapiens/Brazil/KU365771/2015``), falls back to species-rank
+    ``species`` (e.g. ``Zika virus``) so registered proteomes still resolve (#1000).
+    Never falls back to ``mhc_species`` when an explicit source organism/species
+    is present.
     """
     from .curation import normalize_species
     from .downloads import lookup_proteome
 
-    raw = pd.Series("", index=df.index, dtype="string")
-    for col in ("source_species", "source_organism", "species", "mhc_species"):
-        if col not in df.columns:
-            continue
-        cand = df[col].astype("string").fillna("").str.strip()
-        cand = cand.mask(cand.str.lower().isin({"unknown", "unidentified"}), "")
-        raw = raw.where(raw.ne(""), cand)
-    uniques = raw.unique()
-    norm_map: dict[str, str] = {}
-    for val in uniques:
-        if pd.isna(val) or not val:
-            continue
+    if len(df) == 0:
+        return pd.Series(dtype="string", index=df.index)
+
+    cols = ("source_species", "source_organism", "species", "mhc_species")
+    present = [col for col in cols if col in df.columns]
+    if not present:
+        return pd.Series("", index=df.index, dtype="string")
+
+    cleaned = pd.DataFrame(
+        {col: _clean_species_column(df, col) for col in present},
+        index=df.index,
+    )
+    unique_df = cleaned.drop_duplicates()
+
+    token_cache: dict[str, tuple[str, str | None]] = {}
+
+    def _resolve_token(val: str) -> tuple[str, str | None]:
+        if val in token_cache:
+            return token_cache[val]
         norm = normalize_species(val) or val
         try:
             reg = lookup_proteome(norm)
         except Exception:
             reg = None
-        if isinstance(reg, dict) and reg.get("canonical_species"):
-            norm_map[val] = str(reg["canonical_species"])
-        else:
-            norm_map[val] = norm
-    return raw.map(norm_map).fillna("").astype("string")
+        registered = str(reg.get("canonical_species") or norm) if isinstance(reg, dict) else None
+        token_cache[val] = (norm, registered)
+        return norm, registered
+
+    def _resolve_tuple(src_sp: str, src_org: str, sp: str, mhc_sp: str) -> str:
+        source_vals = (src_sp, src_org, sp)
+        if any(source_vals):
+            for val in source_vals:
+                if not val:
+                    continue
+                _, registered = _resolve_token(val)
+                if registered:
+                    return registered
+            for val in (src_sp, sp, src_org):
+                if not val:
+                    continue
+                norm, _ = _resolve_token(val)
+                if norm:
+                    return norm
+            return ""
+        if mhc_sp:
+            norm, registered = _resolve_token(mhc_sp)
+            return registered or norm
+        return ""
+
+    resolved_values = [
+        _resolve_tuple(
+            row.get("source_species", ""),
+            row.get("source_organism", ""),
+            row.get("species", ""),
+            row.get("mhc_species", ""),
+        )
+        for row in unique_df.to_dict(orient="records")
+    ]
+    lookup = unique_df.assign(
+        _proteome_id=pd.Series(resolved_values, index=unique_df.index, dtype="string")
+    )
+    merged = cleaned.merge(lookup, on=present, how="left", sort=False)
+    return pd.Series(merged["_proteome_id"].to_numpy(), index=df.index, dtype="string").fillna("")
 
 
 def build_samples_table(
