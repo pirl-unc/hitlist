@@ -29,7 +29,15 @@ def test_mhcgnomes_and_mhcseqs_minimum_versions():
 
     assert Version(mhcgnomes.__version__) >= Version("3.91.0")
     assert Version(mhcseqs.__version__) >= Version("2.14.0")
-    assert mhcseqs.normalize_allele_name("FLA-E*00301") == "FLA-E*003:01"
+    assert mhcgnomes.parse("FLA-E*00301").to_string() == "FLA-E*003:01"
+    # mhcgnomes>=3.100.0 moved FLA from genus-level Felis sp. onto Felis catus
+    # (pirl-unc/mhcgnomes#343), so mhcseqs renders the binomial prefix FelisCatus-.
+    expected_fla = (
+        "FelisCatus-E*003:01"
+        if Version(mhcgnomes.__version__) >= Version("3.100.0")
+        else "FLA-E*003:01"
+    )
+    assert mhcseqs.normalize_allele_name("FLA-E*00301") == expected_fla
     assert mhcseqs.normalize_allele_name("BoLA-6*01301") == "BoLA-6*013:01"
     assert mhcseqs.get_ncbi_taxid("Ptal") == 9402
 
