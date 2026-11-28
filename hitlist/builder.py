@@ -53,7 +53,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from .dataset import dataset_cache_check, dataset_path, dataset_snapshot
+from .dataset import (
+    FLANK_SUMMARY_FILES,
+    SUMMARY_FILES,
+    dataset_cache_check,
+    dataset_path,
+    dataset_snapshot,
+)
 from .downloads import data_dir
 from .parquet_io import atomic_write_parquet, concat_non_empty
 
@@ -301,7 +307,14 @@ def _cache_is_valid(
         return False
     if not (dataset_path("observation_contributors.parquet", root=data_dir())).exists():
         return False
+    for name in SUMMARY_FILES:
+        if not dataset_path(name, root=data_dir()).exists():
+            return False
     stored = json.loads(meta.read_text())
+    if stored.get("with_mappings"):
+        for name in FLANK_SUMMARY_FILES:
+            if not dataset_path(name, root=data_dir()).exists():
+                return False
     if stored.get("artifact_version") != _OBSERVATIONS_ARTIFACT_VERSION:
         return False
     from .provenance import SCHEMA_VERSION

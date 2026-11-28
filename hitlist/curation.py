@@ -936,33 +936,56 @@ def species_compatible(a: str, b: str) -> bool:
 
 
 @cache
-def _parse_with_context(mhc_restriction: str, species_context: str = ""):
-    """Return ``(result, used_context, incompatible_guess_replaced)``.
+def _parse_with_context_detail(mhc_restriction: str, species_context: str = ""):
+    """Return ``(result, molecule_result, used_context, incompatible_guess_replaced)``.
 
-    Parse without context first so an explicit HLA/BoLA/etc. designation can
-    survive a legitimate cross-species experiment. If a context is available
-    and differs from that result, try the constrained parse. A successful
-    constrained result refines generic or inferred nomenclature; a failed one
-    falls back to the explicit unconstrained result.
+    Parse without context first so an explicit HLA/BoLA/DLA/SLA/etc. designation
+    survives a legitimate cross-species experiment. If a context is available and
+    differs from that result, try the constrained parse. A successful constrained
+    result refines generic or inferred nomenclature (and narrows genus-level
+    prefixes like ``DLA`` / ``BoLA`` / ``SLA`` to a curated ``mhc_species``); a
+    failed one falls back to the explicit unconstrained result.
+
+    When the unconstrained parse already identified an explicit MHC molecule
+    compatible with ``species_context``, ``molecule_result`` retains that
+    unconstrained parse so canonical nomenclature prefixes (``DLA-*``,
+    ``BoLA-*``, ``SLA-*``, ``FLA-*``, ``OLA-*``) are not rewritten to
+    species-specific forms like ``CanisLupusFamiliaris-*`` or ``Bota-*`` (#998).
     """
     text = (mhc_restriction or "").strip()
     context = normalize_species(species_context)
     unconstrained = _cached_parse(text)
     if not context:
-        return unconstrained, False, False
+        return unconstrained, unconstrained, False, False
 
     unconstrained_species = str(getattr(getattr(unconstrained, "species", None), "name", ""))
     if unconstrained_species == context:
-        return unconstrained, False, False
+        return unconstrained, unconstrained, False, False
 
     contextual = _cached_parse(text, context)
     if contextual is None:
-        return unconstrained, False, False
+        return unconstrained, unconstrained, False, False
 
     incompatible = bool(
         unconstrained_species and not species_compatible(unconstrained_species, context)
     )
-    return contextual, True, incompatible
+    preserve_explicit = (
+        bool(unconstrained_species)
+        and not incompatible
+        and type(unconstrained).__name__ in _MHC_MOLECULE_TYPES
+        and getattr(unconstrained, "species_source", "") == "explicit"
+    )
+    molecule = unconstrained if preserve_explicit else contextual
+    return contextual, molecule, True, incompatible
+
+
+@cache
+def _parse_with_context(mhc_restriction: str, species_context: str = ""):
+    """Return ``(result, used_context, incompatible_guess_replaced)``."""
+    result, _, used_context, incompatible = _parse_with_context_detail(
+        mhc_restriction, species_context
+    )
+    return result, used_context, incompatible
 
 
 @dataclass(frozen=True)
@@ -1084,10 +1107,12 @@ def resolve_mhc_annotation(
     species_sources: set[str] = set()
     context_disagrees = False
     for part in parts:
-        parsed, used_context, incompatible = _parse_with_context(part, species_context)
+        parsed, molecule, used_context, incompatible = _parse_with_context_detail(
+            part, species_context
+        )
         parsed_parts.append(parsed)
-        if type(parsed).__name__ in _MHC_MOLECULE_TYPES:
-            normalized_parts.append(parsed.to_string())
+        if type(molecule).__name__ in _MHC_MOLECULE_TYPES:
+            normalized_parts.append(molecule.to_string())
         else:
             normalized_parts.append(part)
         parsed_species = str(getattr(getattr(parsed, "species", None), "name", ""))
@@ -1522,11 +1547,11 @@ def normalize_allele(raw: str, species_context: str = "") -> str:
     if not cleaned:
         return ""
 
-    result, _, _ = _parse_with_context(cleaned, species_context)
+    _, molecule, _, _ = _parse_with_context_detail(cleaned, species_context)
     # Only return normalized form for actual alleles/genes/pairs
     # (not generic Species or Class-only designations like "HLA class I")
-    if result is not None and type(result).__name__ in _MHC_MOLECULE_TYPES:
-        return result.to_string()
+    if molecule is not None and type(molecule).__name__ in _MHC_MOLECULE_TYPES:
+        return molecule.to_string()
 
     return cleaned
 
@@ -1579,9 +1604,9 @@ def resolve_allele_identity(raw: str, species_context: str = "") -> str:
                 if part.strip()
             )
         )
-    parsed, _, _ = _parse_with_context(raw.strip(), species_context)
-    if type(parsed).__name__ in _MHC_MOLECULE_TYPES:
-        return _resolve_allele_candidate(parsed).to_string()
+    _, molecule, _, _ = _parse_with_context_detail(raw.strip(), species_context)
+    if type(molecule).__name__ in _MHC_MOLECULE_TYPES:
+        return _resolve_allele_candidate(molecule).to_string()
     return normalize_allele(raw, species_context)
 
 

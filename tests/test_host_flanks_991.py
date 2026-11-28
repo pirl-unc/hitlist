@@ -280,3 +280,70 @@ def test_build_observations_writes_proteomes_and_primary_flanks(
     samples = bundle_tables.load_samples_index()
     assert (samples["n_flanked_peptides"] > 0).all()
     assert (samples["flank_coverage"] > 0.0).all()
+
+
+def test_attach_host_flanks_falls_back_from_unregistered_strain_to_species():
+    """#1000: unregistered strain-level source_organism falls back to species-rank proteome."""
+    obs = pd.DataFrame(
+        {
+            "peptide": ["GLQRLGYVL", "MYSTERYAA", "KLQCVDLHV"],
+            "source_organism": pd.Categorical(
+                [
+                    "ZIKV/H.sapiens/Brazil/KU365771/2015",
+                    "Unregistered pathogen strain 42",
+                    "unidentified",
+                ]
+            ),
+            "species": pd.Categorical(
+                [
+                    "Zika virus",
+                    "Unregistered pathogen",
+                    "",
+                ]
+            ),
+            "mhc_species": pd.Categorical(
+                [
+                    "Homo sapiens",
+                    "Homo sapiens",
+                    "Canis lupus familiaris",
+                ]
+            ),
+        },
+        index=[10, 20, 30],
+    )
+    pf = pd.DataFrame(
+        {
+            "peptide": ["GLQRLGYVL", "MYSTERYAA", "KLQCVDLHV"],
+            "proteome_id": ["Zika virus", "Homo sapiens", "Canis lupus"],
+            "n_flank": ["ZZZZZ", "HHHHH", "DDDDD"],
+            "c_flank": ["KKKKK", "UUUUU", "EEEEE"],
+            "protein_id": ["ZIKVP1", "ENSP1", "ENSCAFP1"],
+            "gene_name": ["POLY", "H1", "DOG1"],
+            "gene_id": ["", "ENSG1", "ENSCAFG1"],
+            "transcript_id": ["", "ENST1", "ENSCAFT1"],
+            "is_canonical_transcript": [False, True, True],
+            "position": [100, 5, 12],
+            "n_mappings": [1, 1, 1],
+        }
+    )
+
+    attached = host_flanks.attach_host_flanks(obs, primary_flanks=pf)
+
+    # Row 10: unregistered strain falls back to species="Zika virus" and attaches Zika flanks.
+    assert attached.loc[10, "primary_proteome_id"] == "Zika virus"
+    assert attached.loc[10, "n_flank"] == "ZZZZZ"
+    assert attached.loc[10, "c_flank"] == "KKKKK"
+    assert bool(attached.loc[10, "has_flank"]) is True
+
+    # Row 20: unregistered pathogen prefers species-rank over strain string and MUST NOT
+    # fall back to mhc_species="Homo sapiens" (no cross-species flank leak!).
+    assert attached.loc[20, "primary_proteome_id"] == "Unregistered pathogen"
+    assert attached.loc[20, "n_flank"] == ""
+    assert attached.loc[20, "c_flank"] == ""
+    assert bool(attached.loc[20, "has_flank"]) is False
+
+    # Row 30: blank/unidentified source columns fall back to mhc_species -> Canis lupus.
+    assert attached.loc[30, "primary_proteome_id"] == "Canis lupus"
+    assert attached.loc[30, "n_flank"] == "DDDDD"
+    assert attached.loc[30, "c_flank"] == "EEEEE"
+    assert bool(attached.loc[30, "has_flank"]) is True
