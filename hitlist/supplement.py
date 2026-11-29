@@ -291,8 +291,16 @@ def scan_supplementary(
                 "pmid": pmid,
                 "submission_id": "",
                 "reference_title": entry.get("study_label", ""),
-                "source_organism": source_organism,
-                "species": species_default,
+                "source_organism": (
+                    df["source_organism"].str.strip().to_numpy()
+                    if "source_organism" in df.columns
+                    else source_organism
+                ),
+                "species": (
+                    df["species"].str.strip().to_numpy()
+                    if "species" in df.columns
+                    else species_default
+                ),
                 "host": defaults.get("host", ""),
                 "host_age": "",
                 # Per-row host_mhc_types (when present in the supplement CSV or

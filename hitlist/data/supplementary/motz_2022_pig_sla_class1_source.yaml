@@ -1,0 +1,56 @@
+pmid: 36146698
+pmcid: PMC9502253
+doi: 10.3390/vaccines10091454
+accession: PXD035499
+license: CC-BY-4.0
+citation: "M\xF6tz M, Stas MR, Hammer SE, Duckova T, Fontaine F, Kiesler A, Razzazi-Fazeli E, Krejci R,\
+  \ Ladinig A, Saalm\xFCller A, R\xFCmenapf T, Gerner W, Riedel C (2022). Identification of MHC-I-Presented\
+  \ Porcine Respiratory and Reproductive Syndrome Virus (PRRSV) Peptides Reveals Immunogenic Epitopes\
+  \ within Several Non-Structural Proteins Recognized by CD8+ T Cells. Vaccines 10(9):1454."
+species: Sus scrofa
+mhc_class: I
+derived_asset:
+  file: motz_2022_pig_sla_class1.csv.gz
+  sha256: f1a32c3b489016708bf057d815dbf96e62b8aa10d95f9d80e4973363dc190dd5
+  size_bytes: 7300
+  n_rows: 362
+  n_distinct_peptides: 354
+  n_sus_scrofa_rows: 355
+  n_prrsv_rows: 7
+  n_samples: 2
+selection_rules:
+  mzid_filter: SpectrumIdentificationItem[@rank='1' and @passThreshold='true'] excluding decoy-only PeptideEvidence
+  replicate_aggregation: Collapsed to unique (arm, peptide, peptidoform) per experimental arm so attributed_sample_label
+    matches pmid_overrides.yaml ms_samples verbatim while retaining replicate_runs, n_replicates, max_peptideshaker_score,
+    and n_supporting_psms.
+  alphabet: canonical 20 amino acids
+  ptm_encoding: Extracted directly from mzIdentML <Modification> elements (CAM/OX/ACET); unmodified peptides
+    carry has_ptm=False.
+  allele_assignment: 'Honest low-resolution SLA-I haplotype typing from Table 1 (Lr-Hp 35.0: SLA-1*12XX/13XX,
+    SLA-3*05XX, SLA-2*10XX; Lr-Hp 24.0 mod: SLA-1*07XX/08XX, SLA-3*04XX, SLA-2*06XX); mhc_restriction
+    kept as ''SLA class I'' without fabricating 4-digit alleles.'
+source_files:
+- filename: 2022_MSresults_susscrofa.mzid.gz
+  url: https://ftp.pride.ebi.ac.uk/pride/data/archive/2022/10/PXD035499/2022_MSresults_susscrofa.mzid.gz
+  size_bytes: 14822136
+  sha256: 847b36cda2d5590123b5d6daab80442b5e1ad3d953aca29aa00a144258ee1d31
+  source_organism: Sus scrofa
+  n_rows: 355
+  n_distinct_peptides: 347
+  spectra_files:
+  - EC_108-M960-B01-P11647-1.mzML
+  - EC_108-M960-B02-P11648-1.mzML
+  - EC_108-M960-B03-P11649-1.mzML
+  - EC_108-M960-B04-P11650-1.mzML
+- filename: 2022_MSresults_AUT1533.mzid.gz
+  url: https://ftp.pride.ebi.ac.uk/pride/data/archive/2022/10/PXD035499/2022_MSresults_AUT1533.mzid.gz
+  size_bytes: 8278121
+  sha256: 659d767de78320d8687dac26681afb61eb9fdf4e2ee6a349f1ca65310543be44
+  source_organism: Betaarterivirus suid 1
+  n_rows: 7
+  n_distinct_peptides: 7
+  spectra_files:
+  - EC_108-M960-B05-P11651-1.mzML
+  - EC_108-M960-B06-P11652-1.mzML
+  - EC_108-M960-B07-P11653-1.mzML
+  - EC_108-M960-B08-P11654-1.mzML
