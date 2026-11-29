@@ -316,17 +316,27 @@ def test_scan_supplementary_synthetic_iri(full_supplementary_df):
 
 
 def test_scan_supplementary_dedup_within(full_supplementary_df):
-    """No duplicate rows within a single supplementary file and attributed arm.
+    """No duplicate rows within a single supplementary file, arm, and peptidoform.
 
     Issue #147: the dedupe key used to be ``(peptide, mhc_restriction, pmid)``,
     which collapsed the same peptide / allele seen in multiple sample CSVs
-    under one PMID.  Now the key includes ``supplementary_file`` and, when
-    present, ``attributed_sample_label`` (mirroring ``supplement.py`` so one
-    multi-arm file such as Abelin 2019 ±HLA-DM retains distinct arm rows
-    without collapsing shared peptides; #853).
+    under one PMID.  Now the key mirrors ``supplement.py``: it includes the
+    peptidoform identity columns (so distinct PTM states of the same sequence,
+    such as unmodified vs oxidized Met in Halabi 2021 or Mötz 2022, remain
+    distinct rows), ``supplementary_file``, and ``attributed_sample_label``
+    (#853, #980).
     """
     df = full_supplementary_df
-    subset = ["peptide", "mhc_restriction", "pmid", "supplementary_file"]
+    subset = [
+        "peptide",
+        "mhc_restriction",
+        "pmid",
+        "has_ptm",
+        "peptide_modifications",
+        "peptide_extended",
+        "peptidoform_review_status",
+        "supplementary_file",
+    ]
     if "attributed_sample_label" in df.columns:
         subset.append("attributed_sample_label")
     dupes = df.duplicated(subset=subset)

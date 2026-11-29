@@ -1,0 +1,95 @@
+pmid: 33901176
+pmcid: PMC8101999
+doi: 10.1371/journal.pbio.3001057
+accession: PXD023954
+license: CC-BY-4.0
+citation: "Halabi S, Ghosh M, Stevanovic S, Rammensee HG, Bertzbach LD, Kaufer BB, Monie TP, Kaspers B,\
+  \ H\xE4rtle S, Kaufman J (2021). The dominantly expressed class II molecule from a resistant MHC haplotype\
+  \ presents only a few Marek's disease virus peptides by using an unprecedented binding motif. PLOS Biology\
+  \ 19(4):e3001057."
+species: Gallus gallus
+mhc_class: II
+derived_asset:
+  file: halabi_2021_chicken_blb_class2.csv.gz
+  sha256: 84e2b960c2cffbf407f7d9fe77ee31ffc27172e82bdda2cd88f2b7aacef6fb2b
+  size_bytes: 339170
+  n_rows: 18433
+  n_rows_len_ge_12: 17785
+  n_distinct_peptides: 8680
+  n_samples: 6
+  n_dropped_non_canonical_aa: 1
+selection_rules:
+  alphabet: canonical 20 amino acids (1 row with ambiguous 'x' excluded)
+  ptm_encoding: Lowercase 'm' explicitly marks oxidized methionine in S1-S6 Data (encoded as OX(M{pos}),
+    has_ptm=True); unmodified uppercase rows carry has_ptm=False.
+  allele_assignment: Measured M11 (B2/B2) chicken MHC-II genotype (Gaga-BLB1*02:01;Gaga-BLB2*02:01) preserved
+    in host_mhc_types without replacing with Gibbs-cluster motif predictions.
+  source_organism_rule: Gallid alphaherpesvirus 2 (MDV) for viral gene/UniProt accessions (MDV* / Q9E6*
+    / Q77M* / Q9DH37); Gallus gallus for chicken self-peptides.
+source_files:
+- sample_key: 2018_RB1B
+  supporting_data_label: S1
+  attributed_sample_label: M11 (B2/B2) bursal B cells (MDV RB-1B, 2018)
+  condition: MDV RB-1B
+  filename: pbio.3001057.s015.xlsx
+  url: https://journals.plos.org/plosbiology/article/file?type=supplementary&id=10.1371/journal.pbio.3001057.s015
+  size_bytes: 495014
+  sha256: 07cf3a8b2d5eaceed7f53bf57e5d523ec0999e7675ece2da5a4d60f57b5caf50
+  n_peptidoforms: 1864
+  n_oxidized_peptidoforms: 0
+  n_mdv_peptidoforms: 11
+- sample_key: 2019_uninfected
+  supporting_data_label: S2
+  attributed_sample_label: M11 (B2/B2) bursal B cells (uninfected, 2019)
+  condition: uninfected
+  filename: pbio.3001057.s016.xlsx
+  url: https://journals.plos.org/plosbiology/article/file?type=supplementary&id=10.1371/journal.pbio.3001057.s016
+  size_bytes: 337680
+  sha256: b719b1fb053de996578be6e860ba9fb2b924601773a880c364adefb03dbe405f
+  n_peptidoforms: 724
+  n_oxidized_peptidoforms: 245
+  n_mdv_peptidoforms: 0
+- sample_key: 2019_RB1B
+  supporting_data_label: S3
+  attributed_sample_label: M11 (B2/B2) bursal B cells (MDV RB-1B, 2019)
+  condition: MDV RB-1B
+  filename: pbio.3001057.s017.xlsx
+  url: https://journals.plos.org/plosbiology/article/file?type=supplementary&id=10.1371/journal.pbio.3001057.s017
+  size_bytes: 524398
+  sha256: a5ed2dde74945feaaaf0be42021aadaf603293bea9fb7aa98edfc8db7638a21c
+  n_peptidoforms: 3124
+  n_oxidized_peptidoforms: 598
+  n_mdv_peptidoforms: 12
+- sample_key: 2019_CVI988
+  supporting_data_label: S4
+  attributed_sample_label: M11 (B2/B2) bursal B cells (MDV CVI988, 2019)
+  condition: MDV CVI988
+  filename: pbio.3001057.s018.xlsx
+  url: https://journals.plos.org/plosbiology/article/file?type=supplementary&id=10.1371/journal.pbio.3001057.s018
+  size_bytes: 630588
+  sha256: 16aedba89f57f99d0d19c40c1313991a9a2290e44c8111fb6297121acb6533cb
+  n_peptidoforms: 4565
+  n_oxidized_peptidoforms: 953
+  n_mdv_peptidoforms: 28
+- sample_key: 2020_RB1B
+  supporting_data_label: S5
+  attributed_sample_label: M11 (B2/B2) bursal B cells (MDV RB-1B, 2020)
+  condition: MDV RB-1B
+  filename: pbio.3001057.s019.xlsx
+  url: https://journals.plos.org/plosbiology/article/file?type=supplementary&id=10.1371/journal.pbio.3001057.s019
+  size_bytes: 593440
+  sha256: afbb33a0061080d7e3009d117e9da00c27af59684145f2941732fcd1a2e53d5f
+  n_peptidoforms: 4073
+  n_oxidized_peptidoforms: 272
+  n_mdv_peptidoforms: 7
+- sample_key: 2020_CVI988
+  supporting_data_label: S6
+  attributed_sample_label: M11 (B2/B2) bursal B cells (MDV CVI988, 2020)
+  condition: MDV CVI988
+  filename: pbio.3001057.s020.xlsx
+  url: https://journals.plos.org/plosbiology/article/file?type=supplementary&id=10.1371/journal.pbio.3001057.s020
+  size_bytes: 582063
+  sha256: 8b7ee524b0cc4b140903caafdf35d10ef3e3dfa688f9e297f6c1d3a2ed97b932
+  n_peptidoforms: 4083
+  n_oxidized_peptidoforms: 325
+  n_mdv_peptidoforms: 55

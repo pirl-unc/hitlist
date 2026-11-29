@@ -616,3 +616,74 @@
     source_tissue: Blood
     process_type: No immunization
     disease: healthy
+- pmid: 33901176
+  file: halabi_2021_chicken_blb_class2.csv.gz
+  sha256: 84e2b960c2cffbf407f7d9fe77ee31ffc27172e82bdda2cd88f2b7aacef6fb2b
+  size_bytes: 339170
+  study_label: Halabi 2021 — chicken MHC class II (M11 B2/B2 bursal B cells, PXD023954)
+  source: PLOS Biology 2021 S1-S6 Data (PMC8101999, CC-BY 4.0) & PRIDE PXD023954; doi:10.1371/journal.pbio.3001057
+  note: >
+    First chicken (Gallus gallus) MHC class II cellular MS immunopeptidome supplement (#980).
+    18,433 peptidoform-sample detections (17,785 with length >= 12 aa; 8,680 distinct peptides)
+    from primary ex vivo bursal B cells of homozygous M11 (B2/B2) chickens across 6 experiments
+    (2018 RB-1B, 2019 uninfected, 2019 RB-1B, 2019 CVI988, 2020 RB-1B, 2020 CVI988; mAb 2G11).
+    Preserves measured B2 genotype (Gaga-BLB1*02:01;Gaga-BLB2*02:01) in host_mhc_types without
+    substituting Gibbs-cluster motif predictions, per-row methionine oxidation PTMs (OX(M*)),
+    and per-row Gallus gallus vs Gallid alphaherpesvirus 2 (MDV) source_organism.
+    See halabi_2021_chicken_blb_class2_source.yaml.
+  defaults:
+    host: Gallus gallus (chicken)
+    species: Gallus gallus
+    source_organism: Gallus gallus
+    culture_condition: Primary Cells
+    cell_name: Bursal B cell
+    source_tissue: Bursa of Fabricius
+    process_type: No immunization
+    disease: healthy
+- pmid: 42970346
+  file: harrison_2026_chicken_bf2_2101_class1.csv.gz
+  sha256: a9571c7abb6ea8a928403a09998d2991aa00ff606e6a38dbe18c67881498135f
+  size_bytes: 54703
+  study_label: Harrison 2026 — chicken AVOL-1 (B21/B21) MHC class I cellular immunopeptidome
+  source: eLife 2026 Figure 17-source data 1 (PMC13727077, CC-BY 4.0); doi:10.7554/eLife.111098
+  note: >
+    3,818 distinct cellular MHC class I peptides eluted from chicken AVOL-1 (B21/B21) cells
+    using pan-class-I mAb F21-2 (PEAKS Studio, TripleTOF + Q Exactive; #980). Retains measured
+    diploid B21 genotype (Gaga-BF2*21:01;Gaga-BF1*21:01; dominant BF2*21:01 + trace BF1*21:01)
+    in host_mhc_types and per-row source_organism (3,807 Gallus gallus, 9 Reticuloendotheliosis
+    virus, 2 unresolved #N/A accessions). Excludes Figure 11 in-vitro double-substitution
+    library data. See harrison_2026_chicken_bf2_2101_class1_source.yaml.
+  defaults:
+    host: Gallus gallus (chicken)
+    species: Gallus gallus
+    source_organism: Gallus gallus
+    culture_condition: Cell Line / Clone
+    cell_name: AVOL-1
+    source_tissue: Blood
+    process_type: No immunization
+    disease: healthy
+- pmid: 36146698
+  file: motz_2022_pig_sla_class1.csv.gz
+  sha256: f1a32c3b489016708bf057d815dbf96e62b8aa10d95f9d80e4973363dc190dd5
+  size_bytes: 7300
+  study_label: Mötz 2022 — porcine alveolar macrophage SLA class I immunopeptidome (PXD035499)
+  source: PRIDE PXD035499 PeptideShaker mzIdentML files (PMC9502253, CC-BY 4.0); doi:10.3390/vaccines10091454
+  note: >
+    First porcine (Sus scrofa) cellular self-immunopeptidome supplement in hitlist (#980).
+    362 arm-level peptidoform detections (354 distinct peptides: 355 Sus scrofa self rows /
+    347 distinct self peptides across 4 mock-infected primary PAM replicates B01-B04 +
+    7 Betaarterivirus suid 1 [PRRSV-1 AUT15-33] peptides across 4 infected PAM replicates
+    B05-B08; mAb PT85A, PeptideShaker v2.2.5 rank=1 passThreshold="true" excluding decoys).
+    Preserves exact mzIdentML modifications, replicate_runs / n_replicates support, exact
+    arm attributed_sample_label, and honest low-resolution SLA-I haplotype typing
+    (Lr-Hp 35.0 / 24.0 mod) as 'SLA class I'.
+    See motz_2022_pig_sla_class1_source.yaml.
+  defaults:
+    host: Sus scrofa (pig)
+    species: Sus scrofa
+    source_organism: Sus scrofa
+    culture_condition: Primary Cells
+    cell_name: Alveolar macrophage
+    source_tissue: Lung
+    process_type: No immunization
+    disease: healthy

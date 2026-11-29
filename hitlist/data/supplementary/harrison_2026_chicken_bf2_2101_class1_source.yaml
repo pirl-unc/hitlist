@@ -1,0 +1,32 @@
+pmid: 42970346
+pmcid: PMC13727077
+doi: 10.7554/eLife.111098
+license: CC-BY-4.0
+citation: Harrison A, Ternette N, Kaufman J et al. (2026). Simplifying principles underlying the highly
+  complex peptide motif of the promiscuous chicken MHC class I molecule BF2*21:01. eLife (10.7554/eLife.111098).
+species: Gallus gallus
+mhc_class: I
+derived_asset:
+  file: harrison_2026_chicken_bf2_2101_class1.csv.gz
+  sha256: a9571c7abb6ea8a928403a09998d2991aa00ff606e6a38dbe18c67881498135f
+  size_bytes: 54703
+  n_rows: 3818
+  n_distinct_peptides: 3818
+  n_gallus_rows: 3807
+  n_reticuloendotheliosis_virus_rows: 9
+  n_unresolved_source_organism_rows: 2
+  n_samples: 1
+selection_rules:
+  alphabet: canonical 20 amino acids
+  ptm_encoding: Figure 17 source data provides bare uppercase sequences without per-row PTM columns; has_ptm
+    is left unspecified (unknown) rather than fabricating unmodified status.
+  allele_assignment: AVOL-1 (B21/B21) pan-class-I F21-2 IP retains measured diploid genotype Gaga-BF2*21:01;Gaga-BF1*21:01
+    in host_mhc_types (dominant BF2*21:01 + trace BF1*21:01).
+  excluded_in_vitro_data: Figure 11 double-substitution in-vitro assembly library data (elife-111098-fig11-data1)
+    is excluded; only Figure 17 cellular AVOL-1 immunopeptidomics is ingested.
+source_files:
+- filename: elife-111098-fig17-data1-v1.xlsx
+  url: https://cdn.elifesciences.org/articles/111098/elife-111098-fig17-data1-v1.xlsx
+  size_bytes: 2045013
+  sha256: 4c2f5489c69df7f94c16a1e34efca1e5317fb5c4816c7e21fae19dc102a40eee
+  n_peptides: 3818

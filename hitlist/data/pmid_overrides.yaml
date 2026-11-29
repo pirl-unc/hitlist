@@ -5200,22 +5200,42 @@
   - pmid: 36146698
     study_label: Motz 2022 — PRRSV porcine MHC-I
     title: Identification of MHC-I-Presented Porcine Respiratory and Reproductive Syndrome Virus (PRRSV) Peptides Reveals Immunogenic Epitopes within Several Non-Structural Proteins Recognized by CD8+ T Cells
-    override:
+    override: healthy
     species: Sus scrofa (pig)
+    ip_antibody: "PT85A"
+    search_engine: "PeptideShaker"
     note: >
-      Porcine SLA-I (swine leukocyte antigen class I), not human HLA. Not in IEDB. Data in PRIDE (PXD035499).
-      Curated here for completeness.
+      Porcine SLA-I (swine leukocyte antigen class I) eluted from primary porcine alveolar
+      macrophages (PAMs, bronchoalveolar lavage from PRRSV-free pigs; 4 mock-infected + 4
+      PRRSV-1 AUT15-33-infected replicates; anti-MHC-I mAb PT85A; Table 1 Lr-Hp 35.0
+      [SLA-1*12XX/13XX, SLA-3*05XX, SLA-2*10XX] / Lr-Hp 24.0 mod [SLA-1*07XX/08XX,
+      SLA-3*04XX, SLA-2*06XX]). Not in IEDB; ingested from PRIDE PXD035499 PeptideShaker
+      mzIdentML files via supplementary.yaml (motz_2022_pig_sla_class1.csv.gz, #980).
     perturbations:
       - PRRSV infection (strain AUT15-33)
     ms_samples:
-      - sample_label: "SLA-I Lr-Hp 35.0/24 mod (porcine cell line, PRRSV-infected)"
-        n_samples: 1
-        condition: PRRSV infection
-        condition_id: "sla_i_lr_hp_35_0_24_mod_porcine_cell_line_prrsv"
+      - sample_label: "PAM mock-infected (SLA-I Lr-Hp 35.0/24.0 mod)"
+        n_samples: 4
+        source: "Primary porcine alveolar macrophages (bronchoalveolar lavage, PRRSV-free pigs; 4 mock replicates B01-B04)"
+        condition: "unperturbed — mock-infected primary PAMs"
+        condition_id: "motz_2022_pam_mock"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC9502253 Section 2.4 & Table 1"
+        condition_control: "untreated"
+        mhc_class: I
+        mhc: SLA class I
+      - sample_label: "PAM PRRSV-1 AUT15-33-infected (SLA-I Lr-Hp 35.0/24.0 mod)"
+        n_samples: 4
+        source: "Primary porcine alveolar macrophages infected in vitro with PRRSV-1 AUT15-33 (MOI 0.1, 18 h; 4 replicates B05-B08)"
+        condition: "PRRSV-1 AUT15-33 infection (MOI 0.1, 18 h)"
+        condition_id: "motz_2022_pam_prrsv_aut1533"
+        condition_status: "annotated"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC9502253 Section 2.4 & Table 1"
         condition_combination: "single"
         condition_infection: "PRRSV"
+        condition_control_for: "motz_2022_pam_mock"
         mhc_class: I
         mhc: SLA class I
   - pmid: 32796065
@@ -5726,31 +5746,120 @@
   - pmid: 33901176
     study_label: Halabi 2021 — chicken BLB2 class II + MDV
     title: "The dominantly expressed class II molecule from a resistant MHC haplotype presents only a few Marek's disease virus peptides by using an unprecedented binding motif"
-    override:
+    override: healthy
     species: Gallus gallus (chicken)
+    ip_antibody: "2G11"
+    search_engine: "Proteome Discoverer / Sequest"
     note: >
-      BLB2*02 (B2 haplotype class II) immunopeptidomics + in vitro MDV infection. Unprecedented decamer binding
-      motif. Only ~4 MDV proteins give rise to most presented epitopes. Not in IEDB.
+      Primary ex vivo bursal B cells from homozygous M11 (B2/B2) chickens (6-8 weeks old;
+      Gaga-BLB1*02:01 + Gaga-BLB2*02:01; anti-chicken MHC-II mAb 2G11; Proteome Discoverer /
+      Sequest) across 6 experiments (2018 RB-1B, 2019 uninfected, 2019 RB-1B, 2019 CVI988,
+      2020 RB-1B, 2020 CVI988). Not in IEDB; ingested from PLOS Biology S1-S6 Data (PMC8101999,
+      PXD023954) via supplementary.yaml (halabi_2021_chicken_blb_class2.csv.gz, #980).
     perturbations:
-      - "Marek's disease virus (MDV, oncogenic herpesvirus) infection"
+      - "Marek's disease virus (MDV, oncogenic herpesvirus) infection (RB-1B and CVI988)"
     ms_samples:
-      - sample_label: B2 chicken cells (uninfected)
-        condition: unperturbed — self-peptidome
-        condition_id: "b2_chicken_cells_uninfected"
+      - sample_label: "M11 (B2/B2) bursal B cells (uninfected, 2019)"
+        n_samples: 1
+        source: "Primary ex vivo bursal B cells from M11 (B2/B2) chickens (S2 Data, 2019)"
+        condition: "unperturbed — uninfected bursal B cells"
+        condition_id: "halabi_2021_m11_b2_uninfected_2019"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC8101999 S2 Data & Methods"
         condition_control: "untreated"
         mhc_class: II
-        mhc: "Gaga-BLB2*02"
-      - sample_label: B2 chicken cells (MDV-infected)
-        condition: "Marek's disease virus infection"
-        condition_id: "b2_chicken_cells_mdv_infected"
+        mhc: "Gaga-BLB1*02:01 Gaga-BLB2*02:01"
+      - sample_label: "M11 (B2/B2) bursal B cells (MDV RB-1B, 2018)"
+        n_samples: 1
+        source: "Primary ex vivo bursal B cells from M11 (B2/B2) chickens infected with virulent MDV RB-1B (S1 Data, 2018)"
+        condition: "Marek's disease virus RB-1B infection"
+        condition_id: "halabi_2021_m11_b2_rb1b_2018"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC8101999 S1 Data & Methods"
         condition_combination: "single"
         condition_infection: "Mareks disease virus"
+        condition_control_for: "halabi_2021_m11_b2_uninfected_2019"
         mhc_class: II
-        mhc: "Gaga-BLB2*02"
+        mhc: "Gaga-BLB1*02:01 Gaga-BLB2*02:01"
+      - sample_label: "M11 (B2/B2) bursal B cells (MDV RB-1B, 2019)"
+        n_samples: 1
+        source: "Primary ex vivo bursal B cells from M11 (B2/B2) chickens infected with virulent MDV RB-1B (S3 Data, 2019)"
+        condition: "Marek's disease virus RB-1B infection"
+        condition_id: "halabi_2021_m11_b2_rb1b_2019"
+        condition_status: "annotated"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC8101999 S3 Data & Methods"
+        condition_combination: "single"
+        condition_infection: "Mareks disease virus"
+        condition_control_for: "halabi_2021_m11_b2_uninfected_2019"
+        mhc_class: II
+        mhc: "Gaga-BLB1*02:01 Gaga-BLB2*02:01"
+      - sample_label: "M11 (B2/B2) bursal B cells (MDV CVI988, 2019)"
+        n_samples: 1
+        source: "Primary ex vivo bursal B cells from M11 (B2/B2) chickens infected with attenuated MDV vaccine strain CVI988 (S4 Data, 2019)"
+        condition: "Marek's disease virus CVI988 infection"
+        condition_id: "halabi_2021_m11_b2_cvi988_2019"
+        condition_status: "annotated"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC8101999 S4 Data & Methods"
+        condition_combination: "single"
+        condition_infection: "Mareks disease virus"
+        condition_control_for: "halabi_2021_m11_b2_uninfected_2019"
+        mhc_class: II
+        mhc: "Gaga-BLB1*02:01 Gaga-BLB2*02:01"
+      - sample_label: "M11 (B2/B2) bursal B cells (MDV RB-1B, 2020)"
+        n_samples: 1
+        source: "Primary ex vivo bursal B cells from M11 (B2/B2) chickens infected with virulent MDV RB-1B (S5 Data, 2020)"
+        condition: "Marek's disease virus RB-1B infection"
+        condition_id: "halabi_2021_m11_b2_rb1b_2020"
+        condition_status: "annotated"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC8101999 S5 Data & Methods"
+        condition_combination: "single"
+        condition_infection: "Mareks disease virus"
+        condition_control_for: "halabi_2021_m11_b2_uninfected_2019"
+        mhc_class: II
+        mhc: "Gaga-BLB1*02:01 Gaga-BLB2*02:01"
+      - sample_label: "M11 (B2/B2) bursal B cells (MDV CVI988, 2020)"
+        n_samples: 1
+        source: "Primary ex vivo bursal B cells from M11 (B2/B2) chickens infected with attenuated MDV vaccine strain CVI988 (S6 Data, 2020)"
+        condition: "Marek's disease virus CVI988 infection"
+        condition_id: "halabi_2021_m11_b2_cvi988_2020"
+        condition_status: "annotated"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC8101999 S6 Data & Methods"
+        condition_combination: "single"
+        condition_infection: "Mareks disease virus"
+        condition_control_for: "halabi_2021_m11_b2_uninfected_2019"
+        mhc_class: II
+        mhc: "Gaga-BLB1*02:01 Gaga-BLB2*02:01"
+  - pmid: 42970346
+    study_label: "Harrison 2026 — chicken AVOL-1 BF2*21:01 class I immunopeptidome"
+    title: "Simplifying principles underlying the highly complex peptide motif of the promiscuous chicken MHC class I molecule BF2*21:01"
+    override: noncancer_cell_line
+    species: "Gallus gallus"
+    ip_antibody: "F21-2"
+    search_engine: "PEAKS"
+    note: >
+      Cellular MHC class I elution (pan-class-I mAb F21-2; TripleTOF + Q Exactive; PEAKS) from
+      chicken AVOL-1 (B21/B21) cells expressing dominant promiscuous Gaga-BF2*21:01 alongside
+      lowly expressed Gaga-BF1*21:01. Ingested from eLife Figure 17-source data 1 (PMC13727077,
+      CC-BY 4.0) via supplementary.yaml (harrison_2026_chicken_bf2_2101_class1.csv.gz, #980).
+      In-vitro Figure 11 double-substitution library data is excluded.
+    ms_samples:
+      - sample_label: "AVOL-1 (B21/B21, BF2*21:01/BF1*21:01)"
+        n_samples: 1
+        source: "REV-T-transformed chicken AVOL-1 (B21/B21) lymphoblast cell line"
+        condition: "unperturbed — standard AVOL-1 culture"
+        condition_id: "harrison_2026_avol1_b21"
+        condition_status: "annotated"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC13727077 Figure 17-source data 1 & Methods"
+        condition_control: "untreated"
+        mhc_class: I
+        mhc: "Gaga-BF2*21:01 Gaga-BF1*21:01"
   - pmid: 36695776
     study_label: Han 2023 — chicken BF2 class I (B15 vs B19)
     title: "A Wider and Deeper Peptide-Binding Groove for the Class I Molecules from B15 Compared with B19 Chickens Correlates with Relative Resistance to Marek's Disease"

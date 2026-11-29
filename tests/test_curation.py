@@ -3224,7 +3224,8 @@ def test_class_only_typed_samples_are_declared_not_incidental():
 
     samples = generate_ms_samples_table().set_index(["pmid", "sample_label"])
     for key, mhc in (
-        ((36146698, "SLA-I Lr-Hp 35.0/24 mod (porcine cell line, PRRSV-infected)"), "SLA class I"),
+        ((36146698, "PAM mock-infected (SLA-I Lr-Hp 35.0/24.0 mod)"), "SLA class I"),
+        ((36146698, "PAM PRRSV-1 AUT15-33-infected (SLA-I Lr-Hp 35.0/24.0 mod)"), "SLA class I"),
     ):
         value = str(samples.loc[key, "mhc"])
         assert value == mhc, f"{key} mhc changed: {value!r}"

@@ -163,3 +163,169 @@ def test_apm_orthologs_psmb11_marks_chicken_absent():
         Path(__file__).resolve().parent.parent / "hitlist" / "data" / "apm_orthologs.yaml"
     )
     assert "Gallus gallus" in apm["ortholog_groups"]["PSMB11"]["absent_in_species"]
+
+
+def test_supplement_per_row_source_organism_and_species_fixture(tmp_path):
+    """Per-row source_organism/species override manifest defaults; explicit blanks stay blank."""
+    csv_mixed = tmp_path / "mixed_organism.csv"
+    csv_mixed.write_text(
+        "peptide,mhc_class,mhc_restriction,host_mhc_types,source_organism,species\n"
+        "SYFPEITHI,I,MHC class I,Gaga-BF2*21:01;Gaga-BF1*21:01,Gallus gallus,Gallus gallus\n"
+        "SIINFEKLA,I,MHC class I,Gaga-BF2*21:01;Gaga-BF1*21:01,"
+        "Reticuloendotheliosis virus,Reticuloendotheliosis virus\n"
+        "GILGFVFTL,I,MHC class I,Gaga-BF2*21:01;Gaga-BF1*21:01,,\n",
+        encoding="utf-8",
+    )
+    csv_default = tmp_path / "default_organism.csv"
+    csv_default.write_text(
+        "peptide,mhc_class,mhc_restriction\nALWMRLLPL,I,SLA class I\n",
+        encoding="utf-8",
+    )
+    entries = [
+        {
+            "pmid": 42970346,
+            "file": csv_mixed.name,
+            "study_label": "Mixed organism fixture",
+            "defaults": {
+                "host": "Gallus gallus (chicken)",
+                "species": "Gallus gallus",
+                "source_organism": "Gallus gallus",
+                "culture_condition": "Cell Line / Clone",
+                "cell_name": "AVOL-1",
+                "source_tissue": "Blood",
+                "process_type": "No immunization",
+                "disease": "healthy",
+            },
+        },
+        {
+            "pmid": 36146698,
+            "file": csv_default.name,
+            "study_label": "Default organism fixture",
+            "defaults": {
+                "host": "Sus scrofa (pig)",
+                "species": "Sus scrofa",
+                "source_organism": "Sus scrofa",
+                "culture_condition": "Primary Cells",
+                "cell_name": "Alveolar macrophage",
+                "source_tissue": "Lung",
+                "process_type": "No immunization",
+                "disease": "healthy",
+            },
+        },
+    ]
+    df = supplement.scan_supplementary(entries=entries, directory=tmp_path, allow_download=False)
+    by_pep = df.set_index("peptide")
+    assert by_pep.loc["SYFPEITHI", "source_organism"] == "Gallus gallus"
+    assert by_pep.loc["SIINFEKLA", "source_organism"] == "Reticuloendotheliosis virus"
+    assert by_pep.loc["SIINFEKLA", "species"] == "Reticuloendotheliosis virus"
+    assert by_pep.loc["GILGFVFTL", "source_organism"] == ""
+    assert by_pep.loc["GILGFVFTL", "species"] == ""
+    assert by_pep.loc["ALWMRLLPL", "source_organism"] == "Sus scrofa"
+    assert by_pep.loc["ALWMRLLPL", "species"] == "Sus scrofa"
+
+
+def test_wave5_chicken_and_pig_pmid_curations():
+    overrides = curation.load_pmid_overrides()
+
+    halabi = overrides[33901176]
+    assert "Gallus gallus" in halabi["species"]
+    assert len(halabi["ms_samples"]) == 6
+    assert {s["mhc_class"] for s in halabi["ms_samples"]} == {"II"}
+    assert {s["mhc"] for s in halabi["ms_samples"]} == {"Gaga-BLB1*02:01 Gaga-BLB2*02:01"}
+
+    harrison = overrides[42970346]
+    assert "Gallus gallus" in harrison["species"]
+    assert len(harrison["ms_samples"]) == 1
+    assert harrison["ms_samples"][0]["mhc_class"] == "I"
+    assert harrison["ms_samples"][0]["mhc"] == "Gaga-BF2*21:01 Gaga-BF1*21:01"
+
+    motz = overrides[36146698]
+    assert "Sus scrofa" in motz["species"]
+    assert len(motz["ms_samples"]) == 2
+    assert {s["mhc"] for s in motz["ms_samples"]} == {"SLA class I"}
+
+    manifest = {e["file"]: e for e in supplement.load_supplementary_manifest()}
+    for fname, pmid in (
+        ("halabi_2021_chicken_blb_class2.csv.gz", 33901176),
+        ("harrison_2026_chicken_bf2_2101_class1.csv.gz", 42970346),
+        ("motz_2022_pig_sla_class1.csv.gz", 36146698),
+    ):
+        assert fname in manifest
+        assert manifest[fname]["pmid"] == pmid
+        assert len(manifest[fname]["sha256"]) == 64
+        assert manifest[fname]["size_bytes"] > 0
+
+
+@pytest.mark.integration
+def test_wave5_halabi_2021_chicken_class2_supplement_offline():
+    entries = [e for e in supplement.load_supplementary_manifest() if e["pmid"] == 33901176]
+    assert len(entries) == 1
+    assert entries[0]["file"] == "halabi_2021_chicken_blb_class2.csv.gz"
+
+    df = supplement.scan_supplementary(entries=entries, allow_download=False)
+    assert len(df) == 18_433
+    assert df["peptide"].nunique() == 8_680
+    assert (df["mhc_species"] == "Gallus gallus").all()
+    assert (df["mhc_class"] == "II").all()
+    assert df["attributed_sample_label"].nunique() == 6
+    assert (df["mhc_allele_provenance"] == "sample_allele_match").all()
+    assert (df["mhc_allele_set_size"] == 2).all()
+    assert set(df["mhc_allele_set"].unique()) == {"Gaga-BLB1*02:01;Gaga-BLB2*02:01"}
+    assert (df["source_organism"] == "Gallus gallus").sum() == 18_320
+    assert (df["source_organism"] == "Gallid alphaherpesvirus 2").sum() == 113
+    assert int((df["has_ptm"] == True).sum()) == 2_393  # noqa: E712
+    assert int((df["has_ptm"] == False).sum()) == 16_040  # noqa: E712
+    # Every attributed_sample_label matches pmid_overrides.yaml verbatim
+    curated_labels = {
+        s["sample_label"] for s in curation.load_pmid_overrides()[33901176]["ms_samples"]
+    }
+    assert set(df["attributed_sample_label"].unique()) == curated_labels
+
+
+@pytest.mark.integration
+def test_wave5_harrison_2026_chicken_class1_supplement_offline():
+    entries = [e for e in supplement.load_supplementary_manifest() if e["pmid"] == 42970346]
+    assert len(entries) == 1
+    assert entries[0]["file"] == "harrison_2026_chicken_bf2_2101_class1.csv.gz"
+
+    df = supplement.scan_supplementary(entries=entries, allow_download=False)
+    assert len(df) == 3_818
+    assert df["peptide"].nunique() == 3_818
+    assert (df["mhc_species"] == "Gallus gallus").all()
+    assert (df["mhc_class"] == "I").all()
+    assert (df["mhc_allele_provenance"] == "sample_allele_match").all()
+    assert (df["mhc_allele_set_size"] == 2).all()
+    assert (df["source_organism"] == "Gallus gallus").sum() == 3_807
+    assert (df["source_organism"] == "Reticuloendotheliosis virus").sum() == 9
+    assert (df["source_organism"] == "").sum() == 2
+    # Bare-sequence Figure 17 table must stay PTM-unknown rather than fabricating False
+    assert df["has_ptm"].isna().all()
+    assert (df["peptidoform_review_status"] == "unknown").all()
+    curated_labels = {
+        s["sample_label"] for s in curation.load_pmid_overrides()[42970346]["ms_samples"]
+    }
+    assert set(df["attributed_sample_label"].unique()) == curated_labels
+
+
+@pytest.mark.integration
+def test_wave5_motz_2022_pig_class1_supplement_offline():
+    entries = [e for e in supplement.load_supplementary_manifest() if e["pmid"] == 36146698]
+    assert len(entries) == 1
+    assert entries[0]["file"] == "motz_2022_pig_sla_class1.csv.gz"
+
+    df = supplement.scan_supplementary(entries=entries, allow_download=False)
+    assert len(df) == 362
+    assert df["peptide"].nunique() == 354
+    assert (df["mhc_species"] == "Sus sp.").all() or (df["mhc_species"] == "Sus scrofa").all()
+    assert (df["mhc_class"] == "I").all()
+    assert (df["mhc_restriction"] == "SLA class I").all()
+    assert (df["source_organism"] == "Sus scrofa").sum() == 355
+    assert (df["source_organism"] == "Betaarterivirus suid 1").sum() == 7
+    assert df.loc[df["source_organism"] == "Sus scrofa", "peptide"].nunique() == 347
+    assert df.loc[df["source_organism"] == "Betaarterivirus suid 1", "peptide"].nunique() == 7
+    assert int((df["has_ptm"] == True).sum()) > 0  # noqa: E712
+    assert int((df["has_ptm"] == False).sum()) > 0  # noqa: E712
+    curated_labels = {
+        s["sample_label"] for s in curation.load_pmid_overrides()[36146698]["ms_samples"]
+    }
+    assert set(df["attributed_sample_label"].unique()) == curated_labels
