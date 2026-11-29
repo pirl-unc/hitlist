@@ -3,9 +3,11 @@ site_description: Curated mass spectrometry evidence for MHC ligand data from IE
 site_url: https://pirl-unc.github.io/hitlist/
 repo_url: https://github.com/pirl-unc/hitlist
 repo_name: pirl-unc/hitlist
+strict: true
 
 nav:
   - Home: index.md
+  - Downloads and Cache Inspection: downloads.md
   - How Curation Works: curation-process.md
   - Assay Modality and MS Evidence: assay-modality.md
   - Evidence Store and Query: evidence-store.md
@@ -16,11 +18,17 @@ nav:
   - Goldberg2025 MAPP Evidence: goldberg-mapp.md
   - Controlled MAPP Evidence: mapp-controlled-evidence.md
   - Primary-PBMC MAPP Evidence: mapp-pbmc-evidence.md
-  - Digestion time courses: digestion-evidence.md
-  - MS calibration evidence: ms-calibration-evidence.md
-  - Nontryptic MS1 response: proteometools-ms1.md
+  - Digestion Time Courses: digestion-evidence.md
+  - Intact-Degradomics Time Courses: intact-degradomics.md
+  - Native Intracellular Peptidomics: native-peptidomics.md
+  - Lymph and DC Peptide Quantities: nanaware-lymph.md
+  - Original Perturbation Quantities: perturbation-quantities.md
+  - MS Calibration Evidence: ms-calibration-evidence.md
+  - Nontryptic MS1 Response: proteometools-ms1.md
   - Source Classification: source-classification.md
   - PMID Curation Overrides: pmid-curation.md
+  - Reported Restrictions and Allele Candidates: allele-candidates.md
+  - Literature-Backed Species Contexts: species-contexts.md
   - Training Provenance and Split Audits: training-provenance.md
   - Training Presto and MHCflurry: model-training.md
   - Bulk MS Detectability Datasets: detectability.md
@@ -28,11 +36,12 @@ nav:
   - CTA Expression Evidence and Tissue Blacklists: cta-evidence.md
   - Offline Canine Ligand Curation: canine-ligands.md
   - Canine Bulk Proteomics: canine-bulk.md
-  - Species-scoped Evidence Bundles: species-evidence.md
+  - Species-Scoped Evidence Bundles: species-evidence.md
   - Release Integrity: release-integrity.md
   - Build Performance Measurements: reliability-performance.md
   - Serial Build Optimization: serial-build-performance.md
   - Source Build Optimization: source-build-performance.md
+  - Legacy Hitlist 1.x README: legacy-1x.md
 
 theme:
   name: readthedocs

@@ -14,5 +14,5 @@ recursive-include tests/data/canine_peptide_evidence *.md *.json *.gz
 exclude hitlist/data/bulk_proteomics/bekker_jensen_2017_peptides.csv.gz
 exclude hitlist/data/bulk_proteomics/bekker_jensen_2017_protein_abundance.csv.gz
 exclude hitlist/data/bulk_proteomics/ccle_nusinow_2020.csv.gz
-exclude hitlist/data/supplementary/strazar_2023_hla2.csv
-exclude hitlist/data/supplementary/abelin_2019_maptac_class2.csv
+exclude hitlist/data/supplementary/strazar_2023_hla2.csv.gz
+exclude hitlist/data/supplementary/abelin_2019_maptac_class2.csv.gz

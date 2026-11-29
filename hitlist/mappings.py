@@ -550,11 +550,13 @@ def build_peptide_mappings(
     from .dataset import is_staging, update_dataset
     from .downloads import fetch_proteome_by_upid, lookup_proteome
     from .observations import (
+        binding_path,
         is_binding_built,
         is_built,
         load_binding,
         load_observations,
         load_other_assays,
+        observations_path,
         other_assays_path,
     )
     from .proteome import ProteomeIndex
@@ -599,14 +601,22 @@ def build_peptide_mappings(
                 )
 
     out = mappings_path()
+    want_cols = ("peptide", "source_organism", "species", "mhc_species", "pmid")
+
+    def _select_mapping_cols(frame: pd.DataFrame) -> pd.DataFrame:
+        present = [c for c in want_cols if c in frame.columns]
+        sub = frame[present].copy()
+        if "species" not in sub.columns:
+            sub["species"] = ""
+        return sub
+
     if obs_override is not None:
         # Builder path: frames are in-memory, parquets may not exist yet.
-        cols = ["peptide", "source_organism", "mhc_species", "pmid"]
-        obs = obs_override[cols].copy()
+        obs = _select_mapping_cols(obs_override)
         if binding_override is not None and len(binding_override):
-            obs = pd.concat([obs, binding_override[cols]], ignore_index=True)
+            obs = pd.concat([obs, _select_mapping_cols(binding_override)], ignore_index=True)
         if other_override is not None and len(other_override):
-            obs = pd.concat([obs, other_override[cols]], ignore_index=True)
+            obs = pd.concat([obs, _select_mapping_cols(other_override)], ignore_index=True)
     else:
         if not is_built():
             raise FileNotFoundError(
@@ -621,23 +631,40 @@ def build_peptide_mappings(
             if verbose:
                 print(f"Peptide mappings already up to date: {out}")
             return out
-        cols = ["peptide", "source_organism", "mhc_species", "pmid"]
-        obs = load_observations(columns=cols)
+
+        import pyarrow.parquet as pq
+
+        def _parquet_cols(path: Path) -> list[str]:
+            avail = set(pq.read_schema(path).names)
+            return [c for c in want_cols if c in avail]
+
+        obs = _select_mapping_cols(load_observations(columns=_parquet_cols(observations_path())))
         if is_binding_built():
-            binding = load_binding(columns=cols)
+            binding = load_binding(columns=_parquet_cols(binding_path()))
             if len(binding):
-                obs = pd.concat([obs, binding], ignore_index=True)
+                obs = pd.concat([obs, _select_mapping_cols(binding)], ignore_index=True)
         if other_assays_path().exists():
-            other = load_other_assays(columns=cols)
+            other = load_other_assays(columns=_parquet_cols(other_assays_path()))
             if len(other):
-                obs = pd.concat([obs, other], ignore_index=True)
+                obs = pd.concat([obs, _select_mapping_cols(other)], ignore_index=True)
     print(
         f"\nBuilding peptide mappings for {len(obs):,} rows (MS + binding + other assays, "
         f"{obs['peptide'].nunique():,} unique peptides) ..."
     )
 
-    organism = obs["source_organism"].astype(str).str.strip()
-    organism = organism.where(organism != "", obs["mhc_species"].astype(str).str.strip())
+    src_org = obs["source_organism"].astype("string").fillna("").str.strip()
+    sp_col = obs["species"].astype("string").fillna("").str.strip()
+    mhc_sp = obs["mhc_species"].astype("string").fillna("").str.strip()
+
+    # Primary organism is source_organism when present, else presenting mhc_species.
+    # Species-rank fallback applies ONLY when an explicit source_organism fails to
+    # resolve to a proteome — never crossing from a named pathogen into mhc_species (#1003).
+    has_src_org = src_org.ne("")
+    organism = src_org.where(has_src_org, mhc_sp)
+    species_fallback = sp_col.where(has_src_org, "")
+    species_fallback = species_fallback.mask(
+        species_fallback.str.lower().isin({"unknown", "unidentified"}), ""
+    )
 
     # ── Primary pass: group peptides by canonical source proteome ────────────
     # Registry resolution itself can contact UniProt for rare organisms. Keep
@@ -654,15 +681,51 @@ def build_peptide_mappings(
         )
         for org in unique_organisms
     }
-    unresolved = [org for org, entry in lookup_cache.items() if entry is None]
-    if unresolved and use_uniprot and fetch_missing:
+
+    # Check offline registry for species-rank fallbacks of any unresolved source_organism
+    # before triggering UniProt network resolution, avoiding redundant network queries on
+    # strain strings whose species is already registered (#1003).
+    unresolved_set = {org for org, entry in lookup_cache.items() if entry is None}
+    fallback_by_org: dict[str, set[str]] = {}
+    if unresolved_set:
+        fb_mask = organism.isin(unresolved_set) & species_fallback.ne("")
+        if fb_mask.any():
+            pairs = pd.DataFrame(
+                {"org": organism[fb_mask], "sp": species_fallback[fb_mask]}
+            ).drop_duplicates()
+            for org_val, sp_val in zip(pairs["org"], pairs["sp"]):
+                if sp_val != org_val:
+                    fallback_by_org.setdefault(org_val, set()).add(sp_val)
+                    if sp_val not in lookup_cache:
+                        lookup_cache[sp_val] = lookup_proteome(
+                            sp_val,
+                            use_uniprot=use_uniprot,
+                            allow_network=False,
+                        )
+
+    unresolved = [
+        org
+        for org in unique_organisms
+        if lookup_cache.get(org) is None
+        and not any(lookup_cache.get(sp) is not None for sp in fallback_by_org.get(org, ()))
+    ]
+    unresolved_fallback_species = sorted(
+        {
+            sp
+            for org in unresolved
+            for sp in fallback_by_org.get(org, ())
+            if lookup_cache.get(sp) is None
+        }
+    )
+    to_resolve = sorted(set(unresolved) | set(unresolved_fallback_species))
+    if to_resolve and use_uniprot and fetch_missing:
         resolution_tasks = [
             (
                 f"Resolve {org}",
                 (org,),
                 {"kind": "resolve", "organism": org},
             )
-            for org in unresolved
+            for org in to_resolve
         ]
         unavailable_resolutions = _supervise_prefetch_tasks(
             resolution_tasks,
@@ -671,7 +734,7 @@ def build_peptide_mappings(
             deadline_seconds=_PROTEOME_WARMUP_DEADLINE_SECONDS,
         )
         unavailable_proteomes.update(unavailable_resolutions)
-        for org in unresolved:
+        for org in to_resolve:
             if org not in unavailable_resolutions:
                 lookup_cache[org] = lookup_proteome(
                     org,
@@ -682,14 +745,20 @@ def build_peptide_mappings(
     species_to_peptides: dict[str, set[str]] = {}
     canonical_to_entry: dict[str, dict] = {}
     unmapped_organisms: dict[str, int] = {}
-    for org, pep in zip(organism, obs["peptide"]):
+    for org, sp, pep in zip(organism, species_fallback, obs["peptide"]):
         if not org:
             continue
         entry = lookup_cache.get(org)
+        resolved_org = org
+        if entry is None and sp and sp != org:
+            sp_entry = lookup_cache.get(sp)
+            if sp_entry is not None:
+                entry = sp_entry
+                resolved_org = sp
         if entry is None:
             unmapped_organisms[org] = unmapped_organisms.get(org, 0) + 1
             continue
-        canonical = entry.get("canonical_species", org)
+        canonical = entry.get("canonical_species", resolved_org)
         species_to_peptides.setdefault(canonical, set()).add(pep)
         # First lookup wins — canonicals are stable across organism
         # spellings (mhcgnomes-normalized).

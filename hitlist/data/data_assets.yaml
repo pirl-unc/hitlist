@@ -25,9 +25,9 @@ assets:
     size_bytes: 271557
     bundled: true
     source: 'ENCODE GM12878 lymphoblastoid RNA-seq (TPM)'
-  - filename: sarkizova_2020_patient_cohort.csv
-    sha256: f37af217074c08f23a9521c791bba5230a4cf849bf2871bfc20bed1aaaef0729
-    size_bytes: 1073141
+  - filename: sarkizova_2020_patient_cohort.csv.gz
+    sha256: 99950ebb206863c723554b12eb84e92c2a6b7f9abfc99cdd2d9f06fd8992ee16
+    size_bytes: 180835
     bundled: true
     source: 'Sarkizova et al. 2020, Nat Biotechnol — per-peptide patient attribution'
   - filename: abelin_2019_dr_tissue.csv
@@ -40,9 +40,9 @@ assets:
     size_bytes: 246822
     bundled: true
     source: 'Abelin et al. 2019, Immunity — MAPTAC immunopeptidome'
-  - filename: abelin_2019_maptac_class2.csv
-    sha256: a9b6454f05c24c11113bde92d35f3222d60eb0746ef8e6ac34ed2b0b6daa1c47
-    size_bytes: 1638237
+  - filename: abelin_2019_maptac_class2.csv.gz
+    sha256: 22f60c2ab4564b77ef852de8ef0c3a733b86851ad20cff1e68aaa83cc173ce81
+    size_bytes: 322244
     bundled: false
     source: 'Abelin et al. 2019, Immunity — MAPTAC immunopeptidome'
   - filename: gomez_zepeda_2024_hela.csv
@@ -130,8 +130,8 @@ assets:
     size_bytes: 250548
     bundled: true
     source: 'Shapiro et al. 2025 — HAP1 antigen-processing KO immunopeptidome'
-  - filename: strazar_2023_hla2.csv
-    sha256: 3dc547ae7cd4cfd735794e30c52430bb33f52d3960644d24bf07e44d6496e085
-    size_bytes: 13932615
+  - filename: strazar_2023_hla2.csv.gz
+    sha256: d2420ac072c36e7afa18375d83e66c99670ea668a780d81e289bd8e8096e8219
+    size_bytes: 2513999
     bundled: false
     source: 'Strazar et al. 2023, Immunity — HLA-II immunopeptidome'

@@ -17,8 +17,8 @@ _EXPECTED_EXCLUDED = {
     "bekker_jensen_2017_peptides.csv.gz",
     "bekker_jensen_2017_protein_abundance.csv.gz",
     "ccle_nusinow_2020.csv.gz",
-    "strazar_2023_hla2.csv",
-    "abelin_2019_maptac_class2.csv",
+    "strazar_2023_hla2.csv.gz",
+    "abelin_2019_maptac_class2.csv.gz",
 }
 _PKG_DATA = Path(__file__).resolve().parent.parent / "hitlist" / "data"
 
@@ -57,14 +57,14 @@ def test_registry_sha256_matches_packaged_files():
 
 
 def test_view_membership():
-    assert "strazar_2023_hla2.csv" in downloads.EXTERNAL_DATA_ASSETS
+    assert "strazar_2023_hla2.csv.gz" in downloads.EXTERNAL_DATA_ASSETS
     assert "nope.csv" not in downloads.EXTERNAL_DATA_ASSETS
 
 
 def test_packaged_or_fetched_prefers_local(tmp_path):
     local = tmp_path / "x.csv"
     local.write_text("hi")
-    got = downloads.packaged_or_fetched(local, "strazar_2023_hla2.csv")
+    got = downloads.packaged_or_fetched(local, "strazar_2023_hla2.csv.gz")
     assert got == local  # never fetched — local copy wins
 
 
@@ -229,7 +229,7 @@ def test_asset_path_falls_back_to_the_mirror(monkeypatch, tmp_path):
     of pd.read_csv instead of being fetched, unlike bulk_proteomics."""
     from hitlist import curation
 
-    fetched = tmp_path / "sarkizova_2020_patient_cohort.csv"
+    fetched = tmp_path / "sarkizova_2020_patient_cohort.csv.gz"
     fetched.write_text("peptide,sample_label\n")
 
     calls = []
@@ -243,18 +243,18 @@ def test_asset_path_falls_back_to_the_mirror(monkeypatch, tmp_path):
         "hitlist.curation._data_path", lambda rel: str(tmp_path / "definitely-absent" / rel)
     )
 
-    out = curation._asset_path("peptide_attributions/sarkizova_2020_patient_cohort.csv")
+    out = curation._asset_path("peptide_attributions/sarkizova_2020_patient_cohort.csv.gz")
     assert out == str(fetched)
     # The registry is keyed by bare filename, not by the relative path.
-    assert calls == ["sarkizova_2020_patient_cohort.csv"]
+    assert calls == ["sarkizova_2020_patient_cohort.csv.gz"]
 
 
 def test_asset_path_prefers_the_installed_copy(tmp_path):
     """When the file ships with the install, no fetch is attempted."""
     from hitlist import curation
 
-    real = curation._asset_path("peptide_attributions/sarkizova_2020_patient_cohort.csv")
-    assert real.endswith("sarkizova_2020_patient_cohort.csv")
+    real = curation._asset_path("peptide_attributions/sarkizova_2020_patient_cohort.csv.gz")
+    assert real.endswith("sarkizova_2020_patient_cohort.csv.gz")
 
 
 # ── #590: every guard is delegated to datacache, not re-implemented ──────────

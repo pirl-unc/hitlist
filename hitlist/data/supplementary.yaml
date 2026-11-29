@@ -103,7 +103,7 @@
 #         (filtered to the Stražar current-study subset)
 
 - pmid: 37301199
-  file: strazar_2023_hla2.csv
+  file: strazar_2023_hla2.csv.gz
   study_label: "Stražar 2023 — mono-allelic HLA-II ligands"
   source: "Immunity 2023 Table S2 / ST_ligands_merged.csv (mmc3.zip)"
   note: >
