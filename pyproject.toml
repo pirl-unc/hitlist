@@ -133,6 +133,7 @@ hitlist = [
     # data_assets.yaml, so the omission was an oversight rather than one
     # of the deliberate size exclusions below.
     "data/peptide_attributions/*.csv",
+    "data/peptide_attributions/*.csv.gz",
 ]
 
 # Large paper-derived data files (#303) are NOT shipped in the wheel — together
@@ -145,8 +146,8 @@ hitlist = [
     "data/bulk_proteomics/bekker_jensen_2017_peptides.csv.gz",
     "data/bulk_proteomics/bekker_jensen_2017_protein_abundance.csv.gz",
     "data/bulk_proteomics/ccle_nusinow_2020.csv.gz",
-    "data/supplementary/strazar_2023_hla2.csv",
-    "data/supplementary/abelin_2019_maptac_class2.csv",
+    "data/supplementary/strazar_2023_hla2.csv.gz",
+    "data/supplementary/abelin_2019_maptac_class2.csv.gz",
 ]
 
 [tool.ruff]

@@ -2169,7 +2169,7 @@
     # set is narrowed to the union of the matched samples' typed alleles
     # (so a unique-attribution peptide ends up with that one donor's 6
     # alleles instead of 14-18 disease-wide).
-    peptide_attributions: peptide_attributions/sarkizova_2020_patient_cohort.csv
+    peptide_attributions: peptide_attributions/sarkizova_2020_patient_cohort.csv.gz
     # Sup_Data2 describes patient tumors, independently of the monoallelic
     # 721.221 experiments in Sup_Data1. Shared peptides do not transfer
     # patient identities to those precisely restricted source rows (#534).

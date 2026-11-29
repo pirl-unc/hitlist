@@ -1012,3 +1012,59 @@ def test_annotate_empty_mappings_still_emits_n_source_genes():
         pd.DataFrame({"peptide": ["PEPA"]}), _mapping_rows([]).iloc[0:0]
     )
     assert out["n_source_genes"].tolist() == [0]
+
+
+def test_build_peptide_mappings_falls_back_from_unregistered_strain_to_species(
+    tmp_path, monkeypatch
+):
+    """#1003: unregistered strain-level source_organism maps via species-rank proteome."""
+    import json
+
+    from hitlist import downloads, host_flanks, mappings
+
+    monkeypatch.setattr(downloads, "_override_data_dir", tmp_path)
+    monkeypatch.setenv("HITLIST_BUILD_WORKERS", "1")
+    proteomes_dir = tmp_path / "proteomes"
+    proteomes_dir.mkdir(parents=True, exist_ok=True)
+    (proteomes_dir / "zika_virus.fasta").write_text(
+        ">sp|Q32ZE1|POLG_ZIKV Polyprotein OS=Zika virus OX=64320 GN=POLG\nMAAAAAGLQRLGYVLTTTTT\n"
+    )
+
+    obs = pd.DataFrame(
+        {
+            "peptide": ["GLQRLGYVL", "UNMAPPEDAA"],
+            "source_organism": [
+                "ZIKV/H.sapiens/Brazil/KU365771/2015",
+                "Unregistered pathogen strain 42",
+            ],
+            "species": ["Zika virus", "Unregistered pathogen"],
+            "mhc_species": ["Homo sapiens", "Homo sapiens"],
+            "pmid": [30000001, 30000002],
+        }
+    )
+
+    out = mappings.build_peptide_mappings(
+        obs_override=obs,
+        fetch_missing=False,
+        use_uniprot=False,
+        force=True,
+        verbose=False,
+    )
+    mapped = pd.read_parquet(out)
+    assert mapped["peptide"].tolist() == ["GLQRLGYVL"]
+    assert mapped["proteome"].tolist() == ["Zika virus"]
+    assert mapped["n_flank"].tolist() == ["MAAAAA"]
+    assert mapped["c_flank"].tolist() == ["TTTTT"]
+
+    # Unregistered pathogen MUST remain unmapped and NEVER leak to mhc_species="Homo sapiens".
+    meta = json.loads(mappings.mappings_meta_path().read_text())
+    assert meta["unmapped_organisms"] == {"Unregistered pathogen strain 42": 1}
+
+    # End-to-end flank attachment matches primary_flanks.parquet built from mappings.
+    pf = host_flanks.build_primary_flanks_table(mapped)
+    attached = host_flanks.attach_host_flanks(obs, primary_flanks=pf)
+    assert attached.loc[0, "primary_proteome_id"] == "Zika virus"
+    assert attached.loc[0, "n_flank"] == "MAAAAA"
+    assert bool(attached.loc[0, "has_flank"]) is True
+    assert attached.loc[1, "primary_proteome_id"] == "Unregistered pathogen"
+    assert bool(attached.loc[1, "has_flank"]) is False

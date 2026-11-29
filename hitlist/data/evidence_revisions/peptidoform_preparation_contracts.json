@@ -29,7 +29,7 @@
       "study_label": "Stražar 2023 — mono-allelic HLA-II immunopeptidomes",
       "massive_accession": "MSV000089225",
       "fulltext_bioc_sha256": "29536930bd0592fffbdfd6a249eeba78654da58d26cfc98b27074389b8ab61d4",
-      "supplement_file": "strazar_2023_hla2.csv",
+      "supplement_file": "strazar_2023_hla2.csv.gz",
       "current_study_subset_filter": {
         "column": "dataset",
         "value": "internal_aff_clean1and2",
