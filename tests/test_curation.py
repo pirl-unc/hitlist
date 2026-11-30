@@ -3054,6 +3054,15 @@ _KNOWN_CHIMERIC_SAMPLES = {
     (42199926, "HCT116 DLA-88*003:02"),
     (42199926, "HCT116 DLA-88*012:01"),
     (42199926, "HCT116 DLA-88*501:01"),
+    # PMID 15240697 (Muntasell 2004, J Immunol): rat RINm5F insulinoma line
+    # stably transfected with human HLA-DRB1*04:01 (+/- Ii, HLA-DM).
+    (15240697, "Rat RINm5F insulinoma transfected with human HLA-DRB1*04:01 (+/- Ii, HLA-DM)"),
+    # PMID 16075062 (Suri 2005, J Clin Invest): M12.C3 x HLA-DQ8 transgenic
+    # NOD mouse B-cell hybridoma presenting mouse proteome on human HLA-DQ8.
+    (16075062, "M12.C3 x HLA-DQ8 transgenic NOD mouse B-cell hybridoma (HLA-DQ8)"),
+    # PMID 32531997 (Müller 2020, Vaccines): human HeLa-Kb stably expressing
+    # mouse H2-K*b infected with Orf virus strain D1701.
+    (32531997, "Human HeLa-Kb stably expressing mouse H2-K*b (Orf virus D1701 infected)"),
     # PMID 42402043 (Liang 2026, Virulence): HLA-A*02:01/DRB1*01:01 transgenic
     # mouse splenocytes presenting T. gondii peptides on transgenic human HLA-A*02:01.
     (42402043, "HLA-A*02:01/DRB1*01:01 transgenic mouse splenocytes (T. gondii infected, MAE)"),

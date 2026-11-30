@@ -947,6 +947,77 @@ SPECIES_PROTEOMES: dict[str, dict[str, str | int]] = {
         "proteome_id": "UP000001450",
         "expected_taxon_id": 36329,
     },  # 3D7
+    # Additional verified pathogen reference proteomes (#980, #39).
+    "Toxoplasma gondii": {
+        "kind": "uniprot",
+        "proteome_id": "UP000001529",
+        "expected_taxon_id": 508771,
+    },  # ME49 reference
+    "Toxoplasma gondii ME49": {
+        "kind": "uniprot",
+        "proteome_id": "UP000001529",
+        "expected_taxon_id": 508771,
+    },
+    "Toxoplasma gondii GT1": {
+        "kind": "uniprot",
+        "proteome_id": "UP000001529",
+        "expected_taxon_id": 508771,
+    },
+    "Babesia bovis": {
+        "kind": "uniprot",
+        "proteome_id": "UP000002173",
+        "expected_taxon_id": 5865,
+    },
+    "Babesia bovis T2Bo": {
+        "kind": "uniprot",
+        "proteome_id": "UP000002173",
+        "expected_taxon_id": 5865,
+    },
+    "Brucella abortus": {
+        "kind": "uniprot",
+        "proteome_id": "UP000002719",
+        "expected_taxon_id": 359391,
+    },  # strain 2308 reference
+    "Brucella abortus S19": {
+        "kind": "uniprot",
+        "proteome_id": "UP000002719",
+        "expected_taxon_id": 359391,
+    },
+    "Fusobacterium nucleatum": {
+        "kind": "uniprot",
+        "proteome_id": "UP000196759",
+        "expected_taxon_id": 76857,
+    },
+    "Staphylococcus caprae": {
+        "kind": "uniprot",
+        "proteome_id": "UP000274772",
+        "expected_taxon_id": 29380,
+    },
+    "Listeria monocytogenes": {
+        "kind": "uniprot",
+        "proteome_id": "UP000000817",
+        "expected_taxon_id": 169963,
+    },  # EGD-e reference
+    "Listeria monocytogenes EGD-e": {
+        "kind": "uniprot",
+        "proteome_id": "UP000000817",
+        "expected_taxon_id": 169963,
+    },
+    "Mycolicibacterium smegmatis": {
+        "kind": "uniprot",
+        "proteome_id": "UP000000757",
+        "expected_taxon_id": 246196,
+    },  # mc(2)155 reference
+    "Mycolicibacterium smegmatis MC2 155": {
+        "kind": "uniprot",
+        "proteome_id": "UP000000757",
+        "expected_taxon_id": 246196,
+    },
+    "Francisella tularensis": {
+        "kind": "uniprot",
+        "proteome_id": "UP000001174",
+        "expected_taxon_id": 177416,
+    },  # SCHU S4 reference
 }
 
 
@@ -1167,6 +1238,11 @@ VIRAL_PROTEOMES: dict[str, dict[str, str | int]] = {
         "key": "vaccinia",
         "expected_taxon_id": 10254,
     },
+    "orthopoxvirus vaccinia": {
+        "proteome_id": "UP000000344",
+        "key": "vaccinia",
+        "expected_taxon_id": 10254,
+    },
     "orf virus": {
         "proteome_id": "UP000000870",
         "key": "orf",
@@ -1227,6 +1303,36 @@ VIRAL_PROTEOMES: dict[str, dict[str, str | int]] = {
         "proteome_id": "UP000100083",
         "key": "pprv",
         "expected_taxon_id": 2593991,
+    },
+    "foot-and-mouth disease virus": {
+        "proteome_id": "UP000008765",
+        "key": "fmdv-o",
+        "expected_taxon_id": 12118,
+    },
+    "cyprinid herpesvirus 2": {
+        "proteome_id": "UP000101183",
+        "key": "cyhv2",
+        "expected_taxon_id": 317878,
+    },
+    "hendra virus": {
+        "proteome_id": "UP000008771",
+        "key": "hendra",
+        "expected_taxon_id": 928303,
+    },
+    "hendra henipavirus": {
+        "proteome_id": "UP000008771",
+        "key": "hendra",
+        "expected_taxon_id": 928303,
+    },
+    "equid alphaherpesvirus 1": {
+        "proteome_id": "UP000098226",
+        "key": "ehv1",
+        "expected_taxon_id": 10326,
+    },
+    "equine herpesvirus 1": {
+        "proteome_id": "UP000098226",
+        "key": "ehv1",
+        "expected_taxon_id": 10326,
     },
     # Respiratory / other human viruses
     "human respiratory syncytial virus": {

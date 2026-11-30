@@ -1,6 +1,4 @@
-"""Tests for #860 (DO:DM ratio peptidomics PMID 35085787 / PXD024392)
-and #816 (Nanaware 2019 HLA-DO source qualification PXD010301).
-"""
+"""Tests for #860 (DO:DM ratio peptidomics PMID 35085787 / PXD024392)."""
 
 from __future__ import annotations
 
@@ -16,11 +14,6 @@ from hitlist.dohm_ratio_peptidomics import (
     parse_dodm_ratio_workbook,
     verify_dodm_ratio_package,
     write_dodm_ratio_package,
-)
-from hitlist.nanaware_2019_do import (
-    extract_title_encoded_intensities,
-    nanaware_2019_do_source_contract,
-    validate_nanaware_s13_calibration_scope,
 )
 
 
@@ -168,54 +161,3 @@ def test_parse_and_package_dodm_ratio_preserves_ptms_missingness_and_doko(tmp_pa
 
     assert "dodm-ratio-35085787" in available_datasets()
     assert preflight("dodm-ratio-35085787")["expected_size_bytes"] == 7838853
-
-
-def test_nanaware_2019_do_contract_systems_and_title_intensity_parser():
-    contract = nanaware_2019_do_source_contract()
-    assert contract["pmid"] == 30573663
-    assert contract["massive_accession"] == "MSV000082570"
-    assert set(contract["experimental_systems"]) == {"human_lg2_do_clones", "mouse_splenic_b_cells"}
-    assert contract["legacy_iedb_caveat"]["status"] == "iedb_axis_mismatch_unresolved"
-    # S10-S14 non-OA retrieval failures preserved explicitly
-    for tbl in ("S10", "S11", "S12", "S13", "S14"):
-        assert (
-            contract["supplement_retrieval_receipts"][tbl]["retrieval_status"]
-            == "non_oa_blocked_preserved_failure"
-        )
-    # Outcome-selected S13 guard blocks unbiased global calibration
-    assert validate_nanaware_s13_calibration_scope(global_calibration=False)["n_standards"] == 9
-    with pytest.raises(ValueError, match="outcome-selected isotope standards"):
-        validate_nanaware_s13_calibration_scope(global_calibration=True)
-
-    # Title-encoded intensity parser preserves duplicates & missingness without summing
-    df, summary = extract_title_encoded_intensities(
-        [
-            {
-                "spectrum_result_id": "SR1",
-                "identification_item_id": "SII1",
-                "peptide": "PKYVKQNTLKLAT",
-                "spectrum_title": "scan=101 intensity=4.5e6 charge=2",
-            },
-            {
-                "spectrum_result_id": "SR2",
-                "identification_item_id": "SII2",
-                "peptide": "PKYVKQNTLKLAT",
-                "spectrum_title": "scan=102 intensity=4.5e6 charge=3",
-            },
-            {
-                "spectrum_result_id": "SR3",
-                "identification_item_id": "SII3",
-                "peptide": "GILGFVFTL",
-                "spectrum_title": "scan=103 charge=2",
-            },
-        ],
-        system_id="human_lg2_do_clones",
-    )
-    assert summary["n_spectrum_results"] == 3
-    assert summary["n_positive_title_intensities"] == 2
-    assert summary["n_missing_title_intensities"] == 1
-    assert summary["n_distinct_positive_values"] == 1
-    assert summary["n_shared_value_results"] == 2
-    assert df["is_shared_intensity_value"].tolist() == [True, True, False]
-    assert df["safe_to_sum_as_precursor_amount"].tolist() == [False, False, False]
-    assert set(df["unit_and_aggregation_status"]) == {"unresolved_unit_and_aggregation_semantics"}

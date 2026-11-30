@@ -21215,3 +21215,997 @@
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "HLA-DRB1"
+
+
+  # ── Human Curation Coverage Wave 8 + Chimeric Queue (#33, #36, #46) ──────────
+
+  - pmid: 21993680
+    study_label: "Badrinath 2012 — 721.221/721.220 HLA-B*44:02 vs B*44:28 tapasin dependency"
+    title: "Position 156 influences the peptide repertoire and tapasin dependency of human leukocyte antigen B*44 allotypes"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    arm_resolution: resolved
+    arm_resolution_note: "Allele-specific mono-allelic 721.221 (tapasin+) / 721.220 (tapasin-) B-LCL transfectants (315 rows)."
+    note: >
+      HLA-B*44:02 (196 rows) and HLA-B*44:28 (119 rows) peptides eluted from human HLA-I-negative
+      EBV B-LCLs 721.221 (tapasin+) and 721.220 (tapasin-) (Badrinath et al., Haematologica 2012,
+      PMC3248936). #33, #36.
+    ms_samples:
+      - sample_label: "721.221 / 721.220 EBV B-LCL transduced with HLA-B*44:02 or HLA-B*44:28"
+        n_samples: 2
+        source: "Human 721.221 (tapasin+) and 721.220 (tapasin-) EBV B-LCL transfectants"
+        condition: "mono-allelic HLA-B*44:02 vs B*44:28 transduction (+/- tapasin)"
+        condition_id: badrinath_2012_721_b44_allotypes
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3248936; IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*44:02 HLA-B*44:28"
+
+  - pmid: 24029068
+    study_label: "Espinosa 2013 — human pediatric thymus HLA class I immunopeptidome"
+    title: "Peptides presented by HLA class I molecules in the human thymus"
+    species: "Homo sapiens"
+    override: healthy
+    arm_resolution: resolved
+    arm_resolution_note: "Direct ex vivo human pediatric thymus HLA class I elutions across 6 donors (279 rows)."
+    note: >
+      Direct ex vivo HLA class I immunopeptidome of non-malignant pediatric human thymus samples
+      from 6 children (279 rows in IEDB; Espinosa et al., J Proteomics 2013,
+      doi:10.1016/j.jprot.2013.08.023). Important healthy thymus safety signal. #33, #36.
+    ms_samples:
+      - sample_label: "Human pediatric thymus ex vivo (6 donors, HLA class I)"
+        n_samples: 6
+        source: "Direct ex vivo non-malignant human pediatric thymus tissue (6 children)"
+        condition: "direct ex vivo healthy pediatric thymus"
+        condition_id: espinosa_2013_human_thymus
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 24029068; IEDB antigen_processing_comments"
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "HLA class I"
+
+  - pmid: 20934997
+    study_label: "Bade-Döding 2011 — HEK293 soluble HLA-B*41 allotypic family"
+    title: "The impact of human leukocyte antigen (HLA) micropolymorphism on ligand specificity within the HLA-B*41 allotypic family"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "Mono-allelic HEK293 transfectants expressing soluble HLA-B*41:01-B*41:06 (238 rows)."
+    note: >
+      Peptides eluted from soluble HLA-B*41:01, B*41:02, B*41:03, B*41:04, B*41:05, and B*41:06
+      expressed in human HEK293 cells (238 rows in IEDB; Bade-Döding et al., Haematologica 2011,
+      PMC3012774). #33, #36.
+    ms_samples:
+      - sample_label: "HEK293 transfectant expressing soluble HLA-B*41:01"
+        n_samples: 1
+        source: "Human HEK293 cells transduced with soluble HLA-B*41:01"
+        condition: "mono-allelic soluble HLA-B*41:01 transduction"
+        condition_id: bade_doding_2011_hek293_b4101
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3012774; IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*41:01"
+      - sample_label: "HEK293 transfectant expressing soluble HLA-B*41:02"
+        n_samples: 1
+        source: "Human HEK293 cells transduced with soluble HLA-B*41:02"
+        condition: "mono-allelic soluble HLA-B*41:02 transduction"
+        condition_id: bade_doding_2011_hek293_b4102
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3012774; IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*41:02"
+      - sample_label: "HEK293 transfectant expressing soluble HLA-B*41:03"
+        n_samples: 1
+        source: "Human HEK293 cells transduced with soluble HLA-B*41:03"
+        condition: "mono-allelic soluble HLA-B*41:03 transduction"
+        condition_id: bade_doding_2011_hek293_b4103
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3012774; IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*41:03"
+      - sample_label: "HEK293 transfectant expressing soluble HLA-B*41:04"
+        n_samples: 1
+        source: "Human HEK293 cells transduced with soluble HLA-B*41:04"
+        condition: "mono-allelic soluble HLA-B*41:04 transduction"
+        condition_id: bade_doding_2011_hek293_b4104
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3012774; IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*41:04"
+      - sample_label: "HEK293 transfectant expressing soluble HLA-B*41:05"
+        n_samples: 1
+        source: "Human HEK293 cells transduced with soluble HLA-B*41:05"
+        condition: "mono-allelic soluble HLA-B*41:05 transduction"
+        condition_id: bade_doding_2011_hek293_b4105
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3012774; IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*41:05"
+      - sample_label: "HEK293 transfectant expressing soluble HLA-B*41:06"
+        n_samples: 1
+        source: "Human HEK293 cells transduced with soluble HLA-B*41:06"
+        condition: "mono-allelic soluble HLA-B*41:06 transduction"
+        condition_id: bade_doding_2011_hek293_b4106
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3012774; IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*41:06"
+
+  - pmid: 19531498
+    study_label: "Fissolo 2009 — multiple sclerosis CNS brain HLA-I and HLA-II"
+    title: "Naturally presented peptides on major histocompatibility complex I and II molecules eluted from central nervous system of multiple sclerosis patients"
+    species: "Homo sapiens"
+    override: null
+    arm_resolution: resolved
+    arm_resolution_note: "Direct ex vivo multiple sclerosis CNS brain tissue partitioned by HLA class I (107 rows) and HLA class II (123 rows)."
+    note: >
+      Direct ex vivo HLA class I (107 rows) and HLA class II (123 rows) immunopeptidome eluted
+      from central nervous system autopsy tissue of multiple sclerosis patients (230 rows in IEDB;
+      Fissolo et al., Mol Cell Proteomics 2009, PMC2742442). Autoimmune CNS tissue (override=null).
+      #33, #36.
+    ms_samples:
+      - sample_label: "Multiple sclerosis patient CNS brain tissue (HLA class I)"
+        n_samples: 1
+        source: "Ex vivo CNS brain tissue from multiple sclerosis patients"
+        condition: "multiple sclerosis CNS autopsy tissue (HLA-I)"
+        condition_id: fissolo_2009_ms_cns_class_i
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC2742442"
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "HLA class I"
+      - sample_label: "Multiple sclerosis patient CNS brain tissue (HLA class II)"
+        n_samples: 1
+        source: "Ex vivo CNS brain tissue from multiple sclerosis patients"
+        condition: "multiple sclerosis CNS autopsy tissue (HLA-II)"
+        condition_id: fissolo_2009_ms_cns_class_ii
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC2742442"
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 37073954
+    study_label: "Leddy 2023 — M. tuberculosis-infected human macrophage HLA-I"
+    title: "Immunopeptidomics reveals determinants of Mycobacterium tuberculosis antigen presentation on MHC class I"
+    species: "Homo sapiens"
+    override: activated_apc
+    arm_resolution: resolved
+    arm_resolution_note: "Single M. tuberculosis-infected primary human macrophage HLA class I arm (227 rows)."
+    perturbations:
+      - "Mycobacterium tuberculosis infection of primary human monocyte-derived macrophages"
+    note: >
+      HLA class I immunopeptidome of Mycobacterium tuberculosis-infected primary human
+      macrophages (227 rows in IEDB; Leddy et al., eLife 2023, PMC10159623). Classified as
+      activated_apc (infected primary macrophages). #33, #36.
+    ms_samples:
+      - sample_label: "Primary human macrophages infected with M. tuberculosis (HLA class I)"
+        n_samples: 1
+        source: "Primary human blood monocyte-derived macrophages infected with M. tuberculosis"
+        condition: "Mycobacterium tuberculosis infection"
+        condition_id: leddy_2023_macrophage_mtb
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC10159623"
+        condition_combination: single
+        condition_infection: "Mycobacterium tuberculosis"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA class I"
+
+  - pmid: 17074750
+    study_label: "Weinzierl 2007 — renal cell carcinoma primary tumor HLA-I"
+    title: "Distorted relation between mRNA copy number and corresponding major histocompatibility complex ligand density on the cell surface"
+    species: "Homo sapiens"
+    override: cancer_patient
+    arm_resolution: resolved
+    arm_resolution_note: "Direct ex vivo primary renal cell carcinoma tumor HLA class I elution (222 rows)."
+    note: >
+      Direct ex vivo primary human renal cell carcinoma (RCC) tumor HLA class I immunopeptidome
+      (222 rows in IEDB; Weinzierl et al., Mol Cell Proteomics 2007,
+      doi:10.1074/mcp.M600310-MCP200). #33, #36.
+    ms_samples:
+      - sample_label: "Human renal cell carcinoma primary tumor tissue (HLA class I)"
+        n_samples: 1
+        source: "Direct ex vivo primary human renal cell carcinoma tumor tissue"
+        condition: "primary renal cell carcinoma tumor ex vivo"
+        condition_id: weinzierl_2007_rcc_tumor
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 17074750"
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "HLA class I"
+
+  - pmid: 8315383
+    study_label: "Chicz 1993 — EBV B-LCL HLA-DR1/2/3/4/7/8 natural ligands"
+    title: "Specificity and promiscuity among naturally processed peptides bound to HLA-DR alleles"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    arm_resolution: resolved
+    arm_resolution_note: "Classic panel of homozygous human EBV-transformed B-LCLs across HLA-DR1/2/3/4/7/8 (215 rows)."
+    note: >
+      Classic foundational HLA-DR1, DR2, DR3, DR4, DR7, and DR8 natural peptide elution from
+      homozygous human EBV-transformed B-LCLs (215 rows in IEDB; Chicz et al., J Exp Med 1993,
+      PMC2191090). #33, #36.
+    ms_samples:
+      - sample_label: "Homozygous human EBV B-LCL panel (HLA-DR1/2/3/4/7/8)"
+        n_samples: 6
+        source: "Homozygous human EBV-transformed B-lymphoblastoid cell lines"
+        condition: "steady-state EBV B-LCL culture"
+        condition_id: chicz_1993_ebv_lcl_hla_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC2191090"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 35526384
+    study_label: "Min 2022 — C1R-HLA-A*24:02 / B*15:02 carbamazepine immunopeptidome"
+    title: "Carbamazepine-modified HLA-A*24:02-bound peptidome: Implication of CORO1A in skin rash"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "HMy2.C1R mono-allelic transfectants expressing HLA-A*24:02 (93 rows) or HLA-B*15:02 (114 rows), untreated vs carbamazepine-treated (207 rows)."
+    perturbations:
+      - "Carbamazepine drug treatment of C1R-HLA-A*24:02 and C1R-HLA-B*15:02 transfectants"
+    note: >
+      Carbamazepine-treated and untreated mono-allelic HMy2.C1R transfectant HLA class I
+      immunopeptidome for HLA-A*24:02 and HLA-B*15:02 (207 rows in IEDB; Min et al., Int
+      Immunopharmacol 2022, doi:10.1016/j.intimp.2022.108804). #33, #36.
+    ms_samples:
+      - sample_label: "HMy2.C1R-HLA-A*24:02 / B*15:02 (+/- carbamazepine)"
+        n_samples: 2
+        source: "Human HMy2.C1R EBV B-LCL transfectants expressing HLA-A*24:02 or HLA-B*15:02"
+        condition: "carbamazepine drug treatment vs untreated control"
+        condition_id: min_2022_c1r_carbamazepine
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 35526384; IEDB antigen_processing_comments"
+        condition_combination: single
+        condition_drugs: carbamazepine
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-A*24:02 HLA-B*15:02"
+
+  - pmid: 29025906
+    study_label: "Peyron 2018 — human moDC HLA-DR and HLA-DQ Factor VIII MAPPs"
+    title: "Comparative profiling of HLA-DR and HLA-DQ associated factor VIII peptides presented by monocyte-derived dendritic cells"
+    species: "Homo sapiens"
+    override: activated_apc
+    arm_resolution: resolved
+    arm_resolution_note: "Human monocyte-derived dendritic cells pulsed with exogenous recombinant Factor VIII (206 rows)."
+    note: >
+      HLA-DR and HLA-DQ immunopeptidome of human monocyte-derived dendritic cells pulsed with
+      coagulation Factor VIII (206 rows in IEDB; Peyron et al., Haematologica 2018, PMC5777204).
+      Classified as activated_apc so exogenous-antigen-pulsed moDCs do not leak into healthy
+      tissue. #33, #36.
+    ms_samples:
+      - sample_label: "Human moDCs pulsed with Factor VIII (HLA-DR / HLA-DQ)"
+        n_samples: 1
+        source: "Healthy donor human monocyte-derived dendritic cells pulsed with Factor VIII"
+        condition: "Factor VIII exogenous protein pulse (moDC MAPPs)"
+        condition_id: peyron_2018_modc_fviii
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 18446792
+    study_label: "Weinzierl 2008 — TAP-deficient T2 / B-LCL HLA-A*02:01 & B*51:01"
+    title: "Features of TAP-independent MHC class I ligands revealed by quantitative mass spectrometry"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    arm_resolution: resolved
+    arm_resolution_note: "TAP-deficient T2 vs TAP-proficient T1/B-LCL HLA-A*02:01 (85 rows) and HLA-B*51:01 (79 rows) elutions (165 rows)."
+    perturbations:
+      - "TAP1/TAP2 deficiency (T2 lymphoblastoid cell line)"
+    note: >
+      TAP-independent HLA-A*02:01 and HLA-B*51:01 ligands eluted from TAP-deficient T2
+      lymphoblastoid cells (165 rows in IEDB; Weinzierl et al., Eur J Immunol 2008,
+      doi:10.1002/eji.200838136). #33, #36.
+    ms_samples:
+      - sample_label: "T2 TAP-deficient lymphoblastoid cells (HLA-A*02:01, B*51:01)"
+        n_samples: 1
+        source: "TAP-deficient human T2 lymphoblastoid B-cell line"
+        condition: "TAP1/TAP2 deficiency (T2 cell line)"
+        condition_id: weinzierl_2008_t2_tap_deficient
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 18446792"
+        condition_background: TAP_deficient
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-A*02:01 HLA-B*51:01"
+
+  - pmid: 28489076
+    study_label: "Yamashita 2017 — K562 / EBV-LCL HLA-DP(84Gly) endogenous ligands"
+    title: "HLA-DP(84Gly) constitutively presents endogenous peptides generated by the class I antigen processing pathway"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    arm_resolution: resolved
+    arm_resolution_note: "HLA-DP(84Gly) EBV-LCL and K562 transfectant elutions (152 rows)."
+    note: >
+      HLA-DPB1*04:01 / DPB1*05:01 peptides eluted from human EBV B-LCLs and HLA-DP transfectants
+      characterizing class-I-pathway endogenous presentation by HLA-DP(84Gly) (152 rows in IEDB;
+      Yamashita et al., Nat Commun 2017, PMC5436232). #33, #36.
+    ms_samples:
+      - sample_label: "Human EBV-LCL / transfectants expressing HLA-DP(84Gly)"
+        n_samples: 1
+        source: "Human EBV-LCLs and transfectants expressing HLA-DPB1*04:01 / DPB1*05:01"
+        condition: "HLA-DP(84Gly) constitutive endogenous presentation"
+        condition_id: yamashita_2017_hla_dp84gly
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5436232"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DP HLA-DPA1*01:03/DPB1*04:01 HLA-DPB1*04:01 HLA-DPB1*05:01"
+
+  - pmid: 23817722
+    study_label: "Neumann 2013 — human primary NSCLC lung tumor HLA-I and HLA-II"
+    title: "Identification of HLA ligands and T-cell epitopes for immunotherapy of lung cancer"
+    species: "Homo sapiens"
+    override: cancer_patient
+    arm_resolution: resolved
+    arm_resolution_note: "Direct ex vivo human primary NSCLC lung tumor biopsies (122 HLA-I, 24 HLA-II, 1 non-classical; 147 rows)."
+    note: >
+      Direct ex vivo HLA class I and HLA class II immunopeptidome of primary human non-small cell
+      lung cancer (NSCLC) surgical tumor specimens (147 rows in IEDB; Neumann et al., Cancer
+      Immunol Immunother 2013, PMC11028602). #33, #36.
+    ms_samples:
+      - sample_label: "Primary human NSCLC lung tumor specimens (HLA class I)"
+        n_samples: 1
+        source: "Direct ex vivo primary human NSCLC surgical tumor tissue"
+        condition: "primary NSCLC lung tumor ex vivo (HLA-I)"
+        condition_id: neumann_2013_nsclc_class_i
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC11028602; IEDB antigen_processing_comments"
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "HLA class I"
+      - sample_label: "Primary human NSCLC lung tumor specimens (HLA class II)"
+        n_samples: 1
+        source: "Direct ex vivo primary human NSCLC surgical tumor tissue"
+        condition: "primary NSCLC lung tumor ex vivo (HLA-II)"
+        condition_id: neumann_2013_nsclc_class_ii
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC11028602; IEDB antigen_processing_comments"
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 22348091
+    study_label: "Karle 2012 — LPS-matured human moDCs pulsed with Bet v 1 pollen allergen"
+    title: "Nitration of the pollen allergen bet v 1.0101 enhances the presentation of bet v 1-derived peptides by HLA-DR on human dendritic cells"
+    species: "Homo sapiens"
+    override: activated_apc
+    arm_resolution: resolved
+    arm_resolution_note: "LPS-matured healthy donor moDCs pulsed with native or nitrated Bet v 1.0101 allergen (147 rows)."
+    note: >
+      HLA-DR immunopeptidome of LPS-matured human monocyte-derived dendritic cells pulsed with
+      native or nitrated birch pollen allergen Bet v 1.0101 (147 rows in IEDB; Karle et al.,
+      PLoS One 2012, PMC3279363). Classified as activated_apc (in vitro LPS-matured, antigen-pulsed
+      moDCs). #33, #36.
+    ms_samples:
+      - sample_label: "Healthy donor LPS-matured moDCs pulsed with Bet v 1.0101 (HLA-DR)"
+        n_samples: 1
+        source: "Healthy donor monocyte-derived dendritic cells matured with LPS and pulsed with Bet v 1"
+        condition: "LPS maturation + Bet v 1.0101 pollen allergen pulse"
+        condition_id: karle_2012_modc_betv1_lps
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3279363; IEDB antigen_processing_comments"
+        condition_combination: single
+        condition_stimulation: LPS
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 12391225
+    study_label: "Lippolis 2002 — PRIESS EBV B-LCL HLA-DRB1*04:01 nested sets"
+    title: "Analysis of MHC class II antigen processing by quantitation of peptides that constitute nested sets"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    arm_resolution: resolved
+    arm_resolution_note: "Single homozygous PRIESS EBV-transformed B-LCL HLA-DRB1*04:01 arm (147 rows)."
+    note: >
+      Naturally processed HLA-DRA*01:01/DRB1*04:01 nested peptide sets eluted from the homozygous
+      human EBV-transformed B-LCL PRIESS (147 rows in IEDB; Lippolis et al., J Immunol 2002,
+      doi:10.4049/jimmunol.169.9.5089). #33, #36.
+    ms_samples:
+      - sample_label: "PRIESS homozygous EBV B-LCL (HLA-DRA*01:01/DRB1*04:01)"
+        n_samples: 1
+        source: "Homozygous human PRIESS EBV-transformed B-lymphoblastoid cell line"
+        condition: "steady-state PRIESS EBV B-LCL culture"
+        condition_id: lippolis_2002_priess_dr0401
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 12391225; IEDB antigen_processing_comments"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DRA*01:01/DRB1*04:01"
+
+  - pmid: 39665218
+    study_label: "Miranda 2025 — human moDC HLA-DP and HLA-DR Factor VIII MAPPs"
+    title: "FVIII peptides presented on HLA-DP and identification of an A3 domain peptide binding with high affinity to the commonly expressed HLA-DP4"
+    species: "Homo sapiens"
+    override: activated_apc
+    arm_resolution: resolved
+    arm_resolution_note: "Human monocyte-derived dendritic cells pulsed with exogenous Factor VIII (117 HLA-DP, 29 HLA-DR; 146 rows)."
+    note: >
+      HLA-DP (117 rows) and HLA-DR (29 rows) immunopeptidome of human monocyte-derived dendritic
+      cells pulsed with recombinant Factor VIII (146 rows in IEDB; Miranda et al., Haematologica
+      2025, PMC12130761). Classified as activated_apc. #33, #36.
+    ms_samples:
+      - sample_label: "Human moDCs pulsed with Factor VIII (HLA-DP / HLA-DR)"
+        n_samples: 1
+        source: "Healthy donor human monocyte-derived dendritic cells pulsed with Factor VIII"
+        condition: "Factor VIII exogenous protein pulse (moDC MAPPs)"
+        condition_id: miranda_2025_modc_fviii_dp_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC12130761"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 34004174
+    study_label: "Parker 2021 — human moDC HLA-DR/DP SARS-CoV-2 spike MAPPs"
+    title: "Mapping the SARS-CoV-2 spike glycoprotein-derived peptidome presented by HLA class II on dendritic cells"
+    species: "Homo sapiens"
+    override: activated_apc
+    arm_resolution: resolved
+    arm_resolution_note: "Human monocyte-derived dendritic cells pulsed with recombinant SARS-CoV-2 spike glycoprotein (139 rows)."
+    note: >
+      HLA-DR (129 rows) and HLA-DP (10 rows) immunopeptidome of healthy donor monocyte-derived
+      dendritic cells pulsed with recombinant SARS-CoV-2 spike glycoprotein (139 rows in IEDB;
+      Parker et al., Cell Rep 2021, PMC8116342). Classified as activated_apc. #33, #36.
+    ms_samples:
+      - sample_label: "Healthy donor moDCs pulsed with SARS-CoV-2 spike protein (HLA-DR / DP)"
+        n_samples: 1
+        source: "Healthy donor human monocyte-derived dendritic cells pulsed with SARS-CoV-2 spike"
+        condition: "recombinant SARS-CoV-2 spike glycoprotein pulse (moDC MAPPs)"
+        condition_id: parker_2021_modc_sars2_spike
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC8116342; IEDB antigen_processing_comments"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 23263746
+    study_label: "Neidert 2013 — primary human glioblastoma surgical tumors HLA-I"
+    title: "Natural HLA class I ligands from glioblastoma: extending the options for immunotherapy"
+    species: "Homo sapiens"
+    override: cancer_patient
+    arm_resolution: resolved
+    arm_resolution_note: "Direct ex vivo primary glioblastoma surgical tumor specimens (4 tumors; 139 rows)."
+    note: >
+      Direct ex vivo HLA class I immunopeptidome of 4 human glioblastoma surgical tumor specimens
+      (139 rows in IEDB; Neidert et al., J Neurooncol 2013, doi:10.1007/s11060-012-1028-8).
+      #33, #36.
+    ms_samples:
+      - sample_label: "Primary human glioblastoma surgical tumor specimens (4 tumors, HLA class I)"
+        n_samples: 4
+        source: "Direct ex vivo primary human glioblastoma surgical specimens (4 patients)"
+        condition: "primary glioblastoma surgical tumor ex vivo"
+        condition_id: neidert_2013_gbm_tumors
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 23263746; IEDB antigen_processing_comments"
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "HLA class I"
+
+  - pmid: 18566446
+    study_label: "Muixí 2008 — Graves' disease autoimmune thyroid HLA-DR"
+    title: "Thyroglobulin peptides associate in vivo to HLA-DR in autoimmune thyroid glands"
+    species: "Homo sapiens"
+    override: null
+    arm_resolution: resolved
+    arm_resolution_note: "Direct ex vivo Graves' disease autoimmune thyroid gland HLA-DR elutions (134 rows)."
+    note: >
+      Direct ex vivo HLA-DR immunopeptidome of thyroid tissue from Graves' disease autoimmune
+      thyroiditis patients (134 rows in IEDB; Muixí et al., J Immunol 2008,
+      doi:10.4049/jimmunol.181.1.795). Autoimmune thyroid tissue (override=null). #33, #36.
+    ms_samples:
+      - sample_label: "Graves' disease patient thyroid glands ex vivo (HLA-DR)"
+        n_samples: 1
+        source: "Direct ex vivo thyroid tissue from Graves' disease patients"
+        condition: "Graves' disease autoimmune thyroid tissue ex vivo"
+        condition_id: muixi_2008_graves_thyroid_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 18566446; IEDB antigen_processing_comments"
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 19117535
+    study_label: "Muixí 2008 (Adv Immunol) — autoimmune thyroiditis HLA-DR"
+    title: "Peptides presented in vivo by HLA-DR in thyroid autoimmunity"
+    species: "Homo sapiens"
+    override: null
+    arm_resolution: resolved
+    arm_resolution_note: "Direct ex vivo Graves' disease / autoimmune thyroiditis HLA-DR elutions (125 rows)."
+    note: >
+      Direct ex vivo HLA-DR immunopeptidome of thyroid glands from patients with Graves' disease /
+      autoimmune thyroiditis (125 rows in IEDB; Muixí et al., Adv Immunol 2008,
+      doi:10.1016/S0065-2776(08)00606-8). Autoimmune thyroid tissue (override=null). #33, #36.
+    ms_samples:
+      - sample_label: "Autoimmune thyroiditis / Graves' disease thyroid glands ex vivo (HLA-DR)"
+        n_samples: 1
+        source: "Direct ex vivo thyroid tissue from autoimmune thyroiditis / Graves' disease patients"
+        condition: "autoimmune thyroiditis thyroid tissue ex vivo"
+        condition_id: muixi_2008_adv_immunol_thyroid_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 19117535; IEDB antigen_processing_comments"
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 17145369
+    study_label: "Gebreselassie 2006 — human B-cell line HLA-B*51:01 class I peptidome"
+    title: "Sampling of major histocompatibility complex class I-associated peptidome suggests relatively looser global association of HLA-B*5101 with peptides"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "Single cultured human mononuclear / B-cell line HLA class I arm (123 rows)."
+    note: >
+      HLA class I immunopeptidome of cultured human HLA-A*03:01/A*31:01/B*18:01/B*51:01/C*01:02/
+      C*07:02 cells characterizing HLA-B*51:01 presentation (123 rows in IEDB; Gebreselassie et
+      al., Hum Immunol 2006, PMC2269730). #33, #36.
+    ms_samples:
+      - sample_label: "Human cultured mononuclear / lymphoblastoid line (HLA-B*51:01 panel)"
+        n_samples: 1
+        source: "Cultured human mononuclear / lymphoblastoid cell line"
+        condition: "steady-state cell line culture"
+        condition_id: gebreselassie_2006_b5101_line
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC2269730"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-A*03:01 HLA-A*31:01 HLA-B*18:01 HLA-B*51:01 HLA-C*01:02 HLA-C*07:02"
+
+  - pmid: 34166618
+    study_label: "Nagler 2021 — SARS-CoV-2 infected/transduced cell lines HLA-I and HLA-II"
+    title: "Identification of presented SARS-CoV-2 HLA class I and HLA class II peptides using HLA peptidomics"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    rules:
+      - condition:
+          Cell Name: "epithelial cell"
+        override: cell_line
+        reason: "A549 / HEK293T epithelial cell lines are non-EBV tumor/immortalized cell lines"
+    arm_resolution: resolved
+    arm_resolution_note: "Human B-LCL (113 HLA-I rows) and epithelial cell lines (10 HLA-II rows) expressing SARS-CoV-2 proteins (123 rows)."
+    perturbations:
+      - "SARS-CoV-2 viral protein expression / infection in human cell lines"
+    note: >
+      HLA class I (113 rows, B-LCLs) and HLA class II (10 rows, epithelial lines) SARS-CoV-2
+      peptidome (123 rows in IEDB; Nagler et al., Cell Rep 2021, PMC8185308). #33, #36.
+    ms_samples:
+      - sample_label: "Human EBV B-LCLs expressing SARS-CoV-2 antigens (HLA class I)"
+        n_samples: 1
+        source: "Human EBV-transformed B-LCLs expressing SARS-CoV-2 antigens"
+        condition: "SARS-CoV-2 viral antigen expression (HLA-I)"
+        condition_id: nagler_2021_blcl_sars2_class_i
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC8185308"
+        condition_combination: single
+        condition_infection: "SARS-CoV-2"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA class I"
+      - sample_label: "Human epithelial cell lines expressing SARS-CoV-2 antigens (HLA class II)"
+        n_samples: 1
+        source: "Human epithelial cell lines expressing SARS-CoV-2 antigens"
+        condition: "SARS-CoV-2 viral antigen expression (HLA-II)"
+        condition_id: nagler_2021_epithelial_sars2_class_ii
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC8185308"
+        condition_combination: single
+        condition_infection: "SARS-CoV-2"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 37662941
+    study_label: "Brito-Sierra 2023 — human moDCs transfected with AAV capsid mRNA (HLA-I)"
+    title: "The HLA class I immunopeptidomes of AAV capsid proteins"
+    species: "Homo sapiens"
+    override: activated_apc
+    arm_resolution: resolved
+    arm_resolution_note: "Healthy donor monocyte-derived dendritic cells transfected with AAV capsid mRNA (123 rows)."
+    note: >
+      HLA class I immunopeptidome of healthy donor monocyte-derived dendritic cells transfected
+      with mRNA encoding AAV capsid proteins (123 rows in IEDB; Brito-Sierra et al., Front Immunol
+      2023, PMC10469481). Classified as activated_apc (in vitro mRNA-transfected moDCs). #33, #36.
+    ms_samples:
+      - sample_label: "Healthy donor moDCs transfected with AAV capsid mRNA (HLA class I)"
+        n_samples: 1
+        source: "Healthy donor human monocyte-derived dendritic cells transfected with AAV capsid mRNA"
+        condition: "AAV capsid mRNA transfection (moDC MAPPs)"
+        condition_id: brito_sierra_2023_modc_aav_mrna
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC10469481; IEDB antigen_processing_comments"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA class I"
+
+  - pmid: 18292551
+    study_label: "Stepniak 2008 — EBV B-LCL HLA-DQ2 natural ligandome"
+    title: "Large-scale characterization of natural ligands explains the unique gluten-binding properties of HLA-DQ2"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    arm_resolution: resolved
+    arm_resolution_note: "Homozygous HLA-DQ2.5 (DQA1*05:01/DQB1*02:01) EBV-transformed B-LCL elution (117 rows)."
+    note: >
+      Natural HLA-DQA1*05:01/DQB1*02:01 (HLA-DQ2.5) peptides eluted from human EBV-transformed
+      B-LCLs (117 rows in IEDB; Stepniak et al., J Immunol 2008, doi:10.4049/jimmunol.180.5.3268).
+      #33, #36.
+    ms_samples:
+      - sample_label: "Homozygous human EBV B-LCL (HLA-DQA1*05:01/DQB1*02:01)"
+        n_samples: 1
+        source: "Homozygous HLA-DQ2.5 human EBV-transformed B-LCL"
+        condition: "steady-state EBV B-LCL culture"
+        condition_id: stepniak_2008_ebv_lcl_dq2
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 18292551"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DQA1*05:01/DQB1*02:01"
+
+  - pmid: 19822231
+    study_label: "Johnson 2009 — vaccinia-infected EBV B-LCL HLA-A*02:01/B*15:01"
+    title: "Discovery of naturally processed and HLA-presented class I peptides from vaccinia virus infection using mass spectrometry for vaccine development"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    arm_resolution: resolved
+    arm_resolution_note: "Vaccinia virus-infected human EBV B-LCL HLA class I elution (116 rows)."
+    perturbations:
+      - "Live vaccinia virus infection of human EBV-transformed B-LCL"
+    note: >
+      HLA-A*02:01 / HLA-B*15:01 vaccinia virus peptides eluted from live vaccinia-infected human
+      EBV-transformed B cells (116 rows in IEDB; Johnson et al., Vaccine 2009, PMC2787804).
+      #33, #36.
+    ms_samples:
+      - sample_label: "Human EBV B-LCL infected with live vaccinia virus (HLA-A*02:01, B*15:01)"
+        n_samples: 1
+        source: "Human EBV-transformed B-LCL infected with live vaccinia virus"
+        condition: "live vaccinia virus infection"
+        condition_id: johnson_2009_blcl_vaccinia
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC2787804; IEDB antigen_processing_comments"
+        condition_combination: single
+        condition_infection: "Vaccinia virus"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-A*02:01 HLA-B*15:01"
+
+  - pmid: 39394480
+    study_label: "Huber 2025 — primary melanoma proteogenomic neoantigen HLA-I & HLA-II"
+    title: "A comprehensive proteogenomic pipeline for neoantigen discovery to advance personalized cancer immunotherapy"
+    species: "Homo sapiens"
+    override: cancer_patient
+    arm_resolution: resolved
+    arm_resolution_note: "Melanoma tumor fragments and derived cultures partitioned into HLA-I (72 rows) and HLA-II (41 rows) (113 rows)."
+    note: >
+      Proteogenomic HLA class I (72 rows) and HLA class II (41 rows) immunopeptidome of primary
+      and metastatic human melanoma tumor fragments (113 rows in IEDB; Huber et al., Nat Biotechnol
+      2025, PMC12339364). #33, #36.
+    ms_samples:
+      - sample_label: "Human melanoma tumor specimens (HLA class I)"
+        n_samples: 1
+        source: "Human cutaneous, acral lentiginous, and metastatic melanoma tumor fragments"
+        condition: "primary / metastatic melanoma tumor (HLA-I)"
+        condition_id: huber_2025_melanoma_class_i
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC12339364; IEDB antigen_processing_comments"
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "HLA class I"
+      - sample_label: "Human melanoma tumor specimens (HLA class II)"
+        n_samples: 1
+        source: "Human cutaneous, acral lentiginous, and metastatic melanoma tumor fragments"
+        condition: "primary / metastatic melanoma tumor (HLA-II)"
+        condition_id: huber_2025_melanoma_class_ii
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC12339364; IEDB antigen_processing_comments"
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 26707565
+    study_label: "Zhou 2016 — HEK293T HLA-DQ2/DQ8/DQ5/DQ6 transfectants (+/- HLA-DM)"
+    title: "Type 1 diabetes associated HLA-DQ2 and DQ8 molecules are relatively resistant to HLA-DM mediated release of invariant chain-derived CLIP peptides"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "Mono-allelic HEK293T transfectants across 6 HLA-DQ heterodimers (106 rows)."
+    note: >
+      Natural HLA-DQ peptides eluted from HEK293T cells transfected with HLA-DQ2, DQ8, DQ5, and
+      DQ6 heterodimers with or without HLA-DM (106 rows in IEDB; Zhou et al., Eur J Immunol 2016,
+      doi:10.1002/eji.201545942). #33, #36.
+    ms_samples:
+      - sample_label: "HEK293T transfectant expressing HLA-DQA1*01:02/DQB1*06:02 (DQ6)"
+        n_samples: 1
+        source: "Human HEK293T cells transfected with HLA-DQA1*01:02/DQB1*06:02 (+/- HLA-DM)"
+        condition: "mono-allelic HLA-DQ6 transfection (+/- HLA-DM)"
+        condition_id: zhou_2016_hek293t_dq0102_0602
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 26707565; IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DQA1*01:02/DQB1*06:02"
+      - sample_label: "HEK293T transfectant expressing HLA-DQA1*05:01/DQB1*02:01 (DQ2)"
+        n_samples: 1
+        source: "Human HEK293T cells transfected with HLA-DQA1*05:01/DQB1*02:01 (+/- HLA-DM)"
+        condition: "mono-allelic HLA-DQ2 transfection (+/- HLA-DM)"
+        condition_id: zhou_2016_hek293t_dq0501_0201
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 26707565; IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DQA1*05:01/DQB1*02:01"
+      - sample_label: "HEK293T transfectant expressing HLA-DQA1*05:01/DQB1*03:02"
+        n_samples: 1
+        source: "Human HEK293T cells transfected with HLA-DQA1*05:01/DQB1*03:02 (+/- HLA-DM)"
+        condition: "mono-allelic HLA-DQA1*05:01/DQB1*03:02 transfection (+/- HLA-DM)"
+        condition_id: zhou_2016_hek293t_dq0501_0302
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 26707565; IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DQA1*05:01/DQB1*03:02"
+      - sample_label: "HEK293T transfectant expressing HLA-DQA1*01:01/DQB1*05:01 (DQ5)"
+        n_samples: 1
+        source: "Human HEK293T cells transfected with HLA-DQA1*01:01/DQB1*05:01 (+/- HLA-DM)"
+        condition: "mono-allelic HLA-DQ5 transfection (+/- HLA-DM)"
+        condition_id: zhou_2016_hek293t_dq0101_0501
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 26707565; IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DQA1*01:01/DQB1*05:01"
+      - sample_label: "HEK293T transfectant expressing HLA-DQA1*03:01/DQB1*02:01"
+        n_samples: 1
+        source: "Human HEK293T cells transfected with HLA-DQA1*03:01/DQB1*02:01 (+/- HLA-DM)"
+        condition: "mono-allelic HLA-DQA1*03:01/DQB1*02:01 transfection (+/- HLA-DM)"
+        condition_id: zhou_2016_hek293t_dq0301_0201
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 26707565; IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DQA1*03:01/DQB1*02:01"
+      - sample_label: "HEK293T transfectant expressing HLA-DQA1*03:01/DQB1*03:02 (DQ8)"
+        n_samples: 1
+        source: "Human HEK293T cells transfected with HLA-DQA1*03:01/DQB1*03:02 (+/- HLA-DM)"
+        condition: "mono-allelic HLA-DQ8 transfection (+/- HLA-DM)"
+        condition_id: zhou_2016_hek293t_dq0301_0302
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 26707565; IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DQA1*03:01/DQB1*03:02"
+
+  - pmid: 14978097
+    study_label: "Hickman 2004 — 721.221 EBV B-LCL soluble HLA-B*18:01"
+    title: "Toward a definition of self: proteomic evaluation of the class I peptide repertoire"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    arm_resolution: resolved
+    arm_resolution_note: "Single mono-allelic 721.221 EBV B-LCL soluble HLA-B*18:01 arm (103 rows)."
+    note: >
+      Endogenous HLA-B*18:01 peptides eluted from soluble-MHC-transfected human EBV-transformed
+      B-LCLs (103 rows in IEDB; Hickman et al., J Immunol 2004,
+      doi:10.4049/jimmunol.172.5.2944). #33, #36.
+    ms_samples:
+      - sample_label: "Human EBV B-LCL transfectant expressing soluble HLA-B*18:01"
+        n_samples: 1
+        source: "Human EBV-transformed B-LCL expressing soluble HLA-B*18:01"
+        condition: "mono-allelic soluble HLA-B*18:01 transduction"
+        condition_id: hickman_2004_blcl_b1801
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 14978097"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*18:01"
+
+  - pmid: 16075062
+    study_label: "Suri 2005 — NOD mouse I-Ag7 vs HLA-DQ8 transgenic B-cell hybridomas"
+    title: "Natural peptides selected by diabetogenic DQ8 and murine I-A(g7) molecules show common sequence specificity"
+    species: "Mus musculus"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "IEDB MHC restriction cleanly separates murine I-Ag7 (114 rows) from chimeric transgenic HLA-DQ8 (101 rows) in M12.C3 x NOD B-cell hybridomas (215 rows)."
+    note: >
+      Natural class II peptides eluted from M12.C3 B-cell lymphoma fused to LPS-activated
+      splenocytes from wild-type NOD mice (H2-AA*d/AB*g7, 114 rows) or HLA-DQ8 transgenic NOD
+      mice (HLA-DQ8, 101 rows; Suri et al., J Clin Invest 2005, PMC1242191). Chimeric mouse-host
+      / human-HLA-DQ8 arm tracked in species_contexts.yaml. #33, #36, #46.
+    ms_samples:
+      - sample_label: "M12.C3 x WT NOD mouse B-cell hybridoma (H2-AA*d/AB*g7)"
+        n_samples: 1
+        source: "Murine M12.C3 B-cell lymphoma fused with wild-type NOD mouse splenocytes"
+        condition: "WT NOD mouse B-cell hybridoma (native H2-Ag7)"
+        condition_id: suri_2005_nod_iag7_hybridoma
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC1242191; IEDB antigen_processing_comments"
+        condition_mhc_context: endogenous_mhc
+        condition_material: cultured
+        mhc_class: II
+        mhc: "H2-AA*d/AB*g7"
+      - sample_label: "M12.C3 x HLA-DQ8 transgenic NOD mouse B-cell hybridoma (HLA-DQ8)"
+        n_samples: 1
+        source: "Murine M12.C3 B-cell lymphoma fused with HLA-DQ8 transgenic NOD mouse splenocytes"
+        condition: "HLA-DQ8 transgenic NOD mouse B-cell hybridoma"
+        condition_id: suri_2005_nod_hla_dq8_tg_hybridoma
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC1242191; IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transgenic
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DQA1*03:01/DQB1*03:02"
+
+  - pmid: 15240697
+    study_label: "Muntasell 2004 — rat RINm5F pancreatic beta-cell line expressing HLA-DRB1*04:01 (+/- Ii, HLA-DM)"
+    title: "Dissection of the HLA-DR4 peptide repertoire in endocrine epithelial cells: strong influence of invariant chain and HLA-DM expression on the nature of ligands"
+    species: "Rattus norvegicus"
+    override: cell_line
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "Rat RINm5F insulinoma cell line transfected with human HLA-DRB1*04:01 alone, +Ii, or +Ii+HLA-DM (101 rows)."
+    perturbations:
+      - "HLA-DRB1*04:01 + invariant chain (CD74) +/- HLA-DM transfection in rat RINm5F cells"
+    note: >
+      Chimeric rat RINm5F pancreatic beta-cell insulinoma line stably transfected with human
+      HLA-DRB1*04:01 (+/- human invariant chain Ii and HLA-DM; 101 rows in IEDB; Muntasell et
+      al., J Immunol 2004, doi:10.4049/jimmunol.173.2.1081). Tracked as mhc_transfectant in
+      species_contexts.yaml. #33, #36, #46.
+    ms_samples:
+      - sample_label: "Rat RINm5F insulinoma transfected with human HLA-DRB1*04:01 (+/- Ii, HLA-DM)"
+        n_samples: 3
+        source: "Rat RINm5F pancreatic beta-cell insulinoma line transfected with human HLA-DRB1*04:01"
+        condition: "HLA-DRB1*04:01 + Ii +/- HLA-DM transfection in rat RINm5F"
+        condition_id: muntasell_2004_rinm5f_hla_dr0401
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 15240697; IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DRB1*04:01"
+
+  - pmid: 28159928
+    study_label: "Backert 2017 — hematological malignancies (AML/CLL/CML/MM) HLA-I meta-analysis"
+    title: "A meta-analysis of HLA peptidome composition in different hematological entities: entity-specific dividing lines and 'pan-leukemia' antigens"
+    species: "Homo sapiens"
+    override: cancer_patient
+    arm_resolution: resolved
+    arm_resolution_note: "Hematological malignancy patient PBMCs across AML (25), CLL (25), CML (25), and multiple myeloma (25) (100 rows)."
+    note: >
+      HLA class I immunopeptidome of hematological malignancy patient PBMCs across AML, CLL, CML,
+      and multiple myeloma (100 rows in IEDB; Backert et al., Oncotarget 2017, PMC5470970).
+      #33, #36.
+    ms_samples:
+      - sample_label: "Human hematological malignancy patient PBMCs (AML, CLL, CML, MM; HLA-I)"
+        n_samples: 4
+        source: "Primary human AML, CLL, CML, and multiple myeloma patient PBMCs"
+        condition: "hematological malignancy PBMCs ex vivo"
+        condition_id: backert_2017_hematologic_pbmcs
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5470970; IEDB antigen_processing_comments"
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "HLA-A*02:01 HLA-A*03:01 HLA-B*18:01 HLA-B*07:02"
+
+  - pmid: 32531997
+    study_label: "Müller 2020 — human HeLa-Kb (mouse H2-K*b) infected with Orf virus D1701-V"
+    title: "Orf Virus-Based Vaccine Vector D1701-V Induces Strong CD8+ T Cell Response against the Transgene but Not against ORFV-Derived Epitopes"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "Single chimeric human HeLa-Kb (stably expressing mouse H2-K*b) infected with Orf virus D1701 arm (36 rows)."
+    perturbations:
+      - "Mouse H2-K*b transfection in human HeLa cells + Orf virus strain D1701 infection (MOI=5, 20h)"
+    note: >
+      Chimeric human HeLa cells stably transfected with mouse H2-K*b (HeLa-Kb) infected with Orf
+      virus strain D1701 (MOI=5, 20 h post-infection; 36 ORFV H2-K*b rows in IEDB; Müller et al.,
+      Vaccines 2020, PMC7349966, doi:10.3390/vaccines8020295). Tracked in species_contexts.yaml. #46.
+    ms_samples:
+      - sample_label: "Human HeLa-Kb stably expressing mouse H2-K*b (Orf virus D1701 infected)"
+        n_samples: 1
+        source: "Human HeLa epithelial cells stably expressing mouse H2-K*b, infected with ORFV D1701"
+        condition: "mouse H2-K*b stable transfection + Orf virus D1701 infection"
+        condition_id: muller_2020_hela_kb_orfv
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC7349966; IEDB assay_comments"
+        condition_combination: single
+        condition_infection: "Orf virus strain D1701"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "H2-K*b"
+
+  - pmid: 41991935
+    study_label: "PMID 41991935 — murine LK 35.2 B-cell hybridoma pulsed with hen egg lysozyme (H2-Ak)"
+    title: "Immune-induced TCR-like antibodies regulate specific T cell response in mice"
+    species: "Mus musculus"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "Single murine LK 35.2 B-cell hybridoma pulsed with exogenous hen egg lysozyme (HEL) H2-AA*k/AB*k arm (35 rows)."
+    note: >
+      Murine LK 35.2 B-cell lymphoma hybridoma pulsed with exogenous hen egg lysozyme (HEL,
+      Gallus gallus), MHC class II H2-AA*k/AB*k-bound peptides acid-eluted and identified by LC-MS
+      (35 rows in IEDB; Nat Commun 2026, PMC13087043, doi:10.1038/s41467-026-71384-1). Tracked as
+      exogenous_antigen in species_contexts.yaml. #46.
+    ms_samples:
+      - sample_label: "Murine LK 35.2 B-cell hybridoma pulsed with HEL protein (H2-AA*k/AB*k)"
+        n_samples: 1
+        source: "Murine LK 35.2 B-cell hybridoma pulsed with exogenous hen egg lysozyme (HEL)"
+        condition: "exogenous hen egg lysozyme (HEL) protein pulse"
+        condition_id: pmid_41991935_lk35_2_hel_pulse
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC13087043; IEDB antigen_processing_comments"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "H2-AA*k/AB*k"
