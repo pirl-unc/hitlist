@@ -1,13 +1,17 @@
-# Active Hitlist Tasks (`v2.46.0`)
+# Active Hitlist Tasks (`v2.47.0`)
 
-Historical completed backlogs (`v1.x`–`v2.45.0`) are preserved in git history.
+Historical completed backlogs (`v1.x`–`v2.46.0`) are preserved in git history.
 
-## Current Release (`v2.46.0`, `#680` / `#678` Wave 2 + De-slop `training_release_gate` & sidecars)
+## Current Release (`v2.47.0`, `#980` Wave 7 + `#677` + `#46` Chimeric Queue + `#36`/`#33` Wave 8 + De-slop)
 
-- [x] De-slop ceremonial gate & dead sidecars:
-  - Removed `hitlist/training_release_gate.py` (-828 lines), `hitlist/data/evidence_revisions/training_release_gate_contract.json` (-218 lines), `hitlist/data/evidence_revisions/wolf_levy_companion_crosswalk_audit.json`, `tests/test_wolf_levy_crosswalk_audit.py`, and `tests/test_training_release_gate.py`.
-  - Consolidated `assign_lineage_grouped_splits()` and `audit_training_release_diff()` into `hitlist/split_audit.py` with inline column tuples (no sidecar JSON) and shrunk `hitlist/__init__.py` exports.
-  - Replaced `hitlist qc training-release-gate` (throwaway 80/10/10 split + nested JSON) with flat, pipeable CSV `hitlist qc lineage-coverage` backed by `qc.lineage_coverage()` in `hitlist/qc.py`.
-- [x] Expanded `hitlist/data/specimen_lineage.yaml` with **12 primary-source-verified high-volume human MS cohorts** (+98 entities, +82 contexts → **388 entities / 366 contexts across 25 cohorts**, lifting human MS coverage from **35.6% → 61.4% (~3.51M / 5.71M rows)** with zero fabricated specimen/acquisition IDs, including named patient donors for Khazan-Kost `P1`–`P14` and Chong 2020 paired lung tumor/normal `C3N-02289` & `C3N-02671`).
-- [x] Verified `#705` (PR `#724` already confirmed primary 2020.12 `sample_hits` lacks run/result keys and PRIDE includes QC-excluded runs, so `PMID 33858848` specimen/acquisition remain honestly `unknown`).
-- [ ] Pass `./format.sh`, `./lint.sh`, full targeted unit suites, PR CI, merge, and deploy `2.46.0` to PyPI.
+- [x] De-slop 2 dead zero-caller single-paper modules and their JSON sidecars:
+  - Removed `hitlist/nanaware_2019_do.py`, `hitlist/hap1_selection_covariates.py`, `hitlist/data/evidence_revisions/nanaware_2019_pxd010301.json`, `hitlist/data/evidence_revisions/hap1_selection_covariates_contract.json`, and 6 deprecated `hitlist/__init__.py` exports.
+- [x] `#980` Wave 7 + `#677` Miyamae 2026 audit:
+  - Live-checked Miyamae 2026 bioRxiv `10.64898/2026.10.06.756904` on `2026-11-30` (still `license=cc_no`, non-redistributable) and updated `canine_dla_atlas_qualification.json`.
+  - Audited Bat/Horse/Sheep open-license cellular MS availability (strictly excluding synthetic RPLD-MS; no new CC-BY cellular MS supplements exist publicly as of `2026-11-30`).
+  - Registered **12 live-verified UniProt reference proteomes** in `hitlist/downloads.py` (`Toxoplasma gondii`, `Babesia bovis`, `Brucella abortus`, `Fusobacterium nucleatum`, `Staphylococcus caprae`, `Listeria monocytogenes`, `Mycolicibacterium smegmatis`, `Francisella tularensis`, `Orthopoxvirus vaccinia`, `Foot-and-mouth disease virus`, `Cyprinid herpesvirus 2`, `Hendra virus`, `Equid alphaherpesvirus 1`).
+- [x] `#46` Unreviewed chimeric queue:
+  - Added primary-source `hitlist/data/species_contexts.yaml` records for all 3 `warn` unreviewed chimeric studies (`42155283`, `32531997`, `41991935`) plus 2 queued chimeric studies (`15240697`, `16075062`) → **28 reviewed PMIDs**, **0 remaining `warn` unreviewed chimeric studies**.
+- [x] `#33` / `#36` Human Curation Coverage Wave 8:
+  - Curated **all 30 remaining uncurated medium human studies (`100–315` rows, `4,806` rows)** + 2 non-human chimeric studies (`32531997`, `41991935`) in `hitlist/data/pmid_overrides.yaml` → **0 remaining uncurated human studies `>= 100` rows**.
+- [ ] Pass `./format.sh`, `./lint.sh`, targeted pytest suite, live corpus smoke checks, PR CI, merge, and deploy `2.47.0` to PyPI.

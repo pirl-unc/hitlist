@@ -29,18 +29,18 @@ def test_review_manifest_records_coverage_and_explicit_queue():
     payload = load_species_contexts()
     inventory = payload["inventory"]
     assert inventory["corpus"] == "ci-corpus-v2"
-    assert inventory["n_reviewed_pmids"] == 23
+    assert inventory["n_reviewed_pmids"] == 28
     assert inventory["n_reviewed_flagged_rows"] == 95442
     assert inventory["n_flagged_rows"] == 96838
     assert inventory["reviewed_flagged_fraction"] == "0.9856"
-    assert inventory["n_review_queue_pmids"] == 204
+    assert inventory["n_review_queue_pmids"] == 202
     assert inventory["n_missing_pmid_flagged_rows"] == 423
     assert set(inventory["reviewed_pmids"]).isdisjoint(inventory["review_queue_pmids"])
 
 
 def test_complete_registry_includes_unattached_and_unresolved_reviews():
     contexts = generate_species_contexts_table()
-    assert contexts.pmid.nunique() == 23
+    assert contexts.pmid.nunique() == 28
     # This review is useful before observation attribution exists: the audit
     # table carries it, while an empty condition_ids prevents PMID broadcast.
     equine = contexts[contexts.species_context_id == "mouse_p815_expressing_equine_mhc"].iloc[0]
@@ -267,3 +267,46 @@ def test_liang_2026_hla_tg_mouse_context_and_four_axis_schema():
     )
     assert disagree["effector_species"] == "Homo sapiens"
     assert disagree["mhc_donor_individual"] == ""
+
+
+def test_wave8_chimeric_queue_links_and_axes():
+    """#46: newly reviewed warn chimeric PMIDs link to their curated sample arms."""
+    samples = generate_ms_samples_table()
+
+    rinm5f = samples[
+        (samples.pmid == 15240697) & (samples.condition_id == "muntasell_2004_rinm5f_hla_dr0401")
+    ].iloc[0]
+    assert rinm5f.species_context_kind == "mhc_transfectant"
+    assert rinm5f.presenting_species == "Rattus norvegicus"
+    assert rinm5f.introduced_mhc_species == "Homo sapiens"
+
+    dq8 = samples[
+        (samples.pmid == 16075062) & (samples.condition_id == "suri_2005_nod_hla_dq8_tg_hybridoma")
+    ].iloc[0]
+    assert dq8.species_context_kind == "mhc_transgenic"
+    assert dq8.presenting_species == "Mus musculus"
+    assert dq8.introduced_mhc_species == "Homo sapiens"
+
+    hela_kb = samples[
+        (samples.pmid == 32531997) & (samples.condition_id == "muller_2020_hela_kb_orfv")
+    ].iloc[0]
+    assert hela_kb.species_context_kind == "mhc_transfectant"
+    assert hela_kb.presenting_species == "Homo sapiens"
+    assert hela_kb.introduced_mhc_species == "Mus musculus"
+
+    hel = samples[
+        (samples.pmid == 41991935) & (samples.condition_id == "pmid_41991935_lk35_2_hel_pulse")
+    ].iloc[0]
+    assert hel.species_context_kind == "exogenous_antigen"
+    assert hel.presenting_species == "Mus musculus"
+    assert hel.supported_foreign_species == "Gallus gallus"
+
+    jesthom = samples[
+        (samples.pmid == 42155283) & (samples.condition_id == "li_2026_jesthom_ebv_lcl")
+    ].iloc[0]
+    assert jesthom.species_context_kind == "culture_supplement"
+    assert jesthom.supported_foreign_species == "Bos taurus"
+
+    pbmc = samples[(samples.pmid == 42155283) & (samples.condition_id == "li_2026_ms_pbmc")].iloc[0]
+    assert pbmc.species_context_kind == "native"
+    assert pbmc.in_vivo_host_species == "Homo sapiens"

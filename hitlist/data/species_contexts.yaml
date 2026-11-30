@@ -9,21 +9,23 @@ inventory:
     is_engineered_mhc, or xenograft. The flags selected papers for review; they
     were not accepted as evidence.
     PMID 42199926 was additionally reviewed from original canine/DLA workbooks
-    on 2026-10-08, and PMID 42402043 (T. gondii HLA-A2/DR1 transgenic mice) was
-    added on 2026-11-30 after fixing host-axis chimerism detection (#46).
+    on 2026-10-08, PMID 42402043 (T. gondii HLA-A2/DR1 transgenic mice) was
+    added on 2026-11-30 after fixing host-axis chimerism detection (#46), and
+    PMIDs 15240697, 16075062, 32531997, 41991935, and 42155283 were added on
+    2026-11-30 to clear the remaining unreviewed warn chimeric queue (#46).
     Observation/flagged-row coverage remains the original v2 corpus snapshot;
     candidate and reviewed PMID counts include these additions.
   n_observation_rows: 4398040
   n_flagged_rows: 96838
   n_flagged_pmids: 223
-  n_candidate_pmids: 227
-  n_reviewed_pmids: 23
+  n_candidate_pmids: 230
+  n_reviewed_pmids: 28
   n_reviewed_flagged_rows: 95442
   reviewed_flagged_fraction: "0.9856"
-  n_review_queue_pmids: 204
+  n_review_queue_pmids: 202
   n_missing_pmid_flagged_rows: 423
-  reviewed_pmids: [18512783, 20112406, 21209280, 22299025, 22544926, 22898188, 26495903, 26740625, 26811146, 26992070, 27893789, 28188227, 28315936, 29314611, 29393594, 29615400, 30484775, 30573663, 32502341, 33725478, 39111711, 42199926, 42402043]
-  review_queue_pmids: [1318201, 1319610, 1323833, 1371527, 1378019, 1380674, 1383319, 1578131, 1656276, 1697879, 1721832, 1737923, 2459204, 2477244, 2480232, 2809202, 7500030, 7511673, 7514128, 7519208, 7521666, 7522161, 7537302, 7595200, 7604034, 7650494, 7708669, 7743181, 7814870, 7947455, 8084337, 8144888, 8144889, 8171015, 8228825, 8265661, 8268130, 8315383, 8370082, 8437623, 8477806, 8606061, 8625990, 8726461, 8746565, 8806802, 8871645, 8906823, 8920873, 8921955, 8947604, 8958276, 8981922, 8982766, 8982770, 9036993, 9040010, 9064319, 9096370, 9130268, 9144467, 9174606, 9297530, 9368599, 9418131, 9521085, 9529148, 9529149, 9551903, 9627000, 9652824, 9693969, 9759870, 9759881, 9846695, 9916705, 9933100, 10190902, 10233671, 10380706, 10430937, 10452992, 10477598, 10583947, 10590255, 10807784, 10894169, 10958351, 11009082, 11180106, 11207252, 11441068, 11465105, 11535811, 11564833, 11801660, 11859148, 11884537, 11905843, 12042320, 12083518, 12083519, 12124879, 12391225, 12406194, 12538696, 12542794, 12548559, 12571864, 12589760, 12648094, 12663770, 12682247, 12727928, 12734347, 12756272, 12778490, 12845499, 12882830, 12939341, 12960328, 14530340, 14595439, 14734614, 14978103, 15096478, 15096482, 15118850, 15240697, 15565337, 15651071, 15845547, 16075062, 16105036, 16393994, 16423049, 16479539, 16493087, 16849447, 17517108, 17620420, 17848196, 17944901, 18160138, 18250455, 18361933, 18426793, 19206147, 19676074, 19700193, 19789338, 19949070, 19950171, 20017190, 20093428, 20309862, 20705101, 20934997, 21037588, 22039305, 22403068, 22467652, 22537173, 22539795, 22944299, 22973070, 23209377, 23382674, 23455500, 23578666, 23885222, 24029580, 24127554, 24244658, 24806963, 24958902, 25135637, 25156726, 25348595, 25413013, 25428506, 25958206, 26085090, 26703475, 27054574, 27550523, 28711866, 28935714, 29550802, 29588316, 29599287, 29974988, 30305319, 30425106, 30778481, 31213507, 31666297, 31776204, 31796585, 32102875, 33539685, 33637105, 34526989, 34987519]
+  reviewed_pmids: [15240697, 16075062, 18512783, 20112406, 21209280, 22299025, 22544926, 22898188, 26495903, 26740625, 26811146, 26992070, 27893789, 28188227, 28315936, 29314611, 29393594, 29615400, 30484775, 30573663, 32502341, 32531997, 33725478, 39111711, 41991935, 42155283, 42199926, 42402043]
+  review_queue_pmids: [1318201, 1319610, 1323833, 1371527, 1378019, 1380674, 1383319, 1578131, 1656276, 1697879, 1721832, 1737923, 2459204, 2477244, 2480232, 2809202, 7500030, 7511673, 7514128, 7519208, 7521666, 7522161, 7537302, 7595200, 7604034, 7650494, 7708669, 7743181, 7814870, 7947455, 8084337, 8144888, 8144889, 8171015, 8228825, 8265661, 8268130, 8315383, 8370082, 8437623, 8477806, 8606061, 8625990, 8726461, 8746565, 8806802, 8871645, 8906823, 8920873, 8921955, 8947604, 8958276, 8981922, 8982766, 8982770, 9036993, 9040010, 9064319, 9096370, 9130268, 9144467, 9174606, 9297530, 9368599, 9418131, 9521085, 9529148, 9529149, 9551903, 9627000, 9652824, 9693969, 9759870, 9759881, 9846695, 9916705, 9933100, 10190902, 10233671, 10380706, 10430937, 10452992, 10477598, 10583947, 10590255, 10807784, 10894169, 10958351, 11009082, 11180106, 11207252, 11441068, 11465105, 11535811, 11564833, 11801660, 11859148, 11884537, 11905843, 12042320, 12083518, 12083519, 12124879, 12391225, 12406194, 12538696, 12542794, 12548559, 12571864, 12589760, 12648094, 12663770, 12682247, 12727928, 12734347, 12756272, 12778490, 12845499, 12882830, 12939341, 12960328, 14530340, 14595439, 14734614, 14978103, 15096478, 15096482, 15118850, 15565337, 15651071, 15845547, 16105036, 16393994, 16423049, 16479539, 16493087, 16849447, 17517108, 17620420, 17848196, 17944901, 18160138, 18250455, 18361933, 18426793, 19206147, 19676074, 19700193, 19789338, 19949070, 19950171, 20017190, 20093428, 20309862, 20705101, 20934997, 21037588, 22039305, 22403068, 22467652, 22537173, 22539795, 22944299, 22973070, 23209377, 23382674, 23455500, 23578666, 23885222, 24029580, 24127554, 24244658, 24806963, 24958902, 25135637, 25156726, 25348595, 25413013, 25428506, 25958206, 26085090, 26703475, 27054574, 27550523, 28711866, 28935714, 29550802, 29588316, 29599287, 29974988, 30305319, 30425106, 30778481, 31213507, 31666297, 31776204, 31796585, 32102875, 33539685, 33637105, 34526989, 34987519]
 
 records:
   - pmid: 18512783
@@ -600,3 +602,174 @@ records:
       Toxoplasma gondii pathogen peptides eluted by mild acid elution from transgenic
       Mus musculus splenocytes expressing introduced human HLA-A*02:01. Added after
       extending host-axis chimerism detection to pathogen-infected MHC-transgenic systems (#46).
+
+  - pmid: 15240697
+    species_context_id: rat_rinm5f_hla_dr0401_transfectant
+    condition_ids:
+      - muntasell_2004_rinm5f_hla_dr0401
+    species_context_status: resolved
+    species_context_scope: >-
+      rat RINm5F pancreatic beta-cell insulinoma transfected with human HLA-DRB1*04:01
+      (+/- human invariant chain CD74 and HLA-DM)
+    species_context_kind: mhc_transfectant
+    species_context_reference: >-
+      https://doi.org/10.4049/jimmunol.173.2.1081 — Materials and Methods, Cell lines and
+      transfections (RINm5F-DR4, -DR4Ii, -DR4IiDM)
+    presenting_species: Rattus norvegicus
+    in_vivo_host_species: ""
+    lineage_host_species: ""
+    introduced_mhc_species: Homo sapiens
+    effector_species: ""
+    mhc_donor_individual: ""
+    supported_foreign_species: ""
+    reviewed_candidate_species: "Homo sapiens;Rattus norvegicus"
+    species_context_note: >-
+      Endogenous rat pancreatic beta-cell proteome peptides presented on introduced human
+      HLA-DRB1*04:01 in cultured rat RINm5F insulinoma transfectants. Moved from review_queue_pmids
+      to reviewed_pmids during Wave 8 chimeric curation (#46).
+
+  - pmid: 16075062
+    species_context_id: nod_wt_m12c3_iag7_hybridoma
+    condition_ids:
+      - suri_2005_nod_iag7_hybridoma
+    species_context_status: resolved
+    species_context_scope: >-
+      murine M12.C3 B-cell lymphoma fused to wild-type NOD mouse splenocytes expressing
+      native murine H2-AA*d/AB*g7
+    species_context_kind: native
+    species_context_reference: >-
+      https://pmc.ncbi.nlm.nih.gov/articles/PMC1242191/ — Methods, Mice and B cell hybridomas
+    presenting_species: Mus musculus
+    in_vivo_host_species: ""
+    lineage_host_species: ""
+    introduced_mhc_species: ""
+    effector_species: ""
+    mhc_donor_individual: ""
+    supported_foreign_species: ""
+    reviewed_candidate_species: Mus musculus
+    species_context_note: >-
+      Native murine H2-Ag7 arm of Suri 2005 (M12.C3 x WT NOD mouse hybridoma). Kept separate
+      from the chimeric HLA-DQ8 transgenic NOD hybridoma arm.
+
+  - pmid: 16075062
+    species_context_id: nod_hla_dq8_tg_m12c3_hybridoma
+    condition_ids:
+      - suri_2005_nod_hla_dq8_tg_hybridoma
+    species_context_status: resolved
+    species_context_scope: >-
+      murine M12.C3 B-cell lymphoma fused to HLA-DQ8 transgenic NOD mouse splenocytes
+      expressing introduced human HLA-DQ8
+    species_context_kind: mhc_transgenic
+    species_context_reference: >-
+      https://pmc.ncbi.nlm.nih.gov/articles/PMC1242191/ — Methods, Mice and B cell hybridomas
+    presenting_species: Mus musculus
+    in_vivo_host_species: ""
+    lineage_host_species: ""
+    introduced_mhc_species: Homo sapiens
+    effector_species: ""
+    mhc_donor_individual: ""
+    supported_foreign_species: ""
+    reviewed_candidate_species: "Homo sapiens;Mus musculus"
+    species_context_note: >-
+      Murine B-cell hybridoma derived from HLA-DQ8 transgenic NOD mouse splenocytes presenting
+      endogenous murine self-peptides on introduced human HLA-DQ8. Moved from review_queue_pmids
+      to reviewed_pmids (#46).
+
+  - pmid: 32531997
+    species_context_id: human_hela_kb_orfv_transfectant
+    condition_ids:
+      - muller_2020_hela_kb_orfv
+    species_context_status: resolved
+    species_context_scope: >-
+      human HeLa epithelial cells stably transfected with murine H2-K*b (HeLa-Kb) infected
+      with Orf virus strain D1701 (MOI=5, 20 h)
+    species_context_kind: mhc_transfectant
+    species_context_reference: >-
+      https://pmc.ncbi.nlm.nih.gov/articles/PMC7349966/ — Materials and Methods, Cell lines
+      and MHC ligandome analysis (HeLa-Kb)
+    presenting_species: Homo sapiens
+    in_vivo_host_species: ""
+    lineage_host_species: ""
+    introduced_mhc_species: Mus musculus
+    effector_species: ""
+    mhc_donor_individual: ""
+    supported_foreign_species: ""
+    reviewed_candidate_species: "Homo sapiens;Mus musculus;Orf virus"
+    species_context_note: >-
+      Chimeric human HeLa cells stably expressing introduced mouse H2-K*b infected with Orf
+      virus D1701. Cleared from the warn unreviewed chimeric queue (#46).
+
+  - pmid: 41991935
+    species_context_id: mouse_lk35_2_hel_exogenous_pulse
+    condition_ids:
+      - pmid_41991935_lk35_2_hel_pulse
+    species_context_status: resolved
+    species_context_scope: >-
+      murine LK 35.2 B-cell hybridoma pulsed in culture with exogenous hen egg lysozyme
+      (Gallus gallus HEL) for H2-AA*k/AB*k MHC-II elution
+    species_context_kind: exogenous_antigen
+    species_context_reference: >-
+      https://pmc.ncbi.nlm.nih.gov/articles/PMC13087043/ — Methods, MHC-II peptide elution
+      from HEL-pulsed LK 35.2 cells
+    presenting_species: Mus musculus
+    in_vivo_host_species: ""
+    lineage_host_species: ""
+    introduced_mhc_species: ""
+    effector_species: ""
+    mhc_donor_individual: ""
+    supported_foreign_species: Gallus gallus
+    reviewed_candidate_species: "Gallus gallus;Mus musculus"
+    species_context_note: >-
+      Native murine H2-Ak presentation on murine LK 35.2 B cells pulsed with exogenous chicken
+      (Gallus gallus) hen egg lysozyme protein; not an engineered MHC chimera. Cleared from
+      the warn unreviewed chimeric queue (#46).
+
+  - pmid: 42155283
+    species_context_id: li_2026_ebv_lcl_fbs_supplement
+    condition_ids:
+      - li_2026_jesthom_ebv_lcl
+      - li_2026_schu_ebv_lcl
+    species_context_status: partial
+    species_context_scope: >-
+      homozygous human IHWG EBV-transformed B-LCLs JESTHOM (HLA-DRB1*01:01) and SCHU
+      (HLA-DRB1*15:01) cultured in FBS-supplemented medium
+    species_context_kind: culture_supplement
+    species_context_reference: >-
+      https://doi.org/10.1016/j.jneuroim.2026.578971 — Methods, EBV-LCL culture and HLA-DR
+      immunopeptidomics
+    presenting_species: Homo sapiens
+    in_vivo_host_species: ""
+    lineage_host_species: ""
+    introduced_mhc_species: ""
+    effector_species: ""
+    mhc_donor_individual: ""
+    supported_foreign_species: Bos taurus
+    reviewed_candidate_species: "Bos taurus;Hevea brasiliensis;Homo sapiens"
+    species_context_note: >-
+      Native human HLA-DR on cultured human EBV-LCLs JESTHOM and SCHU. Bovine peptides reflect
+      expected FBS culture-supplement uptake on MHC-II; rare non-bovine plant/foreign database
+      hits (e.g. Hevea brasiliensis) are not supported as biological inputs. Cleared from the
+      warn unreviewed chimeric queue (#46).
+
+  - pmid: 42155283
+    species_context_id: li_2026_ms_pbmc_native
+    condition_ids:
+      - li_2026_ms_pbmc
+    species_context_status: resolved
+    species_context_scope: >-
+      primary multiple sclerosis patient PBMCs (HLA class II)
+    species_context_kind: native
+    species_context_reference: >-
+      https://doi.org/10.1016/j.jneuroim.2026.578971 — Methods, MS patient PBMC HLA-II
+      immunopeptidomics
+    presenting_species: Homo sapiens
+    in_vivo_host_species: Homo sapiens
+    lineage_host_species: ""
+    introduced_mhc_species: ""
+    effector_species: ""
+    mhc_donor_individual: ""
+    supported_foreign_species: ""
+    reviewed_candidate_species: Homo sapiens
+    species_context_note: >-
+      Direct primary multiple sclerosis patient PBMC arm kept separate from the cultured
+      JESTHOM/SCHU EBV-LCL arms.

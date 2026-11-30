@@ -3,25 +3,17 @@
 Covers:
 - #811: PeptidomicsDB qualification, capture-vs-compartment hazards (PPD017/PPD070/PPD016),
         and PEAKS reanalysis provenance
-- #726: HAP1 MixMHCpred 2.2 selection-covariate contract & non-filtering 1:1 join
 - #817: Nanaware 2024 quantitative grain, accession-token normalization, and DC channel guard
 - #705: HLA Ligand Atlas SDRF/inventory specimen-lineage & QC-inclusion audit guard
 """
 
 from __future__ import annotations
 
-import json
-
 import pandas as pd
 import pytest
 
 from hitlist.atlas import atlas_specimen_lineage_contract, audit_atlas_sdrf_specimen_lineage
 from hitlist.downloads import available_dataset_catalog
-from hitlist.hap1_selection_covariates import (
-    attach_hap1_selection_covariates,
-    hap1_selection_covariates_contract,
-    validate_hap1_covariate_metadata,
-)
 from hitlist.lymph_composition import (
     audit_nanaware_accession_token_normalization,
     guard_nanaware_quantity_aggregation,
@@ -43,103 +35,6 @@ def test_peptidomicsdb_contract_and_catalog_registration():
     cat = available_dataset_catalog(category="perturbation_and_calibration")
     assert "peptidomicsdb_metadata" in cat
     assert cat["peptidomicsdb_metadata"]["group"] == "peptidomics_qualification"
-
-
-def test_hap1_selection_covariates_non_filtering_join_and_provenance():
-    contract = hap1_selection_covariates_contract()
-    assert contract["tracked_issue"] == 726
-    assert contract["original_paper_outputs_status"] == "unrecovered"
-    assert contract["hap1_genotype"] == ["HLA-A*02:01", "HLA-B*40:01", "HLA-C*03:04"]
-
-    meta = {
-        "derivation_origin": "newly_computed_pinned_derivation",
-        "predictor_name": "MixMHCpred",
-        "predictor_version": "2.2",
-        "model_config": "default_class1_v2.2",
-        "score_type": "percent_rank",
-        "score_direction": "lower_is_better",
-        "rank_reference_population": "random_human_peptides_2.2",
-        "assignment_rule": "minimum_percent_rank_across_hap1_alleles",
-        "tie_rule": "retain_all_tied_alleles_unassigned",
-        "threshold": "2.0",
-        "input_sha256": "a" * 64,
-        "software_sha256": "b" * 64,
-        "model_sha256": "c" * 64,
-        "license_and_access": "academic_noncommercial_local_binary",
-        "training_overlap_caveat": "MixMHCpred 2.2 trained on public HLA-I ligands; potential overlap with HAP1 peptides",
-    }
-    validate_hap1_covariate_metadata(meta)
-
-    with pytest.raises(ValueError, match="retroactively attributed"):
-        validate_hap1_covariate_metadata({**meta, "attributed_to_original_paper": True})
-
-    response_df = pd.DataFrame(
-        [
-            {
-                "peptide_sequence": "GILGFVFTL",
-                "split": "train",
-                "parent_origins": "P1;P2",
-                "log10_ratio": -0.2,
-            },
-            {
-                "peptide_sequence": "TIEDPEPTD",
-                "split": "val",
-                "parent_origins": "P3",
-                "log10_ratio": 0.1,
-            },
-            # Unsupported 15-mer missing from predictor output -> MUST NOT be filtered or imputed!
-            {
-                "peptide_sequence": "AAAAAAAAAAAAAAA",
-                "split": "test",
-                "parent_origins": "P4",
-                "log10_ratio": 0.4,
-            },
-        ]
-    )
-    covariate_df = pd.DataFrame(
-        [
-            {"peptide_sequence": "GILGFVFTL", "allele": "HLA-A*02:01", "score": 0.05, "rank": 0.05},
-            {"peptide_sequence": "GILGFVFTL", "allele": "HLA-B*40:01", "score": 12.0, "rank": 12.0},
-            {"peptide_sequence": "GILGFVFTL", "allele": "HLA-C*03:04", "score": 8.5, "rank": 8.5},
-            {"peptide_sequence": "TIEDPEPTD", "allele": "HLA-A*02:01", "score": 1.0, "rank": 1.0},
-            {"peptide_sequence": "TIEDPEPTD", "allele": "HLA-B*40:01", "score": 1.0, "rank": 1.0},
-            {"peptide_sequence": "TIEDPEPTD", "allele": "HLA-C*03:04", "score": 9.0, "rank": 9.0},
-        ]
-    )
-
-    joined, audit = attach_hap1_selection_covariates(response_df, covariate_df, metadata=meta)
-    assert audit["preserves_all_response_rows"] is True
-    assert audit["applies_binding_eligibility_filter"] is False
-    assert audit["imputes_missing_scores"] is False
-    assert audit["n_response_rows"] == 3
-    assert audit["n_covered_rows"] == 2
-    assert audit["n_missing_or_unsupported_rows"] == 1
-    assert audit["n_tied_rows"] == 1
-
-    # Splits and parent origins untouched
-    assert list(joined["split"]) == ["train", "val", "test"]
-    assert list(joined["parent_origins"]) == ["P1;P2", "P3", "P4"]
-
-    # Row 0: clear winner + ALL 3 candidate alleles preserved in JSON
-    assert joined.loc[0, "inferred_best_allele"] == "HLA-A*02:01"
-    assert bool(joined.loc[0, "inferred_best_allele_is_tie"]) is False
-    all_scores = json.loads(joined.loc[0, "selection_covariate_all_alleles_json"])
-    assert set(all_scores) == {"HLA-A*02:01", "HLA-B*40:01", "HLA-C*03:04"}
-    assert all_scores["HLA-B*40:01"]["score"] == 12.0
-
-    # Row 1: exact tie preserved explicitly
-    assert bool(joined.loc[1, "inferred_best_allele_is_tie"]) is True
-    assert joined.loc[1, "inferred_best_allele"] == ""
-    assert joined.loc[1, "inferred_best_allele_tie_set"] == "HLA-A*02:01;HLA-B*40:01"
-
-    # Row 2: missing/unsupported NOT dropped and NOT imputed
-    assert joined.loc[2, "selection_covariate_status"] == "missing_or_unsupported"
-    assert pd.isna(joined.loc[2, "inferred_best_score"])
-
-    # Omitting non-best candidate alleles must raise!
-    incomplete = covariate_df[covariate_df["allele"] == "HLA-A*02:01"]
-    with pytest.raises(ValueError, match="omits non-best candidate alleles"):
-        attach_hap1_selection_covariates(response_df, incomplete, metadata=meta)
 
 
 def test_nanaware_quantitative_grain_and_accession_normalization_guards():
@@ -250,6 +145,5 @@ def test_atlas_specimen_lineage_contract_and_audit_guard():
 
     # Submodule exports remain callable (deprecated top-level shims tested in test_public_api.py)
     assert callable(load_study_contract)
-    assert callable(attach_hap1_selection_covariates)
     assert callable(nanaware_quantitative_grain_contract)
     assert callable(atlas_specimen_lineage_contract)

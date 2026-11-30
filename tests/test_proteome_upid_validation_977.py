@@ -451,3 +451,27 @@ def test_audit_cached_proteomes_allows_legitimate_strain_proteome_and_flags_repl
     assert report["n_mismatched_files"] == 1
     assert report["mismatches"][0]["path"] == str(cdv_path)
     assert report["mismatches"][0]["observed_taxon_ids"] == [1331558]
+
+
+def test_wave7_pathogen_proteomes_resolve_with_verified_upids():
+    """#980 Wave 7: 12 newly registered pathogen UniProt reference proteomes."""
+    expected = {
+        "Toxoplasma gondii": ("UP000001529", 508771),
+        "Babesia bovis": ("UP000002173", 5865),
+        "Brucella abortus": ("UP000002719", 359391),
+        "Fusobacterium nucleatum": ("UP000196759", 76857),
+        "Staphylococcus caprae": ("UP000274772", 29380),
+        "Listeria monocytogenes": ("UP000000817", 169963),
+        "Mycolicibacterium smegmatis": ("UP000000757", 246196),
+        "Francisella tularensis": ("UP000001174", 177416),
+        "Orthopoxvirus vaccinia": ("UP000000344", 10254),
+        "Foot-and-mouth disease virus": ("UP000008765", 12118),
+        "Cyprinid herpesvirus 2": ("UP000101183", 317878),
+        "Hendra virus": ("UP000008771", 928303),
+        "Equid alphaherpesvirus 1": ("UP000098226", 10326),
+    }
+    for organism, (upid, taxon_id) in expected.items():
+        entry = downloads.lookup_proteome(organism)
+        assert entry is not None, f"lookup_proteome({organism!r}) returned None"
+        assert entry["proteome_id"] == upid
+        assert entry["expected_taxon_id"] == taxon_id
