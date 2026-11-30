@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -15,7 +17,9 @@ from .lineage import (
     ASSAY_PREPARATIONS,
     AXES,
     CELLULAR_DEPENDENCY_AXES,
+    LINEAGE_COLUMNS,
     STATUSES,
+    attach_lineage,
     attach_lineage_applicability,
     canonical_identities,
     lineage_registry_sha256,
@@ -519,3 +523,486 @@ def audit_overlap(
     return result.sort_values(
         ["overlap_fraction", "n_overlapping_peptides"], ascending=[False, False], kind="mergesort"
     ).reset_index(drop=True)
+
+
+# ── Lineage-grouped splitting & export diffing (#678, #680) ──────────────
+
+_SOURCE_ACQUISITION_COLUMNS: frozenset[str] = frozenset(
+    {
+        "peptide",
+        "mhc_restriction",
+        "assay_method",
+        "assay_type",
+        "assay_iri",
+        "reference_iri",
+        "measurement_value",
+        "measurement_inequality",
+        "measurement_units",
+        "qualitative_measurement",
+        "quantitative_value",
+        "quantitative_inequality",
+        "quantitative_units",
+        "ic50_nm",
+        "evidence_kind",
+        "evidence_source_id",
+        "provenance_id",
+        "source_dataset",
+        "pmid",
+    }
+)
+
+_MEASUREMENT_INVARIANT_COLUMNS: frozenset[str] = frozenset(
+    {
+        "peptide",
+        "measurement_value",
+        "measurement_inequality",
+        "measurement_units",
+        "qualitative_measurement",
+        "quantitative_value",
+        "quantitative_inequality",
+        "quantitative_units",
+        "ic50_nm",
+    }
+)
+
+_ANNOTATION_CURATION_COLUMNS: frozenset[str] = frozenset(
+    {
+        "source_tissue",
+        "tissue_category",
+        "disease_state",
+        "disease_category",
+        "condition_id",
+        "sample_attribution",
+        "attributed_sample_label",
+        "mhc_class",
+        "mhc_species",
+        "has_peptide_level_allele",
+        "lineage_context_id",
+        "lineage_status",
+        "experimental_origin_ids",
+        "experimental_origin_status",
+        "specimen_ids",
+        "specimen_status",
+        "donor_ids",
+        "donor_status",
+        "acquisition_ids",
+        "acquisition_status",
+        "assay_preparation",
+        "assay_preparation_basis",
+        "experimental_origin_applicability",
+        "specimen_applicability",
+        "donor_applicability",
+        "acquisition_applicability",
+        "cell_lineage",
+        "contributor_resolution",
+        "contributor_pmids",
+        "contributor_study_status",
+        "protein_id",
+        "gene_name",
+    }
+)
+
+
+def _normalize_cell(value: Any) -> tuple[bool, str]:
+    """Return ``(is_missing, canonical_text)`` for deterministic field-diff equality."""
+    if value is None:
+        return True, ""
+    if isinstance(value, float) and pd.isna(value):
+        return True, ""
+    try:
+        if pd.isna(value):
+            return True, ""
+    except (TypeError, ValueError):
+        pass
+    return False, str(value)
+
+
+def _parse_json_id_list(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        return [str(v) for v in value if str(v)]
+    text = str(value).strip()
+    if not text or text == "nan":
+        return []
+    parsed = json.loads(text)
+    if not isinstance(parsed, list):
+        raise ValueError(f"Expected JSON array of identity strings, got {type(parsed).__name__}")
+    return [str(v) for v in parsed if str(v)]
+
+
+def audit_training_release_diff(
+    previous_df: pd.DataFrame,
+    current_df: pd.DataFrame,
+    *,
+    id_column: str = "evidence_row_id",
+    source_columns: set[str] | tuple[str, ...] | None = None,
+    annotation_columns: set[str] | tuple[str, ...] | None = None,
+    measurement_invariant_columns: set[str] | tuple[str, ...] | None = None,
+) -> dict[str, Any]:
+    """Audit row and field diffs between a historical frozen export and a refreshed candidate (#678).
+
+    Distinguishes upstream source-acquisition updates from annotation-only
+    curation changes while checking whether original observation IDs and
+    measured quantitative/endpoint/censoring fields remain invariant.
+    """
+    if id_column not in previous_df.columns:
+        raise ValueError(f"previous_df missing required id_column {id_column!r}")
+    if id_column not in current_df.columns:
+        raise ValueError(f"current_df missing required id_column {id_column!r}")
+
+    prev_ids = previous_df[id_column].astype("string").fillna("")
+    curr_ids = current_df[id_column].astype("string").fillna("")
+    if prev_ids.eq("").any() or curr_ids.eq("").any():
+        raise ValueError(f"Empty {id_column!r} values are not permitted in release diff audits")
+    if prev_ids.duplicated().any():
+        raise ValueError(f"Duplicate {id_column!r} values in previous_df")
+    if curr_ids.duplicated().any():
+        raise ValueError(f"Duplicate {id_column!r} values in current_df")
+
+    source_set = _SOURCE_ACQUISITION_COLUMNS if source_columns is None else set(source_columns)
+    annotation_set = (
+        _ANNOTATION_CURATION_COLUMNS if annotation_columns is None else set(annotation_columns)
+    )
+    invariant_set = (
+        _MEASUREMENT_INVARIANT_COLUMNS
+        if measurement_invariant_columns is None
+        else set(measurement_invariant_columns)
+    )
+
+    prev_indexed = previous_df.assign(_diff_id=prev_ids).set_index("_diff_id")
+    curr_indexed = current_df.assign(_diff_id=curr_ids).set_index("_diff_id")
+
+    prev_id_set = set(prev_indexed.index)
+    curr_id_set = set(curr_indexed.index)
+    retained_ids = sorted(prev_id_set & curr_id_set)
+    added_ids = sorted(curr_id_set - prev_id_set)
+    removed_ids = sorted(prev_id_set - curr_id_set)
+
+    shared_columns = sorted((set(previous_df.columns) & set(current_df.columns)) - {id_column})
+    added_columns = sorted(set(current_df.columns) - set(previous_df.columns))
+    removed_columns = sorted(set(previous_df.columns) - set(current_df.columns))
+
+    def _col_category(col: str) -> str:
+        if col in source_set:
+            return "source_acquisition"
+        if col in annotation_set:
+            return "annotation_curation"
+        return "unclassified"
+
+    prev_retained = prev_indexed.loc[retained_ids] if retained_ids else prev_indexed.iloc[0:0]
+    curr_retained = curr_indexed.loc[retained_ids] if retained_ids else curr_indexed.iloc[0:0]
+
+    changed_fields: dict[str, dict[str, Any]] = {}
+    row_source_changed = pd.Series(False, index=retained_ids, dtype=bool)
+    row_annotation_changed = pd.Series(False, index=retained_ids, dtype=bool)
+    row_unclassified_changed = pd.Series(False, index=retained_ids, dtype=bool)
+    invariant_violations: dict[str, int] = {}
+
+    for col in shared_columns:
+        left_vals = [_normalize_cell(v) for v in prev_retained[col].tolist()]
+        right_vals = [_normalize_cell(v) for v in curr_retained[col].tolist()]
+        diff_mask = [a != b for a, b in zip(left_vals, right_vals)]
+        n_changed = int(sum(diff_mask))
+        if n_changed > 0:
+            category = _col_category(col)
+            changed_fields[col] = {
+                "category": category,
+                "n_changed_rows": n_changed,
+            }
+            mask_series = pd.Series(diff_mask, index=retained_ids, dtype=bool)
+            if category == "source_acquisition":
+                row_source_changed |= mask_series
+            elif category == "annotation_curation":
+                row_annotation_changed |= mask_series
+            else:
+                row_unclassified_changed |= mask_series
+            if col in invariant_set:
+                invariant_violations[col] = n_changed
+
+    n_source_only = int(
+        (row_source_changed & ~row_annotation_changed & ~row_unclassified_changed).sum()
+    )
+    n_annotation_only = int(
+        (row_annotation_changed & ~row_source_changed & ~row_unclassified_changed).sum()
+    )
+    n_mixed = int((row_source_changed & row_annotation_changed).sum())
+    n_unclassified_only = int(
+        (row_unclassified_changed & ~row_source_changed & ~row_annotation_changed).sum()
+    )
+    any_changed = row_source_changed | row_annotation_changed | row_unclassified_changed
+    n_changed_rows = int(any_changed.sum())
+    n_unchanged_rows = int(len(retained_ids) - n_changed_rows)
+
+    has_source_changes = bool(added_ids or removed_ids or row_source_changed.any())
+    has_annotation_changes = bool(
+        row_annotation_changed.any()
+        or any(_col_category(col) == "annotation_curation" for col in added_columns)
+    )
+    if (
+        not has_source_changes
+        and not has_annotation_changes
+        and not row_unclassified_changed.any()
+        and not added_columns
+        and not removed_columns
+    ):
+        change_classification = "identical"
+    elif has_source_changes and has_annotation_changes:
+        change_classification = "mixed_source_and_annotation_refresh"
+    elif has_source_changes:
+        change_classification = "source_acquisition_refresh"
+    elif has_annotation_changes:
+        change_classification = "annotation_only_refresh"
+    else:
+        change_classification = "unclassified_field_refresh"
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "id_column": id_column,
+        "n_previous_rows": len(previous_df),
+        "n_current_rows": len(current_df),
+        "n_retained_ids": len(retained_ids),
+        "n_added_ids": len(added_ids),
+        "n_removed_ids": len(removed_ids),
+        "original_ids_preserved": len(removed_ids) == 0,
+        "n_unchanged_rows": n_unchanged_rows,
+        "n_changed_rows": n_changed_rows,
+        "n_source_acquisition_updated_rows": n_source_only,
+        "n_annotation_only_changed_rows": n_annotation_only,
+        "n_mixed_changed_rows": n_mixed,
+        "n_unclassified_changed_rows": n_unclassified_only,
+        "added_columns": added_columns,
+        "removed_columns": removed_columns,
+        "changed_fields": changed_fields,
+        "measurement_invariants_preserved": len(invariant_violations) == 0,
+        "measurement_invariant_violations": invariant_violations,
+        "change_classification": change_classification,
+    }
+
+
+def assign_lineage_grouped_splits(
+    frame: pd.DataFrame,
+    *,
+    fractions: dict[str, float] | None = None,
+    group_axes: tuple[str, ...] = ("experimental_origin", "specimen", "donor"),
+    include_contributor_studies: bool = True,
+    policy: str = "independent_experiments",
+    registry: dict[str, Any] | None = None,
+    seed: str = "hitlist-lineage-holdout-v1",
+) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Assign holdout splits keeping original datasets, reanalyses, and shared donors together (#680).
+
+    Observations sharing any reviewed canonical identity on ``group_axes`` (such
+    as Abelin/Sarkizova ``origin:MSV000080527:*``, Bassani-Sternberg/Liepe
+    ``origin:pmid:25576301:fibroblast_immunopeptidome``, or dual-IP donor/specimen
+    entities) are placed into the same connected component and assigned to the
+    same partition.
+
+    Observations whose biological lineage is ``unknown``, ``pooled``, or
+    ``ambiguous`` are never given synthetic biological identities; their native
+    statuses remain intact so the attached :func:`audit_splits` verdict stays
+    ``inconclusive`` whenever required biological identities cannot be recovered.
+    """
+    if fractions is None:
+        fractions = {"train": 0.8, "val": 0.1, "test": 0.1}
+    if len(fractions) < 2:
+        raise ValueError("Provide at least two target partitions in fractions")
+    if any(not isinstance(k, str) or not k for k in fractions):
+        raise ValueError("Partition names must be non-empty strings")
+    if any(float(v) <= 0 for v in fractions.values()):
+        raise ValueError("All partition fractions must be positive")
+    invalid_axes = set(group_axes) - set(AXES)
+    if invalid_axes:
+        raise ValueError(f"Unknown lineage group_axes: {sorted(invalid_axes)}")
+    if policy not in POLICIES:
+        raise ValueError(f"Unknown split policy: {policy}")
+
+    validated_registry = load_lineage() if registry is None else registry
+    canonical = canonical_identities(validated_registry)
+    reg_sha256 = lineage_registry_sha256(validated_registry)
+
+    work = frame.copy().reset_index(drop=True)
+    if not (set(LINEAGE_COLUMNS) <= set(work.columns)):
+        work = attach_lineage(work, registry=validated_registry, copy=False)
+
+    n_rows = len(work)
+    if n_rows == 0:
+        work["split_partition"] = pd.Series(dtype="string")
+        work["lineage_component_id"] = pd.Series(dtype="string")
+        work["lineage_group_basis"] = pd.Series(dtype="string")
+        return work, {
+            "schema_version": SCHEMA_VERSION,
+            "lineage_registry_sha256": reg_sha256,
+            "group_axes": list(group_axes),
+            "include_contributor_studies": include_contributor_studies,
+            "n_rows": 0,
+            "n_observations": 0,
+            "n_components": 0,
+            "n_reviewed_lineage_observations": 0,
+            "n_unresolved_fallback_observations": 0,
+            "partition_observation_counts": dict.fromkeys(fractions, 0),
+            "audit": None,
+        }
+
+    if "evidence_row_id" in work.columns:
+        raw_ev = work["evidence_row_id"].astype("string").fillna("")
+        obs_keys = [ev if ev else f"unresolved-row:{idx}" for idx, ev in enumerate(raw_ev.tolist())]
+    else:
+        obs_keys = [f"unresolved-row:{idx}" for idx in range(n_rows)]
+
+    parent = list(range(n_rows))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(a: int, b: int) -> None:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            if ra < rb:
+                parent[rb] = ra
+            else:
+                parent[ra] = rb
+
+    token_owner: dict[str, int] = {}
+    row_has_reviewed = [False] * n_rows
+
+    def bind_token(token: str, idx: int) -> None:
+        prev = token_owner.get(token)
+        if prev is None:
+            token_owner[token] = idx
+        else:
+            union(prev, idx)
+
+    for idx, obs_key in enumerate(obs_keys):
+        bind_token(f"obs:{obs_key}", idx)
+
+    for axis in group_axes:
+        ids_col = f"{axis}_ids"
+        if ids_col not in work.columns:
+            continue
+        for idx, raw_ids in enumerate(work[ids_col].tolist()):
+            for entity_id in _parse_json_id_list(raw_ids):
+                canon_id = canonical.get(entity_id, entity_id)
+                bind_token(f"{axis}:{canon_id}", idx)
+                row_has_reviewed[idx] = True
+
+    if include_contributor_studies:
+        if "provenance_id" in work.columns:
+            for idx, prov_id in enumerate(
+                work["provenance_id"].astype("string").fillna("").tolist()
+            ):
+                if prov_id:
+                    bind_token(f"prov:{prov_id}", idx)
+        if "contributor_pmids" in work.columns:
+            for idx, raw_pmids in enumerate(work["contributor_pmids"].tolist()):
+                for pmid_val in _parse_json_id_list(raw_pmids):
+                    bind_token(f"contrib_pmid:{pmid_val}", idx)
+
+    pmids_str = (
+        pd.to_numeric(work["pmid"], errors="coerce").astype("Int64").astype("string").fillna("")
+        if "pmid" in work.columns
+        else pd.Series("", index=work.index, dtype="string")
+    )
+    for idx in range(n_rows):
+        if not row_has_reviewed[idx]:
+            pmid_val = pmids_str.iloc[idx]
+            if pmid_val:
+                bind_token(f"fallback_pmid:{pmid_val}", idx)
+
+    components: dict[int, list[int]] = {}
+    for idx in range(n_rows):
+        components.setdefault(find(idx), []).append(idx)
+
+    comp_entries = []
+    for root_idx, member_indices in components.items():
+        comp_obs_keys = sorted({obs_keys[i] for i in member_indices})
+        comp_reviewed = any(row_has_reviewed[i] for i in member_indices)
+        comp_tokens: set[str] = set()
+        for axis in group_axes:
+            ids_col = f"{axis}_ids"
+            if ids_col in work.columns:
+                for i in member_indices:
+                    for eid in _parse_json_id_list(work[ids_col].iloc[i]):
+                        comp_tokens.add(f"{axis}:{canonical.get(eid, eid)}")
+        stable_key = "|".join(sorted(comp_tokens)) if comp_tokens else comp_obs_keys[0]
+        comp_hash = hashlib.sha256(f"{seed}:{stable_key}".encode()).hexdigest()
+        comp_entries.append(
+            {
+                "root": root_idx,
+                "component_id": f"comp:{comp_hash[:16]}",
+                "hash": comp_hash,
+                "indices": member_indices,
+                "n_observations": len(comp_obs_keys),
+                "has_reviewed_lineage": comp_reviewed,
+            }
+        )
+
+    total_obs = sum(c["n_observations"] for c in comp_entries)
+    total_weight = sum(float(v) for v in fractions.values())
+    part_names = list(fractions.keys())
+    targets = {name: total_obs * (float(fractions[name]) / total_weight) for name in part_names}
+    assigned_obs = dict.fromkeys(part_names, 0)
+    comp_entries.sort(key=lambda c: (-c["n_observations"], c["hash"]))
+
+    split_col = [""] * n_rows
+    comp_id_col = [""] * n_rows
+    basis_col = [""] * n_rows
+    n_reviewed_obs = 0
+    n_fallback_obs = 0
+
+    for entry in comp_entries:
+        best_part = max(
+            part_names,
+            key=lambda name: (
+                (targets[name] - assigned_obs[name]) / max(targets[name], 1e-9),
+                fractions[name],
+                name,
+            ),
+        )
+        assigned_obs[best_part] += entry["n_observations"]
+        basis = (
+            "reviewed_lineage_component"
+            if entry["has_reviewed_lineage"]
+            else "unresolved_fallback_pmid"
+        )
+        if entry["has_reviewed_lineage"]:
+            n_reviewed_obs += entry["n_observations"]
+        else:
+            n_fallback_obs += entry["n_observations"]
+        for i in entry["indices"]:
+            split_col[i] = best_part
+            comp_id_col[i] = entry["component_id"]
+            basis_col[i] = basis
+
+    work["split_partition"] = pd.Series(split_col, index=work.index, dtype="string")
+    work["lineage_component_id"] = pd.Series(comp_id_col, index=work.index, dtype="string")
+    work["lineage_group_basis"] = pd.Series(basis_col, index=work.index, dtype="string")
+
+    non_empty_partitions = {
+        name: work.loc[work["split_partition"] == name]
+        for name in part_names
+        if (work["split_partition"] == name).any()
+    }
+    audit_report = (
+        audit_splits(non_empty_partitions, policy=policy, registry=validated_registry)
+        if len(non_empty_partitions) >= 2
+        else None
+    )
+
+    summary = {
+        "schema_version": SCHEMA_VERSION,
+        "lineage_registry_sha256": reg_sha256,
+        "group_axes": list(group_axes),
+        "include_contributor_studies": include_contributor_studies,
+        "n_rows": n_rows,
+        "n_observations": int(total_obs),
+        "n_components": len(comp_entries),
+        "n_reviewed_lineage_observations": int(n_reviewed_obs),
+        "n_unresolved_fallback_observations": int(n_fallback_obs),
+        "partition_observation_counts": assigned_obs,
+        "audit": audit_report,
+    }
+    return work, summary

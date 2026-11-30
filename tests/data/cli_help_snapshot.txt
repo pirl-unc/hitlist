@@ -1078,11 +1078,11 @@ options:
 
 ===== hitlist qc --help =====
 usage: hitlist qc [-h]
-                  {resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,species-axes,training-release-gate}
+                  {resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,species-axes,lineage-coverage}
                   ...
 
 positional arguments:
-  {resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,species-axes,training-release-gate}
+  {resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,species-axes,lineage-coverage}
     resolution          Histogram of (mhc_class, source, allele_resolution) buckets
     normalization       Alleles in pmid_overrides whose normalize_allele() output differs from
                         input
@@ -1113,10 +1113,8 @@ positional arguments:
     species-axes        Audit multi-axis chimeric / engineered-MHC / xenograft rows (#46), either
                         grouped by (host, source, MHC) triple or per-PMID against
                         species_contexts.yaml coverage.
-    training-release-gate
-                        Build a frozen JSON training-release qualification report (lineage
-                        coverage, grouped holdout audit, freshness receipt, and top unresolved
-                        studies) for MHCflurry 3.x / Presto (#678, #680).
+    lineage-coverage    Per-PMID specimen_lineage.yaml coverage over the observations index,
+                        ranked by observation count (#680).
 
 options:
   -h, --help            show this help message and exit
@@ -1255,28 +1253,18 @@ options:
   --output OUTPUT, -o OUTPUT
                         Write CSV to file
 
-===== hitlist qc training-release-gate --help =====
-usage: hitlist qc training-release-gate [-h] --release-tag RELEASE_TAG
-                                        [--policy {independent_experiments,donor_disjoint,specimen_disjoint,peptide_disjoint,pmhc_disjoint,whole_study}]
-                                        [--bundle-dir BUNDLE_DIR]
-                                        [--top-unresolved TOP_UNRESOLVED] [--output OUTPUT]
+===== hitlist qc lineage-coverage --help =====
+usage: hitlist qc lineage-coverage [-h] [--species SPECIES] [--min-rows MIN_ROWS]
+                                   [--unresolved-only] [--top TOP] [--output OUTPUT]
 
 options:
   -h, --help            show this help message and exit
-  --release-tag RELEASE_TAG
-                        New versioned candidate release tag (historical baseline tags are
-                        rejected).
-  --policy {independent_experiments,donor_disjoint,specimen_disjoint,peptide_disjoint,pmhc_disjoint,whole_study}
-                        Holdout independence policy to evaluate (default:
-                        independent_experiments).
-  --bundle-dir BUNDLE_DIR
-                        Optional verified training bundle directory (reads
-                        training_evidence.parquet).
-  --top-unresolved TOP_UNRESOLVED
-                        Number of top unresolved studies to list by observation count (default:
-                        25).
+  --species SPECIES     Filter by MHC species (e.g. 'Homo sapiens').
+  --min-rows MIN_ROWS   Drop studies with fewer than this many observations (default: 1).
+  --unresolved-only     Keep only studies whose lineage_status is uncovered or partial.
+  --top TOP             Show only the top N studies by observation count (default: all).
   --output OUTPUT, -o OUTPUT
-                        Write JSON report to file
+                        Write CSV to file
 
 ===== hitlist pmhc --help =====
 usage: hitlist pmhc [-h] [--protein PROTEIN [PROTEIN ...]]

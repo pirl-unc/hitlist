@@ -13,7 +13,11 @@ from hitlist.lineage import (
     load_lineage,
     validate_lineage,
 )
-from hitlist.split_audit import audit_splits
+from hitlist.split_audit import (
+    assign_lineage_grouped_splits,
+    audit_splits,
+    audit_training_release_diff,
+)
 
 
 @pytest.fixture
@@ -429,3 +433,151 @@ def test_split_audit_reports_applicability_denominators_without_false_pass(regis
         cell_report["pairs"][0]["overlaps"]["donor"]["applicability_status"]
         == "applicable_unresolved"
     )
+
+
+def test_assign_lineage_grouped_splits_keeps_reanalyses_and_matched_donors_together():
+    """#680: Abelin/Sarkizova, Bassani-Sternberg/Liepe, canine Lola dual-IP, and
+    Chong 2020 matched tumor/normal lung donors must never split across partitions."""
+    rows = pd.DataFrame(
+        {
+            "evidence_row_id": [
+                "ms:abelin:a0201",
+                "ms:sarkizova:a0201",
+                "ms:bassani:fib",
+                "ms:liepe:fib",
+                "ms:miyamae:lola_h58a",
+                "ms:miyamae:lola_bb76",
+                "ms:chong2020:c3n_02289_tumor",
+                "ms:chong2020:c3n_02289_normal",
+                "ms:khazan:p1",
+                "ms:bai2026:ipf",
+                "ms:debeijer:hcc",
+                "ms:nelde:aml",
+            ],
+            "pmid": [
+                28228285,
+                31844290,
+                25576301,
+                27846572,
+                42199926,
+                42199926,
+                32157095,
+                32157095,
+                35580925,
+                42010059,
+                36185575,
+                35239002,
+            ],
+            "condition_id": [
+                "721_221_hla_a_02_01",
+                "721_221_hla_a_02_01",
+                "fib_primary_fibroblasts",
+                "primary_fibroblasts",
+                "lola_h58a",
+                "lola_bb7_6",
+                "c3n_02289_lung_tumor_scc",
+                "c3n_02289_matched_normal_lung",
+                "p1_pleural_effusion_heart_failure",
+                "bai_2026_human_ipf_lung",
+                "de_beijer_2022_hcc_hepatocytes",
+                "nelde_2022_aml_pbmc",
+            ],
+            "sample_attribution": "curated_sample_label",
+            "evidence_kind": "ms",
+            "peptide": [f"PEPTIDE{i:02d}A" for i in range(12)],
+            "mhc_restriction": "HLA-A*02:01",
+            "has_peptide_level_allele": True,
+        }
+    )
+    attached = attach_lineage(rows, load_lineage())
+    assert set(attached["experimental_origin_status"]) == {"resolved"}
+    # Never fabricate physical specimen or acquisition IDs for Wave 2 cohorts.
+    wave2 = attached.iloc[6:]
+    assert set(wave2["specimen_status"]) == {"unknown"}
+    assert set(wave2["acquisition_status"]) == {"unknown"}
+    # Matched lung tumor + normal from patient C3N-02289 share canonical donor identity.
+    assert json.loads(attached.iloc[6]["donor_ids"]) == ["donor:PXD013649:c3n_02289"]
+    assert attached.iloc[6]["donor_ids"] == attached.iloc[7]["donor_ids"]
+    # Named Khazan-Kost patient P1 has canonical donor identity.
+    assert json.loads(attached.iloc[8]["donor_ids"]) == ["donor:PXD027766:p1"]
+
+    assigned, summary = assign_lineage_grouped_splits(
+        rows,
+        fractions={"train": 0.6, "val": 0.2, "test": 0.2},
+        group_axes=("experimental_origin", "specimen", "donor"),
+        policy="independent_experiments",
+    )
+    by_id = assigned.set_index("evidence_row_id")["split_partition"].to_dict()
+    assert by_id["ms:abelin:a0201"] == by_id["ms:sarkizova:a0201"]
+    assert by_id["ms:bassani:fib"] == by_id["ms:liepe:fib"]
+    assert by_id["ms:miyamae:lola_h58a"] == by_id["ms:miyamae:lola_bb76"]
+    assert by_id["ms:chong2020:c3n_02289_tumor"] == by_id["ms:chong2020:c3n_02289_normal"]
+    assert summary["n_reviewed_lineage_observations"] == 12
+    assert summary["n_unresolved_fallback_observations"] == 0
+    assert summary["audit"]["verdict"] == "pass"
+
+
+def test_assign_lineage_grouped_splits_keeps_unknown_lineage_inconclusive():
+    """Missing biological identities must stay unknown and yield verdict='inconclusive'."""
+    rows = pd.DataFrame(
+        {
+            "evidence_row_id": ["obs:1", "obs:2"],
+            "pmid": [99990001, 99990002],
+            "condition_id": ["arm_a", "arm_b"],
+            "sample_attribution": "curated_sample_label",
+            "evidence_kind": "ms",
+            "peptide": ["AAAAAAAAA", "BBBBBBBBB"],
+            "mhc_restriction": "HLA-A*02:01",
+            "has_peptide_level_allele": True,
+        }
+    )
+    assigned, summary = assign_lineage_grouped_splits(
+        rows, fractions={"train": 0.5, "test": 0.5}, policy="independent_experiments"
+    )
+    assert set(assigned["experimental_origin_status"]) == {"unknown"}
+    assert set(assigned["lineage_group_basis"]) == {"unresolved_fallback_pmid"}
+    assert summary["audit"]["verdict"] == "inconclusive"
+
+
+def test_audit_training_release_diff_distinguishes_annotation_vs_source_updates():
+    previous = pd.DataFrame(
+        {
+            "evidence_row_id": ["obs:1", "obs:2", "obs:3"],
+            "peptide": ["SLYNTVATL", "GILGFVFTL", "NLVPMVATV"],
+            "measurement_value": [12.5, 50.0, 500.0],
+            "measurement_units": ["nM", "nM", "nM"],
+            "source_tissue": ["", "Blood", "Skin"],
+            "condition_id": ["", "c2", "c3"],
+        }
+    )
+    annotation_refresh = previous.copy()
+    annotation_refresh.loc[0, "source_tissue"] = "Pancreas"
+    annotation_refresh.loc[0, "condition_id"] = "pdac_primary"
+    diff_ann = audit_training_release_diff(previous, annotation_refresh)
+    assert diff_ann["original_ids_preserved"] is True
+    assert diff_ann["measurement_invariants_preserved"] is True
+    assert diff_ann["n_annotation_only_changed_rows"] == 1
+    assert diff_ann["change_classification"] == "annotation_only_refresh"
+
+    source_refresh = pd.concat(
+        [
+            previous,
+            pd.DataFrame(
+                {
+                    "evidence_row_id": ["obs:4"],
+                    "peptide": ["YLEPGPVTA"],
+                    "measurement_value": [25.0],
+                    "measurement_units": ["nM"],
+                    "source_tissue": ["Skin"],
+                    "condition_id": ["melanoma_1"],
+                }
+            ),
+        ],
+        ignore_index=True,
+    )
+    source_refresh.loc[1, "measurement_value"] = 55.0
+    diff_src = audit_training_release_diff(previous, source_refresh)
+    assert diff_src["n_added_ids"] == 1
+    assert diff_src["measurement_invariants_preserved"] is False
+    assert diff_src["measurement_invariant_violations"] == {"measurement_value": 1}
+    assert diff_src["change_classification"] == "source_acquisition_refresh"

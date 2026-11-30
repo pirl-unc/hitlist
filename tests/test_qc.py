@@ -1535,6 +1535,60 @@ def test_chimeric_curation_audit_classifies_review_status_and_cli(tmp_path, monk
     assert "Toxoplasma gondii" in out_triple
 
 
+def test_lineage_coverage_audit_and_cli(tmp_path, monkeypatch, capsys):
+    """#680: qc.lineage_coverage emits a flat per-PMID table of specimen_lineage.yaml
+    coverage without synthetic splits or nested JSON receipts."""
+    from hitlist import cli, qc
+
+    rows = [
+        # PMID 42010059 (Bai 2026): covered in specimen_lineage.yaml (4 arms)
+        {
+            "peptide": "AAAAAAAAA",
+            "mhc_class": "I",
+            "source": "iedb",
+            "mhc_restriction": "HLA-A*02:01",
+            "pmid": 42010059,
+            "mhc_species": "Homo sapiens",
+        },
+        {
+            "peptide": "BBBBBBBBB",
+            "mhc_class": "I",
+            "source": "iedb",
+            "mhc_restriction": "HLA-A*02:01",
+            "pmid": 42010059,
+            "mhc_species": "Homo sapiens",
+        },
+        # PMID 99998888: uncovered study
+        {
+            "peptide": "CCCCCCCCC",
+            "mhc_class": "I",
+            "source": "iedb",
+            "mhc_restriction": "HLA-A*02:01",
+            "pmid": 99998888,
+            "mhc_species": "Homo sapiens",
+        },
+    ]
+    obs_path = _write_obs_fixture(tmp_path, rows)
+    monkeypatch.setattr("hitlist.observations.observations_path", lambda: obs_path)
+
+    cov = qc.lineage_coverage().set_index("pmid")
+    assert set(cov.index) == {42010059, 99998888}
+    assert cov.loc[42010059, "lineage_status"] == "covered"
+    assert int(cov.loc[42010059, "n_observations"]) == 2
+    assert int(cov.loc[42010059, "n_origin_resolved_contexts"]) == 4
+    assert cov.loc[99998888, "lineage_status"] == "uncovered"
+    assert int(cov.loc[99998888, "n_lineage_contexts"]) == 0
+
+    monkeypatch.setattr(
+        "sys.argv",
+        ["hitlist", "qc", "lineage-coverage", "--unresolved-only"],
+    )
+    cli.main()
+    out = capsys.readouterr().out
+    assert "99998888" in out
+    assert "42010059" not in out
+
+
 # ── Ploidy audit (#381 and the union-of-samples bug class) ─────────────────
 
 

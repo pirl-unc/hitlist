@@ -668,3 +668,12 @@ queryable rather than replacing them with inferred values.
   well as imported constants. Search the full catalog/interface test surface;
   do not change historical package-envelope/catalog versions to satisfy current
   global assertions. Preserve the failing CI evidence and verify the new head.
+
+
+## 2026-11-30 — De-slop: No Ceremonial JSON Gates, Sidecars, or Throwaway-Split CLI Theater
+
+- **Pattern**: Wrapping real data primitives (`assign_lineage_grouped_splits`, `audit_splits`, `audit_training_release_diff`) in ceremonial "release gate" / "freshness receipt" / "contract JSON" wrappers that emit nested JSON with boilerplate booleans (`claims_predictive_improvement: False`, `replaces_historical_baseline: False`), hash static prose JSON files, or generate throwaway 80/10/10 splits inside a `hitlist qc` CLI command just to audit that fake split.
+- **Rule**:
+  1. Every `hitlist qc` subcommand should emit a flat, pipeable CSV (matching the rest of `hitlist qc`) directly from real data — never invent throwaway splits or emit ceremonial JSON gate reports.
+  2. Never add standalone `evidence_revisions/*.json` sidecar "contract" files when a 10-line Python constant tuple or existing YAML registry (`pmid_overrides.yaml`, `specimen_lineage.yaml`, `species_contexts.yaml`, `supplementary.yaml`) already expresses the data.
+  3. Keep related primitives in one cohesive module (e.g. `hitlist/split_audit.py` owns split assignment, overlap auditing, and export diffing) instead of spawning wrapper modules and extra top-level `hitlist/__init__.py` exports.

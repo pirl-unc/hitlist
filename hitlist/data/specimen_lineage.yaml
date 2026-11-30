@@ -2217,6 +2217,791 @@ entities:
   evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — Data Availability (MassIVE MSV000083991)
   evidence_note: MAPTAC monoallelic HLA class I and class II immunopeptidomes deposited in MassIVE MSV000083991
     (Abelin et al., Immunity 2019). Dataset origin only.
+- identity_id: origin:IPX0010835000:bai_2026_human_ipf_lung
+  kind: experimental_origin
+  namespace: IPX0010835000
+  reported_id: bai_2026_human_ipf_lung
+  evidence_reference: PMID 42010059 (Bai et al., Nat Immunol 2026, PMC13132728, doi:10.1038/s41590-026-02501-x);
+    iProX IPX0010835000
+  evidence_note: Primary-source Bai 2026 pulmonary fibrosis immunopeptidome cohort arm (iProX IPX0010835000);
+    individual donor, physical specimen, and acquisition mappings are not resolved per IEDB row and remain
+    unknown.
+- identity_id: origin:IPX0010835000:bai_2026_human_paracancer_lung
+  kind: experimental_origin
+  namespace: IPX0010835000
+  reported_id: bai_2026_human_paracancer_lung
+  evidence_reference: PMID 42010059 (Bai et al., Nat Immunol 2026, PMC13132728, doi:10.1038/s41590-026-02501-x);
+    iProX IPX0010835000
+  evidence_note: Primary-source Bai 2026 pulmonary fibrosis immunopeptidome cohort arm (iProX IPX0010835000);
+    individual donor, physical specimen, and acquisition mappings are not resolved per IEDB row and remain
+    unknown.
+- identity_id: origin:IPX0010835000:bai_2026_mouse_bleomycin_lung
+  kind: experimental_origin
+  namespace: IPX0010835000
+  reported_id: bai_2026_mouse_bleomycin_lung
+  evidence_reference: PMID 42010059 (Bai et al., Nat Immunol 2026, PMC13132728, doi:10.1038/s41590-026-02501-x);
+    iProX IPX0010835000
+  evidence_note: Primary-source Bai 2026 pulmonary fibrosis immunopeptidome cohort arm (iProX IPX0010835000);
+    individual donor, physical specimen, and acquisition mappings are not resolved per IEDB row and remain
+    unknown.
+- identity_id: origin:IPX0010835000:bai_2026_mouse_control_lung
+  kind: experimental_origin
+  namespace: IPX0010835000
+  reported_id: bai_2026_mouse_control_lung
+  evidence_reference: PMID 42010059 (Bai et al., Nat Immunol 2026, PMC13132728, doi:10.1038/s41590-026-02501-x);
+    iProX IPX0010835000
+  evidence_note: Primary-source Bai 2026 pulmonary fibrosis immunopeptidome cohort arm (iProX IPX0010835000);
+    individual donor, physical specimen, and acquisition mappings are not resolved per IEDB row and remain
+    unknown.
+- identity_id: origin:PXD023143:de_beijer_2022_hcc_hepatocytes
+  kind: experimental_origin
+  namespace: PXD023143
+  reported_id: de_beijer_2022_hcc_hepatocytes
+  evidence_reference: PMID 36185575 (de Beijer et al., JHEP Rep 2022, PMC9523389, doi:10.1016/j.jhepr.2022.100576);
+    PRIDE PXD023143
+  evidence_note: Primary-source de Beijer 2022 human hepatocyte immunopeptidome arm (PRIDE PXD023143);
+    individual donor, physical specimen, and acquisition IDs are not mapped per IEDB row and remain unknown.
+- identity_id: origin:PXD023143:de_beijer_2022_hbv_hepatocytes
+  kind: experimental_origin
+  namespace: PXD023143
+  reported_id: de_beijer_2022_hbv_hepatocytes
+  evidence_reference: PMID 36185575 (de Beijer et al., JHEP Rep 2022, PMC9523389, doi:10.1016/j.jhepr.2022.100576);
+    PRIDE PXD023143
+  evidence_note: Primary-source de Beijer 2022 human hepatocyte immunopeptidome arm (PRIDE PXD023143);
+    individual donor, physical specimen, and acquisition IDs are not mapped per IEDB row and remain unknown.
+- identity_id: origin:PXD023143:de_beijer_2022_healthy_hepatocytes
+  kind: experimental_origin
+  namespace: PXD023143
+  reported_id: de_beijer_2022_healthy_hepatocytes
+  evidence_reference: PMID 36185575 (de Beijer et al., JHEP Rep 2022, PMC9523389, doi:10.1016/j.jhepr.2022.100576);
+    PRIDE PXD023143
+  evidence_note: Primary-source de Beijer 2022 human hepatocyte immunopeptidome arm (PRIDE PXD023143);
+    individual donor, physical specimen, and acquisition IDs are not mapped per IEDB row and remain unknown.
+- identity_id: origin:PXD025716:nelde_2022_aml_pbmc
+  kind: experimental_origin
+  namespace: PXD025716
+  reported_id: nelde_2022_aml_pbmc
+  evidence_reference: PMID 35239002 (Nelde et al., Cell Mol Life Sci 2022, PMC8894207, doi:10.1007/s00018-022-04145-0);
+    PRIDE PXD025716
+  evidence_note: Primary-source Nelde 2022 AML/CLL/PBMC immunopeptidome cohort arm (PRIDE PXD025716);
+    individual donor, physical specimen, and acquisition mappings remain unknown.
+- identity_id: origin:PXD025716:nelde_2022_cll_pbmc
+  kind: experimental_origin
+  namespace: PXD025716
+  reported_id: nelde_2022_cll_pbmc
+  evidence_reference: PMID 35239002 (Nelde et al., Cell Mol Life Sci 2022, PMC8894207, doi:10.1007/s00018-022-04145-0);
+    PRIDE PXD025716
+  evidence_note: Primary-source Nelde 2022 AML/CLL/PBMC immunopeptidome cohort arm (PRIDE PXD025716);
+    individual donor, physical specimen, and acquisition mappings remain unknown.
+- identity_id: origin:PXD025716:nelde_2022_healthy_pbmc_hpc
+  kind: experimental_origin
+  namespace: PXD025716
+  reported_id: nelde_2022_healthy_pbmc_hpc
+  evidence_reference: PMID 35239002 (Nelde et al., Cell Mol Life Sci 2022, PMC8894207, doi:10.1007/s00018-022-04145-0);
+    PRIDE PXD025716
+  evidence_note: Primary-source Nelde 2022 AML/CLL/PBMC immunopeptidome cohort arm (PRIDE PXD025716);
+    individual donor, physical specimen, and acquisition mappings remain unknown.
+- identity_id: origin:PXD062985:comduhr_2026_psa_pbmc
+  kind: experimental_origin
+  namespace: PXD062985
+  reported_id: comduhr_2026_psa_pbmc
+  evidence_reference: PMID 42653321 (Comduhr et al., Int J Mol Sci 2026, PMC13513872, doi:10.3390/ijms27167317);
+    PRIDE PXD062985
+  evidence_note: Primary-source Comduhr 2026 psoriatic arthritis vs healthy PBMC immunopeptidome cohort
+    arm (PRIDE PXD062985); individual donor, physical specimen, and acquisition IDs remain unknown.
+- identity_id: origin:PXD062985:comduhr_2026_healthy_pbmc
+  kind: experimental_origin
+  namespace: PXD062985
+  reported_id: comduhr_2026_healthy_pbmc
+  evidence_reference: PMID 42653321 (Comduhr et al., Int J Mol Sci 2026, PMC13513872, doi:10.3390/ijms27167317);
+    PRIDE PXD062985
+  evidence_note: Primary-source Comduhr 2026 psoriatic arthritis vs healthy PBMC immunopeptidome cohort
+    arm (PRIDE PXD062985); individual donor, physical specimen, and acquisition IDs remain unknown.
+- identity_id: origin:PXD006939:b_lcls_jy_cd165_pd42_cm467_ra957_untreated
+  kind: experimental_origin
+  namespace: PXD006939
+  reported_id: b_lcls_jy_cd165_pd42_cm467_ra957_untreated
+  evidence_reference: PMID 29242379 (Chong et al., Mol Cell Proteomics 2018, PMC5836376, doi:10.1074/mcp.tir117.000383);
+    PRIDE PXD006939
+  evidence_note: Primary-source Chong 2018 high-throughput immunopeptidomics arm (PRIDE PXD006939); individual
+    physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD006939:b_lcls_jy_cd165_pd42_cm467_ra957_ifn_gamma
+  kind: experimental_origin
+  namespace: PXD006939
+  reported_id: b_lcls_jy_cd165_pd42_cm467_ra957_ifn_gamma
+  evidence_reference: PMID 29242379 (Chong et al., Mol Cell Proteomics 2018, PMC5836376, doi:10.1074/mcp.tir117.000383);
+    PRIDE PXD006939
+  evidence_note: Primary-source Chong 2018 high-throughput immunopeptidomics arm (PRIDE PXD006939); individual
+    physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD006939:uwb_1_289_ovarian_carcinoma_untreated
+  kind: experimental_origin
+  namespace: PXD006939
+  reported_id: uwb_1_289_ovarian_carcinoma_untreated
+  evidence_reference: PMID 29242379 (Chong et al., Mol Cell Proteomics 2018, PMC5836376, doi:10.1074/mcp.tir117.000383);
+    PRIDE PXD006939
+  evidence_note: Primary-source Chong 2018 high-throughput immunopeptidomics arm (PRIDE PXD006939); individual
+    physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD006939:uwb_1_289_ovarian_carcinoma_ifn_gamma
+  kind: experimental_origin
+  namespace: PXD006939
+  reported_id: uwb_1_289_ovarian_carcinoma_ifn_gamma
+  evidence_reference: PMID 29242379 (Chong et al., Mol Cell Proteomics 2018, PMC5836376, doi:10.1074/mcp.tir117.000383);
+    PRIDE PXD006939
+  evidence_note: Primary-source Chong 2018 high-throughput immunopeptidomics arm (PRIDE PXD006939); individual
+    physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD006939:primary_meningioma_tissue
+  kind: experimental_origin
+  namespace: PXD006939
+  reported_id: primary_meningioma_tissue
+  evidence_reference: PMID 29242379 (Chong et al., Mol Cell Proteomics 2018, PMC5836376, doi:10.1074/mcp.tir117.000383);
+    PRIDE PXD006939
+  evidence_note: Primary-source Chong 2018 high-throughput immunopeptidomics arm (PRIDE PXD006939); individual
+    physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD006939:melanoma_tils_expanded
+  kind: experimental_origin
+  namespace: PXD006939
+  reported_id: melanoma_tils_expanded
+  evidence_reference: PMID 29242379 (Chong et al., Mol Cell Proteomics 2018, PMC5836376, doi:10.1074/mcp.tir117.000383);
+    PRIDE PXD006939
+  evidence_note: Primary-source Chong 2018 high-throughput immunopeptidomics arm (PRIDE PXD006939); individual
+    physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:33968037:mda_mb_231_untreated
+  kind: experimental_origin
+  namespace: pmid:33968037
+  reported_id: mda_mb_231_untreated
+  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.650772);
+    PRIDE PXD023038 / PXD023044
+  evidence_note: Primary-source Goncalves 2021 MDA-MB-231 +/- IFN-gamma immunopeptidome arm (PRIDE PXD023038
+    / PXD023044); individual aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:33968037:mda_mb_231_ifn_gamma_class_i
+  kind: experimental_origin
+  namespace: pmid:33968037
+  reported_id: mda_mb_231_ifn_gamma_class_i
+  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.650772);
+    PRIDE PXD023038 / PXD023044
+  evidence_note: Primary-source Goncalves 2021 MDA-MB-231 +/- IFN-gamma immunopeptidome arm (PRIDE PXD023038
+    / PXD023044); individual aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:33968037:mda_mb_231_ifn_gamma_class_ii
+  kind: experimental_origin
+  namespace: pmid:33968037
+  reported_id: mda_mb_231_ifn_gamma_class_ii
+  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.650772);
+    PRIDE PXD023038 / PXD023044
+  evidence_note: Primary-source Goncalves 2021 MDA-MB-231 +/- IFN-gamma immunopeptidome arm (PRIDE PXD023038
+    / PXD023044); individual aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_ccc_12493_dpb1_09_01_homozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_ccc_12493_dpb1_09_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_vng_12286_dpb1_10_01_homozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_vng_12286_dpb1_10_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_etv_11197_dpb1_14_01_homozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_etv_11197_dpb1_14_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_clk_3987_dpb1_03_01_homozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_clk_3987_dpb1_03_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_mpf_174_dpb1_03_01_homozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_mpf_174_dpb1_03_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_tqp_8275_dpb1_05_01_homozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_tqp_8275_dpb1_05_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_wkd_3639_dpb1_05_01_homozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_wkd_3639_dpb1_05_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_nag_12292_dpb1_01_01_homozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_nag_12292_dpb1_01_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_bzq_12290_dpb1_13_01_homozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_bzq_12290_dpb1_13_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_faq_3528_dpb1_02_01_homozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_faq_3528_dpb1_02_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_hhc_5852_dpb1_04_01_homozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_hhc_5852_dpb1_04_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_mhx_1699_dpb1_04_01_homozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_mhx_1699_dpb1_04_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_wew_12494_dpb1_04_01_homozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_wew_12494_dpb1_04_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_ast_5085_dpb1_04_02_homozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_ast_5085_dpb1_04_02_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_ree_7929_dpb1_02_01_homozygous_dpa1_hete
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_ree_7929_dpb1_02_01_homozygous_dpa1_hete
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_ukm_7264_dpb1_04_01_17_01_heterozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_ukm_7264_dpb1_04_01_17_01_heterozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_asy_3436_dpb1_04_01_10_01_heterozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_asy_3436_dpb1_04_01_10_01_heterozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_azp_2877_dpb1_04_01_14_01_heterozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_azp_2877_dpb1_04_01_14_01_heterozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:ebv_lcl_jtd_5000_dpb1_04_01_06_01_heterozygous
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: ebv_lcl_jtd_5000_dpb1_04_01_06_01_heterozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:k562_transfectant_dpb1_01_01_dpa1_02_01
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: k562_transfectant_dpb1_01_01_dpa1_02_01
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:k562_transfectant_dpb1_02_01_dpa1_01_03
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: k562_transfectant_dpb1_02_01_dpa1_01_03
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:k562_transfectant_dpb1_03_01_dpa1_01_03
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: k562_transfectant_dpb1_03_01_dpa1_01_03
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:k562_transfectant_dpb1_04_01_dpa1_01_03
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: k562_transfectant_dpb1_04_01_dpa1_01_03
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:k562_transfectant_dpb1_04_02_dpa1_01_03
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: k562_transfectant_dpb1_04_02_dpa1_01_03
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:k562_transfectant_dpb1_05_01_dpa1_02_02
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: k562_transfectant_dpb1_05_01_dpa1_02_02
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017154:k562_transfectant_dpb1_14_01_dpa1_02_01
+  kind: experimental_origin
+  namespace: PXD017154
+  reported_id: k562_transfectant_dpb1_14_01_dpa1_02_01
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
+    (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD027766:p1_pleural_effusion_heart_failure
+  kind: experimental_origin
+  namespace: PXD027766
+  reported_id: p1_pleural_effusion_heart_failure
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Primary-source Khazan-Kost 2022 pleural effusion sHLA patient arm (PRIDE PXD027766);
+    named patient donor from Table 1 is resolved while aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD027766:p1
+  kind: donor
+  namespace: PXD027766
+  reported_id: P1
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Named pleural-effusion patient P1 from Khazan-Kost 2022 Table 1 (PRIDE PXD027766).
+- identity_id: origin:PXD027766:p5_pleural_effusion_heart_and_kidney_failure
+  kind: experimental_origin
+  namespace: PXD027766
+  reported_id: p5_pleural_effusion_heart_and_kidney_failure
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Primary-source Khazan-Kost 2022 pleural effusion sHLA patient arm (PRIDE PXD027766);
+    named patient donor from Table 1 is resolved while aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD027766:p5
+  kind: donor
+  namespace: PXD027766
+  reported_id: P5
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Named pleural-effusion patient P5 from Khazan-Kost 2022 Table 1 (PRIDE PXD027766).
+- identity_id: origin:PXD027766:p7_pleural_effusion_heart_and_kidney_failure
+  kind: experimental_origin
+  namespace: PXD027766
+  reported_id: p7_pleural_effusion_heart_and_kidney_failure
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Primary-source Khazan-Kost 2022 pleural effusion sHLA patient arm (PRIDE PXD027766);
+    named patient donor from Table 1 is resolved while aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD027766:p7
+  kind: donor
+  namespace: PXD027766
+  reported_id: P7
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Named pleural-effusion patient P7 from Khazan-Kost 2022 Table 1 (PRIDE PXD027766).
+- identity_id: origin:PXD027766:p8_pleural_effusion_heart_failure
+  kind: experimental_origin
+  namespace: PXD027766
+  reported_id: p8_pleural_effusion_heart_failure
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Primary-source Khazan-Kost 2022 pleural effusion sHLA patient arm (PRIDE PXD027766);
+    named patient donor from Table 1 is resolved while aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD027766:p8
+  kind: donor
+  namespace: PXD027766
+  reported_id: P8
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Named pleural-effusion patient P8 from Khazan-Kost 2022 Table 1 (PRIDE PXD027766).
+- identity_id: origin:PXD027766:p9_pleural_effusion_kidney_failure
+  kind: experimental_origin
+  namespace: PXD027766
+  reported_id: p9_pleural_effusion_kidney_failure
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Primary-source Khazan-Kost 2022 pleural effusion sHLA patient arm (PRIDE PXD027766);
+    named patient donor from Table 1 is resolved while aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD027766:p9
+  kind: donor
+  namespace: PXD027766
+  reported_id: P9
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Named pleural-effusion patient P9 from Khazan-Kost 2022 Table 1 (PRIDE PXD027766).
+- identity_id: origin:PXD027766:p2_pleural_effusion_lung_adenocarcinoma
+  kind: experimental_origin
+  namespace: PXD027766
+  reported_id: p2_pleural_effusion_lung_adenocarcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Primary-source Khazan-Kost 2022 pleural effusion sHLA patient arm (PRIDE PXD027766);
+    named patient donor from Table 1 is resolved while aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD027766:p2
+  kind: donor
+  namespace: PXD027766
+  reported_id: P2
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Named pleural-effusion patient P2 from Khazan-Kost 2022 Table 1 (PRIDE PXD027766).
+- identity_id: origin:PXD027766:p3_pleural_effusion_lung_adenocarcinoma
+  kind: experimental_origin
+  namespace: PXD027766
+  reported_id: p3_pleural_effusion_lung_adenocarcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Primary-source Khazan-Kost 2022 pleural effusion sHLA patient arm (PRIDE PXD027766);
+    named patient donor from Table 1 is resolved while aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD027766:p3
+  kind: donor
+  namespace: PXD027766
+  reported_id: P3
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Named pleural-effusion patient P3 from Khazan-Kost 2022 Table 1 (PRIDE PXD027766).
+- identity_id: origin:PXD027766:p4_pleural_effusion_endometrioid_carcinoma
+  kind: experimental_origin
+  namespace: PXD027766
+  reported_id: p4_pleural_effusion_endometrioid_carcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Primary-source Khazan-Kost 2022 pleural effusion sHLA patient arm (PRIDE PXD027766);
+    named patient donor from Table 1 is resolved while aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD027766:p4
+  kind: donor
+  namespace: PXD027766
+  reported_id: P4
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Named pleural-effusion patient P4 from Khazan-Kost 2022 Table 1 (PRIDE PXD027766).
+- identity_id: origin:PXD027766:p6_pleural_effusion_squamous_cell_carcinoma
+  kind: experimental_origin
+  namespace: PXD027766
+  reported_id: p6_pleural_effusion_squamous_cell_carcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Primary-source Khazan-Kost 2022 pleural effusion sHLA patient arm (PRIDE PXD027766);
+    named patient donor from Table 1 is resolved while aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD027766:p6
+  kind: donor
+  namespace: PXD027766
+  reported_id: P6
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Named pleural-effusion patient P6 from Khazan-Kost 2022 Table 1 (PRIDE PXD027766).
+- identity_id: origin:PXD027766:p10_pleural_effusion_lung_adenocarcinoma
+  kind: experimental_origin
+  namespace: PXD027766
+  reported_id: p10_pleural_effusion_lung_adenocarcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Primary-source Khazan-Kost 2022 pleural effusion sHLA patient arm (PRIDE PXD027766);
+    named patient donor from Table 1 is resolved while aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD027766:p10
+  kind: donor
+  namespace: PXD027766
+  reported_id: P10
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Named pleural-effusion patient P10 from Khazan-Kost 2022 Table 1 (PRIDE PXD027766).
+- identity_id: origin:PXD027766:p11_pleural_effusion_lung_adenocarcinoma
+  kind: experimental_origin
+  namespace: PXD027766
+  reported_id: p11_pleural_effusion_lung_adenocarcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Primary-source Khazan-Kost 2022 pleural effusion sHLA patient arm (PRIDE PXD027766);
+    named patient donor from Table 1 is resolved while aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD027766:p11
+  kind: donor
+  namespace: PXD027766
+  reported_id: P11
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Named pleural-effusion patient P11 from Khazan-Kost 2022 Table 1 (PRIDE PXD027766).
+- identity_id: origin:PXD027766:p12_pleural_effusion_lung_adenocarcinoma
+  kind: experimental_origin
+  namespace: PXD027766
+  reported_id: p12_pleural_effusion_lung_adenocarcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Primary-source Khazan-Kost 2022 pleural effusion sHLA patient arm (PRIDE PXD027766);
+    named patient donor from Table 1 is resolved while aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD027766:p12
+  kind: donor
+  namespace: PXD027766
+  reported_id: P12
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Named pleural-effusion patient P12 from Khazan-Kost 2022 Table 1 (PRIDE PXD027766).
+- identity_id: origin:PXD027766:p13_pleural_effusion_lung_adenocarcinoma
+  kind: experimental_origin
+  namespace: PXD027766
+  reported_id: p13_pleural_effusion_lung_adenocarcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Primary-source Khazan-Kost 2022 pleural effusion sHLA patient arm (PRIDE PXD027766);
+    named patient donor from Table 1 is resolved while aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD027766:p13
+  kind: donor
+  namespace: PXD027766
+  reported_id: P13
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Named pleural-effusion patient P13 from Khazan-Kost 2022 Table 1 (PRIDE PXD027766).
+- identity_id: origin:PXD027766:p14_pleural_effusion_lung_adenocarcinoma
+  kind: experimental_origin
+  namespace: PXD027766
+  reported_id: p14_pleural_effusion_lung_adenocarcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Primary-source Khazan-Kost 2022 pleural effusion sHLA patient arm (PRIDE PXD027766);
+    named patient donor from Table 1 is resolved while aliquot/specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD027766:p14
+  kind: donor
+  namespace: PXD027766
+  reported_id: P14
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  evidence_note: Named pleural-effusion patient P14 from Khazan-Kost 2022 Table 1 (PRIDE PXD027766).
+- identity_id: origin:PXD040385:jy_ebv_lcl_titration_series
+  kind: experimental_origin
+  namespace: PXD040385
+  reported_id: jy_ebv_lcl_titration_series
+  evidence_reference: PMID 38480730 (Gomez-Zepeda et al., Nat Commun 2024, doi:10.1038/s41467-024-46380-y);
+    PRIDE PXD040385
+  evidence_note: Primary-source Gomez-Zepeda 2024 Thunder-DDA-PASEF arm (PRIDE PXD040385); individual
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD040385:hela_cervical_carcinoma
+  kind: experimental_origin
+  namespace: PXD040385
+  reported_id: hela_cervical_carcinoma
+  evidence_reference: PMID 38480730 (Gomez-Zepeda et al., Nat Commun 2024, doi:10.1038/s41467-024-46380-y);
+    PRIDE PXD040385
+  evidence_note: Primary-source Gomez-Zepeda 2024 Thunder-DDA-PASEF arm (PRIDE PXD040385); individual
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD040385:sk_mel_37_melanoma
+  kind: experimental_origin
+  namespace: PXD040385
+  reported_id: sk_mel_37_melanoma
+  evidence_reference: PMID 38480730 (Gomez-Zepeda et al., Nat Commun 2024, doi:10.1038/s41467-024-46380-y);
+    PRIDE PXD040385
+  evidence_note: Primary-source Gomez-Zepeda 2024 Thunder-DDA-PASEF arm (PRIDE PXD040385); individual
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD040385:raji_burkitt_s_lymphoma_ebv_lcl
+  kind: experimental_origin
+  namespace: PXD040385
+  reported_id: raji_burkitt_s_lymphoma_ebv_lcl
+  evidence_reference: PMID 38480730 (Gomez-Zepeda et al., Nat Commun 2024, doi:10.1038/s41467-024-46380-y);
+    PRIDE PXD040385
+  evidence_note: Primary-source Gomez-Zepeda 2024 Thunder-DDA-PASEF arm (PRIDE PXD040385); individual
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD040385:raji_spike_sars_cov_2_s1_s2_transfectants
+  kind: experimental_origin
+  namespace: PXD040385
+  reported_id: raji_spike_sars_cov_2_s1_s2_transfectants
+  evidence_reference: PMID 38480730 (Gomez-Zepeda et al., Nat Commun 2024, doi:10.1038/s41467-024-46380-y);
+    PRIDE PXD040385
+  evidence_note: Primary-source Gomez-Zepeda 2024 Thunder-DDA-PASEF arm (PRIDE PXD040385); individual
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD040385:human_plasma_commercial_pool
+  kind: experimental_origin
+  namespace: PXD040385
+  reported_id: human_plasma_commercial_pool
+  evidence_reference: PMID 38480730 (Gomez-Zepeda et al., Nat Commun 2024, doi:10.1038/s41467-024-46380-y);
+    PRIDE PXD040385
+  evidence_note: Primary-source Gomez-Zepeda 2024 Thunder-DDA-PASEF arm (PRIDE PXD040385); individual
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD013649:0d5p_melanoma
+  kind: experimental_origin
+  namespace: PXD013649
+  reported_id: 0d5p_melanoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  evidence_note: Primary-source Chong 2020 melanoma/lung proteogenomic arm (PRIDE PXD013649); matched
+    lung tumor/normal patients C3N-02289 and C3N-02671 share canonical donor identities while physical
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD013649:0mm745_melanoma
+  kind: experimental_origin
+  namespace: PXD013649
+  reported_id: 0mm745_melanoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  evidence_note: Primary-source Chong 2020 melanoma/lung proteogenomic arm (PRIDE PXD013649); matched
+    lung tumor/normal patients C3N-02289 and C3N-02671 share canonical donor identities while physical
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD013649:0nvc_melanoma
+  kind: experimental_origin
+  namespace: PXD013649
+  reported_id: 0nvc_melanoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  evidence_note: Primary-source Chong 2020 melanoma/lung proteogenomic arm (PRIDE PXD013649); matched
+    lung tumor/normal patients C3N-02289 and C3N-02671 share canonical donor identities while physical
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD013649:me275_melanoma
+  kind: experimental_origin
+  namespace: PXD013649
+  reported_id: me275_melanoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  evidence_note: Primary-source Chong 2020 melanoma/lung proteogenomic arm (PRIDE PXD013649); matched
+    lung tumor/normal patients C3N-02289 and C3N-02671 share canonical donor identities while physical
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD013649:me290_melanoma
+  kind: experimental_origin
+  namespace: PXD013649
+  reported_id: me290_melanoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  evidence_note: Primary-source Chong 2020 melanoma/lung proteogenomic arm (PRIDE PXD013649); matched
+    lung tumor/normal patients C3N-02289 and C3N-02671 share canonical donor identities while physical
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD013649:t1015a_melanoma
+  kind: experimental_origin
+  namespace: PXD013649
+  reported_id: t1015a_melanoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  evidence_note: Primary-source Chong 2020 melanoma/lung proteogenomic arm (PRIDE PXD013649); matched
+    lung tumor/normal patients C3N-02289 and C3N-02671 share canonical donor identities while physical
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD013649:t1185b_melanoma
+  kind: experimental_origin
+  namespace: PXD013649
+  reported_id: t1185b_melanoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  evidence_note: Primary-source Chong 2020 melanoma/lung proteogenomic arm (PRIDE PXD013649); matched
+    lung tumor/normal patients C3N-02289 and C3N-02671 share canonical donor identities while physical
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD013649:c3n_02289_lung_tumor_scc
+  kind: experimental_origin
+  namespace: PXD013649
+  reported_id: c3n_02289_lung_tumor_scc
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  evidence_note: Primary-source Chong 2020 melanoma/lung proteogenomic arm (PRIDE PXD013649); matched
+    lung tumor/normal patients C3N-02289 and C3N-02671 share canonical donor identities while physical
+    specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD013649:c3n_02289
+  kind: donor
+  namespace: PXD013649
+  reported_id: C3N-02289
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  evidence_note: Named lung-cancer patient C3N-02289 with paired tumor and matched-normal lung arms in
+    Chong 2020 (PRIDE PXD013649).
+- identity_id: origin:PXD013649:c3n_02671_lung_tumor_adenocarcinoma
+  kind: experimental_origin
+  namespace: PXD013649
+  reported_id: c3n_02671_lung_tumor_adenocarcinoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  evidence_note: Primary-source Chong 2020 melanoma/lung proteogenomic arm (PRIDE PXD013649); matched
+    lung tumor/normal patients C3N-02289 and C3N-02671 share canonical donor identities while physical
+    specimen and acquisition IDs remain unknown.
+- identity_id: donor:PXD013649:c3n_02671
+  kind: donor
+  namespace: PXD013649
+  reported_id: C3N-02671
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  evidence_note: Named lung-cancer patient C3N-02671 with paired tumor and matched-normal lung arms in
+    Chong 2020 (PRIDE PXD013649).
+- identity_id: origin:PXD013649:c3n_02289_matched_normal_lung
+  kind: experimental_origin
+  namespace: PXD013649
+  reported_id: c3n_02289_matched_normal_lung
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  evidence_note: Primary-source Chong 2020 melanoma/lung proteogenomic arm (PRIDE PXD013649); matched
+    lung tumor/normal patients C3N-02289 and C3N-02671 share canonical donor identities while physical
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD013649:c3n_02671_matched_normal_lung
+  kind: experimental_origin
+  namespace: PXD013649
+  reported_id: c3n_02671_matched_normal_lung
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  evidence_note: Primary-source Chong 2020 melanoma/lung proteogenomic arm (PRIDE PXD013649); matched
+    lung tumor/normal patients C3N-02289 and C3N-02671 share canonical donor identities while physical
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD051490:kessler_2025_dc_slp_amplivant
+  kind: experimental_origin
+  namespace: PXD051490
+  reported_id: kessler_2025_dc_slp_amplivant
+  evidence_reference: PMID 39827205 (Kessler et al., npj Vaccines 2025, doi:10.1038/s41541-025-01064-6);
+    PRIDE PXD051490
+  evidence_note: Primary-source Kessler 2025 HBV SLP-pulsed human DC arm (PRIDE PXD051490); individual
+    donor, physical specimen, and acquisition IDs remain unknown.
+- identity_id: origin:PXD051490:kessler_2025_dc_slp_polyic
+  kind: experimental_origin
+  namespace: PXD051490
+  reported_id: kessler_2025_dc_slp_polyic
+  evidence_reference: PMID 39827205 (Kessler et al., npj Vaccines 2025, doi:10.1038/s41541-025-01064-6);
+    PRIDE PXD051490
+  evidence_note: Primary-source Kessler 2025 HBV SLP-pulsed human DC arm (PRIDE PXD051490); individual
+    donor, physical specimen, and acquisition IDs remain unknown.
+- identity_id: origin:PXD022949:qi_2021_melanoma_lines
+  kind: experimental_origin
+  namespace: PXD022949
+  reported_id: qi_2021_melanoma_lines
+  evidence_reference: PMID 34391887 (Qi et al., Mol Cell Proteomics 2021, doi:10.1016/j.mcpro.2021.100136);
+    PRIDE PXD022949
+  evidence_note: Primary-source Qi 2021 melanoma / EGFR-mutant lung adenocarcinoma cell-line arm (PRIDE
+    PXD022949); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD022949:qi_2021_egfr_lung_lines
+  kind: experimental_origin
+  namespace: PXD022949
+  reported_id: qi_2021_egfr_lung_lines
+  evidence_reference: PMID 34391887 (Qi et al., Mol Cell Proteomics 2021, doi:10.1016/j.mcpro.2021.100136);
+    PRIDE PXD022949
+  evidence_note: Primary-source Qi 2021 melanoma / EGFR-mutant lung adenocarcinoma cell-line arm (PRIDE
+    PXD022949); individual specimen and acquisition IDs remain unknown.
 aliases: []
 contexts:
 - pmid: 28228285
@@ -4501,3 +5286,731 @@ contexts:
     status: resolved
     ids:
     - origin:MSV000083991:silac_dcs_cross_presenting_tumor_antigens
+- pmid: 42010059
+  condition_id: bai_2026_human_ipf_lung
+  evidence_reference: PMID 42010059 (Bai et al., Nat Immunol 2026, PMC13132728, doi:10.1038/s41590-026-02501-x);
+    iProX IPX0010835000
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:IPX0010835000:bai_2026_human_ipf_lung
+- pmid: 42010059
+  condition_id: bai_2026_human_paracancer_lung
+  evidence_reference: PMID 42010059 (Bai et al., Nat Immunol 2026, PMC13132728, doi:10.1038/s41590-026-02501-x);
+    iProX IPX0010835000
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:IPX0010835000:bai_2026_human_paracancer_lung
+- pmid: 42010059
+  condition_id: bai_2026_mouse_bleomycin_lung
+  evidence_reference: PMID 42010059 (Bai et al., Nat Immunol 2026, PMC13132728, doi:10.1038/s41590-026-02501-x);
+    iProX IPX0010835000
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:IPX0010835000:bai_2026_mouse_bleomycin_lung
+- pmid: 42010059
+  condition_id: bai_2026_mouse_control_lung
+  evidence_reference: PMID 42010059 (Bai et al., Nat Immunol 2026, PMC13132728, doi:10.1038/s41590-026-02501-x);
+    iProX IPX0010835000
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:IPX0010835000:bai_2026_mouse_control_lung
+- pmid: 36185575
+  condition_id: de_beijer_2022_hcc_hepatocytes
+  evidence_reference: PMID 36185575 (de Beijer et al., JHEP Rep 2022, PMC9523389, doi:10.1016/j.jhepr.2022.100576);
+    PRIDE PXD023143
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD023143:de_beijer_2022_hcc_hepatocytes
+- pmid: 36185575
+  condition_id: de_beijer_2022_hbv_hepatocytes
+  evidence_reference: PMID 36185575 (de Beijer et al., JHEP Rep 2022, PMC9523389, doi:10.1016/j.jhepr.2022.100576);
+    PRIDE PXD023143
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD023143:de_beijer_2022_hbv_hepatocytes
+- pmid: 36185575
+  condition_id: de_beijer_2022_healthy_hepatocytes
+  evidence_reference: PMID 36185575 (de Beijer et al., JHEP Rep 2022, PMC9523389, doi:10.1016/j.jhepr.2022.100576);
+    PRIDE PXD023143
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD023143:de_beijer_2022_healthy_hepatocytes
+- pmid: 35239002
+  condition_id: nelde_2022_aml_pbmc
+  evidence_reference: PMID 35239002 (Nelde et al., Cell Mol Life Sci 2022, PMC8894207, doi:10.1007/s00018-022-04145-0);
+    PRIDE PXD025716
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD025716:nelde_2022_aml_pbmc
+- pmid: 35239002
+  condition_id: nelde_2022_cll_pbmc
+  evidence_reference: PMID 35239002 (Nelde et al., Cell Mol Life Sci 2022, PMC8894207, doi:10.1007/s00018-022-04145-0);
+    PRIDE PXD025716
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD025716:nelde_2022_cll_pbmc
+- pmid: 35239002
+  condition_id: nelde_2022_healthy_pbmc_hpc
+  evidence_reference: PMID 35239002 (Nelde et al., Cell Mol Life Sci 2022, PMC8894207, doi:10.1007/s00018-022-04145-0);
+    PRIDE PXD025716
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD025716:nelde_2022_healthy_pbmc_hpc
+- pmid: 42653321
+  condition_id: comduhr_2026_psa_pbmc
+  evidence_reference: PMID 42653321 (Comduhr et al., Int J Mol Sci 2026, PMC13513872, doi:10.3390/ijms27167317);
+    PRIDE PXD062985
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD062985:comduhr_2026_psa_pbmc
+- pmid: 42653321
+  condition_id: comduhr_2026_healthy_pbmc
+  evidence_reference: PMID 42653321 (Comduhr et al., Int J Mol Sci 2026, PMC13513872, doi:10.3390/ijms27167317);
+    PRIDE PXD062985
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD062985:comduhr_2026_healthy_pbmc
+- pmid: 29242379
+  condition_id: b_lcls_jy_cd165_pd42_cm467_ra957_untreated
+  evidence_reference: PMID 29242379 (Chong et al., Mol Cell Proteomics 2018, PMC5836376, doi:10.1074/mcp.tir117.000383);
+    PRIDE PXD006939
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD006939:b_lcls_jy_cd165_pd42_cm467_ra957_untreated
+- pmid: 29242379
+  condition_id: b_lcls_jy_cd165_pd42_cm467_ra957_ifn_gamma
+  evidence_reference: PMID 29242379 (Chong et al., Mol Cell Proteomics 2018, PMC5836376, doi:10.1074/mcp.tir117.000383);
+    PRIDE PXD006939
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD006939:b_lcls_jy_cd165_pd42_cm467_ra957_ifn_gamma
+- pmid: 29242379
+  condition_id: uwb_1_289_ovarian_carcinoma_untreated
+  evidence_reference: PMID 29242379 (Chong et al., Mol Cell Proteomics 2018, PMC5836376, doi:10.1074/mcp.tir117.000383);
+    PRIDE PXD006939
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD006939:uwb_1_289_ovarian_carcinoma_untreated
+- pmid: 29242379
+  condition_id: uwb_1_289_ovarian_carcinoma_ifn_gamma
+  evidence_reference: PMID 29242379 (Chong et al., Mol Cell Proteomics 2018, PMC5836376, doi:10.1074/mcp.tir117.000383);
+    PRIDE PXD006939
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD006939:uwb_1_289_ovarian_carcinoma_ifn_gamma
+- pmid: 29242379
+  condition_id: primary_meningioma_tissue
+  evidence_reference: PMID 29242379 (Chong et al., Mol Cell Proteomics 2018, PMC5836376, doi:10.1074/mcp.tir117.000383);
+    PRIDE PXD006939
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD006939:primary_meningioma_tissue
+- pmid: 29242379
+  condition_id: melanoma_tils_expanded
+  evidence_reference: PMID 29242379 (Chong et al., Mol Cell Proteomics 2018, PMC5836376, doi:10.1074/mcp.tir117.000383);
+    PRIDE PXD006939
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD006939:melanoma_tils_expanded
+- pmid: 33968037
+  condition_id: mda_mb_231_untreated
+  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.650772);
+    PRIDE PXD023038 / PXD023044
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:33968037:mda_mb_231_untreated
+- pmid: 33968037
+  condition_id: mda_mb_231_ifn_gamma_class_i
+  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.650772);
+    PRIDE PXD023038 / PXD023044
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:33968037:mda_mb_231_ifn_gamma_class_i
+- pmid: 33968037
+  condition_id: mda_mb_231_ifn_gamma_class_ii
+  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.650772);
+    PRIDE PXD023038 / PXD023044
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:33968037:mda_mb_231_ifn_gamma_class_ii
+- pmid: 32350084
+  condition_id: ebv_lcl_ccc_12493_dpb1_09_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_ccc_12493_dpb1_09_01_homozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_vng_12286_dpb1_10_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_vng_12286_dpb1_10_01_homozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_etv_11197_dpb1_14_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_etv_11197_dpb1_14_01_homozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_clk_3987_dpb1_03_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_clk_3987_dpb1_03_01_homozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_mpf_174_dpb1_03_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_mpf_174_dpb1_03_01_homozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_tqp_8275_dpb1_05_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_tqp_8275_dpb1_05_01_homozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_wkd_3639_dpb1_05_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_wkd_3639_dpb1_05_01_homozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_nag_12292_dpb1_01_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_nag_12292_dpb1_01_01_homozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_bzq_12290_dpb1_13_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_bzq_12290_dpb1_13_01_homozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_faq_3528_dpb1_02_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_faq_3528_dpb1_02_01_homozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_hhc_5852_dpb1_04_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_hhc_5852_dpb1_04_01_homozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_mhx_1699_dpb1_04_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_mhx_1699_dpb1_04_01_homozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_wew_12494_dpb1_04_01_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_wew_12494_dpb1_04_01_homozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_ast_5085_dpb1_04_02_homozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_ast_5085_dpb1_04_02_homozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_ree_7929_dpb1_02_01_homozygous_dpa1_hete
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_ree_7929_dpb1_02_01_homozygous_dpa1_hete
+- pmid: 32350084
+  condition_id: ebv_lcl_ukm_7264_dpb1_04_01_17_01_heterozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_ukm_7264_dpb1_04_01_17_01_heterozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_asy_3436_dpb1_04_01_10_01_heterozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_asy_3436_dpb1_04_01_10_01_heterozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_azp_2877_dpb1_04_01_14_01_heterozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_azp_2877_dpb1_04_01_14_01_heterozygous
+- pmid: 32350084
+  condition_id: ebv_lcl_jtd_5000_dpb1_04_01_06_01_heterozygous
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:ebv_lcl_jtd_5000_dpb1_04_01_06_01_heterozygous
+- pmid: 32350084
+  condition_id: k562_transfectant_dpb1_01_01_dpa1_02_01
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:k562_transfectant_dpb1_01_01_dpa1_02_01
+- pmid: 32350084
+  condition_id: k562_transfectant_dpb1_02_01_dpa1_01_03
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:k562_transfectant_dpb1_02_01_dpa1_01_03
+- pmid: 32350084
+  condition_id: k562_transfectant_dpb1_03_01_dpa1_01_03
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:k562_transfectant_dpb1_03_01_dpa1_01_03
+- pmid: 32350084
+  condition_id: k562_transfectant_dpb1_04_01_dpa1_01_03
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:k562_transfectant_dpb1_04_01_dpa1_01_03
+- pmid: 32350084
+  condition_id: k562_transfectant_dpb1_04_02_dpa1_01_03
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:k562_transfectant_dpb1_04_02_dpa1_01_03
+- pmid: 32350084
+  condition_id: k562_transfectant_dpb1_05_01_dpa1_02_02
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:k562_transfectant_dpb1_05_01_dpa1_02_02
+- pmid: 32350084
+  condition_id: k562_transfectant_dpb1_14_01_dpa1_02_01
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+    PRIDE PXD017154
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017154:k562_transfectant_dpb1_14_01_dpa1_02_01
+- pmid: 35580925
+  condition_id: p1_pleural_effusion_heart_failure
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD027766:p1_pleural_effusion_heart_failure
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD027766:p1
+- pmid: 35580925
+  condition_id: p5_pleural_effusion_heart_and_kidney_failure
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD027766:p5_pleural_effusion_heart_and_kidney_failure
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD027766:p5
+- pmid: 35580925
+  condition_id: p7_pleural_effusion_heart_and_kidney_failure
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD027766:p7_pleural_effusion_heart_and_kidney_failure
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD027766:p7
+- pmid: 35580925
+  condition_id: p8_pleural_effusion_heart_failure
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD027766:p8_pleural_effusion_heart_failure
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD027766:p8
+- pmid: 35580925
+  condition_id: p9_pleural_effusion_kidney_failure
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD027766:p9_pleural_effusion_kidney_failure
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD027766:p9
+- pmid: 35580925
+  condition_id: p2_pleural_effusion_lung_adenocarcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD027766:p2_pleural_effusion_lung_adenocarcinoma
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD027766:p2
+- pmid: 35580925
+  condition_id: p3_pleural_effusion_lung_adenocarcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD027766:p3_pleural_effusion_lung_adenocarcinoma
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD027766:p3
+- pmid: 35580925
+  condition_id: p4_pleural_effusion_endometrioid_carcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD027766:p4_pleural_effusion_endometrioid_carcinoma
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD027766:p4
+- pmid: 35580925
+  condition_id: p6_pleural_effusion_squamous_cell_carcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD027766:p6_pleural_effusion_squamous_cell_carcinoma
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD027766:p6
+- pmid: 35580925
+  condition_id: p10_pleural_effusion_lung_adenocarcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD027766:p10_pleural_effusion_lung_adenocarcinoma
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD027766:p10
+- pmid: 35580925
+  condition_id: p11_pleural_effusion_lung_adenocarcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD027766:p11_pleural_effusion_lung_adenocarcinoma
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD027766:p11
+- pmid: 35580925
+  condition_id: p12_pleural_effusion_lung_adenocarcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD027766:p12_pleural_effusion_lung_adenocarcinoma
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD027766:p12
+- pmid: 35580925
+  condition_id: p13_pleural_effusion_lung_adenocarcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD027766:p13_pleural_effusion_lung_adenocarcinoma
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD027766:p13
+- pmid: 35580925
+  condition_id: p14_pleural_effusion_lung_adenocarcinoma
+  evidence_reference: PMID 35580925 (Khazan-Kost et al., J Immunother Cancer 2022, doi:10.1136/jitc-2021-003733);
+    PRIDE PXD027766 Table 1
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD027766:p14_pleural_effusion_lung_adenocarcinoma
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD027766:p14
+- pmid: 38480730
+  condition_id: jy_ebv_lcl_titration_series
+  evidence_reference: PMID 38480730 (Gomez-Zepeda et al., Nat Commun 2024, doi:10.1038/s41467-024-46380-y);
+    PRIDE PXD040385
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD040385:jy_ebv_lcl_titration_series
+- pmid: 38480730
+  condition_id: hela_cervical_carcinoma
+  evidence_reference: PMID 38480730 (Gomez-Zepeda et al., Nat Commun 2024, doi:10.1038/s41467-024-46380-y);
+    PRIDE PXD040385
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD040385:hela_cervical_carcinoma
+- pmid: 38480730
+  condition_id: sk_mel_37_melanoma
+  evidence_reference: PMID 38480730 (Gomez-Zepeda et al., Nat Commun 2024, doi:10.1038/s41467-024-46380-y);
+    PRIDE PXD040385
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD040385:sk_mel_37_melanoma
+- pmid: 38480730
+  condition_id: raji_burkitt_s_lymphoma_ebv_lcl
+  evidence_reference: PMID 38480730 (Gomez-Zepeda et al., Nat Commun 2024, doi:10.1038/s41467-024-46380-y);
+    PRIDE PXD040385
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD040385:raji_burkitt_s_lymphoma_ebv_lcl
+- pmid: 38480730
+  condition_id: raji_spike_sars_cov_2_s1_s2_transfectants
+  evidence_reference: PMID 38480730 (Gomez-Zepeda et al., Nat Commun 2024, doi:10.1038/s41467-024-46380-y);
+    PRIDE PXD040385
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD040385:raji_spike_sars_cov_2_s1_s2_transfectants
+- pmid: 38480730
+  condition_id: human_plasma_commercial_pool
+  evidence_reference: PMID 38480730 (Gomez-Zepeda et al., Nat Commun 2024, doi:10.1038/s41467-024-46380-y);
+    PRIDE PXD040385
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD040385:human_plasma_commercial_pool
+- pmid: 32157095
+  condition_id: 0d5p_melanoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013649:0d5p_melanoma
+- pmid: 32157095
+  condition_id: 0mm745_melanoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013649:0mm745_melanoma
+- pmid: 32157095
+  condition_id: 0nvc_melanoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013649:0nvc_melanoma
+- pmid: 32157095
+  condition_id: me275_melanoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013649:me275_melanoma
+- pmid: 32157095
+  condition_id: me290_melanoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013649:me290_melanoma
+- pmid: 32157095
+  condition_id: t1015a_melanoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013649:t1015a_melanoma
+- pmid: 32157095
+  condition_id: t1185b_melanoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013649:t1185b_melanoma
+- pmid: 32157095
+  condition_id: c3n_02289_lung_tumor_scc
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013649:c3n_02289_lung_tumor_scc
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD013649:c3n_02289
+- pmid: 32157095
+  condition_id: c3n_02671_lung_tumor_adenocarcinoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013649:c3n_02671_lung_tumor_adenocarcinoma
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD013649:c3n_02671
+- pmid: 32157095
+  condition_id: c3n_02289_matched_normal_lung
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013649:c3n_02289_matched_normal_lung
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD013649:c3n_02289
+- pmid: 32157095
+  condition_id: c3n_02671_matched_normal_lung
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013649:c3n_02671_matched_normal_lung
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD013649:c3n_02671
+- pmid: 39827205
+  condition_id: kessler_2025_dc_slp_amplivant
+  evidence_reference: PMID 39827205 (Kessler et al., npj Vaccines 2025, doi:10.1038/s41541-025-01064-6);
+    PRIDE PXD051490
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD051490:kessler_2025_dc_slp_amplivant
+- pmid: 39827205
+  condition_id: kessler_2025_dc_slp_polyic
+  evidence_reference: PMID 39827205 (Kessler et al., npj Vaccines 2025, doi:10.1038/s41541-025-01064-6);
+    PRIDE PXD051490
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD051490:kessler_2025_dc_slp_polyic
+- pmid: 34391887
+  condition_id: qi_2021_melanoma_lines
+  evidence_reference: PMID 34391887 (Qi et al., Mol Cell Proteomics 2021, doi:10.1016/j.mcpro.2021.100136);
+    PRIDE PXD022949
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD022949:qi_2021_melanoma_lines
+- pmid: 34391887
+  condition_id: qi_2021_egfr_lung_lines
+  evidence_reference: PMID 34391887 (Qi et al., Mol Cell Proteomics 2021, doi:10.1016/j.mcpro.2021.100136);
+    PRIDE PXD022949
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD022949:qi_2021_egfr_lung_lines
