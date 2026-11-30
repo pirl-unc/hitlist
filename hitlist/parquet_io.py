@@ -111,26 +111,43 @@ def standardize_arrow_table(
 
 def _sort_frame_for_parquet(df: pd.DataFrame, sort_by: Sequence[str]) -> pd.DataFrame:
     """Sort ``df`` lexicographically on ``sort_by`` without changing column dtypes (#990)."""
+    import numpy as np
+
     present = [c for c in sort_by if c in df.columns]
     if not present or len(df) <= 1:
         return df
-    keys: dict[str, pd.Series] = {}
+    keys: dict[str, object] = {}
     for col in present:
         s = df[col]
-        if (
-            isinstance(s.dtype, pd.CategoricalDtype)
-            or pd.api.types.is_string_dtype(s)
-            or s.dtype == object
-        ):
-            keys[col] = s.astype("string").fillna("")
+        if isinstance(s.dtype, pd.CategoricalDtype):
+            # Map category codes to lexicographic rank of their string labels (#63)
+            # instead of materializing millions of Python/Arrow string values.
+            cat_strs = s.cat.categories.astype("string").fillna("").to_numpy()
+            if len(cat_strs) == 0:
+                keys[col] = np.zeros(len(df), dtype=np.int32)
+            else:
+                # Assign rank 0 to "" (matching fillna("")) and 1..K in lexicographic order.
+                unique_sorted = np.unique(np.append(cat_strs, ""))
+                cat_ranks = np.searchsorted(unique_sorted, cat_strs).astype(np.int32)
+                empty_rank = int(np.searchsorted(unique_sorted, ""))
+                codes = s.cat.codes.to_numpy()
+                ranked = np.empty(len(codes), dtype=np.int32)
+                valid = codes >= 0
+                ranked[valid] = cat_ranks[codes[valid]]
+                ranked[~valid] = empty_rank
+                keys[col] = ranked
+        elif pd.api.types.is_string_dtype(s) or s.dtype == object:
+            keys[col] = s.astype("string").fillna("").to_numpy()
         else:
-            keys[col] = s
-    order = (
-        pd.DataFrame(keys, index=df.index)
+            keys[col] = s.to_numpy()
+    order_pos = (
+        pd.DataFrame(keys)
         .sort_values(present, kind="mergesort", na_position="last")
-        .index
+        .index.to_numpy()
     )
-    return df.loc[order]
+    if np.all(order_pos[:-1] <= order_pos[1:]):
+        return df
+    return df.take(order_pos)
 
 
 def atomic_write_parquet(

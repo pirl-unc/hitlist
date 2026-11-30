@@ -53,11 +53,10 @@ def file_digest(path: Path) -> dict:
     """Content fingerprint, streaming even for multi-gigabyte source CSVs."""
     import hashlib
 
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(block)
-    return {"sha256": digest.hexdigest(), "size_bytes": Path(path).stat().st_size}
+    resolved = Path(path)
+    with resolved.open("rb") as handle:
+        digest = hashlib.file_digest(handle, "sha256")
+    return {"sha256": digest.hexdigest(), "size_bytes": resolved.stat().st_size}
 
 
 def contributors_path() -> Path:
@@ -94,13 +93,13 @@ class ContributorCollector:
     work sets live in the capped database, never a corpus-wide SQLite sort.
     """
 
-    _ROOT_BATCH_SIZE = 4096
-    _OUTPUT_BATCH_BYTES = 4 * 1024**2
-    _OUTPUT_BATCH_ROWS = 10000
+    _ROOT_BATCH_SIZE = 16384
+    _OUTPUT_BATCH_BYTES = 16 * 1024**2
+    _OUTPUT_BATCH_ROWS = 50000
     _CAPTURE_BATCH_ROWS = 128
     _CAPTURE_BATCH_BYTES = 1024**2
-    _EDGE_BATCH_ROWS = 4096
-    _DECODE_CACHE_BYTES = 4 * 1024**2
+    _EDGE_BATCH_ROWS = 8192
+    _DECODE_CACHE_BYTES = 32 * 1024**2
 
     def __init__(self, *, scratch_dir=None, max_scratch_bytes=None, min_free_bytes=None):
         self.scratch_dir = Path(
@@ -121,6 +120,7 @@ class ContributorCollector:
                 "Scratch budget must be at least 4096 bytes; free-space reserve must be nonnegative"
             )
         self._next_space_check = 0
+        self._space_ops = 0
         self._capacity_error = None
         self._published = False
         self._output_directory = None
@@ -152,10 +152,18 @@ class ContributorCollector:
         )
 
     def _check_space(self, *, force=False):
-        now = time.monotonic()
-        if not force and now < self._next_space_check:
-            return
-        self._next_space_check = now + 1
+        if not force:
+            self._space_ops += 1
+            if self._space_ops < 1024:
+                return
+            self._space_ops = 0
+            now = time.monotonic()
+            if now < self._next_space_check:
+                return
+            self._next_space_check = now + 1
+        else:
+            self._space_ops = 0
+            self._next_space_check = time.monotonic() + 1
         for directory in {self.scratch_dir, self._output_directory} - {None}:
             free = shutil.disk_usage(directory).free
             if free <= self.min_free_bytes:
@@ -242,7 +250,7 @@ class ContributorCollector:
                 PRAGMA journal_mode=OFF;
                 PRAGMA synchronous=OFF;
                 PRAGMA mmap_size=0;
-                PRAGMA cache_size=-8192;
+                PRAGMA cache_size=-65536;
                 PRAGMA automatic_index=OFF;
                 PRAGMA max_page_count={self.max_scratch_bytes // 4096};
                 CREATE TABLE payload_blocks (id INTEGER PRIMARY KEY, payload BLOB, raw_size INTEGER);
@@ -308,7 +316,12 @@ class ContributorCollector:
         col_to_mapped: dict[int, list[tuple[int, str]]] = {}
         for pos, (prefix, index) in enumerate(prefixes):
             col_to_mapped.setdefault(index, []).append((pos, prefix))
-        col_to_mapped_tuples = {idx: tuple(items) for idx, items in col_to_mapped.items()}
+        max_mapped_idx = max(col_to_mapped, default=-1)
+        col_to_mapped_seq: tuple[tuple[tuple[int, str], ...] | None, ...] = tuple(
+            tuple(col_to_mapped[i]) if i in col_to_mapped else None
+            for i in range(max_mapped_idx + 1)
+        )
+        n_mapped_seq = len(col_to_mapped_seq)
         pmid_index = columns.get("pmid")
         escape = json.encoder.encode_basestring_ascii
         record_payload = self._record_payload
@@ -326,10 +339,11 @@ class ContributorCollector:
                     if value != previous[index]:
                         enc = escape(value)
                         encoded[index] = enc
-                        targets = col_to_mapped_tuples.get(index)
-                        if targets is not None:
-                            for pos, prefix in targets:
-                                mapped[pos] = prefix + enc
+                        if index < n_mapped_seq:
+                            targets = col_to_mapped_seq[index]
+                            if targets is not None:
+                                for pos, prefix in targets:
+                                    mapped[pos] = prefix + enc
             else:
                 encoded = list(map(escape, row_values))
                 mapped = [
@@ -592,13 +606,15 @@ class ContributorCollector:
                 frontier, next_frontier = next_frontier, frontier
             # CROSS JOIN keeps the ordered narrow ancestry index outermost.
             # Ordering by a.node (equal to r.id) avoids sorting full payloads.
-            yield from self._execute("""
+            cursor = self._execute("""
                 SELECT a.root, r.id, r.dataset, r.row_number, r.pmid,
                        r.block_id, r.byte_offset, r.byte_length,
                        a.label, a.relations
                 FROM ancestry a CROSS JOIN records r ON r.id = a.node
                 ORDER BY a.root, a.node, a.label, a.relations
             """)
+            while chunk := cursor.fetchmany(4096):
+                yield from chunk
             self._execute("DELETE FROM ancestry")
 
     def write(self, frames, path: Path) -> dict:
@@ -618,10 +634,10 @@ class ContributorCollector:
             self._flush_payloads()
             self._flush_edges()
             for frame in frames:
-                if "provenance_id" in frame:
+                if "provenance_id" in frame and len(frame):
                     self.db.executemany(
                         "INSERT INTO retained VALUES (?)",
-                        ((value,) for value in frame["provenance_id"]),
+                        [(value,) for value in frame["provenance_id"].tolist()],
                     )
             self.db.commit()
             with pq.ParquetWriter(temporary, schema, compression="zstd") as writer:
@@ -649,6 +665,17 @@ class ContributorCollector:
                     c_rel,
                     c_status,
                 )
+                a_node = c_node.append
+                a_source = c_source.append
+                a_dataset = c_dataset.append
+                a_row = c_row.append
+                a_pmid = c_pmid.append
+                a_fields = c_fields.append
+                a_values = c_values.append
+                a_label = c_label.append
+                a_attr = c_attr.append
+                a_rel = c_rel.append
+                a_status = c_status.append
                 batch_bytes = 0
                 batch_limit_bytes = self._OUTPUT_BATCH_BYTES
                 batch_limit_rows = self._OUTPUT_BATCH_ROWS
@@ -667,19 +694,19 @@ class ContributorCollector:
                     flags,
                 ) in self._iter_links():
                     decoded = payload_fn(block_id, offset, length)
-                    fields, values = decoded.decode().split("\n", 1)
-                    batch_bytes += len(decoded) + len(node) + len(source) + len(label)
-                    c_node.append(node)
-                    c_source.append(source)
-                    c_dataset.append(dataset)
-                    c_row.append(row)
-                    c_pmid.append(pmid)
-                    c_fields.append(fields)
-                    c_values.append(values)
-                    c_label.append(label)
-                    c_attr.append("curated_peptide_map" if label else "not_attributed")
-                    c_rel.append(rel_json(flags))
-                    c_status.append("overlap_unresolved" if flags & 28 else "source_record")
+                    fields, _, values = decoded.decode().partition("\n")
+                    batch_bytes += length + len(node) + len(source) + len(label)
+                    a_node(node)
+                    a_source(source)
+                    a_dataset(dataset)
+                    a_row(row)
+                    a_pmid(pmid)
+                    a_fields(fields)
+                    a_values(values)
+                    a_label(label)
+                    a_attr("curated_peptide_map" if label else "not_attributed")
+                    a_rel(rel_json(flags))
+                    a_status("overlap_unresolved" if flags & 28 else "source_record")
                     if batch_bytes >= batch_limit_bytes or len(c_node) >= batch_limit_rows:
                         self._check_space(force=True)
                         writer.write_table(pa.Table.from_arrays(columns, schema=schema))

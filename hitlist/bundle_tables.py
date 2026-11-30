@@ -221,7 +221,17 @@ def derive_sample_id(
 def _str_series(df: pd.DataFrame, col: str) -> pd.Series:
     if col not in df.columns:
         return pd.Series("", index=df.index, dtype="string")
-    return df[col].astype("string").fillna("").str.strip()
+    s = df[col]
+    if isinstance(s.dtype, pd.CategoricalDtype):
+        cats = s.cat.categories.astype("string").str.strip()
+        if not cats.has_duplicates:
+            out = s.cat.rename_categories(cats)
+            if out.isna().any():
+                if "" not in out.cat.categories:
+                    out = out.cat.add_categories([""])
+                out = out.fillna("")
+            return out
+    return s.astype("string").fillna("").str.strip()
 
 
 def _bool_series(df: pd.DataFrame, col: str) -> pd.Series:
@@ -375,6 +385,10 @@ def build_samples_table(
     work["is_monoallelic"] = _bool_series(obs, "is_monoallelic")
     work["peptide"] = _str_series(obs, "peptide")
     work["proteome_id"] = _resolve_row_proteome_species(obs)
+    work["_ref_title_non_empty"] = work["reference_title"].mask(
+        work["reference_title"].eq(""), pd.NA
+    )
+    work["_proteome_id_non_empty"] = work["proteome_id"].mask(work["proteome_id"].eq(""), pd.NA)
 
     clean_mask = (
         work["peptide"].str.match(_CANONICAL_PEPTIDE_RE, na=False)
@@ -423,10 +437,10 @@ def build_samples_table(
     group_cols = ["_pmid_key", *SAMPLE_KEY_COLUMNS[1:]]
     agg_spec: dict[str, tuple[str, object]] = {
         "pmid": ("pmid", "first"),
-        "reference_title": ("reference_title", _first_non_empty),
+        "reference_title": ("_ref_title_non_empty", "first"),
         "is_monoallelic": ("is_monoallelic", "any"),
         **{flag: (flag, "any") for flag in SRC_FLAG_COLUMNS},
-        "proteome_id": ("proteome_id", _first_non_empty),
+        "proteome_id": ("_proteome_id_non_empty", "first"),
         "n_rows": ("peptide", "size"),
         "n_unique_peptides": ("peptide", "nunique"),
         "n_clean_peptides": ("_clean_peptide", "nunique"),
@@ -436,6 +450,8 @@ def build_samples_table(
         agg_spec["n_flanked_peptides"] = ("_flanked_peptide", "nunique")
 
     grouped = work.groupby(group_cols, sort=False, observed=True).agg(**agg_spec).reset_index()
+    grouped["reference_title"] = grouped["reference_title"].astype("string").fillna("")
+    grouped["proteome_id"] = grouped["proteome_id"].astype("string").fillna("")
     if not has_flanks:
         grouped["n_mapped_peptides"] = np.int64(0)
         grouped["n_flanked_peptides"] = np.int64(0)

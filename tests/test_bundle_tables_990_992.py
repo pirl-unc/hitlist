@@ -301,3 +301,39 @@ def test_build_observations_writes_summary_tables_and_clean_arrow_schemas(
     out = bundle_tables.build_bundle_tables(bundle=bundle, output_dir=backfill_dir)
     assert out["samples"].is_file()
     assert out["alleles"].is_file()
+
+
+def test_sort_frame_for_parquet_categorical_lexicographic_order():
+    """#63: Categorical rank-sorting preserves exact lexicographic order and dtypes."""
+    from hitlist.parquet_io import _sort_frame_for_parquet
+
+    df = pd.DataFrame(
+        {
+            "mhc_class": pd.Categorical(["II", None, "I", "I"], categories=["II", "I"]),
+            "peptide": ["ZZZZ", "AAAA", "BBBB", "AAAA"],
+            "val": [1, 2, 3, 4],
+        }
+    )
+    sorted_df = _sort_frame_for_parquet(df, ("mhc_class", "peptide"))
+    # NA fills as "" (sorts before "I" and "II"), preserving original Categorical dtype
+    assert sorted_df["val"].tolist() == [2, 4, 3, 1]
+    assert isinstance(sorted_df["mhc_class"].dtype, pd.CategoricalDtype)
+    # Already-sorted frame takes the fast-path return without reordering
+    resorted = _sort_frame_for_parquet(sorted_df.reset_index(drop=True), ("mhc_class", "peptide"))
+    assert resorted["val"].tolist() == [2, 4, 3, 1]
+
+
+def test_str_series_categorical_whitespace_and_duplicate_collapse():
+    """#63: _str_series strips Categorical categories without expanding unless duplicates collide."""
+    df = pd.DataFrame(
+        {
+            "clean": pd.Categorical(["  HLA-A*02:01 ", None, "HLA-B*07:02"]),
+            "colliding": pd.Categorical(["A", " A ", "B"]),
+        }
+    )
+    clean_s = bundle_tables._str_series(df, "clean")
+    assert isinstance(clean_s.dtype, pd.CategoricalDtype)
+    assert clean_s.tolist() == ["HLA-A*02:01", "", "HLA-B*07:02"]
+
+    colliding_s = bundle_tables._str_series(df, "colliding")
+    assert colliding_s.tolist() == ["A", "A", "B"]
