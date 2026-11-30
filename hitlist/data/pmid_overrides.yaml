@@ -20944,7 +20944,7 @@
       and 129 C57BL/6 mouse spleen I-Ab; Sordé et al., Immun Inflamm Dis 2017, PMC5691310).
       #33, #36.
     ms_samples:
-      - sample_label: "Human moDCs loaded with IVIg (HLA-DR MAPPs)"
+      - sample_label: "Human monocyte-derived dendritic cells loaded with IVIg (HLA-DR MAPPs)"
         species: "Homo sapiens"
         n_samples: 1
         source: "Human monocyte-derived dendritic cells loaded with intravenous immunoglobulin (IVIg)"
@@ -21036,7 +21036,7 @@
         condition_reference: "IEDB assay_comments (PMID 23719902)"
         condition_material: cultured
         mhc_class: II
-        mhc: "HLA-DRB1*11:01 HLA-DRB1*11:04 HLA-DR"
+        mhc: "HLA class II"
 
   - pmid: 32218997
     study_label: "Ebner 2020 — cell-free in vitro HLA-DR/DM/cathepsin Ascaris processing (NOT cellular MS)"
