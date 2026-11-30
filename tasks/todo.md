@@ -1,17 +1,12 @@
-# Active Hitlist Tasks (`v2.47.0`)
+# Active Hitlist Tasks (`v2.48.0`)
 
-Historical completed backlogs (`v1.x`–`v2.46.0`) are preserved in git history.
+Historical completed backlogs (`v1.x`–`v2.47.0`) are preserved in git history.
 
-## Current Release (`v2.47.0`, `#980` Wave 7 + `#677` + `#46` Chimeric Queue + `#36`/`#33` Wave 8 + De-slop)
+## Current Release (`v2.48.0`, `#1016` Tissue Organ/Vital-Organ Taxonomy + `#1015` Restriction-Aware MS Attribution)
 
-- [x] De-slop 2 dead zero-caller single-paper modules and their JSON sidecars:
-  - Removed `hitlist/nanaware_2019_do.py`, `hitlist/hap1_selection_covariates.py`, `hitlist/data/evidence_revisions/nanaware_2019_pxd010301.json`, `hitlist/data/evidence_revisions/hap1_selection_covariates_contract.json`, and 6 deprecated `hitlist/__init__.py` exports.
-- [x] `#980` Wave 7 + `#677` Miyamae 2026 audit:
-  - Live-checked Miyamae 2026 bioRxiv `10.64898/2026.10.06.756904` on `2026-11-30` (still `license=cc_no`, non-redistributable) and updated `canine_dla_atlas_qualification.json`.
-  - Audited Bat/Horse/Sheep open-license cellular MS availability (strictly excluding synthetic RPLD-MS; no new CC-BY cellular MS supplements exist publicly as of `2026-11-30`).
-  - Registered **12 live-verified UniProt reference proteomes** in `hitlist/downloads.py` (`Toxoplasma gondii`, `Babesia bovis`, `Brucella abortus`, `Fusobacterium nucleatum`, `Staphylococcus caprae`, `Listeria monocytogenes`, `Mycolicibacterium smegmatis`, `Francisella tularensis`, `Orthopoxvirus vaccinia`, `Foot-and-mouth disease virus`, `Cyprinid herpesvirus 2`, `Hendra virus`, `Equid alphaherpesvirus 1`).
-- [x] `#46` Unreviewed chimeric queue:
-  - Added primary-source `hitlist/data/species_contexts.yaml` records for all 3 `warn` unreviewed chimeric studies (`42155283`, `32531997`, `41991935`) plus 2 queued chimeric studies (`15240697`, `16075062`) → **28 reviewed PMIDs**, **0 remaining `warn` unreviewed chimeric studies**.
-- [x] `#33` / `#36` Human Curation Coverage Wave 8:
-  - Curated **all 30 remaining uncurated medium human studies (`100–315` rows, `4,806` rows)** + 2 non-human chimeric studies (`32531997`, `41991935`) in `hitlist/data/pmid_overrides.yaml` → **0 remaining uncurated human studies `>= 100` rows**.
-- [ ] Pass `./format.sh`, `./lint.sh`, targeted pytest suite, live corpus smoke checks, PR CI, merge, and deploy `2.47.0` to PyPI.
+- [x] `#1016` Extended `hitlist/data/tissue_categories.yaml` with canonical `organ_systems`, `vital_organs`, and YAML-driven vital-organ stem/qualifier rules covering **66/66 distinct corpus `source_tissue` values** (`unexpected other: []`) plus GTEx/HPA/OncoRef free-text variants.
+- [x] `#1016` Extended `classify_tissue_anatomy()` with `canonical_organ` and `is_vital_organ` and added `is_vital_organ()` helper in `hitlist/curation.py` (replaces 95-line tissue regex in `tsarina/ms_evidence.py`).
+- [x] `#1015` Added first-class restriction-aware MS attribution (`filter_positive_ms`, `parse_mhc_token`, `attribute_peptides`, `summarize_peptide_attribution`) directly in `hitlist/aggregate.py` using `hitlist`'s own MHCgnomes parsing, `mhc_allele_provenance`, positive-MS admission, and `#1016` vital-organ classification (replaces >1,000 lines in `tsarina/ms_attribution.py` + `tsarina/ms_evidence.py`).
+- [x] Exported `attribute_peptides` in `hitlist/__init__.py` (`len(hitlist.__all__) == 42 <= 42`).
+- [x] Bumped `hitlist/version.py` to `2.48.0`, passed `./format.sh`, `./lint.sh`, `737 passed` unit tests, and live `~/.hitlist` 6.11M-row smoke test.
+- [ ] Pass PR CI, merge to `main`, run clean-`main` `release-build.yml`, publish & verify `2.48.0` on PyPI, and post receipts on `#1016` and `#1015`.

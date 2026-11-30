@@ -253,3 +253,208 @@ def test_aggregate_per_pmhc_sorts_exact_and_strong_evidence_ahead_of_donor_sets(
         "HLA-A*01:01;HLA-A*02:01;HLA-B*18:01",
         "HLA-A*01:01;HLA-A*02:01;HLA-B*44:03",
     ]
+
+
+# ── Restriction-aware MS attribution (#1015) ───────────────────────────
+
+
+def test_attribute_peptides_tiers_exact_donor_predicted_coarse_and_safety():
+    from hitlist.aggregate import (
+        ANY_MHC_PEPTIDE,
+        CLASS_OR_SEROTYPE_ONLY,
+        DONOR_SET_AMBIGUOUS,
+        EXACT_REQUESTED_MHC,
+        NO_MS_MATCH,
+        PREDICTED_RESTRICTION,
+        attribute_peptides,
+        summarize_peptide_attribution,
+    )
+
+    candidates = pd.DataFrame(
+        {
+            "gene": ["KRAS", "KRAS", "TP53", "PRAME", "MAGEA1", "NOVEL"],
+            "peptide": [
+                "VVVGAVGVGK",
+                "VVGADGVGK",
+                "HMTEVVRHC",
+                "SLLQHLIGL",
+                "EADPTGHSY",
+                "ZZZZZZZZZ",
+            ],
+        }
+    )
+    observations = pd.DataFrame(
+        [
+            # Exact mono-allelic match to requested HLA-A*11:01
+            {
+                "peptide": "VVVGAVGVGK",
+                "mhc_restriction": "HLA-A*11:01",
+                "mhc_allele_provenance": "exact",
+                "is_monoallelic": True,
+                "is_ms_observation": True,
+                "source_tissue": "lung",
+                "src_cancer": True,
+                "src_healthy_tissue": False,
+                "src_ex_vivo": True,
+                "src_cell_line": False,
+                "pmid": 31000001.0,
+            },
+            # Donor-set ambiguous match containing HLA-A*03:01
+            {
+                "peptide": "VVGADGVGK",
+                "mhc_restriction": "HLA-A*03:01;HLA-B*07:02",
+                "mhc_allele_set": "HLA-A*03:01;HLA-B*07:02",
+                "mhc_allele_provenance": "sample_allele_match",
+                "is_monoallelic": False,
+                "is_ms_observation": True,
+                "source_tissue": "pancreas",
+                "src_cancer": True,
+                "src_healthy_tissue": False,
+                "src_ex_vivo": True,
+                "src_cell_line": False,
+                "pmid": 32000002,
+            },
+            # Healthy vital-organ (Liver) class-only hit + predicted restriction
+            {
+                "peptide": "HMTEVVRHC",
+                "mhc_restriction": "HLA class I",
+                "mhc_allele_provenance": "unmatched",
+                "is_monoallelic": False,
+                "is_ms_observation": True,
+                "source_tissue": "Liver",
+                "src_cancer": False,
+                "src_healthy_tissue": True,
+                "src_ex_vivo": True,
+                "src_cell_line": False,
+                "pmid": 33000003,
+            },
+            # Class-only hit without prediction
+            {
+                "peptide": "SLLQHLIGL",
+                "mhc_restriction": "HLA class I",
+                "is_ms_observation": True,
+                "source_tissue": "testis",
+                "src_cancer": True,
+                "src_healthy_tissue": False,
+                "src_healthy_reproductive": True,
+                "pmid": 34000004,
+            },
+            # Positive MS on a different allele (not requested) -> any_mhc_peptide
+            {
+                "peptide": "EADPTGHSY",
+                "mhc_restriction": "HLA-A*01:01",
+                "is_monoallelic": True,
+                "is_ms_observation": True,
+                "source_tissue": "skin",
+                "src_cancer": True,
+                "src_healthy_tissue": False,
+                "pmid": 35000005,
+            },
+            # Binding assay row (must be dropped by positive-MS admission)
+            {
+                "peptide": "ZZZZZZZZZ",
+                "mhc_restriction": "HLA-A*02:01",
+                "is_ms_observation": False,
+                "is_binding_assay": True,
+                "pmid": 36000006,
+            },
+            # Longer nested ligand containing ZZZZZZZZZ (must NOT leak to ZZZZZZZZZ)
+            {
+                "peptide": "AAZZZZZZZZZAA",
+                "mhc_restriction": "HLA-A*02:01",
+                "is_ms_observation": True,
+                "pmid": 37000007,
+            },
+        ]
+    )
+    predicted = pd.DataFrame({"peptide": ["HMTEVVRHC"], "allele": ["HLA-A*02:01"]})
+
+    attr = attribute_peptides(
+        candidates,
+        observations,
+        requested_alleles=["HLA-A*11:01", "HLA-A*03:01", "HLA-A*02:01"],
+        predicted_assignments=predicted,
+        evidence_scope="all",
+    )
+    by_pep = attr.set_index("peptide")
+    assert by_pep.loc["VVVGAVGVGK", "ms_attribution_tier"] == EXACT_REQUESTED_MHC
+    assert by_pep.loc["VVVGAVGVGK", "pmid"] == "31000001"
+    assert by_pep.loc["VVVGAVGVGK", "canonical_organ"] == "lung"
+    assert bool(by_pep.loc["VVVGAVGVGK", "is_vital_organ"]) is True
+
+    assert by_pep.loc["VVGADGVGK", "ms_attribution_tier"] == DONOR_SET_AMBIGUOUS
+    assert by_pep.loc["VVGADGVGK", "matched_requested_alleles"] == "HLA-A*03:01"
+
+    assert by_pep.loc["HMTEVVRHC", "ms_attribution_tier"] == PREDICTED_RESTRICTION
+    assert by_pep.loc["HMTEVVRHC", "canonical_organ"] == "liver"
+    assert bool(by_pep.loc["HMTEVVRHC", "is_vital_organ"]) is True
+
+    assert by_pep.loc["SLLQHLIGL", "ms_attribution_tier"] == CLASS_OR_SEROTYPE_ONLY
+    assert by_pep.loc["EADPTGHSY", "ms_attribution_tier"] == ANY_MHC_PEPTIDE
+    assert by_pep.loc["ZZZZZZZZZ", "ms_attribution_tier"] == NO_MS_MATCH
+    assert by_pep.loc["ZZZZZZZZZ", "ms_evidence_status"] == "no_match"
+
+    # Summary preserves vital-organ safety only on healthy somatic hits, not cancer lung hits
+    summary = summarize_peptide_attribution(attr, group_cols=("gene", "peptide")).set_index(
+        "peptide"
+    )
+    assert summary.loc["VVVGAVGVGK", "n_ms_observations"] == 1
+    assert summary.loc["VVVGAVGVGK", "n_exact_mhc_observations"] == 1
+    assert summary.loc["VVVGAVGVGK", "n_monoallelic_observations"] == 1
+    assert bool(summary.loc["VVVGAVGVGK", "ms_in_vital_organ"]) is False  # cancer-only lung hit
+    assert bool(summary.loc["HMTEVVRHC", "ms_in_vital_organ"]) is True  # healthy liver hit
+    assert summary.loc["HMTEVVRHC", "ms_vital_organs"] == "liver"
+    assert summary.loc["ZZZZZZZZZ", "n_ms_observations"] == 0
+
+    # requested_mhc scope keeps only exact / donor_set / predicted tiers
+    req_only = attribute_peptides(
+        candidates,
+        observations,
+        requested_alleles=["HLA-A*11:01", "HLA-A*03:01", "HLA-A*02:01"],
+        predicted_assignments=predicted,
+        evidence_scope="requested_mhc",
+        summarize=True,
+    )
+    assert set(req_only["peptide"]) == {"VVVGAVGVGK", "VVGADGVGK", "HMTEVVRHC"}
+
+
+def test_attribute_peptides_not_loaded_and_autoload(monkeypatch):
+    from hitlist import observations as obs_mod
+    from hitlist.aggregate import EVIDENCE_UNAVAILABLE, EXACT_REQUESTED_MHC, attribute_peptides
+
+    unavail = attribute_peptides(["SIINFEKL"], observations=None, evidence_loaded=False)
+    assert len(unavail) == 1
+    assert unavail.loc[0, "ms_evidence_status"] == "not_loaded"
+    assert unavail.loc[0, "ms_attribution_tier"] == EVIDENCE_UNAVAILABLE
+
+    called: dict[str, object] = {}
+
+    def fake_load_observations(**kwargs):
+        called.update(kwargs)
+        return pd.DataFrame(
+            [
+                {
+                    "peptide": "SIINFEKL",
+                    "mhc_restriction": "H2-K*b",
+                    "is_monoallelic": True,
+                    "is_ms_observation": True,
+                    "source_tissue": "spleen",
+                    "src_cancer": False,
+                    "src_healthy_tissue": True,
+                    "pmid": 99999,
+                }
+            ]
+        )
+
+    monkeypatch.setattr(obs_mod, "load_observations", fake_load_observations)
+    summary = attribute_peptides(
+        ["SIINFEKL"],
+        requested_alleles=["H2-Kb"],
+        mhc_species="Mus musculus",
+        summarize=True,
+    )
+    assert called["peptide"] == ["SIINFEKL"]
+    assert called["species"] == "Mus musculus"
+    assert summary.loc[0, "ms_attribution_tier"] == EXACT_REQUESTED_MHC
+    assert summary.loc[0, "n_pmids"] == 1
+    assert summary.loc[0, "ms_pmids"] == "99999"

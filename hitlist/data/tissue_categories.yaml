@@ -83,3 +83,204 @@ tissue_groups:
     - Cerebral Cortex
     - Cerebrum
     - Spinal Cord
+
+# Canonical organ-system normalization (#1016) — single YAML source of truth
+# shared across hitlist, tsarina, and vaxrank.  Exact lowercased names cover
+# every distinct `source_tissue` value in observations.parquet plus standard
+# GTEx/HPA/OncoRef tissue spellings.
+organ_systems:
+  brain_cns:
+    - brain
+    - central nervous system (cns)
+    - central nervous system
+    - cns
+    - cerebellum
+    - cerebrum
+    - cerebral cortex
+    - spinal cord
+    - retina
+    - hippocampus
+    - amygdala
+    - thalamus
+    - hypothalamus
+    - basal ganglia
+    - choroid plexus
+    - medulla oblongata
+    - pons
+    - white matter
+    - brainstem
+    - midbrain
+    - olfactory bulb
+  peripheral_nervous:
+    - peripheral nervous system
+    - peripheral nerve
+    - tibial nerve
+  heart:
+    - heart
+    - heart muscle
+    - myocardium
+    - left ventricle
+    - right ventricle
+    - atrium
+  vascular:
+    - aorta
+    - blood vessel
+    - artery
+    - coronary artery
+    - vein
+  lung:
+    - lung
+  liver:
+    - liver
+  pancreas:
+    - pancreas
+    - pancreatic islet
+    - islets of langerhans
+  kidney:
+    - kidney
+    - renal cortex
+    - kidney cortex
+    - renal medulla
+  gi_tract:
+    - gastrointestinal tract
+    - esophagus
+    - stomach
+    - small intestine
+    - large intestine
+    - colon
+    - duodenum
+    - jejunum
+    - ileum
+    - cecum
+    - rectum
+    - gallbladder
+    - appendix
+  blood_immune:
+    - blood
+    - whole blood
+    - pbmc
+    - umbilical cord blood
+    - bone marrow
+    - spleen
+    - lymph node
+    - lymphoid
+    - bursa of fabricius
+    - tonsil
+  thymus:
+    - thymus
+  skin:
+    - skin
+  muscle:
+    - muscle
+    - skeletal muscle
+    - smooth muscle
+  bone_connective:
+    - bone
+    - adipose tissue
+    - connective tissue
+    - cartilage
+  endocrine:
+    - adrenal gland
+    - adrenal cortex
+    - adrenal medulla
+    - thyroid
+    - thyroid gland
+    - pituitary gland
+    - parathyroid gland
+  bladder:
+    - bladder
+    - urinary bladder
+  breast:
+    - breast
+    - mammary gland
+    - lactating breast
+  reproductive_privileged:
+    - testis
+    - epididymis
+    - placenta
+    - embryo
+  reproductive_female:
+    - ovary
+    - uterus
+    - uterine cervix
+    - cervix
+    - endometrium
+    - fallopian tube
+    - vagina
+  reproductive_male:
+    - prostate
+    - seminal vesicle
+  upper_aerodigestive:
+    - tongue
+    - trachea
+    - mouth
+    - oropharynx
+    - nasopharynx
+    - salivary gland
+  effusion_fluid:
+    - pleural effusion
+    - peritoneal fluid
+    - ascitic fluid
+    - bronchial aveolar lavage (bal)
+    - bronchoalveolar lavage (bal)
+    - synovial fluid
+  other:
+    - other
+    - metastatic site
+
+# Vital-organ safety set aligned with OncoRef SAFETY_TISSUE_GROUPS (#1016):
+# brain/CNS, heart, lung, liver, pancreas.
+vital_organs:
+  - brain_cns
+  - heart
+  - lung
+  - liver
+  - pancreas
+
+# Fallback substring / word-boundary stems for novel free-text tissue labels
+# (e.g. "frontal cortex", "myocardial biopsy", "pulmonary epithelium",
+# "hepatic tissue", "pancreatic islet") that are not in the exact map above.
+vital_organ_stems:
+  brain_cns:
+    - brain
+    - cerebr
+    - cerebell
+    - central nervous system
+    - spinal cord
+    - hippocamp
+    - amygdala
+    - thalam
+    - basal ganglia
+    - choroid plexus
+    - medulla oblongata
+    - white matter
+    - retina
+  heart:
+    - heart
+    - cardiac
+    - myocard
+  lung:
+    - lung
+    - pulmonar
+  liver:
+    - hepat
+  pancreas:
+    - pancrea
+    - islet
+
+vital_organ_word_bounded:
+  brain_cns:
+    - cns
+    - pons
+  liver:
+    - liver
+
+# Qualifiers that make "... cortex" non-CNS (and therefore NOT brain_cns).
+non_cns_cortex_qualifiers:
+  - adrenal
+  - renal
+  - kidney
+  - ovar
+  - thym
+  - lymph
+  - nodal

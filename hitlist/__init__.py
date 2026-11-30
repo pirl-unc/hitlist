@@ -65,6 +65,7 @@ _PUBLIC_API: dict[str, str] = {
     "load_gene_set": ".genes",
     "list_gene_sets": ".genes",
     # Curation, typing & lineage
+    "attribute_peptides": ".aggregate",
     "load_lineage": ".lineage",
     "audit_splits": ".split_audit",
     "audit_overlap": ".split_audit",
