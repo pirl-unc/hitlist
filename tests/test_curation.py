@@ -247,8 +247,81 @@ def test_tissue_anatomy_compartments_aligned_with_oncoref():
 
     blank = classify_tissue_anatomy("")
     assert blank["compartment"] == "unspecified"
+    assert blank["canonical_organ"] == "unspecified"
+    assert blank["is_vital_organ"] is False
     assert blank["protected_in_female_adult"] is None
     assert blank["protected_in_male_adult"] is None
+
+
+def test_tissue_organ_taxonomy_and_vital_organs_1016():
+    """#1016: YAML-driven canonical organ & vital-organ classification replaces downstream regexes."""
+    from hitlist.curation import classify_tissue_anatomy, is_vital_organ
+
+    # Vital organs (exact corpus names + free-text GTEx/HPA variants)
+    vital_cases = {
+        "Brain": "brain_cns",
+        "central nervous system (CNS)": "brain_cns",
+        "cerebellum": "brain_cns",
+        "spinal cord": "brain_cns",
+        "Cerebral Cortex": "brain_cns",
+        "frontal cortex": "brain_cns",
+        "medulla oblongata": "brain_cns",
+        "Heart": "heart",
+        "myocardial biopsy": "heart",
+        "Lung": "lung",
+        "pulmonary epithelium": "lung",
+        "Liver": "liver",
+        "hepatocyte": "liver",
+        "Pancreas": "pancreas",
+        "pancreatic islets": "pancreas",
+    }
+    for tissue, expected_organ in vital_cases.items():
+        info = classify_tissue_anatomy(tissue)
+        assert info["canonical_organ"] == expected_organ, (tissue, info)
+        assert info["is_vital_organ"] is True, (tissue, info)
+        assert is_vital_organ(tissue) is True, tissue
+
+    # Non-vital organs & tricky edge cases (cortex qualifiers, word boundaries, BAL, PNS, aorta)
+    non_vital_cases = {
+        "adrenal cortex": "endocrine",
+        "adrenal medulla": "endocrine",
+        "renal cortex": "kidney",
+        "kidney cortex": "kidney",
+        "ovarian cortex": "other",
+        "thymic cortex": "other",
+        "lymph node cortex": "other",
+        "deliver": "other",
+        "Peripheral Nervous System": "peripheral_nervous",
+        "aorta": "vascular",
+        "Blood Vessel": "vascular",
+        "bronchial aveolar lavage (BAL)": "effusion_fluid",
+        "pleural effusion": "effusion_fluid",
+        "blood": "blood_immune",
+        "spleen": "blood_immune",
+        "Bursa of Fabricius": "blood_immune",
+        "colon": "gi_tract",
+        "esophagus": "gi_tract",
+        "gallbladder": "gi_tract",
+        "skin": "skin",
+        "muscle": "muscle",
+        "Adipose Tissue": "bone_connective",
+        "thyroid": "endocrine",
+        "pituitary gland": "endocrine",
+        "bladder": "bladder",
+        "breast": "breast",
+        "testis": "reproductive_privileged",
+        "uterine cervix": "reproductive_female",
+        "prostate": "reproductive_male",
+        "thymus": "thymus",
+        "tongue": "upper_aerodigestive",
+        "trachea": "upper_aerodigestive",
+        "": "unspecified",
+    }
+    for tissue, expected_organ in non_vital_cases.items():
+        info = classify_tissue_anatomy(tissue)
+        assert info["canonical_organ"] == expected_organ, (tissue, info)
+        assert info["is_vital_organ"] is False, (tissue, info)
+        assert is_vital_organ(tissue) is False, tissue
 
 
 def test_healthy_reproductive_male_prostate():

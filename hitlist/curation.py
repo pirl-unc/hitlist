@@ -716,107 +716,151 @@ def tissue_anatomy_compartments() -> dict[str, frozenset[str]]:
     }
 
 
+@lru_cache(maxsize=1)
+def _load_organ_taxonomy() -> tuple[
+    dict[str, str],
+    frozenset[str],
+    tuple[tuple[str, re.Pattern[str]], ...],
+    tuple[str, ...],
+]:
+    """Load canonical organ-system and vital-organ rules from ``tissue_categories.yaml`` (#1016)."""
+    data = load_curation_yaml(_data_path("tissue_categories.yaml"))
+    tissue_to_organ: dict[str, str] = {}
+    for organ, names in (data.get("organ_systems") or {}).items():
+        organ_key = str(organ).strip()
+        for name in names or ():
+            norm_name = " ".join(str(name).lower().split())
+            if norm_name:
+                tissue_to_organ[norm_name] = organ_key
+
+    vital_organs = frozenset(str(v).strip() for v in (data.get("vital_organs") or ()))
+
+    stems_by_organ: dict[str, list[str]] = {}
+    for organ, stems in (data.get("vital_organ_stems") or {}).items():
+        stems_by_organ.setdefault(str(organ).strip(), []).extend(
+            re.escape(str(s).strip().lower()) for s in (stems or ()) if str(s).strip()
+        )
+    for organ, words in (data.get("vital_organ_word_bounded") or {}).items():
+        stems_by_organ.setdefault(str(organ).strip(), []).extend(
+            rf"\b{re.escape(str(w).strip().lower())}" for w in (words or ()) if str(w).strip()
+        )
+
+    compiled_vital_patterns = tuple(
+        (organ, re.compile("|".join(parts))) for organ, parts in stems_by_organ.items() if parts
+    )
+    non_cns_cortex_qualifiers = tuple(
+        str(q).strip().lower()
+        for q in (data.get("non_cns_cortex_qualifiers") or ())
+        if str(q).strip()
+    )
+    return tissue_to_organ, vital_organs, compiled_vital_patterns, non_cns_cortex_qualifiers
+
+
+def _classify_organ(norm: str) -> tuple[str, bool]:
+    """Return ``(canonical_organ, is_vital_organ)`` for a lowercased, whitespace-normalized tissue."""
+    if not norm:
+        return "unspecified", False
+    tissue_to_organ, vital_organs, vital_patterns, non_cns_qualifiers = _load_organ_taxonomy()
+    exact = tissue_to_organ.get(norm)
+    if exact is not None:
+        return exact, exact in vital_organs
+    if "cortex" in norm and not any(q in norm for q in non_cns_qualifiers):
+        return "brain_cns", "brain_cns" in vital_organs
+    for organ, pattern in vital_patterns:
+        if pattern.search(norm) is not None:
+            return organ, organ in vital_organs
+    return "other", False
+
+
+def is_vital_organ(source_tissue: str | None) -> bool:
+    """Return whether ``source_tissue`` denotes a vital organ (brain/CNS, heart, lung, liver, pancreas) (#1016).
+
+    Backed by ``hitlist/data/tissue_categories.yaml`` so ``hitlist``, ``tsarina``,
+    and ``vaxrank`` share one YAML-driven organ-safety taxonomy.
+    """
+    norm = " ".join(str(source_tissue or "").lower().split())
+    if not norm:
+        return False
+    _, vital = _classify_organ(norm)
+    return vital
+
+
 def classify_tissue_anatomy(source_tissue: str | None) -> dict[str, object]:
-    """Classify a tissue string into an OncoRef-aligned anatomical compartment (#963).
+    """Classify a tissue string into an OncoRef-aligned anatomical compartment & organ (#963, #1016).
 
     Returns a dictionary with ``tissue_normalized``, ``compartment`` (one of
     ``privileged_reproductive``, ``female_sex_only``, ``male_sex_only``,
-    ``resting_mammary``, ``thymus``, ``somatic``, ``unspecified``), boolean
-    compartment flags, and ``protected_in_female_adult`` /
-    ``protected_in_male_adult`` (``None`` when ``source_tissue`` is blank).
+    ``resting_mammary``, ``thymus``, ``somatic``, ``unspecified``),
+    ``canonical_organ`` (e.g. ``brain_cns``, ``heart``, ``lung``, ``liver``,
+    ``pancreas``, ``kidney``, ``gi_tract``, ``blood_immune``, ...),
+    ``is_vital_organ`` (bool), boolean compartment flags, and
+    ``protected_in_female_adult`` / ``protected_in_male_adult`` (``None`` when
+    ``source_tissue`` is blank).
     """
-    norm = (source_tissue or "").strip().lower()
-    if not norm:
-        return {
-            "tissue_normalized": "",
-            "compartment": "unspecified",
-            "is_somatic_safety_tissue": False,
-            "is_resting_mammary": False,
-            "is_female_sex_compartment": False,
-            "is_male_sex_compartment": False,
-            "is_privileged_reproductive": False,
-            "is_thymus": False,
-            "protected_in_female_adult": None,
-            "protected_in_male_adult": None,
-        }
-    cats = load_tissue_categories()
-    if norm in cats["reproductive"]:
-        return {
-            "tissue_normalized": norm,
-            "compartment": "privileged_reproductive",
-            "is_somatic_safety_tissue": False,
-            "is_resting_mammary": False,
-            "is_female_sex_compartment": False,
-            "is_male_sex_compartment": False,
-            "is_privileged_reproductive": True,
-            "is_thymus": False,
-            "protected_in_female_adult": False,
-            "protected_in_male_adult": False,
-        }
-    if norm in cats["reproductive_female"]:
-        return {
-            "tissue_normalized": norm,
-            "compartment": "female_sex_only",
-            "is_somatic_safety_tissue": False,
-            "is_resting_mammary": False,
-            "is_female_sex_compartment": True,
-            "is_male_sex_compartment": False,
-            "is_privileged_reproductive": False,
-            "is_thymus": False,
-            "protected_in_female_adult": True,
-            "protected_in_male_adult": False,
-        }
-    if norm in cats["reproductive_male"]:
-        return {
-            "tissue_normalized": norm,
-            "compartment": "male_sex_only",
-            "is_somatic_safety_tissue": False,
-            "is_resting_mammary": False,
-            "is_female_sex_compartment": False,
-            "is_male_sex_compartment": True,
-            "is_privileged_reproductive": False,
-            "is_thymus": False,
-            "protected_in_female_adult": False,
-            "protected_in_male_adult": True,
-        }
-    if norm in cats["resting_mammary"]:
-        return {
-            "tissue_normalized": norm,
-            "compartment": "resting_mammary",
-            "is_somatic_safety_tissue": True,
-            "is_resting_mammary": True,
-            "is_female_sex_compartment": False,
-            "is_male_sex_compartment": False,
-            "is_privileged_reproductive": False,
-            "is_thymus": False,
-            "protected_in_female_adult": True,
-            "protected_in_male_adult": True,
-        }
-    if norm in cats["thymus"]:
-        return {
-            "tissue_normalized": norm,
-            "compartment": "thymus",
-            "is_somatic_safety_tissue": False,
-            "is_resting_mammary": False,
-            "is_female_sex_compartment": False,
-            "is_male_sex_compartment": False,
-            "is_privileged_reproductive": False,
-            "is_thymus": True,
-            "protected_in_female_adult": False,
-            "protected_in_male_adult": False,
-        }
-    return {
+    norm = " ".join(str(source_tissue or "").lower().split())
+    canonical_organ, vital = _classify_organ(norm)
+    result: dict[str, object] = {
         "tissue_normalized": norm,
-        "compartment": "somatic",
-        "is_somatic_safety_tissue": True,
+        "compartment": "unspecified",
+        "canonical_organ": canonical_organ,
+        "is_vital_organ": vital,
+        "is_somatic_safety_tissue": False,
         "is_resting_mammary": False,
         "is_female_sex_compartment": False,
         "is_male_sex_compartment": False,
         "is_privileged_reproductive": False,
         "is_thymus": False,
-        "protected_in_female_adult": True,
-        "protected_in_male_adult": True,
+        "protected_in_female_adult": None,
+        "protected_in_male_adult": None,
     }
+    if not norm:
+        return result
+
+    cats = load_tissue_categories()
+    if norm in cats["reproductive"]:
+        result.update(
+            compartment="privileged_reproductive",
+            is_privileged_reproductive=True,
+            protected_in_female_adult=False,
+            protected_in_male_adult=False,
+        )
+    elif norm in cats["reproductive_female"]:
+        result.update(
+            compartment="female_sex_only",
+            is_female_sex_compartment=True,
+            protected_in_female_adult=True,
+            protected_in_male_adult=False,
+        )
+    elif norm in cats["reproductive_male"]:
+        result.update(
+            compartment="male_sex_only",
+            is_male_sex_compartment=True,
+            protected_in_female_adult=False,
+            protected_in_male_adult=True,
+        )
+    elif norm in cats["resting_mammary"]:
+        result.update(
+            compartment="resting_mammary",
+            is_somatic_safety_tissue=True,
+            is_resting_mammary=True,
+            protected_in_female_adult=True,
+            protected_in_male_adult=True,
+        )
+    elif norm in cats["thymus"]:
+        result.update(
+            compartment="thymus",
+            is_thymus=True,
+            protected_in_female_adult=False,
+            protected_in_male_adult=False,
+        )
+    else:
+        result.update(
+            compartment="somatic",
+            is_somatic_safety_tissue=True,
+            protected_in_female_adult=True,
+            protected_in_male_adult=True,
+        )
+    return result
 
 
 @lru_cache(maxsize=1)
@@ -4138,6 +4182,7 @@ def _clear_curation_caches() -> None:
         load_pmid_overrides,
         ms_excluded_pmids,
         load_tissue_categories,
+        _load_organ_taxonomy,
         load_tissue_groups,
         load_monoallelic_lines,
         pmid_provenance,

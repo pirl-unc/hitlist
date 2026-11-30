@@ -26,6 +26,7 @@ def test_top_level_core_entry_points_importable():
         InsufficientSpaceError,
         OfflineError,
         ProteomeIndex,
+        attribute_peptides,
         audit_splits,
         build_observations,
         fetch,
