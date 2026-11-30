@@ -373,9 +373,9 @@ def test_reassign_empty_when_no_class_only_rows(monkeypatch):
         ("HLA-A*02:01 HLA-A*02:XX", "HLA-A*02:XX"),
         ("HLA-A*02:01 unknown", "unknown"),
         ("HLA-A*02:01; HLA-B*07:ZZ", "HLA-B*07:ZZ"),
-        # A binomial species name is two tokens and mhcgnomes parses neither,
-        # so it arrives here as leftovers rather than as a Species span.
-        ("HLA-A*02:01 Bos taurus", "Bos"),
+        # A genuinely unparsed two-token phrase arrives here as leftovers rather
+        # than as a Species span.
+        ("HLA-A*02:01 Foo bar", "Foo"),
     ],
 )
 def test_unparsed_tokens_count_against_the_candidate_space(field, leftover):
@@ -390,6 +390,14 @@ def test_unparsed_tokens_count_against_the_candidate_space(field, leftover):
     assert list(scope.scorable) == ["HLA-A*02:01"], field
     assert leftover in scope.unscorable, field
     assert not scope.is_eligible, field
+
+
+def test_binomial_species_blocks_prediction_across_mhcgnomes_versions():
+    """``Bos taurus`` blocks prediction whether mhcgnomes parses it as Species (``Bota``) or leftover."""
+    scope = class_i_prediction_scope("HLA-A*02:01 Bos taurus")
+    assert list(scope.scorable) == ["HLA-A*02:01"]
+    assert any(tok in scope.unscorable for tok in ("Bos", "Bota")), scope.unscorable
+    assert not scope.is_eligible
 
 
 @pytest.mark.parametrize("field", ["unknown", "", "not typed", "HLA-DRB1*15:01 unknown"])

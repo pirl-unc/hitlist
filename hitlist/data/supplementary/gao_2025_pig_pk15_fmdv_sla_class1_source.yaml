@@ -1,0 +1,27 @@
+pmid: 41227428
+pmcid: PMC12606743
+doi: 10.3390/ani15213097
+license: CC-BY-4.0
+citation: Gao YY, Zhang ZH, Sang CJ, Han Y, Cao YD, Tang Y, Hu GX, Li ZB, Gao FS (2025). A New Strategy
+  to Identify Naturally Presenting SLA-I Bound Peptides Derived from the O Serotype of Foot-and-Mouth
+  Disease Virus. Animals (Basel) 15(21):3097.
+species: Sus scrofa
+mhc_class: I
+derived_asset:
+  file: gao_2025_pig_pk15_fmdv_sla_class1.csv.gz
+  sha256: d503b9908dd34c2ffd04b9739f929cf0c3719340dc8b813801a8dbc2809816d1
+  size_bytes: 1173
+  n_rows: 33
+  n_table_rows_raw: 37
+  n_distinct_peptides: 30
+  n_samples: 1
+selection_rules:
+  scope: All 37 cellular acid-eluted FMDV O-serotype VP1 peptides from PMC12606743 Table 2 (pEGFP-N1-VP1/PK15
+    cells, Orbitrap Fusion Lumos, Proteome Discoverer 2.1), collapsed by (peptide, has_ptm) where Table
+    2 lists multiple unlocalized mass isomers.
+  ptm_encoding: Table 2 footnote '*' denotes deamidation or oxidation without site localization; encoded
+    as has_ptm=True with peptide_modifications='DEAM_OR_OX(unspecified)'.
+  allele_assignment: Measured PK15 SLA-I genotype preserved in host_mhc_types (SLA-1*04:01;SLA-2*04:02:01;SLA-3*xd).
+source_files:
+- filename: PMC12606743 BioC JSON (Table 2)
+  url: https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC12606743/unicode

@@ -20062,3 +20062,94 @@
         condition_material: cultured
         mhc_class: I
         mhc: "HLA-A*02:01 HLA-A*03:01 HLA-B*07:02 HLA-B*35:01 HLA-C*04:01 HLA-C*07:02"
+
+  - pmid: 39452141
+    study_label: "Celis-Giraldo 2024 — porcine macrophage SLA-II (Salmonella Typhimurium)"
+    title: "Immunopeptidomics of Salmonella enterica Serovar Typhimurium-Infected Pig Macrophages Genotyped for Class II Molecules"
+    species: "Sus scrofa (pig)"
+    override: activated_apc
+    search_engine: "PEAKS"
+    note: >
+      First porcine (Sus scrofa) MHC class II (SLA-DR/SLA-DQ) cellular MS immunopeptidome
+      supplement in hitlist (#980; Biology 2024, PMC11505383, CC-BY 4.0). Primary porcine
+      macrophages from 3 homozygous SLA class II genotyped pigs (Lr-0.23, Lr-0.12, Lr-0.21)
+      stimulated with Salmonella enterica serovar Typhimurium (MOI 1:40, 20 h). Ingested via
+      supplementary.yaml (celis_giraldo_2024_pig_sla_class2.csv.gz; 99 published eluted
+      peptides: 68 self nested sets + 31 bacterial peptides).
+    perturbations:
+      - "Salmonella enterica serovar Typhimurium stimulation (MOI 1:40, 20 h)"
+    ms_samples:
+      - sample_label: "Pig 1 macrophages (SLA-II Lr-0.23, Salmonella Typhimurium-stimulated)"
+        n_samples: 1
+        source: "Primary porcine macrophages from homozygous Pig 1 (haplotype Lr-0.23) stimulated with Salmonella enterica serovar Typhimurium"
+        condition: "Salmonella enterica serovar Typhimurium stimulation (MOI 1:40, 20 h)"
+        condition_id: "celis_giraldo_2024_pig1_lr023_sal"
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC11505383 Tables 1 & 2"
+        condition_combination: single
+        condition_infection: "Salmonella enterica"
+        mhc_class: II
+        mhc: "SLA-DRB1*10:01:01 SLA-DQB1*06:01"
+      - sample_label: "Pig 2 macrophages (SLA-II Lr-0.12, Salmonella Typhimurium-stimulated)"
+        n_samples: 1
+        source: "Primary porcine macrophages from homozygous Pig 2 (haplotype Lr-0.12) stimulated with Salmonella enterica serovar Typhimurium"
+        condition: "Salmonella enterica serovar Typhimurium stimulation (MOI 1:40, 20 h)"
+        condition_id: "celis_giraldo_2024_pig2_lr012_sal"
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC11505383 Table 1 & Supplementary Table S22a"
+        condition_combination: single
+        condition_infection: "Salmonella enterica"
+        mhc_class: II
+        mhc: "SLA-DRB1*06:01 SLA-DQB1*07:01"
+      - sample_label: "Pig 3 macrophages (SLA-II Lr-0.21, Salmonella Typhimurium-stimulated)"
+        n_samples: 1
+        source: "Primary porcine macrophages from homozygous Pig 3 (haplotype Lr-0.21) stimulated with Salmonella enterica serovar Typhimurium"
+        condition: "Salmonella enterica serovar Typhimurium stimulation (MOI 1:40, 20 h)"
+        condition_id: "celis_giraldo_2024_pig3_lr021_sal"
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC11505383 Table 1 & Supplementary Table S22b"
+        condition_combination: single
+        condition_infection: "Salmonella enterica"
+        mhc_class: II
+        mhc: "SLA-DRB1*01:02 SLA-DQB1*05:01"
+      - sample_label: "Pooled SLA-II genotyped pig macrophages (Lr-0.23/0.12/0.21, Salmonella Typhimurium)"
+        n_samples: 3
+        source: "Pooled bacterial immunopeptidome across the 3 homozygous SLA-II pigs (Lr-0.23, Lr-0.12, Lr-0.21) stimulated with Salmonella enterica serovar Typhimurium"
+        condition: "Salmonella enterica serovar Typhimurium stimulation (MOI 1:40, 20 h)"
+        condition_id: "celis_giraldo_2024_pooled_sal"
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC11505383 Table 4"
+        condition_combination: single
+        condition_infection: "Salmonella enterica"
+        mhc_class: II
+        mhc: "SLA class II"
+
+  - pmid: 41227428
+    study_label: "Gao 2025 — porcine PK15 SLA-I FMDV O-VP1 acid elution"
+    title: "A New Strategy to Identify Naturally Presenting SLA-I Bound Peptides Derived from the O Serotype of Foot-and-Mouth Disease Virus"
+    species: "Sus scrofa (pig)"
+    override: cell_line
+    instrument: "Orbitrap Fusion Lumos"
+    search_engine: "Proteome Discoverer"
+    note: >
+      Cellular mild-acid-elution LC-MS/MS immunopeptidome of stably transfected porcine
+      kidney PK15 cells expressing FMDV O-serotype VP1 (pEGFP-N1-VP1/PK15; Animals 2025,
+      PMC12606743, CC-BY 4.0). Ingested via supplementary.yaml
+      (gao_2025_pig_pk15_fmdv_sla_class1.csv.gz; 33 peptidoforms / 30 distinct VP1 peptides; #980).
+    ms_samples:
+      - sample_label: "pEGFP-N1-VP1/PK15 (SLA-1*04:01/SLA-2*04:02:01/SLA-3*xd, FMDV O-VP1)"
+        n_samples: 1
+        source: "Porcine kidney PK15 cell line stably transfected with FMDV serotype O VP1 (pEGFP-N1-VP1)"
+        condition: "steady-state culture of PK15 stably expressing FMDV serotype O VP1"
+        condition_id: "gao_2025_pk15_fmdv_vp1"
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC12606743 Methods & Table 2"
+        condition_baseline_engineering: "FMDV_O_VP1_EGFP"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "SLA-1*04:01 SLA-2*04:02:01 SLA-3*xd"

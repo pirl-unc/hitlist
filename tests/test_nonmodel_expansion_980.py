@@ -329,3 +329,87 @@ def test_wave5_motz_2022_pig_class1_supplement_offline():
         s["sample_label"] for s in curation.load_pmid_overrides()[36146698]["ms_samples"]
     }
     assert set(df["attributed_sample_label"].unique()) == curated_labels
+
+
+def test_wave6_pathogen_reference_proteomes_registered():
+    expected = {
+        "Gallid alphaherpesvirus 2": ("UP000008072", 10389),
+        "Reticuloendotheliosis virus": ("UP000118196", 11636),
+        "Betaarterivirus suid 1": ("UP000006687", 11049),
+        "Salmonella enterica": ("UP000001014", 99287),
+    }
+    for species, (upid, taxon_id) in expected.items():
+        entry = downloads.lookup_proteome(species)
+        assert entry is not None, f"Missing pathogen proteome entry for {species!r}"
+        assert entry["kind"] == "uniprot"
+        assert entry["proteome_id"] == upid
+        assert entry["expected_taxon_id"] == taxon_id
+
+
+def test_wave6_pig_sla_curations_and_manifest():
+    overrides = curation.load_pmid_overrides()
+
+    celis = overrides[39452141]
+    assert "Sus scrofa" in celis["species"]
+    assert len(celis["ms_samples"]) == 4
+    assert {s["mhc_class"] for s in celis["ms_samples"]} == {"II"}
+
+    gao = overrides[41227428]
+    assert "Sus scrofa" in gao["species"]
+    assert len(gao["ms_samples"]) == 1
+    assert gao["ms_samples"][0]["mhc_class"] == "I"
+
+    manifest = {e["file"]: e for e in supplement.load_supplementary_manifest()}
+    for fname, pmid in (
+        ("celis_giraldo_2024_pig_sla_class2.csv.gz", 39452141),
+        ("gao_2025_pig_pk15_fmdv_sla_class1.csv.gz", 41227428),
+    ):
+        assert fname in manifest
+        assert manifest[fname]["pmid"] == pmid
+        assert len(manifest[fname]["sha256"]) == 64
+        assert manifest[fname]["size_bytes"] > 0
+
+
+@pytest.mark.integration
+def test_wave6_celis_giraldo_2024_pig_class2_supplement_offline():
+    entries = [e for e in supplement.load_supplementary_manifest() if e["pmid"] == 39452141]
+    assert len(entries) == 1
+    assert entries[0]["file"] == "celis_giraldo_2024_pig_sla_class2.csv.gz"
+
+    df = supplement.scan_supplementary(entries=entries, allow_download=False)
+    assert len(df) == 99
+    assert (df["mhc_species"] == "Sus scrofa").all()
+    assert (df["mhc_class"] == "II").all()
+    assert df["attributed_sample_label"].nunique() == 4
+    assert (df["mhc_allele_provenance"] == "sample_allele_match").all()
+    assert (df["source_organism"] == "Sus scrofa").sum() == 68
+    assert (df["source_organism"] == "Salmonella enterica").sum() == 31
+    assert df["has_ptm"].isna().all()
+    curated_labels = {
+        s["sample_label"] for s in curation.load_pmid_overrides()[39452141]["ms_samples"]
+    }
+    assert set(df["attributed_sample_label"].unique()) == curated_labels
+
+
+@pytest.mark.integration
+def test_wave6_gao_2025_pig_class1_supplement_offline():
+    entries = [e for e in supplement.load_supplementary_manifest() if e["pmid"] == 41227428]
+    assert len(entries) == 1
+    assert entries[0]["file"] == "gao_2025_pig_pk15_fmdv_sla_class1.csv.gz"
+
+    df = supplement.scan_supplementary(entries=entries, allow_download=False)
+    assert len(df) == 33
+    assert df["peptide"].nunique() == 30
+    assert (df["mhc_species"] == "Sus scrofa").all()
+    assert (df["mhc_class"] == "I").all()
+    assert (df["mhc_allele_provenance"] == "sample_allele_match").all()
+    assert (df["mhc_allele_set_size"] >= 2).all()
+    assert df["mhc_allele_set"].str.contains("SLA-1\\*04:01").all()
+    assert df["mhc_allele_set"].str.contains("SLA-2\\*04:02").all()
+    assert (df["source_organism"] == "Foot-and-mouth disease virus").all()
+    assert int((df["has_ptm"] == True).sum()) > 0  # noqa: E712
+    assert int((df["has_ptm"] == False).sum()) > 0  # noqa: E712
+    curated_labels = {
+        s["sample_label"] for s in curation.load_pmid_overrides()[41227428]["ms_samples"]
+    }
+    assert set(df["attributed_sample_label"].unique()) == curated_labels
