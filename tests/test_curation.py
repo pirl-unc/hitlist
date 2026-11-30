@@ -3012,6 +3012,9 @@ _KNOWN_CHIMERIC_SAMPLES = {
     (42199926, "HCT116 DLA-88*003:02"),
     (42199926, "HCT116 DLA-88*012:01"),
     (42199926, "HCT116 DLA-88*501:01"),
+    # PMID 42402043 (Liang 2026, Virulence): HLA-A*02:01/DRB1*01:01 transgenic
+    # mouse splenocytes presenting T. gondii peptides on transgenic human HLA-A*02:01.
+    (42402043, "HLA-A*02:01/DRB1*01:01 transgenic mouse splenocytes (T. gondii infected, MAE)"),
 }
 
 
