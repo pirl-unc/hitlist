@@ -713,3 +713,116 @@ def evaluate_training_release_gate(
         "diff_audit": diff_audit,
         "claims_predictive_improvement": False,
     }
+
+
+def _top_unresolved_studies(frame: pd.DataFrame, *, top_n: int = 25) -> list[dict[str, Any]]:
+    """Summarize observation-weighted lineage coverage per study for unresolved cohorts (#680)."""
+    if frame.empty or "pmid" not in frame.columns:
+        return []
+    work = frame
+    if "evidence_row_id" in work.columns:
+        work = work.drop_duplicates(subset=["evidence_row_id"], keep="first")
+    rows: list[dict[str, Any]] = []
+    for pmid_val, grp in work.groupby("pmid", dropna=False, observed=True):
+        n_obs = len(grp)
+        origin_resolved = int((grp.get("experimental_origin_status", "") == "resolved").sum())
+        donor_resolved = int((grp.get("donor_status", "") == "resolved").sum())
+        specimen_resolved = int((grp.get("specimen_status", "") == "resolved").sum())
+        acquisition_resolved = int((grp.get("acquisition_status", "") == "resolved").sum())
+        if origin_resolved == n_obs and donor_resolved == n_obs and specimen_resolved == n_obs:
+            continue
+        pmid_str = (
+            ""
+            if pd.isna(pmid_val)
+            else str(int(pmid_val))
+            if isinstance(pmid_val, (int, float))
+            else str(pmid_val)
+        )
+        rows.append(
+            {
+                "pmid": pmid_str,
+                "n_observations": int(n_obs),
+                "n_resolved_experimental_origin": origin_resolved,
+                "n_unresolved_experimental_origin": int(n_obs - origin_resolved),
+                "n_resolved_donor": donor_resolved,
+                "n_resolved_specimen": specimen_resolved,
+                "n_resolved_acquisition": acquisition_resolved,
+            }
+        )
+    rows.sort(
+        key=lambda r: (
+            -r["n_unresolved_experimental_origin"],
+            -r["n_observations"],
+            r["pmid"],
+        )
+    )
+    return rows[: max(0, int(top_n))]
+
+
+def build_training_release_qualification_report(
+    observations: pd.DataFrame,
+    *,
+    release_tag: str,
+    policy: str = "independent_experiments",
+    fractions: dict[str, float] | None = None,
+    group_axes: tuple[str, ...] = ("experimental_origin", "specimen", "donor"),
+    bundle_dir: str | Path | None = None,
+    upstream_snapshots: dict[str, dict[str, Any]] | None = None,
+    baseline_frame: pd.DataFrame | None = None,
+    top_n_unresolved: int = 25,
+    registry: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build a single reproducible qualification report for MHCflurry 3.x / Presto (#678, #680).
+
+    Combines lineage-grouped candidate split assignment, freshness receipt,
+    optional baseline diff audit, combined release-gate evaluation, and the
+    ranked ``top_unresolved_studies`` leaderboard without fabricating unknown
+    biological identities or upgrading ``inconclusive`` verdicts to ``qualified``.
+    """
+    validated_registry = load_lineage() if registry is None else registry
+    assigned, split_summary = assign_lineage_grouped_splits(
+        observations,
+        fractions=fractions,
+        group_axes=group_axes,
+        policy=policy,
+        registry=validated_registry,
+    )
+    partitions = {
+        name: assigned.loc[assigned["split_partition"] == name]
+        for name in sorted(assigned["split_partition"].dropna().unique())
+        if name
+    }
+    freshness_receipt = build_training_release_freshness_receipt(
+        release_tag=release_tag,
+        upstream_snapshots=upstream_snapshots,
+        bundle_dir=bundle_dir,
+        registry=validated_registry,
+    )
+    diff_audit = (
+        audit_training_release_diff(baseline_frame, assigned)
+        if baseline_frame is not None
+        else None
+    )
+    gate = (
+        evaluate_training_release_gate(
+            partitions,
+            policy=policy,
+            registry=validated_registry,
+            freshness_receipt=freshness_receipt,
+            diff_audit=diff_audit,
+        )
+        if len(partitions) >= 2
+        else None
+    )
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "release_tag": release_tag.strip(),
+        "policy": policy,
+        "lineage_registry_sha256": split_summary["lineage_registry_sha256"],
+        "split_summary": {k: v for k, v in split_summary.items() if k != "audit"},
+        "freshness_receipt": freshness_receipt,
+        "diff_audit": diff_audit,
+        "gate": gate,
+        "top_unresolved_studies": _top_unresolved_studies(assigned, top_n=top_n_unresolved),
+        "claims_predictive_improvement": False,
+    }

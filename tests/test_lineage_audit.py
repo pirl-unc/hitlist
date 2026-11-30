@@ -185,7 +185,20 @@ def test_shipped_origin_links_have_precise_contexts_without_specimen_inference()
     assert all(json.loads(value) for value in rows.experimental_origin_ids)
     assert set(rows.specimen_status) == {"unknown"}
     assert set(rows.donor_status) == {"unknown"}
-    assert len([c for c in registry["contexts"] if c["pmid"] == 31844290]) == 16
+    sarkizova_contexts = [c for c in registry["contexts"] if c["pmid"] == 31844290]
+    sarkizova_abelin = [
+        c
+        for c in sarkizova_contexts
+        if any(oid.startswith("origin:MSV000080527:") for oid in c["experimental_origin"]["ids"])
+    ]
+    sarkizova_new = [
+        c
+        for c in sarkizova_contexts
+        if any(oid.startswith("origin:MSV000084172:") for oid in c["experimental_origin"]["ids"])
+    ]
+    assert len(sarkizova_abelin) == 16
+    assert len(sarkizova_new) == 91
+    assert len(sarkizova_contexts) == 107
 
 
 def test_contributor_uncertainty_and_original_publications_are_audited(registry):

@@ -502,3 +502,98 @@ def test_freshness_receipt_extracts_verified_bundle_metadata(
     assert receipt["cache_freshness"]["observations"] == "current"
     assert "iedb" in receipt["upstream_snapshots"]
     assert receipt["upstream_snapshots"]["iedb"]["sha256"]
+
+
+def test_expanded_high_volume_cohorts_resolve_lineage_without_fabricating_specimens():
+    """#680/#678: 8 primary-source-verified high-volume cohorts resolve experimental_origin
+    (and named donors for 33858848 / 35051231) while keeping specimen/acquisition unknown."""
+    from hitlist.training_release_gate import build_training_release_qualification_report
+
+    rows = pd.DataFrame(
+        {
+            "evidence_row_id": [
+                "ms:atlas:dn02:i",
+                "ms:atlas:dn02:ii",
+                "ms:atlas:dn03:i",
+                "ms:sarkizova:new_a0202",
+                "ms:strazar:dp0201",
+                "ms:shapiro:hap1_wt",
+                "ms:nicholas:p1_mock",
+                "ms:nicholas:p1_wisc",
+                "ms:faridi:lmmel44",
+                "ms:ramarathinam:c1r",
+                "ms:abelin2019:a0201",
+                "ms:unresolved:study",
+            ],
+            "pmid": [
+                33858848,
+                33858848,
+                33858848,
+                31844290,
+                37301199,
+                40113210,
+                35051231,
+                35051231,
+                32938616,
+                34357683,
+                31495665,
+                99999991,
+            ],
+            "condition_id": [
+                "aut01_dn02_autopsy_class_i",
+                "aut01_dn02_autopsy_class_ii",
+                "aut01_dn03_autopsy_class_i",
+                "721_221_hla_a_02_02",
+                "strepii_hla_dpa1_02_01_dpb1_01_01",
+                "hap1_wildtype",
+                "p1_lung_uv_mock_uninfected",
+                "p1_lung_wisconsin_infected",
+                "lm_mel_44_untreated",
+                "c1r_expressing_dr12_dq7_dp4",
+                "maptac_hla_a_02_01",
+                "unknown_arm",
+            ],
+            "sample_attribution": "curated_sample_label",
+            "evidence_kind": "ms",
+            "peptide": [f"PEPTIDE{i:02d}A" for i in range(12)],
+            "mhc_restriction": "HLA-A*02:01",
+            "has_peptide_level_allele": True,
+        }
+    )
+
+    attached = attach_lineage(rows, load_lineage())
+    resolved = attached.iloc[:-1]
+    assert set(resolved["experimental_origin_status"]) == {"resolved"}
+    # Specimen and acquisition must remain strictly unknown (never fabricated).
+    assert set(resolved["specimen_status"]) == {"unknown"}
+    assert set(resolved["acquisition_status"]) == {"unknown"}
+    # Paired HLA-I + HLA-II arms of AUT01-DN02 share canonical donor identity.
+    assert resolved.iloc[0]["donor_ids"] == resolved.iloc[1]["donor_ids"]
+    assert resolved.iloc[0]["donor_ids"] != resolved.iloc[2]["donor_ids"]
+    # Nicholas 2022 P1 mock + Wisconsin-infected lung arms share canonical donor P1.
+    assert resolved.iloc[6]["donor_ids"] == resolved.iloc[7]["donor_ids"]
+    assert json.loads(resolved.iloc[6]["donor_ids"]) == ["donor:PXD022884:p1"]
+
+    assigned, _ = assign_lineage_grouped_splits(
+        rows,
+        fractions={"train": 0.6, "val": 0.2, "test": 0.2},
+        group_axes=("experimental_origin", "specimen", "donor"),
+        policy="independent_experiments",
+    )
+    by_id = assigned.set_index("evidence_row_id")["split_partition"].to_dict()
+    assert by_id["ms:atlas:dn02:i"] == by_id["ms:atlas:dn02:ii"]
+    assert by_id["ms:nicholas:p1_mock"] == by_id["ms:nicholas:p1_wisc"]
+
+    report = build_training_release_qualification_report(
+        rows,
+        release_tag="human-cohort-corrected-v2",
+        policy="independent_experiments",
+        top_n_unresolved=5,
+    )
+    assert report["release_tag"] == "human-cohort-corrected-v2"
+    assert report["claims_predictive_improvement"] is False
+    assert report["gate"]["overall_gate_status"] == "inconclusive_lineage"
+    assert report["gate"]["cohort_coverage"]["experimental_origin"]["n_resolved_observations"] == 11
+    assert report["gate"]["cohort_coverage"]["experimental_origin"]["n_unknown_observations"] == 1
+    assert any(entry["pmid"] == "99999991" for entry in report["top_unresolved_studies"])
+    assert json.dumps(report)  # Fully JSON-serializable

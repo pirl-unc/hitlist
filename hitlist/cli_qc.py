@@ -96,6 +96,34 @@ def _qc(args: argparse.Namespace) -> None:
         sev = getattr(args, "severity", None)
         if sev is not None and not df.empty:
             df = df[df["severity"] == sev].reset_index(drop=True)
+    elif cmd == "training-release-gate":
+        import json
+        from pathlib import Path
+
+        from .export import generate_observations_table
+        from .training_release_gate import build_training_release_qualification_report
+
+        bundle_dir = getattr(args, "bundle_dir", None)
+        if bundle_dir:
+            import pandas as pd
+
+            obs_df = pd.read_parquet(Path(bundle_dir) / "training_evidence.parquet")
+        else:
+            obs_df = generate_observations_table()
+        report = build_training_release_qualification_report(
+            obs_df,
+            release_tag=args.release_tag,
+            policy=args.policy,
+            bundle_dir=bundle_dir,
+            top_n_unresolved=args.top_unresolved,
+        )
+        payload = json.dumps(report, indent=2, sort_keys=True) + "\n"
+        if output:
+            Path(output).write_text(payload, encoding="utf-8")
+            print(f"Wrote training release qualification report to {output}", file=sys.stderr)
+        else:
+            print(payload, end="")
+        return
     else:
         print(f"Unknown qc subcommand: {cmd}", file=sys.stderr)
         sys.exit(1)
@@ -319,4 +347,42 @@ def register(sub: argparse._SubParsersAction) -> None:
         ),
     )
     p_qc_ed.add_argument("--output", "-o", help="Write CSV to file")
+
+    p_qc_trg = qc_sub.add_parser(
+        "training-release-gate",
+        help=(
+            "Build a frozen JSON training-release qualification report "
+            "(lineage coverage, grouped holdout audit, freshness receipt, "
+            "and top unresolved studies) for MHCflurry 3.x / Presto (#678, #680)."
+        ),
+    )
+    p_qc_trg.add_argument(
+        "--release-tag",
+        required=True,
+        help="New versioned candidate release tag (historical baseline tags are rejected).",
+    )
+    p_qc_trg.add_argument(
+        "--policy",
+        default="independent_experiments",
+        choices=[
+            "independent_experiments",
+            "donor_disjoint",
+            "specimen_disjoint",
+            "peptide_disjoint",
+            "pmhc_disjoint",
+            "whole_study",
+        ],
+        help="Holdout independence policy to evaluate (default: independent_experiments).",
+    )
+    p_qc_trg.add_argument(
+        "--bundle-dir",
+        help="Optional verified training bundle directory (reads training_evidence.parquet).",
+    )
+    p_qc_trg.add_argument(
+        "--top-unresolved",
+        type=int,
+        default=25,
+        help="Number of top unresolved studies to list by observation count (default: 25).",
+    )
+    p_qc_trg.add_argument("--output", "-o", help="Write JSON report to file")
     p_qc.set_defaults(func=_qc)
