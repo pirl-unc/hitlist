@@ -111,7 +111,6 @@
       }
     }
   },
-  "companion_tryptic_audit_reference": "wolf_levy_companion_crosswalk_audit.json",
   "companion_tryptic_projects": {
     "PXD009360": {
       "issue_id": 757,

@@ -1171,6 +1171,101 @@ def chimeric_curation_audit(min_chimeric_rows: int = 1) -> pd.DataFrame:
 
 
 @dataset_snapshot()
+def lineage_coverage(
+    species: str | None = None,
+    min_rows: int = 1,
+    observations: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Per-PMID audit of ``specimen_lineage.yaml`` coverage over the observations index (#680).
+
+    Emits a flat table ranked by observation count showing which studies are
+    already curated in ``specimen_lineage.yaml`` vs still uncovered, along with
+    per-axis context resolution counts (experimental_origin, donor, specimen,
+    acquisition). Never invents biological IDs or runs synthetic splits.
+    """
+    from .curation import load_pmid_overrides
+    from .lineage import load_lineage
+    from .observations import load_observations
+
+    out_columns = [
+        "pmid",
+        "study_label",
+        "n_observations",
+        "n_curated_arms",
+        "n_lineage_contexts",
+        "n_origin_resolved_contexts",
+        "n_donor_resolved_contexts",
+        "n_specimen_resolved_contexts",
+        "n_acquisition_resolved_contexts",
+        "lineage_status",
+    ]
+    df = (
+        load_observations(species=species, columns=["pmid"])
+        if observations is None
+        else observations
+    )
+    if df.empty or "pmid" not in df.columns:
+        return pd.DataFrame(columns=out_columns)
+
+    work = df[df["pmid"].notna()]
+    if "evidence_row_id" in work.columns:
+        work = work.drop_duplicates(subset=["evidence_row_id"], keep="first")
+    counts = work.groupby("pmid", observed=True).size()
+    if counts.empty:
+        return pd.DataFrame(columns=out_columns)
+
+    overrides = load_pmid_overrides()
+    registry = load_lineage()
+    contexts_by_pmid: dict[int, list[dict]] = {}
+    for ctx in registry.get("contexts", []):
+        contexts_by_pmid.setdefault(int(ctx["pmid"]), []).append(ctx)
+
+    rows: list[dict] = []
+    for pmid_val, n_obs in counts.items():
+        n_obs_int = int(n_obs)
+        if n_obs_int < min_rows:
+            continue
+        pmid = int(pmid_val)
+        entry = overrides.get(pmid, {})
+        n_arms = len(entry.get("ms_samples", []))
+        ctxs = contexts_by_pmid.get(pmid, [])
+        n_ctx = len(ctxs)
+        n_origin = sum(
+            1 for c in ctxs if c.get("experimental_origin", {}).get("status") == "resolved"
+        )
+        n_donor = sum(1 for c in ctxs if c.get("donor", {}).get("status") == "resolved")
+        n_specimen = sum(1 for c in ctxs if c.get("specimen", {}).get("status") == "resolved")
+        n_acq = sum(1 for c in ctxs if c.get("acquisition", {}).get("status") == "resolved")
+        if n_ctx == 0:
+            status = "uncovered"
+        elif n_arms > 0 and n_ctx < n_arms:
+            status = "partial"
+        else:
+            status = "covered"
+        rows.append(
+            {
+                "pmid": pmid,
+                "study_label": str(entry.get("study_label", "") or ""),
+                "n_observations": n_obs_int,
+                "n_curated_arms": n_arms,
+                "n_lineage_contexts": n_ctx,
+                "n_origin_resolved_contexts": n_origin,
+                "n_donor_resolved_contexts": n_donor,
+                "n_specimen_resolved_contexts": n_specimen,
+                "n_acquisition_resolved_contexts": n_acq,
+                "lineage_status": status,
+            }
+        )
+    if not rows:
+        return pd.DataFrame(columns=out_columns)
+    return (
+        pd.DataFrame(rows, columns=out_columns)
+        .sort_values(["n_observations", "pmid"], ascending=[False, True])
+        .reset_index(drop=True)
+    )
+
+
+@dataset_snapshot()
 def cross_reference(mhc_class: str | None = None) -> pd.DataFrame:
     """Find allele/data mismatches between curation YAML and observations.
 
