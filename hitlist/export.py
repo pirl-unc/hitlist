@@ -3027,10 +3027,14 @@ def generate_observations_table(
         obs["allele_resolution"] if "allele_resolution" in obs.columns else None,
     )
 
-    # --- Chimeric experimental system flag (#46 down-payment) ---
+    # --- Chimeric experimental system flag (#46) ---
     source_organism = _source_organism_with_fallback(obs)
     if "mhc_species" in obs.columns:
-        obs["is_chimeric"] = _compute_is_chimeric(source_organism, obs["mhc_species"])
+        obs["is_chimeric"] = _compute_is_chimeric(
+            source_organism,
+            obs["mhc_species"],
+            obs["host"] if "host" in obs.columns else None,
+        )
     else:
         obs["is_chimeric"] = False
 
@@ -3873,7 +3877,11 @@ def _apply_training_defaults(df: pd.DataFrame) -> pd.DataFrame:
 
     source_organism = _source_organism_with_fallback(result)
     if "mhc_species" in result.columns:
-        result["is_chimeric"] = _compute_is_chimeric(source_organism, result["mhc_species"])
+        result["is_chimeric"] = _compute_is_chimeric(
+            source_organism,
+            result["mhc_species"],
+            result["host"] if "host" in result.columns else None,
+        )
     elif "is_chimeric" not in result.columns:
         result["is_chimeric"] = False
 
@@ -4531,33 +4539,48 @@ def _compute_has_peptide_level_allele(
 def _compute_is_chimeric(
     source_organism: pd.Series,
     mhc_species: pd.Series,
+    host: pd.Series | None = None,
 ) -> pd.Series:
-    """True when source proteome and MHC come from different vertebrate genera.
+    """True when at least two distinct vertebrate genera appear across source, MHC, and host.
 
-    Engineered cross-species systems (HLA-Tg rats, humanized mice, allogeneic
-    transduction, NetH2pan-style training data) decouple the proteome species
-    from the MHC species. Pathogen-on-host (viral / bacterial peptide on
-    human MHC) is ordinary infection biology and is NOT flagged. See
+    Engineered cross-species systems (HLA-Tg rats/mice including pathogen-infected
+    or unidentified-source elutions, humanized mice, allogeneic transduction,
+    NetH2pan-style training data, xenografts, and triple-axis chimeras) decouple
+    at least two of the proteome, MHC, and host species axes. Ordinary
+    pathogen-on-native-host infection biology is NOT flagged. See
     :func:`hitlist.curation.is_chimeric_system` for the full rule.
 
-    The (source_organism, mhc_species) pair has only a couple hundred unique
-    values over millions of rows. We evaluate the per-pair classifier once
-    on the unique pairs and broadcast back via ``MultiIndex.reindex`` —
-    a C-level lookup that avoids materializing 4.4M Python tuples.
+    Evaluated once on the unique tuples and broadcast back via
+    ``MultiIndex.reindex`` — a C-level lookup that avoids materializing millions
+    of Python tuples.
     """
     from .curation import is_chimeric_system
 
     src = _fillna_scalar_safe(source_organism, "").astype(str).to_numpy()
     mhc = _fillna_scalar_safe(mhc_species, "").astype(str).to_numpy()
-    pairs = pd.MultiIndex.from_arrays([src, mhc])
-    unique_pairs = pairs.unique()
+    if host is None:
+        pairs = pd.MultiIndex.from_arrays([src, mhc])
+        unique_pairs = pairs.unique()
+        decisions = pd.Series(
+            [is_chimeric_system(s, m) for s, m in unique_pairs],
+            index=unique_pairs,
+            dtype=bool,
+        )
+        return pd.Series(
+            decisions.reindex(pairs).to_numpy(),
+            index=source_organism.index,
+            dtype=bool,
+        )
+    hst = _fillna_scalar_safe(host, "").astype(str).to_numpy()
+    triples = pd.MultiIndex.from_arrays([src, mhc, hst])
+    unique_triples = triples.unique()
     decisions = pd.Series(
-        [is_chimeric_system(s, m) for s, m in unique_pairs],
-        index=unique_pairs,
+        [is_chimeric_system(s, m, h) for s, m, h in unique_triples],
+        index=unique_triples,
         dtype=bool,
     )
     return pd.Series(
-        decisions.reindex(pairs).to_numpy(),
+        decisions.reindex(triples).to_numpy(),
         index=source_organism.index,
         dtype=bool,
     )

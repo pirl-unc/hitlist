@@ -484,12 +484,20 @@ def test_generate_observations_is_chimeric_column(full_observations_df):
     assert 0.0 < chimeric_rate < 0.15, (
         f"chimeric rate {chimeric_rate:.4f} outside expected (0, 0.15) band"
     )
-    # Spot-check: rows flagged chimeric must have both fields populated and
-    # different from each other (the function never flags pathogen sources
-    # or unidentified rows).
+    # Spot-check: rows flagged chimeric must have at least two populated axes
+    # across (source_organism, mhc_species, host) — never flagging ordinary
+    # pathogen-on-native-host infection or single-axis rows.
     flagged = df[df["is_chimeric"]]
-    assert (flagged["source_organism"].fillna("").str.strip() != "").all()
-    assert (flagged["mhc_species"].fillna("").str.strip() != "").all()
+    n_populated = (
+        (flagged["source_organism"].fillna("").str.strip() != "").astype(int)
+        + (flagged["mhc_species"].fillna("").str.strip() != "").astype(int)
+        + (
+            (flagged["host"].fillna("").str.strip() != "").astype(int)
+            if "host" in flagged.columns
+            else 0
+        )
+    )
+    assert (n_populated >= 2).all()
 
 
 def test_generate_observations_is_engineered_mhc_column(full_observations_df):

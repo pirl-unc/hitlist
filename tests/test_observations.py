@@ -1217,22 +1217,35 @@ def _species_axis_fixture(tmp_path, monkeypatch):
 
     df = pd.DataFrame(
         {
-            # 0 native human; 1 HLA-tg rat (engineered MHC); 2 dog tumor in
-            # mouse (xenograft, not engineered); 3 SARS antigen on human
-            # (pathogen, not chimeric); 4 mouse substrain (not chimeric).
-            "peptide": ["AAAAAAAAA", "CCCCCCCCC", "DDDDDDDDD", "EEEEEEEEE", "FFFFFFFFF"],
-            "mhc_restriction": ["HLA-A*02:01"] * 5,
-            "mhc_class": ["I"] * 5,
-            "reference_iri": [f"ms-{i}" for i in range(5)],
-            "pmid": pd.array([10, 11, 12, 13, 14], dtype="Int64"),
-            "source": ["iedb"] * 5,
-            "is_binding_assay": [False] * 5,
+            # 0 native human; 1 HLA-tg rat (engineered MHC); 2 dog tumor +
+            # engineered human HLA in mouse (triple-axis: xenograft + engineered);
+            # 3 SARS antigen on human (pathogen, not chimeric); 4 mouse substrain
+            # (not chimeric); 5 native-MHC human tumor in mouse (xenograft, NOT
+            # engineered); 6 T. gondii in HLA-A2/DR1 transgenic mouse (engineered
+            # MHC, NOT xenograft — PMID 42402043).
+            "peptide": [
+                "AAAAAAAAA",
+                "CCCCCCCCC",
+                "DDDDDDDDD",
+                "EEEEEEEEE",
+                "FFFFFFFFF",
+                "GGGGGGGGG",
+                "HHHHHHHHH",
+            ],
+            "mhc_restriction": ["HLA-A*02:01"] * 7,
+            "mhc_class": ["I"] * 7,
+            "reference_iri": [f"ms-{i}" for i in range(7)],
+            "pmid": pd.array([10, 11, 12, 13, 14, 15, 16], dtype="Int64"),
+            "source": ["iedb"] * 7,
+            "is_binding_assay": [False] * 7,
             "mhc_species": [
                 "Homo sapiens",
                 "Homo sapiens",
                 "Homo sapiens",
                 "Homo sapiens",
                 "Mus musculus",
+                "Homo sapiens",
+                "Homo sapiens",
             ],
             "source_organism": [
                 "Homo sapiens",
@@ -1240,6 +1253,8 @@ def _species_axis_fixture(tmp_path, monkeypatch):
                 "Canis lupus familiaris",
                 "Severe acute respiratory syndrome coronavirus 2",
                 "Mus musculus",
+                "Homo sapiens",
+                "Toxoplasma gondii",
             ],
             "host": [
                 "Homo sapiens (human)",
@@ -1247,6 +1262,8 @@ def _species_axis_fixture(tmp_path, monkeypatch):
                 "Mus musculus (mouse)",
                 "Homo sapiens (human)",
                 "Mus musculus C57BL/6",
+                "Mus musculus (mouse)",
+                "Mus musculus HLA-A*0201/DRB1*0101",
             ],
         }
     )
@@ -1288,10 +1305,21 @@ def test_species_axis_derived_columns(tmp_path, monkeypatch):
     assert bool(df.loc["CCCCCCCCC", "is_engineered_mhc"]) is True
     assert bool(df.loc["CCCCCCCCC", "xenograft"]) is False
 
-    # Dog tumor in mouse: chimeric + xenograft, NOT engineered MHC.
+    # Dog tumor + engineered human HLA in mouse (#46 triple-axis chimera):
+    # chimeric + xenograft + engineered MHC.
     assert bool(df.loc["DDDDDDDDD", "is_chimeric"]) is True
     assert bool(df.loc["DDDDDDDDD", "xenograft"]) is True
-    assert bool(df.loc["DDDDDDDDD", "is_engineered_mhc"]) is False
+    assert bool(df.loc["DDDDDDDDD", "is_engineered_mhc"]) is True
+
+    # Native-MHC human tumor xenograft in mouse: chimeric + xenograft, NOT engineered MHC.
+    assert bool(df.loc["GGGGGGGGG", "is_chimeric"]) is True
+    assert bool(df.loc["GGGGGGGGG", "xenograft"]) is True
+    assert bool(df.loc["GGGGGGGGG", "is_engineered_mhc"]) is False
+
+    # Pathogen in HLA-transgenic mouse (PMID 42402043): chimeric + engineered MHC, NOT xenograft.
+    assert bool(df.loc["HHHHHHHHH", "is_chimeric"]) is True
+    assert bool(df.loc["HHHHHHHHH", "is_engineered_mhc"]) is True
+    assert bool(df.loc["HHHHHHHHH", "xenograft"]) is False
 
     # Native human + pathogen-on-human + mouse substrain: never chimeric.
     for pep in ("AAAAAAAAA", "EEEEEEEEE", "FFFFFFFFF"):
@@ -1302,7 +1330,8 @@ def test_species_axis_derived_columns(tmp_path, monkeypatch):
 def test_exclude_chimeric_filter(tmp_path, monkeypatch):
     _species_axis_fixture(tmp_path, monkeypatch)
     kept = set(load_observations(exclude_chimeric=True, columns=["peptide"])["peptide"])
-    # The HLA-tg rat and dog-in-mouse rows are dropped; the rest survive.
+    # The HLA-tg rat, dog-in-mouse, native-MHC xenograft, and pathogen-on-HLA-tg-mouse
+    # rows are dropped; the native / native-infection / substrain rows survive.
     assert kept == {"AAAAAAAAA", "EEEEEEEEE", "FFFFFFFFF"}
 
 
@@ -1310,7 +1339,7 @@ def test_source_species_filter(tmp_path, monkeypatch):
     """source_species filters on the PROTEOME species, independent of MHC."""
     _species_axis_fixture(tmp_path, monkeypatch)
     human = set(load_observations(source_species="Homo sapiens", columns=["peptide"])["peptide"])
-    assert human == {"AAAAAAAAA"}
+    assert human == {"AAAAAAAAA", "GGGGGGGGG"}
     canine = set(
         load_observations(source_species="Canis lupus familiaris", columns=["peptide"])["peptide"]
     )
@@ -1324,8 +1353,8 @@ def test_host_species_filter(tmp_path, monkeypatch):
     human_host = set(load_observations(host_species="Homo sapiens", columns=["peptide"])["peptide"])
     assert human_host == {"AAAAAAAAA", "EEEEEEEEE"}
     mouse_host = set(load_observations(host_species="Mus musculus", columns=["peptide"])["peptide"])
-    # Dog tumor grown in mouse + mouse substrain.
-    assert mouse_host == {"DDDDDDDDD", "FFFFFFFFF"}
+    # Dog tumor in mouse + mouse substrain + human xenograft in mouse + HLA-tg mouse.
+    assert mouse_host == {"DDDDDDDDD", "FFFFFFFFF", "GGGGGGGGG", "HHHHHHHHH"}
 
 
 def test_species_axes_distinguish_three_axes(tmp_path, monkeypatch):

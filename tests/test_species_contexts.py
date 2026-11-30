@@ -29,7 +29,7 @@ def test_review_manifest_records_coverage_and_explicit_queue():
     payload = load_species_contexts()
     inventory = payload["inventory"]
     assert inventory["corpus"] == "ci-corpus-v2"
-    assert inventory["n_reviewed_pmids"] == 22
+    assert inventory["n_reviewed_pmids"] == 23
     assert inventory["n_reviewed_flagged_rows"] == 95442
     assert inventory["n_flagged_rows"] == 96838
     assert inventory["reviewed_flagged_fraction"] == "0.9856"
@@ -40,7 +40,7 @@ def test_review_manifest_records_coverage_and_explicit_queue():
 
 def test_complete_registry_includes_unattached_and_unresolved_reviews():
     contexts = generate_species_contexts_table()
-    assert contexts.pmid.nunique() == 22
+    assert contexts.pmid.nunique() == 23
     # This review is useful before observation attribution exists: the audit
     # table carries it, while an empty condition_ids prevents PMID broadcast.
     equine = contexts[contexts.species_context_id == "mouse_p815_expressing_equine_mhc"].iloc[0]
@@ -203,6 +203,67 @@ def test_ambiguous_consensus_clears_review_identity_but_keeps_shared_axes():
 
 def test_packaged_condition_links_are_validated_with_pmid_curation():
     # The curation loader performs the cross-registry validation after every
-    # condition_id is known. Reaching this assertion proves all 29 records and
+    # condition_id is known. Reaching this assertion proves all records and
     # every linked arm passed both schema guards.
     assert 39111711 in load_pmid_overrides()
+    assert 42402043 in load_pmid_overrides()
+
+
+def test_liang_2026_hla_tg_mouse_context_and_four_axis_schema():
+    """#46: PMID 42402043 links cleanly and effector_species / mhc_donor_individual
+    are first-class schema columns with consensus preservation."""
+    assert {"effector_species", "mhc_donor_individual"} <= set(SPECIES_CONTEXT_COLUMNS)
+
+    samples = generate_ms_samples_table()
+    liang = samples[
+        (samples.pmid == 42402043)
+        & (samples.condition_id == "liang_2026_hla_a2_tg_mouse_spleen_tgondii")
+    ].iloc[0]
+    assert liang.species_context_kind == "mhc_transgenic"
+    assert liang.presenting_species == "Mus musculus"
+    assert liang.in_vivo_host_species == "Mus musculus"
+    assert liang.introduced_mhc_species == "Homo sapiens"
+    assert liang.effector_species == ""
+    assert liang.mhc_donor_individual == ""
+
+    # Consensus keeps shared effector_species / mhc_donor_individual and clears
+    # them when candidate arms disagree.
+    base = {
+        "species_context_status": "resolved",
+        "species_context_scope": "adoptive TCR xenograft",
+        "species_context_reference": "doi:10/example",
+        "presenting_species": "Canis lupus familiaris",
+        "in_vivo_host_species": "Mus musculus",
+        "introduced_mhc_species": "Homo sapiens",
+        "effector_species": "Homo sapiens",
+        "mhc_donor_individual": "donor_hla_01",
+        "species_context_kind": "mhc_transfectant;xenograft",
+    }
+    same = _consensus_meta(
+        [
+            ("", "", {**base, "species_context_id": "arm1", "species_context_note": "n1"}),
+            ("", "", {**base, "species_context_id": "arm2", "species_context_note": "n2"}),
+        ],
+        list(SPECIES_CONTEXT_COLUMNS),
+    )
+    assert same["effector_species"] == "Homo sapiens"
+    assert same["mhc_donor_individual"] == "donor_hla_01"
+
+    disagree = _consensus_meta(
+        [
+            ("", "", {**base, "species_context_id": "arm1", "species_context_note": "n1"}),
+            (
+                "",
+                "",
+                {
+                    **base,
+                    "species_context_id": "arm2",
+                    "species_context_note": "n2",
+                    "mhc_donor_individual": "donor_hla_02",
+                },
+            ),
+        ],
+        list(SPECIES_CONTEXT_COLUMNS),
+    )
+    assert disagree["effector_species"] == "Homo sapiens"
+    assert disagree["mhc_donor_individual"] == ""

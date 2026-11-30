@@ -1078,11 +1078,11 @@ options:
 
 ===== hitlist qc --help =====
 usage: hitlist qc [-h]
-                  {resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,training-release-gate}
+                  {resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,species-axes,training-release-gate}
                   ...
 
 positional arguments:
-  {resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,training-release-gate}
+  {resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,species-axes,training-release-gate}
     resolution          Histogram of (mhc_class, source, allele_resolution) buckets
     normalization       Alleles in pmid_overrides whose normalize_allele() output differs from
                         input
@@ -1110,6 +1110,9 @@ positional arguments:
                         asserts (#586). A blank reads as 'not established', so the arm stops
                         counting as engineered material and takes its reference line's RNA at tier
                         1 while the sibling takes it at tier 2.
+    species-axes        Audit multi-axis chimeric / engineered-MHC / xenograft rows (#46), either
+                        grouped by (host, source, MHC) triple or per-PMID against
+                        species_contexts.yaml coverage.
     training-release-gate
                         Build a frozen JSON training-release qualification report (lineage
                         coverage, grouped holdout audit, freshness receipt, and top unresolved
@@ -1233,6 +1236,22 @@ options:
   --severity {warn,error}
                         Filter to one severity level. 'error' is an arm nothing else engineers, so
                         an expression tier really differs (default: all).
+  --output OUTPUT, -o OUTPUT
+                        Write CSV to file
+
+===== hitlist qc species-axes --help =====
+usage: hitlist qc species-axes [-h] [--by {triple,pmid}] [--min-rows MIN_ROWS] [--unreviewed-only]
+                               [--severity {info,review,warn}] [--output OUTPUT]
+
+options:
+  -h, --help            show this help message and exit
+  --by {triple,pmid}    Aggregation level: 'triple' (default) groups by (host, source, MHC) axis
+                        combination; 'pmid' reports per-study chimeric counts and
+                        species_contexts.yaml review coverage.
+  --min-rows MIN_ROWS   Minimum chimeric rows per PMID when --by pmid is set (default: 1).
+  --unreviewed-only     With --by pmid, keep only studies absent from species_contexts.yaml.
+  --severity {info,review,warn}
+                        Filter to one severity level (default: all).
   --output OUTPUT, -o OUTPUT
                         Write CSV to file
 

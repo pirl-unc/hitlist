@@ -2206,9 +2206,8 @@ def test_is_engineered_mhc_missing_host_is_conservative_false():
 
 
 def test_is_engineered_mhc_pathogen_source_is_not_engineered():
-    """Pathogen sources are never chimeric (gated by the host-genus
-    whitelist) and therefore never engineered_mhc, regardless of what
-    host is recorded."""
+    """Pathogen sources on the host's own native MHC are ordinary infection
+    biology and never engineered_mhc."""
     from hitlist.curation import is_engineered_mhc
 
     assert (
@@ -2219,6 +2218,49 @@ def test_is_engineered_mhc_pathogen_source_is_not_engineered():
         )
         is False
     )
+
+
+def test_host_axis_chimerism_and_engineered_mhc_matrix():
+    """#46: Host-axis chimerism covers pathogen-infected HLA-Tg animals
+    (PMID 42402043), unidentified-source HLA-Tg elutions (PMID 29393594),
+    native-MHC xenografts, and triple-axis chimeras while preserving invariants
+    is_engineered_mhc => is_chimeric and is_xenograft => is_chimeric."""
+    from hitlist.curation import is_chimeric_system, is_engineered_mhc, is_xenograft
+
+    cases = [
+        # (source, mhc, host, exp_chimeric, exp_engineered, exp_xenograft)
+        ("Homo sapiens", "Homo sapiens", "Homo sapiens (human)", False, False, False),
+        ("Toxoplasma gondii", "Homo sapiens", "Homo sapiens (human)", False, False, False),
+        ("Bos taurus", "Homo sapiens", "Homo sapiens (human)", True, False, False),
+        ("Rattus norvegicus", "Homo sapiens", "Rattus norvegicus", True, True, False),
+        # Pathogen-infected HLA-A2/DR1 transgenic mouse (PMID 42402043)
+        (
+            "Toxoplasma gondii",
+            "Homo sapiens",
+            "Mus musculus HLA-A*0201/DRB1*0101",
+            True,
+            True,
+            False,
+        ),
+        # Unidentified-source HLA-B27 transgenic rat (PMID 29393594)
+        ("unidentified", "Homo sapiens", "Rattus norvegicus", True, True, False),
+        ("", "Homo sapiens", "Rattus norvegicus", True, True, False),
+        # Native-MHC xenograft (human B-ALL in NSG mouse, PMID 32502341)
+        ("Homo sapiens", "Homo sapiens", "Mus musculus (mouse)", True, False, True),
+        # Triple-axis chimera (#46): dog tumor + engineered human HLA in NSG mouse
+        ("Canis lupus familiaris", "Homo sapiens", "Mus musculus", True, True, True),
+    ]
+    for src, mhc, host, exp_chim, exp_eng, exp_xeno in cases:
+        got_chim = is_chimeric_system(src, mhc, host)
+        got_eng = is_engineered_mhc(src, mhc, host)
+        got_xeno = is_xenograft(src, host, mhc)
+        assert (got_chim, got_eng, got_xeno) == (exp_chim, exp_eng, exp_xeno), (
+            f"case ({src!r}, {mhc!r}, {host!r}) got {(got_chim, got_eng, got_xeno)}"
+        )
+        if got_eng:
+            assert got_chim is True
+        if got_xeno:
+            assert got_chim is True
 
 
 # ── is_non_peptide_ligand (#228) ─────────────────────────────────────────

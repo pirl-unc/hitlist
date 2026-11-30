@@ -601,7 +601,7 @@ _DERIVED_COLUMN_DEPS: dict[str, tuple[str, ...]] = {
     # parquets built before this schema, mirroring is_non_peptide_ligand.
     "host_organism": ("host",),
     "source_species": ("source_organism", "species"),
-    "is_chimeric": ("source_organism", "species", "mhc_species"),
+    "is_chimeric": ("source_organism", "species", "mhc_species", "host"),
     "is_engineered_mhc": ("source_organism", "species", "mhc_species", "host"),
     "xenograft": ("source_organism", "species", "host", "mhc_species"),
 }
@@ -697,9 +697,9 @@ def _attach_species_axes(df: pd.DataFrame) -> pd.DataFrame:
         m = {s: normalize_species(s) for s in uniq}
         df["source_species"] = src.map(m).fillna("").astype(str)
     if "is_chimeric" not in df.columns:
-        pairs = {(s, m) for s, m in zip(src, mhc)}
-        flag = {p: is_chimeric_system(*p) for p in pairs}
-        df["is_chimeric"] = [flag[(s, m)] for s, m in zip(src, mhc)]
+        triples = {(s, m, h) for s, m, h in zip(src, mhc, host)}
+        flag = {t: is_chimeric_system(*t) for t in triples}
+        df["is_chimeric"] = [flag[(s, m, h)] for s, m, h in zip(src, mhc, host)]
     if "is_engineered_mhc" not in df.columns:
         triples = {(s, m, h) for s, m, h in zip(src, mhc, host)}
         flag = {t: is_engineered_mhc(*t) for t in triples}

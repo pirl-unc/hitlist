@@ -1330,88 +1330,98 @@ _MHC_BEARING_HOST_GENERA = frozenset(
 )
 
 
+def _vertebrate_host_genus(species: str) -> str | None:
+    """Return the normalized genus if ``species`` is an MHC-bearing vertebrate host."""
+    norm = normalize_species(species)
+    if not norm:
+        return None
+    genus = norm.split()[0].lower()
+    return genus if genus in _MHC_BEARING_HOST_GENERA else None
+
+
 @cache
-def is_chimeric_system(source_organism: str, mhc_species: str) -> bool:
-    """True iff source proteome and MHC come from different vertebrate-host genera.
+def is_chimeric_system(source_organism: str, mhc_species: str, host: str = "") -> bool:
+    """True iff at least two distinct vertebrate-host genera appear across source, MHC, and host.
 
-    Engineered chimeric systems deliberately decouple the proteome species
-    from the MHC species: HLA-transgenic rats / mice, mono-allelic mouse-MHC
+    Engineered chimeric systems deliberately decouple at least two of the
+    proteome, MHC, and host species axes: HLA-transgenic rats / mice (including
+    pathogen-infected transgenic animals such as *T. gondii* in HLA-A2/DR1
+    transgenic mice, or unidentified-source elutions), mono-allelic mouse-MHC
     transfectants in human cells, NetH2pan binding-prediction training data
-    (human peptides on mouse MHC), AAV-transduced allogeneic HLA expression,
-    etc. Downstream consumers want to filter these out (or keep only these,
-    for chimeric-aware training).
+    (human peptides on mouse MHC), xenografts (human or canine tumor in NSG
+    mouse), and triple-axis chimeras (canine tumor expressing engineered human
+    HLA in NSG mouse). Downstream consumers want to filter these out (or keep
+    only these, for chimeric-aware training).
 
-    Returns ``False`` when:
+    Returns ``False`` when fewer than two distinct genera from
+    ``_MHC_BEARING_HOST_GENERA`` appear across ``(source_organism, mhc_species,
+    host)``:
 
-    - either side normalizes to empty (``normalize_species`` already
-      handles None / empty / whitespace).
-    - either side resolves to a genus outside the MHC-bearing vertebrate
-      host whitelist — viral / bacterial / parasite source on a host MHC
-      is normal infection biology, not an engineered cross-species system,
-      and IEDB sentinels like ``"unidentified"`` / ``"unknown"`` fall
-      through to the same rejection without an explicit allowlist.
-    - normalized genus tokens match — substrains and subspecies
-      (``"Mus musculus C57BL/6"`` vs ``"Mus musculus"``;
-      ``"Canis lupus familiaris"`` vs ``"Canis sp."``) are not chimeric.
+    - ordinary infection biology (viral / bacterial / parasite source on a
+      host's own native MHC) contributes only one vertebrate genus.
+    - IEDB sentinels like ``"unidentified"`` / ``"unknown"`` or empty strings
+      fall outside the vertebrate-host whitelist.
+    - substrains and subspecies (``"Mus musculus C57BL/6"`` vs
+      ``"Mus musculus"``; ``"Canis lupus familiaris"`` vs ``"Canis sp."``)
+      collapse to the same genus.
 
-    Cached because the (source_organism, mhc_species) tuple repeats heavily
-    across an observations index of millions of rows but resolves to only a
-    couple hundred unique pairs.
+    The optional ``host`` parameter defaults to ``""`` for backward
+    compatibility with two-argument callers. Both :func:`is_engineered_mhc` and
+    :func:`is_xenograft` are strict subsets of ``is_chimeric_system`` whenever
+    ``host`` is supplied.
+
+    Cached because the ``(source_organism, mhc_species, host)`` triple repeats
+    heavily across an observations index of millions of rows but resolves to
+    only a few hundred unique tuples.
     """
-    src_norm = normalize_species(source_organism)
-    mhc_norm = normalize_species(mhc_species)
-    if not src_norm or not mhc_norm:
-        return False
-    src_genus = src_norm.split()[0].lower()
-    mhc_genus = mhc_norm.split()[0].lower()
-    return (
-        src_genus in _MHC_BEARING_HOST_GENERA
-        and mhc_genus in _MHC_BEARING_HOST_GENERA
-        and src_genus != mhc_genus
-    )
+    genera = {
+        g
+        for g in (
+            _vertebrate_host_genus(source_organism),
+            _vertebrate_host_genus(mhc_species),
+            _vertebrate_host_genus(host),
+        )
+        if g is not None
+    }
+    return len(genera) >= 2
 
 
 @cache
 def is_engineered_mhc(source_organism: str, mhc_species: str, host: str) -> bool:
-    """True iff the MHC molecule is heterologous to the host cells / tissue.
+    """True iff the MHC molecule is heterologous to the presenting host / cells.
 
-    Distinguishes engineered-MHC systems (HLA-transgenic rats, NetH2pan
-    training, allogeneic HLA transfectants — where the cells live in one
-    species but display the MHC of another) from heterologous-antigen
-    studies (Lewis-rat EAE with guinea-pig MBP, bovine-allergen on HLA —
-    where the cells use their *native* MHC but present a foreign protein).
+    Distinguishes engineered-MHC systems (HLA-transgenic rats / mice — whether
+    eluting self peptides, pathogen peptides such as *T. gondii* in HLA-A2
+    transgenic mice, or unidentified-source peptides — NetH2pan transfectants,
+    allogeneic HLA transfectants, and triple-axis chimeras such as a canine
+    tumor expressing human HLA in an NSG mouse) from:
 
-    Both scenarios trigger :func:`is_chimeric_system` because in both
-    ``source_organism != mhc_species``. The discriminator is the IEDB
-    ``host`` field: in an engineered-MHC system the host genus matches
-    the source proteome (the cells are native, the MHC is transgenic);
-    in a heterologous-antigen system the host genus matches the MHC
-    species (the cells are native, the antigen is foreign).
+    - **heterologous-antigen studies** (Lewis-rat EAE with guinea-pig MBP,
+      bovine allergen on human HLA) where the host presents a foreign protein on
+      its *native* MHC (``host_genus == mhc_genus``).
+    - **native-MHC xenografts** (human tumor carrying its own native human HLA
+      grown in an NSG mouse) where ``host_genus != mhc_genus`` solely because
+      the grafted cells brought their own native MHC (``src_genus == mhc_genus``).
 
     Returns ``False`` when:
 
-    - the row is not chimeric (same source / MHC genus → no question of
-      engineered MHC).
-    - ``host`` is empty / unrecognized (chimerism cannot be classified
-      without the host axis; conservative default).
-    - host genus matches the MHC genus (heterologous antigen, not
-      engineered MHC).
+    - ``host`` or ``mhc_species`` is empty / outside the vertebrate-host
+      whitelist (conservative default when the host axis is missing).
+    - ``host`` genus matches ``mhc_species`` genus (native MHC, whether self,
+      infection, or heterologous antigen).
+    - ``source_organism`` genus matches ``mhc_species`` genus (native-MHC
+      xenograft rather than an engineered MHC).
 
-    Cached on the (source, mhc, host) triple — same call shape and
+    Cached on the ``(source, mhc, host)`` triple — same call shape and
     cardinality as :func:`is_chimeric_system`.
     """
-    if not is_chimeric_system(source_organism, mhc_species):
+    host_genus = _vertebrate_host_genus(host)
+    mhc_genus = _vertebrate_host_genus(mhc_species)
+    if host_genus is None or mhc_genus is None or host_genus == mhc_genus:
         return False
-    host_norm = normalize_species(host)
-    if not host_norm:
-        return False
-    host_genus = host_norm.split()[0].lower()
-    if host_genus not in _MHC_BEARING_HOST_GENERA:
-        return False
-    src_genus = normalize_species(source_organism).split()[0].lower()
-    mhc_genus = normalize_species(mhc_species).split()[0].lower()
-    # Engineered MHC: cells are from the source species, MHC differs.
-    return host_genus == src_genus and host_genus != mhc_genus
+    src_genus = _vertebrate_host_genus(source_organism)
+    # Exclude native-MHC xenografts (grafted vertebrate cells carrying their own MHC).
+    return src_genus != mhc_genus
 
 
 @cache
@@ -1438,21 +1448,16 @@ def is_xenograft(source_organism: str, host: str, mhc_species: str) -> bool:
     proteome and host genera match (native cells / substrains), or the host
     genus matches the MHC genus (heterologous antigen on native cells).
 
-    Cached on the (source, host, mhc) triple — same call shape and cardinality
-    as :func:`is_engineered_mhc`.
+    Cached on the ``(source, host, mhc)`` triple — same call shape and
+    cardinality as :func:`is_engineered_mhc`.
     """
-    src_norm = normalize_species(source_organism)
-    host_norm = normalize_species(host)
-    mhc_norm = normalize_species(mhc_species)
-    if not src_norm or not host_norm or not mhc_norm:
-        return False
-    src_genus = src_norm.split()[0].lower()
-    host_genus = host_norm.split()[0].lower()
-    mhc_genus = mhc_norm.split()[0].lower()
+    src_genus = _vertebrate_host_genus(source_organism)
+    host_genus = _vertebrate_host_genus(host)
+    mhc_genus = _vertebrate_host_genus(mhc_species)
     return (
-        src_genus in _MHC_BEARING_HOST_GENERA
-        and host_genus in _MHC_BEARING_HOST_GENERA
-        and mhc_genus in _MHC_BEARING_HOST_GENERA
+        src_genus is not None
+        and host_genus is not None
+        and mhc_genus is not None
         and src_genus != host_genus
         and host_genus != mhc_genus
     )
