@@ -96,6 +96,19 @@ def _qc(args: argparse.Namespace) -> None:
         sev = getattr(args, "severity", None)
         if sev is not None and not df.empty:
             df = df[df["severity"] == sev].reset_index(drop=True)
+    elif cmd == "species-axes":
+        by = getattr(args, "by", "triple")
+        if by == "pmid":
+            df = qc.chimeric_curation_audit(
+                min_chimeric_rows=getattr(args, "min_rows", 1),
+            )
+            if getattr(args, "unreviewed_only", False) and not df.empty:
+                df = df[df["species_context_status"] == "unreviewed"].reset_index(drop=True)
+        else:
+            df = qc.species_axis_audit()
+        sev = getattr(args, "severity", None)
+        if sev is not None and not df.empty:
+            df = df[df["severity"] == sev].reset_index(drop=True)
     elif cmd == "training-release-gate":
         import json
         from pathlib import Path
@@ -347,6 +360,42 @@ def register(sub: argparse._SubParsersAction) -> None:
         ),
     )
     p_qc_ed.add_argument("--output", "-o", help="Write CSV to file")
+
+    p_qc_sa_axes = qc_sub.add_parser(
+        "species-axes",
+        help=(
+            "Audit multi-axis chimeric / engineered-MHC / xenograft rows (#46), "
+            "either grouped by (host, source, MHC) triple or per-PMID against "
+            "species_contexts.yaml coverage."
+        ),
+    )
+    p_qc_sa_axes.add_argument(
+        "--by",
+        choices=["triple", "pmid"],
+        default="triple",
+        help=(
+            "Aggregation level: 'triple' (default) groups by (host, source, MHC) "
+            "axis combination; 'pmid' reports per-study chimeric counts and "
+            "species_contexts.yaml review coverage."
+        ),
+    )
+    p_qc_sa_axes.add_argument(
+        "--min-rows",
+        type=int,
+        default=1,
+        help="Minimum chimeric rows per PMID when --by pmid is set (default: 1).",
+    )
+    p_qc_sa_axes.add_argument(
+        "--unreviewed-only",
+        action="store_true",
+        help="With --by pmid, keep only studies absent from species_contexts.yaml.",
+    )
+    p_qc_sa_axes.add_argument(
+        "--severity",
+        choices=["info", "review", "warn"],
+        help="Filter to one severity level (default: all).",
+    )
+    p_qc_sa_axes.add_argument("--output", "-o", help="Write CSV to file")
 
     p_qc_trg = qc_sub.add_parser(
         "training-release-gate",

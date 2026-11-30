@@ -1056,6 +1056,121 @@ def species_axis_audit() -> pd.DataFrame:
 
 
 @dataset_snapshot()
+def chimeric_curation_audit(min_chimeric_rows: int = 1) -> pd.DataFrame:
+    """Audit per-PMID cross-species / chimeric rows against ``species_contexts.yaml`` (#46).
+
+    Surfaces every study in the observations index that carries chimeric,
+    engineered-MHC, or xenograft rows and cross-references it against the
+    primary-literature registry (:func:`hitlist.species_contexts.load_species_contexts`):
+
+    - ``reviewed_linked`` (``severity="info"``): PMID is reviewed in
+      ``species_contexts.yaml`` with at least one exact ``condition_id`` link.
+    - ``reviewed_unlinked`` (``severity="review"``): PMID is reviewed in
+      ``species_contexts.yaml`` but not yet linked to a curated arm.
+    - ``queued`` (``severity="review"``): PMID is in the explicit review queue.
+    - ``unreviewed`` (``severity="warn"`` when ``n_chimeric_rows >= 10`` else
+      ``"review"``): PMID has chimeric rows and is absent from both
+      ``reviewed_pmids`` and ``review_queue_pmids``.
+
+    Returns
+    -------
+    pd.DataFrame
+        Sorted by ``n_chimeric_rows`` descending, then ``pmid`` ascending.
+    """
+    from .curation import load_pmid_overrides
+    from .observations import load_observations
+    from .species_contexts import load_species_contexts
+
+    out_columns = [
+        "pmid",
+        "study_label",
+        "n_chimeric_rows",
+        "n_engineered_mhc_rows",
+        "n_xenograft_rows",
+        "host_organisms",
+        "source_species",
+        "mhc_species",
+        "species_context_status",
+        "n_species_contexts",
+        "n_linked_conditions",
+        "severity",
+    ]
+    cols = [
+        "pmid",
+        "host_organism",
+        "source_species",
+        "mhc_species",
+        "is_chimeric",
+        "is_engineered_mhc",
+        "xenograft",
+    ]
+    df = load_observations(columns=cols)
+    mask = df["is_chimeric"] | df["is_engineered_mhc"] | df["xenograft"]
+    df = df[mask & df["pmid"].notna()]
+    if df.empty:
+        return pd.DataFrame(columns=out_columns)
+
+    payload = load_species_contexts()
+    queued_pmids = set(payload["inventory"].get("review_queue_pmids", []))
+    contexts_by_pmid: dict[int, list[dict]] = {}
+    for record in payload["records"]:
+        contexts_by_pmid.setdefault(int(record["pmid"]), []).append(record)
+    overrides = load_pmid_overrides()
+
+    rows: list[dict] = []
+    for pmid_val, grp in df.groupby("pmid", observed=True):
+        n_chimeric = len(grp)
+        if n_chimeric < min_chimeric_rows:
+            continue
+        pmid = int(pmid_val)
+        records = contexts_by_pmid.get(pmid, [])
+        n_contexts = len(records)
+        n_linked = sum(len(r.get("condition_ids", [])) for r in records)
+        if n_contexts > 0 and n_linked > 0:
+            status = "reviewed_linked"
+            severity = "info"
+        elif n_contexts > 0:
+            status = "reviewed_unlinked"
+            severity = "review"
+        elif pmid in queued_pmids:
+            status = "queued"
+            severity = "review"
+        else:
+            status = "unreviewed"
+            severity = "warn" if n_chimeric >= 10 else "review"
+        entry = overrides.get(pmid, {})
+        rows.append(
+            {
+                "pmid": pmid,
+                "study_label": str(entry.get("study_label", "") or ""),
+                "n_chimeric_rows": n_chimeric,
+                "n_engineered_mhc_rows": int(grp["is_engineered_mhc"].sum()),
+                "n_xenograft_rows": int(grp["xenograft"].sum()),
+                "host_organisms": ";".join(
+                    sorted({str(v) for v in grp["host_organism"].dropna().unique() if str(v)})
+                ),
+                "source_species": ";".join(
+                    sorted({str(v) for v in grp["source_species"].dropna().unique() if str(v)})
+                ),
+                "mhc_species": ";".join(
+                    sorted({str(v) for v in grp["mhc_species"].dropna().unique() if str(v)})
+                ),
+                "species_context_status": status,
+                "n_species_contexts": n_contexts,
+                "n_linked_conditions": n_linked,
+                "severity": severity,
+            }
+        )
+    if not rows:
+        return pd.DataFrame(columns=out_columns)
+    return (
+        pd.DataFrame(rows, columns=out_columns)
+        .sort_values(["n_chimeric_rows", "pmid"], ascending=[False, True])
+        .reset_index(drop=True)
+    )
+
+
+@dataset_snapshot()
 def cross_reference(mhc_class: str | None = None) -> pd.DataFrame:
     """Find allele/data mismatches between curation YAML and observations.
 

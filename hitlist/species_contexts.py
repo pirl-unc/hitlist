@@ -52,6 +52,14 @@ SPECIES_CONTEXT_FIELDS = MappingProxyType(
             "earlier host species in the material's passage history, absent at harvest"
         ),
         "introduced_mhc_species": "species origin of an experimentally introduced MHC",
+        "effector_species": (
+            "species of immune effector cells (e.g. adoptive T cells) when distinct from "
+            "host or presenting cells (#46)"
+        ),
+        "mhc_donor_individual": (
+            "identifier for the HLA/MHC donor individual when an engineered-MHC system "
+            "carries allele provenance distinct from the host or effector donor (#46)"
+        ),
         "supported_foreign_species": (
             "foreign peptide-source species independently supported for this context"
         ),

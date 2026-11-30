@@ -1445,6 +1445,96 @@ def test_species_axis_audit_empty_when_no_chimeric(tmp_path, monkeypatch):
     ]
 
 
+def test_chimeric_curation_audit_classifies_review_status_and_cli(tmp_path, monkeypatch, capsys):
+    """#46: chimeric_curation_audit groups chimeric rows by PMID, flags
+    species_contexts.yaml review status, and powers ``hitlist qc species-axes``."""
+    from hitlist import cli, qc
+
+    rows = [
+        # PMID 42402043: reviewed_linked in species_contexts.yaml (pathogen on HLA-Tg mouse)
+        {
+            "peptide": "AAAAAAAAA",
+            "mhc_class": "I",
+            "source": "iedb",
+            "mhc_restriction": "HLA-A*02:01",
+            "pmid": 42402043,
+            "mhc_species": "Homo sapiens",
+            "source_organism": "Toxoplasma gondii",
+            "host": "Mus musculus HLA-A*0201/DRB1*0101",
+        },
+        # PMID 28315936: reviewed_unlinked in species_contexts.yaml
+        {
+            "peptide": "CCCCCCCCC",
+            "mhc_class": "I",
+            "source": "iedb",
+            "mhc_restriction": "Eqca-1*002:01",
+            "pmid": 28315936,
+            "mhc_species": "Equus caballus",
+            "source_organism": "Mus musculus",
+            "host": "Mus musculus",
+        },
+        # PMID 99999901: unreviewed high-volume chimeric study (>= 10 rows -> warn)
+        *[
+            {
+                "peptide": f"DDDDDDD{i:02d}",
+                "mhc_class": "I",
+                "source": "iedb",
+                "mhc_restriction": "HLA-A*02:01",
+                "pmid": 99999901,
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "host": "Mus musculus (mouse)",
+            }
+            for i in range(10)
+        ],
+        # Native human row: excluded from chimeric audit
+        {
+            "peptide": "EEEEEEEEE",
+            "mhc_class": "I",
+            "source": "iedb",
+            "mhc_restriction": "HLA-A*02:01",
+            "pmid": 99999902,
+            "mhc_species": "Homo sapiens",
+            "source_organism": "Homo sapiens",
+            "host": "Homo sapiens (human)",
+        },
+    ]
+    obs_path = _write_obs_fixture(tmp_path, rows)
+    monkeypatch.setattr("hitlist.observations.observations_path", lambda: obs_path)
+
+    audit = qc.chimeric_curation_audit().set_index("pmid")
+    assert set(audit.index) == {42402043, 28315936, 99999901}
+
+    assert audit.loc[42402043, "species_context_status"] == "reviewed_linked"
+    assert audit.loc[42402043, "severity"] == "info"
+    assert int(audit.loc[42402043, "n_engineered_mhc_rows"]) == 1
+    assert int(audit.loc[42402043, "n_xenograft_rows"]) == 0
+
+    assert audit.loc[28315936, "species_context_status"] == "reviewed_unlinked"
+    assert audit.loc[28315936, "severity"] == "review"
+
+    assert audit.loc[99999901, "species_context_status"] == "unreviewed"
+    assert audit.loc[99999901, "severity"] == "warn"
+    assert int(audit.loc[99999901, "n_xenograft_rows"]) == 10
+    assert int(audit.loc[99999901, "n_engineered_mhc_rows"]) == 0
+
+    # CLI wiring: --by pmid --unreviewed-only
+    monkeypatch.setattr(
+        "sys.argv",
+        ["hitlist", "qc", "species-axes", "--by", "pmid", "--unreviewed-only"],
+    )
+    cli.main()
+    out = capsys.readouterr().out
+    assert "99999901" in out
+    assert "42402043" not in out
+
+    # CLI wiring: default --by triple
+    monkeypatch.setattr("sys.argv", ["hitlist", "qc", "species-axes"])
+    cli.main()
+    out_triple = capsys.readouterr().out
+    assert "Toxoplasma gondii" in out_triple
+
+
 # ── Ploidy audit (#381 and the union-of-samples bug class) ─────────────────
 
 
