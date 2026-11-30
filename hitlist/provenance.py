@@ -75,6 +75,25 @@ def _relationship_json(flags):
     return json.dumps([name for name, value in RELATIONS.items() if flags & value] or ["retained"])
 
 
+def _parse_standard_assay_id(iri: str) -> int:
+    """Return integer assay ID for ``http(s)://<host>/assay/<digits>``, else -1."""
+    pos = iri.find("/assay/")
+    if pos < 0:
+        return -1
+    if iri.startswith("http://"):
+        host_start = 7
+    elif iri.startswith("https://"):
+        host_start = 8
+    else:
+        return -1
+    if pos <= host_start or "/" in iri[host_start:pos]:
+        return -1
+    tail = iri[pos + 7 :]
+    if tail.isdigit():
+        return int(tail)
+    return -1
+
+
 class ProvenanceStorageError(RuntimeError):
     """The disposable contributor graph or output filesystem ran out of capacity."""
 
@@ -99,7 +118,9 @@ class ContributorCollector:
     _CAPTURE_BATCH_ROWS = 128
     _CAPTURE_BATCH_BYTES = 1024**2
     _EDGE_BATCH_ROWS = 8192
-    _DECODE_CACHE_BYTES = 32 * 1024**2
+    _ASSAY_BATCH_ROWS = 4096
+    _ASSAY_BITSET_BITS = 1 << 25  # 33,554,432 bits = 4 MiB fixed cap per active scan
+    _DECODE_CACHE_BYTES = 64 * 1024**2
 
     def __init__(self, *, scratch_dir=None, max_scratch_bytes=None, min_free_bytes=None):
         self.scratch_dir = Path(
@@ -133,6 +154,9 @@ class ContributorCollector:
         self._pending_payloads = []
         self._pending_records = []
         self._pending_edges = []
+        self._pending_assays = []
+        self._assay_bitset: bytearray | None = None
+        self._assay_bitset_scan_id: int | None = None
         self._last_row_by_dataset: dict[str, int] = {}
         self._pending_bytes = 0
         self._decoded_blocks = OrderedDict()
@@ -204,6 +228,9 @@ class ContributorCollector:
         self._pending_payloads.clear()
         self._pending_records.clear()
         self._pending_edges.clear()
+        self._pending_assays.clear()
+        self._assay_bitset = None
+        self._assay_bitset_scan_id = None
         self._last_row_by_dataset.clear()
         self._decoded_blocks.clear()
         self._pending_bytes = self._decoded_bytes = 0
@@ -353,7 +380,7 @@ class ContributorCollector:
             payload = ("{" + ", ".join(mapped) + "}\n[" + ", ".join(encoded) + "]").encode()
             if len(payload) <= max_cache_bytes:
                 # A caller may reuse and mutate its CSV row list.
-                previous = tuple(row_values)
+                previous = list(row_values)
             else:
                 previous, encoded, mapped = (), [], []
             pmid = (
@@ -408,6 +435,12 @@ class ContributorCollector:
         self._executemany("INSERT INTO edges VALUES (?, ?, ?, ?)", self._pending_edges)
         self._pending_edges.clear()
 
+    def _flush_assays(self):
+        if not self._pending_assays:
+            return
+        self._executemany("INSERT OR IGNORE INTO assays VALUES (?, ?, ?)", self._pending_assays)
+        self._pending_assays.clear()
+
     def _flush_payloads(self):
         """Publish one bounded scratch block; a single oversized row stands alone."""
         if self._pending_records:
@@ -452,6 +485,7 @@ class ContributorCollector:
         """Apply a temporary reservation within the caller's total scratch budget."""
         self._flush_payloads()
         self._flush_edges()
+        self._flush_assays()
         n_pages = n_bytes // 4096
         if self.db.execute("PRAGMA page_count").fetchone()[0] > n_pages:
             raise self._storage_error("existing graph exceeds its reserved scratch space")
@@ -467,6 +501,8 @@ class ContributorCollector:
             raise ValueError("Contributor snapshot destination already exists")
         self._flush_payloads()
         self._flush_edges()
+        self._flush_assays()
+        self._assay_bitset = None
         self.db.commit()
         self.db.close()
         self.db = None
@@ -479,6 +515,8 @@ class ContributorCollector:
             raise ValueError("Contributor snapshot repeats a source namespace")
         self._flush_payloads()
         self._flush_edges()
+        self._flush_assays()
+        self._assay_bitset = None
         self.db.commit()
         self._execute("ATTACH DATABASE ? AS captured", (str(path),))
         try:
@@ -525,6 +563,23 @@ class ContributorCollector:
         return self._scan_count
 
     def duplicate_assay(self, scan_id, iri, record_id):
+        aid = _parse_standard_assay_id(iri)
+        if 0 <= aid < self._ASSAY_BITSET_BITS:
+            if self._assay_bitset_scan_id != scan_id or self._assay_bitset is None:
+                self._flush_assays()
+                self._assay_bitset = bytearray(self._ASSAY_BITSET_BITS >> 3)
+                self._assay_bitset_scan_id = scan_id
+            byte_idx = aid >> 3
+            mask = 1 << (aid & 7)
+            if not (self._assay_bitset[byte_idx] & mask):
+                self._assay_bitset[byte_idx] |= mask
+                self._pending_assays.append((scan_id, iri, record_id))
+                if len(self._pending_assays) >= self._ASSAY_BATCH_ROWS:
+                    self._flush_assays()
+                return False
+            self._flush_assays()
+        elif self._pending_assays:
+            self._flush_assays()
         inserted = self._execute(
             "INSERT OR IGNORE INTO assays VALUES (?, ?, ?)", (scan_id, iri, record_id)
         ).rowcount
@@ -633,6 +688,9 @@ class ContributorCollector:
         try:
             self._flush_payloads()
             self._flush_edges()
+            self._flush_assays()
+            self._assay_bitset = None
+            self._assay_bitset_scan_id = None
             for frame in frames:
                 if "provenance_id" in frame and len(frame):
                     self.db.executemany(

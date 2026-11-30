@@ -59,16 +59,94 @@ def test_parallel_sources_match_serial_partitions_and_cross_source_graph(tmp_pat
         paths, tmp_path / "scratch", tmp_path / "parallel.parquet", monkeypatch, True
     )
     assert [name for name, _ in parallel] == ["iedb", "cedar"]
-    for (_, left), (_, right) in zip(serial, parallel):
-        for a, b in zip(left[:-1], right[:-1]):
-            if a is None:
-                assert b is None
-            else:
-                pd.testing.assert_frame_equal(a.to_pandas(), b.to_pandas())
-        pd.testing.assert_frame_equal(left[-1], right[-1])
+    # IEDB partitions are identical; serial CEDAR may redirect cross-source
+    # duplicates early (#63), so post-dedup frames and contributor parquets
+    # must match identically.
+    (_, serial_iedb), (_, serial_cedar) = serial
+    (_, parallel_iedb), (_, parallel_cedar) = parallel
+    for a, b in zip(serial_iedb[:-1], parallel_iedb[:-1]):
+        if a is None:
+            assert b is None
+        else:
+            pd.testing.assert_frame_equal(a.to_pandas(), b.to_pandas())
+    pd.testing.assert_frame_equal(serial_iedb[-1], parallel_iedb[-1])
+    assert serial_cedar[0].num_rows < parallel_cedar[0].num_rows
     pd.testing.assert_frame_equal(serial_frame, parallel_frame)
     assert (tmp_path / "serial.parquet").read_bytes() == (
         tmp_path / "parallel.parquet"
+    ).read_bytes()
+
+
+def test_known_assay_index_early_cedar_dedup_preserves_contributors_and_edge_cases(
+    tmp_path, monkeypatch
+):
+    """#63 Phase 2: early CEDAR duplicate redirection must preserve exact
+    post-dedup frames and byte-for-byte identical contributor graphs across:
+    - standard http/https cross-host /assay/<int> duplicates (sorted & reverse-sorted)
+    - within-CEDAR duplicates of a cross-source duplicate (assay_copy + database_copy)
+    - cross-bucket same-IRI rows (MS in IEDB vs binding in CEDAR -> NOT skipped)
+    - non-standard custom IRI paths
+    - out-of-bitset-range assay IDs (>= 2**25).
+    """
+    iedb_path = tmp_path / "iedb.csv"
+    cedar_path = tmp_path / "cedar.csv"
+
+    iedb_rows = [
+        _row("http://www.iedb.org/assay/100"),
+        _row("http://www.iedb.org/assay/200"),
+        _row("http://www.iedb.org/assay/300"),
+        _row("http://www.iedb.org/assay/50000000"),  # >= 2**25 (outside bitset)
+        _row("http://www.iedb.org/custom/alpha"),
+    ]
+    # Binding row for /assay/300 in CEDAR (different bucket than MS in IEDB).
+    cedar_binding = _row("https://cedar.iedb.org/assay/300")
+    cedar_binding[22] = "purified MHC/competitive/fluorescence"
+    cedar_binding[23] = "half maximal inhibitory concentration (IC50)"
+
+    cedar_rows = [
+        _row("https://cedar.iedb.org/assay/200"),  # out-of-order relative to 100 below
+        _row("https://cedar.iedb.org/assay/200", "within-cedar copy"),
+        _row("https://cedar.iedb.org/assay/100"),
+        _row("https://cedar.iedb.org/assay/50000000"),
+        _row("https://cedar.iedb.org/assay/50000000", "within-cedar large-id copy"),
+        _row("https://cedar.iedb.org/custom/alpha"),
+        cedar_binding,
+        _row("https://cedar.iedb.org/assay/999"),  # CEDAR-only row
+    ]
+    _write_tiny_iedb_csv(iedb_path, iedb_rows)
+    _write_tiny_iedb_csv(cedar_path, cedar_rows)
+    paths = {"iedb": iedb_path, "cedar": cedar_path}
+
+    def run_mode(parallel: bool, out_name: str):
+        monkeypatch.setattr(workers, "_admit_workers", lambda _: parallel)
+        with ContributorCollector(
+            scratch_dir=tmp_path / f"scratch_{out_name}",
+            max_scratch_bytes=64 * 1024**2,
+            min_free_bytes=0,
+        ) as collector:
+            sources = workers.scan_sources(paths, collector)
+            frames = []
+            for part_idx, label in ((0, "MS"), (1, "binding"), (2, "other")):
+                tbls = [parts[part_idx] for _, parts in sources if parts[part_idx] is not None]
+                if tbls:
+                    df = pa.concat_tables(tbls, promote_options=_CONCAT_PROMOTE_OPTIONS).to_pandas()
+                    df = _drop_duplicate_iris(df, label, provenance=collector)
+                    frames.append(df)
+                else:
+                    frames.append(pd.DataFrame())
+            collector.write(frames, tmp_path / f"{out_name}.parquet")
+        return frames
+
+    serial_frames = run_mode(False, "serial_edge")
+    parallel_frames = run_mode(True, "parallel_edge")
+
+    for sf, pf in zip(serial_frames, parallel_frames):
+        pd.testing.assert_frame_equal(sf, pf, check_categorical=False)
+    # Cross-bucket /assay/300 survived in binding (1 row) AND in MS (1 row).
+    assert len(serial_frames[0]) == 6  # 5 IEDB MS + 1 CEDAR-only (/assay/999)
+    assert len(serial_frames[1]) == 1  # /assay/300 binding from CEDAR
+    assert (tmp_path / "serial_edge.parquet").read_bytes() == (
+        tmp_path / "parallel_edge.parquet"
     ).read_bytes()
 
 

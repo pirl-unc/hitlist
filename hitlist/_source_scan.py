@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import array
 import io
 import json
 import multiprocessing
@@ -11,14 +12,166 @@ import subprocess
 import sys
 import tempfile
 import time
+from bisect import bisect_left
 from pathlib import Path
 
 from ._worker_lifecycle import graceful_sigterm_scope
-from .provenance import ContributorCollector, ProvenanceStorageError
+from .provenance import (
+    ContributorCollector,
+    ProvenanceStorageError,
+    _parse_standard_assay_id,
+    _record_prefix,
+)
 
 _GIB = 1024**3
 _RESULT_BYTES = 64 * 1024
 _PARTITIONS = ("ms", "binding", "other", "empty")
+_IRI_ORIGIN_RE = re.compile(r"^https?://[^/]+")
+_IEDB_OBS_PREFIX = f"observation:{_record_prefix('iedb')}"
+
+
+def _strip_iri_origin(iri: str) -> str:
+    return _IRI_ORIGIN_RE.sub("", iri)
+
+
+class KnownAssayIndex:
+    """Compact keep-first index of already-scanned IEDB assays for early CEDAR dedup (#63).
+
+    Stores non-donor-split standard ``/assay/<int>`` entries in parallel sorted
+    ``array('Q')`` (``(aid << 2) | bucket``) + ``array('I')`` (IEDB row number)
+    buffers (~12 bytes/row, ~78 MiB for 6.5M rows) so CEDAR can redirect
+    cross-source duplicates directly to the winning IEDB observation node
+    without duplicating Python curation, DataFrame materialization, or an extra
+    ``observation:cedar:*`` BFS hop in provenance.
+    """
+
+    def __init__(
+        self,
+        keys: array.array,
+        row_nums: array.array,
+        split_aids: set[int],
+        fallback: dict[tuple[str, int], str],
+        split_fallback: set[str],
+    ):
+        self._keys = keys
+        self._row_nums = row_nums
+        self._n = len(keys)
+        self._cursor = 0
+        self._split_aids = split_aids
+        self._fallback = fallback
+        self._split_fallback = split_fallback
+        self.skipped_count = 0
+
+    @classmethod
+    def from_tables(cls, ms_table, binding_table, other_table) -> KnownAssayIndex:
+        import numpy as np
+
+        raw_keys = array.array("Q")
+        raw_rows = array.array("I")
+        split_aids: set[int] = set()
+        fallback: dict[tuple[str, int], str] = {}
+        split_fallback: set[str] = set()
+        prefix = _IEDB_OBS_PREFIX
+        prefix_len = len(prefix)
+        max_u32 = (1 << 32) - 1
+
+        for bucket_id, table in ((0, ms_table), (1, binding_table), (2, other_table)):
+            if table is None or table.num_rows == 0:
+                continue
+            names = set(table.column_names)
+            if "assay_iri" not in names or "provenance_id" not in names:
+                continue
+            iris = table.column("assay_iri").to_pylist()
+            pids = table.column("provenance_id").to_pylist()
+            labels = (
+                table.column("attributed_sample_label").to_pylist()
+                if "attributed_sample_label" in names
+                else None
+            )
+            for idx, (raw_iri, pid) in enumerate(zip(iris, pids)):
+                if not raw_iri or not pid:
+                    continue
+                iri = str(raw_iri).strip()
+                if not iri:
+                    continue
+                label = labels[idx] if labels is not None else ""
+                aid = _parse_standard_assay_id(iri)
+                if label:
+                    if aid >= 0:
+                        split_aids.add(aid)
+                    else:
+                        split_fallback.add(_strip_iri_origin(iri))
+                    continue
+                if 0 <= aid < (1 << 62) and pid.startswith(prefix):
+                    tail = pid[prefix_len:]
+                    if tail.isdigit():
+                        row_num = int(tail)
+                        if row_num <= max_u32:
+                            raw_keys.append((aid << 2) | bucket_id)
+                            raw_rows.append(row_num)
+                            continue
+                fallback.setdefault((_strip_iri_origin(iri), bucket_id), pid)
+
+        if split_fallback:
+            for pair in list(fallback):
+                if pair[0] in split_fallback:
+                    del fallback[pair]
+
+        if raw_keys:
+            keys_np = np.frombuffer(raw_keys, dtype=np.uint64)
+            rows_np = np.frombuffer(raw_rows, dtype=np.uint32)
+            # Stable sort preserves keep-first semantics on duplicate (aid, bucket).
+            order = np.argsort(keys_np, kind="mergesort")
+            keys_sorted = keys_np[order]
+            rows_sorted = rows_np[order]
+            keep = np.empty(len(keys_sorted), dtype=bool)
+            keep[0] = True
+            if len(keys_sorted) > 1:
+                keep[1:] = keys_sorted[1:] != keys_sorted[:-1]
+            if split_aids:
+                split_arr = np.fromiter(split_aids, dtype=np.uint64, count=len(split_aids))
+                keep &= ~np.isin(keys_sorted >> np.uint64(2), split_arr)
+            keys_out = array.array("Q")
+            keys_out.frombytes(np.ascontiguousarray(keys_sorted[keep]).tobytes())
+            rows_out = array.array("I")
+            rows_out.frombytes(np.ascontiguousarray(rows_sorted[keep]).tobytes())
+        else:
+            keys_out = raw_keys
+            rows_out = raw_rows
+
+        return cls(keys_out, rows_out, split_aids, fallback, split_fallback)
+
+    def lookup(self, iri: str, bucket: int) -> str | None:
+        stripped = iri.strip()
+        if not stripped:
+            return None
+        aid = _parse_standard_assay_id(stripped)
+        if aid >= 0 and aid < (1 << 62):
+            if self._split_aids and aid in self._split_aids:
+                return None
+            key = (aid << 2) | bucket
+            n = self._n
+            if n:
+                keys = self._keys
+                idx = self._cursor
+                if idx < n and keys[idx] <= key:
+                    pos = idx if keys[idx] == key else bisect_left(keys, key, idx)
+                else:
+                    pos = bisect_left(keys, key)
+                if pos < n and keys[pos] == key:
+                    self._cursor = pos + 1
+                    self.skipped_count += 1
+                    return f"{_IEDB_OBS_PREFIX}{self._row_nums[pos]}"
+                self._cursor = pos
+                if not self._fallback:
+                    return None
+        iri_path = _strip_iri_origin(stripped)
+        if self._split_fallback and iri_path in self._split_fallback:
+            return None
+        target = self._fallback.get((iri_path, bucket))
+        if target is not None:
+            self.skipped_count += 1
+        return target
 
 
 def _cgroup_directories(controller):
@@ -348,9 +501,16 @@ def scan_sources(paths, provenance):
             "Source worker scratch reservations were insufficient; retrying source scans serially."
         )
     results = []
+    known_assays = None
     for name, path in sources:
-        *tables, empty = _scan_source_tables(name, path, provenance)
+        *tables, empty = _scan_source_tables(
+            name, path, provenance, known_assays=known_assays if name == "cedar" else None
+        )
         results.append((name, (*tables, _owned_empty_schema(empty))))
+        if name == "iedb" and len(sources) > 1:
+            known_assays = KnownAssayIndex.from_tables(*tables)
+        elif name == "cedar":
+            known_assays = None
     return results
 
 
