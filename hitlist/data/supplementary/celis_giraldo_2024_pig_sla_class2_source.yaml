@@ -1,0 +1,34 @@
+pmid: 39452141
+pmcid: PMC11505383
+doi: 10.3390/biology13100832
+license: CC-BY-4.0
+citation: "Celis-Giraldo C, Su\xE1rez CF, Agudelo W, Ibarrola N, Degano R, D\xEDaz J, Manzano-Rom\xE1\
+  n R, Patarroyo MA (2024). Immunopeptidomics of Salmonella enterica Serovar Typhimurium-Infected Pig\
+  \ Macrophages Genotyped for Class II Molecules. Biology (Basel) 13(10):832."
+species: Sus scrofa
+mhc_class: II
+derived_asset:
+  file: celis_giraldo_2024_pig_sla_class2.csv.gz
+  sha256: 9af0e44a49f4c23c8b07b55ec81c35ae85726fa137abcba18b3ed3900c90e397
+  size_bytes: 1494
+  n_rows: 99
+  n_rows_len_ge_12: 89
+  n_distinct_peptides: 99
+  n_sus_scrofa_rows: 68
+  n_salmonella_rows: 31
+  n_samples: 4
+selection_rules:
+  scope: All published eluted MHC-II peptide sequences from PMC11505383 Table 2 (Pig 1 Lr-0.23 self nested
+    sets), Supplementary Table S22 (Pig 2 Lr-0.12 and Pig 3 Lr-0.21 self nested sets), and Table 4 (31
+    Salmonella enterica serovar Typhimurium bacterial peptides across the 3 homozygous SLA-II pigs).
+  ptm_encoding: Published tables report bare sequences without per-row PTM columns; has_ptm is left unspecified
+    (unknown).
+  allele_assignment: 'Measured homozygous SLA-DRB1/SLA-DQB1 genotypes per pig preserved in host_mhc_types
+    (Pig 1: SLA-DRB1*10:01:01/SLA-DQB1*06:01; Pig 2: SLA-DRB1*06:01/SLA-DQB1*07:01; Pig 3: SLA-DRB1*01:02/SLA-DQB1*05:01).'
+source_files:
+- filename: PMC11505383 BioC JSON (Tables 1, 2, 4)
+  url: https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC11505383/unicode
+- filename: biology-13-00832-s001.zip
+  url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC11505383/supplementaryFiles
+  size_bytes: 1146640
+  sha256: e3b568fe752556219b504b22e445cad447299bcfa484ce68dc27173c5bb7e142

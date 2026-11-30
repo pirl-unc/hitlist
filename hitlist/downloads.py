@@ -929,6 +929,16 @@ SPECIES_PROTEOMES: dict[str, dict[str, str | int]] = {
         "proteome_id": "UP000001584",
         "expected_taxon_id": 83332,
     },
+    "Salmonella enterica": {
+        "kind": "uniprot",
+        "proteome_id": "UP000001014",
+        "expected_taxon_id": 99287,
+    },  # LT2 reference
+    "Salmonella enterica subsp. enterica serovar Typhimurium": {
+        "kind": "uniprot",
+        "proteome_id": "UP000001014",
+        "expected_taxon_id": 99287,
+    },
     # Apicomplexan parasites — 3D7 is the canonical P. falciparum
     # reference used by virtually all immunology and antimalarial
     # epitope work.
@@ -1177,6 +1187,36 @@ VIRAL_PROTEOMES: dict[str, dict[str, str | int]] = {
         "proteome_id": "UP000006687",
         "key": "prrsv",
         "expected_taxon_id": 11049,
+    },
+    "betaarterivirus suid 1": {
+        "proteome_id": "UP000006687",
+        "key": "prrsv",
+        "expected_taxon_id": 11049,
+    },
+    "gallid alphaherpesvirus 2": {
+        "proteome_id": "UP000008072",
+        "key": "mdv",
+        "expected_taxon_id": 10389,
+    },
+    "gallid herpesvirus 2": {
+        "proteome_id": "UP000008072",
+        "key": "mdv",
+        "expected_taxon_id": 10389,
+    },
+    "marek's disease virus": {
+        "proteome_id": "UP000008072",
+        "key": "mdv",
+        "expected_taxon_id": 10389,
+    },
+    "reticuloendotheliosis virus": {
+        "proteome_id": "UP000118196",
+        "key": "rev",
+        "expected_taxon_id": 11636,
+    },
+    "avian reticuloendotheliosis virus": {
+        "proteome_id": "UP000118196",
+        "key": "rev",
+        "expected_taxon_id": 11636,
     },
     "wobbly possum disease virus": {
         "proteome_id": "UP000203107",

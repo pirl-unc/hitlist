@@ -687,3 +687,46 @@
     source_tissue: Lung
     process_type: No immunization
     disease: healthy
+- pmid: 39452141
+  file: celis_giraldo_2024_pig_sla_class2.csv.gz
+  sha256: 9af0e44a49f4c23c8b07b55ec81c35ae85726fa137abcba18b3ed3900c90e397
+  size_bytes: 1494
+  study_label: Celis-Giraldo 2024 — porcine macrophage SLA class II immunopeptidome (PMC11505383)
+  source: Biology (Basel) 2024 Tables 2 & 4 + Supplementary Table S22 (PMC11505383, CC-BY 4.0); doi:10.3390/biology13100832
+  note: >
+    First porcine (Sus scrofa) MHC class II (SLA-DR/SLA-DQ) cellular MS supplement in hitlist (#980).
+    99 published eluted MHC-II peptides (89 with length >= 12 aa: 68 Sus scrofa self nested sets
+    across 3 homozygous SLA-II genotyped pigs [Lr-0.23, Lr-0.12, Lr-0.21] + 31 Salmonella enterica
+    serovar Typhimurium bacterial peptides; PEAKS Studio 12 XPRO, 1% FDR). Preserves measured
+    homozygous SLA-DRB1/SLA-DQB1 genotypes in host_mhc_types and per-row source_organism.
+    See celis_giraldo_2024_pig_sla_class2_source.yaml.
+  defaults:
+    host: Sus scrofa (pig)
+    species: Sus scrofa
+    source_organism: Sus scrofa
+    culture_condition: Primary Cells
+    cell_name: Macrophage
+    source_tissue: Blood
+    process_type: No immunization
+    disease: healthy
+- pmid: 41227428
+  file: gao_2025_pig_pk15_fmdv_sla_class1.csv.gz
+  sha256: d503b9908dd34c2ffd04b9739f929cf0c3719340dc8b813801a8dbc2809816d1
+  size_bytes: 1173
+  study_label: Gao 2025 — porcine PK15 SLA class I FMDV O-VP1 eluted peptides (PMC12606743)
+  source: Animals (Basel) 2025 Table 2 (PMC12606743, CC-BY 4.0); doi:10.3390/ani15213097
+  note: >
+    33 cellular acid-eluted peptidoforms (from 37 Table 2 entries; 30 distinct peptides) derived
+    from FMDV O-serotype VP1 in stably transfected pEGFP-N1-VP1/PK15 porcine kidney cells
+    (Orbitrap Fusion Lumos, Proteome Discoverer 2.1; #980). Retains measured PK15 SLA-I genotype
+    (SLA-1*04:01;SLA-2*04:02:01;SLA-3*xd) in host_mhc_types and Table 2 PTM annotations.
+    See gao_2025_pig_pk15_fmdv_sla_class1_source.yaml.
+  defaults:
+    host: Sus scrofa (pig)
+    species: Sus scrofa
+    source_organism: Foot-and-mouth disease virus
+    culture_condition: Cell Line / Clone
+    cell_name: PK15
+    source_tissue: Kidney
+    process_type: No immunization
+    disease: healthy
