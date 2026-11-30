@@ -169,17 +169,20 @@ def build_proteomes_registry(
             )
             work = work[work["proteome_id"].ne("")]
             if not work.empty:
-                for pid, grp in work.groupby("proteome_id", sort=False):
-                    first_src = ""
-                    non_empty_src = grp["source"][grp["source"].ne("")]
-                    if not non_empty_src.empty:
-                        first_src = str(non_empty_src.iloc[0])
+                work["source"] = work["source"].mask(work["source"].eq(""), pd.NA)
+                work["protein_id"] = work["protein_id"].mask(work["protein_id"].eq(""), pd.NA)
+                work["peptide"] = work["peptide"].mask(work["peptide"].eq(""), pd.NA)
+                agg = work.groupby("proteome_id", sort=False, observed=True).agg(
+                    source=("source", "first"),
+                    n_proteins_observed=("protein_id", "nunique"),
+                    n_peptides_mapped=("peptide", "nunique"),
+                )
+                for pid, row in agg.iterrows():
+                    first_src = "" if pd.isna(row["source"]) else str(row["source"])
                     mapped_stats[str(pid)] = {
                         "source": first_src,
-                        "n_proteins_observed": int(
-                            grp["protein_id"][grp["protein_id"].ne("")].nunique()
-                        ),
-                        "n_peptides_mapped": int(grp["peptide"][grp["peptide"].ne("")].nunique()),
+                        "n_proteins_observed": int(row["n_proteins_observed"]),
+                        "n_peptides_mapped": int(row["n_peptides_mapped"]),
                     }
 
     # Include proteomes searched with 0 matches from peptide_mappings_meta.json
@@ -320,13 +323,6 @@ def build_primary_flanks_table(mappings_df: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame(columns=list(_PRIMARY_FLANK_COLUMNS))
     biotype = biotype[valid]
 
-    # Count total mapping occurrences per (peptide, proteome_id) before collapsing 1:1.
-    counts = (
-        work.groupby(["proteome_id", "peptide"], sort=False, observed=True)
-        .size()
-        .rename("n_mappings")
-    )
-
     # Sort descending on preference booleans/lengths, ascending on deterministic tie-breakers.
     work["_rank_canon"] = (~work["is_canonical_transcript"]).astype(np.int8)
     work["_rank_coding"] = (biotype != "protein_coding").astype(np.int8)
@@ -352,12 +348,23 @@ def build_primary_flanks_table(mappings_df: pd.DataFrame) -> pd.DataFrame:
         kind="mergesort",
         na_position="last",
     )
-    primary = work.drop_duplicates(subset=["proteome_id", "peptide"], keep="first").drop(
-        columns=["_rank_canon", "_rank_coding", "_rank_gene", "_rank_flank_len"]
+    # Compute n_mappings directly from sorted (proteome_id, peptide) run-lengths (#63),
+    # eliminating both a second groupby()/merge() and a hash-based duplicated() pass.
+    prot_arr = work["proteome_id"].to_numpy()
+    pep_arr = work["peptide"].to_numpy()
+    if len(work) == 1:
+        first_positions = np.array([0], dtype=np.intp)
+    else:
+        changed = (pep_arr[1:] != pep_arr[:-1]) | (prot_arr[1:] != prot_arr[:-1])
+        first_positions = np.concatenate(([0], np.flatnonzero(changed) + 1))
+    run_lengths = np.diff(np.append(first_positions, len(work))).astype(np.int64)
+    primary = (
+        work.iloc[first_positions]
+        .drop(columns=["_rank_canon", "_rank_coding", "_rank_gene", "_rank_flank_len"])
+        .reset_index(drop=True)
     )
-    primary = primary.merge(counts, on=["proteome_id", "peptide"], how="left")
-    primary["n_mappings"] = primary["n_mappings"].astype("int64")
-    return primary[list(_PRIMARY_FLANK_COLUMNS)].reset_index(drop=True)
+    primary["n_mappings"] = run_lengths
+    return primary[list(_PRIMARY_FLANK_COLUMNS)]
 
 
 def proteomes_path(*, root=None, bundle: str | Path | None = None) -> Path:
@@ -657,10 +664,10 @@ def write_host_flank_tables(
     )
     primary_flanks_df = build_primary_flanks_table(mappings_df)
     atomic_write_parquet(proteomes_df, proteomes_out)
+    # build_primary_flanks_table already emits rows sorted by ("proteome_id", "peptide").
     atomic_write_parquet(
         primary_flanks_df,
         primary_flanks_out,
-        sort_by=("proteome_id", "peptide"),
         row_group_size=250_000,
     )
     return proteomes_df, primary_flanks_df

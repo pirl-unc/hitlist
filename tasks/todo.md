@@ -1,13 +1,12 @@
-# Active Hitlist Tasks (`v2.39.0`)
+# Active Hitlist Tasks (`v2.40.0`)
 
-Historical completed backlogs (`v1.x`–`v2.38.2`) were pruned in `#1001` (preserved in git history).
+Historical completed backlogs (`v1.x`–`v2.39.0`) are preserved in git history.
 
-## Current Release (`v2.39.0`, `#980` Wave 5 Non-Model Cellular MS Supplements)
+## Current Release (`v2.40.0`, `#63` Focal Build & Provenance Speedup)
 
-- [x] Support optional per-row `source_organism` and `species` columns in `hitlist/supplement.py::scan_supplementary()` (preserving viral vs host provenance in mixed infection supplements).
-- [x] Ingest **Halabi 2021** (`PMID 33901176`, `PMC8101999`, `PXD023954`, CC-BY 4.0) chicken (`Gallus gallus`) MHC class II (`M11 B2/B2`, `Gaga-BLB1*02:01;Gaga-BLB2*02:01`, 6 bursal B-cell experiments, `18,433` rows / `17,785` len>=12 / `8,680` distinct peptides) with per-row `OX(M*)` PTMs and `Gallid alphaherpesvirus 2` viral attribution.
-- [x] Ingest **Harrison 2026** (`PMID 42970346`, `PMC13727077`, CC-BY 4.0) chicken (`Gallus gallus`) MHC class I (`AVOL-1 B21/B21`, `Gaga-BF2*21:01;Gaga-BF1*21:01`, `3,818` distinct cellular peptides from Figure 17 source data; excluding Figure 11 in-vitro libraries).
-- [x] Ingest **Mötz 2022** (`PMID 36146698`, `PMC9502253`, `PXD035499`, CC-BY 4.0) pig (`Sus scrofa`) primary alveolar macrophage `SLA class I` cellular immunopeptidome (`362` arm-level peptidoform rows / `354` distinct peptides: `355` rows / `347` distinct porcine self peptides across 4 mock replicates + `7` PRRSV-1 `AUT15-33` peptides across 4 infected replicates, with exact `mzIdentML` PTMs, replicate support counts, and honest low-resolution `Lr-Hp 35.0 / 24.0 mod` typing).
-- [x] Upgrade `PMID 33901176`, `PMID 36146698`, and add `PMID 42970346` in `hitlist/data/pmid_overrides.yaml`, plus pinned `*_source.yaml` provenance ledgers and tests in `tests/test_nonmodel_expansion_980.py`.
-- [x] Bump `hitlist/version.py` to `2.39.0`.
-- [ ] Pass `./format.sh`, `./lint.sh`, `mkdocs build --strict`, unit + curation + condition + supplement tests, PR CI, merge, and deploy `2.39.0` to PyPI.
+- [x] Eliminate per-line `_ByteCountingFile.__next__` wrapper in `hitlist/scanner.py` (pass raw 1 MiB buffered file directly to C `csv.reader`, track progress via `fh.buffer.tell()` every 4,096 rows).
+- [x] Add zero-dict tuple fast path (`_ScanRows.append_tuple`), cached class-only promotion (`promoted_annotation`), cached `is_non_peptide_ligand`, and adjacent `(pmid, mhc_res_raw)` peptide-attribution caching in `hitlist/scanner.py`, plus `type(pmid) is int` fast path in `hitlist/curation.py::_coerce_pmid`.
+- [x] Optimize `hitlist/provenance.py`: C-level `hashlib.file_digest`, 64 MiB SQLite page cache (`PRAGMA cache_size=-65536`), 32 MiB payload decode cache, `_ROOT_BATCH_SIZE=16384`, 50k-row / 16 MiB output batches, pre-indexed `csv_record_writer`, counter-throttled `_check_space`, `.tolist()` retained-ID inserts, and `fetchmany(4096)` cursor reads while preserving 100% SQLite scratch-cap and zero-ephemeral-table invariants.
+- [x] Optimize `hitlist/host_flanks.py`, `hitlist/bundle_tables.py`, and `hitlist/parquet_io.py`: Categorical-aware `_str_series` (2.6× faster `build_samples_table`), Cython `"first"` replacing Python `_first_non_empty` UDF, vectorized `build_proteomes_registry`, single-pass sorted run-length `n_mappings` in `build_primary_flanks_table`, elide redundant re-sort in `write_host_flank_tables`, and rank-based Categorical sorting + `df.take()` in `_sort_frame_for_parquet` (1.38× faster).
+- [x] Bump `hitlist/version.py` to `2.40.0`.
+- [ ] Pass `./format.sh`, `./lint.sh`, `mkdocs build --strict`, targeted pytest suites, PR CI, merge, and deploy `2.40.0` to PyPI.

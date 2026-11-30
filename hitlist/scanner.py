@@ -215,44 +215,8 @@ def _parse_float(value: str) -> float:
         return float("nan")
 
 
-class _ByteCountingFile:
-    """Wrap a text file so we can track how many bytes have been read.
-
-    ``csv.reader`` disables ``tell()`` on the underlying file via its
-    buffered-read optimization, so we count bytes ourselves in
-    ``readline``.  Supports the subset of file methods ``csv.reader``
-    actually uses.
-    """
-
-    __slots__ = ("_fh", "bytes_read")
-
-    def __init__(self, fh):
-        self._fh = fh
-        self.bytes_read = 0
-
-    def readline(self, *args, **kwargs) -> str:
-        line = self._fh.readline(*args, **kwargs)
-        # bytes_read tracks encoded size; line is already str, so use
-        # its length (close enough — ASCII dominates IEDB exports).
-        self.bytes_read += len(line)
-        return line
-
-    def __iter__(self):
-        return self
-
-    def __next__(self):
-        line = self._fh.readline()
-        if not line:
-            raise StopIteration
-        self.bytes_read += len(line)
-        return line
-
-    def close(self) -> None:
-        self._fh.close()
-
-
-def _open_csv(path: Path) -> tuple[csv.reader, dict[str, int], Path, _ByteCountingFile]:
-    fh = _ByteCountingFile(open(path, newline=""))  # noqa: SIM115
+def _open_csv(path: Path):
+    fh = open(path, newline="", buffering=1024 * 1024)  # noqa: SIM115
     reader = csv.reader(fh)
     cat_header = next(reader, [])
     field_header = next(reader, [])
@@ -260,28 +224,33 @@ def _open_csv(path: Path) -> tuple[csv.reader, dict[str, int], Path, _ByteCounti
     return reader, cols, path, fh
 
 
-def _progress(reader, path: Path, desc: str, fh: _ByteCountingFile | None = None):
+def _progress(reader, path: Path, desc: str, fh=None):
     """Yield rows with a tqdm progress bar.
 
-    Updates progress in bytes every ``update_every`` rows instead of
-    per-row — avoids per-row ``sum(len(f) for f in row)`` which was
-    >50% of scan time for large files.
+    Updates progress using ``fh.buffer.tell()`` every ``update_every`` rows so
+    ``csv.reader`` stays in pure C line-iteration instead of crossing into a
+    Python wrapper ``__next__`` on every line (#63).
     """
     if _tqdm is None:
         yield from reader
         return
     total = os.path.getsize(path)
-    update_every = 1000
+    update_every = 4096
+    raw_buf = getattr(fh, "buffer", None) if fh is not None else None
+    tell = getattr(raw_buf, "tell", None) if raw_buf is not None else None
     with _tqdm(total=total, unit="B", unit_scale=True, desc=desc, leave=False) as pbar:
         last_bytes = 0
-        for i, row in enumerate(reader):
+        next_update = update_every
+        for i, row in enumerate(reader, 1):
             yield row
-            if fh is not None and (i + 1) % update_every == 0:
-                now = fh.bytes_read
-                pbar.update(now - last_bytes)
-                last_bytes = now
-        if fh is not None:
-            pbar.update(max(total - last_bytes, 0))
+            if tell is not None and i >= next_update:
+                next_update = i + update_every
+                now = tell()
+                if now > last_bytes:
+                    pbar.update(now - last_bytes)
+                    last_bytes = now
+        if tell is not None and total > last_bytes:
+            pbar.update(total - last_bytes)
 
 
 # ── Public API ──────────────────────────────────────────────────────────────
@@ -425,6 +394,55 @@ def scan(
     seen: set[str] = set()
     scan_id = provenance.begin_scan() if provenance is not None else None
     empty_frozenset: frozenset[str] = frozenset()
+    has_provenance = provenance is not None
+
+    _PREFIX_COLS = ("peptide", "peptide_modifications", "has_ptm", "peptide_extended")
+    _MIDDLE_COLS = (
+        "assay_iri",
+        "reference_iri",
+        "pmid",
+        "submission_id",
+        "reference_title",
+        "source_organism",
+        "species",
+        "host",
+        "host_age",
+        "host_mhc_types",
+        "process_type",
+        "disease",
+        "disease_stage",
+        "source_tissue",
+        "cell_name",
+        "culture_condition",
+        "antigen_processing_comments",
+        "assay_comments",
+        "qualitative_measurement",
+        "assay_method",
+        "response_measured",
+        "measurement_units",
+        "measurement_inequality",
+        "quantitative_measurement",
+        "quantitative_value",
+    )
+    _SUFFIX_COLS = (
+        (
+            "restriction_evidence",
+            "mhc_allele_set",
+            "mhc_allele_provenance",
+            "mhc_allele_set_size",
+            "attributed_sample_label",
+            "provenance_id",
+        )
+        if has_provenance
+        else (
+            "restriction_evidence",
+            "mhc_allele_set",
+            "mhc_allele_provenance",
+            "mhc_allele_set_size",
+            "attributed_sample_label",
+        )
+    )
+    _RESERVED_COLS = frozenset(_PREFIX_COLS) | frozenset(_MIDDLE_COLS) | {"is_non_peptide_ligand"}
 
     for source_path in source_paths:
         if not source_path.exists():
@@ -463,16 +481,30 @@ def scan(
         i_mhc_class = c["mhc_class"]
         record_csv = provenance.csv_record_writer(dataset, c) if provenance is not None else None
         previous_assay_fields = None
-        assay_record = None
+        assay_record: dict = {}
+        assay_keys: tuple[str, ...] = ()
+        assay_vals: tuple = ()
         previous_mhc_key = None
         mhc_annotation = None
         mhc_fields: dict[str, bool | str] = {}
+        mhc_keys: tuple[str, ...] = ()
+        mhc_non_pep = False
         previous_classify_key = None
         classify_result: dict = {}
+        classify_extra_keys: tuple[str, ...] = ()
+        classify_extra_vals: tuple = ()
         previous_restrict_key = None
         restrict_result = ""
         previous_expand_key = None
         expand_result = ("", "unmatched", 0)
+        previous_promoted_key = None
+        promoted_fields: dict[str, bool | str] | None = None
+        previous_attr_key = None
+        attr_applies = False
+        previous_merged_mhc_state = None
+        effective_mhc_vals: tuple = ()
+        fast_columns: tuple[str, ...] | None = None
+        fast_path_ok = True
         previous_raw_pmid = None
         pmid: str | int = ""
         mhc_species_context = ""
@@ -581,6 +613,11 @@ def scan(
                     mhc_species_context,
                 )
                 mhc_fields = mhc_annotation.as_record_fields()
+                mhc_non_pep = is_non_peptide_ligand(mhc_annotation.restriction)
+                new_mhc_keys = tuple(mhc_fields)
+                if new_mhc_keys != mhc_keys:
+                    mhc_keys = new_mhc_keys
+                    fast_columns = None
             mhc_res = mhc_annotation.restriction
 
             # Species filtering: use MHC allele name (via mhcgnomes) as the
@@ -661,57 +698,11 @@ def scan(
             if assay_fields != previous_assay_fields:
                 assay_record = assay_annotations(*assay_fields)
                 previous_assay_fields = assay_fields
-            record: dict = {
-                "peptide": bare_peptide,
-                "peptide_modifications": peptide_modifications_str,
-                "has_ptm": has_ptm,
-                "peptide_extended": peptide_extended,
-                **mhc_fields,
-                "assay_iri": iri,
-                "reference_iri": ref_iri,
-                "pmid": pmid,
-                "submission_id": submission_id,
-                "reference_title": ref_title,
-                "source_organism": src_org,
-                "species": species,
-                "host": host,
-                "host_age": host_age,
-                "host_mhc_types": host_mhc_types,
-                "process_type": process_type,
-                "disease": disease,
-                "disease_stage": disease_stage,
-                "source_tissue": source_tissue,
-                "cell_name": cell_name,
-                "culture_condition": culture_condition,
-                "antigen_processing_comments": ag_comments,
-                "assay_comments": assay_comments,
-                "qualitative_measurement": qual_meas,
-                # Structured quantitative binding-assay fields from IEDB /
-                # CEDAR (issue #148, issue #135).  The raw string is preserved
-                # so consumers can audit parsing; ``quantitative_value`` is the
-                # float cast (NaN when the cell is empty / non-numeric) for
-                # downstream filtering.  ``measurement_inequality`` ("", "<",
-                # ">", "=", "<=", ">=") paired with ``quantitative_value``
-                # distinguishes exact IC50 measurements from bounded ones.
-                # ``response_measured`` (e.g. "qualitative binding",
-                # "half life", "ligand presentation", "dissociation constant
-                # KD") is the readout type — combined with ``assay_method``
-                # and ``measurement_units`` it tells consumers whether a
-                # numeric value is IC50 vs Kd vs t_half vs Tm.
-                "assay_method": assay_method,
-                "response_measured": response_measured,
-                "measurement_units": meas_units,
-                "measurement_inequality": meas_ineq,
-                "quantitative_measurement": quant_meas,
-                "quantitative_value": _parse_float(quant_meas),
-                **assay_record,
-                # Flags rows whose MHC molecule presents lipids / metabolites
-                # rather than peptides (CD1, MR1, MIC, ULBP, etc. — see #228).
-                # IEDB curates these alongside peptide-MHC and stores chemical
-                # names or compound IDs in the peptide column; downstream
-                # peptide consumers should filter these out.
-                "is_non_peptide_ligand": is_non_peptide_ligand(mhc_res),
-            }
+                new_assay_keys = tuple(assay_record)
+                if new_assay_keys != assay_keys:
+                    assay_keys = new_assay_keys
+                    fast_columns = None
+                assay_vals = tuple(assay_record.values())
 
             if classify_source:
                 classify_key = (
@@ -740,10 +731,19 @@ def scan(
                         submission_id=submission_id,
                         assay_comments=assay_comments,
                     )
-                record.update(classify_result)
+                    if not classify_extra_keys:
+                        classify_extra_keys = tuple(
+                            k for k in classify_result if k not in mhc_fields
+                        )
+                        fast_columns = None
+                        if set(classify_result) & _RESERVED_COLS:
+                            fast_path_ok = False
+                    classify_extra_vals = tuple(
+                        map(classify_result.__getitem__, classify_extra_keys)
+                    )
 
-            is_binding_flag = bool(record["is_binding_assay"])
-            is_monoallelic_flag = bool(record.get("is_monoallelic", False))
+            is_binding_flag = bool(assay_record["is_binding_assay"])
+            is_monoallelic_flag = bool(classify_result.get("is_monoallelic", False))
             restrict_key = (
                 mhc_res,
                 pmid,
@@ -778,43 +778,121 @@ def scan(
                     response_measured=response_measured,
                     qualitative_measurement=qual_meas,
                 )
-            record["restriction_evidence"] = restrict_result
 
             per_sample_typings: tuple[tuple[str, frozenset[str]], ...] = ()
-            if bare_peptide and peptide_attribution_applies_to_row(pmid, mhc_res_raw):
-                per_sample_typings = attribute_peptide_to_per_sample_typings(pmid, bare_peptide)
+            if bare_peptide:
+                attr_key = (pmid, mhc_res_raw)
+                if attr_key != previous_attr_key:
+                    previous_attr_key = attr_key
+                    attr_applies = peptide_attribution_applies_to_row(pmid, mhc_res_raw)
+                if attr_applies:
+                    per_sample_typings = attribute_peptide_to_per_sample_typings(pmid, bare_peptide)
 
-            row_mhc_class = record.get("mhc_class", "")
+            row_mhc_class = (
+                classify_result.get("mhc_class", mhc_fields.get("mhc_class", ""))
+                if classify_source
+                else mhc_fields.get("mhc_class", "")
+            )
+            quant_val = _parse_float(quant_meas) if quant_meas else float("nan")
 
-            if per_sample_typings:
-                # Multi-donor split: one emitted record per matched donor.
-                for sample_label, donor_alleles in per_sample_typings:
-                    donor_allele_set, donor_prov, donor_size = expand_allele_set(
+            if per_sample_typings or not fast_path_ok:
+                record: dict = {
+                    "peptide": bare_peptide,
+                    "peptide_modifications": peptide_modifications_str,
+                    "has_ptm": has_ptm,
+                    "peptide_extended": peptide_extended,
+                    **mhc_fields,
+                    "assay_iri": iri,
+                    "reference_iri": ref_iri,
+                    "pmid": pmid,
+                    "submission_id": submission_id,
+                    "reference_title": ref_title,
+                    "source_organism": src_org,
+                    "species": species,
+                    "host": host,
+                    "host_age": host_age,
+                    "host_mhc_types": host_mhc_types,
+                    "process_type": process_type,
+                    "disease": disease,
+                    "disease_stage": disease_stage,
+                    "source_tissue": source_tissue,
+                    "cell_name": cell_name,
+                    "culture_condition": culture_condition,
+                    "antigen_processing_comments": ag_comments,
+                    "assay_comments": assay_comments,
+                    "qualitative_measurement": qual_meas,
+                    "assay_method": assay_method,
+                    "response_measured": response_measured,
+                    "measurement_units": meas_units,
+                    "measurement_inequality": meas_ineq,
+                    "quantitative_measurement": quant_meas,
+                    "quantitative_value": quant_val,
+                    **assay_record,
+                    "is_non_peptide_ligand": mhc_non_pep,
+                }
+                if classify_source:
+                    record.update(classify_result)
+                record["restriction_evidence"] = restrict_result
+
+                if per_sample_typings:
+                    # Multi-donor split: one emitted record per matched donor.
+                    for sample_label, donor_alleles in per_sample_typings:
+                        donor_allele_set, donor_prov, donor_size = expand_allele_set(
+                            mhc_res,
+                            host_mhc_types,
+                            pmid,
+                            row_mhc_class,
+                            donor_alleles,
+                            species_context=mhc_species_context,
+                        )
+                        donor_record = dict(record)
+                        donor_record["mhc_allele_set"] = donor_allele_set
+                        donor_record["mhc_allele_provenance"] = donor_prov
+                        donor_record["mhc_allele_set_size"] = donor_size
+                        donor_record["attributed_sample_label"] = sample_label
+                        if provenance is not None:
+                            donor_record["provenance_id"] = provenance.observe(
+                                record_id, sample_label
+                            )
+                        # Promote a narrowed class-only set to ``mhc_restriction``
+                        # (#45).  An exact source restriction remains unchanged;
+                        # the curated donor label is independent metadata (#414).
+                        if donor_size > 0 and donor_prov in CLASS_ONLY_CANDIDATE_PROVENANCES:
+                            donor_annotation = resolve_mhc_annotation(
+                                donor_allele_set,
+                                reported_mhc_class,
+                                mhc_species_context,
+                            )
+                            donor_record.update(donor_annotation.as_record_fields())
+                        rows.append(donor_record)
+                    continue
+
+                expand_key = (mhc_res, host_mhc_types, pmid, row_mhc_class, mhc_species_context)
+                if expand_key != previous_expand_key:
+                    previous_expand_key = expand_key
+                    expand_result = expand_allele_set(
                         mhc_res,
                         host_mhc_types,
                         pmid,
                         row_mhc_class,
-                        donor_alleles,
+                        empty_frozenset,
                         species_context=mhc_species_context,
                     )
-                    donor_record = dict(record)
-                    donor_record["mhc_allele_set"] = donor_allele_set
-                    donor_record["mhc_allele_provenance"] = donor_prov
-                    donor_record["mhc_allele_set_size"] = donor_size
-                    donor_record["attributed_sample_label"] = sample_label
-                    if provenance is not None:
-                        donor_record["provenance_id"] = provenance.observe(record_id, sample_label)
-                    # Promote a narrowed class-only set to ``mhc_restriction``
-                    # (#45).  An exact source restriction remains unchanged;
-                    # the curated donor label is independent metadata (#414).
-                    if donor_size > 0 and donor_prov in CLASS_ONLY_CANDIDATE_PROVENANCES:
-                        donor_annotation = resolve_mhc_annotation(
-                            donor_allele_set,
-                            reported_mhc_class,
-                            mhc_species_context,
-                        )
-                        donor_record.update(donor_annotation.as_record_fields())
-                    rows.append(donor_record)
+                allele_set, set_provenance, set_size = expand_result
+                record["mhc_allele_set"] = allele_set
+                record["mhc_allele_provenance"] = set_provenance
+                record["mhc_allele_set_size"] = set_size
+                record["attributed_sample_label"] = ""
+                if provenance is not None:
+                    record["provenance_id"] = provenance.observe(record_id)
+                if set_size > 0 and set_provenance in CLASS_ONLY_CANDIDATE_PROVENANCES:
+                    promoted_annotation = resolve_mhc_annotation(
+                        allele_set,
+                        reported_mhc_class,
+                        mhc_species_context,
+                    )
+                    record.update(promoted_annotation.as_record_fields())
+                rows.append(record)
                 continue
 
             expand_key = (mhc_res, host_mhc_types, pmid, row_mhc_class, mhc_species_context)
@@ -829,25 +907,144 @@ def scan(
                     species_context=mhc_species_context,
                 )
             allele_set, set_provenance, set_size = expand_result
-            record["mhc_allele_set"] = allele_set
-            record["mhc_allele_provenance"] = set_provenance
-            record["mhc_allele_set_size"] = set_size
-            record["attributed_sample_label"] = ""
-            if provenance is not None:
-                record["provenance_id"] = provenance.observe(record_id)
 
             # Retain historical class-only promotion (#45). New gene/locus
             # inference remains a separate candidate set even for a singleton;
             # it never upgrades the reported restriction's precision (#599).
-            if set_size > 0 and set_provenance in CLASS_ONLY_CANDIDATE_PROVENANCES:
-                promoted_annotation = resolve_mhc_annotation(
-                    allele_set,
-                    reported_mhc_class,
-                    mhc_species_context,
-                )
-                record.update(promoted_annotation.as_record_fields())
+            use_promoted = set_size > 0 and set_provenance in CLASS_ONLY_CANDIDATE_PROVENANCES
+            if use_promoted:
+                promoted_key = (allele_set, reported_mhc_class, mhc_species_context)
+                if promoted_key != previous_promoted_key:
+                    previous_promoted_key = promoted_key
+                    promoted_fields = resolve_mhc_annotation(
+                        allele_set,
+                        reported_mhc_class,
+                        mhc_species_context,
+                    ).as_record_fields()
+            else:
+                promoted_key = None
 
-            rows.append(record)
+            merged_mhc_state = (
+                mhc_key,
+                previous_classify_key if classify_source else None,
+                promoted_key,
+            )
+            if merged_mhc_state != previous_merged_mhc_state:
+                previous_merged_mhc_state = merged_mhc_state
+                if use_promoted and promoted_fields is not None:
+                    merged_mhc = (
+                        {**mhc_fields, **classify_result, **promoted_fields}
+                        if classify_source
+                        else {**mhc_fields, **promoted_fields}
+                    )
+                    effective_mhc_vals = tuple(map(merged_mhc.__getitem__, mhc_keys))
+                elif classify_source:
+                    merged_mhc = {**mhc_fields, **classify_result}
+                    effective_mhc_vals = tuple(map(merged_mhc.__getitem__, mhc_keys))
+                else:
+                    effective_mhc_vals = tuple(mhc_fields.values())
+
+            if fast_columns is None:
+                fast_columns = (
+                    _PREFIX_COLS
+                    + mhc_keys
+                    + _MIDDLE_COLS
+                    + assay_keys
+                    + ("is_non_peptide_ligand",)
+                    + classify_extra_keys
+                    + _SUFFIX_COLS
+                )
+
+            if has_provenance:
+                prov_id = provenance.observe(record_id)
+                rows.append_tuple(
+                    fast_columns,
+                    (
+                        bare_peptide,
+                        peptide_modifications_str,
+                        has_ptm,
+                        peptide_extended,
+                        *effective_mhc_vals,
+                        iri,
+                        ref_iri,
+                        pmid,
+                        submission_id,
+                        ref_title,
+                        src_org,
+                        species,
+                        host,
+                        host_age,
+                        host_mhc_types,
+                        process_type,
+                        disease,
+                        disease_stage,
+                        source_tissue,
+                        cell_name,
+                        culture_condition,
+                        ag_comments,
+                        assay_comments,
+                        qual_meas,
+                        assay_method,
+                        response_measured,
+                        meas_units,
+                        meas_ineq,
+                        quant_meas,
+                        quant_val,
+                        *assay_vals,
+                        mhc_non_pep,
+                        *classify_extra_vals,
+                        restrict_result,
+                        allele_set,
+                        set_provenance,
+                        set_size,
+                        "",
+                        prov_id,
+                    ),
+                )
+            else:
+                rows.append_tuple(
+                    fast_columns,
+                    (
+                        bare_peptide,
+                        peptide_modifications_str,
+                        has_ptm,
+                        peptide_extended,
+                        *effective_mhc_vals,
+                        iri,
+                        ref_iri,
+                        pmid,
+                        submission_id,
+                        ref_title,
+                        src_org,
+                        species,
+                        host,
+                        host_age,
+                        host_mhc_types,
+                        process_type,
+                        disease,
+                        disease_stage,
+                        source_tissue,
+                        cell_name,
+                        culture_condition,
+                        ag_comments,
+                        assay_comments,
+                        qual_meas,
+                        assay_method,
+                        response_measured,
+                        meas_units,
+                        meas_ineq,
+                        quant_meas,
+                        quant_val,
+                        *assay_vals,
+                        mhc_non_pep,
+                        *classify_extra_vals,
+                        restrict_result,
+                        allele_set,
+                        set_provenance,
+                        set_size,
+                        "",
+                    ),
+                )
         # Close the wrapped file handle explicitly — relying on garbage
         # collection produced ResourceWarnings under pytest's strict-
         # warning filters (the noqa: SIM115 in _open_csv signals the

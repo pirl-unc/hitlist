@@ -3150,9 +3150,12 @@ def _coerce_pmid(pmid: int | str) -> int | None:
     "this study deposited no attributions", which is the one confusion
     their docstrings warn against.  Every public entry point coerces here.
     """
-    with contextlib.suppress(ValueError, TypeError):
+    if type(pmid) is int:
+        return pmid
+    try:
         return int(pmid)
-    return None
+    except (ValueError, TypeError):
+        return None
 
 
 def peptide_attribution_applies_to_row(pmid: int | str, mhc_restriction: str) -> bool:
