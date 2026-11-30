@@ -20126,7 +20126,7 @@
         condition_combination: single
         condition_infection: "Salmonella enterica"
         mhc_class: II
-        mhc: "SLA-DRB1*10:01:01 SLA-DQB1*06:01 SLA-DRB1*06:01 SLA-DQB1*07:01 SLA-DRB1*01:02 SLA-DQB1*05:01"
+        mhc: "SLA class II"
 
   - pmid: 41227428
     study_label: "Gao 2025 — porcine PK15 SLA-I FMDV O-VP1 acid elution"
