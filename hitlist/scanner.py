@@ -308,6 +308,7 @@ def scan(
     human_only: bool | None = None,
     *,
     provenance=None,
+    known_assays=None,
 ) -> pd.DataFrame:
     """Scan IEDB/CEDAR for matching peptides, or profile entire dataset.
 
@@ -480,34 +481,31 @@ def scan(
         i_mhc_res = c["mhc_restriction"]
         i_mhc_class = c["mhc_class"]
         record_csv = provenance.csv_record_writer(dataset, c) if provenance is not None else None
-        previous_assay_fields = None
-        assay_record: dict = {}
+        cache_max = 16384
+        early_skip_active = (
+            known_assays is not None
+            and has_provenance
+            and peptides is None
+            and mhc_species is None
+            and mhc_class is None
+            and min_res_rank is None
+        )
+        pmid_cache: dict[str, tuple[str | int, str]] = {}
+        mhc_cache: dict[tuple, tuple] = {}
+        assay_cache: dict[tuple, tuple] = {}
+        classify_cache: dict[tuple, tuple] = {}
+        restrict_cache: dict[tuple, str] = {}
+        attr_cache: dict[tuple, bool] = {}
+        expand_cache: dict[tuple, tuple] = {}
+        promoted_cache: dict[tuple, dict[str, bool | str]] = {}
+        merged_mhc_cache: dict[tuple, tuple] = {}
         assay_keys: tuple[str, ...] = ()
-        assay_vals: tuple = ()
-        previous_mhc_key = None
-        mhc_annotation = None
-        mhc_fields: dict[str, bool | str] = {}
         mhc_keys: tuple[str, ...] = ()
-        mhc_non_pep = False
-        previous_classify_key = None
         classify_result: dict = {}
         classify_extra_keys: tuple[str, ...] = ()
         classify_extra_vals: tuple = ()
-        previous_restrict_key = None
-        restrict_result = ""
-        previous_expand_key = None
-        expand_result = ("", "unmatched", 0)
-        previous_promoted_key = None
-        promoted_fields: dict[str, bool | str] | None = None
-        previous_attr_key = None
-        attr_applies = False
-        previous_merged_mhc_state = None
-        effective_mhc_vals: tuple = ()
         fast_columns: tuple[str, ...] | None = None
         fast_path_ok = True
-        previous_raw_pmid = None
-        pmid: str | int = ""
-        mhc_species_context = ""
         for row_number, row in enumerate(_progress(reader, p, f"Scanning {p.name}", fh=fh), 1):
             row_len = len(row)
             if peptides is not None:
@@ -592,21 +590,77 @@ def scan(
                         continue
                     seen.add(iri)
 
-            if raw_pmid != previous_raw_pmid:
-                previous_raw_pmid = raw_pmid
+            pmid_entry = pmid_cache.get(raw_pmid)
+            if pmid_entry is None:
                 stripped_pmid = raw_pmid.strip()
                 if stripped_pmid:
                     try:
-                        pmid = int(stripped_pmid)
+                        pmid: str | int = int(stripped_pmid)
                     except ValueError:
                         pmid = stripped_pmid
                 else:
                     pmid = ""
                 mhc_species_context = pmid_mhc_species_context(pmid)
+                if len(pmid_cache) >= cache_max:
+                    pmid_cache.clear()
+                pmid_cache[raw_pmid] = (pmid, mhc_species_context)
+            else:
+                pmid, mhc_species_context = pmid_entry
+
+            assay_fields = (
+                qual_meas,
+                assay_comments,
+                assay_method,
+                response_measured,
+            )
+            assay_entry = assay_cache.get(assay_fields)
+            if assay_entry is None:
+                assay_record = assay_annotations(*assay_fields)
+                new_assay_keys = tuple(assay_record)
+                assay_vals = tuple(assay_record.values())
+                is_binding_flag = bool(assay_record["is_binding_assay"])
+                assay_bucket = (
+                    0 if assay_record["is_ms_observation"] else (1 if is_binding_flag else 2)
+                )
+                if len(assay_cache) >= cache_max:
+                    assay_cache.clear()
+                assay_cache[assay_fields] = (
+                    assay_record,
+                    new_assay_keys,
+                    assay_vals,
+                    is_binding_flag,
+                    assay_bucket,
+                )
+            else:
+                (
+                    assay_record,
+                    new_assay_keys,
+                    assay_vals,
+                    is_binding_flag,
+                    assay_bucket,
+                ) = assay_entry
+
+            attr_key = (pmid, mhc_res_raw)
+            attr_applies = attr_cache.get(attr_key)
+            if attr_applies is None:
+                attr_applies = peptide_attribution_applies_to_row(pmid, mhc_res_raw)
+                if len(attr_cache) >= cache_max:
+                    attr_cache.clear()
+                attr_cache[attr_key] = attr_applies
+
+            if early_skip_active and iri and not attr_applies:
+                known_target = known_assays.lookup(iri, assay_bucket)
+                if known_target is not None:
+                    provenance.redirect(record_id, known_target, "database_copy")
+                    continue
+
+            if new_assay_keys != assay_keys:
+                assay_keys = new_assay_keys
+                fast_columns = None
 
             mhc_key = (mhc_res_raw, reported_mhc_class, mhc_species_context)
-            if mhc_key != previous_mhc_key:
-                previous_mhc_key = mhc_key
+            mhc_entry = mhc_cache.get(mhc_key)
+            if mhc_entry is None:
                 mhc_annotation = resolve_mhc_annotation(
                     mhc_res_raw,
                     reported_mhc_class,
@@ -615,9 +669,14 @@ def scan(
                 mhc_fields = mhc_annotation.as_record_fields()
                 mhc_non_pep = is_non_peptide_ligand(mhc_annotation.restriction)
                 new_mhc_keys = tuple(mhc_fields)
-                if new_mhc_keys != mhc_keys:
-                    mhc_keys = new_mhc_keys
-                    fast_columns = None
+                if len(mhc_cache) >= cache_max:
+                    mhc_cache.clear()
+                mhc_cache[mhc_key] = (mhc_annotation, mhc_fields, mhc_non_pep, new_mhc_keys)
+            else:
+                mhc_annotation, mhc_fields, mhc_non_pep, new_mhc_keys = mhc_entry
+            if new_mhc_keys != mhc_keys:
+                mhc_keys = new_mhc_keys
+                fast_columns = None
             mhc_res = mhc_annotation.restriction
 
             # Species filtering: use MHC allele name (via mhcgnomes) as the
@@ -689,21 +748,8 @@ def scan(
                 peptide_extended,
             ) = parse_peptide_modifications(epitope_name)
 
-            assay_fields = (
-                qual_meas,
-                assay_comments,
-                assay_method,
-                response_measured,
-            )
-            if assay_fields != previous_assay_fields:
-                assay_record = assay_annotations(*assay_fields)
-                previous_assay_fields = assay_fields
-                new_assay_keys = tuple(assay_record)
-                if new_assay_keys != assay_keys:
-                    assay_keys = new_assay_keys
-                    fast_columns = None
-                assay_vals = tuple(assay_record.values())
-
+            classify_key = None
+            is_monoallelic_flag = False
             if classify_source:
                 classify_key = (
                     process_type,
@@ -717,8 +763,8 @@ def scan(
                     submission_id,
                     assay_comments,
                 )
-                if classify_key != previous_classify_key:
-                    previous_classify_key = classify_key
+                classify_entry = classify_cache.get(classify_key)
+                if classify_entry is None:
                     classify_result = classify_ms_row(
                         process_type,
                         disease,
@@ -741,9 +787,17 @@ def scan(
                     classify_extra_vals = tuple(
                         map(classify_result.__getitem__, classify_extra_keys)
                     )
+                    is_monoallelic_flag = bool(classify_result.get("is_monoallelic", False))
+                    if len(classify_cache) >= cache_max:
+                        classify_cache.clear()
+                    classify_cache[classify_key] = (
+                        classify_result,
+                        classify_extra_vals,
+                        is_monoallelic_flag,
+                    )
+                else:
+                    classify_result, classify_extra_vals, is_monoallelic_flag = classify_entry
 
-            is_binding_flag = bool(assay_record["is_binding_assay"])
-            is_monoallelic_flag = bool(classify_result.get("is_monoallelic", False))
             restrict_key = (
                 mhc_res,
                 pmid,
@@ -760,8 +814,8 @@ def scan(
                 response_measured,
                 qual_meas,
             )
-            if restrict_key != previous_restrict_key:
-                previous_restrict_key = restrict_key
+            restrict_result = restrict_cache.get(restrict_key)
+            if restrict_result is None:
                 restrict_result = restriction_evidence_for_row(
                     mhc_res,
                     pmid=pmid,
@@ -778,15 +832,13 @@ def scan(
                     response_measured=response_measured,
                     qualitative_measurement=qual_meas,
                 )
+                if len(restrict_cache) >= cache_max:
+                    restrict_cache.clear()
+                restrict_cache[restrict_key] = restrict_result
 
             per_sample_typings: tuple[tuple[str, frozenset[str]], ...] = ()
-            if bare_peptide:
-                attr_key = (pmid, mhc_res_raw)
-                if attr_key != previous_attr_key:
-                    previous_attr_key = attr_key
-                    attr_applies = peptide_attribution_applies_to_row(pmid, mhc_res_raw)
-                if attr_applies:
-                    per_sample_typings = attribute_peptide_to_per_sample_typings(pmid, bare_peptide)
+            if bare_peptide and attr_applies:
+                per_sample_typings = attribute_peptide_to_per_sample_typings(pmid, bare_peptide)
 
             row_mhc_class = (
                 classify_result.get("mhc_class", mhc_fields.get("mhc_class", ""))
@@ -868,8 +920,8 @@ def scan(
                     continue
 
                 expand_key = (mhc_res, host_mhc_types, pmid, row_mhc_class, mhc_species_context)
-                if expand_key != previous_expand_key:
-                    previous_expand_key = expand_key
+                expand_result = expand_cache.get(expand_key)
+                if expand_result is None:
                     expand_result = expand_allele_set(
                         mhc_res,
                         host_mhc_types,
@@ -878,6 +930,9 @@ def scan(
                         empty_frozenset,
                         species_context=mhc_species_context,
                     )
+                    if len(expand_cache) >= cache_max:
+                        expand_cache.clear()
+                    expand_cache[expand_key] = expand_result
                 allele_set, set_provenance, set_size = expand_result
                 record["mhc_allele_set"] = allele_set
                 record["mhc_allele_provenance"] = set_provenance
@@ -896,8 +951,8 @@ def scan(
                 continue
 
             expand_key = (mhc_res, host_mhc_types, pmid, row_mhc_class, mhc_species_context)
-            if expand_key != previous_expand_key:
-                previous_expand_key = expand_key
+            expand_result = expand_cache.get(expand_key)
+            if expand_result is None:
                 expand_result = expand_allele_set(
                     mhc_res,
                     host_mhc_types,
@@ -906,6 +961,9 @@ def scan(
                     empty_frozenset,
                     species_context=mhc_species_context,
                 )
+                if len(expand_cache) >= cache_max:
+                    expand_cache.clear()
+                expand_cache[expand_key] = expand_result
             allele_set, set_provenance, set_size = expand_result
 
             # Retain historical class-only promotion (#45). New gene/locus
@@ -914,23 +972,23 @@ def scan(
             use_promoted = set_size > 0 and set_provenance in CLASS_ONLY_CANDIDATE_PROVENANCES
             if use_promoted:
                 promoted_key = (allele_set, reported_mhc_class, mhc_species_context)
-                if promoted_key != previous_promoted_key:
-                    previous_promoted_key = promoted_key
+                promoted_fields = promoted_cache.get(promoted_key)
+                if promoted_fields is None:
                     promoted_fields = resolve_mhc_annotation(
                         allele_set,
                         reported_mhc_class,
                         mhc_species_context,
                     ).as_record_fields()
+                    if len(promoted_cache) >= cache_max:
+                        promoted_cache.clear()
+                    promoted_cache[promoted_key] = promoted_fields
             else:
                 promoted_key = None
+                promoted_fields = None
 
-            merged_mhc_state = (
-                mhc_key,
-                previous_classify_key if classify_source else None,
-                promoted_key,
-            )
-            if merged_mhc_state != previous_merged_mhc_state:
-                previous_merged_mhc_state = merged_mhc_state
+            merged_mhc_state = (mhc_key, classify_key, promoted_key)
+            effective_mhc_vals = merged_mhc_cache.get(merged_mhc_state)
+            if effective_mhc_vals is None:
                 if use_promoted and promoted_fields is not None:
                     merged_mhc = (
                         {**mhc_fields, **classify_result, **promoted_fields}
@@ -943,6 +1001,9 @@ def scan(
                     effective_mhc_vals = tuple(map(merged_mhc.__getitem__, mhc_keys))
                 else:
                     effective_mhc_vals = tuple(mhc_fields.values())
+                if len(merged_mhc_cache) >= cache_max:
+                    merged_mhc_cache.clear()
+                merged_mhc_cache[merged_mhc_state] = effective_mhc_vals
 
             if fast_columns is None:
                 fast_columns = (

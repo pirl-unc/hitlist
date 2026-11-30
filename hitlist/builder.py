@@ -926,7 +926,7 @@ def build_observations(
     return published["observations.parquet"]
 
 
-def _scan_source_tables(name, path, provenance):
+def _scan_source_tables(name, path, provenance, *, known_assays=None):
     """Apply the same source scan and partition normalization in either process."""
     import pyarrow as pa
 
@@ -941,6 +941,7 @@ def _scan_source_tables(name, path, provenance):
         mhc_species=None,
         classify_source=True,
         provenance=provenance,
+        known_assays=known_assays,
     )
     df["source"] = name
     if not set(ANNOTATION_COLUMNS) <= set(df):
@@ -962,7 +963,14 @@ def _scan_source_tables(name, path, provenance):
         _compress_categoricals(frame)
     for frame in frames:
         tables.append(pa.Table.from_pandas(frame, preserve_index=False) if len(frame) else None)
-    print(f"  {n_ms:,} MS + {n_binding:,} binding + {n_other:,} other assay rows from {name}")
+    skipped = getattr(known_assays, "skipped_count", 0) if known_assays is not None else 0
+    if skipped:
+        print(
+            f"  {n_ms:,} MS + {n_binding:,} binding + {n_other:,} other assay rows from {name} "
+            f"(redirected {skipped:,} cross-source duplicates early)"
+        )
+    else:
+        print(f"  {n_ms:,} MS + {n_binding:,} binding + {n_other:,} other assay rows from {name}")
     return (*tables, empty_schema)
 
 
@@ -1009,7 +1017,8 @@ def _build_observations(
         for _, (ms_table, binding_table, other_table, source_schema) in scan_sources(
             paths, provenance
         ):
-            empty_schema = source_schema
+            if len(source_schema.columns) >= len(empty_schema.columns):
+                empty_schema = source_schema
             if ms_table is not None:
                 ms_tables.append(ms_table)
             if binding_table is not None:
