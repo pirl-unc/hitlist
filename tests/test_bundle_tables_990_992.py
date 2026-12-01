@@ -282,7 +282,7 @@ def test_build_observations_writes_summary_tables_and_clean_arrow_schemas(
     assert (bundle / "samples.parquet").is_file()
     assert (bundle / "alleles.parquet").is_file()
 
-    for name in ("observations.parquet", "binding.parquet", "samples.parquet", "alleles.parquet"):
+    for name in (obs_path.name, "binding.parquet", "samples.parquet", "alleles.parquet"):
         pf = pq.ParquetFile(bundle / name)
         for field in pf.schema_arrow:
             assert not pa.types.is_null(field.type), f"{name}:{field.name} is Arrow null"

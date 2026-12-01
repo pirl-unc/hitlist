@@ -215,7 +215,9 @@ def test_actual_current_builder_publishes_complete_portable_provenance(
     for name in (ci_corpus.METADATA, "peptide_mappings_meta.json", "README.md"):
         assert str(tmp_path) not in (published / name).read_text()
     for name in ci_corpus.CURRENT_PARQUETS:
-        assert (published / name).read_bytes() == (generation / name).read_bytes()
+        assert (published / name).read_bytes() == ci_corpus.source_path(
+            generation, name
+        ).read_bytes()
     mapping = json.loads((published / "peptide_mappings_meta.json").read_text())
     assert mapping["contract"]["flank"] == 15
     assert mapping["unmapped_organisms"]

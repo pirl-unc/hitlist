@@ -46,13 +46,22 @@ def file_digest(path):
     return {"sha256": digest.hexdigest(), "size_bytes": after.st_size}
 
 
+def source_path(directory, name):
+    """Map portable v4 names to the physical files of this input generation."""
+    if name == "observations.parquet":
+        from hitlist.dataset import bundle_path
+
+        return bundle_path("ms", bundle=directory)
+    return directory / name
+
+
 def build_fingerprints(directory, labels=BUILD_FINGERPRINTS):
     result = {}
     for label in labels:
         filename = (
             "observation_contributors.parquet" if label == "contributors" else f"{label}.parquet"
         )
-        stat = (directory / filename).stat()
+        stat = source_path(directory, filename).stat()
         result[label] = {"size": stat.st_size, "mtime": stat.st_mtime}
     return result
 
@@ -112,12 +121,12 @@ def _portable_mapping_metadata(directory, files):
     original = json.loads((directory / "peptide_mappings_meta.json").read_text())
     fingerprints = {}
     for label in ("observations", "binding", "other_assays"):
-        path = directory / f"{label}.parquet"
+        path = source_path(directory, f"{label}.parquet")
         stat = path.stat()
         expected = original.get("observations", {}).get(label, {})
         if expected.get("size") != stat.st_size or expected.get("mtime") != stat.st_mtime:
             raise ValueError(f"Mappings do not match their source index: {label}")
-        fingerprints[label] = files[path.name]
+        fingerprints[label] = files[f"{label}.parquet"]
     from hitlist.mappings import _mapping_artifact_contract
 
     contract = original.get("contract", {})
@@ -156,12 +165,14 @@ def _definition(directory):
     if metadata.get("parquets") != build_fingerprints(directory, labels):
         raise ValueError("Build metadata does not match the current parquet fingerprints")
     files = {
-        name: file_digest(directory / name) for name in (CURRENT_PARQUETS if current else PARQUETS)
+        name: file_digest(source_path(directory, name))
+        for name in (CURRENT_PARQUETS if current else PARQUETS)
     }
     receipt_path = directory / ".datacache-manifest.json"
     if receipt_path.exists():
         receipt = json.loads(receipt_path.read_text())
-        expected = {*CURRENT_PARQUETS, METADATA, "peptide_mappings_meta.json", "README.md"}
+        expected = {source_path(directory, name).name for name in CURRENT_PARQUETS}
+        expected.update((METADATA, "peptide_mappings_meta.json", "README.md"))
         optional_summaries = {
             "samples.parquet",
             "alleles.parquet",
@@ -294,8 +305,8 @@ def snapshot_corpus(directory, *, cache_dir=None):
             source_names += ["peptide_mappings_meta.json"]
         sources = {
             name: {
-                "path": str(pinned / name),
-                "sha256": (value := file_digest(pinned / name))["sha256"],
+                "path": str(source_path(pinned, name)),
+                "sha256": (value := file_digest(source_path(pinned, name)))["sha256"],
                 "size": value["size_bytes"],
             }
             for name in source_names
