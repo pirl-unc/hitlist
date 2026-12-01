@@ -261,7 +261,7 @@
 - pmid: 40113210
   file: shapiro_2025_hap1_b2m_ko.csv
   study_label: "Shapiro 2025 — HAP1 B2M KO"
-  typed_ms_sample: "HAP1 B2M KO"
+  # B2M knockout is the study background control; retain detections without candidate presenters.
   source: "MCP supplementary mmc6.csv (PMC12090245)"
   defaults:
     host: "Homo sapiens (human)"

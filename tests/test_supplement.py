@@ -415,3 +415,16 @@ def test_named_sample_typing_preserves_measured_restriction(tmp_path):
     assert frame.restriction_evidence.iloc[0] == "unknown"
     with pytest.raises(ValueError, match="missing MS sample typing"):
         scan_supplementary(entries=[dict(entry, typed_ms_sample="unknown")], directory=tmp_path)
+
+
+def test_hap1_background_control_keeps_its_detections_without_candidate_typing():
+    entries = {
+        e["defaults"]["cell_name"]: e
+        for e in load_supplementary_manifest()
+        if e["pmid"] == 40113210
+    }
+    assert len(entries) == 12
+    assert {name for name, entry in entries.items() if entry.get("typed_ms_sample") == name} == (
+        set(entries) - {"HAP1 B2M KO"}
+    )
+    assert "typed_ms_sample" not in entries["HAP1 B2M KO"]
