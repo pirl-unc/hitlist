@@ -1250,9 +1250,14 @@ def _build_observations(
     print(f"Wrote {other_out} ({other_out.stat().st_size / 1e6:.1f} MB)")
     primary_flanks_df = None
     if build_mappings:
-        from .host_flanks import write_host_flank_tables
+        from .host_flanks import HOST_PROTEIN_COLUMNS, HOST_PROTEIN_FILE, write_host_flank_tables
         from .mappings import mappings_meta_path, mappings_path
 
+        protein_path = dataset_path(HOST_PROTEIN_FILE, root=data_dir())
+        if not protein_path.exists():
+            atomic_write_parquet(
+                pd.DataFrame(columns=HOST_PROTEIN_COLUMNS, dtype="string"), protein_path
+            )
         proteomes_out = dataset_path("proteomes.parquet", root=data_dir())
         primary_flanks_out = dataset_path("primary_flanks.parquet", root=data_dir())
         if primary_flanks_out.exists() and proteomes_out.exists():

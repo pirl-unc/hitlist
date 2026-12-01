@@ -36,7 +36,11 @@ MAPPING_FILES = ("peptide_mappings.parquet", "peptide_mappings_meta.json")
 # Compact dimension/summary tables written by new builds (#990, #991, #992).
 # Kept outside required INDEX_FILES so pre-2.38.0 published bundles stay valid.
 SUMMARY_FILES = ("samples.parquet", "alleles.parquet")
-FLANK_SUMMARY_FILES = ("proteomes.parquet", "primary_flanks.parquet")
+FLANK_SUMMARY_FILES = (
+    "proteomes.parquet",
+    "primary_flanks.parquet",
+    "host_protein_sequences.parquet",
+)
 STALE_ROOT_CANDIDATES = (*INDEX_FILES, _LEGACY_MS_FILE, *MAPPING_FILES)
 
 # Friendly table aliases accepted by ``bundle_path()`` and ``hitlist path <table>`` (#989).
@@ -58,6 +62,7 @@ BUNDLE_TABLE_ALIASES: dict[str, str] = {
     "cohorts": "samples.parquet",
     "alleles": "alleles.parquet",
     "proteomes": "proteomes.parquet",
+    "host_proteins": "host_protein_sequences.parquet",
     "bulk_proteomics": "bulk_proteomics.parquet",
     "bulk": "bulk_proteomics.parquet",
     "line_expression": "line_expression.parquet",
@@ -375,6 +380,7 @@ def _write_readme(directory):
         "peptide_mappings_meta.json": "Mapping settings and reference coverage",
         "samples.parquet": "Compact cohort/sample summary index with peptide and flank counts",
         "alleles.parquet": "Compact canonical MHC allele dimension table with modality counts",
+        "host_protein_sequences.parquet": "Original reference sequences for mapped vertebrate host proteins",
         "proteomes.parquet": "Host reference proteome registry with SHA-256 and mapping counts",
         "primary_flanks.parquet": "Deterministic canonical-isoform primary host flanks per (peptide, proteome_id)",
         "bulk_proteomics.parquet": "Bulk MS; fraction counts are not detectability labels",

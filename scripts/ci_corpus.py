@@ -178,6 +178,7 @@ def _definition(directory):
             "alleles.parquet",
             "proteomes.parquet",
             "primary_flanks.parquet",
+            "host_protein_sequences.parquet",
         }
         actual_outputs = set(receipt.get("outputs", {}))
         if (

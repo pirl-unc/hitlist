@@ -1,5 +1,11 @@
 # Active Hitlist Tasks
 
+## Host reference implementation
+
+- [x] Capture the exact translated vertebrate proteins used in the mapping worker once per protein, with reference ID and SHA-256.
+- [x] Load requested peptides and proteins through the selected bundle only. Verify sequence and coordinates and retain the number of possible mappings and nullable termini.
+- [ ] Run hosted release checks, validate on real host rows and report the replay against fixed holdouts.
+
 ## Presto data expansion and bundle migration
 
 - [ ] #1022 Publish one explicitly named MHC ligand MS file in new generations. Resolve old names in legacy roots, pinned snapshots and dated manifests. Preserve evidence package contracts and test full builds and sidecar-only updates. Release 2.50.0 after format, lint and tests.
