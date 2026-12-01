@@ -1,6 +1,7 @@
 """Complete publication and reader isolation, using real-format source records."""
 
 import json
+import zipfile
 from pathlib import Path
 
 import pandas as pd
@@ -411,3 +412,26 @@ def test_mapping_update_migrates_a_published_legacy_filename(tiny_dataset, tmp_p
     assert dataset.bundle_path("ms").read_bytes() == legacy.read_bytes()
     assert not (dataset.latest_bundle() / legacy.name).exists()
     assert dataset.bundle_path("ms", bundle=legacy.parent) == legacy
+
+
+def test_source_zip_publishes_same_observations_and_contributors(tiny_dataset):
+    import hashlib
+
+    from hitlist.dataset import bundle_path
+
+    builder.build_observations(force=True, with_flanking=False)
+    before = {
+        key: pd.read_parquet(bundle_path(key))
+        for key in ("ms", "binding", "other_assays", "observation_contributors")
+    }
+    # Datacache stages the archive under an extensionless logical source name.
+    archive = tiny_dataset.with_suffix(".zip")
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as writer:
+        writer.write(tiny_dataset, "mhc_ligand_full.csv")
+    downloads.register("iedb", archive)
+    builder.build_observations(force=True, with_flanking=False)
+    for key, previous in before.items():
+        pd.testing.assert_frame_equal(pd.read_parquet(bundle_path(key)), previous)
+    source = json.loads(builder._meta_path().read_text())["provenance"]["sources"]["iedb"]
+    assert source["sha256"] == hashlib.sha256(archive.read_bytes()).hexdigest()
+    assert source["locator_basis"] == "ingested_csv_logical_data_row_1_based"

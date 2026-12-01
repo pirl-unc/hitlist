@@ -1,5 +1,21 @@
 # Active Hitlist Tasks
 
+## Upstream archive inputs and database regeneration
+
+- [x] Stream the single official MHC ligand CSV member of a ZIP or the existing plain CSV. Detect by content after datacache staging, preserve logical row numbers and original input digests, and report progress in uncompressed bytes.
+- [x] Verify row and contributor equality across the two representations, invalid archive rejection, and publication from a registered compressed export.
+- [x] Verify the isolated current-source generation and its November 30 comparator, including all published hashes and exported source identities.
+- [ ] Publish the compressed-input support through the standard clean-main release pipeline.
+
+### Review of the December 1 regeneration
+
+The source scan read 6,460,481 IEDB records and 5,633,800 CEDAR records. The current CEDAR export adds 1,490,909 source records compared with the former registered download. The three registered inputs include the checksum-pinned NetMHCstabpan stability export. The rebuilt bundle contains 6,108,702 ligand MS rows (1,758,924 peptides), 843,694 binding rows, 26,710 other assay rows and 2,269,288 bulk rows. Its 12,513,450 contributor links retain the source lineage. All 15 published outputs verified against their manifest digests.
+
+Compared with November 30, binding gained 22,191 rows. IEDB and supplementary MS counts stayed constant. All 1,508 historical CEDAR-only assay identifiers were absent from the current CEDAR export. MS lost three distinct peptides. The new mapping build used cached vertebrate host references and contains 8,044,336 mappings and 215,014 portable protein records. A read through the public API verified exact coordinates for 2,500 real human peptides. The earlier, broader mapping snapshot remains separately available.
+
+The complete new table contains 269 mutation-annotated MS rows. All four PMID 41528883 observations have a false healthy-tissue flag. Named HAP1 typing is present on 117,135 detections. All 520 background-control rows remain outside that candidate set.
+
+
 ## Reported HAP1 sample typing
 
 - [x] Link the eleven analyzable Shapiro supplement files to their named, previously curated human cell-line samples. Preserve blanks for measured restriction, assignment evidence and any unmatched sample.
@@ -15,7 +31,7 @@
 
 ## Presto data expansion and bundle migration
 
-- [ ] #1022 Publish one explicitly named MHC ligand MS file in new generations. Resolve old names in legacy roots, pinned snapshots and dated manifests. Preserve evidence package contracts and test full builds and sidecar-only updates. Release 2.50.0 after format, lint and tests.
+- [x] #1022 Publish one explicitly named MHC ligand MS file in new generations. Resolve old names in legacy roots, pinned snapshots and dated manifests. Preserve evidence package contracts and test full builds and sidecar-only updates. Release 2.50.0 after format, lint and tests.
 - [ ] Preflight disk, memory, registered source versions and reference coverage. Build a new immutable comprehensive generation and compare checked row counts, source hashes and coverage against the November 30 generation.
 - [ ] Expose portable host protein context, verified references and distinct terminal, ambiguous and unavailable states. Measure admission changes with the same Presto exclusions.
 - [ ] Break out restriction losses by study and evidence. Recover only documented sample-typing or paired-chain assignments. Verify resulting counts with holdouts.
