@@ -33,17 +33,20 @@ from __future__ import annotations
 
 import re
 
-# IEDB format: BARE + MOD(POSITIONS). POSITIONS is one or more
-# "<residue><digits>" separated by commas (with optional whitespace).
+# IEDB format: BARE + MOD1(POSITIONS) [+ MOD2(POSITIONS) ...].
+# POSITIONS is one or more "<residue><digits>" separated by commas (with optional whitespace).
 # Examples in the corpus:
 #   "LQPFPQPQLPY + DEAM(Q8)"
 #   "CLGGLLTMV + MCM(G3,G4,T7,M8)"
 #   "EVLYLKPLAGVYRSLKKQLE + MCM(K6, P7)"
 #   "GILGFVFTL + MCM(F7, A8 )"     # note trailing space inside parens
+#   "ELAGIGILTV + OX(M5) + PHOS(S2)"  # multiple distinct PTM blocks (#1037)
+_MOD_BLOCK_PATTERN = r"[A-Z][A-Z0-9]*\([^)]+\)"
 _PTM_RE = re.compile(
-    r"^(?P<bare>[ACDEFGHIKLMNPQRSTVWY]+)\s*\+\s*"
-    r"(?P<mod>[A-Z][A-Z0-9]*)\((?P<positions>[^)]+)\)\s*$"
+    rf"^(?P<bare>[ACDEFGHIKLMNPQRSTVWY]+)"
+    rf"(?P<blocks>(?:\s*\+\s*{_MOD_BLOCK_PATTERN})+)\s*$"
 )
+_MOD_BLOCK_RE = re.compile(r"\+\s*(?P<mod>[A-Z][A-Z0-9]*)\((?P<positions>[^)]+)\)")
 _POS_RE = re.compile(r"([A-Z])\s*(\d+)")
 
 # Mapping from IEDB short codes to ProForma 2.0 monomer names. ProForma
@@ -67,6 +70,7 @@ _PROFORMA_TAG: dict[str, str] = {
     "GLYC": "Glycosyl",
     "HYL": "Hydroxyl",
     "HYLGLUCGAL": "Hex(2)Hydroxyl",
+    "HYP": "Hydroxyproline",
     "IASA": "IASA",
     "INDIST": "Indistinguishable",
     "ISO": "Iso",
@@ -95,8 +99,9 @@ def parse_peptide_modifications(s: str) -> tuple[str, str, bool, str]:
     ----------
     s
         Raw peptide string from IEDB's ``Epitope | Name`` column. May be
-        a bare AA sequence (``"LQPFPQPQLPY"``) or carry a single PTM
-        annotation (``"LQPFPQPQLPY + DEAM(Q8)"``).
+        a bare AA sequence (``"LQPFPQPQLPY"``) or carry one or more PTM
+        annotations (``"LQPFPQPQLPY + DEAM(Q8)"`` or
+        ``"ELAGIGILTV + OX(M5) + PHOS(S2)"``).
 
     Returns
     -------
@@ -105,16 +110,17 @@ def parse_peptide_modifications(s: str) -> tuple[str, str, bool, str]:
           input when no PTM is present, or when the annotation is
           unparseable (preserves information rather than dropping).
         - ``modifications`` — canonical ``MOD:<residue><pos>`` string,
-          multi-position modifications joined by ``;``. Empty string
-          when no PTM.
-        - ``has_ptm`` — ``True`` iff a PTM was successfully parsed.
-        - ``extended`` — ProForma string with the PTM tag inline at the
+          multi-position and multi-block modifications joined by ``;``.
+          Empty string when no PTM.
+        - ``has_ptm`` — ``True`` iff at least one PTM block was
+          successfully parsed.
+        - ``extended`` — ProForma string with PTM tags inline at each
           modified residue. Equal to ``bare`` when no PTM.
     """
     s = (s or "").strip()
     if not s:
         return "", "", False, ""
-    if " + " not in s:
+    if "+" not in s:
         return s, "", False, s
     m = _PTM_RE.match(s)
     if not m:
@@ -123,23 +129,31 @@ def parse_peptide_modifications(s: str) -> tuple[str, str, bool, str]:
         # Curators can grep these out via the "+" character.
         return s, "", False, s
     bare = m.group("bare")
-    mod = m.group("mod")
-    positions = _POS_RE.findall(m.group("positions"))
-    if not positions:
+    blocks = list(_MOD_BLOCK_RE.finditer(m.group("blocks")))
+    if not blocks:
         return s, "", False, s
-    canonical = ";".join(f"{mod}:{r}{p}" for (r, p) in positions)
-    tag = _PROFORMA_TAG.get(mod, mod)
+
+    canonical_parts: list[str] = []
+    tags_by_idx: dict[int, list[str]] = {}
+    for block in blocks:
+        mod = block.group("mod")
+        positions = _POS_RE.findall(block.group("positions"))
+        if not positions:
+            return s, "", False, s
+        tag = _PROFORMA_TAG.get(mod, mod)
+        for residue, pos1_str in positions:
+            canonical_parts.append(f"{mod}:{residue}{pos1_str}")
+            idx = int(pos1_str) - 1
+            # Defensive: only annotate if the residue at the claimed position
+            # actually matches what IEDB said it should be.
+            if 0 <= idx < len(bare) and bare[idx] == residue:
+                tags_by_idx.setdefault(idx, []).append(tag)
+
+    canonical = ";".join(canonical_parts)
     extended_chars = list(bare)
-    # Insert tags walking right-to-left so earlier indices don't shift.
-    for residue, pos1_str in sorted(positions, key=lambda rp: int(rp[1]), reverse=True):
-        idx = int(pos1_str) - 1
-        # Defensive: only annotate if the residue at the claimed position
-        # actually matches what IEDB said it should be. Mismatches
-        # indicate either the IEDB annotation is wrong or our parse is
-        # off; in either case, fall through and skip the inline tag for
-        # that position rather than emitting a misleading extended form.
-        if 0 <= idx < len(extended_chars) and extended_chars[idx] == residue:
-            extended_chars[idx] = f"{residue}[{tag}]"
+    for idx in sorted(tags_by_idx, reverse=True):
+        inline = "".join(f"[{t}]" for t in tags_by_idx[idx])
+        extended_chars[idx] = f"{extended_chars[idx]}{inline}"
     extended = "".join(extended_chars)
     return bare, canonical, True, extended
 

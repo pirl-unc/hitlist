@@ -138,6 +138,21 @@ SAMPLE_CONDITION_COLUMNS: tuple[str, ...] = (
     "study_apm_perturbed",
     "study_apm_genes",
     "quantification_method",
+    "instrument",
+    "instrument_type",
+    "ms1_resolution_tier",
+    "fragmentation",
+    "acquisition_mode",
+    "prep_protocol",
+    "ip_antibody",
+    "labeling",
+    "search_engine",
+    "search_mode",
+    "search_modifications",
+    "fdr",
+    "proteomics_accessions",
+    "search_database_scope",
+    "genomics_accessions",
     "supported_condition_ids",
     "excluded_condition_ids",
     *CONDITION_COLUMNS,
@@ -168,6 +183,9 @@ SAMPLE_CONTEXT_EXTRA_COLUMNS: tuple[str, ...] = (
 )
 
 _SAMPLE_CONDITION_BOOL_COLUMNS: frozenset[str] = frozenset({"study_apm_perturbed"})
+_SAMPLE_CONDITION_UNKNOWN_DEFAULT_COLUMNS: frozenset[str] = frozenset(
+    {"ms1_resolution_tier", "prep_protocol", "search_mode"}
+)
 _SAMPLE_CONSENSUS_CLEAR_COLUMNS: frozenset[str] = frozenset(
     {
         *ARM_SPECIFIC_CONDITION_COLUMNS,
@@ -612,22 +630,28 @@ def _consensus_condition_record(
     pattern_rows: list[dict[str, object]],
 ) -> dict[str, object]:
     """Combine attributed condition metadata across patterns sharing one ``sample_id``."""
+
+    def _default_val(col: str) -> object:
+        if col in _SAMPLE_CONDITION_BOOL_COLUMNS:
+            return False
+        if col in _SAMPLE_CONDITION_UNKNOWN_DEFAULT_COLUMNS:
+            return "unknown"
+        return ""
+
     if not pattern_rows:
-        return {
-            col: (False if col in _SAMPLE_CONDITION_BOOL_COLUMNS else "")
-            for col in SAMPLE_CONDITION_COLUMNS
-        }
+        return {col: _default_val(col) for col in SAMPLE_CONDITION_COLUMNS}
     if len(pattern_rows) == 1:
         row = pattern_rows[0]
         out: dict[str, object] = {}
         for col in SAMPLE_CONDITION_COLUMNS:
-            val = row.get(col, False if col in _SAMPLE_CONDITION_BOOL_COLUMNS else "")
+            val = row.get(col, _default_val(col))
             if col in _SAMPLE_CONDITION_BOOL_COLUMNS:
                 out[col] = bool(val) if not pd.isna(val) else False
             else:
-                out[col] = (
-                    "" if val is None or (isinstance(val, float) and np.isnan(val)) else str(val)
-                )
+                text = "" if val is None or (isinstance(val, float) and np.isnan(val)) else str(val)
+                if not text and col in _SAMPLE_CONDITION_UNKNOWN_DEFAULT_COLUMNS:
+                    text = "unknown"
+                out[col] = text
         return out
 
     out = {}
@@ -642,15 +666,17 @@ def _consensus_condition_record(
             )
             continue
         vals_str = {
-            ""
-            if r.get(col) is None or (isinstance(r.get(col), float) and np.isnan(r.get(col)))
+            ("unknown" if col in _SAMPLE_CONDITION_UNKNOWN_DEFAULT_COLUMNS else "")
+            if r.get(col) is None
+            or (isinstance(r.get(col), float) and np.isnan(r.get(col)))
+            or str(r.get(col)) == ""
             else str(r.get(col))
             for r in pattern_rows
         }
         if len(vals_str) == 1:
             out[col] = next(iter(vals_str))
         else:
-            out[col] = ""
+            out[col] = _default_val(col)
             if col != "sample_attribution":
                 any_arm_disagreement = True
 
@@ -923,7 +949,11 @@ def build_samples_table(
             grouped[col] = cond_frame[col]
     else:
         for col in SAMPLE_CONDITION_COLUMNS:
-            grouped[col] = False if col in _SAMPLE_CONDITION_BOOL_COLUMNS else ""
+            grouped[col] = (
+                False
+                if col in _SAMPLE_CONDITION_BOOL_COLUMNS
+                else ("unknown" if col in _SAMPLE_CONDITION_UNKNOWN_DEFAULT_COLUMNS else "")
+            )
 
     for col in _SAMPLE_CONDITION_BOOL_COLUMNS:
         grouped[col] = grouped[col].astype("boolean").fillna(False).astype(bool)

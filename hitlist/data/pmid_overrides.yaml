@@ -247,6 +247,13 @@
 # ── Gold-standard healthy tissue ────────────────────────────────────────────
 
   - pmid: 33858848
+    instrument: "Orbitrap Fusion Lumos"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "Comet 2016.01 rev.3 + Percolator 3.4 (MHCquant/OpenMS 2.5)"
+    search_mode: "database_search"
+    fdr: "1%"
+    search_modifications: ["OX:M"]
     # Arm-resolution verdict (#366): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
     arm_resolution: axis_mismatch
@@ -1042,6 +1049,14 @@
         override: healthy
         reason: Healthy donor blood controls
   - pmid: 32983136
+    instrument: "Q Exactive HF / Q Exactive HF-X"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "MaxQuant 1.5.5.1 (Andromeda)"
+    search_mode: "database_search"
+    fdr: "1%"
+    search_modifications: ["OX:M"]
     study_label: Marino 2020 — activated immune cell subsets
     # Arm-resolution verdict (#451, resolved #904): 100% of all 34,606 rows carry
     # "The epitope was eluted from the following cell types: <tokens>." across
@@ -1165,6 +1180,13 @@
         mhc_class: I+II
         mhc: unknown
   - pmid: 35051231
+    instrument: "Orbitrap Fusion Tribrid"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "PEAKS Studio 10.0"
+    search_mode: "hybrid"
+    search_modifications: ["ACET:Nterm", "OX:M", "C_CAM"]
     # Arm-resolution verdict (#366).
     arm_resolution: curation_gap
     arm_resolution_note: >
@@ -1554,6 +1576,11 @@
         override: adjacent
         reason: Adjacent normal breast tissue from cancer resection
   - pmid: 26992070
+    instrument: "Q Exactive"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "SEQUEST (Proteome Discoverer 1.4) + MaxQuant 1.4.1.2"
+    search_mode: "database_search"
+    search_modifications: ["OX:M"]
     study_label: Ritz 2016 — high-sensitivity HLA peptidome
     # Arm-resolution verdict (#451): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
@@ -2169,6 +2196,13 @@
         mhc_class: I
         mhc: "HLA class I"
   - pmid: 31844290
+    instrument: "Q Exactive Plus / Q Exactive HF / Orbitrap Fusion Lumos"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "Spectrum Mill 6.1 pre-release"
+    search_mode: "database_search"
+    search_modifications: ["OX:M", "C_CAM", "PYRE:Q", "CYSTL:C"]
     # Arm-resolution verdict (#366).
     arm_resolution: curation_gap
     arm_resolution_note: >
@@ -3837,6 +3871,14 @@
         mhc_class: I
         mhc: "HLA-B*51:01"
   - pmid: 40113210
+    instrument: "Q Exactive HF-X"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA + DIA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "FragPipe 22.0 (MSFragger + DIA-NN)"
+    search_mode: "database_search"
+    fdr: "1%"
+    search_modifications: ["OX:M", "ACET:Nterm", "C_CAM"]
     study_label: Shapiro 2025 — HLA-I antigen processing KO panel
     title: Deleterious KOs in the HLA Class I Antigen Processing and Presentation Machinery Induce Distinct Changes in the Immunopeptidome
     override: cell_line
@@ -4436,6 +4478,14 @@
         mhc_class: I
         mhc: "HLA-A*03:01 HLA-B*35:01 HLA-C*04:01"
   - pmid: 28832583
+    instrument: "Q Exactive HF / Orbitrap Fusion"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "MaxQuant 1.5.3.2 (Andromeda)"
+    search_mode: "database_search"
+    fdr: "1%"
+    search_modifications: ["OX:M", "ACET:Nterm"]
     study_label: Bassani-Sternberg 2017 — HLA-I motif deconvolution
     # Arm-resolution verdict (#451): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
@@ -5454,6 +5504,9 @@
         mhc_class: II
         mhc: BoLA-DR
   - pmid: 33789985
+    instrument: "Orbitrap Fusion Lumos / Q Exactive HF-X"
+    prep_protocol: "acid_elution_ip"
+    search_mode: "hybrid"
     study_label: Fisch 2021 — BoLA-DR class II
     title: Integral Use of Immunopeptidomics and Immunoinformatics for the Characterization of Antigen Presentation and Rational Identification of BoLA-DR-Presented Peptides and Epitopes
     override: noncancer_cell_line
@@ -5990,6 +6043,13 @@
       profiled: ["HLA-DPB1*09:01", "HLA-DPB1*10:01", "HLA-DPB1*17:01", "HLA-DPB1*04:01", "HLA-DPB1*04:02", "HLA-DPB1*02:01"]
 
   - pmid: 33968037
+    instrument: "Orbitrap Fusion Tribrid / Q Exactive Plus"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "PEAKS Studio X"
+    search_mode: "hybrid"
+    fdr: "1%"
+    search_modifications: ["OX:M"]
     study_label: "Goncalves 2021 — TNBC MDA-MB-231 ± IFNg"
     # Arm-resolution verdict (#451): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
@@ -6051,6 +6111,14 @@
         mhc: "HLA-DRB1*07:01 HLA-DRB1*13:05 HLA-DPA1*02:01 HLA-DPB1*17:01 HLA-DQA1*02:02 HLA-DQB1*03:01"
 
   - pmid: 29242379
+    instrument: "Q Exactive HF"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "MaxQuant 1.5.5.1 (Andromeda)"
+    search_mode: "database_search"
+    fdr: "1%"
+    search_modifications: ["ACET:Nterm", "OX:M", "C_CAM"]
     # Arm-resolution verdict (#366): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
     arm_resolution: arm_not_recorded
@@ -7535,6 +7603,14 @@
         mhc: "HLA-DPB1*14:01/DPA1*02:01"
 
   - pmid: 32157095
+    instrument: "Q Exactive HF-X"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "MaxQuant + Comet (NewAnce)"
+    search_mode: "database_search"
+    fdr: "1%"
+    search_modifications: ["OX:M", "ACET:Nterm", "PHOS:STY", "CYSTL:C", "DEAM:NQ"]
     study_label: "Chong 2020 — proteogenomic melanoma + lung"
     # Arm-resolution verdict (#451): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
@@ -7711,6 +7787,14 @@
         reason: "Matched normal lung from cancer patients, not independent healthy donors"
 
   - pmid: 33592498
+    instrument: "Q Exactive HF / Q Exactive HF-X"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "MaxQuant 1.6.10.43 (Andromeda)"
+    search_mode: "database_search"
+    fdr: "1%"
+    search_modifications: ["OX:M", "ACET:Nterm"]
     # Arm-resolution verdict (#366).
     arm_resolution: multi_arm_evidence
     arm_resolution_note: >
@@ -9961,6 +10045,11 @@
         mhc: "HLA-B*27"
 
   - pmid: 35580925
+    prep_protocol: "acid_elution_ip"
+    search_engine: "MaxQuant 1.6.10.43 (Andromeda)"
+    search_mode: "database_search"
+    fdr: "1% / 5%"
+    search_modifications: ["OX:M", "ACET:Nterm", "C_CAM"]
     # Arm-resolution verdict (#366).
     arm_resolution: curation_gap
     arm_resolution_note: >
@@ -10242,6 +10331,11 @@
         mhc: "HLA-B*15:02"
 
   - pmid: 35251023
+    instrument: "Orbitrap Fusion Lumos / Orbitrap Exploris"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "Mascot 2.2.07 (Proteome Discoverer 2.2)"
+    search_mode: "database_search"
+    fdr: "1%"
     study_label: "Laghmouchi 2022 — HLA-DP promiscuity"
     title: "Promiscuity of Peptides Presented in HLA-DP Molecules from Different Immunogenicity Groups Is Associated With T-Cell Cross-Reactivity"
     override: cell_line
@@ -12452,6 +12546,9 @@
 # --- Standard cell line studies (no override needed, but curated for completeness) ---
 
   - pmid: 37301199
+    prep_protocol: "acid_elution_ip"
+    search_mode: "database_search"
+    search_modifications: ["OX:M", "DEAM:N", "CYSTL:C", "ACET:Nterm", "PYRE:Q", "C_CAM"]
     study_label: "Stražar 2023 — mono-allelic HLA-II immunopeptidomes"
     title: "HLA-II immunopeptidome profiling and deep learning reveal features of antigenicity to inform antigen discovery"
     species: "Homo sapiens (human)"
@@ -13873,6 +13970,9 @@
         mhc: Patr-AL
 
   - pmid: 38480730
+    prep_protocol: "acid_elution_ip"
+    search_mode: "hybrid"
+    search_modifications: ["OX:M", "CYSTL:C", "ACET:Nterm"]
     # Arm-resolution verdict (#366).
     arm_resolution: curation_gap
     arm_resolution_note: >
@@ -17107,6 +17207,10 @@
         mhc: "HLA-B*44:27"
 
   - pmid: 29115832
+    instrument: "Q Exactive HF"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "PEAKS 7.5"
+    search_mode: "hybrid"
     study_label: "Nielsen 2018 — BoLA class I cellular immunopeptidome (A18/A10/A14)"
     title: "Improved Prediction of Bovine Leucocyte Antigens (BoLA) Presented Ligands by Use of Mass-Spectrometry-Determined Ligand and in Vitro Binding Data"
     species: "Bos taurus"
@@ -17741,6 +17845,13 @@
         mhc: "H2-AA*b/AB*b H2-EA*d/EB*d"
 
   - pmid: 30084848
+    instrument: "Orbitrap Fusion Lumos / TripleTOF 5600+"
+    ms1_resolution_tier: "medium_res"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "Comet + MS-GF+ + X!Tandem"
+    search_mode: "database_search"
+    search_modifications: ["OX:M"]
     study_label: "Schuster 2018 — C57BL/6 19-organ healthy tissue & 4-tumor MHC-I atlas"
     title: "A tissue-based draft map of the murine MHC class I immunopeptidome"
     species: "Mus musculus"
@@ -18577,6 +18688,12 @@
   # ── Top 10 uncurated 2021–2026 large human studies (#33, 1.19M rows) ─────
 
   - pmid: 42010059
+    instrument: "timsTOF Pro-2"
+    acquisition_mode: "DDA-PASEF"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "PEAKS Studio 11.5"
+    search_mode: "hybrid"
+    search_modifications: ["OX:M"]
     study_label: "Bai 2026 — human IPF / distal paracancer lung & murine bleomycin fibrosis MHC-I atlas"
     title: "Immunopeptidome profiling in pulmonary fibrosis provides a platform for identifying therapeutic targets"
     species: ""
@@ -18647,6 +18764,10 @@
         mhc: "H2-K*b H2-D*b"
 
   - pmid: 36185575
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "PEAKS Studio 10.5"
+    search_mode: "database_search"
     study_label: "de Beijer 2022 — primary human hepatocyte HLA-I atlas (HCC, HBV, healthy)"
     title: "Immunopeptidome of hepatocytes isolated from patients with HBV infection and hepatocellular carcinoma"
     species: "Homo sapiens"
@@ -18703,6 +18824,14 @@
         mhc: "HLA class I"
 
   - pmid: 35239002
+    instrument: "LTQ Orbitrap XL / Orbitrap Fusion Lumos"
+    fragmentation: "CID"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "SEQUEST HT (Proteome Discoverer 1.4) + Percolator 2.04"
+    search_mode: "database_search"
+    fdr: "5%"
+    search_modifications: ["OX:M"]
     study_label: "Nelde 2022 — uORF-encoded HLA-I immunopeptidome in AML, CLL, and benign PBMCs"
     title: "Upstream open reading frames regulate translation of cancer-associated transcripts and encode HLA-presented immunogenic tumor antigens"
     species: "Homo sapiens"
@@ -18760,6 +18889,12 @@
         mhc: "HLA class I"
 
   - pmid: 42653321
+    instrument: "timsTOF fleX HT"
+    acquisition_mode: "DDA-PASEF"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "FragPipe 22.0 (MSFragger + MSBooster + Percolator)"
+    search_mode: "database_search"
+    search_modifications: ["CYSTL:C"]
     study_label: "Comduhr 2026 — psoriatic arthritis vs healthy donor PBMC HLA-I peptidome"
     title: "Skewed MHC Class I Peptide Presentation in Psoriatic Arthritis"
     species: "Homo sapiens"
@@ -18804,6 +18939,12 @@
         mhc: "HLA class I"
 
   - pmid: 39827205
+    instrument: "Orbitrap Eclipse Tribrid"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA + DIA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "PEAKS Studio 11.0"
+    search_mode: "hybrid"
     study_label: "Kessler 2025 — HBV synthetic long peptide-pulsed human DCs + TLR1/2 or TLR3"
     title: "HLA I immunopeptidome of synthetic long peptide pulsed human dendritic cells for therapeutic vaccine design"
     species: "Homo sapiens"
@@ -18844,6 +18985,13 @@
         mhc: "HLA class I"
 
   - pmid: 38684663
+    instrument: "Q Exactive Plus"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "PEAKS"
+    search_mode: "hybrid"
+    search_modifications: ["OX:M", "CYSTL:C", "DEAM:NQ"]
     study_label: "Menon 2024 — C1R mono-allelic HLA-B*07:02/B*08:01/B*35:01 + Influenza B"
     title: "CD8+ T-cell responses towards conserved influenza B virus epitopes across anatomical sites and age"
     species: "Homo sapiens"
@@ -18893,6 +19041,12 @@
         mhc: "HLA-B*35:01"
 
   - pmid: 34391887
+    instrument: "Q Exactive HF"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "PEAKS Studio 8.5"
+    search_mode: "hybrid"
+    fdr: "1%"
     study_label: "Qi 2021 — melanoma and EGFR-mutant lung adenocarcinoma proteogenomic HLA-I"
     title: "Proteogenomic Analysis Unveils the HLA Class I-Presented Immunopeptidome in Melanoma and EGFR-Mutant Lung Adenocarcinoma"
     species: "Homo sapiens"

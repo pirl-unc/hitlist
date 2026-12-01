@@ -175,7 +175,11 @@ PMID_ENTRY_FIELDS = MappingProxyType(
         "ip_antibody": "study default IP antibody; per-sample values override it",
         "acquisition_mode": "study default acquisition mode; per-sample values override it",
         "instrument": "study default instrument; per-sample values override it",
+        "ms1_resolution_tier": "optional explicit MS1 resolution tier override (high_res/medium_res/low_res/unknown); otherwise derived deterministically from instrument (#1037)",
         "fragmentation": "study default fragmentation; per-sample values override it",
+        "prep_protocol": "study default sample prep/elution protocol (acid_elution_ip/mild_acid_surface/enzymatic_digest/synthetic_assay/unknown); per-sample values override it (#1037)",
+        "search_mode": "study default peptide identification search mode (database_search/de_novo/hybrid/unknown); per-sample values override it (#1037)",
+        "search_modifications": "study default variable PTM list searched (e.g. ['OX:M', 'DEAM:NQ']); per-sample values override it (#1037)",
         "labeling": "study default labeling; per-sample values override it",
         "search_engine": "study default search engine; per-sample values override it",
         "fdr": "study default false discovery rate; per-sample values override it",
@@ -280,7 +284,11 @@ MS_SAMPLE_FIELDS = MappingProxyType(
         "ip_antibody": "IP antibody; overrides the study-level value",
         "acquisition_mode": "acquisition mode; overrides the study-level value",
         "instrument": "mass spectrometer; overrides the study-level value",
+        "ms1_resolution_tier": "MS1 resolution tier override; overrides the study-level / instrument-derived value (#1037)",
         "fragmentation": "fragmentation method; overrides the study-level value",
+        "prep_protocol": "sample prep/elution protocol; overrides the study-level value (#1037)",
+        "search_mode": "peptide identification search mode; overrides the study-level value (#1037)",
+        "search_modifications": "variable PTM list searched; overrides the study-level value (#1037)",
         "labeling": "labeling scheme; overrides the study-level value",
         "search_engine": "search engine; overrides the study-level value",
         "fdr": "false discovery rate; overrides the study-level value",
@@ -293,6 +301,211 @@ MS_SAMPLE_FIELDS = MappingProxyType(
         **CONDITION_FIELDS,
     }
 )
+
+
+#: Curated MS1 mass-accuracy resolution tiers (#1037).
+MS1_RESOLUTION_TIER_VALUES: tuple[str, ...] = (
+    "high_res",
+    "medium_res",
+    "low_res",
+    "unknown",
+)
+
+#: Curated MS elution / sample-preparation protocols (#1037).
+PREP_PROTOCOL_VALUES: tuple[str, ...] = (
+    "acid_elution_ip",
+    "mild_acid_surface",
+    "enzymatic_digest",
+    "synthetic_assay",
+    "unknown",
+)
+
+#: Curated peptide-identification search modes (#1037).
+SEARCH_MODE_VALUES: tuple[str, ...] = (
+    "database_search",
+    "de_novo",
+    "hybrid",
+    "unknown",
+)
+
+#: Curated search-database scope tokens (#40, #41, #42, #1041).
+SEARCH_DATABASE_SCOPE_VALUES: tuple[str, ...] = (
+    "canonical_reference",
+    "somatic_variant_db",
+    "noncanonical_orf_db",
+    "spliced_db",
+)
+
+#: Allowed keys for entries in ``hitlist/data/ms_acquisition.yaml`` (#1041).
+MS_ACQUISITION_FIELDS: frozenset[str] = frozenset(
+    {
+        "instrument",
+        "ms1_resolution_tier",
+        "fragmentation",
+        "acquisition_mode",
+        "prep_protocol",
+        "ip_antibody",
+        "labeling",
+        "search_engine",
+        "search_mode",
+        "search_modifications",
+        "fdr",
+        "proteomics_accessions",
+        "search_database_scope",
+        "genomics_accessions",
+        "source",
+        "linked_pmid",
+    }
+)
+
+_HIGH_RES_INSTRUMENT_TOKENS: tuple[str, ...] = (
+    "orbitrap",
+    "q exactive",
+    "q-exactive",
+    "exploris",
+    "fusion",
+    "lumos",
+    "eclipse",
+    "astral",
+    "timstof",
+    "ft-icr",
+    "fticr",
+    "ftms",
+    "ltq-ft",
+    "ltq ft",
+)
+_MEDIUM_RES_INSTRUMENT_TOKENS: tuple[str, ...] = (
+    "q-tof",
+    "qtof",
+    "qstar",
+    "tripletof",
+    "triple tof",
+    "synapt",
+    "impact",
+    "maxis",
+    "xevo",
+    "zenotof",
+    "tof-ms",
+)
+_LOW_RES_INSTRUMENT_TOKENS: tuple[str, ...] = (
+    "triple quadrupole",
+    "tsq",
+    "qtrap",
+    "lcq",
+    "ion trap",
+    "ion-trap",
+    "maldi-tof",
+    "maldi tof",
+    "ltq",
+)
+
+
+def classify_ms1_resolution_tier(
+    instrument: str | None,
+    *,
+    explicit_tier: str | None = None,
+) -> str:
+    """Derive MS1 mass-resolution tier deterministically from a curated instrument (#1037).
+
+    Returns ``"unknown"`` whenever ``instrument`` is blank/unrecognized (never
+    fabricating a resolution tier). An explicit validated ``explicit_tier``
+    wins when non-empty and not ``"unknown"``.
+    """
+    if explicit_tier is not None:
+        tier = str(explicit_tier).strip()
+        if tier and tier != "unknown":
+            if tier not in MS1_RESOLUTION_TIER_VALUES:
+                raise ValueError(
+                    f"Invalid ms1_resolution_tier {tier!r}; expected one of "
+                    f"{MS1_RESOLUTION_TIER_VALUES}"
+                )
+            return tier
+    text = "" if instrument is None else str(instrument).strip().lower()
+    if not text:
+        return "unknown"
+    # Check high-res first so hybrid instruments like "LTQ Orbitrap Elite"
+    # classify as high_res rather than bare low_res "LTQ".
+    if any(tok in text for tok in _HIGH_RES_INSTRUMENT_TOKENS):
+        return "high_res"
+    if any(tok in text for tok in _MEDIUM_RES_INSTRUMENT_TOKENS):
+        return "medium_res"
+    if any(tok in text for tok in _LOW_RES_INSTRUMENT_TOKENS):
+        return "low_res"
+    return "unknown"
+
+
+def serialize_search_modifications(raw: object) -> str:
+    """Serialize curated ``search_modifications`` (list or string) as a ``;``-joined string (#1037)."""
+    if raw is None:
+        return ""
+    if isinstance(raw, str):
+        parts = [p.strip() for p in raw.split(";") if p.strip()]
+        return ";".join(dict.fromkeys(parts))
+    if isinstance(raw, (list, tuple, set)):
+        parts = [str(p).strip() for p in raw if p is not None and str(p).strip()]
+        return ";".join(dict.fromkeys(parts))
+    raise ValueError(f"search_modifications must be a list or string, got {type(raw).__name__}")
+
+
+def _validate_ms_acquisition_entry(label: str, entry: dict) -> dict:
+    if not isinstance(entry, dict):
+        raise ValueError(
+            f"ms_acquisition.yaml {label}: expected mapping, got {type(entry).__name__}"
+        )
+    unknown_keys = sorted(set(entry) - MS_ACQUISITION_FIELDS)
+    if unknown_keys:
+        raise ValueError(f"ms_acquisition.yaml {label}: unrecognized keys {unknown_keys}")
+    source = str(entry.get("source") or "").strip()
+    if not source:
+        raise ValueError(f"ms_acquisition.yaml {label}: missing required primary-source 'source'")
+    for field_name, allowed in (
+        ("ms1_resolution_tier", MS1_RESOLUTION_TIER_VALUES),
+        ("prep_protocol", PREP_PROTOCOL_VALUES),
+        ("search_mode", SEARCH_MODE_VALUES),
+    ):
+        val = entry.get(field_name)
+        if val is not None and val not in allowed:
+            raise ValueError(
+                f"ms_acquisition.yaml {label}: {field_name}={val!r} is invalid; expected {allowed}"
+            )
+    if entry.get("search_modifications") is not None:
+        serialize_search_modifications(entry.get("search_modifications"))
+    scope_raw = entry.get("search_database_scope")
+    if scope_raw:
+        tokens = (
+            [t.strip() for t in scope_raw.split(";") if t.strip()]
+            if isinstance(scope_raw, str)
+            else [str(t).strip() for t in scope_raw if str(t).strip()]
+        )
+        invalid_scopes = [t for t in tokens if t not in SEARCH_DATABASE_SCOPE_VALUES]
+        if invalid_scopes:
+            raise ValueError(
+                f"ms_acquisition.yaml {label}: invalid search_database_scope {invalid_scopes}; "
+                f"expected subset of {SEARCH_DATABASE_SCOPE_VALUES}"
+            )
+    return dict(entry)
+
+
+@lru_cache(maxsize=1)
+def load_ms_acquisition() -> dict[str, dict]:
+    """Load and validate corpus-wide primary-source MS acquisition metadata (#1041).
+
+    Returns ``{"pmids": {int_pmid: entry_dict}, "submissions": {str_sub_id: entry_dict}}``.
+    Merged as a study-level fallback beneath ``pmid_overrides.yaml`` and per-arm
+    ``ms_samples`` overrides.
+    """
+    raw = load_curation_yaml(_data_path("ms_acquisition.yaml")) or {}
+    if not isinstance(raw, dict):
+        raise ValueError("ms_acquisition.yaml must be a mapping with 'pmids' and 'submissions'")
+    pmids_out: dict[int, dict] = {}
+    for raw_pmid, entry in (raw.get("pmids") or {}).items():
+        pmid_int = int(raw_pmid)
+        pmids_out[pmid_int] = _validate_ms_acquisition_entry(f"pmids[{pmid_int}]", entry)
+    subs_out: dict[str, dict] = {}
+    for raw_sub, entry in (raw.get("submissions") or {}).items():
+        sub_key = str(raw_sub).strip()
+        subs_out[sub_key] = _validate_ms_acquisition_entry(f"submissions[{sub_key!r}]", entry)
+    return {"pmids": pmids_out, "submissions": subs_out}
 
 
 #: How an observation's candidate allele set was obtained. This is the
@@ -518,6 +731,19 @@ def load_pmid_overrides() -> dict[int, dict]:
                 raise ValueError(
                     f"PMID {e.get('pmid')}: invalid antigen_expression_mode in ms_samples[{i}]"
                 )
+            for field_name, allowed in (
+                ("ms1_resolution_tier", MS1_RESOLUTION_TIER_VALUES),
+                ("prep_protocol", PREP_PROTOCOL_VALUES),
+                ("search_mode", SEARCH_MODE_VALUES),
+            ):
+                val = sample.get(field_name)
+                if val is not None and val not in allowed:
+                    raise ValueError(
+                        f"PMID {e.get('pmid')}: ms_samples[{i}] {field_name}={val!r} is invalid; "
+                        f"expected one of {allowed}"
+                    )
+            if sample.get("search_modifications") is not None:
+                serialize_search_modifications(sample.get("search_modifications"))
             sample_override = sample.get("override")
             if sample_override is not None and sample_override not in OVERRIDE_VALUES:
                 raise ValueError(
@@ -529,6 +755,19 @@ def load_pmid_overrides() -> dict[int, dict]:
                 sample_mhc_metadata(sample)
             except ValueError as exc:
                 raise ValueError(f"PMID {e.get('pmid')}: ms_samples[{i}]: {exc}") from exc
+        for field_name, allowed in (
+            ("ms1_resolution_tier", MS1_RESOLUTION_TIER_VALUES),
+            ("prep_protocol", PREP_PROTOCOL_VALUES),
+            ("search_mode", SEARCH_MODE_VALUES),
+        ):
+            val = e.get(field_name)
+            if val is not None and val not in allowed:
+                raise ValueError(
+                    f"PMID {e.get('pmid')}: {field_name}={val!r} is invalid; "
+                    f"expected one of {allowed}"
+                )
+        if e.get("search_modifications") is not None:
+            serialize_search_modifications(e.get("search_modifications"))
         unknown_entry_keys = sorted(set(e) - set(PMID_ENTRY_FIELDS))
         if unknown_entry_keys:
             raise ValueError(
