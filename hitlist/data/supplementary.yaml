@@ -246,6 +246,7 @@
 - pmid: 40113210
   file: shapiro_2025_hap1_wildtype.csv
   study_label: "Shapiro 2025 — HAP1 wildtype"
+  typed_ms_sample: "HAP1 wildtype"
   source: "MCP supplementary mmc6.csv (PMC12090245)"
   defaults:
     host: "Homo sapiens (human)"
@@ -260,6 +261,7 @@
 - pmid: 40113210
   file: shapiro_2025_hap1_b2m_ko.csv
   study_label: "Shapiro 2025 — HAP1 B2M KO"
+  typed_ms_sample: "HAP1 B2M KO"
   source: "MCP supplementary mmc6.csv (PMC12090245)"
   defaults:
     host: "Homo sapiens (human)"
@@ -274,6 +276,7 @@
 - pmid: 40113210
   file: shapiro_2025_hap1_calr_ko.csv
   study_label: "Shapiro 2025 — HAP1 CALR KO"
+  typed_ms_sample: "HAP1 CALR KO"
   source: "MCP supplementary mmc6.csv (PMC12090245)"
   defaults:
     host: "Homo sapiens (human)"
@@ -288,6 +291,7 @@
 - pmid: 40113210
   file: shapiro_2025_hap1_canx_ko.csv
   study_label: "Shapiro 2025 — HAP1 CANX KO"
+  typed_ms_sample: "HAP1 CANX KO"
   source: "MCP supplementary mmc6.csv (PMC12090245)"
   defaults:
     host: "Homo sapiens (human)"
@@ -302,6 +306,7 @@
 - pmid: 40113210
   file: shapiro_2025_hap1_erap1_ko.csv
   study_label: "Shapiro 2025 — HAP1 ERAP1 KO"
+  typed_ms_sample: "HAP1 ERAP1 KO"
   source: "MCP supplementary mmc6.csv (PMC12090245)"
   defaults:
     host: "Homo sapiens (human)"
@@ -316,6 +321,7 @@
 - pmid: 40113210
   file: shapiro_2025_hap1_ganab_ko.csv
   study_label: "Shapiro 2025 — HAP1 GANAB KO"
+  typed_ms_sample: "HAP1 GANAB KO"
   source: "MCP supplementary mmc6.csv (PMC12090245)"
   defaults:
     host: "Homo sapiens (human)"
@@ -330,6 +336,7 @@
 - pmid: 40113210
   file: shapiro_2025_hap1_irf2_ko.csv
   study_label: "Shapiro 2025 — HAP1 IRF2 KO"
+  typed_ms_sample: "HAP1 IRF2 KO"
   source: "MCP supplementary mmc6.csv (PMC12090245)"
   defaults:
     host: "Homo sapiens (human)"
@@ -344,6 +351,7 @@
 - pmid: 40113210
   file: shapiro_2025_hap1_pdia3_ko.csv
   study_label: "Shapiro 2025 — HAP1 PDIA3 KO"
+  typed_ms_sample: "HAP1 PDIA3 KO"
   source: "MCP supplementary mmc6.csv (PMC12090245)"
   defaults:
     host: "Homo sapiens (human)"
@@ -358,6 +366,7 @@
 - pmid: 40113210
   file: shapiro_2025_hap1_sppl3_ko.csv
   study_label: "Shapiro 2025 — HAP1 SPPL3 KO"
+  typed_ms_sample: "HAP1 SPPL3 KO"
   source: "MCP supplementary mmc6.csv (PMC12090245)"
   defaults:
     host: "Homo sapiens (human)"
@@ -372,6 +381,7 @@
 - pmid: 40113210
   file: shapiro_2025_hap1_tap1_ko.csv
   study_label: "Shapiro 2025 — HAP1 TAP1 KO"
+  typed_ms_sample: "HAP1 TAP1 KO"
   source: "MCP supplementary mmc6.csv (PMC12090245)"
   defaults:
     host: "Homo sapiens (human)"
@@ -386,6 +396,7 @@
 - pmid: 40113210
   file: shapiro_2025_hap1_tap2_ko.csv
   study_label: "Shapiro 2025 — HAP1 TAP2 KO"
+  typed_ms_sample: "HAP1 TAP2 KO"
   source: "MCP supplementary mmc6.csv (PMC12090245)"
   defaults:
     host: "Homo sapiens (human)"
@@ -400,6 +411,7 @@
 - pmid: 40113210
   file: shapiro_2025_hap1_tapbp_ko.csv
   study_label: "Shapiro 2025 — HAP1 TAPBP KO"
+  typed_ms_sample: "HAP1 TAPBP KO"
   source: "MCP supplementary mmc6.csv (PMC12090245)"
   defaults:
     host: "Homo sapiens (human)"

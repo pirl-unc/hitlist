@@ -308,6 +308,7 @@ VALID_EVIDENCE_SCOPES: frozenset[str] = frozenset({"all", "requested_mhc", "any_
 _MULTIALLELIC_PROVENANCES: frozenset[str] = frozenset(
     {
         "sample_allele_match",
+        "curated_sample_typing",
         "pmid_class_pool",
         "donor_set",
         "multiallelic",
