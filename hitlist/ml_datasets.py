@@ -31,10 +31,10 @@ import numpy as np
 import pandas as pd
 
 from .bundle_tables import (
-    SAMPLE_KEY_COLUMNS,
     _bool_series,
     _str_series,
-    derive_sample_id,
+    attach_sample_context,
+    compute_sample_ids,
     parse_allele_set,
 )
 from .dataset import bundle_path, dataset_path, dataset_snapshot
@@ -200,23 +200,9 @@ def load_binding_dataset(
 
 
 def _compute_sample_ids(df: pd.DataFrame) -> pd.Series:
-    key_df = pd.DataFrame(index=df.index)
-    key_df["pmid"] = (
-        pd.to_numeric(df["pmid"], errors="coerce").astype("Int64")
-        if "pmid" in df.columns
-        else pd.Series(pd.NA, index=df.index, dtype="Int64")
-    )
-    for col in SAMPLE_KEY_COLUMNS[1:]:
-        key_df[col] = _str_series(df, col)
-    unique_keys = key_df.drop_duplicates()
-    mapping = {
-        row: derive_sample_id(*row) for row in unique_keys.itertuples(index=False, name=None)
-    }
-    return pd.Series(
-        [mapping[row] for row in key_df.itertuples(index=False, name=None)],
-        index=df.index,
-        dtype="string",
-    )
+    if "sample_id" in df.columns and _str_series(df, "sample_id").ne("").all():
+        return _str_series(df, "sample_id").astype("string")
+    return compute_sample_ids(df, include_curated_conditions=True)
 
 
 @dataset_snapshot()
@@ -227,6 +213,7 @@ def load_ms_dataset(
     species: str | None = None,
     monoallelic_only: bool = False,
     with_flanks: bool = False,
+    with_sample_context: bool = False,
     clean: bool = True,
     min_flank_coverage: float | None = None,
     host_proteome: str | None = None,
@@ -237,6 +224,9 @@ def load_ms_dataset(
     When ``with_flanks=True``, attaches deterministic host-proteome-matched
     ``(n_flank, c_flank)`` via :func:`hitlist.host_flanks.attach_host_flanks`
     and computes per-cohort ``cohort_flank_coverage``.
+    When ``with_sample_context=True``, joins sample condition, perturbation,
+    organ, species-context, and expression/bulk-proteomics columns from
+    ``samples.parquet`` via :func:`hitlist.bundle_tables.attach_sample_context`.
     """
     from .curation import normalize_species
 
@@ -252,7 +242,15 @@ def load_ms_dataset(
 
     df = pd.read_parquet(path, filters=filters or None)
     if df.empty:
-        return pd.DataFrame(columns=cols_out)
+        empty = pd.DataFrame(columns=cols_out)
+        if with_sample_context:
+            return attach_sample_context(
+                empty,
+                bundle=bundle,
+                root=root,
+                compute_if_missing=True,
+            )
+        return empty
 
     if clean:
         pep = _str_series(df, "peptide")
@@ -264,7 +262,15 @@ def load_ms_dataset(
         mask &= aset.ne("")
         df = df[mask].copy()
         if df.empty:
-            return pd.DataFrame(columns=cols_out)
+            empty = pd.DataFrame(columns=cols_out)
+            if with_sample_context:
+                return attach_sample_context(
+                    empty,
+                    bundle=bundle,
+                    root=root,
+                    compute_if_missing=True,
+                )
+            return empty
 
     if monoallelic_only:
         aset = _str_series(df, "mhc_allele_set")
@@ -280,7 +286,15 @@ def load_ms_dataset(
         mono_mask = aset.map(mono_pool_map).fillna(False).astype(bool)
         df = df[mono_mask].copy()
         if df.empty:
-            return pd.DataFrame(columns=cols_out)
+            empty = pd.DataFrame(columns=cols_out)
+            if with_sample_context:
+                return attach_sample_context(
+                    empty,
+                    bundle=bundle,
+                    root=root,
+                    compute_if_missing=True,
+                )
+            return empty
 
     df["sample_id"] = _compute_sample_ids(df)
 
@@ -308,7 +322,15 @@ def load_ms_dataset(
         if min_flank_coverage is not None:
             df = df[df["cohort_flank_coverage"] >= float(min_flank_coverage)].copy()
             if df.empty:
-                return pd.DataFrame(columns=cols_out)
+                empty = pd.DataFrame(columns=cols_out)
+                if with_sample_context:
+                    return attach_sample_context(
+                        empty,
+                        bundle=bundle,
+                        root=root,
+                        compute_if_missing=True,
+                    )
+                return empty
 
     dedupe_cols = (
         ["peptide", "mhc_allele_set", "n_flank", "c_flank", "sample_id"]
@@ -337,4 +359,12 @@ def load_ms_dataset(
     if with_flanks:
         for col in _MS_DATASET_FLANK_COLUMNS:
             out[col] = df[col]
-    return out[cols_out].reset_index(drop=True)
+    out = out[cols_out].reset_index(drop=True)
+    if with_sample_context:
+        out = attach_sample_context(
+            out,
+            bundle=bundle,
+            root=root,
+            compute_if_missing=True,
+        )
+    return out

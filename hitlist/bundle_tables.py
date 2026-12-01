@@ -39,9 +39,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .conditions import ARM_SPECIFIC_CONDITION_COLUMNS, CONDITION_COLUMNS
 from .dataset import bundle_path, dataset_path, dataset_snapshot
 from .downloads import data_dir
 from .parquet_io import atomic_write_parquet
+from .species_contexts import (
+    ARM_SPECIFIC_SPECIES_CONTEXT_COLUMNS,
+    SPECIES_CONTEXT_COLUMNS,
+)
 
 #: Single documented canonical delimiter for ``mhc_allele_set`` across all bundle tables (#992).
 ALLELE_SET_DELIMITER: str = ";"
@@ -116,6 +121,48 @@ SRC_FLAG_COLUMNS: tuple[str, ...] = (
     "src_ebv_lcl",
     "src_ex_vivo",
 )
+
+#: Curated condition, perturbation, APM, and species-context columns stored on ``samples.parquet``.
+SAMPLE_CONDITION_COLUMNS: tuple[str, ...] = (
+    "sample_label",
+    "sample_group",
+    "condition",
+    "perturbation",
+    "condition_category",
+    "is_control_arm",
+    "sample_attribution",
+    "apm_perturbed",
+    "apm_genes_perturbed",
+    "study_apm_perturbed",
+    "study_apm_genes",
+    "quantification_method",
+    "supported_condition_ids",
+    "excluded_condition_ids",
+    *CONDITION_COLUMNS,
+    *SPECIES_CONTEXT_COLUMNS,
+)
+
+#: Cross-modality and anatomical/species context columns stored on ``samples.parquet``.
+SAMPLE_CONTEXT_EXTRA_COLUMNS: tuple[str, ...] = (
+    "canonical_organ",
+    "is_vital_organ",
+    "host_species",
+    "is_chimeric_mhc_host",
+    "line_key",
+    "expression_tier",
+    "expression_backend",
+    "has_line_expression",
+    "has_bulk_proteomics",
+)
+
+_SAMPLE_CONDITION_BOOL_COLUMNS: frozenset[str] = frozenset({"study_apm_perturbed"})
+_SAMPLE_CONSENSUS_CLEAR_COLUMNS: frozenset[str] = frozenset(
+    {
+        *ARM_SPECIFIC_CONDITION_COLUMNS,
+        *ARM_SPECIFIC_SPECIES_CONTEXT_COLUMNS,
+    }
+)
+_ALNUM_LINE_RE = re.compile(r"[^a-z0-9]+")
 
 _CANONICAL_PEPTIDE_RE = re.compile(r"^[ACDEFGHIKLMNPQRSTVWY]+$")
 _SPLIT_ALLELE_RE = re.compile(r"[;,|]")
@@ -196,8 +243,17 @@ def derive_sample_id(
     source_tissue: str = "",
     disease: str = "",
     attributed_sample_label: str = "",
+    *,
+    condition_id: str = "",
 ) -> str:
-    """Compute a deterministic cohort/sample ID from the canonical sample key tuple."""
+    """Compute a deterministic cohort/sample ID from the canonical sample key tuple.
+
+    When ``condition_id`` is empty (uncurated or arm-ambiguous observations),
+    the digest hashes only :data:`SAMPLE_KEY_COLUMNS` for byte-identical
+    backward compatibility. When ``condition_id`` identifies a resolved curated
+    arm, it is included so distinct experimental arms sharing identical
+    ``SAMPLE_KEY_COLUMNS`` receive distinct ``sample_id`` values.
+    """
     pmid_str = ""
     if pmid is not None:
         try:
@@ -205,7 +261,7 @@ def derive_sample_id(
                 pmid_str = str(int(pmid))
         except (TypeError, ValueError):
             pmid_str = str(pmid).strip()
-    parts = (
+    parts: tuple[str, ...] = (
         pmid_str,
         str(source or "").strip(),
         str(mhc_class or "").strip(),
@@ -217,9 +273,116 @@ def derive_sample_id(
         str(disease or "").strip(),
         str(attributed_sample_label or "").strip(),
     )
+    cond_str = str(condition_id or "").strip()
+    if cond_str:
+        parts = (*parts, cond_str)
     digest = hashlib.sha256("\x1f".join(parts).encode("utf-8")).hexdigest()[:12]
     prefix = f"pmid{pmid_str}" if pmid_str else "unpub"
     return f"{prefix}:{digest}"
+
+
+def _compute_sample_ids_with_patterns(
+    obs: pd.DataFrame,
+    *,
+    include_curated_conditions: bool = True,
+) -> tuple[pd.Series, pd.Series, pd.DataFrame, np.ndarray]:
+    """Compute deterministic ``sample_id`` values and curated condition patterns once."""
+    if obs.empty:
+        empty_str = pd.Series(dtype="string", index=obs.index)
+        return empty_str, empty_str, pd.DataFrame(), np.empty(0, dtype=np.int32)
+
+    if include_curated_conditions:
+        from .export import attribute_observation_condition_patterns
+
+        patterns_df, pattern_codes = attribute_observation_condition_patterns(obs)
+        if not patterns_df.empty and "condition_id" in patterns_df.columns:
+            pat_cond = (
+                patterns_df["condition_id"]
+                .astype("string")
+                .fillna("")
+                .str.strip()
+                .to_numpy(dtype=object)
+            )
+            cond_arr = pat_cond[pattern_codes]
+            cond_series = pd.Series(cond_arr, index=obs.index, dtype="string")
+        else:
+            cond_series = pd.Series("", index=obs.index, dtype="string")
+    else:
+        patterns_df = pd.DataFrame()
+        pattern_codes = np.empty(0, dtype=np.int32)
+        cond_series = pd.Series("", index=obs.index, dtype="string")
+
+    key_df = pd.DataFrame(index=obs.index)
+    if "pmid" in obs.columns:
+        pmid_num = pd.to_numeric(obs["pmid"], errors="coerce").astype("Int64")
+    else:
+        pmid_num = pd.Series(pd.NA, index=obs.index, dtype="Int64")
+    key_df["pmid"] = pmid_num.astype("string").fillna("")
+    for col in SAMPLE_KEY_COLUMNS[1:]:
+        key_df[col] = _str_series(obs, col)
+    key_df["_condition_id"] = cond_series
+
+    key_cols = [*SAMPLE_KEY_COLUMNS, "_condition_id"]
+    grp_codes = (
+        key_df.groupby(key_cols, sort=False, dropna=False, observed=True)
+        .ngroup()
+        .to_numpy(dtype=np.int32)
+    )
+    _, first_pos = np.unique(grp_codes, return_index=True)
+    unique_keys = key_df.iloc[first_pos]
+    unique_sids = np.array(
+        [
+            derive_sample_id(*row[:-1], condition_id=row[-1])
+            for row in unique_keys.itertuples(index=False, name=None)
+        ],
+        dtype=object,
+    )
+    sample_ids = pd.Series(unique_sids[grp_codes], index=obs.index, dtype="string")
+    return sample_ids, cond_series, patterns_df, pattern_codes
+
+
+def compute_sample_ids(
+    obs: pd.DataFrame,
+    *,
+    condition_ids: pd.Series | None = None,
+    include_curated_conditions: bool = True,
+) -> pd.Series:
+    """Compute deterministic ``sample_id`` values aligned with ``samples.parquet``."""
+    if obs.empty:
+        return pd.Series(dtype="string", index=obs.index)
+    if condition_ids is None:
+        sample_ids, _, _, _ = _compute_sample_ids_with_patterns(
+            obs,
+            include_curated_conditions=include_curated_conditions,
+        )
+        return sample_ids
+
+    key_df = pd.DataFrame(index=obs.index)
+    if "pmid" in obs.columns:
+        pmid_num = pd.to_numeric(obs["pmid"], errors="coerce").astype("Int64")
+    else:
+        pmid_num = pd.Series(pd.NA, index=obs.index, dtype="Int64")
+    key_df["pmid"] = pmid_num.astype("string").fillna("")
+    for col in SAMPLE_KEY_COLUMNS[1:]:
+        key_df[col] = _str_series(obs, col)
+    key_df["_condition_id"] = condition_ids.astype("string").fillna("").str.strip()
+
+    key_cols = [*SAMPLE_KEY_COLUMNS, "_condition_id"]
+    grp_codes = (
+        key_df.groupby(key_cols, sort=False, dropna=False, observed=True)
+        .ngroup()
+        .to_numpy(dtype=np.int32)
+    )
+    _, first_pos = np.unique(grp_codes, return_index=True)
+    unique_keys = key_df.iloc[first_pos]
+    unique_sids = np.array(
+        [
+            derive_sample_id(*row[:-1], condition_id=row[-1])
+            for row in unique_keys.itertuples(index=False, name=None)
+        ],
+        dtype=object,
+    )
+    return pd.Series(unique_sids[grp_codes], index=obs.index, dtype="string")
 
 
 def _str_series(df: pd.DataFrame, col: str) -> pd.Series:
@@ -339,16 +502,169 @@ def _resolve_row_proteome_species(df: pd.DataFrame) -> pd.Series:
     return pd.Series(merged["_proteome_id"].to_numpy(), index=df.index, dtype="string").fillna("")
 
 
+def _normalize_line_token(value: object) -> str:
+    """Normalize a cell-line label to lowercase alphanumerics for bulk-proteomics matching."""
+    text = str(value or "").strip().lower()
+    if not text:
+        return ""
+    return _ALNUM_LINE_RE.sub("", text)
+
+
+@lru_cache(maxsize=2048)
+def _is_chimeric_mhc_host(host_species: str, mhc_species: str) -> bool:
+    """True when both host and MHC species resolve to distinct non-nested vertebrate taxa."""
+    h = str(host_species or "").strip()
+    m = str(mhc_species or "").strip()
+    if not h or not m or h == m:
+        return False
+    import mhcgnomes
+
+    sp_h = mhcgnomes.Species.get(h)
+    sp_m = mhcgnomes.Species.get(m)
+    if sp_h is None or sp_m is None:
+        return False
+    if sp_h == sp_m:
+        return False
+    return not (sp_h.is_ancestor_of(sp_m) or sp_m.is_ancestor_of(sp_h))
+
+
+def _resolve_row_host_species(df: pd.DataFrame) -> pd.Series:
+    """Normalize per-row host species from ``host`` / ``host_organism`` without mutating ``df``."""
+    from .curation import normalize_species
+    from .mhc_genotypes import infer_host_species
+
+    col = (
+        "host"
+        if "host" in df.columns
+        else ("host_organism" if "host_organism" in df.columns else None)
+    )
+    if col is None or df.empty:
+        return pd.Series("", index=df.index, dtype="string")
+    raw = _str_series(df, col)
+    unique_vals = pd.unique(raw)
+    mapping: dict[str, str] = {}
+    for val in unique_vals:
+        text = str(val or "").strip()
+        if not text or text.lower() in _UNKNOWN_ORGANISM_TOKENS:
+            mapping[text] = ""
+            continue
+        inferred = infer_host_species(text)
+        if inferred:
+            mapping[text] = inferred
+            continue
+        norm = normalize_species(text)
+        mapping[text] = "" if not norm or norm.lower() in _UNKNOWN_ORGANISM_TOKENS else norm
+    return raw.astype("string").map(mapping).fillna("")
+
+
+def _bulk_proteomics_lookup(
+    bulk_proteomics: pd.DataFrame | None,
+) -> tuple[frozenset[tuple[str, str]], frozenset[str]]:
+    """Build normalized ``(line_token, species)`` and ``line_token`` sets from ``bulk_proteomics``."""
+    if bulk_proteomics is None or bulk_proteomics.empty:
+        return frozenset(), frozenset()
+    from .curation import normalize_species
+
+    line_col = (
+        "cell_line_name"
+        if "cell_line_name" in bulk_proteomics.columns
+        else ("cell_line" if "cell_line" in bulk_proteomics.columns else None)
+    )
+    if line_col is None:
+        return frozenset(), frozenset()
+    lines = _str_series(bulk_proteomics, line_col)
+    if "species" in bulk_proteomics.columns:
+        species = _str_series(bulk_proteomics, "species")
+        pairs_df = pd.DataFrame({"line": lines, "species": species}).drop_duplicates()
+    else:
+        pairs_df = pd.DataFrame({"line": lines, "species": ""}).drop_duplicates()
+
+    with_species: set[tuple[str, str]] = set()
+    any_species: set[str] = set()
+    for line_val, sp_val in pairs_df.itertuples(index=False, name=None):
+        tok = _normalize_line_token(line_val)
+        if not tok:
+            continue
+        any_species.add(tok)
+        norm_sp = normalize_species(str(sp_val or "").strip()) if sp_val else ""
+        if norm_sp:
+            with_species.add((tok, norm_sp))
+    return frozenset(with_species), frozenset(any_species)
+
+
+def _consensus_condition_record(
+    pattern_rows: list[dict[str, object]],
+) -> dict[str, object]:
+    """Combine attributed condition metadata across patterns sharing one ``sample_id``."""
+    if not pattern_rows:
+        return {
+            col: (False if col in _SAMPLE_CONDITION_BOOL_COLUMNS else "")
+            for col in SAMPLE_CONDITION_COLUMNS
+        }
+    if len(pattern_rows) == 1:
+        row = pattern_rows[0]
+        out: dict[str, object] = {}
+        for col in SAMPLE_CONDITION_COLUMNS:
+            val = row.get(col, False if col in _SAMPLE_CONDITION_BOOL_COLUMNS else "")
+            if col in _SAMPLE_CONDITION_BOOL_COLUMNS:
+                out[col] = bool(val) if not pd.isna(val) else False
+            else:
+                out[col] = (
+                    "" if val is None or (isinstance(val, float) and np.isnan(val)) else str(val)
+                )
+        return out
+
+    out = {}
+    any_arm_disagreement = False
+    for col in SAMPLE_CONDITION_COLUMNS:
+        if col in _SAMPLE_CONDITION_BOOL_COLUMNS:
+            vals = {bool(r.get(col, False)) for r in pattern_rows}
+            out[col] = (
+                any(vals)
+                if col == "study_apm_perturbed"
+                else (next(iter(vals)) if len(vals) == 1 else False)
+            )
+            continue
+        vals_str = {
+            ""
+            if r.get(col) is None or (isinstance(r.get(col), float) and np.isnan(r.get(col)))
+            else str(r.get(col))
+            for r in pattern_rows
+        }
+        if len(vals_str) == 1:
+            out[col] = next(iter(vals_str))
+        else:
+            out[col] = ""
+            if col != "sample_attribution":
+                any_arm_disagreement = True
+
+    if any_arm_disagreement:
+        for col in _SAMPLE_CONSENSUS_CLEAR_COLUMNS:
+            if col in out:
+                out[col] = ""
+        if not out.get("sample_attribution"):
+            out["sample_attribution"] = (
+                "group_ambiguous" if out.get("sample_group") else "pmid_ambiguous"
+            )
+    return out
+
+
 def build_samples_table(
     obs: pd.DataFrame,
     *,
     primary_flanks: pd.DataFrame | None = None,
+    bulk_proteomics: pd.DataFrame | None = None,
+    line_expression: pd.DataFrame | None = None,
+    include_curated_conditions: bool = True,
+    _precomputed_attribution: tuple[pd.Series, pd.Series, pd.DataFrame, np.ndarray] | None = None,
 ) -> pd.DataFrame:
     """Build the compact cohort/sample index table (``samples.parquet``) from MS observations (#990).
 
-    One row per unique :data:`SAMPLE_KEY_COLUMNS` tuple, carrying study/sample
-    metadata, ``src_*`` flags, resolved ``proteome_id``, and explicit-unit
-    peptide and flank counts.
+    One row per unique ``(*SAMPLE_KEY_COLUMNS, condition_id)`` cohort/arm,
+    carrying study/sample metadata, ``src_*`` flags, curated experimental
+    condition/perturbation/APM/species-context fields, anatomical organ and
+    host-species context, expression/bulk-proteomics availability, resolved
+    ``proteome_id``, and explicit-unit peptide and flank counts.
     """
     base_cols = [
         "sample_id",
@@ -373,9 +689,40 @@ def build_samples_table(
         "n_mapped_peptides",
         "n_flanked_peptides",
         "flank_coverage",
+        *SAMPLE_CONDITION_COLUMNS,
+        *SAMPLE_CONTEXT_EXTRA_COLUMNS,
     ]
     if obs.empty:
-        return pd.DataFrame(columns=base_cols)
+        empty = pd.DataFrame(columns=base_cols)
+        for col in _SAMPLE_CONDITION_BOOL_COLUMNS | {
+            "is_monoallelic",
+            *SRC_FLAG_COLUMNS,
+            "is_vital_organ",
+            "is_chimeric_mhc_host",
+            "has_line_expression",
+            "has_bulk_proteomics",
+        }:
+            empty[col] = empty[col].astype(bool)
+        empty["pmid"] = empty["pmid"].astype("Int64")
+        empty["expression_tier"] = empty["expression_tier"].astype("int64")
+        for col in (
+            "n_rows",
+            "n_unique_peptides",
+            "n_clean_peptides",
+            "n_mapped_peptides",
+            "n_flanked_peptides",
+        ):
+            empty[col] = empty[col].astype("int64")
+        empty["flank_coverage"] = empty["flank_coverage"].astype("float64")
+        return empty
+
+    if _precomputed_attribution is not None:
+        sample_ids, cond_series, patterns_df, pattern_codes = _precomputed_attribution
+    else:
+        sample_ids, cond_series, patterns_df, pattern_codes = _compute_sample_ids_with_patterns(
+            obs,
+            include_curated_conditions=include_curated_conditions,
+        )
 
     work = pd.DataFrame(index=obs.index)
     if "pmid" in obs.columns:
@@ -386,6 +733,8 @@ def build_samples_table(
 
     for col in SAMPLE_KEY_COLUMNS[1:]:
         work[col] = _str_series(obs, col)
+    work["_condition_id"] = cond_series.astype("string").fillna("").str.strip()
+    work["sample_id"] = sample_ids.astype("string")
     work["antigen_expression_mode"] = (
         _str_series(obs, "antigen_expression_mode").astype("string").replace("", "unknown")
     )
@@ -393,10 +742,14 @@ def build_samples_table(
     work["is_monoallelic"] = _bool_series(obs, "is_monoallelic")
     work["peptide"] = _str_series(obs, "peptide")
     work["proteome_id"] = _resolve_row_proteome_species(obs)
+    work["_host_species"] = _resolve_row_host_species(obs)
     work["_ref_title_non_empty"] = work["reference_title"].mask(
         work["reference_title"].eq(""), pd.NA
     )
     work["_proteome_id_non_empty"] = work["proteome_id"].mask(work["proteome_id"].eq(""), pd.NA)
+    work["_host_species_non_empty"] = work["_host_species"].mask(
+        work["_host_species"].eq(""), pd.NA
+    )
 
     clean_mask = (
         work["peptide"].str.match(_CANONICAL_PEPTIDE_RE, na=False)
@@ -442,8 +795,9 @@ def build_samples_table(
             merged["_has_flank"].fillna(False).to_numpy(dtype=bool), pd.NA
         )
 
-    group_cols = ["_pmid_key", *SAMPLE_KEY_COLUMNS[1:]]
+    group_cols = ["_pmid_key", *SAMPLE_KEY_COLUMNS[1:], "_condition_id"]
     agg_spec: dict[str, tuple[str, object]] = {
+        "sample_id": ("sample_id", "first"),
         "antigen_expression_mode": ("antigen_expression_mode", "first"),
         "_n_modes": ("antigen_expression_mode", "nunique"),
         "pmid": ("pmid", "first"),
@@ -451,6 +805,7 @@ def build_samples_table(
         "is_monoallelic": ("is_monoallelic", "any"),
         **{flag: (flag, "any") for flag in SRC_FLAG_COLUMNS},
         "proteome_id": ("_proteome_id_non_empty", "first"),
+        "host_species": ("_host_species_non_empty", "first"),
         "n_rows": ("peptide", "size"),
         "n_unique_peptides": ("peptide", "nunique"),
         "n_clean_peptides": ("_clean_peptide", "nunique"),
@@ -463,6 +818,7 @@ def build_samples_table(
     grouped.loc[grouped.pop("_n_modes").gt(1), "antigen_expression_mode"] = "unknown"
     grouped["reference_title"] = grouped["reference_title"].astype("string").fillna("")
     grouped["proteome_id"] = grouped["proteome_id"].astype("string").fillna("")
+    grouped["host_species"] = grouped["host_species"].astype("string").fillna("")
     if not has_flanks:
         grouped["n_mapped_peptides"] = np.int64(0)
         grouped["n_flanked_peptides"] = np.int64(0)
@@ -472,10 +828,148 @@ def build_samples_table(
         numer = grouped["n_flanked_peptides"].to_numpy(dtype=np.float64)
         grouped["flank_coverage"] = np.where(denom > 0, numer / denom, np.nan)
 
-    grouped["sample_id"] = [
-        derive_sample_id(*vals)
-        for vals in grouped[list(SAMPLE_KEY_COLUMNS)].itertuples(index=False, name=None)
-    ]
+    # Attach curated condition/perturbation/APM/species-context columns via compact pattern map.
+    if include_curated_conditions and not patterns_df.empty and len(pattern_codes) == len(obs):
+        sid_to_pats: dict[str, list[int]] = {}
+        pair_df = pd.DataFrame(
+            {
+                "sample_id": work["sample_id"].to_numpy(),
+                "_pat": pattern_codes,
+            }
+        ).drop_duplicates()
+        for sid_val, pat_idx in pair_df.itertuples(index=False, name=None):
+            sid_to_pats.setdefault(str(sid_val), []).append(int(pat_idx))
+        pat_cols = [c for c in SAMPLE_CONDITION_COLUMNS if c in patterns_df.columns]
+        pat_records = patterns_df[pat_cols].to_dict(orient="records")
+        cond_records = [
+            _consensus_condition_record([pat_records[i] for i in sid_to_pats.get(str(sid), ())])
+            for sid in grouped["sample_id"].tolist()
+        ]
+        cond_frame = pd.DataFrame(cond_records, index=grouped.index)
+        for col in SAMPLE_CONDITION_COLUMNS:
+            grouped[col] = cond_frame[col]
+    else:
+        for col in SAMPLE_CONDITION_COLUMNS:
+            grouped[col] = False if col in _SAMPLE_CONDITION_BOOL_COLUMNS else ""
+
+    for col in _SAMPLE_CONDITION_BOOL_COLUMNS:
+        grouped[col] = grouped[col].astype("boolean").fillna(False).astype(bool)
+
+    # Fallback host_species from curated species-context when raw obs host is blank.
+    for fallback_col in ("in_vivo_host_species", "presenting_species"):
+        if fallback_col in grouped.columns:
+            fb = grouped[fallback_col].astype("string").fillna("").str.strip()
+            grouped["host_species"] = grouped["host_species"].where(
+                grouped["host_species"].ne(""), fb
+            )
+
+    # Anatomical organ + vital-organ classification (#1016).
+    from .curation import classify_tissue_anatomy, normalize_species
+    from .line_expression import (
+        _ENGINEERED,
+        _curated_engineering,
+        _find_anchor_by_label,
+        resolve_sample_expression_anchor,
+    )
+
+    tissue_cache: dict[str, tuple[str, bool]] = {}
+    organs: list[str] = []
+    vitals: list[bool] = []
+    for raw_tissue in grouped["source_tissue"].astype("string").fillna("").tolist():
+        if raw_tissue not in tissue_cache:
+            anat = classify_tissue_anatomy(raw_tissue)
+            tissue_cache[raw_tissue] = (
+                str(anat.get("canonical_organ") or ""),
+                bool(anat.get("is_vital_organ", False)),
+            )
+        org, vit = tissue_cache[raw_tissue]
+        organs.append(org)
+        vitals.append(vit)
+    grouped["canonical_organ"] = pd.Series(organs, index=grouped.index, dtype="string")
+    grouped["is_vital_organ"] = pd.Series(vitals, index=grouped.index, dtype=bool)
+
+    grouped["is_chimeric_mhc_host"] = pd.Series(
+        [
+            _is_chimeric_mhc_host(h, m)
+            for h, m in zip(
+                grouped["host_species"].astype("string").fillna("").tolist(),
+                grouped["mhc_species"].astype("string").fillna("").tolist(),
+            )
+        ],
+        index=grouped.index,
+        dtype=bool,
+    )
+
+    # Expression anchor & bulk proteomics cross-modality flags.
+    avail_line_keys: frozenset[str] = frozenset()
+    if (
+        line_expression is not None
+        and not line_expression.empty
+        and "line_key" in line_expression.columns
+    ):
+        avail_line_keys = frozenset(
+            line_expression["line_key"].astype("string").dropna().str.strip().unique().tolist()
+        ) - {""}
+    bulk_pairs, bulk_lines = _bulk_proteomics_lookup(bulk_proteomics)
+
+    line_keys: list[str] = []
+    expr_tiers: list[int] = []
+    expr_backends: list[str] = []
+    has_line_expr: list[bool] = []
+    has_bulk_prot: list[bool] = []
+    for pmid_val, s_lbl, cl_name, c_type, s_tissue, mhc_sp, host_sp in zip(
+        grouped["pmid"].tolist(),
+        grouped["sample_label"].astype("string").fillna("").tolist(),
+        grouped["cell_line_name"].astype("string").fillna("").tolist(),
+        grouped["cell_type"].astype("string").fillna("").tolist(),
+        grouped["source_tissue"].astype("string").fillna("").tolist(),
+        grouped["mhc_species"].astype("string").fillna("").tolist(),
+        grouped["host_species"].astype("string").fillna("").tolist(),
+    ):
+        pmid_int = None if pd.isna(pmid_val) else int(pmid_val)
+        anchor = resolve_sample_expression_anchor(
+            sample_label=s_lbl or cl_name,
+            cell_name=cl_name or c_type or None,
+            pmid=pmid_int,
+            lineage_tissue=s_tissue or None,
+        )
+        lk = str(anchor.expression_key or "")
+        tier = int(anchor.expression_match_tier)
+        backend = str(anchor.expression_backend or "")
+        if avail_line_keys and lk not in avail_line_keys and tier >= 3:
+            joined = " ".join(p for p in (s_lbl or cl_name, cl_name or c_type) if p)
+            matched_entry = _find_anchor_by_label(joined)
+            if matched_entry is not None:
+                entry_key = str(matched_entry[0].get("expression_key") or "")
+                if entry_key and entry_key in avail_line_keys:
+                    eng_state, _ = _curated_engineering(pmid_int, s_lbl or cl_name)
+                    lk = entry_key
+                    tier = 2 if eng_state == _ENGINEERED else 1
+                    backend = str(matched_entry[0].get("expression_backend") or backend)
+        line_keys.append(lk)
+        expr_tiers.append(tier)
+        expr_backends.append(backend)
+        has_line_expr.append(bool(lk and lk in avail_line_keys))
+
+        cand_toks = [
+            tok for tok in (_normalize_line_token(cl_name), _normalize_line_token(lk)) if tok
+        ]
+        sp_hint = normalize_species(host_sp or mhc_sp) if (host_sp or mhc_sp) else ""
+        matched_bulk = False
+        for tok in cand_toks:
+            if tok in bulk_lines and (
+                not sp_hint or not bulk_pairs or (tok, sp_hint) in bulk_pairs
+            ):
+                matched_bulk = True
+                break
+        has_bulk_prot.append(matched_bulk)
+
+    grouped["line_key"] = pd.Series(line_keys, index=grouped.index, dtype="string")
+    grouped["expression_tier"] = pd.Series(expr_tiers, index=grouped.index, dtype="int64")
+    grouped["expression_backend"] = pd.Series(expr_backends, index=grouped.index, dtype="string")
+    grouped["has_line_expression"] = pd.Series(has_line_expr, index=grouped.index, dtype=bool)
+    grouped["has_bulk_proteomics"] = pd.Series(has_bulk_prot, index=grouped.index, dtype=bool)
+
     grouped["pmid"] = pd.to_numeric(grouped["pmid"], errors="coerce").astype("Int64")
     for int_col in (
         "n_rows",
@@ -769,7 +1263,28 @@ def load_samples_index(
             if bundle is not None
             else dataset_path("observations.parquet", root=data_dir() if root is None else root)
         )
-        df = build_samples_table(pd.read_parquet(obs_p))
+        base_dir = obs_p.parent
+        pf_df = (
+            pd.read_parquet(base_dir / "primary_flanks.parquet")
+            if (base_dir / "primary_flanks.parquet").exists()
+            else None
+        )
+        bulk_df = (
+            pd.read_parquet(base_dir / "bulk_proteomics.parquet")
+            if (base_dir / "bulk_proteomics.parquet").exists()
+            else None
+        )
+        expr_df = (
+            pd.read_parquet(base_dir / "line_expression.parquet")
+            if (base_dir / "line_expression.parquet").exists()
+            else None
+        )
+        df = build_samples_table(
+            pd.read_parquet(obs_p),
+            primary_flanks=pf_df,
+            bulk_proteomics=bulk_df,
+            line_expression=expr_df,
+        )
     else:
         raise FileNotFoundError(
             f"{path} does not exist. Rebuild with `hitlist build` or run "
@@ -837,6 +1352,88 @@ def load_alleles(
     return df.reset_index(drop=True)
 
 
+@dataset_snapshot()
+def attach_sample_context(
+    obs: pd.DataFrame,
+    *,
+    bundle: str | Path | None = None,
+    root=None,
+    samples: pd.DataFrame | None = None,
+    columns: Iterable[str] | None = None,
+    compute_if_missing: bool = False,
+) -> pd.DataFrame:
+    """Join sample/cohort condition & context columns from ``samples.parquet`` onto ``obs``.
+
+    Joins via ``sample_id``. On ``v2.54.0+`` bundles ``obs`` already carries
+    ``sample_id`` as a foreign key; on pre-``v2.54.0`` frames lacking
+    ``sample_id``, computes it deterministically via :func:`compute_sample_ids`
+    (matching legacy ``samples.parquet`` automatically when ``condition_id`` is
+    absent from ``samples``).
+
+    When ``columns`` is ``None``, attaches every sample-context column from
+    ``samples`` that is not already present on ``obs`` (avoiding duplicate
+    ``_x``/``_y`` columns). Preserves exact row count and order of ``obs``.
+    """
+    if samples is None:
+        samples_df = load_samples_index(
+            bundle=bundle,
+            root=root,
+            compute_if_missing=compute_if_missing,
+        )
+    else:
+        samples_df = samples
+
+    if obs.empty:
+        out = obs.copy()
+        if "sample_id" not in out.columns:
+            out["sample_id"] = pd.Series(dtype="string", index=out.index)
+        requested = (
+            [c for c in columns if c != "sample_id" and c in samples_df.columns]
+            if columns is not None
+            else [c for c in samples_df.columns if c != "sample_id" and c not in out.columns]
+        )
+        for col in requested:
+            out[col] = pd.Series(dtype=samples_df[col].dtype, index=out.index)
+        return out
+
+    out = obs.copy()
+    has_sid = "sample_id" in out.columns and _str_series(out, "sample_id").ne("").all()
+    if not has_sid:
+        use_curated = "condition_id" in samples_df.columns
+        out["sample_id"] = compute_sample_ids(out, include_curated_conditions=use_curated)
+    else:
+        out["sample_id"] = out["sample_id"].astype("string")
+
+    if samples_df.empty or "sample_id" not in samples_df.columns:
+        return out
+
+    if columns is None:
+        join_cols = [c for c in samples_df.columns if c != "sample_id" and c not in out.columns]
+    else:
+        seen: set[str] = set()
+        join_cols = []
+        for col in columns:
+            if col == "sample_id" or col in seen or col not in samples_df.columns:
+                continue
+            seen.add(col)
+            join_cols.append(col)
+        # Drop any explicitly requested columns already on obs so right-hand values win cleanly.
+        overlap = [c for c in join_cols if c in out.columns]
+        if overlap:
+            out = out.drop(columns=overlap)
+
+    if not join_cols:
+        return out
+
+    right = samples_df[["sample_id", *join_cols]].drop_duplicates(
+        subset=["sample_id"], keep="first"
+    )
+    right["sample_id"] = right["sample_id"].astype("string")
+    merged = out.merge(right, on="sample_id", how="left", sort=False, validate="many_to_one")
+    merged.index = obs.index
+    return merged
+
+
 def write_bundle_summary_tables(
     obs: pd.DataFrame,
     binding: pd.DataFrame | None = None,
@@ -845,9 +1442,18 @@ def write_bundle_summary_tables(
     samples_out: Path,
     alleles_out: Path,
     primary_flanks: pd.DataFrame | None = None,
+    bulk_proteomics: pd.DataFrame | None = None,
+    line_expression: pd.DataFrame | None = None,
+    _precomputed_attribution: tuple[pd.Series, pd.Series, pd.DataFrame, np.ndarray] | None = None,
 ) -> dict[str, Path]:
     """Build and atomically write ``samples.parquet`` and ``alleles.parquet``."""
-    samples_df = build_samples_table(obs, primary_flanks=primary_flanks)
+    samples_df = build_samples_table(
+        obs,
+        primary_flanks=primary_flanks,
+        bulk_proteomics=bulk_proteomics,
+        line_expression=line_expression,
+        _precomputed_attribution=_precomputed_attribution,
+    )
     alleles_df = build_alleles_table(obs, binding=binding, other=other)
     atomic_write_parquet(samples_df, samples_out)
     atomic_write_parquet(alleles_df, alleles_out)
@@ -884,6 +1490,16 @@ def build_bundle_tables(
         if (base / "other_assays.parquet").exists()
         else None
     )
+    bulk_proteomics = (
+        pd.read_parquet(base / "bulk_proteomics.parquet")
+        if (base / "bulk_proteomics.parquet").exists()
+        else None
+    )
+    line_expression = (
+        pd.read_parquet(base / "line_expression.parquet")
+        if (base / "line_expression.parquet").exists()
+        else None
+    )
     mappings_file = base / "peptide_mappings.parquet"
     has_mappings = mappings_file.exists()
     proteomes_df = None
@@ -918,6 +1534,8 @@ def build_bundle_tables(
                 samples_out=dataset_path("samples.parquet", root=resolved_root),
                 alleles_out=dataset_path("alleles.parquet", root=resolved_root),
                 primary_flanks=primary_flanks,
+                bulk_proteomics=bulk_proteomics,
+                line_expression=line_expression,
             )
             if has_mappings and proteomes_df is not None and primary_flanks is not None:
                 p_out = dataset_path("proteomes.parquet", root=resolved_root)
@@ -949,6 +1567,8 @@ def build_bundle_tables(
         samples_out=out / "samples.parquet",
         alleles_out=out / "alleles.parquet",
         primary_flanks=primary_flanks,
+        bulk_proteomics=bulk_proteomics,
+        line_expression=line_expression,
     )
     if has_mappings and proteomes_df is not None and primary_flanks is not None:
         p_out = out / "proteomes.parquet"

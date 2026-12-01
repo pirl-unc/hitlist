@@ -39,10 +39,8 @@ import numpy as np
 import pandas as pd
 
 from .bundle_tables import (
-    SAMPLE_KEY_COLUMNS,
     _resolve_row_proteome_species,
     _str_series,
-    derive_sample_id,
 )
 from .dataset import bundle_path, dataset_path, dataset_snapshot
 from .downloads import data_dir, list_proteomes, lookup_proteome
@@ -721,19 +719,12 @@ def load_flanked_ligands(
         return df
 
     # Attach deterministic cohort sample_id and per-cohort flank_coverage.
-    key_cols_frame = pd.DataFrame(index=df.index)
-    key_cols_frame["pmid"] = (
-        pd.to_numeric(df["pmid"], errors="coerce").astype("Int64")
-        if "pmid" in df.columns
-        else pd.Series(pd.NA, index=df.index, dtype="Int64")
-    )
-    for col in SAMPLE_KEY_COLUMNS[1:]:
-        key_cols_frame[col] = _str_series(df, col)
-    unique_keys = key_cols_frame.drop_duplicates()
-    key_to_sid = {
-        row: derive_sample_id(*row) for row in unique_keys.itertuples(index=False, name=None)
-    }
-    df["sample_id"] = [key_to_sid[row] for row in key_cols_frame.itertuples(index=False, name=None)]
+    if "sample_id" in df.columns and _str_series(df, "sample_id").ne("").all():
+        df["sample_id"] = _str_series(df, "sample_id").astype("string")
+    else:
+        from .bundle_tables import compute_sample_ids
+
+        df["sample_id"] = compute_sample_ids(df, include_curated_conditions=True)
 
     def _group_flank_cov(group: pd.DataFrame) -> float:
         n_total = group["peptide"].nunique()

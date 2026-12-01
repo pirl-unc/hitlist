@@ -1219,12 +1219,20 @@ def _build_observations(
     from .bundle_tables import (
         MODALITY_ROW_GROUP_SIZE,
         MODALITY_SORT_COLUMNS,
+        _compute_sample_ids_with_patterns,
         narrow_modality_frame,
         write_bundle_summary_tables,
     )
 
     provenance_meta = provenance.write((obs, binding, other), contributors_path())
+    precomputed_attribution = _compute_sample_ids_with_patterns(
+        obs,
+        include_curated_conditions=True,
+    )
     obs_out = narrow_modality_frame(obs, "ms")
+    if obs_out is obs:
+        obs_out = obs.copy()
+    obs_out["sample_id"] = pd.Categorical(precomputed_attribution[0].astype("string"))
     atomic_write_parquet(
         obs_out,
         out_path,
@@ -1275,20 +1283,6 @@ def _build_observations(
                 root=data_dir(),
             )
 
-    summary_paths = write_bundle_summary_tables(
-        obs,
-        binding=binding,
-        other=other,
-        samples_out=dataset_path("samples.parquet", root=data_dir()),
-        alleles_out=dataset_path("alleles.parquet", root=data_dir()),
-        primary_flanks=primary_flanks_df,
-    )
-    print(
-        f"Wrote {summary_paths['samples'].name} "
-        f"({summary_paths['samples'].stat().st_size / 1e3:.1f} KB) and "
-        f"{summary_paths['alleles'].name} "
-        f"({summary_paths['alleles'].stat().st_size / 1e3:.1f} KB)"
-    )
     provenance_meta["indexes"] = {
         "observations": file_digest(out_path),
         "binding": file_digest(binding_out),
@@ -1312,6 +1306,24 @@ def _build_observations(
     # --- Line-expression index (per-line RNA / transcript TPM) ---
     print("\nBuilding line_expression.parquet ...")
     line_expr_df = build_line_expression(verbose=True)
+
+    summary_paths = write_bundle_summary_tables(
+        obs,
+        binding=binding,
+        other=other,
+        samples_out=dataset_path("samples.parquet", root=data_dir()),
+        alleles_out=dataset_path("alleles.parquet", root=data_dir()),
+        primary_flanks=primary_flanks_df,
+        bulk_proteomics=bulk_df,
+        line_expression=line_expr_df,
+        _precomputed_attribution=precomputed_attribution,
+    )
+    print(
+        f"Wrote {summary_paths['samples'].name} "
+        f"({summary_paths['samples'].stat().st_size / 1e3:.1f} KB) and "
+        f"{summary_paths['alleles'].name} "
+        f"({summary_paths['alleles'].stat().st_size / 1e3:.1f} KB)"
+    )
 
     # Save metadata
     meta = {
