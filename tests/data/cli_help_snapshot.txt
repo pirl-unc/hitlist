@@ -1124,9 +1124,12 @@ options:
 
 ===== hitlist qc mutant-ligands --help =====
 usage: hitlist qc mutant-ligands [-h] [--mutations MUTATIONS] [--species SPECIES]
-                                 [--proteome-id PROTEOME_ID] [--min-pmids MIN_PMIDS]
+                                 [--proteome-id PROTEOME_ID] [--class MHC_CLASS]
+                                 [--min-pmids MIN_PMIDS]
                                  [--exclude-healthy | --no-exclude-healthy]
-                                 [--exclude-peptide EXCLUDE_PEPTIDE] [--output OUTPUT]
+                                 [--exclude-isobaric-il | --no-exclude-isobaric-il]
+                                 [--endogenous-only] [--exclude-peptide EXCLUDE_PEPTIDE]
+                                 [--package PACKAGE] [--output OUTPUT]
 
 options:
   -h, --help            show this help message and exit
@@ -1135,9 +1138,15 @@ options:
                         candidates
   --species SPECIES
   --proteome-id PROTEOME_ID
+  --class MHC_CLASS     Filter by MHC class (I or II)
   --min-pmids MIN_PMIDS
   --exclude-healthy, --no-exclude-healthy
+  --exclude-isobaric-il, --no-exclude-isobaric-il
+                        Exclude MS-indistinguishable I <-> L substitutions (default: true in
+                        discovery mode)
+  --endogenous-only     Keep only candidates with endogenous (non-engineered) MS observations
   --exclude-peptide EXCLUDE_PEPTIDE
+  --package PACKAGE     Verified evidence package directory (defaults to HITLIST_EVIDENCE_PACKAGE)
   --output OUTPUT, -o OUTPUT
 
 ===== hitlist qc resolution --help =====
