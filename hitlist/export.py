@@ -48,6 +48,7 @@ from .curation import (
     allele_to_serotype,
     classify_ms1_resolution_tier,
     expand_allele_components,
+    load_ms_acquisition,
     load_pmid_overrides,
     mhc_class_of,
     mhc_species_of,
@@ -87,6 +88,9 @@ _ACQUISITION_FIELDS = (
     "labeling",
     "search_engine",
     "fdr",
+    "proteomics_accessions",
+    "search_database_scope",
+    "genomics_accessions",
 )
 _UNKNOWN_DEFAULT_ACQUISITION_FIELDS: frozenset[str] = frozenset(
     {"ms1_resolution_tier", "prep_protocol", "search_mode"}
@@ -130,6 +134,9 @@ _CATEGORICAL_EXPORT_METADATA_COLS: tuple[str, ...] = (
     "ip_antibody",
     "search_engine",
     "fdr",
+    "proteomics_accessions",
+    "search_database_scope",
+    "genomics_accessions",
     # NB: ``sample_label`` is deliberately NOT categoricalized — it's a
     # sample-identity column that consumers compare element-wise against
     # ``cell_name`` (itself already categorical), and two categoricals with
@@ -319,6 +326,9 @@ _TRAINING_DEFAULTS = {
     "ip_antibody": "",
     "search_engine": "",
     "fdr": "",
+    "proteomics_accessions": "",
+    "search_database_scope": "",
+    "genomics_accessions": "",
     "quantification_method": "",
     # Binding evidence has no MS sample, so it has no experimental condition
     # to report.  "" says exactly that; any other default would assert an
@@ -1335,9 +1345,11 @@ def generate_ms_samples_table(
     from .apm import apm_columns_for_sample
 
     overrides = load_pmid_overrides()
+    ms_acq_pmids = load_ms_acquisition()["pmids"]
     rows: list[dict] = []
 
     for pmid_int, entry in sorted(overrides.items()):
+        acq_entry = ms_acq_pmids.get(pmid_int, {})
         study_label = entry.get("study_label", "")
         # ``.get(key, default)`` semantics: an explicitly null / blank
         # ``species:`` means "unknown" and must not silently become human.
@@ -1442,7 +1454,12 @@ def generate_ms_samples_table(
                 **sample_mhc_metadata(sample),
             }
             for field in _ACQUISITION_FIELDS:
-                raw_val = sample.get(field) if sample.get(field) is not None else entry.get(field)
+                if sample.get(field) is not None:
+                    raw_val = sample.get(field)
+                elif entry.get(field) is not None:
+                    raw_val = entry.get(field)
+                else:
+                    raw_val = acq_entry.get(field)
                 if field == "search_modifications":
                     row[field] = serialize_search_modifications(raw_val)
                 elif field in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS:
@@ -1450,7 +1467,11 @@ def generate_ms_samples_table(
                 else:
                     row[field] = str(raw_val) if raw_val else ""
             row["instrument_type"] = _classify_instrument(row["instrument"])
-            explicit_tier = sample.get("ms1_resolution_tier") or entry.get("ms1_resolution_tier")
+            explicit_tier = (
+                sample.get("ms1_resolution_tier")
+                or entry.get("ms1_resolution_tier")
+                or acq_entry.get("ms1_resolution_tier")
+            )
             row["ms1_resolution_tier"] = classify_ms1_resolution_tier(
                 row["instrument"], explicit_tier=explicit_tier
             )
@@ -1532,6 +1553,7 @@ def _observation_eligible_samples(samples: pd.DataFrame) -> pd.DataFrame:
 
 _SAMPLE_ATTRIBUTION_KEY_COLUMNS: tuple[str, ...] = (
     "pmid",
+    "submission_id",
     "mhc_class",
     "mhc_restriction",
     "restriction_evidence",
@@ -1578,6 +1600,9 @@ def _run_curated_sample_attribution(
         "ip_antibody",
         "search_engine",
         "fdr",
+        "proteomics_accessions",
+        "search_database_scope",
+        "genomics_accessions",
         # APM perturbation block (#202) — propagated through the join
         # so consumers can filter / pivot on individual genes.  These
         # describe the matched sample's own condition, so they are only
@@ -2729,55 +2754,87 @@ def _run_curated_sample_attribution(
                 obs.loc[_rows, "supported_condition_ids"] = _supp_vals
                 obs.loc[_rows, "excluded_condition_ids"] = _excl_vals
 
-    # 3f) Study-level MS acquisition fallback for PMIDs without an arm match (#1037).
-    # Keeps per-arm values whenever present; fills study-level instrument /
-    # fragmentation / prep_protocol / search_mode / search_modifications and
-    # derives ms1_resolution_tier deterministically without fabricating unknowns.
+    # 3f) Study-level MS acquisition fallback for PMIDs without an arm match
+    # and direct IEDB submission_id cohorts (#1037, #1041).
+    # Precedence: per-arm ms_samples > pmid_overrides.yaml > ms_acquisition.yaml.
+    # Derives ms1_resolution_tier deterministically without fabricating unknowns.
     if not obs.empty:
-        study_acq_rows = []
-        for k, v in overrides.items():
-            inst = str(v.get("instrument") or "")
-            explicit_tier = v.get("ms1_resolution_tier")
+        ms_acq_bundle = load_ms_acquisition()
+        ms_acq_pmids = ms_acq_bundle["pmids"]
+        ms_acq_subs = ms_acq_bundle["submissions"]
+        all_study_pmids = sorted(set(overrides) | set(ms_acq_pmids))
+        _study_acq_cols = (
+            "instrument",
+            "instrument_type",
+            "ms1_resolution_tier",
+            "fragmentation",
+            "acquisition_mode",
+            "prep_protocol",
+            "ip_antibody",
+            "labeling",
+            "search_engine",
+            "search_mode",
+            "search_modifications",
+            "fdr",
+            "proteomics_accessions",
+            "search_database_scope",
+            "genomics_accessions",
+        )
+
+        def _acq_record(primary: dict, fallback: dict) -> dict | None:
+            def _pick(field: str, default: str = "") -> str:
+                p_val = primary.get(field)
+                f_val = fallback.get(field)
+                if field == "search_modifications":
+                    return serialize_search_modifications(p_val) or serialize_search_modifications(
+                        f_val
+                    )
+                p_str = str(p_val).strip() if p_val is not None else ""
+                f_str = str(f_val).strip() if f_val is not None else ""
+                if field in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS:
+                    if p_str and p_str != "unknown":
+                        return p_str
+                    if f_str and f_str != "unknown":
+                        return f_str
+                    return "unknown"
+                return p_str or f_str or default
+
+            inst = _pick("instrument")
+            explicit_tier = primary.get("ms1_resolution_tier") or fallback.get(
+                "ms1_resolution_tier"
+            )
             tier = classify_ms1_resolution_tier(inst, explicit_tier=explicit_tier)
-            prep = str(v.get("prep_protocol") or "").strip() or "unknown"
-            smode = str(v.get("search_mode") or "").strip() or "unknown"
-            smods = serialize_search_modifications(v.get("search_modifications"))
-            frag = str(v.get("fragmentation") or "")
-            acq = str(v.get("acquisition_mode") or "")
-            if (
-                inst
-                or tier != "unknown"
-                or frag
-                or acq
-                or prep != "unknown"
-                or smode != "unknown"
-                or smods
-            ):
-                study_acq_rows.append(
-                    {
-                        "_pmid_int": int(k),
-                        "instrument": inst,
-                        "instrument_type": _classify_instrument(inst),
-                        "ms1_resolution_tier": tier,
-                        "fragmentation": frag,
-                        "acquisition_mode": acq,
-                        "prep_protocol": prep,
-                        "search_mode": smode,
-                        "search_modifications": smods,
-                    }
-                )
+            rec = {
+                "instrument": inst,
+                "instrument_type": _classify_instrument(inst),
+                "ms1_resolution_tier": tier,
+                "fragmentation": _pick("fragmentation"),
+                "acquisition_mode": _pick("acquisition_mode"),
+                "prep_protocol": _pick("prep_protocol", "unknown"),
+                "ip_antibody": _pick("ip_antibody"),
+                "labeling": _pick("labeling"),
+                "search_engine": _pick("search_engine"),
+                "search_mode": _pick("search_mode", "unknown"),
+                "search_modifications": _pick("search_modifications"),
+                "fdr": _pick("fdr"),
+                "proteomics_accessions": _pick("proteomics_accessions"),
+                "search_database_scope": _pick("search_database_scope"),
+                "genomics_accessions": _pick("genomics_accessions"),
+            }
+            has_any = any(
+                (v not in ("", "unknown")) if c in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS else bool(v)
+                for c, v in rec.items()
+            )
+            return rec if has_any else None
+
+        study_acq_rows = []
+        for k in all_study_pmids:
+            rec = _acq_record(overrides.get(k, {}), ms_acq_pmids.get(k, {}))
+            if rec is not None:
+                study_acq_rows.append({"_pmid_int": int(k), **rec})
         if study_acq_rows:
             study_acq_df = pd.DataFrame(study_acq_rows).set_index("_pmid_int")
-            for col in (
-                "instrument",
-                "instrument_type",
-                "ms1_resolution_tier",
-                "fragmentation",
-                "acquisition_mode",
-                "prep_protocol",
-                "search_mode",
-                "search_modifications",
-            ):
+            for col in _study_acq_cols:
                 cur = _fillna_scalar_safe(obs[col], "").astype("string").str.strip()
                 fb = obs["_pmid_int"].map(study_acq_df[col]).astype("string").fillna("")
                 if col in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS:
@@ -2786,6 +2843,26 @@ def _run_curated_sample_attribution(
                     obs[col] = filled.mask(filled.eq(""), "unknown").astype(object)
                 else:
                     obs[col] = cur.where(cur.ne(""), fb).astype(object)
+
+        if ms_acq_subs and "submission_id" in obs.columns:
+            sub_rows = []
+            for sub_key, sub_entry in ms_acq_subs.items():
+                rec = _acq_record(sub_entry, {})
+                if rec is not None:
+                    sub_rows.append({"_sub_id": str(sub_key), **rec})
+            if sub_rows:
+                sub_df = pd.DataFrame(sub_rows).set_index("_sub_id")
+                sub_ids = _fillna_scalar_safe(obs["submission_id"], "").astype("string").str.strip()
+                for col in _study_acq_cols:
+                    cur = _fillna_scalar_safe(obs[col], "").astype("string").str.strip()
+                    fb = sub_ids.map(sub_df[col]).astype("string").fillna("")
+                    if col in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS:
+                        missing_mask = cur.eq("") | cur.eq("unknown")
+                        filled = cur.where(~missing_mask, fb)
+                        obs[col] = filled.mask(filled.eq(""), "unknown").astype(object)
+                    else:
+                        obs[col] = cur.where(cur.ne(""), fb).astype(object)
+
         for col in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS:
             cur = _fillna_scalar_safe(obs[col], "").astype("string").str.strip()
             obs[col] = cur.mask(cur.eq(""), "unknown").astype(object)

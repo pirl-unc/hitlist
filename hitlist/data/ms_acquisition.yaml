@@ -1,0 +1,3844 @@
+# Primary-source study-level MS acquisition, IP/labeling, search-DB scope,
+# and proteomics/genomics repository accessions (#18, #24, #40-#42, #56, #1037, #1041).
+# Merged as a study-level fallback beneath hitlist/data/pmid_overrides.yaml
+# and per-arm ms_samples overrides. Never fabricates unknowns.
+pmids:
+  7604034:
+    prep_protocol: acid_elution_ip
+    source: ncbi_pmc_html:PMC41559
+  8315383:
+    prep_protocol: acid_elution_ip
+    source: europepmc_xml:PMC2191090
+  8892091:
+    prep_protocol: acid_elution_ip
+    source: pubmed_abstract
+  9177214:
+    instrument: TSQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    source: ncbi_pmc_html:PMC21046
+  9207120:
+    prep_protocol: acid_elution_ip
+    source: ncbi_pmc_html:PMC23850
+  9751018:
+    prep_protocol: acid_elution_ip
+    source: pubmed_abstract
+  9823325:
+    prep_protocol: acid_elution_ip
+    source: pubmed_abstract
+  10518571:
+    instrument: TSQ
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    source: ncbi_pmc_html:PMC18407
+  10562307:
+    instrument: MALDI-TOF/TOF
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243
+    source: ncbi_pmc_html:PMC409844
+  11120772:
+    instrument: LTQ-FT;LCQ;TSQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2;B1.23.2;ME1
+    search_mode: de_novo
+    source: europepmc_xml:PMC2213507
+  11121542:
+    instrument: MALDI-TOF/TOF
+    prep_protocol: acid_elution_ip
+    source: pubmed_abstract
+  11172025:
+    instrument: LCQ;TSQ
+    prep_protocol: acid_elution_ip
+    search_engine: SEQUEST
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC29331
+  11465105:
+    search_engine: SEQUEST
+    search_mode: database_search
+    source: pubmed_abstract
+  11581311:
+    instrument: LCQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3
+    search_engine: SEQUEST
+    search_mode: hybrid
+    source: ncbi_pmc_html:PMC2193488
+  12010981:
+    instrument: LCQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_engine: SEQUEST
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC127998
+  12220628:
+    ip_antibody: W6/32
+    source: pubmed_abstract
+  12939341:
+    instrument: Q-TOF;MALDI-TOF/TOF
+    source: europepmc_xml:PMC2194191
+  14671086:
+    instrument: LTQ-FT
+    prep_protocol: acid_elution_ip
+    search_engine: SEQUEST
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC303425
+  14722359:
+    instrument: LCQ
+    fragmentation: CID
+    source: ncbi_pmc_html:PMC327144
+  15650875:
+    prep_protocol: acid_elution_ip
+    source: pubmed_abstract
+  16075062:
+    instrument: LCQ
+    prep_protocol: acid_elution_ip
+    search_engine: Mascot
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC1180544
+  16112985:
+    instrument: MALDI-TOF/TOF
+    source: pubmed_abstract
+  16185891:
+    instrument: LTQ-FT
+    source: pubmed_abstract
+  16874306:
+    instrument: Q-TOF
+    prep_protocol: acid_elution_ip
+    source: ncbi_pmc_html:PMC1538567
+  16879355:
+    prep_protocol: acid_elution_ip
+    source: pubmed_abstract
+  17145369:
+    instrument: MALDI-TOF/TOF
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    source: ncbi_pmc_html:PMC2269730
+  17975675:
+    instrument: Q-TOF
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC2045606
+  18160138:
+    instrument: MALDI-TOF/TOF
+    source: pubmed_abstract
+  18299400:
+    instrument: LTQ Orbitrap
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    search_engine: Mascot
+    search_mode: hybrid
+    source: europepmc_xml:PMC2275383
+  18299564:
+    instrument: QSTAR
+    prep_protocol: acid_elution_ip
+    ip_antibody: BB7.2
+    source: ncbi_pmc_html:PMC2268571
+  18507432:
+    instrument: MALDI-TOF/TOF;LTQ
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: BB7.2
+    search_engine: SEQUEST;X!Tandem
+    search_mode: hybrid
+    search_modifications: M:Oxidation
+    source: ncbi_pmc_html:PMC2515592
+  18512783:
+    search_mode: de_novo
+    source: pubmed_abstract
+  18612635:
+    instrument: LCQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3
+    search_engine: SEQUEST
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC3339847
+  18802479:
+    instrument: MALDI-TOF/TOF
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: BB7.2
+    search_engine: Mascot
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC2542849
+  19443418:
+    instrument: MALDI-TOF/TOF
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC2722781
+  19531498:
+    instrument: Q-TOF
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243
+    search_engine: Mascot
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC2742442
+  19615748:
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_database_scope: canonical_reference
+    source: pubmed_abstract
+  19748539:
+    instrument: QSTAR
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_mode: de_novo
+    source: ncbi_pmc_html:PMC2795087
+  19822231:
+    instrument: LTQ Orbitrap;LTQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: SEQUEST;Mascot;X!Tandem
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC2787804
+  19892989:
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC2828816
+  20112406:
+    labeling: iTRAQ
+    source: pubmed_abstract
+  20173027:
+    instrument: Q-TOF
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC3087292
+  20220067:
+    instrument: Orbitrap;MALDI-TOF/TOF
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC2913087
+  20484733:
+    instrument: LTQ Orbitrap
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3
+    search_engine: Mascot
+    search_mode: hybrid
+    source: ncbi_pmc_html:PMC2938112
+  20485683:
+    instrument: QSTAR
+    prep_protocol: acid_elution_ip
+    labeling: iTRAQ
+    search_engine: ProteinPilot
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC2868880
+  20934997:
+    instrument: MALDI-TOF/TOF
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC3012774
+  21037588:
+    instrument: MALDI-TOF/TOF;LTQ
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    source: europepmc_xml:PMC3058316
+  21081667:
+    instrument: LTQ Orbitrap;QSTAR
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: Mascot;X!Tandem
+    search_mode: database_search
+    search_modifications: C:Cysteinylation;N/Q:Deamidation
+    fdr: 0.6%
+    source: ncbi_pmc_html:PMC3047150
+  21209280:
+    instrument: Q-TOF
+    source: ncbi_pmc_html:PMC3124313
+  21654843:
+    instrument: LTQ
+    source: pubmed_abstract
+  21872626:
+    instrument: LTQ Orbitrap
+    source: pubmed_abstract
+  21900247:
+    instrument: QSTAR;MALDI-TOF/TOF
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    source: ncbi_pmc_html:PMC3199512
+  21913724:
+    instrument: LTQ Orbitrap XL;LTQ Orbitrap;LTQ
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    search_engine: SEQUEST;Mascot;X!Tandem
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    source: ncbi_pmc_html:PMC3270889
+  21952136:
+    instrument: LTQ Orbitrap
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3
+    search_engine: Mascot
+    search_mode: database_search
+    source: europepmc_xml:PMC3202804
+  21993680:
+    instrument: LTQ Orbitrap
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC3248936
+  22235280:
+    instrument: Q-TOF
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    source: europepmc_xml:PMC3250420
+  22246683:
+    instrument: Orbitrap;LTQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC3297201
+  22299025:
+    instrument: MALDI-TOF/TOF;LTQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243;Tu39;G46-2.6
+    search_engine: SEQUEST
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC3267721
+  22348091:
+    instrument: Orbitrap;LTQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: SEQUEST
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC3279363
+  22522618:
+    instrument: LTQ-FT
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC3379678
+  22638550:
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243;HB-55
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC11029050
+  22645359:
+    instrument: Orbitrap
+    fragmentation: ETD
+    source: ncbi_pmc_html:PMC3382472
+  22869377:
+    instrument: Q-TOF;MALDI-TOF/TOF
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: de_novo
+    search_modifications: M:Oxidation;N/Q:Deamidation
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC3460442
+  22872234:
+    instrument: TripleTOF 5600
+    prep_protocol: acid_elution_ip
+    search_engine: ProteinPilot
+    search_mode: database_search
+    source: europepmc_xml:PMC3478525
+  22942358:
+    instrument: LTQ
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: SEQUEST
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC3494186
+  23147993:
+    prep_protocol: acid_elution_ip
+    ip_antibody: BB7.2
+    source: ncbi_pmc_html:PMC3537920
+  23328677:
+    prep_protocol: acid_elution_ip
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC3903896
+  23382674:
+    instrument: LTQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3
+    labeling: SILAC
+    source: ncbi_pmc_html:PMC3561264
+  23386199:
+    instrument: LTQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: SEQUEST
+    search_mode: database_search
+    fdr: 7%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC3798073
+  23430249:
+    instrument: LTQ Orbitrap XL;MALDI-TOF/TOF
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;ME1
+    search_engine: Proteome Discoverer;SEQUEST;Mascot
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC3624468
+  23481700:
+    instrument: LTQ-FT
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_modifications: S/T/Y:Phosphorylation;C:Cysteinylation
+    fdr: 1%;10%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC3708169
+  23543059:
+    instrument: LTQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: SEQUEST
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC3635741
+  23555621:
+    instrument: LTQ Orbitrap XL;MALDI-TOF/TOF;LCQ
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;PA2.1;ME1
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC3608615
+  23762485:
+    instrument: QSTAR
+    source: europepmc_xml:PMC3677933
+  23817722:
+    instrument: Q-TOF
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243;HB-95;HB-55
+    genomics_accessions: GSE27556
+    source: ncbi_pmc_html:PMC11028602
+  23867464:
+    instrument: LTQ Orbitrap XL;LTQ Orbitrap;MALDI-TOF/TOF;LTQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC3764788
+  23926201:
+    instrument: TripleTOF 5600
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6002776
+  23933335:
+    instrument: LCQ
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    search_engine: SEQUEST
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC3778375
+  24032635:
+    ip_antibody: W6/32;BB7.2
+    genomics_accessions: GSE39754
+    source: ncbi_pmc_html:PMC4137325
+  24108701:
+    instrument: LTQ Orbitrap;LTQ-FT;LTQ
+    fragmentation: ETD
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_mode: database_search
+    search_modifications: M:Oxidation;S/T/Y:Phosphorylation
+    source: ncbi_pmc_html:PMC3888030
+  24244658:
+    instrument: LTQ Orbitrap XL;LTQ Orbitrap
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: C:Carbamidomethyl
+    source: europepmc_xml:PMC3828219
+  24352655:
+    instrument: MALDI-TOF/TOF
+    source: ncbi_pmc_html:PMC3924265
+  24366607:
+    instrument: TripleTOF 5600
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation;S/T/Y:Phosphorylation
+    fdr: 2.4%;5%
+    proteomics_accessions: PXD000450
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC3916647
+  24599530:
+    instrument: Q-TOF
+    prep_protocol: acid_elution_ip
+    search_mode: de_novo
+    source: ncbi_pmc_html:PMC4018886
+  24616531:
+    fragmentation: EThcD
+    search_mode: database_search
+    fdr: 1%
+    source: pubmed_abstract
+  24706797:
+    instrument: LTQ Orbitrap
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: Proteome Discoverer
+    search_mode: database_search
+    search_database_scope: noncanonical_orf_db
+    source: ncbi_pmc_html:PMC3992684
+  24714562:
+    instrument: LTQ Orbitrap Elite;Orbitrap Fusion;Q Exactive HF
+    fragmentation: HCD
+    search_engine: Mascot;PEAKS;MaxQuant
+    search_mode: database_search
+    search_modifications: C:Cysteinylation
+    fdr: 5%
+    proteomics_accessions: PASS00270;PXD001898;PXD015039;PXD020620;PXD048006
+    search_database_scope: canonical_reference
+    genomics_accessions: GSE48918;PRJNA210790
+    source: europepmc_xml:PMC3996541
+  24715725:
+    instrument: Q Exactive;LTQ Orbitrap;Q Exactive Plus;LTQ Orbitrap XL
+    fragmentation: HCD;CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    labeling: SILAC
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: C:Carbamidomethyl;M:Oxidation;N-term:Acetylation
+    proteomics_accessions: PXD009801
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC4000780
+  24971174:
+    instrument: Orbitrap
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer
+    search_mode: database_search
+    source: europepmc_xml:PMC4058288
+  25102056:
+    instrument: LTQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: SEQUEST
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC4125149
+  25135637:
+    instrument: TripleTOF 5600
+    prep_protocol: acid_elution_ip
+    ip_antibody: SPV-L3;28-14-8S
+    search_engine: ProteinPilot
+    search_mode: database_search
+    search_modifications: C:Cysteinylation
+    source: ncbi_pmc_html:PMC4183829
+  25428506:
+    search_database_scope: somatic_variant_db
+    source: pubmed_abstract
+  25428507:
+    instrument: Orbitrap
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3
+    search_engine: Proteome Discoverer;SEQUEST;Mascot
+    search_mode: database_search
+    fdr: 5%
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC4279952
+  25502872:
+    instrument: Q Exactive
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: SPV-L3
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    proteomics_accessions: PXD001205
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC4297300
+  25505266:
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    source: ncbi_pmc_html:PMC4317018
+  25548167:
+    instrument: LTQ Orbitrap XL
+    fragmentation: CID
+    ip_antibody: W6/32;L243;Tu39
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    fdr: 5%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC4299203
+  25576301:
+    instrument: Q Exactive
+    fragmentation: EThcD;HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: MaxQuant;Andromeda;Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation;C:Carbamidomethyl
+    fdr: 1%;5%
+    proteomics_accessions: PXD000394
+    search_database_scope: canonical_reference;somatic_variant_db
+    source: ncbi_pmc_html:PMC4349985
+  25576336:
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: BB7.2
+    search_engine: Mascot
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC4351150
+  25605945:
+    instrument: Q Exactive
+    search_engine: Mascot
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC4321303
+  25645385:
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    source: pubmed_abstract
+  25646416:
+    acquisition_mode: DIA
+    source: pubmed_abstract
+  25802875:
+    instrument: Orbitrap
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    source: europepmc_xml:PMC4353853
+  25810538:
+    instrument: LTQ Orbitrap Velos;TripleTOF 5600
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    labeling: SILAC
+    search_engine: PEAKS
+    search_mode: de_novo
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC4442425
+  25837513:
+    proteomics_accessions: MSV000079125
+    genomics_accessions: PRJNA278450
+    source: ncbi_pmc_html:PMC4549796
+  25860507:
+    instrument: Q Exactive;TripleTOF 5600;MALDI-TOF/TOF
+    fragmentation: HCD;CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: B1.23.2
+    search_mode: database_search
+    fdr: 1%
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC4420994
+  25892735:
+    instrument: Q Exactive
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC4587329
+  26024233:
+    instrument: LTQ-FT
+    fragmentation: ETD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC4449000
+  26154972:
+    instrument: LTQ Orbitrap Elite;LTQ Orbitrap XL;TripleTOF 5600;LTQ Orbitrap
+    fragmentation: HCD;CID
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS;MaxQuant;Mascot;Comet;MS-GF+;X!Tandem
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 0.5%;1%
+    proteomics_accessions: PASS00666;PXD001872;PXD001904
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC4507788
+  26280087:
+    instrument: Orbitrap Fusion
+    source: ncbi_pmc_html:PMC4603548
+  26375851:
+    instrument: LTQ Orbitrap XL;LTQ
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2;B1.23.2
+    search_mode: database_search
+    fdr: 5%
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC4574158
+  26399241:
+    instrument: LTQ-FT
+    fragmentation: ETD
+    prep_protocol: acid_elution_ip
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC4783141
+  26495903:
+    instrument: Orbitrap
+    search_mode: database_search
+    fdr: 1%
+    source: pubmed_abstract
+  26552660:
+    instrument: Orbitrap
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC4701785
+  26579122:
+    instrument: LTQ Orbitrap XL;LTQ
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2;B1.23.2
+    search_mode: database_search
+    fdr: 5%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC4629467
+  26707565:
+    prep_protocol: acid_elution_ip
+    ip_antibody: SPV-L3;IVA12
+    source: ncbi_pmc_html:PMC4828309
+  26728094:
+    instrument: LTQ Orbitrap Elite
+    search_engine: Mascot
+    search_mode: database_search
+    search_modifications: C:Cysteinylation;M:Oxidation;S/T/Y:Phosphorylation;N/Q:Deamidation
+    fdr: 5%
+    proteomics_accessions: PASS00270;PXD001898
+    search_database_scope: canonical_reference
+    genomics_accessions: GSE67174
+    source: europepmc_xml:PMC4728431
+  26740625:
+    instrument: Q Exactive;LTQ Orbitrap Velos;LTQ
+    fragmentation: HCD;ETD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    labeling: SILAC
+    search_engine: PEAKS
+    search_mode: hybrid
+    search_modifications: M:Oxidation
+    fdr: 0.1%;1%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC4786700
+  26758079:
+    instrument: LTQ Orbitrap XL
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC4799800
+  26768311:
+    instrument: LTQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: SEQUEST
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    genomics_accessions: phs000640
+    source: ncbi_pmc_html:PMC4920078
+  26811146:
+    instrument: TripleTOF 5600
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    proteomics_accessions: PXD004964
+    search_database_scope: canonical_reference
+    source: pride_verified:PXD004964
+  26819371:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant;Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    fdr: 5%
+    search_database_scope: somatic_variant_db
+    source: europepmc_xml:PMC4868674
+  26824387:
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS
+    search_mode: database_search
+    fdr: 1%;2%
+    source: europepmc_xml:PMC4775218
+  26929215:
+    instrument: TripleTOF 5600;TSQ
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    search_engine: ProteinPilot
+    search_mode: database_search
+    proteomics_accessions: PASS00762;PASS00763
+    source: ncbi_pmc_html:PMC5083097
+  26992070:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: MaxQuant;Proteome Discoverer;SEQUEST;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation;S/T/Y:Phosphorylation;C:Cysteinylation;N-term:Pyro-Glu
+    fdr: 1%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5557336
+  27090790:
+    instrument: LTQ Orbitrap XL
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243;HB-55
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: C:Cysteinylation
+    fdr: 1%
+    proteomics_accessions: MSV000079647;MSV000079650
+    source: ncbi_pmc_html:PMC5083087
+  27091407:
+    instrument: LTQ Orbitrap Velos;LTQ
+    fragmentation: CID
+    acquisition_mode: DIA
+    prep_protocol: acid_elution_ip
+    ip_antibody: BB7.2
+    source: ncbi_pmc_html:PMC5330406
+  27110896:
+    search_engine: MaxQuant
+    search_mode: database_search
+    source: pubmed_abstract
+  27371725:
+    instrument: LTQ Orbitrap Velos
+    search_engine: Mascot
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC4976029
+  27397612:
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    source: europepmc_xml:PMC5756536
+  27412690:
+    instrument: Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Carbamidomethyl;N-term:Acetylation
+    fdr: 5%
+    proteomics_accessions: PXD003790
+    search_database_scope: canonical_reference
+    genomics_accessions: GSE80137
+    source: ncbi_pmc_html:PMC5013317
+  27452731:
+    instrument: Q Exactive Plus;Q Exactive;LTQ Orbitrap Velos;LTQ
+    fragmentation: HCD;CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: Mascot
+    search_mode: hybrid
+    search_modifications: N-term:Pyro-Glu;N/Q:Deamidation;M:Oxidation
+    fdr: 5%
+    proteomics_accessions: PXD002439
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5013314
+  27467910:
+    instrument: Orbitrap
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC4910750
+  27503676:
+    instrument: LTQ Orbitrap Elite
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 1%
+    proteomics_accessions: PXD004233
+    search_database_scope: canonical_reference
+    source: pride_verified:PXD004233
+  27550523:
+    instrument: Orbitrap Fusion
+    fragmentation: HCD;ETD
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_mode: hybrid
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5218890
+  27600516:
+    instrument: Q Exactive
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 1%
+    search_database_scope: somatic_variant_db
+    source: ncbi_pmc_html:PMC5509013
+  27622074:
+    instrument: LTQ Orbitrap XL
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;Tu39
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    fdr: 5%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5007970
+  27726376:
+    instrument: Q Exactive Plus;LTQ Orbitrap XL;QSTAR;LTQ;LTQ Orbitrap;Q Exactive
+    fragmentation: HCD;CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: Proteome Discoverer;Mascot;X!Tandem;MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation;C:Cysteinylation
+    proteomics_accessions: PXD003051
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5766322
+  27802388:
+    instrument: LTQ Orbitrap Velos;LTQ Orbitrap;LTQ-FT;LTQ;Q Exactive
+    prep_protocol: acid_elution_ip
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    fdr: 1%;2%
+    proteomics_accessions: PXD004451
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6375678
+  27841757:
+    instrument: LTQ Orbitrap Elite;Q Exactive
+    acquisition_mode: DDA
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    search_modifications: C:Cysteinylation;M:Oxidation;S/T/Y:Phosphorylation;N-term:Acetylation;N/Q:Deamidation
+    fdr: 1%
+    proteomics_accessions: PXD004023
+    search_database_scope: noncanonical_orf_db;somatic_variant_db
+    genomics_accessions: PRJNA286122
+    source: ncbi_pmc_html:PMC5127664
+  27846572:
+    search_database_scope: spliced_db
+    source: pubmed_abstract
+  27862975:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant;SEQUEST;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation;C:Cysteinylation
+    fdr: 1%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5557337
+  27863183:
+    search_engine: X!Tandem
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC5406252
+  27869121:
+    instrument: Q Exactive HF;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation;S/T/Y:Phosphorylation
+    proteomics_accessions: PXD004894
+    search_database_scope: somatic_variant_db;canonical_reference
+    genomics_accessions: EGAS00001002050
+    source: europepmc_xml:PMC5121339
+  27893789:
+    instrument: LTQ Orbitrap XL
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_engine: Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 5%
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC5125661
+  27920218:
+    instrument: Orbitrap Fusion;LTQ Orbitrap Elite;TripleTOF 5600;LTQ Orbitrap Velos
+    fragmentation: EThcD;HCD;CID;ETD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation;S/T/Y:Phosphorylation
+    fdr: 1%
+    proteomics_accessions: PXD005084
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5294207
+  27977791:
+    prep_protocol: acid_elution_ip
+    ip_antibody: 28-14-8S
+    source: ncbi_pmc_html:PMC5158087
+  28011936:
+    instrument: Q Exactive
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: M5/114
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 1%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_xml:PMC5557335
+  28159928:
+    instrument: LTQ Orbitrap XL
+    fragmentation: CID
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5546449
+  28188227:
+    instrument: Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: B1.23.2
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    fdr: 1%;5%
+    proteomics_accessions: PXD005502
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5383784
+  28218747:
+    instrument: TripleTOF 5600
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;anti-FLAG
+    search_engine: ProteinPilot
+    search_mode: database_search
+    fdr: 5%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC7900914
+  28228285:
+    instrument: Q Exactive Plus;Orbitrap Fusion
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Spectrum Mill
+    search_mode: database_search
+    search_modifications: C:Cysteinylation
+    fdr: 1%
+    proteomics_accessions: MSV000080527
+    search_database_scope: canonical_reference
+    genomics_accessions: GSE93315
+    source: primary_methods:doi:10.1016/j.immuni.2017.02.007
+  28254787:
+    instrument: LTQ Orbitrap Elite
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC5673248
+  28314751:
+    instrument: Orbitrap Fusion;LTQ Orbitrap Velos
+    fragmentation: HCD;ETD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: ME1
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5508727
+  28329770:
+    instrument: LTQ Orbitrap Elite
+    fragmentation: HCD;CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243
+    search_engine: PEAKS;SEQUEST;MaxQuant
+    search_mode: hybrid
+    search_modifications: C:Cysteinylation;C:Carbamidomethyl;M:Oxidation;S/T/Y:Phosphorylation;N/Q:Deamidation
+    fdr: 1%
+    proteomics_accessions: PXD004746;PXD005704
+    search_database_scope: somatic_variant_db;noncanonical_orf_db
+    source: ncbi_pmc_html:PMC5808925
+  28352266:
+    instrument: LTQ Orbitrap XL
+    fragmentation: ETD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;G46-2.6
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC5348643
+  28422163:
+    instrument: LTQ
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: SEQUEST
+    search_mode: database_search
+    source: europepmc_xml:PMC5396073
+  28446606:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    proteomics_accessions: PXD006215
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5465491
+  28467828:
+    instrument: Q Exactive Plus;Q Exactive
+    prep_protocol: acid_elution_ip
+    search_engine: ProteinPilot
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation;N/Q:Deamidation
+    fdr: 5%
+    proteomics_accessions: PXD005935
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5903850
+  28489076:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    search_engine: MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 1%
+    proteomics_accessions: MSV000080228
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC5436232
+  28514659:
+    instrument: TripleTOF 5600
+    acquisition_mode: DIA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    source: europepmc_xml:PMC5510751
+  28560793:
+    search_engine: SEQUEST
+    search_mode: database_search
+    source: europepmc_xml:PMC5691310
+  28649982:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;anti-HA
+    search_engine: ProteinPilot
+    search_mode: database_search
+    search_modifications: N-term:Acetylation;N/Q:Deamidation
+    fdr: 5%
+    proteomics_accessions: PXD006455
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC5490200
+  28811980:
+    prep_protocol: acid_elution_ip
+    ip_antibody: BB7.2
+    source: ncbi_pmc_html:PMC5543819
+  28819312:
+    instrument: Orbitrap Fusion
+    fragmentation: ETD
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC5561238
+  28832583:
+    instrument: Orbitrap Fusion;Q Exactive HF;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    proteomics_accessions: PXD005231
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC5584980
+  28834231:
+    instrument: Q Exactive
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: SEQUEST
+    search_mode: database_search
+    fdr: 1%
+    proteomics_accessions: MSV000081439
+    source: ncbi_pmc_html:PMC5846733
+  28854978:
+    search_mode: database_search
+    search_database_scope: somatic_variant_db
+    source: ncbi_pmc_html:PMC5577668
+  28855257:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: ProteinPilot
+    search_mode: database_search
+    fdr: 5%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5655500
+  28860189:
+    instrument: TripleTOF 5600
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5641862
+  28871256:
+    instrument: TripleTOF 5600
+    prep_protocol: acid_elution_ip
+    search_engine: Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    fdr: 5%
+    proteomics_accessions: PXD006534
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC5566978
+  28894200:
+    instrument: Q Exactive;LTQ Orbitrap XL;LTQ-FT;LTQ
+    fragmentation: CID
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5593935
+  28904123:
+    instrument: Orbitrap Fusion Lumos
+    prep_protocol: acid_elution_ip
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    proteomics_accessions: PXD009531
+    search_database_scope: canonical_reference
+    source: pride_verified:PXD009531
+  28935714:
+    instrument: Q Exactive
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: M5/114
+    search_engine: Proteome Discoverer;Mascot;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Carbamidomethyl;N/Q:Deamidation
+    proteomics_accessions: PXD007628
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC5666312
+  29025906:
+    instrument: Orbitrap Fusion
+    fragmentation: HCD;CID;ETD
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243;SPV-L3
+    search_engine: Proteome Discoverer
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5777204
+  29054999:
+    instrument: Q-TOF
+    fragmentation: CID
+    source: europepmc_xml:PMC6649662
+  29093164:
+    instrument: LTQ Orbitrap XL;LTQ;LTQ Orbitrap
+    ip_antibody: W6/32;L243;Tu39
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    fdr: 5%;8.6%
+    proteomics_accessions: PXD007635
+    search_database_scope: canonical_reference
+    genomics_accessions: PRJNA398141
+    source: ncbi_pmc_html:PMC5699044
+  29115832:
+    instrument: Q Exactive;Q Exactive HF
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    proteomics_accessions: PXD008151
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5759033
+  29176828:
+    instrument: TripleTOF 5600
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS;Mascot
+    search_mode: hybrid
+    search_modifications: N-term:Acetylation
+    fdr: 1%
+    source: ncbi_pmc_html:PMC5703486
+  29203539:
+    instrument: Q Exactive HF
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5748856
+  29242379:
+    instrument: Q Exactive HF;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: HB-95
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Carbamidomethyl;N-term:Acetylation
+    proteomics_accessions: PXD006939
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC5836376
+  29314611:
+    instrument: Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243;SPV-L3;HB-95;HB-55;20-8-4S
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 1%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6003597
+  29317506:
+    instrument: TripleTOF 5600
+    prep_protocol: acid_elution_ip
+    search_engine: ProteinPilot
+    search_mode: database_search
+    fdr: 5%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5836122
+  29331515:
+    instrument: LTQ
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2;14-4-4S
+    search_engine: SEQUEST;Comet
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Carbamidomethyl
+    proteomics_accessions: PXD006406
+    search_database_scope: canonical_reference
+    genomics_accessions: GSE48213
+    source: ncbi_pmc_html:PMC5999401
+  29393594:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation;C:Carbamidomethyl
+    proteomics_accessions: PXD007756
+    search_database_scope: canonical_reference
+    source: pride_verified:PXD007756
+  29435138:
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC5797009
+  29437277:
+    instrument: TripleTOF 5600
+    ip_antibody: W6/32
+    search_engine: ProteinPilot
+    search_mode: database_search
+    search_modifications: N/Q:Deamidation
+    proteomics_accessions: PXD004471
+    search_database_scope: canonical_reference
+    source: pride_verified:PXD004471
+  29475511:
+    instrument: Synapt G2
+    prep_protocol: acid_elution_ip
+    ip_antibody: anti-FLAG
+    search_engine: Mascot
+    search_mode: database_search
+    fdr: 1.4%
+    source: ncbi_pmc_html:PMC5850932
+  29493099:
+    instrument: Orbitrap Fusion Lumos;LTQ Orbitrap Elite
+    fragmentation: EThcD;HCD;ETD
+    acquisition_mode: DIA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: C:Cysteinylation;M:Oxidation;S/T/Y:Phosphorylation;N/Q:Deamidation
+    fdr: 1%
+    proteomics_accessions: PXD007860
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6021197
+  29507109:
+    instrument: TripleTOF 5600
+    prep_protocol: acid_elution_ip
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5893436
+  29508533:
+    instrument: Q Exactive
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    search_modifications: N/Q:Deamidation;M:Oxidation
+    proteomics_accessions: PXD007935
+    search_database_scope: canonical_reference
+    source: pride_verified:PXD007935
+  29557506:
+    instrument: LTQ Orbitrap XL
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: SEQUEST;Proteome Discoverer
+    search_mode: database_search
+    source: primary_methods:doi:10.1007/s00401-018-1836-9
+  29567779:
+    instrument: Orbitrap Fusion
+    fragmentation: HCD;CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243;SPV-L3
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6058777
+  29602958:
+    instrument: LTQ Orbitrap Velos
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    source: europepmc_xml:PMC6061458
+  29603667:
+    prep_protocol: acid_elution_ip
+    ip_antibody: BB7.2
+    proteomics_accessions: PASS01152
+    source: europepmc_xml:PMC6033010
+  29615400:
+    instrument: TripleTOF 5600
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: 28-14-8S;34-1-2S
+    search_engine: PEAKS
+    search_mode: hybrid
+    search_modifications: C:Cysteinylation
+    fdr: 5%
+    search_database_scope: somatic_variant_db
+    source: ncbi_pmc_html:PMC5984706
+  29632046:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: N-term:Acetylation;M:Oxidation;C:Carbamidomethyl
+    proteomics_accessions: PXD008500
+    search_database_scope: canonical_reference
+    source: pride_verified:PXD008500
+  29632711:
+    instrument: Orbitrap Fusion Lumos;LTQ Orbitrap XL;LTQ Orbitrap;LTQ
+    fragmentation: CID
+    acquisition_mode: DDA
+    ip_antibody: W6/32;L243
+    search_engine: SEQUEST;Mascot
+    search_mode: database_search
+    fdr: 5%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5889201
+  29769354:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: N-term:Acetylation;M:Oxidation
+    proteomics_accessions: PXD007679
+    search_database_scope: canonical_reference
+    source: pride_verified:PXD007679
+  29774024:
+    instrument: LTQ Orbitrap Velos;Q Exactive
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: MaxQuant;Andromeda
+    search_mode: hybrid
+    search_modifications: C:Carbamidomethyl
+    proteomics_accessions: PXD001205;PXD008775
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC5943503
+  29786170:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_engine: MaxQuant
+    search_mode: database_search
+    search_modifications: N-term:Pyro-Glu;M:Oxidation;C:Cysteinylation;N/Q:Deamidation;C:Carbamidomethyl
+    fdr: 1.4%
+    proteomics_accessions: PXD009738
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC6032843
+  29789417:
+    instrument: LTQ Orbitrap
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243;Tu39
+    proteomics_accessions: PXD009602
+    source: pride_verified:PXD009602
+  29930882:
+    instrument: LTQ Orbitrap XL
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC5990974
+  30001391:
+    instrument: Q-TOF
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_mode: hybrid
+    search_modifications: M:Oxidation
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC6042751
+  30084848:
+    instrument: Orbitrap Fusion Lumos;Q Exactive;TripleTOF 5600
+    fragmentation: HCD;CID
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3;B22-249
+    search_engine: Comet;X!Tandem
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 1%
+    proteomics_accessions: PXD008733
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC6080492
+  30128813:
+    instrument: LTQ Orbitrap XL
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC6182399
+  30254248:
+    instrument: Orbitrap
+    fragmentation: HCD;CID
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2;B1.23.2
+    search_engine: Proteome Discoverer;SEQUEST;Comet
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 1%;5%
+    proteomics_accessions: PASS01150
+    search_database_scope: canonical_reference
+    genomics_accessions: SRP154434
+    source: ncbi_pmc_html:PMC6156571
+  30302345:
+    instrument: LTQ Orbitrap
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    source: europepmc_xml:PMC6158965
+  30315122:
+    instrument: TripleTOF 5600;Q Exactive
+    ip_antibody: W6/32
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation
+    proteomics_accessions: PXD009660;PXD017922
+    search_database_scope: spliced_db;canonical_reference
+    source: pride_verified:PXD017922
+  30410026:
+    instrument: TripleTOF 5600
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_mode: database_search
+    search_modifications: M:Oxidation;S/T/Y:Phosphorylation;N/Q:Deamidation
+    proteomics_accessions: PXD008570;PXD008571;PXD008572;PXD009850
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC6224591
+  30484775:
+    instrument: LTQ Orbitrap XL
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC6307860
+  30524438:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_engine: Byonic
+    search_mode: database_search
+    fdr: 1%
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC6262898
+  30573663:
+    instrument: Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_modifications: C:Carbamidomethyl;N-term:Acetylation
+    fdr: 1%
+    proteomics_accessions: MSV000082570;PXD010301
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6398211
+  30640174:
+    instrument: Orbitrap Fusion Lumos;Q Exactive;LTQ-FT
+    fragmentation: HCD;CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Cysteinylation
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6355238
+  30718433:
+    instrument: TripleTOF 5600;LTQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: 28-14-8S
+    search_engine: ProteinPilot
+    search_mode: database_search
+    search_modifications: M:Oxidation;S/T/Y:Phosphorylation;N-term:Acetylation;N/Q:Deamidation
+    proteomics_accessions: PXD010811
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC6386720
+  30723585:
+    prep_protocol: acid_elution_ip
+    search_mode: de_novo
+    source: ncbi_pmc_html:PMC6350691
+  30779550:
+    instrument: Orbitrap Fusion Lumos;Orbitrap Fusion
+    fragmentation: HCD;CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;Y-3
+    labeling: TMT;SILAC
+    search_engine: SEQUEST
+    search_mode: database_search
+    search_modifications: C:Carbamidomethyl;M:Oxidation
+    proteomics_accessions: PXD011444;PXD011464
+    search_database_scope: canonical_reference;somatic_variant_db;noncanonical_orf_db
+    source: ncbi_pmc_html:PMC7302430
+  30784271:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: EThcD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Cysteinylation;S/T/Y:Phosphorylation
+    fdr: 1%;5%
+    proteomics_accessions: PXD011257
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6456874
+  30817223:
+    instrument: MALDI-TOF/TOF
+    prep_protocol: acid_elution_ip
+    ip_antibody: BB7.2
+    search_engine: Mascot
+    search_mode: database_search
+    source: europepmc_xml:PMC6463915
+  30833945:
+    instrument: Q Exactive Plus;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation;C:Carbamidomethyl
+    proteomics_accessions: PXD009935;PXD009936
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC6387973
+  30912293:
+    instrument: LTQ Orbitrap Velos
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC6593758
+  30941482:
+    instrument: LTQ Orbitrap Velos;LTQ Orbitrap
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6525141
+  31039795:
+    instrument: LTQ Orbitrap Elite;Q Exactive;Orbitrap Fusion Lumos;LTQ Orbitrap XL
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant;Comet;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Carbamidomethyl;N-term:Acetylation;S/T/Y:Phosphorylation
+    fdr: 1%
+    proteomics_accessions: PXD004894;PXD013057
+    search_database_scope: somatic_variant_db;canonical_reference
+    source: europepmc_xml:PMC6492406
+  31092671:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    proteomics_accessions: PXD012348
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6682995
+  31154438:
+    instrument: Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Carbamidomethyl;N-term:Acetylation
+    proteomics_accessions: PXD008127
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6553928
+  31156619:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: HCD
+    search_mode: database_search
+    search_database_scope: somatic_variant_db
+    source: europepmc_xml:PMC6532571
+  31213507:
+    instrument: Q Exactive
+    fragmentation: HCD
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6994256
+  31217245:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS
+    search_mode: database_search
+    fdr: 5%
+    search_database_scope: noncanonical_orf_db
+    source: europepmc_xml:PMC6694829
+  31219806:
+    instrument: Q Exactive HF
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    search_engine: MaxQuant;Mascot;pFind;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    fdr: 5%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6675551
+  31222486:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: Andromeda;MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    proteomics_accessions: PXD011766
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6684451
+  31276466:
+    instrument: Q Exactive
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243;HB-55;PA2.1;ME1
+    search_mode: database_search
+    search_modifications: C:Cysteinylation
+    proteomics_accessions: MSV000082670
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6636782
+  31291378:
+    instrument: Orbitrap Fusion Lumos;LTQ Orbitrap Elite
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS;SEQUEST;MaxQuant
+    search_mode: hybrid
+    search_modifications: C:Cysteinylation;M:Oxidation;S/T/Y:Phosphorylation;N/Q:Deamidation
+    fdr: 1%
+    proteomics_accessions: PXD012083
+    search_database_scope: somatic_variant_db
+    source: europepmc_xml:PMC6619824
+  31495665:
+    instrument: Orbitrap Fusion Lumos
+    prep_protocol: acid_elution_ip
+    search_engine: Spectrum Mill
+    search_mode: database_search
+    proteomics_accessions: MSV000083991;PXD014293
+    source: proteomecentral_verified:PXD014293
+  31501610:
+    instrument: Q Exactive
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243;IVA12;HB-55
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    proteomics_accessions: PXD013599
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC6795539
+  31527070:
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243
+    proteomics_accessions: PASS01266
+    source: ncbi_pmc_html:PMC6825591
+  31530632:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    proteomics_accessions: PXD014804
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6823859
+  31599954:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    ip_antibody: M5/114
+    search_engine: MaxQuant;Andromeda
+    search_mode: hybrid
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC7457330
+  31685621:
+    search_database_scope: somatic_variant_db
+    genomics_accessions: phs001005
+    source: ncbi_pmc_html:PMC6876217
+  31717259:
+    instrument: LTQ Orbitrap
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant;Proteome Discoverer
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC6888383
+  31735170:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;Tu39
+    search_engine: MaxQuant
+    search_mode: database_search
+    fdr: 5%
+    proteomics_accessions: PXD014017
+    search_database_scope: somatic_variant_db;noncanonical_orf_db
+    genomics_accessions: EGAS00001003886
+    source: ncbi_pmc_html:PMC6859637
+  31741759:
+    instrument: Q Exactive
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    fdr: 0.1%;5%
+    source: ncbi_pmc_html:PMC6844330
+  31844290:
+    instrument: Orbitrap Fusion Lumos;Q Exactive HF;Q Exactive Plus
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Spectrum Mill
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Cysteinylation;C:Carbamidomethyl
+    fdr: 1%
+    proteomics_accessions: MSV000080527;MSV000084172;MSV000084442
+    genomics_accessions: GSE131267;phs001451;phs001519
+    source: europepmc_xml:PMC7008090
+  31848261:
+    instrument: Q Exactive HF-X;Q Exactive
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation;S/T/Y:Phosphorylation
+    fdr: 5%
+    proteomics_accessions: PXD009531;PXD013831
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC7000122
+  31869419:
+    instrument: Orbitrap Fusion Lumos;LTQ Orbitrap XL;LTQ Orbitrap
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: SEQUEST;Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 5%
+    proteomics_accessions: PXD013120
+    search_database_scope: noncanonical_orf_db
+    source: ncbi_pmc_html:PMC7062530
+  31887370:
+    search_database_scope: somatic_variant_db
+    source: pubmed_abstract
+  31908851:
+    instrument: Orbitrap Fusion Lumos;TripleTOF 5600
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243
+    search_engine: PEAKS
+    search_mode: database_search
+    search_modifications: N-term:Pyro-Glu;M:Oxidation;N/Q:Deamidation;C:Carbamidomethyl;C:Cysteinylation
+    fdr: 1.65%
+    proteomics_accessions: PXD015646
+    search_database_scope: canonical_reference
+    genomics_accessions: E-MTAB-8057
+    source: ncbi_pmc_html:PMC6941960
+  31921104:
+    acquisition_mode: DIA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    genomics_accessions: GSE46817
+    source: europepmc_xml:PMC6918724
+  31924123:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    ip_antibody: IVA12
+    search_engine: SEQUEST
+    search_mode: database_search
+    source: europepmc_xml:PMC8648323
+  31937595:
+    instrument: Orbitrap Fusion Lumos;LTQ Orbitrap XL;LTQ
+    fragmentation: CID
+    acquisition_mode: DDA;DIA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 5%;1%
+    proteomics_accessions: PXD012797
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC7050110
+  31998317:
+    instrument: Orbitrap Fusion Lumos
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;G46-2.6
+    search_database_scope: somatic_variant_db
+    source: europepmc_xml:PMC6967030
+  32002300:
+    instrument: TripleTOF 5600
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: 28-14-8S;34-1-2S;anti-FLAG
+    search_engine: PEAKS
+    search_mode: hybrid
+    search_modifications: C:Cysteinylation;N-term:Pyro-Glu
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC6959440
+  32005537:
+    instrument: Q Exactive Plus;MALDI-TOF/TOF
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: Proteome Discoverer;SEQUEST;Byonic
+    search_mode: database_search
+    fdr: 2%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC7059840
+  32069316:
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_modifications: C:Carbamidomethyl
+    source: europepmc_xml:PMC7028248
+  32152506:
+    instrument: Orbitrap Fusion Lumos
+    search_engine: PEAKS
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation
+    fdr: 5%
+    proteomics_accessions: PXD009919;PXD015408;PXD015726
+    search_database_scope: canonical_reference
+    source: pride_verified:PXD015726
+  32157095:
+    instrument: Q Exactive HF-X;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: MaxQuant;Comet;pFind;Andromeda
+    search_mode: hybrid
+    search_modifications: C:Cysteinylation;C:Carbamidomethyl
+    fdr: 1%;3%
+    proteomics_accessions: PXD013649
+    search_database_scope: somatic_variant_db;noncanonical_orf_db
+    genomics_accessions: EGAS00001003723;EGAS00001003724
+    source: ncbi_pmc_html:PMC7064602
+  32161166:
+    instrument: Orbitrap Fusion Lumos
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_mode: hybrid
+    proteomics_accessions: PXD013064
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC7196583
+  32162841:
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_mode: hybrid
+    source: ncbi_pmc_html:PMC7486267
+  32265295:
+    instrument: Q Exactive
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;ME1
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    proteomics_accessions: MSV000084718
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC7261815
+  32350084:
+    instrument: Orbitrap Fusion Lumos
+    prep_protocol: acid_elution_ip
+    search_engine: Mascot;Proteome Discoverer
+    search_mode: database_search
+    source: primary_methods:doi:10.4049/jimmunol.2000192
+  32357974:
+    instrument: TripleTOF 6600;Q Exactive
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    search_modifications: N/Q:Deamidation;M:Oxidation;S/T/Y:Phosphorylation
+    fdr: 1%
+    proteomics_accessions: PASS01473;PXD000394;PXD001205;PXD003977;PXD004023;PXD004447;PXD004894;PXD005084;PXD006939;PXD008570;PXD008571;PXD008572;PXD009797;PXD014754
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC7338083
+  32373127:
+    instrument: LTQ Orbitrap Elite
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    source: europepmc_xml:PMC7187896
+  32385144:
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Byonic
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC7228659
+  32387766:
+    instrument: Orbitrap Fusion;Q Exactive HF;LTQ Orbitrap Elite
+    ip_antibody: W6/32;BB7.2
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    search_modifications: N/Q:Deamidation;M:Oxidation
+    proteomics_accessions: PASS00270;PXD001898;PXD015039;PXD020620;PXD048006
+    search_database_scope: canonical_reference
+    source: pride_verified:PXD048006
+  32488085:
+    instrument: Q Exactive HF-X;MALDI-TOF/TOF;Q Exactive HF
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    labeling: TMT
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    proteomics_accessions: PXD017407
+    search_database_scope: canonical_reference
+    genomics_accessions: GSE144373
+    source: europepmc_xml:PMC7265461
+  32502341:
+    instrument: Orbitrap Fusion
+    ip_antibody: W6/32
+    labeling: TMT
+    search_engine: PEAKS
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation
+    proteomics_accessions: PXD017918
+    search_database_scope: canonical_reference
+    genomics_accessions: PRJNA286122;PRJNA454807
+    source: pride_verified:PXD017918
+  32531997:
+    instrument: Orbitrap Fusion Lumos;LTQ Orbitrap XL
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC7349966
+  32561536:
+    search_database_scope: spliced_db
+    source: pubmed_abstract
+  32897882:
+    instrument: Orbitrap Fusion Lumos
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Byonic
+    search_mode: database_search
+    search_modifications: S/T/Y:Phosphorylation;N-term:Acetylation
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC7566711
+  32923109:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3;28-14-8S
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC7458608
+  32938616:
+    instrument: Orbitrap Fusion
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    search_engine: PEAKS
+    search_mode: hybrid
+    search_modifications: M:Oxidation;N/Q:Deamidation
+    proteomics_accessions: PXD014397
+    search_database_scope: spliced_db
+    source: pride_verified:PXD014397
+  32983136:
+    instrument: Q Exactive HF;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;Tu39;HB-95
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Carbamidomethyl
+    proteomics_accessions: PXD020011
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC7485268
+  33025005:
+    instrument: Orbitrap Fusion Lumos;LTQ Orbitrap Elite
+    prep_protocol: acid_elution_ip
+    ip_antibody: B7/21
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    proteomics_accessions: PXD017154
+    search_database_scope: canonical_reference
+    source: pride_verified:PXD017154
+  33043033:
+    instrument: Orbitrap Fusion Lumos
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243;HB-55
+    search_engine: PEAKS
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC7524959
+  33091337:
+    instrument: LTQ Orbitrap XL
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243;Tu39
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: N-term:Acetylation
+    proteomics_accessions: PXD015249
+    search_database_scope: canonical_reference
+    genomics_accessions: PRJEB34207;PRJEB34209;PRJEB35576
+    source: europepmc_xml:PMC7707104
+  33123756:
+    instrument: Orbitrap Fusion Lumos
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Byonic
+    search_mode: database_search
+    search_modifications: S/T/Y:Phosphorylation;N-term:Acetylation
+    fdr: 1%
+    search_database_scope: somatic_variant_db
+    source: ncbi_pmc_html:PMC8053669
+  33141586:
+    instrument: Orbitrap Fusion;Q Exactive HF;Q Exactive;LTQ Orbitrap XL
+    fragmentation: EThcD;HCD;CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243;Tu39
+    search_engine: Proteome Discoverer;SEQUEST;Mascot
+    search_mode: hybrid
+    search_modifications: C:Cysteinylation;M:Oxidation;C:Carbamidomethyl
+    proteomics_accessions: PXD012437;PXD012498;PXD012771
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC7786382
+  33220791:
+    instrument: Orbitrap
+    fragmentation: EThcD;HCD;ETD
+    prep_protocol: acid_elution_ip
+    ip_antibody: Tu39
+    search_engine: X!Tandem
+    search_mode: hybrid
+    search_modifications: M:Oxidation;N/Q:Deamidation;C:Cysteinylation
+    proteomics_accessions: MSV000085456
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC7664343
+  33238185:
+    prep_protocol: acid_elution_ip
+    source: pubmed_abstract
+  33298915:
+    instrument: Q Exactive Plus;Q Exactive HF
+    fragmentation: HCD
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2;HB-95
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation
+    proteomics_accessions: PXD017824;PXD017839
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC7726561
+  33372950:
+    instrument: Orbitrap Fusion
+    fragmentation: HCD;CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_engine: PEAKS
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Carbamidomethyl;N/Q:Deamidation
+    fdr: 1%
+    proteomics_accessions: PXD021373
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC7916740
+  33392160:
+    instrument: LTQ Orbitrap XL;LTQ Orbitrap
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 5%
+    proteomics_accessions: PXD019258
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC7773052
+  33430316:
+    instrument: Orbitrap;LTQ
+    prep_protocol: acid_elution_ip
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_database_scope: noncanonical_orf_db
+    source: ncbi_pmc_html:PMC7825812
+  33460454:
+    instrument: Orbitrap Fusion;Q Exactive Plus;Q Exactive
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    search_modifications: C:Carbamidomethyl;M:Oxidation;N-term:Acetylation;N/Q:Deamidation
+    proteomics_accessions: PXD020614;PXD021784
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC8114214
+  33537174:
+    instrument: Q Exactive Plus
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    search_database_scope: noncanonical_orf_db
+    source: ncbi_pmc_html:PMC7833734
+  33592498:
+    instrument: Q Exactive HF-X;Q Exactive HF;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: B7/21;HB-95
+    search_engine: MaxQuant;Andromeda
+    search_mode: hybrid
+    search_modifications: M:Oxidation;C:Carbamidomethyl
+    proteomics_accessions: PXD020079
+    search_database_scope: somatic_variant_db;noncanonical_orf_db;canonical_reference
+    source: ncbi_pmc_html:PMC8724627
+  33633747:
+    instrument: Q Exactive
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC7900192
+  33649101:
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;anti-FLAG
+    proteomics_accessions: PASS01603
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8141259
+  33649166:
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    proteomics_accessions: PASS01521
+    source: ncbi_pmc_html:PMC8208645
+  33649389:
+    instrument: Orbitrap Fusion
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3;B22-249
+    search_engine: Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Carbamidomethyl
+    proteomics_accessions: PXD023019
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC7921396
+  33691108:
+    instrument: Orbitrap Fusion;Q Exactive HF
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    labeling: SILAC
+    search_engine: PEAKS;Comet;MaxQuant
+    search_mode: database_search
+    search_modifications: C:Cysteinylation;C:Carbamidomethyl;N-term:Acetylation;M:Oxidation;N/Q:Deamidation
+    proteomics_accessions: PXD020620
+    search_database_scope: noncanonical_orf_db
+    genomics_accessions: PRJNA647736
+    source: ncbi_pmc_html:PMC8040094
+  33717175:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    labeling: SILAC
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 1%
+    proteomics_accessions: PXD024109
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC7950316
+  33725478:
+    instrument: Orbitrap Fusion;Q Exactive HF;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: M5/114
+    search_engine: PEAKS;MaxQuant
+    search_mode: hybrid
+    search_modifications: N/Q:Deamidation;C:Carbamidomethyl;M:Oxidation
+    fdr: 1.0%;1.5%
+    proteomics_accessions: PXD018783;PXD023581;PXD024239
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8046741
+  33731925:
+    instrument: Q Exactive
+    ip_antibody: W6/32;HB-95
+    search_engine: MaxQuant
+    search_mode: database_search
+    proteomics_accessions: PXD022150
+    search_database_scope: canonical_reference
+    genomics_accessions: PRJNA669827
+    source: ncbi_pmc_html:PMC9717498
+  33789985:
+    instrument: Orbitrap Fusion;Q Exactive;Orbitrap Fusion Lumos;Q Exactive HF
+    fragmentation: HCD
+    search_engine: PEAKS;MaxQuant
+    search_mode: hybrid
+    proteomics_accessions: PXD024053
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8113073
+  33822842:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    search_engine: PEAKS;MaxQuant
+    search_mode: hybrid
+    search_modifications: M:Oxidation;N/Q:Deamidation
+    fdr: 1%
+    proteomics_accessions: PXD024400
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8034384
+  33858848:
+    instrument: Orbitrap Fusion Lumos;LTQ Orbitrap XL
+    fragmentation: HCD;CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243;Tu39;HB-95;HB-55
+    search_engine: PEAKS;Comet
+    search_mode: hybrid
+    search_modifications: M:Oxidation
+    fdr: 1%;10%
+    proteomics_accessions: PXD019643;PXD020186
+    search_database_scope: noncanonical_orf_db
+    source: europepmc_xml:PMC8054196
+  33901176:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    proteomics_accessions: PXD023954
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC8101999
+  33912179:
+    instrument: Q Exactive Plus;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    search_modifications: C:Cysteinylation;M:Oxidation;N/Q:Deamidation
+    fdr: 5%
+    proteomics_accessions: PXD023545
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8071863
+  33936100:
+    instrument: LTQ Orbitrap Elite
+    fragmentation: HCD;CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243
+    labeling: TMT
+    search_engine: PEAKS;SEQUEST
+    search_mode: hybrid
+    search_modifications: C:Cysteinylation;C:Carbamidomethyl;M:Oxidation;S/T/Y:Phosphorylation;N/Q:Deamidation
+    fdr: 1%
+    proteomics_accessions: PXD020750
+    search_database_scope: somatic_variant_db;noncanonical_orf_db
+    source: europepmc_xml:PMC8082494
+  33968037:
+    instrument: Orbitrap Fusion;Q Exactive Plus
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;SPV-L3
+    search_engine: PEAKS;Spectronaut
+    search_mode: hybrid
+    search_modifications: M:Oxidation;C:Carbamidomethyl;N/Q:Deamidation
+    proteomics_accessions: PXD023038;PXD023044
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC8100505
+  33981976:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: EThcD;HCD;ETD
+    acquisition_mode: DDA
+    search_engine: PEAKS
+    search_mode: hybrid
+    search_modifications: M:Oxidation;N-term:Acetylation;C:Carbamidomethyl
+    proteomics_accessions: PXD021755
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC8082087
+  33995376:
+    instrument: Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA;DIA
+    prep_protocol: acid_elution_ip
+    ip_antibody: M5/114
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    fdr: 1%
+    proteomics_accessions: MSV000087031
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8116589
+  34004174:
+    instrument: Q Exactive;Q Exactive HF
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243;HB-95;HB-55
+    search_engine: PEAKS;MaxQuant;Byonic
+    search_mode: hybrid
+    search_modifications: M:Oxidation;N/Q:Deamidation;C:Cysteinylation;C:Carbamidomethyl;S/T/Y:Phosphorylation;N-term:Acetylation
+    fdr: 1%;1.38%
+    proteomics_accessions: PXD021672
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8116342
+  34006841:
+    instrument: TripleTOF 5600
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;SPV-L3
+    search_engine: ProteinPilot
+    search_mode: database_search
+    search_modifications: M:Oxidation;S/T/Y:Phosphorylation;N/Q:Deamidation
+    fdr: 5%
+    proteomics_accessions: PXD020292
+    search_database_scope: canonical_reference
+    genomics_accessions: E-MTAB-10109
+    source: europepmc_xml:PMC8132304
+  34078123:
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: SPV-L3
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8917884
+  34087483:
+    instrument: Q Exactive Plus;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    labeling: SILAC
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: C:Carbamidomethyl;M:Oxidation;N-term:Acetylation
+    proteomics_accessions: PXD022633
+    search_database_scope: somatic_variant_db;canonical_reference
+    source: ncbi_pmc_html:PMC8724922
+  34093574:
+    instrument: Q Exactive Plus;TripleTOF 5600;Q Exactive
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant;ProteinPilot
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Carbamidomethyl;N-term:Acetylation
+    proteomics_accessions: PXD024331
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC8170132
+  34166618:
+    instrument: Q Exactive Plus;Q Exactive HF
+    fragmentation: HCD;CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;IVA12;HB-95
+    search_engine: MaxQuant
+    search_mode: database_search
+    search_modifications: C:Carbamidomethyl
+    proteomics_accessions: PXD025499
+    search_database_scope: noncanonical_orf_db
+    source: europepmc_xml:PMC8185308
+  34171305:
+    instrument: Orbitrap Exploris 480;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    labeling: TMT
+    search_engine: MaxQuant;Spectrum Mill
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation;C:Cysteinylation;C:Carbamidomethyl
+    fdr: 1.0%;1.5%
+    proteomics_accessions: MSV000087225;PXD020019
+    search_database_scope: noncanonical_orf_db
+    genomics_accessions: GSE159191
+    source: ncbi_pmc_xml:PMC8173604
+  34185709:
+    instrument: Q Exactive Plus
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    proteomics_accessions: PXD026573
+    search_database_scope: noncanonical_orf_db
+    source: ncbi_pmc_xml:PMC8410045
+  34202193:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_modifications: N/Q:Deamidation
+    source: europepmc_xml:PMC8310158
+  34203471:
+    instrument: Q Exactive Plus;TripleTOF 5600;Orbitrap Fusion
+    labeling: TMT
+    search_modifications: M:Oxidation;C:Carbamidomethyl
+    proteomics_accessions: PXD025998
+    source: ncbi_pmc_html:PMC8305727
+  34211107:
+    instrument: Q Exactive HF-X
+    search_engine: Proteome Discoverer;SEQUEST;Andromeda;MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Cysteinylation;S/T/Y:Phosphorylation;N/Q:Deamidation
+    proteomics_accessions: PXD021177
+    search_database_scope: canonical_reference
+    source: pride_verified:PXD021177
+  34260243:
+    instrument: Orbitrap Fusion Lumos
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS;MaxQuant
+    search_mode: hybrid
+    search_modifications: M:Oxidation;C:Carbamidomethyl;N-term:Acetylation
+    proteomics_accessions: PXD024415
+    search_database_scope: noncanonical_orf_db;canonical_reference
+    source: pride_verified:PXD024415
+  34290406:
+    acquisition_mode: DDA
+    search_database_scope: somatic_variant_db
+    genomics_accessions: phs001451
+    source: ncbi_pmc_html:PMC9187974
+  34357683:
+    instrument: TripleTOF 5600;Q Exactive
+    prep_protocol: acid_elution_ip
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation;N-term:Acetylation
+    proteomics_accessions: PXD025877
+    search_database_scope: canonical_reference
+    source: pride_verified:PXD025877
+  34371177:
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8821929
+  34391887:
+    instrument: Q Exactive HF
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS;MaxQuant
+    search_mode: hybrid
+    search_modifications: M:Oxidation;N-term:Acetylation;S/T/Y:Phosphorylation;N/Q:Deamidation
+    proteomics_accessions: PXD022949
+    search_database_scope: somatic_variant_db;noncanonical_orf_db
+    source: europepmc_xml:PMC8724932
+  34405274:
+    ip_antibody: BB7.2
+    genomics_accessions: GSE166947
+    source: ncbi_pmc_html:PMC10992913
+  34428180:
+    instrument: Q Exactive Plus;Q Exactive
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3
+    search_engine: PEAKS;Spectronaut
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation
+    proteomics_accessions: PXD022695
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8553557
+  34433824:
+    instrument: Orbitrap Fusion
+    search_engine: PEAKS
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Pyro-Glu;N/Q:Deamidation
+    proteomics_accessions: PXD019466
+    search_database_scope: canonical_reference
+    source: pride_verified:PXD019466
+  34509645:
+    instrument: Orbitrap Fusion
+    acquisition_mode: DDA
+    ip_antibody: W6/32;BB7.2
+    search_engine: PEAKS
+    search_mode: database_search
+    search_modifications: N/Q:Deamidation;M:Oxidation
+    fdr: 5%
+    proteomics_accessions: MSV000086922;PXD015039
+    search_database_scope: canonical_reference
+    genomics_accessions: PRJNA686824
+    source: europepmc_xml:PMC8724885
+  34638844:
+    instrument: TripleTOF 5600
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS
+    search_mode: database_search
+    proteomics_accessions: PXD027859
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8508920
+  34741035:
+    instrument: Q Exactive HF
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: 14-4-4S
+    search_engine: MaxQuant;Mascot;pFind;Andromeda
+    search_mode: hybrid
+    search_modifications: M:Oxidation;N-term:Acetylation
+    fdr: 1%
+    search_database_scope: canonical_reference
+    genomics_accessions: GSE171100
+    source: europepmc_xml:PMC8571378
+  34880863:
+    instrument: LTQ Orbitrap Velos
+    fragmentation: ETD
+    prep_protocol: acid_elution_ip
+    ip_antibody: M5/114
+    search_engine: MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Carbamidomethyl;N-term:Acetylation
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC8645968
+  34932366:
+    instrument: Q Exactive HF
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;IVA12;HB-95
+    search_engine: MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    fdr: 1%
+    proteomics_accessions: PXD026184
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8742597
+  35008270:
+    instrument: Q Exactive Plus
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3;28-14-8S
+    search_engine: Proteome Discoverer;SEQUEST;Mascot
+    search_mode: database_search
+    search_database_scope: somatic_variant_db
+    genomics_accessions: GSE146027;GSE184092
+    source: ncbi_pmc_html:PMC8750027
+  35051231:
+    instrument: Orbitrap Fusion;LTQ Orbitrap
+    fragmentation: HCD;CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Carbamidomethyl;N-term:Acetylation
+    fdr: 1%
+    proteomics_accessions: PXD022884
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8806059
+  35080970:
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_mode: database_search
+    proteomics_accessions: PASS01698
+    search_database_scope: noncanonical_orf_db
+    genomics_accessions: GSE127825;GSE127826;GSE58135;GSE74246
+    source: europepmc_xml:PMC8791462
+  35154160:
+    instrument: TripleTOF 5600
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: PEAKS
+    search_mode: hybrid
+    search_modifications: C:Cysteinylation;N-term:Pyro-Glu
+    proteomics_accessions: MSV000083991
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8826445
+  35239002:
+    instrument: Orbitrap Fusion Lumos;LTQ Orbitrap XL;LTQ Orbitrap;Q Exactive
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243;Tu39
+    search_engine: Proteome Discoverer;SEQUEST;MaxQuant;Andromeda;Mascot
+    search_mode: database_search
+    search_modifications: S/T/Y:Phosphorylation
+    fdr: 5%
+    proteomics_accessions: PXD004894;PXD007635;PXD025716
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC8894207
+  35251023:
+    instrument: Orbitrap Fusion Lumos;Orbitrap Exploris 480
+    prep_protocol: acid_elution_ip
+    ip_antibody: B7/21
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    fdr: 1%
+    proteomics_accessions: PXD030591
+    search_database_scope: canonical_reference
+    genomics_accessions: PRJEB50041
+    source: europepmc_xml:PMC8888658
+  35255101:
+    instrument: Q Exactive Plus
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation
+    fdr: 1%
+    proteomics_accessions: PXD028985
+    search_database_scope: noncanonical_orf_db
+    source: europepmc_xml:PMC8929706
+  35260532:
+    instrument: Orbitrap Fusion Lumos
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_engine: Byonic
+    search_mode: database_search
+    search_modifications: S/T/Y:Phosphorylation
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8983142
+  35298559:
+    instrument: Orbitrap Fusion Lumos
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_engine: Byonic
+    search_mode: database_search
+    search_modifications: S/T/Y:Phosphorylation;N-term:Acetylation
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC8929633
+  35318648:
+    instrument: TripleTOF 5600
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS
+    search_mode: hybrid
+    fdr: 0.1%
+    proteomics_accessions: PXD025345
+    search_database_scope: canonical_reference
+    genomics_accessions: GSE73526
+    source: europepmc_xml:PMC10357481
+  35453564:
+    instrument: Orbitrap Fusion
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    search_engine: PEAKS
+    search_mode: database_search
+    search_modifications: C:Cysteinylation;C:Carbamidomethyl;N-term:Acetylation
+    fdr: 5%
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC9024965
+  35474673:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2;HB-95
+    labeling: TMT
+    proteomics_accessions: MSV000087987
+    source: europepmc_xml:PMC9017224
+  35484264:
+    instrument: Orbitrap Fusion Lumos
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;IVA12
+    search_engine: Byonic
+    search_mode: database_search
+    search_modifications: S/T/Y:Phosphorylation;N-term:Acetylation
+    search_database_scope: canonical_reference
+    genomics_accessions: GSE172403
+    source: ncbi_pmc_html:PMC9117146
+  35494241:
+    instrument: LTQ Orbitrap Elite
+    ip_antibody: anti-FLAG
+    search_engine: SEQUEST;PEAKS;MaxQuant
+    search_mode: hybrid
+    search_modifications: M:Oxidation;N-term:Acetylation
+    fdr: 5%
+    proteomics_accessions: PXD004746
+    search_database_scope: canonical_reference
+    source: pride_verified:PXD004746
+  35561310:
+    instrument: Orbitrap Fusion Lumos
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243
+    search_engine: Byonic
+    search_mode: database_search
+    search_modifications: M:Oxidation;S/T/Y:Phosphorylation;N-term:Acetylation
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC9327544
+  35580925:
+    instrument: Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation;C:Carbamidomethyl;N-term:Acetylation
+    proteomics_accessions: PXD027766
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC9114951
+  35623660:
+    search_mode: de_novo
+    source: pubmed_abstract
+  35665491:
+    instrument: Q Exactive Plus
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS
+    search_mode: database_search
+    search_database_scope: somatic_variant_db
+    source: europepmc_xml:PMC9353440
+  35728869:
+    instrument: Q Exactive;LTQ-FT
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC9214430
+  35820727:
+    instrument: Orbitrap Exploris 480;Q Exactive Plus
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3;B22-249;M5/114
+    labeling: SILAC
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_modifications: C:Carbamidomethyl
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC9277371
+  35878026:
+    instrument: Orbitrap Fusion Lumos
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_mode: database_search
+    source: europepmc_xml:PMC9351518
+  35984892:
+    instrument: Q Exactive;Orbitrap Fusion
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: M5/114
+    search_engine: PEAKS;MaxQuant
+    search_mode: hybrid
+    search_modifications: M:Oxidation
+    proteomics_accessions: PXD018783;PXD023581;PXD024239;PXD026068;PXD026190
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC9762167
+  36010968:
+    instrument: TripleTOF 6600;TripleTOF 5600
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2;HB-95
+    search_engine: DIA-NN;MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation
+    fdr: 5%
+    proteomics_accessions: PXD034044
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC9406384
+  36044599:
+    instrument: Orbitrap
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: BB7.2
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC10130759
+  36146698:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    search_engine: X!Tandem
+    search_mode: database_search
+    search_modifications: C:Carbamidomethyl
+    proteomics_accessions: PXD035499
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC9502253
+  36185575:
+    instrument: LTQ-FT;Orbitrap Fusion Lumos
+    fragmentation: CID
+    acquisition_mode: DDA
+    search_engine: PEAKS
+    search_mode: hybrid
+    proteomics_accessions: PXD023143
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC9523389
+  36210013:
+    instrument: Q Exactive HF
+    search_engine: MaxQuant;Proteome Discoverer;SEQUEST;Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    proteomics_accessions: PXD031966
+    source: pubmed_abstract
+  36215666:
+    instrument: Orbitrap Fusion Lumos;timsTOF Pro
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243;Tu39
+    search_engine: MaxQuant;Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 1%
+    proteomics_accessions: PXD024330;PXD024417
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC9724678
+  36241641:
+    instrument: Orbitrap Fusion Lumos;Q Exactive HF
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;Tu39;HB-95
+    labeling: TMT
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    fdr: 1%;5%
+    proteomics_accessions: PXD031451
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC9562072
+  36423003:
+    instrument: Orbitrap Fusion Lumos;Q Exactive;Q Exactive HF
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    proteomics_accessions: PXD008151;PXD024053
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC9699068
+  36582233:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS;MaxQuant
+    search_mode: hybrid
+    search_modifications: M:Oxidation
+    fdr: 1%;5%
+    proteomics_accessions: PXD037270
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC9793402
+  36583994:
+    instrument: Orbitrap Fusion Lumos;Q Exactive HF
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    search_mode: database_search
+    fdr: 1%
+    proteomics_accessions: PXD032855;PXD032856
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC9856995
+  36589698:
+    instrument: LTQ
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC9792401
+  36605211:
+    instrument: Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243;Tu39
+    search_engine: ProteinPilot;X!Tandem
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation;C:Cysteinylation
+    proteomics_accessions: MSV000089982
+    source: europepmc_xml:PMC9807805
+  36656713:
+    instrument: Q Exactive
+    fragmentation: HCD;CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    proteomics_accessions: PXD028862
+    source: europepmc_xml:PMC9826989
+  36695776:
+    instrument: Q Exactive;TripleTOF 5600
+    source: europepmc_xml:PMC7614295
+  36828807:
+    instrument: Orbitrap Fusion Lumos;Q Exactive Plus
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: FragPipe/MSFragger;PEAKS;Proteome Discoverer;SEQUEST
+    search_mode: hybrid
+    search_modifications: M:Oxidation;N/Q:Deamidation;C:Carbamidomethyl
+    fdr: 1%
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC9958131
+  37073954:
+    instrument: Orbitrap Exploris 480;MALDI-TOF/TOF
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: hybrid
+    proteomics_accessions: PXD037837;PXD037843
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC10159623
+  37301199:
+    instrument: Orbitrap Exploris 480;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243;B7/21
+    search_engine: Spectrum Mill
+    search_mode: hybrid
+    search_modifications: M:Oxidation;N/Q:Deamidation;C:Cysteinylation;C:Carbamidomethyl
+    fdr: 1%;1.0%
+    proteomics_accessions: MSV000083991;MSV000089225;PXD012308
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC10519123
+  37471146:
+    prep_protocol: acid_elution_ip
+    search_engine: Mascot;X!Tandem
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC10471169
+  37485346:
+    instrument: LTQ Orbitrap Velos;LTQ
+    fragmentation: CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    proteomics_accessions: PXD039318
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC10362274
+  37606040:
+    instrument: Q Exactive Plus
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    proteomics_accessions: PXD038140
+    search_database_scope: noncanonical_orf_db
+    source: ncbi_pmc_html:PMC10543709
+  37662941:
+    instrument: Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    search_engine: PEAKS
+    search_mode: hybrid
+    fdr: 1%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC10469481
+  37759700:
+    instrument: Q Exactive HF-X;Q Exactive HF
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation;C:Carbamidomethyl
+    proteomics_accessions: PXD044235
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC10527444
+  37828378:
+    instrument: Orbitrap Fusion Lumos
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: M5/114
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    proteomics_accessions: PXD045025
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC12116205
+  37938771:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: HCD;CID;ETD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243;Tu39;20-8-4S
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    fdr: 1%
+    proteomics_accessions: PXD027182
+    search_database_scope: somatic_variant_db;canonical_reference
+    source: europepmc_xml:PMC10665195
+  38117652:
+    instrument: Orbitrap Exploris 480;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    search_engine: Spectrum Mill
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation;C:Cysteinylation;C:Carbamidomethyl
+    fdr: 1.0%
+    proteomics_accessions: MSV000091943
+    search_database_scope: noncanonical_orf_db
+    source: ncbi_pmc_html:PMC10860710
+  38231165:
+    labeling: TMT
+    source: ncbi_pmc_html:PMC10922969
+  38240239:
+    instrument: LTQ Orbitrap XL;LTQ Orbitrap
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 5%
+    proteomics_accessions: PXD035241
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC10854457
+  38330990:
+    prep_protocol: acid_elution_ip
+    search_mode: database_search
+    genomics_accessions: GSE153033
+    source: europepmc_xml:PMC10857653
+  38412034:
+    prep_protocol: acid_elution_ip
+    ip_antibody: B7/21
+    source: europepmc_xml:PMC11014665
+  38446892:
+    instrument: Q Exactive HF
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    fdr: 5%
+    proteomics_accessions: PXD042711
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC10917340
+  38480730:
+    instrument: timsTOF
+    acquisition_mode: DDA
+    source: pubmed_abstract
+  38684663:
+    instrument: Q Exactive Plus;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;SPV-L3
+    search_mode: database_search
+    search_modifications: C:Cysteinylation;M:Oxidation;N/Q:Deamidation
+    proteomics_accessions: PXD045000
+    search_database_scope: noncanonical_orf_db
+    source: europepmc_xml:PMC11059233
+  38689020:
+    instrument: Q Exactive
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: BB7.2
+    search_engine: MaxQuant;Proteome Discoverer;SEQUEST;Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 5%
+    proteomics_accessions: PXD041227
+    search_database_scope: noncanonical_orf_db
+    source: ncbi_pmc_html:PMC11143349
+  38691588:
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC11087797
+  38740147:
+    search_database_scope: somatic_variant_db;noncanonical_orf_db
+    source: pubmed_abstract
+  38779658:
+    instrument: Orbitrap Exploris 240
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    fdr: 1%;5%
+    proteomics_accessions: MSV000094062
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC11109385
+  38791049:
+    instrument: Orbitrap Fusion Lumos;Orbitrap Exploris 480
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Mascot
+    search_mode: database_search
+    proteomics_accessions: PXD050560
+    search_database_scope: canonical_reference
+    source: pubmed_abstract
+  38920720:
+    instrument: Orbitrap Exploris 480
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS
+    search_mode: database_search
+    fdr: 5%
+    genomics_accessions: GSE127825;GSE127826
+    source: europepmc_xml:PMC11203340
+  39111711:
+    instrument: Orbitrap Exploris 480;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS;Spectronaut;MaxQuant
+    search_mode: database_search
+    search_modifications: C:Carbamidomethyl;M:Oxidation;N-term:Acetylation
+    fdr: 1%
+    proteomics_accessions: PXD043542
+    search_database_scope: somatic_variant_db
+    source: europepmc_xml:PMC11405902
+  39140726:
+    instrument: Orbitrap Fusion
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC11322890
+  39147027:
+    instrument: Orbitrap Fusion Lumos;Q Exactive HF;MALDI-TOF/TOF
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    labeling: TMT
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    search_modifications: C:Cysteinylation;M:Oxidation;N-term:Acetylation
+    fdr: 1%
+    proteomics_accessions: PXD047750
+    source: europepmc_xml:PMC11414675
+  39266213:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_database_scope: noncanonical_orf_db
+    source: ncbi_pmc_html:PMC11409391
+  39394480:
+    instrument: Q Exactive HF-X;Q Exactive HF
+    fragmentation: HCD
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95;34-1-2S
+    search_engine: FragPipe/MSFragger;Comet
+    search_mode: hybrid
+    search_modifications: M:Oxidation;C:Cysteinylation;C:Carbamidomethyl;N-term:Acetylation
+    proteomics_accessions: PXD047641
+    search_database_scope: noncanonical_orf_db;somatic_variant_db
+    genomics_accessions: EGAS50000000228;phs001003
+    source: ncbi_pmc_html:PMC12339364
+  39452141:
+    instrument: timsTOF
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: PEAKS
+    search_mode: hybrid
+    search_modifications: M:Oxidation;C:Cysteinylation
+    fdr: 1%
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC11505383
+  39475096:
+    instrument: Q Exactive;timsTOF Pro 2
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: M5/114
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC11524579
+  39617188:
+    instrument: Orbitrap Fusion Lumos
+    search_engine: Proteome Discoverer
+    search_mode: database_search
+    proteomics_accessions: PXD069058
+    source: pride_verified:PXD069058
+  39665218:
+    instrument: Orbitrap Fusion;Orbitrap Fusion Lumos
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243;SPV-L3;IVA12
+    search_engine: Proteome Discoverer
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    proteomics_accessions: PXD069096
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC12130761
+  39693359:
+    instrument: Orbitrap Eclipse
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: anti-FLAG
+    search_engine: PEAKS
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC11654963
+  39827205:
+    instrument: Orbitrap Eclipse
+    fragmentation: HCD
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: PEAKS
+    search_mode: database_search
+    proteomics_accessions: PXD051490
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC11742953
+  39880485:
+    instrument: Orbitrap Exploris 480
+    search_engine: Spectronaut
+    search_mode: database_search
+    source: europepmc_xml:PMC11781113
+  39939820:
+    instrument: Q-TOF
+    prep_protocol: acid_elution_ip
+    ip_antibody: BB7.2
+    search_engine: Mascot
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC11976275
+  39972144:
+    instrument: Orbitrap Fusion Lumos;Q Exactive HF-X;Q Exactive HF
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_engine: FragPipe/MSFragger;MaxQuant
+    search_mode: database_search
+    search_modifications: S/T/Y:Phosphorylation;N-term:Acetylation;M:Oxidation;C:Carbamidomethyl
+    fdr: 1%
+    proteomics_accessions: PXD024427
+    search_database_scope: somatic_variant_db
+    genomics_accessions: EGAD00001005221;EGAD00001005222;EGAD00001009042;EGAD00001009496;EGAD00001009497;EGAS00001003813;EGAS00001005328;EGAS00001006785;EGAS00001007986;PRJNA579899;SRP066596
+    source: europepmc_xml:PMC11903331
+  40018031:
+    instrument: Orbitrap Exploris 240;Orbitrap Fusion Lumos
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243;HB-55
+    search_engine: PEAKS
+    search_mode: database_search
+    search_modifications: C:Carbamidomethyl
+    proteomics_accessions: MSV000096859
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC11865242
+  40051755:
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    search_mode: database_search
+    source: europepmc_xml:PMC11881837
+  40113210:
+    instrument: Q Exactive HF-X;Q Exactive HF
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: FragPipe/MSFragger;DIA-NN
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Carbamidomethyl;N-term:Acetylation
+    proteomics_accessions: PXD056426
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC12090245
+  40273911:
+    instrument: Orbitrap Fusion Lumos
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2;G46-2.6
+    search_engine: PEAKS
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    genomics_accessions: GSE268157
+    source: ncbi_pmc_html:PMC12204805
+  40347012:
+    instrument: Orbitrap Eclipse
+    fragmentation: EThcD;HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant
+    search_mode: hybrid
+    search_database_scope: canonical_reference
+    genomics_accessions: PRJEB84051
+    source: europepmc_xml:PMC12065092
+  40466865:
+    instrument: Q Exactive
+    acquisition_mode: DIA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    proteomics_accessions: MSV000095860
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC12284515
+  40498839:
+    instrument: Q Exactive HF
+    acquisition_mode: DIA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: Spectronaut
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    proteomics_accessions: PXD058478
+    search_database_scope: canonical_reference
+    genomics_accessions: PRJEB76298
+    source: europepmc_xml:PMC12225687
+  40684438:
+    instrument: Orbitrap Fusion Lumos;Orbitrap Fusion;Q Exactive
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;L243;SPV-L3;B7/21
+    search_engine: PEAKS;Proteome Discoverer;Mascot
+    search_mode: database_search
+    fdr: 3.0%;4%
+    proteomics_accessions: MSV000093843
+    search_database_scope: canonical_reference
+    genomics_accessions: GSE254985;GSE255255
+    source: europepmc_xml:PMC12624573
+  40688071:
+    instrument: LTQ Orbitrap XL
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: SEQUEST
+    search_mode: database_search
+    source: europepmc_xml:PMC12273444
+  40689854:
+    instrument: Orbitrap Exploris 480
+    fragmentation: HCD
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;Tu39
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    proteomics_accessions: PXD055726
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC12279011
+  40744664:
+    prep_protocol: acid_elution_ip
+    search_engine: PEAKS
+    search_mode: database_search
+    genomics_accessions: GSE197461
+    source: ncbi_pmc_html:PMC12314965
+  40759443:
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC12320039
+  40866620:
+    instrument: Q Exactive;Q Exactive HF
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;BB7.2
+    search_engine: PEAKS
+    search_mode: database_search
+    proteomics_accessions: PXD054276
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC12479353
+  40906332:
+    instrument: ZenoTOF 7600;Q Exactive HF;Orbitrap Fusion
+    ip_antibody: BB7.2
+    search_engine: PEAKS
+    search_mode: hybrid
+    search_modifications: M:Oxidation;C:Cysteinylation;N/Q:Deamidation
+    proteomics_accessions: PXD057177;PXD065200
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC12590334
+  40927585:
+    instrument: timsTOF SCP
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_mode: database_search
+    search_modifications: M:Oxidation;N/Q:Deamidation;C:Cysteinylation
+    fdr: 1%
+    search_database_scope: noncanonical_orf_db
+    source: europepmc_xml:PMC12414745
+  40990156:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: EThcD;CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS
+    search_mode: database_search
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC12461897
+  40994043:
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    source: europepmc_xml:PMC12477861
+  41056506:
+    instrument: Orbitrap Fusion Lumos;Q Exactive HF;timsTOF Pro 2;timsTOF Pro
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    fdr: 5%
+    proteomics_accessions: PXD055544
+    search_database_scope: somatic_variant_db
+    genomics_accessions: PRJNA1336784
+    source: ncbi_pmc_html:PMC12749549
+  41130749:
+    instrument: Q Exactive HF;Q Exactive HF-X
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: FragPipe/MSFragger;DIA-NN
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Cysteinylation;N-term:Acetylation
+    fdr: 1%
+    proteomics_accessions: PXD066752
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC12779449
+  41166287:
+    instrument: Orbitrap Fusion
+    fragmentation: HCD;CID
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation;C:Carbamidomethyl
+    fdr: 1%
+    proteomics_accessions: PXD037627
+    search_database_scope: canonical_reference
+    genomics_accessions: GSE178621
+    source: europepmc_xml:PMC12574884
+  41191777:
+    instrument: Orbitrap Exploris 480
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: Tu39
+    search_engine: Proteome Discoverer
+    search_mode: de_novo
+    search_modifications: M:Oxidation
+    proteomics_accessions: PXD055952
+    source: ncbi_pmc_html:PMC13220703
+  41227428:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: HCD
+    acquisition_mode: DDA
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    source: ncbi_pmc_html:PMC12606743
+  41315082:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Carbamidomethyl;N/Q:Deamidation
+    fdr: 1%
+    proteomics_accessions: MSV000096258;PXD015408;PXD024400;PXD057371
+    search_database_scope: canonical_reference
+    genomics_accessions: GSE114824;GSE225724;GSE262101;GSE309696;GSE9650
+    source: europepmc_xml:PMC12764431
+  41417904:
+    instrument: Q Exactive Plus
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3;28-14-8S
+    search_engine: MaxQuant
+    search_mode: database_search
+    search_modifications: C:Carbamidomethyl
+    proteomics_accessions: MSV000095910
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC12716421
+  41440022:
+    instrument: Orbitrap Fusion
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS
+    search_mode: hybrid
+    fdr: 1%;10%
+    search_database_scope: noncanonical_orf_db
+    source: europepmc_xml:PMC12732238
+  41459947:
+    instrument: Q Exactive Plus
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: anti-FLAG
+    search_engine: Proteome Discoverer;pFind
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation
+    fdr: 1%
+    proteomics_accessions: PXD066128
+    source: ncbi_pmc_html:PMC12911862
+  41528883:
+    instrument: Orbitrap Fusion
+    acquisition_mode: DDA
+    search_mode: de_novo
+    genomics_accessions: PRJNA1395280
+    source: ncbi_pmc_html:PMC12948421
+  41540279:
+    instrument: Q Exactive HF-X;timsTOF;Q Exactive HF;Q Exactive Plus
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: M5/114
+    labeling: SILAC
+    search_engine: PEAKS;Proteome Discoverer;SEQUEST;MaxQuant;Andromeda
+    search_mode: hybrid
+    search_modifications: M:Oxidation;N/Q:Deamidation;C:Carbamidomethyl;N-term:Acetylation
+    proteomics_accessions: PXD058775;PXD058936
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC12920141
+  41991935:
+    instrument: timsTOF Pro 2
+    prep_protocol: acid_elution_ip
+    search_engine: PEAKS
+    search_mode: database_search
+    proteomics_accessions: JPST004463
+    source: europepmc_xml:PMC13087043
+  42010059:
+    instrument: timsTOF Pro 2
+    acquisition_mode: DIA;DDA
+    search_engine: PEAKS
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    search_database_scope: canonical_reference
+    genomics_accessions: GSE136831;GSE315637
+    source: ncbi_pmc_html:PMC13132728
+  42069060:
+    instrument: Q Exactive
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;PA2.1
+    search_engine: PEAKS;MaxQuant
+    search_mode: database_search
+    proteomics_accessions: MSV000099922
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_xml:PMC13240811
+  42228098:
+    instrument: ZenoTOF 7600;Orbitrap;LTQ
+    fragmentation: CID;EThcD;HCD;ETD
+    acquisition_mode: DIA;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;SPV-L3
+    search_engine: FragPipe/MSFragger;DIA-NN
+    search_mode: hybrid
+    search_modifications: M:Oxidation;S/T/Y:Phosphorylation;N-term:Acetylation;N/Q:Deamidation
+    proteomics_accessions: PXD070374
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC13277712
+  42263117:
+    instrument: Q Exactive HF
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: M5/114
+    search_engine: FragPipe/MSFragger
+    search_mode: database_search
+    proteomics_accessions: PXD079009
+    source: europepmc_xml:PMC13268194
+  42273698:
+    instrument: Orbitrap Fusion Lumos;LTQ Orbitrap
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    fdr: 5%
+    proteomics_accessions: PXD041578
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC13246656
+  42304380:
+    instrument: Orbitrap Eclipse
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    source: ncbi_pmc_html:PMC13508380
+  42402043:
+    instrument: Orbitrap Fusion Lumos
+    prep_protocol: acid_elution_ip
+    search_engine: PEAKS
+    search_mode: database_search
+    fdr: 1%;2%
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC13348963
+  42433597:
+    instrument: timsTOF HT
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: FragPipe/MSFragger
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Cysteinylation;N-term:Acetylation
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC13352064
+  42490907:
+    instrument: Orbitrap Exploris 480;LTQ Orbitrap Velos
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant;Proteome Discoverer;SEQUEST
+    search_mode: database_search
+    search_modifications: M:Oxidation
+    proteomics_accessions: PXD079646
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC13375624
+  42653321:
+    instrument: timsTOF HT
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32;HB-95
+    search_engine: FragPipe/MSFragger
+    search_mode: database_search
+    search_modifications: C:Cysteinylation;N-term:Acetylation
+    proteomics_accessions: PXD062985
+    source: europepmc_xml:PMC13513872
+  42797554:
+    instrument: TripleTOF 5600
+    fragmentation: CID
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: PEAKS
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Cysteinylation;N-term:Pyro-Glu
+    fdr: 1%
+    proteomics_accessions: MSV000102625
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC13611410
+  42809615:
+    instrument: Q Exactive
+    fragmentation: HCD
+    prep_protocol: acid_elution_ip
+    search_engine: Proteome Discoverer;Mascot
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Carbamidomethyl
+    proteomics_accessions: PXD066780
+    search_database_scope: canonical_reference
+    source: ncbi_pmc_html:PMC13649117
+  42970346:
+    instrument: Q Exactive;TripleTOF 5600;MALDI-TOF/TOF
+    fragmentation: HCD;CID
+    prep_protocol: acid_elution_ip
+    search_engine: Mascot
+    search_mode: database_search
+    fdr: 1%
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC13727077
+submissions:
+  '1000565':
+    linked_pmid: 24714562
+    instrument: LTQ Orbitrap Elite
+    search_engine: Mascot
+    search_mode: database_search
+    proteomics_accessions: PASS00270
+    source: ncbi_pmc_xml:PMC3996541
+  '1000724':
+    linked_pmid: 29615400
+    instrument: TripleTOF 5600
+    prep_protocol: acid_elution_ip
+    ip_antibody: 28-14-8S;34-1-2S
+    search_engine: PEAKS
+    search_mode: database_search
+    source: ncbi_pmc_xml:PMC5984706
+  '1000726':
+    linked_pmid: 29615400
+    instrument: TripleTOF 5600
+    prep_protocol: acid_elution_ip
+    ip_antibody: 28-14-8S;34-1-2S
+    search_engine: PEAKS
+    search_mode: database_search
+    source: ncbi_pmc_xml:PMC5984706

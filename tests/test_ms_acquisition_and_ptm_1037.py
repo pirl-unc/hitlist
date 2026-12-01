@@ -23,6 +23,7 @@ from hitlist.curation import (
     PREP_PROTOCOL_VALUES,
     SEARCH_MODE_VALUES,
     classify_ms1_resolution_tier,
+    load_ms_acquisition,
     serialize_search_modifications,
 )
 from hitlist.peptide_modifications import parse_peptide_modifications
@@ -172,3 +173,58 @@ def test_acquisition_schema_flows_to_ms_samples_and_bundle_samples():
     assert by_pmid.loc[99999999, "prep_protocol"] == "unknown"
     assert by_pmid.loc[99999999, "search_mode"] == "unknown"
     assert by_pmid.loc[99999999, "search_modifications"] == ""
+
+
+def test_1041_ms_acquisition_yaml_validates_and_propagates_to_samples():
+    acq = load_ms_acquisition()
+    pmids = acq["pmids"]
+    subs = acq["submissions"]
+    assert len(pmids) >= 400
+    assert {"1000565", "1000724", "1000726"} <= set(subs)
+
+    # Every curated instrument in ms_acquisition.yaml must classify to a non-unknown tier
+    for pmid_int, entry in pmids.items():
+        assert entry["source"]
+        inst = entry.get("instrument")
+        if inst:
+            tier = classify_ms1_resolution_tier(
+                inst, explicit_tier=entry.get("ms1_resolution_tier")
+            )
+            assert tier != "unknown", f"PMID {pmid_int} instrument={inst!r} mapped to unknown"
+
+    # Verify fallback propagation from ms_acquisition.yaml (e.g. PMID 29557506 & 32938616)
+    # and direct IEDB submission_id fallback (1000724 -> TripleTOF 5600 / medium_res)
+    obs = pd.DataFrame(
+        {
+            "pmid": pd.Series([29557506, 32938616, pd.NA], dtype="Int64"),
+            "submission_id": ["", "", "1000724"],
+            "source": ["iedb", "iedb", "iedb"],
+            "mhc_class": ["I", "I", "I"],
+            "mhc_species": ["Homo sapiens", "Homo sapiens", "Mus musculus"],
+            "mhc_restriction": ["HLA-A*02:01", "HLA-A*02:01", "H2-Kb"],
+            "mhc_allele_set": ["HLA-A*02:01", "HLA-A*02:01", "H2-Kb"],
+            "cell_line_name": ["", "", ""],
+            "cell_type": ["", "", ""],
+            "source_tissue": ["Brain", "Melanoma", "Tumor"],
+            "disease": ["glioblastoma", "melanoma", "cancer"],
+            "attributed_sample_label": ["", "", ""],
+            "peptide": ["GILGFVFTL", "ELAGIGILTV", "SIINFEKL"],
+        }
+    )
+    samples = bundle_tables.build_samples_table(obs)
+    row_2955 = samples[samples["pmid"] == 29557506].iloc[0]
+    assert row_2955["instrument"] == "LTQ Orbitrap XL"
+    assert row_2955["ms1_resolution_tier"] == "high_res"
+    assert row_2955["ip_antibody"] == "W6/32"
+    assert row_2955["prep_protocol"] == "acid_elution_ip"
+
+    row_3293 = samples[samples["pmid"] == 32938616].iloc[0]
+    assert row_3293["instrument"] == "Orbitrap Fusion"
+    assert row_3293["proteomics_accessions"] == "PXD014397"
+    assert row_3293["search_database_scope"] == "spliced_db"
+    assert row_3293["search_mode"] == "hybrid"
+
+    row_sub = samples[samples["pmid"].isna()].iloc[0]
+    assert row_sub["instrument"] == "TripleTOF 5600"
+    assert row_sub["ms1_resolution_tier"] == "medium_res"
+    assert row_sub["search_engine"] == "PEAKS"

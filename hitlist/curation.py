@@ -328,6 +328,36 @@ SEARCH_MODE_VALUES: tuple[str, ...] = (
     "unknown",
 )
 
+#: Curated search-database scope tokens (#40, #41, #42, #1041).
+SEARCH_DATABASE_SCOPE_VALUES: tuple[str, ...] = (
+    "canonical_reference",
+    "somatic_variant_db",
+    "noncanonical_orf_db",
+    "spliced_db",
+)
+
+#: Allowed keys for entries in ``hitlist/data/ms_acquisition.yaml`` (#1041).
+MS_ACQUISITION_FIELDS: frozenset[str] = frozenset(
+    {
+        "instrument",
+        "ms1_resolution_tier",
+        "fragmentation",
+        "acquisition_mode",
+        "prep_protocol",
+        "ip_antibody",
+        "labeling",
+        "search_engine",
+        "search_mode",
+        "search_modifications",
+        "fdr",
+        "proteomics_accessions",
+        "search_database_scope",
+        "genomics_accessions",
+        "source",
+        "linked_pmid",
+    }
+)
+
 _HIGH_RES_INSTRUMENT_TOKENS: tuple[str, ...] = (
     "orbitrap",
     "q exactive",
@@ -347,6 +377,7 @@ _HIGH_RES_INSTRUMENT_TOKENS: tuple[str, ...] = (
 _MEDIUM_RES_INSTRUMENT_TOKENS: tuple[str, ...] = (
     "q-tof",
     "qtof",
+    "qstar",
     "tripletof",
     "triple tof",
     "synapt",
@@ -414,6 +445,67 @@ def serialize_search_modifications(raw: object) -> str:
         parts = [str(p).strip() for p in raw if p is not None and str(p).strip()]
         return ";".join(dict.fromkeys(parts))
     raise ValueError(f"search_modifications must be a list or string, got {type(raw).__name__}")
+
+
+def _validate_ms_acquisition_entry(label: str, entry: dict) -> dict:
+    if not isinstance(entry, dict):
+        raise ValueError(
+            f"ms_acquisition.yaml {label}: expected mapping, got {type(entry).__name__}"
+        )
+    unknown_keys = sorted(set(entry) - MS_ACQUISITION_FIELDS)
+    if unknown_keys:
+        raise ValueError(f"ms_acquisition.yaml {label}: unrecognized keys {unknown_keys}")
+    source = str(entry.get("source") or "").strip()
+    if not source:
+        raise ValueError(f"ms_acquisition.yaml {label}: missing required primary-source 'source'")
+    for field_name, allowed in (
+        ("ms1_resolution_tier", MS1_RESOLUTION_TIER_VALUES),
+        ("prep_protocol", PREP_PROTOCOL_VALUES),
+        ("search_mode", SEARCH_MODE_VALUES),
+    ):
+        val = entry.get(field_name)
+        if val is not None and val not in allowed:
+            raise ValueError(
+                f"ms_acquisition.yaml {label}: {field_name}={val!r} is invalid; expected {allowed}"
+            )
+    if entry.get("search_modifications") is not None:
+        serialize_search_modifications(entry.get("search_modifications"))
+    scope_raw = entry.get("search_database_scope")
+    if scope_raw:
+        tokens = (
+            [t.strip() for t in scope_raw.split(";") if t.strip()]
+            if isinstance(scope_raw, str)
+            else [str(t).strip() for t in scope_raw if str(t).strip()]
+        )
+        invalid_scopes = [t for t in tokens if t not in SEARCH_DATABASE_SCOPE_VALUES]
+        if invalid_scopes:
+            raise ValueError(
+                f"ms_acquisition.yaml {label}: invalid search_database_scope {invalid_scopes}; "
+                f"expected subset of {SEARCH_DATABASE_SCOPE_VALUES}"
+            )
+    return dict(entry)
+
+
+@lru_cache(maxsize=1)
+def load_ms_acquisition() -> dict[str, dict]:
+    """Load and validate corpus-wide primary-source MS acquisition metadata (#1041).
+
+    Returns ``{"pmids": {int_pmid: entry_dict}, "submissions": {str_sub_id: entry_dict}}``.
+    Merged as a study-level fallback beneath ``pmid_overrides.yaml`` and per-arm
+    ``ms_samples`` overrides.
+    """
+    raw = load_curation_yaml(_data_path("ms_acquisition.yaml")) or {}
+    if not isinstance(raw, dict):
+        raise ValueError("ms_acquisition.yaml must be a mapping with 'pmids' and 'submissions'")
+    pmids_out: dict[int, dict] = {}
+    for raw_pmid, entry in (raw.get("pmids") or {}).items():
+        pmid_int = int(raw_pmid)
+        pmids_out[pmid_int] = _validate_ms_acquisition_entry(f"pmids[{pmid_int}]", entry)
+    subs_out: dict[str, dict] = {}
+    for raw_sub, entry in (raw.get("submissions") or {}).items():
+        sub_key = str(raw_sub).strip()
+        subs_out[sub_key] = _validate_ms_acquisition_entry(f"submissions[{sub_key!r}]", entry)
+    return {"pmids": pmids_out, "submissions": subs_out}
 
 
 #: How an observation's candidate allele set was obtained. This is the
