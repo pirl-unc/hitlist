@@ -3852,6 +3852,7 @@ def test_sample_provenance_columns_are_a_real_subset():
 _LOADER_ONLY_FILTERS = {
     "package",  # selects the backing data source, independent of the row filters
     "columns",  # export builds its own projection
+    "attach_genes",  # loader-only on-demand gene-column join (#1030); export builds its own columns
     "mhc_restriction",  # exposed as ``mhc_allele`` on the export layer
 }
 
