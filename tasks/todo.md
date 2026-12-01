@@ -4,7 +4,8 @@
 
 - [x] Capture the exact translated vertebrate proteins used in the mapping worker once per protein, with reference ID and SHA-256.
 - [x] Load requested peptides and proteins through the selected bundle only. Verify sequence and coordinates and retain the number of possible mappings and nullable termini.
-- [ ] Run hosted release checks, validate on real host rows and report the replay against fixed holdouts.
+- [x] Validate 2,500 real human mappings with the public reader. Replay human-source, human-MHC records after 232,700 protected peptide identities and the original deduplication key. Release-matched Ensembl 112 verifies coordinates for 1,211,736 distinct eligible records versus 1,110,533 with Presto’s discovered Ensembl 99 FASTA. Gain of 101,203 at this stage. Final negative pairing and model fitting are separate.
+- [ ] Pass hosted release checks and publish.
 
 ## Presto data expansion and bundle migration
 
