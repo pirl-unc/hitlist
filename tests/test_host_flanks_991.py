@@ -395,3 +395,10 @@ def test_portable_context_verifies_coordinates_and_distinguishes_unknowns(tmp_pa
     proteins.to_parquet(tmp_path / host_flanks.HOST_PROTEIN_FILE)
     with pytest.raises(ValueError, match="corrupt"):
         read()
+
+
+def test_named_host_reference_taxa_match_registry():
+    from hitlist.downloads import SPECIES_PROTEOMES
+
+    for name in ("Felis catus", "Pteropus alecto", "Ovis aries", "Gallus gallus", "Equus caballus"):
+        assert host_flanks._HOST_TAXON_IDS[name] == SPECIES_PROTEOMES[name]["expected_taxon_id"]
