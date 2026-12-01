@@ -569,7 +569,7 @@ usage: hitlist export ms [-h] [--class MHC_CLASS] [--species SPECIES]
                          [--min-allele-resolution {four_digit,donor_set,two_digit,serological,class_only}]
                          [--mhc-allele MHC_ALLELE [MHC_ALLELE ...]]
                          [--mhc-allele-in-set MHC_ALLELE_IN_SET [MHC_ALLELE_IN_SET ...]]
-                         [--mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,unmatched} ...]]
+                         [--mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} ...]]
                          [--restriction-evidence {experimental,monoallelic,predicted,unknown} [{experimental,monoallelic,predicted,unknown} ...]]
                          [--serotype-source {reported,derived,donor_set} [{reported,derived,donor_set} ...]]
                          [--gene GENE [GENE ...]] [--gene-name GENE_NAME [GENE_NAME ...]]
@@ -603,7 +603,7 @@ options:
                         set) contains any of the listed alleles. Captures both 4-digit rows AND
                         multi-allele class-only rows whose donor genotype includes the allele.
                         Repeatable.
-  --mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,unmatched} ...]
+  --mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} ...]
                         Filter by how the allele set was obtained. Use 'exact' for strict-
                         resolution training; ['exact', 'sample_allele_match'] for MIL / noisy-OR
                         over small trusted sets. Space/comma-separated or repeated; a blank
@@ -658,7 +658,7 @@ usage: hitlist export ms [-h] [--class MHC_CLASS] [--species SPECIES]
                          [--min-allele-resolution {four_digit,donor_set,two_digit,serological,class_only}]
                          [--mhc-allele MHC_ALLELE [MHC_ALLELE ...]]
                          [--mhc-allele-in-set MHC_ALLELE_IN_SET [MHC_ALLELE_IN_SET ...]]
-                         [--mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,unmatched} ...]]
+                         [--mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} ...]]
                          [--restriction-evidence {experimental,monoallelic,predicted,unknown} [{experimental,monoallelic,predicted,unknown} ...]]
                          [--serotype-source {reported,derived,donor_set} [{reported,derived,donor_set} ...]]
                          [--gene GENE [GENE ...]] [--gene-name GENE_NAME [GENE_NAME ...]]
@@ -692,7 +692,7 @@ options:
                         set) contains any of the listed alleles. Captures both 4-digit rows AND
                         multi-allele class-only rows whose donor genotype includes the allele.
                         Repeatable.
-  --mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,unmatched} ...]
+  --mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} ...]
                         Filter by how the allele set was obtained. Use 'exact' for strict-
                         resolution training; ['exact', 'sample_allele_match'] for MIL / noisy-OR
                         over small trusted sets. Space/comma-separated or repeated; a blank
@@ -786,7 +786,7 @@ usage: hitlist export binding [-h] [--class MHC_CLASS] [--species SPECIES]
                               [--min-allele-resolution {four_digit,donor_set,two_digit,serological,class_only}]
                               [--mhc-allele MHC_ALLELE [MHC_ALLELE ...]]
                               [--mhc-allele-in-set MHC_ALLELE_IN_SET [MHC_ALLELE_IN_SET ...]]
-                              [--mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,unmatched} ...]]
+                              [--mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} ...]]
                               [--restriction-evidence {experimental,monoallelic,predicted,unknown} [{experimental,monoallelic,predicted,unknown} ...]]
                               [--serotype-source {reported,derived,donor_set} [{reported,derived,donor_set} ...]]
                               [--gene GENE [GENE ...]] [--gene-name GENE_NAME [GENE_NAME ...]]
@@ -819,7 +819,7 @@ options:
   --mhc-allele-in-set MHC_ALLELE_IN_SET [MHC_ALLELE_IN_SET ...]
                         Filter to rows whose mhc_allele_set (issue #137 candidate-allele set)
                         contains any of the listed alleles. Repeatable.
-  --mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,unmatched} ...]
+  --mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} ...]
                         Filter by how the allele set was obtained (issue #137). Space/comma-
                         separated or repeated; a blank selection matches no rows.
   --restriction-evidence {experimental,monoallelic,predicted,unknown} [{experimental,monoallelic,predicted,unknown} ...]
