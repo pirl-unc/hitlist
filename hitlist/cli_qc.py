@@ -47,9 +47,13 @@ def _qc(args: argparse.Namespace) -> None:
             args.mutations,
             species=args.species,
             proteome_id=args.proteome_id,
+            mhc_class=getattr(args, "mhc_class", None),
             min_pmids=args.min_pmids,
             exclude_healthy=args.exclude_healthy,
+            exclude_isobaric_il=getattr(args, "exclude_isobaric_il", None),
+            endogenous_only=getattr(args, "endogenous_only", False),
             exclude_peptides=args.exclude_peptide,
+            package=getattr(args, "package", None),
         )
     elif cmd == "normalization":
         df = qc.normalization_drift()
@@ -177,9 +181,26 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     mutant.add_argument("--species", default="Homo sapiens")
     mutant.add_argument("--proteome-id")
+    mutant.add_argument("--class", dest="mhc_class", help="Filter by MHC class (I or II)")
     mutant.add_argument("--min-pmids", type=int, default=2)
     mutant.add_argument("--exclude-healthy", action=argparse.BooleanOptionalAction, default=None)
+    mutant.add_argument(
+        "--exclude-isobaric-il",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Exclude MS-indistinguishable I <-> L substitutions (default: true in discovery mode)",
+    )
+    mutant.add_argument(
+        "--endogenous-only",
+        action="store_true",
+        help="Keep only candidates with endogenous (non-engineered) MS observations",
+    )
     mutant.add_argument("--exclude-peptide", action="append", default=[])
+    mutant.add_argument(
+        "--package",
+        default=None,
+        help="Verified evidence package directory (defaults to HITLIST_EVIDENCE_PACKAGE)",
+    )
     mutant.add_argument("--output", "-o")
 
     p_qc_res = qc_sub.add_parser(

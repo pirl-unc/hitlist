@@ -334,6 +334,7 @@ _ATTRIBUTION_COLUMNS: tuple[str, ...] = (
     "is_monoallelic",
     "source_tissue",
     "antigen_expression_mode",
+    "epitope_mutation_raw",
     "canonical_organ",
     "is_vital_organ",
     "disease",
@@ -647,6 +648,14 @@ def attribute_peptides(
             species=mhc_species,
         )
 
+    # Optionally preserve species-axis columns when present on input observations (#1031).
+    optional_species_cols = tuple(
+        c
+        for c in ("source_species", "host_organism")
+        if observations is not None and c in observations.columns and c not in all_cols
+    )
+    all_cols = all_cols + list(optional_species_cols)
+
     resolved_dataset_version = dataset_version
     if resolved_dataset_version is None and observations is not None:
         resolved_dataset_version = str(
@@ -691,7 +700,9 @@ def attribute_peptides(
             "is_monoallelic": False,
             "source_tissue": "",
             "antigen_expression_mode": "unknown",
+            "epitope_mutation_raw": "",
             "canonical_organ": "unspecified",
+            **dict.fromkeys(optional_species_cols, ""),
             "is_vital_organ": False,
             "disease": "",
             "src_cancer": False,
@@ -822,8 +833,10 @@ def attribute_peptides(
                     "source_tissue": tissue_str,
                     "antigen_expression_mode": _clean_str(rec.get("antigen_expression_mode"))
                     or "unknown",
+                    "epitope_mutation_raw": _clean_str(rec.get("epitope_mutation_raw", "")),
                     "canonical_organ": str(tissue_info["canonical_organ"]),
                     "is_vital_organ": bool(tissue_info["is_vital_organ"]),
+                    **{col: _clean_str(rec.get(col, "")) for col in optional_species_cols},
                     "disease": _clean_str(rec.get("disease", "")),
                     "src_cancer": _is_truthy(rec.get("src_cancer", False)),
                     "src_healthy_tissue": _is_truthy(rec.get("src_healthy_tissue", False)),
@@ -880,6 +893,7 @@ def summarize_peptide_attribution(
         "ms_in_cancer",
         "ms_in_healthy_tissue",
         "ms_in_vital_organ",
+        "n_healthy_vital_organ_observations",
         "ms_vital_organs",
         "ms_in_healthy_thymus",
         "ms_in_healthy_reproductive",
@@ -888,6 +902,8 @@ def summarize_peptide_attribution(
         "ms_in_cell_line",
         "ms_in_ebv_lcl",
         "ms_in_ex_vivo",
+        "is_cedar_mutant",
+        "cedar_mutation_raw",
     ]
     if attributed.empty:
         out = pd.DataFrame(columns=summary_cols)
@@ -935,6 +951,7 @@ def summarize_peptide_attribution(
                     "ms_in_cancer": False,
                     "ms_in_healthy_tissue": False,
                     "ms_in_vital_organ": False,
+                    "n_healthy_vital_organ_observations": 0,
                     "ms_vital_organs": "",
                     "ms_in_healthy_thymus": False,
                     "ms_in_healthy_reproductive": False,
@@ -943,6 +960,8 @@ def summarize_peptide_attribution(
                     "ms_in_cell_line": False,
                     "ms_in_ebv_lcl": False,
                     "ms_in_ex_vivo": False,
+                    "is_cedar_mutant": False,
+                    "cedar_mutation_raw": "",
                 }
             )
             continue
@@ -978,16 +997,30 @@ def summarize_peptide_attribution(
         pmids_str = _join_unique_numeric(matched["pmid"])
         n_pmids = len(pmids_str.split(";")) if pmids_str else 0
 
-        healthy_vital = matched[
-            matched["src_healthy_tissue"].astype(bool) & matched["is_vital_organ"].astype(bool)
-        ]
-        vital_organs = sorted(
-            {
-                _clean_str(o)
-                for o in healthy_vital["canonical_organ"]
-                if _clean_str(o) and _clean_str(o) != "unspecified"
-            }
-        )
+        if "is_vital_organ" in matched.columns and "src_healthy_tissue" in matched.columns:
+            healthy_vital = matched[
+                matched["src_healthy_tissue"].astype(bool) & matched["is_vital_organ"].astype(bool)
+            ]
+        else:
+            healthy_vital = matched.iloc[:0]
+        if "canonical_organ" in healthy_vital.columns:
+            vital_organs = sorted(
+                {
+                    _clean_str(o)
+                    for o in healthy_vital["canonical_organ"]
+                    if _clean_str(o) and _clean_str(o) != "unspecified"
+                }
+            )
+        else:
+            vital_organs = []
+
+        if "epitope_mutation_raw" in matched.columns:
+            cedar_claims = sorted(
+                {_clean_str(val) for val in matched["epitope_mutation_raw"] if _clean_str(val)}
+            )
+            cedar_mutation_raw = ";".join(cedar_claims)
+        else:
+            cedar_mutation_raw = ""
 
         rows.append(
             {
@@ -1015,6 +1048,7 @@ def summarize_peptide_attribution(
                 "ms_in_cancer": bool(matched["src_cancer"].astype(bool).any()),
                 "ms_in_healthy_tissue": bool(matched["src_healthy_tissue"].astype(bool).any()),
                 "ms_in_vital_organ": bool(not healthy_vital.empty),
+                "n_healthy_vital_organ_observations": len(healthy_vital),
                 "ms_vital_organs": ";".join(vital_organs),
                 "ms_in_healthy_thymus": bool(matched["src_healthy_thymus"].astype(bool).any())
                 if "src_healthy_thymus" in matched.columns
@@ -1037,6 +1071,8 @@ def summarize_peptide_attribution(
                 if "src_ebv_lcl" in matched.columns
                 else False,
                 "ms_in_ex_vivo": bool(matched["src_ex_vivo"].astype(bool).any()),
+                "is_cedar_mutant": bool(cedar_mutation_raw),
+                "cedar_mutation_raw": cedar_mutation_raw,
             }
         )
 

@@ -221,6 +221,46 @@ def _verified_package(directory, stamp):
     }
 
 
+_NATIVE_TABLE_MODALITY_KEYS: dict[str, str] = {
+    "observations": "ms",
+    "mhc_ligand_ms_observations": "ms",
+    "binding": "binding",
+    "mhc_ligand_binding_observations": "binding",
+    "other_assays": "other",
+    "mhc_ligand_other_observations": "other",
+}
+
+
+def verify_package(package: str | Path) -> dict[str, object]:
+    """Verify an evidence package and return manifest metadata + per-modality Parquet row counts (#1030).
+
+    Verifies the manifest and all native Parquet tables using the same cached
+    SHA-256 verifier as :func:`load_observations` without loading row data.
+    Reads Parquet footers to populate ``modality_rows`` keyed by logical
+    modality name (``"ms"``, ``"binding"``, ``"other"``, matching
+    :func:`load_all_evidence` across both legacy ``observations.parquet`` and
+    renamed ``mhc_ligand_*_observations.parquet`` layouts).
+    """
+    directory = Path(package).expanduser().resolve()
+    stamp = _package_stamp(directory)
+    meta = dict(_verified_package(directory, stamp))
+    native_dir = directory / "native"
+    modality_rows: dict[str, int] = {}
+    if native_dir.is_dir():
+        for table_path in sorted(native_dir.glob("*.parquet")):
+            key = _NATIVE_TABLE_MODALITY_KEYS.get(table_path.stem, table_path.stem)
+            modality_rows[key] = int(pq.read_metadata(table_path).num_rows)
+    if _package_stamp(directory) != stamp:
+        raise ValueError(f"Package changed during verification: {directory}")
+    meta["modality_rows"] = modality_rows
+    return meta
+
+
+def clear_package_cache() -> None:
+    """Clear the cached evidence-package verification results (#1030)."""
+    _verified_package.cache_clear()
+
+
 def _index_snapshot(loader):
     @wraps(loader)
     def read(*args, package=None, **kwargs):
@@ -328,6 +368,7 @@ def load_observations(
     exclude_non_peptide_ligand: bool = True,
     columns: list[str] | None = None,
     *,
+    attach_genes: bool = False,
     package: str | Path | None = None,
 ) -> pd.DataFrame:
     """Load the built MS observations table with optional filters.
@@ -476,6 +517,7 @@ def load_observations(
         exclude_class_label_implausible=exclude_class_label_implausible,
         exclude_non_peptide_ligand=exclude_non_peptide_ligand,
         columns=columns,
+        attach_genes=attach_genes,
     )
 
 
@@ -558,6 +600,7 @@ def load_binding(
     exclude_non_peptide_ligand: bool = True,
     columns: list[str] | None = None,
     *,
+    attach_genes: bool = False,
     package: str | Path | None = None,
 ) -> pd.DataFrame:
     """Load the built binding-assay table with optional filters.
@@ -594,7 +637,11 @@ def load_binding(
         exclude_class_label_implausible=exclude_class_label_implausible,
         exclude_non_peptide_ligand=exclude_non_peptide_ligand,
         columns=columns,
+        attach_genes=attach_genes,
     )
+
+
+_VALID_EVIDENCE_MODALITIES: tuple[str, ...] = ("ms", "binding", "other")
 
 
 @_index_snapshot
@@ -621,16 +668,19 @@ def load_all_evidence(
     exclude_non_peptide_ligand: bool = True,
     columns: list[str] | None = None,
     *,
+    attach_genes: bool = False,
+    modalities: tuple[str, ...] | list[str] | str | None = None,
     package: str | Path | None = None,
 ) -> pd.DataFrame:
     """Union of MS, binding and other assays with an ``evidence_kind`` column.
 
-    Applies the same filters to all indexes, tags each row with
-    ``evidence_kind ∈ {"ms", "binding", "other"}``, and concatenates.  Missing
+    Applies the same filters to all selected indexes, tags each row with
+    ``evidence_kind ∈ {"ms", "binding", "other"}``, and concatenates. Missing
     indexes are silently skipped — the result is whatever has been built
-    (both, one, or empty).
+    (both, one, or empty). Pass ``modalities=("ms", "binding")`` to load a
+    subset without probing or reading unselected modality files (#1030).
 
-    Filter semantics match :func:`load_observations`.  Column projection
+    Filter semantics match :func:`load_observations`. Column projection
     via ``columns=`` will always also include ``evidence_kind`` in the
     output, even if not listed, so downstream consumers can always tell
     the evidence populations apart.
@@ -638,9 +688,24 @@ def load_all_evidence(
     Returns
     -------
     pd.DataFrame
-        Concatenated frame.  Empty with an ``evidence_kind`` column when
-        neither index has been built.
+        Concatenated frame. Empty with an ``evidence_kind`` column when
+        no selected index has been built.
     """
+    if modalities is None:
+        selected_modalities = _VALID_EVIDENCE_MODALITIES
+    else:
+        raw_mods = [modalities] if isinstance(modalities, str) else list(modalities)
+        selected_list: list[str] = []
+        for mod in raw_mods:
+            key = str(mod).strip().lower()
+            if key not in _VALID_EVIDENCE_MODALITIES:
+                raise ValueError(
+                    f"Unknown evidence modality {mod!r}; expected one of {_VALID_EVIDENCE_MODALITIES}"
+                )
+            if key not in selected_list:
+                selected_list.append(key)
+        selected_modalities = tuple(selected_list)
+
     kwargs = {
         "mhc_class": mhc_class,
         "species": species,
@@ -663,24 +728,25 @@ def load_all_evidence(
         "exclude_class_label_implausible": exclude_class_label_implausible,
         "exclude_non_peptide_ligand": exclude_non_peptide_ligand,
         "columns": columns,
+        "attach_genes": attach_genes,
     }
 
     if package:
         kwargs["package"] = package
     parts: list[pd.DataFrame] = []
-    if is_built():
-        obs = load_observations(**kwargs)
-        obs["evidence_kind"] = "ms"
-        parts.append(obs)
-    if is_binding_built():
-        binding = load_binding(**kwargs)
-        binding["evidence_kind"] = "binding"
-        parts.append(binding)
-
-    if other_assays_path().exists():
-        other = load_other_assays(**kwargs)
-        other["evidence_kind"] = "other"
-        parts.append(other)
+    for mod in selected_modalities:
+        if mod == "ms" and is_built():
+            obs = load_observations(**kwargs)
+            obs["evidence_kind"] = "ms"
+            parts.append(obs)
+        elif mod == "binding" and is_binding_built():
+            binding = load_binding(**kwargs)
+            binding["evidence_kind"] = "binding"
+            parts.append(binding)
+        elif mod == "other" and other_assays_path().exists():
+            other = load_other_assays(**kwargs)
+            other["evidence_kind"] = "other"
+            parts.append(other)
 
     if not parts:
         return pd.DataFrame({"evidence_kind": pd.Series(dtype=str)})
@@ -991,6 +1057,7 @@ def _load_peptide_index(
     exclude_class_label_implausible: bool = False,
     exclude_non_peptide_ligand: bool = True,
     columns: list[str] | None = None,
+    attach_genes: bool = False,
 ) -> pd.DataFrame:
     """Shared loader for the observations and binding parquets.
 
@@ -1197,6 +1264,8 @@ def _load_peptide_index(
             kept.append("mhc_allele_set")
         if serotype_source is not None and "serotype_source" not in kept:
             kept.append("serotype_source")
+        if attach_genes and "peptide" not in kept:
+            kept.append("peptide")
         # Catalog changes affect derived serotypes and candidate counts even
         # when the caller does not request the original restriction.
         if (
@@ -1562,48 +1631,61 @@ def _load_peptide_index(
     # on every full load (which would break test fixtures and any consumer
     # that doesn't actually need the gene columns).  Callers that DO need
     # the gene columns post-#238 must list them explicitly in ``columns=``.
-    _GENE_DERIVED = {
+    _GENE_DERIVED_ORDER = (
         "gene_names",
         "gene_ids",
         "protein_ids",
         "n_source_proteins",
         "n_source_genes",
-    }
-    requested_gene_cols = _GENE_DERIVED & set(columns) if columns is not None else set()
+    )
+    _GENE_DERIVED = set(_GENE_DERIVED_ORDER)
+    requested_gene_cols = (_GENE_DERIVED if attach_genes else set()) | (
+        _GENE_DERIVED & set(columns) if columns is not None else set()
+    )
     missing_gene_cols = requested_gene_cols - set(df.columns)
-    if missing_gene_cols and "peptide" in df.columns and len(df) > 0:
-        from .mappings import (
-            annotate_observations_with_genes,
-            is_mappings_built,
-            load_peptide_mappings,
-        )
+    if missing_gene_cols and "peptide" in df.columns:
+        if len(df) > 0:
+            from .mappings import (
+                annotate_observations_with_genes,
+                is_mappings_built,
+                load_peptide_mappings,
+            )
 
-        if not is_mappings_built():
-            raise FileNotFoundError(
-                f"Loading {sorted(missing_gene_cols)} requires peptide_mappings.parquet, "
-                "which has not been built.  Run: hitlist build observations"
-            )
-        unique_peptides = df["peptide"].dropna().unique().tolist()
-        if unique_peptides:
-            mappings = load_peptide_mappings(
-                peptide=unique_peptides,
-                columns=["peptide", "gene_name", "gene_id", "protein_id"],
-            )
-            df = annotate_observations_with_genes(df, mappings)
-        else:
-            for col in ("gene_names", "gene_ids", "protein_ids"):
-                df[col] = ""
-            df["n_source_proteins"] = 0
-            df["n_source_genes"] = 0
+            if not is_mappings_built():
+                raise FileNotFoundError(
+                    f"Loading {sorted(missing_gene_cols)} requires peptide_mappings.parquet, "
+                    "which has not been built.  Run: hitlist build observations"
+                )
+            unique_peptides = df["peptide"].dropna().unique().tolist()
+            if unique_peptides:
+                mappings = load_peptide_mappings(
+                    peptide=unique_peptides,
+                    columns=["peptide", "gene_name", "gene_id", "protein_id"],
+                )
+                df = annotate_observations_with_genes(df, mappings)
+            else:
+                for col in ("gene_names", "gene_ids", "protein_ids"):
+                    df[col] = ""
+                df["n_source_proteins"] = 0
+                df["n_source_genes"] = 0
+        elif attach_genes:
+            for col in _GENE_DERIVED_ORDER:
+                if col not in df.columns:
+                    df[col] = pd.Series(index=df.index, dtype=_EMPTY_DERIVED_DTYPES[col])
 
     # If the caller explicitly projected, trim back to that exact list now
     # — derived columns pulled extra dependency columns into the read above
     # and the caller doesn't want those leaking into the result.
     if columns is not None:
+        final_columns = list(columns)
+        if attach_genes:
+            for col in _GENE_DERIVED_ORDER:
+                if col not in final_columns:
+                    final_columns.append(col)
         if df.empty:
-            for column in columns:
+            for column in final_columns:
                 if column not in df and column in _EMPTY_DERIVED_DTYPES:
                     df[column] = pd.Series(index=df.index, dtype=_EMPTY_DERIVED_DTYPES[column])
-        df = df[[c for c in columns if c in df.columns]]
+        df = df[[c for c in final_columns if c in df.columns]]
 
     return df
