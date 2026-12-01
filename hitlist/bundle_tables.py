@@ -77,6 +77,8 @@ BINDING_ONLY_COLUMNS: tuple[str, ...] = (
 MS_ONLY_COLUMNS: tuple[str, ...] = (
     "ms_outcome_status",
     "is_potential_contaminant",
+    "contaminant_basis",
+    "ptm_category",
     "attributed_sample_label",
     "peptide_modifications_raw",
     "has_ptm_raw",
@@ -160,6 +162,9 @@ SAMPLE_CONTEXT_EXTRA_COLUMNS: tuple[str, ...] = (
     "has_predicted_restriction",
     "n_class_label_implausible_rows",
     "class_label_implausible_fraction",
+    "n_ptm_rows",
+    "n_ptm_unknown_rows",
+    "n_contaminant_flagged_rows",
 )
 
 _SAMPLE_CONDITION_BOOL_COLUMNS: frozenset[str] = frozenset({"study_apm_perturbed"})
@@ -724,6 +729,9 @@ def build_samples_table(
             "n_mapped_peptides",
             "n_flanked_peptides",
             "n_class_label_implausible_rows",
+            "n_ptm_rows",
+            "n_ptm_unknown_rows",
+            "n_contaminant_flagged_rows",
         ):
             empty[col] = empty[col].astype("int64")
         empty["flank_coverage"] = empty["flank_coverage"].astype("float64")
@@ -802,6 +810,20 @@ def build_samples_table(
         .fillna(False)
         .astype("int64")
     )
+    if "ptm_category" in obs.columns:
+        ptm_cat_s = _str_series(obs, "ptm_category").astype("string")
+        work["_is_ptm_row"] = (~ptm_cat_s.isin(["", "none", "unknown"])).astype("int64")
+        work["_is_ptm_unknown_row"] = ptm_cat_s.eq("unknown").astype("int64")
+    elif "has_ptm" in obs.columns:
+        hp = obs["has_ptm"].astype("boolean")
+        work["_is_ptm_row"] = hp.fillna(False).astype("int64")
+        work["_is_ptm_unknown_row"] = hp.isna().astype("int64")
+    else:
+        work["_is_ptm_row"] = pd.Series(0, index=obs.index, dtype="int64")
+        work["_is_ptm_unknown_row"] = pd.Series(0, index=obs.index, dtype="int64")
+    work["_is_contaminant_flagged_row"] = _bool_series(obs, "is_potential_contaminant").astype(
+        "int64"
+    )
 
     for flag in SRC_FLAG_COLUMNS:
         work[flag] = _bool_series(obs, flag)
@@ -854,6 +876,9 @@ def build_samples_table(
         "mhc_locus_set": ("_mhc_locus_non_empty", "first"),
         "has_predicted_restriction": ("_is_predicted_restriction", "any"),
         "n_class_label_implausible_rows": ("_is_class_label_implausible", "sum"),
+        "n_ptm_rows": ("_is_ptm_row", "sum"),
+        "n_ptm_unknown_rows": ("_is_ptm_unknown_row", "sum"),
+        "n_contaminant_flagged_rows": ("_is_contaminant_flagged_row", "sum"),
         "n_rows": ("peptide", "size"),
         "n_unique_peptides": ("peptide", "nunique"),
         "n_clean_peptides": ("_clean_peptide", "nunique"),
@@ -1043,6 +1068,9 @@ def build_samples_table(
     grouped["n_class_label_implausible_rows"] = grouped["n_class_label_implausible_rows"].astype(
         "int64"
     )
+    grouped["n_ptm_rows"] = grouped["n_ptm_rows"].astype("int64")
+    grouped["n_ptm_unknown_rows"] = grouped["n_ptm_unknown_rows"].astype("int64")
+    grouped["n_contaminant_flagged_rows"] = grouped["n_contaminant_flagged_rows"].astype("int64")
     row_denom = grouped["n_rows"].to_numpy(dtype=np.float64)
     impl_numer = grouped["n_class_label_implausible_rows"].to_numpy(dtype=np.float64)
     grouped["class_label_implausible_fraction"] = np.where(

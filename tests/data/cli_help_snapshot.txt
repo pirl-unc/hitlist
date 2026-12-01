@@ -1078,11 +1078,11 @@ options:
 
 ===== hitlist qc --help =====
 usage: hitlist qc [-h]
-                  {mutant-ligands,resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,species-axes,lineage-coverage}
+                  {mutant-ligands,resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,species-axes,lineage-coverage,presto-readiness}
                   ...
 
 positional arguments:
-  {mutant-ligands,resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,species-axes,lineage-coverage}
+  {mutant-ligands,resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,species-axes,lineage-coverage,presto-readiness}
     mutant-ligands      Observed cancer ligands one substitution from a host reference
     resolution          Histogram of (mhc_class, source, allele_resolution) buckets
     normalization       Alleles in pmid_overrides whose normalize_allele() output differs from
@@ -1116,6 +1116,8 @@ positional arguments:
                         species_contexts.yaml coverage.
     lineage-coverage    Per-PMID specimen_lineage.yaml coverage over the observations index,
                         ranked by observation count (#680).
+    presto-readiness    Zero-drop MS completeness, allele-bag, PTM/contaminant provenance,
+                        proteome, and cross-modality audit for Presto training readiness.
 
 options:
   -h, --help            show this help message and exit
@@ -1284,6 +1286,16 @@ options:
   --top TOP             Show only the top N studies by observation count (default: all).
   --output OUTPUT, -o OUTPUT
                         Write CSV to file
+
+===== hitlist qc presto-readiness --help =====
+usage: hitlist qc presto-readiness [-h] [--bundle BUNDLE] [--json] [--output OUTPUT]
+
+options:
+  -h, --help            show this help message and exit
+  --bundle BUNDLE       Bundle directory or name to audit (default: active dataset).
+  --json                Emit structured JSON report instead of CSV summary table.
+  --output OUTPUT, -o OUTPUT
+                        Write CSV or JSON report to file
 
 ===== hitlist pmhc --help =====
 usage: hitlist pmhc [-h] [--protein PROTEIN [PROTEIN ...]]

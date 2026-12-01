@@ -130,6 +130,20 @@ def _qc(args: argparse.Namespace) -> None:
         top = getattr(args, "top", None)
         if top is not None and not df.empty:
             df = df.head(top).reset_index(drop=True)
+    elif cmd == "presto-readiness":
+        import json
+
+        audit = qc.presto_readiness_audit(bundle=getattr(args, "bundle", None))
+        if getattr(args, "json_output", False):
+            payload = json.dumps(audit, indent=2, sort_keys=False) + "\n"
+            if output:
+                with open(output, "w", encoding="utf-8") as fh:
+                    fh.write(payload)
+                print(f"Wrote presto-readiness JSON to {output}", file=sys.stderr)
+            else:
+                print(payload, end="")
+            return
+        df = qc.presto_readiness_table(audit)
     else:
         print(f"Unknown qc subcommand: {cmd}", file=sys.stderr)
         sys.exit(1)
@@ -430,4 +444,24 @@ def register(sub: argparse._SubParsersAction) -> None:
         help="Show only the top N studies by observation count (default: all).",
     )
     p_qc_lc.add_argument("--output", "-o", help="Write CSV to file")
+
+    p_qc_pr = qc_sub.add_parser(
+        "presto-readiness",
+        help=(
+            "Zero-drop MS completeness, allele-bag, PTM/contaminant provenance, "
+            "proteome, and cross-modality audit for Presto training readiness."
+        ),
+    )
+    p_qc_pr.add_argument(
+        "--bundle",
+        default=None,
+        help="Bundle directory or name to audit (default: active dataset).",
+    )
+    p_qc_pr.add_argument(
+        "--json",
+        dest="json_output",
+        action="store_true",
+        help="Emit structured JSON report instead of CSV summary table.",
+    )
+    p_qc_pr.add_argument("--output", "-o", help="Write CSV or JSON report to file")
     p_qc.set_defaults(func=_qc)

@@ -102,10 +102,34 @@ _HOST_TAXON_IDS: dict[str, int] = {
 HOST_PROTEIN_FILE = "host_protein_sequences.parquet"
 HOST_PROTEIN_COLUMNS = ("proteome_id", "protein_id", "sequence", "sequence_sha256")
 
+#: Explicit flank/mapping resolution categories surfaced by ``attach_host_flanks``
+#: and ``load_host_protein_context`` so downstream consumers (e.g. Presto) can
+#: distinguish true protein-terminus empty flanks from missing-proteome or
+#: unmapped peptides.
+FLANK_STATUS_VALUES: tuple[str, ...] = (
+    "mapped_internal",
+    "mapped_n_terminus",
+    "mapped_c_terminus",
+    "mapped_both_termini",
+    "unmapped_proteome_available",
+    "unmapped_proteome_unavailable",
+    "reference_unavailable",
+    "coordinate_mismatch",
+)
 
-def mapped_host_sequences(proteome_id, mappings, index):
-    """Capture only vertebrate-host proteins actually used by this mapping pass."""
-    if proteome_id not in _HOST_TAXON_IDS or mappings.empty:
+
+def mapped_host_sequences(proteome_id, mappings, index, *, include_non_host: bool = True):
+    """Capture mapped source-protein sequences and SHA-256 digests for this mapping pass.
+
+    By default (``include_non_host=True``), captures sequences for both vertebrate
+    host proteomes and non-host / pathogen proteomes (e.g. SARS-CoV-2, Influenza A,
+    M. tuberculosis, EBV, CMV, HIV) so every mapped peptide can verify its source
+    protein coordinates and termini without needing local FASTA files. Set
+    ``include_non_host=False`` to restrict capture to :data:`_HOST_TAXON_IDS`.
+    """
+    if not proteome_id or mappings.empty:
+        return []
+    if not include_non_host and proteome_id not in _HOST_TAXON_IDS:
         return []
     records = []
     for protein_id in sorted(mappings["protein_id"].dropna().unique()):
@@ -491,17 +515,49 @@ def load_primary_flanks(
     return df.reset_index(drop=True)
 
 
+def _available_proteome_ids(
+    *,
+    primary_flanks: pd.DataFrame | None = None,
+    bundle: str | Path | None = None,
+    root=None,
+    available_proteomes: Iterable[str] | None = None,
+) -> frozenset[str]:
+    """Return proteome_ids known to be searched/available in the active bundle."""
+    if available_proteomes is not None:
+        return frozenset(str(p).strip() for p in available_proteomes if p and str(p).strip())
+    avail: set[str] = set()
+    if primary_flanks is not None and not primary_flanks.empty:
+        pcol = "proteome_id" if "proteome_id" in primary_flanks.columns else "proteome"
+        if pcol in primary_flanks.columns:
+            avail.update(
+                p for p in primary_flanks[pcol].astype("string").dropna().str.strip().unique() if p
+            )
+    if bundle is not None or root is not None:
+        try:
+            reg_path = proteomes_path(root=root, bundle=bundle)
+        except Exception:
+            reg_path = None
+        if reg_path is not None and reg_path.is_file():
+            reg = pd.read_parquet(reg_path, columns=["proteome_id"])
+            avail.update(
+                p for p in reg["proteome_id"].astype("string").dropna().str.strip().unique() if p
+            )
+    return frozenset(avail)
+
+
 @dataset_snapshot()
 def load_host_protein_context(peptides, *, proteome_id="Homo sapiens", bundle=None, root=None):
-    """Resolve a primary host mapping from one bundle. Positions are zero-based.
+    """Resolve a primary source-protein mapping from one bundle. Positions are zero-based.
 
-    Returns one row per distinct requested peptide. The reference is the sequence
-    captured when mapping that bundle. Unmapped peptides and historical bundles
-    without sequences retain unknown terminal flags. Mapping multiplicity stays
-    independent of sequence verification.
+    Supports both vertebrate host proteomes and non-host / pathogen proteomes
+    present in the bundle. Returns one row per distinct requested peptide. The
+    reference is the sequence captured when mapping that bundle. Unmapped
+    peptides and historical bundles without sequences retain unknown terminal
+    flags. Mapping multiplicity stays independent of sequence verification.
     """
-    if proteome_id not in _HOST_TAXON_IDS:
-        raise ValueError(f"Unknown vertebrate host reference {proteome_id!r}")
+    proteome_id = str(proteome_id or "").strip()
+    if not proteome_id:
+        raise ValueError("proteome_id must be a non-empty string")
     if isinstance(peptides, str):
         peptides = [peptides]
     requested = pd.DataFrame({"peptide": pd.Series(list(dict.fromkeys(peptides)), dtype="string")})
@@ -525,29 +581,49 @@ def load_host_protein_context(peptides, *, proteome_id="Homo sapiens", bundle=No
                 raise ValueError(f"Conflicting or corrupt host reference {row.protein_id}")
             proteins[row.protein_id] = row.sequence
 
-    statuses, starts, ends = [], [], []
+    avail_prots = _available_proteome_ids(primary_flanks=primary, bundle=directory)
+    proteome_available = proteome_id in avail_prots
+
+    statuses, flank_statuses, starts, ends = [], [], [], []
     for row in frame.itertuples(index=False):
         seq = proteins.get(row.protein_id)
         start = end = pd.NA
         if pd.isna(row.protein_id):
             status = "unmapped"
+            fstatus = (
+                "unmapped_proteome_available"
+                if proteome_available
+                else "unmapped_proteome_unavailable"
+            )
         elif seq is None:
             status = "reference_unavailable"
+            fstatus = "reference_unavailable"
         elif (
             pd.isna(row.position)
             or row.position < 0
             or not seq.startswith(row.peptide, int(row.position))
         ):
             status = "coordinate_mismatch"
+            fstatus = "coordinate_mismatch"
         else:
             status = "verified"
             start = row.position == 0
             end = row.position + len(row.peptide) == len(seq)
+            if start and end:
+                fstatus = "mapped_both_termini"
+            elif start:
+                fstatus = "mapped_n_terminus"
+            elif end:
+                fstatus = "mapped_c_terminus"
+            else:
+                fstatus = "mapped_internal"
         statuses.append(status)
+        flank_statuses.append(fstatus)
         starts.append(start)
         ends.append(end)
     frame["proteome_id"] = proteome_id
     frame["reference_status"] = pd.array(statuses, dtype="string")
+    frame["flank_status"] = pd.array(flank_statuses, dtype="string")
     frame["protein_sequence"] = (
         frame["protein_id"]
         .map(proteins)
@@ -568,12 +644,15 @@ def attach_host_flanks(
     root=None,
     host_proteome: str | None = None,
     compute_if_missing: bool = True,
+    available_proteomes: Iterable[str] | None = None,
 ) -> pd.DataFrame:
     """Attach host-proteome-matched primary ``(n_flank, c_flank)`` columns to ``df`` (#991).
 
     Never joins on ``peptide`` alone: every row's host proteome is resolved from
     ``host_proteome`` or ``(source_species, source_organism, species, mhc_species)``
-    and matched strictly on ``(peptide, proteome_id)``.
+    and matched strictly on ``(peptide, proteome_id)``. Emits explicit
+    ``flank_status`` distinguishing internal mappings, protein N/C termini,
+    unmapped peptides in an available proteome, and missing-proteome rows.
     """
     out = df.copy()
     if out.empty:
@@ -583,6 +662,7 @@ def attach_host_flanks(
             "primary_gene_name",
             "n_flank",
             "c_flank",
+            "flank_status",
         ):
             out[col] = pd.Series(dtype="string")
         out["flank_mapped"] = pd.Series(dtype=bool)
@@ -608,6 +688,13 @@ def attach_host_flanks(
         if "proteome" in pf.columns and "proteome_id" not in pf.columns:
             pf = pf.rename(columns={"proteome": "proteome_id"})
 
+    avail_prots = _available_proteome_ids(
+        primary_flanks=pf,
+        bundle=bundle if primary_flanks is None else None,
+        root=root if primary_flanks is None else None,
+        available_proteomes=available_proteomes,
+    )
+
     if pf.empty:
         out["primary_protein_id"] = ""
         out["primary_gene_name"] = ""
@@ -615,6 +702,15 @@ def attach_host_flanks(
         out["c_flank"] = ""
         out["flank_mapped"] = False
         out["has_flank"] = False
+        out["flank_status"] = pd.Series(
+            np.where(
+                out["primary_proteome_id"].isin(avail_prots),
+                "unmapped_proteome_available",
+                "unmapped_proteome_unavailable",
+            ),
+            index=out.index,
+            dtype="string",
+        )
         out["n_host_mappings"] = np.int64(0)
         return out
 
@@ -652,6 +748,7 @@ def attach_host_flanks(
             "c_flank",
             "flank_mapped",
             "has_flank",
+            "flank_status",
             "n_host_mappings",
         )
         if c in out.columns
@@ -665,8 +762,33 @@ def attach_host_flanks(
     merged.index = orig_index
     for col in ("primary_protein_id", "primary_gene_name", "n_flank", "c_flank"):
         merged[col] = merged[col].astype("string").fillna("")
-    merged["flank_mapped"] = merged.pop("_flank_mapped").fillna(False).astype(bool)
-    merged["has_flank"] = merged["n_flank"].ne("") | merged["c_flank"].ne("")
+    mapped = merged.pop("_flank_mapped").fillna(False).astype(bool)
+    merged["flank_mapped"] = mapped
+    has_n = merged["n_flank"].ne("")
+    has_c = merged["c_flank"].ne("")
+    merged["has_flank"] = has_n | has_c
+    prot_avail = merged["primary_proteome_id"].isin(avail_prots)
+    merged["flank_status"] = pd.Series(
+        np.select(
+            [
+                mapped & has_n & has_c,
+                mapped & (~has_n) & has_c,
+                mapped & has_n & (~has_c),
+                mapped & (~has_n) & (~has_c),
+                (~mapped) & prot_avail,
+            ],
+            [
+                "mapped_internal",
+                "mapped_n_terminus",
+                "mapped_c_terminus",
+                "mapped_both_termini",
+                "unmapped_proteome_available",
+            ],
+            default="unmapped_proteome_unavailable",
+        ),
+        index=merged.index,
+        dtype="string",
+    )
     merged["n_host_mappings"] = merged["n_host_mappings"].fillna(0).astype("int64")
     return merged
 
