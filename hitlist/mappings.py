@@ -76,7 +76,7 @@ _MAPPING_COLUMNS = (
 # legacy artifact and must rebuild once on upgrade (#404).
 # Version 3 invalidates mappings potentially built from a spawned worker's
 # unrelated fallback cache instead of the parent's configured cache (#543).
-_MAPPING_ARTIFACT_VERSION = 3
+_MAPPING_ARTIFACT_VERSION = 4
 
 # Hard wall-clock deadline for the complete parent-side cache warm-up. This is
 # an internal safety invariant rather than an environment-variable tuning knob:
@@ -141,6 +141,7 @@ class MappingResult:
     mapping_frame: pd.DataFrame | None
     n_matched_peptides: int
     n_input_peptides: int
+    host_sequences: tuple = ()
 
     @property
     def proteome_available(self) -> bool:
@@ -549,6 +550,7 @@ def build_peptide_mappings(
     from .builder import _collect_pmid_extra_proteomes
     from .dataset import is_staging, update_dataset
     from .downloads import fetch_proteome_by_upid, lookup_proteome
+    from .host_flanks import HOST_PROTEIN_COLUMNS, HOST_PROTEIN_FILE
     from .observations import (
         binding_path,
         is_binding_built,
@@ -581,6 +583,7 @@ def build_peptide_mappings(
                         "peptide_mappings_meta.json",
                         "proteomes.parquet",
                         "primary_flanks.parquet",
+                        HOST_PROTEIN_FILE,
                     ),
                     lambda: build_peptide_mappings(
                         release=release,
@@ -765,6 +768,7 @@ def build_peptide_mappings(
         canonical_to_entry.setdefault(canonical, entry)
 
     all_mapping_dfs: list[pd.DataFrame] = []
+    host_sequences = []
     per_proteome_stats: list[tuple[str, int, int]] = []
 
     # The index is built at ONE seed length; peptide length is no longer the
@@ -897,6 +901,7 @@ def build_peptide_mappings(
                 unavailable_proteomes.add(result.canonical)
             if result.mapping_frame is not None:
                 all_mapping_dfs.append(result.mapping_frame)
+                host_sequences.extend(result.host_sequences)
             per_proteome_stats.append(
                 (
                     result.canonical,
@@ -938,6 +943,7 @@ def build_peptide_mappings(
                         unavailable_proteomes.add(result.canonical)
                     if result.mapping_frame is not None:
                         all_mapping_dfs.append(result.mapping_frame)
+                        host_sequences.extend(result.host_sequences)
                     per_proteome_stats.append(
                         (
                             result.canonical,
@@ -1008,6 +1014,10 @@ def build_peptide_mappings(
     mappings = mappings.drop_duplicates(subset=["peptide", "protein_id", "position", "proteome"])
 
     atomic_write_parquet(mappings, out)
+    atomic_write_parquet(
+        pd.DataFrame(sorted(host_sequences), columns=HOST_PROTEIN_COLUMNS, dtype="string"),
+        out.parent / HOST_PROTEIN_FILE,
+    )
 
     meta = {
         "observations": _obs_fingerprint(),
@@ -1389,11 +1399,15 @@ def _per_canonical_mapping_worker(task: MappingTask) -> MappingResult:
         proteome_source="species",
     )
     matched = set(flanking["peptide"].unique()) if len(flanking) else set()
+    from .host_flanks import mapped_host_sequences
+
+    host_sequences = tuple(mapped_host_sequences(task.canonical, df, idx))
     del idx, flanking
 
     return MappingResult(
         canonical=task.canonical,
         mapping_frame=df,
+        host_sequences=host_sequences,
         n_matched_peptides=len(matched),
         n_input_peptides=n_input_peptides,
     )

@@ -53,7 +53,7 @@ def _seed_observation_cache(
     if include_summaries:
         names.extend(("samples", "alleles"))
     if with_mappings and include_flank_summaries:
-        names.extend(("proteomes", "primary_flanks"))
+        names.extend(("proteomes", "primary_flanks", "host_protein_sequences"))
     for name in names:
         atomic_write_parquet(pd.DataFrame({"peptide": ["AAAAAAAAA"]}), tmp_path / f"{name}.parquet")
     source = tmp_path / "iedb.csv"
@@ -133,11 +133,14 @@ def test_observations_predicate_false_when_summary_table_missing(
     assert observations_cache_is_current() is False
 
 
-@pytest.mark.parametrize("missing_file", ["proteomes.parquet", "primary_flanks.parquet"])
+@pytest.mark.parametrize(
+    "missing_file",
+    ["proteomes.parquet", "primary_flanks.parquet", "host_protein_sequences.parquet"],
+)
 def test_observations_predicate_false_when_flank_summary_missing_for_mapped_bundle(
     tmp_path, monkeypatch, missing_file
 ):
-    """#999: mapped bundles missing proteomes.parquet or primary_flanks.parquet must rebuild."""
+    """#999: mapped bundles missing any published host context table must rebuild."""
     _seed_observation_cache(tmp_path, monkeypatch, with_mappings=True)
     assert observations_cache_is_current() is True
 

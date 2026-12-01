@@ -400,6 +400,7 @@ class _FakeFlanking:
 
     def __init__(self, label: str):
         self._label = label
+        self.proteins = {f"{label}_PROT": "ABCDEFGHIJKLMNOP"}
 
     def map_peptides(self, peptides, flank, verbose):
         # One row per input peptide, all "matched" against this proteome.

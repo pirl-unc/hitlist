@@ -117,3 +117,8 @@ empty claim gives no information about mutation status.
 ```sh
 hitlist qc mutant-ligands --mutations TP53:R175H,KRAS:G12D
 ```
+
+
+### Host protein coordinates
+
+For bundles built with mappings in 2.51.0, `hitlist.host_flanks.load_host_protein_context(peptides, proteome_id="Homo sapiens", bundle=directory)` reads the reference sequence captured by the mapping worker. Each distinct mapped vertebrate protein is stored once in `host_protein_sequences.parquet`. The loader checks its SHA-256 and the peptide at the recorded zero-based position. It reports `reference_status`, nullable N/C terminal flags and `n_mappings`. Older generations expose their mapping coordinates and mark the sequence as unavailable.

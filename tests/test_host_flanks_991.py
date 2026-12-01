@@ -347,3 +347,58 @@ def test_attach_host_flanks_falls_back_from_unregistered_strain_to_species():
     assert attached.loc[30, "n_flank"] == "DDDDD"
     assert attached.loc[30, "c_flank"] == "EEEEE"
     assert bool(attached.loc[30, "has_flank"]) is True
+
+
+def test_portable_context_verifies_coordinates_and_distinguishes_unknowns(tmp_path):
+    import types
+
+    sequence = "MABCDEFGHIK"
+    index = types.SimpleNamespace(proteins={"P1": sequence})
+    rows = pd.DataFrame(
+        [
+            {
+                "peptide": peptide,
+                "proteome": "Homo sapiens",
+                "protein_id": "P1",
+                "position": pos,
+                "n_flank": "",
+                "c_flank": "",
+            }
+            for peptide, pos in [("MABC", 0), ("GHIK", 7), ("ABCD", 0)]
+        ]
+    )
+    primary = host_flanks.build_primary_flanks_table(rows)
+    primary.loc[primary.peptide == "MABC", "n_mappings"] = 2
+    primary.to_parquet(tmp_path / "primary_flanks.parquet")
+    proteins = pd.DataFrame(
+        host_flanks.mapped_host_sequences("Homo sapiens", rows, index),
+        columns=host_flanks.HOST_PROTEIN_COLUMNS,
+    )
+    queries = ["MABC", "GHIK", "ABCD", "UNKNOWN"]
+
+    def read():
+        return host_flanks.load_host_protein_context(queries, bundle=tmp_path).set_index("peptide")
+
+    assert read().loc["MABC", "reference_status"] == "reference_unavailable"
+    proteins.to_parquet(tmp_path / host_flanks.HOST_PROTEIN_FILE)
+    data = read()
+    assert list(data.reference_status) == [
+        "verified",
+        "verified",
+        "coordinate_mismatch",
+        "unmapped",
+    ]
+    assert data.loc["MABC", "at_protein_n_terminus"] and data.loc["GHIK", "at_protein_c_terminus"]
+    assert not data.loc["GHIK", "at_protein_n_terminus"] and data.loc["MABC", "n_mappings"] == 2
+    assert pd.isna(data.loc["ABCD", "at_protein_n_terminus"])
+    proteins.loc[0, "sequence"] = "changed"
+    proteins.to_parquet(tmp_path / host_flanks.HOST_PROTEIN_FILE)
+    with pytest.raises(ValueError, match="corrupt"):
+        read()
+
+
+def test_named_host_reference_taxa_match_registry():
+    from hitlist.downloads import SPECIES_PROTEOMES
+
+    for name in ("Felis catus", "Pteropus alecto", "Ovis aries", "Gallus gallus", "Equus caballus"):
+        assert host_flanks._HOST_TAXON_IDS[name] == SPECIES_PROTEOMES[name]["expected_taxon_id"]

@@ -75,17 +75,46 @@ _PRIMARY_FLANK_COLUMNS: tuple[str, ...] = (
 
 _CANONICAL_PEPTIDE_RE = re.compile(r"^[ACDEFGHIKLMNPQRSTVWY]+$")
 
-_ENSEMBL_TAXON_IDS: dict[str, int] = {
+_HOST_TAXON_IDS: dict[str, int] = {
     "Homo sapiens": 9606,
     "Mus musculus": 10090,
     "Rattus norvegicus": 10116,
     "Gallus gallus": 9031,
     "Macaca mulatta": 9544,
     "Sus scrofa": 9823,
+    "Equus caballus": 9796,
+    "Sarcophilus harrisii": 9305,
+    "Pan troglodytes": 9598,
+    "Felis catus": 9685,
+    "Pteropus alecto": 9402,
+    "Myotis lucifugus": 59463,
+    "Ovis aries": 9940,
+    "Capra hircus": 9925,
+    "Anas platyrhynchos": 8840,
+    "Xenopus laevis": 8355,
+    "Ailuropoda melanoleuca": 9646,
+    "Oryctolagus cuniculus": 9986,
+    "Callithrix jacchus": 9483,
     "Bos taurus": 9913,
     "Canis lupus": 9615,
     "Canis lupus familiaris": 9615,
 }
+
+
+HOST_PROTEIN_FILE = "host_protein_sequences.parquet"
+HOST_PROTEIN_COLUMNS = ("proteome_id", "protein_id", "sequence", "sequence_sha256")
+
+
+def mapped_host_sequences(proteome_id, mappings, index):
+    """Capture only vertebrate-host proteins actually used by this mapping pass."""
+    if proteome_id not in _HOST_TAXON_IDS or mappings.empty:
+        return []
+    records = []
+    for protein_id in sorted(mappings["protein_id"].dropna().unique()):
+        sequence = index.proteins[protein_id]
+        digest = hashlib.sha256(sequence.encode("ascii")).hexdigest()
+        records.append((proteome_id, protein_id, sequence, digest))
+    return records
 
 
 def _file_sha256_and_proteins(path: Path) -> tuple[str, int]:
@@ -214,7 +243,7 @@ def build_proteomes_registry(
         if raw_tax is None and isinstance(reg_entry, dict):
             raw_tax = reg_entry.get("expected_taxon_id") or reg_entry.get("taxon_id")
         if raw_tax is None:
-            raw_tax = _ENSEMBL_TAXON_IDS.get(species_name) or _ENSEMBL_TAXON_IDS.get(pid)
+            raw_tax = _HOST_TAXON_IDS.get(species_name) or _HOST_TAXON_IDS.get(pid)
         if raw_tax is not None:
             try:
                 taxon_id = int(raw_tax)
@@ -431,8 +460,18 @@ def load_primary_flanks(
         else:
             prot_list = sorted({str(p).strip() for p in proteome_id if p and str(p).strip()})
 
+    peptide_list = None
+    if peptides is not None:
+        peptide_list = (
+            [peptides]
+            if isinstance(peptides, str)
+            else sorted({str(p).strip() for p in peptides if p})
+        )
+        if not peptide_list:
+            return pd.DataFrame(columns=list(_PRIMARY_FLANK_COLUMNS))
+
     if path.exists():
-        filters = []
+        filters = [("peptide", "in", peptide_list)] if peptide_list is not None else []
         if prot_list is not None:
             if not prot_list:
                 return pd.DataFrame(columns=list(_PRIMARY_FLANK_COLUMNS))
@@ -442,17 +481,85 @@ def load_primary_flanks(
         mp = path.parent / "peptide_mappings.parquet"
         if not mp.exists():
             return pd.DataFrame(columns=list(_PRIMARY_FLANK_COLUMNS))
-        filters = [("proteome", "in", prot_list)] if prot_list else None
-        df = build_primary_flanks_table(pd.read_parquet(mp, filters=filters))
+        filters = [("proteome", "in", prot_list)] if prot_list is not None else []
+        if peptide_list is not None:
+            filters.append(("peptide", "in", peptide_list))
+        df = build_primary_flanks_table(pd.read_parquet(mp, filters=filters or None))
     else:
         raise FileNotFoundError(
             f"{path} does not exist. Rebuild with `hitlist build` or pass compute_if_missing=True."
         )
 
-    if peptides is not None and not df.empty:
-        pep_set = {str(p).strip() for p in peptides if p}
-        df = df[df["peptide"].isin(pep_set)]
     return df.reset_index(drop=True)
+
+
+@dataset_snapshot()
+def load_host_protein_context(peptides, *, proteome_id="Homo sapiens", bundle=None, root=None):
+    """Resolve a primary host mapping from one bundle. Positions are zero-based.
+
+    Returns one row per distinct requested peptide. The reference is the sequence
+    captured when mapping that bundle. Unmapped peptides and historical bundles
+    without sequences retain unknown terminal flags. Mapping multiplicity stays
+    independent of sequence verification.
+    """
+    if proteome_id not in _HOST_TAXON_IDS:
+        raise ValueError(f"Unknown vertebrate host reference {proteome_id!r}")
+    if isinstance(peptides, str):
+        peptides = [peptides]
+    requested = pd.DataFrame({"peptide": pd.Series(list(dict.fromkeys(peptides)), dtype="string")})
+    directory = bundle_path(None, bundle=bundle, root=root, allow_legacy=True)
+    primary = load_primary_flanks(
+        bundle=directory, proteome_id=proteome_id, peptides=requested.peptide
+    )
+    frame = requested.merge(primary, on="peptide", how="left", validate="one_to_one")
+    protein_path = directory / HOST_PROTEIN_FILE
+    ids = frame["protein_id"].dropna().unique().tolist()
+    proteins = {}
+    if protein_path.is_file() and ids:
+        selected = pd.read_parquet(
+            protein_path, filters=[("proteome_id", "==", proteome_id), ("protein_id", "in", ids)]
+        )
+        for row in selected.itertuples(index=False):
+            if (
+                row.protein_id in proteins
+                or hashlib.sha256(row.sequence.encode("ascii")).hexdigest() != row.sequence_sha256
+            ):
+                raise ValueError(f"Conflicting or corrupt host reference {row.protein_id}")
+            proteins[row.protein_id] = row.sequence
+
+    statuses, starts, ends = [], [], []
+    for row in frame.itertuples(index=False):
+        seq = proteins.get(row.protein_id)
+        start = end = pd.NA
+        if pd.isna(row.protein_id):
+            status = "unmapped"
+        elif seq is None:
+            status = "reference_unavailable"
+        elif (
+            pd.isna(row.position)
+            or row.position < 0
+            or not seq.startswith(row.peptide, int(row.position))
+        ):
+            status = "coordinate_mismatch"
+        else:
+            status = "verified"
+            start = row.position == 0
+            end = row.position + len(row.peptide) == len(seq)
+        statuses.append(status)
+        starts.append(start)
+        ends.append(end)
+    frame["proteome_id"] = proteome_id
+    frame["reference_status"] = pd.array(statuses, dtype="string")
+    frame["protein_sequence"] = (
+        frame["protein_id"]
+        .map(proteins)
+        .astype("string")
+        .where(frame.reference_status.eq("verified"))
+    )
+    frame["at_protein_n_terminus"] = pd.array(starts, dtype="boolean")
+    frame["at_protein_c_terminus"] = pd.array(ends, dtype="boolean")
+    frame["n_mappings"] = frame["n_mappings"].fillna(0).astype("int64")
+    return frame
 
 
 def attach_host_flanks(
