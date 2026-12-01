@@ -78,13 +78,6 @@ _PUBLIC_API: dict[str, str] = {
     "OfflineError": ".errors",
 }
 
-# ── Legacy / single-paper top-level exports (#986 Phase 2b) ─────────────────
-#
-# Still resolvable via ``hitlist.<name>`` with a ``DeprecationWarning`` during
-# the 2.x migration window; callers should import from the named submodule
-# directly. Not listed in ``__all__``.
-
-
 __all__ = ["__version__", *sorted(_PUBLIC_API)]
 
 

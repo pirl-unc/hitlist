@@ -415,6 +415,12 @@ def test_package_index_loaders_verify_and_invalidate(tmp_path, monkeypatch):
     from hitlist import load_binding, load_observations
 
     source = _source(tmp_path)
+    mappings = source / "peptide_mappings.parquet"
+    pq.write_table(pa.Table.from_pylist([{"peptide": "PEPTIDE", "gene_name": "TEST"}]), mappings)
+    metadata = source / "observations_meta.json"
+    data = json.loads(metadata.read_text())
+    data["files"][mappings.name] = file_digest(mappings)
+    metadata.write_text(json.dumps(data))
     target = tmp_path / "package"
     write_mhc_evidence_package(source, target)
     monkeypatch.setenv("HITLIST_EVIDENCE_PACKAGE", str(target))
@@ -422,6 +428,8 @@ def test_package_index_loaders_verify_and_invalidate(tmp_path, monkeypatch):
     frame = load_observations(peptide="PEPTIDE", **options)
     # Native ms-1 reports an unrecognized assay method. Reuse local loader admission.
     assert list(frame.provenance_id) == ["ms-2"]
+    assert load_observations(gene_name="TEST", **options).provenance_id.tolist() == ["ms-2"]
+    assert load_observations(gene_name="MISSING", **options).empty
     assert (
         frame.attrs["evidence_package_manifest_sha256"]
         == file_digest(target / "manifest.json")["sha256"]

@@ -89,6 +89,9 @@ Use `serotypes` for the ordered semicolon-delimited memberships. The loader
 also serves the first membership as `serotype`. The writer retains the singular
 field if any source row would lose information. Raw PTM text, reported MHC
 class, host species and antigen-source species retain independent meanings.
+Antigen expression mode describes the experimental sample. When a sample
+index predates this field, rebuild the bundle to populate its curated modes.
+Observation queries can recover the reviewed arms from older native row fields.
 
 `find_mutant_ligands("TP53:R175H")` returns measured ligands for a requested
 substitution. With no mutations, it searches host-reference mismatches seen in

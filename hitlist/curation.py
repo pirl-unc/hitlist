@@ -250,6 +250,7 @@ MHC_GENOTYPE_COLUMNS = tuple(c for c in MHC_TYPING_COLUMNS if c != "mhc_basis")
 #: leaving it out.
 MS_SAMPLE_FIELDS = MappingProxyType(
     {
+        "antigen_expression_mode": "sample-level antigen provenance for MS observations and sample exports",
         "sample_label": "sample identity; the join key for observation attribution",
         "condition": "perturbation text; drives perturbation, APM flags, condition_category",
         "mhc": "reported experimental MHC candidates; may be a selected restriction, not a genotype",
@@ -509,6 +510,10 @@ def load_pmid_overrides() -> dict[int, dict]:
                     f"curation.MS_SAMPLE_FIELDS together with what reads it — an "
                     f"undeclared key is silently ignored by every consumer.  Fix the "
                     f"typo, or add the field and its reader."
+                )
+            if sample.get("antigen_expression_mode", "unknown") not in ANTIGEN_EXPRESSION_MODES:
+                raise ValueError(
+                    f"PMID {e.get('pmid')}: invalid antigen_expression_mode in ms_samples[{i}]"
                 )
             sample_override = sample.get("override")
             if sample_override is not None and sample_override not in OVERRIDE_VALUES:
@@ -868,6 +873,9 @@ def classify_tissue_anatomy(source_tissue: str | None) -> dict[str, object]:
             protected_in_male_adult=True,
         )
     return result
+
+
+classify_tissue = classify_tissue_anatomy
 
 
 @lru_cache(maxsize=1)
@@ -3824,6 +3832,18 @@ def restriction_evidence_for_row(
     return "unknown"
 
 
+def _arm_antigen_mode(entry, label=""):
+    """A pooled MS row inherits a mode only if every profiled arm agrees."""
+    modes = {
+        arm.get("antigen_expression_mode", "unknown")
+        for arm in entry.get("ms_samples", [])
+        if arm.get("profiled") is not False
+        and arm.get("n_samples") != 0
+        and (not label or arm.get("sample_label") == label)
+    }
+    return modes.pop() if len(modes) == 1 else "unknown"
+
+
 @lru_cache(maxsize=16384)
 def classify_ms_row(
     process_type: str,
@@ -3954,6 +3974,7 @@ def classify_ms_row(
         entry = overrides[submission_id_str]
 
     if entry is not None:
+        antigen_mode = _arm_antigen_mode(entry)
         # Build row fields for condition matching
         row_fields = {
             "Source Tissue": source_tissue_str,
@@ -3970,7 +3991,12 @@ def classify_ms_row(
             condition = rule.get("condition", {})
             if _matches_condition(row_fields, condition):
                 effective_override = rule.get("override")
-                antigen_mode = rule.get("antigen_expression_mode", "unknown")
+                antigen_mode = rule.get("antigen_expression_mode", antigen_mode)
+                # A rule identifying a specific cell-line arm corrects erroneous
+                # Direct Ex Vivo annotations. Mixed-study defaults cannot do this.
+                if effective_override == "cell_line" and "Cell Name" in condition:
+                    is_cell_line = True
+                    is_ex_vivo = False
                 break
 
         # Level 2: PMID-level default (only if no rule matched)
@@ -3991,8 +4017,6 @@ def classify_ms_row(
         is_adjacent = False
         is_activated_apc = True
     elif effective_override == "cell_line":
-        is_cell_line = True
-        is_ex_vivo = False
         # A registered line's curated verdict is authoritative when known
         # (see the default branch below for why is_ebv_lcl alone isn't
         # enough); otherwise fall back to the is_ebv_lcl heuristic.
@@ -4222,6 +4246,3 @@ def is_cancer_specific(flags: dict[str, bool]) -> bool:
     return bool(
         flags.get("found_in_cancer", False) and not flags.get("found_in_healthy_tissue", False)
     )
-
-
-classify_tissue = classify_tissue_anatomy

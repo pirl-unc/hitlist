@@ -67,3 +67,47 @@ def test_recurrent_candidate_and_wild_type_evidence(tmp_path, monkeypatch):
     frame.loc[0, "src_healthy_tissue"] = True
     assert ml.find_mutant_ligands().empty
     assert ml.find_mutant_ligands(exclude_healthy=False, exclude_peptides=[mutant]).empty
+
+
+def test_sample_modes_respect_profiled_arms():
+    from hitlist.export import generate_ms_samples_table
+
+    samples = generate_ms_samples_table()
+    pulsed = samples[samples.pmid.eq(38920720)]
+    assert set(pulsed.loc[pulsed.profiled.ne("false"), "antigen_expression_mode"]) == {
+        "exogenous_pulsed"
+    }
+    assert (
+        classify_ms_row("", "", "", pmid=38920720)["antigen_expression_mode"] == "exogenous_pulsed"
+    )
+    assert (
+        classify_ms_row("", "", "", pmid=36656713)["antigen_expression_mode"]
+        == "overexpressed_transgene"
+    )
+
+
+def test_serotype_projection_is_lossless(tmp_path):
+    from hitlist import load_observations
+    from hitlist.bundle_tables import narrow_modality_frame
+    from hitlist.dataset import dataset_snapshot
+
+    values = pd.DataFrame(
+        {
+            "peptide": ["SAMPLEPEP"],
+            "serotype": ["HLA-A2"],
+            "serotypes": ["HLA-A2;HLA-A2.1"],
+            "source": "supplement",
+            "assay_method": "",
+            "response_measured": "",
+            "qualitative_measurement": "",
+        }
+    )
+    assert "serotype" in narrow_modality_frame(values.assign(serotype="independent"), "ms")
+    compact = narrow_modality_frame(values, "ms")
+    assert "serotype" not in compact
+    compact.to_parquet(tmp_path / "observations.parquet")
+    with dataset_snapshot(directory=tmp_path):
+        for peptide in ["SAMPLEPEP", "MISSING"]:
+            result = load_observations(peptide=peptide, columns=["serotype"])
+            assert list(result) == ["serotype"]
+            assert result.serotype.tolist() == (["HLA-A2"] if peptide == "SAMPLEPEP" else [])

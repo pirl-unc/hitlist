@@ -3850,6 +3850,7 @@ def test_sample_provenance_columns_are_a_real_subset():
 #: exposes under another name.  Everything else must be present on every
 #: export entry point.
 _LOADER_ONLY_FILTERS = {
+    "package",  # selects the backing data source, independent of the row filters
     "columns",  # export builds its own projection
     "mhc_restriction",  # exposed as ``mhc_allele`` on the export layer
 }

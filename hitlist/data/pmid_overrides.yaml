@@ -1017,6 +1017,7 @@
       - "synthetic peptide pulsing (10 ug/mL, 2h) before MS"
     ms_samples:
       - sample_label: mature moDCs pulsed with synthetic TSA peptides
+        antigen_expression_mode: exogenous_pulsed
         n_samples: 8
         source: "CD14+ monocytes from healthy donor leukapheresis (BioIVT, Miltenyi)"
         condition: "IL-4 + GM-CSF 5d differentiation → IFN-gamma + LPS overnight maturation → synthetic peptide pulse (10 ug/mL, 2h)"
@@ -13936,6 +13937,7 @@
           - uniprot: UP000153037
             proteome_label: Epstein-Barr virus
       - sample_label: Raji-spike (SARS-CoV-2 S1+S2 transfectants)
+        antigen_expression_mode: overexpressed_transgene
         n_samples: 1
         condition: "SARS-CoV-2 spike S1+S2 segment transfection"
         condition_id: "raji_spike_sars_cov_2_s1_s2_transfectants"
@@ -19334,6 +19336,7 @@
       mono_allelic_host="721.221" recovers proper EBV-LCL and monoallelic flags. #33.
     ms_samples:
       - sample_label: "B721.221-HLA-A*01:01 + SARS-CoV-2 transduced"
+        antigen_expression_mode: overexpressed_transgene
         n_samples: 1
         source: "Monoallelic B721.221-A*01:01 retrovirally transduced with tet-inducible SARS-CoV-2 genes"
         condition: "retroviral transduction with tet-inducible SARS-CoV-2 antigens"
@@ -19348,6 +19351,7 @@
         mhc_class: I
         mhc: "HLA-A*01:01"
       - sample_label: "B721.221-HLA-A*02:01 + SARS-CoV-2 transduced"
+        antigen_expression_mode: overexpressed_transgene
         n_samples: 1
         source: "Monoallelic B721.221-A*02:01 retrovirally transduced with tet-inducible SARS-CoV-2 genes"
         condition: "retroviral transduction with tet-inducible SARS-CoV-2 antigens"
@@ -19362,6 +19366,7 @@
         mhc_class: I
         mhc: "HLA-A*02:01"
       - sample_label: "B721.221-HLA-A*03:01 + SARS-CoV-2 transduced"
+        antigen_expression_mode: overexpressed_transgene
         n_samples: 1
         source: "Monoallelic B721.221-A*03:01 retrovirally transduced with tet-inducible SARS-CoV-2 genes"
         condition: "retroviral transduction with tet-inducible SARS-CoV-2 antigens"
@@ -19376,6 +19381,7 @@
         mhc_class: I
         mhc: "HLA-A*03:01"
       - sample_label: "B721.221-HLA-B*07:02 + SARS-CoV-2 transduced"
+        antigen_expression_mode: overexpressed_transgene
         n_samples: 1
         source: "Monoallelic B721.221-B*07:02 retrovirally transduced with tet-inducible SARS-CoV-2 genes"
         condition: "retroviral transduction with tet-inducible SARS-CoV-2 antigens"
@@ -19390,6 +19396,7 @@
         mhc_class: I
         mhc: "HLA-B*07:02"
       - sample_label: "B721.221-HLA-B*08:01 + SARS-CoV-2 transduced"
+        antigen_expression_mode: overexpressed_transgene
         n_samples: 1
         source: "Monoallelic B721.221-B*08:01 retrovirally transduced with tet-inducible SARS-CoV-2 genes"
         condition: "retroviral transduction with tet-inducible SARS-CoV-2 antigens"

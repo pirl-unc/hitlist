@@ -36,8 +36,10 @@ except ImportError:
 
 from .curation import (
     CLASS_ONLY_CANDIDATE_PROVENANCES,
+    _arm_antigen_mode,
     classify_ms_row,
     expand_allele_set,
+    load_pmid_overrides,
     restriction_evidence_for_row,
 )
 from .peptide_modifications import parse_peptide_modifications
@@ -928,6 +930,12 @@ def scan(
                         donor_record["mhc_allele_provenance"] = donor_prov
                         donor_record["mhc_allele_set_size"] = donor_size
                         donor_record["attributed_sample_label"] = sample_label
+                        if classify_source:
+                            sample_mode = _arm_antigen_mode(
+                                load_pmid_overrides().get(pmid, {}), sample_label
+                            )
+                            if sample_mode != "unknown":
+                                donor_record["antigen_expression_mode"] = sample_mode
                         if provenance is not None:
                             donor_record["provenance_id"] = provenance.observe(
                                 record_id, sample_label

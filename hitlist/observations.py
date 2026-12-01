@@ -174,14 +174,15 @@ def other_assays_path() -> Path:
 
 
 def _package_stamp(directory):
-    # Include every native table these loaders can consume. Replacing a
-    # payload without touching the envelope must invalidate verification.
-    paths = [directory / "manifest.json", *((directory / "native").glob("*.parquet"))]
-    return tuple(
-        (p.name, st.st_mtime_ns, st.st_ctime_ns, st.st_size)
-        for p in sorted(paths)
-        for st in (p.stat(),)
-    )
+    # The package verifier covers all files, including inherited manifests.
+    stamp = []
+    for path in sorted(directory.rglob("*")):
+        if path.is_file():
+            stat = path.stat()
+            stamp.append(
+                (path.relative_to(directory), stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+            )
+    return tuple(stamp)
 
 
 @lru_cache(maxsize=4)
@@ -912,6 +913,7 @@ def _restore_antigen_context(frame):
         p
         for p, entry in load_pmid_overrides().items()
         if any("antigen_expression_mode" in rule for rule in entry.get("rules", []))
+        or any("antigen_expression_mode" in arm for arm in entry.get("ms_samples", []))
     ]
     selected = frame.loc[frame.pmid.isin(pmids) | frame.pmid.isin(list(map(str, pmids)))]
     if selected.empty:
@@ -1219,7 +1221,7 @@ def _load_peptide_index(
     if restore_antigen:
         _restore_antigen_context(df)
     if "serotype" not in df and "serotypes" in df and (columns is None or "serotype" in columns):
-        df["serotype"] = df["serotypes"].astype("string").str.split(";", n=1).str[0]
+        df["serotype"] = df["serotypes"].astype("string").str.extract(r"^([^;]*)", expand=False)
     # Arrow has already established admission, including for projected legacy
     # reads. Recompute annotations only when they are requested or unstored.
     from .assays import ANNOTATION_COLUMNS, annotate_assays

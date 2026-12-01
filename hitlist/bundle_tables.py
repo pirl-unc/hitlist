@@ -177,7 +177,7 @@ def narrow_modality_frame(df: pd.DataFrame, modality: str) -> pd.DataFrame:
         raise ValueError(f"Unsupported modality for narrowing: {modality!r}")
     to_drop = [col for col in candidates if col in df.columns and _column_is_vacuous(df[col])]
     if modality == "ms" and {"serotype", "serotypes"} <= set(df):
-        primary = df["serotypes"].astype("string").str.split(";", n=1).str[0]
+        primary = df["serotypes"].astype("string").str.extract(r"^([^;]*)", expand=False)
         if primary.equals(df["serotype"].astype("string")):
             to_drop.append("serotype")
     if not to_drop:
@@ -775,6 +775,8 @@ def load_samples_index(
             f"{path} does not exist. Rebuild with `hitlist build` or run "
             "`hitlist.bundle_tables.build_bundle_tables(publish=True)` (or pass compute_if_missing=True)."
         )
+    if "antigen_expression_mode" not in df:
+        df["antigen_expression_mode"] = "unknown"
     if mhc_class is not None and not df.empty:
         df = df[df["mhc_class"] == mhc_class]
     if species is not None and not df.empty:

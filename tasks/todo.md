@@ -28,3 +28,5 @@ Record checks, corpus findings and release evidence here.
 - Release 2.48.0 passed clean-main build 46520901222; both public files matched the tested SHA-256 digests.
 - The current source CSV has no mutation header. A CEDAR fixture exercises shared-ID retention in both scanning modes. The corpus contains three mislabeled K-562 observations and one separate primary pancreatic tumor observation in PMID 41528883.
 - Six focused regression cases passed, including recursive context-package verification and modified native file rejection. Formatting and lint passed. Local full-suite preflight reported 0.24 GB available against its 2.5 GB minimum; the hosted release build runs both test phases.
+- Live TP53 R175H query returned 3 observations in 2 PMIDs, with 1 endogenous, 2 engineered and 0 healthy. The KRAS G12D 10-mer had 4 observations, and its WT counterpart had 3, including 2 healthy observations.
+- 693 selected non-integration tests passed. After CI identified a mixed-study regression, a help snapshot change and the loader/export signature distinction, all three passed in an 11-case focused run. The repository-local editable install reports 2.49.0.
