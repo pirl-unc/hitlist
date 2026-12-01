@@ -1223,11 +1223,25 @@ def _build_observations(
         narrow_modality_frame,
         write_bundle_summary_tables,
     )
+    from .export import attribute_observation_condition_patterns
+    from .mhc_genotypes import annotate_allele_bag_quality, recover_bundle_allele_sets
 
     provenance_meta = provenance.write((obs, binding, other), contributors_path())
+    precomputed_patterns = attribute_observation_condition_patterns(obs)
+    obs = recover_bundle_allele_sets(
+        obs,
+        patterns_df=precomputed_patterns[0],
+        pattern_codes=precomputed_patterns[1],
+    )
+    obs = annotate_allele_bag_quality(
+        obs,
+        patterns_df=precomputed_patterns[0],
+        pattern_codes=precomputed_patterns[1],
+    )
     precomputed_attribution = _compute_sample_ids_with_patterns(
         obs,
         include_curated_conditions=True,
+        _precomputed_patterns=precomputed_patterns,
     )
     obs_out = narrow_modality_frame(obs, "ms")
     if obs_out is obs:

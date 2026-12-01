@@ -153,6 +153,11 @@ SAMPLE_CONTEXT_EXTRA_COLUMNS: tuple[str, ...] = (
     "expression_backend",
     "has_line_expression",
     "has_bulk_proteomics",
+    "mhc_locus_set",
+    "mhc_allele_cardinality",
+    "mhc_bag_completeness",
+    "allele_pairing_status",
+    "has_predicted_restriction",
 )
 
 _SAMPLE_CONDITION_BOOL_COLUMNS: frozenset[str] = frozenset({"study_apm_perturbed"})
@@ -285,6 +290,7 @@ def _compute_sample_ids_with_patterns(
     obs: pd.DataFrame,
     *,
     include_curated_conditions: bool = True,
+    _precomputed_patterns: tuple[pd.DataFrame, np.ndarray] | None = None,
 ) -> tuple[pd.Series, pd.Series, pd.DataFrame, np.ndarray]:
     """Compute deterministic ``sample_id`` values and curated condition patterns once."""
     if obs.empty:
@@ -292,9 +298,12 @@ def _compute_sample_ids_with_patterns(
         return empty_str, empty_str, pd.DataFrame(), np.empty(0, dtype=np.int32)
 
     if include_curated_conditions:
-        from .export import attribute_observation_condition_patterns
+        if _precomputed_patterns is not None:
+            patterns_df, pattern_codes = _precomputed_patterns
+        else:
+            from .export import attribute_observation_condition_patterns
 
-        patterns_df, pattern_codes = attribute_observation_condition_patterns(obs)
+            patterns_df, pattern_codes = attribute_observation_condition_patterns(obs)
         if not patterns_df.empty and "condition_id" in patterns_df.columns:
             pat_cond = (
                 patterns_df["condition_id"]
@@ -701,6 +710,7 @@ def build_samples_table(
             "is_chimeric_mhc_host",
             "has_line_expression",
             "has_bulk_proteomics",
+            "has_predicted_restriction",
         }:
             empty[col] = empty[col].astype(bool)
         empty["pmid"] = empty["pmid"].astype("Int64")
@@ -750,6 +760,21 @@ def build_samples_table(
     work["_host_species_non_empty"] = work["_host_species"].mask(
         work["_host_species"].eq(""), pd.NA
     )
+    work["_mhc_allele_provenance"] = _str_series(obs, "mhc_allele_provenance")
+    work["_mhc_prov_non_empty"] = work["_mhc_allele_provenance"].mask(
+        work["_mhc_allele_provenance"].eq(""), pd.NA
+    )
+    work["_mhc_locus_set"] = _str_series(obs, "mhc_locus_set")
+    work["_mhc_locus_non_empty"] = work["_mhc_locus_set"].mask(work["_mhc_locus_set"].eq(""), pd.NA)
+    if "is_predicted_restriction" in obs.columns:
+        work["_is_predicted_restriction"] = _bool_series(obs, "is_predicted_restriction")
+    elif "restriction_evidence" in obs.columns:
+        ev_low = _str_series(obs, "restriction_evidence").astype("string").str.lower()
+        work["_is_predicted_restriction"] = (
+            ev_low.eq("predicted") | ev_low.str.contains("prediction", regex=False, na=False)
+        ).astype(bool)
+    else:
+        work["_is_predicted_restriction"] = pd.Series(False, index=obs.index, dtype=bool)
 
     clean_mask = (
         work["peptide"].str.match(_CANONICAL_PEPTIDE_RE, na=False)
@@ -806,6 +831,9 @@ def build_samples_table(
         **{flag: (flag, "any") for flag in SRC_FLAG_COLUMNS},
         "proteome_id": ("_proteome_id_non_empty", "first"),
         "host_species": ("_host_species_non_empty", "first"),
+        "_sample_mhc_prov": ("_mhc_prov_non_empty", "first"),
+        "mhc_locus_set": ("_mhc_locus_non_empty", "first"),
+        "has_predicted_restriction": ("_is_predicted_restriction", "any"),
         "n_rows": ("peptide", "size"),
         "n_unique_peptides": ("peptide", "nunique"),
         "n_clean_peptides": ("_clean_peptide", "nunique"),
@@ -969,6 +997,28 @@ def build_samples_table(
     grouped["expression_backend"] = pd.Series(expr_backends, index=grouped.index, dtype="string")
     grouped["has_line_expression"] = pd.Series(has_line_expr, index=grouped.index, dtype=bool)
     grouped["has_bulk_proteomics"] = pd.Series(has_bulk_prot, index=grouped.index, dtype=bool)
+
+    # Bag-quality, locus-tier, and pairing status summary on each sample row.
+    from .mhc_genotypes import _classify_bag_quality
+
+    grouped["mhc_locus_set"] = grouped["mhc_locus_set"].astype("string").fillna("")
+    sample_prov = grouped.pop("_sample_mhc_prov").astype("string").fillna("")
+    cards: list[str] = []
+    comps: list[str] = []
+    pairs: list[str] = []
+    for aset_v, prov_v, locus_v in zip(
+        grouped["mhc_allele_set"].astype("string").fillna("").tolist(),
+        sample_prov.tolist(),
+        grouped["mhc_locus_set"].tolist(),
+    ):
+        card, comp, pair = _classify_bag_quality(aset_v, prov_v, "", locus_v)
+        cards.append(card)
+        comps.append(comp)
+        pairs.append(pair)
+    grouped["mhc_allele_cardinality"] = pd.Series(cards, index=grouped.index, dtype="string")
+    grouped["mhc_bag_completeness"] = pd.Series(comps, index=grouped.index, dtype="string")
+    grouped["allele_pairing_status"] = pd.Series(pairs, index=grouped.index, dtype="string")
+    grouped["has_predicted_restriction"] = grouped["has_predicted_restriction"].astype(bool)
 
     grouped["pmid"] = pd.to_numeric(grouped["pmid"], errors="coerce").astype("Int64")
     for int_col in (

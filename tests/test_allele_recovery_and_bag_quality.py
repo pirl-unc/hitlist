@@ -1,0 +1,367 @@
+"""Tests for bundle allele recovery, locus preservation, and bag-quality provenance (PR 2)."""
+
+from __future__ import annotations
+
+import pandas as pd
+
+from hitlist import bundle_tables, curation, export, mhc_genotypes
+
+
+def test_lookup_cell_line_genotype_strips_parenthetical_cell_type():
+    a549 = mhc_genotypes.lookup_cell_line_genotype("A-549 cell (epithelial cell)", mhc_class="I")
+    assert a549 is not None
+    assert a549.name == "A549"
+    assert "HLA-A*25:01" in a549.alleles
+
+    jy = mhc_genotypes.lookup_cell_line_genotype("JY cell (B cell)", mhc_class="I")
+    assert jy is not None
+    assert jy.name == "JY"
+    assert set(jy.alleles) == {"HLA-A*02:01", "HLA-B*07:02", "HLA-C*07:02"}
+
+    hek = mhc_genotypes.lookup_cell_line_genotype("HEK293 cell (epithelial cell)", mhc_class="I")
+    assert hek is not None
+    assert hek.name == "HEK293T"
+
+    mcf7 = mhc_genotypes.lookup_cell_line_genotype(
+        "MCF-7/LY2 cell (epithelial cell)", mhc_class="I"
+    )
+    assert mcf7 is not None
+    assert mcf7.name == "MCF-7"
+
+    # HLA-null and low-endogenous hosts remain strictly blocked even with parenthetical suffixes.
+    assert (
+        mhc_genotypes.lookup_cell_line_genotype("K-562 cell (lymphoblast)", mhc_class="I") is None
+    )
+    assert mhc_genotypes.lookup_cell_line_genotype("HMy2.C1R cell (B cell)", mhc_class="I") is None
+
+
+def test_mhc_allele_provenance_vocabulary_includes_recovery_tiers():
+    assert {
+        "curated_sample_typing",
+        "reference_cell_line_genotype",
+        "reference_strain_genotype",
+    } <= set(curation.MHC_ALLELE_PROVENANCE_VALUES)
+    # None of the recovery tiers may trigger historical restriction promotion.
+    assert not (
+        {
+            "curated_sample_typing",
+            "reference_cell_line_genotype",
+            "reference_strain_genotype",
+        }
+        & curation.CLASS_ONLY_CANDIDATE_PROVENANCES
+    )
+
+
+def test_recover_bundle_allele_sets_tiers_and_biological_guardrails():
+    obs = pd.DataFrame(
+        {
+            "peptide": [
+                "GILGFVFTL",  # 0: already typed -> untouched
+                "NLVPMVATV",  # 1: blank restriction + host_mhc_types -> sample_allele_match
+                "SLYNTVATL",  # 2: curated sample typing -> curated_sample_typing
+                "KLQCVDLHV",  # 3: B2M KO arm -> MUST stay empty!
+                "FMYSDFHFI",  # 4: A-549 cell (epithelial cell) -> reference_cell_line_genotype
+                "YLEPGPVTA",  # 5: HeLa with engineered transfectant context -> MUST stay empty!
+                "SIINFEKLA",  # 6: C57BL/6 mouse strain -> reference_strain_genotype
+                "KAVYNFATM",  # 7: HeLa with incompatible reported HLA-A2 -> MUST stay empty!
+                "AAAFKPVPL",  # 8: K562 null host -> MUST stay empty!
+                "LQPFPQPQLPY",  # 9: CIITA KO Class II -> MUST stay empty!
+            ],
+            "mhc_class": ["I", "I", "I", "I", "I", "I", "I", "I", "I", "II"],
+            "mhc_species": [
+                "Homo sapiens",
+                "Homo sapiens",
+                "Homo sapiens",
+                "Homo sapiens",
+                "Homo sapiens",
+                "Homo sapiens",
+                "Mus musculus",
+                "Homo sapiens",
+                "Homo sapiens",
+                "Homo sapiens",
+            ],
+            "mhc_restriction": [
+                "HLA-A*02:01",
+                "",
+                "",
+                "",
+                "HLA class I",
+                "HLA class I",
+                "H2 class I",
+                "HLA-A2",
+                "HLA class I",
+                "HLA class II",
+            ],
+            "host_mhc_types": [
+                "",
+                "HLA-A*02:01;HLA-B*07:02",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+            ],
+            "mhc_allele_set": ["HLA-A*02:01"] + [""] * 9,
+            "mhc_allele_provenance": ["exact"] + ["unmatched"] * 9,
+            "mhc_allele_set_size": [1] + [0] * 9,
+            "cell_line_name": [
+                "",
+                "",
+                "HAP1",
+                "HAP1",
+                "A-549 cell (epithelial cell)",
+                "HeLa",
+                "",
+                "HeLa",
+                "K562",
+                "JY",
+            ],
+            "cell_name": [""] * 10,
+            "host": [
+                "Homo sapiens",
+                "Homo sapiens",
+                "Homo sapiens",
+                "Homo sapiens",
+                "Homo sapiens",
+                "Homo sapiens",
+                "Mus musculus C57BL/6",
+                "Homo sapiens",
+                "Homo sapiens",
+                "Homo sapiens",
+            ],
+            "attributed_sample_label": ["", "", "WT", "B2M_KO", "", "", "", "", "", ""],
+        }
+    )
+
+    patterns_df = pd.DataFrame(
+        {
+            "mhc": [
+                "",
+                "",
+                "HLA-A*02:01 HLA-B*40:01 HLA-C*03:04",
+                "HLA-A*02:01 HLA-B*40:01 HLA-C*03:04",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+            ],
+            "condition_knockout_genes": [
+                "",
+                "",
+                "none",
+                "B2M",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "CIITA",
+            ],
+            "condition_mhc_context": [
+                "",
+                "",
+                "",
+                "",
+                "",
+                "monoallelic_transfectant",
+                "",
+                "",
+                "",
+                "",
+            ],
+            "sample_label": [
+                "",
+                "",
+                "HAP1 WT",
+                "HAP1 B2M KO",
+                "",
+                "HeLa transfectant",
+                "",
+                "",
+                "",
+                "JY CIITA KO",
+            ],
+        }
+    )
+    pattern_codes = pd.RangeIndex(len(obs)).to_numpy(dtype="int32")
+
+    recovered = mhc_genotypes.recover_bundle_allele_sets(
+        obs,
+        patterns_df=patterns_df,
+        pattern_codes=pattern_codes,
+    )
+
+    # 0: untouched
+    assert recovered.loc[0, "mhc_allele_set"] == "HLA-A*02:01"
+    assert recovered.loc[0, "mhc_allele_provenance"] == "exact"
+
+    # 1: blank restriction + host_mhc_types -> sample_allele_match; mhc_restriction stays blank!
+    assert recovered.loc[1, "mhc_allele_set"] == "HLA-A*02:01;HLA-B*07:02"
+    assert recovered.loc[1, "mhc_allele_provenance"] == "sample_allele_match"
+    assert recovered.loc[1, "mhc_restriction"] == ""
+
+    # 2: curated sample typing
+    assert recovered.loc[2, "mhc_allele_set"] == "HLA-A*02:01;HLA-B*40:01;HLA-C*03:04"
+    assert recovered.loc[2, "mhc_allele_provenance"] == "curated_sample_typing"
+    assert int(recovered.loc[2, "mhc_allele_set_size"]) == 3
+
+    # 3: B2M KO blocked
+    assert recovered.loc[3, "mhc_allele_set"] == ""
+    assert recovered.loc[3, "mhc_allele_provenance"] == "unmatched"
+
+    # 4: A-549 cell (epithelial cell) recovered from reference_mhc_genotypes.yaml
+    assert "HLA-A*25:01" in recovered.loc[4, "mhc_allele_set"]
+    assert recovered.loc[4, "mhc_allele_provenance"] == "reference_cell_line_genotype"
+
+    # 5: engineered MHC transfectant blocked from endogenous HeLa backfill
+    assert recovered.loc[5, "mhc_allele_set"] == ""
+
+    # 6: C57BL/6 strain recovered
+    assert set(recovered.loc[6, "mhc_allele_set"].split(";")) >= {"H2-D*b", "H2-K*b"}
+    assert recovered.loc[6, "mhc_allele_provenance"] == "reference_strain_genotype"
+
+    # 7: incompatible reported serotype HLA-A2 blocks endogenous HeLa (A*68:02)
+    assert recovered.loc[7, "mhc_allele_set"] == ""
+
+    # 8: K562 null host stays empty
+    assert recovered.loc[8, "mhc_allele_set"] == ""
+
+    # 9: CIITA KO blocks Class II JY backfill
+    assert recovered.loc[9, "mhc_allele_set"] == ""
+
+
+def test_annotate_allele_bag_quality_locus_pairing_completeness_and_predicted():
+    obs = pd.DataFrame(
+        {
+            "peptide": ["P1", "P2", "P3", "P4", "P5", "P6", "P7"],
+            "mhc_class": ["I", "II", "II", "II", "I", "I", "I"],
+            "mhc_allele_set": [
+                "HLA-A*02:01",  # monoallelic Class I, complete, predicted!
+                "HLA-DPA1*01:03/DPB1*04:01",  # paired alpha/beta Class II
+                "HLA-DRB1*04:01",  # beta-only with monomorphic DRA
+                "HLA-DQB1*03:01",  # beta-only with ambiguous DQA1
+                ";".join(f"HLA-A*0{i}:01" for i in range(1, 5)),  # >2 HLA-A in pmid_class_pool
+                "",  # Saha locus-only!
+                "",  # totally untyped class-only
+            ],
+            "mhc_allele_provenance": [
+                "exact",
+                "exact",
+                "exact",
+                "exact",
+                "pmid_class_pool",
+                "unmatched",
+                "unmatched",
+            ],
+            "mhc_restriction": [
+                "HLA-A*02:01",
+                "HLA-DPA1*01:03/DPB1*04:01",
+                "HLA-DRB1*04:01",
+                "HLA-DQB1*03:01",
+                "HLA class I",
+                "Saha class I",
+                "HLA class I",
+            ],
+            "host_mhc_types": ["", "", "", "", "", "", ""],
+            "restriction_evidence": [
+                "predicted",
+                "experimental",
+                "monoallelic",
+                "experimental",
+                "unknown",
+                "unknown",
+                "unknown",
+            ],
+        }
+    )
+    patterns_df = pd.DataFrame({"mhc": ["", "", "", "", "", "Saha-UA Saha-UB Saha-UC Saha-UD", ""]})
+    pattern_codes = pd.RangeIndex(len(obs)).to_numpy(dtype="int32")
+
+    ann = mhc_genotypes.annotate_allele_bag_quality(
+        obs,
+        patterns_df=patterns_df,
+        pattern_codes=pattern_codes,
+    )
+
+    assert ann["mhc_allele_cardinality"].astype(str).tolist() == [
+        "monoallelic",
+        "monoallelic",
+        "monoallelic",
+        "monoallelic",
+        "multi_allelic_bag",
+        "locus_only",
+        "class_only_unknown",
+    ]
+    assert ann["allele_pairing_status"].astype(str).tolist() == [
+        "single_chain_class_i",
+        "paired_alpha_beta",
+        "beta_only_inferred_monomorphic_alpha",
+        "beta_only_ambiguous_alpha",
+        "single_chain_class_i",
+        "untyped",
+        "untyped",
+    ]
+    assert ann["mhc_bag_completeness"].astype(str).tolist() == [
+        "complete",
+        "complete",
+        "complete",
+        "complete",
+        "study_pool_over_diploid",
+        "untyped",
+        "untyped",
+    ]
+    assert ann["mhc_locus_set"].astype(str).tolist()[5] == "Saha-UA;Saha-UB;Saha-UC;Saha-UD"
+    assert ann["is_predicted_restriction"].tolist() == [
+        True,
+        False,
+        False,
+        False,
+        False,
+        False,
+        False,
+    ]
+
+    # Sample summary table carries bag-quality columns too.
+    samples = bundle_tables.build_samples_table(ann, include_curated_conditions=False)
+    for col in (
+        "mhc_locus_set",
+        "mhc_allele_cardinality",
+        "mhc_bag_completeness",
+        "allele_pairing_status",
+        "has_predicted_restriction",
+    ):
+        assert col in samples.columns
+    assert (
+        bool(
+            samples.loc[
+                samples["mhc_allele_set"] == "HLA-A*02:01", "has_predicted_restriction"
+            ].iloc[0]
+        )
+        is True
+    )
+
+
+def test_export_attribute_patterns_then_recover_on_minimal_frame(_isolated_curation_root):
+    (_isolated_curation_root / "pmid_overrides.yaml").write_text("[]\n", encoding="utf-8")
+    obs = pd.DataFrame(
+        {
+            "pmid": [999999],
+            "peptide": ["GILGFVFTL"],
+            "mhc_class": ["I"],
+            "mhc_species": ["Homo sapiens"],
+            "mhc_restriction": ["HLA class I"],
+            "mhc_allele_set": [""],
+            "mhc_allele_provenance": ["unmatched"],
+            "mhc_allele_set_size": [0],
+            "cell_line_name": ["JY cell (B cell)"],
+        }
+    )
+    pats, codes = export.attribute_observation_condition_patterns(obs)
+    rec = mhc_genotypes.recover_bundle_allele_sets(obs, patterns_df=pats, pattern_codes=codes)
+    assert rec.loc[0, "mhc_allele_set"] == "HLA-A*02:01;HLA-B*07:02;HLA-C*07:02"
+    assert rec.loc[0, "mhc_allele_provenance"] == "reference_cell_line_genotype"

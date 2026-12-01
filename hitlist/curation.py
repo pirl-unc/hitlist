@@ -310,6 +310,9 @@ MHC_ALLELE_PROVENANCE_VALUES = (
     "sample_serotype_match",
     "pmid_serotype_pool",
     "haplotype_roster",
+    "curated_sample_typing",
+    "reference_cell_line_genotype",
+    "reference_strain_genotype",
     "unmatched",
 )
 

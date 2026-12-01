@@ -20,8 +20,9 @@ from functools import cache
 from pathlib import Path
 
 import mhcgnomes
+import numpy as np
 import pandas as pd
-from mhcgnomes import Allele, MhcClass, Pair
+from mhcgnomes import Allele, Class2Locus, Gene, MhcClass, Pair, Serotype
 
 from .cell_name_parser import parse_cell_name
 from .curation_yaml import load_curation_yaml
@@ -399,11 +400,13 @@ def lookup_cell_line_genotype(
     parsed = parse_cell_name(raw)
     if parsed.cell_line_name:
         candidates.insert(0, parsed.cell_line_name)
-    # Strip trailing " cells" / " cell" and "-<lineage>" suffixes for lines not in cell_lines.yaml
-    cleaned = re.sub(r"\s*-\s*[A-Za-z ]+$", "", raw).strip()
-    cleaned = re.sub(r"\s+cells?$", "", cleaned, flags=re.IGNORECASE).strip()
-    if cleaned and cleaned not in candidates:
-        candidates.append(cleaned)
+    # Strip trailing parenthetical cell-type qualifiers (e.g. "A-549 cell (epithelial cell)"),
+    # " cells" / " cell", and "-<lineage>" suffixes for lines not in cell_lines.yaml.
+    for base in (raw, re.sub(r"\s*\([^)]*\)\s*$", "", raw).strip()):
+        cleaned = re.sub(r"\s*-\s*[A-Za-z ]+$", "", base).strip()
+        cleaned = re.sub(r"\s+cells?$", "", cleaned, flags=re.IGNORECASE).strip()
+        if cleaned and cleaned not in candidates:
+            candidates.append(cleaned)
 
     hit: tuple[str, dict] | None = None
     for candidate in candidates:
@@ -915,3 +918,600 @@ def summarize_mhc_genotype_recovery(df: pd.DataFrame) -> dict:
         "by_mhc_species": dict(sorted(Counter(s or "unknown" for s in mhc_sp.tolist()).items())),
         "by_host_species": dict(sorted(Counter(s or "unknown" for s in host_sp.tolist()).items())),
     }
+
+
+#: Controlled vocabulary for per-row/sample MHC allele cardinality.
+MHC_ALLELE_CARDINALITY_VALUES: tuple[str, ...] = (
+    "monoallelic",
+    "multi_allelic_bag",
+    "locus_only",
+    "class_only_unknown",
+)
+
+#: Controlled vocabulary for candidate allele-bag completeness.
+MHC_BAG_COMPLETENESS_VALUES: tuple[str, ...] = (
+    "complete",
+    "partial_unresolved_tokens",
+    "study_pool_over_diploid",
+    "untyped",
+)
+
+#: Controlled vocabulary for MHC chain pairing status of ``mhc_allele_set``.
+ALLELE_PAIRING_STATUS_VALUES: tuple[str, ...] = (
+    "single_chain_class_i",
+    "paired_alpha_beta",
+    "beta_only_inferred_monomorphic_alpha",
+    "beta_only_ambiguous_alpha",
+    "mixed_pairing",
+    "untyped",
+)
+
+#: Bag-quality, locus-tier, and predicted-restriction provenance columns on MS bundles.
+ALLELE_BAG_QUALITY_COLUMNS: tuple[str, ...] = (
+    "mhc_locus_set",
+    "mhc_allele_cardinality",
+    "mhc_bag_completeness",
+    "allele_pairing_status",
+    "is_predicted_restriction",
+)
+
+_CLASS_I_ABLATORS: frozenset[str] = frozenset({"B2M"})
+_CLASS_II_ABLATORS: frozenset[str] = frozenset({"CIITA", "RFX5", "RFXAP", "RFXANK"})
+_B2M_LABEL_RE = re.compile(r"(?<![a-z0-9])b2m(?![a-z0-9])", re.IGNORECASE)
+_ENGINEERED_MHC_CONTEXT_RE = re.compile(
+    r"transfect|transgenic|soluble|monoallelic|engineered",
+    re.IGNORECASE,
+)
+_STUDY_POOL_PROVENANCES: frozenset[str] = frozenset(
+    {"pmid_class_pool", "pmid_locus_pool", "pmid_serotype_pool"}
+)
+_MONOMORPHIC_ALPHA_GENES: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("Homo sapiens", "DRB1"),
+        ("Homo sapiens", "DRB3"),
+        ("Homo sapiens", "DRB4"),
+        ("Homo sapiens", "DRB5"),
+    }
+)
+
+
+def _str_col(df: pd.DataFrame, col: str) -> pd.Series:
+    if col not in df.columns:
+        return pd.Series("", index=df.index, dtype="string")
+    return df[col].astype("string").fillna("").str.strip()
+
+
+def _is_class_ablated(
+    mhc_class: str,
+    ko_genes: str,
+    sample_label: str = "",
+    attributed_sample_label: str = "",
+) -> bool:
+    """True when curated knockouts or sample labels indicate MHC presentation ablation."""
+    hint = _normalize_class_hint(mhc_class)
+    tokens = {
+        tok.strip().upper() for tok in _CLASS_SPLIT_RE.split(str(ko_genes or "")) if tok.strip()
+    }
+    if hint == "I":
+        if tokens & _CLASS_I_ABLATORS:
+            return True
+        if _B2M_LABEL_RE.search(sample_label or "") or _B2M_LABEL_RE.search(
+            attributed_sample_label or ""
+        ):
+            return True
+    elif hint == "II" and (tokens & _CLASS_II_ABLATORS):
+        return True
+    return False
+
+
+def _is_engineered_mhc_context(condition_mhc_context: str) -> bool:
+    """True when curated condition_mhc_context marks exogenous/engineered MHC expression."""
+    return bool(condition_mhc_context and _ENGINEERED_MHC_CONTEXT_RE.search(condition_mhc_context))
+
+
+def _filter_candidates_by_class_species_restriction(
+    candidates: tuple[str, ...] | set[str],
+    *,
+    mhc_class: str,
+    mhc_species: str,
+    mhc_restriction: str,
+) -> tuple[str, ...]:
+    """Filter recovered exact alleles by class, species compatibility, and reported restriction."""
+    from .curation import (
+        _candidate_matches_restriction,
+        _filter_alleles_by_class,
+        _is_exact_allele_candidate,
+        classify_allele_resolution,
+        resolve_allele_identity,
+        species_compatible,
+    )
+
+    if not candidates:
+        return ()
+
+    exact = {resolve_allele_identity(a) for a in candidates if a and _is_exact_allele_candidate(a)}
+    exact.discard("")
+    if not exact:
+        return ()
+
+    if mhc_class:
+        exact = _filter_alleles_by_class(exact, mhc_class)
+    if not exact:
+        return ()
+
+    if mhc_species:
+        filtered_sp = set()
+        for tok in exact:
+            parsed = mhcgnomes.parse(tok, raise_on_error=False)
+            sp = getattr(getattr(parsed, "species", None), "name", "") if parsed is not None else ""
+            if not sp or species_compatible(sp, mhc_species):
+                filtered_sp.add(tok)
+        exact = filtered_sp
+    if not exact:
+        return ()
+
+    # If the observation reported a specific locus or serotype (not blank or class_only),
+    # intersect recovered alleles with it so an endogenous genotype never contradicts it.
+    rest = str(mhc_restriction or "").strip()
+    if rest and classify_allele_resolution(rest) not in {"class_only", "unknown"}:
+        parsed_rest = mhcgnomes.parse(rest, raise_on_error=False)
+        if isinstance(parsed_rest, (Gene, Class2Locus, Serotype)):
+            rest_sp = (
+                getattr(getattr(parsed_rest, "species", None), "name", "")
+                if getattr(parsed_rest, "species_source", "") != "default"
+                else ""
+            )
+            exact = {a for a in exact if _candidate_matches_restriction(a, parsed_rest, rest_sp)}
+    return tuple(sorted(exact))
+
+
+@cache
+def extract_locus_set(
+    *raw_sources: str,
+    mhc_class: str = "",
+) -> str:
+    """Extract sorted ``;``-joined canonical locus-level tokens (``Gene`` / ``Class2Locus``).
+
+    Preserves locus-tier MHC typing (e.g. ``Saha-UA;Saha-UB;Saha-UC;Saha-UD``,
+    ``HLA-DR``, ``Gaga-BLB1;Gaga-BLB2``) separately from exact allele sets.
+    Class-only tokens (``HLA class I``) and exact alleles are excluded.
+    """
+    hint = _normalize_class_hint(mhc_class)
+    loci: set[str] = set()
+    for raw in raw_sources:
+        text = str(raw or "").strip()
+        if not text:
+            continue
+        chunks = [c.strip() for c in _CLASS_SPLIT_RE.split(text) if c.strip()]
+        tokens: list[str] = []
+        for chunk in chunks:
+            parsed_chunk = mhcgnomes.parse(chunk, raise_on_error=False)
+            if isinstance(parsed_chunk, (Gene, Class2Locus)):
+                tokens.append(chunk)
+            elif " " in chunk:
+                tokens.extend(part for part in _WHITESPACE_RE.split(chunk) if part)
+            else:
+                tokens.append(chunk)
+        for tok in tokens:
+            parsed = mhcgnomes.parse(tok, raise_on_error=False)
+            if not isinstance(parsed, (Gene, Class2Locus)):
+                continue
+            tok_cls = _mhc_class_from_parsed(parsed)
+            if hint in {"I", "II"} and tok_cls in {"I", "II"} and tok_cls != hint:
+                continue
+            loci.add(parsed.to_string())
+    return ";".join(sorted(loci))
+
+
+def recover_bundle_allele_sets(
+    obs: pd.DataFrame,
+    *,
+    patterns_df: pd.DataFrame | None = None,
+    pattern_codes: np.ndarray | None = None,
+    registry_path: Path | None = None,
+) -> pd.DataFrame:
+    """Non-destructively recover missing ``mhc_allele_set`` bags on MS observations.
+
+    Operates strictly on rows where ``mhc_allele_set`` is currently empty and
+    never overwrites ``mhc_restriction`` or ``allele_resolution``.
+
+    Recovery priority (all guarded against MHC-ablating knockouts, HLA-null/low-
+    endogenous hosts, engineered-MHC arms, and reported-restriction conflicts):
+    1. ``host_mhc_types`` on blank-restriction rows with known ``mhc_class``
+       (``sample_allele_match``).
+    2. Attributed curated ``ms_samples.mhc`` from ``patterns_df``
+       (``curated_sample_typing``).
+    3. Curated reference cell-line genotypes from ``reference_mhc_genotypes.yaml``
+       (``reference_cell_line_genotype``).
+    4. Curated reference inbred/transgenic strain genotypes from
+       ``reference_mhc_genotypes.yaml`` (``reference_strain_genotype``).
+    """
+    if obs.empty:
+        return obs.copy()
+
+    from .curation import sample_mhc_candidates
+
+    out = obs.copy()
+    existing_aset = _str_col(out, "mhc_allele_set")
+    unmatched_mask = existing_aset.eq("")
+    if not unmatched_mask.any():
+        return out
+
+    idx = out.index[unmatched_mask]
+    mhc_class_s = _str_col(out.loc[idx], "mhc_class")
+    mhc_species_s = _str_col(out.loc[idx], "mhc_species")
+    mhc_rest_s = _str_col(out.loc[idx], "mhc_restriction")
+    host_mhc_s = _str_col(out.loc[idx], "host_mhc_types")
+    cell_line_s = _str_col(out.loc[idx], "cell_line_name")
+    cell_name_s = _str_col(out.loc[idx], "cell_name")
+    host_s = _str_col(out.loc[idx], "host")
+    attr_lbl_s = _str_col(out.loc[idx], "attributed_sample_label")
+
+    if (
+        patterns_df is not None
+        and not patterns_df.empty
+        and pattern_codes is not None
+        and len(pattern_codes) == len(out)
+    ):
+        pos = np.flatnonzero(unmatched_mask.to_numpy(dtype=bool))
+        sub_codes = pattern_codes[pos]
+
+        def _pat_series(col: str) -> pd.Series:
+            if col not in patterns_df.columns:
+                return pd.Series("", index=idx, dtype="string")
+            vals = patterns_df[col].astype("string").fillna("").str.strip().to_numpy(dtype=object)
+            return pd.Series(vals[sub_codes], index=idx, dtype="string")
+
+        pat_mhc_s = _pat_series("mhc")
+        pat_ko_s = _pat_series("condition_knockout_genes")
+        pat_ctx_s = _pat_series("condition_mhc_context")
+        pat_lbl_s = _pat_series("sample_label")
+    else:
+        pat_mhc_s = pd.Series("", index=idx, dtype="string")
+        pat_ko_s = pd.Series("", index=idx, dtype="string")
+        pat_ctx_s = pd.Series("", index=idx, dtype="string")
+        pat_lbl_s = pd.Series("", index=idx, dtype="string")
+
+    key_df = pd.DataFrame(
+        {
+            "mhc_class": mhc_class_s,
+            "mhc_species": mhc_species_s,
+            "mhc_restriction": mhc_rest_s,
+            "host_mhc_types": host_mhc_s,
+            "cell_line_name": cell_line_s,
+            "cell_name": cell_name_s,
+            "host": host_s,
+            "attributed_sample_label": attr_lbl_s,
+            "pat_mhc": pat_mhc_s,
+            "pat_ko": pat_ko_s,
+            "pat_ctx": pat_ctx_s,
+            "pat_lbl": pat_lbl_s,
+        },
+        index=idx,
+    )
+    key_cols = list(key_df.columns)
+    grp_codes = (
+        key_df.groupby(key_cols, sort=False, dropna=False, observed=True)
+        .ngroup()
+        .to_numpy(dtype=np.int32)
+    )
+    _, first_pos = np.unique(grp_codes, return_index=True)
+    unique_df = key_df.iloc[first_pos]
+
+    recovered_sets: list[str] = []
+    recovered_provs: list[str] = []
+    recovered_sizes: list[int] = []
+
+    for row in unique_df.itertuples(index=False):
+        m_cls = str(row.mhc_class)
+        m_sp = str(row.mhc_species)
+        m_rest = str(row.mhc_restriction)
+        h_mhc = str(row.host_mhc_types)
+        c_line = str(row.cell_line_name)
+        c_name = str(row.cell_name)
+        host_val = str(row.host)
+        a_lbl = str(row.attributed_sample_label)
+        p_mhc = str(row.pat_mhc)
+        p_ko = str(row.pat_ko)
+        p_ctx = str(row.pat_ctx)
+        p_lbl = str(row.pat_lbl)
+
+        if _is_class_ablated(m_cls, p_ko, sample_label=p_lbl, attributed_sample_label=a_lbl):
+            recovered_sets.append("")
+            recovered_provs.append("")
+            recovered_sizes.append(0)
+            continue
+
+        chosen_alleles: tuple[str, ...] = ()
+        chosen_prov = ""
+
+        # Tier 1: blank restriction with explicit host_mhc_types + known mhc_class.
+        if not m_rest and h_mhc and _normalize_class_hint(m_cls) in {"I", "II"}:
+            parsed_h = parse_mhc_allele_list(h_mhc, mhc_class_hint=m_cls)
+            filtered = _filter_candidates_by_class_species_restriction(
+                parsed_h,
+                mhc_class=m_cls,
+                mhc_species=m_sp,
+                mhc_restriction="",
+            )
+            if filtered:
+                chosen_alleles = filtered
+                chosen_prov = "sample_allele_match"
+
+        # Tier 2: curated ms_samples.mhc from attributed study/arm.
+        if not chosen_alleles and p_mhc:
+            cand = sample_mhc_candidates(p_mhc)
+            if cand.exact:
+                filtered = _filter_candidates_by_class_species_restriction(
+                    cand.exact,
+                    mhc_class=m_cls,
+                    mhc_species=m_sp,
+                    mhc_restriction=m_rest,
+                )
+                if filtered:
+                    chosen_alleles = filtered
+                    chosen_prov = "curated_sample_typing"
+
+        # Tiers 3 & 4: reference genotypes — blocked on engineered/transfectant MHC contexts.
+        if (
+            not chosen_alleles
+            and _normalize_class_hint(m_cls) in {"I", "II"}
+            and not _is_engineered_mhc_context(p_ctx)
+        ):
+            for cell_candidate in (c_line, c_name):
+                if not cell_candidate:
+                    continue
+                match = lookup_cell_line_genotype(
+                    cell_candidate,
+                    mhc_class=m_cls,
+                    registry_path=registry_path,
+                )
+                if match is not None:
+                    filtered = _filter_candidates_by_class_species_restriction(
+                        match.alleles,
+                        mhc_class=m_cls,
+                        mhc_species=m_sp,
+                        mhc_restriction=m_rest,
+                    )
+                    if filtered:
+                        chosen_alleles = filtered
+                        chosen_prov = "reference_cell_line_genotype"
+                        break
+
+        if (
+            not chosen_alleles
+            and host_val
+            and _normalize_class_hint(m_cls) in {"I", "II"}
+            and not _is_engineered_mhc_context(p_ctx)
+        ):
+            strain_match = lookup_strain_genotype(
+                host_val,
+                mhc_class=m_cls,
+                registry_path=registry_path,
+            )
+            if strain_match is not None:
+                filtered = _filter_candidates_by_class_species_restriction(
+                    strain_match.alleles,
+                    mhc_class=m_cls,
+                    mhc_species=m_sp,
+                    mhc_restriction=m_rest,
+                )
+                if filtered:
+                    chosen_alleles = filtered
+                    chosen_prov = "reference_strain_genotype"
+
+        if chosen_alleles:
+            recovered_sets.append(";".join(chosen_alleles))
+            recovered_provs.append(chosen_prov)
+            recovered_sizes.append(len(chosen_alleles))
+        else:
+            recovered_sets.append("")
+            recovered_provs.append("")
+            recovered_sizes.append(0)
+
+    sets_arr = np.asarray(recovered_sets, dtype=object)[grp_codes]
+    provs_arr = np.asarray(recovered_provs, dtype=object)[grp_codes]
+    sizes_arr = np.asarray(recovered_sizes, dtype=np.int64)[grp_codes]
+
+    hit_mask = sizes_arr > 0
+    if not hit_mask.any():
+        return out
+
+    hit_idx = idx[hit_mask]
+    new_aset = existing_aset.copy()
+    new_aset.loc[hit_idx] = sets_arr[hit_mask]
+    out["mhc_allele_set"] = new_aset
+
+    existing_prov = _str_col(out, "mhc_allele_provenance").replace("", "unmatched")
+    new_prov = existing_prov.copy()
+    new_prov.loc[hit_idx] = provs_arr[hit_mask]
+    out["mhc_allele_provenance"] = new_prov
+
+    if "mhc_allele_set_size" in out.columns:
+        new_size = (
+            pd.to_numeric(out["mhc_allele_set_size"], errors="coerce").fillna(0).astype("int64")
+        )
+    else:
+        new_size = pd.Series(0, index=out.index, dtype="int64")
+    new_size.loc[hit_idx] = sizes_arr[hit_mask]
+    out["mhc_allele_set_size"] = new_size
+    return out
+
+
+@cache
+def _classify_bag_quality(
+    allele_set: str,
+    provenance: str,
+    host_mhc_types: str,
+    locus_set: str,
+) -> tuple[str, str, str]:
+    """Classify ``(mhc_allele_cardinality, mhc_bag_completeness, allele_pairing_status)``."""
+    from .bundle_tables import _parse_allele_metadata, parse_allele_set
+
+    tokens = parse_allele_set(allele_set)
+    if not tokens:
+        cardinality = "locus_only" if locus_set else "class_only_unknown"
+        return cardinality, "untyped", "untyped"
+
+    cardinality = "monoallelic" if len(tokens) == 1 else "multi_allelic_bag"
+
+    # Check pairing status and per-gene diploid multiplicity.
+    pairing_tags: set[str] = set()
+    gene_counts: Counter[str] = Counter()
+    all_accessioned = True
+    for tok in tokens:
+        meta = _parse_allele_metadata(tok)
+        if not bool(meta["is_accessioned"]):
+            all_accessioned = False
+        parsed = mhcgnomes.parse(tok, raise_on_error=False)
+        if isinstance(parsed, Pair):
+            pairing_tags.add("paired")
+            gene_key = (
+                f"{getattr(parsed.alpha, 'gene_name', '')}/{getattr(parsed.beta, 'gene_name', '')}"
+            )
+            gene_counts[gene_key] += 1
+        elif parsed is not None and getattr(parsed, "is_class1", False):
+            pairing_tags.add("class1")
+            gene_name = str(getattr(parsed, "gene_name", "") or "")
+            if gene_name:
+                gene_counts[gene_name] += 1
+        elif parsed is not None and getattr(parsed, "is_class2", False):
+            sp_name = getattr(getattr(parsed, "species", None), "name", "")
+            gene_name = str(getattr(parsed, "gene_name", "") or "")
+            if (sp_name, gene_name) in _MONOMORPHIC_ALPHA_GENES:
+                pairing_tags.add("monomorphic_alpha")
+            else:
+                pairing_tags.add("ambiguous_alpha")
+            if gene_name:
+                gene_counts[gene_name] += 1
+        else:
+            pairing_tags.add("other")
+
+    if pairing_tags == {"class1"}:
+        pairing = "single_chain_class_i"
+    elif pairing_tags == {"paired"}:
+        pairing = "paired_alpha_beta"
+    elif pairing_tags == {"monomorphic_alpha"}:
+        pairing = "beta_only_inferred_monomorphic_alpha"
+    elif pairing_tags == {"ambiguous_alpha"}:
+        pairing = "beta_only_ambiguous_alpha"
+    else:
+        pairing = "mixed_pairing"
+
+    # Completeness: flag >12 or >2-per-locus study pools first, then partial unresolved tokens.
+    over_diploid = len(tokens) > 12 or (
+        provenance in _STUDY_POOL_PROVENANCES and any(cnt > 2 for cnt in gene_counts.values())
+    )
+    if over_diploid:
+        completeness = "study_pool_over_diploid"
+    elif not all_accessioned:
+        completeness = "partial_unresolved_tokens"
+    else:
+        has_dropped_host_token = False
+        if host_mhc_types:
+            for chunk in _CLASS_SPLIT_RE.split(host_mhc_types):
+                c = chunk.strip()
+                if not c:
+                    continue
+                p = mhcgnomes.parse(c, raise_on_error=False)
+                if p is None or isinstance(p, (Gene, Class2Locus, Serotype)):
+                    has_dropped_host_token = True
+                    break
+        completeness = "partial_unresolved_tokens" if has_dropped_host_token else "complete"
+
+    return cardinality, completeness, pairing
+
+
+def annotate_allele_bag_quality(
+    obs: pd.DataFrame,
+    *,
+    patterns_df: pd.DataFrame | None = None,
+    pattern_codes: np.ndarray | None = None,
+) -> pd.DataFrame:
+    """Attach bag-quality, locus-tier, and predicted-restriction provenance columns.
+
+    Adds :data:`ALLELE_BAG_QUALITY_COLUMNS`:
+    - ``mhc_locus_set`` (sorted ``;``-joined locus tokens preserved separately from alleles)
+    - ``mhc_allele_cardinality``
+    - ``mhc_bag_completeness``
+    - ``allele_pairing_status``
+    - ``is_predicted_restriction`` (bool)
+    """
+    out = obs.copy()
+    if out.empty:
+        out["mhc_locus_set"] = pd.Series(dtype="string", index=out.index)
+        out["mhc_allele_cardinality"] = pd.Series(dtype="string", index=out.index)
+        out["mhc_bag_completeness"] = pd.Series(dtype="string", index=out.index)
+        out["allele_pairing_status"] = pd.Series(dtype="string", index=out.index)
+        out["is_predicted_restriction"] = pd.Series(dtype=bool, index=out.index)
+        return out
+
+    aset_s = _str_col(out, "mhc_allele_set")
+    prov_s = _str_col(out, "mhc_allele_provenance")
+    rest_s = _str_col(out, "mhc_restriction")
+    host_mhc_s = _str_col(out, "host_mhc_types")
+    cls_s = _str_col(out, "mhc_class")
+    ev_s = _str_col(out, "restriction_evidence")
+
+    if (
+        patterns_df is not None
+        and not patterns_df.empty
+        and pattern_codes is not None
+        and len(pattern_codes) == len(out)
+        and "mhc" in patterns_df.columns
+    ):
+        pat_vals = patterns_df["mhc"].astype("string").fillna("").str.strip().to_numpy(dtype=object)
+        curated_mhc_s = pd.Series(pat_vals[pattern_codes], index=out.index, dtype="string")
+    else:
+        curated_mhc_s = pd.Series("", index=out.index, dtype="string")
+
+    key_df = pd.DataFrame(
+        {
+            "aset": aset_s,
+            "prov": prov_s,
+            "rest": rest_s,
+            "host_mhc": host_mhc_s,
+            "cls": cls_s,
+            "curated_mhc": curated_mhc_s,
+        },
+        index=out.index,
+    )
+    grp_codes = (
+        key_df.groupby(list(key_df.columns), sort=False, dropna=False, observed=True)
+        .ngroup()
+        .to_numpy(dtype=np.int32)
+    )
+    _, first_pos = np.unique(grp_codes, return_index=True)
+    unique_df = key_df.iloc[first_pos]
+
+    loci_u: list[str] = []
+    card_u: list[str] = []
+    comp_u: list[str] = []
+    pair_u: list[str] = []
+    for row in unique_df.itertuples(index=False):
+        locus = extract_locus_set(
+            str(row.rest),
+            str(row.host_mhc),
+            str(row.curated_mhc),
+            mhc_class=str(row.cls),
+        )
+        card, comp, pair = _classify_bag_quality(
+            str(row.aset),
+            str(row.prov),
+            str(row.host_mhc),
+            locus,
+        )
+        loci_u.append(locus)
+        card_u.append(card)
+        comp_u.append(comp)
+        pair_u.append(pair)
+
+    out["mhc_locus_set"] = pd.Categorical(np.asarray(loci_u, dtype=object)[grp_codes])
+    out["mhc_allele_cardinality"] = pd.Categorical(np.asarray(card_u, dtype=object)[grp_codes])
+    out["mhc_bag_completeness"] = pd.Categorical(np.asarray(comp_u, dtype=object)[grp_codes])
+    out["allele_pairing_status"] = pd.Categorical(np.asarray(pair_u, dtype=object)[grp_codes])
+    ev_lower = ev_s.str.lower()
+    out["is_predicted_restriction"] = (
+        ev_lower.eq("predicted") | ev_lower.str.contains("prediction", regex=False, na=False)
+    ).astype(bool)
+    return out
