@@ -344,6 +344,118 @@ cell_lines:
     evidence_reference: >-
       10IHW homozygous B-LCL BER (CVCL_E468, IHW09093); IHWG reference panel.
 
+  MOU:
+    species: Homo sapiens
+    synonyms: [MOU, IHW09050, MANN, GM08605]
+    class_i_alleles:
+      - HLA-A*29:02
+      - HLA-B*44:03
+      - HLA-C*16:01
+    class_ii_alleles:
+      - HLA-DRB1*07:01
+      - HLA-DRB4*01:01
+      - HLA-DQA1*02:01/DQB1*02:02
+      - HLA-DPA1*01:03/DPB1*02:01
+    mhc_null_class_i: false
+    evidence_reference: >-
+      10IHW homozygous B-LCL MOU/MANN (CVCL_E782, IHW09050); IHWG reference
+      panel and Cellosaurus CVCL_E782.
+
+  SaOS-2:
+    species: Homo sapiens
+    synonyms: [SaOS-2, Saos-2, SAOS-2, SaOS2, SAOS2]
+    class_i_alleles:
+      - HLA-A*02:01
+      - HLA-A*24:02
+      - HLA-B*13:02
+      - HLA-B*44:02
+      - HLA-C*06:02
+      - HLA-C*07:04
+    class_ii_alleles: []
+    mhc_null_class_i: false
+    evidence_reference: >-
+      Osteosarcoma cell line SaOS-2 (CVCL_0548); HLA-I verified in PMID 36010968
+      and TRON Cell Line Portal.
+
+  HCT 116:
+    species: Homo sapiens
+    synonyms: [HCT 116, HCT-116, HCT116]
+    class_i_alleles:
+      - HLA-A*01:01
+      - HLA-A*02:01
+      - HLA-B*18:01
+      - HLA-B*45:01
+      - HLA-C*05:01
+      - HLA-C*07:01
+    class_ii_alleles: []
+    mhc_null_class_i: false
+    evidence_reference: >-
+      Colorectal carcinoma cell line HCT 116 (CVCL_0291); HLA-I verified in
+      PMIDs 30779550, 30192525 and Cellosaurus/TRON.
+
+  HCT-15:
+    species: Homo sapiens
+    synonyms: [HCT-15, HCT 15, HCT15]
+    class_i_alleles:
+      - HLA-A*02:01
+      - HLA-A*24:02
+      - HLA-B*08:01
+      - HLA-B*35:01
+      - HLA-C*04:01
+      - HLA-C*07:06
+    class_ii_alleles: []
+    mhc_null_class_i: false
+    evidence_reference: >-
+      Colorectal adenocarcinoma cell line HCT-15 (CVCL_0292); HLA-I verified in
+      PMID 33537174 and Cellosaurus CVCL_0292.
+
+  MDA-MB-468:
+    species: Homo sapiens
+    synonyms: [MDA-MB-468, MDAMB468, MDA-MB468]
+    class_i_alleles:
+      - HLA-A*23:01
+      - HLA-A*30:02
+      - HLA-B*27:03
+      - HLA-B*53:01
+      - HLA-C*02:02
+      - HLA-C*04:01
+    class_ii_alleles: []
+    mhc_null_class_i: false
+    evidence_reference: >-
+      Triple-negative breast adenocarcinoma line MDA-MB-468 (CVCL_0419); HLA-I
+      verified in PMID 30779550 and Cellosaurus/TRON.
+
+  SK-MEL-37:
+    species: Homo sapiens
+    synonyms: [SK-MEL-37, SKMEL37, SK-Mel-37]
+    class_i_alleles:
+      - HLA-A*02:01
+      - HLA-A*11:01
+      - HLA-B*15:01
+      - HLA-B*56:01
+      - HLA-C*01:02
+    class_ii_alleles: []
+    mhc_null_class_i: false
+    evidence_reference: >-
+      Melanoma cell line SK-MEL-37 (CVCL_0387); HLA-I verified in PMID 38480730
+      and Cellosaurus/TRON.
+
+  SW620:
+    species: Homo sapiens
+    synonyms: [SW620, SW-620]
+    class_i_alleles:
+      - HLA-A*02:01
+      - HLA-A*24:02
+      - HLA-B*07:02
+      - HLA-B*15:18
+      - HLA-C*07:02
+      - HLA-C*07:04
+    class_ii_alleles: []
+    mhc_null_class_i: false
+    evidence_reference: >-
+      Colorectal adenocarcinoma cell line SW620 (CVCL_0547); HLA-I verified in
+      Cellosaurus CVCL_0547 (PubMed 9178645).
+
   EL-4:
     species: Mus musculus
     synonyms: [EL-4, EL4, EL.4]

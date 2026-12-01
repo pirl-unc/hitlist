@@ -3226,7 +3226,6 @@ def test_no_curated_mhc_token_has_an_inferred_species():
 _KNOWN_NON_ALLELE_SAMPLES = {
     (23783831, "Primary human thymus (thymocytes and thymic DCs, HLA-DR)"),
     (27726376, "RA / Lyme arthritis synovial tissue, SFMC, and PBMC (HLA-DR)"),
-    (28467828, "HLA-DR15 immunopeptidome component"),
     (32162841, "Systemic scleroderma patient dendritic cells (HLA-DR)"),
     (32796065, "BMDCs (PRRSV-infected)"),
     (32796065, "PAMs (PRRSV-infected)"),
