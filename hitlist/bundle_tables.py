@@ -158,6 +158,8 @@ SAMPLE_CONTEXT_EXTRA_COLUMNS: tuple[str, ...] = (
     "mhc_bag_completeness",
     "allele_pairing_status",
     "has_predicted_restriction",
+    "n_class_label_implausible_rows",
+    "class_label_implausible_fraction",
 )
 
 _SAMPLE_CONDITION_BOOL_COLUMNS: frozenset[str] = frozenset({"study_apm_perturbed"})
@@ -721,9 +723,13 @@ def build_samples_table(
             "n_clean_peptides",
             "n_mapped_peptides",
             "n_flanked_peptides",
+            "n_class_label_implausible_rows",
         ):
             empty[col] = empty[col].astype("int64")
         empty["flank_coverage"] = empty["flank_coverage"].astype("float64")
+        empty["class_label_implausible_fraction"] = empty[
+            "class_label_implausible_fraction"
+        ].astype("float64")
         return empty
 
     if _precomputed_attribution is not None:
@@ -784,6 +790,19 @@ def build_samples_table(
     )
     work["_clean_peptide"] = work["peptide"].where(clean_mask, pd.NA)
 
+    # Length-vs-class implausibility flag matching hitlist.observations (#182, #201):
+    # Class I <=7 or >=18 aa; Class II <=4 or >=45 aa (bare peptide length).
+    bare_len = work["peptide"].astype("string").str.split(" + ", n=1, regex=False).str[0].str.len()
+    cls_str = work["mhc_class"].astype("string").fillna("")
+    work["_is_class_label_implausible"] = (
+        (
+            ((cls_str == "I") & ((bare_len >= 18) | (bare_len <= 7)))
+            | ((cls_str == "II") & ((bare_len >= 45) | (bare_len <= 4)))
+        )
+        .fillna(False)
+        .astype("int64")
+    )
+
     for flag in SRC_FLAG_COLUMNS:
         work[flag] = _bool_series(obs, flag)
 
@@ -834,6 +853,7 @@ def build_samples_table(
         "_sample_mhc_prov": ("_mhc_prov_non_empty", "first"),
         "mhc_locus_set": ("_mhc_locus_non_empty", "first"),
         "has_predicted_restriction": ("_is_predicted_restriction", "any"),
+        "n_class_label_implausible_rows": ("_is_class_label_implausible", "sum"),
         "n_rows": ("peptide", "size"),
         "n_unique_peptides": ("peptide", "nunique"),
         "n_clean_peptides": ("_clean_peptide", "nunique"),
@@ -1019,6 +1039,15 @@ def build_samples_table(
     grouped["mhc_bag_completeness"] = pd.Series(comps, index=grouped.index, dtype="string")
     grouped["allele_pairing_status"] = pd.Series(pairs, index=grouped.index, dtype="string")
     grouped["has_predicted_restriction"] = grouped["has_predicted_restriction"].astype(bool)
+
+    grouped["n_class_label_implausible_rows"] = grouped["n_class_label_implausible_rows"].astype(
+        "int64"
+    )
+    row_denom = grouped["n_rows"].to_numpy(dtype=np.float64)
+    impl_numer = grouped["n_class_label_implausible_rows"].to_numpy(dtype=np.float64)
+    grouped["class_label_implausible_fraction"] = np.where(
+        row_denom > 0, impl_numer / row_denom, np.nan
+    )
 
     grouped["pmid"] = pd.to_numeric(grouped["pmid"], errors="coerce").astype("Int64")
     for int_col in (

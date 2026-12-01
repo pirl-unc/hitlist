@@ -13598,19 +13598,41 @@
         mhc: "HLA class II"
 
   - pmid: 28467828
-    study_label: "Ooi 2017 — Goodpasture HLA-DR15 (NOT primarily MS)"
+    study_label: "Ooi 2017 — Goodpasture HLA-DR1 / HLA-DR15 EBV-LCLs"
     title: "Dominant protection from HLA-linked autoimmunity by antigen-specific regulatory T cells"
-    override:
-    note: "Primarily immunology/structural paper, borderline IP-MS."
+    override: ebv_lcl
+    note: >
+      Ooi et al. (Nature 2017, PMID 28467828) eluted HLA-DR immunopeptidomes from two
+      IHWG reference EBV-transformed B-LCLs: IHW09004 (JESTHOM, HLA-DR1 / HLA-DRB1*01:01;
+      5,002 IEDB rows) and IHW09013 (SCHU, HLA-DR15 + HLA-DR51 / HLA-DRB1*15:01 +
+      HLA-DRB5*01:01; 2,656 IEDB rows). Both arms are cleanly discriminated by IEDB
+      assay_comments.
+    elution_condition_ids:
+      "The epitope was eluted from HLA-DR from a B cell line expressing HLA-DR1.":
+        - ooi_2017_ihw09004_dr1
+      "The epitope was eluted from HLA-DR from a B cell line expressing HLA-DR15 and HLA-DR51.":
+        - ooi_2017_ihw09013_dr15_dr51
     ms_samples:
-      - sample_label: "HLA-DR15 immunopeptidome component"
+      - sample_label: "IHW09004 (JESTHOM) EBV-LCL — HLA-DR1"
         condition: "unperturbed"
-        condition_id: "hla_dr15_immunopeptidome_component"
+        condition_id: "ooi_2017_ihw09004_dr1"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "Ooi et al. Nature 2017 (PMID 28467828) Methods; IEDB assay_comments"
         condition_control: "untreated"
+        condition_material: "cultured"
         mhc_class: "II"
-        mhc: "HLA-DR15"
+        mhc: "HLA-DRB1*01:01"
+      - sample_label: "IHW09013 (SCHU) EBV-LCL — HLA-DR15/DR51"
+        condition: "unperturbed"
+        condition_id: "ooi_2017_ihw09013_dr15_dr51"
+        condition_status: "annotated"
+        condition_evidence: "primary_source"
+        condition_reference: "Ooi et al. Nature 2017 (PMID 28467828) Methods; IEDB assay_comments"
+        condition_control: "untreated"
+        condition_material: "cultured"
+        mhc_class: "II"
+        mhc: "HLA-DRB1*15:01 HLA-DRB5*01:01"
 
 # ── Issue #8: Non-classical HLA ───────────────────────────────────────────
 
