@@ -75,7 +75,7 @@ _PRIMARY_FLANK_COLUMNS: tuple[str, ...] = (
 
 _CANONICAL_PEPTIDE_RE = re.compile(r"^[ACDEFGHIKLMNPQRSTVWY]+$")
 
-_ENSEMBL_TAXON_IDS: dict[str, int] = {
+_HOST_TAXON_IDS: dict[str, int] = {
     "Homo sapiens": 9606,
     "Mus musculus": 10090,
     "Rattus norvegicus": 10116,
@@ -83,6 +83,18 @@ _ENSEMBL_TAXON_IDS: dict[str, int] = {
     "Macaca mulatta": 9544,
     "Sus scrofa": 9823,
     "Equus caballus": 9796,
+    "Sarcophilus harrisii": 9305,
+    "Pan troglodytes": 9598,
+    "Felis catus": 9685,
+    "Pteropus alecto": 9402,
+    "Myotis lucifugus": 59463,
+    "Ovis aries": 9940,
+    "Capra hircus": 9925,
+    "Anas platyrhynchos": 8840,
+    "Xenopus laevis": 8355,
+    "Ailuropoda melanoleuca": 9646,
+    "Oryctolagus cuniculus": 9986,
+    "Callithrix jacchus": 9483,
     "Bos taurus": 9913,
     "Canis lupus": 9615,
     "Canis lupus familiaris": 9615,
@@ -95,7 +107,7 @@ HOST_PROTEIN_COLUMNS = ("proteome_id", "protein_id", "sequence", "sequence_sha25
 
 def mapped_host_sequences(proteome_id, mappings, index):
     """Capture only vertebrate-host proteins actually used by this mapping pass."""
-    if proteome_id not in _ENSEMBL_TAXON_IDS or mappings.empty:
+    if proteome_id not in _HOST_TAXON_IDS or mappings.empty:
         return []
     records = []
     for protein_id in sorted(mappings["protein_id"].dropna().unique()):
@@ -231,7 +243,7 @@ def build_proteomes_registry(
         if raw_tax is None and isinstance(reg_entry, dict):
             raw_tax = reg_entry.get("expected_taxon_id") or reg_entry.get("taxon_id")
         if raw_tax is None:
-            raw_tax = _ENSEMBL_TAXON_IDS.get(species_name) or _ENSEMBL_TAXON_IDS.get(pid)
+            raw_tax = _HOST_TAXON_IDS.get(species_name) or _HOST_TAXON_IDS.get(pid)
         if raw_tax is not None:
             try:
                 taxon_id = int(raw_tax)
@@ -490,7 +502,7 @@ def load_host_protein_context(peptides, *, proteome_id="Homo sapiens", bundle=No
     without sequences retain unknown terminal flags. Mapping multiplicity stays
     independent of sequence verification.
     """
-    if proteome_id not in _ENSEMBL_TAXON_IDS:
+    if proteome_id not in _HOST_TAXON_IDS:
         raise ValueError(f"Unknown vertebrate host reference {proteome_id!r}")
     if isinstance(peptides, str):
         peptides = [peptides]
