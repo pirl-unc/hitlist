@@ -1,5 +1,14 @@
 # Active Hitlist Tasks
 
+## Presto MS Data Completeness & Annotation Upgrade (`v2.54.0`–`v2.57.0`)
+
+Strict scope: provide 100% of observed MS data with maximum curated/verified condition, allele, proteome/coordinate, PTM, contaminant, and cross-modality annotations for Presto. Zero synthetic negative generation in `hitlist`.
+
+- [ ] **PR 1 (`v2.54.0` — `feat/bundle-sample-conditions`)**: Factor shared curated-condition attribution helper from `export.py`; enrich `samples.parquet` with full condition/perturbation/APC/species-context/organ/host-species/expression/bulk-MS columns; persist dictionary-encoded `sample_id` FK on `mhc_ligand_observations.parquet`; add `attach_sample_context` and `load_ms_observations_with_context` + `load_ms_dataset(with_sample_context=True)`; test, merge, and deploy to PyPI.
+- [ ] **PR 2 (`v2.55.0` — `feat/allele-recovery-and-bag-quality`)**: Fix `expand_allele_set` blank-restriction bypass; generalize curated sample-arm typing join and wire `reference_mhc_genotypes.yaml` into bundle build (respecting HLA-null/KO hosts); add `mhc_allele_cardinality`, `mhc_bag_completeness`, `allele_pairing_status`, `is_predicted_restriction`; preserve locus-tier typing (`Saha-*`, `HLA-DR/DQ/DP`); file upstream `mhcseqs`/`mhcgnomes` issues where needed; test, merge, and deploy to PyPI.
+- [ ] **PR 3 (`v2.56.0` — `feat/curation-wave-cell-lines-and-pmids`)**: Curate high-volume cell-line genotypes (`SaOS-2`, `HCT 116`, `MDA-MB-468`, `SW620`, `SK-MEL-37`) and top untyped PMIDs in YAML; audit `40,002` Class I `>20 aa` outliers; test, merge, and deploy to PyPI.
+- [ ] **PR 4 (`v2.57.0` — `feat/pathogen-proteomes-flanks-and-presto-qc`)**: Capture mapped pathogen/non-vertebrate reference proteins alongside vertebrate host proteins; add explicit `flank_status`/termini, `ptm_category`, `contaminant_basis`; complete `#817`/`#726` quantitative/replicate endpoints; audit `other_assays.parquet`; add `hitlist qc presto-readiness` 100% row-accounting report; rebuild full local bundle and deploy to PyPI.
+
 ## Upstream archive inputs and database regeneration
 
 - [x] Stream the single official MHC ligand CSV member of a ZIP or the existing plain CSV. Detect by content after datacache staging, preserve logical row numbers and original input digests, and report progress in uncompressed bytes.

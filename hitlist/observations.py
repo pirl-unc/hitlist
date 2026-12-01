@@ -502,6 +502,38 @@ load_ms_observations.__doc__ = (
 )
 
 
+def load_ms_observations_with_context(
+    *args,
+    bundle: str | Path | None = None,
+    root=None,
+    context_columns: list[str] | tuple[str, ...] | None = None,
+    compute_if_missing: bool = True,
+    **kwargs,
+) -> pd.DataFrame:
+    """Load MS observations joined with sample/condition context from ``samples.parquet``.
+
+    Accepts the same filter keyword arguments as :func:`load_ms_observations`.
+    When ``bundle`` is provided, reads observations and ``samples.parquet``
+    from that bundle directory; otherwise uses the active dataset snapshot.
+    """
+    from .bundle_tables import attach_sample_context
+    from .dataset import bundle_path
+
+    if bundle is not None:
+        obs_dir = bundle_path(None, root=root, bundle=bundle)
+        with dataset_snapshot(directory=obs_dir):
+            obs = load_ms_observations(*args, **kwargs)
+    else:
+        obs = load_ms_observations(*args, **kwargs)
+    return attach_sample_context(
+        obs,
+        bundle=bundle,
+        root=root,
+        columns=context_columns,
+        compute_if_missing=compute_if_missing,
+    )
+
+
 @_index_snapshot
 def load_binding(
     mhc_class: str | None = None,

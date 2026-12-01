@@ -9,6 +9,15 @@ recipe so the same handoff problem cannot recur.
 
 # Lessons
 
+## 2026-12-01
+
+- Keep repository boundaries strict between `hitlist` and downstream ML trainers
+  like `presto`. `hitlist` is the canonical observed-data and annotation layer:
+  it delivers 100% of measured observations with verified condition, perturbation,
+  allele/genotype, proteome/coordinate, PTM, contaminant, and expression/bulk-MS
+  annotations. It must **never** generate synthetic negatives or decoys — negative
+  sampling strategies encode model-specific biological priors and belong in `presto`.
+
 ## 2026-10-31
 
 - Snapshot tests of argparse output must normalize what the stdlib reformats between

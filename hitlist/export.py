@@ -1499,230 +1499,35 @@ def _observation_eligible_samples(samples: pd.DataFrame) -> pd.DataFrame:
     return samples[samples["profiled"] != "false"].reset_index(drop=True)
 
 
-@dataset_snapshot()
-def generate_observations_table(
-    mhc_class: str | None = None,
-    species: str | None = None,
-    source: str | None = None,
-    instrument_type: str | None = None,
-    acquisition_mode: str | None = None,
-    is_mono_allelic: bool | None = None,
-    min_allele_resolution: str | None = None,
-    mhc_allele: str | list[str] | None = None,
-    mhc_allele_in_set: str | list[str] | None = None,
-    mhc_allele_provenance: str | list[str] | None = None,
-    restriction_evidence: str | list[str] | None = None,
-    serotype_source: str | list[str] | None = None,
-    gene: str | list[str] | None = None,
-    gene_name: str | list[str] | None = None,
-    gene_id: str | list[str] | None = None,
-    peptide: str | list[str] | None = None,
-    serotype: str | list[str] | None = None,
-    length_min: int | None = None,
-    length_max: int | None = None,
-    exclude_class_label_suspect: bool = False,
-    exclude_class_label_implausible: bool = False,
-    exclude_non_peptide_ligand: bool = True,
-    apm_only: bool = False,
-    columns: list[str] | None = None,
+_SAMPLE_ATTRIBUTION_KEY_COLUMNS: tuple[str, ...] = (
+    "pmid",
+    "mhc_class",
+    "mhc_restriction",
+    "restriction_evidence",
+    "cell_name",
+    "source_tissue",
+    "antigen_processing_comments",
+    "assay_comments",
+    "attributed_sample_label",
+)
+
+
+def _run_curated_sample_attribution(
+    obs: pd.DataFrame,
     *,
-    source_species: str | list[str] | None = None,
-    host_species: str | list[str] | None = None,
-    exclude_chimeric: bool = False,
-) -> pd.DataFrame:
-    """Join per-peptide observations with per-sample metadata.
+    samples: pd.DataFrame,
+    study_context: pd.DataFrame | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[tuple[int, str], str], pd.Series]:
+    """Attach curated ``ms_samples`` condition, APM, and species-context metadata to ``obs``.
 
-    Loads the built ``observations.parquet`` and enriches each row with
-    sample-level metadata (instrument, conditions, experimental MHC candidates
-    and independent cellular typing)
-    from ``ms_samples`` in the YAML overrides.
-
-    The join logic matches each peptide's ``mhc_restriction`` to the
-    ``mhc`` field on ``ms_samples`` entries within the same PMID:
-
-    - Mono-allelic samples: exact allele match
-    - Multi-allelic samples: peptide allele appears in the experimental candidates
-    - Fallback: PMID-only match when no allele-level match is possible
-
-    Parameters
-    ----------
-    mhc_class
-        Filter to ``"I"`` or ``"II"``.
-    species
-        Filter by MHC species (e.g. ``"Homo sapiens"``).
-    source_species, host_species
-        Filter independently by peptide-source proteome and host-cell species.
-        Accept the same species aliases and lists as the raw loaders.
-    exclude_chimeric
-        Exclude rows flagged as chimeric by the raw loader. Defaults to False.
-    instrument_type
-        Filter by instrument category (e.g. ``"Orbitrap"``).
-    acquisition_mode
-        Filter by acquisition mode (e.g. ``"DDA"``).
-    is_mono_allelic
-        Filter to mono-allelic (True) or multi-allelic (False) samples.
-    min_allele_resolution
-        Minimum allele resolution (e.g. ``"four_digit"``).
-    restriction_evidence
-        Filter by how the named peptide-to-MHC restriction was established:
-        ``"experimental"``, ``"monoallelic"``, ``"predicted"``, or
-        ``"unknown"``. This is independent of ``mhc_allele_provenance``.
-    serotype_source
-        Filter by whether the serotype is primary data (``"reported"``), this
-        library's projection of a named molecule (``"derived"``), or a union
-        over a donor's typed alleles (``"donor_set"``).
-    columns
-        Return only these columns.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per peptide observation, enriched with sample metadata.
-
-        Arm provenance (#354):
-
-        - ``sample_attribution`` — how the row reached its sample:
-          ``allele_exact`` (unique pmid+allele), ``elution_conditions``
-          (IEDB named the exact condition the peptide was eluted
-          from), ``discriminated`` (resolved by scoring the row's
-          ``cell_name`` / ``source_tissue``), ``class_pool``,
-          ``single_sample_pmid``, ``class_pool``, ``group_ambiguous``
-          (the sample *system* is known and the arm within it is not, #359),
-          ``pmid_ambiguous`` (arm undetermined) or ``""`` (no sample
-          matched).  ``serotype_expansion`` and ``curated_sample_label``
-          also appear; the authoritative list is
-          :data:`SAMPLE_ATTRIBUTION_VALUES`.
-        - ``sample_group`` — the curated sample system (#359), populated
-          on grouped studies and blank elsewhere.
-        - ``arm_resolution`` — why an ambiguous row has no arm (#366); see
-          :data:`hitlist.curation.ARM_RESOLUTION_VALUES`.
-        - ``is_control_arm`` — ``"true"`` / ``"false"``, or ``""``
-          when the arm could not be determined.
-
-        On ``pmid_ambiguous`` **and** ``group_ambiguous`` rows the fields
-        that distinguish the candidate arms (``sample_label``,
-        ``perturbation``, ``condition_category``, the ``apm_*`` block) are
-        blank rather than guessed, so filtering on them never returns rows
-        from an undetermined arm.  Fields the arms agree on are preserved —
-        on a grouped row that includes ``sample_group``, which is the point.
-
-    Raises
-    ------
-    FileNotFoundError
-        If the observations table has not been built yet.
+    Shared by :func:`generate_observations_table` and
+    :func:`attribute_observation_condition_patterns` so export tables and
+    compact bundle ``samples.parquet`` share a single attribution engine.
+    Mutates ``obs`` in place (leaving ``_pmid_int`` and ``_mhc_class_norm``
+    for callers that run class-pool provenance afterward) and returns
+    ``(allele_df, single_df, class_pool, statement_vetoed)``.
     """
-    from .observations import (
-        _load_attribution_context,
-        _source_organism_with_fallback,
-        load_observations,
-    )
-
-    # --- Resolve gene query (may require HGNC lookup) up front ---
-    resolved_gene_names, resolved_gene_ids = _resolve_gene_filters(gene, gene_name, gene_id)
-
-    # --- Load observations with as many filters pushed to parquet as possible ---
-    obs_filters: dict = {
-        "source_species": source_species,
-        "host_species": host_species,
-        "exclude_chimeric": exclude_chimeric,
-    }
-    if mhc_class:
-        obs_filters["mhc_class"] = mhc_class
-    if species:
-        obs_filters["species"] = normalize_species(species)
-    if source:
-        obs_filters["source"] = source
-    if mhc_allele is not None:
-        obs_filters["mhc_restriction"] = mhc_allele
-    if mhc_allele_in_set is not None:
-        obs_filters["mhc_allele_in_set"] = mhc_allele_in_set
-    if mhc_allele_provenance is not None:
-        obs_filters["mhc_allele_provenance"] = mhc_allele_provenance
-    obs_filters.update(
-        _gene_observation_filters(
-            resolved_gene_names,
-            resolved_gene_ids,
-            peptide,
-            gene_selection_requested=any(value is not None for value in (gene, gene_name, gene_id)),
-        )
-    )
-    if restriction_evidence is not None:
-        obs_filters["restriction_evidence"] = restriction_evidence
-    if serotype_source is not None:
-        obs_filters["serotype_source"] = serotype_source
-    if serotype is not None:
-        obs_filters["serotype"] = serotype
-    if length_min is not None:
-        obs_filters["length_min"] = length_min
-    if length_max is not None:
-        obs_filters["length_max"] = length_max
-    if exclude_class_label_suspect:
-        obs_filters["exclude_class_label_suspect"] = True
-    if exclude_class_label_implausible:
-        obs_filters["exclude_class_label_implausible"] = True
-    obs_filters["exclude_non_peptide_ligand"] = exclude_non_peptide_ligand
-    obs = load_observations(**obs_filters)
-
-    # ── Backstop: ensure ``""`` is a valid category on every categorical
-    # column (#236-followup, v1.30.44).  The build pipeline now pre-adds
-    # ``""`` via ``_compress_categoricals``, but parquets built before
-    # v1.30.44 lack that, and several downstream paths in this function
-    # use the ``fillna("")`` idiom on these columns (the
-    # ``_compute_is_chimeric`` / ``_compute_has_peptide_level_allele``
-    # pair, and the per-PMID discriminator path's ``_tiebreak_cols``
-    # slice).  Without this, those calls raise ``TypeError: Cannot
-    # setitem on a Categorical with a new category ()`` against any
-    # parquet that hasn't been rebuilt since the systemic build-side fix.
-    for _col in obs.columns:
-        _dtype = obs[_col].dtype
-        if isinstance(_dtype, pd.CategoricalDtype) and "" not in _dtype.categories:
-            obs[_col] = obs[_col].cat.add_categories([""])
-
-    if min_allele_resolution:
-        from .curation import allele_resolution_rank, classify_allele_resolution
-
-        min_rank = allele_resolution_rank(min_allele_resolution)
-        obs = obs[
-            obs["mhc_restriction"].map(
-                lambda a: allele_resolution_rank(classify_allele_resolution(a)) <= min_rank
-            )
-        ]
-
-    # --- Load sample metadata ---
-    # Explicitly unprofiled arms are curated metadata, not evidence: they
-    # have no MS data by construction, so they must never become a
-    # candidate arm for an observation.  Restoring them to the sample
-    # export (#437) is only safe because the join drops them here.
-    # Keep study membership independent of the observation class filter:
-    # a multi-sample study cannot become a single-sample fallback merely
-    # because the caller requested one of its classes (#532).
-    samples = _observation_eligible_samples(generate_ms_samples_table())
-    # Unrelated studies cannot match these rows. Avoid building their allele,
-    # class and discriminator pools, but retain every arm/class of each present
-    # study so narrow queries do not change attribution (#532).
-    present_pmids = pd.to_numeric(obs["pmid"], errors="coerce").dropna().unique()
-    samples = samples[samples["pmid"].isin(present_pmids)]
-
-    # Attribution is a fact about the study, not the rows a caller requests.
-    # A narrow query still needs the full study's discriminator variation to
-    # distinguish factual fields from constant narrative (#532). The context
-    # has distinct annotation patterns only; it is never added to output rows.
-    _study_context = None
-    _has_row_filters = min_allele_resolution or any(
-        value for key, value in obs_filters.items() if key != "exclude_non_peptide_ligand"
-    )
-    if _has_row_filters and not obs.empty and not samples.empty:
-        _sample_counts = samples.groupby("pmid").size()
-        _context_pmids = set(_sample_counts[_sample_counts > 1].index).intersection(
-            pd.to_numeric(obs["pmid"], errors="coerce").dropna()
-        )
-        if _context_pmids:
-            _study_context = _load_attribution_context(_context_pmids)
-            _study_context["_pmid_int"] = pd.to_numeric(_study_context["pmid"], errors="coerce")
-            _study_context["_mhc_class_norm"] = _study_context["mhc_class"].map(
-                normalize_mhc_class_token
-            )
-
+    _study_context = study_context
     meta_cols = [
         "sample_label",
         "condition",
@@ -2888,6 +2693,295 @@ def generate_observations_table(
                         _excl_vals.append("")
                 obs.loc[_rows, "supported_condition_ids"] = _supp_vals
                 obs.loc[_rows, "excluded_condition_ids"] = _excl_vals
+
+    return allele_df, single_df, _class_pool, _statement_vetoed
+
+
+def attribute_observation_condition_patterns(
+    obs: pd.DataFrame,
+    *,
+    samples: pd.DataFrame | None = None,
+) -> tuple[pd.DataFrame, np.ndarray]:
+    """Run curated sample/condition attribution on unique observation patterns.
+
+    Deduplicates ``obs`` on :data:`_SAMPLE_ATTRIBUTION_KEY_COLUMNS` (every
+    stage of :func:`_run_curated_sample_attribution` is invariant to row
+    multiplicity) so full-corpus attribution runs on ~10k-30k patterns in
+    under a second without materializing ~40 metadata columns across millions
+    of rows.
+
+    Returns ``(patterns_df, pattern_codes)`` where ``patterns_df.iloc[pattern_codes[i]]``
+    holds the attributed metadata for row ``i`` of ``obs``.
+    """
+    if obs.empty:
+        return pd.DataFrame(), np.empty(0, dtype=np.int32)
+
+    key_df = pd.DataFrame(index=obs.index)
+    if "pmid" in obs.columns:
+        pmid_num = pd.to_numeric(obs["pmid"], errors="coerce").astype("Int64")
+    else:
+        pmid_num = pd.Series(pd.NA, index=obs.index, dtype="Int64")
+    key_df["pmid"] = pmid_num.astype("string").fillna("")
+    for col in _SAMPLE_ATTRIBUTION_KEY_COLUMNS[1:]:
+        if col in obs.columns:
+            key_df[col] = _fillna_scalar_safe(obs[col], "").astype("string").str.strip()
+        else:
+            key_df[col] = pd.Series("", index=obs.index, dtype="string")
+
+    codes = (
+        key_df.groupby(
+            list(_SAMPLE_ATTRIBUTION_KEY_COLUMNS), sort=False, dropna=False, observed=True
+        )
+        .ngroup()
+        .to_numpy(dtype=np.int32)
+    )
+    _, first_pos = np.unique(codes, return_index=True)
+    patterns = key_df.iloc[first_pos].reset_index(drop=True)
+    patterns["pmid"] = pd.to_numeric(patterns["pmid"], errors="coerce").astype("Int64")
+    for col in _SAMPLE_ATTRIBUTION_KEY_COLUMNS[1:]:
+        patterns[col] = patterns[col].astype(object)
+
+    if samples is None:
+        samples_df = _observation_eligible_samples(generate_ms_samples_table())
+    else:
+        samples_df = _observation_eligible_samples(samples)
+    present_pmids = pd.to_numeric(patterns["pmid"], errors="coerce").dropna().unique()
+    samples_df = samples_df[samples_df["pmid"].isin(present_pmids)]
+
+    _run_curated_sample_attribution(patterns, samples=samples_df, study_context=None)
+    patterns = patterns.drop(columns=["_pmid_int", "_mhc_class_norm"], errors="ignore")
+    return patterns, codes
+
+
+@dataset_snapshot()
+def generate_observations_table(
+    mhc_class: str | None = None,
+    species: str | None = None,
+    source: str | None = None,
+    instrument_type: str | None = None,
+    acquisition_mode: str | None = None,
+    is_mono_allelic: bool | None = None,
+    min_allele_resolution: str | None = None,
+    mhc_allele: str | list[str] | None = None,
+    mhc_allele_in_set: str | list[str] | None = None,
+    mhc_allele_provenance: str | list[str] | None = None,
+    restriction_evidence: str | list[str] | None = None,
+    serotype_source: str | list[str] | None = None,
+    gene: str | list[str] | None = None,
+    gene_name: str | list[str] | None = None,
+    gene_id: str | list[str] | None = None,
+    peptide: str | list[str] | None = None,
+    serotype: str | list[str] | None = None,
+    length_min: int | None = None,
+    length_max: int | None = None,
+    exclude_class_label_suspect: bool = False,
+    exclude_class_label_implausible: bool = False,
+    exclude_non_peptide_ligand: bool = True,
+    apm_only: bool = False,
+    columns: list[str] | None = None,
+    *,
+    source_species: str | list[str] | None = None,
+    host_species: str | list[str] | None = None,
+    exclude_chimeric: bool = False,
+) -> pd.DataFrame:
+    """Join per-peptide observations with per-sample metadata.
+
+    Loads the built ``observations.parquet`` and enriches each row with
+    sample-level metadata (instrument, conditions, experimental MHC candidates
+    and independent cellular typing)
+    from ``ms_samples`` in the YAML overrides.
+
+    The join logic matches each peptide's ``mhc_restriction`` to the
+    ``mhc`` field on ``ms_samples`` entries within the same PMID:
+
+    - Mono-allelic samples: exact allele match
+    - Multi-allelic samples: peptide allele appears in the experimental candidates
+    - Fallback: PMID-only match when no allele-level match is possible
+
+    Parameters
+    ----------
+    mhc_class
+        Filter to ``"I"`` or ``"II"``.
+    species
+        Filter by MHC species (e.g. ``"Homo sapiens"``).
+    source_species, host_species
+        Filter independently by peptide-source proteome and host-cell species.
+        Accept the same species aliases and lists as the raw loaders.
+    exclude_chimeric
+        Exclude rows flagged as chimeric by the raw loader. Defaults to False.
+    instrument_type
+        Filter by instrument category (e.g. ``"Orbitrap"``).
+    acquisition_mode
+        Filter by acquisition mode (e.g. ``"DDA"``).
+    is_mono_allelic
+        Filter to mono-allelic (True) or multi-allelic (False) samples.
+    min_allele_resolution
+        Minimum allele resolution (e.g. ``"four_digit"``).
+    restriction_evidence
+        Filter by how the named peptide-to-MHC restriction was established:
+        ``"experimental"``, ``"monoallelic"``, ``"predicted"``, or
+        ``"unknown"``. This is independent of ``mhc_allele_provenance``.
+    serotype_source
+        Filter by whether the serotype is primary data (``"reported"``), this
+        library's projection of a named molecule (``"derived"``), or a union
+        over a donor's typed alleles (``"donor_set"``).
+    columns
+        Return only these columns.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per peptide observation, enriched with sample metadata.
+
+        Arm provenance (#354):
+
+        - ``sample_attribution`` — how the row reached its sample:
+          ``allele_exact`` (unique pmid+allele), ``elution_conditions``
+          (IEDB named the exact condition the peptide was eluted
+          from), ``discriminated`` (resolved by scoring the row's
+          ``cell_name`` / ``source_tissue``), ``class_pool``,
+          ``single_sample_pmid``, ``class_pool``, ``group_ambiguous``
+          (the sample *system* is known and the arm within it is not, #359),
+          ``pmid_ambiguous`` (arm undetermined) or ``""`` (no sample
+          matched).  ``serotype_expansion`` and ``curated_sample_label``
+          also appear; the authoritative list is
+          :data:`SAMPLE_ATTRIBUTION_VALUES`.
+        - ``sample_group`` — the curated sample system (#359), populated
+          on grouped studies and blank elsewhere.
+        - ``arm_resolution`` — why an ambiguous row has no arm (#366); see
+          :data:`hitlist.curation.ARM_RESOLUTION_VALUES`.
+        - ``is_control_arm`` — ``"true"`` / ``"false"``, or ``""``
+          when the arm could not be determined.
+
+        On ``pmid_ambiguous`` **and** ``group_ambiguous`` rows the fields
+        that distinguish the candidate arms (``sample_label``,
+        ``perturbation``, ``condition_category``, the ``apm_*`` block) are
+        blank rather than guessed, so filtering on them never returns rows
+        from an undetermined arm.  Fields the arms agree on are preserved —
+        on a grouped row that includes ``sample_group``, which is the point.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the observations table has not been built yet.
+    """
+    from .observations import (
+        _load_attribution_context,
+        _source_organism_with_fallback,
+        load_observations,
+    )
+
+    # --- Resolve gene query (may require HGNC lookup) up front ---
+    resolved_gene_names, resolved_gene_ids = _resolve_gene_filters(gene, gene_name, gene_id)
+
+    # --- Load observations with as many filters pushed to parquet as possible ---
+    obs_filters: dict = {
+        "source_species": source_species,
+        "host_species": host_species,
+        "exclude_chimeric": exclude_chimeric,
+    }
+    if mhc_class:
+        obs_filters["mhc_class"] = mhc_class
+    if species:
+        obs_filters["species"] = normalize_species(species)
+    if source:
+        obs_filters["source"] = source
+    if mhc_allele is not None:
+        obs_filters["mhc_restriction"] = mhc_allele
+    if mhc_allele_in_set is not None:
+        obs_filters["mhc_allele_in_set"] = mhc_allele_in_set
+    if mhc_allele_provenance is not None:
+        obs_filters["mhc_allele_provenance"] = mhc_allele_provenance
+    obs_filters.update(
+        _gene_observation_filters(
+            resolved_gene_names,
+            resolved_gene_ids,
+            peptide,
+            gene_selection_requested=any(value is not None for value in (gene, gene_name, gene_id)),
+        )
+    )
+    if restriction_evidence is not None:
+        obs_filters["restriction_evidence"] = restriction_evidence
+    if serotype_source is not None:
+        obs_filters["serotype_source"] = serotype_source
+    if serotype is not None:
+        obs_filters["serotype"] = serotype
+    if length_min is not None:
+        obs_filters["length_min"] = length_min
+    if length_max is not None:
+        obs_filters["length_max"] = length_max
+    if exclude_class_label_suspect:
+        obs_filters["exclude_class_label_suspect"] = True
+    if exclude_class_label_implausible:
+        obs_filters["exclude_class_label_implausible"] = True
+    obs_filters["exclude_non_peptide_ligand"] = exclude_non_peptide_ligand
+    obs = load_observations(**obs_filters)
+
+    # ── Backstop: ensure ``""`` is a valid category on every categorical
+    # column (#236-followup, v1.30.44).  The build pipeline now pre-adds
+    # ``""`` via ``_compress_categoricals``, but parquets built before
+    # v1.30.44 lack that, and several downstream paths in this function
+    # use the ``fillna("")`` idiom on these columns (the
+    # ``_compute_is_chimeric`` / ``_compute_has_peptide_level_allele``
+    # pair, and the per-PMID discriminator path's ``_tiebreak_cols``
+    # slice).  Without this, those calls raise ``TypeError: Cannot
+    # setitem on a Categorical with a new category ()`` against any
+    # parquet that hasn't been rebuilt since the systemic build-side fix.
+    for _col in obs.columns:
+        _dtype = obs[_col].dtype
+        if isinstance(_dtype, pd.CategoricalDtype) and "" not in _dtype.categories:
+            obs[_col] = obs[_col].cat.add_categories([""])
+
+    if min_allele_resolution:
+        from .curation import allele_resolution_rank, classify_allele_resolution
+
+        min_rank = allele_resolution_rank(min_allele_resolution)
+        obs = obs[
+            obs["mhc_restriction"].map(
+                lambda a: allele_resolution_rank(classify_allele_resolution(a)) <= min_rank
+            )
+        ]
+
+    # --- Load sample metadata ---
+    # Explicitly unprofiled arms are curated metadata, not evidence: they
+    # have no MS data by construction, so they must never become a
+    # candidate arm for an observation.  Restoring them to the sample
+    # export (#437) is only safe because the join drops them here.
+    # Keep study membership independent of the observation class filter:
+    # a multi-sample study cannot become a single-sample fallback merely
+    # because the caller requested one of its classes (#532).
+    samples = _observation_eligible_samples(generate_ms_samples_table())
+    # Unrelated studies cannot match these rows. Avoid building their allele,
+    # class and discriminator pools, but retain every arm/class of each present
+    # study so narrow queries do not change attribution (#532).
+    present_pmids = pd.to_numeric(obs["pmid"], errors="coerce").dropna().unique()
+    samples = samples[samples["pmid"].isin(present_pmids)]
+
+    # Attribution is a fact about the study, not the rows a caller requests.
+    # A narrow query still needs the full study's discriminator variation to
+    # distinguish factual fields from constant narrative (#532). The context
+    # has distinct annotation patterns only; it is never added to output rows.
+    _study_context = None
+    _has_row_filters = min_allele_resolution or any(
+        value for key, value in obs_filters.items() if key != "exclude_non_peptide_ligand"
+    )
+    if _has_row_filters and not obs.empty and not samples.empty:
+        _sample_counts = samples.groupby("pmid").size()
+        _context_pmids = set(_sample_counts[_sample_counts > 1].index).intersection(
+            pd.to_numeric(obs["pmid"], errors="coerce").dropna()
+        )
+        if _context_pmids:
+            _study_context = _load_attribution_context(_context_pmids)
+            _study_context["_pmid_int"] = pd.to_numeric(_study_context["pmid"], errors="coerce")
+            _study_context["_mhc_class_norm"] = _study_context["mhc_class"].map(
+                normalize_mhc_class_token
+            )
+
+    allele_df, single_df, _class_pool, _statement_vetoed = _run_curated_sample_attribution(
+        obs,
+        samples=samples,
+        study_context=_study_context,
+    )
 
     # 4) Class-pool fallback: for still-unmatched rows, fill sample_mhc
     #    with the union of all alleles from samples of the same class.
