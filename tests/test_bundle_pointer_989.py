@@ -193,3 +193,17 @@ def test_cli_path_command(tiny_published_cache, monkeypatch, capsys):
         cli.main()
     assert excinfo.value.code == 1
     assert "does not exist" in capsys.readouterr().err
+
+
+def test_public_bundle_resolver_reads_both_physical_ms_names(tmp_path):
+    import hitlist
+
+    assert "bundle_path" in hitlist.__all__
+    for subdir, filename in (
+        ("old", "observations.parquet"),
+        ("new", "mhc_ligand_ms_observations.parquet"),
+    ):
+        directory = tmp_path / subdir
+        directory.mkdir()
+        pd.DataFrame({"peptide": ["A"]}).to_parquet(directory / filename)
+        assert hitlist.bundle_path("ms", bundle=directory, must_exist=True) == directory / filename

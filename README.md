@@ -75,7 +75,8 @@ Starting with Hitlist 2.50.0, new dataset generations store positive MHC
 ligand MS observations in `mhc_ligand_ms_observations.parquet`. Each
 generation's `.datacache-manifest.json` lists its physical file and SHA-256.
 Previous dated generations use `observations.parquet`. Resolve the table
-with `hitlist.bundle_path("ms", bundle=directory, must_exist=True)` or
+with `from hitlist.dataset import bundle_path` and
+`bundle_path("ms", bundle=directory, must_exist=True)`, or use
 `hitlist path ms` for the active generation. Both versions store one copy.
 Readers that construct a filename directly must switch to the resolver
 before opening new generations. Frozen evidence packages retain their own
