@@ -59,6 +59,13 @@ def test_latest_bundle_and_current_pointer_update_atomically(tiny_published_cach
     first_obs = builder.build_observations()
     first_bundle = first_obs.parent
 
+    assert first_obs.name == "mhc_ligand_ms_observations.parquet"
+    assert not (first_bundle / "observations.parquet").exists()
+    assert (
+        first_obs.name
+        in json.loads((first_bundle / ".datacache-manifest.json").read_text())["outputs"]
+    )
+    assert dataset.bundle_path("mhc_ligand_ms_observations") == first_obs
     assert hitlist.latest_bundle() == first_bundle
     assert dataset.bundle_path("observations") == first_obs
     assert dataset.bundle_path("ms") == first_obs

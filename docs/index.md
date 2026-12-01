@@ -33,7 +33,7 @@ pip install hitlist
 # Register your IEDB/CEDAR downloads, then build the indexes
 hitlist data register iedb /path/to/mhc_ligand_full.csv
 hitlist data register cedar /path/to/cedar-mhc-ligand-full.csv
-hitlist build observations         # writes observations.parquet + binding.parquet (+ sidecars)
+hitlist build observations         # writes mhc_ligand_ms_observations.parquet + binding.parquet (+ sidecars)
 
 # Data-quality report
 hitlist report --class I --output report.txt

@@ -69,6 +69,18 @@ for migration and audit. Training recipes
 retain candidate decisions, source contributors and unresolved context, so a
 new task does not silently turn evidence into a label.
 
+## Locating the MHC ligand MS table
+
+Starting with Hitlist 2.50.0, new dataset generations store positive MHC
+ligand MS observations in `mhc_ligand_ms_observations.parquet`. Each
+generation's `.datacache-manifest.json` lists its physical file and SHA-256.
+Previous dated generations use `observations.parquet`. Resolve the table
+with `hitlist.bundle_path("ms", bundle=directory, must_exist=True)` or
+`hitlist path ms` for the active generation. Both versions store one copy.
+Readers that construct a filename directly must switch to the resolver
+before opening new generations. Frozen evidence packages retain their own
+versioned native partition names.
+
 ## Querying MS observations
 
 `load_observations` and `load_binding` accept the same filters and column
