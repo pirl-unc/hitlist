@@ -304,9 +304,9 @@ def test_1030_verify_package_cache_attach_genes_and_modalities(tmp_path):
     info = verify_package(pkg_dir)
     assert info["evidence_package_path"] == str(pkg_dir.resolve())
     assert len(info["evidence_package_manifest_sha256"]) == 64
-    assert info["modality_rows"]["observations"] == 3
+    assert info["modality_rows"]["ms"] == 3
     assert info["modality_rows"]["binding"] == 1
-    assert info["modality_rows"]["other_assays"] == 1
+    assert info["modality_rows"]["other"] == 1
     assert info["modality_rows"]["peptide_mappings"] == 2
     assert _verified_package.cache_info().currsize == 1
 
@@ -427,7 +427,9 @@ def test_1029_find_mutant_ligands_isobaric_il_mhc_class_vital_organs_and_package
     # mhc_class="II" filters out Class I rows cleanly.
     assert ml.find_mutant_ligands(mhc_class="II").empty
 
-    # endogenous_only=True excludes candidates that have only engineered observations.
+    # endogenous_only=True excludes engineered-only candidates, keeps unreviewed
+    # src_ex_vivo candidates without engineered observations, and drops
+    # unreviewed cell-line-only candidates.
     frame_eng = frame.copy()
     frame_eng.loc[frame_eng["peptide"] == true_mut, "antigen_expression_mode"] = "minigene"
     monkeypatch.setattr(
@@ -438,6 +440,83 @@ def test_1029_find_mutant_ligands_isobaric_il_mhc_class_vital_organs_and_package
         )[[c for c in columns if c in frame_eng]],
     )
     assert ml.find_mutant_ligands(endogenous_only=True).empty
+
+    frame_ex_vivo_unknown = frame.copy()
+    frame_ex_vivo_unknown.loc[
+        frame_ex_vivo_unknown["peptide"] == true_mut, "antigen_expression_mode"
+    ] = "unknown"
+    monkeypatch.setattr(
+        ml,
+        "load_observations",
+        lambda *, columns, peptide=None, **kw: (
+            frame_ex_vivo_unknown[frame_ex_vivo_unknown["peptide"].isin(peptide)]
+            if peptide is not None
+            else frame_ex_vivo_unknown
+        )[[c for c in columns if c in frame_ex_vivo_unknown]],
+    )
+    ex_vivo_res = ml.find_mutant_ligands(endogenous_only=True)
+    assert ex_vivo_res["peptide"].tolist() == [true_mut]
+
+    frame_cell_line_unknown = frame_ex_vivo_unknown.copy()
+    frame_cell_line_unknown.loc[frame_cell_line_unknown["peptide"] == true_mut, "src_ex_vivo"] = (
+        False
+    )
+    monkeypatch.setattr(
+        ml,
+        "load_observations",
+        lambda *, columns, peptide=None, **kw: (
+            frame_cell_line_unknown[frame_cell_line_unknown["peptide"].isin(peptide)]
+            if peptide is not None
+            else frame_cell_line_unknown
+        )[[c for c in columns if c in frame_cell_line_unknown]],
+    )
+    assert ml.find_mutant_ligands(endogenous_only=True).empty
+
+
+def test_1029_isobaric_il_paralog_loophole_closed(tmp_path, monkeypatch):
+    """An I/L twin of a WT reference peptide must not emit a 1-aa paralog as a mutation."""
+    fasta = tmp_path / "human.fasta"
+    fasta.write_text(
+        ">ENSP1 GN=WTGENE\nMACDEFGHIKLM\n>ENSP2 GN=PARALOG\nMACDEVGHLKLM\n",
+        encoding="utf-8",
+    )
+    index = ProteomeIndex.from_fasta(fasta, verbose=False)
+    monkeypatch.setattr(ml, "_reference", lambda *_: index)
+
+    # ACDEFGHLK is an I/L twin of WTGENE's ACDEFGHIK, and 1-aa (V->F) away from PARALOG's ACDEVGHLK.
+    il_twin = "ACDEFGHLK"
+    frame = pd.DataFrame(
+        {
+            "peptide": [il_twin, il_twin],
+            "pmid": [10, 20],
+            "mhc_class": ["I", "I"],
+            "src_cancer": [True, True],
+            "src_ex_vivo": [True, True],
+            "src_cell_line": [False, False],
+            "src_healthy_tissue": [False, False],
+            "source_tissue": ["Melanoma", "Melanoma"],
+            "mhc_restriction": ["HLA-A*02:01", "HLA-A*02:01"],
+            "mhc_allele_provenance": ["exact", "exact"],
+            "is_ms_observation": [True, True],
+            "antigen_expression_mode": ["endogenous", "endogenous"],
+            "epitope_mutation_raw": ["", ""],
+        }
+    )
+    monkeypatch.setattr(
+        ml,
+        "load_observations",
+        lambda *, columns, peptide=None, **kw: (
+            frame[frame["peptide"].isin(peptide)] if peptide is not None else frame
+        )[[c for c in columns if c in frame]],
+    )
+
+    # Default discovery excludes il_twin completely (no spurious PARALOG:V6F hit).
+    assert ml.find_mutant_ligands().empty
+
+    # With exclude_isobaric_il=False, both WTGENE:I9L and PARALOG:V6F carry is_isobaric_il=True.
+    with_il = ml.find_mutant_ligands(exclude_isobaric_il=False)
+    assert set(with_il["gene"]) == {"WTGENE", "PARALOG"}
+    assert with_il["is_isobaric_il"].all()
 
 
 def test_1029_find_mutant_ligands_with_verified_package(tmp_path):

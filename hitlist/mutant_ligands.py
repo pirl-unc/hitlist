@@ -143,8 +143,38 @@ def _requested_contexts(index, mutations, lengths):
                     yield wt[:offset] + alt + wt[offset + 1 :], wt, protein, start, offset
 
 
+def _il_seed_variants(seed: str) -> list[str]:
+    """Enumerate all I/L combinations of a short reference-index seed."""
+    variants = [""]
+    for aa in seed:
+        if aa in _ISOBARIC_IL:
+            variants = [prefix + alt for prefix in variants for alt in ("I", "L")]
+        else:
+            variants = [prefix + aa for prefix in variants]
+    return variants
+
+
+def _has_reference_il_match(index, peptide: str) -> bool:
+    """Return True if ``peptide`` matches any host-reference peptide up to I <-> L."""
+    if not index.lengths:
+        return False
+    seed_len = min(index.lengths)
+    if len(peptide) < seed_len:
+        return False
+    target_il = peptide.replace("I", "L")
+    pep_len = len(peptide)
+    for seed in _il_seed_variants(peptide[:seed_len]):
+        for protein, start in index.lookup(seed):
+            candidate = index.proteins[protein][start : start + pep_len]
+            if len(candidate) == pep_len and candidate.replace("I", "L") == target_il:
+                return True
+    return False
+
+
 def _discovered_contexts(index, peptides, *, exclude_isobaric_il=False):
     for peptide in peptides:
+        if exclude_isobaric_il and _has_reference_il_match(index, peptide):
+            continue
         for offset, alt in enumerate(peptide):
             for ref in _AA:
                 if ref == alt:
@@ -158,10 +188,19 @@ def _discovered_contexts(index, peptides, *, exclude_isobaric_il=False):
 
 def _contexts(index, candidates, proteome_id):
     rows = []
+    il_match_cache: dict[str, bool] = {}
     for peptide, wt, protein, start, offset in candidates:
         meta = index.protein_meta[protein]
         ref_aa = wt[offset]
         alt_aa = peptide[offset]
+        is_direct_il = {ref_aa, alt_aa} == _ISOBARIC_IL
+        if not is_direct_il:
+            has_wt_il = il_match_cache.get(peptide)
+            if has_wt_il is None:
+                has_wt_il = _has_reference_il_match(index, peptide)
+                il_match_cache[peptide] = has_wt_il
+        else:
+            has_wt_il = True
         rows.append(
             {
                 **meta,
@@ -175,7 +214,7 @@ def _contexts(index, candidates, proteome_id):
                 "mutation": f"{ref_aa}{start + offset + 1}{alt_aa}",
                 "ref_aa": ref_aa,
                 "alt_aa": alt_aa,
-                "is_isobaric_il": {ref_aa, alt_aa} == _ISOBARIC_IL,
+                "is_isobaric_il": is_direct_il or has_wt_il,
                 "n_flank": index.proteins[protein][max(0, start - DEFAULT_FLANK) : start],
                 "c_flank": index.proteins[protein][
                     start + len(wt) : start + len(wt) + DEFAULT_FLANK
@@ -264,13 +303,18 @@ def find_mutant_ligands(
 
     Discovery requires cancer observations in at least ``min_pmids`` distinct
     studies, excludes peptides observed in healthy tissue by default, and
-    excludes MS-indistinguishable isobaric ``I <-> L`` substitutions by default
+    excludes MS-indistinguishable isobaric ``I <-> L`` matches by default
     (``exclude_isobaric_il=True`` in discovery mode, ``False`` in targeted
-    mutation mode; every row carries ``is_isobaric_il``). A mutation list
-    (``GENE:R123H``) looks up individual observations, including engineered
-    models. Both modes exclude exact host-reference matches. Pass ``package=``
-    (or set ``HITLIST_EVIDENCE_PACKAGE``) to pin observations and proteome
-    lookups to a verified evidence package.
+    mutation mode; every row carries ``is_isobaric_il``, which is True for both
+    direct ``I <-> L`` substitutions and peptides whose ``I/L``-collapsed
+    sequence matches any wild-type host-reference peptide). When
+    ``endogenous_only=True``, retains peptides with reviewed endogenous
+    observations or unreviewed ``src_ex_vivo`` observations lacking engineered
+    antigen observations. A mutation list (``GENE:R123H``) looks up individual
+    observations, including engineered models. Both modes exclude exact
+    host-reference matches. Pass ``package=`` (or set
+    ``HITLIST_EVIDENCE_PACKAGE``) to pin observations and proteome lookups to a
+    verified evidence package.
     """
     if min_pmids < 1 or not 7 <= length_min <= length_max:
         raise ValueError("Require min_pmids >= 1 and 7 <= length_min <= length_max")
@@ -329,7 +373,10 @@ def find_mutant_ligands(
         stats = summaries.get(row["peptide"])
         if stats is None or (require_healthy_absence and stats["n_healthy_observations"]):
             continue
-        if endogenous_only and not stats["n_endogenous_observations"]:
+        if endogenous_only and not (
+            stats["n_endogenous_observations"]
+            or (stats["n_ex_vivo_observations"] and not stats["n_engineered_antigen_observations"])
+        ):
             continue
         wt = summaries.get(row["wt_peptide"], {})
         rows.append(

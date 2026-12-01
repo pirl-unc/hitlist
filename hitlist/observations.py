@@ -221,13 +221,25 @@ def _verified_package(directory, stamp):
     }
 
 
+_NATIVE_TABLE_MODALITY_KEYS: dict[str, str] = {
+    "observations": "ms",
+    "mhc_ligand_ms_observations": "ms",
+    "binding": "binding",
+    "mhc_ligand_binding_observations": "binding",
+    "other_assays": "other",
+    "mhc_ligand_other_observations": "other",
+}
+
+
 def verify_package(package: str | Path) -> dict[str, object]:
-    """Verify an evidence package and return manifest metadata + per-table Parquet row counts (#1030).
+    """Verify an evidence package and return manifest metadata + per-modality Parquet row counts (#1030).
 
     Verifies the manifest and all native Parquet tables using the same cached
     SHA-256 verifier as :func:`load_observations` without loading row data.
-    Reads Parquet footers to populate ``modality_rows`` for every available
-    ``native/*.parquet`` table.
+    Reads Parquet footers to populate ``modality_rows`` keyed by logical
+    modality name (``"ms"``, ``"binding"``, ``"other"``, matching
+    :func:`load_all_evidence` across both legacy ``observations.parquet`` and
+    renamed ``mhc_ligand_*_observations.parquet`` layouts).
     """
     directory = Path(package).expanduser().resolve()
     stamp = _package_stamp(directory)
@@ -236,7 +248,8 @@ def verify_package(package: str | Path) -> dict[str, object]:
     modality_rows: dict[str, int] = {}
     if native_dir.is_dir():
         for table_path in sorted(native_dir.glob("*.parquet")):
-            modality_rows[table_path.stem] = int(pq.read_metadata(table_path).num_rows)
+            key = _NATIVE_TABLE_MODALITY_KEYS.get(table_path.stem, table_path.stem)
+            modality_rows[key] = int(pq.read_metadata(table_path).num_rows)
     if _package_stamp(directory) != stamp:
         raise ValueError(f"Package changed during verification: {directory}")
     meta["modality_rows"] = modality_rows
