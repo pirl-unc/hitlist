@@ -387,6 +387,10 @@ def test_mapping_update_migrates_a_published_legacy_filename(tiny_dataset, tmp_p
     def copy_old_generation(inputs, outputs):
         for name, output in outputs.items():
             shutil.copy2(source_names[name], output)
+            if name == "peptide_mappings_meta.json":
+                document = json.loads(Path(output).read_text())
+                document["observations"]["observations"]["path"] = "observations.parquet"
+                Path(output).write_text(json.dumps(document))
 
     old = materialize(
         root / "dataset",

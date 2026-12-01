@@ -513,6 +513,15 @@ def update_dataset(names, write, *, root=None, options=None, metadata_updates=No
             # Datacache's private input copy has a fresh timestamp. Existing
             # freshness contracts refer to the unchanged published bytes.
             shutil.copystat(parent / name, target)
+        # Mappings fingerprint the generation-relative filename as well as
+        # size and mtime. A sidecar update copies the original MS bytes.
+        mapping_meta = dataset_path("peptide_mappings_meta.json", root=root)
+        if _LEGACY_MS_FILE in preserved and mapping_meta.is_file():
+            document = json.loads(mapping_meta.read_text())
+            ms = document.get("observations", {}).get("observations", {})
+            if ms.get("path") == _LEGACY_MS_FILE:
+                ms["path"] = MS_LIGAND_FILE
+                mapping_meta.write_text(json.dumps(document, indent=2) + "\n")
         result.append(write())
         from .builder import _parquet_fingerprints
 
