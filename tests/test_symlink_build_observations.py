@@ -152,7 +152,7 @@ def test_build_observations_passes_resolved_regular_path_to_publish_dataset(
 
     def spy_publish(sources, names, build, *, root=None, options=None):
         captured_sources.update(sources)
-        return {"observations.parquet": data_root / "observations.parquet"}
+        return {dataset.MS_LIGAND_FILE: data_root / dataset.MS_LIGAND_FILE}
 
     monkeypatch.setattr(dataset, "publish_dataset", spy_publish)
 
@@ -161,7 +161,7 @@ def test_build_observations_passes_resolved_regular_path_to_publish_dataset(
         build_mappings=False,
         with_flanking=False,
     )
-    assert out == data_root / "observations.parquet"
+    assert out == data_root / dataset.MS_LIGAND_FILE
     resolved_passed = Path(captured_sources["cedar"]["path"])
     assert resolved_passed == real_csv.resolve()
     assert not resolved_passed.is_symlink()

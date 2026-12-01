@@ -6,6 +6,7 @@ import sys
 import pandas as pd
 import pytest
 
+from hitlist.dataset import bundle_path
 from hitlist.export import generate_training_table
 from hitlist.proteome import DEFAULT_FLANK
 from hitlist.provenance import contributors_path, file_digest, load_contributors
@@ -153,7 +154,7 @@ def test_empty_and_legacy_bundles_are_explicit(built_index, tmp_path):
     write_training_bundle(empty, include_evidence="ms", peptide="NOTPRESENT")
     assert verify_training_bundle(empty)["coverage"]["n_observations"] == 0
     assert "contributor_pmids" in pd.read_parquet(empty / "identities.parquet")
-    path = built_index / "observations.parquet"
+    path = bundle_path("ms", bundle=built_index)
     pd.read_parquet(path).drop(columns="provenance_id").to_parquet(path, index=False)
     (built_index / "observations_meta.json").unlink()
     contributors_path().unlink()
@@ -173,7 +174,7 @@ def test_empty_and_legacy_bundles_are_explicit(built_index, tmp_path):
 
 @pytest.mark.parametrize("artifact", ["observation_contributors.parquet", "observations.parquet"])
 def test_inconsistent_build_artifacts_require_rebuild(built_index, tmp_path, artifact):
-    path = built_index / artifact
+    path = bundle_path(artifact, bundle=built_index)
     path.write_bytes(path.read_bytes() + b"tamper")
     with pytest.raises(ValueError, match="Provenance artifact mismatch"):
         load_contributors()
@@ -213,7 +214,7 @@ def test_ordinary_projection_rejects_missing_claimed_sidecar(built_index):
 
 def test_copied_artifacts_accept_new_mtimes_but_hash_checks_detect_same_size_tampering(built_index):
     for name in ("observations.parquet", "binding.parquet", "observation_contributors.parquet"):
-        path = built_index / name
+        path = bundle_path(name, bundle=built_index)
         stat = path.stat()
         os.utime(path, (stat.st_atime, stat.st_mtime + 10))
     assert len(generate_training_table(include_evidence="ms", columns=["peptide"])) == 2
@@ -332,7 +333,7 @@ def test_export_remains_bound_to_generation_published_at_start(built_index, tmp_
     assert dataset_path("observations.parquet").parent == published[0].parent
     manifest = verify_training_bundle(directory)
     assert manifest["inputs"]["files"]["observations.parquet"]["path"] == str(
-        built_index / "observations.parquet"
+        bundle_path("ms", bundle=built_index)
     )
     assert len(calls) == 2
     assert calls[0] == calls[1]

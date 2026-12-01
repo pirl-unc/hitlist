@@ -1,4 +1,13 @@
-# Active Hitlist Tasks (`v2.49.0`)
+# Active Hitlist Tasks
+
+## Presto data expansion and bundle migration
+
+- [ ] #1022 Publish one explicitly named MHC ligand MS file in new generations. Resolve old names in legacy roots, pinned snapshots and dated manifests. Preserve evidence package contracts and test full builds and sidecar-only updates. Release 2.50.0 after format, lint and tests.
+- [ ] Preflight disk, memory, registered source versions and reference coverage. Build a new immutable comprehensive generation and compare checked row counts, source hashes and coverage against the November 30 generation.
+- [ ] Expose portable host protein context, verified references and distinct terminal, ambiguous and unavailable states. Measure admission changes with the same Presto exclusions.
+- [ ] Break out restriction losses by study and evidence. Recover only documented sample-typing or paired-chain assignments. Verify resulting counts with holdouts.
+- [ ] #817 and #726 recover original sample, replicate and control labels and quantitative endpoints through the shared modality loaders. Verify source receipts and downstream fit eligibility.
+- [ ] Record findings and results for each PR and release.
 
 Historical completed backlogs (`v1.x`–`v2.47.0`) are preserved in git history.
 
@@ -19,7 +28,7 @@ Historical completed backlogs (`v1.x`–`v2.47.0`) are preserved in git history.
 - [x] #1014 use the selected host reference index for candidate one-substitution matches, retain coordinates and flanks, report observed mutant and wild-type MS counts separately. Test discovery and requested mutations and expose a flat CSV command.
 - [x] #1013 verify standalone and multimodality packages before pinning reads to their native tables. Use the same filter implementation and gene mappings for both sources, include manifest provenance and test cache invalidation and quiet build behavior.
 - [x] #1017 audit the observed values and writers, consolidate only reconstructible fields with a legacy projection, document the downstream contract and narrow the lazy top-level API without breaking existing imports.
-- [ ] Run format, lint, focused tests, full suite and live smoke checks. Merge via PR, publish from clean main and verify the public artifacts.
+- [x] Run format, lint, focused tests, full suite and live smoke checks. Merged #1021 and verified both public 2.49.0 artifacts from run 46553316517.
 
 ### Review
 

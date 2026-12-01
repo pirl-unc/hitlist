@@ -815,7 +815,7 @@ def build_observations(
     Returns
     -------
     Path
-        Path to ``observations.parquet`` (the MS index).  The binding
+        Path to the positive MHC ligand MS parquet.  The binding
         index is written alongside at ``binding.parquet``.
     """
     from .curation import _clear_curation_caches
@@ -823,6 +823,7 @@ def build_observations(
         FLANK_SUMMARY_FILES,
         INDEX_FILES,
         MAPPING_FILES,
+        MS_LIGAND_FILE,
         SUMMARY_FILES,
         publish_dataset,
     )
@@ -935,8 +936,8 @@ def build_observations(
             "use_uniprot_search": use_uniprot_search,
         },
     )
-    print(f"Published complete dataset: {published['observations.parquet'].parent}")
-    return published["observations.parquet"]
+    print(f"Published complete dataset: {published[MS_LIGAND_FILE].parent}")
+    return published[MS_LIGAND_FILE]
 
 
 def _scan_source_tables(name, path, provenance, *, known_assays=None):

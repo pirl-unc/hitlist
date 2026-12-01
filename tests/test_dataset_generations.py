@@ -68,7 +68,7 @@ def _published_paths():
     "boundary",
     [
         "contributors",
-        "observations.parquet",
+        "mhc_ligand_ms_observations.parquet",
         "binding.parquet",
         "other_assays.parquet",
         "bulk",
@@ -222,7 +222,12 @@ def test_legacy_migration_preserves_flat_artifacts(tiny_dataset, tmp_path, monke
     legacy.mkdir()
     for path in built.iterdir():
         if not path.name.startswith("."):
-            shutil.copy2(path, legacy / path.name)
+            name = (
+                "observations.parquet"
+                if path.name == "mhc_ligand_ms_observations.parquet"
+                else path.name
+            )
+            shutil.copy2(path, legacy / name)
     monkeypatch.setattr(downloads, "_override_data_dir", legacy)
     downloads.register("iedb", tiny_dataset)
     old = {path: path.read_bytes() for path in legacy.iterdir() if path.is_file()}
@@ -361,3 +366,47 @@ def test_explicit_expression_output_is_independent_of_a_broken_default_cache(
     destination = tmp_path / "independent-expression.parquet"
     assert write_line_expression_index(pd.DataFrame(), destination) == destination
     assert destination.exists()
+
+
+def test_mapping_update_migrates_a_published_legacy_filename(tiny_dataset, tmp_path, monkeypatch):
+    """Use real datacache manifests for both sides of a sidecar-only migration."""
+    import shutil
+
+    from datacache import materialize
+
+    from hitlist import dataset
+
+    source = builder.build_observations().parent
+    root = tmp_path / "old-index-root"
+    source_names = {
+        ("observations.parquet" if path.name == dataset.MS_LIGAND_FILE else path.name): path
+        for path in source.iterdir()
+        if not path.name.startswith(".")
+    }
+
+    def copy_old_generation(inputs, outputs):
+        for name, output in outputs.items():
+            shutil.copy2(source_names[name], output)
+            if name == "peptide_mappings_meta.json":
+                document = json.loads(Path(output).read_text())
+                document["observations"]["observations"]["path"] = "observations.parquet"
+                Path(output).write_text(json.dumps(document))
+
+    old = materialize(
+        root / "dataset",
+        {"iedb": {"path": tiny_dataset}},
+        transform={"version": "legacy-test"},
+        outputs={name: {} for name in source_names},
+        builder=copy_old_generation,
+    )
+    monkeypatch.setattr(downloads, "_override_data_dir", root)
+    legacy = Path(old["observations.parquet"])
+    assert dataset.bundle_path("mhc_ligand_ms_observations", verify=True) == legacy
+    dataset.update_dataset(
+        ["line_expression.parquet"],
+        lambda: atomic_write_parquet(pd.DataFrame(), builder._line_expression_path()),
+    )
+    assert dataset.bundle_path("ms").name == dataset.MS_LIGAND_FILE
+    assert dataset.bundle_path("ms").read_bytes() == legacy.read_bytes()
+    assert not (dataset.latest_bundle() / legacy.name).exists()
+    assert dataset.bundle_path("ms", bundle=legacy.parent) == legacy

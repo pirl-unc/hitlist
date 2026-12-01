@@ -808,11 +808,8 @@ def load_alleles(
                 "observations.parquet", root=data_dir() if root is None else root
             ).parent
         )
-        obs = (
-            pd.read_parquet(base / "observations.parquet")
-            if (base / "observations.parquet").exists()
-            else None
-        )
+        obs_path = bundle_path("ms", bundle=base)
+        obs = pd.read_parquet(obs_path) if obs_path.exists() else None
         binding = (
             pd.read_parquet(base / "binding.parquet")
             if (base / "binding.parquet").exists()
@@ -878,7 +875,7 @@ def build_bundle_tables(
     from .host_flanks import build_primary_flanks_table, build_proteomes_registry
 
     base = bundle_path(None, root=root, bundle=bundle)
-    obs = pd.read_parquet(base / "observations.parquet")
+    obs = pd.read_parquet(bundle_path("ms", bundle=base))
     binding = (
         pd.read_parquet(base / "binding.parquet") if (base / "binding.parquet").exists() else None
     )

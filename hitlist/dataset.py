@@ -21,8 +21,10 @@ from .downloads import data_dir
 from .errors import DatasetError
 
 STORE_NAME = "dataset"
+MS_LIGAND_FILE = "mhc_ligand_ms_observations.parquet"
+_LEGACY_MS_FILE = "observations.parquet"
 INDEX_FILES = (
-    "observations.parquet",
+    MS_LIGAND_FILE,
     "binding.parquet",
     "other_assays.parquet",
     "observation_contributors.parquet",
@@ -35,13 +37,14 @@ MAPPING_FILES = ("peptide_mappings.parquet", "peptide_mappings_meta.json")
 # Kept outside required INDEX_FILES so pre-2.38.0 published bundles stay valid.
 SUMMARY_FILES = ("samples.parquet", "alleles.parquet")
 FLANK_SUMMARY_FILES = ("proteomes.parquet", "primary_flanks.parquet")
-STALE_ROOT_CANDIDATES = (*INDEX_FILES, *MAPPING_FILES)
+STALE_ROOT_CANDIDATES = (*INDEX_FILES, _LEGACY_MS_FILE, *MAPPING_FILES)
 
 # Friendly table aliases accepted by ``bundle_path()`` and ``hitlist path <table>`` (#989).
 BUNDLE_TABLE_ALIASES: dict[str, str] = {
-    "observations": "observations.parquet",
-    "ms": "observations.parquet",
-    "ms_ligands": "observations.parquet",
+    "mhc_ligand_ms_observations": MS_LIGAND_FILE,
+    "observations": MS_LIGAND_FILE,
+    "ms": MS_LIGAND_FILE,
+    "ms_ligands": MS_LIGAND_FILE,
     "binding": "binding.parquet",
     "other_assays": "other_assays.parquet",
     "other": "other_assays.parquet",
@@ -101,8 +104,13 @@ def _inspection(root, *, verify_files: bool = False):
         raise DatasetGenerationError(
             f"Invalid Hitlist dataset at {state.path}: {state.error}"
         ) from state.error
-    if state.status == "available" and not set(INDEX_FILES) <= set(state.files):
-        raise DatasetGenerationError(f"Incomplete Hitlist dataset generation: {state.bundle}")
+    if state.status == "available":
+        files = set(state.files)
+        ligand_files = files & {MS_LIGAND_FILE, _LEGACY_MS_FILE}
+        if len(ligand_files) != 1 or not (set(INDEX_FILES) - {MS_LIGAND_FILE}) <= files:
+            raise DatasetGenerationError(
+                f"Incomplete or ambiguous Hitlist dataset generation: {state.bundle}"
+            )
     return state
 
 
@@ -199,6 +207,20 @@ def _current(root):
     return root
 
 
+def _table_file(directory: Path, filename: str) -> Path:
+    if filename not in {MS_LIGAND_FILE, _LEGACY_MS_FILE}:
+        return directory / filename
+    current = directory / MS_LIGAND_FILE
+    legacy = directory / _LEGACY_MS_FILE
+    if current.exists():
+        if legacy.exists():
+            raise DatasetGenerationError(f"Ambiguous MHC ligand MS files in {directory}")
+        return current
+    if legacy.exists():
+        return legacy
+    return directory / filename
+
+
 def latest_bundle(
     *,
     root=None,
@@ -217,7 +239,7 @@ def latest_bundle(
     pins = _pins.get() or {}
     if resolved in pins and not verify:
         pinned = pins[resolved]
-        if pinned != resolved or (allow_legacy and (resolved / "observations.parquet").exists()):
+        if pinned != resolved or (allow_legacy and _table_file(resolved, MS_LIGAND_FILE).is_file()):
             return pinned
     state = _inspection(resolved, verify_files=verify)
     if state.status == "available":
@@ -225,7 +247,7 @@ def latest_bundle(
         if warn_stale:
             _warn_if_stale_root_files(resolved, bundle)
         return bundle
-    if allow_legacy and (resolved / "observations.parquet").exists():
+    if allow_legacy and _table_file(resolved, MS_LIGAND_FILE).is_file():
         return resolved
     raise DatasetGenerationError(
         f"No published Hitlist dataset bundle found under {resolved / STORE_NAME}. "
@@ -266,7 +288,7 @@ def bundle_path(
     if not token or "/" in token or "\\" in token or token in {".", ".."}:
         raise DatasetError(f"Invalid bundle table name: {table!r}")
     filename = BUNDLE_TABLE_ALIASES.get(token.lower(), token)
-    target = base / filename
+    target = _table_file(base, filename)
     if must_exist and not target.exists():
         raise FileNotFoundError(f"Bundle file {filename!r} does not exist in {base}")
     return target
@@ -281,7 +303,9 @@ def dataset_path(name, *, root=None):
     root = _root(root)
     pins = _pins.get() or {}
     directory = pins[root] if root in pins else _current(root)
-    return directory / name
+    if is_staging(root=root) and name == _LEGACY_MS_FILE:
+        name = MS_LIGAND_FILE
+    return _table_file(directory, name)
 
 
 @contextmanager
@@ -343,7 +367,7 @@ def _write_readme(directory):
         "| --- | --- |",
     ]
     descriptions = {
-        "observations.parquet": "Positive MHC ligand MS observations",
+        MS_LIGAND_FILE: "Positive MHC ligand MS observations",
         "binding.parquet": "Binding assays; preserve endpoints, units and censoring",
         "other_assays.parquet": "Other/negative/unknown assay evidence retained for inspection",
         "observation_contributors.parquet": "All source contributors to retained observations",
@@ -489,6 +513,15 @@ def update_dataset(names, write, *, root=None, options=None, metadata_updates=No
             # Datacache's private input copy has a fresh timestamp. Existing
             # freshness contracts refer to the unchanged published bytes.
             shutil.copystat(parent / name, target)
+        # Mappings fingerprint the generation-relative filename as well as
+        # size and mtime. A sidecar update copies the original MS bytes.
+        mapping_meta = dataset_path("peptide_mappings_meta.json", root=root)
+        if _LEGACY_MS_FILE in preserved and mapping_meta.is_file():
+            document = json.loads(mapping_meta.read_text())
+            ms = document.get("observations", {}).get("observations", {})
+            if ms.get("path") == _LEGACY_MS_FILE:
+                ms["path"] = MS_LIGAND_FILE
+                mapping_meta.write_text(json.dumps(document, indent=2) + "\n")
         result.append(write())
         from .builder import _parquet_fingerprints
 
@@ -501,7 +534,9 @@ def update_dataset(names, write, *, root=None, options=None, metadata_updates=No
 
     published = publish_dataset(
         sources,
-        sorted(preserved | set(names)),
+        sorted(
+            MS_LIGAND_FILE if name == _LEGACY_MS_FILE else name for name in preserved | set(names)
+        ),
         build,
         root=root,
         options={"parent_generation": parent.name, "update": list(names), **(options or {})},
