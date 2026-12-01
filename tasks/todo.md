@@ -1,5 +1,11 @@
 # Active Hitlist Tasks
 
+## Upstream archive inputs and database regeneration
+
+- [ ] Stream the single official MHC ligand CSV member of a ZIP or the existing plain CSV. Detect by content after datacache staging, preserve logical row numbers and original input digests, and report progress in uncompressed bytes.
+- [ ] Verify row and contributor equality across the two representations, invalid archive rejection, and publication from a registered compressed export.
+- [ ] Run the standard checks, rebuild in an isolated generation with current source receipts, compare against November 30, and release the input support.
+
 ## Reported HAP1 sample typing
 
 - [x] Link the eleven analyzable Shapiro supplement files to their named, previously curated human cell-line samples. Preserve blanks for measured restriction, assignment evidence and any unmatched sample.

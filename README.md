@@ -81,6 +81,11 @@ Readers that construct a filename directly must switch to the resolver
 before opening new generations. Frozen evidence packages retain their own
 versioned native partition names.
 
+Hitlist 2.53 can register the original IEDB and CEDAR MHC export ZIPs directly.
+Each archive must contain the single `mhc_ligand_full.csv` export. The builder
+streams logical CSV records and stores the SHA-256 of the registered input.
+This avoids staging two expanded copies of the exports for a full build.
+
 ## Querying MS observations
 
 For Shapiro’s HAP1 study (PMID 40113210), the MS table records which peptides were

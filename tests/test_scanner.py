@@ -1,5 +1,6 @@
 import csv
 import warnings
+import zipfile
 
 import pandas as pd
 import pytest
@@ -1332,3 +1333,13 @@ def test_scan_adjacent_assay_changes_match_independent_annotations(tmp_path):
     assert actual[list(ANNOTATION_COLUMNS)].to_dict("records") == [
         assay_annotations(*values) for values in inputs
     ]
+
+
+@pytest.mark.parametrize("members", [["unrelated.csv"], ["mhc_ligand_full.csv", "extra.csv"]])
+def test_scanner_rejects_unexpected_archive_members(tmp_path, members):
+    path = tmp_path / "staged-input"
+    with zipfile.ZipFile(path, "w") as output:
+        for name in members:
+            output.writestr(name, "first,header\nsecond,header\n")
+    with pytest.raises(ValueError, match="expected a single"):
+        scan(peptides=None, iedb_path=path)

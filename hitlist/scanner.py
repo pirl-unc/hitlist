@@ -23,8 +23,9 @@ with class I/II separation and tqdm progress bars.
 from __future__ import annotations
 
 import csv
-import os
+import io
 import warnings
+import zipfile
 from pathlib import Path
 
 import pandas as pd
@@ -225,15 +226,28 @@ def _parse_float(value: str) -> float:
 
 
 def _open_csv(path: Path):
-    fh = open(path, newline="", buffering=1024 * 1024)  # noqa: SIM115
-    reader = csv.reader(fh)
-    cat_header = next(reader, [])
-    field_header = next(reader, [])
-    cols = _resolve_columns(cat_header, field_header)
-    return reader, cols, path, fh
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as archive:
+            members = [member for member in archive.infolist() if not member.is_dir()]
+            if len(members) != 1 or members[0].filename != "mhc_ligand_full.csv":
+                raise ValueError(f"{path}: expected a single mhc_ligand_full.csv in the ZIP export")
+            member = members[0]
+            # ZipExtFile owns its read handle after the parent archive closes.
+            fh = io.TextIOWrapper(archive.open(member), encoding="utf-8-sig", newline="")
+            total = member.file_size
+    else:
+        fh = open(path, encoding="utf-8-sig", newline="", buffering=1024 * 1024)  # noqa: SIM115
+        total = path.stat().st_size
+    try:
+        reader = csv.reader(fh)
+        cols = _resolve_columns(next(reader, []), next(reader, []))
+        return reader, cols, total, fh
+    except BaseException:
+        fh.close()
+        raise
 
 
-def _progress(reader, path: Path, desc: str, fh=None):
+def _progress(reader, total: int, desc: str, fh=None):
     """Yield rows with a tqdm progress bar.
 
     Updates progress using ``fh.buffer.tell()`` every ``update_every`` rows so
@@ -243,7 +257,6 @@ def _progress(reader, path: Path, desc: str, fh=None):
     if _tqdm is None:
         yield from reader
         return
-    total = os.path.getsize(path)
     update_every = 4096
     raw_buf = getattr(fh, "buffer", None) if fh is not None else None
     tell = getattr(raw_buf, "tell", None) if raw_buf is not None else None
@@ -463,7 +476,7 @@ def scan(
         dataset = "iedb" if iedb_path is not None and source_path == Path(iedb_path) else "cedar"
         if provenance is not None:
             provenance.register_source(dataset, source_path)
-        reader, c, p, fh = _open_csv(source_path)
+        reader, c, source_bytes, fh = _open_csv(source_path)
         max_column = max(c.values())
         i_iri = c["assay_iri"]
         i_ref_iri = c["ref_iri"]
@@ -519,7 +532,9 @@ def scan(
         classify_extra_vals: tuple = ()
         fast_columns: tuple[str, ...] | None = None
         fast_path_ok = True
-        for row_number, row in enumerate(_progress(reader, p, f"Scanning {p.name}", fh=fh), 1):
+        for row_number, row in enumerate(
+            _progress(reader, source_bytes, f"Scanning {source_path.name}", fh=fh), 1
+        ):
             row_len = len(row)
             if peptides is not None:
                 pep_raw = row[i_epitope] if i_epitope < row_len else ""
