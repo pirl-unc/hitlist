@@ -43,6 +43,7 @@ _PUBLIC_API: dict[str, str] = {
     "list_proteomes": ".downloads",
     "dataset_snapshot": ".dataset",
     "latest_bundle": ".dataset",
+    "bundle_path": ".dataset",
     "is_offline": ".downloads",
     "set_offline": ".downloads",
     # Core build & load

@@ -387,6 +387,8 @@ def load_observations(
           patient tumor cohort)
         - ``"sample_allele_match"`` — set = donor's typed alleles from
           IEDB ``Host | MHC Types Present``
+        - ``"curated_sample_typing"`` — candidates from the named supplementary
+          MS sample. The reported peptide restriction remains blank.
         - ``"pmid_class_pool"`` — set = curated per-PMID pool when no
           per-row donor typing was recorded
         - ``"peptide_locus_match"`` / ``"sample_locus_match"`` /

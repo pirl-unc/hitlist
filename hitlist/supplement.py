@@ -33,11 +33,13 @@ from .curation import (
     classify_ms_row,
     expand_allele_set,
     is_non_peptide_ligand,
+    load_pmid_overrides,
     ms_excluded_pmids,
     normalize_species,
     pmid_mhc_species_context,
     resolve_mhc_annotation,
     restriction_evidence_for_row,
+    sample_mhc_candidates,
 )
 from .curation_yaml import load_curation_yaml
 from .supplement_peptidoforms import supplementary_peptidoforms
@@ -449,6 +451,38 @@ def scan_supplementary(
             ]
         flags = pd.DataFrame(flag_rows)
         record = record.merge(flags, on=["mhc_restriction", "host_mhc_types"], how="left")
+
+        # A file tied to one named, typed MS sample can supply candidate presenters
+        # for a class-labelled detection. Keep the original peptide restriction blank.
+        if label := entry.get("typed_ms_sample"):
+            samples = load_pmid_overrides().get(int(pmid), {}).get("ms_samples", [])
+            matching = [s for s in samples if s.get("sample_label") == label]
+            alleles = (
+                sample_mhc_candidates(matching[0].get("mhc")).exact if len(matching) == 1 else ()
+            )
+            if not alleles:
+                raise ValueError(f"PMID {pmid}: missing MS sample typing for {label!r}")
+            if (
+                "attributed_sample_label" in record
+                and not record["attributed_sample_label"].fillna("").isin(("", label)).all()
+            ):
+                raise ValueError(f"PMID {pmid}: conflicting sample labels in {entry['file']}")
+            untyped = record["mhc_restriction"].eq("") & record["host_mhc_types"].eq("")
+            for cls in ("I", "II"):
+                mask = untyped & record["mhc_class_reported"].eq(cls)
+                if not mask.any():
+                    continue
+                candidates, typing_source, size = expand_allele_set(
+                    f"class {cls}",
+                    ";".join(sorted(alleles)),
+                    "",
+                    cls,
+                    species_context=mhc_species_context,
+                )
+                if typing_source == "sample_allele_match":
+                    record.loc[
+                        mask, ["mhc_allele_set", "mhc_allele_provenance", "mhc_allele_set_size"]
+                    ] = (candidates, "curated_sample_typing", size)
 
         # Promote set → mhc_restriction (#45) for class-only supplement
         # rows where PMID-pool / sample-typing expansion produced a tightened set.

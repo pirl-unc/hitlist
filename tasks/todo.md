@@ -1,5 +1,11 @@
 # Active Hitlist Tasks
 
+## Reported HAP1 sample typing
+
+- [x] Link the eleven analyzable Shapiro supplement files to their named, previously curated human cell-line samples. Preserve blanks for measured restriction, assignment evidence and any unmatched sample.
+- [x] Rescan all 12 original Shapiro sample CSVs. 117,135 detections (20,639 distinct peptides) have three named candidates and unknown measured restriction. The 520 B2M background detections retain empty candidates. After the v4.1 holdouts, quality gates and human mapping, 38,368 rows pass the typing check. Deduplication yields 7,513 new keys, all verified against the release-matched human reference. No overlap with previously eligible keys in this cohort.
+- [ ] Verify quantities and replicate lineage independently of candidate typing, then run format, lint, tests and the release workflow.
+
 ## Host reference implementation
 
 - [x] Capture the exact translated vertebrate proteins used in the mapping worker once per protein, with reference ID and SHA-256.

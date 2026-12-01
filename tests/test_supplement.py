@@ -159,7 +159,15 @@ def test_scan_supplementary_schema(full_supplementary_df):
         assert col in df.columns, f"missing column: {col}"
     assert (
         df["mhc_allele_provenance"]
-        .isin({"exact", "sample_allele_match", "pmid_class_pool", "unmatched"})
+        .isin(
+            {
+                "exact",
+                "sample_allele_match",
+                "curated_sample_typing",
+                "pmid_class_pool",
+                "unmatched",
+            }
+        )
         .all()
     )
     assert df["mhc_allele_set_size"].notna().all()
@@ -386,3 +394,37 @@ def test_every_supplementary_entry_curates_species():
             f"supplementary entry {e.get('file')!r} (PMID {e.get('pmid')}) is missing "
             "a curated 'species' in defaults"
         )
+
+
+def test_named_sample_typing_preserves_measured_restriction(tmp_path):
+    entry = {
+        "pmid": 40113210,
+        "file": "part.csv",
+        "typed_ms_sample": "HAP1 wildtype",
+        "defaults": {"species": "Homo sapiens"},
+    }
+    csv = tmp_path / entry["file"]
+    csv.write_text(
+        "peptide,mhc_restriction,mhc_class\nALPHABET,,I\nSAMPLE,,II\nEXACT,HLA-A*02:01,I\n"
+    )
+    frame = scan_supplementary(entries=[entry], directory=tmp_path)
+    assert frame.mhc_allele_provenance.tolist() == ["curated_sample_typing", "unmatched", "exact"]
+    assert frame.mhc_restriction.tolist() == ["", "", "HLA-A*02:01"]
+    assert frame.mhc_allele_set.iloc[0] == "HLA-A*02:01;HLA-B*40:01;HLA-C*03:04"
+    assert frame.mhc_allele_set_size.tolist() == [3, 0, 1]
+    assert frame.restriction_evidence.iloc[0] == "unknown"
+    with pytest.raises(ValueError, match="missing MS sample typing"):
+        scan_supplementary(entries=[dict(entry, typed_ms_sample="unknown")], directory=tmp_path)
+
+
+def test_hap1_background_control_keeps_its_detections_without_candidate_typing():
+    entries = {
+        e["defaults"]["cell_name"]: e
+        for e in load_supplementary_manifest()
+        if e["pmid"] == 40113210
+    }
+    assert len(entries) == 12
+    assert {name for name, entry in entries.items() if entry.get("typed_ms_sample") == name} == (
+        set(entries) - {"HAP1 B2M KO"}
+    )
+    assert "typed_ms_sample" not in entries["HAP1 B2M KO"]
