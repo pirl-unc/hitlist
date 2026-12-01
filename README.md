@@ -83,6 +83,17 @@ versioned native partition names.
 
 ## Querying MS observations
 
+For Shapiro’s HAP1 study (PMID 40113210), the MS table records which peptides were
+detected in each condition. From Hitlist 2.52, `curated_sample_typing` identifies
+the candidate presenters from the named sample. The measured peptide restriction
+remains blank. The B2M background-control detections retain empty candidate sets.
+
+For KO/WT response magnitudes and their contributing replicates, open the
+[HAP1 quantitative recipe](docs/evidence-store.md#hap1-machinery-response-recipe).
+For Nanaware lymph and dendritic-cell measurements, use the
+[Nanaware quantitative source and recipe](docs/nanaware-lymph.md), which preserve
+charge features, preparation and acquisition provenance.
+
 `load_observations` and `load_binding` accept the same filters and column
 projections for a local bundle and a verified MHC evidence package. Pass
 `package=path` or set `HITLIST_EVIDENCE_PACKAGE`. Gene queries use the
