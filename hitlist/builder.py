@@ -79,7 +79,8 @@ from .parquet_io import atomic_write_parquet, concat_non_empty
 #: 7: Every retained observation links to all contributors before deduplication.
 #: 9: Positive MS modality, separate other-assay retention and provenance (#644).
 #: 10: Established positive outcomes; unknown MS results remain other evidence (#665).
-_OBSERVATIONS_ARTIFACT_VERSION = 10
+#: 11: CEDAR mutation claims, antigen expression provenance and derived primary serotype.
+_OBSERVATIONS_ARTIFACT_VERSION = 11
 
 
 def _source_paths() -> dict[str, Path]:
@@ -545,6 +546,18 @@ def _drop_duplicate_iris(df: pd.DataFrame, label: str, *, provenance=None) -> pd
         key = primary.str.cat(sample_label, sep="\x1f")
     else:
         key = primary
+    # Keep CEDAR annotations on the IEDB winner of the same assay and donor arm.
+    # A reference IRI identifies a publication and cannot establish shared claims.
+    if "epitope_mutation_raw" in df and "assay_iri" in df:
+        claimed = df["epitope_mutation_raw"].fillna("").ne("") & df["assay_iri"].fillna("").ne("")
+        if claimed.any():
+            winners = ~key.duplicated() & df["assay_iri"].fillna("").ne("")
+            for col in ("epitope_mutation_raw", "cedar_parent_raw", "cedar_source_molecule_raw"):
+                if col not in df:
+                    continue
+                values = df.loc[claimed, col].groupby(key[claimed], sort=False).first()
+                targets = winners & key.isin(values.index)
+                df.loc[targets, col] = key[targets].map(values)
     before = len(df)
     if provenance is not None:
         identified = primary.ne("")

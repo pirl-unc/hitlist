@@ -192,6 +192,13 @@ def _resolve_columns(cat_header: list[str], field_header: list[str]) -> dict[str
                 )
             )
         )
+    for key, header in (
+        ("epitope_mutation_raw", "epitope | mutation"),
+        ("cedar_parent_raw", "epitope | molecule parent"),
+        ("cedar_source_molecule_raw", "epitope | source molecule"),
+    ):
+        if header in combined_lower:
+            indices[key] = combined_lower.index(header)
     return indices
 
 
@@ -399,6 +406,9 @@ def scan(
 
     _PREFIX_COLS = ("peptide", "peptide_modifications", "has_ptm", "peptide_extended")
     _MIDDLE_COLS = (
+        "epitope_mutation_raw",
+        "cedar_parent_raw",
+        "cedar_source_molecule_raw",
         "assay_iri",
         "reference_iri",
         "pmid",
@@ -458,6 +468,7 @@ def scan(
         i_pmid = c["pmid"]
         i_sub_id = c["submission_id"]
         i_ref_title = c["ref_title"]
+        mutation_col = c.get("epitope_mutation_raw") if dataset == "cedar" else None
         i_epitope = c["epitope_name"]
         i_src_org = c["source_organism"]
         i_species = c["species"]
@@ -648,7 +659,19 @@ def scan(
                     attr_cache.clear()
                 attr_cache[attr_key] = attr_applies
 
-            if early_skip_active and iri and not attr_applies:
+            mutation = _safe_col(row, mutation_col) if mutation_col is not None else ""
+            parent = (
+                _safe_col(row, c["cedar_parent_raw"])
+                if mutation and "cedar_parent_raw" in c
+                else ""
+            )
+            molecule = (
+                _safe_col(row, c["cedar_source_molecule_raw"])
+                if mutation and "cedar_source_molecule_raw" in c
+                else ""
+            )
+            # Claim-bearing duplicates must reach the cross-source merge.
+            if early_skip_active and iri and not attr_applies and not mutation:
                 known_target = known_assays.lookup(iri, assay_bucket)
                 if known_target is not None:
                     provenance.redirect(record_id, known_target, "database_copy")
@@ -854,6 +877,9 @@ def scan(
                     "has_ptm": has_ptm,
                     "peptide_extended": peptide_extended,
                     **mhc_fields,
+                    "epitope_mutation_raw": mutation,
+                    "cedar_parent_raw": parent,
+                    "cedar_source_molecule_raw": molecule,
                     "assay_iri": iri,
                     "reference_iri": ref_iri,
                     "pmid": pmid,
@@ -1026,6 +1052,9 @@ def scan(
                         has_ptm,
                         peptide_extended,
                         *effective_mhc_vals,
+                        mutation,
+                        parent,
+                        molecule,
                         iri,
                         ref_iri,
                         pmid,
@@ -1071,6 +1100,9 @@ def scan(
                         has_ptm,
                         peptide_extended,
                         *effective_mhc_vals,
+                        mutation,
+                        parent,
+                        molecule,
                         iri,
                         ref_iri,
                         pmid,

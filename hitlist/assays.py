@@ -170,7 +170,7 @@ def assay_expression(columns, kind):
 
     rules = _structured_rules(field("assay_method"), field("response_measured"), field("source"))
     accepted = (
-        pc.coalesce(ds.field("is_binding_assay"), ds.scalar(False))
+        field("is_binding_assay").isin(["true", "1"])
         if kind == "binding" and "is_binding_assay" in columns
         else ds.scalar(False)
     )

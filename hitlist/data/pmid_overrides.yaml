@@ -60,6 +60,36 @@
 
 # ── Canine tumors and human-host DLA experiments ────────────────────────────
 
+  - pmid: 33649166
+    study_label: "Hsiue et al. — TP53 R175H"
+    note: "IEDB antigen processing comments distinguish full-length p53 in COS-7 from endogenous R175H in human cancer cell lines."
+    rules:
+      - condition: {"Cell Name": fibroblast, "Source Tissue": kidney}
+        override: noncancer_cell_line
+        antigen_expression_mode: overexpressed_transgene
+      - condition: {"Cell Name": other, "Source Tissue": uterus}
+        override: cell_line
+        antigen_expression_mode: endogenous
+
+  - pmid: 35484264
+    study_label: "PIK3CA H1047L presentation"
+    note: "IEDB processing comments identify the kidney fibroblast elutions as PIK3CA-transfected COS-7 cells."
+    rules:
+      - condition: {"Cell Name": fibroblast, "Source Tissue": kidney}
+        override: noncancer_cell_line
+        antigen_expression_mode: overexpressed_transgene
+
+  - pmid: 41528883
+    study_label: "Chen et al. — TP53 neoantigen presentation"
+    note: "J Clin Invest 2026, doi:10.1172/JCI196613, Fig. 1 and IEDB antigen processing comments. Three K-562 elutions used tandem TP53 cmRNA; the pancreatic tumor was a separate primary specimen."
+    rules:
+      - condition: {"Cell Name": "K-562 cell (myeloid cell)"}
+        override: cell_line
+        antigen_expression_mode: minigene
+      - condition: {"Source Tissue": pancreas, "Cell Name": "cell found in tissue"}
+        override: cancer_patient
+        antigen_expression_mode: endogenous
+
   - pmid: 42199926
     study_label: Kaabinejadian 2026 — canine tumors and DLA-transduced HCT116
     title: Presentation of identical tumor antigen peptides by canine and human MHC class I

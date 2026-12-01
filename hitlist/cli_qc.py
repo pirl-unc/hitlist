@@ -40,6 +40,17 @@ def _qc(args: argparse.Namespace) -> None:
             species=getattr(args, "species", None),
             source=getattr(args, "source", None),
         )
+    elif cmd == "mutant-ligands":
+        from .mutant_ligands import find_mutant_ligands
+
+        df = find_mutant_ligands(
+            args.mutations,
+            species=args.species,
+            proteome_id=args.proteome_id,
+            min_pmids=args.min_pmids,
+            exclude_healthy=args.exclude_healthy,
+            exclude_peptides=args.exclude_peptide,
+        )
     elif cmd == "normalization":
         df = qc.normalization_drift()
     elif cmd == "mhc-tokens":
@@ -142,6 +153,20 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     p_qc.set_defaults(_subgroup_parser=p_qc)
     qc_sub = p_qc.add_subparsers(dest="qc_command")
+
+    mutant = qc_sub.add_parser(
+        "mutant-ligands", help="Observed cancer ligands one substitution from a host reference"
+    )
+    mutant.add_argument(
+        "--mutations",
+        help="Comma-separated GENE:R123H substitutions; default discovers recurrent candidates",
+    )
+    mutant.add_argument("--species", default="Homo sapiens")
+    mutant.add_argument("--proteome-id")
+    mutant.add_argument("--min-pmids", type=int, default=2)
+    mutant.add_argument("--exclude-healthy", action=argparse.BooleanOptionalAction, default=None)
+    mutant.add_argument("--exclude-peptide", action="append", default=[])
+    mutant.add_argument("--output", "-o")
 
     p_qc_res = qc_sub.add_parser(
         "resolution",

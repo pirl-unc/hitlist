@@ -285,7 +285,7 @@ def dataset_path(name, *, root=None):
 
 
 @contextmanager
-def dataset_snapshot(*, root=None):
+def dataset_snapshot(*, root=None, directory: Path | None = None):
     """Pin related Hitlist reads to one generation; nested calls inherit it.
 
     Use this around several API calls that must agree. Returned generation
@@ -295,10 +295,10 @@ def dataset_snapshot(*, root=None):
     """
     root = _root(root)
     pins = _pins.get() or {}
-    if root in pins:
+    if directory is None and root in pins:
         yield pins[root]
         return
-    directory = _current(root)
+    directory = directory if directory is not None else _current(root)
     token = _pins.set({**pins, root: directory})
     try:
         yield directory

@@ -332,6 +332,7 @@ _ATTRIBUTION_COLUMNS: tuple[str, ...] = (
     "is_ms_observation",
     "is_monoallelic",
     "source_tissue",
+    "antigen_expression_mode",
     "canonical_organ",
     "is_vital_organ",
     "disease",
@@ -688,6 +689,7 @@ def attribute_peptides(
             "is_ms_observation": False,
             "is_monoallelic": False,
             "source_tissue": "",
+            "antigen_expression_mode": "unknown",
             "canonical_organ": "unspecified",
             "is_vital_organ": False,
             "disease": "",
@@ -817,6 +819,8 @@ def attribute_peptides(
                     "is_ms_observation": bool(_is_truthy(rec.get("is_ms_observation", True))),
                     "is_monoallelic": bool(_is_truthy(rec.get("is_monoallelic", False))),
                     "source_tissue": tissue_str,
+                    "antigen_expression_mode": _clean_str(rec.get("antigen_expression_mode"))
+                    or "unknown",
                     "canonical_organ": str(tissue_info["canonical_organ"]),
                     "is_vital_organ": bool(tissue_info["is_vital_organ"]),
                     "disease": _clean_str(rec.get("disease", "")),
@@ -865,6 +869,8 @@ def summarize_peptide_attribution(
         "ms_donor_set_alleles",
         "ms_predicted_restriction_alleles",
         "ms_class_or_serotype_labels",
+        "n_endogenous_observations",
+        "n_engineered_antigen_observations",
         "n_monoallelic_observations",
         "ms_alleles",
         "n_alleles",
@@ -918,6 +924,8 @@ def summarize_peptide_attribution(
                     "ms_donor_set_alleles": "",
                     "ms_predicted_restriction_alleles": "",
                     "ms_class_or_serotype_labels": "",
+                    "n_endogenous_observations": 0,
+                    "n_engineered_antigen_observations": 0,
                     "n_monoallelic_observations": 0,
                     "ms_alleles": "",
                     "n_alleles": 0,
@@ -938,6 +946,9 @@ def summarize_peptide_attribution(
             )
             continue
 
+        from .curation import ENGINEERED_ANTIGEN_MODES
+
+        modes = matched.get("antigen_expression_mode", pd.Series(dtype=str))
         tiers = list(matched["ms_attribution_tier"].astype(str))
         best_tier = min(tiers, key=lambda t: _TIER_RANK.get(t, 999))
 
@@ -994,6 +1005,10 @@ def summarize_peptide_attribution(
                 else 0,
                 "ms_alleles": ";".join(sorted(all_alleles)),
                 "n_alleles": len(all_alleles),
+                "n_endogenous_observations": int(modes.eq("endogenous").sum()),
+                "n_engineered_antigen_observations": int(
+                    modes.isin(ENGINEERED_ANTIGEN_MODES).sum()
+                ),
                 "n_pmids": n_pmids,
                 "ms_pmids": pmids_str,
                 "ms_in_cancer": bool(matched["src_cancer"].astype(bool).any()),

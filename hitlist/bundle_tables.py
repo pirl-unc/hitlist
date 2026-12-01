@@ -176,6 +176,10 @@ def narrow_modality_frame(df: pd.DataFrame, modality: str) -> pd.DataFrame:
     else:
         raise ValueError(f"Unsupported modality for narrowing: {modality!r}")
     to_drop = [col for col in candidates if col in df.columns and _column_is_vacuous(df[col])]
+    if modality == "ms" and {"serotype", "serotypes"} <= set(df):
+        primary = df["serotypes"].astype("string").str.split(";", n=1).str[0]
+        if primary.equals(df["serotype"].astype("string")):
+            to_drop.append("serotype")
     if not to_drop:
         return df
     return df.drop(columns=to_drop)
@@ -361,6 +365,7 @@ def build_samples_table(
         "disease",
         "attributed_sample_label",
         *SRC_FLAG_COLUMNS,
+        "antigen_expression_mode",
         "proteome_id",
         "n_rows",
         "n_unique_peptides",
@@ -381,6 +386,9 @@ def build_samples_table(
 
     for col in SAMPLE_KEY_COLUMNS[1:]:
         work[col] = _str_series(obs, col)
+    work["antigen_expression_mode"] = (
+        _str_series(obs, "antigen_expression_mode").astype("string").replace("", "unknown")
+    )
     work["reference_title"] = _str_series(obs, "reference_title")
     work["is_monoallelic"] = _bool_series(obs, "is_monoallelic")
     work["peptide"] = _str_series(obs, "peptide")
@@ -436,6 +444,8 @@ def build_samples_table(
 
     group_cols = ["_pmid_key", *SAMPLE_KEY_COLUMNS[1:]]
     agg_spec: dict[str, tuple[str, object]] = {
+        "antigen_expression_mode": ("antigen_expression_mode", "first"),
+        "_n_modes": ("antigen_expression_mode", "nunique"),
         "pmid": ("pmid", "first"),
         "reference_title": ("_ref_title_non_empty", "first"),
         "is_monoallelic": ("is_monoallelic", "any"),
@@ -450,6 +460,7 @@ def build_samples_table(
         agg_spec["n_flanked_peptides"] = ("_flanked_peptide", "nunique")
 
     grouped = work.groupby(group_cols, sort=False, observed=True).agg(**agg_spec).reset_index()
+    grouped.loc[grouped.pop("_n_modes").gt(1), "antigen_expression_mode"] = "unknown"
     grouped["reference_title"] = grouped["reference_title"].astype("string").fillna("")
     grouped["proteome_id"] = grouped["proteome_id"].astype("string").fillna("")
     if not has_flanks:

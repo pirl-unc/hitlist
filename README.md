@@ -68,3 +68,37 @@ evidence package; older module-level APIs remain in the Python distribution
 for migration and audit. Training recipes
 retain candidate decisions, source contributors and unresolved context, so a
 new task does not silently turn evidence into a label.
+
+## Querying MS observations
+
+`load_observations` and `load_binding` accept the same filters and column
+projections for a local bundle and a verified MHC evidence package. Pass
+`package=path` or set `HITLIST_EVIDENCE_PACKAGE`. Gene queries use the
+selected source's peptide mappings. Package results carry the manifest SHA-256
+in `df.attrs["evidence_package_manifest_sha256"]`. To refresh the local bundle
+before querying, call `ensure_observations_built(quiet=True)`.
+
+| Query need | Observation fields |
+| --- | --- |
+| Peptide and assay | `peptide`, `peptide_modifications`, `has_ptm`, `assay_modality`, `ms_outcome_status`, `is_ms_observation` |
+| Study and source | `pmid`, `source`, `assay_iri`, `provenance_id`, `epitope_mutation_raw` |
+| MHC restriction | `mhc_class`, `mhc_species`, `mhc_restriction`, `mhc_allele_set`, `mhc_allele_provenance`, `restriction_evidence`, `serotypes`, `serotype_source`, `is_monoallelic` |
+| Sample context | `source_tissue`, `cell_line_name`, `cell_type`, `disease`, `src_cancer`, `src_ex_vivo`, `src_cell_line`, `src_healthy_tissue`, `src_healthy_thymus`, `src_healthy_reproductive`, `antigen_expression_mode` |
+
+Use `serotypes` for the ordered semicolon-delimited memberships. The loader
+also serves the first membership as `serotype`. The writer retains the singular
+field if any source row would lose information. Raw PTM text, reported MHC
+class, host species and antigen-source species retain independent meanings.
+
+`find_mutant_ligands("TP53:R175H")` returns measured ligands for a requested
+substitution. With no mutations, it searches host-reference mismatches seen in
+cancer in at least two PMIDs and excludes peptides observed in healthy
+compartments. Each row includes the wild-type sequence, flanks, one-based
+protein position, zero-based peptide offset and separate mutant and wild-type
+MS counts. A sequence match is a candidate origin. A CEDAR mutation claim
+requires an explicit source field. In an older export without that field, an
+empty claim gives no information about mutation status.
+
+```sh
+hitlist qc mutant-ligands --mutations TP53:R175H,KRAS:G12D
+```

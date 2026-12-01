@@ -205,7 +205,9 @@ def test_actual_current_builder_publishes_complete_portable_provenance(
     published = ci_corpus.snapshot_corpus(root, cache_dir=tmp_path / "public-cache")
     assert ci_corpus.snapshot_corpus(root, cache_dir=tmp_path / "public-cache") == published
     manifest = ci_corpus.verify_manifest(published)
-    assert manifest["artifact_version"] == 10
+    from hitlist.builder import _OBSERVATIONS_ARTIFACT_VERSION
+
+    assert manifest["artifact_version"] == _OBSERVATIONS_ARTIFACT_VERSION
     assert manifest["ci_corpus_manifest_version"] == 2
     assert set(manifest["files"]) == set(ci_corpus.CURRENT_FILES)
     assert manifest["provenance"]["sources"]["iedb"]["sha256"]

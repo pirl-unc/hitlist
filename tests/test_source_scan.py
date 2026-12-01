@@ -441,3 +441,29 @@ def test_compressed_source_transfers_fit_the_existing_reservation(tmp_path, monk
     assert (tmp_path / "serial.parquet").read_bytes() == (
         tmp_path / "parallel.parquet"
     ).read_bytes()
+
+
+def test_cedar_mutation_claim_survives_early_and_parallel_dedup(tmp_path, monkeypatch):
+    import csv
+
+    paths = _sources(tmp_path)
+    path = paths["cedar"]
+    with path.open() as handle:
+        category, fields, *rows = csv.reader(handle)
+    width = len(fields)
+    with path.open("w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow([*category, "Epitope", "Epitope"])
+        writer.writerow([*fields, "Mutation", "Molecule Parent"])
+        for i, row in enumerate(rows):
+            writer.writerow(
+                row + [""] * (width - len(row)) + (["R175H", "p53"] if i == 0 else ["", ""])
+            )
+    for parallel in [False, True]:
+        _, frame = _build(
+            paths, tmp_path / "scratch", tmp_path / f"{parallel}.parquet", monkeypatch, parallel
+        )
+        claimed = frame[frame.epitope_mutation_raw.ne("")]
+        assert list(claimed.source) == ["iedb"]
+        assert list(claimed.epitope_mutation_raw) == ["R175H"]
+        assert list(claimed.cedar_parent_raw) == ["p53"]

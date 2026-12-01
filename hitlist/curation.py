@@ -95,6 +95,9 @@ SEROTYPE_SOURCE_VALUES = (
 #: :func:`classify_ms_row` — the vocabulary lived only there and in a YAML
 #: header comment, so a misspelling silently fell through to default
 #: classification (#373).
+ENGINEERED_ANTIGEN_MODES = frozenset({"minigene", "overexpressed_transgene", "exogenous_pulsed"})
+ANTIGEN_EXPRESSION_MODES = ENGINEERED_ANTIGEN_MODES | {"unknown", "endogenous"}
+
 OVERRIDE_VALUES = (
     "cancer_patient",
     "adjacent",
@@ -578,6 +581,10 @@ def load_pmid_overrides() -> dict[int, dict]:
                 f"expected null or one of {OVERRIDE_VALUES}"
             )
         for i, rule in enumerate(e.get("rules") or []):
+            if rule.get("antigen_expression_mode", "unknown") not in ANTIGEN_EXPRESSION_MODES:
+                raise ValueError(
+                    f"PMID {e.get('pmid')}: invalid antigen_expression_mode in rules[{i}]"
+                )
             rule_override = rule.get("override")
             if rule_override is not None and rule_override not in OVERRIDE_VALUES:
                 raise ValueError(
@@ -3937,6 +3944,7 @@ def classify_ms_row(
     # Level 1: conditional rules (checked first, in order)
     # Level 2: PMID-level default override
     # Level 3: no match → fall through to structured-field classification
+    antigen_mode = "unknown"
     effective_override = None
     # Look up override by PMID (int) or submission_id (str)
     entry = None
@@ -3962,6 +3970,7 @@ def classify_ms_row(
             condition = rule.get("condition", {})
             if _matches_condition(row_fields, condition):
                 effective_override = rule.get("override")
+                antigen_mode = rule.get("antigen_expression_mode", "unknown")
                 break
 
         # Level 2: PMID-level default (only if no rule matched)
@@ -3982,6 +3991,8 @@ def classify_ms_row(
         is_adjacent = False
         is_activated_apc = True
     elif effective_override == "cell_line":
+        is_cell_line = True
+        is_ex_vivo = False
         # A registered line's curated verdict is authoritative when known
         # (see the default branch below for why is_ebv_lcl alone isn't
         # enough); otherwise fall back to the is_ebv_lcl heuristic.
@@ -4099,6 +4110,7 @@ def classify_ms_row(
         cl_name = cell_info.cell_line_name or cell_info.cell_line_input or cl_name
 
     return {
+        "antigen_expression_mode": antigen_mode,
         "src_cancer": is_cancer,
         "src_adjacent_to_tumor": is_adjacent,
         "src_activated_apc": is_activated_apc,
@@ -4210,3 +4222,6 @@ def is_cancer_specific(flags: dict[str, bool]) -> bool:
     return bool(
         flags.get("found_in_cancer", False) and not flags.get("found_in_healthy_tissue", False)
     )
+
+
+classify_tissue = classify_tissue_anatomy
