@@ -46,6 +46,7 @@ from .curation import (
     MHC_TYPING_COLUMNS,
     allele_to_all_serotypes,
     allele_to_serotype,
+    classify_ms1_resolution_tier,
     expand_allele_components,
     load_pmid_overrides,
     mhc_class_of,
@@ -58,6 +59,7 @@ from .curation import (
     resolve_allele_identity,
     sample_mhc_candidates,
     sample_mhc_metadata,
+    serialize_search_modifications,
     serotype_to_alleles,
     species_axes_agreement,
 )
@@ -79,9 +81,15 @@ _ACQUISITION_FIELDS = (
     "acquisition_mode",
     "instrument",
     "fragmentation",
+    "prep_protocol",
+    "search_mode",
+    "search_modifications",
     "labeling",
     "search_engine",
     "fdr",
+)
+_UNKNOWN_DEFAULT_ACQUISITION_FIELDS: frozenset[str] = frozenset(
+    {"ms1_resolution_tier", "prep_protocol", "search_mode"}
 )
 
 # Low-cardinality metadata columns that ``generate_observations_table``
@@ -112,8 +120,12 @@ _CATEGORICAL_EXPORT_METADATA_COLS: tuple[str, ...] = (
     *MHC_TYPING_COLUMNS,
     "instrument",
     "instrument_type",
+    "ms1_resolution_tier",
     "acquisition_mode",
     "fragmentation",
+    "prep_protocol",
+    "search_mode",
+    "search_modifications",
     "labeling",
     "ip_antibody",
     "search_engine",
@@ -297,8 +309,12 @@ _TRAINING_DEFAULTS = {
     "effective_override_origin": "",
     "instrument": "",
     "instrument_type": "",
+    "ms1_resolution_tier": "unknown",
     "acquisition_mode": "",
     "fragmentation": "",
+    "prep_protocol": "unknown",
+    "search_mode": "unknown",
+    "search_modifications": "",
     "labeling": "",
     "ip_antibody": "",
     "search_engine": "",
@@ -936,7 +952,11 @@ def _consensus_meta(
         if len(values) == 1:
             out[col] = next(iter(values))
         else:
-            out[col] = False if col in _BOOL_META_COLS else ""
+            out[col] = (
+                False
+                if col in _BOOL_META_COLS
+                else ("unknown" if col in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS else "")
+            )
 
     # A cellular typing belongs to one cell/donor and one source. Never keep
     # completeness or provenance from one candidate beside another's alleles.
@@ -1237,6 +1257,7 @@ def _empty_ms_samples_columns() -> list[str]:
         *MHC_TYPING_COLUMNS,
         *_ACQUISITION_FIELDS,
         "instrument_type",
+        "ms1_resolution_tier",
     ]
     return [
         *base,
@@ -1421,8 +1442,18 @@ def generate_ms_samples_table(
                 **sample_mhc_metadata(sample),
             }
             for field in _ACQUISITION_FIELDS:
-                row[field] = sample.get(field) or entry.get(field) or ""
+                raw_val = sample.get(field) if sample.get(field) is not None else entry.get(field)
+                if field == "search_modifications":
+                    row[field] = serialize_search_modifications(raw_val)
+                elif field in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS:
+                    row[field] = str(raw_val).strip() if raw_val else "unknown"
+                else:
+                    row[field] = str(raw_val) if raw_val else ""
             row["instrument_type"] = _classify_instrument(row["instrument"])
+            explicit_tier = sample.get("ms1_resolution_tier") or entry.get("ms1_resolution_tier")
+            row["ms1_resolution_tier"] = classify_ms1_resolution_tier(
+                row["instrument"], explicit_tier=explicit_tier
+            )
             # The flat condition block (#450).  Read straight off the curated
             # record — never derived from the ``condition`` prose, because a
             # guess would be indistinguishable from curation in every export,
@@ -1537,8 +1568,12 @@ def _run_curated_sample_attribution(
         *MHC_TYPING_COLUMNS,
         "instrument",
         "instrument_type",
+        "ms1_resolution_tier",
         "acquisition_mode",
         "fragmentation",
+        "prep_protocol",
+        "search_mode",
+        "search_modifications",
         "labeling",
         "ip_antibody",
         "search_engine",
@@ -2693,6 +2728,67 @@ def _run_curated_sample_attribution(
                         _excl_vals.append("")
                 obs.loc[_rows, "supported_condition_ids"] = _supp_vals
                 obs.loc[_rows, "excluded_condition_ids"] = _excl_vals
+
+    # 3f) Study-level MS acquisition fallback for PMIDs without an arm match (#1037).
+    # Keeps per-arm values whenever present; fills study-level instrument /
+    # fragmentation / prep_protocol / search_mode / search_modifications and
+    # derives ms1_resolution_tier deterministically without fabricating unknowns.
+    if not obs.empty:
+        study_acq_rows = []
+        for k, v in overrides.items():
+            inst = str(v.get("instrument") or "")
+            explicit_tier = v.get("ms1_resolution_tier")
+            tier = classify_ms1_resolution_tier(inst, explicit_tier=explicit_tier)
+            prep = str(v.get("prep_protocol") or "").strip() or "unknown"
+            smode = str(v.get("search_mode") or "").strip() or "unknown"
+            smods = serialize_search_modifications(v.get("search_modifications"))
+            frag = str(v.get("fragmentation") or "")
+            acq = str(v.get("acquisition_mode") or "")
+            if (
+                inst
+                or tier != "unknown"
+                or frag
+                or acq
+                or prep != "unknown"
+                or smode != "unknown"
+                or smods
+            ):
+                study_acq_rows.append(
+                    {
+                        "_pmid_int": int(k),
+                        "instrument": inst,
+                        "instrument_type": _classify_instrument(inst),
+                        "ms1_resolution_tier": tier,
+                        "fragmentation": frag,
+                        "acquisition_mode": acq,
+                        "prep_protocol": prep,
+                        "search_mode": smode,
+                        "search_modifications": smods,
+                    }
+                )
+        if study_acq_rows:
+            study_acq_df = pd.DataFrame(study_acq_rows).set_index("_pmid_int")
+            for col in (
+                "instrument",
+                "instrument_type",
+                "ms1_resolution_tier",
+                "fragmentation",
+                "acquisition_mode",
+                "prep_protocol",
+                "search_mode",
+                "search_modifications",
+            ):
+                cur = _fillna_scalar_safe(obs[col], "").astype("string").str.strip()
+                fb = obs["_pmid_int"].map(study_acq_df[col]).astype("string").fillna("")
+                if col in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS:
+                    missing_mask = cur.eq("") | cur.eq("unknown")
+                    filled = cur.where(~missing_mask, fb)
+                    obs[col] = filled.mask(filled.eq(""), "unknown").astype(object)
+                else:
+                    obs[col] = cur.where(cur.ne(""), fb).astype(object)
+        for col in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS:
+            cur = _fillna_scalar_safe(obs[col], "").astype("string").str.strip()
+            obs[col] = cur.mask(cur.eq(""), "unknown").astype(object)
 
     return allele_df, single_df, _class_pool, _statement_vetoed
 
