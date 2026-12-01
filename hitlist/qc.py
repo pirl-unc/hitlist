@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from pathlib import Path
 
 import pandas as pd
 
@@ -2124,3 +2125,433 @@ def proteome_coverage(
 
     grouped = grouped.sort_values(["n_rows", "source_organism"], ascending=[False, True])
     return grouped.reset_index(drop=True)
+
+
+def _value_counts_dict(series: pd.Series, *, default: str = "") -> dict[str, int]:
+    """Return deterministic string-keyed value counts summing to ``len(series)``."""
+    s = series.astype("string").fillna(default).str.strip()
+    if default:
+        s = s.mask(s.eq(""), default)
+    counts = s.value_counts(dropna=False)
+    return {
+        str(k): int(v) for k, v in sorted(counts.items(), key=lambda kv: (-int(kv[1]), str(kv[0])))
+    }
+
+
+def presto_readiness_audit(
+    *,
+    bundle: str | Path | None = None,
+    root=None,
+) -> dict[str, object]:
+    """Zero-drop completeness & provenance audit for Presto training readiness.
+
+    Verifies that 100% of MS ligand rows in a bundle are accounted for across
+    every stratification axis (MHC class, allele cardinality, bag completeness,
+    allele pairing, sample attribution, PTM category, contaminant basis),
+    checks that zero positive MS rows leaked into ``other_assays.parquet``,
+    checks ``samples.parquet`` FK row-sum integrity, and summarizes proteome /
+    reference-protein / cross-modality coverage.
+
+    Works on both fresh bundles (reading persisted columns directly) and older
+    bundles (deriving missing annotation columns on the fly).
+    """
+    import pyarrow.parquet as pq
+
+    from .bundle_tables import build_samples_table
+    from .dataset import bundle_path, dataset_path
+    from .downloads import data_dir
+    from .host_flanks import (
+        _HOST_TAXON_IDS,
+        HOST_PROTEIN_FILE,
+        primary_flanks_path,
+        proteomes_path,
+    )
+    from .mhc_genotypes import annotate_allele_bag_quality
+    from .observations import observations_path, other_assays_path
+    from .peptide_modifications import annotate_ptm_and_contaminant_provenance
+
+    if bundle is not None:
+        base_dir = bundle_path(None, bundle=bundle, root=root, allow_legacy=True)
+        obs_p = bundle_path("observations", bundle=base_dir)
+        other_p = bundle_path("other_assays", bundle=base_dir)
+        samp_p = bundle_path("samples", bundle=base_dir)
+        prot_p = proteomes_path(bundle=base_dir)
+        pf_p = primary_flanks_path(bundle=base_dir)
+        host_prot_p = base_dir / HOST_PROTEIN_FILE
+    else:
+        resolved_root = data_dir() if root is None else Path(root)
+        obs_p = (
+            dataset_path("observations.parquet", root=resolved_root)
+            if root is not None
+            else observations_path()
+        )
+        other_p = (
+            dataset_path("other_assays.parquet", root=resolved_root)
+            if root is not None
+            else other_assays_path()
+        )
+        samp_p = dataset_path("samples.parquet", root=resolved_root)
+        prot_p = proteomes_path(root=resolved_root)
+        pf_p = primary_flanks_path(root=resolved_root)
+        host_prot_p = dataset_path(HOST_PROTEIN_FILE, root=resolved_root)
+
+    if not obs_p.exists():
+        raise FileNotFoundError(f"{obs_p} does not exist. Run 'hitlist build' or specify --bundle.")
+
+    obs_schema = set(pq.read_schema(obs_p).names)
+    wanted_obs = [
+        "peptide",
+        "pmid",
+        "source",
+        "mhc_class",
+        "mhc_species",
+        "mhc_allele_set",
+        "mhc_restriction",
+        "mhc_allele_provenance",
+        "mhc_locus_set",
+        "mhc_allele_cardinality",
+        "mhc_bag_completeness",
+        "allele_pairing_status",
+        "is_predicted_restriction",
+        "restriction_evidence",
+        "sample_id",
+        "cell_line_name",
+        "cell_type",
+        "source_tissue",
+        "disease",
+        "attributed_sample_label",
+        "has_ptm",
+        "peptide_modifications",
+        "peptide_modifications_raw",
+        "ptm_category",
+        "is_potential_contaminant",
+        "supplementary_file",
+        "contaminant_basis",
+    ]
+    obs_cols = [c for c in wanted_obs if c in obs_schema]
+    obs = pd.read_parquet(obs_p, columns=obs_cols)
+    n_ms_rows = len(obs)
+    n_unique_peptides = (
+        int(obs["peptide"].nunique()) if n_ms_rows and "peptide" in obs.columns else 0
+    )
+
+    # Derive bag-quality columns on the fly for older bundles.
+    bag_cols = (
+        "mhc_allele_cardinality",
+        "mhc_bag_completeness",
+        "allele_pairing_status",
+        "is_predicted_restriction",
+    )
+    if any(c not in obs.columns for c in bag_cols):
+        obs = annotate_allele_bag_quality(obs)
+
+    # Derive PTM & contaminant provenance on the fly for older bundles.
+    if "ptm_category" not in obs.columns or "contaminant_basis" not in obs.columns:
+        obs = annotate_ptm_and_contaminant_provenance(obs)
+
+    by_mhc_class = (
+        _value_counts_dict(obs["mhc_class"], default="unknown")
+        if "mhc_class" in obs.columns
+        else {"unknown": n_ms_rows}
+    )
+    by_allele_cardinality = _value_counts_dict(obs["mhc_allele_cardinality"], default="empty")
+    by_bag_completeness = _value_counts_dict(obs["mhc_bag_completeness"], default="unknown")
+    by_allele_pairing_status = _value_counts_dict(
+        obs["allele_pairing_status"], default="not_applicable"
+    )
+    by_ptm_category = _value_counts_dict(obs["ptm_category"], default="unknown")
+    by_contaminant_basis = _value_counts_dict(obs["contaminant_basis"], default="none")
+    n_predicted_restriction_rows = int(
+        obs["is_predicted_restriction"].astype("boolean").fillna(False).sum()
+    )
+
+    # Class-label length implausibility count (same contract as observations/bundle_tables).
+    if n_ms_rows and "peptide" in obs.columns and "mhc_class" in obs.columns:
+        bare_len = (
+            obs["peptide"].astype("string").str.split(" + ", n=1, regex=False).str[0].str.len()
+        )
+        cls_s = obs["mhc_class"].astype("string").fillna("")
+        n_class_label_implausible_rows = int(
+            (
+                ((cls_s == "I") & ((bare_len >= 18) | (bare_len <= 7)))
+                | ((cls_s == "II") & ((bare_len >= 45) | (bare_len <= 4)))
+            )
+            .fillna(False)
+            .sum()
+        )
+    else:
+        n_class_label_implausible_rows = 0
+
+    # Sample context & attribution accounting.
+    samples_df: pd.DataFrame | None = None
+    if samp_p.exists():
+        samples_df = pd.read_parquet(samp_p)
+    elif n_ms_rows:
+        samples_df = build_samples_table(obs)
+
+    by_sample_attribution: dict[str, int] = {}
+    sample_context: dict[str, object] = {
+        "n_samples": 0,
+        "n_sample_rows_sum": 0,
+        "sample_fk_complete": True,
+        "n_rows_with_condition_id": 0,
+        "n_rows_with_line_expression": 0,
+        "n_rows_with_bulk_proteomics": 0,
+        "n_rows_vital_organ": 0,
+        "n_rows_chimeric_mhc_host": 0,
+        "mean_sample_flank_coverage": None,
+    }
+    if samples_df is not None and not samples_df.empty:
+        n_samples = len(samples_df)
+        row_counts = (
+            pd.to_numeric(samples_df.get("n_rows", 0), errors="coerce").fillna(0).astype("int64")
+        )
+        n_sample_rows_sum = int(row_counts.sum())
+        fk_ok = n_sample_rows_sum == n_ms_rows
+        if "sample_id" in obs.columns and "sample_id" in samples_df.columns and n_ms_rows:
+            obs_sids = set(obs["sample_id"].astype("string").dropna().unique())
+            samp_sids = set(samples_df["sample_id"].astype("string").dropna().unique())
+            fk_ok = fk_ok and obs_sids <= samp_sids
+        if "sample_attribution" in samples_df.columns:
+            sa_s = samples_df["sample_attribution"].astype("string").fillna("").str.strip()
+            sa_s = sa_s.mask(sa_s.eq(""), "uncurated")
+            agg_sa = row_counts.groupby(sa_s).sum()
+            by_sample_attribution = {
+                str(k): int(v)
+                for k, v in sorted(agg_sa.items(), key=lambda kv: (-int(kv[1]), str(kv[0])))
+            }
+        else:
+            by_sample_attribution = {"uncurated": n_sample_rows_sum}
+
+        def _row_sum_where(col: str, *, non_empty: bool = False) -> int:
+            if col not in samples_df.columns:
+                return 0
+            if non_empty:
+                mask = samples_df[col].astype("string").fillna("").str.strip().ne("")
+            else:
+                mask = samples_df[col].astype("boolean").fillna(False).astype(bool)
+            return int(row_counts[mask].sum())
+
+        mean_flank_cov = None
+        if "flank_coverage" in samples_df.columns:
+            valid_cov = pd.to_numeric(samples_df["flank_coverage"], errors="coerce").dropna()
+            if not valid_cov.empty:
+                mean_flank_cov = round(float(valid_cov.mean()), 6)
+
+        sample_context = {
+            "n_samples": n_samples,
+            "n_sample_rows_sum": n_sample_rows_sum,
+            "sample_fk_complete": bool(fk_ok),
+            "n_rows_with_condition_id": _row_sum_where("condition_id", non_empty=True),
+            "n_rows_with_line_expression": _row_sum_where("has_line_expression"),
+            "n_rows_with_bulk_proteomics": _row_sum_where("has_bulk_proteomics"),
+            "n_rows_vital_organ": _row_sum_where("is_vital_organ"),
+            "n_rows_chimeric_mhc_host": _row_sum_where("is_chimeric_mhc_host"),
+            "mean_sample_flank_coverage": mean_flank_cov,
+        }
+    elif n_ms_rows == 0:
+        by_sample_attribution = {}
+    else:
+        by_sample_attribution = {"uncurated": n_ms_rows}
+
+    # Audit other_assays.parquet for zero leaked positive MS observations.
+    other_summary: dict[str, object] = {
+        "n_other_rows": 0,
+        "n_measured_negative_ms_rows": 0,
+        "n_positive_non_ms_rows": 0,
+        "n_leaked_positive_ms_rows": 0,
+        "by_assay_group": {},
+    }
+    if other_p.exists():
+        o_schema = set(pq.read_schema(other_p).names)
+        o_cols = [
+            c
+            for c in (
+                "is_ms_observation",
+                "ms_outcome_status",
+                "qualitative_measurement",
+                "assay_group",
+                "assay_method",
+            )
+            if c in o_schema
+        ]
+        other_df = pd.read_parquet(other_p, columns=o_cols or None)
+        n_other = len(other_df)
+        if n_other:
+            is_ms_pos = (
+                other_df["is_ms_observation"].astype("boolean").fillna(False)
+                if "is_ms_observation" in other_df.columns
+                else pd.Series(False, index=other_df.index)
+            )
+            ms_status = (
+                other_df["ms_outcome_status"].astype("string").fillna("").str.lower()
+                if "ms_outcome_status" in other_df.columns
+                else pd.Series("", index=other_df.index, dtype="string")
+            )
+            qual = (
+                other_df["qualitative_measurement"].astype("string").fillna("").str.lower()
+                if "qualitative_measurement" in other_df.columns
+                else pd.Series("", index=other_df.index, dtype="string")
+            )
+            is_neg_ms = ms_status.eq("negative") | (
+                ms_status.eq("") & qual.str.startswith("negative")
+            )
+            is_pos_non_ms = (~is_neg_ms) & (~is_ms_pos) & qual.str.startswith("positive")
+            leaked = is_ms_pos | ms_status.eq("positive")
+            grp_col = "assay_group" if "assay_group" in other_df.columns else "assay_method"
+            by_grp = (
+                _value_counts_dict(other_df[grp_col], default="unknown")
+                if grp_col in other_df.columns
+                else {"unknown": n_other}
+            )
+            other_summary = {
+                "n_other_rows": n_other,
+                "n_measured_negative_ms_rows": int(is_neg_ms.sum()),
+                "n_positive_non_ms_rows": int(is_pos_non_ms.sum()),
+                "n_leaked_positive_ms_rows": int(leaked.sum()),
+                "by_assay_group": by_grp,
+            }
+
+    # Proteome & reference-protein coverage (vertebrate host vs non-host/pathogen).
+    n_proteomes = 0
+    n_host_proteomes = 0
+    n_non_host_proteomes = 0
+    if prot_p.exists():
+        prot_df = pd.read_parquet(prot_p, columns=["proteome_id"])
+        pids = prot_df["proteome_id"].astype("string").fillna("").tolist()
+        n_proteomes = len(pids)
+        n_host_proteomes = sum(1 for p in pids if p in _HOST_TAXON_IDS)
+        n_non_host_proteomes = n_proteomes - n_host_proteomes
+
+    n_ref_proteins = 0
+    n_host_ref_proteins = 0
+    n_non_host_ref_proteins = 0
+    if host_prot_p.exists():
+        hp_df = pd.read_parquet(host_prot_p, columns=["proteome_id"])
+        hp_pids = hp_df["proteome_id"].astype("string").fillna("")
+        n_ref_proteins = len(hp_pids)
+        n_host_ref_proteins = int(hp_pids.isin(_HOST_TAXON_IDS).sum())
+        n_non_host_ref_proteins = n_ref_proteins - n_host_ref_proteins
+
+    n_primary_flank_pairs = 0
+    if pf_p.exists():
+        n_primary_flank_pairs = int(pq.read_metadata(pf_p).num_rows)
+
+    proteomes_summary = {
+        "n_proteomes": n_proteomes,
+        "n_vertebrate_host_proteomes": n_host_proteomes,
+        "n_non_host_proteomes": n_non_host_proteomes,
+        "n_reference_proteins": n_ref_proteins,
+        "n_vertebrate_host_reference_proteins": n_host_ref_proteins,
+        "n_non_host_reference_proteins": n_non_host_ref_proteins,
+        "n_primary_flank_pairs": n_primary_flank_pairs,
+    }
+
+    checks = {
+        "mhc_class_sums_to_ms_rows": sum(by_mhc_class.values()) == n_ms_rows,
+        "allele_cardinality_sums_to_ms_rows": sum(by_allele_cardinality.values()) == n_ms_rows,
+        "bag_completeness_sums_to_ms_rows": sum(by_bag_completeness.values()) == n_ms_rows,
+        "allele_pairing_status_sums_to_ms_rows": sum(by_allele_pairing_status.values())
+        == n_ms_rows,
+        "ptm_category_sums_to_ms_rows": sum(by_ptm_category.values()) == n_ms_rows,
+        "contaminant_basis_sums_to_ms_rows": sum(by_contaminant_basis.values()) == n_ms_rows,
+        "sample_attribution_sums_to_ms_rows": (
+            sum(by_sample_attribution.values()) == n_ms_rows
+            if sample_context["n_samples"]
+            else n_ms_rows == 0
+        ),
+        "sample_fk_complete": bool(sample_context["sample_fk_complete"]),
+        "zero_leaked_positive_ms_in_other_assays": other_summary["n_leaked_positive_ms_rows"] == 0,
+    }
+
+    return {
+        "n_ms_rows": n_ms_rows,
+        "n_unique_peptides": n_unique_peptides,
+        "n_samples": int(sample_context["n_samples"]),
+        "n_predicted_restriction_rows": n_predicted_restriction_rows,
+        "n_class_label_implausible_rows": n_class_label_implausible_rows,
+        "by_mhc_class": by_mhc_class,
+        "by_allele_cardinality": by_allele_cardinality,
+        "by_bag_completeness": by_bag_completeness,
+        "by_allele_pairing_status": by_allele_pairing_status,
+        "by_sample_attribution": by_sample_attribution,
+        "by_ptm_category": by_ptm_category,
+        "by_contaminant_basis": by_contaminant_basis,
+        "other_assays": other_summary,
+        "proteomes": proteomes_summary,
+        "sample_context": sample_context,
+        "invariants": {
+            "all_passed": all(checks.values()),
+            "checks": checks,
+        },
+    }
+
+
+def presto_readiness_table(audit: dict[str, object]) -> pd.DataFrame:
+    """Flatten :func:`presto_readiness_audit` output into a tidy CSV-friendly DataFrame."""
+    n_ms = int(audit.get("n_ms_rows") or 0)
+    rows: list[dict[str, object]] = []
+
+    def _add(section: str, metric: str, value: object, *, as_fraction: bool = False) -> None:
+        frac = (
+            round(float(value) / n_ms, 6)
+            if as_fraction and n_ms > 0 and isinstance(value, (int, float))
+            else pd.NA
+        )
+        rows.append(
+            {
+                "section": section,
+                "metric": metric,
+                "value": value,
+                "fraction_of_ms_rows": frac,
+            }
+        )
+
+    _add("totals", "n_ms_rows", n_ms, as_fraction=True)
+    _add("totals", "n_unique_peptides", audit.get("n_unique_peptides", 0))
+    _add("totals", "n_samples", audit.get("n_samples", 0))
+    _add(
+        "totals",
+        "n_predicted_restriction_rows",
+        audit.get("n_predicted_restriction_rows", 0),
+        as_fraction=True,
+    )
+    _add(
+        "totals",
+        "n_class_label_implausible_rows",
+        audit.get("n_class_label_implausible_rows", 0),
+        as_fraction=True,
+    )
+
+    for section in (
+        "by_mhc_class",
+        "by_allele_cardinality",
+        "by_bag_completeness",
+        "by_allele_pairing_status",
+        "by_sample_attribution",
+        "by_ptm_category",
+        "by_contaminant_basis",
+    ):
+        for k, v in (audit.get(section) or {}).items():
+            _add(section, str(k), int(v), as_fraction=True)
+
+    for k, v in (audit.get("sample_context") or {}).items():
+        _add("sample_context", str(k), v, as_fraction=str(k).startswith("n_rows_"))
+
+    other = audit.get("other_assays") or {}
+    for k, v in other.items():
+        if k == "by_assay_group" and isinstance(v, dict):
+            for gk, gv in v.items():
+                _add("other_assays_by_group", str(gk), int(gv))
+        else:
+            _add("other_assays", str(k), v)
+
+    for k, v in (audit.get("proteomes") or {}).items():
+        _add("proteomes", str(k), v)
+
+    inv = audit.get("invariants") or {}
+    _add("invariants", "all_passed", bool(inv.get("all_passed", False)))
+    for k, v in (inv.get("checks") or {}).items():
+        _add("invariants", str(k), bool(v))
+
+    return pd.DataFrame(rows, columns=["section", "metric", "value", "fraction_of_ms_rows"])
