@@ -1,12 +1,32 @@
-# Active Hitlist Tasks (`v2.48.0`)
+# Active Hitlist Tasks (`v2.49.0`)
 
 Historical completed backlogs (`v1.x`–`v2.47.0`) are preserved in git history.
 
-## Current Release (`v2.48.0`, `#1016` Tissue Organ/Vital-Organ Taxonomy + `#1015` Restriction-Aware MS Attribution)
+## Previous Release (`v2.48.0`, `#1016` Tissue Organ/Vital-Organ Taxonomy + `#1015` Restriction-Aware MS Attribution)
 
 - [x] `#1016` Extended `hitlist/data/tissue_categories.yaml` with canonical `organ_systems`, `vital_organs`, and YAML-driven vital-organ stem/qualifier rules covering **66/66 distinct corpus `source_tissue` values** (`unexpected other: []`) plus GTEx/HPA/OncoRef free-text variants.
 - [x] `#1016` Extended `classify_tissue_anatomy()` with `canonical_organ` and `is_vital_organ` and added `is_vital_organ()` helper in `hitlist/curation.py` (replaces 95-line tissue regex in `tsarina/ms_evidence.py`).
 - [x] `#1015` Added first-class restriction-aware MS attribution (`filter_positive_ms`, `parse_mhc_token`, `attribute_peptides`, `summarize_peptide_attribution`) directly in `hitlist/aggregate.py` using `hitlist`'s own MHCgnomes parsing, `mhc_allele_provenance`, positive-MS admission, and `#1016` vital-organ classification (replaces >1,000 lines in `tsarina/ms_attribution.py` + `tsarina/ms_evidence.py`).
 - [x] Exported `attribute_peptides` in `hitlist/__init__.py` (`len(hitlist.__all__) == 42 <= 42`).
 - [x] Bumped `hitlist/version.py` to `2.48.0`, passed `./format.sh`, `./lint.sh`, `737 passed` unit tests, and live `~/.hitlist` 6.11M-row smoke test.
-- [ ] Pass PR CI, merge to `main`, run clean-`main` `release-build.yml`, publish & verify `2.48.0` on PyPI, and post receipts on `#1016` and `#1015`.
+- [x] Pass PR CI, merge to `main`, run clean-`main` `release-build.yml`, publish & verify `2.48.0` on PyPI, and post receipts on `#1016` and `#1015`.
+
+## v2.49.0 observation queries and provenance
+
+- [x] Reconcile #1020 with the successful clean-main build and the public wheel and sdist.
+- [x] #1014 retain sparse CEDAR mutation/parent claims across serial early redirects and parallel dedup, using assay identity and donor label. Keep contributor lineage and distinguish missing claims.
+- [x] #1019 inspect the actual PMID 41528883 row and methods, curate MS arms in YAML, propagate verified antigen mode to samples, observations and attribution counts. Default unresolved sample mixtures to unknown.
+- [x] #1014 use the selected host reference index for candidate one-substitution matches, retain coordinates and flanks, report observed mutant and wild-type MS counts separately. Test discovery and requested mutations and expose a flat CSV command.
+- [x] #1013 verify standalone and multimodality packages before pinning reads to their native tables. Use the same filter implementation and gene mappings for both sources, include manifest provenance and test cache invalidation and quiet build behavior.
+- [x] #1017 audit the observed values and writers, consolidate only reconstructible fields with a legacy projection, document the downstream contract and narrow the lazy top-level API without breaking existing imports.
+- [ ] Run format, lint, focused tests, full suite and live smoke checks. Merge via PR, publish from clean main and verify the public artifacts.
+
+### Review
+
+Record checks, corpus findings and release evidence here.
+
+- Release 2.48.0 passed clean-main build 46520901222; both public files matched the tested SHA-256 digests.
+- The current source CSV has no mutation header. A CEDAR fixture exercises shared-ID retention in both scanning modes. The corpus contains three mislabeled K-562 observations and one separate primary pancreatic tumor observation in PMID 41528883.
+- Six focused regression cases passed, including recursive context-package verification and modified native file rejection. Formatting and lint passed. Local full-suite preflight reported 0.24 GB available against its 2.5 GB minimum; the hosted release build runs both test phases.
+- Live TP53 R175H query returned 3 observations in 2 PMIDs, with 1 endogenous, 2 engineered and 0 healthy. The KRAS G12D 10-mer had 4 observations, and its WT counterpart had 3, including 2 healthy observations.
+- 693 selected non-integration tests passed. After CI identified a mixed-study regression, a help snapshot change and the loader/export signature distinction, all three passed in an 11-case focused run. The repository-local editable install reports 2.49.0.

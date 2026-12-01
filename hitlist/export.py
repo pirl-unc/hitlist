@@ -1220,6 +1220,7 @@ def _empty_ms_samples_columns() -> list[str]:
         "mhc_class",
         "n_samples",
         "profiled",
+        "antigen_expression_mode",
         "source",
         "peptides",
         "reference_proteomes",
@@ -1390,6 +1391,7 @@ def generate_ms_samples_table(
                 "mhc_class": cls,
                 "n_samples": n_samples if n_samples != "" else None,
                 "profiled": profiled,
+                "antigen_expression_mode": sample.get("antigen_expression_mode", "unknown"),
                 "source": sample.get("source", "") or "",
                 # Cast peptides count to str so the column dtype stays
                 # ``object``-uniform across rows where it's present (int)

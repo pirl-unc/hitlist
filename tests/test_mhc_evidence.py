@@ -409,3 +409,33 @@ def test_positive_ms_core_accepts_every_pinned_source_row():
         assert len(observations) == len(measurements) == batch.num_rows
         n_rows += batch.num_rows
     assert n_rows == PINNED_V4_COUNTS["mhc_positive_ms"]
+
+
+def test_package_index_loaders_verify_and_invalidate(tmp_path, monkeypatch):
+    from hitlist import load_binding, load_observations
+
+    source = _source(tmp_path)
+    mappings = source / "peptide_mappings.parquet"
+    pq.write_table(pa.Table.from_pylist([{"peptide": "PEPTIDE", "gene_name": "TEST"}]), mappings)
+    metadata = source / "observations_meta.json"
+    data = json.loads(metadata.read_text())
+    data["files"][mappings.name] = file_digest(mappings)
+    metadata.write_text(json.dumps(data))
+    target = tmp_path / "package"
+    write_mhc_evidence_package(source, target)
+    monkeypatch.setenv("HITLIST_EVIDENCE_PACKAGE", str(target))
+    options = {"columns": ["peptide", "provenance_id"]}
+    frame = load_observations(peptide="PEPTIDE", **options)
+    # Native ms-1 reports an unrecognized assay method. Reuse local loader admission.
+    assert list(frame.provenance_id) == ["ms-2"]
+    assert load_observations(gene_name="TEST", **options).provenance_id.tolist() == ["ms-2"]
+    assert load_observations(gene_name="MISSING", **options).empty
+    assert (
+        frame.attrs["evidence_package_manifest_sha256"]
+        == file_digest(target / "manifest.json")["sha256"]
+    )
+    assert list(load_binding(package=target, **options).provenance_id) == ["binding-1"]
+    path = target / "native" / "observations.parquet"
+    path.write_bytes(path.read_bytes() + b"altered")
+    with pytest.raises(ValueError, match="mismatch"):
+        load_observations(**options)

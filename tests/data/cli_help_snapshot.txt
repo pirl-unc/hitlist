@@ -1078,11 +1078,12 @@ options:
 
 ===== hitlist qc --help =====
 usage: hitlist qc [-h]
-                  {resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,species-axes,lineage-coverage}
+                  {mutant-ligands,resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,species-axes,lineage-coverage}
                   ...
 
 positional arguments:
-  {resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,species-axes,lineage-coverage}
+  {mutant-ligands,resolution,normalization,mhc-tokens,cross-reference,discrepancies,plan,proteome-coverage,sample-attribution,engineering-drift,species-axes,lineage-coverage}
+    mutant-ligands      Observed cancer ligands one substitution from a host reference
     resolution          Histogram of (mhc_class, source, allele_resolution) buckets
     normalization       Alleles in pmid_overrides whose normalize_allele() output differs from
                         input
@@ -1118,6 +1119,24 @@ positional arguments:
 
 options:
   -h, --help            show this help message and exit
+
+===== hitlist qc mutant-ligands --help =====
+usage: hitlist qc mutant-ligands [-h] [--mutations MUTATIONS] [--species SPECIES]
+                                 [--proteome-id PROTEOME_ID] [--min-pmids MIN_PMIDS]
+                                 [--exclude-healthy | --no-exclude-healthy]
+                                 [--exclude-peptide EXCLUDE_PEPTIDE] [--output OUTPUT]
+
+options:
+  -h, --help            show this help message and exit
+  --mutations MUTATIONS
+                        Comma-separated GENE:R123H substitutions; default discovers recurrent
+                        candidates
+  --species SPECIES
+  --proteome-id PROTEOME_ID
+  --min-pmids MIN_PMIDS
+  --exclude-healthy, --no-exclude-healthy
+  --exclude-peptide EXCLUDE_PEPTIDE
+  --output OUTPUT, -o OUTPUT
 
 ===== hitlist qc resolution --help =====
 usage: hitlist qc resolution [-h] [--class MHC_CLASS] [--species SPECIES]

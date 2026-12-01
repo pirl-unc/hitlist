@@ -173,8 +173,90 @@ def other_assays_path() -> Path:
     return dataset_path("other_assays.parquet", root=data_dir())
 
 
-@dataset_snapshot()
-def load_other_assays(**filters) -> pd.DataFrame:
+def _package_stamp(directory):
+    # The package verifier covers all files, including inherited manifests.
+    stamp = []
+    for path in sorted(directory.rglob("*")):
+        if path.is_file():
+            stat = path.stat()
+            stamp.append(
+                (path.relative_to(directory), stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+            )
+    return tuple(stamp)
+
+
+@lru_cache(maxsize=4)
+def _verified_package(directory, stamp):
+    import hashlib
+    import json
+
+    raw = (directory / "manifest.json").read_bytes()
+    envelope = json.loads(raw)
+    if envelope.get("schema_version") in (1, 2) and "native_field_disposition" in envelope:
+        from .mhc_evidence import verify_mhc_evidence_package
+
+        manifest = verify_mhc_evidence_package(directory)
+    elif envelope.get("schema_version") == 2 and "cohort_manifest_sha256" in envelope:
+        from .context_evidence import verify_context_evidence_package
+
+        manifest = verify_context_evidence_package(directory)
+    else:
+        from .evidence_store import EvidenceStore
+
+        manifest = EvidenceStore.open(directory).manifest
+    files = manifest.get("files", {})
+    if "native/observations.parquet" not in files:
+        raise ValueError(f"Package lacks verified native MS observations: {directory}")
+    for path in (directory / "native").glob("*.parquet"):
+        if str(path.relative_to(directory)) not in files:
+            raise ValueError(f"Unlisted native table in evidence package: {path.name}")
+    if stamp != _package_stamp(directory):
+        raise ValueError(f"Package changed during verification: {directory}")
+    return {
+        "evidence_package_path": str(directory),
+        "evidence_package_manifest_sha256": hashlib.sha256(raw).hexdigest(),
+        "evidence_package_schema_version": manifest["schema_version"],
+        "evidence_package_catalog_schema_version": manifest.get("catalog_schema_version"),
+        "hitlist_version": manifest.get("hitlist_version", ""),
+    }
+
+
+def _index_snapshot(loader):
+    @wraps(loader)
+    def read(*args, package=None, **kwargs):
+        package = package if package is not None else os.environ.get("HITLIST_EVIDENCE_PACKAGE")
+        directory = None
+        attrs = {}
+        if package:
+            directory = Path(package).expanduser().resolve()
+            stamp = _package_stamp(directory)
+            attrs = _verified_package(directory, stamp)
+        with dataset_snapshot(directory=directory / "native" if directory else None) as base:
+            frame = loader(*args, package=package, **kwargs)
+        if directory and _package_stamp(directory) != stamp:
+            raise ValueError(f"Package changed during read: {directory}")
+        frame.attrs.update(attrs or {"dataset_path": str(base)})
+        return frame
+
+    return read
+
+
+def ensure_observations_built(*, quiet=True):
+    """Return the current local index, building it when missing or stale."""
+    from contextlib import redirect_stderr, redirect_stdout
+
+    from .builder import build_observations
+
+    if is_built() and observations_cache_is_current() is not False:
+        return observations_path()
+    if quiet:
+        with open(os.devnull, "w") as sink, redirect_stdout(sink), redirect_stderr(sink):
+            return build_observations()
+    return build_observations()
+
+
+@_index_snapshot
+def load_other_assays(*, package: str | Path | None = None, **filters) -> pd.DataFrame:
     """Load other assays with the same keyword filters as load_observations.
 
     Retains assay_modality and raw method/response/polarity fields. These rows
@@ -222,7 +304,7 @@ def observations_cache_is_current() -> bool | None:
     return _cache_is_valid(paths, fetch_missing_assets=False)
 
 
-@dataset_snapshot()
+@_index_snapshot
 def load_observations(
     mhc_class: str | None = None,
     species: str | None = None,
@@ -245,6 +327,8 @@ def load_observations(
     exclude_class_label_implausible: bool = False,
     exclude_non_peptide_ligand: bool = True,
     columns: list[str] | None = None,
+    *,
+    package: str | Path | None = None,
 ) -> pd.DataFrame:
     """Load the built MS observations table with optional filters.
 
@@ -254,6 +338,8 @@ def load_observations(
 
     Parameters
     ----------
+    package
+        Verified evidence package directory. Defaults to HITLIST_EVIDENCE_PACKAGE, then the local bundle.
     mhc_class
         Filter to ``"I"``, ``"II"``, or ``"non classical"``.
     species
@@ -414,7 +500,7 @@ load_ms_observations.__doc__ = (
 )
 
 
-@dataset_snapshot()
+@_index_snapshot
 def load_binding(
     mhc_class: str | None = None,
     species: str | None = None,
@@ -437,6 +523,8 @@ def load_binding(
     exclude_class_label_implausible: bool = False,
     exclude_non_peptide_ligand: bool = True,
     columns: list[str] | None = None,
+    *,
+    package: str | Path | None = None,
 ) -> pd.DataFrame:
     """Load the built binding-assay table with optional filters.
 
@@ -475,7 +563,7 @@ def load_binding(
     )
 
 
-@dataset_snapshot()
+@_index_snapshot
 def load_all_evidence(
     mhc_class: str | None = None,
     species: str | None = None,
@@ -498,6 +586,8 @@ def load_all_evidence(
     exclude_class_label_implausible: bool = False,
     exclude_non_peptide_ligand: bool = True,
     columns: list[str] | None = None,
+    *,
+    package: str | Path | None = None,
 ) -> pd.DataFrame:
     """Union of MS, binding and other assays with an ``evidence_kind`` column.
 
@@ -541,6 +631,8 @@ def load_all_evidence(
         "columns": columns,
     }
 
+    if package:
+        kwargs["package"] = package
     parts: list[pd.DataFrame] = []
     if is_built():
         obs = load_observations(**kwargs)
@@ -566,6 +658,7 @@ def load_all_evidence(
 # caller-supplied ``columns=[...]`` projection can pull the deps in
 # (otherwise pyarrow rejects the pushdown with "No match for FieldRef").
 _DERIVED_COLUMN_DEPS: dict[str, tuple[str, ...]] = {
+    "serotype": ("serotypes",),
     **dict.fromkeys(
         (
             "assay_modality",
@@ -785,6 +878,60 @@ def _repair_scoped_peptide_attributions(df: pd.DataFrame) -> pd.Series | None:
     return keep if not keep.all() else None
 
 
+_ANTIGEN_CONTEXT = (
+    "pmid",
+    "cell_name",
+    "source_tissue",
+    "culture_condition",
+    "disease",
+    "process_type",
+    "mhc_restriction",
+    "assay_comments",
+)
+_ANTIGEN_OUTPUTS = {
+    "antigen_expression_mode",
+    "cell_line_name",
+    "src_cancer",
+    "src_cell_line",
+    "src_ex_vivo",
+    "src_healthy_tissue",
+    "src_healthy_reproductive",
+    "src_healthy_reproductive_female",
+    "src_healthy_reproductive_male",
+    "src_healthy_thymus",
+}
+
+
+def _restore_antigen_context(frame):
+    """Reapply reviewed arm rules to older immutable observation snapshots."""
+    from .curation import classify_ms_row, load_pmid_overrides
+
+    frame["antigen_expression_mode"] = "unknown"
+    if "pmid" not in frame:
+        return
+    pmids = [
+        p
+        for p, entry in load_pmid_overrides().items()
+        if any("antigen_expression_mode" in rule for rule in entry.get("rules", []))
+        or any("antigen_expression_mode" in arm for arm in entry.get("ms_samples", []))
+    ]
+    selected = frame.loc[frame.pmid.isin(pmids) | frame.pmid.isin(list(map(str, pmids)))]
+    if selected.empty:
+        return
+    fields = selected.reindex(columns=_ANTIGEN_CONTEXT).astype("string").fillna("")
+    for values, indices in fields.groupby(list(_ANTIGEN_CONTEXT), sort=False).groups.items():
+        result = classify_ms_row(**dict(zip(_ANTIGEN_CONTEXT, values)))
+        if result["antigen_expression_mode"] == "unknown":
+            continue
+        for column in _ANTIGEN_OUTPUTS.intersection(frame.columns):
+            if (
+                isinstance(frame[column].dtype, pd.CategoricalDtype)
+                and result[column] not in frame[column].cat.categories
+            ):
+                frame[column] = frame[column].cat.add_categories([result[column]])
+            frame.loc[indices, column] = result[column]
+
+
 def _load_peptide_index(
     path: Path,
     *,
@@ -867,6 +1014,12 @@ def _load_peptide_index(
             "mhc_allele_in_set requires mhc_allele_set in the index; "
             "rebuild with: hitlist build observations --force"
         )
+
+    restore_antigen = (
+        index_name == "Observations"
+        and "antigen_expression_mode" not in parquet_columns
+        and (columns is None or bool(_ANTIGEN_OUTPUTS.intersection(columns)))
+    )
 
     filters: list = []
     if mhc_class is not None:
@@ -1025,6 +1178,8 @@ def _load_peptide_index(
             for column in _ATTRIBUTION_REPAIR_COLUMNS:
                 if column not in kept:
                     kept.append(column)
+        if restore_antigen:
+            kept.extend(c for c in _ANTIGEN_CONTEXT if c not in kept)
         # Drop any requested column that isn't on this parquet (e.g.
         # ``cell_type`` / ``sample_match_type`` on a pre-v1.30.57 build).
         # Projecting a missing column into a *filtered* pyarrow scan raises
@@ -1063,6 +1218,10 @@ def _load_peptide_index(
                 keep_ms_pmid = pmid_field.is_null() | ~pmid_field.isin(excluded_vals)
                 predicate = keep_ms_pmid if predicate is None else predicate & keep_ms_pmid
     df = pd.read_parquet(path, columns=read_columns, filters=predicate)
+    if restore_antigen:
+        _restore_antigen_context(df)
+    if "serotype" not in df and "serotypes" in df and (columns is None or "serotype" in columns):
+        df["serotype"] = df["serotypes"].astype("string").str.extract(r"^([^;]*)", expand=False)
     # Arrow has already established admission, including for projected legacy
     # reads. Recompute annotations only when they are requested or unstored.
     from .assays import ANNOTATION_COLUMNS, annotate_assays
