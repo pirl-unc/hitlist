@@ -10,14 +10,28 @@ import pandas as pd
 def peptidoform_keys(frame):
     """Comparable chemistry keys without equating unknown with unmodified."""
     blank = pd.Series("", index=frame.index, dtype="string")
-    flags = frame.get("has_ptm", blank).astype("string").fillna("").str.lower()
-    modifications = frame.get("peptide_modifications", blank).astype("string").fillna("")
-    notation = frame.get("peptide_extended", blank).astype("string").fillna("")
-    notation = notation.mask(notation.eq(frame["peptide"]), "")
-    return pd.Series(
-        [json.dumps(row, separators=(",", ":")) for row in zip(flags, modifications, notation)],
-        index=frame.index,
-        dtype="string",
+    flags = frame.get("has_ptm", blank).astype("string").fillna("").str.lower().to_numpy()
+    modifications = frame.get("peptide_modifications", blank).astype("string").fillna("").to_numpy()
+    notation_s = frame.get("peptide_extended", blank).astype("string").fillna("")
+    notation = notation_s.mask(notation_s.eq(frame["peptide"]), "").to_numpy()
+    cache: dict[tuple[str, str, str], str] = {}
+    keys = []
+    for row in zip(flags, modifications, notation):
+        encoded = cache.get(row)
+        if encoded is None:
+            encoded = json.dumps(row, separators=(",", ":"))
+            cache[row] = encoded
+        keys.append(encoded)
+    return pd.Series(keys, index=frame.index, dtype="string")
+
+
+@lru_cache(maxsize=8192)
+def _peptidoform_suffix(value, normalized: str, notation: str, status: str) -> str:
+    if value is None and normalized == "" and notation == "" and status == "unknown":
+        return ""
+    identity = [value, normalized, notation, status]
+    return (
+        ":form:" + hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
     )
 
 
@@ -68,44 +82,85 @@ def supplementary_peptidoforms(frame, entry):
         raise ValueError(
             "Supplementary peptidoform policy requires unmodified status, reference and locator"
         )
-    flags = frame.get("has_ptm", pd.Series("", index=frame.index))
-    mods = frame.get("peptide_modifications", pd.Series("", index=frame.index))
-    extended = frame.get("peptide_extended", pd.Series("", index=frame.index))
-    records = []
-    for flag, modification, notation, peptide in zip(flags, mods, extended, frame["peptide"]):
-        flag, modification, notation = str(flag), str(modification), str(notation)
-        value, normalized, status = _state(flag, modification)
-        basis = "row_fields"
+    evidence_row = json.dumps({"basis": "row_fields", "policy": policy}, sort_keys=True)
+    evidence_file = json.dumps({"basis": "file_policy", "policy": policy}, sort_keys=True)
+    has_flags = "has_ptm" in frame.columns
+    has_mods = "peptide_modifications" in frame.columns
+    has_ext = "peptide_extended" in frame.columns
+    peptides = frame["peptide"].to_numpy()
+
+    # Fast path (#63): when no row-level chemistry columns exist, every row in
+    # the file shares the exact same chemistry state, evidence JSON, and suffix.
+    if not (has_flags or has_mods or has_ext):
+        value, normalized, status = _state("", "")
+        evidence = evidence_row
+        if policy is not None and value is None:
+            value, status, evidence = False, "source_policy_unmodified", evidence_file
+        suffix = _peptidoform_suffix(value, normalized, "", status)
+        n = len(frame)
+        return pd.DataFrame(
+            {
+                "has_ptm": pd.array([value] * n, dtype="boolean"),
+                "peptide_modifications": normalized,
+                "peptide_extended": peptides,
+                "peptide_modifications_raw": "",
+                "has_ptm_raw": "",
+                "peptidoform_review_status": status,
+                "peptidoform_evidence": evidence,
+                "_peptidoform_suffix": suffix,
+            },
+            index=frame.index,
+        )
+
+    n = len(frame)
+    flags = frame["has_ptm"].to_numpy() if has_flags else [""] * n
+    mods = frame["peptide_modifications"].to_numpy() if has_mods else [""] * n
+    extended = frame["peptide_extended"].to_numpy() if has_ext else [""] * n
+
+    out_has_ptm: list[bool | None] = []
+    out_mods: list[str] = []
+    out_ext: list[str] = []
+    out_mods_raw: list[str] = []
+    out_has_ptm_raw: list[str] = []
+    out_status: list[str] = []
+    out_evidence: list[str] = []
+    out_suffix: list[str] = []
+
+    for flag, modification, notation, peptide in zip(flags, mods, extended, peptides):
+        flag_s = flag if isinstance(flag, str) else str(flag)
+        mod_s = modification if isinstance(modification, str) else str(modification)
+        not_s = notation if isinstance(notation, str) else str(notation)
+        value, normalized, status = _state(flag_s, mod_s)
+        evidence = evidence_row
         if policy is not None:
             if value is True or status == "conflicting":
                 value, status = None, "conflicting"
             elif value is None:
-                value, status, basis = False, "source_policy_unmodified", "file_policy"
+                value, status, evidence = False, "source_policy_unmodified", evidence_file
         # A supplied different notation may contain chemistry we cannot parse.
         # Preserve it, and never let an unmodified flag conceal that ambiguity.
-        if notation and notation != peptide and value is False:
+        if not_s and not_s != peptide and value is False:
             value, status = None, "conflicting"
-        identity = [value, normalized, notation, status]
-        suffix = (
-            ""
-            if identity == [None, "", "", "unknown"]
-            else ":form:"
-            + hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
-        )
-        records.append(
-            {
-                "has_ptm": value,
-                "peptide_modifications": normalized,
-                "peptide_extended": notation or peptide,
-                "peptide_modifications_raw": modification,
-                "has_ptm_raw": flag,
-                "peptidoform_review_status": status,
-                "peptidoform_evidence": json.dumps(
-                    {"basis": basis, "policy": policy}, sort_keys=True
-                ),
-                "_peptidoform_suffix": suffix,
-            }
-        )
-    result = pd.DataFrame(records, index=frame.index)
-    result["has_ptm"] = result["has_ptm"].astype("boolean")
-    return result
+        suffix = _peptidoform_suffix(value, normalized, not_s, status)
+        out_has_ptm.append(value)
+        out_mods.append(normalized)
+        out_ext.append(not_s or peptide)
+        out_mods_raw.append(mod_s)
+        out_has_ptm_raw.append(flag_s)
+        out_status.append(status)
+        out_evidence.append(evidence)
+        out_suffix.append(suffix)
+
+    return pd.DataFrame(
+        {
+            "has_ptm": pd.array(out_has_ptm, dtype="boolean"),
+            "peptide_modifications": out_mods,
+            "peptide_extended": out_ext,
+            "peptide_modifications_raw": out_mods_raw,
+            "has_ptm_raw": out_has_ptm_raw,
+            "peptidoform_review_status": out_status,
+            "peptidoform_evidence": out_evidence,
+            "_peptidoform_suffix": out_suffix,
+        },
+        index=frame.index,
+    )

@@ -2935,6 +2935,13 @@ class SampleMhcCandidates:
         return not (self.exact or self.serotypes or self.imprecise)
 
 
+_STANDALONE_SINGLE_TOKEN_TYPES: frozenset[str] = frozenset(
+    {"Allele", "AlleleWithoutGene", "Pair", "Serotype", "Haplotype"}
+)
+_MHC_FIELD_SPLIT_RE = re.compile(r"[\s,]+")
+_MUTANT_WORD_RE = re.compile(r"\bmutants?\b", re.IGNORECASE)
+
+
 @lru_cache(maxsize=4096)
 def _mhc_field_scan(text: str) -> tuple[tuple, tuple[str, ...]]:
     """Split a field into recognized MHC spans and the tokens left over.
@@ -2959,25 +2966,60 @@ def _mhc_field_scan(text: str) -> tuple[tuple, tuple[str, ...]]:
             tuple(span for spans, _ in parts for span in spans),
             tuple(token for _, leftover in parts for token in leftover),
         )
-    if Mutation.parse(text, raise_on_error=False) is not None:
-        raise ValueError(f"Unassigned mutation in sample MHC field: {text!r}")
-    whole = _cached_parse(text)
-    if type(whole).__name__ in kinds:
-        return (((text, whole),), ())
 
     # Commas inside mutation lists are optional to mhcgnomes.
-    tokens = [token for token in re.split(r"[\s,]+", text) if token]
+    tokens = [token for token in _MHC_FIELD_SPLIT_RE.split(text) if token]
+    if len(tokens) == 1:
+        tok = tokens[0]
+        if Mutation.parse(tok, raise_on_error=False) is not None or _MUTANT_WORD_RE.search(tok):
+            raise ValueError(f"Unassigned or malformed mutation in sample MHC field: {text!r}")
+        whole = _cached_parse(tok)
+        if type(whole).__name__ in kinds:
+            return (((tok, whole),), ())
+        return ((), (tok,))
+
+    # Pre-parse individual tokens once: space/comma-separated genotypes of
+    # complete non-mutation standalone alleles/pairs/serotypes/haplotypes cannot
+    # merge across whitespace, avoiding O(N^2) doomed multi-token parses (#63).
+    # Mutation tokens (e.g. "E76C", which mhcgnomes also parses as HLA-E*76C)
+    # are never standalone so they always go through mutation-aware scanning.
+    is_mutation = [
+        Mutation.parse(tok, raise_on_error=False) is not None or bool(_MUTANT_WORD_RE.search(tok))
+        for tok in tokens
+    ]
+    single_parsed = [_cached_parse(tok) for tok in tokens]
+    is_standalone = [
+        not mut and type(p).__name__ in _STANDALONE_SINGLE_TOKEN_TYPES
+        for mut, p in zip(is_mutation, single_parsed)
+    ]
+    if all(is_standalone):
+        return (tuple(zip(tokens, single_parsed)), ())
+
+    if Mutation.parse(text, raise_on_error=False) is not None:
+        raise ValueError(f"Unassigned mutation in sample MHC field: {text!r}")
+    if len(tokens) <= 6:
+        whole = _cached_parse(text)
+        if type(whole).__name__ in kinds:
+            return (((text, whole),), ())
+
     spans = []
     unparsed: list[str] = []
     start = 0
-    while start < len(tokens):
-        if Mutation.parse(tokens[start], raise_on_error=False) is not None or re.search(
-            r"\bmutants?\b", tokens[start], re.IGNORECASE
-        ):
+    n_tokens = len(tokens)
+    while start < n_tokens:
+        if is_mutation[start]:
             raise ValueError(f"Unassigned or malformed mutation in sample MHC field: {text!r}")
-        for end in range(len(tokens), start, -1):
-            span = " ".join(tokens[start:end])
-            parsed = _cached_parse(span)
+        if is_standalone[start] and (start + 1 == n_tokens or is_standalone[start + 1]):
+            spans.append((tokens[start], single_parsed[start]))
+            start += 1
+            continue
+        for end in range(n_tokens, start, -1):
+            if end == start + 1:
+                span = tokens[start]
+                parsed = single_parsed[start]
+            else:
+                span = " ".join(tokens[start:end])
+                parsed = _cached_parse(span)
             if type(parsed).__name__ in kinds:
                 spans.append((span, parsed))
                 start = end

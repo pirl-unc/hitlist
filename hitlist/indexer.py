@@ -71,45 +71,36 @@ def get_index(source: str = "merged") -> tuple[pd.DataFrame, pd.DataFrame]:
     source_label = source if source in ("iedb", "cedar") else "iedb+cedar"
 
     # Study counts: group by (pmid, mhc_class, mhc_species)
-    study_groups = obs.dropna(subset=["pmid"]).groupby(["pmid", "mhc_class", "mhc_species"])
-    study_rows = []
-    for (pmid, mhc_cls, species), group in study_groups:
-        study_rows.append(
-            {
-                "source": source_label,
-                "pmid": int(pmid),
-                "mhc_class": mhc_cls,
-                "mhc_species": species,
-                "n_peptides": group["peptide"].nunique(),
-                "n_observations": len(group),
-            }
+    non_null_pmid = obs.dropna(subset=["pmid"])
+    if non_null_pmid.empty:
+        study_df = pd.DataFrame(
+            columns=["source", "pmid", "mhc_class", "mhc_species", "n_peptides", "n_observations"]
         )
-    study_df = pd.DataFrame(study_rows)
+    elif source == "all":
+        grouped = (
+            non_null_pmid.groupby(["source", "pmid", "mhc_class", "mhc_species"], observed=True)
+            .agg(n_peptides=("peptide", "nunique"), n_observations=("peptide", "size"))
+            .reset_index()
+        )
+        grouped["pmid"] = grouped["pmid"].astype(int)
+        study_df = grouped[
+            ["source", "pmid", "mhc_class", "mhc_species", "n_peptides", "n_observations"]
+        ]
+    else:
+        grouped = (
+            non_null_pmid.groupby(["pmid", "mhc_class", "mhc_species"], observed=True)
+            .agg(n_peptides=("peptide", "nunique"), n_observations=("peptide", "size"))
+            .reset_index()
+        )
+        grouped["pmid"] = grouped["pmid"].astype(int)
+        grouped.insert(0, "source", source_label)
+        study_df = grouped[
+            ["source", "pmid", "mhc_class", "mhc_species", "n_peptides", "n_observations"]
+        ]
 
     # Allele counts
     allele_counts = obs["mhc_restriction"].value_counts()
     allele_df = pd.DataFrame({"allele": allele_counts.index, "n_occurrences": allele_counts.values})
-
-    if source == "all":
-        # Split by source column
-        study_dfs = []
-        for src_label in obs["source"].unique():
-            src_obs = obs[obs["source"] == src_label]
-            src_groups = src_obs.dropna(subset=["pmid"]).groupby(
-                ["pmid", "mhc_class", "mhc_species"]
-            )
-            for (pmid, mhc_cls, species), group in src_groups:
-                study_dfs.append(
-                    {
-                        "source": src_label,
-                        "pmid": int(pmid),
-                        "mhc_class": mhc_cls,
-                        "mhc_species": species,
-                        "n_peptides": group["peptide"].nunique(),
-                        "n_observations": len(group),
-                    }
-                )
-        study_df = pd.DataFrame(study_dfs)
 
     return study_df, allele_df
 
