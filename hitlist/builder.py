@@ -941,25 +941,24 @@ def build_observations(
 
 
 def build_mhc_bundle(
-    *,
-    force: bool = False,
+    with_flanking: bool = True,
     proteome_release: int = 112,
-    build_mappings: bool = True,
+    force: bool = False,
     fetch_missing_proteomes: bool = True,
     use_uniprot_search: bool = False,
-    verbose: bool = True,
+    build_mappings: bool = True,
 ) -> Path:
     """Build the multi-table MHC evidence bundle (MS elution, binding, other, samples, mappings) (#1035).
 
     Canonical explicit name for :func:`build_observations`.
     """
     return build_observations(
-        force=force,
+        with_flanking=with_flanking,
         proteome_release=proteome_release,
-        build_mappings=build_mappings,
+        force=force,
         fetch_missing_proteomes=fetch_missing_proteomes,
         use_uniprot_search=use_uniprot_search,
-        verbose=verbose,
+        build_mappings=build_mappings,
     )
 
 
