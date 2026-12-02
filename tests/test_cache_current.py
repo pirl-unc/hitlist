@@ -294,5 +294,7 @@ def test_mappings_predicate_defaults_track_the_builder():
 
 
 def test_predicates_are_top_level_api():
-    assert hitlist.observations_cache_is_current is observations_cache_is_current
+    from hitlist.observations import mhc_bundle_is_current
+
+    assert hitlist.mhc_bundle_is_current is mhc_bundle_is_current
     assert hitlist.mappings_cache_is_current is mappings_cache_is_current

@@ -940,6 +940,28 @@ def build_observations(
     return published[MS_LIGAND_FILE]
 
 
+def build_mhc_bundle(
+    with_flanking: bool = True,
+    proteome_release: int = 112,
+    force: bool = False,
+    fetch_missing_proteomes: bool = True,
+    use_uniprot_search: bool = False,
+    build_mappings: bool = True,
+) -> Path:
+    """Build the multi-table MHC evidence bundle (MS elution, binding, other, samples, mappings) (#1035).
+
+    Canonical explicit name for :func:`build_observations`.
+    """
+    return build_observations(
+        with_flanking=with_flanking,
+        proteome_release=proteome_release,
+        force=force,
+        fetch_missing_proteomes=fetch_missing_proteomes,
+        use_uniprot_search=use_uniprot_search,
+        build_mappings=build_mappings,
+    )
+
+
 def _scan_source_tables(name, path, provenance, *, known_assays=None):
     """Apply the same source scan and partition normalization in either process."""
     import pyarrow as pa

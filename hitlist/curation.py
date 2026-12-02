@@ -494,7 +494,12 @@ def load_ms_acquisition() -> dict[str, dict]:
     Merged as a study-level fallback beneath ``pmid_overrides.yaml`` and per-arm
     ``ms_samples`` overrides.
     """
-    raw = load_curation_yaml(_data_path("ms_acquisition.yaml")) or {}
+    from pathlib import Path
+
+    path = Path(_data_path("ms_acquisition.yaml"))
+    if not path.is_file():
+        return {"pmids": {}, "submissions": {}}
+    raw = load_curation_yaml(str(path)) or {}
     if not isinstance(raw, dict):
         raise ValueError("ms_acquisition.yaml must be a mapping with 'pmids' and 'submissions'")
     pmids_out: dict[int, dict] = {}

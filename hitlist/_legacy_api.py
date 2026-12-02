@@ -238,4 +238,24 @@ _DEPRECATED_API: dict[str, str] = {
     "verify_cache_files": ".downloads",
     "prune_cache_bundles": ".downloads",
     "VersionedDatasetRegistry": ".downloads",
+    # Legacy generic *_observations / bare modality names superseded by explicit per-assay API (#1035)
+    "build_observations": ".builder",
+    "ensure_observations_built": ".observations",
+    "observations_cache_is_current": ".observations",
+    "load_observations": ".observations",
+    "load_ms_observations": ".observations",
+    "load_binding": ".observations",
+    "load_other_assays": ".observations",
+    "generate_observations_table": ".export",
+}
+
+_DEPRECATED_REPLACEMENTS: dict[str, str] = {
+    "build_observations": "build_mhc_bundle",
+    "ensure_observations_built": "ensure_mhc_bundle_built",
+    "observations_cache_is_current": "mhc_bundle_is_current",
+    "load_observations": "load_mhc_elution",
+    "load_ms_observations": "load_mhc_elution",
+    "load_binding": "load_mhc_binding",
+    "load_other_assays": "load_other_mhc_assays",
+    "generate_observations_table": "generate_mhc_elution_table",
 }

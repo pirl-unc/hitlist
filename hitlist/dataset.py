@@ -46,10 +46,13 @@ STALE_ROOT_CANDIDATES = (*INDEX_FILES, _LEGACY_MS_FILE, *MAPPING_FILES)
 # Friendly table aliases accepted by ``bundle_path()`` and ``hitlist path <table>`` (#989).
 BUNDLE_TABLE_ALIASES: dict[str, str] = {
     "mhc_ligand_ms_observations": MS_LIGAND_FILE,
+    "mhc_elution": MS_LIGAND_FILE,
     "observations": MS_LIGAND_FILE,
     "ms": MS_LIGAND_FILE,
     "ms_ligands": MS_LIGAND_FILE,
+    "mhc_binding": "binding.parquet",
     "binding": "binding.parquet",
+    "other_mhc": "other_assays.parquet",
     "other_assays": "other_assays.parquet",
     "other": "other_assays.parquet",
     "contributors": "observation_contributors.parquet",

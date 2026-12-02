@@ -412,7 +412,8 @@ def test_positive_ms_core_accepts_every_pinned_source_row():
 
 
 def test_package_index_loaders_verify_and_invalidate(tmp_path, monkeypatch):
-    from hitlist import load_binding, load_observations
+    from hitlist import load_mhc_binding as load_binding
+    from hitlist import load_mhc_elution as load_observations
 
     source = _source(tmp_path)
     mappings = source / "peptide_mappings.parquet"

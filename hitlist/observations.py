@@ -529,6 +529,30 @@ _ALIAS_ASSIGNMENTS = tuple(
 )
 
 
+@wraps(ensure_observations_built, assigned=_ALIAS_ASSIGNMENTS, updated=())
+def ensure_mhc_bundle_built(*args, **kwargs):
+    """Return the current local MHC bundle, building it when missing or stale (#1035)."""
+    return ensure_observations_built(*args, **kwargs)
+
+
+@wraps(load_other_assays, assigned=_ALIAS_ASSIGNMENTS, updated=())
+def load_other_mhc_assays(*args, **kwargs) -> pd.DataFrame:
+    """Load structural, non-MS, and negative-MS MHC assays (#1035)."""
+    return load_other_assays(*args, **kwargs)
+
+
+@wraps(observations_cache_is_current, assigned=_ALIAS_ASSIGNMENTS, updated=())
+def mhc_bundle_is_current(*args, **kwargs) -> bool | None:
+    """Whether the built multi-table MHC bundle is current, without building anything (#1035)."""
+    return observations_cache_is_current(*args, **kwargs)
+
+
+@wraps(load_observations, assigned=_ALIAS_ASSIGNMENTS, updated=())
+def load_mhc_elution(*args, **kwargs) -> pd.DataFrame:
+    """Load MS-eluted MHC ligand observations (#1035)."""
+    return load_observations(*args, **kwargs)
+
+
 @wraps(load_observations, assigned=_ALIAS_ASSIGNMENTS, updated=())
 def load_ms_observations(*args, **kwargs) -> pd.DataFrame:
     return load_observations(*args, **kwargs)
@@ -641,7 +665,21 @@ def load_binding(
     )
 
 
+@wraps(load_binding, assigned=_ALIAS_ASSIGNMENTS, updated=())
+def load_mhc_binding(*args, **kwargs) -> pd.DataFrame:
+    """Load MHC binding-assay observations (#1035)."""
+    return load_binding(*args, **kwargs)
+
+
 _VALID_EVIDENCE_MODALITIES: tuple[str, ...] = ("ms", "binding", "other")
+_EVIDENCE_MODALITY_ALIASES: dict[str, str] = {
+    "ms": "ms",
+    "mhc_elution": "ms",
+    "binding": "binding",
+    "mhc_binding": "binding",
+    "other": "other",
+    "other_mhc": "other",
+}
 
 
 @_index_snapshot
@@ -697,10 +735,13 @@ def load_all_evidence(
         raw_mods = [modalities] if isinstance(modalities, str) else list(modalities)
         selected_list: list[str] = []
         for mod in raw_mods:
-            key = str(mod).strip().lower()
-            if key not in _VALID_EVIDENCE_MODALITIES:
+            raw_key = str(mod).strip().lower()
+            key = _EVIDENCE_MODALITY_ALIASES.get(raw_key)
+            if key is None:
                 raise ValueError(
-                    f"Unknown evidence modality {mod!r}; expected one of {_VALID_EVIDENCE_MODALITIES}"
+                    f"Unknown evidence modality {mod!r}; expected one of "
+                    f"{_VALID_EVIDENCE_MODALITIES} (or explicit aliases "
+                    f"{tuple(k for k in _EVIDENCE_MODALITY_ALIASES if k not in _VALID_EVIDENCE_MODALITIES)})"
                 )
             if key not in selected_list:
                 selected_list.append(key)

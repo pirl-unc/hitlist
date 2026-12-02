@@ -3377,6 +3377,14 @@ def generate_observations_table(
     return result
 
 
+def generate_mhc_elution_table(*args, **kwargs) -> pd.DataFrame:
+    """Generate the curated MS-eluted MHC ligand export table (#1035).
+
+    Canonical explicit name for :func:`generate_observations_table`.
+    """
+    return generate_observations_table(*args, **kwargs)
+
+
 @dataset_snapshot()
 def generate_ms_observations_table(
     mhc_class: str | None = None,
