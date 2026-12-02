@@ -1,0 +1,471 @@
+# Non-human bulk (non-MHC) shotgun proteomics reference catalog (#1034, #666).
+#
+# All sources here are whole-proteome or multi-tissue shotgun LC-MS/MS compendia
+# (NOT MHC-ligand immunopeptidomics). They provide cross-species MS detectability
+# priors and whole-organism protein abundance ranks for non-human vertebrates
+# represented in hitlist's MHC elution corpus.
+#
+# Assets are acquired explicitly on demand via `hitlist.bulk_proteomics.fetch_nonhuman_bulk_source`
+# (never bundled in the PyPI wheel or downloaded implicitly during default offline builds).
+#
+# Schema conventions:
+# - `species`: canonical scientific binomial matching observations/samples/proteomes (#1034)
+# - `species_taxon_id`: NCBI Taxonomy ID (integer)
+# - `adapter`: "peptideatlas_apd" (peptide-level FASTA + APD_ensembl_hits.tsv)
+#              or "paxdb_v5" (protein-level whole-organism integrated ppm table)
+# - `granularity`: "peptide" or "protein"
+# - `sample_scope`: explicit aggregation scope (never fabricated as a cell line or single donor)
+
+schema_version: 1
+
+sources:
+  # ── PeptideAtlas peptide-level shotgun MS compendia (7 non-human vertebrates) ──
+
+  - source_id: PeptideAtlas_Mus_musculus_2026_10
+    adapter: peptideatlas_apd
+    species: "Mus musculus"
+    species_taxon_id: 10090
+    version: "2026-10-build-619"
+    pmid: 18451766
+    reference: "PMID:18451766"
+    study_label: "PeptideAtlas Mouse 2026-10"
+    title: "Mouse PeptideAtlas Build 2026-10 (build 619)"
+    build_url: "https://peptideatlas.org/builds/mouse/"
+    granularity: peptide
+    sample_scope: "multi_study_compendium"
+    digestion: tryptic
+    digestion_enzyme: "Trypsin (compendium dominant; TPP reprocessed)"
+    instrument: "multiple (compendium)"
+    fragmentation: "multiple (compendium)"
+    acquisition_mode: "DDA"
+    labeling: "mixed (compendium)"
+    search_engine: "Trans-Proteomic Pipeline (TPP)"
+    fdr: "build-level PeptideProphet/iProphet FDR"
+    quantification: "presence_only (compendium peptide detections)"
+    n_datasets: 125
+    n_experiments: 361
+    n_runs: 17990
+    n_distinct_peptides: 975859
+    n_canonical_proteins: 15634
+    license: "PeptideAtlas public build; acquired explicitly on demand, not redistributed"
+    limitations:
+      - "Aggregated multi-study compendium (125 datasets, 361 experiments, 17,990 runs); per-donor and per-tissue counts are not resolved in the flat APD export."
+      - "Shotgun bulk MS peptide detectability only; never MHC-ligand presentation."
+    assets:
+      fasta:
+        filename: APD_Mm_all.fasta
+        url: "https://peptideatlas.org/builds/mouse/202610/APD_Mm_all.fasta"
+        size_bytes: 31555980
+      hits:
+        filename: APD_ensembl_hits.tsv
+        url: "https://peptideatlas.org/builds/mouse/202610/APD_ensembl_hits.tsv"
+        size_bytes: 555179280
+
+  - source_id: PeptideAtlas_Gallus_gallus_2026_06
+    adapter: peptideatlas_apd
+    species: "Gallus gallus"
+    species_taxon_id: 9031
+    version: "2026-06-build-615"
+    pmid: 18451766
+    reference: "PMID:18451766"
+    study_label: "PeptideAtlas Chicken 2026-06"
+    title: "Chicken PeptideAtlas Build 2026-06 (build 615)"
+    build_url: "https://peptideatlas.org/builds/chicken/"
+    granularity: peptide
+    sample_scope: "multi_study_compendium"
+    digestion: tryptic
+    digestion_enzyme: "Trypsin (compendium dominant; TPP reprocessed)"
+    instrument: "multiple (compendium)"
+    fragmentation: "multiple (compendium)"
+    acquisition_mode: "DDA"
+    labeling: "mixed (compendium)"
+    search_engine: "Trans-Proteomic Pipeline (TPP)"
+    fdr: "build-level PeptideProphet/iProphet FDR"
+    quantification: "presence_only (compendium peptide detections)"
+    n_datasets: 32
+    n_experiments: 62
+    n_runs: 1737
+    n_distinct_peptides: 365728
+    n_canonical_proteins: 9527
+    license: "PeptideAtlas public build; acquired explicitly on demand, not redistributed"
+    limitations:
+      - "Aggregated multi-study compendium (32 datasets, 62 experiments, 1,737 runs); per-donor and per-tissue counts are not resolved in the flat APD export."
+      - "Shotgun bulk MS peptide detectability only; never MHC-ligand presentation."
+    assets:
+      fasta:
+        filename: APD_CHICK_all.fasta
+        url: "https://peptideatlas.org/builds/chicken/202606/APD_CHICK_all.fasta"
+        size_bytes: 10658689
+      hits:
+        filename: APD_ensembl_hits.tsv
+        url: "https://peptideatlas.org/builds/chicken/202606/APD_ensembl_hits.tsv"
+        size_bytes: 219162881
+
+  - source_id: PeptideAtlas_Rattus_norvegicus_2013_11
+    adapter: peptideatlas_apd
+    species: "Rattus norvegicus"
+    species_taxon_id: 10116
+    version: "2013-11-build-407"
+    pmid: 18451766
+    reference: "PMID:18451766"
+    study_label: "PeptideAtlas Rat 2013-11"
+    title: "Rat PeptideAtlas Build 2013-11 (build 407)"
+    build_url: "https://peptideatlas.org/builds/rat/"
+    granularity: peptide
+    sample_scope: "multi_study_compendium"
+    digestion: tryptic
+    digestion_enzyme: "Trypsin (compendium dominant; TPP reprocessed)"
+    instrument: "multiple (compendium)"
+    fragmentation: "multiple (compendium)"
+    acquisition_mode: "DDA"
+    labeling: "mixed (compendium)"
+    search_engine: "Trans-Proteomic Pipeline (TPP)"
+    fdr: "build-level PeptideProphet/iProphet FDR"
+    quantification: "presence_only (compendium peptide detections)"
+    n_experiments: 20
+    n_distinct_peptides: 287548
+    n_canonical_proteins: 8956
+    license: "PeptideAtlas public build; acquired explicitly on demand, not redistributed"
+    limitations:
+      - "Aggregated multi-study compendium (20 experiments, 2.90M PSMs); per-donor counts unresolved in the flat APD export."
+      - "Older 2013-11 build contains legacy IPI alongside Ensembl/UniProt identifiers; UniProt/Ensembl accessions are parsed separately."
+      - "Shotgun bulk MS peptide detectability only; never MHC-ligand presentation."
+    assets:
+      fasta:
+        filename: APD_Rn_all.fasta
+        url: "https://peptideatlas.org/builds/rat/201311/APD_Rn_all.fasta"
+        size_bytes: 8293445
+      hits:
+        filename: APD_ensembl_hits.tsv
+        url: "https://peptideatlas.org/builds/rat/201311/APD_ensembl_hits.tsv"
+        size_bytes: 69274848
+
+  - source_id: PeptideAtlas_Canis_lupus_familiaris_2024_01
+    adapter: peptideatlas_apd
+    species: "Canis lupus familiaris"
+    species_taxon_id: 9615
+    version: "2024-01-build-573"
+    pmid: null
+    reference: "DOI:10.1038/s41597-026-06647-z"
+    study_label: "PeptideAtlas Canine 2024-01"
+    title: "Canine PeptideAtlas Build 2024-01 (build 573; Labrador tissue & fluid atlas)"
+    build_url: "https://peptideatlas.org/builds/canine/"
+    granularity: peptide
+    sample_scope: "multi_tissue_and_fluid_compendium"
+    digestion: tryptic
+    digestion_enzyme: "Trypsin"
+    instrument: "timsTOF Pro / Q Exactive"
+    fragmentation: "CID/HCD"
+    acquisition_mode: "DDA"
+    labeling: "label-free"
+    search_engine: "Trans-Proteomic Pipeline (TPP)"
+    fdr: "0.1% experiment PSM FDR"
+    quantification: "presence_only (flat APD export; use hitlist.canine_bulk for per-sample SQLite counts)"
+    n_datasets: 1
+    n_experiments: 18
+    n_runs: 138
+    n_distinct_peptides: 148211
+    n_canonical_proteins: 10264
+    license: "PeptideAtlas public build; acquired explicitly on demand, not redistributed"
+    limitations:
+      - "Combines stillborn female and 6-month male tissue donors plus separate adult plasma/urine donors; per-dog counts unresolved. Use hitlist.canine_bulk for full sample/pool provenance (#666)."
+      - "Shotgun bulk MS peptide detectability only; never DLA presentation or vital-organ blacklist evidence."
+    assets:
+      fasta:
+        filename: APD_Cf_all.fasta
+        url: "https://peptideatlas.org/builds/canine/202401/APD_Cf_all.fasta"
+        size_bytes: 4574886
+      hits:
+        filename: APD_ensembl_hits.tsv
+        url: "https://peptideatlas.org/builds/canine/202401/APD_ensembl_hits.tsv"
+        size_bytes: 46163374
+
+  - source_id: PeptideAtlas_Sus_scrofa_2014_11
+    adapter: peptideatlas_apd
+    species: "Sus scrofa"
+    species_taxon_id: 9823
+    version: "2014-11"
+    pmid: 26699206
+    reference: "PMID:26699206"
+    study_label: "PeptideAtlas Pig 2014-11"
+    title: "The Pig PeptideAtlas: A Resource for Systems Biology in Animal Production and Biomedicine"
+    build_url: "https://peptideatlas.org/builds/pig/"
+    granularity: peptide
+    sample_scope: "multi_tissue_and_fluid_compendium"
+    digestion: tryptic
+    digestion_enzyme: "Trypsin (compendium dominant; TPP reprocessed)"
+    instrument: "multiple (compendium)"
+    fragmentation: "multiple (compendium)"
+    acquisition_mode: "DDA"
+    labeling: "mixed (compendium)"
+    search_engine: "Trans-Proteomic Pipeline (TPP)"
+    fdr: "build-level PeptideProphet/iProphet FDR"
+    quantification: "presence_only (compendium peptide detections)"
+    n_datasets: 2
+    n_experiments: 320
+    n_runs: 3840
+    n_distinct_peptides: 87799
+    n_canonical_proteins: 7139
+    license: "PeptideAtlas public build; acquired explicitly on demand, not redistributed"
+    limitations:
+      - "Aggregated multi-tissue/body-fluid compendium (320 experiments, 3,840 runs); per-animal counts unresolved in the flat APD export."
+      - "Shotgun bulk MS peptide detectability only; never SLA MHC-ligand presentation."
+    assets:
+      fasta:
+        filename: APD_Pig_all.fasta
+        url: "https://peptideatlas.org/builds/pig/201411/APD_Pig_all.fasta"
+        size_bytes: 2569984
+      hits:
+        filename: APD_ensembl_hits.tsv
+        url: "https://peptideatlas.org/builds/pig/201411/APD_ensembl_hits.tsv"
+        size_bytes: 23325846
+
+  - source_id: PeptideAtlas_Equus_caballus_2013_04
+    adapter: peptideatlas_apd
+    species: "Equus caballus"
+    species_taxon_id: 9796
+    version: "2013-04-build-378"
+    pmid: 24436130
+    reference: "PMID:24436130"
+    study_label: "PeptideAtlas Horse 2013-04"
+    title: "The Equine PeptideAtlas: A Resource for Developing Proteomics-Based Veterinary Research"
+    build_url: "https://peptideatlas.org/builds/horse/"
+    granularity: peptide
+    sample_scope: "multi_tissue_and_fluid_compendium"
+    digestion: tryptic
+    digestion_enzyme: "Trypsin (compendium dominant; TPP reprocessed)"
+    instrument: "multiple (compendium)"
+    fragmentation: "multiple (compendium)"
+    acquisition_mode: "DDA"
+    labeling: "mixed (compendium)"
+    search_engine: "Trans-Proteomic Pipeline (TPP)"
+    fdr: "build-level PeptideProphet/iProphet FDR"
+    quantification: "presence_only (compendium peptide detections)"
+    n_experiments: 51
+    n_distinct_peptides: 23937
+    n_canonical_proteins: 2622
+    license: "PeptideAtlas public build; acquired explicitly on demand, not redistributed"
+    limitations:
+      - "Aggregated multi-tissue/body-fluid compendium (51 experiments, 516K PSMs); per-animal counts unresolved."
+      - "Shotgun bulk MS peptide detectability only; never ELA MHC-ligand presentation."
+    assets:
+      fasta:
+        filename: APD_MYG_all.fasta
+        url: "https://peptideatlas.org/builds/horse/201304/APD_MYG_all.fasta"
+        size_bytes: 639963
+      hits:
+        filename: APD_ensembl_hits.tsv
+        url: "https://peptideatlas.org/builds/horse/201304/APD_ensembl_hits.tsv"
+        size_bytes: 3512548
+
+  - source_id: PeptideAtlas_Bos_taurus_2011_12
+    adapter: peptideatlas_apd
+    species: "Bos taurus"
+    species_taxon_id: 9913
+    version: "2011-12-build-320"
+    pmid: 22837157
+    reference: "PMID:22837157"
+    study_label: "PeptideAtlas Cow Milk 2011-12"
+    title: "A Bovine PeptideAtlas of Milk and Mammary Gland Proteomes"
+    build_url: "https://peptideatlas.org/builds/cow/"
+    granularity: peptide
+    sample_scope: "milk_and_mammary_compendium"
+    digestion: tryptic
+    digestion_enzyme: "Trypsin (compendium dominant; TPP reprocessed)"
+    instrument: "multiple (compendium)"
+    fragmentation: "multiple (compendium)"
+    acquisition_mode: "DDA"
+    labeling: "mixed (compendium)"
+    search_engine: "Trans-Proteomic Pipeline (TPP)"
+    fdr: "build-level PeptideProphet/iProphet FDR"
+    quantification: "presence_only (compendium peptide detections)"
+    n_datasets: 1
+    n_experiments: 109
+    n_runs: 1519
+    n_distinct_peptides: 8450
+    n_canonical_proteins: 1916
+    license: "PeptideAtlas public build; acquired explicitly on demand, not redistributed"
+    limitations:
+      - "Tissue-restricted compendium (milk and mammary gland proteomes; 109 experiments, 1,519 runs); pair with PaxDb5_Bos_taurus for whole-organism bovine protein abundance."
+      - "Shotgun bulk MS peptide detectability only; never BoLA MHC-ligand presentation."
+    assets:
+      fasta:
+        filename: APD_Bt_all.fasta
+        url: "https://peptideatlas.org/builds/cow/201112/APD_Bt_all.fasta"
+        size_bytes: 248371
+      hits:
+        filename: APD_ensembl_hits.tsv
+        url: "https://peptideatlas.org/builds/cow/201112/APD_ensembl_hits.tsv"
+        size_bytes: 1557915
+
+  # ── PaxDb 5.0 whole-organism integrated protein abundance compendia (CC BY 4.0) ──
+
+  - source_id: PaxDb5_Mus_musculus
+    adapter: paxdb_v5
+    species: "Mus musculus"
+    species_taxon_id: 10090
+    version: "5.0-2023"
+    pmid: 37659604
+    reference: "PMID:37659604"
+    study_label: "PaxDb 5.0 Mouse"
+    title: "PaxDb 5.0 Mus musculus Whole Organism Integrated Protein Abundance"
+    build_url: "https://pax-db.org/species/10090"
+    granularity: protein
+    sample_scope: "whole_organism_compendium"
+    digestion: tryptic
+    digestion_enzyme: "Trypsin (compendium dominant)"
+    instrument: "multiple (compendium)"
+    fragmentation: "multiple (compendium)"
+    acquisition_mode: "DDA"
+    labeling: "mixed (compendium)"
+    search_engine: "multiple (PaxDb 5.0 weighted integration)"
+    fdr: "source-study FDR"
+    quantification: "ppm (PaxDb 5.0 integrated whole-organism parts-per-million)"
+    n_proteins: 19871
+    proteome_coverage_pct: 90
+    license: "CC BY 4.0"
+    limitations:
+      - "Weighted multi-study whole-organism protein abundance integration in ppm; individual peptides and tissue-specific profiles are not resolved in this integrated file."
+      - "Shotgun bulk MS protein abundance only; never MHC-ligand presentation."
+    assets:
+      table:
+        filename: 10090-WHOLE_ORGANISM-integrated.txt
+        url: "https://pax-db.org/downloads/5.0/datasets/10090/10090-WHOLE_ORGANISM-integrated.txt"
+        size_bytes: 605989
+        sha256: "c11fda7a2027b65763f7698a2e0a00a93255dece7eb45cf1f19c6d4b96e1a6b6"
+
+  - source_id: PaxDb5_Rattus_norvegicus
+    adapter: paxdb_v5
+    species: "Rattus norvegicus"
+    species_taxon_id: 10116
+    version: "5.0-2023"
+    pmid: 37659604
+    reference: "PMID:37659604"
+    study_label: "PaxDb 5.0 Rat"
+    title: "PaxDb 5.0 Rattus norvegicus Whole Organism Integrated Protein Abundance"
+    build_url: "https://pax-db.org/species/10116"
+    granularity: protein
+    sample_scope: "whole_organism_compendium"
+    digestion: tryptic
+    digestion_enzyme: "Trypsin (compendium dominant)"
+    instrument: "multiple (compendium)"
+    fragmentation: "multiple (compendium)"
+    acquisition_mode: "DDA"
+    labeling: "mixed (compendium)"
+    search_engine: "multiple (PaxDb 5.0 weighted integration)"
+    fdr: "source-study FDR"
+    quantification: "ppm (PaxDb 5.0 integrated whole-organism parts-per-million)"
+    n_proteins: 16729
+    proteome_coverage_pct: 73
+    license: "CC BY 4.0"
+    limitations:
+      - "Weighted multi-study whole-organism protein abundance integration in ppm; individual peptides and per-tissue profiles are not resolved in this integrated file."
+      - "Shotgun bulk MS protein abundance only; never MHC-ligand presentation."
+    assets:
+      table:
+        filename: 10116-WHOLE_ORGANISM-integrated.txt
+        url: "https://pax-db.org/downloads/5.0/datasets/10116/10116-WHOLE_ORGANISM-integrated.txt"
+        size_bytes: 506912
+        sha256: "a81143cb0e9b0ffc11dc014b4ff6bccaa77cca05dc891d0f196254e0c06406cc"
+
+  - source_id: PaxDb5_Gallus_gallus
+    adapter: paxdb_v5
+    species: "Gallus gallus"
+    species_taxon_id: 9031
+    version: "5.0-2023"
+    pmid: 37659604
+    reference: "PMID:37659604"
+    study_label: "PaxDb 5.0 Chicken"
+    title: "PaxDb 5.0 Gallus gallus Whole Organism Integrated Protein Abundance"
+    build_url: "https://pax-db.org/species/9031"
+    granularity: protein
+    sample_scope: "whole_organism_compendium"
+    digestion: tryptic
+    digestion_enzyme: "Trypsin (compendium dominant)"
+    instrument: "multiple (compendium)"
+    fragmentation: "multiple (compendium)"
+    acquisition_mode: "DDA"
+    labeling: "mixed (compendium)"
+    search_engine: "multiple (PaxDb 5.0 weighted integration)"
+    fdr: "source-study FDR"
+    quantification: "ppm (PaxDb 5.0 integrated whole-organism parts-per-million)"
+    n_proteins: 12266
+    proteome_coverage_pct: 79
+    license: "CC BY 4.0"
+    limitations:
+      - "Weighted multi-study whole-organism protein abundance integration in ppm; individual peptides and per-tissue profiles are not resolved in this integrated file."
+      - "Shotgun bulk MS protein abundance only; never MHC-ligand presentation."
+    assets:
+      table:
+        filename: 9031-WHOLE_ORGANISM-integrated.txt
+        url: "https://pax-db.org/downloads/5.0/datasets/9031/9031-WHOLE_ORGANISM-integrated.txt"
+        size_bytes: 360213
+        sha256: "9dfd1e7ce316ca62a0d51837460ed85e9532f705bd484efb06b9cacf77fa133f"
+
+  - source_id: PaxDb5_Bos_taurus
+    adapter: paxdb_v5
+    species: "Bos taurus"
+    species_taxon_id: 9913
+    version: "5.0-2023"
+    pmid: 37659604
+    reference: "PMID:37659604"
+    study_label: "PaxDb 5.0 Cow"
+    title: "PaxDb 5.0 Bos taurus Whole Organism Integrated Protein Abundance"
+    build_url: "https://pax-db.org/species/9913"
+    granularity: protein
+    sample_scope: "whole_organism_compendium"
+    digestion: tryptic
+    digestion_enzyme: "Trypsin (compendium dominant)"
+    instrument: "multiple (compendium)"
+    fragmentation: "multiple (compendium)"
+    acquisition_mode: "DDA"
+    labeling: "mixed (compendium)"
+    search_engine: "multiple (PaxDb 5.0 weighted integration)"
+    fdr: "source-study FDR"
+    quantification: "ppm (PaxDb 5.0 integrated whole-organism parts-per-million)"
+    n_proteins: 10879
+    proteome_coverage_pct: 54
+    license: "CC BY 4.0"
+    limitations:
+      - "Weighted multi-study whole-organism protein abundance integration in ppm (54% proteome coverage); individual peptides and per-tissue profiles are not resolved in this integrated file."
+      - "Shotgun bulk MS protein abundance only; never BoLA MHC-ligand presentation."
+    assets:
+      table:
+        filename: 9913-WHOLE_ORGANISM-integrated.txt
+        url: "https://pax-db.org/downloads/5.0/datasets/9913/9913-WHOLE_ORGANISM-integrated.txt"
+        size_bytes: 321348
+        sha256: "6d92918aa11c99e4c7a0f42917506e63e25746d475f907c5fcacca79c8e5b5c8"
+
+  - source_id: PaxDb5_Sus_scrofa
+    adapter: paxdb_v5
+    species: "Sus scrofa"
+    species_taxon_id: 9823
+    version: "5.0-2023"
+    pmid: 37659604
+    reference: "PMID:37659604"
+    study_label: "PaxDb 5.0 Pig"
+    title: "PaxDb 5.0 Sus scrofa Whole Organism Integrated Protein Abundance"
+    build_url: "https://pax-db.org/species/9823"
+    granularity: protein
+    sample_scope: "whole_organism_compendium"
+    digestion: tryptic
+    digestion_enzyme: "Trypsin (compendium dominant)"
+    instrument: "multiple (compendium)"
+    fragmentation: "multiple (compendium)"
+    acquisition_mode: "DDA"
+    labeling: "mixed (compendium)"
+    search_engine: "multiple (PaxDb 5.0 weighted integration)"
+    fdr: "source-study FDR"
+    quantification: "ppm (PaxDb 5.0 integrated whole-organism parts-per-million)"
+    n_proteins: 8416
+    proteome_coverage_pct: 39
+    license: "CC BY 4.0"
+    limitations:
+      - "Weighted multi-study whole-organism protein abundance integration in ppm (39% proteome coverage); individual peptides and per-tissue profiles are not resolved in this integrated file."
+      - "Shotgun bulk MS protein abundance only; never SLA MHC-ligand presentation."
+    assets:
+      table:
+        filename: 9823-WHOLE_ORGANISM-integrated.txt
+        url: "https://pax-db.org/downloads/5.0/datasets/9823/9823-WHOLE_ORGANISM-integrated.txt"
+        size_bytes: 246608
+        sha256: "8f895875f86429aeabec5264a95481dfcc15473b8c0458aa0d1ffbb52682bb7f"
