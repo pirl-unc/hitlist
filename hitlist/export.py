@@ -2827,10 +2827,31 @@ def _run_curated_sample_attribution(
             )
             return rec if has_any else None
 
+        # Never backfill study-level acquisition defaults onto fields where a
+        # multi-arm PMID's curated ms_samples disagree (#18): an unresolved
+        # multi-arm row was intentionally blanked by _consensus_meta().
+        heterogeneous_by_pmid: dict[int, set[str]] = {}
+        if not samples.empty and "pmid" in samples.columns:
+            avail_acq_cols = [c for c in _study_acq_cols if c in samples.columns]
+            for pmid_val, grp in samples.groupby("pmid"):
+                if pd.isna(pmid_val) or len(grp) <= 1:
+                    continue
+                het_cols: set[str] = set()
+                for col in avail_acq_cols:
+                    vals = {str(v).strip() if pd.notna(v) else "" for v in grp[col].tolist()}
+                    if len(vals) > 1:
+                        het_cols.add(col)
+                if het_cols:
+                    heterogeneous_by_pmid[int(pmid_val)] = het_cols
+
         study_acq_rows = []
         for k in all_study_pmids:
             rec = _acq_record(overrides.get(k, {}), ms_acq_pmids.get(k, {}))
             if rec is not None:
+                het_cols = heterogeneous_by_pmid.get(int(k))
+                if het_cols:
+                    for col in het_cols:
+                        rec[col] = "unknown" if col in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS else ""
                 study_acq_rows.append({"_pmid_int": int(k), **rec})
         if study_acq_rows:
             study_acq_df = pd.DataFrame(study_acq_rows).set_index("_pmid_int")
