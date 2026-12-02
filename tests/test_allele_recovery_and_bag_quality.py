@@ -282,7 +282,7 @@ def test_annotate_allele_bag_quality_locus_pairing_completeness_and_predicted():
     patterns_df = pd.DataFrame({"mhc": ["", "", "", "", "", "Saha-UA Saha-UB Saha-UC Saha-UD", ""]})
     pattern_codes = pd.RangeIndex(len(obs)).to_numpy(dtype="int32")
 
-    ann = mhc_genotypes.annotate_allele_bag_quality(
+    ann = mhc_genotypes.annotate_allele_set_quality(
         obs,
         patterns_df=patterns_df,
         pattern_codes=pattern_codes,
@@ -293,7 +293,7 @@ def test_annotate_allele_bag_quality_locus_pairing_completeness_and_predicted():
         "monoallelic",
         "monoallelic",
         "monoallelic",
-        "multi_allelic_bag",
+        "multi_allelic",
         "locus_only",
         "class_only_unknown",
     ]
@@ -306,7 +306,7 @@ def test_annotate_allele_bag_quality_locus_pairing_completeness_and_predicted():
         "untyped",
         "untyped",
     ]
-    assert ann["mhc_bag_completeness"].astype(str).tolist() == [
+    assert ann["mhc_allele_set_completeness"].astype(str).tolist() == [
         "complete",
         "complete",
         "complete",
@@ -331,7 +331,7 @@ def test_annotate_allele_bag_quality_locus_pairing_completeness_and_predicted():
     for col in (
         "mhc_locus_set",
         "mhc_allele_cardinality",
-        "mhc_bag_completeness",
+        "mhc_allele_set_completeness",
         "allele_pairing_status",
         "has_predicted_restriction",
     ):
@@ -365,3 +365,17 @@ def test_export_attribute_patterns_then_recover_on_minimal_frame(_isolated_curat
     rec = mhc_genotypes.recover_bundle_allele_sets(obs, patterns_df=pats, pattern_codes=codes)
     assert rec.loc[0, "mhc_allele_set"] == "HLA-A*02:01;HLA-B*07:02;HLA-C*07:02"
     assert rec.loc[0, "mhc_allele_provenance"] == "reference_cell_line_genotype"
+
+
+def test_allele_set_completeness_terminology_and_compat_aliases_1053():
+    assert "multi_allelic" in mhc_genotypes.MHC_ALLELE_CARDINALITY_VALUES
+    assert "multi_allelic_bag" not in mhc_genotypes.MHC_ALLELE_CARDINALITY_VALUES
+    assert "mhc_allele_set_completeness" in mhc_genotypes.ALLELE_SET_QUALITY_COLUMNS
+    assert "mhc_bag_completeness" not in mhc_genotypes.ALLELE_SET_QUALITY_COLUMNS
+    assert mhc_genotypes.ALLELE_BAG_QUALITY_COLUMNS == mhc_genotypes.ALLELE_SET_QUALITY_COLUMNS
+    assert (
+        mhc_genotypes.MHC_BAG_COMPLETENESS_VALUES
+        == mhc_genotypes.MHC_ALLELE_SET_COMPLETENESS_VALUES
+    )
+    assert mhc_genotypes.annotate_allele_bag_quality is mhc_genotypes.annotate_allele_set_quality
+    assert mhc_genotypes._classify_bag_quality is mhc_genotypes._classify_allele_set_quality

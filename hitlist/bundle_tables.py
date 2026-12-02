@@ -173,7 +173,7 @@ SAMPLE_CONTEXT_EXTRA_COLUMNS: tuple[str, ...] = (
     "has_bulk_proteomics",
     "mhc_locus_set",
     "mhc_allele_cardinality",
-    "mhc_bag_completeness",
+    "mhc_allele_set_completeness",
     "allele_pairing_status",
     "has_predicted_restriction",
     "n_class_label_implausible_rows",
@@ -1075,8 +1075,8 @@ def build_samples_table(
     grouped["has_line_expression"] = pd.Series(has_line_expr, index=grouped.index, dtype=bool)
     grouped["has_bulk_proteomics"] = pd.Series(has_bulk_prot, index=grouped.index, dtype=bool)
 
-    # Bag-quality, locus-tier, and pairing status summary on each sample row.
-    from .mhc_genotypes import _classify_bag_quality
+    # Allele-set quality, locus-tier, and pairing status summary on each sample row.
+    from .mhc_genotypes import _classify_allele_set_quality
 
     grouped["mhc_locus_set"] = grouped["mhc_locus_set"].astype("string").fillna("")
     sample_prov = grouped.pop("_sample_mhc_prov").astype("string").fillna("")
@@ -1088,12 +1088,12 @@ def build_samples_table(
         sample_prov.tolist(),
         grouped["mhc_locus_set"].tolist(),
     ):
-        card, comp, pair = _classify_bag_quality(aset_v, prov_v, "", locus_v)
+        card, comp, pair = _classify_allele_set_quality(aset_v, prov_v, "", locus_v)
         cards.append(card)
         comps.append(comp)
         pairs.append(pair)
     grouped["mhc_allele_cardinality"] = pd.Series(cards, index=grouped.index, dtype="string")
-    grouped["mhc_bag_completeness"] = pd.Series(comps, index=grouped.index, dtype="string")
+    grouped["mhc_allele_set_completeness"] = pd.Series(comps, index=grouped.index, dtype="string")
     grouped["allele_pairing_status"] = pd.Series(pairs, index=grouped.index, dtype="string")
     grouped["has_predicted_restriction"] = grouped["has_predicted_restriction"].astype(bool)
 

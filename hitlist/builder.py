@@ -1247,7 +1247,7 @@ def _build_observations(
         write_bundle_summary_tables,
     )
     from .export import attribute_observation_condition_patterns
-    from .mhc_genotypes import annotate_allele_bag_quality, recover_bundle_allele_sets
+    from .mhc_genotypes import annotate_allele_set_quality, recover_bundle_allele_sets
     from .peptide_modifications import annotate_ptm_and_contaminant_provenance
 
     provenance_meta = provenance.write((obs, binding, other), contributors_path())
@@ -1257,7 +1257,7 @@ def _build_observations(
         patterns_df=precomputed_patterns[0],
         pattern_codes=precomputed_patterns[1],
     )
-    obs = annotate_allele_bag_quality(
+    obs = annotate_allele_set_quality(
         obs,
         patterns_df=precomputed_patterns[0],
         pattern_codes=precomputed_patterns[1],
