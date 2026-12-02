@@ -142,3 +142,27 @@ class TestVectorizedGetIndex:
         ]
         assert iedb_100["n_peptides"] == 1
         assert iedb_100["n_observations"] == 2
+
+
+class TestExportRowDictsOptimization:
+    def test_frame_row_dicts_preserves_values_and_handles_empty(self):
+        from hitlist.export import _frame_row_dicts
+
+        assert _frame_row_dicts(pd.DataFrame()) == []
+        df = pd.DataFrame(
+            {
+                "pmid": pd.Series([100, 200], dtype="Int64"),
+                "label": pd.Series(["ArmA", "ArmB"], dtype="string"),
+                "flag": [True, False],
+            }
+        )
+        rows = _frame_row_dicts(df)
+        assert rows == [
+            {"pmid": 100, "label": "ArmA", "flag": True},
+            {"pmid": 200, "label": "ArmB", "flag": False},
+        ]
+        subset = _frame_row_dicts(df, ("pmid", "label", "missing_col"))
+        assert subset == [
+            {"pmid": 100, "label": "ArmA"},
+            {"pmid": 200, "label": "ArmB"},
+        ]
