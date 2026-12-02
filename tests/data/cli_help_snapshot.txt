@@ -1129,7 +1129,7 @@ usage: hitlist export bulk-proteomics [-h] [--granularity {peptide,protein,both}
                                       [--cell-line CELL_LINE [CELL_LINE ...]]
                                       [--gene-name GENE_NAME [GENE_NAME ...]]
                                       [--uniprot-acc UNIPROT_ACC [UNIPROT_ACC ...]]
-                                      [--source {CCLE_Nusinow_2020,Bekker-Jensen_2017}]
+                                      [--species SPECIES [SPECIES ...]] [--source SOURCE]
                                       [--digestion-enzyme DIGESTION_ENZYME [DIGESTION_ENZYME ...]]
                                       [--n-fractions N_FRACTIONS [N_FRACTIONS ...]]
                                       [--enrichment {none,TiO2,both}]
@@ -1149,8 +1149,10 @@ options:
                         Filter to one or more HGNC gene symbols (exact match).
   --uniprot-acc UNIPROT_ACC [UNIPROT_ACC ...]
                         Filter peptide rows to one or more UniProt accessions (exact match).
-  --source {CCLE_Nusinow_2020,Bekker-Jensen_2017}
-                        Restrict to one bulk proteomics source.
+  --species SPECIES [SPECIES ...]
+                        Filter to one or more species (canonical binomial, common alias, or NCBI
+                        TaxID, e.g. 'Homo sapiens', 'Mus musculus', 'Bos taurus', 10090).
+  --source SOURCE       Restrict to one bulk proteomics source ID (human or non-human catalog).
   --digestion-enzyme DIGESTION_ENZYME [DIGESTION_ENZYME ...]
                         Filter to one or more enzymes: 'Trypsin/P (cleaves K/R except before P)',
                         'Chymotrypsin', 'GluC', 'LysC'.
@@ -1177,7 +1179,7 @@ usage: hitlist export bulk [-h] [--granularity {peptide,protein,both}]
                            [--cell-line CELL_LINE [CELL_LINE ...]]
                            [--gene-name GENE_NAME [GENE_NAME ...]]
                            [--uniprot-acc UNIPROT_ACC [UNIPROT_ACC ...]]
-                           [--source {CCLE_Nusinow_2020,Bekker-Jensen_2017}]
+                           [--species SPECIES [SPECIES ...]] [--source SOURCE]
                            [--digestion-enzyme DIGESTION_ENZYME [DIGESTION_ENZYME ...]]
                            [--n-fractions N_FRACTIONS [N_FRACTIONS ...]]
                            [--enrichment {none,TiO2,both}]
@@ -1196,8 +1198,10 @@ options:
                         Filter to one or more HGNC gene symbols (exact match).
   --uniprot-acc UNIPROT_ACC [UNIPROT_ACC ...]
                         Filter peptide rows to one or more UniProt accessions (exact match).
-  --source {CCLE_Nusinow_2020,Bekker-Jensen_2017}
-                        Restrict to one bulk proteomics source.
+  --species SPECIES [SPECIES ...]
+                        Filter to one or more species (canonical binomial, common alias, or NCBI
+                        TaxID, e.g. 'Homo sapiens', 'Mus musculus', 'Bos taurus', 10090).
+  --source SOURCE       Restrict to one bulk proteomics source ID (human or non-human catalog).
   --digestion-enzyme DIGESTION_ENZYME [DIGESTION_ENZYME ...]
                         Filter to one or more enzymes: 'Trypsin/P (cleaves K/R except before P)',
                         'Chymotrypsin', 'GluC', 'LysC'.
@@ -1643,7 +1647,7 @@ usage: hitlist proteomics [-h] [--granularity {peptide,protein,both}]
                           [--cell-line CELL_LINE [CELL_LINE ...]]
                           [--gene-name GENE_NAME [GENE_NAME ...]]
                           [--uniprot-acc UNIPROT_ACC [UNIPROT_ACC ...]]
-                          [--source {CCLE_Nusinow_2020,Bekker-Jensen_2017}]
+                          [--species SPECIES [SPECIES ...]] [--source SOURCE]
                           [--digestion-enzyme DIGESTION_ENZYME [DIGESTION_ENZYME ...]]
                           [--n-fractions N_FRACTIONS [N_FRACTIONS ...]]
                           [--enrichment {none,TiO2,both}]
@@ -1662,8 +1666,10 @@ options:
                         Filter to one or more HGNC gene symbols (exact match).
   --uniprot-acc UNIPROT_ACC [UNIPROT_ACC ...]
                         Filter peptide rows to one or more UniProt accessions (exact match).
-  --source {CCLE_Nusinow_2020,Bekker-Jensen_2017}
-                        Restrict to one bulk proteomics source.
+  --species SPECIES [SPECIES ...]
+                        Filter to one or more species (canonical binomial, common alias, or NCBI
+                        TaxID, e.g. 'Homo sapiens', 'Mus musculus', 'Bos taurus', 10090).
+  --source SOURCE       Restrict to one bulk proteomics source ID (human or non-human catalog).
   --digestion-enzyme DIGESTION_ENZYME [DIGESTION_ENZYME ...]
                         Filter to one or more enzymes: 'Trypsin/P (cleaves K/R except before P)',
                         'Chymotrypsin', 'GluC', 'LysC'.

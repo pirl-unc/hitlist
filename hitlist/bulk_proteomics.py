@@ -44,6 +44,10 @@ columns) and fall back to the packaged CSVs when it has not been built.
 
 from __future__ import annotations
 
+import copy
+import csv
+import math
+import re
 import warnings
 from collections.abc import Iterable
 from functools import lru_cache
@@ -57,6 +61,14 @@ from .curation_yaml import load_curation_yaml
 from .dataset import dataset_path, dataset_snapshot
 
 _DATA_MODULE = "hitlist.data.bulk_proteomics"
+_NONHUMAN_CATALOG_FILENAME = "nonhuman_sources.yaml"
+_SAFE_COMPONENT_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*")
+_SHA256_RE = re.compile(r"[0-9a-f]{64}")
+_UNIPROT_ACC_RE = re.compile(
+    r"^(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})(?:-\d+)?$"
+)
+_ENSEMBL_PROT_RE = re.compile(r"^ENS[A-Z]{0,6}P\d+(?:\.\d+)?$")
+_CONTAM_OR_DECOY_PREFIXES = ("DECOY_", "CONTAM_", "REV_", "SHUFFLE_", "RAND_")
 
 
 def bulk_proteomics_path() -> Path:
@@ -83,23 +95,27 @@ def _bulk_data_path(filename: str) -> str:
 def _load_ccle() -> pd.DataFrame:
     df = pd.read_csv(_bulk_data_path("ccle_nusinow_2020.csv.gz"), compression="gzip")
     df["source"] = "CCLE_Nusinow_2020"
-    return df
+    if "species" not in df.columns:
+        df["species"] = "Homo sapiens"
+    return _normalize_bulk_species(df)
 
 
 @lru_cache(maxsize=1)
 def _load_bj_protein() -> pd.DataFrame:
-    return _curate_bj_metadata(
-        pd.read_csv(
-            _bulk_data_path("bekker_jensen_2017_protein_abundance.csv.gz"), compression="gzip"
-        )
+    df = pd.read_csv(
+        _bulk_data_path("bekker_jensen_2017_protein_abundance.csv.gz"), compression="gzip"
     )
+    if "species" not in df.columns:
+        df["species"] = "Homo sapiens"
+    return _curate_bj_metadata(df)
 
 
 @lru_cache(maxsize=1)
 def _load_bj() -> pd.DataFrame:
-    return _curate_bj_metadata(
-        pd.read_csv(_bulk_data_path("bekker_jensen_2017_peptides.csv.gz"), compression="gzip")
-    )
+    df = pd.read_csv(_bulk_data_path("bekker_jensen_2017_peptides.csv.gz"), compression="gzip")
+    if "species" not in df.columns:
+        df["species"] = "Homo sapiens"
+    return _curate_bj_metadata(df)
 
 
 def _correct_bj_reference(df: pd.DataFrame) -> pd.DataFrame:
@@ -210,6 +226,62 @@ def _load_parquet_or_none() -> pd.DataFrame | None:
             stacklevel=2,
         )
         return None
+
+
+def _normalize_species_filters(
+    species: str | int | Iterable[str | int],
+) -> tuple[set[str], set[int]]:
+    """Resolve user-supplied species filters (binomials, aliases, or NCBI TaxIDs)."""
+    from .curation import canonical_binomial_species, canonical_species_taxon_id
+
+    if isinstance(species, (str, int)):
+        items = [species]
+    else:
+        items = list(species)
+    names: set[str] = set()
+    taxids: set[int] = set()
+    for item in items:
+        if isinstance(item, int) and not isinstance(item, bool):
+            taxids.add(item)
+            continue
+        raw = str(item or "").strip()
+        if not raw:
+            continue
+        if raw.isdigit():
+            taxids.add(int(raw))
+            continue
+        canon = canonical_binomial_species(raw)
+        if canon:
+            names.add(canon.casefold())
+            tid = canonical_species_taxon_id(canon)
+            if tid is not None:
+                taxids.add(int(tid))
+        else:
+            names.add(raw.casefold())
+    return names, taxids
+
+
+def _apply_species_filter(df: pd.DataFrame, species) -> pd.DataFrame:
+    """Filter bulk proteomics rows by canonical species binomial, alias, or NCBI TaxID (#1034)."""
+    if species is None:
+        return df
+    names, taxids = _normalize_species_filters(species)
+    if not names and not taxids:
+        return df.iloc[:0]
+    mask = pd.Series(False, index=df.index, dtype=bool)
+    if "species" in df.columns and names:
+        mask |= df["species"].astype("string").fillna("").str.casefold().isin(names)
+    if "species_taxon_id" in df.columns and taxids:
+        mask |= pd.to_numeric(df["species_taxon_id"], errors="coerce").isin(taxids)
+    return df[mask]
+
+
+def _apply_source_filter(df: pd.DataFrame, source) -> pd.DataFrame:
+    if source is None or "source" not in df.columns:
+        return df
+    if isinstance(source, str):
+        return df[df["source"] == source]
+    return df[df["source"].isin(list(source))]
 
 
 def _apply_cell_line_filter(df: pd.DataFrame, cell_line) -> pd.DataFrame:
@@ -339,13 +411,14 @@ def _apply_enrichment_filter(df: pd.DataFrame, enrichment) -> pd.DataFrame:
 def load_bulk_proteomics(
     cell_line: str | Iterable[str] | None = None,
     gene_name: str | Iterable[str] | None = None,
-    source: str | None = None,
+    source: str | Iterable[str] | None = None,
     digestion_enzyme: str | Iterable[str] | None = None,
     n_fractions_in_run: int | Iterable[int] | None = None,
     enrichment: str | None = _ENRICHMENT_DEFAULT,
     fractionation_ph: float | Iterable[float] | None = None,
     abundance_percentile_min: float | None = None,
     abundance_percentile_max: float | None = None,
+    species: str | int | Iterable[str | int] | None = None,
 ) -> pd.DataFrame:
     """Protein-level bulk proteomics abundance (shotgun MS, NOT MHC ligands).
 
@@ -442,8 +515,8 @@ def load_bulk_proteomics(
         df = concat_non_empty([ccle, bj], set(ccle.columns) | set(bj.columns))
         df = df.rename(columns={"cell_line": "cell_line_name"})
 
-    if source is not None:
-        df = df[df["source"] == source]
+    df = _apply_source_filter(df, source)
+    df = _apply_species_filter(df, species)
     df = _apply_cell_line_filter(df, cell_line)
     df = _apply_gene_filter(df, gene_name)
     df = _apply_enzyme_filter(df, digestion_enzyme)
@@ -461,41 +534,55 @@ def load_bulk_proteomics(
     return df.reset_index(drop=True)
 
 
-def load_bulk_sources(*, include_canine=False) -> list[dict]:
+def load_bulk_sources(
+    *,
+    include_canine: bool = False,
+    include_nonhuman: bool = False,
+    species: str | int | Iterable[str | int] | None = None,
+) -> list[dict]:
     """Per-source metadata for the bulk proteomics indices.
 
-    By default, returns a list of dicts with keys: ``source_id``, ``reference``,
-    ``pmid``, ``study_label``, ``species``, ``title``, ``granularity``,
-    ``digestion``, ``digestion_enzyme``, ``instrument``, ``fragmentation``,
-    ``acquisition_mode``, ``labeling``, ``fractionation``, ``n_fractions``,
-    ``quantification``, ``search_engine``, ``fdr``, ``cell_lines_covered``,
-    ``note``.
+    By default, returns the packaged human cell-line sources (``CCLE_Nusinow_2020``
+    and ``Bekker-Jensen_2017``) with keys: ``source_id``, ``reference``,
+    ``pmid``, ``study_label``, ``species``, ``species_taxon_id``, ``title``,
+    ``granularity``, ``digestion``, ``digestion_enzyme``, ``instrument``,
+    ``fragmentation``, ``acquisition_mode``, ``labeling``, ``fractionation``,
+    ``n_fractions``, ``quantification``, ``search_engine``, ``fdr``,
+    ``cell_lines_covered``, ``note``.
 
-    With ``include_canine=True``, append the source records from
-    :func:`hitlist.canine_bulk.canine_bulk_catalog`. These use that catalog's
-    versioned schema (``source_taxon``, ``study``, ``assets``, ``limitations``)
-    rather than the legacy cell-line index schema. Missing protocol details
-    and cell-line fields are not fabricated. Use their ``source_id`` with
-    :func:`hitlist.canine_bulk.curate_canine_bulk` to obtain tissue/pool evidence.
+    With ``include_nonhuman=True``, appends the curated non-human vertebrate
+    whole-proteome shotgun MS catalog (PeptideAtlas builds and PaxDb 5.0
+    integrated proteomes across ``Mus musculus``, ``Rattus norvegicus``,
+    ``Bos taurus``, ``Gallus gallus``, ``Canis lupus familiaris``, ``Sus scrofa``,
+    and ``Equus caballus`` — see :func:`load_nonhuman_bulk_catalog`).
 
-    The acquisition fields (``instrument``, ``fragmentation``,
-    ``acquisition_mode``, ``labeling``, ``search_engine``, ``fdr``) use
-    the same names as the per-sample schema emitted by
-    :func:`hitlist.export.generate_ms_samples_table` for joint MS-bias
-    modeling across observations and bulk proteomics.
+    With ``include_canine=True``, appends the checked SQLite canine bulk records
+    from :func:`hitlist.canine_bulk.canine_bulk_catalog`.
 
-    Use when building detectability models — the digest enzyme determines
-    which peptide bonds are cleavable (affects which theoretical peptides
-    could have been observed), and the instrument/fractionation determine
-    dynamic range and sensitivity limits.
+    Optional ``species`` filters the returned source list by canonical binomial,
+    common alias (e.g. ``"mouse"``), or NCBI TaxID (e.g. ``10090``).
     """
     sources = [dict(s) for s in _load_sources_yaml()]
+    if include_nonhuman:
+        sources.extend(load_nonhuman_bulk_catalog())
     if include_canine:
         from .canine_bulk import canine_bulk_catalog
 
         sources.extend(
             {"source_id": key, **value} for key, value in canine_bulk_catalog()["sources"].items()
         )
+    if species is not None:
+        names, taxids = _normalize_species_filters(species)
+        filtered: list[dict] = []
+        for s in sources:
+            sp_val = str(s.get("species") or "").strip().casefold()
+            tid_val = s.get("species_taxon_id", s.get("source_taxon"))
+            matched = bool(sp_val and sp_val in names) or (
+                tid_val is not None and int(tid_val) in taxids
+            )
+            if matched:
+                filtered.append(s)
+        return filtered
     return sources
 
 
@@ -522,6 +609,8 @@ def load_bulk_peptides(
     length_min: int | None = None,
     length_max: int | None = None,
     min_reproducibility: float | None = None,
+    species: str | int | Iterable[str | int] | None = None,
+    source: str | Iterable[str] | None = None,
 ) -> pd.DataFrame:
     """Peptide-level bulk proteomics detections (shotgun MS, NOT MHC ligands).
 
@@ -613,6 +702,8 @@ def load_bulk_peptides(
     df = _add_n_replicates_possible(df)
     df = qualify_bekker_jensen_peptide_table(df)
 
+    df = _apply_source_filter(df, source)
+    df = _apply_species_filter(df, species)
     df = _apply_cell_line_filter(df, cell_line)
     df = _apply_gene_filter(df, gene_name)
     df = _apply_uniprot_filter(df, uniprot_acc)
@@ -670,11 +761,20 @@ def qualify_bekker_jensen_peptide_table(df: pd.DataFrame) -> pd.DataFrame:
 
     Ensures callers can distinguish legacy deposit-aggregate ``peptides.txt`` rows from
     per-arm ``modificationSpecificPeptides.txt`` rows and never confuse missing peptide-level
-    LFQ with raw MS1 intensity or zero.
+    LFQ with raw MS1 intensity or zero. Non-Bekker-Jensen sources (e.g. non-human
+    PeptideAtlas compendia) are never mislabeled as Bekker-Jensen legacy exports.
     """
     out = df.copy()
+    is_bj = (
+        out["source"].astype("string").eq("Bekker-Jensen_2017").fillna(False)
+        if "source" in out.columns
+        else pd.Series(True, index=out.index, dtype=bool)
+    )
     if "modifications_scope" not in out.columns:
-        out["modifications_scope"] = "deposit_aggregate_peptides_txt"
+        out["modifications_scope"] = pd.Series(
+            "compendium_unmodified_sequence", index=out.index, dtype="object"
+        )
+        out.loc[is_bj, "modifications_scope"] = "deposit_aggregate_peptides_txt"
     if "log2_raw_intensity" not in out.columns:
         out["log2_raw_intensity"] = (
             out["log2_intensity"] if "log2_intensity" in out.columns else float("nan")
@@ -688,12 +788,498 @@ def qualify_bekker_jensen_peptide_table(df: pd.DataFrame) -> pd.DataFrame:
     if "log2_lfq_intensity_std" not in out.columns:
         out["log2_lfq_intensity_std"] = float("nan")
     if "intensity_scale" not in out.columns:
-        has_raw = out["log2_raw_intensity"].notna().any()
-        out["intensity_scale"] = "raw_ms1_intensity" if has_raw else "unquantified_presence_only"
+        has_raw_row = out["log2_raw_intensity"].notna()
+        has_bj_raw = bool(has_raw_row[is_bj].any()) if is_bj.any() else False
+        out["intensity_scale"] = "unquantified_presence_only"
+        if has_bj_raw:
+            out.loc[is_bj, "intensity_scale"] = "raw_ms1_intensity"
+        if (~is_bj & has_raw_row).any():
+            out.loc[~is_bj & has_raw_row, "intensity_scale"] = "raw_ms1_intensity"
     if "experiment_scope_provenance" not in out.columns:
-        out["experiment_scope_provenance"] = (
+        bj_scope = (
             "per_experiment_preserved"
             if "experiment_ids_detected" in out.columns
             else "pooled_legacy_csv"
         )
+        out["experiment_scope_provenance"] = "compendium_aggregate"
+        out.loc[is_bj, "experiment_scope_provenance"] = bj_scope
     return out
+
+
+# ── Non-human whole-proteome bulk MS catalog & adapters (#1034, #666) ──────
+
+
+@lru_cache(maxsize=1)
+def _load_nonhuman_catalog_raw() -> list[dict]:
+    from .curation import canonical_binomial_species, canonical_species_taxon_id
+
+    data = load_curation_yaml(files(_DATA_MODULE) / _NONHUMAN_CATALOG_FILENAME)
+    if data.get("schema_version") != 1:
+        raise ValueError("Unsupported non-human bulk proteomics catalog schema_version")
+    out: list[dict] = []
+    seen_ids: set[str] = set()
+    for entry in data.get("sources", []):
+        row = copy.deepcopy(dict(entry))
+        source_id = str(row.get("source_id") or "")
+        version = str(row.get("version") or "")
+        if (
+            not _SAFE_COMPONENT_RE.fullmatch(source_id)
+            or not _SAFE_COMPONENT_RE.fullmatch(version)
+            or source_id in seen_ids
+        ):
+            raise ValueError(f"Invalid or duplicate non-human bulk source_id: {source_id!r}")
+        seen_ids.add(source_id)
+        if row.get("adapter") not in {"peptideatlas_apd", "paxdb_v5"}:
+            raise ValueError(f"Unsupported adapter for {source_id!r}: {row.get('adapter')!r}")
+        if row.get("granularity") not in {"peptide", "protein"}:
+            raise ValueError(f"Invalid granularity for {source_id!r}: {row.get('granularity')!r}")
+        sp = canonical_binomial_species(row.get("species"))
+        if not sp:
+            raise ValueError(f"Missing canonical species for {source_id!r}")
+        row["species"] = sp
+        tid = row.get("species_taxon_id")
+        resolved_tid = canonical_species_taxon_id(sp)
+        if tid is None:
+            tid = resolved_tid
+        if type(tid) is not int or tid < 1:
+            raise ValueError(f"Invalid species_taxon_id for {source_id!r}: {tid!r}")
+        if resolved_tid is not None and tid != resolved_tid:
+            raise ValueError(
+                f"Mismatched species_taxon_id for {source_id!r}: {tid} vs {resolved_tid}"
+            )
+        row["species_taxon_id"] = tid
+        assets = row.get("assets") or {}
+        if not isinstance(assets, dict) or not assets:
+            raise ValueError(f"Missing assets for {source_id!r}")
+        for asset_name, spec in assets.items():
+            fn = str(spec.get("filename") or "")
+            url = str(spec.get("url") or "")
+            sz = spec.get("size_bytes")
+            sha = spec.get("sha256")
+            if (
+                Path(fn).name != fn
+                or not _SAFE_COMPONENT_RE.fullmatch(fn)
+                or not url.startswith("https://")
+                or type(sz) is not int
+                or sz < 1
+            ):
+                raise ValueError(f"Invalid asset {asset_name!r} for {source_id!r}")
+            if sha is not None and not _SHA256_RE.fullmatch(str(sha)):
+                raise ValueError(f"Invalid sha256 on asset {asset_name!r} for {source_id!r}")
+        out.append(row)
+    return out
+
+
+def load_nonhuman_bulk_catalog(
+    *,
+    species: str | int | Iterable[str | int] | None = None,
+    granularity: str | None = None,
+) -> list[dict]:
+    """Return validated catalog entries for non-human whole-proteome bulk MS sources (#1034).
+
+    Never performs network I/O. Covers PeptideAtlas peptide-level compendia and
+    PaxDb 5.0 whole-organism protein abundance tables across ``Mus musculus``,
+    ``Rattus norvegicus``, ``Bos taurus``, ``Gallus gallus``,
+    ``Canis lupus familiaris``, ``Sus scrofa``, and ``Equus caballus``.
+    """
+    entries = [copy.deepcopy(s) for s in _load_nonhuman_catalog_raw()]
+    if granularity is not None:
+        entries = [e for e in entries if e.get("granularity") == granularity]
+    if species is not None:
+        names, taxids = _normalize_species_filters(species)
+        entries = [
+            e
+            for e in entries
+            if str(e.get("species") or "").casefold() in names
+            or (e.get("species_taxon_id") is not None and int(e["species_taxon_id"]) in taxids)
+        ]
+    return entries
+
+
+def _nonhuman_source_spec(source_id: str) -> dict:
+    for entry in _load_nonhuman_catalog_raw():
+        if entry["source_id"] == source_id:
+            return copy.deepcopy(entry)
+    avail = sorted(e["source_id"] for e in _load_nonhuman_catalog_raw())
+    raise ValueError(f"Unknown non-human bulk source {source_id!r}; available: {avail}")
+
+
+def _nonhuman_asset_paths(source: dict) -> dict[str, Path]:
+    from .downloads import data_dir
+    from .managed_assets import check_cache_path
+
+    root = data_dir() / "nonhuman_bulk"
+    out: dict[str, Path] = {}
+    for asset_name, spec in source["assets"].items():
+        path = root / source["source_id"] / source["version"] / spec["filename"]
+        check_cache_path(root, path)
+        out[asset_name] = path
+    return out
+
+
+def _verify_asset_file(path: Path, spec: dict) -> None:
+    from .provenance import file_digest
+
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing cached bulk asset: {path}")
+    digest = file_digest(path)
+    if digest["size_bytes"] != spec["size_bytes"]:
+        raise ValueError(
+            f"Asset size mismatch for {path}: got {digest['size_bytes']}, "
+            f"expected {spec['size_bytes']}"
+        )
+    if spec.get("sha256") and digest["sha256"] != spec["sha256"]:
+        raise ValueError(
+            f"Asset SHA-256 mismatch for {path}: got {digest['sha256']}, expected {spec['sha256']}"
+        )
+
+
+def fetch_nonhuman_bulk_source(
+    source_id: str,
+    *,
+    max_cache_bytes: int = 2 * 2**30,
+    max_asset_bytes: int = 1024 * 2**20,
+) -> dict[str, Path]:
+    """Explicitly download and verify assets for one non-human bulk proteomics source (#1034).
+
+    Uses ``datacache.fetch_file`` with size/SHA-256 checks under a file lock in
+    ``data_dir() / "nonhuman_bulk"``. Never evicts existing cached assets.
+    """
+    import datacache
+    from filelock import FileLock
+
+    from .downloads import data_dir
+    from .managed_assets import cache_bytes, check_cache_path
+
+    if type(max_cache_bytes) is not int or max_cache_bytes < 1:
+        raise ValueError("max_cache_bytes must be a positive integer")
+    if type(max_asset_bytes) is not int or max_asset_bytes < 1:
+        raise ValueError("max_asset_bytes must be a positive integer")
+
+    source = _nonhuman_source_spec(source_id)
+    root = data_dir() / "nonhuman_bulk"
+    root.mkdir(parents=True, exist_ok=True)
+    lock = root / ".assets.lock"
+    check_cache_path(root, lock)
+
+    paths = _nonhuman_asset_paths(source)
+    with FileLock(str(lock)):
+        for asset_name, spec in source["assets"].items():
+            path = paths[asset_name]
+            check_cache_path(root, path)
+            if spec["size_bytes"] > max_asset_bytes:
+                raise ValueError(
+                    f"Asset {asset_name!r} for {source_id!r} ({spec['size_bytes']} B) "
+                    f"exceeds max_asset_bytes ({max_asset_bytes} B)"
+                )
+            if path.exists():
+                _verify_asset_file(path, spec)
+                continue
+            if cache_bytes(root) + spec["size_bytes"] + 2 * 2**20 > max_cache_bytes:
+                raise ValueError(
+                    "Managed non-human bulk assets exceed max_cache_bytes; no files were evicted"
+                )
+            path.parent.mkdir(parents=True, exist_ok=True)
+
+            def _progress(done: int, _total: int, limit: int = spec["size_bytes"]) -> None:
+                if done > limit:
+                    raise ValueError("Transfer exceeds expected size_bytes")
+
+            datacache.fetch_file(
+                spec["url"],
+                destination=path,
+                expected_sha256=spec.get("sha256"),
+                expected_size=spec["size_bytes"],
+                raw=True,
+                resume=True,
+                record_provenance=True,
+                progress_callback=_progress,
+                chunk_size=2**20,
+                timeout=120,
+            )
+            _verify_asset_file(path, spec)
+    return paths
+
+
+def _is_contaminant_or_decoy_protein(protein_id: str, *, species: str) -> bool:
+    up = protein_id.upper()
+    if up.startswith(_CONTAM_OR_DECOY_PREFIXES):
+        return True
+    # Older non-human PeptideAtlas builds include human keratin/trypsin contaminants
+    # tagged *_HUMAN (e.g. K2C1_HUMAN in bovine/rat builds).
+    return species != "Homo sapiens" and up.endswith("_HUMAN")
+
+
+def _split_protein_accession(protein_id: str) -> tuple[str, str]:
+    """Return ``(uniprot_acc, ensembl_protein_id)`` when ``protein_id`` matches either."""
+    tok = protein_id.strip()
+    if _UNIPROT_ACC_RE.fullmatch(tok):
+        return tok, ""
+    if _ENSEMBL_PROT_RE.fullmatch(tok):
+        return "", tok
+    return "", ""
+
+
+def _read_peptideatlas_fasta(fasta_path: Path) -> dict[str, str]:
+    """Read ``APD_*_all.fasta`` mapping PeptideAtlas accession -> uppercase peptide sequence."""
+    seqs: dict[str, str] = {}
+    cur_acc: str | None = None
+    chunks: list[str] = []
+    with Path(fasta_path).open("r", encoding="utf-8", errors="replace") as fh:
+        for raw_line in fh:
+            line = raw_line.strip()
+            if not line:
+                continue
+            if line.startswith(">"):
+                if cur_acc is not None and chunks:
+                    seqs[cur_acc] = "".join(chunks).upper()
+                cur_acc = line[1:].split()[0]
+                chunks = []
+            elif cur_acc is not None:
+                chunks.append(line)
+        if cur_acc is not None and chunks:
+            seqs[cur_acc] = "".join(chunks).upper()
+    return seqs
+
+
+def _nonhuman_common_metadata(source_meta: dict) -> dict:
+    from .curation import (
+        canonical_binomial_species,
+        canonical_species_taxon_id,
+        classify_ms1_resolution_tier,
+    )
+    from .export import _classify_instrument
+
+    species = canonical_binomial_species(source_meta.get("species"))
+    taxon_id = source_meta.get("species_taxon_id") or canonical_species_taxon_id(species)
+    instrument = str(source_meta.get("instrument") or "")
+    pmid = source_meta.get("pmid")
+    sample_scope = str(source_meta.get("sample_scope") or "multi_study_compendium")
+    return {
+        "evidence_kind": "bulk_proteomics",
+        "source": str(source_meta["source_id"]),
+        "reference": str(source_meta.get("reference") or ""),
+        "pmid": int(pmid) if pmid else pd.NA,
+        "study_label": str(source_meta.get("study_label") or source_meta["source_id"]),
+        "species": species,
+        "species_taxon_id": int(taxon_id) if taxon_id is not None else pd.NA,
+        "cell_line_name": "",
+        "sample_label": sample_scope,
+        "sample_scope": sample_scope,
+        "perturbation": "",
+        "instrument": instrument,
+        "instrument_type": _classify_instrument(instrument),
+        "ms1_resolution_tier": classify_ms1_resolution_tier(instrument),
+        "fragmentation": str(source_meta.get("fragmentation") or ""),
+        "acquisition_mode": str(source_meta.get("acquisition_mode") or ""),
+        "labeling": str(source_meta.get("labeling") or ""),
+        "search_engine": str(source_meta.get("search_engine") or ""),
+        "fdr": str(source_meta.get("fdr") or ""),
+        "digestion": str(source_meta.get("digestion") or ""),
+        "digestion_enzyme": str(source_meta.get("digestion_enzyme") or ""),
+        "fractionation": "",
+        "n_fractions": pd.NA,
+        "n_fractions_in_run": pd.NA,
+        "fractionation_ph": float("nan"),
+        "enrichment": "none",
+        "modifications": "",
+        "quantification": str(source_meta.get("quantification") or ""),
+    }
+
+
+def parse_peptideatlas_apd(
+    fasta_path: Path,
+    hits_path: Path,
+    source_meta: dict,
+    *,
+    max_rows: int | None = None,
+) -> pd.DataFrame:
+    """Parse PeptideAtlas ``APD_*_all.fasta`` + ``APD_ensembl_hits.tsv`` into bulk schema (#1034).
+
+    Supports both legacy 8-column and current 10-column (with flanking ``prev_aa``/``next_aa``)
+    ``APD_ensembl_hits.tsv`` files. Retains only 100%-identity, 0-mismatch mappings to non-decoy,
+    non-contaminant target proteins. Never emits MHC presentation assertions.
+    """
+    seqs = _read_peptideatlas_fasta(Path(fasta_path))
+    common = _nonhuman_common_metadata(source_meta)
+    species = common["species"]
+
+    records: list[tuple[str, int, str, str, str, int, int, str, str]] = []
+    seen: set[tuple[str, str, int, int]] = set()
+    with Path(hits_path).open("r", encoding="utf-8", errors="replace", newline="") as fh:
+        reader = csv.reader(fh, delimiter="\t")
+        for row in reader:
+            if not row or len(row) < 8:
+                continue
+            pep_acc = row[0].strip()
+            seq = seqs.get(pep_acc)
+            if not seq:
+                continue
+            prot_id = row[2].strip()
+            if not prot_id or _is_contaminant_or_decoy_protein(prot_id, species=species):
+                continue
+            try:
+                pct_id = float(row[4])
+                start_pos = int(row[5])
+                end_pos = int(row[6])
+                if len(row) >= 10:
+                    prev_aa = row[7].strip()
+                    next_aa = row[8].strip()
+                    n_mismatches = int(row[9])
+                else:
+                    prev_aa = ""
+                    next_aa = ""
+                    n_mismatches = int(row[7])
+            except ValueError:
+                continue
+            if pct_id < 100.0 or n_mismatches != 0:
+                continue
+            dedup_key = (seq, prot_id, start_pos, end_pos)
+            if dedup_key in seen:
+                continue
+            seen.add(dedup_key)
+            uniprot_acc, ensembl_id = _split_protein_accession(prot_id)
+            records.append(
+                (
+                    seq,
+                    len(seq),
+                    prot_id,
+                    uniprot_acc,
+                    ensembl_id,
+                    start_pos,
+                    end_pos,
+                    prev_aa,
+                    next_aa,
+                )
+            )
+            if max_rows is not None and len(records) >= max_rows:
+                break
+
+    df = pd.DataFrame(
+        records,
+        columns=[
+            "peptide",
+            "length",
+            "protein_id",
+            "uniprot_acc",
+            "ensembl_protein_id",
+            "start_position",
+            "end_position",
+            "prev_aa",
+            "next_aa",
+        ],
+    )
+    df["granularity"] = "peptide"
+    df["gene_symbol"] = ""
+    df["log2_intensity"] = float("nan")
+    df["abundance_log2_normalized"] = float("nan")
+    df["abundance_ppm"] = float("nan")
+    df["abundance_percentile"] = float("nan")
+    df["n_peptides"] = pd.Series(pd.NA, index=df.index, dtype="Int64")
+    df["length"] = pd.to_numeric(df["length"], errors="coerce").astype("Int64")
+    df["start_position"] = pd.to_numeric(df["start_position"], errors="coerce").astype("Int64")
+    df["end_position"] = pd.to_numeric(df["end_position"], errors="coerce").astype("Int64")
+    for k, v in common.items():
+        df[k] = v
+    df["species_taxon_id"] = pd.Series(df["species_taxon_id"], index=df.index, dtype="Int64")
+    df["pmid"] = pd.Series(df["pmid"], index=df.index, dtype="Int64")
+    return df
+
+
+def parse_paxdb_abundance(table_path: Path, source_meta: dict) -> pd.DataFrame:
+    """Parse a PaxDb 5.0 whole-organism integrated protein abundance TSV (#1034).
+
+    Preserves raw ``abundance_ppm`` (parts per million) and derives within-species
+    ``abundance_percentile`` (0-1 rank) and ``abundance_log2_normalized`` (``log2(ppm)``
+    for positive abundances). Never emits MHC presentation assertions.
+    """
+    common = _nonhuman_common_metadata(source_meta)
+    taxon_prefix = f"{common['species_taxon_id']}." if pd.notna(common["species_taxon_id"]) else ""
+
+    rows: list[tuple[str, str, str, float]] = []
+    with Path(table_path).open("r", encoding="utf-8", errors="replace") as fh:
+        for raw_line in fh:
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 2:
+                continue
+            ext_id = parts[0].strip()
+            if taxon_prefix and ext_id.startswith(taxon_prefix):
+                prot_id = ext_id[len(taxon_prefix) :]
+            elif "." in ext_id and ext_id.split(".", 1)[0].isdigit():
+                prot_id = ext_id.split(".", 1)[1]
+            else:
+                prot_id = ext_id
+            if not prot_id:
+                continue
+            try:
+                ppm = float(parts[1])
+            except ValueError:
+                continue
+            if not math.isfinite(ppm) or ppm < 0:
+                continue
+            uniprot_acc, ensembl_id = _split_protein_accession(prot_id)
+            rows.append((prot_id, uniprot_acc, ensembl_id, ppm))
+
+    df = pd.DataFrame(
+        rows, columns=["protein_id", "uniprot_acc", "ensembl_protein_id", "abundance_ppm"]
+    )
+    if len(df):
+        df["abundance_percentile"] = df["abundance_ppm"].rank(pct=True)
+        df["abundance_log2_normalized"] = df["abundance_ppm"].apply(
+            lambda v: math.log2(v) if v > 0 else float("nan")
+        )
+    else:
+        df["abundance_percentile"] = pd.Series(dtype="float64")
+        df["abundance_log2_normalized"] = pd.Series(dtype="float64")
+    df["granularity"] = "protein"
+    df["gene_symbol"] = ""
+    df["peptide"] = ""
+    df["length"] = pd.Series(pd.NA, index=df.index, dtype="Int64")
+    df["start_position"] = pd.Series(pd.NA, index=df.index, dtype="Int64")
+    df["end_position"] = pd.Series(pd.NA, index=df.index, dtype="Int64")
+    df["prev_aa"] = ""
+    df["next_aa"] = ""
+    df["log2_intensity"] = float("nan")
+    df["n_peptides"] = pd.Series(pd.NA, index=df.index, dtype="Int64")
+    for k, v in common.items():
+        df[k] = v
+    df["species_taxon_id"] = pd.Series(df["species_taxon_id"], index=df.index, dtype="Int64")
+    df["pmid"] = pd.Series(df["pmid"], index=df.index, dtype="Int64")
+    return df
+
+
+def load_nonhuman_bulk_source(
+    source_id: str,
+    *,
+    fetch: bool = False,
+    max_rows: int | None = None,
+) -> pd.DataFrame:
+    """Load one curated non-human bulk proteomics source from cache (or fetch if opted in).
+
+    Offline-safe by default (``fetch=False``): raises ``FileNotFoundError`` if the
+    source's assets have not been acquired yet via :func:`fetch_nonhuman_bulk_source`.
+    """
+    source = _nonhuman_source_spec(source_id)
+    if fetch:
+        paths = fetch_nonhuman_bulk_source(source_id)
+    else:
+        paths = _nonhuman_asset_paths(source)
+        missing = [str(p) for p in paths.values() if not p.is_file()]
+        if missing:
+            raise FileNotFoundError(
+                f"Non-human bulk source {source_id!r} is not cached locally ({missing[0]}). "
+                f"Call fetch_nonhuman_bulk_source({source_id!r}) or pass fetch=True to acquire it."
+            )
+        for asset_name, spec in source["assets"].items():
+            _verify_asset_file(paths[asset_name], spec)
+
+    adapter = source["adapter"]
+    if adapter == "peptideatlas_apd":
+        return parse_peptideatlas_apd(paths["fasta"], paths["hits"], source, max_rows=max_rows)
+    if adapter == "paxdb_v5":
+        df = parse_paxdb_abundance(paths["table"], source)
+        return df.head(max_rows).reset_index(drop=True) if max_rows is not None else df
+    raise ValueError(f"Unsupported non-human bulk adapter: {adapter!r}")

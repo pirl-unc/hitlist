@@ -81,9 +81,17 @@ def _add_export_bulk_proteomics_args(p: argparse.ArgumentParser) -> None:
         help="Filter peptide rows to one or more UniProt accessions (exact match).",
     )
     p.add_argument(
+        "--species",
+        action="extend",
+        nargs="+",
+        help=(
+            "Filter to one or more species (canonical binomial, common alias, or NCBI "
+            "TaxID, e.g. 'Homo sapiens', 'Mus musculus', 'Bos taurus', 10090)."
+        ),
+    )
+    p.add_argument(
         "--source",
-        choices=["CCLE_Nusinow_2020", "Bekker-Jensen_2017"],
-        help="Restrict to one bulk proteomics source.",
+        help="Restrict to one bulk proteomics source ID (human or non-human catalog).",
     )
     p.add_argument(
         "--digestion-enzyme",
@@ -249,6 +257,8 @@ def _export_bulk(args: argparse.Namespace):
         "n_fractions_in_run": getattr(args, "n_fractions", None) or None,
         "enrichment": enrichment_kwarg,
         "fractionation_ph": getattr(args, "fractionation_ph", None) or None,
+        "species": getattr(args, "species", None) or None,
+        "source": getattr(args, "source", None),
     }
 
     granularity = getattr(args, "granularity", "both")
@@ -269,7 +279,6 @@ def _export_bulk(args: argparse.Namespace):
 
     if granularity in ("protein", "both"):
         prot = load_bulk_proteomics(
-            source=getattr(args, "source", None),
             abundance_percentile_min=getattr(args, "abundance_percentile_min", None),
             abundance_percentile_max=getattr(args, "abundance_percentile_max", None),
             **common_kwargs,

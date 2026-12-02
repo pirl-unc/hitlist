@@ -49,6 +49,7 @@ import contextlib
 import csv
 import hashlib
 import json
+from collections.abc import Iterable
 from pathlib import Path
 
 import pandas as pd
@@ -1402,7 +1403,14 @@ def _build_observations(
     return out_path
 
 
-def build_bulk_proteomics(verbose: bool = False) -> pd.DataFrame:
+def build_bulk_proteomics(
+    verbose: bool = False,
+    *,
+    include_nonhuman: bool = False,
+    nonhuman_sources: Iterable[str] | None = None,
+    fetch_nonhuman: bool = False,
+    max_rows_per_nonhuman_source: int | None = None,
+) -> pd.DataFrame:
     """Build ``bulk_proteomics.parquet`` — long-form bulk MS index.
 
     Emits a single parquet in ``data_dir()`` with protein- and peptide-level
@@ -1412,28 +1420,35 @@ def build_bulk_proteomics(verbose: bool = False) -> pd.DataFrame:
     self-contained for MS-bias modeling.
 
     Acquisition column names (``instrument``, ``instrument_type``,
-    ``fragmentation``, ``acquisition_mode``, ``labeling``,
-    ``search_engine``, ``fdr``) are harmonized with the per-sample schema
-    used by :mod:`hitlist.export` so the same columns can be extracted
-    from ``observations.parquet`` (via ``generate_observations_table``)
-    and ``bulk_proteomics.parquet`` for joint MS-bias analysis.
+    ``ms1_resolution_tier``, ``fragmentation``, ``acquisition_mode``,
+    ``labeling``, ``search_engine``, ``fdr``) are harmonized with the
+    per-sample schema used by :mod:`hitlist.export` so the same columns can
+    be extracted from ``mhc_ligand_ms_observations.parquet`` and
+    ``bulk_proteomics.parquet`` for joint MS-bias analysis.
 
-    Source data ships inside the package under
-    ``hitlist/data/bulk_proteomics/`` (CSV.gz + ``sources.yaml``). This
-    function just reshapes it into the long parquet written to
-    the data directory.
+    Packaged human cell-line data ships under ``hitlist/data/bulk_proteomics/``.
+    Pass ``include_nonhuman=True`` (or explicit ``nonhuman_sources=[...]``) to
+    also ingest curated non-human vertebrate whole-proteome shotgun MS sources
+    (PeptideAtlas builds and PaxDb 5.0 integrated proteomes across
+    ``Mus musculus``, ``Rattus norvegicus``, ``Bos taurus``, ``Gallus gallus``,
+    ``Canis lupus familiaris``, ``Sus scrofa``, and ``Equus caballus``; #1034).
+    By default (``fetch_nonhuman=False``), only already-cached non-human assets
+    are read; pass ``fetch_nonhuman=True`` to explicitly acquire missing assets.
 
     Returns
     -------
     pd.DataFrame
         The concatenated long-form table that was written. Empty frame
-        if the packaged CSVs are missing.
+        if no source data is present.
     """
     from .bulk_proteomics import (
         _load_bj,
         _load_bj_protein,
         _load_ccle,
         _load_sources_yaml,
+        _nonhuman_asset_paths,
+        load_nonhuman_bulk_catalog,
+        load_nonhuman_bulk_source,
     )
     from .curation import (
         canonical_binomial_species,
@@ -1525,6 +1540,7 @@ def build_bulk_proteomics(verbose: bool = False) -> pd.DataFrame:
     # --- CCLE protein-level ---
     ccle = _load_ccle().copy()
     if len(ccle):
+        ccle = ccle.drop(columns=["protein_id"], errors="ignore")
         ccle["abundance_percentile"] = ccle.groupby("cell_line")["abundance_log2_normalized"].rank(
             pct=True
         )
@@ -1535,6 +1551,9 @@ def build_bulk_proteomics(verbose: bool = False) -> pd.DataFrame:
         ccle["end_position"] = np.nan
         ccle["log2_intensity"] = np.nan
         ccle["n_peptides"] = np.nan
+        ccle = ccle.rename(columns={"cell_line": "cell_line_name"})
+        ccle["sample_label"] = ccle["cell_line_name"]
+        ccle["sample_scope"] = "cell_line"
         meta = _study_meta("CCLE_Nusinow_2020")
         for k, v in meta.items():
             ccle[k] = v
@@ -1549,6 +1568,9 @@ def build_bulk_proteomics(verbose: bool = False) -> pd.DataFrame:
         bj_protein["start_position"] = np.nan
         bj_protein["end_position"] = np.nan
         bj_protein["abundance_log2_normalized"] = np.nan
+        bj_protein = bj_protein.rename(columns={"cell_line": "cell_line_name"})
+        bj_protein["sample_label"] = bj_protein["cell_line_name"]
+        bj_protein["sample_scope"] = "cell_line"
         meta = _study_meta("Bekker-Jensen_2017")
         bj_protein = _stamp_bj_per_row(bj_protein, meta)
         frames.append(bj_protein)
@@ -1567,9 +1589,37 @@ def build_bulk_proteomics(verbose: bool = False) -> pd.DataFrame:
         bj_peptide["abundance_log2_normalized"] = np.nan
         bj_peptide["abundance_percentile"] = np.nan
         bj_peptide["n_peptides"] = np.nan
+        bj_peptide = bj_peptide.rename(columns={"cell_line": "cell_line_name"})
+        bj_peptide["sample_label"] = bj_peptide["cell_line_name"]
+        bj_peptide["sample_scope"] = "cell_line"
         meta = _study_meta("Bekker-Jensen_2017")
         bj_peptide = _stamp_bj_per_row(bj_peptide, meta)
         frames.append(bj_peptide)
+
+    # --- Optional non-human whole-proteome bulk MS sources (#1034, #666) ---
+    if nonhuman_sources is not None:
+        selected_nh_ids = list(nonhuman_sources)
+    elif include_nonhuman:
+        selected_nh_ids = []
+        for entry in load_nonhuman_bulk_catalog():
+            if fetch_nonhuman or all(p.is_file() for p in _nonhuman_asset_paths(entry).values()):
+                selected_nh_ids.append(entry["source_id"])
+    else:
+        selected_nh_ids = []
+
+    for nh_id in selected_nh_ids:
+        nh_df = load_nonhuman_bulk_source(
+            nh_id,
+            fetch=fetch_nonhuman,
+            max_rows=max_rows_per_nonhuman_source,
+        )
+        if len(nh_df):
+            if verbose:
+                print(
+                    f"  Non-human bulk {nh_id}: {len(nh_df):,} {nh_df['granularity'].iloc[0]} rows "
+                    f"({nh_df['species'].iloc[0]})"
+                )
+            frames.append(nh_df)
 
     if not frames:
         empty = pd.DataFrame()
@@ -1578,18 +1628,15 @@ def build_bulk_proteomics(verbose: bool = False) -> pd.DataFrame:
 
     df = concat_non_empty(frames, _union_columns(frames), sort=False)
 
-    # Harmonize column names: cell_line -> cell_line_name to match
-    # observations.parquet; keep sample_label alias for ms_samples parity.
-    df = df.rename(columns={"cell_line": "cell_line_name"})
-    df["sample_label"] = df["cell_line_name"]
     df["evidence_kind"] = "bulk_proteomics"
     # perturbation is empty for all currently-indexed sources (untreated
-    # baseline cell-line proteomes); column exists so joins with
-    # observations/export stay schema-stable.
+    # baseline cell-line / whole-organism proteomes); column exists so joins
+    # with observations/export stay schema-stable.
     df["perturbation"] = ""
 
     # Integer columns with nullable dtype so parquet round-trips cleanly.
     int_cols = (
+        "species_taxon_id",
         "length",
         "start_position",
         "end_position",
@@ -1604,23 +1651,36 @@ def build_bulk_proteomics(verbose: bool = False) -> pd.DataFrame:
         if col in df.columns:
             df[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
 
-    # fractionation_ph is continuous (float) so it gets its own cast.
-    if "fractionation_ph" in df.columns:
-        df["fractionation_ph"] = pd.to_numeric(df["fractionation_ph"], errors="coerce")
+    # Continuous numeric columns cast cleanly.
+    for float_col in ("fractionation_ph", "abundance_ppm"):
+        if float_col in df.columns:
+            df[float_col] = pd.to_numeric(df[float_col], errors="coerce")
 
-    # For rows that don't carry per-row Fig 1b axes (CCLE protein rows),
-    # fill the columns with sensible defaults so parquet has a stable
-    # schema rather than mixed-NA dtypes. CCLE is non-enriched baseline
-    # shotgun with no modification enrichment, so ``enrichment="none"``
-    # and ``modifications=""`` are correct.
+    # Fill string columns where only a subset of sources populate them.
     if "enrichment" in df.columns:
-        df["enrichment"] = df["enrichment"].fillna("none").replace("", "none")
+        df["enrichment"] = (
+            df["enrichment"].astype("string").fillna("none").replace("", "none").astype(object)
+        )
     else:
         df["enrichment"] = "none"
     if "modifications" not in df.columns:
         df["modifications"] = ""
     else:
-        df["modifications"] = df["modifications"].astype("str").fillna("")
+        df["modifications"] = df["modifications"].astype("string").fillna("").astype(object)
+    for str_col in (
+        "cell_line_name",
+        "sample_label",
+        "sample_scope",
+        "gene_symbol",
+        "uniprot_acc",
+        "ensembl_protein_id",
+        "protein_id",
+        "peptide",
+        "prev_aa",
+        "next_aa",
+    ):
+        if str_col in df.columns:
+            df[str_col] = df[str_col].astype("string").fillna("").astype(object)
 
     ordered_cols = [
         # evidence + granularity
@@ -1632,20 +1692,27 @@ def build_bulk_proteomics(verbose: bool = False) -> pd.DataFrame:
         "pmid",
         "study_label",
         "species",
+        "species_taxon_id",
         # sample identity (harmonized with observations.parquet)
         "cell_line_name",
         "sample_label",
+        "sample_scope",
         "perturbation",
         # biological target
         "gene_symbol",
         "uniprot_acc",
+        "ensembl_protein_id",
+        "protein_id",
         "peptide",
         "length",
         "start_position",
         "end_position",
+        "prev_aa",
+        "next_aa",
         # quant
         "log2_intensity",
         "abundance_log2_normalized",
+        "abundance_ppm",
         "abundance_percentile",
         "n_peptides",
         "n_replicates_detected",
@@ -1653,6 +1720,7 @@ def build_bulk_proteomics(verbose: bool = False) -> pd.DataFrame:
         # acquisition metadata (harmonized with ms_samples schema)
         "instrument",
         "instrument_type",
+        "ms1_resolution_tier",
         "fragmentation",
         "acquisition_mode",
         "labeling",
@@ -1660,7 +1728,7 @@ def build_bulk_proteomics(verbose: bool = False) -> pd.DataFrame:
         "fdr",
         # bulk-specific prep/digest info — per-row Fig 1b axes for
         # Bekker-Jensen (authoritative) and source-level defaults for
-        # CCLE (all tryptic, 12-frac, no enrichment).
+        # CCLE / non-human compendia.
         "digestion",
         "digestion_enzyme",
         "fractionation",
@@ -1676,8 +1744,6 @@ def build_bulk_proteomics(verbose: bool = False) -> pd.DataFrame:
         "modifications",
         "quantification",
     ]
-    # Drop any stray input columns (e.g. CCLE's FASTA-header protein_id
-    # which duplicates uniprot_acc) so the parquet schema is stable.
     df = df[[c for c in ordered_cols if c in df.columns]]
 
     out = _write_bulk_index(df)
@@ -1694,6 +1760,11 @@ def _write_bulk_index(df):
     from .dataset import update_dataset
 
     granularity = df.get("granularity", pd.Series(dtype=str))
+    species_vals = (
+        sorted({str(v) for v in df["species"].dropna().unique() if str(v)})
+        if "species" in df.columns
+        else []
+    )
     return update_dataset(
         ("bulk_proteomics.parquet",),
         lambda: atomic_write_parquet(df, _bulk_proteomics_path()),
@@ -1702,6 +1773,8 @@ def _write_bulk_index(df):
             "n_bulk_rows": len(df),
             "n_bulk_protein_rows": int(granularity.eq("protein").sum()),
             "n_bulk_peptide_rows": int(granularity.eq("peptide").sum()),
+            "n_bulk_species": len(species_vals),
+            "bulk_species": species_vals,
         },
     )
 
