@@ -514,7 +514,7 @@ def _build_data_parser(sub: argparse._SubParsersAction) -> None:
 
     p = ds.add_parser(
         "build",
-        help="DEPRECATED — use `hitlist build observations`. Builds observations.parquet.",
+        help="DEPRECATED — use `hitlist build mhc-bundle`. Builds the MHC evidence bundle.",
     )
     _add_build_observations_args(p)
 
@@ -528,7 +528,7 @@ def _build_data_parser(sub: argparse._SubParsersAction) -> None:
 
 
 _DEPRECATED_DATA_SUBCOMMANDS = {
-    "build": "hitlist build observations",
+    "build": "hitlist build mhc-bundle",
     "fetch-proteomes": "hitlist build proteomes",
 }
 

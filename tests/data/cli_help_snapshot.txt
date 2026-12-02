@@ -9,11 +9,12 @@ positional arguments:
   {data,path,build,evidence,report,export,audit-splits,verify-evidence-bundle,reassign-alleles,qc,pmhc,samples,proteomics,expression}
     data                Manage external datasets
     path                Print the active dataset bundle directory (or a table inside it)
-    build               Build canonical artifacts: observations.parquet (from IEDB/CEDAR), cached
-                        scan index, reference proteomes.
+    build               Build canonical artifacts: MHC evidence bundle
+                        (mhc_ligand_ms_observations.parquet, binding, other assays, samples,
+                        mappings) and reference proteomes.
     evidence            Query a verified multi-modality evidence package
-    report              Data quality report. Reads observations.parquet by default (instant); pass
-                        --from-csv to fall back to a live raw-CSV scan.
+    report              Data quality report. Reads mhc_ligand_ms_observations.parquet by default
+                        (instant); pass --from-csv to fall back to a live raw-CSV scan.
     export              Export curated study metadata as CSV
     audit-splits        Audit partitions supplied as verified training bundles
     verify-evidence-bundle
@@ -57,8 +58,8 @@ positional arguments:
     info                Detailed metadata for a dataset
     path                Print path to a dataset
     remove              Unregister a dataset
-    build               DEPRECATED — use `hitlist build observations`. Builds
-                        observations.parquet.
+    build               DEPRECATED — use `hitlist build mhc-bundle`. Builds the MHC evidence
+                        bundle.
     fetch-proteomes     DEPRECATED — use `hitlist build proteomes`. Auto-fetch reference
                         proteomes.
     list-proteomes      List downloaded reference proteomes
@@ -306,20 +307,41 @@ options:
   --check      Verify the bundle hashes and require the target path to exist.
 
 ===== hitlist build --help =====
-usage: hitlist build [-h] {observations,proteomes} ...
+usage: hitlist build [-h] {mhc-bundle,observations,proteomes} ...
 
 positional arguments:
-  {observations,proteomes}
-    observations        Build unified observations table from IEDB/CEDAR
-    proteomes           Auto-fetch reference proteomes for species present in observations
+  {mhc-bundle,observations,proteomes}
+    mhc-bundle (observations)
+                        Build the multi-table MHC evidence bundle (MS elution, binding, other,
+                        samples, mappings)
+    proteomes           Auto-fetch reference proteomes for species present in MHC elution data
 
 options:
   -h, --help            show this help message and exit
 
+===== hitlist build mhc-bundle --help =====
+usage: hitlist build mhc-bundle [-h] [--no-mappings] [--with-flanking]
+                                [--proteome-release PROTEOME_RELEASE] [--no-fetch-proteomes]
+                                [--use-uniprot] [--force]
+
+options:
+  -h, --help            show this help message and exit
+  --no-mappings         Skip building the peptide_mappings sidecar. By default, every build
+                        produces multi-mapping peptide→protein attribution and annotates
+                        observations with semicolon-joined gene_names/gene_ids/protein_ids
+                        columns.
+  --with-flanking       Deprecated — flanks are always stored in peptide_mappings.parquet.
+  --proteome-release PROTEOME_RELEASE
+                        Ensembl release (default 112)
+  --no-fetch-proteomes  Do not auto-fetch missing proteomes when --with-flanking is set
+  --use-uniprot         Query UniProt REST for organisms not in the curated registry. Required to
+                        map peptides from rare/pathogen source proteomes.
+  --force, -f           Rebuild even if cached
+
 ===== hitlist build observations --help =====
-usage: hitlist build observations [-h] [--no-mappings] [--with-flanking]
-                                  [--proteome-release PROTEOME_RELEASE] [--no-fetch-proteomes]
-                                  [--use-uniprot] [--force]
+usage: hitlist build mhc-bundle [-h] [--no-mappings] [--with-flanking]
+                                [--proteome-release PROTEOME_RELEASE] [--no-fetch-proteomes]
+                                [--use-uniprot] [--force]
 
 options:
   -h, --help            show this help message and exit
@@ -465,28 +487,31 @@ usage: hitlist report [-h] [--class MHC_CLASS] [--from-csv] [--output OUTPUT]
 options:
   -h, --help            show this help message and exit
   --class MHC_CLASS     MHC class filter (I, II, or non-classical)
-  --from-csv            Scan the raw IEDB/CEDAR CSVs instead of reading observations.parquet. Slow
-                        (minutes); useful before `hitlist build observations` has run.
+  --from-csv            Scan the raw IEDB/CEDAR CSVs instead of reading
+                        mhc_ligand_ms_observations.parquet. Slow (minutes); useful before `hitlist
+                        build mhc-bundle` has run.
   --output OUTPUT, -o OUTPUT
                         Save report to file
 
 ===== hitlist export --help =====
 usage: hitlist export [-h]
-                      {samples,peptide-counts,summary,alleles,data-alleles,ms,observations,peptide-summary,binding,cta-evidence,tissue-blacklist,bulk-proteomics,bulk,line-expression,counts}
+                      {samples,peptide-counts,summary,alleles,data-alleles,mhc-elution,ms,observations,peptide-summary,binding,mhc-binding,cta-evidence,tissue-blacklist,bulk-proteomics,bulk,line-expression,counts}
                       ...
 
 positional arguments:
-  {samples,peptide-counts,summary,alleles,data-alleles,ms,observations,peptide-summary,binding,cta-evidence,tissue-blacklist,bulk-proteomics,bulk,line-expression,counts}
+  {samples,peptide-counts,summary,alleles,data-alleles,mhc-elution,ms,observations,peptide-summary,binding,mhc-binding,cta-evidence,tissue-blacklist,bulk-proteomics,bulk,line-expression,counts}
     samples             DEPRECATED — use `hitlist samples`. Per-sample MS conditions table.
     peptide-counts      Count peptides per (species x class) or per (study x class x species).
     summary             DEPRECATED — use `hitlist export peptide-counts --by class`.
     alleles             DEPRECATED — use `hitlist qc normalization` for actionable allele drift.
     data-alleles        DEPRECATED — use `hitlist qc resolution` for an actionable allele
                         histogram.
-    ms (observations)   MS observations table: peptides + sample metadata
+    mhc-elution (ms, observations)
+                        MHC ligand MS elution table: peptides + curated sample metadata
     peptide-summary     Per-peptide MS support summary for one target allele or serotype
-    binding             Binding-assay index (peptide microarray, refolding, MEDi, quantitative
-                        tiers). Separate from MS observations.
+    binding (mhc-binding)
+                        MHC binding-assay index (peptide microarray, refolding, MEDi, quantitative
+                        tiers). Separate from MHC elution.
     cta-evidence        Export expression-selected CTA evidence, mappings and tissue exclusions
     tissue-blacklist    Export sequences observed in nonmalignant heart/brain/lung in at least two
                         donors
@@ -560,22 +585,117 @@ options:
   --output OUTPUT, -o OUTPUT
                         Write CSV to file
 
+===== hitlist export mhc-elution --help =====
+usage: hitlist export mhc-elution [-h] [--class MHC_CLASS] [--species SPECIES]
+                                  [--source-species SOURCE_SPECIES [SOURCE_SPECIES ...]]
+                                  [--host-species HOST_SPECIES [HOST_SPECIES ...]]
+                                  [--exclude-chimeric] [--instrument-type INSTRUMENT_TYPE]
+                                  [--acquisition-mode ACQUISITION_MODE] [--mono-allelic]
+                                  [--multi-allelic]
+                                  [--min-allele-resolution {four_digit,donor_set,two_digit,serological,class_only}]
+                                  [--mhc-allele MHC_ALLELE [MHC_ALLELE ...]]
+                                  [--mhc-allele-in-set MHC_ALLELE_IN_SET [MHC_ALLELE_IN_SET ...]]
+                                  [--mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} ...]]
+                                  [--restriction-evidence {experimental,monoallelic,predicted,unknown} [{experimental,monoallelic,predicted,unknown} ...]]
+                                  [--serotype-source {reported,derived,donor_set} [{reported,derived,donor_set} ...]]
+                                  [--gene GENE [GENE ...]] [--gene-name GENE_NAME [GENE_NAME ...]]
+                                  [--gene-id GENE_ID [GENE_ID ...]]
+                                  [--serotype SEROTYPE [SEROTYPE ...]]
+                                  [--exclude-class-label-suspect]
+                                  [--exclude-class-label-implausible] [--apm-only]
+                                  [--peptide PEPTIDE [PEPTIDE ...]] [--output OUTPUT]
+
+options:
+  -h, --help            show this help message and exit
+  --class MHC_CLASS     MHC class (I, II, or non-classical)
+  --species SPECIES     Filter by MHC species
+  --source-species SOURCE_SPECIES [SOURCE_SPECIES ...]
+                        Filter by peptide-source proteome species (names or aliases)
+  --host-species HOST_SPECIES [HOST_SPECIES ...]
+                        Filter by host-cell species (names or aliases)
+  --exclude-chimeric    Exclude observations flagged as chimeric
+  --instrument-type INSTRUMENT_TYPE
+                        Instrument type (Orbitrap, timsTOF)
+  --acquisition-mode ACQUISITION_MODE
+                        Acquisition mode (DDA, DIA, PRM)
+  --mono-allelic        Only mono-allelic samples
+  --multi-allelic       Only multi-allelic samples
+  --min-allele-resolution {four_digit,donor_set,two_digit,serological,class_only}
+                        Minimum allele resolution
+  --mhc-allele MHC_ALLELE [MHC_ALLELE ...]
+                        Filter to peptides whose mhc_restriction matches (after allele
+                        normalization). Space-separated, comma-separated, or repeated, e.g. '--
+                        mhc-allele HLA-A*02:01 --mhc-allele HLA-B*07:02'.
+  --mhc-allele-in-set MHC_ALLELE_IN_SET [MHC_ALLELE_IN_SET ...]
+                        Filter to rows whose mhc_allele_set (issue #137 expanded candidate-allele
+                        set) contains any of the listed alleles. Captures both 4-digit rows AND
+                        multi-allele class-only rows whose donor genotype includes the allele.
+                        Repeatable.
+  --mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} ...]
+                        Filter by how the allele set was obtained. Use 'exact' for strict-
+                        resolution training; ['exact', 'sample_allele_match'] for MIL / noisy-OR
+                        over small trusted sets. Space/comma-separated or repeated; a blank
+                        selection matches no rows.
+  --restriction-evidence {experimental,monoallelic,predicted,unknown} [{experimental,monoallelic,predicted,unknown} ...]
+                        Filter by how the named peptide-to-MHC restriction was established.
+                        Space/comma-separated or repeated; a blank selection matches no rows.
+  --serotype-source {reported,derived,donor_set} [{reported,derived,donor_set} ...]
+                        Filter by whether the serotype is primary data (reported), a projection of
+                        a named molecule (derived), or a union over a donor's typed alleles
+                        (donor_set). Space/comma-separated or repeated; a blank selection matches
+                        no rows.
+  --gene GENE [GENE ...]
+                        Filter to peptides from these genes. Accepts current symbols, Ensembl gene
+                        IDs (ENSG...), and old/alias symbols (resolved via HGNC). Space-separated,
+                        comma-separated, or repeated. Requires a flanking-built observations
+                        table.
+  --gene-name GENE_NAME [GENE_NAME ...]
+                        Exact match on gene_name column (no HGNC synonym lookup).
+  --gene-id GENE_ID [GENE_ID ...]
+                        Exact match on gene_id column (Ensembl ENSG ID).
+  --serotype SEROTYPE [SEROTYPE ...]
+                        Filter by MHC serotype. Use a species prefix for non-human names
+                        (BoLA-A18). Accepts locus-specific names (A2, A24, B57, DR15) or public
+                        epitopes (Bw4, Bw6, C1, C2). Matches any serotype an allele belongs to, so
+                        --serotype Bw4 returns A*24:02, B*27:05, B*57:01, etc. Space-separated,
+                        comma-separated, or repeated.
+  --exclude-class-label-suspect
+                        Drop rows where the curated MHC class disagrees with peptide length
+                        severely enough to be flagged 'suspect' or 'implausible' by
+                        mhc_class_label_severity (#182, #201). The strict variant — drops bulged
+                        class-I peptides 15-17aa as well.
+  --exclude-class-label-implausible
+                        Drop only rows flagged 'implausible' by mhc_class_label_severity (class-I
+                        ≥18aa or ≤7aa, class-II ≤4 or ≥45aa). Keeps borderline (13-14aa class-I,
+                        8-10aa class-II) and suspect (15-17aa class-I, 5-7aa class-II) rows.
+                        Useful when bulged class-I peptides should be retained (#201).
+  --apm-only            Filter to peptide rows from samples where any APM gene was perturbed
+                        (#202). Joins on pmid + sample condition.
+  --peptide PEPTIDE [PEPTIDE ...]
+                        Filter to one or more peptide sequences. Space-separated, comma-separated,
+                        or repeated.
+  --output OUTPUT, -o OUTPUT
+                        Write to file (.csv or .parquet)
+
 ===== hitlist export ms --help =====
-usage: hitlist export ms [-h] [--class MHC_CLASS] [--species SPECIES]
-                         [--source-species SOURCE_SPECIES [SOURCE_SPECIES ...]]
-                         [--host-species HOST_SPECIES [HOST_SPECIES ...]] [--exclude-chimeric]
-                         [--instrument-type INSTRUMENT_TYPE] [--acquisition-mode ACQUISITION_MODE]
-                         [--mono-allelic] [--multi-allelic]
-                         [--min-allele-resolution {four_digit,donor_set,two_digit,serological,class_only}]
-                         [--mhc-allele MHC_ALLELE [MHC_ALLELE ...]]
-                         [--mhc-allele-in-set MHC_ALLELE_IN_SET [MHC_ALLELE_IN_SET ...]]
-                         [--mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} ...]]
-                         [--restriction-evidence {experimental,monoallelic,predicted,unknown} [{experimental,monoallelic,predicted,unknown} ...]]
-                         [--serotype-source {reported,derived,donor_set} [{reported,derived,donor_set} ...]]
-                         [--gene GENE [GENE ...]] [--gene-name GENE_NAME [GENE_NAME ...]]
-                         [--gene-id GENE_ID [GENE_ID ...]] [--serotype SEROTYPE [SEROTYPE ...]]
-                         [--exclude-class-label-suspect] [--exclude-class-label-implausible]
-                         [--apm-only] [--peptide PEPTIDE [PEPTIDE ...]] [--output OUTPUT]
+usage: hitlist export mhc-elution [-h] [--class MHC_CLASS] [--species SPECIES]
+                                  [--source-species SOURCE_SPECIES [SOURCE_SPECIES ...]]
+                                  [--host-species HOST_SPECIES [HOST_SPECIES ...]]
+                                  [--exclude-chimeric] [--instrument-type INSTRUMENT_TYPE]
+                                  [--acquisition-mode ACQUISITION_MODE] [--mono-allelic]
+                                  [--multi-allelic]
+                                  [--min-allele-resolution {four_digit,donor_set,two_digit,serological,class_only}]
+                                  [--mhc-allele MHC_ALLELE [MHC_ALLELE ...]]
+                                  [--mhc-allele-in-set MHC_ALLELE_IN_SET [MHC_ALLELE_IN_SET ...]]
+                                  [--mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} ...]]
+                                  [--restriction-evidence {experimental,monoallelic,predicted,unknown} [{experimental,monoallelic,predicted,unknown} ...]]
+                                  [--serotype-source {reported,derived,donor_set} [{reported,derived,donor_set} ...]]
+                                  [--gene GENE [GENE ...]] [--gene-name GENE_NAME [GENE_NAME ...]]
+                                  [--gene-id GENE_ID [GENE_ID ...]]
+                                  [--serotype SEROTYPE [SEROTYPE ...]]
+                                  [--exclude-class-label-suspect]
+                                  [--exclude-class-label-implausible] [--apm-only]
+                                  [--peptide PEPTIDE [PEPTIDE ...]] [--output OUTPUT]
 
 options:
   -h, --help            show this help message and exit
@@ -650,21 +770,24 @@ options:
                         Write to file (.csv or .parquet)
 
 ===== hitlist export observations --help =====
-usage: hitlist export ms [-h] [--class MHC_CLASS] [--species SPECIES]
-                         [--source-species SOURCE_SPECIES [SOURCE_SPECIES ...]]
-                         [--host-species HOST_SPECIES [HOST_SPECIES ...]] [--exclude-chimeric]
-                         [--instrument-type INSTRUMENT_TYPE] [--acquisition-mode ACQUISITION_MODE]
-                         [--mono-allelic] [--multi-allelic]
-                         [--min-allele-resolution {four_digit,donor_set,two_digit,serological,class_only}]
-                         [--mhc-allele MHC_ALLELE [MHC_ALLELE ...]]
-                         [--mhc-allele-in-set MHC_ALLELE_IN_SET [MHC_ALLELE_IN_SET ...]]
-                         [--mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} ...]]
-                         [--restriction-evidence {experimental,monoallelic,predicted,unknown} [{experimental,monoallelic,predicted,unknown} ...]]
-                         [--serotype-source {reported,derived,donor_set} [{reported,derived,donor_set} ...]]
-                         [--gene GENE [GENE ...]] [--gene-name GENE_NAME [GENE_NAME ...]]
-                         [--gene-id GENE_ID [GENE_ID ...]] [--serotype SEROTYPE [SEROTYPE ...]]
-                         [--exclude-class-label-suspect] [--exclude-class-label-implausible]
-                         [--apm-only] [--peptide PEPTIDE [PEPTIDE ...]] [--output OUTPUT]
+usage: hitlist export mhc-elution [-h] [--class MHC_CLASS] [--species SPECIES]
+                                  [--source-species SOURCE_SPECIES [SOURCE_SPECIES ...]]
+                                  [--host-species HOST_SPECIES [HOST_SPECIES ...]]
+                                  [--exclude-chimeric] [--instrument-type INSTRUMENT_TYPE]
+                                  [--acquisition-mode ACQUISITION_MODE] [--mono-allelic]
+                                  [--multi-allelic]
+                                  [--min-allele-resolution {four_digit,donor_set,two_digit,serological,class_only}]
+                                  [--mhc-allele MHC_ALLELE [MHC_ALLELE ...]]
+                                  [--mhc-allele-in-set MHC_ALLELE_IN_SET [MHC_ALLELE_IN_SET ...]]
+                                  [--mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} ...]]
+                                  [--restriction-evidence {experimental,monoallelic,predicted,unknown} [{experimental,monoallelic,predicted,unknown} ...]]
+                                  [--serotype-source {reported,derived,donor_set} [{reported,derived,donor_set} ...]]
+                                  [--gene GENE [GENE ...]] [--gene-name GENE_NAME [GENE_NAME ...]]
+                                  [--gene-id GENE_ID [GENE_ID ...]]
+                                  [--serotype SEROTYPE [SEROTYPE ...]]
+                                  [--exclude-class-label-suspect]
+                                  [--exclude-class-label-implausible] [--apm-only]
+                                  [--peptide PEPTIDE [PEPTIDE ...]] [--output OUTPUT]
 
 options:
   -h, --help            show this help message and exit
@@ -779,6 +902,95 @@ options:
                         Write to file (.csv or .parquet)
 
 ===== hitlist export binding --help =====
+usage: hitlist export binding [-h] [--class MHC_CLASS] [--species SPECIES]
+                              [--source-species SOURCE_SPECIES [SOURCE_SPECIES ...]]
+                              [--host-species HOST_SPECIES [HOST_SPECIES ...]]
+                              [--exclude-chimeric] [--source {iedb,cedar,netmhcstabpan}]
+                              [--min-allele-resolution {four_digit,donor_set,two_digit,serological,class_only}]
+                              [--mhc-allele MHC_ALLELE [MHC_ALLELE ...]]
+                              [--mhc-allele-in-set MHC_ALLELE_IN_SET [MHC_ALLELE_IN_SET ...]]
+                              [--mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} ...]]
+                              [--restriction-evidence {experimental,monoallelic,predicted,unknown} [{experimental,monoallelic,predicted,unknown} ...]]
+                              [--serotype-source {reported,derived,donor_set} [{reported,derived,donor_set} ...]]
+                              [--gene GENE [GENE ...]] [--gene-name GENE_NAME [GENE_NAME ...]]
+                              [--gene-id GENE_ID [GENE_ID ...]]
+                              [--serotype SEROTYPE [SEROTYPE ...]]
+                              [--assay-method ASSAY_METHOD [ASSAY_METHOD ...]]
+                              [--response-measured RESPONSE_MEASURED [RESPONSE_MEASURED ...]]
+                              [--measurement-units MEASUREMENT_UNITS [MEASUREMENT_UNITS ...]]
+                              [--quantitative-value-min QUANTITATIVE_VALUE_MIN]
+                              [--quantitative-value-max QUANTITATIVE_VALUE_MAX]
+                              [--has-quantitative-value] [--qualitative-only] [--output OUTPUT]
+
+options:
+  -h, --help            show this help message and exit
+  --class MHC_CLASS     MHC class (I, II, or non-classical)
+  --species SPECIES     Filter by MHC species
+  --source-species SOURCE_SPECIES [SOURCE_SPECIES ...]
+                        Filter by peptide-source proteome species (names or aliases)
+  --host-species HOST_SPECIES [HOST_SPECIES ...]
+                        Filter by host-cell species (names or aliases)
+  --exclude-chimeric    Exclude observations flagged as chimeric
+  --source {iedb,cedar,netmhcstabpan}
+                        Filter by data source (supplementary data is MS-only and never appears
+                        here)
+  --min-allele-resolution {four_digit,donor_set,two_digit,serological,class_only}
+                        Minimum allele resolution
+  --mhc-allele MHC_ALLELE [MHC_ALLELE ...]
+                        Filter to rows whose mhc_restriction matches (after allele normalization).
+                        Space-separated, comma-separated, or repeated.
+  --mhc-allele-in-set MHC_ALLELE_IN_SET [MHC_ALLELE_IN_SET ...]
+                        Filter to rows whose mhc_allele_set (issue #137 candidate-allele set)
+                        contains any of the listed alleles. Repeatable.
+  --mhc-allele-provenance {exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} [{exact,peptide_attribution,sample_allele_match,pmid_class_pool,peptide_locus_match,sample_locus_match,pmid_locus_pool,peptide_serotype_match,sample_serotype_match,pmid_serotype_pool,haplotype_roster,curated_sample_typing,reference_cell_line_genotype,reference_strain_genotype,unmatched} ...]
+                        Filter by how the allele set was obtained (issue #137). Space/comma-
+                        separated or repeated; a blank selection matches no rows.
+  --restriction-evidence {experimental,monoallelic,predicted,unknown} [{experimental,monoallelic,predicted,unknown} ...]
+                        Filter by how the named peptide-to-MHC restriction was established.
+                        Space/comma-separated or repeated; a blank selection matches no rows.
+  --serotype-source {reported,derived,donor_set} [{reported,derived,donor_set} ...]
+                        Filter by whether the serotype is primary data (reported), a projection of
+                        a named molecule (derived), or a union over a donor's typed alleles
+                        (donor_set). Space/comma-separated or repeated; a blank selection matches
+                        no rows.
+  --gene GENE [GENE ...]
+                        Filter by gene (HGNC symbol, Ensembl ID, or old alias). Space-separated,
+                        comma-separated, or repeated. Requires a mappings-built index.
+  --gene-name GENE_NAME [GENE_NAME ...]
+                        Exact match on gene_name column.
+  --gene-id GENE_ID [GENE_ID ...]
+                        Exact match on gene_id column.
+  --serotype SEROTYPE [SEROTYPE ...]
+                        Filter by MHC serotype (species-prefixed BoLA-A18, locus-specific
+                        A24/B57/DR15 or public epitopes Bw4/Bw6/C1/C2). Space-separated, comma-
+                        separated, or repeated.
+  --assay-method ASSAY_METHOD [ASSAY_METHOD ...]
+                        Filter binding rows whose IEDB/CEDAR assay_method matches (case-
+                        insensitive substring). Examples: 'purified MHC/direct/fluorescence',
+                        'cellular MHC/direct'. Repeatable.
+  --response-measured RESPONSE_MEASURED [RESPONSE_MEASURED ...]
+                        Filter binding rows whose IEDB/CEDAR Response-measured matches (case-
+                        insensitive exact match). Examples: 'qualitative binding', 'dissociation
+                        constant KD', 'half life', 'ligand presentation'. Combine with --assay-
+                        method and --measurement-units to disambiguate IC50 vs Kd vs t_half.
+                        Repeatable.
+  --measurement-units MEASUREMENT_UNITS [MEASUREMENT_UNITS ...]
+                        Filter binding rows reporting in these units (case-insensitive exact
+                        match). Pair with --quantitative-value-{min,max} to avoid mixing unit
+                        systems (e.g. nM vs log10(nM)).
+  --quantitative-value-min QUANTITATIVE_VALUE_MIN
+                        Binding-only inclusive lower bound on the reported value; excludes NaN,
+                        preserves inequalities.
+  --quantitative-value-max QUANTITATIVE_VALUE_MAX
+                        Binding-only inclusive upper bound on the reported value; excludes NaN,
+                        preserves inequalities.
+  --has-quantitative-value
+                        Keep binding rows with a numeric value, regardless of endpoint or units.
+  --qualitative-only    Keep binding rows with no numeric value reported.
+  --output OUTPUT, -o OUTPUT
+                        Write to file (.csv or .parquet)
+
+===== hitlist export mhc-binding --help =====
 usage: hitlist export binding [-h] [--class MHC_CLASS] [--species SPECIES]
                               [--source-species SOURCE_SPECIES [SOURCE_SPECIES ...]]
                               [--host-species HOST_SPECIES [HOST_SPECIES ...]]

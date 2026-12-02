@@ -33,8 +33,8 @@ def print_banner(stream=sys.stderr) -> None:
         built = is_built()
     except Exception:
         built = False
-    state = "built" if built else "NOT BUILT — run `hitlist build observations`"
-    print(f"observations.parquet: {state}", file=stream)
+    state = "built" if built else "NOT BUILT — run `hitlist build mhc-bundle`"
+    print(f"mhc_ligand_ms_observations.parquet: {state}", file=stream)
     print(file=stream)
 
 

@@ -430,10 +430,10 @@ def _export_progress(msg: str) -> None:
 
 
 def _export_ms(args: argparse.Namespace):
-    """Build the MS observations table from parsed ``export ms`` args."""
-    from .export import generate_observations_table
+    """Build the MHC ligand MS elution table from parsed ``export mhc-elution`` args."""
+    from .export import generate_mhc_elution_table
 
-    return generate_observations_table(
+    return generate_mhc_elution_table(
         mhc_class=args.mhc_class,
         species=getattr(args, "species", None),
         source_species=getattr(args, "source_species", None),
@@ -557,14 +557,14 @@ def run_export(
         by = getattr(args, "by", "class")
         if by == "class":
             _export_progress(
-                "Loading observations.parquet for per-(class, species) peptide counts ..."
+                "Loading mhc_ligand_ms_observations.parquet for per-(class, species) peptide counts ..."
             )
             df = generate_species_summary(mhc_class=args.mhc_class)
         else:
             _export_progress("Counting peptides per study from local IEDB/CEDAR ...")
             df = count_peptides_by_study(source=args.source)
     elif cmd == "summary":
-        _export_progress("Loading observations.parquet for species summary ...")
+        _export_progress("Loading mhc_ligand_ms_observations.parquet for species summary ...")
         df = generate_species_summary(mhc_class=args.mhc_class)
     elif cmd == "alleles":
         _export_progress("Validating allele strings via mhcgnomes ...")
@@ -575,21 +575,21 @@ def run_export(
     elif cmd == "counts":
         _export_progress("Counting peptides per study from local IEDB/CEDAR ...")
         df = count_peptides_by_study(source=args.source)
-    elif cmd in {"ms", "observations"}:
-        _export_progress("Loading observations.parquet + joining sample metadata ...")
+    elif cmd in {"mhc-elution", "ms", "observations"}:
+        _export_progress("Loading mhc_ligand_ms_observations.parquet + joining sample metadata ...")
         try:
             df = _export_ms(args)
         except (ValueError, FileNotFoundError) as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
     elif cmd == "peptide-summary":
-        _export_progress("Loading MS observations and grouping target-support per peptide ...")
+        _export_progress("Loading MHC elution ligands and grouping target-support per peptide ...")
         try:
             df = _export_peptide_summary(args)
         except (ValueError, FileNotFoundError) as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
-    elif cmd == "binding":
+    elif cmd in {"binding", "mhc-binding"}:
         _export_progress("Loading binding.parquet ...")
         try:
             df = generate_binding_table(
@@ -693,9 +693,9 @@ def register(sub: argparse._SubParsersAction) -> None:
     p_data_alleles.add_argument("--output", "-o", help="Write CSV to file")
 
     p_obs = export_sub.add_parser(
-        "ms",
-        aliases=["observations"],
-        help="MS observations table: peptides + sample metadata",
+        "mhc-elution",
+        aliases=["ms", "observations"],
+        help="MHC ligand MS elution table: peptides + curated sample metadata",
     )
     p_obs.add_argument("--class", dest="mhc_class", help="MHC class (I, II, or non-classical)")
     p_obs.add_argument("--species", help="Filter by MHC species")
@@ -896,9 +896,10 @@ def register(sub: argparse._SubParsersAction) -> None:
 
     p_bind = export_sub.add_parser(
         "binding",
+        aliases=["mhc-binding"],
         help=(
-            "Binding-assay index (peptide microarray, refolding, MEDi, "
-            "quantitative tiers).  Separate from MS observations."
+            "MHC binding-assay index (peptide microarray, refolding, MEDi, "
+            "quantitative tiers).  Separate from MHC elution."
         ),
     )
     p_bind.add_argument("--class", dest="mhc_class", help="MHC class (I, II, or non-classical)")
