@@ -121,19 +121,19 @@ def test_recover_mhc_genotypes_for_frame_covers_ms_perturbed_and_multispecies():
     enriched = recover_mhc_genotypes_for_frame(df)
 
     assert enriched.loc[0, "mhc_allele_set"] == "HLA-A*02:01"
-    assert enriched.loc[0, "mhc_allele_cardinality"] == "monoallelic"
+    assert enriched.loc[0, "mhc_typing_resolution"] == "single_allele"
     assert enriched.loc[0, "mhc_allele_set_provenance"] == "reported_single_allele"
 
     # Class I filter excludes HLA-DRB1*04:01 from host_mhc_types!
     assert enriched.loc[1, "mhc_allele_set"] == "HLA-A*02:01;HLA-A*24:02;HLA-B*07:02"
-    assert enriched.loc[1, "mhc_allele_cardinality"] == "multi_allelic"
+    assert enriched.loc[1, "mhc_typing_resolution"] == "multi_allele"
     assert enriched.loc[1, "mhc_allele_set_provenance"] == "host_mhc_types"
 
     assert enriched.loc[2, "mhc_allele_set"] == "HLA-A*02:01;HLA-B*40:01;HLA-C*03:04"
     assert enriched.loc[2, "mhc_allele_set_provenance"] == "curated_cell_line_hla"
 
     assert enriched.loc[3, "mhc_allele_set"] == "H2-IAb"
-    assert enriched.loc[3, "mhc_allele_cardinality"] == "monoallelic"
+    assert enriched.loc[3, "mhc_typing_resolution"] == "single_allele"
     assert enriched.loc[3, "mhc_allele_set_provenance"] == "inbred_strain_haplotype"
     assert enriched.loc[3, "mhc_species"] == "Mus musculus"
 
@@ -145,12 +145,15 @@ def test_recover_mhc_genotypes_for_frame_covers_ms_perturbed_and_multispecies():
 
     # 721.221 Class-I null host MUST NOT receive fake endogenous Class-I alleles
     assert enriched.loc[5, "mhc_allele_set"] == ""
-    assert enriched.loc[5, "mhc_allele_cardinality"] == "class_only_unknown"
+    assert enriched.loc[5, "mhc_typing_resolution"] == "class_only"
     assert enriched.loc[5, "mhc_allele_set_provenance"] == "unknown"
 
     summary = summarize_mhc_genotype_recovery(enriched)
     assert summary["n_rows"] == 6
     assert summary["n_resolved_rows"] == 5
+    assert summary["n_single_allele_rows"] == 3
+    assert summary["n_multi_allele_rows"] == 2
+    assert summary["n_class_only_rows"] == 1
     assert summary["n_monoallelic_rows"] == 3
     assert summary["n_multi_allelic_rows"] == 2
     assert summary["n_multi_allelic_bag_rows"] == 2
@@ -204,7 +207,7 @@ def test_prepare_ms_training_data_multispecies_and_reference_genotype_recovery()
     assert len(res.accepted) == 2
     acc = res.accepted.set_index("evidence_row_id")
     assert acc.loc["ms_hap1", "mhc_allele_set"] == "HLA-A*02:01;HLA-B*40:01;HLA-C*03:04"
-    assert acc.loc["ms_hap1", "mhc_allele_cardinality"] == "multi_allelic"
+    assert acc.loc["ms_hap1", "mhc_typing_resolution"] == "multi_allele"
     assert acc.loc["ms_hap1", "candidate_bag_provenance"] == "curated_cell_line_hla"
     assert acc.loc["ms_b6_mouse", "mhc_allele_set"] == "H2-D*b;H2-K*b" or (
         set(acc.loc["ms_b6_mouse", "mhc_allele_set"].replace("*", "").split(";"))

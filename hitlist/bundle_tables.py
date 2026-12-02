@@ -172,7 +172,7 @@ SAMPLE_CONTEXT_EXTRA_COLUMNS: tuple[str, ...] = (
     "has_line_expression",
     "has_bulk_proteomics",
     "mhc_locus_set",
-    "mhc_allele_cardinality",
+    "mhc_typing_resolution",
     "mhc_allele_set_completeness",
     "allele_pairing_status",
     "has_predicted_restriction",
@@ -808,6 +808,25 @@ def build_samples_table(
     )
     work["_mhc_locus_set"] = _str_series(obs, "mhc_locus_set")
     work["_mhc_locus_non_empty"] = work["_mhc_locus_set"].mask(work["_mhc_locus_set"].eq(""), pd.NA)
+    work["_mhc_rest_non_empty"] = _str_series(obs, "mhc_restriction").mask(
+        _str_series(obs, "mhc_restriction").eq(""), pd.NA
+    )
+    work["_serotypes_non_empty"] = _str_series(obs, "serotypes").mask(
+        _str_series(obs, "serotypes").eq(""), pd.NA
+    )
+    if (
+        include_curated_conditions
+        and not patterns_df.empty
+        and len(pattern_codes) == len(obs)
+        and "mhc_basis" in patterns_df.columns
+    ):
+        bvals = (
+            patterns_df["mhc_basis"].astype("string").fillna("").str.strip().to_numpy(dtype=object)
+        )
+        mhc_basis_series = pd.Series(bvals[pattern_codes], index=obs.index, dtype="string")
+    else:
+        mhc_basis_series = _str_series(obs, "mhc_basis")
+    work["_mhc_basis_non_empty"] = mhc_basis_series.mask(mhc_basis_series.eq(""), pd.NA)
     if "is_predicted_restriction" in obs.columns:
         work["_is_predicted_restriction"] = _bool_series(obs, "is_predicted_restriction")
     elif "restriction_evidence" in obs.columns:
@@ -901,6 +920,9 @@ def build_samples_table(
         "proteome_id": ("_proteome_id_non_empty", "first"),
         "host_species": ("_host_species_non_empty", "first"),
         "_sample_mhc_prov": ("_mhc_prov_non_empty", "first"),
+        "_sample_mhc_rest": ("_mhc_rest_non_empty", "first"),
+        "_sample_serotypes": ("_serotypes_non_empty", "first"),
+        "_sample_mhc_basis": ("_mhc_basis_non_empty", "first"),
         "mhc_locus_set": ("_mhc_locus_non_empty", "first"),
         "has_predicted_restriction": ("_is_predicted_restriction", "any"),
         "n_class_label_implausible_rows": ("_is_class_label_implausible", "sum"),
@@ -1080,19 +1102,35 @@ def build_samples_table(
 
     grouped["mhc_locus_set"] = grouped["mhc_locus_set"].astype("string").fillna("")
     sample_prov = grouped.pop("_sample_mhc_prov").astype("string").fillna("")
-    cards: list[str] = []
+    sample_rest = grouped.pop("_sample_mhc_rest").astype("string").fillna("")
+    sample_sero = grouped.pop("_sample_serotypes").astype("string").fillna("")
+    sample_basis = grouped.pop("_sample_mhc_basis").astype("string").fillna("")
+    resolutions: list[str] = []
     comps: list[str] = []
     pairs: list[str] = []
-    for aset_v, prov_v, locus_v in zip(
+    for aset_v, prov_v, locus_v, cls_v, rest_v, sero_v, basis_v in zip(
         grouped["mhc_allele_set"].astype("string").fillna("").tolist(),
         sample_prov.tolist(),
         grouped["mhc_locus_set"].tolist(),
+        grouped["mhc_class"].astype("string").fillna("").tolist(),
+        sample_rest.tolist(),
+        sample_sero.tolist(),
+        sample_basis.tolist(),
     ):
-        card, comp, pair = _classify_allele_set_quality(aset_v, prov_v, "", locus_v)
-        cards.append(card)
+        res_v, comp, pair = _classify_allele_set_quality(
+            aset_v,
+            prov_v,
+            "",
+            locus_v,
+            mhc_class=cls_v,
+            mhc_restriction=rest_v,
+            serotypes=sero_v,
+            mhc_basis=basis_v,
+        )
+        resolutions.append(res_v)
         comps.append(comp)
         pairs.append(pair)
-    grouped["mhc_allele_cardinality"] = pd.Series(cards, index=grouped.index, dtype="string")
+    grouped["mhc_typing_resolution"] = pd.Series(resolutions, index=grouped.index, dtype="string")
     grouped["mhc_allele_set_completeness"] = pd.Series(comps, index=grouped.index, dtype="string")
     grouped["allele_pairing_status"] = pd.Series(pairs, index=grouped.index, dtype="string")
     grouped["has_predicted_restriction"] = grouped["has_predicted_restriction"].astype(bool)

@@ -228,7 +228,7 @@ PMID_ENTRY_FIELDS = MappingProxyType(
 #: left the registry it governs undocumented.
 MHC_TYPING_FIELDS = MappingProxyType(
     {
-        "mhc_basis": "read by export.generate_observations_table, which blanks it when sample_mhc is not that arm's; selected_restriction or sample_typing, blank means unreviewed on a sample and on an exported row can also mean the claim was dropped -- sample_mhc_origin tells them apart",
+        "mhc_basis": "read by export.generate_observations_table and mhc_genotypes.annotate_allele_set_quality; selected_restriction, sample_typing, or partial_subset (e.g. A2+ screened donors or single-locus typing under a pan-class IP); blank means unreviewed",
         "mhc_genotype": "informational; exported by generate_ms_samples_table/generate_observations_table and scanned by qc.mhc_token_audit/sample_ploidy_audit, never read for attribution -- independently sourced cellular typing at its reported molecular or serological precision",
         "mhc_genotype_cell": "informational; exported only. The single cell line or donor whose typing is recorded, and what _consensus_meta compares to refuse pooling two cells' typing",
         "mhc_genotype_complete_loci": "informational; exported only. Sorted semicolon-separated loci the source states are fully typed, validated against mhc_genotype_reported_loci on load; blank is unknown",
@@ -3372,8 +3372,10 @@ def sample_mhc_metadata(sample: Mapping) -> dict[str, str]:
     for field, value in result.items():
         if not isinstance(value, str) or value != value.strip():
             raise ValueError(f"{field} must be a stripped string")
-    if result["mhc_basis"] not in ("", "selected_restriction", "sample_typing"):
-        raise ValueError("mhc_basis must be selected_restriction, sample_typing, or blank")
+    if result["mhc_basis"] not in ("", "selected_restriction", "sample_typing", "partial_subset"):
+        raise ValueError(
+            "mhc_basis must be selected_restriction, sample_typing, partial_subset, or blank"
+        )
     if result["mhc_basis"]:
         candidates = sample_mhc_candidates(sample.get("mhc"))
         # Class designations are nonempty parser results but name no candidate.

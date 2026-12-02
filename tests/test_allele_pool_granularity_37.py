@@ -186,8 +186,8 @@ def test_bag_quality_flags_over_diploid_single_copy_cohort_pools_and_preserves_d
     card, comp, pair = mhc_genotypes._classify_allele_set_quality(
         cohort_8, "sample_allele_match", "", ""
     )
-    assert card == "multi_allelic"
-    assert comp == "study_pool_over_diploid"
+    assert card == "multi_allele"
+    assert comp == "pooled_or_over_diploid"
     assert pair == "single_chain_class_i"
 
     # 2. Diploid human Class I heterozygote (2 A + 2 B + 2 C = 6 alleles) -> complete
@@ -195,7 +195,7 @@ def test_bag_quality_flags_over_diploid_single_copy_cohort_pools_and_preserves_d
     card, comp, pair = mhc_genotypes._classify_allele_set_quality(
         diploid_6, "sample_allele_match", "", ""
     )
-    assert card == "multi_allelic"
+    assert card == "multi_allele"
     assert comp == "complete"
     assert pair == "single_chain_class_i"
 
@@ -211,11 +211,11 @@ def test_bag_quality_flags_over_diploid_single_copy_cohort_pools_and_preserves_d
     card, comp, pair = mhc_genotypes._classify_allele_set_quality(
         diploid_dq_4, "sample_allele_match", "", ""
     )
-    assert card == "multi_allelic"
+    assert card == "multi_allele"
     assert comp == "complete"
     assert pair == "paired_alpha_beta"
 
-    # 4. Pooled DQ bag with 3 distinct DQA1 alleles -> study_pool_over_diploid
+    # 4. Pooled DQ bag with 3 distinct DQA1 alleles -> pooled_or_over_diploid
     pooled_dq_3 = ";".join(
         [
             "HLA-DQA1*01:02/DQB1*05:01",
@@ -226,7 +226,7 @@ def test_bag_quality_flags_over_diploid_single_copy_cohort_pools_and_preserves_d
     _, comp, _ = mhc_genotypes._classify_allele_set_quality(
         pooled_dq_3, "sample_allele_match", "", ""
     )
-    assert comp == "study_pool_over_diploid"
+    assert comp == "pooled_or_over_diploid"
 
     # 5. Multi-copy non-human macaque Mamu-B (>2 alleles is biologically normal) -> NOT over-diploid
     mamu_bag = "Mamu-A1*001:01;Mamu-B*008:01;Mamu-B*017:01;Mamu-B*029:01"
