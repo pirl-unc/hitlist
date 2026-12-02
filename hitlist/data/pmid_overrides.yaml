@@ -9314,6 +9314,7 @@
         condition_material: "cultured"
         mhc_class: "I+II"
         mhc: "HLA class I; HLA-DRB1*01:02"
+        mhc_basis: "partial_subset"
       - sample_label: "HeLa-CIITA (control siRNA)"
         n_samples: 2
         condition: "CIITA transduction; scrambled control siRNA"
@@ -9329,6 +9330,7 @@
         condition_material: "cultured"
         mhc_class: "I+II"
         mhc: "HLA class I; HLA-DRB1*01:02"
+        mhc_basis: "partial_subset"
       - sample_label: "HeLa-CIITA + T6BP siRNA"
         n_samples: 2
         condition: "CIITA transduction + T6BP/TAX1BP1 siRNA knockdown"
@@ -9342,6 +9344,7 @@
         condition_material: "cultured"
         mhc_class: "I+II"
         mhc: "HLA class I; HLA-DRB1*01:02"
+        mhc_basis: "partial_subset"
 
   - pmid: 24366607
     study_label: "Marcilla 2014 — HLA-B*40:02 phosphopeptidome"
@@ -15568,7 +15571,8 @@
         condition_evidence: "curated_text"
         condition_control: "untreated"
         mhc_class: "I"
-        mhc: "HLA-A*24:02"
+        mhc: "HLA-A*02:01 HLA-A*24:02 HLA-B*08:01 HLA-B*35:01 HLA-C*04:01 HLA-C*07:06"
+        mhc_basis: "sample_typing"
   # ── #33c / #36 batch 9 — EBV-LCL class-II studies mislabeled cancer ─────────
   # IEDB tagged these single-line HLA class-II elution studies "B cell" /
   # "Cell Line / Clone" (no EBV-transformed flag), so the default rule made them

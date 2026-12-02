@@ -2207,8 +2207,11 @@ def presto_readiness_audit(
         "mhc_species",
         "mhc_allele_set",
         "mhc_restriction",
+        "serotypes",
+        "host_mhc_types",
         "mhc_allele_provenance",
         "mhc_locus_set",
+        "mhc_typing_resolution",
         "mhc_allele_cardinality",
         "mhc_allele_set_completeness",
         "mhc_bag_completeness",
@@ -2237,11 +2240,13 @@ def presto_readiness_audit(
     )
 
     # Derive allele-set quality columns on the fly for older bundles (supporting
-    # legacy mhc_bag_completeness column transparently).
+    # legacy mhc_allele_cardinality / mhc_bag_completeness transparently).
+    if "mhc_typing_resolution" not in obs.columns and "mhc_allele_cardinality" in obs.columns:
+        obs["mhc_typing_resolution"] = obs["mhc_allele_cardinality"]
     if "mhc_allele_set_completeness" not in obs.columns and "mhc_bag_completeness" in obs.columns:
         obs["mhc_allele_set_completeness"] = obs["mhc_bag_completeness"]
     allele_set_cols = (
-        "mhc_allele_cardinality",
+        "mhc_typing_resolution",
         "mhc_allele_set_completeness",
         "allele_pairing_status",
         "is_predicted_restriction",
@@ -2258,7 +2263,7 @@ def presto_readiness_audit(
         if "mhc_class" in obs.columns
         else {"unknown": n_ms_rows}
     )
-    by_allele_cardinality = _value_counts_dict(obs["mhc_allele_cardinality"], default="empty")
+    by_typing_resolution = _value_counts_dict(obs["mhc_typing_resolution"], default="unknown")
     by_allele_set_completeness = _value_counts_dict(
         obs["mhc_allele_set_completeness"], default="unknown"
     )
@@ -2455,7 +2460,7 @@ def presto_readiness_audit(
 
     checks = {
         "mhc_class_sums_to_ms_rows": sum(by_mhc_class.values()) == n_ms_rows,
-        "allele_cardinality_sums_to_ms_rows": sum(by_allele_cardinality.values()) == n_ms_rows,
+        "typing_resolution_sums_to_ms_rows": sum(by_typing_resolution.values()) == n_ms_rows,
         "allele_set_completeness_sums_to_ms_rows": sum(by_allele_set_completeness.values())
         == n_ms_rows,
         "allele_pairing_status_sums_to_ms_rows": sum(by_allele_pairing_status.values())
@@ -2478,7 +2483,7 @@ def presto_readiness_audit(
         "n_predicted_restriction_rows": n_predicted_restriction_rows,
         "n_class_label_implausible_rows": n_class_label_implausible_rows,
         "by_mhc_class": by_mhc_class,
-        "by_allele_cardinality": by_allele_cardinality,
+        "by_typing_resolution": by_typing_resolution,
         "by_allele_set_completeness": by_allele_set_completeness,
         "by_allele_pairing_status": by_allele_pairing_status,
         "by_sample_attribution": by_sample_attribution,
@@ -2532,7 +2537,7 @@ def presto_readiness_table(audit: dict[str, object]) -> pd.DataFrame:
 
     for section in (
         "by_mhc_class",
-        "by_allele_cardinality",
+        "by_typing_resolution",
         "by_allele_set_completeness",
         "by_allele_pairing_status",
         "by_sample_attribution",

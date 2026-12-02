@@ -1461,7 +1461,7 @@ def prepare_ms_training_data(
         "peptide",
         "mhc_restriction",
         "mhc_allele_set",
-        "mhc_allele_cardinality",
+        "mhc_typing_resolution",
         "candidate_alleles",
         "n_candidate_alleles",
         "candidate_bag_status",
@@ -1802,8 +1802,8 @@ def prepare_ms_training_data(
     acc_src["n_candidate_alleles"] = pd.Series(
         [bag_sizes[i] for i in ok_pos], index=acc_src.index, dtype="int64"
     )
-    acc_src["mhc_allele_cardinality"] = pd.Series(
-        np.where(acc_src["n_candidate_alleles"].eq(1), "monoallelic", "multi_allelic"),
+    acc_src["mhc_typing_resolution"] = pd.Series(
+        np.where(acc_src["n_candidate_alleles"].eq(1), "single_allele", "multi_allele"),
         index=acc_src.index,
         dtype="string",
     )

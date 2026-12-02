@@ -123,13 +123,18 @@ class ResolvedMhcGenotype:
 
     mhc_allele_set: str
     mhc_allele_set_size: int
-    mhc_allele_cardinality: str  # "monoallelic" | "multi_allelic" | "class_only_unknown"
+    mhc_typing_resolution: str
     mhc_allele_set_provenance: str
     mhc_species: str
     host_species: str
     is_chimeric_mhc_host: bool
     experimental_mhc_allele: str | None
     is_predicted_restriction: bool
+
+    @property
+    def mhc_allele_cardinality(self) -> str:
+        """Backward-compatible alias for :attr:`mhc_typing_resolution` (#1055)."""
+        return self.mhc_typing_resolution
 
 
 def _normalize_class_hint(mhc_class: str | None) -> str | None:
@@ -534,7 +539,7 @@ def resolve_condition_mhc_genotype(
     3. ``host_mhc_types`` / ``Host | MHC Present`` (filtered by ``reported_mhc_class``).
     4. Curated cell-line genotype from ``apc_name`` or ``cell_name``.
     5. Curated inbred or HLA-transgenic strain genotype from ``host_name``.
-    6. Fallback: ``class_only_unknown``.
+    6. Fallback: ``serotype_only`` / ``locus_only`` / ``class_only`` / ``unknown``.
 
     ``experimental_mhc_allele`` is ONLY populated when ``reported_mhc_name`` is
     a single exact molecule AND ``restriction_evidence_code`` is in
@@ -577,7 +582,7 @@ def resolve_condition_mhc_genotype(
         return ResolvedMhcGenotype(
             mhc_allele_set=reported_norm.canonical,
             mhc_allele_set_size=1,
-            mhc_allele_cardinality="monoallelic",
+            mhc_typing_resolution="single_allele",
             mhc_allele_set_provenance="reported_single_allele",
             mhc_species=mhc_species or "",
             host_species=host_species or "",
@@ -601,8 +606,8 @@ def resolve_condition_mhc_genotype(
             return ResolvedMhcGenotype(
                 mhc_allele_set=";".join(parsed_reported),
                 mhc_allele_set_size=len(parsed_reported),
-                mhc_allele_cardinality=(
-                    "monoallelic" if len(parsed_reported) == 1 else "multi_allelic"
+                mhc_typing_resolution=(
+                    "single_allele" if len(parsed_reported) == 1 else "multi_allele"
                 ),
                 mhc_allele_set_provenance=(
                     "reported_single_allele" if len(parsed_reported) == 1 else "paper_donor_table"
@@ -630,7 +635,7 @@ def resolve_condition_mhc_genotype(
         return ResolvedMhcGenotype(
             mhc_allele_set=";".join(host_alleles),
             mhc_allele_set_size=len(host_alleles),
-            mhc_allele_cardinality=("monoallelic" if len(host_alleles) == 1 else "multi_allelic"),
+            mhc_typing_resolution=("single_allele" if len(host_alleles) == 1 else "multi_allele"),
             mhc_allele_set_provenance="host_mhc_types",
             mhc_species=mhc_species or "",
             host_species=host_species or "",
@@ -649,8 +654,8 @@ def resolve_condition_mhc_genotype(
             return ResolvedMhcGenotype(
                 mhc_allele_set=";".join(match.alleles),
                 mhc_allele_set_size=len(match.alleles),
-                mhc_allele_cardinality=(
-                    "monoallelic" if len(match.alleles) == 1 else "multi_allelic"
+                mhc_typing_resolution=(
+                    "single_allele" if len(match.alleles) == 1 else "multi_allele"
                 ),
                 mhc_allele_set_provenance="curated_cell_line_hla",
                 mhc_species=match.mhc_species,
@@ -675,8 +680,8 @@ def resolve_condition_mhc_genotype(
         return ResolvedMhcGenotype(
             mhc_allele_set=";".join(strain_match.alleles),
             mhc_allele_set_size=len(strain_match.alleles),
-            mhc_allele_cardinality=(
-                "monoallelic" if len(strain_match.alleles) == 1 else "multi_allelic"
+            mhc_typing_resolution=(
+                "single_allele" if len(strain_match.alleles) == 1 else "multi_allele"
             ),
             mhc_allele_set_provenance=provenance,
             mhc_species=strain_match.mhc_species,
@@ -690,14 +695,19 @@ def resolve_condition_mhc_genotype(
             is_predicted_restriction=is_predicted,
         )
 
-    # 6. Fallback: unresolved / class_only_unknown.
+    # 6. Fallback: classify serotype_only / locus_only / class_only / unknown.
     mhc_species = (reported_norm.mhc_species if reported_norm else None) or host_species or ""
     if not host_species:
         host_species = mhc_species
+    fallback_res = _untyped_typing_resolution(
+        mhc_restriction=reported,
+        mhc_class=class_hint or "",
+        locus_set=extract_locus_set(reported, host_mhc_types or "", mhc_class=class_hint or ""),
+    )
     return ResolvedMhcGenotype(
         mhc_allele_set="",
         mhc_allele_set_size=0,
-        mhc_allele_cardinality="class_only_unknown",
+        mhc_typing_resolution=fallback_res,
         mhc_allele_set_provenance="unknown",
         mhc_species=mhc_species,
         host_species=host_species,
@@ -744,7 +754,8 @@ def recover_mhc_genotypes_for_frame(
     DataFrames process quickly. Emits canonical columns:
     - ``mhc_allele_set`` (semicolon-joined canonical alleles)
     - ``mhc_allele_set_size`` (``int64``)
-    - ``mhc_allele_cardinality`` (``monoallelic`` / ``multi_allelic_bag`` / ``class_only_unknown``)
+    - ``mhc_typing_resolution`` (``single_allele`` / ``multi_allele`` / ``serotype_only`` /
+      ``locus_only`` / ``class_only`` / ``unknown``)
     - ``mhc_allele_set_provenance`` (``reported_single_allele`` / ``host_mhc_types`` /
       ``curated_cell_line_hla`` / ``inbred_strain_haplotype`` / ``transgenic_mhc_construct`` /
       ``paper_donor_table`` / ``unknown``)
@@ -760,7 +771,7 @@ def recover_mhc_genotypes_for_frame(
     if out.empty:
         out["mhc_allele_set"] = pd.Series(dtype="string")
         out["mhc_allele_set_size"] = pd.Series(dtype="int64")
-        out["mhc_allele_cardinality"] = pd.Series(dtype="string")
+        out["mhc_typing_resolution"] = pd.Series(dtype="string")
         out["mhc_allele_set_provenance"] = pd.Series(dtype="string")
         out["mhc_species"] = pd.Series(dtype="string")
         out["host_species"] = pd.Series(dtype="string")
@@ -817,12 +828,16 @@ def recover_mhc_genotypes_for_frame(
             norm_tokens = sorted({normalize_mhc_token(t).canonical or t for t in tokens if t})
             allele_set_str = ";".join(norm_tokens)
             size = len(norm_tokens)
-            cardinality = (
-                "monoallelic"
+            typing_res = (
+                "single_allele"
                 if size == 1
-                else "multi_allelic"
+                else "multi_allele"
                 if size > 1
-                else "class_only_unknown"
+                else _untyped_typing_resolution(
+                    mhc_restriction=reported,
+                    mhc_class=mhc_cls,
+                    locus_set=extract_locus_set(reported, host_mhc, mhc_class=mhc_cls),
+                )
             )
             species_set = {
                 normalize_mhc_token(t).mhc_species
@@ -838,7 +853,7 @@ def recover_mhc_genotypes_for_frame(
             unique_cache[key] = (
                 allele_set_str,
                 size,
-                cardinality,
+                typing_res,
                 mapped_prov,
                 mhc_sp,
                 host_sp,
@@ -861,7 +876,7 @@ def recover_mhc_genotypes_for_frame(
         unique_cache[key] = (
             resolved.mhc_allele_set,
             resolved.mhc_allele_set_size,
-            resolved.mhc_allele_cardinality,
+            resolved.mhc_typing_resolution,
             resolved.mhc_allele_set_provenance,
             mhc_sp,
             host_sp,
@@ -871,7 +886,7 @@ def recover_mhc_genotypes_for_frame(
     rows = [unique_cache[k] for k in keys]
     out["mhc_allele_set"] = pd.Series([r[0] for r in rows], index=out.index, dtype="string")
     out["mhc_allele_set_size"] = pd.Series([r[1] for r in rows], index=out.index, dtype="int64")
-    out["mhc_allele_cardinality"] = pd.Series([r[2] for r in rows], index=out.index, dtype="string")
+    out["mhc_typing_resolution"] = pd.Series([r[2] for r in rows], index=out.index, dtype="string")
     out["mhc_allele_set_provenance"] = pd.Series(
         [r[3] for r in rows], index=out.index, dtype="string"
     )
@@ -887,51 +902,86 @@ def summarize_mhc_genotype_recovery(df: pd.DataFrame) -> dict:
         return {
             "n_rows": 0,
             "n_resolved_rows": 0,
+            "n_single_allele_rows": 0,
+            "n_multi_allele_rows": 0,
             "n_monoallelic_rows": 0,
             "n_multi_allelic_rows": 0,
             "n_multi_allelic_bag_rows": 0,
+            "n_serotype_only_rows": 0,
+            "n_locus_only_rows": 0,
+            "n_class_only_rows": 0,
+            "n_unknown_rows": 0,
             "n_class_only_unknown_rows": 0,
             "n_chimeric_mhc_host_rows": 0,
             "by_provenance": {},
+            "by_typing_resolution": {},
             "by_cardinality": {},
             "by_mhc_species": {},
             "by_host_species": {},
         }
-    cardinality = df["mhc_allele_cardinality"].astype("string").fillna("class_only_unknown")
+    res_col = (
+        "mhc_typing_resolution"
+        if "mhc_typing_resolution" in df.columns
+        else "mhc_allele_cardinality"
+    )
+    resolution = df[res_col].astype("string").fillna("unknown")
     provenance = df["mhc_allele_set_provenance"].astype("string").fillna("unknown")
     mhc_sp = df["mhc_species"].astype("string").fillna("")
     host_sp = df["host_species"].astype("string").fillna("")
     chimeric = df["is_chimeric_mhc_host"].astype("bool")
-    card_counts = Counter(cardinality.tolist())
-    n_multi = int(card_counts.get("multi_allelic", 0) + card_counts.get("multi_allelic_bag", 0))
+    res_counts = Counter(resolution.tolist())
+    n_single = int(res_counts.get("single_allele", 0) + res_counts.get("monoallelic", 0))
+    n_multi = int(
+        res_counts.get("multi_allele", 0)
+        + res_counts.get("multi_allelic", 0)
+        + res_counts.get("multi_allelic_bag", 0)
+    )
+    n_sero = int(res_counts.get("serotype_only", 0))
+    n_locus = int(res_counts.get("locus_only", 0))
+    n_class_only = int(res_counts.get("class_only", 0))
+    n_unknown = int(res_counts.get("unknown", 0))
+    n_class_or_unknown = int(n_class_only + n_unknown + res_counts.get("class_only_unknown", 0))
+    by_res = dict(sorted(res_counts.items()))
     return {
         "n_rows": len(df),
-        "n_resolved_rows": int(card_counts.get("monoallelic", 0) + n_multi),
-        "n_monoallelic_rows": int(card_counts.get("monoallelic", 0)),
+        "n_resolved_rows": int(n_single + n_multi),
+        "n_single_allele_rows": n_single,
+        "n_multi_allele_rows": n_multi,
+        "n_monoallelic_rows": n_single,
         "n_multi_allelic_rows": n_multi,
         "n_multi_allelic_bag_rows": n_multi,
-        "n_class_only_unknown_rows": int(card_counts.get("class_only_unknown", 0)),
+        "n_serotype_only_rows": n_sero,
+        "n_locus_only_rows": n_locus,
+        "n_class_only_rows": n_class_only,
+        "n_unknown_rows": n_unknown,
+        "n_class_only_unknown_rows": n_class_or_unknown,
         "n_chimeric_mhc_host_rows": int(chimeric.sum()),
         "by_provenance": dict(sorted(Counter(provenance.tolist()).items())),
-        "by_cardinality": dict(sorted(card_counts.items())),
+        "by_typing_resolution": by_res,
+        "by_cardinality": by_res,
         "by_mhc_species": dict(sorted(Counter(s or "unknown" for s in mhc_sp.tolist()).items())),
         "by_host_species": dict(sorted(Counter(s or "unknown" for s in host_sp.tolist()).items())),
     }
 
 
-#: Controlled vocabulary for per-row/sample MHC allele cardinality.
-MHC_ALLELE_CARDINALITY_VALUES: tuple[str, ...] = (
-    "monoallelic",
-    "multi_allelic",
+#: Controlled vocabulary for per-row/sample MHC typing resolution (#1055).
+MHC_TYPING_RESOLUTION_VALUES: tuple[str, ...] = (
+    "single_allele",
+    "multi_allele",
+    "serotype_only",
     "locus_only",
-    "class_only_unknown",
+    "class_only",
+    "unknown",
 )
+#: Backward-compatible alias for :data:`MHC_TYPING_RESOLUTION_VALUES`.
+MHC_ALLELE_CARDINALITY_VALUES: tuple[str, ...] = MHC_TYPING_RESOLUTION_VALUES
 
-#: Controlled vocabulary for candidate allele-set completeness (#1053).
+#: Controlled vocabulary for candidate allele-set completeness (#1053, #1055).
 MHC_ALLELE_SET_COMPLETENESS_VALUES: tuple[str, ...] = (
     "complete",
+    "partial_subset",
     "partial_unresolved_tokens",
-    "study_pool_over_diploid",
+    "pooled_or_over_diploid",
     "untyped",
 )
 #: Backward-compatible alias for :data:`MHC_ALLELE_SET_COMPLETENESS_VALUES`.
@@ -950,7 +1000,7 @@ ALLELE_PAIRING_STATUS_VALUES: tuple[str, ...] = (
 #: Allele-set quality, locus-tier, and predicted-restriction provenance columns on MS bundles.
 ALLELE_SET_QUALITY_COLUMNS: tuple[str, ...] = (
     "mhc_locus_set",
-    "mhc_allele_cardinality",
+    "mhc_typing_resolution",
     "mhc_allele_set_completeness",
     "allele_pairing_status",
     "is_predicted_restriction",
@@ -1522,32 +1572,89 @@ def recover_bundle_allele_sets(
     return _tighten_pool_allele_sets(out, patterns_df=patterns_df, pattern_codes=pattern_codes)
 
 
+_SINGLE_ALLELE_ATTRIBUTED_PROVENANCES: frozenset[str] = frozenset(
+    {
+        "exact",
+        "reported_single_allele",
+        "sample_serotype_match",
+        "sample_locus_match",
+        "pmid_locus_pool",
+        "pmid_serotype_pool",
+    }
+)
+
+_HOST_MHC_DERIVED_PROVENANCES: frozenset[str] = frozenset(
+    {
+        "sample_allele_match",
+        "host_mhc_types",
+        "",
+    }
+)
+
+_REFERENCE_COMPLETE_PROVENANCES: frozenset[str] = frozenset(
+    {
+        "reference_cell_line_genotype",
+        "inbred_strain_haplotype",
+        "transgenic_mhc_construct",
+    }
+)
+
+
+@cache
+def _untyped_typing_resolution(
+    *,
+    mhc_restriction: str = "",
+    mhc_class: str = "",
+    locus_set: str = "",
+    serotypes: str = "",
+) -> str:
+    """Classify typing resolution when no exact alleles are present in ``mhc_allele_set`` (#1055)."""
+    rest = str(mhc_restriction or "").strip()
+    parsed_rest = mhcgnomes.parse(rest, raise_on_error=False) if rest else None
+    if str(serotypes or "").strip() or isinstance(parsed_rest, Serotype):
+        return "serotype_only"
+    if str(locus_set or "").strip() or isinstance(parsed_rest, (Gene, Class2Locus)):
+        return "locus_only"
+    if isinstance(parsed_rest, MhcClass) or _normalize_class_hint(mhc_class):
+        return "class_only"
+    return "unknown"
+
+
 @cache
 def _classify_allele_set_quality(
     allele_set: str,
     provenance: str,
     host_mhc_types: str,
     locus_set: str,
+    mhc_class: str = "",
+    mhc_restriction: str = "",
+    serotypes: str = "",
+    mhc_basis: str = "",
 ) -> tuple[str, str, str]:
-    """Classify ``(mhc_allele_cardinality, mhc_allele_set_completeness, allele_pairing_status)``."""
-    from .bundle_tables import _parse_allele_metadata, parse_allele_set
+    """Classify ``(mhc_typing_resolution, mhc_allele_set_completeness, allele_pairing_status)``."""
+    from .bundle_tables import parse_allele_set
 
     tokens = parse_allele_set(allele_set)
     if not tokens:
-        cardinality = "locus_only" if locus_set else "class_only_unknown"
-        return cardinality, "untyped", "untyped"
+        resolution = _untyped_typing_resolution(
+            mhc_restriction=mhc_restriction,
+            mhc_class=mhc_class,
+            locus_set=locus_set,
+            serotypes=serotypes,
+        )
+        return resolution, "untyped", "untyped"
 
-    cardinality = "monoallelic" if len(tokens) == 1 else "multi_allelic"
+    resolution = "single_allele" if len(tokens) == 1 else "multi_allele"
+    class_hint = _normalize_class_hint(mhc_class)
 
-    # Check pairing status and per-gene diploid multiplicity.
+    # Check pairing status, exact parsed validity, and per-gene diploid multiplicity.
     pairing_tags: set[str] = set()
     gene_counts: Counter[str] = Counter()
-    all_accessioned = True
+    all_parsed_exact = True
     for tok in tokens:
-        meta = _parse_allele_metadata(tok)
-        if not bool(meta["is_accessioned"]):
-            all_accessioned = False
         parsed = mhcgnomes.parse(tok, raise_on_error=False)
+        if not isinstance(parsed, (Allele, Pair)):
+            all_parsed_exact = False
         if isinstance(parsed, Pair):
             pairing_tags.add("paired")
             gene_key = (
@@ -1582,32 +1689,55 @@ def _classify_allele_set_quality(
     else:
         pairing = "mixed_pairing"
 
-    # Completeness: flag >12 alleles, >2-per-locus study pools, or >2 distinct
-    # alleles at any single-copy diploid classical MHC gene (e.g. 3+ HLA-A/B/C
-    # alleles in a multi-donor cohort pool dumped into host_mhc_types) (#37).
+    # Completeness (#37, #1055):
+    # 1. Over-diploid / study or cohort pool (>12 alleles, >2 alleles at any
+    #    single-copy diploid classical MHC gene, or >2-per-locus study pool).
+    # 2. Explicit partial_subset (e.g. A2+ screened donor or single-locus typing
+    #    under a pan-class IP, declared via mhc_basis="partial_subset").
+    # 3. Unresolved token in mhc_allele_set or same-class dropped token in
+    #    host_mhc_types (never triggered on single-allele-attributed rows or
+    #    valid non-IPD-accessioned mouse/chicken/mutant alleles).
+    # 4. Otherwise complete.
     over_diploid = (
         len(tokens) > 12
         or _has_over_diploid_single_copy_gene(tokens)
         or (provenance in _STUDY_POOL_PROVENANCES and any(cnt > 2 for cnt in gene_counts.values()))
     )
+    single_attributed = len(tokens) == 1 and provenance in _SINGLE_ALLELE_ATTRIBUTED_PROVENANCES
     if over_diploid:
-        completeness = "study_pool_over_diploid"
-    elif not all_accessioned:
+        completeness = "pooled_or_over_diploid"
+    elif (
+        mhc_basis == "partial_subset"
+        and not single_attributed
+        and provenance not in _REFERENCE_COMPLETE_PROVENANCES
+    ):
+        completeness = "partial_subset"
+    elif not all_parsed_exact:
         completeness = "partial_unresolved_tokens"
     else:
         has_dropped_host_token = False
-        if host_mhc_types:
+        if host_mhc_types and provenance in _HOST_MHC_DERIVED_PROVENANCES and not single_attributed:
             for chunk in _CLASS_SPLIT_RE.split(host_mhc_types):
                 c = chunk.strip()
                 if not c:
                     continue
                 p = mhcgnomes.parse(c, raise_on_error=False)
-                if p is None or isinstance(p, (Gene, Class2Locus, Serotype)):
+                if p is None:
+                    has_dropped_host_token = True
+                    break
+                if isinstance(p, (Gene, Class2Locus, Serotype)):
+                    tok_cls = _mhc_class_from_parsed(p)
+                    if (
+                        class_hint in {"I", "II"}
+                        and tok_cls in {"I", "II"}
+                        and tok_cls != class_hint
+                    ):
+                        continue
                     has_dropped_host_token = True
                     break
         completeness = "partial_unresolved_tokens" if has_dropped_host_token else "complete"
 
-    return cardinality, completeness, pairing
+    return resolution, completeness, pairing
 
 
 #: Backward-compatible alias for :func:`_classify_allele_set_quality`.
@@ -1620,19 +1750,21 @@ def annotate_allele_set_quality(
     patterns_df: pd.DataFrame | None = None,
     pattern_codes: np.ndarray | None = None,
 ) -> pd.DataFrame:
-    """Attach allele-set quality, locus-tier, and predicted-restriction provenance columns.
+    """Attach typing-resolution, allele-set completeness, locus-tier, and restriction columns.
 
     Adds :data:`ALLELE_SET_QUALITY_COLUMNS`:
     - ``mhc_locus_set`` (sorted ``;``-joined locus tokens preserved separately from alleles)
-    - ``mhc_allele_cardinality`` (``monoallelic`` / ``multi_allelic`` / ``locus_only`` / ``class_only_unknown``)
-    - ``mhc_allele_set_completeness``
+    - ``mhc_typing_resolution`` (``single_allele`` / ``multi_allele`` / ``serotype_only`` /
+      ``locus_only`` / ``class_only`` / ``unknown``)
+    - ``mhc_allele_set_completeness`` (``complete`` / ``partial_subset`` /
+      ``partial_unresolved_tokens`` / ``pooled_or_over_diploid`` / ``untyped``)
     - ``allele_pairing_status``
     - ``is_predicted_restriction`` (bool)
     """
     out = obs.copy()
     if out.empty:
         out["mhc_locus_set"] = pd.Series(dtype="string", index=out.index)
-        out["mhc_allele_cardinality"] = pd.Series(dtype="string", index=out.index)
+        out["mhc_typing_resolution"] = pd.Series(dtype="string", index=out.index)
         out["mhc_allele_set_completeness"] = pd.Series(dtype="string", index=out.index)
         out["allele_pairing_status"] = pd.Series(dtype="string", index=out.index)
         out["is_predicted_restriction"] = pd.Series(dtype=bool, index=out.index)
@@ -1644,18 +1776,27 @@ def annotate_allele_set_quality(
     host_mhc_s = _str_col(out, "host_mhc_types")
     cls_s = _str_col(out, "mhc_class")
     ev_s = _str_col(out, "restriction_evidence")
+    sero_s = _str_col(out, "serotypes")
 
-    if (
+    has_patterns = (
         patterns_df is not None
         and not patterns_df.empty
         and pattern_codes is not None
         and len(pattern_codes) == len(out)
-        and "mhc" in patterns_df.columns
-    ):
+    )
+    if has_patterns and "mhc" in patterns_df.columns:
         pat_vals = patterns_df["mhc"].astype("string").fillna("").str.strip().to_numpy(dtype=object)
         curated_mhc_s = pd.Series(pat_vals[pattern_codes], index=out.index, dtype="string")
     else:
         curated_mhc_s = pd.Series("", index=out.index, dtype="string")
+
+    if has_patterns and "mhc_basis" in patterns_df.columns:
+        basis_vals = (
+            patterns_df["mhc_basis"].astype("string").fillna("").str.strip().to_numpy(dtype=object)
+        )
+        mhc_basis_s = pd.Series(basis_vals[pattern_codes], index=out.index, dtype="string")
+    else:
+        mhc_basis_s = _str_col(out, "mhc_basis")
 
     key_df = pd.DataFrame(
         {
@@ -1664,7 +1805,9 @@ def annotate_allele_set_quality(
             "rest": rest_s,
             "host_mhc": host_mhc_s,
             "cls": cls_s,
+            "sero": sero_s,
             "curated_mhc": curated_mhc_s,
+            "mhc_basis": mhc_basis_s,
         },
         index=out.index,
     )
@@ -1677,7 +1820,7 @@ def annotate_allele_set_quality(
     unique_df = key_df.iloc[first_pos]
 
     loci_u: list[str] = []
-    card_u: list[str] = []
+    res_u: list[str] = []
     comp_u: list[str] = []
     pair_u: list[str] = []
     for row in unique_df.itertuples(index=False):
@@ -1687,19 +1830,23 @@ def annotate_allele_set_quality(
             str(row.curated_mhc),
             mhc_class=str(row.cls),
         )
-        card, comp, pair = _classify_allele_set_quality(
+        res, comp, pair = _classify_allele_set_quality(
             str(row.aset),
             str(row.prov),
             str(row.host_mhc),
             locus,
+            mhc_class=str(row.cls),
+            mhc_restriction=str(row.rest),
+            serotypes=str(row.sero),
+            mhc_basis=str(row.mhc_basis),
         )
         loci_u.append(locus)
-        card_u.append(card)
+        res_u.append(res)
         comp_u.append(comp)
         pair_u.append(pair)
 
     out["mhc_locus_set"] = pd.Categorical(np.asarray(loci_u, dtype=object)[grp_codes])
-    out["mhc_allele_cardinality"] = pd.Categorical(np.asarray(card_u, dtype=object)[grp_codes])
+    out["mhc_typing_resolution"] = pd.Categorical(np.asarray(res_u, dtype=object)[grp_codes])
     out["mhc_allele_set_completeness"] = pd.Categorical(np.asarray(comp_u, dtype=object)[grp_codes])
     out["allele_pairing_status"] = pd.Categorical(np.asarray(pair_u, dtype=object)[grp_codes])
     ev_lower = ev_s.str.lower()

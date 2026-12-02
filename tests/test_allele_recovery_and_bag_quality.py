@@ -288,14 +288,14 @@ def test_annotate_allele_bag_quality_locus_pairing_completeness_and_predicted():
         pattern_codes=pattern_codes,
     )
 
-    assert ann["mhc_allele_cardinality"].astype(str).tolist() == [
-        "monoallelic",
-        "monoallelic",
-        "monoallelic",
-        "monoallelic",
-        "multi_allelic",
+    assert ann["mhc_typing_resolution"].astype(str).tolist() == [
+        "single_allele",
+        "single_allele",
+        "single_allele",
+        "single_allele",
+        "multi_allele",
         "locus_only",
-        "class_only_unknown",
+        "class_only",
     ]
     assert ann["allele_pairing_status"].astype(str).tolist() == [
         "single_chain_class_i",
@@ -311,7 +311,7 @@ def test_annotate_allele_bag_quality_locus_pairing_completeness_and_predicted():
         "complete",
         "complete",
         "complete",
-        "study_pool_over_diploid",
+        "pooled_or_over_diploid",
         "untyped",
         "untyped",
     ]
@@ -326,11 +326,11 @@ def test_annotate_allele_bag_quality_locus_pairing_completeness_and_predicted():
         False,
     ]
 
-    # Sample summary table carries bag-quality columns too.
+    # Sample summary table carries allele-set quality columns too.
     samples = bundle_tables.build_samples_table(ann, include_curated_conditions=False)
     for col in (
         "mhc_locus_set",
-        "mhc_allele_cardinality",
+        "mhc_typing_resolution",
         "mhc_allele_set_completeness",
         "allele_pairing_status",
         "has_predicted_restriction",
@@ -368,8 +368,17 @@ def test_export_attribute_patterns_then_recover_on_minimal_frame(_isolated_curat
 
 
 def test_allele_set_completeness_terminology_and_compat_aliases_1053():
-    assert "multi_allelic" in mhc_genotypes.MHC_ALLELE_CARDINALITY_VALUES
-    assert "multi_allelic_bag" not in mhc_genotypes.MHC_ALLELE_CARDINALITY_VALUES
+    assert mhc_genotypes.MHC_TYPING_RESOLUTION_VALUES == (
+        "single_allele",
+        "multi_allele",
+        "serotype_only",
+        "locus_only",
+        "class_only",
+        "unknown",
+    )
+    assert mhc_genotypes.MHC_ALLELE_CARDINALITY_VALUES == mhc_genotypes.MHC_TYPING_RESOLUTION_VALUES
+    assert "mhc_typing_resolution" in mhc_genotypes.ALLELE_SET_QUALITY_COLUMNS
+    assert "mhc_allele_cardinality" not in mhc_genotypes.ALLELE_SET_QUALITY_COLUMNS
     assert "mhc_allele_set_completeness" in mhc_genotypes.ALLELE_SET_QUALITY_COLUMNS
     assert "mhc_bag_completeness" not in mhc_genotypes.ALLELE_SET_QUALITY_COLUMNS
     assert mhc_genotypes.ALLELE_BAG_QUALITY_COLUMNS == mhc_genotypes.ALLELE_SET_QUALITY_COLUMNS
@@ -379,3 +388,143 @@ def test_allele_set_completeness_terminology_and_compat_aliases_1053():
     )
     assert mhc_genotypes.annotate_allele_bag_quality is mhc_genotypes.annotate_allele_set_quality
     assert mhc_genotypes._classify_bag_quality is mhc_genotypes._classify_allele_set_quality
+
+
+def test_typing_resolution_and_completeness_fixes_1055():
+    """Verify #1055 typing resolution ladder, partial_subset, non-IPD alleles, and host scoping."""
+    # 1. Serotype-only, locus-only, class-only, and unknown typing resolutions
+    res, comp, _ = mhc_genotypes._classify_allele_set_quality(
+        "", "unmatched", "", "", mhc_class="I", mhc_restriction="HLA-A24"
+    )
+    assert (res, comp) == ("serotype_only", "untyped")
+
+    res, comp, _ = mhc_genotypes._classify_allele_set_quality(
+        "", "unmatched", "", "", mhc_class="I", mhc_restriction="HLA class I", serotypes="HLA-B7"
+    )
+    assert (res, comp) == ("serotype_only", "untyped")
+
+    res, comp, _ = mhc_genotypes._classify_allele_set_quality(
+        "", "unmatched", "", "", mhc_class="II", mhc_restriction="HLA-DR"
+    )
+    assert (res, comp) == ("locus_only", "untyped")
+
+    res, comp, _ = mhc_genotypes._classify_allele_set_quality(
+        "", "unmatched", "", "", mhc_class="I", mhc_restriction="HLA class I"
+    )
+    assert (res, comp) == ("class_only", "untyped")
+
+    res, comp, _ = mhc_genotypes._classify_allele_set_quality(
+        "", "unmatched", "", "", mhc_class="", mhc_restriction=""
+    )
+    assert (res, comp) == ("unknown", "untyped")
+
+    # 2. partial_subset completeness via mhc_basis="partial_subset"
+    res, comp, _ = mhc_genotypes._classify_allele_set_quality(
+        "HLA-DRB1*01:02",
+        "sample_allele_match",
+        "",
+        "",
+        mhc_class="II",
+        mhc_basis="partial_subset",
+    )
+    assert (res, comp) == ("single_allele", "partial_subset")
+
+    # Exact single-allele attribution stays complete even if host typing was partial_subset
+    res, comp, _ = mhc_genotypes._classify_allele_set_quality(
+        "HLA-A*02:01",
+        "exact",
+        "",
+        "",
+        mhc_class="I",
+        mhc_basis="partial_subset",
+    )
+    assert (res, comp) == ("single_allele", "complete")
+
+    # Complete reference cell-line genotype on another class stays complete even on a I+II
+    # partial_subset arm (e.g. HeLa-CIITA Class I complete vs Class II DRB1-only partial_subset)
+    res, comp, _ = mhc_genotypes._classify_allele_set_quality(
+        "HLA-A*68:02;HLA-B*15:03;HLA-C*12:03",
+        "reference_cell_line_genotype",
+        "",
+        "",
+        mhc_class="I",
+        mhc_basis="partial_subset",
+    )
+    assert (res, comp) == ("multi_allele", "complete")
+
+    # 3. Valid non-IPD-accessioned mouse, chicken, and engineered mutant alleles are NOT partial!
+    for allele_set, mhc_class, expected_pair in (
+        ("H2-AA*b/AB*b", "II", "paired_alpha_beta"),
+        ("Gaga-BF1*21:01;Gaga-BF2*21:01", "I", "single_chain_class_i"),
+        ("HLA-B*27:05 C67S mutant", "I", "single_chain_class_i"),
+    ):
+        res, comp, pair = mhc_genotypes._classify_allele_set_quality(
+            allele_set,
+            "exact" if ";" not in allele_set else "sample_allele_match",
+            "",
+            "",
+            mhc_class=mhc_class,
+        )
+        assert comp == "complete", f"Expected complete for {allele_set}, got {comp}"
+        assert pair == expected_pair
+
+    # 4. host_mhc_types dropped-token check is class-scoped and skipped on single-allele rows
+    # Exact HLA-A*02:01 with unresolved B47 or cross-class DR1 in host_mhc_types -> complete
+    _, comp, _ = mhc_genotypes._classify_allele_set_quality(
+        "HLA-A*02:01",
+        "exact",
+        "HLA-A*02:01;HLA-B47;HLA-DR1",
+        "",
+        mhc_class="I",
+    )
+    assert comp == "complete"
+
+    # Class I sample_allele_match with Class II serotype HLA-DR1 in host_mhc_types -> complete
+    _, comp, _ = mhc_genotypes._classify_allele_set_quality(
+        "HLA-A*02:01;HLA-B*07:02",
+        "sample_allele_match",
+        "HLA-A*02:01;HLA-B*07:02;HLA-DR1",
+        "",
+        mhc_class="I",
+    )
+    assert comp == "complete"
+
+    # Class I sample_allele_match with unresolved same-class serotype HLA-B47 -> partial_unresolved_tokens
+    _, comp, _ = mhc_genotypes._classify_allele_set_quality(
+        "HLA-A*02:01;HLA-B*07:02",
+        "sample_allele_match",
+        "HLA-A*02:01;HLA-B*07:02;HLA-B47",
+        "",
+        mhc_class="I",
+    )
+    assert comp == "partial_unresolved_tokens"
+
+    # Authoritative curated_sample_typing / peptide_attribution supersedes noisy IEDB host_mhc_types
+    for prov in ("curated_sample_typing", "peptide_attribution"):
+        _, comp, _ = mhc_genotypes._classify_allele_set_quality(
+            "HLA-A*01:01;HLA-A*02:01;HLA-B*07:02;HLA-B*08:01;HLA-C*07:01;HLA-C*07:02",
+            prov,
+            "HLA-A*01:01;HLA-B51;HLA-A*02:01",
+            "",
+            mhc_class="I",
+        )
+        assert comp == "complete"
+
+    # 5. Curated PMID overrides for 35623660 (HCT-15) and 36215666 (HeLa-CIITA)
+    from hitlist import curation
+
+    overrides = curation.load_pmid_overrides()
+    ov_35623660 = overrides[35623660]
+    hct_sample = ov_35623660["ms_samples"][0]
+    assert hct_sample["mhc_basis"] == "sample_typing"
+    assert set(hct_sample["mhc"].split()) == {
+        "HLA-A*02:01",
+        "HLA-A*24:02",
+        "HLA-B*08:01",
+        "HLA-B*35:01",
+        "HLA-C*04:01",
+        "HLA-C*07:06",
+    }
+
+    ov_36215666 = overrides[36215666]
+    assert all(s.get("mhc_basis") == "partial_subset" for s in ov_36215666["ms_samples"])
