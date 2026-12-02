@@ -1592,6 +1592,63 @@ def normalize_species(raw: str) -> str:
     return cleaned[:paren].strip() if paren > 0 else cleaned
 
 
+#: Unambiguous genus-only MHC species tokens mapped to their canonical type-species binomial (#1034).
+_GENUS_TO_CANONICAL_BINOMIAL: dict[str, str] = {
+    "Bos sp.": "Bos taurus",
+    "Sus sp.": "Sus scrofa",
+    "Rattus sp.": "Rattus norvegicus",
+    "Canis sp.": "Canis lupus",
+    "Felis sp.": "Felis catus",
+    "Equus sp.": "Equus caballus",
+    "Ovis sp.": "Ovis aries",
+    "Capra sp.": "Capra hircus",
+    "Gallus sp.": "Gallus gallus",
+    "Mus sp.": "Mus musculus",
+}
+
+
+def canonical_binomial_species(raw: str | None) -> str:
+    """Return a canonical scientific binomial suitable for exact cross-table joins (#1034).
+
+    Normalizes IEDB parenthetical common names (``"Homo sapiens (human)"`` →
+    ``"Homo sapiens"``) via :func:`normalize_species` and promotes unambiguous
+    genus-only MHC tokens (``"Bos sp."`` → ``"Bos taurus"``, ``"Sus sp."`` →
+    ``"Sus scrofa"``, ``"Rattus sp."`` → ``"Rattus norvegicus"``,
+    ``"Canis sp."`` → ``"Canis lupus"``).
+    """
+    if not raw:
+        return ""
+    norm = normalize_species(str(raw))
+    if not norm:
+        return ""
+    return _GENUS_TO_CANONICAL_BINOMIAL.get(norm, norm)
+
+
+@lru_cache(maxsize=512)
+def canonical_species_taxon_id(raw: str | None) -> int | None:
+    """Resolve a species string to its canonical NCBI Taxonomy ID when known (#1034)."""
+    binomial = canonical_binomial_species(raw)
+    if not binomial:
+        return None
+    try:
+        from mhcgnomes import Species
+
+        sp = Species.get(binomial)
+        if sp is not None and getattr(sp, "ncbi_taxid", None):
+            return int(sp.ncbi_taxid)
+    except Exception:
+        pass
+    try:
+        from .downloads import lookup_proteome
+
+        reg = lookup_proteome(binomial, allow_network=False)
+        if isinstance(reg, dict) and reg.get("expected_taxon_id"):
+            return int(reg["expected_taxon_id"])
+    except Exception:
+        pass
+    return None
+
+
 # Vertebrate host genera that bear classical MHC molecules. The chimeric
 # flag is only meaningful when BOTH the source proteome and the MHC come
 # from this set — otherwise we have either ordinary pathogen-on-host

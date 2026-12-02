@@ -117,6 +117,7 @@ LINE_EXPRESSION_COLUMNS = (
     "normalization",
     "quantifier",
     "species",
+    "species_taxon_id",
     "license",
 )
 
@@ -731,7 +732,11 @@ def _load_packaged_union() -> pd.DataFrame:
 
 def _source_stamp(source: dict) -> dict:
     """Per-source metadata stamped onto every row of that source."""
+    from .curation import canonical_binomial_species, canonical_species_taxon_id
+
     pmid_raw = source.get("pmid")
+    species = canonical_binomial_species(source.get("species") or "")
+    taxon_id = canonical_species_taxon_id(species)
     return {
         "backend": source.get("backend") or "",
         "source_id": source.get("source_id") or "",
@@ -740,7 +745,8 @@ def _source_stamp(source: dict) -> dict:
         "study_label": source.get("study_label") or "",
         "normalization": source.get("normalization") or "",
         "quantifier": source.get("quantifier") or "",
-        "species": source.get("species") or "",
+        "species": species,
+        "species_taxon_id": int(taxon_id) if taxon_id is not None else pd.NA,
         "license": source.get("license") or "",
     }
 
@@ -793,7 +799,7 @@ def enrich_line_expression_rows(rows: pd.DataFrame) -> pd.DataFrame:
     out = rows.copy()
     for column in LINE_EXPRESSION_COLUMNS:
         if column not in out.columns:
-            out[column] = pd.NA if column in {"pmid", "tpm", "log2_tpm"} else ""
+            out[column] = pd.NA if column in {"pmid", "species_taxon_id", "tpm", "log2_tpm"} else ""
     stamps = {str(s.get("source_id") or ""): _source_stamp(s) for s in _load_sources_yaml()}
     source_ids = out["source_id"].astype(str)
     for column, default in _source_stamp({}).items():
@@ -804,6 +810,9 @@ def enrich_line_expression_rows(rows: pd.DataFrame) -> pd.DataFrame:
     out["parent_line_key"] = out["line_key"].astype(str).map(_parent_line_lookup()).fillna("")
     out = _fill_gene_names_from_packaged_map(out)
     out["pmid"] = pd.to_numeric(out["pmid"], errors="coerce").astype("Int64")
+    out["species_taxon_id"] = pd.to_numeric(out["species_taxon_id"], errors="coerce").astype(
+        "Int64"
+    )
     out["tpm"] = pd.to_numeric(out["tpm"], errors="coerce").astype("float64")
     out["log2_tpm"] = pd.to_numeric(out["log2_tpm"], errors="coerce").astype("float64")
     out["profile_id"] = out["profile_id"].fillna("")
@@ -1222,6 +1231,26 @@ def _line_expression_rows(path: Path, columns=None) -> pd.DataFrame:
     if state == "current":
         rows = _read_parquet_or_warn(str(path), columns=columns)
         if rows is not None:
+            if "species" in rows.columns:
+                from .curation import canonical_binomial_species, canonical_species_taxon_id
+
+                raw_sp = rows["species"].astype("string").fillna("")
+                uniq = raw_sp.unique().tolist()
+                cmap = {v: canonical_binomial_species(v) for v in uniq}
+                need_norm = any(cmap[v] != v for v in uniq)
+                need_tax = (
+                    columns is None or "species_taxon_id" in columns
+                ) and "species_taxon_id" not in rows.columns
+                if need_norm or need_tax:
+                    rows = rows.copy()
+                    canon_sp = raw_sp.map(cmap)
+                    if need_norm:
+                        rows["species"] = canon_sp.astype(object)
+                    if need_tax:
+                        tmap = {v: canonical_species_taxon_id(v) for v in set(cmap.values())}
+                        rows["species_taxon_id"] = pd.Series(
+                            canon_sp.map(tmap), index=rows.index, dtype="Int64"
+                        )
             return rows
     elif state != "absent":
         _warn_about_index(str(path), signature, fingerprint)

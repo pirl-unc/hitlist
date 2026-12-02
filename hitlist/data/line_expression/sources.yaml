@@ -23,7 +23,7 @@
 #   granularity      gene | transcript | gene_and_transcript
 #   normalization    log2_tpm_plus_1 | tpm | fpkm
 #   quantifier       quantification method, e.g. rsem | kallisto | weighted_read_counts
-#   species          canonical species ("Homo sapiens (human)").
+#   species          canonical species ("Homo sapiens").
 #   build_status     packaged | downloadable | placeholder
 #                    - packaged: shipped inside the repo (CSV under
 #                      hitlist/data/line_expression/)
@@ -48,7 +48,7 @@ sources:
     granularity: gene
     normalization: log2_tpm_plus_1
     quantifier: rsem
-    species: "Homo sapiens (human)"
+    species: "Homo sapiens"
     build_status: downloadable
     download_key: depmap_rna
     cell_lines_covered:
@@ -74,7 +74,7 @@ sources:
     granularity: transcript
     normalization: log2_tpm_plus_1
     quantifier: rsem
-    species: "Homo sapiens (human)"
+    species: "Homo sapiens"
     build_status: downloadable
     download_key: depmap_rna_transcript
     cell_lines_covered:
@@ -100,7 +100,7 @@ sources:
     granularity: gene
     normalization: tpm
     quantifier: rsem
-    species: "Homo sapiens (human)"
+    species: "Homo sapiens"
     build_status: packaged
     file: gm12878_encode_rnaseq_tpm.csv.gz
     cell_lines_covered:
@@ -121,7 +121,7 @@ sources:
     granularity: gene
     normalization: tpm
     quantifier: kallisto
-    species: "Homo sapiens (human)"
+    species: "Homo sapiens"
     build_status: placeholder
     cell_lines_covered:
       - JY
@@ -141,7 +141,7 @@ sources:
     granularity: gene
     normalization: fpkm
     quantifier: weighted_read_counts
-    species: "Homo sapiens (human)"
+    species: "Homo sapiens"
     build_status: placeholder
     cell_lines_covered:
       - HAP1
@@ -162,7 +162,7 @@ sources:
     granularity: gene
     normalization: log2_tpm_plus_1
     quantifier: rsem
-    species: "Homo sapiens (human)"
+    species: "Homo sapiens"
     build_status: packaged
     file: hap1_depmap24q4_gene_tpm.csv.gz
     cell_lines_covered: [HAP1]
@@ -183,7 +183,7 @@ sources:
     granularity: gene
     normalization: tpm
     quantifier: kallisto
-    species: "Homo sapiens (human)"
+    species: "Homo sapiens"
     build_status: packaged
     file: c1r_srp142649_gene_tpm.csv.gz
     cell_lines_covered:
@@ -205,7 +205,7 @@ sources:
     granularity: gene
     normalization: tpm
     quantifier: kallisto
-    species: "Homo sapiens (human)"
+    species: "Homo sapiens"
     build_status: packaged
     file: b721_221_gse228188_sgnt_gene_tpm.csv.gz
     cell_lines_covered:

@@ -22,7 +22,7 @@ sources:
     reference: "PMID:31978347"
     study_label: "Nusinow 2020 CCLE"
     title: "Quantitative Proteomics of the Cancer Cell Line Encyclopedia"
-    species: "Homo sapiens (human)"
+    species: "Homo sapiens"
     granularity: protein
     digestion: tryptic
     digestion_enzyme: "Trypsin/P (cleaves K/R except before P)"
@@ -59,7 +59,7 @@ sources:
     reference: "PMID:28601559"
     study_label: "Bekker-Jensen 2017"
     title: "An Optimized Shotgun Strategy for the Rapid Generation of Comprehensive Human Proteomes"
-    species: "Homo sapiens (human)"
+    species: "Homo sapiens"
     granularity: peptide_and_protein
     digestion: tryptic
     digestion_enzyme: "Trypsin/P (cleaves K/R except before P)"
