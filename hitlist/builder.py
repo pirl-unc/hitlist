@@ -1413,6 +1413,11 @@ def build_bulk_proteomics(verbose: bool = False) -> pd.DataFrame:
         _load_ccle,
         _load_sources_yaml,
     )
+    from .curation import (
+        canonical_binomial_species,
+        canonical_species_taxon_id,
+        classify_ms1_resolution_tier,
+    )
     from .export import _classify_instrument
 
     sources_yaml = {s["source_id"]: s for s in _load_sources_yaml()}
@@ -1423,13 +1428,17 @@ def build_bulk_proteomics(verbose: bool = False) -> pd.DataFrame:
         pmid = s.get("pmid")
         instrument = s.get("instrument", "") or ""
         ph = s.get("fractionation_ph")
+        canon_species = canonical_binomial_species(s.get("species", "") or "")
+        taxon_id = canonical_species_taxon_id(canon_species)
         return {
             "pmid": int(pmid) if pmid else pd.NA,
             "reference": s.get("reference", "") or "",
             "study_label": s.get("study_label", "") or "",
-            "species": s.get("species", "") or "",
+            "species": canon_species,
+            "species_taxon_id": int(taxon_id) if taxon_id is not None else pd.NA,
             "instrument": instrument,
             "instrument_type": _classify_instrument(instrument),
+            "ms1_resolution_tier": classify_ms1_resolution_tier(instrument),
             "fragmentation": s.get("fragmentation", "") or "",
             "acquisition_mode": s.get("acquisition_mode", "") or "",
             "labeling": s.get("labeling", "") or "",

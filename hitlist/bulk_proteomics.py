@@ -120,16 +120,43 @@ def _correct_bj_reference(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def _normalize_bulk_species(df: pd.DataFrame) -> pd.DataFrame:
+    """Canonicalize ``species`` to scientific binomials and attach ``species_taxon_id`` (#1034)."""
+    from .curation import canonical_binomial_species, canonical_species_taxon_id
+
+    out = df
+    if "species" in out.columns:
+        raw_vals = out["species"].astype("string").fillna("")
+        unique_raw = raw_vals.unique().tolist()
+        canon_map = {v: canonical_binomial_species(v) for v in unique_raw}
+        if any(canon_map[v] != v for v in unique_raw) or "species_taxon_id" not in out.columns:
+            out = out.copy()
+            canon = raw_vals.map(canon_map)
+            out["species"] = canon.astype(object)
+            tax_map = {v: canonical_species_taxon_id(v) for v in set(canon_map.values())}
+            out["species_taxon_id"] = pd.Series(canon.map(tax_map), index=out.index, dtype="Int64")
+    return out
+
+
 def _curate_bj_metadata(df: pd.DataFrame) -> pd.DataFrame:
     from .bulk_fractionation import curate_fractionation_ph
 
-    return curate_fractionation_ph(_correct_bj_reference(df))
+    return _normalize_bulk_species(curate_fractionation_ph(_correct_bj_reference(df)))
 
 
 @lru_cache(maxsize=1)
 def _load_sources_yaml() -> list[dict]:
+    from .curation import canonical_binomial_species, canonical_species_taxon_id
+
     data = load_curation_yaml(files(_DATA_MODULE) / "sources.yaml")
-    return data.get("sources", [])
+    out = []
+    for entry in data.get("sources", []):
+        row = dict(entry)
+        sp = canonical_binomial_species(row.get("species"))
+        row["species"] = sp
+        row["species_taxon_id"] = canonical_species_taxon_id(sp)
+        out.append(row)
+    return out
 
 
 def _source_defaults(source_id: str) -> dict:

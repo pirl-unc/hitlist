@@ -161,6 +161,7 @@ SAMPLE_CONDITION_COLUMNS: tuple[str, ...] = (
 
 #: Cross-modality and anatomical/species context columns stored on ``samples.parquet``.
 SAMPLE_CONTEXT_EXTRA_COLUMNS: tuple[str, ...] = (
+    "species_taxon_id",
     "canonical_organ",
     "is_vital_organ",
     "host_species",
@@ -747,6 +748,7 @@ def build_samples_table(
         }:
             empty[col] = empty[col].astype(bool)
         empty["pmid"] = empty["pmid"].astype("Int64")
+        empty["species_taxon_id"] = empty["species_taxon_id"].astype("Int64")
         empty["expression_tier"] = empty["expression_tier"].astype("int64")
         for col in (
             "n_rows",
@@ -1107,6 +1109,13 @@ def build_samples_table(
         row_denom > 0, impl_numer / row_denom, np.nan
     )
 
+    from .curation import canonical_species_taxon_id
+
+    taxon_keys = grouped["proteome_id"].astype("string").fillna("")
+    mhc_sp_keys = grouped["mhc_species"].astype("string").fillna("")
+    eff_sp = taxon_keys.where(taxon_keys.ne(""), mhc_sp_keys)
+    tax_map = {sp: canonical_species_taxon_id(sp) for sp in eff_sp.unique().tolist()}
+    grouped["species_taxon_id"] = pd.Series(eff_sp.map(tax_map), index=grouped.index, dtype="Int64")
     grouped["pmid"] = pd.to_numeric(grouped["pmid"], errors="coerce").astype("Int64")
     for int_col in (
         "n_rows",
@@ -1151,13 +1160,19 @@ def _parse_allele_metadata(token: str) -> dict[str, object]:
     import mhcgnomes
     import mhcseqs
 
-    from .curation import classify_allele_resolution, mhc_class_of
+    from .curation import (
+        canonical_binomial_species,
+        canonical_species_taxon_id,
+        classify_allele_resolution,
+        mhc_class_of,
+    )
 
     parsed = mhcgnomes.parse(token, raise_on_error=False)
     canonical = parsed.to_string() if parsed is not None else token
     species_name = ""
     if parsed is not None and getattr(parsed, "species", None) is not None:
-        species_name = str(parsed.species.name or "")
+        species_name = canonical_binomial_species(str(parsed.species.name or ""))
+    taxon_id = canonical_species_taxon_id(species_name)
 
     raw_class = mhc_class_of(canonical) or ""
     if not raw_class and parsed is not None:
@@ -1201,6 +1216,7 @@ def _parse_allele_metadata(token: str) -> dict[str, object]:
     return {
         "allele": canonical,
         "mhc_species": species_name,
+        "species_taxon_id": int(taxon_id) if taxon_id is not None else pd.NA,
         "mhc_class": raw_class,
         "gene": gene_name,
         "allele_resolution": resolution,
@@ -1292,6 +1308,7 @@ def build_alleles_table(
     columns = [
         "allele",
         "mhc_species",
+        "species_taxon_id",
         "mhc_class",
         "gene",
         "allele_resolution",
@@ -1361,6 +1378,7 @@ def build_alleles_table(
         "n_studies",
     ):
         df[col] = df[col].astype("int64")
+    df["species_taxon_id"] = pd.to_numeric(df["species_taxon_id"], errors="coerce").astype("Int64")
     df["is_accessioned"] = df["is_accessioned"].astype(bool)
     return df.sort_values(
         ["mhc_class", "mhc_species", "allele"], kind="mergesort", na_position="last"
