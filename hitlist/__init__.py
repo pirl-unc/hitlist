@@ -24,10 +24,10 @@ retired in 1.30.41) on every import, following ``HITLIST_DATA_DIR``.
 A leftover legacy ``index/`` directory is inert and safe to delete by hand.
 """
 
-from ._legacy_api import _COMPAT_API, _DEPRECATED_API
+from ._legacy_api import _COMPAT_API, _DEPRECATED_API, _DEPRECATED_REPLACEMENTS
 from .version import __version__
 
-# ── Curated core public API (#986 Phase 2b) ─────────────────────────────────
+# ── Curated core public API (#986 Phase 2b, #1035) ──────────────────────────
 #
 # Resolved lazily (PEP 562) so ``import hitlist`` stays fast and free of import
 # cycles — the heavy submodules (builder/export/proteome pull in pyensembl etc.)
@@ -44,20 +44,22 @@ _PUBLIC_API: dict[str, str] = {
     "dataset_snapshot": ".dataset",
     "latest_bundle": ".dataset",
     "bundle_path": ".dataset",
+    "verify_package": ".observations",
     "is_offline": ".downloads",
     "set_offline": ".downloads",
-    # Core build & load
-    "build_observations": ".builder",
-    "observations_cache_is_current": ".observations",
-    "load_observations": ".observations",
-    "load_ms_observations": ".observations",
-    "load_binding": ".observations",
-    "load_other_assays": ".observations",
+    # Core per-assay loaders & bundle helpers (#1035)
+    "build_mhc_bundle": ".builder",
+    "ensure_mhc_bundle_built": ".observations",
+    "mhc_bundle_is_current": ".observations",
+    "load_mhc_elution": ".observations",
+    "load_mhc_binding": ".observations",
+    "load_other_mhc_assays": ".observations",
+    "load_bulk_proteomics": ".bulk_proteomics",
     "load_all_evidence": ".observations",
     "load_binding_dataset": ".ml_datasets",
     "load_ms_dataset": ".ml_datasets",
     # Core exports & proteome
-    "generate_observations_table": ".export",
+    "generate_mhc_elution_table": ".export",
     "generate_ms_samples_table": ".export",
     "generate_training_table": ".export",
     "ProteomeIndex": ".proteome",
@@ -69,7 +71,6 @@ _PUBLIC_API: dict[str, str] = {
     "find_mutant_ligands": ".mutant_ligands",
     "load_peptide_mappings": ".mappings",
     "proteome_kmer_set": ".proteome",
-    "ensure_observations_built": ".observations",
     "attribute_peptides": ".aggregate",
     "load_lineage": ".lineage",
     "audit_splits": ".split_audit",
@@ -93,9 +94,15 @@ def __getattr__(name: str):
     if deprecated_module is not None:
         import warnings
 
+        replacement = _DEPRECATED_REPLACEMENTS.get(name)
+        hint = (
+            f"use 'hitlist.{replacement}' instead (#1035)"
+            if replacement
+            else f"import from 'hitlist{deprecated_module}' instead (#986)"
+        )
         warnings.warn(
             f"Importing {name!r} from top-level 'hitlist' is deprecated and will be removed "
-            f"in hitlist 3.0.0; import from 'hitlist{deprecated_module}' instead (#986).",
+            f"in hitlist 3.0.0; {hint}.",
             DeprecationWarning,
             stacklevel=2,
         )

@@ -10,7 +10,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from hitlist import build_observations, prepare_stability_training_data
+from hitlist import build_mhc_bundle as build_observations
+from hitlist import prepare_stability_training_data
 from hitlist.export import generate_binding_table, generate_training_table
 from hitlist.netmhcstabpan import (
     deduplicate_netmhcstabpan_against_binding,

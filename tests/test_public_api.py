@@ -28,36 +28,46 @@ def test_top_level_core_entry_points_importable():
         ProteomeIndex,
         attribute_peptides,
         audit_splits,
-        build_observations,
+        build_mhc_bundle,
+        ensure_mhc_bundle_built,
         fetch,
+        generate_mhc_elution_table,
         generate_ms_samples_table,
-        generate_observations_table,
         generate_training_table,
         load_all_evidence,
-        load_binding,
+        load_bulk_proteomics,
         load_lineage,
-        load_ms_observations,
-        load_observations,
-        load_other_assays,
+        load_mhc_binding,
+        load_mhc_elution,
+        load_other_mhc_assays,
+        mhc_bundle_is_current,
         prepare_affinity_training_data,
         prepare_ms_training_data,
         prepare_stability_training_data,
         sample_alleles_for_pmid,
+        verify_package,
     )
 
-    assert callable(build_observations)
+    assert callable(build_mhc_bundle)
     assert callable(fetch)
-    assert callable(load_observations)
+    assert callable(load_mhc_elution)
+    assert callable(load_mhc_binding)
+    assert callable(load_bulk_proteomics)
+    assert callable(generate_mhc_elution_table)
     assert callable(generate_training_table)
 
 
 def test_public_api_is_small_and_discoverable():
-    assert "build_observations" in dir(hitlist)
-    assert "load_observations" in hitlist.__all__
+    assert "build_mhc_bundle" in dir(hitlist)
+    assert "load_mhc_elution" in hitlist.__all__
+    assert "load_mhc_binding" in hitlist.__all__
+    assert "load_other_mhc_assays" in hitlist.__all__
+    assert "load_bulk_proteomics" in hitlist.__all__
+    assert "generate_mhc_elution_table" in hitlist.__all__
     assert "generate_training_table" in hitlist.__all__
     assert "EvidenceStore" not in hitlist.__all__
     assert "VersionedDatasetRegistry" not in hitlist.__all__
-    # Guardrail (#986 Phase 2b/3): keep the top-level API focused (~41 core symbols).
+    # Guardrail (#986 Phase 2b/3): keep the top-level API focused (<=42 core symbols).
     assert len(hitlist.__all__) <= 42
     assert set(_PUBLIC_API).isdisjoint(_DEPRECATED_API)
 

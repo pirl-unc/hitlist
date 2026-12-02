@@ -190,7 +190,7 @@ def test_context_package_keeps_native_sources_and_separate_claim_roles(tmp_path,
         current_curation_path=current,
         lineage_file=lineage,
     )
-    from hitlist import load_observations
+    from hitlist import load_mhc_elution as load_observations
 
     result = load_observations(package=target, peptide="PEPTIDE", columns=["provenance_id"])
     assert result.provenance_id.tolist() == ["ms-2"]

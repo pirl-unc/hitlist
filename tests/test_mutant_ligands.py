@@ -87,7 +87,7 @@ def test_sample_modes_respect_profiled_arms():
 
 
 def test_serotype_projection_is_lossless(tmp_path):
-    from hitlist import load_observations
+    from hitlist import load_mhc_elution as load_observations
     from hitlist.bundle_tables import narrow_modality_frame
     from hitlist.dataset import dataset_snapshot
 
