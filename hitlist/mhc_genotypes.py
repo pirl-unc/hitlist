@@ -973,6 +973,42 @@ _MONOMORPHIC_ALPHA_GENES: frozenset[tuple[str, str]] = frozenset(
         ("Homo sapiens", "DRB5"),
     }
 )
+_SINGLE_COPY_DIPLOID_GENES: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("Homo sapiens", g)
+        for g in ("A", "B", "C", "E", "F", "G", "DRB1", "DQA1", "DQB1", "DPA1", "DPB1")
+    }
+    | {("Mus musculus", g) for g in ("K", "D", "L", "AA", "AB", "EA", "EB")}
+)
+
+
+def _has_over_diploid_single_copy_gene(tokens: tuple[str, ...]) -> bool:
+    """True when >2 distinct alleles occur at any single-copy diploid MHC gene (#37).
+
+    For ``Pair`` heterodimers (e.g. HLA-DQA1/DQB1), distinct alpha and beta chain
+    alleles are counted separately so a diploid heterozygote expressing up to 4
+    trans-paired heterodimers (2 alpha x 2 beta) remains diploid (count <= 2).
+    Multi-copy MHC families (e.g. Mamu, BoLA, SLA) are intentionally excluded.
+    """
+    alleles_by_gene: dict[tuple[str, str], set[str]] = {}
+    for tok in tokens:
+        parsed = mhcgnomes.parse(tok, raise_on_error=False)
+        if parsed is None:
+            continue
+        if isinstance(parsed, Pair):
+            for chain in (parsed.alpha, parsed.beta):
+                if chain is None:
+                    continue
+                sp = getattr(getattr(chain, "species", None), "name", "")
+                gn = str(getattr(chain, "gene_name", "") or "")
+                if (sp, gn) in _SINGLE_COPY_DIPLOID_GENES:
+                    alleles_by_gene.setdefault((sp, gn), set()).add(chain.to_string())
+        else:
+            sp = getattr(getattr(parsed, "species", None), "name", "")
+            gn = str(getattr(parsed, "gene_name", "") or "")
+            if (sp, gn) in _SINGLE_COPY_DIPLOID_GENES:
+                alleles_by_gene.setdefault((sp, gn), set()).add(parsed.to_string())
+    return any(len(vals) > 2 for vals in alleles_by_gene.values())
 
 
 def _str_col(df: pd.DataFrame, col: str) -> pd.Series:
@@ -1103,6 +1139,151 @@ def extract_locus_set(
     return ";".join(sorted(loci))
 
 
+def _tighten_pool_allele_sets(
+    out: pd.DataFrame,
+    *,
+    patterns_df: pd.DataFrame | None,
+    pattern_codes: np.ndarray | None,
+) -> pd.DataFrame:
+    """Tighten study-pool or over-diploid typing-ambiguity bags via curated sample typing (#37).
+
+    Never fabricates or contradicts existing typing: narrows a bag ONLY when:
+    - the row currently carries a study-pool provenance (``pmid_class_pool`` /
+      ``pmid_locus_pool`` / ``pmid_serotype_pool``) OR an over-diploid
+      ``sample_allele_match`` (>2 alleles at a single-copy diploid gene), AND
+    - ``patterns_df`` attributed the row to a curated sample arm with exact
+      alleles that form a **strict subset** of the existing ``mhc_allele_set``
+      (and are themselves diploid and compatible with class/species/restriction).
+    """
+    if (
+        out.empty
+        or patterns_df is None
+        or patterns_df.empty
+        or pattern_codes is None
+        or len(pattern_codes) != len(out)
+        or "mhc" not in patterns_df.columns
+    ):
+        return out
+
+    from .bundle_tables import parse_allele_set
+    from .curation import sample_mhc_candidates
+
+    existing_aset = _str_col(out, "mhc_allele_set")
+    existing_prov = _str_col(out, "mhc_allele_provenance")
+    pat_mhc_vals = patterns_df["mhc"].astype("string").fillna("").str.strip().to_numpy(dtype=object)
+    pat_mhc_all = pd.Series(pat_mhc_vals[pattern_codes], index=out.index, dtype="string")
+
+    candidate_mask = (
+        existing_aset.ne("")
+        & pat_mhc_all.ne("")
+        & (existing_prov.isin(_STUDY_POOL_PROVENANCES) | existing_prov.eq("sample_allele_match"))
+    )
+    if not candidate_mask.any():
+        return out
+
+    idx = out.index[candidate_mask]
+    pos = np.flatnonzero(candidate_mask.to_numpy(dtype=bool))
+    sub_codes = pattern_codes[pos]
+
+    def _pat_series(col: str) -> pd.Series:
+        if col not in patterns_df.columns:
+            return pd.Series("", index=idx, dtype="string")
+        vals = patterns_df[col].astype("string").fillna("").str.strip().to_numpy(dtype=object)
+        return pd.Series(vals[sub_codes], index=idx, dtype="string")
+
+    key_df = pd.DataFrame(
+        {
+            "existing_aset": existing_aset.loc[idx],
+            "existing_prov": existing_prov.loc[idx],
+            "mhc_class": _str_col(out.loc[idx], "mhc_class"),
+            "mhc_species": _str_col(out.loc[idx], "mhc_species"),
+            "mhc_restriction": _str_col(out.loc[idx], "mhc_restriction"),
+            "attributed_sample_label": _str_col(out.loc[idx], "attributed_sample_label"),
+            "pat_mhc": pat_mhc_all.loc[idx],
+            "pat_ko": _pat_series("condition_knockout_genes"),
+            "pat_lbl": _pat_series("sample_label"),
+        },
+        index=idx,
+    )
+    grp_codes = (
+        key_df.groupby(list(key_df.columns), sort=False, dropna=False, observed=True)
+        .ngroup()
+        .to_numpy(dtype=np.int32)
+    )
+    _, first_pos = np.unique(grp_codes, return_index=True)
+    unique_df = key_df.iloc[first_pos]
+
+    tight_sets: list[str] = []
+    tight_sizes: list[int] = []
+    for row in unique_df.itertuples(index=False):
+        cur_tokens = parse_allele_set(str(row.existing_aset))
+        cur_prov = str(row.existing_prov)
+        if len(cur_tokens) <= 1:
+            tight_sets.append("")
+            tight_sizes.append(0)
+            continue
+        if cur_prov == "sample_allele_match" and not _has_over_diploid_single_copy_gene(cur_tokens):
+            tight_sets.append("")
+            tight_sizes.append(0)
+            continue
+        if _is_class_ablated(
+            str(row.mhc_class),
+            str(row.pat_ko),
+            sample_label=str(row.pat_lbl),
+            attributed_sample_label=str(row.attributed_sample_label),
+        ):
+            tight_sets.append("")
+            tight_sizes.append(0)
+            continue
+        cand = sample_mhc_candidates(str(row.pat_mhc))
+        if not cand.exact:
+            tight_sets.append("")
+            tight_sizes.append(0)
+            continue
+        filtered = _filter_candidates_by_class_species_restriction(
+            cand.exact,
+            mhc_class=str(row.mhc_class),
+            mhc_species=str(row.mhc_species),
+            mhc_restriction=str(row.mhc_restriction),
+        )
+        if (
+            filtered
+            and len(filtered) < len(cur_tokens)
+            and set(filtered) < set(cur_tokens)
+            and not _has_over_diploid_single_copy_gene(filtered)
+        ):
+            tight_sets.append(";".join(filtered))
+            tight_sizes.append(len(filtered))
+        else:
+            tight_sets.append("")
+            tight_sizes.append(0)
+
+    sets_arr = np.asarray(tight_sets, dtype=object)[grp_codes]
+    sizes_arr = np.asarray(tight_sizes, dtype=np.int64)[grp_codes]
+    hit_mask = sizes_arr > 0
+    if not hit_mask.any():
+        return out
+
+    hit_idx = idx[hit_mask]
+    new_aset = existing_aset.copy()
+    new_aset.loc[hit_idx] = sets_arr[hit_mask]
+    out["mhc_allele_set"] = new_aset
+
+    new_prov = existing_prov.copy()
+    new_prov.loc[hit_idx] = "curated_sample_typing"
+    out["mhc_allele_provenance"] = new_prov
+
+    if "mhc_allele_set_size" in out.columns:
+        new_size = (
+            pd.to_numeric(out["mhc_allele_set_size"], errors="coerce").fillna(0).astype("int64")
+        )
+    else:
+        new_size = pd.Series(0, index=out.index, dtype="int64")
+    new_size.loc[hit_idx] = sizes_arr[hit_mask]
+    out["mhc_allele_set_size"] = new_size
+    return out
+
+
 def recover_bundle_allele_sets(
     obs: pd.DataFrame,
     *,
@@ -1135,7 +1316,7 @@ def recover_bundle_allele_sets(
     existing_aset = _str_col(out, "mhc_allele_set")
     unmatched_mask = existing_aset.eq("")
     if not unmatched_mask.any():
-        return out
+        return _tighten_pool_allele_sets(out, patterns_df=patterns_df, pattern_codes=pattern_codes)
 
     idx = out.index[unmatched_mask]
     mhc_class_s = _str_col(out.loc[idx], "mhc_class")
@@ -1315,7 +1496,7 @@ def recover_bundle_allele_sets(
 
     hit_mask = sizes_arr > 0
     if not hit_mask.any():
-        return out
+        return _tighten_pool_allele_sets(out, patterns_df=patterns_df, pattern_codes=pattern_codes)
 
     hit_idx = idx[hit_mask]
     new_aset = existing_aset.copy()
@@ -1335,7 +1516,7 @@ def recover_bundle_allele_sets(
         new_size = pd.Series(0, index=out.index, dtype="int64")
     new_size.loc[hit_idx] = sizes_arr[hit_mask]
     out["mhc_allele_set_size"] = new_size
-    return out
+    return _tighten_pool_allele_sets(out, patterns_df=patterns_df, pattern_codes=pattern_codes)
 
 
 @cache
@@ -1398,9 +1579,13 @@ def _classify_bag_quality(
     else:
         pairing = "mixed_pairing"
 
-    # Completeness: flag >12 or >2-per-locus study pools first, then partial unresolved tokens.
-    over_diploid = len(tokens) > 12 or (
-        provenance in _STUDY_POOL_PROVENANCES and any(cnt > 2 for cnt in gene_counts.values())
+    # Completeness: flag >12 alleles, >2-per-locus study pools, or >2 distinct
+    # alleles at any single-copy diploid classical MHC gene (e.g. 3+ HLA-A/B/C
+    # alleles in a multi-donor cohort pool dumped into host_mhc_types) (#37).
+    over_diploid = (
+        len(tokens) > 12
+        or _has_over_diploid_single_copy_gene(tokens)
+        or (provenance in _STUDY_POOL_PROVENANCES and any(cnt > 2 for cnt in gene_counts.values()))
     )
     if over_diploid:
         completeness = "study_pool_over_diploid"

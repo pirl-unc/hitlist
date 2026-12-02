@@ -1540,9 +1540,11 @@
       processed directly.
     donors: 6
     ip_antibody: W6/32
-    hla_alleles:
-      profiled:
-        - "HLA-A*02:01"
+    # Intentionally omit hla_alleles (#37): patients were pre-selected by BB7.2
+    # (HLA-A2+) IHC, but elution used pan-class-I W6/32 across 6 donors (only
+    # 23.2% of 9-mers match HLA-A*02:01 anchors). Listing only HLA-A*02:01 in
+    # hla_alleles caused pmid_class_pool to misassign all 23,749 pan-HLA-I rows
+    # to monoallelic HLA-A*02:01.
     ms_samples:
       - sample_label: TNBC tumor tissue
         n_samples: 6
