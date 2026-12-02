@@ -2,12 +2,14 @@
 
 import argparse
 import hashlib
+import http.client
 import importlib.metadata
 import json
 import os
 import platform
 import runpy
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -233,6 +235,48 @@ class IncompleteInventoryError(ValueError):
     """Expected release files have not yet propagated to a public PyPI endpoint."""
 
 
+class InterruptedPublicTransferError(IncompleteInventoryError):
+    """Public distribution stream was interrupted before transfer completed (#1023)."""
+
+
+_INTERRUPTED_TRANSFER_ERRORS = (
+    TimeoutError,
+    ConnectionError,
+    http.client.IncompleteRead,
+    http.client.RemoteDisconnected,
+    ssl.SSLEOFError,
+)
+
+
+def _is_interrupted_transfer(error: BaseException) -> bool:
+    if isinstance(error, _INTERRUPTED_TRANSFER_ERRORS):
+        return True
+    return isinstance(error, urllib.error.URLError) and not isinstance(
+        error, urllib.error.HTTPError
+    )
+
+
+def _download_and_verify_public_file(name: str, url: str, pin: dict) -> None:
+    """Stream one public artifact from scratch and verify exact size and SHA-256 (#1023)."""
+    digest = hashlib.sha256()
+    size = 0
+    try:
+        with urllib.request.urlopen(url, timeout=30) as response:
+            for block in iter(lambda: response.read(1024 * 1024), b""):
+                size += len(block)
+                if size > pin["size_bytes"]:
+                    raise ValueError(f"Public download exceeds the tested file size: {name}")
+                digest.update(block)
+    except Exception as error:
+        if _is_interrupted_transfer(error):
+            raise InterruptedPublicTransferError(
+                f"Interrupted public download for {name}: {error}"
+            ) from error
+        raise
+    if {"sha256": digest.hexdigest(), "size_bytes": size} != pin:
+        raise ValueError(f"Public downloaded bytes differ from the tested file: {name}")
+
+
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
@@ -339,16 +383,7 @@ def verify_public_files(manifest, *, require_complete=True, verified_downloads=N
         cache_key = (name, item["url"])
         if verified_downloads is not None and cache_key in verified_downloads:
             continue
-        digest = hashlib.sha256()
-        size = 0
-        with urllib.request.urlopen(item["url"], timeout=30) as response:
-            for block in iter(lambda: response.read(1024 * 1024), b""):
-                size += len(block)
-                if size > pin["size_bytes"]:
-                    raise ValueError(f"Public download exceeds the tested file size: {name}")
-                digest.update(block)
-        if {"sha256": digest.hexdigest(), "size_bytes": size} != pin:
-            raise ValueError(f"Public downloaded bytes differ from the tested file: {name}")
+        _download_and_verify_public_file(name, item["url"], pin)
         if verified_downloads is not None:
             verified_downloads.add(cache_key)
     if require_complete and set(public) != set(expected):
@@ -526,19 +561,33 @@ def wait_for_verified_public_release(
         except IncompleteInventoryError as pending_error:
             now = monotonic_fn()
             remaining = deadline - now
+            is_transfer = isinstance(pending_error, InterruptedPublicTransferError)
             if remaining <= 0:
                 elapsed = now - started
+                if is_transfer:
+                    raise ValueError(
+                        f"Timed out after {elapsed:.1f}s retrying interrupted public download "
+                        f"at stage {stage}: {pending_error}"
+                    ) from pending_error
                 raise ValueError(
                     f"Timed out after {elapsed:.1f}s waiting for public PyPI visibility "
                     f"at stage {stage}: {pending_error}"
                 ) from pending_error
             wait_seconds = min(interval, remaining) if interval > 0 else 0.0
-            print(
-                f"Waiting {wait_seconds:.1f}s for PyPI {stage} visibility "
-                f"({pending_error}; {remaining:.1f}s remaining)...",
-                file=sys.stderr,
-                flush=True,
-            )
+            if is_transfer:
+                print(
+                    f"Retrying interrupted public download after {wait_seconds:.1f}s "
+                    f"({pending_error}; {remaining:.1f}s remaining)...",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            else:
+                print(
+                    f"Waiting {wait_seconds:.1f}s for PyPI {stage} visibility "
+                    f"({pending_error}; {remaining:.1f}s remaining)...",
+                    file=sys.stderr,
+                    flush=True,
+                )
             sleep_fn(wait_seconds)
     return {
         "project_json": {
