@@ -857,3 +857,117 @@ def test_simple_files_and_installer_dry_run_enforce_version_isolation_and_integr
     )
     with pytest.raises(ValueError, match="conflicting sha256"):
         release_artifacts.verify_installer_resolution(manifest)
+
+
+def test_interrupted_public_download_retries_and_restarts_hash_within_deadline(
+    publication, monkeypatch, capsys
+):
+    import io
+
+    directory, manifest, _public, calls, _item = publication
+    wheel = "hitlist-1.2.3-py3-none-any.whl"
+    sdist = "hitlist-1.2.3.tar.gz"
+    payload = (directory / wheel).read_bytes()
+
+    class InterruptedStream:
+        def __init__(self, prefix: bytes):
+            self._chunks = [prefix]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, _size=-1):
+            if self._chunks:
+                return self._chunks.pop(0)
+            raise TimeoutError("The read operation timed out")
+
+    download_counts = {wheel: 0, sdist: 0}
+
+    def flaky_urlopen(url, timeout=30):
+        name = Path(url).name
+        download_counts[name] += 1
+        # First sdist download yields partial bytes then times out mid-stream.
+        if name == sdist and download_counts[name] == 1:
+            return InterruptedStream(payload[:5])
+        return io.BytesIO(payload)
+
+    clock = {"now": 0.0}
+    sleeps = []
+
+    def fake_sleep(seconds):
+        sleeps.append(seconds)
+        clock["now"] += seconds
+
+    monkeypatch.setattr(release_artifacts.urllib.request, "urlopen", flaky_urlopen)
+    release_artifacts.publish_distributions(
+        directory,
+        manifest,
+        timeout_seconds=30,
+        poll_interval_seconds=2,
+        sleep_fn=fake_sleep,
+        monotonic_fn=lambda: clock["now"],
+    )
+
+    # Upload happened once; wheel was verified once and cached; sdist restarted cleanly.
+    assert [command[:2] for command in calls] == [["twine", "check"], ["twine", "upload"]]
+    assert download_counts == {wheel: 1, sdist: 2}
+    assert sleeps == [2]
+    assert "Retrying interrupted public download" in capsys.readouterr().err
+    receipt = json.loads((directory.parent / "pypi-1.2.3-verified.json").read_text())
+    assert receipt["public_files"] == manifest["files"]
+
+
+def test_interrupted_public_download_exhausts_deadline_with_specific_diagnostic(
+    publication, monkeypatch
+):
+    _directory, manifest, public, _calls, item = publication
+    for name in manifest["files"]:
+        public[name] = item(name)
+
+    def always_timeout(url, timeout=30):
+        raise TimeoutError("TLS read timed out")
+
+    clock = {"now": 0.0}
+
+    def fake_sleep(seconds):
+        clock["now"] += seconds
+
+    monkeypatch.setattr(release_artifacts.urllib.request, "urlopen", always_timeout)
+    with pytest.raises(
+        ValueError,
+        match=r"Timed out after 10\.0s retrying interrupted public download at stage project_json: "
+        r"Interrupted public download for ",
+    ):
+        release_artifacts.wait_for_verified_public_release(
+            manifest,
+            timeout_seconds=10,
+            poll_interval_seconds=5,
+            sleep_fn=fake_sleep,
+            monotonic_fn=lambda: clock["now"],
+        )
+
+
+def test_corrupt_bytes_after_retry_still_fail_closed_without_waiting(publication, monkeypatch):
+    import io
+
+    _directory, manifest, public, _calls, item = publication
+    for name in manifest["files"]:
+        public[name] = item(name)
+
+    sleeps = []
+    monkeypatch.setattr(
+        release_artifacts.urllib.request,
+        "urlopen",
+        lambda *a, **k: io.BytesIO(b"corrupt-payload-bytes"),
+    )
+    with pytest.raises(ValueError, match="Public downloaded bytes differ from the tested file"):
+        release_artifacts.wait_for_verified_public_release(
+            manifest,
+            timeout_seconds=30,
+            poll_interval_seconds=5,
+            sleep_fn=sleeps.append,
+        )
+    assert sleeps == []
