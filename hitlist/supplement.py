@@ -238,6 +238,8 @@ def scan_supplementary(
         # A supplement repeats a small set of MHC inputs across hundreds of
         # thousands of peptides. Resolve each input once within this entry;
         # reported class is part of the key so conflicts remain row-specific.
+        mhc_res_arr = df["mhc_restriction"].to_numpy()
+        mhc_cls_arr = df["mhc_class"].to_numpy()
         identity_by_input = {
             (restriction, reported_class): resolve_mhc_annotation(
                 restriction, reported_class, mhc_species_context
@@ -246,9 +248,13 @@ def scan_supplementary(
             .drop_duplicates()
             .itertuples(index=False, name=None)
         }
-        identity = pd.DataFrame(
-            identity_by_input[key] for key in zip(df["mhc_restriction"], df["mhc_class"])
-        )
+        identity_cols = tuple(next(iter(identity_by_input.values())).keys())
+        if len(identity_by_input) == 1:
+            sole_identity = next(iter(identity_by_input.values()))
+            identity_data = dict(sole_identity)
+        else:
+            mapped_records = [identity_by_input[key] for key in zip(mhc_res_arr, mhc_cls_arr)]
+            identity_data = {col: [rec[col] for rec in mapped_records] for col in identity_cols}
 
         # Include the supplementary filename in the synthesized IRI so the
         # same peptide / allele seen in, e.g. ``gomez_zepeda_2024_jy.csv`` and
@@ -273,6 +279,11 @@ def scan_supplementary(
             )
         synth_iri = synth_iri_series.to_numpy()
         synth_iri = synth_iri + peptidoforms["_peptidoform_suffix"].to_numpy()
+        if len(identity_by_input) == 1:
+            non_peptide_values: bool | list[bool] = is_non_peptide_ligand(mhc_res_arr[0])
+        else:
+            non_peptide_cache = {a: is_non_peptide_ligand(a) for a in pd.unique(mhc_res_arr)}
+            non_peptide_values = [non_peptide_cache[a] for a in mhc_res_arr]
         record = pd.DataFrame(
             {
                 "peptide": df["peptide"].to_numpy(),
@@ -281,7 +292,7 @@ def scan_supplementary(
                     for column in peptidoforms.columns
                     if column != "_peptidoform_suffix"
                 },
-                **{column: identity[column].to_numpy() for column in identity.columns},
+                **identity_data,
                 # Supplementary rows don't carry an IEDB assay IRI, but the
                 # synthesized string is already row-unique within a PMID + file,
                 # so reuse it as ``assay_iri`` too.  Downstream exports can then
@@ -339,9 +350,7 @@ def scan_supplementary(
                 "assay_modality": "ms",
                 "assay_modality_source": "curated_ms_supplement",
                 "ms_outcome_status": "curated_ligand_table",
-                "is_non_peptide_ligand": [
-                    is_non_peptide_ligand(a) for a in df["mhc_restriction"].to_numpy()
-                ],
+                "is_non_peptide_ligand": non_peptide_values,
                 "is_potential_contaminant": df["is_potential_contaminant"].to_numpy(),
             }
         )
@@ -364,23 +373,23 @@ def scan_supplementary(
             .itertuples(index=False, name=None)
         )
 
+        allele_to_class: dict[str, str] = {}
+        if "mhc_class" in record.columns:
+            for allele_val, cls_val in (
+                record[["mhc_restriction", "mhc_class"]]
+                .drop_duplicates(subset=["mhc_restriction"])
+                .itertuples(index=False, name=None)
+            ):
+                allele_to_class[allele_val] = str(cls_val)
+
         def _set_for(
             allele: str,
             host_mhc: str,
-            _record=record,
+            _allele_to_class=allele_to_class,
             _pmid=pmid,
             _mhc_species_context=mhc_species_context,
         ) -> dict:
-            mhc_class_filter = ""
-            # Pull per-allele class from the just-built ``record`` if the
-            # supplement CSV carries one; otherwise let set expansion
-            # skip the class filter (returns the unfiltered candidate
-            # set, which is fine because supplements rarely mix class I
-            # and class II in one entry).
-            if "mhc_class" in _record.columns:
-                cls_match = _record.loc[_record["mhc_restriction"] == allele, "mhc_class"]
-                if len(cls_match):
-                    mhc_class_filter = str(cls_match.iloc[0])
+            mhc_class_filter = _allele_to_class.get(allele, "")
             allele_set, prov, size = expand_allele_set(
                 allele, host_mhc, _pmid, mhc_class_filter, species_context=_mhc_species_context
             )
@@ -449,8 +458,14 @@ def scan_supplementary(
                 }
                 for a, h in unique_keys
             ]
-        flags = pd.DataFrame(flag_rows)
-        record = record.merge(flags, on=["mhc_restriction", "host_mhc_types"], how="left")
+        if len(flag_rows) == 1:
+            sole_flags = flag_rows[0]
+            for col, val in sole_flags.items():
+                if col not in ("mhc_restriction", "host_mhc_types"):
+                    record[col] = val
+        else:
+            flags = pd.DataFrame(flag_rows)
+            record = record.merge(flags, on=["mhc_restriction", "host_mhc_types"], how="left")
 
         # A file tied to one named, typed MS sample can supply candidate presenters
         # for a class-labelled detection. Keep the original peptide restriction blank.
@@ -508,18 +523,21 @@ def scan_supplementary(
                     (r, c): resolve_mhc_annotation(r, c, mhc_species_context).as_record_fields()
                     for r, c in promoted_pairs
                 }
-                promoted_identity = pd.DataFrame(
-                    [
+                if len(promoted_by_pair) == 1:
+                    sole_promoted = next(iter(promoted_by_pair.values()))
+                    for column, val in sole_promoted.items():
+                        record.loc[promote_mask, column] = val
+                else:
+                    promoted_cols = tuple(next(iter(promoted_by_pair.values())).keys())
+                    mapped_promoted = [
                         promoted_by_pair[(r, c)]
                         for r, c in zip(
-                            record.loc[promote_mask, "mhc_restriction"],
-                            record.loc[promote_mask, "mhc_class_reported"],
+                            record.loc[promote_mask, "mhc_restriction"].to_numpy(),
+                            record.loc[promote_mask, "mhc_class_reported"].to_numpy(),
                         )
-                    ],
-                    index=record.index[promote_mask],
-                )
-                for column in promoted_identity.columns:
-                    record.loc[promote_mask, column] = promoted_identity[column]
+                    ]
+                    for column in promoted_cols:
+                        record.loc[promote_mask, column] = [rec[column] for rec in mapped_promoted]
 
         # Fallback: derive mhc_species from host when allele-based
         # classification is empty (e.g. supplementary peptides without
