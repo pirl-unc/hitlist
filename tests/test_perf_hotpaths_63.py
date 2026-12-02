@@ -12,16 +12,18 @@ from hitlist.supplement_peptidoforms import peptidoform_keys, supplementary_pept
 
 class TestMhcFieldScanOptimization:
     def test_multi_allele_space_list_avoids_quadratic_parses(self):
-        curation._clear_curation_caches()
+        curation._mhc_field_scan.cache_clear()
         text = (
             "HLA-A*02:01 HLA-A*03:01 HLA-B*07:02 HLA-B*44:02 "
             "HLA-C*05:01 HLA-C*07:02 HLA-DRB1*01:01 HLA-DRB1*04:01"
         )
+        before_misses = curation._cached_parse.cache_info().misses
         spans, unparsed = curation._mhc_field_scan(text)
+        after_misses = curation._cached_parse.cache_info().misses
         assert unparsed == ()
         assert [sp for sp, _ in spans] == text.split()
         # O(N) parses (<= 8 unique alleles), not O(N^2) = 36+ doomed sub-slices.
-        assert curation._cached_parse.cache_info().misses <= 8
+        assert (after_misses - before_misses) <= 8
 
     @pytest.mark.parametrize(
         ("text", "expected_spans", "expected_unparsed"),
@@ -39,6 +41,11 @@ class TestMhcFieldScanOptimization:
             ),
             ("HLA-A*02:01 Y84C mutant", ["HLA-A*02:01 Y84C mutant"], ()),
             (
+                "H-2Kb E76C mutant HLA-A*02:01",
+                ["H-2Kb E76C mutant", "HLA-A*02:01"],
+                (),
+            ),
+            (
                 "HLA-A*02:01 HLA-B*07:02 HLA class II",
                 ["HLA-A*02:01", "HLA-B*07:02", "HLA class II"],
                 (),
@@ -52,7 +59,7 @@ class TestMhcFieldScanOptimization:
         assert [sp for sp, _ in spans] == expected_spans
         assert unparsed == expected_unparsed
 
-    @pytest.mark.parametrize("bad", ["Y84C", "mutant", "HLA-A*02:01 mutant"])
+    @pytest.mark.parametrize("bad", ["Y84C", "mutant", "HLA-A*02:01 mutant", "HLA-B*08:01 E76C"])
     def test_unassigned_mutation_still_raises(self, bad):
         with pytest.raises(ValueError, match="mutation"):
             curation._mhc_field_scan(bad)
