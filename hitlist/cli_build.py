@@ -9,7 +9,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 
-"""``hitlist build``: observations, proteomes and scan-index builds."""
+"""``hitlist build``: MHC evidence bundle and reference proteome builds."""
 
 from __future__ import annotations
 
@@ -20,9 +20,9 @@ from .cli_common import print_subgroup_help
 
 
 def _data_build(args: argparse.Namespace) -> None:
-    from .builder import build_observations
+    from .builder import build_mhc_bundle
 
-    build_observations(
+    build_mhc_bundle(
         with_flanking=args.with_flanking,
         proteome_release=args.proteome_release,
         force=args.force,
@@ -33,20 +33,20 @@ def _data_build(args: argparse.Namespace) -> None:
 
 
 def _data_fetch_proteomes(args: argparse.Namespace) -> None:
-    """Auto-fetch reference proteomes for species present in observations."""
+    """Auto-fetch reference proteomes for species present in MHC elution data."""
     import pandas as pd
 
     from .downloads import fetch_species_proteome, lookup_proteome
-    from .observations import is_built, load_observations
+    from .observations import is_built, load_mhc_elution
 
     if not is_built():
         print(
-            "Observations table not built. Run: hitlist build observations",
+            "MHC evidence bundle not built. Run: hitlist build mhc-bundle",
             file=sys.stderr,
         )
         sys.exit(1)
 
-    obs = load_observations(columns=["source_organism", "mhc_species"])
+    obs = load_mhc_elution(columns=["source_organism", "mhc_species"])
     counts = pd.Series(dtype=int)
     if "source_organism" in obs.columns:
         counts = obs["source_organism"].value_counts()
@@ -185,19 +185,24 @@ def _build_top_level_build_parser(sub: argparse._SubParsersAction) -> None:
     p_build = sub.add_parser(
         "build",
         help=(
-            "Build canonical artifacts: observations.parquet (from IEDB/CEDAR), "
-            "cached scan index, reference proteomes."
+            "Build canonical artifacts: MHC evidence bundle "
+            "(mhc_ligand_ms_observations.parquet, binding, other assays, samples, "
+            "mappings) and reference proteomes."
         ),
     )
     p_build.set_defaults(_subgroup_parser=p_build, func=_handle_build)
     bs = p_build.add_subparsers(dest="build_command")
 
-    p = bs.add_parser("observations", help="Build unified observations table from IEDB/CEDAR")
+    p = bs.add_parser(
+        "mhc-bundle",
+        aliases=["observations"],
+        help="Build the multi-table MHC evidence bundle (MS elution, binding, other, samples, mappings)",
+    )
     _add_build_observations_args(p)
 
     p = bs.add_parser(
         "proteomes",
-        help="Auto-fetch reference proteomes for species present in observations",
+        help="Auto-fetch reference proteomes for species present in MHC elution data",
     )
     _add_build_proteomes_args(p)
 
@@ -209,7 +214,14 @@ def _handle_build(args: argparse.Namespace) -> None:
     if cmd is None:
         print_subgroup_help(args._subgroup_parser)
         sys.exit(1)
+    if cmd == "observations":
+        print(
+            "Note: 'hitlist build observations' is deprecated; "
+            "use 'hitlist build mhc-bundle' instead.",
+            file=sys.stderr,
+        )
     handlers = {
+        "mhc-bundle": _data_build,
         "observations": _data_build,
         "proteomes": _data_fetch_proteomes,
     }

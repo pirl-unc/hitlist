@@ -35,20 +35,18 @@ def _build_full_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def test_build_group_routes_observations_args_into_namespace():
-    """``hitlist build observations --proteome-release 114 --use-uniprot``
-    must produce a Namespace with the expected fields, and command/build_command
-    must identify the leaf so the dispatcher can route correctly."""
+def test_build_group_routes_mhc_bundle_and_observations_alias():
+    """``hitlist build mhc-bundle`` (and deprecated alias ``observations``)
+    must produce a Namespace with the expected fields."""
     parser = _build_full_parser()
-    args = parser.parse_args(
-        ["build", "observations", "--proteome-release", "114", "--use-uniprot"]
-    )
-    assert args.command == "build"
-    assert args.build_command == "observations"
-    assert args.proteome_release == 114
-    assert args.use_uniprot is True
-    assert args.no_mappings is False
-    assert args.force is False
+    for leaf in ("mhc-bundle", "observations"):
+        args = parser.parse_args(["build", leaf, "--proteome-release", "114", "--use-uniprot"])
+        assert args.command == "build"
+        assert args.build_command == leaf
+        assert args.proteome_release == 114
+        assert args.use_uniprot is True
+        assert args.no_mappings is False
+        assert args.force is False
 
 
 def test_build_group_routes_proteomes_args():
@@ -62,12 +60,12 @@ def test_build_group_routes_proteomes_args():
 
 
 def test_legacy_data_subcommands_still_parse():
-    """Legacy paths must still parse identically to the new paths so users
-    on old scripts aren't broken until v2.0."""
+    """Legacy paths must still parse identically to the canonical paths so users
+    on old scripts aren't broken."""
     parser = _build_full_parser()
     legacy = parser.parse_args(["data", "build", "--proteome-release", "114", "--use-uniprot"])
     canonical = parser.parse_args(
-        ["build", "observations", "--proteome-release", "114", "--use-uniprot"]
+        ["build", "mhc-bundle", "--proteome-release", "114", "--use-uniprot"]
     )
     # Same flag-derived attributes.
     assert legacy.proteome_release == canonical.proteome_release
@@ -75,7 +73,7 @@ def test_legacy_data_subcommands_still_parse():
     assert legacy.no_mappings == canonical.no_mappings
     # Different command identification (so dispatcher can decide).
     assert legacy.command == "data" and legacy.data_command == "build"
-    assert canonical.command == "build" and canonical.build_command == "observations"
+    assert canonical.command == "build" and canonical.build_command == "mhc-bundle"
 
 
 def test_legacy_data_build_emits_deprecation_notice(monkeypatch, capsys):
@@ -98,26 +96,49 @@ def test_legacy_data_build_emits_deprecation_notice(monkeypatch, capsys):
 
     captured = capsys.readouterr()
     assert "deprecated" in captured.err
-    assert "hitlist build observations" in captured.err
+    assert "hitlist build mhc-bundle" in captured.err
     assert called.get("data_build") is True
 
 
-def test_build_dispatcher_calls_same_handlers(monkeypatch):
-    """``hitlist build observations`` must reach the same handler as
-    ``hitlist data build`` so behaviour stays identical during the
-    deprecation window."""
+def test_build_dispatcher_calls_same_handlers_and_warns_on_observations_alias(monkeypatch, capsys):
+    """``hitlist build mhc-bundle`` runs cleanly; ``hitlist build observations``
+    still runs the same handler with a deprecation notice on stderr."""
     from hitlist.cli_build import _handle_build
 
-    called = {}
+    called = []
 
     def fake_data_build(_args):
-        called["target"] = "data_build"
+        called.append("data_build")
 
     monkeypatch.setattr("hitlist.cli_build._data_build", fake_data_build)
 
-    args = argparse.Namespace(
-        command="build",
-        build_command="observations",
-    )
-    _handle_build(args)
-    assert called["target"] == "data_build"
+    _handle_build(argparse.Namespace(command="build", build_command="mhc-bundle"))
+    assert capsys.readouterr().err == ""
+
+    _handle_build(argparse.Namespace(command="build", build_command="observations"))
+    err = capsys.readouterr().err
+    assert "deprecated" in err
+    assert "hitlist build mhc-bundle" in err
+    assert called == ["data_build", "data_build"]
+
+
+def test_export_mhc_elution_and_mhc_binding_subcommands_parse():
+    """``hitlist export mhc-elution`` (aliases ``ms``, ``observations``) and
+    ``hitlist export mhc-binding`` (alias of ``binding``) parse cleanly."""
+    from hitlist.cli_export import register as register_export
+
+    parser = argparse.ArgumentParser(prog="hitlist")
+    sub = parser.add_subparsers(dest="command")
+    register_export(sub)
+
+    for leaf in ("mhc-elution", "ms", "observations"):
+        args = parser.parse_args(["export", leaf, "--species", "Homo sapiens"])
+        assert args.command == "export"
+        assert args.export_command == leaf
+        assert args.species == "Homo sapiens"
+
+    for leaf in ("binding", "mhc-binding"):
+        args = parser.parse_args(["export", leaf, "--species", "Homo sapiens"])
+        assert args.command == "export"
+        assert args.export_command == leaf
+        assert args.species == "Homo sapiens"

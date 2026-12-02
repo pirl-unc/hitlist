@@ -33,7 +33,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     p_report = sub.add_parser(
         "report",
         help=(
-            "Data quality report.  Reads observations.parquet by default "
+            "Data quality report.  Reads mhc_ligand_ms_observations.parquet by default "
             "(instant); pass --from-csv to fall back to a live raw-CSV scan."
         ),
     )
@@ -44,8 +44,8 @@ def register(sub: argparse._SubParsersAction) -> None:
         "--from-csv",
         action="store_true",
         help=(
-            "Scan the raw IEDB/CEDAR CSVs instead of reading observations.parquet. "
-            "Slow (minutes); useful before `hitlist build observations` has run."
+            "Scan the raw IEDB/CEDAR CSVs instead of reading mhc_ligand_ms_observations.parquet. "
+            "Slow (minutes); useful before `hitlist build mhc-bundle` has run."
         ),
     )
     p_report.add_argument("--output", "-o", help="Save report to file")
