@@ -183,15 +183,19 @@ def test_bag_quality_flags_over_diploid_single_copy_cohort_pools_and_preserves_d
             "HLA-C*07:01",
         ]
     )
-    card, comp, pair = mhc_genotypes._classify_bag_quality(cohort_8, "sample_allele_match", "", "")
-    assert card == "multi_allelic_bag"
+    card, comp, pair = mhc_genotypes._classify_allele_set_quality(
+        cohort_8, "sample_allele_match", "", ""
+    )
+    assert card == "multi_allelic"
     assert comp == "study_pool_over_diploid"
     assert pair == "single_chain_class_i"
 
     # 2. Diploid human Class I heterozygote (2 A + 2 B + 2 C = 6 alleles) -> complete
     diploid_6 = "HLA-A*01:01;HLA-A*02:01;HLA-B*07:02;HLA-B*08:01;HLA-C*04:01;HLA-C*07:01"
-    card, comp, pair = mhc_genotypes._classify_bag_quality(diploid_6, "sample_allele_match", "", "")
-    assert card == "multi_allelic_bag"
+    card, comp, pair = mhc_genotypes._classify_allele_set_quality(
+        diploid_6, "sample_allele_match", "", ""
+    )
+    assert card == "multi_allelic"
     assert comp == "complete"
     assert pair == "single_chain_class_i"
 
@@ -204,10 +208,10 @@ def test_bag_quality_flags_over_diploid_single_copy_cohort_pools_and_preserves_d
             "HLA-DQA1*05:01/DQB1*06:02",
         ]
     )
-    card, comp, pair = mhc_genotypes._classify_bag_quality(
+    card, comp, pair = mhc_genotypes._classify_allele_set_quality(
         diploid_dq_4, "sample_allele_match", "", ""
     )
-    assert card == "multi_allelic_bag"
+    assert card == "multi_allelic"
     assert comp == "complete"
     assert pair == "paired_alpha_beta"
 
@@ -219,10 +223,12 @@ def test_bag_quality_flags_over_diploid_single_copy_cohort_pools_and_preserves_d
             "HLA-DQA1*05:01/DQB1*05:01",
         ]
     )
-    _, comp, _ = mhc_genotypes._classify_bag_quality(pooled_dq_3, "sample_allele_match", "", "")
+    _, comp, _ = mhc_genotypes._classify_allele_set_quality(
+        pooled_dq_3, "sample_allele_match", "", ""
+    )
     assert comp == "study_pool_over_diploid"
 
     # 5. Multi-copy non-human macaque Mamu-B (>2 alleles is biologically normal) -> NOT over-diploid
     mamu_bag = "Mamu-A1*001:01;Mamu-B*008:01;Mamu-B*017:01;Mamu-B*029:01"
-    _, comp, _ = mhc_genotypes._classify_bag_quality(mamu_bag, "sample_allele_match", "", "")
+    _, comp, _ = mhc_genotypes._classify_allele_set_quality(mamu_bag, "sample_allele_match", "", "")
     assert comp == "complete"

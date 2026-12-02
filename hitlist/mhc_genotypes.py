@@ -123,7 +123,7 @@ class ResolvedMhcGenotype:
 
     mhc_allele_set: str
     mhc_allele_set_size: int
-    mhc_allele_cardinality: str  # "monoallelic" | "multi_allelic_bag" | "class_only_unknown"
+    mhc_allele_cardinality: str  # "monoallelic" | "multi_allelic" | "class_only_unknown"
     mhc_allele_set_provenance: str
     mhc_species: str
     host_species: str
@@ -602,7 +602,7 @@ def resolve_condition_mhc_genotype(
                 mhc_allele_set=";".join(parsed_reported),
                 mhc_allele_set_size=len(parsed_reported),
                 mhc_allele_cardinality=(
-                    "monoallelic" if len(parsed_reported) == 1 else "multi_allelic_bag"
+                    "monoallelic" if len(parsed_reported) == 1 else "multi_allelic"
                 ),
                 mhc_allele_set_provenance=(
                     "reported_single_allele" if len(parsed_reported) == 1 else "paper_donor_table"
@@ -630,9 +630,7 @@ def resolve_condition_mhc_genotype(
         return ResolvedMhcGenotype(
             mhc_allele_set=";".join(host_alleles),
             mhc_allele_set_size=len(host_alleles),
-            mhc_allele_cardinality=(
-                "monoallelic" if len(host_alleles) == 1 else "multi_allelic_bag"
-            ),
+            mhc_allele_cardinality=("monoallelic" if len(host_alleles) == 1 else "multi_allelic"),
             mhc_allele_set_provenance="host_mhc_types",
             mhc_species=mhc_species or "",
             host_species=host_species or "",
@@ -652,7 +650,7 @@ def resolve_condition_mhc_genotype(
                 mhc_allele_set=";".join(match.alleles),
                 mhc_allele_set_size=len(match.alleles),
                 mhc_allele_cardinality=(
-                    "monoallelic" if len(match.alleles) == 1 else "multi_allelic_bag"
+                    "monoallelic" if len(match.alleles) == 1 else "multi_allelic"
                 ),
                 mhc_allele_set_provenance="curated_cell_line_hla",
                 mhc_species=match.mhc_species,
@@ -678,7 +676,7 @@ def resolve_condition_mhc_genotype(
             mhc_allele_set=";".join(strain_match.alleles),
             mhc_allele_set_size=len(strain_match.alleles),
             mhc_allele_cardinality=(
-                "monoallelic" if len(strain_match.alleles) == 1 else "multi_allelic_bag"
+                "monoallelic" if len(strain_match.alleles) == 1 else "multi_allelic"
             ),
             mhc_allele_set_provenance=provenance,
             mhc_species=strain_match.mhc_species,
@@ -822,7 +820,7 @@ def recover_mhc_genotypes_for_frame(
             cardinality = (
                 "monoallelic"
                 if size == 1
-                else "multi_allelic_bag"
+                else "multi_allelic"
                 if size > 1
                 else "class_only_unknown"
             )
@@ -890,6 +888,7 @@ def summarize_mhc_genotype_recovery(df: pd.DataFrame) -> dict:
             "n_rows": 0,
             "n_resolved_rows": 0,
             "n_monoallelic_rows": 0,
+            "n_multi_allelic_rows": 0,
             "n_multi_allelic_bag_rows": 0,
             "n_class_only_unknown_rows": 0,
             "n_chimeric_mhc_host_rows": 0,
@@ -904,13 +903,13 @@ def summarize_mhc_genotype_recovery(df: pd.DataFrame) -> dict:
     host_sp = df["host_species"].astype("string").fillna("")
     chimeric = df["is_chimeric_mhc_host"].astype("bool")
     card_counts = Counter(cardinality.tolist())
+    n_multi = int(card_counts.get("multi_allelic", 0) + card_counts.get("multi_allelic_bag", 0))
     return {
         "n_rows": len(df),
-        "n_resolved_rows": int(
-            card_counts.get("monoallelic", 0) + card_counts.get("multi_allelic_bag", 0)
-        ),
+        "n_resolved_rows": int(card_counts.get("monoallelic", 0) + n_multi),
         "n_monoallelic_rows": int(card_counts.get("monoallelic", 0)),
-        "n_multi_allelic_bag_rows": int(card_counts.get("multi_allelic_bag", 0)),
+        "n_multi_allelic_rows": n_multi,
+        "n_multi_allelic_bag_rows": n_multi,
         "n_class_only_unknown_rows": int(card_counts.get("class_only_unknown", 0)),
         "n_chimeric_mhc_host_rows": int(chimeric.sum()),
         "by_provenance": dict(sorted(Counter(provenance.tolist()).items())),
@@ -923,18 +922,20 @@ def summarize_mhc_genotype_recovery(df: pd.DataFrame) -> dict:
 #: Controlled vocabulary for per-row/sample MHC allele cardinality.
 MHC_ALLELE_CARDINALITY_VALUES: tuple[str, ...] = (
     "monoallelic",
-    "multi_allelic_bag",
+    "multi_allelic",
     "locus_only",
     "class_only_unknown",
 )
 
-#: Controlled vocabulary for candidate allele-bag completeness.
-MHC_BAG_COMPLETENESS_VALUES: tuple[str, ...] = (
+#: Controlled vocabulary for candidate allele-set completeness (#1053).
+MHC_ALLELE_SET_COMPLETENESS_VALUES: tuple[str, ...] = (
     "complete",
     "partial_unresolved_tokens",
     "study_pool_over_diploid",
     "untyped",
 )
+#: Backward-compatible alias for :data:`MHC_ALLELE_SET_COMPLETENESS_VALUES`.
+MHC_BAG_COMPLETENESS_VALUES: tuple[str, ...] = MHC_ALLELE_SET_COMPLETENESS_VALUES
 
 #: Controlled vocabulary for MHC chain pairing status of ``mhc_allele_set``.
 ALLELE_PAIRING_STATUS_VALUES: tuple[str, ...] = (
@@ -946,14 +947,16 @@ ALLELE_PAIRING_STATUS_VALUES: tuple[str, ...] = (
     "untyped",
 )
 
-#: Bag-quality, locus-tier, and predicted-restriction provenance columns on MS bundles.
-ALLELE_BAG_QUALITY_COLUMNS: tuple[str, ...] = (
+#: Allele-set quality, locus-tier, and predicted-restriction provenance columns on MS bundles.
+ALLELE_SET_QUALITY_COLUMNS: tuple[str, ...] = (
     "mhc_locus_set",
     "mhc_allele_cardinality",
-    "mhc_bag_completeness",
+    "mhc_allele_set_completeness",
     "allele_pairing_status",
     "is_predicted_restriction",
 )
+#: Backward-compatible alias for :data:`ALLELE_SET_QUALITY_COLUMNS`.
+ALLELE_BAG_QUALITY_COLUMNS: tuple[str, ...] = ALLELE_SET_QUALITY_COLUMNS
 
 _CLASS_I_ABLATORS: frozenset[str] = frozenset({"B2M"})
 _CLASS_II_ABLATORS: frozenset[str] = frozenset({"CIITA", "RFX5", "RFXAP", "RFXANK"})
@@ -1520,13 +1523,13 @@ def recover_bundle_allele_sets(
 
 
 @cache
-def _classify_bag_quality(
+def _classify_allele_set_quality(
     allele_set: str,
     provenance: str,
     host_mhc_types: str,
     locus_set: str,
 ) -> tuple[str, str, str]:
-    """Classify ``(mhc_allele_cardinality, mhc_bag_completeness, allele_pairing_status)``."""
+    """Classify ``(mhc_allele_cardinality, mhc_allele_set_completeness, allele_pairing_status)``."""
     from .bundle_tables import _parse_allele_metadata, parse_allele_set
 
     tokens = parse_allele_set(allele_set)
@@ -1534,7 +1537,7 @@ def _classify_bag_quality(
         cardinality = "locus_only" if locus_set else "class_only_unknown"
         return cardinality, "untyped", "untyped"
 
-    cardinality = "monoallelic" if len(tokens) == 1 else "multi_allelic_bag"
+    cardinality = "monoallelic" if len(tokens) == 1 else "multi_allelic"
 
     # Check pairing status and per-gene diploid multiplicity.
     pairing_tags: set[str] = set()
@@ -1607,18 +1610,22 @@ def _classify_bag_quality(
     return cardinality, completeness, pairing
 
 
-def annotate_allele_bag_quality(
+#: Backward-compatible alias for :func:`_classify_allele_set_quality`.
+_classify_bag_quality = _classify_allele_set_quality
+
+
+def annotate_allele_set_quality(
     obs: pd.DataFrame,
     *,
     patterns_df: pd.DataFrame | None = None,
     pattern_codes: np.ndarray | None = None,
 ) -> pd.DataFrame:
-    """Attach bag-quality, locus-tier, and predicted-restriction provenance columns.
+    """Attach allele-set quality, locus-tier, and predicted-restriction provenance columns.
 
-    Adds :data:`ALLELE_BAG_QUALITY_COLUMNS`:
+    Adds :data:`ALLELE_SET_QUALITY_COLUMNS`:
     - ``mhc_locus_set`` (sorted ``;``-joined locus tokens preserved separately from alleles)
-    - ``mhc_allele_cardinality``
-    - ``mhc_bag_completeness``
+    - ``mhc_allele_cardinality`` (``monoallelic`` / ``multi_allelic`` / ``locus_only`` / ``class_only_unknown``)
+    - ``mhc_allele_set_completeness``
     - ``allele_pairing_status``
     - ``is_predicted_restriction`` (bool)
     """
@@ -1626,7 +1633,7 @@ def annotate_allele_bag_quality(
     if out.empty:
         out["mhc_locus_set"] = pd.Series(dtype="string", index=out.index)
         out["mhc_allele_cardinality"] = pd.Series(dtype="string", index=out.index)
-        out["mhc_bag_completeness"] = pd.Series(dtype="string", index=out.index)
+        out["mhc_allele_set_completeness"] = pd.Series(dtype="string", index=out.index)
         out["allele_pairing_status"] = pd.Series(dtype="string", index=out.index)
         out["is_predicted_restriction"] = pd.Series(dtype=bool, index=out.index)
         return out
@@ -1680,7 +1687,7 @@ def annotate_allele_bag_quality(
             str(row.curated_mhc),
             mhc_class=str(row.cls),
         )
-        card, comp, pair = _classify_bag_quality(
+        card, comp, pair = _classify_allele_set_quality(
             str(row.aset),
             str(row.prov),
             str(row.host_mhc),
@@ -1693,10 +1700,14 @@ def annotate_allele_bag_quality(
 
     out["mhc_locus_set"] = pd.Categorical(np.asarray(loci_u, dtype=object)[grp_codes])
     out["mhc_allele_cardinality"] = pd.Categorical(np.asarray(card_u, dtype=object)[grp_codes])
-    out["mhc_bag_completeness"] = pd.Categorical(np.asarray(comp_u, dtype=object)[grp_codes])
+    out["mhc_allele_set_completeness"] = pd.Categorical(np.asarray(comp_u, dtype=object)[grp_codes])
     out["allele_pairing_status"] = pd.Categorical(np.asarray(pair_u, dtype=object)[grp_codes])
     ev_lower = ev_s.str.lower()
     out["is_predicted_restriction"] = (
         ev_lower.eq("predicted") | ev_lower.str.contains("prediction", regex=False, na=False)
     ).astype(bool)
     return out
+
+
+#: Backward-compatible alias for :func:`annotate_allele_set_quality`.
+annotate_allele_bag_quality = annotate_allele_set_quality

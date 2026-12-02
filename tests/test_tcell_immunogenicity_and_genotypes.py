@@ -217,7 +217,7 @@ def test_resolve_condition_mhc_genotype_never_conflates_prediction_with_experime
     assert res.is_predicted_restriction is True
     assert res.experimental_mhc_allele is None
     assert res.mhc_allele_set == "HLA-A*02:01;HLA-A*24:02;HLA-B*07:02"
-    assert res.mhc_allele_cardinality == "multi_allelic_bag"
+    assert res.mhc_allele_cardinality == "multi_allelic"
     assert res.mhc_allele_set_provenance == "host_mhc_types"
 
 
@@ -452,7 +452,7 @@ def test_tcell_immunogenicity_v2_bundle_multi_modality_context_and_multispecies(
     assert rows["2"]["is_predicted_restriction"] is True
     assert rows["2"]["mhc_allele"] is None
     assert rows["2"]["mhc_allele_set"] == "HLA-A*02:01;HLA-A*24:02"
-    assert rows["2"]["mhc_allele_cardinality"] == "multi_allelic_bag"
+    assert rows["2"]["mhc_allele_cardinality"] == "multi_allelic"
 
     # Check C57BL/6 mouse strain recovery on assay 3
     assert rows["3"]["host_species"] == "Mus musculus"

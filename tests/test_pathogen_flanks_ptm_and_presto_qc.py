@@ -23,7 +23,7 @@ import pytest
 
 from hitlist import bundle_tables, host_flanks, qc
 from hitlist.cli import main as cli_main
-from hitlist.mhc_genotypes import annotate_allele_bag_quality
+from hitlist.mhc_genotypes import annotate_allele_set_quality
 from hitlist.peptide_modifications import (
     CONTAMINANT_BASIS_VALUES,
     PTM_CATEGORY_VALUES,
@@ -297,7 +297,7 @@ def test_presto_readiness_audit_and_cli(tmp_path, capsys, monkeypatch):
             "supplementary_file": ["", "gomez_zepeda_2024_jy.csv", ""],
         }
     )
-    obs = annotate_allele_bag_quality(obs)
+    obs = annotate_allele_set_quality(obs)
     obs = annotate_ptm_and_contaminant_provenance(obs)
     obs["sample_id"] = bundle_tables.compute_sample_ids(obs)
     samples = bundle_tables.build_samples_table(obs)

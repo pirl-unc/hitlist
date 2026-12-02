@@ -1803,7 +1803,7 @@ def prepare_ms_training_data(
         [bag_sizes[i] for i in ok_pos], index=acc_src.index, dtype="int64"
     )
     acc_src["mhc_allele_cardinality"] = pd.Series(
-        np.where(acc_src["n_candidate_alleles"].eq(1), "monoallelic", "multi_allelic_bag"),
+        np.where(acc_src["n_candidate_alleles"].eq(1), "monoallelic", "multi_allelic"),
         index=acc_src.index,
         dtype="string",
     )
