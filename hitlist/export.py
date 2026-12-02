@@ -581,9 +581,34 @@ class StatementMap(NamedTuple):
         return sorted(set(out))
 
 
+def _frame_row_dicts(
+    df: pd.DataFrame,
+    cols: list[str] | tuple[str, ...] | None = None,
+) -> list[dict]:
+    """Convert a DataFrame to row dicts via column-wise ``.tolist()`` (#63).
+
+    Avoids ``DataFrame.iterrows()`` / ``BlockManager._interleave()``, which in
+    pandas 3+ converts every Arrow-backed string column repeatedly per group.
+    """
+    if df.empty:
+        return []
+    use_cols = list(df.columns) if cols is None else [c for c in cols if c in df.columns]
+    if not use_cols:
+        return [{} for _ in range(len(df))]
+    return [dict(zip(use_cols, vals)) for vals in zip(*(df[col].tolist() for col in use_cols))]
+
+
 def _statement_maps(overrides: dict[int, dict], samples: pd.DataFrame) -> dict[int, StatementMap]:
     """One :class:`StatementMap` per study that curates a statement map."""
     maps: dict[int, StatementMap] = {}
+    samples_by_pmid: dict[int, list[dict]] = {}
+    if not samples.empty and "pmid" in samples.columns:
+        for row in _frame_row_dicts(
+            samples, ("pmid", "condition_id", "mhc_class", "mhc", "sample_group")
+        ):
+            pmid_val = row.get("pmid")
+            if pd.notna(pmid_val):
+                samples_by_pmid.setdefault(int(pmid_val), []).append(row)
     for pmid, entry in overrides.items():
         raw_map = entry.get("elution_condition_ids")
         token_spec = entry.get("elution_token_condition_ids")
@@ -596,11 +621,10 @@ def _statement_maps(overrides: dict[int, dict], samples: pd.DataFrame) -> dict[i
             targets[stmt] = det
             if not_det:
                 excluded_targets[stmt] = not_det
-        study = samples[samples["pmid"].astype(int) == int(pmid)]
         arm_classes: dict[str, frozenset[str]] = {}
         arm_groups: dict[str, str] = {}
         arm_mhcs: dict[str, str] = {}
-        for _, row in study.iterrows():
+        for row in samples_by_pmid.get(int(pmid), ()):
             cid = str(row.get("condition_id", "") or "")
             arm_classes[cid] = frozenset(_sample_class_tokens(row))
             arm_groups[cid] = str(row.get("sample_group", "") or "")
@@ -737,25 +761,21 @@ def _statement_excluded_meta(
     is blanked outright rather than left to agreement.
     """
 
-    def _rows_of(frame):
-        return [
-            ("", "", {col: row.get(col, "") for col in meta_cols}) for _, row in frame.iterrows()
-        ]
+    study_records = _frame_row_dicts(study_samples)
+
+    def _rows_of(records):
+        return [("", "", {col: row.get(col, "") for col in meta_cols}) for row in records]
 
     candidates = (
-        _rows_of(
-            study_samples[
-                [mhc_class in _sample_class_tokens(r) for _, r in study_samples.iterrows()]
-            ]
-        )
-        if mhc_class and not study_samples.empty
-        else _rows_of(study_samples)
+        _rows_of([r for r in study_records if mhc_class in _sample_class_tokens(r)])
+        if mhc_class and study_records
+        else _rows_of(study_records)
     )
     # A class the study curates no arm for still gets the study's own facts:
     # the deposit's verdict and provenance belong to the row whatever its class
     # (#584 review 4).
     if not candidates:
-        candidates = _rows_of(study_samples)
+        candidates = _rows_of(study_records)
     if candidates:
         meta = _consensus_meta(candidates, meta_cols)
     else:
@@ -1730,8 +1750,21 @@ def _run_curated_sample_attribution(
         for _component in _restriction_components[1:]:
             _observed_pairs_by_component.setdefault(_component, set()).add(_restriction)
 
+    # Materialize curated sample rows as plain Python dicts once (#63) so all
+    # downstream loops avoid repeated pandas 3+ ``iterrows()`` / ``groupby()``
+    # Arrow-string interleaving overhead.
+    sample_indices = samples.index.tolist()
+    sample_records = _frame_row_dicts(samples)
+    sample_records_by_pmid: dict[int, list[tuple[dict, set[str]]]] = {}
+    for _srec in sample_records:
+        _spmid = _srec.get("pmid")
+        if pd.notna(_spmid):
+            sample_records_by_pmid.setdefault(int(_spmid), []).append(
+                (_srec, _sample_class_tokens(_srec))
+            )
+
     allele_rows: list[dict] = []
-    for sample_index, srow in samples.iterrows():
+    for sample_index, srow in zip(sample_indices, sample_records):
         pmid = int(srow["pmid"])
         candidates = sample_mhc_candidates(srow.get("mhc", ""))
         if not candidates.join_alleles:
@@ -1829,13 +1862,12 @@ def _run_curated_sample_attribution(
     # Keep exact molecules and serotypes distinct here: serotype member alleles
     # are join candidates, not typing claims made by the source.
     _class_pool: dict[tuple[int, str], str] = {}  # (pmid, mhc_class) → reported typings
-    for pmid_int_s, group in samples.groupby("pmid"):
-        pmid_int_v = int(pmid_int_s)
-        _classes_here = set().union(*(_sample_class_tokens(r) for _, r in group.iterrows()))
+    for pmid_int_v, group_recs in sample_records_by_pmid.items():
+        _classes_here = set().union(*(cls_toks for _, cls_toks in group_recs))
         for cls in sorted(_classes_here):
             reported_mhc: set[str] = set()
-            for _, srow in group.iterrows():
-                if cls in _sample_class_tokens(srow):
+            for srow, cls_toks in group_recs:
+                if cls in cls_toks:
                     candidates = sample_mhc_candidates(srow.get("mhc", ""))
                     for token in candidates.exact:
                         if any(
@@ -1915,19 +1947,17 @@ def _run_curated_sample_attribution(
         # Build per-key candidate list once: (pmid, allele) → list of
         # (sample_label, perturbation, meta_dict) tuples.
         _candidates_by_key: dict[tuple, list[tuple[str, str, dict]]] = {}
-        for (pmid_v, allele_v), grp in allele_df_full.groupby(["_pmid_int", "_allele"]):
-            if (pmid_v, allele_v) not in _ambig_keys:
+        for r in _frame_row_dicts(allele_df_full, ["_pmid_int", "_allele", *meta_cols]):
+            _k = (r["_pmid_int"], r["_allele"])
+            if _k not in _ambig_keys:
                 continue
-            cands: list[tuple[str, str, dict]] = []
-            for _, r in grp.iterrows():
-                cands.append(
-                    (
-                        str(r.get("sample_label", "") or ""),
-                        str(r.get("perturbation", "") or ""),
-                        {c: r.get(c, "") for c in meta_cols},
-                    )
+            _candidates_by_key.setdefault(_k, []).append(
+                (
+                    str(r.get("sample_label", "") or ""),
+                    str(r.get("perturbation", "") or ""),
+                    {c: r.get(c, "") for c in meta_cols},
                 )
-            _candidates_by_key[(pmid_v, allele_v)] = cands
+            )
 
         # Identify obs rows whose key is ambiguous.
         _ambig_index = pd.MultiIndex.from_tuples(_ambig_keys)
@@ -1979,7 +2009,7 @@ def _run_curated_sample_attribution(
             for _key_g, _grp_g in _ambig_obs.groupby(["_pmid_int", "mhc_restriction"]):
                 _ambig_varying[_key_g] = {c for c in _disc_fields if _grp_g[c].nunique() > 1}
 
-            for _, r in _unique_ambig.iterrows():
+            for r in _frame_row_dicts(_unique_ambig):
                 key = (r["_pmid_int"], r["mhc_restriction"])
                 cands = _candidates_by_key.get(key)
                 if not cands:
@@ -2183,13 +2213,12 @@ def _run_curated_sample_attribution(
     if still_empty_pre_pool.any() and len(samples) > 0:
         # Build per-(pmid, class) candidate sample list once.
         _class_candidates: dict[tuple[int, str], list[tuple[str, str, dict]]] = {}
-        for _pmid_v_s, _grp in samples.groupby("pmid"):
-            _pmid_v = int(_pmid_v_s)
-            _grp_classes = set().union(*(_sample_class_tokens(r) for _, r in _grp.iterrows()))
+        for _pmid_v, _group_recs in sample_records_by_pmid.items():
+            _grp_classes = set().union(*(cls_toks for _, cls_toks in _group_recs))
             for _cls in sorted(_grp_classes):
                 _cands_cls: list[tuple[str, str, dict]] = []
-                for _, _r in _grp.iterrows():
-                    if _cls in _sample_class_tokens(_r):
+                for _r, _cls_toks in _group_recs:
+                    if _cls in _cls_toks:
                         _meta = {c: _r.get(c, "") for c in meta_cols}
                         _cands_cls.append(
                             (
@@ -2285,7 +2314,7 @@ def _run_curated_sample_attribution(
                             _grp_cell_varies_within.setdefault(_g, False)
 
                 _tb_winner: dict[tuple, dict] = {}
-                for _, _r in _unique_tb.iterrows():
+                for _r in _frame_row_dicts(_unique_tb):
                     _key = (int(_r["_pmid_int"]), str(_r["_mhc_class_norm"]))
                     _cands = _class_candidates.get(_key)
                     if not _cands:
@@ -2560,21 +2589,21 @@ def _run_curated_sample_attribution(
     # 54,682 rows unattributed while heuristics fought over the
     # study's 107 mono-allelic transfectant samples.
     if "attributed_sample_label" in obs.columns and len(samples) > 0:
-        _label_rows: list[dict] = []
-        for _, _srow in samples.iterrows():
-            _lbl = str(_srow.get("sample_label", "") or "").strip()
-            if not _lbl:
-                continue
-            _lmeta = {c: _srow.get(c, "") for c in meta_cols}
-            _lmeta["sample_attribution"] = "curated_sample_label"
-            _label_rows.append({"_pmid_int": float(_srow["pmid"]), "_label": _lbl, **_lmeta})
-        if _label_rows:
-            _label_df = pd.DataFrame(_label_rows).drop_duplicates(
-                subset=["_pmid_int", "_label"], keep="first"
-            )
-            _obs_label = obs["attributed_sample_label"].astype("string").fillna("").str.strip()
-            _obs_label = _obs_label.where(~_obs_label.isin(("nan", "None")), "")
-            if _obs_label.ne("").any():
+        _obs_label = obs["attributed_sample_label"].astype("string").fillna("").str.strip()
+        _obs_label = _obs_label.where(~_obs_label.isin(("nan", "None")), "")
+        if _obs_label.ne("").any():
+            _label_rows: list[dict] = []
+            for _srow in sample_records:
+                _lbl = str(_srow.get("sample_label", "") or "").strip()
+                if not _lbl:
+                    continue
+                _lmeta = {c: _srow.get(c, "") for c in meta_cols}
+                _lmeta["sample_attribution"] = "curated_sample_label"
+                _label_rows.append({"_pmid_int": float(_srow["pmid"]), "_label": _lbl, **_lmeta})
+            if _label_rows:
+                _label_df = pd.DataFrame(_label_rows).drop_duplicates(
+                    subset=["_pmid_int", "_label"], keep="first"
+                )
                 _label_matched = _label_df.set_index(["_pmid_int", "_label"])[meta_cols].reindex(
                     pd.MultiIndex.from_arrays([obs["_pmid_int"].to_numpy(), _obs_label.to_numpy()])
                 )
@@ -2831,18 +2860,20 @@ def _run_curated_sample_attribution(
         # multi-arm PMID's curated ms_samples disagree (#18): an unresolved
         # multi-arm row was intentionally blanked by _consensus_meta().
         heterogeneous_by_pmid: dict[int, set[str]] = {}
-        if not samples.empty and "pmid" in samples.columns:
+        if sample_records_by_pmid:
             avail_acq_cols = [c for c in _study_acq_cols if c in samples.columns]
-            for pmid_val, grp in samples.groupby("pmid"):
-                if pd.isna(pmid_val) or len(grp) <= 1:
+            for pmid_val, group_recs in sample_records_by_pmid.items():
+                if len(group_recs) <= 1:
                     continue
                 het_cols: set[str] = set()
                 for col in avail_acq_cols:
-                    vals = {str(v).strip() if pd.notna(v) else "" for v in grp[col].tolist()}
+                    vals = {
+                        str(r[col]).strip() if pd.notna(r.get(col)) else "" for r, _ in group_recs
+                    }
                     if len(vals) > 1:
                         het_cols.add(col)
                 if het_cols:
-                    heterogeneous_by_pmid[int(pmid_val)] = het_cols
+                    heterogeneous_by_pmid[pmid_val] = het_cols
 
         study_acq_rows = []
         for k in all_study_pmids:
