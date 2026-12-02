@@ -274,6 +274,85 @@ def classify_ptm_category(
     return _from_mod_strings()
 
 
+#: Orthogonal PTM biological-vs-artifact disposition categories (#1038).
+#: Complements ``PTM_CATEGORY_VALUES`` (chemical class) by distinguishing
+#: likely sample-prep artifacts from biological/enzymatic modifications.
+PTM_DISPOSITION_VALUES: tuple[str, ...] = (
+    "unmodified",
+    "prep_artifact_likely",
+    "biological_enzymatic",
+    "ambiguous_deamidation",
+    "other",
+    "unknown",
+)
+
+_PREP_ARTIFACT_MOD_CODES: frozenset[str] = frozenset(
+    {"OX", "SCM", "MCM", "PYRE", "CYSTL", "GLUT", "RED"}
+)
+_BIOLOGICAL_ENZYMATIC_MOD_CODES: frozenset[str] = frozenset(
+    {"PHOS", "CITR", "ACET", "FORM", "METH", "GLYC", "GAL", "GLUC", "HYP", "HYL", "HYLGLUCGAL"}
+)
+
+
+def classify_ptm_disposition(
+    has_ptm,
+    peptide_modifications: str = "",
+    peptide_modifications_raw: str = "",
+    *,
+    deamidation_disposition: str = "not_applicable",
+) -> str:
+    """Classify a peptide observation into an orthogonal :data:`PTM_DISPOSITION_VALUES` bucket (#1038).
+
+    Distinguishes unmodified peptides, likely prep artifacts (``OX:M``,
+    ``SCM``/``MCM``, ``PYRE``, ``CYSTL``, chemical deamidation hotspots),
+    biological/enzymatic PTMs (``PHOS``, ``CITR``, ``ACET``, ``METH``,
+    ``GLYC``, ``HYP``, ``HYL``, ``ngly1_high_confidence``), ambiguous
+    deamidations, other PTMs, and unknown PTM status.
+    """
+    import pandas as pd
+
+    mod_str = "" if pd.isna(peptide_modifications) else str(peptide_modifications).strip()
+    raw_str = "" if pd.isna(peptide_modifications_raw) else str(peptide_modifications_raw).strip()
+
+    if pd.isna(has_ptm) and not mod_str and not raw_str:
+        return "unknown"
+    if not pd.isna(has_ptm) and not bool(has_ptm) and not mod_str:
+        return "unmodified"
+
+    codes: set[str] = set()
+    if mod_str:
+        for item in mod_str.split(";"):
+            tok = item.strip()
+            if tok:
+                codes.add(tok.split(":", 1)[0].strip().upper())
+
+    if codes & _BIOLOGICAL_ENZYMATIC_MOD_CODES:
+        return "biological_enzymatic"
+    if "DEAM" in codes:
+        if deamidation_disposition == "ngly1_high_confidence":
+            return "biological_enzymatic"
+        if deamidation_disposition == "chemical_deamidation_hotspot":
+            return "prep_artifact_likely"
+        return "ambiguous_deamidation"
+    if codes and codes <= _PREP_ARTIFACT_MOD_CODES:
+        return "prep_artifact_likely"
+    if not codes and raw_str:
+        low = raw_str.lower()
+        if any(
+            kw in low for kw in ("phospho", "citrullin", "acetyl", "methyl", "glycosyl", "hydroxy")
+        ):
+            return "biological_enzymatic"
+        if "deamid" in low:
+            if deamidation_disposition == "ngly1_high_confidence":
+                return "biological_enzymatic"
+            if deamidation_disposition == "chemical_deamidation_hotspot":
+                return "prep_artifact_likely"
+            return "ambiguous_deamidation"
+        if any(kw in low for kw in ("oxidat", "carbamidomethyl", "carboxymethyl", "pyro")):
+            return "prep_artifact_likely"
+    return "other"
+
+
 def classify_contaminant_basis(
     is_potential_contaminant,
     *,

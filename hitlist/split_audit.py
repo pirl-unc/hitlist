@@ -38,6 +38,7 @@ _REUSE_AUDIT_AXES = (
 POLICIES = {
     "report_only": (),
     "peptide_disjoint": ("peptide",),
+    "il_key_disjoint": ("il_key",),
     "pmhc_disjoint": ("pmhc",),
     "independent_experiments": ("observation", "experimental_origin"),
     "specimen_disjoint": ("specimen",),
@@ -191,7 +192,10 @@ def _partition_axes(frame, registry):
     peptide = _strings(frame, "peptide")
     if "peptide" in frame:
         available.add("peptide")
+        available.add("il_key")
     collect("peptide", [(p,) if p else () for p in peptide], peptide.ne(""))
+    il_keys = peptide.str.replace("I", "L", regex=False)
+    collect("il_key", [(k,) if k else () for k in il_keys], peptide.ne(""))
     restriction = _strings(frame, "mhc_restriction")
     if {"peptide", "mhc_restriction"} <= set(frame.columns):
         available.add("pmhc")

@@ -1041,13 +1041,13 @@ options:
 
 ===== hitlist audit-splits --help =====
 usage: hitlist audit-splits [-h] --partition NAME=DIRECTORY
-                            [--policy {donor_disjoint,independent_experiments,peptide_disjoint,pmhc_disjoint,report_only,specimen_disjoint,whole_study}]
+                            [--policy {donor_disjoint,il_key_disjoint,independent_experiments,peptide_disjoint,pmhc_disjoint,report_only,specimen_disjoint,whole_study}]
                             [--output OUTPUT]
 
 options:
   -h, --help            show this help message and exit
   --partition NAME=DIRECTORY
-  --policy {donor_disjoint,independent_experiments,peptide_disjoint,pmhc_disjoint,report_only,specimen_disjoint,whole_study}
+  --policy {donor_disjoint,il_key_disjoint,independent_experiments,peptide_disjoint,pmhc_disjoint,report_only,specimen_disjoint,whole_study}
   --output OUTPUT, -o OUTPUT
                         Write the JSON audit report
 
