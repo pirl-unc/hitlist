@@ -3551,7 +3551,8 @@ def _pmid_peptide_attributions(pmid_int: int) -> dict[str, frozenset[str]]:
 
     The CSV must have columns ``peptide`` and ``sample_label`` (semicolon-
     joined when a peptide was observed in multiple samples), and may
-    optionally carry ``mhc_class`` and/or ``source_tissue`` scope columns.
+    optionally carry ``mhc_class``, ``source_tissue``, and/or ``disease``
+    scope columns.
 
     Returns an empty mapping when no attribution CSV is registered.
     """
@@ -3566,7 +3567,7 @@ def _pmid_peptide_attributions(pmid_int: int) -> dict[str, frozenset[str]]:
     table = pd.read_csv(csv_path, usecols=["peptide", "sample_label"])
     out: dict[str, frozenset[str]] = {}
     for pep, labels in zip(table["peptide"].astype(str), table["sample_label"].astype(str)):
-        sample_set = frozenset(s for s in labels.split(";") if s)
+        sample_set = frozenset(s.strip() for s in labels.split(";") if s.strip())
         if pep and sample_set:
             prev = out.get(pep)
             out[pep] = sample_set if prev is None else (prev | sample_set)
@@ -3576,42 +3577,49 @@ def _pmid_peptide_attributions(pmid_int: int) -> dict[str, frozenset[str]]:
 @lru_cache(maxsize=512)
 def _pmid_scoped_peptide_attributions(
     pmid_int: int,
-) -> tuple[bool, dict[tuple[str, str, str], frozenset[str]]]:
-    """Optional class/tissue-scoped view of a PMID's ``peptide_attributions`` CSV.
+) -> tuple[tuple[bool, bool, bool], dict[tuple[str, str, str, str], frozenset[str]]]:
+    """Optional class/tissue/disease-scoped view of a PMID's ``peptide_attributions`` CSV.
 
-    Returns ``(has_scope_cols, {(peptide, mhc_class, source_tissue_lower): frozenset(labels)})``.
-    When the CSV has neither ``mhc_class`` nor ``source_tissue`` columns, returns
-    ``(False, {})`` so callers use the unscoped map directly without overhead.
+    Returns ``((has_cls, has_tissue, has_disease),
+    {(peptide, mhc_class, source_tissue_lower, disease_lower): frozenset(labels)})``.
+    When the CSV has none of ``mhc_class``, ``source_tissue``, or ``disease`` columns,
+    returns ``((False, False, False), {})`` so callers use the unscoped map directly.
     """
     overrides = load_pmid_overrides()
     entry = overrides.get(pmid_int)
     if entry is None:
-        return False, {}
+        return (False, False, False), {}
     rel_path = entry.get("peptide_attributions")
     if not rel_path:
-        return False, {}
+        return (False, False, False), {}
     csv_path = _asset_path(rel_path)
     header = pd.read_csv(csv_path, nrows=0).columns.tolist()
     has_cls = "mhc_class" in header
     has_tissue = "source_tissue" in header
-    if not (has_cls or has_tissue):
-        return False, {}
+    has_disease = "disease" in header
+    if not (has_cls or has_tissue or has_disease):
+        return (False, False, False), {}
     cols = ["peptide", "sample_label"]
     if has_cls:
         cols.append("mhc_class")
     if has_tissue:
         cols.append("source_tissue")
+    if has_disease:
+        cols.append("disease")
     table = pd.read_csv(csv_path, usecols=cols, dtype=str).fillna("")
     cls_col = table["mhc_class"].str.strip() if has_cls else [""] * len(table)
     tis_col = table["source_tissue"].str.strip().str.casefold() if has_tissue else [""] * len(table)
-    out: dict[tuple[str, str, str], frozenset[str]] = {}
-    for pep, labels, cls_v, tis_v in zip(table["peptide"], table["sample_label"], cls_col, tis_col):
-        sample_set = frozenset(s for s in labels.split(";") if s)
+    dis_col = table["disease"].str.strip().str.casefold() if has_disease else [""] * len(table)
+    out: dict[tuple[str, str, str, str], frozenset[str]] = {}
+    for pep, labels, cls_v, tis_v, dis_v in zip(
+        table["peptide"], table["sample_label"], cls_col, tis_col, dis_col
+    ):
+        sample_set = frozenset(s.strip() for s in labels.split(";") if s.strip())
         if pep and sample_set:
-            key = (pep, cls_v, tis_v)
+            key = (pep, cls_v, tis_v, dis_v)
             prev = out.get(key)
             out[key] = sample_set if prev is None else (prev | sample_set)
-    return True, out
+    return (has_cls, has_tissue, has_disease), out
 
 
 def _coerce_pmid(pmid: int | str) -> int | None:
@@ -3760,7 +3768,8 @@ def peptide_alleles_for_pmid(pmid: int | str) -> Mapping[str, frozenset[str]]:
     -----
     **Empty for most studies, and that is not an error.**  It requires a
     ``peptide_attributions`` CSV, which only a handful of PMIDs have — as
-    of version 2.73.0, PMIDs 28832583, 29242379, 31844290, and 36423003.  A sentinel test pins
+    of version 2.75.0, PMIDs 28832583, 29242379, 31154438, 31844290, 35239002,
+    and 36423003.  A sentinel test pins
     that list so this sentence fails loudly rather than going quietly
     stale.  Every other study returns an empty map, so a caller must treat
     "no entry" as "not narrowed", never as "no alleles".  This is worth
@@ -3881,6 +3890,7 @@ def attribute_peptide_to_per_sample_typings(
     *,
     mhc_class: str = "",
     source_tissue: str = "",
+    disease: str = "",
 ) -> tuple[tuple[str, frozenset[str]], ...]:
     """Per-donor view of :func:`attribute_peptide_to_sample_alleles`.
 
@@ -3888,26 +3898,33 @@ def attribute_peptide_to_per_sample_typings(
     each matched donor that observed the peptide, instead of merging
     them into one allele union.  Empty tuple when no attribution applies.
 
-    When ``mhc_class`` or ``source_tissue`` is supplied and the PMID's
-    attribution CSV carries matching scope columns, restricts donor
-    matches to that MHC class and/or tissue cohort and drops any donor
-    with zero alleles in ``mhc_class`` (preventing cross-class or
-    cross-tissue misattribution in multi-cohort studies).
+    When ``mhc_class``, ``source_tissue``, or ``disease`` is supplied and
+    the PMID's attribution CSV carries matching scope columns, restricts
+    donor matches to that cohort and drops any donor with zero alleles in
+    ``mhc_class`` (preventing cross-class, cross-tissue, or cross-disease
+    misattribution in multi-cohort studies).
     """
     if not peptide:
         return ()
     cls_norm = str(mhc_class or "").strip()
     tis_norm = str(source_tissue or "").strip().casefold()
+    dis_norm = str(disease or "").strip().casefold()
     pmid_int = _coerce_pmid(pmid)
-    if pmid_int is not None and (cls_norm or tis_norm):
-        has_scope, scoped = _pmid_scoped_peptide_attributions(pmid_int)
-        if has_scope:
-            samples = (
-                scoped.get((peptide, cls_norm, tis_norm))
-                or scoped.get((peptide, cls_norm, ""))
-                or scoped.get((peptide, "", tis_norm))
-                or scoped.get((peptide, "", ""))
-            )
+    if pmid_int is not None and (cls_norm or tis_norm or dis_norm):
+        (has_cls, has_tis, has_dis), scoped = _pmid_scoped_peptide_attributions(pmid_int)
+        if has_cls or has_tis or has_dis:
+            k_cls = cls_norm if has_cls else ""
+            k_tis = tis_norm if has_tis else ""
+            k_dis = dis_norm if has_dis else ""
+            samples = scoped.get((peptide, k_cls, k_tis, k_dis))
+            if not samples and (k_tis or k_dis):
+                # Allow wildcard blank tissue/disease entries only when explicitly
+                # deposited as blank in the attribution table.
+                samples = (
+                    scoped.get((peptide, k_cls, k_tis, ""))
+                    or scoped.get((peptide, k_cls, "", k_dis))
+                    or scoped.get((peptide, k_cls, "", ""))
+                )
             if not samples:
                 return ()
             sample_alleles = _pmid_sample_alleles(pmid_int)
