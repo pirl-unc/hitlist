@@ -2119,3 +2119,46 @@ def test_the_separate_materials_remedy_actually_loads(tmp_path, monkeypatch):
     text = _engineering_remedy("condition_mhc_context")
     assert "mhc_genotype_source" in text and "all three are required" in text
     assert "must be set on every arm" in text and "two-arm study" in text
+
+
+def test_presto_readiness_audit_catches_unflagged_inferred_and_bad_metadata(tmp_path):
+    """#1064: presto_readiness_audit flags unflagged statistically-inferred restrictions
+    and out-of-range IEDB metadata values."""
+    from hitlist.qc import presto_readiness_audit
+
+    obs_path = tmp_path / "mhc_ligand_ms_observations.parquet"
+    df = pd.DataFrame(
+        {
+            "peptide": ["SIINFEKLA", "GILGFVFTL"],
+            "mhc_class": ["I", "I"],
+            "mhc_species": ["Homo sapiens", "Homo sapiens"],
+            "mhc_restriction": ["HLA-A*02:01", "HLA-A*02:01"],
+            "mhc_allele_set": ["HLA-A*02:01", "HLA-A*02:01"],
+            "mhc_allele_provenance": ["exact", "exact"],
+            "mhc_typing_resolution": ["single_allele", "single_allele"],
+            "mhc_allele_set_completeness": ["complete", "complete"],
+            "allele_pairing_status": ["not_applicable", "not_applicable"],
+            "ptm_category": ["unmodified", "unmodified"],
+            "contaminant_basis": ["none", "none"],
+            "restriction_evidence": ["unknown", "predicted"],
+            "is_predicted_restriction": [False, True],
+            "mhc_restriction_evidence_code": [
+                "Statistically inferred by motif or alleles present",
+                "Statistically inferred by motif or alleles present",
+            ],
+            "host_sex": ["X", "F"],
+            "n_subjects_tested": pd.array([5, 10], dtype="Int64"),
+            "n_subjects_responded": pd.array([8, 3], dtype="Int64"),
+            "response_frequency_pct": [120.0, 30.0],
+            "epitope_start_pos": pd.array([20, 10], dtype="Int64"),
+            "epitope_end_pos": pd.array([10, 18], dtype="Int64"),
+        }
+    )
+    df.to_parquet(obs_path, index=False)
+    audit = presto_readiness_audit(bundle=tmp_path)
+    assert (
+        audit["invariants"]["checks"]["zero_unflagged_statistically_inferred_restrictions"] is False
+    )
+    assert audit["invariants"]["checks"]["valid_iedb_metadata_ranges"] is False
+    assert audit["iedb_metadata_coverage"]["n_unflagged_inferred_restrictions"] == 1
+    assert audit["iedb_metadata_coverage"]["n_invalid_metadata_values"] >= 4

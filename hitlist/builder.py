@@ -404,11 +404,16 @@ _CATEGORICAL_BUILD_COLUMNS: tuple[str, ...] = (
     "mhc_restriction",
     "mhc_allele_provenance",
     "restriction_evidence",
+    "mhc_restriction_evidence_code",
     "allele_resolution",
     "serotype",
     "serotype_source",
     "host",
+    "host_sex",
     "host_age",
+    "host_geolocation",
+    "iedb_modifications",
+    "reference_journal",
     "process_type",
     "disease",
     "disease_stage",
@@ -509,6 +514,93 @@ def _union_columns(frames) -> list[str]:
     return out
 
 
+#: Unified IEDB/CEDAR columns audited for cross-source consistency and
+#: non-empty backfill when an assay appears in multiple exports (#1064).
+_CROSS_SOURCE_CONSISTENCY_COLUMNS: tuple[str, ...] = (
+    "mhc_restriction_evidence_code",
+    "host_sex",
+    "host_geolocation",
+    "n_subjects_tested",
+    "n_subjects_responded",
+    "response_frequency_pct",
+    "pdb_id",
+    "reference_year",
+    "epitope_start_pos",
+    "epitope_end_pos",
+    "iedb_modifications",
+    "iedb_modified_residues",
+    "source_molecule",
+    "molecule_parent",
+)
+
+
+def audit_and_reconcile_cross_source_duplicates(
+    df: pd.DataFrame,
+    key: pd.Series,
+    identified_mask: pd.Series,
+) -> dict[str, int]:
+    """Audit cross-source consistency across duplicate assay IRIs and backfill
+    blank winner fields from secondary sources (#1064).
+
+    Modifies ``df`` in place only to fill empty/NA cells on the winning
+    (first-seen) row when a duplicate source row provides a non-empty value.
+    Returns ``{column: n_conflicting_keys}`` for keys where two sources supply
+    distinct non-empty values for the same assay.
+    """
+    conflicts: dict[str, int] = {}
+    dup_mask = identified_mask & key.duplicated(keep=False)
+    if not dup_mask.any():
+        return conflicts
+
+    winners = identified_mask & ~key.duplicated(keep="first")
+    dup_keys = key.loc[dup_mask]
+
+    for col in _CROSS_SOURCE_CONSISTENCY_COLUMNS:
+        if col not in df.columns:
+            continue
+        series = df.loc[dup_mask, col]
+        if pd.api.types.is_numeric_dtype(series):
+            non_empty = series.notna()
+            if not non_empty.any():
+                continue
+            vals = series.loc[non_empty]
+            k_ne = dup_keys.loc[non_empty]
+            # Count keys with >1 distinct non-empty value across sources.
+            n_uniq = vals.groupby(k_ne, sort=False).nunique()
+            n_conf = int((n_uniq > 1).sum())
+            if n_conf:
+                conflicts[col] = n_conf
+            # Backfill NA winner cells from first non-empty duplicate value.
+            winner_na = winners & df[col].isna()
+            if winner_na.any():
+                first_vals = vals.groupby(k_ne, sort=False).first()
+                targets = winner_na & key.isin(first_vals.index)
+                if targets.any():
+                    df.loc[targets, col] = key.loc[targets].map(first_vals)
+        else:
+            as_str = series.astype("string").fillna("").str.strip()
+            non_empty = as_str.ne("")
+            if not non_empty.any():
+                continue
+            vals = as_str.loc[non_empty]
+            k_ne = dup_keys.loc[non_empty]
+            n_uniq = vals.groupby(k_ne, sort=False).nunique()
+            n_conf = int((n_uniq > 1).sum())
+            if n_conf:
+                conflicts[col] = n_conf
+            winner_str = df[col].astype("string").fillna("").str.strip()
+            winner_blank = winners & winner_str.eq("")
+            if winner_blank.any():
+                first_vals = vals.groupby(k_ne, sort=False).first()
+                targets = winner_blank & key.isin(first_vals.index)
+                if targets.any():
+                    mapped = key.loc[targets].map(first_vals)
+                    if isinstance(df[col].dtype, pd.CategoricalDtype):
+                        df[col] = df[col].astype("object")
+                    df.loc[targets, col] = mapped
+    return conflicts
+
+
 def _drop_duplicate_iris(df: pd.DataFrame, label: str, *, provenance=None) -> pd.DataFrame:
     """Drop cross-source duplicates by ``assay_iri`` (#146).
 
@@ -565,20 +657,22 @@ def _drop_duplicate_iris(df: pd.DataFrame, label: str, *, provenance=None) -> pd
                 targets = winners & key.isin(values.index)
                 df.loc[targets, col] = key[targets].map(values)
     before = len(df)
-    if provenance is not None:
-        identified = primary.ne("")
-        if "provenance_id" in df:
-            missing_assay = (
-                df["assay_iri"].astype("string").fillna("").str.strip().eq("")
-                if "assay_iri" in df
-                else pd.Series(True, index=df.index)
-            )
-            provenance.retain_duplicates(
-                df.loc[identified, ["provenance_id"]],
-                key.loc[identified],
-                "database_copy",
-                uncertain_keys=set(key.loc[identified & missing_assay]),
-            )
+    identified = primary.ne("")
+    cross_conflicts = audit_and_reconcile_cross_source_duplicates(df, key, identified)
+    if cross_conflicts:
+        print(f"  Cross-source field conflicts on shared {label} IRIs: {cross_conflicts}")
+    if provenance is not None and "provenance_id" in df:
+        missing_assay = (
+            df["assay_iri"].astype("string").fillna("").str.strip().eq("")
+            if "assay_iri" in df
+            else pd.Series(True, index=df.index)
+        )
+        provenance.retain_duplicates(
+            df.loc[identified, ["provenance_id"]],
+            key.loc[identified],
+            "database_copy",
+            uncertain_keys=set(key.loc[identified & missing_assay]),
+        )
     # ``Series.duplicated`` is the boolean-mask analog of ``drop_duplicates``;
     # avoids round-tripping through a temporary ``_iri_key`` column.
     df = df[primary.eq("") | ~key.duplicated(keep="first")].reset_index(drop=True)
@@ -1195,8 +1289,20 @@ def _build_observations(
 
     # Fix mixed types for parquet compatibility
     for frame in (obs, binding, other):
-        if "pmid" in frame.columns:
-            frame["pmid"] = pd.to_numeric(frame["pmid"], errors="coerce").astype("Int64")
+        for int_col in (
+            "pmid",
+            "n_subjects_tested",
+            "n_subjects_responded",
+            "reference_year",
+            "epitope_start_pos",
+            "epitope_end_pos",
+        ):
+            if int_col in frame.columns:
+                frame[int_col] = pd.to_numeric(frame[int_col], errors="coerce").astype("Int64")
+        if "response_frequency_pct" in frame.columns:
+            frame["response_frequency_pct"] = pd.to_numeric(
+                frame["response_frequency_pct"], errors="coerce"
+            ).astype("float64")
 
     # Build the long-form peptide → protein mappings sidecar, then
     # annotate BOTH parquets with semicolon-joined gene/protein columns.

@@ -2218,6 +2218,18 @@ def presto_readiness_audit(
         "allele_pairing_status",
         "is_predicted_restriction",
         "restriction_evidence",
+        "mhc_restriction_evidence_code",
+        "host_sex",
+        "host_geolocation",
+        "n_subjects_tested",
+        "n_subjects_responded",
+        "response_frequency_pct",
+        "pdb_id",
+        "reference_year",
+        "epitope_start_pos",
+        "epitope_end_pos",
+        "iedb_modifications",
+        "source_molecule",
         "sample_id",
         "cell_line_name",
         "cell_type",
@@ -2458,6 +2470,76 @@ def presto_readiness_audit(
         "n_primary_flank_pairs": n_primary_flank_pairs,
     }
 
+    # IEDB metadata sanity checks & coverage (#1064).
+    n_unflagged_inferred_restrictions = 0
+    if n_ms_rows and "mhc_restriction_evidence_code" in obs.columns:
+        raw_ev_s = obs["mhc_restriction_evidence_code"].astype("string").fillna("").str.lower()
+        rev_s = (
+            obs["restriction_evidence"].astype("string").fillna("").str.lower()
+            if "restriction_evidence" in obs.columns
+            else pd.Series("", index=obs.index, dtype="string")
+        )
+        pred_b = obs["is_predicted_restriction"].astype("boolean").fillna(False)
+        n_unflagged_inferred_restrictions = int(
+            (
+                raw_ev_s.str.contains("statistically inferred", regex=False, na=False)
+                & rev_s.isin(["", "unknown"])
+                & (~pred_b)
+            ).sum()
+        )
+
+    n_invalid_metadata_values = 0
+    if n_ms_rows:
+        if "host_sex" in obs.columns:
+            sex_s = obs["host_sex"].astype("string").fillna("")
+            n_invalid_metadata_values += int((~sex_s.isin(["", "M", "F"])).sum())
+        if "n_subjects_tested" in obs.columns and "n_subjects_responded" in obs.columns:
+            nt = pd.to_numeric(obs["n_subjects_tested"], errors="coerce")
+            nr = pd.to_numeric(obs["n_subjects_responded"], errors="coerce")
+            n_invalid_metadata_values += int(((nt < 0) | (nr < 0) | (nr > nt)).fillna(False).sum())
+        if "response_frequency_pct" in obs.columns:
+            rf = pd.to_numeric(obs["response_frequency_pct"], errors="coerce")
+            n_invalid_metadata_values += int(((rf < 0.0) | (rf > 100.0)).fillna(False).sum())
+        if "epitope_start_pos" in obs.columns and "epitope_end_pos" in obs.columns:
+            sp = pd.to_numeric(obs["epitope_start_pos"], errors="coerce")
+            ep = pd.to_numeric(obs["epitope_end_pos"], errors="coerce")
+            n_invalid_metadata_values += int(((sp < 1) | (ep < 1) | (sp > ep)).fillna(False).sum())
+
+    iedb_metadata_coverage = {
+        "n_rows_with_mhc_evidence_code": (
+            int(obs["mhc_restriction_evidence_code"].astype("string").fillna("").ne("").sum())
+            if n_ms_rows and "mhc_restriction_evidence_code" in obs.columns
+            else 0
+        ),
+        "n_rows_with_host_sex": (
+            int(obs["host_sex"].astype("string").fillna("").ne("").sum())
+            if n_ms_rows and "host_sex" in obs.columns
+            else 0
+        ),
+        "n_rows_with_host_geolocation": (
+            int(obs["host_geolocation"].astype("string").fillna("").ne("").sum())
+            if n_ms_rows and "host_geolocation" in obs.columns
+            else 0
+        ),
+        "n_rows_with_subject_counts": (
+            int(obs["n_subjects_tested"].notna().sum())
+            if n_ms_rows and "n_subjects_tested" in obs.columns
+            else 0
+        ),
+        "n_rows_with_pdb_id": (
+            int(obs["pdb_id"].astype("string").fillna("").ne("").sum())
+            if n_ms_rows and "pdb_id" in obs.columns
+            else 0
+        ),
+        "n_rows_with_source_molecule": (
+            int(obs["source_molecule"].astype("string").fillna("").ne("").sum())
+            if n_ms_rows and "source_molecule" in obs.columns
+            else 0
+        ),
+        "n_unflagged_inferred_restrictions": n_unflagged_inferred_restrictions,
+        "n_invalid_metadata_values": n_invalid_metadata_values,
+    }
+
     checks = {
         "mhc_class_sums_to_ms_rows": sum(by_mhc_class.values()) == n_ms_rows,
         "typing_resolution_sums_to_ms_rows": sum(by_typing_resolution.values()) == n_ms_rows,
@@ -2474,6 +2556,10 @@ def presto_readiness_audit(
         ),
         "sample_fk_complete": bool(sample_context["sample_fk_complete"]),
         "zero_leaked_positive_ms_in_other_assays": other_summary["n_leaked_positive_ms_rows"] == 0,
+        "zero_unflagged_statistically_inferred_restrictions": (
+            n_unflagged_inferred_restrictions == 0
+        ),
+        "valid_iedb_metadata_ranges": n_invalid_metadata_values == 0,
     }
 
     return {
@@ -2492,6 +2578,7 @@ def presto_readiness_audit(
         "other_assays": other_summary,
         "proteomes": proteomes_summary,
         "sample_context": sample_context,
+        "iedb_metadata_coverage": iedb_metadata_coverage,
         "invariants": {
             "all_passed": all(checks.values()),
             "checks": checks,

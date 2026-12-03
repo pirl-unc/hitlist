@@ -101,6 +101,10 @@ def sample_peptidomes(
         agg["cell_names"] = ("cell_name", _join_unique)
     if "host_age" in df.columns:
         agg["host_ages"] = ("host_age", _join_unique)
+    if "host_sex" in df.columns:
+        agg["host_sexes"] = ("host_sex", _join_unique)
+    if "host_geolocation" in df.columns:
+        agg["host_geolocations"] = ("host_geolocation", _join_unique)
 
     # Source classification summaries
     for flag in [

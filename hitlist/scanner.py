@@ -24,8 +24,10 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 import warnings
 import zipfile
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
@@ -199,10 +201,121 @@ def _resolve_columns(cat_header: list[str], field_header: list[str]) -> dict[str
         ("epitope_mutation_raw", "epitope | mutation"),
         ("cedar_parent_raw", "epitope | molecule parent"),
         ("cedar_source_molecule_raw", "epitope | source molecule"),
+        ("mhc_restriction_evidence_code", "mhc restriction | evidence code"),
+        ("host_sex", "host | sex"),
+        ("host_geolocation", "host | geolocation"),
+        ("n_subjects_tested", "assay | number of subjects tested"),
+        ("n_subjects_responded", "assay | number of subjects responded"),
+        ("response_frequency_pct", "assay | response frequency (%)"),
+        ("assay_location_in_reference", "assay | location of assay data in reference"),
+        ("iedb_modified_residues", "epitope | modified residues"),
+        ("iedb_modifications", "epitope | modifications"),
+        ("pdb_id", "assay | pdb id"),
+        ("reference_authors", "reference | authors"),
+        ("reference_journal", "reference | journal"),
+        ("reference_date", "reference | date"),
+        ("source_molecule", "epitope | source molecule"),
+        ("source_molecule_iri", "epitope | source molecule iri"),
+        ("molecule_parent", "epitope | molecule parent"),
+        ("molecule_parent_iri", "epitope | molecule parent iri"),
+        ("epitope_start_pos", "epitope | starting position"),
+        ("epitope_end_pos", "epitope | ending position"),
     ):
         if header in combined_lower:
             indices[key] = combined_lower.index(header)
     return indices
+
+
+_GAZ_SUFFIX_RE = re.compile(r"\s*\[ID:[^\]]+\]\s*$")
+_PDB_CODE_RE = re.compile(r"^[0-9][A-Z0-9]{3}$")
+_YEAR_RE = re.compile(r"(?:^|\D)((?:19|20)\d{2})(?:\D|$)")
+
+
+@lru_cache(maxsize=256)
+def normalize_host_sex(raw: str) -> str:
+    """Normalize IEDB/CEDAR ``Host | Sex`` to ``"M"``, ``"F"``, or ``""`` (#1064)."""
+    val = str(raw or "").strip().lower()
+    if val in ("m", "male"):
+        return "M"
+    if val in ("f", "female"):
+        return "F"
+    return ""
+
+
+@lru_cache(maxsize=2048)
+def normalize_host_geolocation(raw: str) -> str:
+    """Normalize ``Host | Geolocation`` by stripping trailing ``[ID: GAZ_...]`` tags (#1064)."""
+    if not raw:
+        return ""
+    return _GAZ_SUFFIX_RE.sub("", str(raw).strip()).strip()
+
+
+@lru_cache(maxsize=4096)
+def normalize_pdb_id(raw: str) -> str:
+    """Normalize ``Assay | PDB ID`` into validated uppercase 4-character PDB code(s) (#1064)."""
+    if not raw:
+        return ""
+    codes: list[str] = []
+    for tok in re.split(r"[;,\s]+", str(raw).strip().upper()):
+        if _PDB_CODE_RE.match(tok) and tok not in codes:
+            codes.append(tok)
+    return ";".join(codes)
+
+
+@lru_cache(maxsize=512)
+def parse_reference_year(raw: str) -> int | None:
+    """Parse a validated 4-digit publication year in ``[1950, 2100]`` (#1064)."""
+    if not raw:
+        return None
+    m = _YEAR_RE.search(str(raw).strip())
+    if not m:
+        return None
+    year = int(m.group(1))
+    return year if 1950 <= year <= 2100 else None
+
+
+def _parse_nonneg_int(raw: str) -> int | None:
+    if not raw:
+        return None
+    try:
+        val = int(float(str(raw).strip()))
+    except (TypeError, ValueError):
+        return None
+    return val if val >= 0 else None
+
+
+@lru_cache(maxsize=4096)
+def parse_subject_counts(
+    tested_raw: str, responded_raw: str, freq_raw: str
+) -> tuple[int | None, int | None, float]:
+    """Parse and sanity-check subject counts and response frequency (#1064).
+
+    Enforces ``0 <= n_subjects_responded <= n_subjects_tested`` and
+    ``0.0 <= response_frequency_pct <= 100.0``; invalid values are nullified
+    rather than propagated into downstream tables.
+    """
+    n_tested = _parse_nonneg_int(tested_raw)
+    n_resp = _parse_nonneg_int(responded_raw)
+    if n_tested is not None and n_resp is not None and n_resp > n_tested:
+        n_resp = None
+    freq = _parse_float(freq_raw) if freq_raw else float("nan")
+    if freq == freq and (freq < 0.0 or freq > 100.0):
+        freq = float("nan")
+    return n_tested, n_resp, freq
+
+
+@lru_cache(maxsize=16384)
+def parse_epitope_positions(start_raw: str, end_raw: str) -> tuple[int | None, int | None]:
+    """Parse and sanity-check 1-based epitope coordinates (``1 <= start <= end``) (#1064)."""
+    start = _parse_nonneg_int(start_raw)
+    end = _parse_nonneg_int(end_raw)
+    if start is not None and start < 1:
+        start = None
+    if end is not None and end < 1:
+        end = None
+    if start is not None and end is not None and start > end:
+        return None, None
+    return start, end
 
 
 def _safe_col(row: list[str], idx: int) -> str:
@@ -315,7 +428,17 @@ class _ScanRows:
     def to_frame(self):
         if not self.values:
             return pd.DataFrame()
-        return pd.DataFrame(self.values, columns=self.columns)
+        df = pd.DataFrame(self.values, columns=self.columns)
+        for col in (
+            "n_subjects_tested",
+            "n_subjects_responded",
+            "reference_year",
+            "epitope_start_pos",
+            "epitope_end_pos",
+        ):
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
+        return df
 
 
 def scan(
@@ -438,10 +561,23 @@ def scan(
         "pmid",
         "submission_id",
         "reference_title",
+        "reference_authors",
+        "reference_journal",
+        "reference_year",
+        "source_molecule",
+        "source_molecule_iri",
+        "molecule_parent",
+        "molecule_parent_iri",
+        "epitope_start_pos",
+        "epitope_end_pos",
+        "iedb_modified_residues",
+        "iedb_modifications",
         "source_organism",
         "species",
         "host",
+        "host_sex",
         "host_age",
+        "host_geolocation",
         "host_mhc_types",
         "process_type",
         "disease",
@@ -450,6 +586,7 @@ def scan(
         "cell_name",
         "culture_condition",
         "antigen_processing_comments",
+        "assay_location_in_reference",
         "assay_comments",
         "qualitative_measurement",
         "assay_method",
@@ -458,6 +595,11 @@ def scan(
         "measurement_inequality",
         "quantitative_measurement",
         "quantitative_value",
+        "n_subjects_tested",
+        "n_subjects_responded",
+        "response_frequency_pct",
+        "pdb_id",
+        "mhc_restriction_evidence_code",
     )
     _SUFFIX_COLS = (
         (
@@ -515,6 +657,25 @@ def scan(
         i_culture = c["culture_condition"]
         i_mhc_res = c["mhc_restriction"]
         i_mhc_class = c["mhc_class"]
+        i_mhc_ev_code = c.get("mhc_restriction_evidence_code")
+        i_host_sex = c.get("host_sex")
+        i_host_geo = c.get("host_geolocation")
+        i_n_tested = c.get("n_subjects_tested")
+        i_n_resp = c.get("n_subjects_responded")
+        i_resp_freq = c.get("response_frequency_pct")
+        i_assay_loc = c.get("assay_location_in_reference")
+        i_iedb_mod_res = c.get("iedb_modified_residues")
+        i_iedb_mods = c.get("iedb_modifications")
+        i_pdb_id = c.get("pdb_id")
+        i_ref_authors = c.get("reference_authors")
+        i_ref_journal = c.get("reference_journal")
+        i_ref_date = c.get("reference_date")
+        i_src_mol = c.get("source_molecule")
+        i_src_mol_iri = c.get("source_molecule_iri")
+        i_mol_parent = c.get("molecule_parent")
+        i_mol_parent_iri = c.get("molecule_parent_iri")
+        i_start_pos = c.get("epitope_start_pos")
+        i_end_pos = c.get("epitope_end_pos")
         record_csv = provenance.csv_record_writer(dataset, c) if provenance is not None else None
         cache_max = 16384
         early_skip_active = (
@@ -614,6 +775,96 @@ def scan(
                 meas_units = _safe_col(row, i_units)
                 meas_ineq = _safe_col(row, i_ineq)
                 quant_meas = _safe_col(row, i_quant)
+
+            mhc_ev_code = (
+                row[i_mhc_ev_code].strip()
+                if i_mhc_ev_code is not None and i_mhc_ev_code < row_len
+                else ""
+            )
+            host_sex = (
+                normalize_host_sex(row[i_host_sex])
+                if i_host_sex is not None and i_host_sex < row_len and row[i_host_sex]
+                else ""
+            )
+            host_geo = (
+                normalize_host_geolocation(row[i_host_geo])
+                if i_host_geo is not None and i_host_geo < row_len and row[i_host_geo]
+                else ""
+            )
+            raw_n_tested = (
+                row[i_n_tested] if i_n_tested is not None and i_n_tested < row_len else ""
+            )
+            raw_n_resp = row[i_n_resp] if i_n_resp is not None and i_n_resp < row_len else ""
+            raw_resp_freq = (
+                row[i_resp_freq] if i_resp_freq is not None and i_resp_freq < row_len else ""
+            )
+            if raw_n_tested or raw_n_resp or raw_resp_freq:
+                n_subj_tested, n_subj_resp, resp_freq_pct = parse_subject_counts(
+                    raw_n_tested, raw_n_resp, raw_resp_freq
+                )
+            else:
+                n_subj_tested, n_subj_resp, resp_freq_pct = None, None, float("nan")
+            assay_loc = (
+                row[i_assay_loc].strip()
+                if i_assay_loc is not None and i_assay_loc < row_len
+                else ""
+            )
+            iedb_mod_res = (
+                row[i_iedb_mod_res].strip()
+                if i_iedb_mod_res is not None and i_iedb_mod_res < row_len
+                else ""
+            )
+            iedb_mods = (
+                row[i_iedb_mods].strip()
+                if i_iedb_mods is not None and i_iedb_mods < row_len
+                else ""
+            )
+            pdb_id = (
+                normalize_pdb_id(row[i_pdb_id])
+                if i_pdb_id is not None and i_pdb_id < row_len and row[i_pdb_id]
+                else ""
+            )
+            ref_authors = (
+                row[i_ref_authors].strip()
+                if i_ref_authors is not None and i_ref_authors < row_len
+                else ""
+            )
+            ref_journal = (
+                row[i_ref_journal].strip()
+                if i_ref_journal is not None and i_ref_journal < row_len
+                else ""
+            )
+            ref_year = (
+                parse_reference_year(row[i_ref_date])
+                if i_ref_date is not None and i_ref_date < row_len and row[i_ref_date]
+                else None
+            )
+            src_mol = (
+                row[i_src_mol].strip() if i_src_mol is not None and i_src_mol < row_len else ""
+            )
+            src_mol_iri = (
+                row[i_src_mol_iri].strip()
+                if i_src_mol_iri is not None and i_src_mol_iri < row_len
+                else ""
+            )
+            mol_parent = (
+                row[i_mol_parent].strip()
+                if i_mol_parent is not None and i_mol_parent < row_len
+                else ""
+            )
+            mol_parent_iri = (
+                row[i_mol_parent_iri].strip()
+                if i_mol_parent_iri is not None and i_mol_parent_iri < row_len
+                else ""
+            )
+            raw_start_pos = (
+                row[i_start_pos] if i_start_pos is not None and i_start_pos < row_len else ""
+            )
+            raw_end_pos = row[i_end_pos] if i_end_pos is not None and i_end_pos < row_len else ""
+            if raw_start_pos or raw_end_pos:
+                ep_start_pos, ep_end_pos = parse_epitope_positions(raw_start_pos, raw_end_pos)
+            else:
+                ep_start_pos, ep_end_pos = None, None
 
             record_id = ""
             if provenance is not None:
@@ -862,6 +1113,7 @@ def scan(
                 assay_method,
                 response_measured,
                 qual_meas,
+                mhc_ev_code,
             )
             restrict_result = restrict_cache.get(restrict_key)
             if restrict_result is None:
@@ -880,6 +1132,7 @@ def scan(
                     assay_method=assay_method,
                     response_measured=response_measured,
                     qualitative_measurement=qual_meas,
+                    mhc_restriction_evidence_code=mhc_ev_code,
                 )
                 if len(restrict_cache) >= cache_max:
                     restrict_cache.clear()
@@ -918,10 +1171,23 @@ def scan(
                     "pmid": pmid,
                     "submission_id": submission_id,
                     "reference_title": ref_title,
+                    "reference_authors": ref_authors,
+                    "reference_journal": ref_journal,
+                    "reference_year": ref_year,
+                    "source_molecule": src_mol,
+                    "source_molecule_iri": src_mol_iri,
+                    "molecule_parent": mol_parent,
+                    "molecule_parent_iri": mol_parent_iri,
+                    "epitope_start_pos": ep_start_pos,
+                    "epitope_end_pos": ep_end_pos,
+                    "iedb_modified_residues": iedb_mod_res,
+                    "iedb_modifications": iedb_mods,
                     "source_organism": src_org,
                     "species": species,
                     "host": host,
+                    "host_sex": host_sex,
                     "host_age": host_age,
+                    "host_geolocation": host_geo,
                     "host_mhc_types": host_mhc_types,
                     "process_type": process_type,
                     "disease": disease,
@@ -930,6 +1196,7 @@ def scan(
                     "cell_name": cell_name,
                     "culture_condition": culture_condition,
                     "antigen_processing_comments": ag_comments,
+                    "assay_location_in_reference": assay_loc,
                     "assay_comments": assay_comments,
                     "qualitative_measurement": qual_meas,
                     "assay_method": assay_method,
@@ -938,6 +1205,11 @@ def scan(
                     "measurement_inequality": meas_ineq,
                     "quantitative_measurement": quant_meas,
                     "quantitative_value": quant_val,
+                    "n_subjects_tested": n_subj_tested,
+                    "n_subjects_responded": n_subj_resp,
+                    "response_frequency_pct": resp_freq_pct,
+                    "pdb_id": pdb_id,
+                    "mhc_restriction_evidence_code": mhc_ev_code,
                     **assay_record,
                     "is_non_peptide_ligand": mhc_non_pep,
                 }
@@ -1099,10 +1371,23 @@ def scan(
                         pmid,
                         submission_id,
                         ref_title,
+                        ref_authors,
+                        ref_journal,
+                        ref_year,
+                        src_mol,
+                        src_mol_iri,
+                        mol_parent,
+                        mol_parent_iri,
+                        ep_start_pos,
+                        ep_end_pos,
+                        iedb_mod_res,
+                        iedb_mods,
                         src_org,
                         species,
                         host,
+                        host_sex,
                         host_age,
+                        host_geo,
                         host_mhc_types,
                         process_type,
                         disease,
@@ -1111,6 +1396,7 @@ def scan(
                         cell_name,
                         culture_condition,
                         ag_comments,
+                        assay_loc,
                         assay_comments,
                         qual_meas,
                         assay_method,
@@ -1119,6 +1405,11 @@ def scan(
                         meas_ineq,
                         quant_meas,
                         quant_val,
+                        n_subj_tested,
+                        n_subj_resp,
+                        resp_freq_pct,
+                        pdb_id,
+                        mhc_ev_code,
                         *assay_vals,
                         mhc_non_pep,
                         *classify_extra_vals,
@@ -1147,10 +1438,23 @@ def scan(
                         pmid,
                         submission_id,
                         ref_title,
+                        ref_authors,
+                        ref_journal,
+                        ref_year,
+                        src_mol,
+                        src_mol_iri,
+                        mol_parent,
+                        mol_parent_iri,
+                        ep_start_pos,
+                        ep_end_pos,
+                        iedb_mod_res,
+                        iedb_mods,
                         src_org,
                         species,
                         host,
+                        host_sex,
                         host_age,
+                        host_geo,
                         host_mhc_types,
                         process_type,
                         disease,
@@ -1159,6 +1463,7 @@ def scan(
                         cell_name,
                         culture_condition,
                         ag_comments,
+                        assay_loc,
                         assay_comments,
                         qual_meas,
                         assay_method,
@@ -1167,6 +1472,11 @@ def scan(
                         meas_ineq,
                         quant_meas,
                         quant_val,
+                        n_subj_tested,
+                        n_subj_resp,
+                        resp_freq_pct,
+                        pdb_id,
+                        mhc_ev_code,
                         *assay_vals,
                         mhc_non_pep,
                         *classify_extra_vals,

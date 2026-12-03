@@ -48,6 +48,7 @@ PREDICTED_RESTRICTION_EVIDENCE_CODES = frozenset(
         "MHC binding prediction -NetMHC",
         "MHC binding prediction -NetMHCpan",
         "MHC binding prediction -IEDB",
+        "Statistically inferred by motif or alleles present",
     }
 )
 
@@ -548,8 +549,11 @@ def resolve_condition_mhc_genotype(
     and NEVER populate ``experimental_mhc_allele`` or override donor/host typing.
     """
     evidence = (restriction_evidence_code or "").strip()
-    is_predicted = evidence in PREDICTED_RESTRICTION_EVIDENCE_CODES or (
-        "prediction" in evidence.casefold()
+    ev_cf = evidence.casefold()
+    is_predicted = (
+        evidence in PREDICTED_RESTRICTION_EVIDENCE_CODES
+        or "prediction" in ev_cf
+        or "statistically inferred" in ev_cf
     )
     class_hint = _normalize_class_hint(reported_mhc_class)
     host_species = infer_host_species(host_name)
@@ -1864,8 +1868,16 @@ def annotate_allele_set_quality(
     out["mhc_allele_set_completeness"] = pd.Categorical(np.asarray(comp_u, dtype=object)[grp_codes])
     out["allele_pairing_status"] = pd.Categorical(np.asarray(pair_u, dtype=object)[grp_codes])
     ev_lower = ev_s.str.lower()
+    raw_ev_lower = _str_col(out, "mhc_restriction_evidence_code").str.lower()
+    inferred_from_code = ev_lower.isin(("", "unknown")) & (
+        raw_ev_lower.str.contains("statistically inferred", regex=False, na=False)
+        | raw_ev_lower.str.contains("prediction", regex=False, na=False)
+    )
     out["is_predicted_restriction"] = (
-        ev_lower.eq("predicted") | ev_lower.str.contains("prediction", regex=False, na=False)
+        ev_lower.eq("predicted")
+        | ev_lower.str.contains("prediction", regex=False, na=False)
+        | ev_lower.str.contains("statistically inferred", regex=False, na=False)
+        | inferred_from_code
     ).astype(bool)
     return out
 
