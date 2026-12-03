@@ -1859,3 +1859,107 @@ def test_fingerprint_follows_an_in_process_edit(tmp_path, monkeypatch):
     with open(copies["line_expression_anchors.yaml"], "ab") as stream:
         stream.write(b"# edited in process\n")
     assert le.packaged_line_expression_fingerprint() != before
+
+
+# ── Corpus DepMap 24Q4 expansion + GTEx v8 54-tissue median TPM (#56) ────────
+
+
+def test_gtex_v8_tissue_key_resolution_and_gct_parser(tmp_path):
+    import gzip
+
+    from hitlist.builder import _read_gtex_median_tpm_gct
+    from hitlist.line_expression import resolve_gtex_tissue_key
+
+    assert resolve_gtex_tissue_key("blood") == "GTEx:Whole Blood"
+    assert resolve_gtex_tissue_key("central nervous system (CNS)") == "GTEx:Brain - Cortex"
+    assert resolve_gtex_tissue_key("Liver") == "GTEx:Liver"
+    assert resolve_gtex_tissue_key("GTEx:Spleen") == "GTEx:Spleen"
+    assert resolve_gtex_tissue_key("nonexistent organ xyz") is None
+
+    gct_gz = tmp_path / "gtex_v8.gct.gz"
+    with gzip.open(gct_gz, "wt", encoding="utf-8") as fh:
+        fh.write("#1.2\n2\t2\n")
+        fh.write("Name\tDescription\tLiver\tWhole Blood\n")
+        fh.write("ENSG00000141510.16\tTP53\t15.0\t31.0\n")
+        fh.write("ENSG00000136997.14\tMYC\t3.0\t7.0\n")
+
+    parsed = _read_gtex_median_tpm_gct(gct_gz)
+    assert len(parsed) == 4
+    assert set(parsed["line_key"]) == {"GTEx:Liver", "GTEx:Whole Blood"}
+    assert set(parsed["gene_id"]) == {"ENSG00000141510", "ENSG00000136997"}
+    tp53_liver = parsed[(parsed["gene_name"] == "TP53") & (parsed["line_key"] == "GTEx:Liver")]
+    assert tp53_liver["tpm"].iloc[0] == pytest.approx(15.0)
+    assert tp53_liver["log2_tpm"].iloc[0] == pytest.approx(4.0)
+
+
+def test_build_line_expression_with_gtex_v8_and_include_all_depmap_lines(tmp_path, monkeypatch):
+    import gzip
+
+    from hitlist import downloads
+    from hitlist.builder import build_line_expression
+    from hitlist.line_expression import GTEX_V8_SOURCE_ID, resolve_line_key
+
+    monkeypatch.setattr(downloads, "_override_data_dir", tmp_path, raising=False)
+
+    # Corpus-expanded DepMap anchors resolve cleanly via resolve_line_key.
+    for label, expected in (
+        ("MDA-MB-231", "MDAMB231"),
+        ("HCT 116", "HCT116"),
+        ("A549", "A549"),
+        ("Raji", "RAJI"),
+        ("Jurkat", "JURKAT"),
+        ("MCF-7", "MCF7"),
+    ):
+        assert resolve_line_key(label) == expected
+
+    # Synthetic DepMap + GTEx v8 files.
+    gene_csv = tmp_path / "OmicsExpressionProteinCodingGenesTPMLogp1.csv"
+    pd.DataFrame(
+        {
+            "ModelID": ["ACH-001", "ACH-002", "ACH-099"],
+            "TP53 (7157)": [6.0, 5.0, 2.0],
+        }
+    ).to_csv(gene_csv, index=False)
+
+    model_csv = tmp_path / "Model.csv"
+    pd.DataFrame(
+        {
+            "ModelID": ["ACH-001", "ACH-002", "ACH-099"],
+            "StrippedCellLineName": ["MDAMB231", "RAJI", "UNRELATED_EXTRA"],
+            "CellLineName": ["MDA-MB-231", "Raji", "UnrelatedExtra"],
+        }
+    ).to_csv(model_csv, index=False)
+
+    gct_gz = tmp_path / "GTEx_Analysis_2017-06-05_v8_RNASeQCv1.1.9_gene_median_tpm.gct.gz"
+    with gzip.open(gct_gz, "wt", encoding="utf-8") as fh:
+        fh.write("#1.2\n1\t2\n")
+        fh.write("Name\tDescription\tLiver\tWhole Blood\n")
+        fh.write("ENSG00000141510.16\tTP53\t15.0\t31.0\n")
+
+    downloads.register("depmap_rna", gene_csv)
+    downloads.register("depmap_models", model_csv)
+    downloads.register("gtex_v8_tissue_median_tpm", gct_gz)
+
+    # Default build keeps registered DepMap lines + GTEx v8 tissues.
+    df = build_line_expression(verbose=False)
+    assert set(df[df["source_id"] == "DepMap_24Q4_gene"]["line_key"]) == {"MDAMB231", "RAJI"}
+    gtex_rows = df[df["source_id"] == GTEX_V8_SOURCE_ID]
+    assert set(gtex_rows["line_key"]) == {"GTEx:Liver", "GTEx:Whole Blood"}
+    assert set(gtex_rows["backend"]) == {"gtex_rnaseq"}
+
+    # Tier-5 tissue resolution automatically prefers indexed GTEx v8 over HPA fallback.
+    anchor = resolve_sample_expression_anchor("Primary human biopsy", lineage_tissue="liver")
+    assert anchor.expression_match_tier == 5
+    assert anchor.expression_backend == "gtex_rnaseq"
+    assert anchor.expression_key == "GTEx:Liver"
+    assert anchor.source_ids == (GTEX_V8_SOURCE_ID,)
+
+    # Corpus cell lines resolve at Tier 1 against indexed DepMap 24Q4.
+    mda = resolve_sample_expression_anchor("MDA-MB-231 cells")
+    assert mda.expression_match_tier == 1
+    assert mda.expression_backend == "depmap_rna"
+    assert mda.expression_key == "MDAMB231"
+
+    # Opt-in include_all_depmap_lines=True retains every DepMap model.
+    df_all = build_line_expression(verbose=False, include_all_depmap_lines=True)
+    assert "UNRELATED_EXTRA" in set(df_all[df_all["source_id"] == "DepMap_24Q4_gene"]["line_key"])

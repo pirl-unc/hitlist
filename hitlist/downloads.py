@@ -668,6 +668,16 @@ FETCHABLE_DATASETS: dict[str, dict[str, str | int]] = {
         "expected_size": 799_880,
         "expected_sha256": "5f2c6e82d198705a66974b4e42a0ed1412124c4b1e8f7033c7cd43bbdac07f67",
     },
+    "gtex_v8_tissue_median_tpm": {
+        "url": "https://storage.googleapis.com/adult-gtex/bulk-gex/v8/rna-seq/GTEx_Analysis_2017-06-05_v8_RNASeQCv1.1.9_gene_median_tpm.gct.gz",
+        "filename": "GTEx_Analysis_2017-06-05_v8_RNASeQCv1.1.9_gene_median_tpm.gct.gz",
+        "description": "GTEx v8 median gene TPM across 54 normal human tissues (PMID 32913098)",
+        "usage": "Normal-tissue RNA-seq expression context in line_expression.parquet (#56).",
+        "terms": "https://gtexportal.org/home/downloads/adult-gtex/bulk_tissue_expression",
+        "min_size_bytes": 6_952_331,
+        "expected_size": 6_952_331,
+        "expected_sha256": "ee7201ff2f280b0de5657d4b08e9a240362d9757efed7f7bd5dba35a5f8617b8",
+    },
 }
 
 # Immutable files from doi:10.25452/figshare.plus.27993248.v1 (CC BY 4.0).
@@ -3088,7 +3098,15 @@ DATASET_CATEGORIES: tuple[str, ...] = (
 _VIRAL_DATASET_NAMES = frozenset(
     {"ebv", "hbv", "hcv", "hiv1", "hpv16", "hpv18", "htlv1", "kshv", "mcpyv"}
 )
-_EXPRESSION_PREFIXES = ("depmap", "hpa_", "ccle_", "bekker_jensen_", "bekker-jensen-", "gm12878_")
+_EXPRESSION_PREFIXES = (
+    "depmap",
+    "gtex_",
+    "hpa_",
+    "ccle_",
+    "bekker_jensen_",
+    "bekker-jensen-",
+    "gm12878_",
+)
 _PERTURBATION_NAMES = frozenset(
     {
         "bergseng-2015-dq",

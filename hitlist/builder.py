@@ -172,7 +172,12 @@ def _source_fingerprints(paths: dict[str, Path], *, fetch_missing_assets: bool =
 
     manifest = load_manifest()
     registered = manifest.get("datasets", {}) or {}
-    for key in ("depmap_rna", "depmap_rna_transcript", "depmap_models"):
+    for key in (
+        "depmap_rna",
+        "depmap_rna_transcript",
+        "depmap_models",
+        "gtex_v8_tissue_median_tpm",
+    ):
         entry = registered.get(key)
         if not entry:
             continue
@@ -2079,8 +2084,53 @@ def _depmap_default_rna_profiles(
     return dict(zip(selected["ProfileID"], selected["ModelID"]))
 
 
-def build_line_expression(verbose: bool = False) -> pd.DataFrame:
-    """Build ``line_expression.parquet`` — per-line RNA / transcript TPM.
+def _read_gtex_median_tpm_gct(path: Path) -> pd.DataFrame:
+    """Parse a GTEx v8 median gene TPM GCT 1.2 file (``.gct`` or ``.gct.gz``) into long form.
+
+    GTEx GCT 1.2 files have two header lines (``#1.2`` and ``n_genes\\tn_tissues``),
+    followed by ``Name`` (versioned Ensembl gene ID), ``Description`` (HGNC symbol),
+    and one column per tissue containing median raw TPM across donors (#56).
+    """
+    import numpy as np
+
+    df = pd.read_csv(path, sep="\t", skiprows=2, low_memory=False)
+    if df.empty or "Name" not in df.columns or "Description" not in df.columns:
+        return pd.DataFrame()
+    tissue_cols = [c for c in df.columns if c not in ("Name", "Description")]
+    if not tissue_cols:
+        return pd.DataFrame()
+
+    df = df.rename(columns={"Name": "gene_id", "Description": "gene_name"})
+    df["gene_id"] = df["gene_id"].astype("string").fillna("").str.split(".").str[0].str.strip()
+    df["gene_name"] = df["gene_name"].astype("string").fillna("").str.strip()
+
+    long = df.melt(
+        id_vars=["gene_id", "gene_name"],
+        value_vars=tissue_cols,
+        var_name="_tissue",
+        value_name="tpm",
+    )
+    long["tpm"] = pd.to_numeric(long["tpm"], errors="coerce")
+    long = long.dropna(subset=["tpm"])
+    if long.empty:
+        return pd.DataFrame()
+
+    long["line_key"] = "GTEx:" + long["_tissue"].astype(str).str.strip()
+    long["log2_tpm"] = np.log2(np.maximum(long["tpm"].to_numpy(dtype=np.float64), 0.0) + 1.0)
+    long["granularity"] = "gene"
+    long["transcript_id"] = ""
+    long["profile_id"] = ""
+    long = long.drop(columns=["_tissue"])
+    long = long[long["gene_id"].astype(bool) | long["gene_name"].astype(bool)]
+    return long.reset_index(drop=True)
+
+
+def build_line_expression(
+    verbose: bool = False,
+    *,
+    include_all_depmap_lines: bool = False,
+) -> pd.DataFrame:
+    """Build ``line_expression.parquet`` — per-line and GTEx tissue RNA / transcript TPM.
 
     Reads:
 
@@ -2088,7 +2138,12 @@ def build_line_expression(verbose: bool = False) -> pd.DataFrame:
       ``sources.yaml`` registry marks ``build_status: packaged``.
     - Optional DepMap gene / transcript log2(TPM+1) matrices when the
       ``depmap_rna`` / ``depmap_rna_transcript`` datasets are registered
-      via :mod:`hitlist.downloads`.
+      via :mod:`hitlist.downloads` (by default retaining all lines listed in
+      ``line_expression_anchors.yaml``; pass ``include_all_depmap_lines=True``
+      to retain every DepMap model with gene TPM).
+    - Optional GTEx v8 54-tissue median gene TPM matrix when
+      ``gtex_v8_tissue_median_tpm`` is registered via :mod:`hitlist.downloads`
+      (#56).
 
     Writes a long-form parquet keyed by ``(line_key, source_id,
     granularity, gene_id/transcript_id)``.  Rows are shaped by
@@ -2103,10 +2158,11 @@ def build_line_expression(verbose: bool = False) -> pd.DataFrame:
     -------
     pd.DataFrame
         The long-form table that was written.  Empty when no sources
-        contain shippable data (packaged CSVs all missing AND no DepMap
+        contain shippable data (packaged CSVs all missing AND no DepMap/GTEx
         dataset registered).
     """
     from .line_expression import (
+        GTEX_V8_SOURCE_ID,
         LINE_EXPRESSION_COLUMNS,
         _alias_to_expression_key,
         _load_packaged_union,
@@ -2168,6 +2224,26 @@ def build_line_expression(verbose: bool = False) -> pd.DataFrame:
             if source_id in (entry.get("source_ids") or [])
         }
         selected_keys = {label: value for label, value in line_keys.items() if value in eligible}
+        if include_all_depmap_lines and granularity == "gene":
+            # Include all remaining DepMap models under their StrippedCellLineName,
+            # still excluding lines whose gene profile ships packaged (e.g. HAP1).
+            packaged_keys = {
+                entry.get("expression_key")
+                for entry in load_line_expression_anchors()
+                if entry.get("expression_key")
+                and source_id not in (entry.get("source_ids") or [])
+                and any(
+                    sid.startswith("DepMap_") and sid.endswith("_gene")
+                    for sid in (entry.get("source_ids") or [])
+                )
+            }
+            for model_id, name in model_lookup.items():
+                if model_id in selected_keys:
+                    continue
+                resolved = resolve_line_key(name)
+                if resolved in packaged_keys:
+                    continue
+                selected_keys[model_id] = resolved or name
         long = _read_depmap_csv(
             p, granularity=granularity, line_keys=selected_keys, profiles=profiles
         )
@@ -2175,6 +2251,16 @@ def build_line_expression(verbose: bool = False) -> pd.DataFrame:
             continue
         long["source_id"] = source_id
         frames.append(long)
+
+    # --- Optional GTEx v8 54-tissue median gene TPM matrix (#56) ---
+    gtex_path = _registered_path("gtex_v8_tissue_median_tpm")
+    if gtex_path is not None:
+        if verbose:
+            print(f"  Reading gtex_v8_tissue_median_tpm from {gtex_path}")
+        gtex_long = _read_gtex_median_tpm_gct(gtex_path)
+        if not gtex_long.empty:
+            gtex_long["source_id"] = GTEX_V8_SOURCE_ID
+            frames.append(gtex_long)
 
     df = concat_non_empty(frames, LINE_EXPRESSION_COLUMNS, sort=False)
     if df.empty:

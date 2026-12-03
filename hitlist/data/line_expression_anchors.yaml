@@ -290,3 +290,1214 @@ lines:
     expression_backend: none
     source_ids: []
     notes: "Catch-all for HAP1 single-gene KO panel members. Resolves to HAP1 parental via tier 2."
+
+  # ── Corpus-matched & reference CCLE/DepMap 24Q4 cell lines (#56) ──────────
+  - name: "MDA-MB-231"
+    aliases: ["mda-mb-231", "mdamb231"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "MDAMB231"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000768 (Breast / Invasive Breast Carcinoma); 96,496 MS rows in corpus."
+
+  - name: "HCT 116"
+    aliases: ["hct 116", "hct116"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "colon"
+    cancer_type: "colorectal adenocarcinoma"
+    expression_backend: depmap_rna
+    expression_key: "HCT116"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000971 (Bowel / Colorectal Adenocarcinoma); 50,333 MS rows in corpus."
+
+  - name: "A549"
+    aliases: ["a-549", "a549"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "lung"
+    cancer_type: "non-small cell lung cancer"
+    expression_backend: depmap_rna
+    expression_key: "A549"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000681 (Lung / Non-Small Cell Lung Cancer); 30,244 MS rows in corpus."
+
+  - name: "Raji"
+    aliases: ["raji"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "RAJI"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000654 (Lymphoid / Mature B-Cell Neoplasms); 24,325 MS rows in corpus."
+
+  - name: "JURKAT"
+    aliases: ["jurkat"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "t-lymphoblastic leukemia/lymphoma"
+    expression_backend: depmap_rna
+    expression_key: "JURKAT"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000995 (Lymphoid / T-Lymphoblastic Leukemia/Lymphoma); 17,406 MS rows in corpus."
+
+  - name: "MAVER-1"
+    aliases: ["maver-1", "maver1"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "MAVER1"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-002485 (Lymphoid / Mature B-Cell Neoplasms); 15,432 MS rows in corpus."
+
+  - name: "PC-9"
+    aliases: ["pc-9", "pc9"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "lung"
+    cancer_type: "non-small cell lung cancer"
+    expression_backend: depmap_rna
+    expression_key: "PC9"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000779 (Lung / Non-Small Cell Lung Cancer); 14,616 MS rows in corpus."
+
+  - name: "BV-173"
+    aliases: ["bv-173", "bv173"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, myeloid"
+    cancer_type: "myeloproliferative neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "BV173"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000432 (Myeloid / Myeloproliferative Neoplasms); 13,322 MS rows in corpus."
+
+  - name: "U-87 MG"
+    aliases: ["u-87 mg", "u-87mg", "u87mg"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "brain"
+    cancer_type: "diffuse glioma"
+    expression_backend: depmap_rna
+    expression_key: "U87MG"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000075 (CNS/Brain / Diffuse Glioma); 12,773 MS rows in corpus."
+
+  - name: "PANC-1"
+    aliases: ["panc-1", "panc1"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "pancreas"
+    cancer_type: "pancreatic adenocarcinoma"
+    expression_backend: depmap_rna
+    expression_key: "PANC1"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000164 (Pancreas / Pancreatic Adenocarcinoma); 12,589 MS rows in corpus."
+
+  - name: "LN-229"
+    aliases: ["ln-229", "ln229"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "brain"
+    cancer_type: "diffuse glioma"
+    expression_backend: depmap_rna
+    expression_key: "LN229"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000595 (CNS/Brain / Diffuse Glioma); 12,041 MS rows in corpus."
+
+  - name: "T98G"
+    aliases: ["t98g"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "brain"
+    cancer_type: "diffuse glioma"
+    expression_backend: depmap_rna
+    expression_key: "T98G"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000571 (CNS/Brain / Diffuse Glioma); 11,443 MS rows in corpus."
+
+  - name: "HCC1143"
+    aliases: ["hcc1143"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "HCC1143"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000374 (Breast / Invasive Breast Carcinoma); 6,960 MS rows in corpus."
+
+  - name: "HL-60"
+    aliases: ["hl-60", "hl60"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, myeloid"
+    cancer_type: "acute myeloid leukemia"
+    expression_backend: depmap_rna
+    expression_key: "HL60"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000002 (Myeloid / Acute Myeloid Leukemia); 6,836 MS rows in corpus."
+
+  - name: "Calu-3"
+    aliases: ["calu-3", "calu3"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "lung"
+    cancer_type: "non-small cell lung cancer"
+    expression_backend: depmap_rna
+    expression_key: "CALU3"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000392 (Lung / Non-Small Cell Lung Cancer); 6,391 MS rows in corpus."
+
+  - name: "RPMI 8226"
+    aliases: ["rpmi 8226", "rpmi8226"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "RPMI8226"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000817 (Lymphoid / Mature B-Cell Neoplasms); 5,447 MS rows in corpus."
+
+  - name: "NCI-H1975"
+    aliases: ["nci-h1975", "ncih1975"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "lung"
+    cancer_type: "non-small cell lung cancer"
+    expression_backend: depmap_rna
+    expression_key: "NCIH1975"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000587 (Lung / Non-Small Cell Lung Cancer); 4,532 MS rows in corpus."
+
+  - name: "MDA-MB-468"
+    aliases: ["mda-mb-468", "mdamb468"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "MDAMB468"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000849 (Breast / Invasive Breast Carcinoma); 4,096 MS rows in corpus."
+
+  - name: "SU-DHL-4"
+    aliases: ["su-dhl-4", "sudhl4"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "SUDHL4"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000365 (Lymphoid / Mature B-Cell Neoplasms); 4,033 MS rows in corpus."
+
+  - name: "SUP-B15"
+    aliases: ["sup-b15", "supb15"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "b-lymphoblastic leukemia/lymphoma"
+    expression_backend: depmap_rna
+    expression_key: "SUPB15"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000059 (Lymphoid / B-Lymphoblastic Leukemia/Lymphoma); 4,027 MS rows in corpus."
+
+  - name: "SW 620"
+    aliases: ["sw 620", "sw620"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "colon"
+    cancer_type: "colorectal adenocarcinoma"
+    expression_backend: depmap_rna
+    expression_key: "SW620"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000651 (Bowel / Colorectal Adenocarcinoma); 3,623 MS rows in corpus."
+
+  - name: "IPC-298"
+    aliases: ["ipc-298", "ipc298"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "skin"
+    cancer_type: "melanoma"
+    expression_backend: depmap_rna
+    expression_key: "IPC298"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000915 (Skin / Melanoma); 3,561 MS rows in corpus."
+
+  - name: "SK-MEL-5"
+    aliases: ["sk-mel-5", "skmel5"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "skin"
+    cancer_type: "melanoma"
+    expression_backend: depmap_rna
+    expression_key: "SKMEL5"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000730 (Skin / Melanoma); 3,290 MS rows in corpus."
+
+  - name: "RKO"
+    aliases: ["rko"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "colon"
+    cancer_type: "colorectal adenocarcinoma"
+    expression_backend: depmap_rna
+    expression_key: "RKO"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000943 (Bowel / Colorectal Adenocarcinoma); 3,011 MS rows in corpus."
+
+  - name: "SK-MEL-28"
+    aliases: ["sk-mel-28", "skmel28"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "skin"
+    cancer_type: "melanoma"
+    expression_backend: depmap_rna
+    expression_key: "SKMEL28"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000615 (Skin / Melanoma); 2,919 MS rows in corpus."
+
+  - name: "CA46"
+    aliases: ["ca46"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "CA46"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000440 (Lymphoid / Mature B-Cell Neoplasms); 2,897 MS rows in corpus."
+
+  - name: "HCT-15"
+    aliases: ["hct 15", "hct-15", "hct15"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "colon"
+    cancer_type: "colorectal adenocarcinoma"
+    expression_backend: depmap_rna
+    expression_key: "HCT15"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000997 (Bowel / Colorectal Adenocarcinoma); 2,874 MS rows in corpus."
+
+  - name: "DB"
+    aliases: ["db lymphoma", "db cells", "db cell"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "DB"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000334 (Lymphoid / Mature B-Cell Neoplasms); 2,622 MS rows in corpus."
+
+  - name: "SK-MEL-2"
+    aliases: ["sk-mel-2", "skmel2"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "skin"
+    cancer_type: "melanoma"
+    expression_backend: depmap_rna
+    expression_key: "SKMEL2"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-001190 (Skin / Melanoma); 2,510 MS rows in corpus."
+
+  - name: "DOHH-2"
+    aliases: ["dohh-2", "dohh2"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "DOHH2"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000056 (Lymphoid / Mature B-Cell Neoplasms); 2,236 MS rows in corpus."
+
+  - name: "SU-DHL-6"
+    aliases: ["su-dhl-6", "sudhl6"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "SUDHL6"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000611 (Lymphoid / Mature B-Cell Neoplasms); 2,216 MS rows in corpus."
+
+  - name: "SK-N-AS"
+    aliases: ["sk-n-as", "sknas"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "nerve"
+    cancer_type: "neuroblastoma"
+    expression_backend: depmap_rna
+    expression_key: "SKNAS"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000260 (Peripheral Nervous System / Neuroblastoma); 2,190 MS rows in corpus."
+
+  - name: "SUP-T1"
+    aliases: ["sup-t1", "supt1"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "t-lymphoblastic leukemia/lymphoma"
+    expression_backend: depmap_rna
+    expression_key: "SUPT1"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000953 (Lymphoid / T-Lymphoblastic Leukemia/Lymphoma); 1,634 MS rows in corpus."
+
+  - name: "HCC1954"
+    aliases: ["hcc1954"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "breast ductal carcinoma in situ"
+    expression_backend: depmap_rna
+    expression_key: "HCC1954"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000859 (Breast / Breast Ductal Carcinoma In Situ); 1,575 MS rows in corpus."
+
+  - name: "HCC1806"
+    aliases: ["hcc1806"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "breast ductal carcinoma in situ"
+    expression_backend: depmap_rna
+    expression_key: "HCC1806"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000624 (Breast / Breast Ductal Carcinoma In Situ); 1,302 MS rows in corpus."
+
+  - name: "HCC1395"
+    aliases: ["hcc1395"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "HCC1395"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000699 (Breast / Invasive Breast Carcinoma); 1,005 MS rows in corpus."
+
+  - name: "MDA-MB-415"
+    aliases: ["mda-mb-415", "mdamb415"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "MDAMB415"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000876 (Breast / Invasive Breast Carcinoma); 913 MS rows in corpus."
+
+  - name: "HCC1187"
+    aliases: ["hcc1187"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "HCC1187"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000111 (Breast / Invasive Breast Carcinoma); 658 MS rows in corpus."
+
+  - name: "Panc 10.05"
+    aliases: ["panc 10.05", "panc1005"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "pancreas"
+    cancer_type: "pancreatic adenocarcinoma"
+    expression_backend: depmap_rna
+    expression_key: "PANC1005"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000060 (Pancreas / Pancreatic Adenocarcinoma); 553 MS rows in corpus."
+
+  - name: "SUM-159PT"
+    aliases: ["sum-159pt", "sum159pt"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "SUM159PT"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-001391 (Breast / Invasive Breast Carcinoma); 424 MS rows in corpus."
+
+  - name: "HCC70"
+    aliases: ["hcc70"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "HCC70"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000668 (Breast / Invasive Breast Carcinoma); 267 MS rows in corpus."
+
+  - name: "MDA-MB-361"
+    aliases: ["mda-mb-361", "mdamb361"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "MDAMB361"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000934 (Breast / Invasive Breast Carcinoma); 219 MS rows in corpus."
+
+  - name: "HCC1569"
+    aliases: ["hcc1569"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "HCC1569"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000930 (Breast / Invasive Breast Carcinoma); 199 MS rows in corpus."
+
+  - name: "CAMA-1"
+    aliases: ["cama-1", "cama1"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "CAMA1"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000783 (Breast / Invasive Breast Carcinoma); 113 MS rows in corpus."
+
+  - name: "UACC-812"
+    aliases: ["uacc-812", "uacc812"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "UACC812"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000568 (Breast / Invasive Breast Carcinoma); 103 MS rows in corpus."
+
+  - name: "SUM-185PE"
+    aliases: ["sum-185pe", "sum185pe"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "SUM185PE"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-001392 (Breast / Invasive Breast Carcinoma); 88 MS rows in corpus."
+
+  - name: "MV4-11"
+    aliases: ["mv4-11", "mv411"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, myeloid"
+    cancer_type: "acute myeloid leukemia"
+    expression_backend: depmap_rna
+    expression_key: "MV411"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000045 (Myeloid / Acute Myeloid Leukemia); 82 MS rows in corpus."
+
+  - name: "T-47D"
+    aliases: ["t-47d", "t47d"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "T47D"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000147 (Breast / Invasive Breast Carcinoma); 71 MS rows in corpus."
+
+  - name: "U266B1"
+    aliases: ["u266b1"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "U266B1"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000626 (Lymphoid / Mature B-Cell Neoplasms); 69 MS rows in corpus."
+
+  - name: "OCI-AML3"
+    aliases: ["oci-aml-3", "oci-aml3", "ociaml3"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, myeloid"
+    cancer_type: "acute myeloid leukemia"
+    expression_backend: depmap_rna
+    expression_key: "OCIAML3"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000336 (Myeloid / Acute Myeloid Leukemia); 49 MS rows in corpus."
+
+  - name: "HCC1500"
+    aliases: ["hcc1500"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "breast ductal carcinoma in situ"
+    expression_backend: depmap_rna
+    expression_key: "HCC1500"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000349 (Breast / Breast Ductal Carcinoma In Situ); 34 MS rows in corpus."
+
+  - name: "MM1-S"
+    aliases: ["mm.1s", "mm1-s", "mm1s"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "MM1S"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000763 (Lymphoid / Mature B-Cell Neoplasms); 28 MS rows in corpus."
+
+  - name: "HCC1428"
+    aliases: ["hcc1428"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "HCC1428"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000352 (Breast / Invasive Breast Carcinoma); 26 MS rows in corpus."
+
+  - name: "BT-549"
+    aliases: ["bt-549", "bt549"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "BT549"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000288 (Breast / Invasive Breast Carcinoma); 21 MS rows in corpus."
+
+  - name: "HCC1419"
+    aliases: ["hcc1419"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "HCC1419"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000277 (Breast / Invasive Breast Carcinoma); 18 MS rows in corpus."
+
+  - name: "MeWo"
+    aliases: ["mewo"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "skin"
+    cancer_type: "melanoma"
+    expression_backend: depmap_rna
+    expression_key: "MEWO"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000987 (Skin / Melanoma); 9 MS rows in corpus."
+
+  - name: "Ramos"
+    aliases: ["ramos"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "RAMOS"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-001636 (Lymphoid / Mature B-Cell Neoplasms); 8 MS rows in corpus."
+
+  - name: "Daudi"
+    aliases: ["daudi"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "DAUDI"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000786 (Lymphoid / Mature B-Cell Neoplasms); 7 MS rows in corpus."
+
+  - name: "U-937"
+    aliases: ["u-937", "u937"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, myeloid"
+    cancer_type: "acute myeloid leukemia"
+    expression_backend: depmap_rna
+    expression_key: "U937"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000406 (Myeloid / Acute Myeloid Leukemia); 7 MS rows in corpus."
+
+  - name: "COV318"
+    aliases: ["cov318"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "ovary"
+    cancer_type: "ovarian epithelial tumor"
+    expression_backend: depmap_rna
+    expression_key: "COV318"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000256 (Ovary/Fallopian Tube / Ovarian Epithelial Tumor); 5 MS rows in corpus."
+
+  - name: "NCI-H2228"
+    aliases: ["nci-h2228", "ncih2228"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "lung"
+    cancer_type: "non-small cell lung cancer"
+    expression_backend: depmap_rna
+    expression_key: "NCIH2228"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000447 (Lung / Non-Small Cell Lung Cancer); 5 MS rows in corpus."
+
+  - name: "CAL-120"
+    aliases: ["cal-120", "cal120"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "CAL120"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000212 (Breast / Invasive Breast Carcinoma); 4 MS rows in corpus."
+
+  - name: "NCI-H1703"
+    aliases: ["nci-h1703", "ncih1703"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "lung"
+    cancer_type: "non-small cell lung cancer"
+    expression_backend: depmap_rna
+    expression_key: "NCIH1703"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000747 (Lung / Non-Small Cell Lung Cancer); 4 MS rows in corpus."
+
+  - name: "Malme-3M"
+    aliases: ["malme-3m", "malme3m"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "skin"
+    cancer_type: "melanoma"
+    expression_backend: depmap_rna
+    expression_key: "MALME3M"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000477 (Skin / Melanoma); 3 MS rows in corpus."
+
+  - name: "NCI-H2023"
+    aliases: ["nci-h2023", "ncih2023"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "lung"
+    cancer_type: "non-small cell lung cancer"
+    expression_backend: depmap_rna
+    expression_key: "NCIH2023"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000781 (Lung / Non-Small Cell Lung Cancer); 3 MS rows in corpus."
+
+  - name: "DMS 273"
+    aliases: ["dms 273", "dms273"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "lung"
+    cancer_type: "lung neuroendocrine tumor"
+    expression_backend: depmap_rna
+    expression_key: "DMS273"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000749 (Lung / Lung Neuroendocrine Tumor); 2 MS rows in corpus."
+
+  - name: "Hs 578T"
+    aliases: ["hs 578t", "hs578t"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "HS578T"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000148 (Breast / Invasive Breast Carcinoma); 2 MS rows in corpus."
+
+  - name: "NAMALWA"
+    aliases: ["namalwa"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "NAMALWA"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000944 (Lymphoid / Mature B-Cell Neoplasms); 2 MS rows in corpus."
+
+  - name: "NCI-H1755"
+    aliases: ["nci-h1755", "ncih1755"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "lung"
+    cancer_type: "non-small cell lung cancer"
+    expression_backend: depmap_rna
+    expression_key: "NCIH1755"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000282 (Lung / Non-Small Cell Lung Cancer); 2 MS rows in corpus."
+
+  - name: "OCI-LY7"
+    aliases: ["oci-ly7", "ocily7"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "OCILY7"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-001617 (Lymphoid / Mature B-Cell Neoplasms); 2 MS rows in corpus."
+
+  - name: "OVCAR-5"
+    aliases: ["ovcar-5", "ovcar5"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "ovary"
+    cancer_type: "ovarian epithelial tumor"
+    expression_backend: depmap_rna
+    expression_key: "OVCAR5"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-001151 (Ovary/Fallopian Tube / Ovarian Epithelial Tumor); 2 MS rows in corpus."
+
+  - name: "SCaBER"
+    aliases: ["scaber"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "urinary bladder"
+    cancer_type: "bladder squamous cell carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "SCABER"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000839 (Bladder/Urinary Tract / Bladder Squamous Cell Carcinoma); 2 MS rows in corpus."
+
+  - name: "Set-2"
+    aliases: ["set-2", "set2"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, myeloid"
+    cancer_type: "acute myeloid leukemia"
+    expression_backend: depmap_rna
+    expression_key: "SET2"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000195 (Myeloid / Acute Myeloid Leukemia); 2 MS rows in corpus."
+
+  - name: "U-2 OS"
+    aliases: ["u-2 os", "u2os"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "bone"
+    cancer_type: "osteosarcoma"
+    expression_backend: depmap_rna
+    expression_key: "U2OS"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000364 (Bone / Osteosarcoma); 2 MS rows in corpus."
+
+  - name: "UACC-62"
+    aliases: ["uacc-62", "uacc62"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "skin"
+    cancer_type: "melanoma"
+    expression_backend: depmap_rna
+    expression_key: "UACC62"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000425 (Skin / Melanoma); 2 MS rows in corpus."
+
+  - name: "A2058"
+    aliases: ["a2058"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "skin"
+    cancer_type: "melanoma"
+    expression_backend: depmap_rna
+    expression_key: "A2058"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000788 (Skin / Melanoma); 1 MS rows in corpus."
+
+  - name: "A-431"
+    aliases: ["a-431", "a431"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "skin"
+    cancer_type: "cutaneous squamous cell carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "A431"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-001328 (Skin / Cutaneous Squamous Cell Carcinoma); 1 MS rows in corpus."
+
+  - name: "AU565"
+    aliases: ["au565"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "AU565"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000248 (Breast / Invasive Breast Carcinoma); 1 MS rows in corpus."
+
+  - name: "BL-41"
+    aliases: ["bl-41", "bl41"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "BL41"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000245 (Lymphoid / Mature B-Cell Neoplasms); 1 MS rows in corpus."
+
+  - name: "BT-474"
+    aliases: ["bt-474", "bt474"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "BT474"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000927 (Breast / Invasive Breast Carcinoma); 1 MS rows in corpus."
+
+  - name: "BT-483"
+    aliases: ["bt-483", "bt483"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "BT483"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000818 (Breast / Invasive Breast Carcinoma); 1 MS rows in corpus."
+
+  - name: "Ca Ski"
+    aliases: ["ca ski", "caski"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "cervix, uterine"
+    cancer_type: "cervical squamous cell carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "CASKI"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-001336 (Cervix / Cervical Squamous Cell Carcinoma); 1 MS rows in corpus."
+
+  - name: "DMS 454"
+    aliases: ["dms 454", "dms454"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "lung"
+    cancer_type: "lung neuroendocrine tumor"
+    expression_backend: depmap_rna
+    expression_key: "DMS454"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000844 (Lung / Lung Neuroendocrine Tumor); 1 MS rows in corpus."
+
+  - name: "DMS 53"
+    aliases: ["dms 53", "dms53"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "lung"
+    cancer_type: "lung neuroendocrine tumor"
+    expression_backend: depmap_rna
+    expression_key: "DMS53"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000698 (Lung / Lung Neuroendocrine Tumor); 1 MS rows in corpus."
+
+  - name: "EFM-192A"
+    aliases: ["efm-192a", "efm192a"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "EFM192A"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000117 (Breast / Invasive Breast Carcinoma); 1 MS rows in corpus."
+
+  - name: "EM-2"
+    aliases: ["em-2", "em2"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, myeloid"
+    cancer_type: "myeloproliferative neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "EM2"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000295 (Myeloid / Myeloproliferative Neoplasms); 1 MS rows in corpus."
+
+  - name: "HCC1599"
+    aliases: ["hcc1599"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "HCC1599"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000196 (Breast / Invasive Breast Carcinoma); 1 MS rows in corpus."
+
+  - name: "KATO III"
+    aliases: ["kato iii", "katoiii"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "stomach"
+    cancer_type: "esophagogastric adenocarcinoma"
+    expression_backend: depmap_rna
+    expression_key: "KATOIII"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000793 (Esophagus/Stomach / Esophagogastric Adenocarcinoma); 1 MS rows in corpus."
+
+  - name: "KO52"
+    aliases: ["ko52"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, myeloid"
+    cancer_type: "acute myeloid leukemia"
+    expression_backend: depmap_rna
+    expression_key: "KO52"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000498 (Myeloid / Acute Myeloid Leukemia); 1 MS rows in corpus."
+
+  - name: "MKN1"
+    aliases: ["mkn1"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "stomach"
+    cancer_type: "esophagogastric adenocarcinoma"
+    expression_backend: depmap_rna
+    expression_key: "MKN1"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000351 (Esophagus/Stomach / Esophagogastric Adenocarcinoma); 1 MS rows in corpus."
+
+  - name: "NALM-6"
+    aliases: ["nalm-6", "nalm6"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "b-lymphoblastic leukemia/lymphoma"
+    expression_backend: depmap_rna
+    expression_key: "NALM6"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000938 (Lymphoid / B-Lymphoblastic Leukemia/Lymphoma); 1 MS rows in corpus."
+
+  - name: "NCI-H1092"
+    aliases: ["nci-h1092", "ncih1092"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "lung"
+    cancer_type: "lung neuroendocrine tumor"
+    expression_backend: depmap_rna
+    expression_key: "NCIH1092"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000514 (Lung / Lung Neuroendocrine Tumor); 1 MS rows in corpus."
+
+  - name: "NCI-H146"
+    aliases: ["nci-h146", "ncih146"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "lung"
+    cancer_type: "lung neuroendocrine tumor"
+    expression_backend: depmap_rna
+    expression_key: "NCIH146"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000506 (Lung / Lung Neuroendocrine Tumor); 1 MS rows in corpus."
+
+  - name: "NCI-H446"
+    aliases: ["nci-h446", "ncih446"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "lung"
+    cancer_type: "lung neuroendocrine tumor"
+    expression_backend: depmap_rna
+    expression_key: "NCIH446"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000800 (Lung / Lung Neuroendocrine Tumor); 1 MS rows in corpus."
+
+  - name: "NCI-H660"
+    aliases: ["nci-h660", "ncih660"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "prostate"
+    cancer_type: "prostate small cell carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "NCIH660"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000177 (Prostate / Prostate Small Cell Carcinoma); 1 MS rows in corpus."
+
+  - name: "OCI-AML2"
+    aliases: ["oci-aml-2", "oci-aml2", "ociaml2"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, myeloid"
+    cancer_type: "acute myeloid leukemia"
+    expression_backend: depmap_rna
+    expression_key: "OCIAML2"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000113 (Myeloid / Acute Myeloid Leukemia); 1 MS rows in corpus."
+
+  - name: "PEO1"
+    aliases: ["peo1"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "ovary"
+    cancer_type: "ovarian epithelial tumor"
+    expression_backend: depmap_rna
+    expression_key: "PEO1"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-001630 (Ovary/Fallopian Tube / Ovarian Epithelial Tumor); 1 MS rows in corpus."
+
+  - name: "SW-13"
+    aliases: ["sw-13", "sw13"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "adrenal gland"
+    cancer_type: "adrenocortical carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "SW13"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-001401 (Adrenal Gland / Adrenocortical Carcinoma); 1 MS rows in corpus."
+
+  - name: "UACC-893"
+    aliases: ["uacc-893", "uacc893"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "UACC893"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000554 (Breast / Invasive Breast Carcinoma); 1 MS rows in corpus."
+
+  - name: "UM-UC-3"
+    aliases: ["um-uc-3", "umuc3"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "urinary bladder"
+    cancer_type: "bladder urothelial carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "UMUC3"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000522 (Bladder/Urinary Tract / Bladder Urothelial Carcinoma); 1 MS rows in corpus."
+
+  - name: "ZR-75-30"
+    aliases: ["zr-75-30", "zr7530"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "ZR7530"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000828 (Breast / Invasive Breast Carcinoma); 1 MS rows in corpus."
+
+  - name: "GRANTA-519"
+    aliases: ["granta-519", "granta519"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "mature b-cell neoplasms"
+    expression_backend: depmap_rna
+    expression_key: "GRANTA519"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000073 (Lymphoid / Mature B-Cell Neoplasms); curated reference cell line."
+
+  - name: "Hep G2"
+    aliases: ["hep g2", "hepg2"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "liver"
+    cancer_type: "hepatoblastoma"
+    expression_backend: depmap_rna
+    expression_key: "HEPG2"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000739 (Liver / Hepatoblastoma); curated reference cell line."
+
+  - name: "KASUMI-1"
+    aliases: ["kasumi-1", "kasumi1"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, myeloid"
+    cancer_type: "acute myeloid leukemia"
+    expression_backend: depmap_rna
+    expression_key: "KASUMI1"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000263 (Myeloid / Acute Myeloid Leukemia); curated reference cell line."
+
+  - name: "KG-1"
+    aliases: ["kg-1", "kg1"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, myeloid"
+    cancer_type: "acute myeloid leukemia"
+    expression_backend: depmap_rna
+    expression_key: "KG1"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000386 (Myeloid / Acute Myeloid Leukemia); curated reference cell line."
+
+  - name: "MCF7"
+    aliases: ["mcf-7", "mcf7"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "breast"
+    cancer_type: "invasive breast carcinoma"
+    expression_backend: depmap_rna
+    expression_key: "MCF7"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000019 (Breast / Invasive Breast Carcinoma); curated reference cell line."
+
+  - name: "MOLM-13"
+    aliases: ["molm-13", "molm13"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, myeloid"
+    cancer_type: "acute myeloid leukemia"
+    expression_backend: depmap_rna
+    expression_key: "MOLM13"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000362 (Myeloid / Acute Myeloid Leukemia); curated reference cell line."
+
+  - name: "SK-OV-3"
+    aliases: ["sk-ov-3", "skov3"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "ovary"
+    cancer_type: "ovarian epithelial tumor"
+    expression_backend: depmap_rna
+    expression_key: "SKOV3"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000811 (Ovary/Fallopian Tube / Ovarian Epithelial Tumor); curated reference cell line."
+
+  - name: "SW 480"
+    aliases: ["sw 480", "sw480"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "colon"
+    cancer_type: "colorectal adenocarcinoma"
+    expression_backend: depmap_rna
+    expression_key: "SW480"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000842 (Bowel / Colorectal Adenocarcinoma); curated reference cell line."
+
+  - name: "UWB1.289"
+    aliases: ["uwb1.289", "uwb1289"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "ovary"
+    cancer_type: "ovarian epithelial tumor"
+    expression_backend: depmap_rna
+    expression_key: "UWB1289"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-001418 (Ovary/Fallopian Tube / Ovarian Epithelial Tumor); curated reference cell line."

@@ -39,184 +39,466 @@
 #                    re-distribution).
 #   notes            free text.
 
+
 sources:
-  - source_id: DepMap_24Q4_gene
-    pmid: null
-    reference: "doi:10.25452/figshare.plus.27993248.v1 (Broad Institute)"
-    study_label: "DepMap 24Q4 gene TPM"
-    backend: depmap_rna
-    granularity: gene
-    normalization: log2_tpm_plus_1
-    quantifier: rsem
-    species: "Homo sapiens"
-    build_status: downloadable
-    download_key: depmap_rna
-    cell_lines_covered:
-      - HeLa
-      - A375
-      - SAOS2
-      - THP1
-      - K562
-    license: "CC BY 4.0 (Broad DepMap)"
-    notes: >
-      OmicsExpressionProteinCodingGenesTPMLogp1.csv from DepMap 24Q4.
-      `hitlist data fetch depmap` downloads the matrices and mapping companions
-      and builds the line index. Values are log2(TPM+1), not raw TPM; RSEM
-      unstranded processing. The actual matrix includes HAP1 even though its
-      library is marked stranded; that complete gene row ships separately as
-      DepMap_24Q4_HAP1_gene. Model.csv has no HEK293 entry in this release.
+- source_id: DepMap_24Q4_gene
+  pmid: null
+  reference: doi:10.25452/figshare.plus.27993248.v1 (Broad Institute)
+  study_label: DepMap 24Q4 gene TPM
+  backend: depmap_rna
+  granularity: gene
+  normalization: log2_tpm_plus_1
+  quantifier: rsem
+  species: Homo sapiens
+  build_status: downloadable
+  download_key: depmap_rna
+  cell_lines_covered:
+  - HeLa
+  - A375
+  - SAOS2
+  - THP1
+  - K562
+  - MDAMB231
+  - HCT116
+  - A549
+  - RAJI
+  - JURKAT
+  - MAVER1
+  - PC9
+  - BV173
+  - U87MG
+  - PANC1
+  - LN229
+  - T98G
+  - HCC1143
+  - HL60
+  - CALU3
+  - RPMI8226
+  - NCIH1975
+  - MDAMB468
+  - SUDHL4
+  - SUPB15
+  - SW620
+  - IPC298
+  - SKMEL5
+  - RKO
+  - SKMEL28
+  - CA46
+  - HCT15
+  - DB
+  - SKMEL2
+  - DOHH2
+  - SUDHL6
+  - SKNAS
+  - SUPT1
+  - HCC1954
+  - HCC1806
+  - HCC1395
+  - MDAMB415
+  - HCC1187
+  - PANC1005
+  - SUM159PT
+  - HCC70
+  - MDAMB361
+  - HCC1569
+  - CAMA1
+  - UACC812
+  - SUM185PE
+  - MV411
+  - T47D
+  - U266B1
+  - OCIAML3
+  - HCC1500
+  - MM1S
+  - HCC1428
+  - BT549
+  - HCC1419
+  - MEWO
+  - RAMOS
+  - DAUDI
+  - U937
+  - COV318
+  - NCIH2228
+  - CAL120
+  - NCIH1703
+  - MALME3M
+  - NCIH2023
+  - DMS273
+  - HS578T
+  - NAMALWA
+  - NCIH1755
+  - OCILY7
+  - OVCAR5
+  - SCABER
+  - SET2
+  - U2OS
+  - UACC62
+  - A2058
+  - A431
+  - AU565
+  - BL41
+  - BT474
+  - BT483
+  - CASKI
+  - DMS454
+  - DMS53
+  - EFM192A
+  - EM2
+  - HCC1599
+  - KATOIII
+  - KO52
+  - MKN1
+  - NALM6
+  - NCIH1092
+  - NCIH146
+  - NCIH446
+  - NCIH660
+  - OCIAML2
+  - PEO1
+  - SW13
+  - UACC893
+  - UMUC3
+  - ZR7530
+  - GRANTA519
+  - HEPG2
+  - KASUMI1
+  - KG1
+  - MCF7
+  - MOLM13
+  - SKOV3
+  - SW480
+  - UWB1289
+  license: CC BY 4.0 (Broad DepMap)
+  notes: 'OmicsExpressionProteinCodingGenesTPMLogp1.csv from DepMap 24Q4. `hitlist data fetch depmap`
+    downloads the matrices and mapping companions and builds the line index. Values are log2(TPM+1), not
+    raw TPM; RSEM unstranded processing. The actual matrix includes HAP1 even though its library is marked
+    stranded; that complete gene row ships separately as DepMap_24Q4_HAP1_gene. Model.csv has no HEK293
+    entry in this release.
 
-  - source_id: DepMap_24Q4_transcript
-    pmid: null
-    reference: "doi:10.25452/figshare.plus.27993248.v1 (Broad Institute)"
-    study_label: "DepMap 24Q4 transcript TPM"
-    backend: depmap_rna
-    granularity: transcript
-    normalization: log2_tpm_plus_1
-    quantifier: rsem
-    species: "Homo sapiens"
-    build_status: downloadable
-    download_key: depmap_rna_transcript
-    cell_lines_covered:
-      - HeLa
-      - A375
-      - SAOS2
-      - THP1
-      - K562
-      - HAP1
-    license: "CC BY 4.0 (Broad DepMap)"
-    notes: >
-      OmicsExpressionTranscriptsTPMLogp1Profile.csv from DepMap 24Q4.
-      RSEM unstranded processing. ProfileID rows join through OmicsProfiles.csv
-      and OmicsDefaultModelProfiles.csv; use one default RNA profile per model,
-      preserving its ProfileID. Model.csv supplies line names. Optional;
-      enables transcript-isoform-aware peptide-origin summation.
+    '
+- source_id: DepMap_24Q4_transcript
+  pmid: null
+  reference: doi:10.25452/figshare.plus.27993248.v1 (Broad Institute)
+  study_label: DepMap 24Q4 transcript TPM
+  backend: depmap_rna
+  granularity: transcript
+  normalization: log2_tpm_plus_1
+  quantifier: rsem
+  species: Homo sapiens
+  build_status: downloadable
+  download_key: depmap_rna_transcript
+  cell_lines_covered:
+  - HeLa
+  - A375
+  - SAOS2
+  - THP1
+  - K562
+  - HAP1
+  - MDAMB231
+  - HCT116
+  - A549
+  - RAJI
+  - JURKAT
+  - MAVER1
+  - PC9
+  - BV173
+  - U87MG
+  - PANC1
+  - LN229
+  - T98G
+  - HCC1143
+  - HL60
+  - CALU3
+  - RPMI8226
+  - NCIH1975
+  - MDAMB468
+  - SUDHL4
+  - SUPB15
+  - SW620
+  - IPC298
+  - SKMEL5
+  - RKO
+  - SKMEL28
+  - CA46
+  - HCT15
+  - DB
+  - SKMEL2
+  - DOHH2
+  - SUDHL6
+  - SKNAS
+  - SUPT1
+  - HCC1954
+  - HCC1806
+  - HCC1395
+  - MDAMB415
+  - HCC1187
+  - PANC1005
+  - SUM159PT
+  - HCC70
+  - MDAMB361
+  - HCC1569
+  - CAMA1
+  - UACC812
+  - SUM185PE
+  - MV411
+  - T47D
+  - U266B1
+  - OCIAML3
+  - HCC1500
+  - MM1S
+  - HCC1428
+  - BT549
+  - HCC1419
+  - MEWO
+  - RAMOS
+  - DAUDI
+  - U937
+  - COV318
+  - NCIH2228
+  - CAL120
+  - NCIH1703
+  - MALME3M
+  - NCIH2023
+  - DMS273
+  - HS578T
+  - NAMALWA
+  - NCIH1755
+  - OCILY7
+  - OVCAR5
+  - SCABER
+  - SET2
+  - U2OS
+  - UACC62
+  - A2058
+  - A431
+  - AU565
+  - BL41
+  - BT474
+  - BT483
+  - CASKI
+  - DMS454
+  - DMS53
+  - EFM192A
+  - EM2
+  - HCC1599
+  - KATOIII
+  - KO52
+  - MKN1
+  - NALM6
+  - NCIH1092
+  - NCIH146
+  - NCIH446
+  - NCIH660
+  - OCIAML2
+  - PEO1
+  - SW13
+  - UACC893
+  - UMUC3
+  - ZR7530
+  - GRANTA519
+  - HEPG2
+  - KASUMI1
+  - KG1
+  - MCF7
+  - MOLM13
+  - SKOV3
+  - SW480
+  - UWB1289
+  license: CC BY 4.0 (Broad DepMap)
+  notes: 'OmicsExpressionTranscriptsTPMLogp1Profile.csv from DepMap 24Q4. RSEM unstranded processing.
+    ProfileID rows join through OmicsProfiles.csv and OmicsDefaultModelProfiles.csv; use one default RNA
+    profile per model, preserving its ProfileID. Model.csv supplies line names. Optional; enables transcript-isoform-aware
+    peptide-origin summation.
 
-  - source_id: ENCODE_GM12878_polyA_rnaseq
-    pmid: 22955616
-    reference: "PMID:22955616 / ENCODE:ENCSR000AEF"
-    study_label: "ENCODE GM12878 poly(A)+ RNA-seq"
-    backend: encode_rnaseq
-    granularity: gene
-    normalization: tpm
-    quantifier: rsem
-    species: "Homo sapiens"
-    build_status: packaged
-    file: gm12878_encode_rnaseq_tpm.csv.gz
-    cell_lines_covered:
-      - GM12878
-    license: "ENCODE Data Use Policy (permissive; ~ CC0)"
-    notes: >
-      Gene-level TPM for the ENCODE Tier-1 B-LCL GM12878. Used as the
-      tier-3 EBV-LCL class anchor for any donor B-LCL (JY, HHC, GR, CD165,
-      RA957, ...) that lacks packaged exact-line RNA-seq. Derived from the
-      ENCODE processed RSEM output (gene-quantification TSV) filtered to
-      protein-coding genes.
+    '
+- source_id: ENCODE_GM12878_polyA_rnaseq
+  pmid: 22955616
+  reference: PMID:22955616 / ENCODE:ENCSR000AEF
+  study_label: ENCODE GM12878 poly(A)+ RNA-seq
+  backend: encode_rnaseq
+  granularity: gene
+  normalization: tpm
+  quantifier: rsem
+  species: Homo sapiens
+  build_status: packaged
+  file: gm12878_encode_rnaseq_tpm.csv.gz
+  cell_lines_covered:
+  - GM12878
+  license: ENCODE Data Use Policy (permissive; ~ CC0)
+  notes: 'Gene-level TPM for the ENCODE Tier-1 B-LCL GM12878. Used as the tier-3 EBV-LCL class anchor
+    for any donor B-LCL (JY, HHC, GR, CD165, RA957, ...) that lacks packaged exact-line RNA-seq. Derived
+    from the ENCODE processed RSEM output (gene-quantification TSV) filtered to protein-coding genes.
 
-  - source_id: Pearson_BLCL_panel
-    pmid: 27841757
-    reference: "PMID:27841757 / doi:10.1172/JCI88590"
-    study_label: "Pearson 2016 JY validation transcriptome"
-    backend: packaged_rnaseq
-    granularity: gene
-    normalization: tpm
-    quantifier: kallisto
-    species: "Homo sapiens"
-    build_status: placeholder
-    cell_lines_covered:
-      - JY
-    license: "Unverified for redistribution; no data packaged"
-    notes: >
-      Methods, Validation in independent data sets: external JY RNA from
-      Concha et al. 2012 was reprocessed with kallisto 0.42.5. Pearson's
-      own cohort comprised 18 donor B-LCLs; it does not establish HHC RNA
-      coverage. No JY quantification file is packaged or registered here,
-      so JY retains the GM12878 family surrogate until validated data land.
+    '
+- source_id: Pearson_BLCL_panel
+  pmid: 27841757
+  reference: PMID:27841757 / doi:10.1172/JCI88590
+  study_label: Pearson 2016 JY validation transcriptome
+  backend: packaged_rnaseq
+  granularity: gene
+  normalization: tpm
+  quantifier: kallisto
+  species: Homo sapiens
+  build_status: placeholder
+  cell_lines_covered:
+  - JY
+  license: Unverified for redistribution; no data packaged
+  notes: 'Methods, Validation in independent data sets: external JY RNA from Concha et al. 2012 was reprocessed
+    with kallisto 0.42.5. Pearson''s own cohort comprised 18 donor B-LCLs; it does not establish HHC RNA
+    coverage. No JY quantification file is packaged or registered here, so JY retains the GM12878 family
+    surrogate until validated data land.
 
-  - source_id: Essletzbichler_2014_HAP1
-    pmid: 25373145
-    reference: "PMID:25373145 / doi:10.1101/gr.177220.114 / SRA:SRP044391"
-    study_label: "Essletzbichler 2014 HAP1 parental"
-    backend: packaged_rnaseq
-    granularity: gene
-    normalization: fpkm
-    quantifier: weighted_read_counts
-    species: "Homo sapiens"
-    build_status: placeholder
-    cell_lines_covered:
-      - HAP1
-    license: "Unverified for redistribution; no data packaged"
-    notes: >
-      RNA sequencing and analysis: TopHat alignment against GENCODE v19,
-      gene read counts weighted by mapping multiplicity, reported as FPKM.
-      SRP044391 contains RNA sequencing; SRP044390 is HAP1 genome sequencing.
-      The paper compares parental HAP1 and engineered eHAP; these are distinct
-      samples. No processed expression values are packaged here. FPKM must
-      not be relabeled as TPM or attributed to kallisto.
+    '
+- source_id: Essletzbichler_2014_HAP1
+  pmid: 25373145
+  reference: PMID:25373145 / doi:10.1101/gr.177220.114 / SRA:SRP044391
+  study_label: Essletzbichler 2014 HAP1 parental
+  backend: packaged_rnaseq
+  granularity: gene
+  normalization: fpkm
+  quantifier: weighted_read_counts
+  species: Homo sapiens
+  build_status: placeholder
+  cell_lines_covered:
+  - HAP1
+  license: Unverified for redistribution; no data packaged
+  notes: 'RNA sequencing and analysis: TopHat alignment against GENCODE v19, gene read counts weighted
+    by mapping multiplicity, reported as FPKM. SRP044391 contains RNA sequencing; SRP044390 is HAP1 genome
+    sequencing. The paper compares parental HAP1 and engineered eHAP; these are distinct samples. No processed
+    expression values are packaged here. FPKM must not be relabeled as TPM or attributed to kallisto.
 
-  - source_id: DepMap_24Q4_HAP1_gene
-    pmid: null
-    reference: "doi:10.25452/figshare.plus.27993248.v1 / ACH-002475 / PR-QtHaIL"
-    study_label: "DepMap 24Q4 HAP1 gene TPM"
-    backend: depmap_rna
-    granularity: gene
-    normalization: log2_tpm_plus_1
-    quantifier: rsem
-    species: "Homo sapiens"
-    build_status: packaged
-    file: hap1_depmap24q4_gene_tpm.csv.gz
-    cell_lines_covered: [HAP1]
-    license: "CC BY 4.0 (Broad DepMap)"
-    notes: >
-      Complete 19,193-gene row from the checksum-verified 24Q4 gene matrix,
-      with raw TPM reconstructed as 2**log2_tpm - 1 and zero values retained.
-      Default RNA profile PR-QtHaIL; RSEM unstranded quantification mode.
-      This independent parental reference is not RNA measured in the Shapiro
-      KO arms. The downloadable gene copy is excluded to avoid duplication;
-      optional transcript rows retain the original DepMap transcript source.
+    '
+- source_id: DepMap_24Q4_HAP1_gene
+  pmid: null
+  reference: doi:10.25452/figshare.plus.27993248.v1 / ACH-002475 / PR-QtHaIL
+  study_label: DepMap 24Q4 HAP1 gene TPM
+  backend: depmap_rna
+  granularity: gene
+  normalization: log2_tpm_plus_1
+  quantifier: rsem
+  species: Homo sapiens
+  build_status: packaged
+  file: hap1_depmap24q4_gene_tpm.csv.gz
+  cell_lines_covered:
+  - HAP1
+  license: CC BY 4.0 (Broad DepMap)
+  notes: 'Complete 19,193-gene row from the checksum-verified 24Q4 gene matrix, with raw TPM reconstructed
+    as 2**log2_tpm - 1 and zero values retained. Default RNA profile PR-QtHaIL; RSEM unstranded quantification
+    mode. This independent parental reference is not RNA measured in the Shapiro KO arms. The downloadable
+    gene copy is excluded to avoid duplication; optional transcript rows retain the original DepMap transcript
+    source.
 
-  - source_id: SRP142649_C1R_parental_gene
-    pmid: 30479382
-    reference: "PMID:30479382 / SRA:SRP142649 / SRR7065975 / BioSample:SAMN08984896"
-    study_label: "SRP142649 parental C1R poly(A)+ RNA-seq (kallisto Ensembl 110)"
-    backend: packaged_rnaseq
-    granularity: gene
-    normalization: tpm
-    quantifier: kallisto
-    species: "Homo sapiens"
-    build_status: packaged
-    file: c1r_srp142649_gene_tpm.csv.gz
-    cell_lines_covered:
-      - C1R
-    license: "Public SRA/ENA sequence data (re-quantified from SRR7065975 via kallisto 0.51.1)"
-    notes: >
-      Parental Hmy2.CIR (C1R) bulk RNA-seq run SRR7065975 (138,345,534 read
-      pairs; 83.4% pseudoaligned) quantified with kallisto 0.51.1 --rf-stranded
-      against Ensembl release 110 GRCh38 cDNA+ncRNA, summed to 23,217
-      protein-coding Ensembl gene IDs preserving the full transcriptome TPM
-      denominator and zero values. Parental C1R resolves at tier 1; C1R-HLA
-      transfectants and engineered derivatives resolve at tier 2.
+    '
+- source_id: SRP142649_C1R_parental_gene
+  pmid: 30479382
+  reference: PMID:30479382 / SRA:SRP142649 / SRR7065975 / BioSample:SAMN08984896
+  study_label: SRP142649 parental C1R poly(A)+ RNA-seq (kallisto Ensembl 110)
+  backend: packaged_rnaseq
+  granularity: gene
+  normalization: tpm
+  quantifier: kallisto
+  species: Homo sapiens
+  build_status: packaged
+  file: c1r_srp142649_gene_tpm.csv.gz
+  cell_lines_covered:
+  - C1R
+  license: Public SRA/ENA sequence data (re-quantified from SRR7065975 via kallisto 0.51.1)
+  notes: 'Parental Hmy2.CIR (C1R) bulk RNA-seq run SRR7065975 (138,345,534 read pairs; 83.4% pseudoaligned)
+    quantified with kallisto 0.51.1 --rf-stranded against Ensembl release 110 GRCh38 cDNA+ncRNA, summed
+    to 23,217 protein-coding Ensembl gene IDs preserving the full transcriptome TPM denominator and zero
+    values. Parental C1R resolves at tier 1; C1R-HLA transfectants and engineered derivatives resolve
+    at tier 2.
 
-  - source_id: GSE228188_721_221_Cas9_sgNT_gene
-    pmid: null
-    reference: "GEO:GSE228188 / GSM7116268-GSM7116270 / SRR23958328-SRR23958330"
-    study_label: "GSE228188 721.221 Cas9/sgNT control RNA-seq (kallisto Ensembl 110, n=3)"
-    backend: packaged_rnaseq
-    granularity: gene
-    normalization: tpm
-    quantifier: kallisto
-    species: "Homo sapiens"
-    build_status: packaged
-    file: b721_221_gse228188_sgnt_gene_tpm.csv.gz
-    cell_lines_covered:
-      - 721.221-Cas9-sgNT
-    license: "Public GEO/SRA sequence data (re-quantified from SRR23958328-SRR23958330 via kallisto 0.51.1)"
-    notes: >
-      Mean gene-level TPM across three biological replicates of 721.221
-      Cas9/non-targeting sgRNA control cells (GSM7116268/SRR23958330 92.0%,
-      GSM7116269/SRR23958329 93.6%, GSM7116270/SRR23958328 93.4% pseudoaligned;
-      pairwise log2(TPM+1) Pearson r = 0.982-0.989), quantified with kallisto
-      0.51.1 --rf-stranded against Ensembl release 110 GRCh38 cDNA+ncRNA.
-      Because these controls carry Cas9/sgNT rather than unmodified parental
-      721.221, parental 721.221 and 721.221-HLA transfectants resolve to this
-      reference at tier 2 (engineered-control surrogate), never tier 1.
+    '
+- source_id: GSE228188_721_221_Cas9_sgNT_gene
+  pmid: null
+  reference: GEO:GSE228188 / GSM7116268-GSM7116270 / SRR23958328-SRR23958330
+  study_label: GSE228188 721.221 Cas9/sgNT control RNA-seq (kallisto Ensembl 110, n=3)
+  backend: packaged_rnaseq
+  granularity: gene
+  normalization: tpm
+  quantifier: kallisto
+  species: Homo sapiens
+  build_status: packaged
+  file: b721_221_gse228188_sgnt_gene_tpm.csv.gz
+  cell_lines_covered:
+  - 721.221-Cas9-sgNT
+  license: Public GEO/SRA sequence data (re-quantified from SRR23958328-SRR23958330 via kallisto 0.51.1)
+  notes: 'Mean gene-level TPM across three biological replicates of 721.221 Cas9/non-targeting sgRNA control
+    cells (GSM7116268/SRR23958330 92.0%, GSM7116269/SRR23958329 93.6%, GSM7116270/SRR23958328 93.4% pseudoaligned;
+    pairwise log2(TPM+1) Pearson r = 0.982-0.989), quantified with kallisto 0.51.1 --rf-stranded against
+    Ensembl release 110 GRCh38 cDNA+ncRNA. Because these controls carry Cas9/sgNT rather than unmodified
+    parental 721.221, parental 721.221 and 721.221-HLA transfectants resolve to this reference at tier
+    2 (engineered-control surrogate), never tier 1.
+
+    '
+- source_id: GTEx_v8_tissue_median_gene
+  pmid: 32913098
+  reference: PMID:32913098 / GTEx Analysis V8 (dbGaP Accession phs000424.v8.p2)
+  study_label: GTEx v8 median gene TPM across 54 normal human tissues
+  backend: gtex_rnaseq
+  granularity: gene
+  normalization: tpm
+  quantifier: rnaseqc_v1.1.9
+  species: Homo sapiens
+  build_status: downloadable
+  download_key: gtex_v8_tissue_median_tpm
+  cell_lines_covered:
+  - GTEx:Adipose - Subcutaneous
+  - GTEx:Adipose - Visceral (Omentum)
+  - GTEx:Adrenal Gland
+  - GTEx:Artery - Aorta
+  - GTEx:Artery - Coronary
+  - GTEx:Artery - Tibial
+  - GTEx:Bladder
+  - GTEx:Brain - Amygdala
+  - GTEx:Brain - Anterior cingulate cortex (BA24)
+  - GTEx:Brain - Caudate (basal ganglia)
+  - GTEx:Brain - Cerebellar Hemisphere
+  - GTEx:Brain - Cerebellum
+  - GTEx:Brain - Cortex
+  - GTEx:Brain - Frontal Cortex (BA9)
+  - GTEx:Brain - Hippocampus
+  - GTEx:Brain - Hypothalamus
+  - GTEx:Brain - Nucleus accumbens (basal ganglia)
+  - GTEx:Brain - Putamen (basal ganglia)
+  - GTEx:Brain - Spinal cord (cervical c-1)
+  - GTEx:Brain - Substantia nigra
+  - GTEx:Breast - Mammary Tissue
+  - GTEx:Cells - Cultured fibroblasts
+  - GTEx:Cells - EBV-transformed lymphocytes
+  - GTEx:Cervix - Ectocervix
+  - GTEx:Cervix - Endocervix
+  - GTEx:Colon - Sigmoid
+  - GTEx:Colon - Transverse
+  - GTEx:Esophagus - Gastroesophageal Junction
+  - GTEx:Esophagus - Mucosa
+  - GTEx:Esophagus - Muscularis
+  - GTEx:Fallopian Tube
+  - GTEx:Heart - Atrial Appendage
+  - GTEx:Heart - Left Ventricle
+  - GTEx:Kidney - Cortex
+  - GTEx:Kidney - Medulla
+  - GTEx:Liver
+  - GTEx:Lung
+  - GTEx:Minor Salivary Gland
+  - GTEx:Muscle - Skeletal
+  - GTEx:Nerve - Tibial
+  - GTEx:Ovary
+  - GTEx:Pancreas
+  - GTEx:Pituitary
+  - GTEx:Prostate
+  - GTEx:Skin - Not Sun Exposed (Suprapubic)
+  - GTEx:Skin - Sun Exposed (Lower leg)
+  - GTEx:Small Intestine - Terminal Ileum
+  - GTEx:Spleen
+  - GTEx:Stomach
+  - GTEx:Testis
+  - GTEx:Thyroid
+  - GTEx:Uterus
+  - GTEx:Vagina
+  - GTEx:Whole Blood
+  license: GTEx Open Access (NHGRI/Broad)
+  notes: GTEx_Analysis_2017-06-05_v8_RNASeQCv1.1.9_gene_median_tpm.gct.gz (56,200 GENCODE v26 genes across
+    54 non-diseased human tissues). Values are median raw TPM across donors; log2_tpm is computed as log2(TPM
+    + 1). Used for normal-tissue expression context and Tier-5 tissue surrogate resolution (#56).
