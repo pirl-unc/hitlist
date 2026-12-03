@@ -43,6 +43,7 @@ def _write_obs_fixture(tmp_path):
             ],
             "species": ["Homo sapiens"] * 5,
             "mhc_species": ["Homo sapiens"] * 5,
+            "antigen_expression_mode": ["unknown"] * 5,
             "attributed_sample_label": [
                 "sample_a",
                 "sample_b",  # second KLVVVGAGGV row → different sample
@@ -558,19 +559,6 @@ def test_pmhc_query_format_table_renders_grouped_table(tmp_path, monkeypatch):
 
 
 # ── Species inference + multi-species output sectioning (#256) ──────
-
-
-def test_pmhc_query_attaches_mhc_species_column(tmp_path, monkeypatch):
-    """The result frame carries an mhc_species column derived from each
-    row's mhc_allele.  HLA rows resolve to ``Homo sapiens``."""
-    from hitlist import pmhc_query
-
-    obs_path, mappings_path = _write_obs_fixture(tmp_path)
-    _patch_paths(monkeypatch, obs_path, mappings_path)
-
-    df = pmhc_query.query(proteins=["NRAS"], use_hgnc=False)
-    assert "mhc_species" in df.columns
-    assert set(df["mhc_species"].unique()) == {"Homo sapiens"}
 
 
 def test_pmhc_query_uses_obs_mhc_species_column_not_reparses_allele(tmp_path, monkeypatch):
