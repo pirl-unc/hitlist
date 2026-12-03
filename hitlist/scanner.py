@@ -1151,6 +1151,7 @@ def scan(
                         bare_peptide,
                         mhc_class=row_mhc_class,
                         source_tissue=source_tissue,
+                        disease=disease,
                     )
                 else:
                     per_sample_typings = attribute_peptide_to_per_sample_typings(pmid, bare_peptide)
