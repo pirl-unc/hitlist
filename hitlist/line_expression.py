@@ -145,6 +145,93 @@ _LINE_FAMILY_CLASS_ANCHOR: dict[str, str] = {
     "mono_allelic_host": "K562",
 }
 
+#: Source ID for the GTEx v8 54-tissue median gene TPM matrix (#56).
+GTEX_V8_SOURCE_ID = "GTEx_v8_tissue_median_gene"
+
+#: Casefolded canonical tissue / lineage names → GTEx v8 ``line_key`` (``GTEx:<tissue>``).
+GTEX_V8_TISSUE_ALIASES: dict[str, str] = {
+    "adipose": "GTEx:Adipose - Subcutaneous",
+    "adipose tissue": "GTEx:Adipose - Subcutaneous",
+    "adrenal": "GTEx:Adrenal Gland",
+    "adrenal gland": "GTEx:Adrenal Gland",
+    "aorta": "GTEx:Artery - Aorta",
+    "artery": "GTEx:Artery - Aorta",
+    "blood vessel": "GTEx:Artery - Aorta",
+    "bladder": "GTEx:Bladder",
+    "urinary bladder": "GTEx:Bladder",
+    "blood": "GTEx:Whole Blood",
+    "whole blood": "GTEx:Whole Blood",
+    "blood, myeloid": "GTEx:Whole Blood",
+    "blood, lymphocyte": "GTEx:Whole Blood",
+    "blood, b lymphocyte": "GTEx:Cells - EBV-transformed lymphocytes",
+    "pbmc": "GTEx:Whole Blood",
+    "brain": "GTEx:Brain - Cortex",
+    "central nervous system": "GTEx:Brain - Cortex",
+    "central nervous system (cns)": "GTEx:Brain - Cortex",
+    "cns": "GTEx:Brain - Cortex",
+    "cerebellum": "GTEx:Brain - Cerebellum",
+    "breast": "GTEx:Breast - Mammary Tissue",
+    "mammary gland": "GTEx:Breast - Mammary Tissue",
+    "cervix": "GTEx:Cervix - Ectocervix",
+    "cervix, uterine": "GTEx:Cervix - Ectocervix",
+    "colon": "GTEx:Colon - Transverse",
+    "gastrointestinal tract": "GTEx:Colon - Transverse",
+    "large intestine": "GTEx:Colon - Transverse",
+    "ebv-lcl": "GTEx:Cells - EBV-transformed lymphocytes",
+    "endometrium": "GTEx:Uterus",
+    "esophagus": "GTEx:Esophagus - Mucosa",
+    "fallopian tube": "GTEx:Fallopian Tube",
+    "fibroblast": "GTEx:Cells - Cultured fibroblasts",
+    "heart": "GTEx:Heart - Left Ventricle",
+    "kidney": "GTEx:Kidney - Cortex",
+    "liver": "GTEx:Liver",
+    "lung": "GTEx:Lung",
+    "muscle": "GTEx:Muscle - Skeletal",
+    "skeletal muscle": "GTEx:Muscle - Skeletal",
+    "nerve": "GTEx:Nerve - Tibial",
+    "ovary": "GTEx:Ovary",
+    "pancreas": "GTEx:Pancreas",
+    "pituitary": "GTEx:Pituitary",
+    "prostate": "GTEx:Prostate",
+    "salivary gland": "GTEx:Minor Salivary Gland",
+    "skin": "GTEx:Skin - Not Sun Exposed (Suprapubic)",
+    "small intestine": "GTEx:Small Intestine - Terminal Ileum",
+    "spleen": "GTEx:Spleen",
+    "stomach": "GTEx:Stomach",
+    "testis": "GTEx:Testis",
+    "thyroid": "GTEx:Thyroid",
+    "thyroid gland": "GTEx:Thyroid",
+    "uterus": "GTEx:Uterus",
+    "vagina": "GTEx:Vagina",
+}
+
+
+def resolve_gtex_tissue_key(tissue_label: str | None) -> str | None:
+    """Map a tissue/lineage label to a canonical GTEx v8 ``line_key`` (``GTEx:<tissue>``).
+
+    Accepts exact ``GTEx:<tissue>`` keys, raw GTEx tissue names (e.g. ``"Liver"``,
+    ``"Whole Blood"``, ``"Brain - Cortex"``), or common hitlist ``source_tissue`` /
+    ``lineage_tissue`` aliases (e.g. ``"blood"``, ``"central nervous system (CNS)"``).
+    Returns ``None`` when no GTEx v8 tissue matches.
+    """
+    raw = str(tissue_label or "").strip()
+    if not raw:
+        return None
+    if raw.startswith("GTEx:"):
+        return raw
+    low = raw.casefold()
+    if low in GTEX_V8_TISSUE_ALIASES:
+        return GTEX_V8_TISSUE_ALIASES[low]
+    # Exact match against GTEx v8 tissue names from sources.yaml
+    for src in _load_sources_yaml():
+        if src.get("source_id") == GTEX_V8_SOURCE_ID:
+            for cov in src.get("cell_lines_covered") or []:
+                cov_str = str(cov)
+                bare = cov_str[5:] if cov_str.startswith("GTEx:") else cov_str
+                if bare.casefold() == low:
+                    return cov_str
+    return None
+
 
 # ── Paths ───────────────────────────────────────────────────────────────────
 
@@ -647,8 +734,19 @@ def resolve_sample_expression_anchor(
                 matched_alias=match[1] if match else None,
             )
 
-    # Tier 5 — broad tissue / lineage surrogate.
+    # Tier 5 — broad tissue / lineage surrogate (GTEx v8 when indexed, else HPA).
     if lineage_tissue:
+        gtex_key = resolve_gtex_tissue_key(lineage_tissue)
+        if gtex_key and (gtex_key, GTEX_V8_SOURCE_ID) in _available_expression_sources():
+            return SampleExpressionAnchor(
+                expression_backend="gtex_rnaseq",
+                expression_key=gtex_key,
+                expression_match_tier=5,
+                expression_parent_key=None,
+                source_ids=(GTEX_V8_SOURCE_ID,),
+                reason=f"GTEx v8 tissue surrogate via '{lineage_tissue}' → '{gtex_key}'",
+                matched_alias=match[1] if match else None,
+            )
         return SampleExpressionAnchor(
             expression_backend="hpa_tissue",
             expression_key=str(lineage_tissue),
@@ -1010,13 +1108,19 @@ def line_expression_index_is_current(path: Path | None = None) -> bool:
 
 
 def _registered_pairs() -> frozenset[tuple[str, str]]:
-    """Every (line_key, source_id) pair the anchor registry lists."""
-    return frozenset(
+    """Every (line_key, source_id) pair listed by the anchor or tissue registries."""
+    pairs = {
         (str(entry["expression_key"]), str(source_id))
         for entry in _load_anchors_yaml()
         if entry.get("expression_key")
         for source_id in entry.get("source_ids") or []
-    )
+    }
+    for src in _load_sources_yaml():
+        if src.get("backend") == "gtex_rnaseq" and src.get("source_id"):
+            sid = str(src["source_id"])
+            for cov in src.get("cell_lines_covered") or []:
+                pairs.add((str(cov), sid))
+    return frozenset(pairs)
 
 
 def _packaged_source_ids() -> frozenset[str]:
