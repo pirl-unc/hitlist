@@ -3915,7 +3915,7 @@ def attribute_peptide_to_per_sample_typings(
             for label in sorted(samples):
                 alleles = sample_alleles.get(label, frozenset())
                 if cls_norm and alleles:
-                    alleles = _filter_alleles_by_class(alleles, cls_norm)
+                    alleles = frozenset(_filter_alleles_by_class(alleles, cls_norm))
                 if alleles:
                     per_sample.append((label, alleles))
             return tuple(per_sample)
