@@ -3583,11 +3583,17 @@ def test_scoped_peptide_attributions_28832583_and_29242379():
     )
     assert blood or skin
     for lbl, alleles in blood:
+        assert isinstance(alleles, frozenset)
         assert "TIL" not in lbl
         assert 4 <= len(alleles) <= 6
+        _, prov_b, sz_b = expand_allele_set("HLA class I", "", 28832583, "I", alleles)
+        assert prov_b == "peptide_attribution" and sz_b == len(alleles)
     for lbl, alleles in skin:
+        assert isinstance(alleles, frozenset)
         assert "TIL" in lbl
         assert 4 <= len(alleles) <= 6
+        _, prov_s, sz_s = expand_allele_set("HLA class I", "", 28832583, "I", alleles)
+        assert prov_s == "peptide_attribution" and sz_s == len(alleles)
 
     # 2. Chong 2018 (PMID 29242379): class-scoped Class I vs Class II attribution
     chong_typings = peptide_typings_for_pmid(29242379)
@@ -3601,7 +3607,11 @@ def test_scoped_peptide_attributions_28832583_and_29242379():
     )
     c2_hits = attribute_peptide_to_per_sample_typings(29242379, c2_sample, mhc_class="II")
     assert any(lbl == "3830-NJF" and len(als) == 10 for lbl, als in c2_hits)
-    assert all(not any(a.startswith("HLA-A*") for a in als) for _, als in c2_hits)
+    for _, als in c2_hits:
+        assert isinstance(als, frozenset)
+        assert not any(a.startswith("HLA-A*") for a in als)
+        _, prov_c2, sz_c2 = expand_allele_set("HLA class II", "", 29242379, "II", als)
+        assert prov_c2 == "peptide_attribution" and sz_c2 == len(als)
 
 
 def test_peptide_alleles_for_pmid_is_empty_without_attributions():
