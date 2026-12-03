@@ -1750,24 +1750,13 @@
     override:
     note: >
       Retraction and republication of a 2018 paper. No perturbations — tumors snap-frozen immediately after
-      surgery, plasma collected in EDTA tubes.
+      surgery, plasma collected in EDTA tubes. Disease-scoped per-donor peptide attributions extracted
+      from PRIDE PXD008127 (Plasma-all-16.8.16-with-healthy-Arthritis-1.5.3.8.zip -> txt/peptides.txt)
+      paired with 39 complete 4-digit HLA-A/B/C patient genotypes from PXD008127_Annotationtable.xlsx
+      (36 GBM + 3 ankylosing spondylitis; incomplete 2-digit/AB-only donors, healthy controls, and
+      uncertain 11-003 excluded). Prior 14-allele study pool retired so unattributed rows stay cleanly
+      unmatched instead of receiving a partial multi-patient pool.
     donors: 52
-    hla_alleles:
-      noted:
-        - "HLA-A*02:01"
-        - "HLA-A*24:02"
-        - "HLA-A*26:01"
-        - "HLA-A*32:01"
-        - "HLA-B*27:05"
-        - "HLA-B*35:01"
-        - "HLA-B*38:01"
-        - "HLA-B*40:01"
-        - "HLA-B*40:02"
-        - "HLA-B*44:02"
-        - "HLA-C*02:02"
-        - "HLA-C*04:01"
-        - "HLA-C*05:01"
-        - "HLA-C*12:03"
     peptide_attributions: peptide_attributions/shraibman_2019_pxd008127.csv.gz
     peptide_attribution_alleles:
       "10-002":

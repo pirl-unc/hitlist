@@ -3632,7 +3632,7 @@ def test_disease_scoped_peptide_attributions_31154438_and_35239002():
     assert all(not lbl.startswith("BZ-") for lbl, _ in gbm_hits)
     for _, alleles in gbm_hits:
         assert isinstance(alleles, frozenset)
-        assert 4 <= len(alleles) <= 6
+        assert 3 <= len(alleles) <= 6
         loci = {a.split("*")[0] for a in alleles}
         assert {"HLA-A", "HLA-B", "HLA-C"}.issubset(loci)
         _, prov, sz = expand_allele_set("HLA class I", "", 31154438, "I", alleles)
@@ -3644,6 +3644,8 @@ def test_disease_scoped_peptide_attributions_31154438_and_35239002():
         )
         == ()
     )
+    # Unattributed peptides in 31154438 stay unmatched (14-allele study pool retired)
+    assert expand_allele_set("HLA class I", "", 31154438, "I") == ("", "unmatched", 0)
     # Ankylosing spondylitis cohort returns BZ-* donors only
     as_pep = next(
         p for p, entries in sh_typings.items() if any(lbl.startswith("BZ-") for lbl, _ in entries)
@@ -3654,7 +3656,7 @@ def test_disease_scoped_peptide_attributions_31154438_and_35239002():
     assert as_hits and all(lbl.startswith("BZ-") for lbl, _ in as_hits)
     for _, alleles in as_hits:
         assert isinstance(alleles, frozenset)
-        assert 4 <= len(alleles) <= 6
+        assert 3 <= len(alleles) <= 6
 
     # 2. Nelde 2022 (PMID 35239002, PRIDE PXD025716): AML vs CLL vs healthy (64 complete donors)
     ne_typings = peptide_typings_for_pmid(35239002)
@@ -3676,11 +3678,20 @@ def test_disease_scoped_peptide_attributions_31154438_and_35239002():
     for cohort_hits in (aml_hits, cll_hits, healthy_hits):
         for _, alleles in cohort_hits:
             assert isinstance(alleles, frozenset)
-            assert 4 <= len(alleles) <= 6
+            assert 3 <= len(alleles) <= 6
             loci = {a.split("*")[0] for a in alleles}
             assert {"HLA-A", "HLA-B", "HLA-C"}.issubset(loci)
             _, prov, sz = expand_allele_set("HLA class I", "", 35239002, "I", alleles)
             assert prov == "peptide_attribution" and sz == len(alleles)
+    # Triple-homozygous donor HPC_01 (ancestral 7.1 haplotype: A*03:01, B*07:02, C*07:02)
+    hpc01_pep = next(
+        p for p, entries in ne_typings.items() if any(lbl == "HPC_01" for lbl, _ in entries)
+    )
+    hpc01_hits = attribute_peptide_to_per_sample_typings(
+        35239002, hpc01_pep, mhc_class="I", disease="healthy"
+    )
+    hpc01_alleles = dict(hpc01_hits)["HPC_01"]
+    assert hpc01_alleles == frozenset({"HLA-A*03:01", "HLA-B*07:02", "HLA-C*07:02"})
     # Unattributed peptides in 35239002 must stay unmatched (no cohort pool bleed)
     assert expand_allele_set("HLA class I", "", 35239002, "I") == ("", "unmatched", 0)
 

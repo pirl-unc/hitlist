@@ -535,8 +535,8 @@ def scan(
     try:
         import inspect as _inspect
 
-        _attr_accepts_scope = (
-            "mhc_class" in _inspect.signature(attribute_peptide_to_per_sample_typings).parameters
+        _attr_accepts_scope = {"mhc_class", "source_tissue", "disease"} <= set(
+            _inspect.signature(attribute_peptide_to_per_sample_typings).parameters
         )
     except (TypeError, ValueError):
         _attr_accepts_scope = False

@@ -3551,7 +3551,8 @@ def _pmid_peptide_attributions(pmid_int: int) -> dict[str, frozenset[str]]:
 
     The CSV must have columns ``peptide`` and ``sample_label`` (semicolon-
     joined when a peptide was observed in multiple samples), and may
-    optionally carry ``mhc_class`` and/or ``source_tissue`` scope columns.
+    optionally carry ``mhc_class``, ``source_tissue``, and/or ``disease``
+    scope columns.
 
     Returns an empty mapping when no attribution CSV is registered.
     """
@@ -3566,7 +3567,7 @@ def _pmid_peptide_attributions(pmid_int: int) -> dict[str, frozenset[str]]:
     table = pd.read_csv(csv_path, usecols=["peptide", "sample_label"])
     out: dict[str, frozenset[str]] = {}
     for pep, labels in zip(table["peptide"].astype(str), table["sample_label"].astype(str)):
-        sample_set = frozenset(s for s in labels.split(";") if s)
+        sample_set = frozenset(s.strip() for s in labels.split(";") if s.strip())
         if pep and sample_set:
             prev = out.get(pep)
             out[pep] = sample_set if prev is None else (prev | sample_set)
@@ -3613,7 +3614,7 @@ def _pmid_scoped_peptide_attributions(
     for pep, labels, cls_v, tis_v, dis_v in zip(
         table["peptide"], table["sample_label"], cls_col, tis_col, dis_col
     ):
-        sample_set = frozenset(s for s in labels.split(";") if s)
+        sample_set = frozenset(s.strip() for s in labels.split(";") if s.strip())
         if pep and sample_set:
             key = (pep, cls_v, tis_v, dis_v)
             prev = out.get(key)
