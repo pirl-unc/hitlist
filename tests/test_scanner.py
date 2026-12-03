@@ -1343,3 +1343,281 @@ def test_scanner_rejects_unexpected_archive_members(tmp_path, members):
             output.writestr(name, "first,header\nsecond,header\n")
     with pytest.raises(ValueError, match="expected a single"):
         scan(peptides=None, iedb_path=path)
+
+
+def test_scanner_extracts_expanded_iedb_metadata_and_catches_inferred_restrictions(tmp_path):
+    """#1064: extract 19 unified IEDB/CEDAR columns, enforce sanity bounds, and flag
+    uncurated 'Statistically inferred by motif or alleles present' rows as predicted."""
+    from hitlist.mhc_genotypes import annotate_allele_set_quality
+    from hitlist.scanner import (
+        normalize_host_geolocation,
+        normalize_host_sex,
+        normalize_pdb_id,
+        parse_epitope_positions,
+        parse_reference_year,
+        parse_subject_counts,
+    )
+
+    assert normalize_host_sex("female") == "F"
+    assert normalize_host_sex("M") == "M"
+    assert normalize_host_sex("ambiguous") == ""
+    assert normalize_host_geolocation("Australia [ID: GAZ_00000463]") == "Australia"
+    assert normalize_pdb_id("1eez, bad, 2guo; 1EEZ") == "1EEZ;2GUO"
+    assert parse_reference_year("2021") == 2021
+    assert parse_reference_year("1800") is None
+    assert parse_subject_counts("10", "15", "105.0")[0:2] == (10, None)
+    assert pd.isna(parse_subject_counts("10", "15", "105.0")[2])
+    assert parse_subject_counts("10", "4", "40.0") == (10, 4, 40.0)
+    assert parse_epitope_positions("25", "10") == (None, None)
+    assert parse_epitope_positions("10", "18") == (10, 18)
+
+    cat_hdr = [
+        "Assay ID",
+        "Reference",
+        "Reference",
+        "Reference",
+        "Reference",
+        "Reference",
+        "Reference",
+        "Reference",
+        "Epitope",
+        "Epitope",
+        "Epitope",
+        "Epitope",
+        "Epitope",
+        "Epitope",
+        "Epitope",
+        "Epitope",
+        "Epitope",
+        "Epitope",
+        "Epitope",
+        "Host",
+        "Host",
+        "Host",
+        "Host",
+        "Host",
+        "in vivo Process",
+        "in vivo Process",
+        "in vivo Process",
+        "Antigen Processing",
+        "Assay",
+        "Assay",
+        "Assay",
+        "Assay",
+        "Assay",
+        "Assay",
+        "Assay",
+        "Assay",
+        "Assay",
+        "Assay",
+        "Assay",
+        "Assay",
+        "Assay",
+        "Antigen Presenting Cell",
+        "Antigen Presenting Cell",
+        "Antigen Presenting Cell",
+        "MHC Restriction",
+        "MHC Restriction",
+        "MHC Restriction",
+    ]
+    fld_hdr = [
+        "IEDB IRI",
+        "IEDB IRI",
+        "PMID",
+        "Submission ID",
+        "Authors",
+        "Journal",
+        "Date",
+        "Title",
+        "Name",
+        "Modified residues",
+        "Modifications",
+        "Starting Position",
+        "Ending Position",
+        "Source Molecule",
+        "Source Molecule IRI",
+        "Molecule Parent",
+        "Molecule Parent IRI",
+        "Source Organism",
+        "Species",
+        "Name",
+        "Geolocation",
+        "Sex",
+        "Age",
+        "MHC Types Present",
+        "Process Type",
+        "Disease",
+        "Disease Stage",
+        "Comments",
+        "Location of Assay Data in Reference",
+        "Method",
+        "Response measured",
+        "Units",
+        "Qualitative Measurement",
+        "Measurement Inequality",
+        "Quantitative measurement",
+        "Number of Subjects Tested",
+        "Number of Subjects Responded",
+        "Response Frequency (%)",
+        "PDB ID",
+        "Comments",
+        "Source Tissue",
+        "Name",
+        "Culture Condition",
+        "Name",
+        "Evidence Code",
+        "Class",
+    ]
+    # Note: align headers cleanly (46 cols)
+    cat_hdr = cat_hdr[: len(fld_hdr)]
+    # Fix last 4 categories explicitly
+    cat_hdr[-6:] = [
+        "Antigen Presenting Cell",
+        "Antigen Presenting Cell",
+        "Antigen Presenting Cell",
+        "MHC Restriction",
+        "MHC Restriction",
+        "MHC Restriction",
+    ]
+
+    def _make_row(
+        iri: str,
+        pmid: str,
+        pep: str,
+        ev_code: str,
+        cell_name: str,
+        culture: str,
+        sex: str = "F",
+        geo: str = "Australia [ID: GAZ_00000463]",
+        n_test: str = "10",
+        n_resp: str = "3",
+        freq: str = "30.0",
+        pdb: str = "1eez",
+    ) -> list[str]:
+        return [
+            iri,
+            "http://iedb.org/ref/1",
+            pmid,
+            "",
+            "Doe J; Smith A",
+            "Nat Immunol",
+            "2021",
+            "Study title",
+            pep,
+            "M4",
+            "Oxidation",
+            "10",
+            "18",
+            "Protein X",
+            "http://uniprot.org/P12345",
+            "Parent X",
+            "http://uniprot.org/P12345",
+            "Homo sapiens",
+            "Homo sapiens",
+            "Homo sapiens",
+            geo,
+            sex,
+            "45",
+            "",
+            "No immunization",
+            "healthy",
+            "",
+            "",
+            "Table S2",
+            "mass spectrometry",
+            "ligand presentation",
+            "",
+            "Positive",
+            "",
+            "",
+            n_test,
+            n_resp,
+            freq,
+            pdb,
+            "",
+            "blood",
+            cell_name,
+            culture,
+            "HLA-A*02:01",
+            ev_code,
+            "I",
+        ]
+
+    src = tmp_path / "iedb_expanded.csv"
+    _write_shaped_csv(
+        src,
+        cat_hdr,
+        fld_hdr,
+        [
+            # 1. Uncurated multi-allelic MS row tagged "Statistically inferred" -> predicted!
+            _make_row(
+                "http://iedb.org/assay/1",
+                "99999991",
+                "SIINFEKLA",
+                "Statistically inferred by motif or alleles present",
+                "PBMC",
+                "Direct Ex Vivo",
+            ),
+            # 2. Curated monoallelic C1R study (PMID 30410026) -> stays monoallelic, not predicted!
+            _make_row(
+                "http://iedb.org/assay/2",
+                "30410026",
+                "GILGFVFTL",
+                "Statistically inferred by motif or alleles present",
+                "C1R",
+                "Cell Line / Clone",
+            ),
+            # 3. Experimental W6/32 row -> stays unknown/not predicted, preserves antibody code!
+            _make_row(
+                "http://iedb.org/assay/3",
+                "99999992",
+                "NLVPMVATV",
+                "Elution with MHC specific antibody - W6/32",
+                "PBMC",
+                "Direct Ex Vivo",
+                sex="M",
+                n_test="5",
+                n_resp="9",  # invalid: > n_tested -> must be nullified
+                freq="150.0",  # invalid: > 100 -> must be nullified
+            ),
+        ],
+    )
+
+    df = annotate_allele_set_quality(scan(peptides=None, iedb_path=str(src), cedar_path=None))
+    r1 = df.loc[df["assay_iri"] == "http://iedb.org/assay/1"].iloc[0]
+    assert (
+        r1["mhc_restriction_evidence_code"] == "Statistically inferred by motif or alleles present"
+    )
+    assert r1["restriction_evidence"] == "predicted"
+    assert bool(r1["is_predicted_restriction"]) is True
+    assert r1["host_sex"] == "F"
+    assert r1["host_geolocation"] == "Australia"
+    assert int(r1["n_subjects_tested"]) == 10
+    assert int(r1["n_subjects_responded"]) == 3
+    assert r1["response_frequency_pct"] == pytest.approx(30.0)
+    assert r1["pdb_id"] == "1EEZ"
+    assert int(r1["reference_year"]) == 2021
+    assert r1["reference_journal"] == "Nat Immunol"
+    assert r1["reference_authors"] == "Doe J; Smith A"
+    assert r1["assay_location_in_reference"] == "Table S2"
+    assert r1["iedb_modified_residues"] == "M4"
+    assert r1["iedb_modifications"] == "Oxidation"
+    assert r1["source_molecule"] == "Protein X"
+    assert int(r1["epitope_start_pos"]) == 10
+    assert int(r1["epitope_end_pos"]) == 18
+
+    r2 = df.loc[df["assay_iri"] == "http://iedb.org/assay/2"].iloc[0]
+    assert r2["restriction_evidence"] == "monoallelic"
+    assert bool(r2["is_predicted_restriction"]) is False
+    assert (
+        r2["mhc_restriction_evidence_code"] == "Statistically inferred by motif or alleles present"
+    )
+
+    r3 = df.loc[df["assay_iri"] == "http://iedb.org/assay/3"].iloc[0]
+    assert r3["restriction_evidence"] == "unknown"
+    assert bool(r3["is_predicted_restriction"]) is False
+    assert r3["mhc_restriction_evidence_code"] == "Elution with MHC specific antibody - W6/32"
+    assert r3["host_sex"] == "M"
+    assert int(r3["n_subjects_tested"]) == 5
+    assert pd.isna(r3["n_subjects_responded"])
+    assert pd.isna(r3["response_frequency_pct"])

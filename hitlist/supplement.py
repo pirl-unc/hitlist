@@ -304,6 +304,26 @@ def scan_supplementary(
                 "pmid": pmid,
                 "submission_id": "",
                 "reference_title": entry.get("study_label", ""),
+                "reference_authors": defaults.get("reference_authors", ""),
+                "reference_journal": defaults.get("reference_journal", ""),
+                "reference_year": (
+                    pd.Series(
+                        [defaults.get("reference_year", pd.NA)] * len(df),
+                        dtype="Int64",
+                    )
+                ),
+                "source_molecule": (
+                    df["source_molecule"].str.strip().to_numpy()
+                    if "source_molecule" in df.columns
+                    else ""
+                ),
+                "source_molecule_iri": "",
+                "molecule_parent": "",
+                "molecule_parent_iri": "",
+                "epitope_start_pos": pd.Series([pd.NA] * len(df), dtype="Int64"),
+                "epitope_end_pos": pd.Series([pd.NA] * len(df), dtype="Int64"),
+                "iedb_modified_residues": "",
+                "iedb_modifications": "",
                 "source_organism": (
                     df["source_organism"].str.strip().to_numpy()
                     if "source_organism" in df.columns
@@ -315,7 +335,13 @@ def scan_supplementary(
                     else species_default
                 ),
                 "host": defaults.get("host", ""),
+                "host_sex": (
+                    df["host_sex"].str.strip().to_numpy()
+                    if "host_sex" in df.columns
+                    else defaults.get("host_sex", "")
+                ),
                 "host_age": "",
+                "host_geolocation": defaults.get("host_geolocation", ""),
                 # Per-row host_mhc_types (when present in the supplement CSV or
                 # manifest defaults) preserves measured per-animal/haplotype
                 # allele sets for multi-animal non-model studies (#980); when
@@ -333,6 +359,7 @@ def scan_supplementary(
                 "cell_name": cell_name,
                 "culture_condition": culture_condition,
                 "antigen_processing_comments": "",
+                "assay_location_in_reference": "",
                 "assay_comments": "",
                 "qualitative_measurement": "",
                 # Supplementary rows are MS-only (is_binding_assay=False)
@@ -345,6 +372,11 @@ def scan_supplementary(
                 "measurement_inequality": "",
                 "quantitative_measurement": "",
                 "quantitative_value": float("nan"),
+                "n_subjects_tested": pd.Series([pd.NA] * len(df), dtype="Int64"),
+                "n_subjects_responded": pd.Series([pd.NA] * len(df), dtype="Int64"),
+                "response_frequency_pct": float("nan"),
+                "pdb_id": "",
+                "mhc_restriction_evidence_code": defaults.get("mhc_restriction_evidence_code", ""),
                 "is_binding_assay": False,
                 "is_ms_observation": True,
                 "assay_modality": "ms",

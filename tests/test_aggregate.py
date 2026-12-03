@@ -458,3 +458,214 @@ def test_attribute_peptides_not_loaded_and_autoload(monkeypatch):
     assert summary.loc[0, "ms_attribution_tier"] == EXACT_REQUESTED_MHC
     assert summary.loc[0, "n_pmids"] == 1
     assert summary.loc[0, "ms_pmids"] == "99999"
+
+
+# ── Completeness, predicted-restriction, and provenance tripwire (#1062) ────
+
+
+def test_multiallelic_provenances_stay_synchronized_with_vocabulary():
+    from hitlist.aggregate import _MULTIALLELIC_PROVENANCES
+    from hitlist.curation import MHC_ALLELE_PROVENANCE_VALUES
+
+    expected = set(MHC_ALLELE_PROVENANCE_VALUES) - {"exact", "unmatched"}
+    missing = expected - set(_MULTIALLELIC_PROVENANCES)
+    assert not missing, (
+        f"MHC_ALLELE_PROVENANCE_VALUES drifted from _MULTIALLELIC_PROVENANCES: {missing}"
+    )
+
+
+def test_attribute_peptides_excludes_pooled_over_diploid_from_donor_set():
+    from hitlist.aggregate import (
+        ANY_MHC_PEPTIDE,
+        CLASS_OR_SEROTYPE_ONLY,
+        DONOR_SET_AMBIGUOUS,
+        attribute_peptides,
+        summarize_peptide_attribution,
+    )
+
+    obs = pd.DataFrame(
+        [
+            # Cohort pool with class-only restriction -> CLASS_OR_SEROTYPE_ONLY (not DONOR_SET_AMBIGUOUS)
+            {
+                "peptide": "POOLCLASS",
+                "mhc_restriction": "HLA class I",
+                "mhc_allele_set": "HLA-A*02:01;HLA-A*01:01;HLA-B*07:02;HLA-B*44:02;HLA-C*05:01;HLA-C*07:02;HLA-A*24:02",
+                "mhc_allele_provenance": "pmid_class_pool",
+                "mhc_allele_set_completeness": "pooled_or_over_diploid",
+                "mhc_typing_resolution": "class_only",
+                "is_monoallelic": False,
+                "is_ms_observation": True,
+                "pmid": 41000001,
+            },
+            # Legacy mhc_bag_completeness="study_pool_over_diploid" alias -> normalized + excluded
+            {
+                "peptide": "LEGACYPOOL",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_allele_set": "HLA-A*02:01;HLA-A*01:01;HLA-B*07:02;HLA-B*44:02;HLA-C*05:01;HLA-C*07:02;HLA-A*24:02",
+                "mhc_allele_provenance": "pmid_locus_pool",
+                "mhc_bag_completeness": "study_pool_over_diploid",
+                "mhc_allele_cardinality": "multi_allele",
+                "is_monoallelic": False,
+                "is_ms_observation": True,
+                "pmid": 41000002,
+            },
+            # Single typed donor (complete) with newer provenance -> DONOR_SET_AMBIGUOUS
+            {
+                "peptide": "TYPEDDONOR",
+                "mhc_restriction": "HLA class I",
+                "mhc_allele_set": "HLA-A*02:01;HLA-B*07:02;HLA-C*07:02",
+                "mhc_allele_provenance": "peptide_attribution",
+                "mhc_allele_set_completeness": "complete",
+                "mhc_typing_resolution": "multi_allele",
+                "is_monoallelic": False,
+                "is_ms_observation": True,
+                "pmid": 41000003,
+            },
+        ]
+    )
+
+    attr = attribute_peptides(
+        ["POOLCLASS", "LEGACYPOOL", "TYPEDDONOR"],
+        obs,
+        requested_alleles=["HLA-A*02:01"],
+    ).set_index("peptide")
+
+    assert attr.loc["POOLCLASS", "ms_attribution_tier"] == CLASS_OR_SEROTYPE_ONLY
+    assert attr.loc["POOLCLASS", "donor_set_alleles"] == ""
+    assert attr.loc["POOLCLASS", "mhc_allele_set_completeness"] == "pooled_or_over_diploid"
+    assert attr.loc["POOLCLASS", "mhc_typing_resolution"] == "class_only"
+
+    assert attr.loc["LEGACYPOOL", "ms_attribution_tier"] == ANY_MHC_PEPTIDE
+    assert attr.loc["LEGACYPOOL", "donor_set_alleles"] == ""
+    assert attr.loc["LEGACYPOOL", "mhc_allele_set_completeness"] == "pooled_or_over_diploid"
+    assert attr.loc["LEGACYPOOL", "mhc_typing_resolution"] == "multi_allele"
+
+    assert attr.loc["TYPEDDONOR", "ms_attribution_tier"] == DONOR_SET_AMBIGUOUS
+    assert attr.loc["TYPEDDONOR", "matched_requested_alleles"] == "HLA-A*02:01"
+    assert attr.loc["TYPEDDONOR", "mhc_allele_set_completeness"] == "complete"
+
+    summary = summarize_peptide_attribution(attr.reset_index()).set_index("peptide")
+    assert (
+        summary.loc["POOLCLASS", "mhc_allele_set_completeness_values"] == "pooled_or_over_diploid"
+    )
+    assert summary.loc["POOLCLASS", "mhc_typing_resolution_values"] == "class_only"
+    assert summary.loc["TYPEDDONOR", "mhc_allele_set_completeness_values"] == "complete"
+    assert summary.loc["TYPEDDONOR", "mhc_typing_resolution_values"] == "multi_allele"
+
+
+def test_attribute_peptides_demotes_predicted_restriction_and_propagates_provenance():
+    from hitlist.aggregate import (
+        ANY_MHC_PEPTIDE,
+        DONOR_SET_AMBIGUOUS,
+        EXACT_REQUESTED_MHC,
+        PREDICTED_RESTRICTION,
+        attribute_peptides,
+        summarize_peptide_attribution,
+    )
+
+    obs = pd.DataFrame(
+        [
+            # 1. Predicted single-allele with NO donor set -> must NOT enter EXACT_REQUESTED_MHC
+            {
+                "peptide": "PREDONLY",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_allele_provenance": "exact",
+                "mhc_allele_set_completeness": "untyped",
+                "mhc_typing_resolution": "single_allele",
+                "is_monoallelic": False,
+                "is_predicted_restriction": True,
+                "restriction_evidence": "predicted",
+                "mhc_restriction_evidence_code": "Statistically inferred by motif or alleles present",
+                "is_ms_observation": True,
+                "pmid": 42000001,
+            },
+            # 2. Predicted single-allele WITH complete single-donor genotype -> DONOR_SET_AMBIGUOUS
+            {
+                "peptide": "PREDDONOR",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_allele_set": "HLA-A*02:01;HLA-B*07:02;HLA-C*07:02",
+                "mhc_allele_provenance": "sample_allele_match",
+                "mhc_allele_set_completeness": "complete",
+                "mhc_typing_resolution": "multi_allele",
+                "is_monoallelic": False,
+                "is_predicted_restriction": True,
+                "restriction_evidence": "predicted",
+                "mhc_restriction_evidence_code": "Statistically inferred by motif or alleles present",
+                "is_ms_observation": True,
+                "pmid": 42000002,
+            },
+            # 3. Uncurated row carrying raw IEDB evidence code (even if bool col absent/False)
+            {
+                "peptide": "RAWCODE",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_allele_provenance": "exact",
+                "mhc_allele_set_completeness": "untyped",
+                "mhc_typing_resolution": "single_allele",
+                "is_monoallelic": False,
+                "is_predicted_restriction": False,
+                "restriction_evidence": "unknown",
+                "mhc_restriction_evidence_code": "Statistically inferred by motif or alleles present",
+                "is_ms_observation": True,
+                "pmid": 42000003,
+            },
+            # 4. Curated monoallelic study with IEDB "Statistically inferred" code -> still EXACT!
+            {
+                "peptide": "MONOCUR",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_allele_provenance": "exact",
+                "mhc_allele_set_completeness": "complete",
+                "mhc_typing_resolution": "single_allele",
+                "is_monoallelic": True,
+                "is_predicted_restriction": False,
+                "restriction_evidence": "monoallelic",
+                "mhc_restriction_evidence_code": "Statistically inferred by motif or alleles present",
+                "is_ms_observation": True,
+                "pmid": 42000004,
+            },
+        ]
+    )
+
+    attr = attribute_peptides(
+        ["PREDONLY", "PREDDONOR", "RAWCODE", "MONOCUR"],
+        obs,
+        requested_alleles=["HLA-A*02:01", "HLA-B*07:02"],
+    ).set_index("peptide")
+
+    assert attr.loc["PREDONLY", "ms_attribution_tier"] == ANY_MHC_PEPTIDE
+    assert bool(attr.loc["PREDONLY", "is_predicted_restriction"]) is True
+    assert attr.loc["PREDONLY", "restriction_evidence"] == "predicted"
+    assert (
+        attr.loc["PREDONLY", "mhc_restriction_evidence_code"]
+        == "Statistically inferred by motif or alleles present"
+    )
+
+    assert attr.loc["PREDDONOR", "ms_attribution_tier"] == DONOR_SET_AMBIGUOUS
+    assert attr.loc["PREDDONOR", "matched_requested_alleles"] == "HLA-A*02:01;HLA-B*07:02"
+    assert bool(attr.loc["PREDDONOR", "is_predicted_restriction"]) is True
+
+    assert attr.loc["RAWCODE", "ms_attribution_tier"] == ANY_MHC_PEPTIDE
+    assert bool(attr.loc["RAWCODE", "is_predicted_restriction"]) is True
+
+    assert attr.loc["MONOCUR", "ms_attribution_tier"] == EXACT_REQUESTED_MHC
+    assert bool(attr.loc["MONOCUR", "is_predicted_restriction"]) is False
+    assert attr.loc["MONOCUR", "restriction_evidence"] == "monoallelic"
+
+    # Caller's own predicted_assignments can still promote PREDONLY to PREDICTED_RESTRICTION
+    pred_attr = attribute_peptides(
+        ["PREDONLY"],
+        obs,
+        requested_alleles=["HLA-A*02:01"],
+        predicted_assignments=pd.DataFrame({"peptide": ["PREDONLY"], "allele": ["HLA-A*02:01"]}),
+    )
+    assert pred_attr.loc[0, "ms_attribution_tier"] == PREDICTED_RESTRICTION
+
+    summary = summarize_peptide_attribution(attr.reset_index()).set_index("peptide")
+    assert summary.loc["PREDONLY", "n_predicted_restriction_observations"] == 1
+    assert bool(summary.loc["PREDONLY", "has_predicted_restriction"]) is True
+    assert summary.loc["PREDONLY", "restriction_evidence_values"] == "predicted"
+    assert summary.loc["MONOCUR", "n_predicted_restriction_observations"] == 0
+    assert bool(summary.loc["MONOCUR", "has_predicted_restriction"]) is False
+    assert summary.loc["MONOCUR", "restriction_evidence_values"] == "monoallelic"

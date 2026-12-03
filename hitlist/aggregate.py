@@ -19,7 +19,7 @@ from functools import lru_cache
 
 import pandas as pd
 
-from .curation import classify_tissue_anatomy, is_cancer_specific
+from .curation import MHC_ALLELE_PROVENANCE_VALUES, classify_tissue_anatomy, is_cancer_specific
 
 
 def _clean_tokens(series) -> list[str]:
@@ -305,16 +305,20 @@ ATTRIBUTION_TIER_ORDER: tuple[str, ...] = (
 _TIER_RANK: dict[str, int] = {tier: idx for idx, tier in enumerate(ATTRIBUTION_TIER_ORDER)}
 VALID_EVIDENCE_SCOPES: frozenset[str] = frozenset({"all", "requested_mhc", "any_mhc"})
 
-_MULTIALLELIC_PROVENANCES: frozenset[str] = frozenset(
+_EXACT_ONLY_PROVENANCES: frozenset[str] = frozenset({"exact", "unmatched"})
+_LEGACY_MULTIALLELIC_PROVENANCES: frozenset[str] = frozenset(
     {
-        "sample_allele_match",
-        "curated_sample_typing",
-        "pmid_class_pool",
         "donor_set",
         "multiallelic",
         "multiallelic_sample",
         "pooled_sample",
     }
+)
+_MULTIALLELIC_PROVENANCES: frozenset[str] = (
+    frozenset(MHC_ALLELE_PROVENANCE_VALUES) - _EXACT_ONLY_PROVENANCES
+) | _LEGACY_MULTIALLELIC_PROVENANCES
+_POOLED_COMPLETENESS_VALUES: frozenset[str] = frozenset(
+    {"pooled_or_over_diploid", "study_pool_over_diploid"}
 )
 
 _ATTRIBUTION_COLUMNS: tuple[str, ...] = (
@@ -325,6 +329,8 @@ _ATTRIBUTION_COLUMNS: tuple[str, ...] = (
     "mhc_restriction_normalized",
     "mhc_resolution",
     "mhc_allele_provenance",
+    "mhc_allele_set_completeness",
+    "mhc_typing_resolution",
     "donor_set_alleles",
     "observed_mhc_species",
     "mhc_species",
@@ -332,6 +338,9 @@ _ATTRIBUTION_COLUMNS: tuple[str, ...] = (
     "ms_outcome_status",
     "is_ms_observation",
     "is_monoallelic",
+    "is_predicted_restriction",
+    "restriction_evidence",
+    "mhc_restriction_evidence_code",
     "source_tissue",
     "antigen_expression_mode",
     "epitope_mutation_raw",
@@ -489,14 +498,43 @@ def _parse_token_field(raw: str) -> list[tuple[str, str, str]]:
 def _inspect_observation_mhc(row: dict[str, object]) -> dict[str, object]:
     raw_restriction = _clean_str(row.get("mhc_restriction", ""))
     raw_allele_set = _clean_str(row.get("mhc_allele_set", ""))
+    raw_host_mhc = _clean_str(row.get("host_mhc_types", ""))
     provenance = _clean_str(row.get("mhc_allele_provenance", "")).lower()
+    completeness = (
+        _clean_str(row.get("mhc_allele_set_completeness", ""))
+        or _clean_str(row.get("mhc_bag_completeness", ""))
+    ).lower()
+    if completeness == "study_pool_over_diploid":
+        completeness = "pooled_or_over_diploid"
+    typing_resolution = (
+        _clean_str(row.get("mhc_typing_resolution", ""))
+        or _clean_str(row.get("mhc_allele_cardinality", ""))
+    ).lower()
     is_mono = _is_truthy(row.get("is_monoallelic", False))
+    restriction_evidence = _clean_str(row.get("restriction_evidence", "")).lower()
+    raw_ev_code = _clean_str(row.get("mhc_restriction_evidence_code", ""))
+    raw_ev_lower = raw_ev_code.lower()
+    is_predicted = (
+        _is_truthy(row.get("is_predicted_restriction", False))
+        or restriction_evidence == "predicted"
+        or "prediction" in restriction_evidence
+        or "statistically inferred" in restriction_evidence
+        or (
+            not is_mono
+            and restriction_evidence in {"", "unknown"}
+            and ("statistically inferred" in raw_ev_lower or "prediction" in raw_ev_lower)
+        )
+    )
+    if is_mono and restriction_evidence in {"monoallelic", "experimental"}:
+        is_predicted = False
 
     restriction_tokens = _parse_token_field(raw_restriction)
     allele_set_tokens = _parse_token_field(raw_allele_set)
+    host_mhc_tokens = _parse_token_field(raw_host_mhc)
 
     exact_from_restriction = [t[0] for t in restriction_tokens if t[1] == "exact_allele"]
     exact_from_set = [t[0] for t in allele_set_tokens if t[1] == "exact_allele"]
+    exact_from_host = [t[0] for t in host_mhc_tokens if t[1] == "exact_allele"]
     non_exact_tokens = [
         (t[0], t[1])
         for t in restriction_tokens
@@ -504,19 +542,35 @@ def _inspect_observation_mhc(row: dict[str, object]) -> dict[str, object]:
     ]
     observed_species = sorted({t[2] for t in (*restriction_tokens, *allele_set_tokens) if t[2]})
 
+    is_pooled = completeness in _POOLED_COMPLETENESS_VALUES
     is_multiallelic_context = (
         provenance in _MULTIALLELIC_PROVENANCES
         or len(set(exact_from_restriction)) > 1
         or (len(set(exact_from_set)) > 1 and not is_mono)
+        or is_pooled
     )
 
     exact_measured: set[str] = set()
     donor_set: set[str] = set()
-    if (is_mono and len(set(exact_from_restriction)) == 1) or (
+    if is_predicted and not is_mono:
+        # Upstream predicted restriction (#1062 / #1064): never trust the single
+        # predicted allele as exact_measured. Only promote to donor_set when a
+        # usable non-pooled single-sample donor genotype is available.
+        if not is_pooled:
+            set_unique = set(exact_from_set)
+            host_unique = set(exact_from_host)
+            rest_unique = set(exact_from_restriction)
+            if len(set_unique) > 1 or (
+                set_unique and provenance in _MULTIALLELIC_PROVENANCES and set_unique != rest_unique
+            ):
+                donor_set = set_unique
+            elif len(host_unique) > 1:
+                donor_set = host_unique
+    elif (is_mono and len(set(exact_from_restriction)) == 1) or (
         not is_multiallelic_context and len(set(exact_from_restriction)) == 1
     ):
         exact_measured = set(exact_from_restriction)
-    else:
+    elif not is_pooled:
         donor_set = set(exact_from_restriction) | set(exact_from_set)
 
     if exact_measured:
@@ -545,6 +599,11 @@ def _inspect_observation_mhc(row: dict[str, object]) -> dict[str, object]:
         "normalized": normalized,
         "resolution": resolution,
         "provenance": provenance,
+        "completeness": completeness,
+        "typing_resolution": typing_resolution,
+        "is_predicted_restriction": is_predicted,
+        "restriction_evidence": restriction_evidence,
+        "mhc_restriction_evidence_code": raw_ev_code,
         "exact_measured": exact_measured,
         "donor_set": donor_set,
         "observed_mhc_species": ";".join(observed_species),
@@ -691,6 +750,11 @@ def attribute_peptides(
             "mhc_restriction_normalized": "",
             "mhc_resolution": "",
             "mhc_allele_provenance": "",
+            "mhc_allele_set_completeness": "",
+            "mhc_typing_resolution": "",
+            "is_predicted_restriction": False,
+            "restriction_evidence": "",
+            "mhc_restriction_evidence_code": "",
             "donor_set_alleles": "",
             "observed_mhc_species": "",
             "mhc_species": mhc_species or "",
@@ -823,6 +887,11 @@ def attribute_peptides(
                     "mhc_restriction_normalized": mhc_info["normalized"],
                     "mhc_resolution": mhc_info["resolution"],
                     "mhc_allele_provenance": mhc_info["provenance"],
+                    "mhc_allele_set_completeness": mhc_info["completeness"],
+                    "mhc_typing_resolution": mhc_info["typing_resolution"],
+                    "is_predicted_restriction": bool(mhc_info["is_predicted_restriction"]),
+                    "restriction_evidence": mhc_info["restriction_evidence"],
+                    "mhc_restriction_evidence_code": mhc_info["mhc_restriction_evidence_code"],
                     "donor_set_alleles": ";".join(sorted(mhc_info["donor_set"])),
                     "observed_mhc_species": mhc_info["observed_mhc_species"],
                     "mhc_species": _clean_str(rec.get("mhc_species", "")) or (mhc_species or ""),
@@ -886,6 +955,11 @@ def summarize_peptide_attribution(
         "n_endogenous_observations",
         "n_engineered_antigen_observations",
         "n_monoallelic_observations",
+        "n_predicted_restriction_observations",
+        "has_predicted_restriction",
+        "restriction_evidence_values",
+        "mhc_allele_set_completeness_values",
+        "mhc_typing_resolution_values",
         "ms_alleles",
         "n_alleles",
         "n_pmids",
@@ -944,6 +1018,11 @@ def summarize_peptide_attribution(
                     "n_endogenous_observations": 0,
                     "n_engineered_antigen_observations": 0,
                     "n_monoallelic_observations": 0,
+                    "n_predicted_restriction_observations": 0,
+                    "has_predicted_restriction": False,
+                    "restriction_evidence_values": "",
+                    "mhc_allele_set_completeness_values": "",
+                    "mhc_typing_resolution_values": "",
                     "ms_alleles": "",
                     "n_alleles": 0,
                     "n_pmids": 0,
@@ -1022,6 +1101,43 @@ def summarize_peptide_attribution(
         else:
             cedar_mutation_raw = ""
 
+        if "is_predicted_restriction" in matched.columns:
+            n_predicted_obs = int(matched["is_predicted_restriction"].astype(bool).sum())
+        else:
+            n_predicted_obs = 0
+
+        restriction_ev_vals = (
+            ";".join(
+                sorted(
+                    {_clean_str(val) for val in matched["restriction_evidence"] if _clean_str(val)}
+                )
+            )
+            if "restriction_evidence" in matched.columns
+            else ""
+        )
+        completeness_vals = (
+            ";".join(
+                sorted(
+                    {
+                        _clean_str(val)
+                        for val in matched["mhc_allele_set_completeness"]
+                        if _clean_str(val)
+                    }
+                )
+            )
+            if "mhc_allele_set_completeness" in matched.columns
+            else ""
+        )
+        typing_res_vals = (
+            ";".join(
+                sorted(
+                    {_clean_str(val) for val in matched["mhc_typing_resolution"] if _clean_str(val)}
+                )
+            )
+            if "mhc_typing_resolution" in matched.columns
+            else ""
+        )
+
         rows.append(
             {
                 **key_dict,
@@ -1037,6 +1153,11 @@ def summarize_peptide_attribution(
                 "n_monoallelic_observations": int(matched["is_monoallelic"].astype(bool).sum())
                 if "is_monoallelic" in matched.columns
                 else 0,
+                "n_predicted_restriction_observations": n_predicted_obs,
+                "has_predicted_restriction": bool(n_predicted_obs > 0),
+                "restriction_evidence_values": restriction_ev_vals,
+                "mhc_allele_set_completeness_values": completeness_vals,
+                "mhc_typing_resolution_values": typing_res_vals,
                 "ms_alleles": ";".join(sorted(all_alleles)),
                 "n_alleles": len(all_alleles),
                 "n_endogenous_observations": int(modes.eq("endogenous").sum()),

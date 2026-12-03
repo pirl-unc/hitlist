@@ -4223,13 +4223,16 @@ def restriction_evidence_for_row(
     assay_method: str = "",
     response_measured: str = "",
     qualitative_measurement: str = "",
+    mhc_restriction_evidence_code: str = "",
 ) -> str:
     """Classify how a row establishes its named MHC restriction.
 
     A restriction must name one resolved molecule before it can carry a
     positive evidence claim. Curated PMID rules win over safe structural
     inference; uncurated multi-allelic observations remain ``unknown`` even
-    when their source export happens to contain a four-digit allele.
+    when their source export happens to contain a four-digit allele, unless
+    the source export itself explicitly tags the restriction as statistically
+    inferred or predicted (#1064).
     """
     if not _is_resolved_allele(mhc_restriction):
         return "unknown"
@@ -4265,6 +4268,9 @@ def restriction_evidence_for_row(
         return "experimental"
     if is_monoallelic:
         return "monoallelic"
+    ev_lower = str(mhc_restriction_evidence_code or "").strip().lower()
+    if ev_lower and ("statistically inferred" in ev_lower or "prediction" in ev_lower):
+        return "predicted"
     return "unknown"
 
 

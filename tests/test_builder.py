@@ -600,11 +600,16 @@ def _full_obs_fixture(n_rows: int = 50) -> pd.DataFrame:
             "mhc_restriction": ["HLA-A*02:01"] * n_rows,
             "mhc_allele_provenance": ["exact"] * n_rows,
             "restriction_evidence": ["monoallelic"] * n_rows,
+            "mhc_restriction_evidence_code": ["Single allele present"] * n_rows,
             "allele_resolution": ["four_digit"] * n_rows,
             "serotype": ["A2"] * n_rows,
             "serotype_source": ["derived"] * n_rows,
             "host": ["Donor-1"] * n_rows,
+            "host_sex": ["M"] * n_rows,
             "host_age": [""] * n_rows,
+            "host_geolocation": ["Germany"] * n_rows,
+            "iedb_modifications": [""] * n_rows,
+            "reference_journal": ["Nature"] * n_rows,
             "process_type": ["natural"] * n_rows,
             "disease": ["healthy"] * n_rows,
             "disease_stage": [""] * n_rows,
@@ -1338,3 +1343,38 @@ def test_flanking_empty_frame_has_no_duplicate_column():
     pd.DataFrame({"peptide": ["A"], "_canonical_species": ["x"]}).merge(
         renamed, on=["peptide", "_canonical_species"], how="left"
     )
+
+
+def test_cross_source_consistency_audit_and_backfill():
+    """Shared IEDB/CEDAR assay IRIs backfill blank winner fields and report conflicts (#1064)."""
+    from hitlist.builder import audit_and_reconcile_cross_source_duplicates
+
+    df = pd.DataFrame(
+        {
+            "assay_iri": [
+                "http://www.iedb.org/assay/100",
+                "https://cedar.iedb.org/assay/100",
+                "http://www.iedb.org/assay/200",
+                "https://cedar.iedb.org/assay/200",
+            ],
+            "mhc_restriction_evidence_code": [
+                "Elution with MHC specific antibody - W6/32",
+                "Elution with MHC specific antibody - W6/32",
+                "Single allele present",
+                "Statistically inferred by motif or alleles present",
+            ],
+            "host_sex": ["", "F", "M", "M"],
+            "n_subjects_tested": pd.array([pd.NA, 12, 5, 6], dtype="Int64"),
+            "pdb_id": ["", "1EEZ", "2GUO", "2GUO"],
+        }
+    )
+    key = pd.Series(["/assay/100", "/assay/100", "/assay/200", "/assay/200"])
+    identified = pd.Series([True, True, True, True])
+
+    conflicts = audit_and_reconcile_cross_source_duplicates(df, key, identified)
+    # Winner row 0 backfilled from CEDAR row 1 with zero conflicts on assay/100.
+    assert df.loc[0, "host_sex"] == "F"
+    assert int(df.loc[0, "n_subjects_tested"]) == 12
+    assert df.loc[0, "pdb_id"] == "1EEZ"
+    # Genuine conflicts on assay/200 are reported per column.
+    assert conflicts == {"mhc_restriction_evidence_code": 1, "n_subjects_tested": 1}
