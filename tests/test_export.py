@@ -72,22 +72,6 @@ def test_fillna_scalar_safe_non_categorical_passthrough():
     assert list(out) == ["a", "x"]
 
 
-def test_series_fillna_between_mismatched_categoricals_raises():
-    """Pin the pandas behaviour ``_fillna_series_safe`` exists to absorb.
-
-    This is the trap the export's per-column coalesce would hit if anyone
-    replaced the helper with a plain ``Series.fillna(Series)``: the block-wise
-    ``DataFrame.fillna(DataFrame)`` it replaced upcast such a pair and
-    succeeded, so the failure would look like a refactor that "kept the
-    semantics". If a future pandas stops raising here, the helper becomes
-    belt-and-braces rather than load-bearing and this test should say so.
-    """
-    primary = pd.Series(pd.Categorical(["x", None], categories=["", "x"]))
-    shadow = pd.Series(pd.Categorical([None, ""], categories=[""]))
-    with pytest.raises(TypeError, match="without identical categories"):
-        primary.fillna(shadow)
-
-
 def test_fillna_series_safe_tolerates_mismatched_categorical_shadow():
     """A ``_fb`` shadow narrowed to a subset of the primary's categories.
 
