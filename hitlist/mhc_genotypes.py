@@ -1607,15 +1607,28 @@ def _untyped_typing_resolution(
     mhc_class: str = "",
     locus_set: str = "",
     serotypes: str = "",
+    host_mhc_types: str = "",
 ) -> str:
     """Classify typing resolution when no exact alleles are present in ``mhc_allele_set`` (#1055)."""
     rest = str(mhc_restriction or "").strip()
     parsed_rest = mhcgnomes.parse(rest, raise_on_error=False) if rest else None
     if str(serotypes or "").strip() or isinstance(parsed_rest, Serotype):
         return "serotype_only"
+    class_hint = _normalize_class_hint(mhc_class)
+    if str(host_mhc_types or "").strip():
+        for chunk in _CLASS_SPLIT_RE.split(str(host_mhc_types)):
+            c = chunk.strip()
+            if not c:
+                continue
+            p = mhcgnomes.parse(c, raise_on_error=False)
+            if isinstance(p, Serotype):
+                tok_cls = _mhc_class_from_parsed(p)
+                if class_hint in {"I", "II"} and tok_cls in {"I", "II"} and tok_cls != class_hint:
+                    continue
+                return "serotype_only"
     if str(locus_set or "").strip() or isinstance(parsed_rest, (Gene, Class2Locus)):
         return "locus_only"
-    if isinstance(parsed_rest, MhcClass) or _normalize_class_hint(mhc_class):
+    if isinstance(parsed_rest, MhcClass) or class_hint:
         return "class_only"
     return "unknown"
 
@@ -1641,6 +1654,7 @@ def _classify_allele_set_quality(
             mhc_class=mhc_class,
             locus_set=locus_set,
             serotypes=serotypes,
+            host_mhc_types=host_mhc_types,
         )
         return resolution, "untyped", "untyped"
 

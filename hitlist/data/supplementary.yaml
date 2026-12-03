@@ -742,3 +742,25 @@
     source_tissue: Kidney
     process_type: No immunization
     disease: healthy
+- pmid: 33858848
+  file: marcu_2021_hla_ligand_atlas_iedb_gap.csv.gz
+  sha256: c52502412254a64008eade6303626092ab50d64f3f32a290a79a839da54e5652
+  size_bytes: 166596
+  study_label: "Marcu 2021 — HLA Ligand Atlas 2020.12 (peptides absent from IEDB mirror)"
+  source: "HLA Ligand Atlas release 2020.12 (https://hla-ligand-atlas.org/data; PXD019643; CC BY 4.0); doi:10.1136/jitc-2020-002071"
+  note: >
+    18,444 donor x tissue x HLA-class observations (10,306 unique valid 20-AA peptides:
+    545 HLA-I + 17,899 HLA-II) from HLA Ligand Atlas 2020.12 whose peptide sequences
+    are completely absent from IEDB's PMID 33858848 mirror (zero peptide overlap,
+    preventing double-counting). Every row carries exact 4-digit donor HLA-I or
+    paired HLA-II alleles from donors.tsv.gz and organ/donor provenance (#705).
+    See marcu_2021_hla_ligand_atlas_iedb_gap_source.yaml.
+  defaults:
+    host: Homo sapiens (human)
+    species: Homo sapiens
+    source_organism: Homo sapiens
+    culture_condition: Direct Ex Vivo
+    cell_name: cell found in tissue
+    source_tissue: ""
+    process_type: No immunization
+    disease: healthy

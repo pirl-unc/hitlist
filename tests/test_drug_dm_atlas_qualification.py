@@ -378,10 +378,10 @@ def test_real_corpus_flucloxacillin_and_atlas_reconciliation():
     assert n_shared == 1_122
     assert n_unmapped == 6  # 3 "Filler Assay - delete." + 3 blank sHLA rows
 
-    # 2. HLA Ligand Atlas (#855): replay restriction_evidence_for_row on all 901,613 rows
+    # 2. HLA Ligand Atlas (#855): replay restriction_evidence_for_row on all 901,613 IEDB rows
     atlas = dset.to_table(
         columns=["mhc_class", "mhc_restriction", "assay_method", "response_measured"],
-        filter=ds.field("pmid") == 33858848,
+        filter=(ds.field("pmid") == 33858848) & (ds.field("source") == "iedb"),
     ).to_pandas()
     assert len(atlas) == 901_613
     replayed = [
