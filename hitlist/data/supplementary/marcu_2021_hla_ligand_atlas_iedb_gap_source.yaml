@@ -1,0 +1,24 @@
+# Provenance record for marcu_2021_hla_ligand_atlas_iedb_gap.csv.gz (#705)
+source_id: marcu_2021_hla_ligand_atlas_iedb_gap
+pmid: 33858848
+study_label: "Marcu 2021 — HLA Ligand Atlas 2020.12 (peptides absent from IEDB mirror)"
+citation: "Marcu et al., J Immunother Cancer 2021;9:e002071 (doi:10.1136/jitc-2020-002071)"
+release: "2020.12"
+source_url: "https://hla-ligand-atlas.org/data"
+source_accession: "PXD019643"
+license: "CC BY 4.0 (HLA Ligand Atlas 2020.12)"
+deduplication_policy: >
+  Contains ONLY donor x tissue x HLA-class hits whose peptide sequence is completely
+  absent from IEDB's PMID 33858848 mirror (901,613 rows / 212,940 unique peptides),
+  preventing any double-counting against IEDB while recovering 10,306 valid 20-AA
+  peptides (18,444 observations: 545 HLA-I + 17,899 HLA-II, largely 8-11mer HLA-II
+  peptides omitted by IEDB) with exact 4-digit donor HLA genotypes from donors.tsv.gz.
+n_observations: 18444
+n_unique_peptides: 10306
+n_class1_observations: 545
+n_class2_observations: 17899
+n_donors: 21
+n_tissues: 29
+output_file: marcu_2021_hla_ligand_atlas_iedb_gap.csv.gz
+sha256: c52502412254a64008eade6303626092ab50d64f3f32a290a79a839da54e5652
+size_bytes: 166596

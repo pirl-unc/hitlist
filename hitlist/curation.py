@@ -189,6 +189,10 @@ PMID_ENTRY_FIELDS = MappingProxyType(
         "restriction_evidence_rules": "condition-matched restriction-evidence overrides (#415)",
         "aliases": "citation provenance (withdrawn_pmid, benchmark dataset names)",
         "peptide_attributions": "relative path to a per-peptide sample-attribution CSV (#360)",
+        "peptide_attribution_alleles": (
+            "per-sample exact allele map used only by peptide_attributions (never flattened "
+            "into a study-wide pmid_class_pool for unattributed cohorts)"
+        ),
         "peptide_attribution_restrictions": (
             "reported restrictions eligible for the peptide map; scanner and index repair (#534)"
         ),
@@ -3516,6 +3520,20 @@ def _pmid_sample_alleles(pmid_int: int) -> dict[str, frozenset[str]]:
         alleles = _parse_sample_mhc_field(sample.get("mhc"))
         if alleles:
             out[label] = alleles
+    for key in ("peptide_attribution_alleles", "hla_alleles"):
+        hla_map = entry.get(key)
+        if isinstance(hla_map, dict):
+            for label, raw_alleles in hla_map.items():
+                label_s = str(label or "").strip()
+                if not label_s or label_s in out:
+                    continue
+                alleles = _parse_sample_mhc_field(
+                    " ".join(str(a) for a in raw_alleles)
+                    if isinstance(raw_alleles, (list, tuple))
+                    else raw_alleles
+                )
+                if alleles:
+                    out[label_s] = alleles
     return out
 
 
@@ -3532,7 +3550,8 @@ def _pmid_peptide_attributions(pmid_int: int) -> dict[str, frozenset[str]]:
     sample identity without replacing the reported restriction.
 
     The CSV must have columns ``peptide`` and ``sample_label`` (semicolon-
-    joined when a peptide was observed in multiple samples).
+    joined when a peptide was observed in multiple samples), and may
+    optionally carry ``mhc_class`` and/or ``source_tissue`` scope columns.
 
     Returns an empty mapping when no attribution CSV is registered.
     """
@@ -3549,8 +3568,50 @@ def _pmid_peptide_attributions(pmid_int: int) -> dict[str, frozenset[str]]:
     for pep, labels in zip(table["peptide"].astype(str), table["sample_label"].astype(str)):
         sample_set = frozenset(s for s in labels.split(";") if s)
         if pep and sample_set:
-            out[pep] = sample_set
+            prev = out.get(pep)
+            out[pep] = sample_set if prev is None else (prev | sample_set)
     return out
+
+
+@lru_cache(maxsize=512)
+def _pmid_scoped_peptide_attributions(
+    pmid_int: int,
+) -> tuple[bool, dict[tuple[str, str, str], frozenset[str]]]:
+    """Optional class/tissue-scoped view of a PMID's ``peptide_attributions`` CSV.
+
+    Returns ``(has_scope_cols, {(peptide, mhc_class, source_tissue_lower): frozenset(labels)})``.
+    When the CSV has neither ``mhc_class`` nor ``source_tissue`` columns, returns
+    ``(False, {})`` so callers use the unscoped map directly without overhead.
+    """
+    overrides = load_pmid_overrides()
+    entry = overrides.get(pmid_int)
+    if entry is None:
+        return False, {}
+    rel_path = entry.get("peptide_attributions")
+    if not rel_path:
+        return False, {}
+    csv_path = _asset_path(rel_path)
+    header = pd.read_csv(csv_path, nrows=0).columns.tolist()
+    has_cls = "mhc_class" in header
+    has_tissue = "source_tissue" in header
+    if not (has_cls or has_tissue):
+        return False, {}
+    cols = ["peptide", "sample_label"]
+    if has_cls:
+        cols.append("mhc_class")
+    if has_tissue:
+        cols.append("source_tissue")
+    table = pd.read_csv(csv_path, usecols=cols, dtype=str).fillna("")
+    cls_col = table["mhc_class"].str.strip() if has_cls else [""] * len(table)
+    tis_col = table["source_tissue"].str.strip().str.casefold() if has_tissue else [""] * len(table)
+    out: dict[tuple[str, str, str], frozenset[str]] = {}
+    for pep, labels, cls_v, tis_v in zip(table["peptide"], table["sample_label"], cls_col, tis_col):
+        sample_set = frozenset(s for s in labels.split(";") if s)
+        if pep and sample_set:
+            key = (pep, cls_v, tis_v)
+            prev = out.get(key)
+            out[key] = sample_set if prev is None else (prev | sample_set)
+    return True, out
 
 
 def _coerce_pmid(pmid: int | str) -> int | None:
@@ -3699,7 +3760,7 @@ def peptide_alleles_for_pmid(pmid: int | str) -> Mapping[str, frozenset[str]]:
     -----
     **Empty for most studies, and that is not an error.**  It requires a
     ``peptide_attributions`` CSV, which only a handful of PMIDs have — as
-    of version 1.57.1, PMIDs 31844290 and 36423003.  A sentinel test pins
+    of version 2.73.0, PMIDs 28832583, 29242379, 31844290, and 36423003.  A sentinel test pins
     that list so this sentence fails loudly rather than going quietly
     stale.  Every other study returns an empty map, so a caller must treat
     "no entry" as "not narrowed", never as "no alleles".  This is worth
@@ -3802,6 +3863,7 @@ def _clear_peptide_attribution_caches() -> None:
     whole chain gone, and previously had to know to clear two caches --
     which is the kind of thing a test forgets exactly once.
     """
+    _pmid_scoped_peptide_attributions.cache_clear()
     _peptide_typings_by_pmid.cache_clear()
     _peptide_alleles_by_pmid.cache_clear()
 
@@ -3814,7 +3876,11 @@ peptide_typings_for_pmid.cache_clear = _clear_peptide_attribution_caches
 
 
 def attribute_peptide_to_per_sample_typings(
-    pmid: int | str, peptide: str
+    pmid: int | str,
+    peptide: str,
+    *,
+    mhc_class: str = "",
+    source_tissue: str = "",
 ) -> tuple[tuple[str, frozenset[str]], ...]:
     """Per-donor view of :func:`attribute_peptide_to_sample_alleles`.
 
@@ -3822,15 +3888,37 @@ def attribute_peptide_to_per_sample_typings(
     each matched donor that observed the peptide, instead of merging
     them into one allele union.  Empty tuple when no attribution applies.
 
-    The scanner uses this to emit one observation row per matched donor
-    (issue #236), so polyspecific cohort rows decompose cleanly into
-    per-sample rows with that donor's specific typing — instead of one
-    row carrying the union of (e.g.) 15 alleles across 3 donors.  For an
-    already resolved observation, the donor label is attached without
-    rewriting the source's reported restriction (issue #414).
+    When ``mhc_class`` or ``source_tissue`` is supplied and the PMID's
+    attribution CSV carries matching scope columns, restricts donor
+    matches to that MHC class and/or tissue cohort and drops any donor
+    with zero alleles in ``mhc_class`` (preventing cross-class or
+    cross-tissue misattribution in multi-cohort studies).
     """
     if not peptide:
         return ()
+    cls_norm = str(mhc_class or "").strip()
+    tis_norm = str(source_tissue or "").strip().casefold()
+    pmid_int = _coerce_pmid(pmid)
+    if pmid_int is not None and (cls_norm or tis_norm):
+        has_scope, scoped = _pmid_scoped_peptide_attributions(pmid_int)
+        if has_scope:
+            samples = (
+                scoped.get((peptide, cls_norm, tis_norm))
+                or scoped.get((peptide, cls_norm, ""))
+                or scoped.get((peptide, "", tis_norm))
+                or scoped.get((peptide, "", ""))
+            )
+            if not samples:
+                return ()
+            sample_alleles = _pmid_sample_alleles(pmid_int)
+            per_sample = []
+            for label in sorted(samples):
+                alleles = sample_alleles.get(label, frozenset())
+                if cls_norm and alleles:
+                    alleles = _filter_alleles_by_class(alleles, cls_norm)
+                if alleles:
+                    per_sample.append((label, alleles))
+            return tuple(per_sample)
     return peptide_typings_for_pmid(pmid).get(peptide, ())
 
 
@@ -4576,6 +4664,7 @@ def _clear_curation_caches() -> None:
         _pmid_allele_pool,
         _pmid_sample_alleles,
         _pmid_peptide_attributions,
+        _pmid_scoped_peptide_attributions,
         _peptide_typings_by_pmid,
         _peptide_alleles_by_pmid,
         _class_i_prediction_scope,

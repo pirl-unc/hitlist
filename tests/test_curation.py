@@ -3557,9 +3557,51 @@ def test_registered_pmids_with_peptide_attributions_match_documentation():
     with_attributions = {
         pmid for pmid, entry in load_pmid_overrides().items() if entry.get("peptide_attributions")
     }
-    assert with_attributions == {31844290, 36423003}, (
+    assert with_attributions == {28832583, 29242379, 31844290, 36423003}, (
         "update the caveat in peptide_alleles_for_pmid / peptide_typings_for_pmid"
     )
+
+
+def test_scoped_peptide_attributions_28832583_and_29242379():
+    """Verify tissue-scoped (28832583) and class-scoped (29242379) deconvolution (#33, #37)."""
+    from hitlist.curation import (
+        attribute_peptide_to_per_sample_typings,
+        expand_allele_set,
+        peptide_typings_for_pmid,
+    )
+
+    # 1. Bassani-Sternberg 2017 (PMID 28832583): tissue-scoped blood vs skin attribution
+    bs_typings = peptide_typings_for_pmid(28832583)
+    assert len(bs_typings) == 46_136
+    # Pick a peptide present in both blood and skin cohorts and confirm scoping separates them
+    any_pep = next(iter(bs_typings))
+    blood = attribute_peptide_to_per_sample_typings(
+        28832583, any_pep, mhc_class="I", source_tissue="blood"
+    )
+    skin = attribute_peptide_to_per_sample_typings(
+        28832583, any_pep, mhc_class="I", source_tissue="skin"
+    )
+    assert blood or skin
+    for lbl, alleles in blood:
+        assert "TIL" not in lbl
+        assert 4 <= len(alleles) <= 6
+    for lbl, alleles in skin:
+        assert "TIL" in lbl
+        assert 4 <= len(alleles) <= 6
+
+    # 2. Chong 2018 (PMID 29242379): class-scoped Class I vs Class II attribution
+    chong_typings = peptide_typings_for_pmid(29242379)
+    assert len(chong_typings) >= 100_000
+    # Unattributed peptide in 29242379 MUST stay unmatched (no B-LCL pool bleed to UWB1.289!)
+    aset, prov, size = expand_allele_set("HLA class I", "", 29242379, "I")
+    assert (aset, prov, size) == ("", "unmatched", 0)
+    # Class II meningioma peptide gets paired Class II alleles only, not Class I
+    c2_sample = next(
+        p for p, entries in chong_typings.items() if any(lbl == "3830-NJF" for lbl, _ in entries)
+    )
+    c2_hits = attribute_peptide_to_per_sample_typings(29242379, c2_sample, mhc_class="II")
+    assert any(lbl == "3830-NJF" and len(als) == 10 for lbl, als in c2_hits)
+    assert all(not any(a.startswith("HLA-A*") for a in als) for _, als in c2_hits)
 
 
 def test_peptide_alleles_for_pmid_is_empty_without_attributions():

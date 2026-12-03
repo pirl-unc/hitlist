@@ -409,6 +409,15 @@ def scan(
         resolve_mhc_annotation,
     )
 
+    try:
+        import inspect as _inspect
+
+        _attr_accepts_scope = (
+            "mhc_class" in _inspect.signature(attribute_peptide_to_per_sample_typings).parameters
+        )
+    except (TypeError, ValueError):
+        _attr_accepts_scope = False
+
     if mhc_species is not None:
         mhc_species = normalize_species(mhc_species)
     min_res_rank = allele_resolution_rank(min_allele_resolution) if min_allele_resolution else None
@@ -876,15 +885,22 @@ def scan(
                     restrict_cache.clear()
                 restrict_cache[restrict_key] = restrict_result
 
-            per_sample_typings: tuple[tuple[str, frozenset[str]], ...] = ()
-            if bare_peptide and attr_applies:
-                per_sample_typings = attribute_peptide_to_per_sample_typings(pmid, bare_peptide)
-
             row_mhc_class = (
                 classify_result.get("mhc_class", mhc_fields.get("mhc_class", ""))
                 if classify_source
                 else mhc_fields.get("mhc_class", "")
             )
+            per_sample_typings: tuple[tuple[str, frozenset[str]], ...] = ()
+            if bare_peptide and attr_applies:
+                if _attr_accepts_scope:
+                    per_sample_typings = attribute_peptide_to_per_sample_typings(
+                        pmid,
+                        bare_peptide,
+                        mhc_class=row_mhc_class,
+                        source_tissue=source_tissue,
+                    )
+                else:
+                    per_sample_typings = attribute_peptide_to_per_sample_typings(pmid, bare_peptide)
             quant_val = _parse_float(quant_meas) if quant_meas else float("nan")
 
             if per_sample_typings or not fast_path_ok:

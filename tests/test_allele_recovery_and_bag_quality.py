@@ -403,6 +403,28 @@ def test_typing_resolution_and_completeness_fixes_1055():
     )
     assert (res, comp) == ("serotype_only", "untyped")
 
+    # Serotypes carried in host_mhc_types (e.g. PMID 29557506 Tübingen biobank) -> serotype_only
+    res, comp, _ = mhc_genotypes._classify_allele_set_quality(
+        "",
+        "unmatched",
+        "HLA-A1;HLA-A11;HLA-B15;HLA-B35",
+        "",
+        mhc_class="I",
+        mhc_restriction="HLA class I",
+    )
+    assert (res, comp) == ("serotype_only", "untyped")
+
+    # Cross-class serotype in host_mhc_types does not promote Class II row to serotype_only
+    res, comp, _ = mhc_genotypes._classify_allele_set_quality(
+        "",
+        "unmatched",
+        "HLA-A1;HLA-B35",
+        "",
+        mhc_class="II",
+        mhc_restriction="HLA class II",
+    )
+    assert (res, comp) == ("class_only", "untyped")
+
     res, comp, _ = mhc_genotypes._classify_allele_set_quality(
         "", "unmatched", "", "", mhc_class="II", mhc_restriction="HLA-DR"
     )
