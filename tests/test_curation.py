@@ -3557,7 +3557,7 @@ def test_registered_pmids_with_peptide_attributions_match_documentation():
     with_attributions = {
         pmid for pmid, entry in load_pmid_overrides().items() if entry.get("peptide_attributions")
     }
-    assert with_attributions == {28832583, 29242379, 31844290, 36423003}, (
+    assert with_attributions == {28832583, 29242379, 31154438, 31844290, 35239002, 36423003}, (
         "update the caveat in peptide_alleles_for_pmid / peptide_typings_for_pmid"
     )
 
@@ -3612,6 +3612,77 @@ def test_scoped_peptide_attributions_28832583_and_29242379():
         assert not any(a.startswith("HLA-A*") for a in als)
         _, prov_c2, sz_c2 = expand_allele_set("HLA class II", "", 29242379, "II", als)
         assert prov_c2 == "peptide_attribution" and sz_c2 == len(als)
+
+
+def test_disease_scoped_peptide_attributions_31154438_and_35239002():
+    """Verify disease-scoped deconvolution for Shraibman 2019 (31154438) and Nelde 2022 (35239002)."""
+    from hitlist.curation import (
+        attribute_peptide_to_per_sample_typings,
+        expand_allele_set,
+        peptide_typings_for_pmid,
+    )
+
+    # 1. Shraibman 2019 (PMID 31154438, PRIDE PXD008127): brain cancer (GBM) vs AS
+    sh_typings = peptide_typings_for_pmid(31154438)
+    assert len(sh_typings) >= 24_000
+    gbm_hits = attribute_peptide_to_per_sample_typings(
+        31154438, "AAAAAQSVY", mhc_class="I", disease="brain cancer"
+    )
+    assert gbm_hits
+    assert all(not lbl.startswith("BZ-") for lbl, _ in gbm_hits)
+    for _, alleles in gbm_hits:
+        assert isinstance(alleles, frozenset)
+        assert 4 <= len(alleles) <= 6
+        loci = {a.split("*")[0] for a in alleles}
+        assert {"HLA-A", "HLA-B", "HLA-C"}.issubset(loci)
+        _, prov, sz = expand_allele_set("HLA class I", "", 31154438, "I", alleles)
+        assert prov == "peptide_attribution" and sz == len(alleles)
+    # Healthy controls have no 4-digit genotypes in PXD008127 -> must not bleed from GBM/AS
+    assert (
+        attribute_peptide_to_per_sample_typings(
+            31154438, "AAAAAQSVY", mhc_class="I", disease="healthy"
+        )
+        == ()
+    )
+    # Ankylosing spondylitis cohort returns BZ-* donors only
+    as_pep = next(
+        p for p, entries in sh_typings.items() if any(lbl.startswith("BZ-") for lbl, _ in entries)
+    )
+    as_hits = attribute_peptide_to_per_sample_typings(
+        31154438, as_pep, mhc_class="I", disease="ankylosing spondylitis"
+    )
+    assert as_hits and all(lbl.startswith("BZ-") for lbl, _ in as_hits)
+    for _, alleles in as_hits:
+        assert isinstance(alleles, frozenset)
+        assert 4 <= len(alleles) <= 6
+
+    # 2. Nelde 2022 (PMID 35239002, PRIDE PXD025716): AML vs CLL vs healthy (64 complete donors)
+    ne_typings = peptide_typings_for_pmid(35239002)
+    assert len(ne_typings) >= 95_000
+    aml_hits = attribute_peptide_to_per_sample_typings(
+        35239002, "AAAAAAAQSVY", mhc_class="I", disease="acute myeloid leukemia"
+    )
+    cll_hits = attribute_peptide_to_per_sample_typings(
+        35239002, "AAAAAAAQSVY", mhc_class="I", disease="chronic lymphocytic leukemia"
+    )
+    healthy_hits = attribute_peptide_to_per_sample_typings(
+        35239002, "AAAAAAAQSVY", mhc_class="I", disease="healthy"
+    )
+    assert aml_hits and all(lbl.startswith("AML_") for lbl, _ in aml_hits)
+    assert cll_hits and all(lbl.startswith("CLL_") for lbl, _ in cll_hits)
+    assert healthy_hits and all(
+        lbl.startswith(("PBMC_", "HPC_")) and lbl != "PBMC_09" for lbl, _ in healthy_hits
+    )
+    for cohort_hits in (aml_hits, cll_hits, healthy_hits):
+        for _, alleles in cohort_hits:
+            assert isinstance(alleles, frozenset)
+            assert 4 <= len(alleles) <= 6
+            loci = {a.split("*")[0] for a in alleles}
+            assert {"HLA-A", "HLA-B", "HLA-C"}.issubset(loci)
+            _, prov, sz = expand_allele_set("HLA class I", "", 35239002, "I", alleles)
+            assert prov == "peptide_attribution" and sz == len(alleles)
+    # Unattributed peptides in 35239002 must stay unmatched (no cohort pool bleed)
+    assert expand_allele_set("HLA class I", "", 35239002, "I") == ("", "unmatched", 0)
 
 
 def test_peptide_alleles_for_pmid_is_empty_without_attributions():
