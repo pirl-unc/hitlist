@@ -382,6 +382,24 @@ def scan_supplementary(
                 "assay_modality": "ms",
                 "assay_modality_source": "curated_ms_supplement",
                 "ms_outcome_status": "curated_ligand_table",
+                "ms_confidence_tier": df["ms_confidence_tier"].astype(str).to_numpy()
+                if "ms_confidence_tier" in df.columns
+                else "unreported",
+                "ms_id_evidence": df["ms_id_evidence"].astype(str).to_numpy()
+                if "ms_id_evidence" in df.columns
+                else "unreported",
+                "ms_psm_count": pd.to_numeric(df["ms_psm_count"], errors="coerce").astype("Int64")
+                if "ms_psm_count" in df.columns
+                else pd.Series([pd.NA] * len(df), dtype="Int64"),
+                "ms_qvalue": pd.to_numeric(df["ms_qvalue"], errors="coerce").astype("float64")
+                if "ms_qvalue" in df.columns
+                else float("nan"),
+                "ms_pep": pd.to_numeric(df["ms_pep"], errors="coerce").astype("float64")
+                if "ms_pep" in df.columns
+                else float("nan"),
+                "ms_confidence_source": df["ms_confidence_source"].astype(str).to_numpy()
+                if "ms_confidence_source" in df.columns
+                else "",
                 "is_non_peptide_ligand": non_peptide_values,
                 "is_potential_contaminant": df["is_potential_contaminant"].to_numpy(),
             }

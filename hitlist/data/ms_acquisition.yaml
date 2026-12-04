@@ -354,6 +354,7 @@ pmids:
     search_engine: ProteinPilot
     search_mode: database_search
     source: europepmc_xml:PMC3478525
+    fdr: "10%"
   22942358:
     instrument: LTQ
     fragmentation: CID
@@ -574,6 +575,7 @@ pmids:
     proteomics_accessions: PXD001205
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC4297300
+    fdr: "1%"
   25505266:
     prep_protocol: acid_elution_ip
     ip_antibody: W6/32
@@ -640,6 +642,8 @@ pmids:
     search_mode: de_novo
     search_database_scope: canonical_reference
     source: ncbi_pmc_html:PMC4442425
+    fdr: "5%"
+    fdr_level: "peptide"
   25837513:
     proteomics_accessions: MSV000079125
     genomics_accessions: PRJNA278450
@@ -983,6 +987,8 @@ pmids:
     search_database_scope: somatic_variant_db;canonical_reference
     genomics_accessions: EGAS00001002050
     source: europepmc_xml:PMC5121339
+    fdr: "1%"
+    fdr_level: "peptide"
   27893789:
     instrument: LTQ Orbitrap XL
     fragmentation: CID
@@ -1184,6 +1190,7 @@ pmids:
     proteomics_accessions: PXD005231
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC5584980
+    fdr: "1%"
   28834231:
     instrument: Q Exactive
     acquisition_mode: DIA;DDA
@@ -1305,6 +1312,8 @@ pmids:
     search_modifications: M:Oxidation;N-term:Acetylation
     search_database_scope: canonical_reference
     source: ncbi_pmc_html:PMC5748856
+    fdr: "1%"
+    fdr_level: "peptide"
   29242379:
     instrument: Q Exactive HF;Q Exactive
     fragmentation: HCD
@@ -1317,6 +1326,8 @@ pmids:
     proteomics_accessions: PXD006939
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC5836376
+    fdr: "1%"
+    fdr_level: "psm"
   29314611:
     instrument: Q Exactive
     fragmentation: HCD
@@ -1483,6 +1494,7 @@ pmids:
     proteomics_accessions: PXD001205;PXD008775
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC5943503
+    fdr: "1%"
   29786170:
     instrument: Orbitrap Fusion Lumos
     fragmentation: HCD
@@ -1511,6 +1523,7 @@ pmids:
     search_modifications: M:Oxidation
     search_database_scope: canonical_reference
     source: ncbi_pmc_html:PMC5990974
+    fdr: "5%"
   30001391:
     instrument: Q-TOF
     prep_protocol: acid_elution_ip
@@ -1577,6 +1590,7 @@ pmids:
     proteomics_accessions: PXD008570;PXD008571;PXD008572;PXD009850
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC6224591
+    fdr: "5%"
   30484775:
     instrument: LTQ Orbitrap XL
     fragmentation: CID
@@ -1677,6 +1691,8 @@ pmids:
     proteomics_accessions: PXD009935;PXD009936
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC6387973
+    fdr: "1%"
+    fdr_level: "peptide"
   30912293:
     instrument: LTQ Orbitrap Velos
     prep_protocol: acid_elution_ip
@@ -1781,6 +1797,7 @@ pmids:
     proteomics_accessions: MSV000082670
     search_database_scope: canonical_reference
     source: ncbi_pmc_html:PMC6636782
+    fdr: "1%"
   31291378:
     instrument: Orbitrap Fusion Lumos;LTQ Orbitrap Elite
     prep_protocol: acid_elution_ip
@@ -1810,6 +1827,8 @@ pmids:
     proteomics_accessions: PXD013599
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC6795539
+    fdr: "1%"
+    fdr_level: "peptide"
   31527070:
     prep_protocol: acid_elution_ip
     ip_antibody: W6/32;L243
@@ -1847,6 +1866,8 @@ pmids:
     search_mode: database_search
     search_database_scope: canonical_reference
     source: ncbi_pmc_html:PMC6888383
+    fdr: "1%"
+    fdr_level: "peptide"
   31735170:
     instrument: Q Exactive
     prep_protocol: acid_elution_ip
@@ -1976,6 +1997,8 @@ pmids:
     search_mode: database_search
     search_modifications: C:Carbamidomethyl
     source: europepmc_xml:PMC7028248
+    fdr: "1%"
+    fdr_level: "peptide"
   32152506:
     instrument: Orbitrap Fusion Lumos
     search_engine: PEAKS
@@ -2007,6 +2030,7 @@ pmids:
     proteomics_accessions: PXD013064
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC7196583
+    fdr: "2.4%"
   32162841:
     prep_protocol: acid_elution_ip
     ip_antibody: L243
@@ -2048,6 +2072,8 @@ pmids:
     search_engine: MaxQuant;Andromeda
     search_mode: database_search
     source: europepmc_xml:PMC7187896
+    fdr: "1%"
+    fdr_level: "peptide"
   32385144:
     prep_protocol: acid_elution_ip
     ip_antibody: W6/32
@@ -2099,6 +2125,7 @@ pmids:
     search_modifications: M:Oxidation
     search_database_scope: canonical_reference
     source: ncbi_pmc_html:PMC7349966
+    fdr: "5%"
   32561536:
     search_database_scope: spliced_db
     source: pubmed_abstract
@@ -2143,6 +2170,8 @@ pmids:
     proteomics_accessions: PXD020011
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC7485268
+    fdr: "1%"
+    fdr_level: "psm"
   33025005:
     instrument: Orbitrap Fusion Lumos;LTQ Orbitrap Elite
     prep_protocol: acid_elution_ip
@@ -2163,6 +2192,8 @@ pmids:
     search_modifications: M:Oxidation
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC7524959
+    fdr: "1%"
+    fdr_level: "peptide"
   33091337:
     instrument: LTQ Orbitrap XL
     prep_protocol: acid_elution_ip
@@ -2196,6 +2227,8 @@ pmids:
     proteomics_accessions: PXD012437;PXD012498;PXD012771
     search_database_scope: canonical_reference
     source: ncbi_pmc_html:PMC7786382
+    fdr: "5%"
+    fdr_level: "psm"
   33220791:
     instrument: Orbitrap
     fragmentation: EThcD;HCD;ETD
@@ -2222,6 +2255,7 @@ pmids:
     proteomics_accessions: PXD017824;PXD017839
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC7726561
+    fdr: "1%"
   33372950:
     instrument: Orbitrap Fusion
     fragmentation: HCD;CID
@@ -2263,6 +2297,7 @@ pmids:
     proteomics_accessions: PXD020614;PXD021784
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC8114214
+    fdr: "1%"
   33537174:
     instrument: Q Exactive Plus
     acquisition_mode: DDA
@@ -2273,6 +2308,7 @@ pmids:
     search_modifications: M:Oxidation
     search_database_scope: noncanonical_orf_db
     source: ncbi_pmc_html:PMC7833734
+    fdr: "1%"
   33592498:
     instrument: Q Exactive HF-X;Q Exactive HF;Q Exactive
     fragmentation: HCD
@@ -2285,6 +2321,8 @@ pmids:
     proteomics_accessions: PXD020079
     search_database_scope: somatic_variant_db;noncanonical_orf_db;canonical_reference
     source: ncbi_pmc_html:PMC8724627
+    fdr: "1%"
+    fdr_level: "psm"
   33633747:
     instrument: Q Exactive
     prep_protocol: acid_elution_ip
@@ -2293,6 +2331,8 @@ pmids:
     search_mode: database_search
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC7900192
+    fdr: "1%"
+    fdr_level: "peptide"
   33649101:
     prep_protocol: acid_elution_ip
     ip_antibody: W6/32;anti-FLAG
@@ -2315,6 +2355,8 @@ pmids:
     proteomics_accessions: PXD023019
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC7921396
+    fdr: "1%"
+    fdr_level: "psm"
   33691108:
     instrument: Orbitrap Fusion;Q Exactive HF
     fragmentation: CID
@@ -2406,6 +2448,7 @@ pmids:
     proteomics_accessions: PXD023954
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC8101999
+    fdr: "5%"
   33912179:
     instrument: Q Exactive Plus;Q Exactive
     fragmentation: HCD
@@ -2443,6 +2486,8 @@ pmids:
     proteomics_accessions: PXD023038;PXD023044
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC8100505
+    fdr: "1%"
+    fdr_level: "peptide"
   33981976:
     instrument: Orbitrap Fusion Lumos
     fragmentation: EThcD;HCD;ETD
@@ -2453,6 +2498,7 @@ pmids:
     proteomics_accessions: PXD021755
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC8082087
+    fdr: "1%"
   33995376:
     instrument: Q Exactive
     fragmentation: HCD
@@ -2511,6 +2557,8 @@ pmids:
     proteomics_accessions: PXD022633
     search_database_scope: somatic_variant_db;canonical_reference
     source: ncbi_pmc_html:PMC8724922
+    fdr: "5%"
+    fdr_level: "peptide"
   34093574:
     instrument: Q Exactive Plus;TripleTOF 5600;Q Exactive
     acquisition_mode: DDA
@@ -2559,6 +2607,7 @@ pmids:
     proteomics_accessions: PXD026573
     search_database_scope: noncanonical_orf_db
     source: ncbi_pmc_xml:PMC8410045
+    fdr: "1%"
   34202193:
     instrument: Orbitrap Fusion Lumos
     fragmentation: CID
@@ -2580,6 +2629,8 @@ pmids:
     proteomics_accessions: PXD021177
     search_database_scope: canonical_reference
     source: pride_verified:PXD021177
+    fdr: "5%"
+    fdr_level: "peptide"
   34260243:
     instrument: Orbitrap Fusion Lumos
     acquisition_mode: DDA
@@ -2623,6 +2674,8 @@ pmids:
     proteomics_accessions: PXD022949
     search_database_scope: somatic_variant_db;noncanonical_orf_db
     source: europepmc_xml:PMC8724932
+    fdr: "1%"
+    fdr_level: "peptide"
   34405274:
     ip_antibody: BB7.2
     genomics_accessions: GSE166947
@@ -2646,6 +2699,7 @@ pmids:
     proteomics_accessions: PXD019466
     search_database_scope: canonical_reference
     source: pride_verified:PXD019466
+    fdr: "1%"
   34509645:
     instrument: Orbitrap Fusion
     acquisition_mode: DDA
@@ -2690,6 +2744,7 @@ pmids:
     search_modifications: M:Oxidation;C:Carbamidomethyl;N-term:Acetylation
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC8645968
+    fdr: "1%"
   34932366:
     instrument: Q Exactive HF
     fragmentation: HCD
@@ -2712,6 +2767,7 @@ pmids:
     search_database_scope: somatic_variant_db
     genomics_accessions: GSE146027;GSE184092
     source: ncbi_pmc_html:PMC8750027
+    fdr: "1%"
   35051231:
     instrument: Orbitrap Fusion;LTQ Orbitrap
     fragmentation: HCD;CID
@@ -2743,6 +2799,8 @@ pmids:
     proteomics_accessions: MSV000083991
     search_database_scope: canonical_reference
     source: ncbi_pmc_html:PMC8826445
+    fdr: "1%"
+    fdr_level: "peptide"
   35239002:
     instrument: Orbitrap Fusion Lumos;LTQ Orbitrap XL;LTQ Orbitrap;Q Exactive
     fragmentation: CID
@@ -2872,6 +2930,8 @@ pmids:
     proteomics_accessions: PXD027766
     search_database_scope: canonical_reference
     source: ncbi_pmc_html:PMC9114951
+    fdr: "1%;5%"
+    fdr_level: "psm"
   35623660:
     search_mode: de_novo
     source: pubmed_abstract
@@ -2910,6 +2970,8 @@ pmids:
     ip_antibody: W6/32;BB7.2
     search_mode: database_search
     source: europepmc_xml:PMC9351518
+    fdr: "1%"
+    fdr_level: "mixed"
   35984892:
     instrument: Q Exactive;Orbitrap Fusion
     acquisition_mode: DIA;DDA
@@ -2961,6 +3023,8 @@ pmids:
     proteomics_accessions: PXD023143
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC9523389
+    fdr: "5%"
+    fdr_level: "peptide"
   36210013:
     instrument: Q Exactive HF
     search_engine: MaxQuant;Proteome Discoverer;SEQUEST;Mascot
@@ -3120,6 +3184,7 @@ pmids:
     proteomics_accessions: PXD038140
     search_database_scope: noncanonical_orf_db
     source: ncbi_pmc_html:PMC10543709
+    fdr: "1%"
   37662941:
     instrument: Q Exactive
     fragmentation: HCD
@@ -3225,6 +3290,8 @@ pmids:
     proteomics_accessions: PXD045000
     search_database_scope: noncanonical_orf_db
     source: europepmc_xml:PMC11059233
+    fdr: "1%"
+    fdr_level: "peptide"
   38689020:
     instrument: Q Exactive
     fragmentation: HCD
@@ -3322,6 +3389,7 @@ pmids:
     search_database_scope: noncanonical_orf_db;somatic_variant_db
     genomics_accessions: EGAS50000000228;phs001003
     source: ncbi_pmc_html:PMC12339364
+    fdr: "3%"
   39452141:
     instrument: timsTOF
     acquisition_mode: DDA
@@ -3341,6 +3409,8 @@ pmids:
     search_mode: database_search
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC11524579
+    fdr: "1%"
+    fdr_level: "psm"
   39617188:
     instrument: Orbitrap Fusion Lumos
     search_engine: Proteome Discoverer
@@ -3416,11 +3486,14 @@ pmids:
     proteomics_accessions: MSV000096859
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC11865242
+    fdr: "1%"
   40051755:
     acquisition_mode: DDA
     prep_protocol: acid_elution_ip
     search_mode: database_search
     source: europepmc_xml:PMC11881837
+    fdr: "1%"
+    fdr_level: "psm"
   40113210:
     instrument: Q Exactive HF-X;Q Exactive HF
     acquisition_mode: DIA;DDA
@@ -3432,6 +3505,7 @@ pmids:
     proteomics_accessions: PXD056426
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC12090245
+    fdr: "1%"
   40273911:
     instrument: Orbitrap Fusion Lumos
     acquisition_mode: DDA
@@ -3453,6 +3527,8 @@ pmids:
     search_database_scope: canonical_reference
     genomics_accessions: PRJEB84051
     source: europepmc_xml:PMC12065092
+    fdr: "5%"
+    fdr_level: "peptide"
   40466865:
     instrument: Q Exactive
     acquisition_mode: DIA
@@ -3463,6 +3539,8 @@ pmids:
     proteomics_accessions: MSV000095860
     search_database_scope: canonical_reference
     source: ncbi_pmc_html:PMC12284515
+    fdr: "1%"
+    fdr_level: "psm"
   40498839:
     instrument: Q Exactive HF
     acquisition_mode: DIA
@@ -3513,6 +3591,8 @@ pmids:
     search_mode: database_search
     genomics_accessions: GSE197461
     source: ncbi_pmc_html:PMC12314965
+    fdr: "1%"
+    fdr_level: "peptide"
   40759443:
     prep_protocol: acid_elution_ip
     ip_antibody: W6/32
@@ -3538,6 +3618,8 @@ pmids:
     proteomics_accessions: PXD057177;PXD065200
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC12590334
+    fdr: "5%"
+    fdr_level: "peptide"
   40927585:
     instrument: timsTOF SCP
     acquisition_mode: DDA
@@ -3641,6 +3723,8 @@ pmids:
     proteomics_accessions: MSV000095910
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC12716421
+    fdr: "1%"
+    fdr_level: "psm"
   41440022:
     instrument: Orbitrap Fusion
     acquisition_mode: DDA
@@ -3698,6 +3782,8 @@ pmids:
     search_database_scope: canonical_reference
     genomics_accessions: GSE136831;GSE315637
     source: ncbi_pmc_html:PMC13132728
+    fdr: "1%"
+    fdr_level: "peptide"
   42069060:
     instrument: Q Exactive
     fragmentation: HCD
@@ -3708,6 +3794,7 @@ pmids:
     proteomics_accessions: MSV000099922
     search_database_scope: canonical_reference
     source: ncbi_pmc_xml:PMC13240811
+    fdr: "5%"
   42228098:
     instrument: ZenoTOF 7600;Orbitrap;LTQ
     fragmentation: CID;EThcD;HCD;ETD
@@ -3729,6 +3816,7 @@ pmids:
     search_mode: database_search
     proteomics_accessions: PXD079009
     source: europepmc_xml:PMC13268194
+    fdr: "1%"
   42273698:
     instrument: Orbitrap Fusion Lumos;LTQ Orbitrap
     fragmentation: CID

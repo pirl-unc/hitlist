@@ -435,6 +435,7 @@ class _ScanRows:
             "reference_year",
             "epitope_start_pos",
             "epitope_end_pos",
+            "ms_psm_count",
         ):
             if col in df.columns:
                 df[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
@@ -526,6 +527,7 @@ def scan(
         is_non_peptide_ligand,
         normalize_species,
         peptide_attribution_applies_to_row,
+        peptide_ms_confidence_for_sample,
         pmid_mhc_species_context,
         pmid_provenance,
         pmid_source_organism,
@@ -608,6 +610,12 @@ def scan(
             "mhc_allele_provenance",
             "mhc_allele_set_size",
             "attributed_sample_label",
+            "ms_confidence_tier",
+            "ms_id_evidence",
+            "ms_psm_count",
+            "ms_qvalue",
+            "ms_pep",
+            "ms_confidence_source",
             "provenance_id",
         )
         if has_provenance
@@ -617,6 +625,12 @@ def scan(
             "mhc_allele_provenance",
             "mhc_allele_set_size",
             "attributed_sample_label",
+            "ms_confidence_tier",
+            "ms_id_evidence",
+            "ms_psm_count",
+            "ms_qvalue",
+            "ms_pep",
+            "ms_confidence_source",
         )
     )
     _RESERVED_COLS = frozenset(_PREFIX_COLS) | frozenset(_MIDDLE_COLS) | {"is_non_peptide_ligand"}
@@ -1236,6 +1250,21 @@ def scan(
                         donor_record["mhc_allele_provenance"] = donor_prov
                         donor_record["mhc_allele_set_size"] = donor_size
                         donor_record["attributed_sample_label"] = sample_label
+                        ms_conf = peptide_ms_confidence_for_sample(pmid, bare_peptide, sample_label)
+                        if ms_conf is not None:
+                            donor_record["ms_confidence_tier"] = ms_conf["ms_confidence_tier"]
+                            donor_record["ms_id_evidence"] = ms_conf["ms_id_evidence"]
+                            donor_record["ms_psm_count"] = ms_conf["ms_psm_count"]
+                            donor_record["ms_qvalue"] = ms_conf["ms_qvalue"]
+                            donor_record["ms_pep"] = ms_conf["ms_pep"]
+                            donor_record["ms_confidence_source"] = ms_conf["ms_confidence_source"]
+                        else:
+                            donor_record["ms_confidence_tier"] = "unreported"
+                            donor_record["ms_id_evidence"] = "unreported"
+                            donor_record["ms_psm_count"] = None
+                            donor_record["ms_qvalue"] = float("nan")
+                            donor_record["ms_pep"] = float("nan")
+                            donor_record["ms_confidence_source"] = ""
                         if classify_source:
                             sample_mode = _arm_antigen_mode(
                                 load_pmid_overrides().get(pmid, {}), sample_label
@@ -1290,6 +1319,12 @@ def scan(
                 record["mhc_allele_provenance"] = set_provenance
                 record["mhc_allele_set_size"] = set_size
                 record["attributed_sample_label"] = ""
+                record["ms_confidence_tier"] = "unreported"
+                record["ms_id_evidence"] = "unreported"
+                record["ms_psm_count"] = None
+                record["ms_qvalue"] = float("nan")
+                record["ms_pep"] = float("nan")
+                record["ms_confidence_source"] = ""
                 if provenance is not None:
                     record["provenance_id"] = provenance.observe(record_id)
                 if (
@@ -1449,6 +1484,12 @@ def scan(
                         set_provenance,
                         set_size,
                         "",
+                        "unreported",
+                        "unreported",
+                        None,
+                        float("nan"),
+                        float("nan"),
+                        "",
                         prov_id,
                     ),
                 )
@@ -1515,6 +1556,12 @@ def scan(
                         allele_set,
                         set_provenance,
                         set_size,
+                        "",
+                        "unreported",
+                        "unreported",
+                        None,
+                        float("nan"),
+                        float("nan"),
                         "",
                     ),
                 )

@@ -426,6 +426,8 @@ _CATEGORICAL_BUILD_COLUMNS: tuple[str, ...] = (
     "assay_modality",
     "assay_modality_source",
     "ms_outcome_status",
+    "ms_confidence_tier",
+    "ms_id_evidence",
     "response_measured",
     "measurement_units",
     "measurement_inequality",
@@ -1296,13 +1298,15 @@ def _build_observations(
             "reference_year",
             "epitope_start_pos",
             "epitope_end_pos",
+            "ms_psm_count",
         ):
             if int_col in frame.columns:
                 frame[int_col] = pd.to_numeric(frame[int_col], errors="coerce").astype("Int64")
-        if "response_frequency_pct" in frame.columns:
-            frame["response_frequency_pct"] = pd.to_numeric(
-                frame["response_frequency_pct"], errors="coerce"
-            ).astype("float64")
+        for float_col in ("response_frequency_pct", "ms_qvalue", "ms_pep"):
+            if float_col in frame.columns:
+                frame[float_col] = pd.to_numeric(frame[float_col], errors="coerce").astype(
+                    "float64"
+                )
 
     # Build the long-form peptide → protein mappings sidecar, then
     # annotate BOTH parquets with semicolon-joined gene/protein columns.
