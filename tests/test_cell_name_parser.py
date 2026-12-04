@@ -457,3 +457,25 @@ def test_cell_name_info_field_set_is_stable():
     }
     actual = set(CellNameInfo.__dataclass_fields__)
     assert actual == expected_fields
+
+
+def test_parse_cell_name_parenthesized_hybrid_format():
+    """#1071: Newer IEDB Cell Name exports use '<line> cell (<cell_type>)'."""
+    c1r = parse_cell_name("HMy2.C1R cell (B cell)")
+    assert c1r.is_cell_line is True
+    assert c1r.cell_line_name == "C1R"
+    assert c1r.cell_type == "B-cell"
+
+    hela = parse_cell_name("HeLa cell (epithelial cell)")
+    assert hela.is_cell_line is True
+    assert hela.cell_line_name == "HeLa"
+    assert hela.cell_type == "Epithelial cell"
+
+    jurkat = parse_cell_name("Jurkat cell (T cell)")
+    assert jurkat.is_cell_line is True
+    assert jurkat.cell_line_name == "Jurkat"
+    assert jurkat.cell_type == "T-cell"
+
+    panc1 = parse_cell_name("PANC-1 cell (epithelial cell)")
+    assert panc1.is_cell_line is True
+    assert panc1.cell_type == "Epithelial cell"

@@ -746,6 +746,23 @@ def test_detect_monoallelic_c1r_endogenous():
     assert is_mono is False
 
 
+def test_detect_monoallelic_rejects_multi_allele_and_class_only():
+    """#1071: Multi-allele lists and class-only tokens on C1R/721.221 are not mono-allelic."""
+    assert detect_monoallelic("HMy2.C1R cell (B cell)", "HLA-B*35:03;HLA-B*40:02;HLA-C*04:01") == (
+        False,
+        "",
+    )
+    assert detect_monoallelic("HMy2.C1R cell (B cell)", "HLA-DPB1*04:01;HLA-DPB1*04:02") == (
+        False,
+        "",
+    )
+    assert detect_monoallelic("HMy2.C1R cell (B cell)", "HLA class II") == (False, "")
+    assert detect_monoallelic("HMy2.C1R cell (B cell)", "HLA class I") == (False, "")
+    assert detect_monoallelic("B721.221", "HLA-A*02:01,HLA-B*07:02") == (False, "")
+    # Single transfected allele still matches.
+    assert detect_monoallelic("HMy2.C1R cell (B cell)", "HLA-B*40:02") == (True, "C1R")
+
+
 def test_detect_monoallelic_k562():
     is_mono, host = detect_monoallelic("K562 cells", "HLA-A*24:02")
     assert is_mono is True
