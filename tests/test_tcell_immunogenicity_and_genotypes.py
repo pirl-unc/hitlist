@@ -177,14 +177,49 @@ def test_cell_line_and_strain_genotype_safeguards():
     match_721_ii = lookup_cell_line_genotype("721.221", mhc_class="II")
     assert match_721_ii is not None
     assert "HLA-DRB1*01:01" in match_721_ii.alleles
-    # C1R trace endogenous Class I is opt-in only.
+    # C1R trace endogenous Class I is opt-in only, while endogenous Class II resolves directly.
     assert lookup_cell_line_genotype("C1R", mhc_class="I") is None
     assert lookup_cell_line_genotype("C1R", mhc_class="I", allow_low_endogenous=True) is not None
+    c1r_ii = lookup_cell_line_genotype("HMy2.C1R cell (B cell)", mhc_class="II")
+    assert c1r_ii is not None
+    assert c1r_ii.alleles == (
+        "HLA-DPA1*02:01/DPB1*04:01",
+        "HLA-DPA1*02:01/DPB1*04:02",
+        "HLA-DQA1*05:05/DQB1*03:01",
+        "HLA-DRB1*12:01",
+        "HLA-DRB3*02:02",
+    )
+
+    # Class-II-deleted / null lines remain empty for Class II.
+    assert lookup_cell_line_genotype("K562", mhc_class="II") is None
+    assert lookup_cell_line_genotype("T2", mhc_class="II") is None
 
     # Canonical human & rodent cell lines resolve cleanly including hybrid IEDB names.
     hela = lookup_cell_line_genotype("HeLa cells-Epithelial cell", mhc_class="I")
     assert hela is not None
     assert hela.alleles == ("HLA-A*68:02", "HLA-B*15:03", "HLA-C*12:03")
+
+    hela_ii = lookup_cell_line_genotype("HeLa cell (epithelial cell)", mhc_class="II")
+    assert hela_ii is not None
+    assert hela_ii.alleles == ("HLA-DQA1*01:02/DQB1*05:01", "HLA-DRB1*01:02")
+
+    a549_ii = lookup_cell_line_genotype("A-549 cell (epithelial cell)", mhc_class="II")
+    assert a549_ii is not None
+    assert "HLA-DRB1*07:01" in a549_ii.alleles
+    assert "HLA-DRB1*11:04" in a549_ii.alleles
+    assert "HLA-DPA1*01:03/DPB1*03:01" in a549_ii.alleles
+
+    raji_ii = lookup_cell_line_genotype("Raji", mhc_class="II")
+    assert raji_ii is not None
+    assert "HLA-DPA1*02:02/DPB1*01:01" in raji_ii.alleles
+
+    el4_ii = lookup_cell_line_genotype("EL-4", mhc_class="II")
+    assert el4_ii is not None
+    assert el4_ii.alleles == ("H2-IAb",)
+
+    p815_ii = lookup_cell_line_genotype("P815", mhc_class="II")
+    assert p815_ii is not None
+    assert p815_ii.alleles == ("H2-IAd", "H2-IEd")
 
     hap1 = lookup_cell_line_genotype("HAP1", mhc_class="I")
     assert hap1 is not None

@@ -26,11 +26,15 @@ cell_lines:
       - HLA-A*68:02
       - HLA-B*15:03
       - HLA-C*12:03
-    class_ii_alleles: []
+    class_ii_alleles:
+      - HLA-DRB1*01:02
+      - HLA-DQA1*01:02/DQB1*05:01
     mhc_null_class_i: false
     evidence_reference: >-
-      HeLa / HeLaM (CVCL_0030) canonical endogenous HLA-I haplotype verified by
-      typing in PMID 30484775 (Ilca 2018) and Cellosaurus/TRON Seq2HLA.
+      HeLa / HeLaM (CVCL_0030) canonical endogenous HLA-I and homozygous HLA-II
+      haplotype verified by typing in PMID 30484775 (Ilca 2018), PMID 36215666
+      (Sarango 2022 HeLa-CIITA DRB1*01:02), and Cellosaurus CVCL_0030
+      (PubMed 25960936, 26589293).
 
   JY:
     species: Homo sapiens
@@ -64,10 +68,12 @@ cell_lines:
       - HLA-DRB1*10:01
       - HLA-DQA1*01:01/DQB1*05:01
       - HLA-DQA1*05:01/DQB1*02:01
+      - HLA-DPA1*02:02/DPB1*01:01
     mhc_null_class_i: false
     evidence_reference: >-
       Burkitt lymphoma B-cell line Raji (CVCL_0511); HLA-I verified in
-      PMID 38480730, HLA-DR verified in PMID 23328677.
+      PMID 38480730, HLA-DR/DQ/DP verified in PMID 23328677, IPD-IMGT/HLA 11295,
+      CLS 300359, and DSMZCellDive ACC-319.
 
   A549:
     species: Homo sapiens
@@ -79,11 +85,22 @@ cell_lines:
       - HLA-B*44:03
       - HLA-C*12:03
       - HLA-C*16:01
-    class_ii_alleles: []
+    class_ii_alleles:
+      - HLA-DRB1*07:01
+      - HLA-DRB1*11:04
+      - HLA-DRB3*02:02
+      - HLA-DRB4*01:01
+      - HLA-DQA1*02:01/DQB1*02:02
+      - HLA-DQA1*02:01/DQB1*03:01
+      - HLA-DQA1*05:05/DQB1*02:02
+      - HLA-DQA1*05:05/DQB1*03:01
+      - HLA-DPA1*01:03/DPB1*03:01
+      - HLA-DPA1*01:03/DPB1*06:01
     mhc_null_class_i: false
     evidence_reference: >-
-      Lung adenocarcinoma cell line A549 (CVCL_0023); verified in PMIDs
-      30833945 and 34171305.
+      Lung adenocarcinoma cell line A549 (CVCL_0023); HLA-I verified in PMIDs
+      30833945 and 34171305; HLA-II verified across Cellosaurus CVCL_0023
+      (CLS 300114, PubMed 15748285) and IEDB PMID 38117652.
 
   HEK293T:
     species: Homo sapiens
@@ -92,11 +109,16 @@ cell_lines:
       - HLA-A*03:01
       - HLA-B*07:02
       - HLA-C*07:02
-    class_ii_alleles: []
+    class_ii_alleles:
+      - HLA-DRB1*15:01
+      - HLA-DQA1*01:02/DQB1*06:02
+      - HLA-DPB1*04:01
     mhc_null_class_i: false
     evidence_reference: >-
-      HEK293/293T (CVCL_0063/CVCL_0045) homozygous HLA-A*03:01, B*07:02,
-      C*07:02 verified in Cellosaurus/TRON and PMID 34171305.
+      HEK293/293T (CVCL_0063/CVCL_0045) homozygous HLA-I (A*03:01, B*07:02,
+      C*07:02) and HLA-II (DRB1*15:01, DQA1*01:02/DQB1*06:02, DPB1*04:01)
+      verified in Cellosaurus CVCL_0045 (CLS 300192, PubMed 25960936) and
+      PMID 34171305.
 
   MCF-7:
     species: Homo sapiens
@@ -106,11 +128,18 @@ cell_lines:
       - HLA-B*18:01
       - HLA-B*44:02
       - HLA-C*05:01
-    class_ii_alleles: []
+    class_ii_alleles:
+      - HLA-DRB1*15:01
+      - HLA-DQA1*01:02/DQB1*06:02
+      - HLA-DQB1*02:01
+      - HLA-DPB1*02:01
+      - HLA-DPB1*04:01
     mhc_null_class_i: false
     evidence_reference: >-
-      Breast adenocarcinoma cell line MCF-7 (CVCL_0031); verified in
-      PMID 19615748 and TRON Cell Line Portal.
+      Breast adenocarcinoma cell line MCF-7 (CVCL_0031); HLA-I verified in
+      PMID 19615748 and TRON Cell Line Portal; HLA-II 4-digit alleles verified
+      in Cellosaurus CVCL_0031 (PubMed 15748285 NCI-60 SBT, PubMed 25960936;
+      second DRB1*03 allele is 2-digit only in PubMed 15748285).
 
   K562:
     species: Homo sapiens
@@ -143,13 +172,22 @@ cell_lines:
     class_i_alleles:
       - HLA-B*35:03
       - HLA-C*04:01
-    class_ii_alleles: []
+    class_ii_alleles:
+      - HLA-DRB1*12:01
+      - HLA-DRB3*02:02
+      - HLA-DQA1*05:05/DQB1*03:01
+      - HLA-DPA1*02:01/DPB1*04:01
+      - HLA-DPA1*02:01/DPB1*04:02
     mhc_null_class_i: false
     low_endogenous_class_i: true
     evidence_reference: >-
-      HMy2.C1R (CVCL_3662) lacks HLA-A and expresses trace endogenous HLA-B*35:03
-      and HLA-C*04:01 (Schittenhelm et al. PMID 24366607); commonly transduced
-      with exogenous Class I alleles.
+      HMy2.C1R (CVCL_3714, IPD-IMGT/HLA 10372 / IHW9208) lacks HLA-A and
+      expresses trace endogenous HLA-B*35:03 and HLA-C*04:01 (Schittenhelm et
+      al. PMID 24366607), while retaining robust endogenous HLA Class II
+      (DRB1*12:01, DRB3*02:02, DQA1*05:05/DQB1*03:01, DPA1*02:01/DPB1*04:01,
+      DPA1*02:01/DPB1*04:02; IPD-IMGT/HLA 10372, Ramarathinam et al.
+      PMID 34357683, Koutsakos et al. PMID 30778243, Hensen et al.
+      PMID 34006841).
 
   T2:
     species: Homo sapiens
@@ -175,10 +213,13 @@ cell_lines:
       - HLA-B*35:03
       - HLA-C*04:01
       - HLA-C*07:02
-    class_ii_alleles: []
+    class_ii_alleles:
+      - HLA-DQB1*06:03
     mhc_null_class_i: false
     evidence_reference: >-
-      T-cell leukemia line Jurkat (CVCL_0065); HLA-I verified in PMID 25810538.
+      T-cell leukemia line Jurkat (CVCL_0065); HLA-I verified in PMID 25810538
+      and DSMZCellDive ACC-282; homozygous DQB1*06:03 verified in Cellosaurus
+      CVCL_0065 (DSMZCellDive ACC-282).
 
   GRANTA-519:
     species: Homo sapiens
@@ -195,9 +236,16 @@ cell_lines:
       - HLA-DRB1*15:01
       - HLA-DRB3*02:02
       - HLA-DRB5*01:01
+      - HLA-DQA1*01:02/DQB1*03:01
+      - HLA-DQA1*01:02/DQB1*06:02
+      - HLA-DQA1*05:05/DQB1*03:01
+      - HLA-DQA1*05:05/DQB1*06:02
+      - HLA-DPA1*01:03/DPB1*04:01
     mhc_null_class_i: false
     evidence_reference: >-
-      Mantle cell lymphoma line GRANTA-519 (CVCL_1818); verified in PMID 33936100.
+      Mantle cell lymphoma line GRANTA-519 (CVCL_1818); verified in
+      PMID 33936100, PubMed 25960936, and Cellosaurus CVCL_1818
+      (DSMZCellDive ACC-342).
 
   ECN90:
     species: Homo sapiens
@@ -229,10 +277,14 @@ cell_lines:
       - HLA-DRB1*15:01
       - HLA-DQA1*01:01/DQB1*05:01
       - HLA-DQA1*01:02/DQB1*06:02
+      - HLA-DPA1*01:03/DPB1*02:01
+      - HLA-DPA1*01:03/DPB1*04:02
+      - HLA-DPA1*02:02/DPB1*02:01
+      - HLA-DPA1*02:02/DPB1*04:02
     mhc_null_class_i: false
     evidence_reference: >-
       Acute monocytic leukemia line THP-1 (CVCL_0006); verified in PMIDs
-      26992070, 27862975, 32387766.
+      26992070, 27862975, 32387766, CLS 300356, and DSMZCellDive ACC-16.
 
   A-375:
     species: Homo sapiens
@@ -244,10 +296,15 @@ cell_lines:
       - HLA-B*57:01
       - HLA-C*06:02
       - HLA-C*16:01
-    class_ii_alleles: []
+    class_ii_alleles:
+      - HLA-DRB1*04:05
+      - HLA-DRB1*07:01
     mhc_null_class_i: false
     evidence_reference: >-
-      Amelanotic melanoma line A-375 (CVCL_0132); verified in PMID 31222486.
+      Amelanotic melanoma line A-375 (CVCL_0132); HLA-I verified in
+      PMID 31222486; concordant DRB1*04:05 and DRB1*07:01 verified in
+      Cellosaurus CVCL_0132 (PubMed 25960936, 26589293; DQB1*03:02 vs 03:03
+      discordant between RNA-seq studies and omitted).
 
   624-mel:
     species: Homo sapiens
@@ -259,10 +316,17 @@ cell_lines:
       - HLA-B*14:01
       - HLA-C*07:02
       - HLA-C*08:02
-    class_ii_alleles: []
+    class_ii_alleles:
+      - HLA-DRB1*04:01
+      - HLA-DRB1*07:01
+      - HLA-DQB1*02:01
+      - HLA-DQB1*03:01
+      - HLA-DPB1*15:01
+      - HLA-DPB1*20:01
     mhc_null_class_i: false
     evidence_reference: >-
-      Metastatic melanoma line 624-mel (CVCL_8054); NCI/Rosenberg panel typing.
+      Metastatic melanoma line 624-mel (CVCL_8054); HLA-I and HLA-II verified
+      by NCI/Rosenberg panel SBT in Cellosaurus CVCL_8054 (PubMed 15592718).
 
   Panc 06.03:
     species: Homo sapiens
@@ -277,7 +341,7 @@ cell_lines:
     class_ii_alleles: []
     mhc_null_class_i: false
     evidence_reference: >-
-      Pancreatic ductal adenocarcinoma line Panc 06.03 (CVCL_1635); DepMap/CCLE
+      Pancreatic ductal adenocarcinoma line Panc 06.03 (CVCL_7665); DepMap/CCLE
       HLA-I typing referenced in PMID 36284347.
 
   Panc 10.05:
@@ -342,7 +406,8 @@ cell_lines:
       - HLA-DPA1*01:03/DPB1*04:01
     mhc_null_class_i: false
     evidence_reference: >-
-      10IHW homozygous B-LCL BER (CVCL_E468, IHW09093); IHWG reference panel.
+      10IHW homozygous B-LCL BER (CVCL_E479, IHW09093, IPD-IMGT/HLA 11616);
+      IHWG reference panel.
 
   MOU:
     species: Homo sapiens
@@ -387,11 +452,20 @@ cell_lines:
       - HLA-B*45:01
       - HLA-C*05:01
       - HLA-C*07:01
-    class_ii_alleles: []
+    class_ii_alleles:
+      - HLA-DRB1*03:01
+      - HLA-DRB1*11:02
+      - HLA-DQA1*05:01/DQB1*02:01
+      - HLA-DQA1*05:01/DQB1*03:19
+      - HLA-DQA1*05:05/DQB1*02:01
+      - HLA-DQA1*05:05/DQB1*03:19
+      - HLA-DPB1*03:01
+      - HLA-DPB1*04:02
     mhc_null_class_i: false
     evidence_reference: >-
       Colorectal carcinoma cell line HCT 116 (CVCL_0291); HLA-I verified in
-      PMIDs 30779550, 30192525 and Cellosaurus/TRON.
+      PMIDs 30779550, 30192525; HLA-II verified in Cellosaurus CVCL_0291
+      (CLS 300195, PubMed 15748285).
 
   HCT-15:
     species: Homo sapiens
@@ -403,11 +477,16 @@ cell_lines:
       - HLA-B*35:01
       - HLA-C*04:01
       - HLA-C*07:06
-    class_ii_alleles: []
+    class_ii_alleles:
+      - HLA-DQB1*05:03
+      - HLA-DPB1*01:01
+      - HLA-DPB1*04:01
     mhc_null_class_i: false
     evidence_reference: >-
       Colorectal adenocarcinoma cell line HCT-15 (CVCL_0292); HLA-I verified in
-      PMID 33537174 and Cellosaurus CVCL_0292.
+      PMID 33537174; HLA-II 4-digit alleles verified in Cellosaurus CVCL_0292
+      (PubMed 15748285, 26589293; DRB1*03/14 and DQB1*02 are 2-digit only in
+      PubMed 15748285).
 
   MDA-MB-468:
     species: Homo sapiens
@@ -437,7 +516,7 @@ cell_lines:
     class_ii_alleles: []
     mhc_null_class_i: false
     evidence_reference: >-
-      Melanoma cell line SK-MEL-37 (CVCL_0387); HLA-I verified in PMID 38480730
+      Melanoma cell line SK-MEL-37 (CVCL_3878); HLA-I verified in PMID 38480730
       and Cellosaurus/TRON.
 
   SW620:
@@ -450,11 +529,18 @@ cell_lines:
       - HLA-B*15:18
       - HLA-C*07:02
       - HLA-C*07:04
-    class_ii_alleles: []
+    class_ii_alleles:
+      - HLA-DRB1*01:03
+      - HLA-DRB1*13:01
+      - HLA-DQB1*05:01
+      - HLA-DQB1*06:03
+      - HLA-DPB1*01:01
+      - HLA-DPB1*04:01
     mhc_null_class_i: false
     evidence_reference: >-
       Colorectal adenocarcinoma cell line SW620 (CVCL_0547); HLA-I verified in
-      Cellosaurus CVCL_0547 (PubMed 9178645).
+      Cellosaurus CVCL_0547 (PubMed 9178645); HLA-II verified in Cellosaurus
+      CVCL_0547 (PubMed 15748285 NCI-60 SBT, PubMed 26589293).
 
   EL-4:
     species: Mus musculus
@@ -462,11 +548,12 @@ cell_lines:
     class_i_alleles:
       - H2-Kb
       - H2-Db
-    class_ii_alleles: []
+    class_ii_alleles:
+      - H2-IAb
     mhc_null_class_i: false
     evidence_reference: >-
       C57BL/6N (H2-b) murine T-cell lymphoma EL-4 (CVCL_0255); verified in
-      PMIDs 30084848 and 30779550.
+      PMIDs 30084848 and 30779550; H2-b Class II haplotype (H2-IAb, lacks I-E).
 
   RMA:
     species: Mus musculus
@@ -474,11 +561,12 @@ cell_lines:
     class_i_alleles:
       - H2-Kb
       - H2-Db
-    class_ii_alleles: []
+    class_ii_alleles:
+      - H2-IAb
     mhc_null_class_i: false
     evidence_reference: >-
       C57BL/6 (H2-b) Rauscher virus-induced lymphoma RMA (CVCL_J385; RMA-S is
-      TAP2-deficient derivative).
+      TAP2-deficient derivative); H2-b Class II haplotype (H2-IAb, lacks I-E).
 
   B16-F10:
     species: Mus musculus
@@ -499,10 +587,13 @@ cell_lines:
       - H2-Kd
       - H2-Dd
       - H2-Ld
-    class_ii_alleles: []
+    class_ii_alleles:
+      - H2-IAd
+      - H2-IEd
     mhc_null_class_i: false
     evidence_reference: >-
-      DBA/2 (H2-d) murine mastocytoma line P815 (CVCL_2154).
+      DBA/2 (H2-d) murine mastocytoma line P815 (CVCL_2154); H2-d Class II
+      haplotype (H2-IAd, H2-IEd).
 
   A20:
     species: Mus musculus
