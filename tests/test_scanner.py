@@ -208,7 +208,10 @@ def test_scan_emits_independent_restriction_evidence_states(tmp_path, monkeypatc
     by_peptide = scan(peptides=None, iedb_path=src, cedar_path=None).set_index("peptide")
 
     assert by_peptide.loc["PREDICTED", "restriction_evidence"] == "predicted"
-    assert by_peptide.loc["PREDICTED", "mhc_allele_provenance"] == "exact"
+    # #1067: predicted non-monoallelic rows without host_mhc_types do not collapse to exact
+    assert by_peptide.loc["PREDICTED", "mhc_restriction"] == "HLA-A*02:01"
+    assert by_peptide.loc["PREDICTED", "mhc_allele_set"] == ""
+    assert by_peptide.loc["PREDICTED", "mhc_allele_provenance"] == "unmatched"
     assert by_peptide.loc["UNRESOLVED", "restriction_evidence"] == "unknown"
     assert by_peptide.loc["MONOALLELIC", "restriction_evidence"] == "monoallelic"
     assert by_peptide.loc["EXPERIMENTAL", "restriction_evidence"] == "experimental"
@@ -216,7 +219,8 @@ def test_scan_emits_independent_restriction_evidence_states(tmp_path, monkeypatc
 
 
 def test_scan_attributes_resolved_prediction_without_rewriting_restriction(tmp_path):
-    """#414: source-backed sample identity is independent of an exact row restriction."""
+    """#414 & #1067: predicted restriction stays preserved in mhc_restriction while
+    mhc_allele_set carries the attributed donor's full genotype."""
     src = tmp_path / "iedb.csv"
     row = [""] * 24
     row[0] = "http://iedb.org/assay/414"
@@ -237,11 +241,12 @@ def test_scan_attributes_resolved_prediction_without_rewriting_restriction(tmp_p
     ).iloc[0]
 
     # Preserves the source's canonical BoLA-* prefix under compatible Bos taurus
-    # species context (#998) while still attributing the exact sample and species.
+    # species context (#998) while populating mhc_allele_set with the donor's
+    # full A19 haplotype rather than collapsing to the predicted single allele (#1067).
     assert result["mhc_restriction"] == "BoLA-6*014:01"
-    assert result["mhc_allele_set"] == "BoLA-6*014:01"
+    assert result["mhc_allele_set"] == "BoLA-2*016:01;BoLA-6*014:02"
     assert result["mhc_species"] == "Bos taurus"
-    assert result["mhc_allele_provenance"] == "exact"
+    assert result["mhc_allele_provenance"] == "peptide_attribution"
     assert result["restriction_evidence"] == "predicted"
     assert result["attributed_sample_label"] == "2824TP (T. parva-infected, BoLA-I A19)"
 

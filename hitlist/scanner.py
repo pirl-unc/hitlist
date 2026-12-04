@@ -1155,6 +1155,7 @@ def scan(
                     )
                 else:
                     per_sample_typings = attribute_peptide_to_per_sample_typings(pmid, bare_peptide)
+            is_predicted_row = restrict_result == "predicted" and not is_monoallelic_flag
             quant_val = _parse_float(quant_meas) if quant_meas else float("nan")
 
             if per_sample_typings or not fast_path_ok:
@@ -1228,6 +1229,7 @@ def scan(
                             row_mhc_class,
                             donor_alleles,
                             species_context=mhc_species_context,
+                            predicted_restriction=is_predicted_row,
                         )
                         donor_record = dict(record)
                         donor_record["mhc_allele_set"] = donor_allele_set
@@ -1245,9 +1247,13 @@ def scan(
                                 record_id, sample_label
                             )
                         # Promote a narrowed class-only set to ``mhc_restriction``
-                        # (#45).  An exact source restriction remains unchanged;
-                        # the curated donor label is independent metadata (#414).
-                        if donor_size > 0 and donor_prov in CLASS_ONLY_CANDIDATE_PROVENANCES:
+                        # (#45).  An exact or predicted source restriction remains
+                        # unchanged (#414, #1067).
+                        if (
+                            not is_predicted_row
+                            and donor_size > 0
+                            and donor_prov in CLASS_ONLY_CANDIDATE_PROVENANCES
+                        ):
                             donor_annotation = resolve_mhc_annotation(
                                 donor_allele_set,
                                 reported_mhc_class,
@@ -1257,7 +1263,14 @@ def scan(
                         rows.append(donor_record)
                     continue
 
-                expand_key = (mhc_res, host_mhc_types, pmid, row_mhc_class, mhc_species_context)
+                expand_key = (
+                    mhc_res,
+                    host_mhc_types,
+                    pmid,
+                    row_mhc_class,
+                    mhc_species_context,
+                    is_predicted_row,
+                )
                 expand_result = expand_cache.get(expand_key)
                 if expand_result is None:
                     expand_result = expand_allele_set(
@@ -1267,6 +1280,7 @@ def scan(
                         row_mhc_class,
                         empty_frozenset,
                         species_context=mhc_species_context,
+                        predicted_restriction=is_predicted_row,
                     )
                     if len(expand_cache) >= cache_max:
                         expand_cache.clear()
@@ -1278,7 +1292,11 @@ def scan(
                 record["attributed_sample_label"] = ""
                 if provenance is not None:
                     record["provenance_id"] = provenance.observe(record_id)
-                if set_size > 0 and set_provenance in CLASS_ONLY_CANDIDATE_PROVENANCES:
+                if (
+                    not is_predicted_row
+                    and set_size > 0
+                    and set_provenance in CLASS_ONLY_CANDIDATE_PROVENANCES
+                ):
                     promoted_annotation = resolve_mhc_annotation(
                         allele_set,
                         reported_mhc_class,
@@ -1288,7 +1306,14 @@ def scan(
                 rows.append(record)
                 continue
 
-            expand_key = (mhc_res, host_mhc_types, pmid, row_mhc_class, mhc_species_context)
+            expand_key = (
+                mhc_res,
+                host_mhc_types,
+                pmid,
+                row_mhc_class,
+                mhc_species_context,
+                is_predicted_row,
+            )
             expand_result = expand_cache.get(expand_key)
             if expand_result is None:
                 expand_result = expand_allele_set(
@@ -1298,6 +1323,7 @@ def scan(
                     row_mhc_class,
                     empty_frozenset,
                     species_context=mhc_species_context,
+                    predicted_restriction=is_predicted_row,
                 )
                 if len(expand_cache) >= cache_max:
                     expand_cache.clear()
@@ -1306,8 +1332,12 @@ def scan(
 
             # Retain historical class-only promotion (#45). New gene/locus
             # inference remains a separate candidate set even for a singleton;
-            # it never upgrades the reported restriction's precision (#599).
-            use_promoted = set_size > 0 and set_provenance in CLASS_ONLY_CANDIDATE_PROVENANCES
+            # predicted single-allele rows preserve mhc_restriction (#1067).
+            use_promoted = (
+                not is_predicted_row
+                and set_size > 0
+                and set_provenance in CLASS_ONLY_CANDIDATE_PROVENANCES
+            )
             if use_promoted:
                 promoted_key = (allele_set, reported_mhc_class, mhc_species_context)
                 promoted_fields = promoted_cache.get(promoted_key)

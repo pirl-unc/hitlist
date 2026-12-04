@@ -1371,7 +1371,46 @@ def recover_bundle_allele_sets(
 
     out = obs.copy()
     existing_aset = _str_col(out, "mhc_allele_set")
-    unmatched_mask = existing_aset.eq("")
+    existing_prov = _str_col(out, "mhc_allele_provenance").replace("", "unmatched")
+    if "mhc_allele_set_size" in out.columns:
+        existing_size = (
+            pd.to_numeric(out["mhc_allele_set_size"], errors="coerce").fillna(0).astype("int64")
+        )
+    else:
+        existing_size = pd.Series(0, index=out.index, dtype="int64")
+
+    is_mono_s = (
+        out["is_monoallelic"].astype("boolean").fillna(False).astype(bool)
+        if "is_monoallelic" in out.columns
+        else pd.Series(False, index=out.index, dtype=bool)
+    )
+    ev_lower = _str_col(out, "restriction_evidence").str.lower()
+    raw_ev_lower = _str_col(out, "mhc_restriction_evidence_code").str.lower()
+    inferred_from_code = (
+        (~is_mono_s)
+        & ev_lower.isin(("", "unknown"))
+        & (
+            raw_ev_lower.str.contains("statistically inferred", regex=False, na=False)
+            | raw_ev_lower.str.contains("prediction", regex=False, na=False)
+        )
+    )
+    is_pred_col = (
+        out["is_predicted_restriction"].astype("boolean").fillna(False).astype(bool)
+        if "is_predicted_restriction" in out.columns
+        else pd.Series(False, index=out.index, dtype=bool)
+    )
+    is_pred_s = (~is_mono_s) & (
+        is_pred_col
+        | ev_lower.eq("predicted")
+        | ev_lower.str.contains("prediction", regex=False, na=False)
+        | ev_lower.str.contains("statistically inferred", regex=False, na=False)
+        | inferred_from_code
+    )
+
+    # #1067: Also recover/uncollapse predicted non-monoallelic rows that were
+    # previously collapsed to (mhc_restriction, provenance="exact", size=1).
+    collapsed_pred_mask = is_pred_s & existing_prov.eq("exact") & existing_size.eq(1)
+    unmatched_mask = existing_aset.eq("") | collapsed_pred_mask
     if not unmatched_mask.any():
         return _tighten_pool_allele_sets(out, patterns_df=patterns_df, pattern_codes=pattern_codes)
 
@@ -1384,6 +1423,7 @@ def recover_bundle_allele_sets(
     cell_name_s = _str_col(out.loc[idx], "cell_name")
     host_s = _str_col(out.loc[idx], "host")
     attr_lbl_s = _str_col(out.loc[idx], "attributed_sample_label")
+    is_pred_sub = is_pred_s.loc[idx]
 
     if (
         patterns_df is not None
@@ -1424,6 +1464,7 @@ def recover_bundle_allele_sets(
             "pat_ko": pat_ko_s,
             "pat_ctx": pat_ctx_s,
             "pat_lbl": pat_lbl_s,
+            "is_pred": is_pred_sub,
         },
         index=idx,
     )
@@ -1453,6 +1494,7 @@ def recover_bundle_allele_sets(
         p_ko = str(row.pat_ko)
         p_ctx = str(row.pat_ctx)
         p_lbl = str(row.pat_lbl)
+        is_pred_row = bool(row.is_pred)
 
         if _is_class_ablated(m_cls, p_ko, sample_label=p_lbl, attributed_sample_label=a_lbl):
             recovered_sets.append("")
@@ -1463,8 +1505,8 @@ def recover_bundle_allele_sets(
         chosen_alleles: tuple[str, ...] = ()
         chosen_prov = ""
 
-        # Tier 1: blank restriction with explicit host_mhc_types + known mhc_class.
-        if not m_rest and h_mhc and _normalize_class_hint(m_cls) in {"I", "II"}:
+        # Tier 1: blank or predicted restriction with explicit host_mhc_types + known mhc_class.
+        if (not m_rest or is_pred_row) and h_mhc and _normalize_class_hint(m_cls) in {"I", "II"}:
             parsed_h = parse_mhc_allele_list(h_mhc, mhc_class_hint=m_cls)
             filtered = _filter_candidates_by_class_species_restriction(
                 parsed_h,
@@ -1552,26 +1594,28 @@ def recover_bundle_allele_sets(
     sizes_arr = np.asarray(recovered_sizes, dtype=np.int64)[grp_codes]
 
     hit_mask = sizes_arr > 0
-    if not hit_mask.any():
+    clear_pred_mask = collapsed_pred_mask.loc[idx].to_numpy(dtype=bool) & (~hit_mask)
+    if not hit_mask.any() and not clear_pred_mask.any():
         return _tighten_pool_allele_sets(out, patterns_df=patterns_df, pattern_codes=pattern_codes)
 
-    hit_idx = idx[hit_mask]
     new_aset = existing_aset.copy()
-    new_aset.loc[hit_idx] = sets_arr[hit_mask]
-    out["mhc_allele_set"] = new_aset
-
-    existing_prov = _str_col(out, "mhc_allele_provenance").replace("", "unmatched")
     new_prov = existing_prov.copy()
-    new_prov.loc[hit_idx] = provs_arr[hit_mask]
-    out["mhc_allele_provenance"] = new_prov
+    new_size = existing_size.copy()
 
-    if "mhc_allele_set_size" in out.columns:
-        new_size = (
-            pd.to_numeric(out["mhc_allele_set_size"], errors="coerce").fillna(0).astype("int64")
-        )
-    else:
-        new_size = pd.Series(0, index=out.index, dtype="int64")
-    new_size.loc[hit_idx] = sizes_arr[hit_mask]
+    if hit_mask.any():
+        hit_idx = idx[hit_mask]
+        new_aset.loc[hit_idx] = sets_arr[hit_mask]
+        new_prov.loc[hit_idx] = provs_arr[hit_mask]
+        new_size.loc[hit_idx] = sizes_arr[hit_mask]
+
+    if clear_pred_mask.any():
+        clear_idx = idx[clear_pred_mask]
+        new_aset.loc[clear_idx] = ""
+        new_prov.loc[clear_idx] = "unmatched"
+        new_size.loc[clear_idx] = 0
+
+    out["mhc_allele_set"] = new_aset
+    out["mhc_allele_provenance"] = new_prov
     out["mhc_allele_set_size"] = new_size
     return _tighten_pool_allele_sets(out, patterns_df=patterns_df, pattern_codes=pattern_codes)
 
@@ -1794,7 +1838,31 @@ def annotate_allele_set_quality(
     host_mhc_s = _str_col(out, "host_mhc_types")
     cls_s = _str_col(out, "mhc_class")
     ev_s = _str_col(out, "restriction_evidence")
-    sero_s = _str_col(out, "serotypes")
+    is_mono_s = (
+        out["is_monoallelic"].astype("boolean").fillna(False).astype(bool)
+        if "is_monoallelic" in out.columns
+        else pd.Series(False, index=out.index, dtype=bool)
+    )
+    ev_lower = ev_s.str.lower()
+    raw_ev_lower = _str_col(out, "mhc_restriction_evidence_code").str.lower()
+    inferred_from_code = (
+        (~is_mono_s)
+        & ev_lower.isin(("", "unknown"))
+        & (
+            raw_ev_lower.str.contains("statistically inferred", regex=False, na=False)
+            | raw_ev_lower.str.contains("prediction", regex=False, na=False)
+        )
+    )
+    is_pred_series = (
+        ev_lower.eq("predicted")
+        | ev_lower.str.contains("prediction", regex=False, na=False)
+        | ev_lower.str.contains("statistically inferred", regex=False, na=False)
+        | inferred_from_code
+    ).astype(bool)
+    # On untyped predicted-restriction rows (#1067), ignore the serotype merely
+    # derived from the predicted allele so typing resolution stays class_only
+    # unless host_mhc_types itself provides a serotype.
+    sero_s = _str_col(out, "serotypes").where(~is_pred_series, "")
 
     has_patterns = (
         patterns_df is not None
@@ -1867,18 +1935,7 @@ def annotate_allele_set_quality(
     out["mhc_typing_resolution"] = pd.Categorical(np.asarray(res_u, dtype=object)[grp_codes])
     out["mhc_allele_set_completeness"] = pd.Categorical(np.asarray(comp_u, dtype=object)[grp_codes])
     out["allele_pairing_status"] = pd.Categorical(np.asarray(pair_u, dtype=object)[grp_codes])
-    ev_lower = ev_s.str.lower()
-    raw_ev_lower = _str_col(out, "mhc_restriction_evidence_code").str.lower()
-    inferred_from_code = ev_lower.isin(("", "unknown")) & (
-        raw_ev_lower.str.contains("statistically inferred", regex=False, na=False)
-        | raw_ev_lower.str.contains("prediction", regex=False, na=False)
-    )
-    out["is_predicted_restriction"] = (
-        ev_lower.eq("predicted")
-        | ev_lower.str.contains("prediction", regex=False, na=False)
-        | ev_lower.str.contains("statistically inferred", regex=False, na=False)
-        | inferred_from_code
-    ).astype(bool)
+    out["is_predicted_restriction"] = is_pred_series
     return out
 
 

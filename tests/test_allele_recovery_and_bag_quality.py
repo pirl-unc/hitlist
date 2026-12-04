@@ -550,3 +550,164 @@ def test_typing_resolution_and_completeness_fixes_1055():
 
     ov_36215666 = overrides[36215666]
     assert all(s.get("mhc_basis") == "partial_subset" for s in ov_36215666["ms_samples"])
+
+
+def test_predicted_restriction_does_not_collapse_allele_set_1067():
+    """#1067: predicted non-monoallelic MS rows recover full host/cell-line genotypes
+    instead of collapsing mhc_allele_set to size 1 (exact)."""
+    from hitlist.curation import expand_allele_set
+
+    hla_atlas_host = (
+        "HLA-A*01:01; HLA-A*24:02; HLA-B*08:01; HLA-B*41:01; HLA-C*07:01; HLA-C*17:01; "
+        "HLA-DRB1*03:01; HLA-DRB1*04:05"
+    )
+    # 1. expand_allele_set preserves class-filtered multi-allele host_mhc_types
+    aset_c1, prov_c1, sz_c1 = expand_allele_set(
+        "HLA-A*01:01",
+        hla_atlas_host,
+        pmid=33858848,
+        mhc_class="I",
+        predicted_restriction=True,
+    )
+    assert prov_c1 == "sample_allele_match"
+    assert sz_c1 == 6
+    assert aset_c1 == "HLA-A*01:01;HLA-A*24:02;HLA-B*08:01;HLA-B*41:01;HLA-C*07:01;HLA-C*17:01"
+
+    aset_c2, prov_c2, sz_c2 = expand_allele_set(
+        "HLA-DRB1*03:01",
+        hla_atlas_host,
+        pmid=33858848,
+        mhc_class="II",
+        predicted_restriction=True,
+    )
+    assert prov_c2 == "sample_allele_match"
+    assert sz_c2 == 2
+    assert aset_c2 == "HLA-DRB1*03:01;HLA-DRB1*04:05"
+
+    # Without host_mhc_types, predicted_restriction=True stays unmatched (no exact collapse)
+    assert expand_allele_set(
+        "HLA-A*02:01", "", pmid=32897882, mhc_class="I", predicted_restriction=True
+    ) == ("", "unmatched", 0)
+    # Non-predicted exact restriction still resolves to ("exact", 1)
+    assert expand_allele_set(
+        "HLA-A*02:01", hla_atlas_host, pmid=999999, mhc_class="I", predicted_restriction=False
+    ) == ("HLA-A*02:01", "exact", 1)
+
+    # 2. recover_bundle_allele_sets + annotate_allele_set_quality uncollapse legacy rows
+    obs = pd.DataFrame(
+        [
+            # Collapsed predicted row WITH host_mhc_types -> recover full 6-allele donor set
+            {
+                "pmid": 33858848,
+                "peptide": "ATESTPEPK",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "mhc_restriction": "HLA-A*01:01",
+                "serotypes": "HLA-A1",
+                "host_mhc_types": hla_atlas_host,
+                "mhc_allele_set": "HLA-A*01:01",
+                "mhc_allele_provenance": "exact",
+                "mhc_allele_set_size": 1,
+                "cell_line_name": "",
+                "cell_name": "",
+                "host": "Homo sapiens",
+                "attributed_sample_label": "",
+                "is_monoallelic": False,
+                "restriction_evidence": "predicted",
+                "mhc_restriction_evidence_code": "Statistically inferred by motif or alleles present",
+            },
+            # Collapsed predicted row WITHOUT host_mhc_types, WITH known cell line (JY)
+            {
+                "pmid": 32897882,
+                "peptide": "GILGFVFTL",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "mhc_restriction": "HLA-A*02:01",
+                "serotypes": "HLA-A2",
+                "host_mhc_types": "",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_allele_provenance": "exact",
+                "mhc_allele_set_size": 1,
+                "cell_line_name": "JY cell (B cell)",
+                "cell_name": "JY",
+                "host": "Homo sapiens",
+                "attributed_sample_label": "",
+                "is_monoallelic": False,
+                "restriction_evidence": "predicted",
+                "mhc_restriction_evidence_code": "Statistically inferred by motif or alleles present",
+            },
+            # Collapsed predicted row with NO host_mhc_types and NO known cell line -> untyped/class_only
+            {
+                "pmid": 32897882,
+                "peptide": "NLLQHLIGL",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "mhc_restriction": "HLA-A*02:01",
+                "serotypes": "HLA-A2",
+                "host_mhc_types": "",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_allele_provenance": "exact",
+                "mhc_allele_set_size": 1,
+                "cell_line_name": "epithelial cell",
+                "cell_name": "epithelial cell",
+                "host": "Homo sapiens",
+                "attributed_sample_label": "",
+                "is_monoallelic": False,
+                "restriction_evidence": "predicted",
+                "mhc_restriction_evidence_code": "Statistically inferred by motif or alleles present",
+            },
+            # Curated monoallelic row stays exact + complete untouched
+            {
+                "pmid": 31844290,
+                "peptide": "SLLQHLIGL",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "mhc_restriction": "HLA-A*02:01",
+                "serotypes": "HLA-A2",
+                "host_mhc_types": "",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_allele_provenance": "exact",
+                "mhc_allele_set_size": 1,
+                "cell_line_name": "B721.221",
+                "cell_name": "B721.221",
+                "host": "Homo sapiens",
+                "attributed_sample_label": "",
+                "is_monoallelic": True,
+                "restriction_evidence": "monoallelic",
+                "mhc_restriction_evidence_code": "Statistically inferred by motif or alleles present",
+            },
+        ]
+    )
+    rec = mhc_genotypes.recover_bundle_allele_sets(obs)
+    ann = mhc_genotypes.annotate_allele_set_quality(rec)
+
+    # Row 0: recovered 6-allele host genotype, predicted mhc_restriction preserved
+    assert ann.loc[0, "mhc_restriction"] == "HLA-A*01:01"
+    assert ann.loc[0, "mhc_allele_set_size"] == 6
+    assert ann.loc[0, "mhc_allele_provenance"] == "sample_allele_match"
+    assert ann.loc[0, "mhc_allele_set_completeness"] == "complete"
+    assert ann.loc[0, "mhc_typing_resolution"] == "multi_allele"
+    assert bool(ann.loc[0, "is_predicted_restriction"]) is True
+
+    # Row 1: recovered JY cell-line genotype
+    assert ann.loc[1, "mhc_restriction"] == "HLA-A*02:01"
+    assert ann.loc[1, "mhc_allele_set"] == "HLA-A*02:01;HLA-B*07:02;HLA-C*07:02"
+    assert ann.loc[1, "mhc_allele_provenance"] == "reference_cell_line_genotype"
+    assert ann.loc[1, "mhc_allele_set_completeness"] == "complete"
+    assert ann.loc[1, "mhc_typing_resolution"] == "multi_allele"
+
+    # Row 2: no genotype available -> cleared to unmatched / untyped / class_only
+    assert ann.loc[2, "mhc_restriction"] == "HLA-A*02:01"
+    assert ann.loc[2, "mhc_allele_set"] == ""
+    assert ann.loc[2, "mhc_allele_provenance"] == "unmatched"
+    assert ann.loc[2, "mhc_allele_set_size"] == 0
+    assert ann.loc[2, "mhc_allele_set_completeness"] == "untyped"
+    assert ann.loc[2, "mhc_typing_resolution"] == "class_only"
+    assert bool(ann.loc[2, "is_predicted_restriction"]) is True
+
+    # Row 3: curated monoallelic stays untouched
+    assert ann.loc[3, "mhc_allele_set"] == "HLA-A*02:01"
+    assert ann.loc[3, "mhc_allele_provenance"] == "exact"
+    assert ann.loc[3, "mhc_allele_set_size"] == 1
+    assert ann.loc[3, "mhc_allele_set_completeness"] == "complete"
+    assert bool(ann.loc[3, "is_predicted_restriction"]) is False
