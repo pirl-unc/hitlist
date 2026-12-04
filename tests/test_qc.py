@@ -2164,3 +2164,50 @@ def test_presto_readiness_audit_catches_unflagged_inferred_and_bad_metadata(tmp_
     assert audit["iedb_metadata_coverage"]["n_unflagged_inferred_restrictions"] == 1
     assert audit["iedb_metadata_coverage"]["n_collapsed_predicted_restrictions"] == 1
     assert audit["iedb_metadata_coverage"]["n_invalid_metadata_values"] >= 4
+
+
+def test_presto_readiness_audit_exempts_monoallelic_from_unflagged_inferred(tmp_path):
+    """#1071: presto_readiness_audit matches _predicted_restriction_mask() by excluding
+    is_monoallelic=True rows from n_unflagged_inferred_restrictions."""
+    from hitlist.qc import presto_readiness_audit
+
+    obs_path = tmp_path / "mhc_ligand_ms_observations.parquet"
+    df = pd.DataFrame(
+        {
+            "peptide": ["SIINFEKLA", "GILGFVFTL"],
+            "mhc_class": ["I", "I"],
+            "mhc_species": ["Homo sapiens", "Homo sapiens"],
+            "mhc_restriction": ["HLA-B*40:02", "HLA-A*02:01"],
+            "mhc_allele_set": ["HLA-B*40:02", "HLA-A*02:01"],
+            "mhc_allele_provenance": ["exact", "exact"],
+            "mhc_typing_resolution": ["single_allele", "single_allele"],
+            "mhc_allele_set_completeness": ["complete", "complete"],
+            "allele_pairing_status": ["single_chain_class_i", "single_chain_class_i"],
+            "ptm_category": ["none", "none"],
+            "contaminant_basis": ["none", "none"],
+            "restriction_evidence": ["unknown", "unknown"],
+            "is_monoallelic": [True, False],
+            "is_predicted_restriction": [False, False],
+            "mhc_restriction_evidence_code": [
+                "Statistically inferred by motif or alleles present",
+                "Statistically inferred by motif or alleles present",
+            ],
+        }
+    )
+    df.to_parquet(obs_path, index=False)
+    audit = presto_readiness_audit(bundle=tmp_path)
+    # Only the non-monoallelic row counts as an unflagged inferred restriction.
+    assert audit["iedb_metadata_coverage"]["n_unflagged_inferred_restrictions"] == 1
+    assert (
+        audit["invariants"]["checks"]["zero_unflagged_statistically_inferred_restrictions"] is False
+    )
+
+    # When all statistically-inferred rows with unknown evidence are monoallelic, invariant passes.
+    df_mono_only = df.iloc[[0]].copy()
+    df_mono_only.to_parquet(obs_path, index=False)
+    audit_mono = presto_readiness_audit(bundle=tmp_path)
+    assert audit_mono["iedb_metadata_coverage"]["n_unflagged_inferred_restrictions"] == 0
+    assert (
+        audit_mono["invariants"]["checks"]["zero_unflagged_statistically_inferred_restrictions"]
+        is True
+    )

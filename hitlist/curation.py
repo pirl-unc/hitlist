@@ -3125,11 +3125,17 @@ def detect_monoallelic(cell_name: str, mhc_restriction: str = "") -> tuple[bool,
         return False, ""
 
     cell_name_lower = cell_name.lower()
+    mhc_clean = (mhc_restriction or "").strip()
+    # Multi-allele lists (e.g. C1R endogenous + transfected sets) and
+    # class-only tokens ("HLA class I" / "HLA class II") are never mono-allelic
+    # (#1071).
+    if mhc_clean and (";" in mhc_clean or "," in mhc_clean or is_class_only_token(mhc_clean)):
+        return False, ""
     for entry in load_monoallelic_lines():
         for alias in entry["aliases"]:
             if alias in cell_name_lower:
                 endogenous = entry.get("endogenous_alleles", [])
-                if mhc_restriction and mhc_restriction in endogenous:
+                if mhc_clean and mhc_clean in endogenous:
                     return False, ""
                 return True, entry["name"]
     return False, ""

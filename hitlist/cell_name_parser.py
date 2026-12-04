@@ -282,7 +282,7 @@ def _extract_genetic_modification(s: str) -> tuple[str, str]:
 
 
 def _split_hybrid(s: str) -> tuple[str, str]:
-    """Split a hybrid ``<line>-<cell_type>`` string into its two parts.
+    """Split a hybrid ``<line>-<cell_type>`` or ``<line> (<cell_type>)`` string.
 
     Greedy from the right: scan the known cell-type vocabulary
     longest-first, return ``(line_part, cell_type)`` on the first
@@ -291,6 +291,16 @@ def _split_hybrid(s: str) -> tuple[str, str]:
     detected.
     """
     s = s.strip()
+    if s.endswith(")"):
+        paren_idx = s.rfind("(")
+        if paren_idx > 0:
+            inner_lower = s[paren_idx + 1 : -1].strip().lower()
+            for cell_type in CELL_TYPES:
+                if inner_lower == cell_type.lower():
+                    line_part = s[:paren_idx].rstrip(" -")
+                    if line_part:
+                        return line_part, cell_type
+                    return "", cell_type
     for cell_type in CELL_TYPES:
         if s.lower().endswith(cell_type.lower()):
             line_part = s[: -len(cell_type)].rstrip(" -")

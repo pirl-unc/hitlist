@@ -2477,7 +2477,9 @@ def presto_readiness_audit(
         "n_primary_flank_pairs": n_primary_flank_pairs,
     }
 
-    # IEDB metadata sanity checks & coverage (#1064).
+    # IEDB metadata sanity checks & coverage (#1064, #1071).
+    # Mirror _predicted_restriction_mask() in hitlist/mhc_genotypes.py, which
+    # explicitly excludes curated monoallelic rows (is_monoallelic=True).
     n_unflagged_inferred_restrictions = 0
     if n_ms_rows and "mhc_restriction_evidence_code" in obs.columns:
         raw_ev_s = obs["mhc_restriction_evidence_code"].astype("string").fillna("").str.lower()
@@ -2487,11 +2489,17 @@ def presto_readiness_audit(
             else pd.Series("", index=obs.index, dtype="string")
         )
         pred_b = obs["is_predicted_restriction"].astype("boolean").fillna(False)
+        mono_b = (
+            obs["is_monoallelic"].astype("boolean").fillna(False)
+            if "is_monoallelic" in obs.columns
+            else pd.Series(False, index=obs.index, dtype="boolean")
+        )
         n_unflagged_inferred_restrictions = int(
             (
                 raw_ev_s.str.contains("statistically inferred", regex=False, na=False)
                 & rev_s.isin(["", "unknown"])
                 & (~pred_b)
+                & (~mono_b)
             ).sum()
         )
 
