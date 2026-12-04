@@ -1341,6 +1341,41 @@ def _tighten_pool_allele_sets(
     return out
 
 
+def _predicted_restriction_mask(frame: pd.DataFrame) -> pd.Series:
+    """Return boolean Series identifying non-monoallelic predicted-restriction rows (#1064, #1067).
+
+    Shared by :func:`recover_bundle_allele_sets` and :func:`annotate_allele_set_quality`
+    so predicted-restriction detection never drifts between bundle recovery and quality
+    annotation. Curated monoallelic rows (``is_monoallelic=True``) are never flagged.
+    """
+    is_mono_s = (
+        frame["is_monoallelic"].astype("boolean").fillna(False).astype(bool)
+        if "is_monoallelic" in frame.columns
+        else pd.Series(False, index=frame.index, dtype=bool)
+    )
+    ev_lower = _str_col(frame, "restriction_evidence").str.lower()
+    raw_ev_lower = _str_col(frame, "mhc_restriction_evidence_code").str.lower()
+    inferred_from_code = ev_lower.isin(("", "unknown")) & (
+        raw_ev_lower.str.contains("statistically inferred", regex=False, na=False)
+        | raw_ev_lower.str.contains("prediction", regex=False, na=False)
+    )
+    is_pred_col = (
+        frame["is_predicted_restriction"].astype("boolean").fillna(False).astype(bool)
+        if "is_predicted_restriction" in frame.columns
+        else pd.Series(False, index=frame.index, dtype=bool)
+    )
+    return (
+        (~is_mono_s)
+        & (
+            is_pred_col
+            | ev_lower.eq("predicted")
+            | ev_lower.str.contains("prediction", regex=False, na=False)
+            | ev_lower.str.contains("statistically inferred", regex=False, na=False)
+            | inferred_from_code
+        )
+    ).astype(bool)
+
+
 def recover_bundle_allele_sets(
     obs: pd.DataFrame,
     *,
@@ -1379,33 +1414,7 @@ def recover_bundle_allele_sets(
     else:
         existing_size = pd.Series(0, index=out.index, dtype="int64")
 
-    is_mono_s = (
-        out["is_monoallelic"].astype("boolean").fillna(False).astype(bool)
-        if "is_monoallelic" in out.columns
-        else pd.Series(False, index=out.index, dtype=bool)
-    )
-    ev_lower = _str_col(out, "restriction_evidence").str.lower()
-    raw_ev_lower = _str_col(out, "mhc_restriction_evidence_code").str.lower()
-    inferred_from_code = (
-        (~is_mono_s)
-        & ev_lower.isin(("", "unknown"))
-        & (
-            raw_ev_lower.str.contains("statistically inferred", regex=False, na=False)
-            | raw_ev_lower.str.contains("prediction", regex=False, na=False)
-        )
-    )
-    is_pred_col = (
-        out["is_predicted_restriction"].astype("boolean").fillna(False).astype(bool)
-        if "is_predicted_restriction" in out.columns
-        else pd.Series(False, index=out.index, dtype=bool)
-    )
-    is_pred_s = (~is_mono_s) & (
-        is_pred_col
-        | ev_lower.eq("predicted")
-        | ev_lower.str.contains("prediction", regex=False, na=False)
-        | ev_lower.str.contains("statistically inferred", regex=False, na=False)
-        | inferred_from_code
-    )
+    is_pred_s = _predicted_restriction_mask(out)
 
     # #1067: Also recover/uncollapse predicted non-monoallelic rows that were
     # previously collapsed to (mhc_restriction, provenance="exact", size=1).
@@ -1518,6 +1527,10 @@ def recover_bundle_allele_sets(
                 chosen_alleles = filtered
                 chosen_prov = "sample_allele_match"
 
+        # Do not let a predicted serotype/gene restriction narrow a real recovered
+        # donor, cell-line, or strain genotype (#1068 review).
+        filter_rest = "" if is_pred_row else m_rest
+
         # Tier 2: curated ms_samples.mhc from attributed study/arm.
         if not chosen_alleles and p_mhc:
             cand = sample_mhc_candidates(p_mhc)
@@ -1526,7 +1539,7 @@ def recover_bundle_allele_sets(
                     cand.exact,
                     mhc_class=m_cls,
                     mhc_species=m_sp,
-                    mhc_restriction=m_rest,
+                    mhc_restriction=filter_rest,
                 )
                 if filtered:
                     chosen_alleles = filtered
@@ -1551,7 +1564,7 @@ def recover_bundle_allele_sets(
                         match.alleles,
                         mhc_class=m_cls,
                         mhc_species=m_sp,
-                        mhc_restriction=m_rest,
+                        mhc_restriction=filter_rest,
                     )
                     if filtered:
                         chosen_alleles = filtered
@@ -1574,7 +1587,7 @@ def recover_bundle_allele_sets(
                     strain_match.alleles,
                     mhc_class=m_cls,
                     mhc_species=m_sp,
-                    mhc_restriction=m_rest,
+                    mhc_restriction=filter_rest,
                 )
                 if filtered:
                     chosen_alleles = filtered
@@ -1837,28 +1850,7 @@ def annotate_allele_set_quality(
     rest_s = _str_col(out, "mhc_restriction")
     host_mhc_s = _str_col(out, "host_mhc_types")
     cls_s = _str_col(out, "mhc_class")
-    ev_s = _str_col(out, "restriction_evidence")
-    is_mono_s = (
-        out["is_monoallelic"].astype("boolean").fillna(False).astype(bool)
-        if "is_monoallelic" in out.columns
-        else pd.Series(False, index=out.index, dtype=bool)
-    )
-    ev_lower = ev_s.str.lower()
-    raw_ev_lower = _str_col(out, "mhc_restriction_evidence_code").str.lower()
-    inferred_from_code = (
-        (~is_mono_s)
-        & ev_lower.isin(("", "unknown"))
-        & (
-            raw_ev_lower.str.contains("statistically inferred", regex=False, na=False)
-            | raw_ev_lower.str.contains("prediction", regex=False, na=False)
-        )
-    )
-    is_pred_series = (
-        ev_lower.eq("predicted")
-        | ev_lower.str.contains("prediction", regex=False, na=False)
-        | ev_lower.str.contains("statistically inferred", regex=False, na=False)
-        | inferred_from_code
-    ).astype(bool)
+    is_pred_series = _predicted_restriction_mask(out)
     # On untyped predicted-restriction rows (#1067), ignore the serotype merely
     # derived from the predicted allele so typing resolution stays class_only
     # unless host_mhc_types itself provides a serotype.

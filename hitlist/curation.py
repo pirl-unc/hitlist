@@ -4131,26 +4131,28 @@ def expand_allele_set(
             else ""
         )
         sample_alleles = _parse_host_mhc_types(host_mhc_types)
-        raw_cands = attributed_alleles or sample_alleles
-        if not raw_cands:
-            return "", "unmatched", 0
-        cands = {
-            resolve_allele_identity(a, species_context)
-            for a in raw_cands
-            if _is_exact_allele_candidate(a, species_context)
-        }
-        if rest_species:
-            filtered_cands = set()
-            for a in cands:
-                sp_name = getattr(getattr(_cached_parse(a), "species", None), "name", "")
-                if not sp_name or species_compatible(sp_name, rest_species):
-                    filtered_cands.add(a)
-            cands = filtered_cands
-        cands = _filter_alleles_by_class(cands, eff_class)
-        if not cands:
-            return "", "unmatched", 0
-        prov = "peptide_attribution" if attributed_alleles else "sample_allele_match"
-        return ";".join(sorted(cands)), prov, len(cands)
+        for raw_cands, prov in (
+            (attributed_alleles, "peptide_attribution"),
+            (sample_alleles, "sample_allele_match"),
+        ):
+            if not raw_cands:
+                continue
+            cands = {
+                resolve_allele_identity(a, species_context)
+                for a in raw_cands
+                if _is_exact_allele_candidate(a, species_context)
+            }
+            if rest_species:
+                filtered_cands = set()
+                for a in cands:
+                    sp_name = getattr(getattr(_cached_parse(a), "species", None), "name", "")
+                    if not sp_name or species_compatible(sp_name, rest_species):
+                        filtered_cands.add(a)
+                cands = filtered_cands
+            cands = _filter_alleles_by_class(cands, eff_class)
+            if cands:
+                return ";".join(sorted(cands)), prov, len(cands)
+        return "", "unmatched", 0
     haplotype_class = _class_scoped_haplotype(restriction)
     if haplotype_class:
         candidates = {
