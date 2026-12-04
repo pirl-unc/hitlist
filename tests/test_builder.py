@@ -636,6 +636,8 @@ def _full_obs_fixture(n_rows: int = 50) -> pd.DataFrame:
             "assay_modality": ["ms"] * n_rows,
             "assay_modality_source": ["assay_method"] * n_rows,
             "ms_outcome_status": ["positive_result"] * n_rows,
+            "ms_confidence_tier": ["unreported"] * n_rows,
+            "ms_id_evidence": ["unreported"] * n_rows,
             "response_measured": [""] * n_rows,
             "measurement_units": [""] * n_rows,
             "measurement_inequality": [""] * n_rows,

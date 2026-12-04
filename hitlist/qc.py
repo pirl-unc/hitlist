@@ -2245,6 +2245,11 @@ def presto_readiness_audit(
         "is_potential_contaminant",
         "supplementary_file",
         "contaminant_basis",
+        "ms_confidence_tier",
+        "ms_id_evidence",
+        "ms_psm_count",
+        "ms_qvalue",
+        "ms_pep",
     ]
     obs_cols = [c for c in wanted_obs if c in obs_schema]
     obs = pd.read_parquet(obs_p, columns=obs_cols)
@@ -2506,6 +2511,56 @@ def presto_readiness_audit(
             sp = pd.to_numeric(obs["epitope_start_pos"], errors="coerce")
             ep = pd.to_numeric(obs["epitope_end_pos"], errors="coerce")
             n_invalid_metadata_values += int(((sp < 1) | (ep < 1) | (sp > ep)).fillna(False).sum())
+        if "ms_confidence_tier" in obs.columns:
+            from .curation import MS_CONFIDENCE_TIER_VALUES
+
+            ct_s = obs["ms_confidence_tier"].astype("string").fillna("")
+            n_invalid_metadata_values += int(
+                (ct_s.ne("") & (~ct_s.isin(MS_CONFIDENCE_TIER_VALUES))).sum()
+            )
+        if "ms_id_evidence" in obs.columns:
+            from .curation import MS_ID_EVIDENCE_VALUES
+
+            ie_s = obs["ms_id_evidence"].astype("string").fillna("")
+            n_invalid_metadata_values += int(
+                (ie_s.ne("") & (~ie_s.isin(MS_ID_EVIDENCE_VALUES))).sum()
+            )
+        if "ms_psm_count" in obs.columns:
+            pc_s = pd.to_numeric(obs["ms_psm_count"], errors="coerce")
+            n_invalid_metadata_values += int((pc_s < 1).fillna(False).sum())
+        for prob_col in ("ms_qvalue", "ms_pep"):
+            if prob_col in obs.columns:
+                pv = pd.to_numeric(obs[prob_col], errors="coerce")
+                n_invalid_metadata_values += int(((pv < 0.0) | (pv > 1.0)).fillna(False).sum())
+    if samples_df is not None and not samples_df.empty:
+        from .curation import (
+            ALKYLATION_STATE_VALUES,
+            FDR_LEVEL_VALUES,
+            FDR_TIER_VALUES,
+            INSTRUMENT_FAMILY_VALUES,
+            SEARCH_ENGINE_FAMILY_VALUES,
+        )
+
+        for enum_col, allowed_vals in (
+            ("fdr_tier", FDR_TIER_VALUES),
+            ("fdr_level", FDR_LEVEL_VALUES),
+            ("alkylation_state", ALKYLATION_STATE_VALUES),
+            ("instrument_family", INSTRUMENT_FAMILY_VALUES),
+            ("search_engine_family", SEARCH_ENGINE_FAMILY_VALUES),
+        ):
+            if enum_col in samples_df.columns:
+                ev_col = samples_df[enum_col].astype("string").fillna("")
+                n_invalid_metadata_values += int(
+                    (ev_col.ne("") & (~ev_col.isin(allowed_vals))).sum()
+                )
+        if "fdr_min_pct" in samples_df.columns and "fdr_max_pct" in samples_df.columns:
+            fmin = pd.to_numeric(samples_df["fdr_min_pct"], errors="coerce")
+            fmax = pd.to_numeric(samples_df["fdr_max_pct"], errors="coerce")
+            n_invalid_metadata_values += int(
+                ((fmin < 0.0) | (fmin > 100.0) | (fmax < 0.0) | (fmax > 100.0) | (fmin > fmax))
+                .fillna(False)
+                .sum()
+            )
 
     n_collapsed_predicted_restrictions = 0
     if (

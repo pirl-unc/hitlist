@@ -76,6 +76,12 @@ BINDING_ONLY_COLUMNS: tuple[str, ...] = (
 #: because ``hitlist.assays.assay_expression`` reads it for legacy heuristics.
 MS_ONLY_COLUMNS: tuple[str, ...] = (
     "ms_outcome_status",
+    "ms_confidence_tier",
+    "ms_id_evidence",
+    "ms_psm_count",
+    "ms_qvalue",
+    "ms_pep",
+    "ms_confidence_source",
     "is_potential_contaminant",
     "contaminant_basis",
     "ptm_category",
@@ -140,6 +146,7 @@ SAMPLE_CONDITION_COLUMNS: tuple[str, ...] = (
     "quantification_method",
     "instrument",
     "instrument_type",
+    "instrument_family",
     "ms1_resolution_tier",
     "fragmentation",
     "acquisition_mode",
@@ -147,9 +154,15 @@ SAMPLE_CONDITION_COLUMNS: tuple[str, ...] = (
     "ip_antibody",
     "labeling",
     "search_engine",
+    "search_engine_family",
     "search_mode",
     "search_modifications",
+    "alkylation_state",
     "fdr",
+    "fdr_min_pct",
+    "fdr_max_pct",
+    "fdr_tier",
+    "fdr_level",
     "proteomics_accessions",
     "search_database_scope",
     "genomics_accessions",
@@ -184,8 +197,18 @@ SAMPLE_CONTEXT_EXTRA_COLUMNS: tuple[str, ...] = (
 )
 
 _SAMPLE_CONDITION_BOOL_COLUMNS: frozenset[str] = frozenset({"study_apm_perturbed"})
+_SAMPLE_CONDITION_FLOAT_COLUMNS: frozenset[str] = frozenset({"fdr_min_pct", "fdr_max_pct"})
 _SAMPLE_CONDITION_UNKNOWN_DEFAULT_COLUMNS: frozenset[str] = frozenset(
-    {"ms1_resolution_tier", "prep_protocol", "search_mode"}
+    {
+        "ms1_resolution_tier",
+        "instrument_family",
+        "prep_protocol",
+        "search_mode",
+        "search_engine_family",
+        "alkylation_state",
+        "fdr_tier",
+        "fdr_level",
+    }
 )
 _SAMPLE_CONSENSUS_CLEAR_COLUMNS: frozenset[str] = frozenset(
     {
@@ -635,6 +658,8 @@ def _consensus_condition_record(
     def _default_val(col: str) -> object:
         if col in _SAMPLE_CONDITION_BOOL_COLUMNS:
             return False
+        if col in _SAMPLE_CONDITION_FLOAT_COLUMNS:
+            return np.nan
         if col in _SAMPLE_CONDITION_UNKNOWN_DEFAULT_COLUMNS:
             return "unknown"
         return ""
@@ -648,6 +673,12 @@ def _consensus_condition_record(
             val = row.get(col, _default_val(col))
             if col in _SAMPLE_CONDITION_BOOL_COLUMNS:
                 out[col] = bool(val) if not pd.isna(val) else False
+            elif col in _SAMPLE_CONDITION_FLOAT_COLUMNS:
+                try:
+                    fval = float(val)
+                    out[col] = np.nan if np.isnan(fval) else fval
+                except (TypeError, ValueError):
+                    out[col] = np.nan
             else:
                 text = "" if val is None or (isinstance(val, float) and np.isnan(val)) else str(val)
                 if not text and col in _SAMPLE_CONDITION_UNKNOWN_DEFAULT_COLUMNS:
@@ -665,6 +696,26 @@ def _consensus_condition_record(
                 if col == "study_apm_perturbed"
                 else (next(iter(vals)) if len(vals) == 1 else False)
             )
+            continue
+        if col in _SAMPLE_CONDITION_FLOAT_COLUMNS:
+            fvals: set[float] = set()
+            has_na = False
+            for r in pattern_rows:
+                raw_v = r.get(col, np.nan)
+                try:
+                    fv = float(raw_v)
+                except (TypeError, ValueError):
+                    fv = np.nan
+                if np.isnan(fv):
+                    has_na = True
+                else:
+                    fvals.add(fv)
+            if len(fvals) == 1 and not has_na:
+                out[col] = next(iter(fvals))
+            else:
+                out[col] = np.nan
+                if len(fvals) > 1 or (fvals and has_na):
+                    any_arm_disagreement = True
             continue
         vals_str = {
             ("unknown" if col in _SAMPLE_CONDITION_UNKNOWN_DEFAULT_COLUMNS else "")
@@ -766,6 +817,8 @@ def build_samples_table(
         empty["class_label_implausible_fraction"] = empty[
             "class_label_implausible_fraction"
         ].astype("float64")
+        for col in _SAMPLE_CONDITION_FLOAT_COLUMNS:
+            empty[col] = empty[col].astype("float64")
         return empty
 
     if _precomputed_attribution is not None:
@@ -976,11 +1029,17 @@ def build_samples_table(
             grouped[col] = (
                 False
                 if col in _SAMPLE_CONDITION_BOOL_COLUMNS
-                else ("unknown" if col in _SAMPLE_CONDITION_UNKNOWN_DEFAULT_COLUMNS else "")
+                else (
+                    np.nan
+                    if col in _SAMPLE_CONDITION_FLOAT_COLUMNS
+                    else ("unknown" if col in _SAMPLE_CONDITION_UNKNOWN_DEFAULT_COLUMNS else "")
+                )
             )
 
     for col in _SAMPLE_CONDITION_BOOL_COLUMNS:
         grouped[col] = grouped[col].astype("boolean").fillna(False).astype(bool)
+    for col in _SAMPLE_CONDITION_FLOAT_COLUMNS:
+        grouped[col] = pd.to_numeric(grouped[col], errors="coerce").astype("float64")
 
     # Fallback host_species from curated species-context when raw obs host is blank.
     for fallback_col in ("in_vivo_host_species", "presenting_species"):

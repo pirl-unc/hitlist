@@ -180,9 +180,11 @@ PMID_ENTRY_FIELDS = MappingProxyType(
         "prep_protocol": "study default sample prep/elution protocol (acid_elution_ip/mild_acid_surface/enzymatic_digest/synthetic_assay/unknown); per-sample values override it (#1037)",
         "search_mode": "study default peptide identification search mode (database_search/de_novo/hybrid/unknown); per-sample values override it (#1037)",
         "search_modifications": "study default variable PTM list searched (e.g. ['OX:M', 'DEAM:NQ']); per-sample values override it (#1037)",
+        "alkylation_state": "optional explicit cysteine alkylation state (alkylated/open_cysteinylation/unalkylated/mixed/unknown); otherwise derived from search_modifications (#1063)",
         "labeling": "study default labeling; per-sample values override it",
         "search_engine": "study default search engine; per-sample values override it",
         "fdr": "study default false discovery rate; per-sample values override it",
+        "fdr_level": "optional explicit FDR estimation level (psm/peptide/protein/mixed/unknown); per-sample values override it (#1063)",
         "quantification_method": "targeted quantification approach; exported per observation",
         "reference_proteomes": "study-level viral/parasite proteomes; per-sample values win",
         "restriction_evidence": "study-wide evidence for a named MHC restriction (#415)",
@@ -293,9 +295,11 @@ MS_SAMPLE_FIELDS = MappingProxyType(
         "prep_protocol": "sample prep/elution protocol; overrides the study-level value (#1037)",
         "search_mode": "peptide identification search mode; overrides the study-level value (#1037)",
         "search_modifications": "variable PTM list searched; overrides the study-level value (#1037)",
+        "alkylation_state": "cysteine alkylation state override; overrides the study-level / search_modifications-derived value (#1063)",
         "labeling": "labeling scheme; overrides the study-level value",
         "search_engine": "search engine; overrides the study-level value",
         "fdr": "false discovery rate; overrides the study-level value",
+        "fdr_level": "FDR estimation level override (psm/peptide/protein/mixed/unknown); overrides the study-level value (#1063)",
         "type": "DEPRECATED spelling of sample_label (v1.7.0); warned about, never read",
         # The flat experimental-condition block (#450).  Spliced in from the
         # one registry rather than retyped: these columns are authored on
@@ -340,7 +344,79 @@ SEARCH_DATABASE_SCOPE_VALUES: tuple[str, ...] = (
     "spliced_db",
 )
 
-#: Allowed keys for entries in ``hitlist/data/ms_acquisition.yaml`` (#1041).
+#: Structured study/sample FDR tiers derived from numeric FDR bounds (#1063).
+FDR_TIER_VALUES: tuple[str, ...] = (
+    "strict_le_1pct",
+    "moderate_le_5pct",
+    "loose_gt_5pct",
+    "unknown",
+)
+
+#: FDR estimation level vocabulary (#1063).
+FDR_LEVEL_VALUES: tuple[str, ...] = (
+    "psm",
+    "peptide",
+    "protein",
+    "mixed",
+    "unknown",
+)
+
+#: Normalized cysteine alkylation chemistry states (#1063).
+ALKYLATION_STATE_VALUES: tuple[str, ...] = (
+    "alkylated",
+    "open_cysteinylation",
+    "unalkylated",
+    "mixed",
+    "unknown",
+)
+
+#: Normalized mass spectrometer instrument families (#1063).
+INSTRUMENT_FAMILY_VALUES: tuple[str, ...] = (
+    "orbitrap",
+    "timstof",
+    "tof",
+    "fticr",
+    "ion_trap",
+    "maldi",
+    "mixed",
+    "other",
+    "unknown",
+)
+
+#: Normalized proteomics search-engine families (#1063).
+SEARCH_ENGINE_FAMILY_VALUES: tuple[str, ...] = (
+    "maxquant",
+    "peaks",
+    "msfragger_fragpipe",
+    "sequest_pd",
+    "mascot",
+    "comet_percolator",
+    "diann_spectronaut",
+    "byonic",
+    "spectrum_mill",
+    "proteinpilot",
+    "xtandem",
+    "mixed",
+    "other",
+    "unknown",
+)
+
+#: Per-observation MS confidence tiers populated from primary search outputs (#1063).
+MS_CONFIDENCE_TIER_VALUES: tuple[str, ...] = (
+    "high_le_1pct",
+    "medium_le_5pct",
+    "low_gt_5pct",
+    "unreported",
+)
+
+#: Per-observation MS identification evidence modes (#1063).
+MS_ID_EVIDENCE_VALUES: tuple[str, ...] = (
+    "msms",
+    "match_between_runs",
+    "unreported",
+)
+
+#: Allowed keys for entries in ``hitlist/data/ms_acquisition.yaml`` (#1041, #1063).
 MS_ACQUISITION_FIELDS: frozenset[str] = frozenset(
     {
         "instrument",
@@ -353,7 +429,9 @@ MS_ACQUISITION_FIELDS: frozenset[str] = frozenset(
         "search_engine",
         "search_mode",
         "search_modifications",
+        "alkylation_state",
         "fdr",
+        "fdr_level",
         "proteomics_accessions",
         "search_database_scope",
         "genomics_accessions",
@@ -451,6 +529,277 @@ def serialize_search_modifications(raw: object) -> str:
     raise ValueError(f"search_modifications must be a list or string, got {type(raw).__name__}")
 
 
+_FDR_PCT_RE = re.compile(r"(?<!\d)(\d+(?:\.\d+)?)\s*%")
+_FDR_DEC_RE = re.compile(
+    r"(?:targetfpr\w*|q[\s-]*value|q|fdr)\s*(?:<=|=<|=|<|:)?\s*(0?\.\d+)\b",
+    re.IGNORECASE,
+)
+_NON_FDR_SCORE_RE = re.compile(
+    r"(?:ion\s*score|mascot\s*score|xcorr|-10\s*lg\s*p|e-?value)\s*(?:>=|=>|>|=|<|<=)?\s*\d",
+    re.IGNORECASE,
+)
+
+
+def parse_fdr_metadata(
+    fdr: str | None,
+    *,
+    explicit_level: str | None = None,
+) -> tuple[float | None, float | None, str, str]:
+    """Parse free-text study/sample ``fdr`` into structured ``(min_pct, max_pct, tier, level)`` (#1063).
+
+    Preserves honest uncertainty:
+    - Blank or unparseable strings return ``(None, None, "unknown", level)``.
+    - Mixed strings combining an FDR with a non-FDR score cutoff (e.g.
+      ``"TMT: Percolator q <= 0.05; label-free: Mascot ion score >= 20"``)
+      return ``(None, None, "unknown", level)`` rather than silently coercing
+      one arm's FDR across the whole study.
+    - Multi-threshold strings (e.g. ``"1%;5%"`` or ``"1% / 5%"``) return
+      ``(1.0, 5.0, "moderate_le_5pct", ...)`` using ``fdr_max_pct`` as the
+      conservative upper bound for ``fdr_tier``.
+    """
+    level = "unknown"
+    if explicit_level is not None:
+        cand_lvl = str(explicit_level).strip().lower()
+        if cand_lvl and cand_lvl != "unknown":
+            if cand_lvl not in FDR_LEVEL_VALUES:
+                raise ValueError(
+                    f"Invalid fdr_level {cand_lvl!r}; expected one of {FDR_LEVEL_VALUES}"
+                )
+            level = cand_lvl
+
+    text = "" if fdr is None else str(fdr).strip()
+    if not text:
+        return None, None, "unknown", level
+
+    lowered = text.lower()
+    if level == "unknown":
+        has_psm = "psm" in lowered or "spectrum match" in lowered
+        has_pep = "peptide" in lowered and not (has_psm and "peptide-spectrum" in lowered)
+        has_prot = "protein" in lowered
+        found_levels = [
+            lbl
+            for lbl, flag in (("psm", has_psm), ("peptide", has_pep), ("protein", has_prot))
+            if flag
+        ]
+        if len(found_levels) == 1:
+            level = found_levels[0]
+        elif len(found_levels) > 1:
+            level = "mixed"
+
+    # Never coerce a mixed FDR + non-FDR score cutoff string into a single FDR bound.
+    if _NON_FDR_SCORE_RE.search(text):
+        return None, None, "unknown", level
+
+    values: list[float] = []
+    for m in _FDR_PCT_RE.finditer(text):
+        val = float(m.group(1))
+        if 0.0 <= val <= 100.0:
+            values.append(val)
+    if not values:
+        for m in _FDR_DEC_RE.finditer(text):
+            dec = float(m.group(1))
+            if 0.0 <= dec <= 1.0:
+                values.append(round(dec * 100.0, 6))
+
+    if not values:
+        return None, None, "unknown", level
+
+    fdr_min = round(min(values), 6)
+    fdr_max = round(max(values), 6)
+    if fdr_max <= 1.0:
+        tier = "strict_le_1pct"
+    elif fdr_max <= 5.0:
+        tier = "moderate_le_5pct"
+    else:
+        tier = "loose_gt_5pct"
+    return fdr_min, fdr_max, tier, level
+
+
+_ALKYLATION_TOKENS: tuple[str, ...] = (
+    "c:carbamidomethyl",
+    "c_cam",
+    "carbamidomethyl",
+    "iodoacetamide",
+    "chloroacetamide",
+    "propionamide",
+    "methylthio",
+)
+_CYSTEINYLATION_TOKENS: tuple[str, ...] = (
+    "c:cysteinylation",
+    "cystl:c",
+    "cysteinyl",
+)
+
+
+def classify_alkylation_state(
+    search_modifications: object,
+    *,
+    explicit_state: str | None = None,
+) -> str:
+    """Normalize cysteine alkylation chemistry from ``search_modifications`` (#1063).
+
+    Never fabricates ``"unalkylated"`` merely from the absence of a cysteine
+    token in ``search_modifications``; returns ``"unknown"`` unless alkylation,
+    cysteinylation, or an explicit ``alkylation_state`` is declared.
+    """
+    if explicit_state is not None:
+        state = str(explicit_state).strip().lower()
+        if state and state != "unknown":
+            if state not in ALKYLATION_STATE_VALUES:
+                raise ValueError(
+                    f"Invalid alkylation_state {state!r}; expected one of {ALKYLATION_STATE_VALUES}"
+                )
+            return state
+    serialized = serialize_search_modifications(search_modifications)
+    if not serialized:
+        return "unknown"
+    lowered = serialized.lower()
+    has_alk = any(tok in lowered for tok in _ALKYLATION_TOKENS)
+    has_cystl = any(tok in lowered for tok in _CYSTEINYLATION_TOKENS)
+    if has_alk and has_cystl:
+        return "mixed"
+    if has_alk:
+        return "alkylated"
+    if has_cystl:
+        return "open_cysteinylation"
+    return "unknown"
+
+
+def classify_instrument_family(instrument: str | None) -> str:
+    """Classify a raw ``instrument`` string into a controlled instrument family (#1063)."""
+    text = "" if instrument is None else str(instrument).strip()
+    if not text:
+        return "unknown"
+    families: set[str] = set()
+    for part in text.split(";"):
+        p = part.strip().lower()
+        if not p:
+            continue
+        if "timstof" in p:
+            families.add("timstof")
+        elif any(
+            t in p
+            for t in (
+                "orbitrap",
+                "q exactive",
+                "q-exactive",
+                "exploris",
+                "fusion",
+                "lumos",
+                "eclipse",
+                "astral",
+            )
+        ):
+            families.add("orbitrap")
+        elif any(t in p for t in ("ft-icr", "fticr", "ftms", "ltq-ft", "ltq ft")):
+            families.add("fticr")
+        elif "maldi" in p:
+            families.add("maldi")
+        elif any(
+            t in p
+            for t in (
+                "q-tof",
+                "qtof",
+                "qstar",
+                "tripletof",
+                "triple tof",
+                "synapt",
+                "impact",
+                "maxis",
+                "xevo",
+                "zenotof",
+                "tof",
+            )
+        ):
+            families.add("tof")
+        elif any(
+            t in p for t in ("ltq", "lcq", "ion trap", "ion-trap", "tsq", "qtrap", "quadrupole")
+        ):
+            families.add("ion_trap")
+        else:
+            families.add("other")
+    if not families:
+        return "unknown"
+    if len(families) == 1:
+        return next(iter(families))
+    return "mixed"
+
+
+def classify_search_engine_family(search_engine: str | None) -> str:
+    """Classify a raw ``search_engine`` string into a controlled search-engine family (#1063)."""
+    text = "" if search_engine is None else str(search_engine).strip()
+    if not text:
+        return "unknown"
+    families: set[str] = set()
+    for part in text.split(";"):
+        p = part.strip().lower()
+        if not p:
+            continue
+        if "maxquant" in p or "andromeda" in p:
+            families.add("maxquant")
+        elif "peaks" in p:
+            families.add("peaks")
+        elif "msfragger" in p or "fragpipe" in p or "philosopher" in p:
+            families.add("msfragger_fragpipe")
+        elif "sequest" in p or "proteome discoverer" in p:
+            families.add("sequest_pd")
+        elif "mascot" in p:
+            families.add("mascot")
+        elif "comet" in p or "percolator" in p:
+            families.add("comet_percolator")
+        elif "dia-nn" in p or "diann" in p or "spectronaut" in p:
+            families.add("diann_spectronaut")
+        elif "byonic" in p:
+            families.add("byonic")
+        elif "spectrum mill" in p:
+            families.add("spectrum_mill")
+        elif "proteinpilot" in p:
+            families.add("proteinpilot")
+        elif "tandem" in p:
+            families.add("xtandem")
+        else:
+            families.add("other")
+    if not families:
+        return "unknown"
+    if len(families) == 1:
+        return next(iter(families))
+    return "mixed"
+
+
+def normalize_ms_confidence_tier(raw: object) -> str:
+    """Validate/normalize a per-observation MS confidence tier (#1063)."""
+    if raw is None:
+        return "unreported"
+    val = str(raw).strip().lower()
+    if not val:
+        return "unreported"
+    if val in MS_CONFIDENCE_TIER_VALUES:
+        return val
+    if val in {"high", "1%", "<=1%", "1% fdr"}:
+        return "high_le_1pct"
+    if val in {"medium", "5%", "<=5%", "5% fdr"}:
+        return "medium_le_5pct"
+    if val in {"low", ">5%"}:
+        return "low_gt_5pct"
+    return "unreported"
+
+
+def normalize_ms_id_evidence(raw: object) -> str:
+    """Validate/normalize a per-observation MS identification evidence mode (#1063)."""
+    if raw is None:
+        return "unreported"
+    val = str(raw).strip().lower()
+    if not val:
+        return "unreported"
+    if val in MS_ID_EVIDENCE_VALUES:
+        return val
+    if val in {"by ms/ms", "ms/ms"}:
+        return "msms"
+    if val in {"by matching", "mbr"}:
+        return "match_between_runs"
+    return "unreported"
+
+
 def _validate_ms_acquisition_entry(label: str, entry: dict) -> dict:
     if not isinstance(entry, dict):
         raise ValueError(
@@ -466,6 +815,8 @@ def _validate_ms_acquisition_entry(label: str, entry: dict) -> dict:
         ("ms1_resolution_tier", MS1_RESOLUTION_TIER_VALUES),
         ("prep_protocol", PREP_PROTOCOL_VALUES),
         ("search_mode", SEARCH_MODE_VALUES),
+        ("fdr_level", FDR_LEVEL_VALUES),
+        ("alkylation_state", ALKYLATION_STATE_VALUES),
     ):
         val = entry.get(field_name)
         if val is not None and val not in allowed:
@@ -744,6 +1095,8 @@ def load_pmid_overrides() -> dict[int, dict]:
                 ("ms1_resolution_tier", MS1_RESOLUTION_TIER_VALUES),
                 ("prep_protocol", PREP_PROTOCOL_VALUES),
                 ("search_mode", SEARCH_MODE_VALUES),
+                ("fdr_level", FDR_LEVEL_VALUES),
+                ("alkylation_state", ALKYLATION_STATE_VALUES),
             ):
                 val = sample.get(field_name)
                 if val is not None and val not in allowed:
@@ -768,6 +1121,8 @@ def load_pmid_overrides() -> dict[int, dict]:
             ("ms1_resolution_tier", MS1_RESOLUTION_TIER_VALUES),
             ("prep_protocol", PREP_PROTOCOL_VALUES),
             ("search_mode", SEARCH_MODE_VALUES),
+            ("fdr_level", FDR_LEVEL_VALUES),
+            ("alkylation_state", ALKYLATION_STATE_VALUES),
         ):
             val = e.get(field_name)
             if val is not None and val not in allowed:
@@ -3622,6 +3977,129 @@ def _pmid_scoped_peptide_attributions(
     return (has_cls, has_tissue, has_disease), out
 
 
+_MS_CONFIDENCE_CSV_COLS: tuple[str, ...] = (
+    "ms_confidence_tier",
+    "ms_id_evidence",
+    "ms_psm_count",
+    "ms_qvalue",
+    "ms_pep",
+    "ms_confidence_source",
+)
+
+
+@lru_cache(maxsize=512)
+def _pmid_peptide_ms_confidence(
+    pmid_int: int,
+) -> dict[tuple[str, str], dict[str, object]]:
+    """Optional per-(peptide, sample_label) MS confidence overlay from attribution CSV (#1063).
+
+    Returns ``{}`` at near-zero cost when the study's ``peptide_attributions`` CSV
+    does not carry any MS confidence columns. Supports both single-sample rows and
+    ``;``-aligned multi-sample rows.
+    """
+    overrides = load_pmid_overrides()
+    entry = overrides.get(pmid_int)
+    if entry is None:
+        return {}
+    rel_path = entry.get("peptide_attributions")
+    if not rel_path:
+        return {}
+    csv_path = _asset_path(rel_path)
+    header = pd.read_csv(csv_path, nrows=0).columns.tolist()
+    present = [c for c in _MS_CONFIDENCE_CSV_COLS if c in header]
+    if not present:
+        return {}
+    table = pd.read_csv(csv_path, usecols=["peptide", "sample_label", *present], dtype=str).fillna(
+        ""
+    )
+    base_name = basename(rel_path)
+    default_source = (
+        base_name[:-7]
+        if base_name.endswith(".csv.gz")
+        else (base_name[:-4] if base_name.endswith(".csv") else base_name)
+    )
+
+    def _parse_psm(raw_v: str) -> int | None:
+        s = raw_v.strip()
+        if not s:
+            return None
+        try:
+            v = int(float(s))
+        except ValueError:
+            return None
+        return v if v >= 1 else None
+
+    def _parse_prob(raw_v: str) -> float:
+        s = raw_v.strip()
+        if not s:
+            return float("nan")
+        try:
+            v = float(s)
+        except ValueError:
+            return float("nan")
+        return v if 0.0 <= v <= 1.0 else float("nan")
+
+    def _pick(raw_map: dict[str, object], col_name: str, idx: int, n_lbl: int) -> str:
+        raw = str(raw_map.get(col_name, "")).strip()
+        if not raw:
+            return ""
+        parts = raw.split(";")
+        if len(parts) == n_lbl:
+            return parts[idx].strip()
+        return parts[0].strip() if n_lbl == 1 else ""
+
+    out: dict[tuple[str, str], dict[str, object]] = {}
+    col_iters = [table[c].tolist() for c in present]
+    for row_vals in zip(table["peptide"].tolist(), table["sample_label"].tolist(), *col_iters):
+        pep = str(row_vals[0]).strip()
+        labels = [s.strip() for s in str(row_vals[1]).split(";") if s.strip()]
+        if not pep or not labels:
+            continue
+        raw_map = dict(zip(present, row_vals[2:]))
+        n_lbl = len(labels)
+        for idx, lbl in enumerate(labels):
+            tier = normalize_ms_confidence_tier(_pick(raw_map, "ms_confidence_tier", idx, n_lbl))
+            ev = normalize_ms_id_evidence(_pick(raw_map, "ms_id_evidence", idx, n_lbl))
+            psm = _parse_psm(_pick(raw_map, "ms_psm_count", idx, n_lbl))
+            qv = _parse_prob(_pick(raw_map, "ms_qvalue", idx, n_lbl))
+            pep_v = _parse_prob(_pick(raw_map, "ms_pep", idx, n_lbl))
+            src = _pick(raw_map, "ms_confidence_source", idx, n_lbl) or default_source
+            if (
+                tier == "unreported"
+                and ev == "unreported"
+                and psm is None
+                and pd.isna(qv)
+                and pd.isna(pep_v)
+            ):
+                continue
+            out[(pep, lbl)] = {
+                "ms_confidence_tier": tier,
+                "ms_id_evidence": ev,
+                "ms_psm_count": psm,
+                "ms_qvalue": qv,
+                "ms_pep": pep_v,
+                "ms_confidence_source": src,
+            }
+    return out
+
+
+def peptide_ms_confidence_for_sample(
+    pmid: int | str,
+    peptide: str,
+    sample_label: str,
+) -> dict[str, object] | None:
+    """Return optional primary-source MS confidence metadata for ``(pmid, peptide, sample_label)`` (#1063)."""
+    if not peptide or not sample_label:
+        return None
+    pmid_int = _coerce_pmid(pmid)
+    if pmid_int is None:
+        return None
+    table = _pmid_peptide_ms_confidence(pmid_int)
+    if not table:
+        return None
+    return table.get((peptide, sample_label))
+
+
 def _coerce_pmid(pmid: int | str) -> int | None:
     """PMID as an int, or None if it is not one.
 
@@ -3873,6 +4351,7 @@ def _clear_peptide_attribution_caches() -> None:
     which is the kind of thing a test forgets exactly once.
     """
     _pmid_scoped_peptide_attributions.cache_clear()
+    _pmid_peptide_ms_confidence.cache_clear()
     _peptide_typings_by_pmid.cache_clear()
     _peptide_alleles_by_pmid.cache_clear()
 

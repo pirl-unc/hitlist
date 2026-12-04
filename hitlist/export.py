@@ -46,7 +46,10 @@ from .curation import (
     MHC_TYPING_COLUMNS,
     allele_to_all_serotypes,
     allele_to_serotype,
+    classify_alkylation_state,
+    classify_instrument_family,
     classify_ms1_resolution_tier,
+    classify_search_engine_family,
     expand_allele_components,
     load_ms_acquisition,
     load_pmid_overrides,
@@ -56,6 +59,7 @@ from .curation import (
     normalize_mhc_class_token,
     normalize_species,
     parse_elution_condition_targets,
+    parse_fdr_metadata,
     reported_mhc_fields_overlap,
     resolve_allele_identity,
     sample_mhc_candidates,
@@ -85,16 +89,28 @@ _ACQUISITION_FIELDS = (
     "prep_protocol",
     "search_mode",
     "search_modifications",
+    "alkylation_state",
     "labeling",
     "search_engine",
     "fdr",
+    "fdr_level",
     "proteomics_accessions",
     "search_database_scope",
     "genomics_accessions",
 )
 _UNKNOWN_DEFAULT_ACQUISITION_FIELDS: frozenset[str] = frozenset(
-    {"ms1_resolution_tier", "prep_protocol", "search_mode"}
+    {
+        "ms1_resolution_tier",
+        "instrument_family",
+        "prep_protocol",
+        "search_mode",
+        "search_engine_family",
+        "alkylation_state",
+        "fdr_tier",
+        "fdr_level",
+    }
 )
+_FLOAT_ACQUISITION_FIELDS: frozenset[str] = frozenset({"fdr_min_pct", "fdr_max_pct"})
 
 # Low-cardinality metadata columns that ``generate_observations_table``
 # brings in via the ``ms_samples`` join / PMID dict-lookups (so they arrive
@@ -124,16 +140,21 @@ _CATEGORICAL_EXPORT_METADATA_COLS: tuple[str, ...] = (
     *MHC_TYPING_COLUMNS,
     "instrument",
     "instrument_type",
+    "instrument_family",
     "ms1_resolution_tier",
     "acquisition_mode",
     "fragmentation",
     "prep_protocol",
     "search_mode",
     "search_modifications",
+    "alkylation_state",
     "labeling",
     "ip_antibody",
     "search_engine",
+    "search_engine_family",
     "fdr",
+    "fdr_tier",
+    "fdr_level",
     "proteomics_accessions",
     "search_database_scope",
     "genomics_accessions",
@@ -316,16 +337,23 @@ _TRAINING_DEFAULTS = {
     "effective_override_origin": "",
     "instrument": "",
     "instrument_type": "",
+    "instrument_family": "unknown",
     "ms1_resolution_tier": "unknown",
     "acquisition_mode": "",
     "fragmentation": "",
     "prep_protocol": "unknown",
     "search_mode": "unknown",
     "search_modifications": "",
+    "alkylation_state": "unknown",
     "labeling": "",
     "ip_antibody": "",
     "search_engine": "",
+    "search_engine_family": "unknown",
     "fdr": "",
+    "fdr_min_pct": float("nan"),
+    "fdr_max_pct": float("nan"),
+    "fdr_tier": "unknown",
+    "fdr_level": "unknown",
     "proteomics_accessions": "",
     "search_database_scope": "",
     "genomics_accessions": "",
@@ -764,7 +792,17 @@ def _statement_excluded_meta(
     study_records = _frame_row_dicts(study_samples)
 
     def _rows_of(records):
-        return [("", "", {col: row.get(col, "") for col in meta_cols}) for row in records]
+        return [
+            (
+                "",
+                "",
+                {
+                    col: row.get(col, np.nan if col in _FLOAT_ACQUISITION_FIELDS else "")
+                    for col in meta_cols
+                },
+            )
+            for row in records
+        ]
 
     candidates = (
         _rows_of([r for r in study_records if mhc_class in _sample_class_tokens(r)])
@@ -779,7 +817,18 @@ def _statement_excluded_meta(
     if candidates:
         meta = _consensus_meta(candidates, meta_cols)
     else:
-        meta = {col: (False if col in _BOOL_META_COLS else "") for col in meta_cols}
+        meta = {
+            col: (
+                False
+                if col in _BOOL_META_COLS
+                else (
+                    np.nan
+                    if col in _FLOAT_ACQUISITION_FIELDS
+                    else ("unknown" if col in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS else "")
+                )
+            )
+            for col in meta_cols
+        }
     meta = _blank_arm_identity(meta)
     meta["sample_attribution"] = "elution_conditions_excluded"
     return meta
@@ -978,6 +1027,17 @@ def _consensus_meta(
     """
     out: dict = {}
     for col in meta_cols:
+        if col in _FLOAT_ACQUISITION_FIELDS:
+            float_vals: list[float] = []
+            has_missing = False
+            for c in candidates:
+                raw_v = c[2].get(col, np.nan)
+                if raw_v is None or raw_v == "" or pd.isna(raw_v):
+                    has_missing = True
+                    break
+                float_vals.append(float(raw_v))
+            out[col] = float_vals[0] if (not has_missing and len(set(float_vals)) == 1) else np.nan
+            continue
         values = {c[2].get(col, "") for c in candidates}
         if len(values) == 1:
             out[col] = next(iter(values))
@@ -1170,7 +1230,17 @@ def apply_winners_vectorized(
         if not present_arr.any():
             continue
         cur_arr = obs.loc[mask, col].to_numpy().copy()
-        cur_arr[present_arr] = values_by_winner[positions[present_arr]]
+        incoming = values_by_winner[positions[present_arr]]
+        if np.issubdtype(cur_arr.dtype, np.floating) or col in _FLOAT_ACQUISITION_FIELDS:
+            incoming = np.array(
+                [np.nan if (v is None or v == "" or pd.isna(v)) else float(v) for v in incoming],
+                dtype="float64",
+            )
+            if not np.issubdtype(cur_arr.dtype, np.floating):
+                cur_arr = pd.to_numeric(pd.Series(cur_arr), errors="coerce").to_numpy(
+                    dtype="float64"
+                )
+        cur_arr[present_arr] = incoming
         obs.loc[mask, col] = cur_arr
 
 
@@ -1287,7 +1357,12 @@ def _empty_ms_samples_columns() -> list[str]:
         *MHC_TYPING_COLUMNS,
         *_ACQUISITION_FIELDS,
         "instrument_type",
+        "instrument_family",
         "ms1_resolution_tier",
+        "search_engine_family",
+        "fdr_min_pct",
+        "fdr_max_pct",
+        "fdr_tier",
     ]
     return [
         *base,
@@ -1487,6 +1562,7 @@ def generate_ms_samples_table(
                 else:
                     row[field] = str(raw_val) if raw_val else ""
             row["instrument_type"] = _classify_instrument(row["instrument"])
+            row["instrument_family"] = classify_instrument_family(row["instrument"])
             explicit_tier = (
                 sample.get("ms1_resolution_tier")
                 or entry.get("ms1_resolution_tier")
@@ -1495,6 +1571,25 @@ def generate_ms_samples_table(
             row["ms1_resolution_tier"] = classify_ms1_resolution_tier(
                 row["instrument"], explicit_tier=explicit_tier
             )
+            row["search_engine_family"] = classify_search_engine_family(row["search_engine"])
+            explicit_alk = (
+                sample.get("alkylation_state")
+                or entry.get("alkylation_state")
+                or acq_entry.get("alkylation_state")
+            )
+            row["alkylation_state"] = classify_alkylation_state(
+                row["search_modifications"], explicit_state=explicit_alk
+            )
+            explicit_fdr_lvl = (
+                sample.get("fdr_level") or entry.get("fdr_level") or acq_entry.get("fdr_level")
+            )
+            fdr_min, fdr_max, fdr_tier, fdr_lvl = parse_fdr_metadata(
+                row["fdr"], explicit_level=explicit_fdr_lvl
+            )
+            row["fdr_min_pct"] = float("nan") if fdr_min is None else fdr_min
+            row["fdr_max_pct"] = float("nan") if fdr_max is None else fdr_max
+            row["fdr_tier"] = fdr_tier
+            row["fdr_level"] = fdr_lvl
             # The flat condition block (#450).  Read straight off the curated
             # record — never derived from the ``condition`` prose, because a
             # guess would be indistinguishable from curation in every export,
@@ -1610,16 +1705,23 @@ def _run_curated_sample_attribution(
         *MHC_TYPING_COLUMNS,
         "instrument",
         "instrument_type",
+        "instrument_family",
         "ms1_resolution_tier",
         "acquisition_mode",
         "fragmentation",
         "prep_protocol",
         "search_mode",
         "search_modifications",
+        "alkylation_state",
         "labeling",
         "ip_antibody",
         "search_engine",
+        "search_engine_family",
         "fdr",
+        "fdr_min_pct",
+        "fdr_max_pct",
+        "fdr_tier",
+        "fdr_level",
         "proteomics_accessions",
         "search_database_scope",
         "genomics_accessions",
@@ -1769,7 +1871,10 @@ def _run_curated_sample_attribution(
         candidates = sample_mhc_candidates(srow.get("mhc", ""))
         if not candidates.join_alleles:
             continue
-        meta = {col: srow.get(col, "") for col in meta_cols}
+        meta = {
+            col: srow.get(col, np.nan if col in _FLOAT_ACQUISITION_FIELDS else "")
+            for col in meta_cols
+        }
         meta["_pmid_int"] = pmid
         meta["_sample_index"] = sample_index
         expanded = [(allele, False) for allele in sorted(candidates.exact)]
@@ -1927,8 +2032,19 @@ def _run_curated_sample_attribution(
         # retains the original strings after attribution replaces them on obs.
         del allele_matched_df
     else:
-        for col in meta_cols:
-            obs[col] = pd.NA
+        empty_meta = pd.DataFrame(
+            {
+                col: (
+                    np.full(len(obs), np.nan, dtype="float64")
+                    if col in _FLOAT_ACQUISITION_FIELDS
+                    else np.full(len(obs), pd.NA, dtype=object)
+                )
+                for col in meta_cols
+            },
+            index=obs.index,
+        )
+        obs[meta_cols] = empty_meta
+        del empty_meta
 
     # 2b) Tie-break ambiguous (pmid, allele) keys per obs row.
     #
@@ -1955,7 +2071,10 @@ def _run_curated_sample_attribution(
                 (
                     str(r.get("sample_label", "") or ""),
                     str(r.get("perturbation", "") or ""),
-                    {c: r.get(c, "") for c in meta_cols},
+                    {
+                        c: r.get(c, np.nan if c in _FLOAT_ACQUISITION_FIELDS else "")
+                        for c in meta_cols
+                    },
                 )
             )
 
@@ -2179,8 +2298,11 @@ def _run_curated_sample_attribution(
     # the batched drop ~60% of the build later, so the ~40 dead object columns
     # no longer ride through the class-pool, curated-label and statement
     # stages.
-    str_meta_cols = [c for c in meta_cols if c not in _BOOL_META_COLS]
     bool_meta_cols = [c for c in meta_cols if c in _BOOL_META_COLS]
+    float_meta_cols = [c for c in meta_cols if c in _FLOAT_ACQUISITION_FIELDS]
+    str_meta_cols = [
+        c for c in meta_cols if c not in _BOOL_META_COLS and c not in _FLOAT_ACQUISITION_FIELDS
+    ]
 
     for col in str_meta_cols:
         # Both fills go through the categorical-safe helpers: the block form
@@ -2191,6 +2313,12 @@ def _run_curated_sample_attribution(
             _fillna_series_safe(obs[col], obs.pop(col + "_fb")) if not single_df.empty else obs[col]
         )
         obs[col] = _fillna_scalar_safe(coalesced, "")
+
+    for col in float_meta_cols:
+        if not single_df.empty:
+            float_fb = obs.pop(col + "_fb")
+            obs[col] = obs[col].where(obs[col].notna(), float_fb)
+        obs[col] = pd.to_numeric(obs[col], errors="coerce").astype("float64")
 
     # Bool meta columns (e.g. apm_perturbed) need ``False`` not ``""`` —
     # otherwise pyarrow rejects the mixed bool/str column on parquet
@@ -2219,7 +2347,10 @@ def _run_curated_sample_attribution(
                 _cands_cls: list[tuple[str, str, dict]] = []
                 for _r, _cls_toks in _group_recs:
                     if _cls in _cls_toks:
-                        _meta = {c: _r.get(c, "") for c in meta_cols}
+                        _meta = {
+                            c: _r.get(c, np.nan if c in _FLOAT_ACQUISITION_FIELDS else "")
+                            for c in meta_cols
+                        }
                         _cands_cls.append(
                             (
                                 str(_r.get("sample_label", "") or ""),
@@ -2597,7 +2728,10 @@ def _run_curated_sample_attribution(
                 _lbl = str(_srow.get("sample_label", "") or "").strip()
                 if not _lbl:
                     continue
-                _lmeta = {c: _srow.get(c, "") for c in meta_cols}
+                _lmeta = {
+                    c: _srow.get(c, np.nan if c in _FLOAT_ACQUISITION_FIELDS else "")
+                    for c in meta_cols
+                }
                 _lmeta["sample_attribution"] = "curated_sample_label"
                 _label_rows.append({"_pmid_int": float(_srow["pmid"]), "_label": _lbl, **_lmeta})
             if _label_rows:
@@ -2617,6 +2751,8 @@ def _run_curated_sample_attribution(
                         _lvals = _label_matched[_lcol]
                         if _lcol in _BOOL_META_COLS:
                             _lvals = _lvals.astype("boolean").fillna(False).astype(bool)
+                        elif _lcol in _FLOAT_ACQUISITION_FIELDS:
+                            _lvals = pd.to_numeric(_lvals, errors="coerce").astype("float64")
                         else:
                             _lvals = _lvals.fillna("")
                         obs[_lcol] = obs[_lcol].where(~_label_hit, _lvals)
@@ -2795,6 +2931,7 @@ def _run_curated_sample_attribution(
         _study_acq_cols = (
             "instrument",
             "instrument_type",
+            "instrument_family",
             "ms1_resolution_tier",
             "fragmentation",
             "acquisition_mode",
@@ -2802,9 +2939,15 @@ def _run_curated_sample_attribution(
             "ip_antibody",
             "labeling",
             "search_engine",
+            "search_engine_family",
             "search_mode",
             "search_modifications",
+            "alkylation_state",
             "fdr",
+            "fdr_min_pct",
+            "fdr_max_pct",
+            "fdr_tier",
+            "fdr_level",
             "proteomics_accessions",
             "search_database_scope",
             "genomics_accessions",
@@ -2833,25 +2976,45 @@ def _run_curated_sample_attribution(
                 "ms1_resolution_tier"
             )
             tier = classify_ms1_resolution_tier(inst, explicit_tier=explicit_tier)
+            s_eng = _pick("search_engine")
+            s_mods = _pick("search_modifications")
+            explicit_alk = primary.get("alkylation_state") or fallback.get("alkylation_state")
+            alk_state = classify_alkylation_state(s_mods, explicit_state=explicit_alk)
+            fdr_raw = _pick("fdr")
+            explicit_fdr_lvl = primary.get("fdr_level") or fallback.get("fdr_level")
+            fdr_min, fdr_max, fdr_tier, fdr_lvl = parse_fdr_metadata(
+                fdr_raw, explicit_level=explicit_fdr_lvl
+            )
             rec = {
                 "instrument": inst,
                 "instrument_type": _classify_instrument(inst),
+                "instrument_family": classify_instrument_family(inst),
                 "ms1_resolution_tier": tier,
                 "fragmentation": _pick("fragmentation"),
                 "acquisition_mode": _pick("acquisition_mode"),
                 "prep_protocol": _pick("prep_protocol", "unknown"),
                 "ip_antibody": _pick("ip_antibody"),
                 "labeling": _pick("labeling"),
-                "search_engine": _pick("search_engine"),
+                "search_engine": s_eng,
+                "search_engine_family": classify_search_engine_family(s_eng),
                 "search_mode": _pick("search_mode", "unknown"),
-                "search_modifications": _pick("search_modifications"),
-                "fdr": _pick("fdr"),
+                "search_modifications": s_mods,
+                "alkylation_state": alk_state,
+                "fdr": fdr_raw,
+                "fdr_min_pct": float("nan") if fdr_min is None else fdr_min,
+                "fdr_max_pct": float("nan") if fdr_max is None else fdr_max,
+                "fdr_tier": fdr_tier,
+                "fdr_level": fdr_lvl,
                 "proteomics_accessions": _pick("proteomics_accessions"),
                 "search_database_scope": _pick("search_database_scope"),
                 "genomics_accessions": _pick("genomics_accessions"),
             }
             has_any = any(
-                (v not in ("", "unknown")) if c in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS else bool(v)
+                (not pd.isna(v))
+                if c in _FLOAT_ACQUISITION_FIELDS
+                else (v not in ("", "unknown"))
+                if c in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS
+                else bool(v)
                 for c, v in rec.items()
             )
             return rec if has_any else None
@@ -2882,19 +3045,31 @@ def _run_curated_sample_attribution(
                 het_cols = heterogeneous_by_pmid.get(int(k))
                 if het_cols:
                     for col in het_cols:
-                        rec[col] = "unknown" if col in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS else ""
+                        if col in _FLOAT_ACQUISITION_FIELDS:
+                            rec[col] = float("nan")
+                        else:
+                            rec[col] = (
+                                "unknown" if col in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS else ""
+                            )
                 study_acq_rows.append({"_pmid_int": int(k), **rec})
         if study_acq_rows:
             study_acq_df = pd.DataFrame(study_acq_rows).set_index("_pmid_int")
             for col in _study_acq_cols:
-                cur = _fillna_scalar_safe(obs[col], "").astype("string").str.strip()
-                fb = obs["_pmid_int"].map(study_acq_df[col]).astype("string").fillna("")
-                if col in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS:
-                    missing_mask = cur.eq("") | cur.eq("unknown")
-                    filled = cur.where(~missing_mask, fb)
-                    obs[col] = filled.mask(filled.eq(""), "unknown").astype(object)
+                if col in _FLOAT_ACQUISITION_FIELDS:
+                    cur_num = pd.to_numeric(obs[col], errors="coerce").astype("float64")
+                    fb_num = pd.to_numeric(
+                        obs["_pmid_int"].map(study_acq_df[col]), errors="coerce"
+                    ).astype("float64")
+                    obs[col] = cur_num.where(cur_num.notna(), fb_num)
                 else:
-                    obs[col] = cur.where(cur.ne(""), fb).astype(object)
+                    cur = _fillna_scalar_safe(obs[col], "").astype("string").str.strip()
+                    fb = obs["_pmid_int"].map(study_acq_df[col]).astype("string").fillna("")
+                    if col in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS:
+                        missing_mask = cur.eq("") | cur.eq("unknown")
+                        filled = cur.where(~missing_mask, fb)
+                        obs[col] = filled.mask(filled.eq(""), "unknown").astype(object)
+                    else:
+                        obs[col] = cur.where(cur.ne(""), fb).astype(object)
 
         if ms_acq_subs and "submission_id" in obs.columns:
             sub_rows = []
@@ -2906,18 +3081,27 @@ def _run_curated_sample_attribution(
                 sub_df = pd.DataFrame(sub_rows).set_index("_sub_id")
                 sub_ids = _fillna_scalar_safe(obs["submission_id"], "").astype("string").str.strip()
                 for col in _study_acq_cols:
-                    cur = _fillna_scalar_safe(obs[col], "").astype("string").str.strip()
-                    fb = sub_ids.map(sub_df[col]).astype("string").fillna("")
-                    if col in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS:
-                        missing_mask = cur.eq("") | cur.eq("unknown")
-                        filled = cur.where(~missing_mask, fb)
-                        obs[col] = filled.mask(filled.eq(""), "unknown").astype(object)
+                    if col in _FLOAT_ACQUISITION_FIELDS:
+                        cur_num = pd.to_numeric(obs[col], errors="coerce").astype("float64")
+                        fb_num = pd.to_numeric(sub_ids.map(sub_df[col]), errors="coerce").astype(
+                            "float64"
+                        )
+                        obs[col] = cur_num.where(cur_num.notna(), fb_num)
                     else:
-                        obs[col] = cur.where(cur.ne(""), fb).astype(object)
+                        cur = _fillna_scalar_safe(obs[col], "").astype("string").str.strip()
+                        fb = sub_ids.map(sub_df[col]).astype("string").fillna("")
+                        if col in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS:
+                            missing_mask = cur.eq("") | cur.eq("unknown")
+                            filled = cur.where(~missing_mask, fb)
+                            obs[col] = filled.mask(filled.eq(""), "unknown").astype(object)
+                        else:
+                            obs[col] = cur.where(cur.ne(""), fb).astype(object)
 
         for col in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS:
             cur = _fillna_scalar_safe(obs[col], "").astype("string").str.strip()
             obs[col] = cur.mask(cur.eq(""), "unknown").astype(object)
+        for col in _FLOAT_ACQUISITION_FIELDS:
+            obs[col] = pd.to_numeric(obs[col], errors="coerce").astype("float64")
 
     return allele_df, single_df, _class_pool, _statement_vetoed
 
@@ -3342,37 +3526,43 @@ def generate_observations_table(
     obs.loc[_statement_vetoed & obs["mhc"].ne(""), "sample_match_type"] = "pmid_class_pool"
     obs.loc[_statement_vetoed & obs["mhc"].eq(""), "sample_match_type"] = "unmatched"
 
-    # --- Peptide-level allele evidence flag ---
-    obs["has_peptide_level_allele"] = _compute_has_peptide_level_allele(
+    # --- Peptide-level allele evidence & species-axis flags (#46, #226) ---
+    # Attach all three derived columns in a single concat rather than repeated
+    # single-column inserts so wide observations frames never trigger pandas'
+    # >100-block DataFrame fragmentation warning.
+    has_peptide_level_allele = _compute_has_peptide_level_allele(
         obs["mhc_restriction"],
         obs["allele_resolution"] if "allele_resolution" in obs.columns else None,
     )
-
-    # --- Chimeric experimental system flag (#46) ---
     source_organism = _source_organism_with_fallback(obs)
     if "mhc_species" in obs.columns:
-        obs["is_chimeric"] = _compute_is_chimeric(
+        is_chimeric = _compute_is_chimeric(
             source_organism,
             obs["mhc_species"],
             obs["host"] if "host" in obs.columns else None,
         )
     else:
-        obs["is_chimeric"] = False
-
-    # --- Engineered-MHC flag (#226): narrows is_chimeric to rows where the
-    # MHC is heterologous to the host cells, vs heterologous-antigen rows
-    # that present a foreign protein on the host's native MHC. ---
+        is_chimeric = pd.Series(False, index=obs.index, dtype=bool)
     if "mhc_species" in obs.columns and "host" in obs.columns:
-        obs["is_engineered_mhc"] = _compute_is_engineered_mhc(
+        is_engineered_mhc = _compute_is_engineered_mhc(
             source_organism, obs["mhc_species"], obs["host"]
         )
     else:
-        obs["is_engineered_mhc"] = False
+        is_engineered_mhc = pd.Series(False, index=obs.index, dtype=bool)
+
+    derived_flags = pd.DataFrame(
+        {
+            "has_peptide_level_allele": has_peptide_level_allele,
+            "is_chimeric": is_chimeric,
+            "is_engineered_mhc": is_engineered_mhc,
+        },
+        index=obs.index,
+    )
 
     # The ``_fb`` shadows are gone already: the coalesce above consumes each
     # one with ``pop`` so ~40 object columns no longer ride from there to here
     # just to be dropped (#566).  Only the two join keys are left.
-    obs = obs.drop(columns=["_pmid_int", "_mhc_class_norm"])
+    obs = pd.concat([obs.drop(columns=["_pmid_int", "_mhc_class_norm"]), derived_flags], axis=1)
 
     # "No shadow reaches the export" used to be enforced by that single drop
     # naming ``fb_cols``; the coalesce's ``pop`` calls now enforce it 48 times
