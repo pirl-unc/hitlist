@@ -4048,6 +4048,7 @@ def expand_allele_set(
     attributed_alleles: frozenset[str] = frozenset(),
     *,
     species_context: str = "",
+    predicted_restriction: bool = False,
 ) -> tuple[str, str, int]:
     """Expand a (possibly coarse) MHC restriction to a candidate exact-allele
     set with provenance.
@@ -4112,11 +4113,44 @@ def expand_allele_set(
         existing ``serotypes`` / ``gene_names`` columns).
     """
     resolution = classify_allele_resolution(mhc_restriction)
-    if resolution == "four_digit":
+    if resolution == "four_digit" and not predicted_restriction:
         return resolve_allele_identity(mhc_restriction), "exact", 1
 
     species_context = species_context or pmid_mhc_species_context(pmid)
     restriction, _, _ = _parse_with_context(mhc_restriction, species_context)
+    if resolution == "four_digit" and predicted_restriction:
+        # Upstream predicted single-allele restriction (#1067): do not collapse
+        # mhc_allele_set to the paper's predicted allele or stamp provenance="exact".
+        # Recover the real sample-level genotype from per-peptide attribution or
+        # host_mhc_types (class- and species-filtered); leave unmatched when absent
+        # so bundle recovery can try curated sample / reference cell-line genotypes.
+        eff_class = normalize_mhc_class_token(mhc_class) or _molecule_class(restriction)
+        rest_species = (
+            getattr(getattr(restriction, "species", None), "name", "")
+            if species_context or getattr(restriction, "species_source", "") != "default"
+            else ""
+        )
+        sample_alleles = _parse_host_mhc_types(host_mhc_types)
+        raw_cands = attributed_alleles or sample_alleles
+        if not raw_cands:
+            return "", "unmatched", 0
+        cands = {
+            resolve_allele_identity(a, species_context)
+            for a in raw_cands
+            if _is_exact_allele_candidate(a, species_context)
+        }
+        if rest_species:
+            filtered_cands = set()
+            for a in cands:
+                sp_name = getattr(getattr(_cached_parse(a), "species", None), "name", "")
+                if not sp_name or species_compatible(sp_name, rest_species):
+                    filtered_cands.add(a)
+            cands = filtered_cands
+        cands = _filter_alleles_by_class(cands, eff_class)
+        if not cands:
+            return "", "unmatched", 0
+        prov = "peptide_attribution" if attributed_alleles else "sample_allele_match"
+        return ";".join(sorted(cands)), prov, len(cands)
     haplotype_class = _class_scoped_haplotype(restriction)
     if haplotype_class:
         candidates = {

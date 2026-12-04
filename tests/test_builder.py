@@ -162,7 +162,10 @@ def test_curation_change_rebuilds_stored_evidence(isolated_curation, tmp_path, m
     assert set(second.loc[second.pmid == 33858848, "restriction_evidence"]) == {"predicted"}
     assert not second.loc[second.pmid == 33858848, "src_cancer"].any()
     identity_columns = ["assay_iri", "peptide", "pmid", "mhc_restriction"]
-    pd.testing.assert_frame_equal(first[identity_columns], second[identity_columns])
+    pd.testing.assert_frame_equal(
+        first[identity_columns].sort_values("assay_iri").reset_index(drop=True),
+        second[identity_columns].sort_values("assay_iri").reset_index(drop=True),
+    )
 
 
 def test_source_fingerprints_includes_supplementary_csvs(tmp_path):

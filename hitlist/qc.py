@@ -2210,6 +2210,8 @@ def presto_readiness_audit(
         "serotypes",
         "host_mhc_types",
         "mhc_allele_provenance",
+        "mhc_allele_set_size",
+        "is_monoallelic",
         "mhc_locus_set",
         "mhc_typing_resolution",
         "mhc_allele_cardinality",
@@ -2505,6 +2507,31 @@ def presto_readiness_audit(
             ep = pd.to_numeric(obs["epitope_end_pos"], errors="coerce")
             n_invalid_metadata_values += int(((sp < 1) | (ep < 1) | (sp > ep)).fillna(False).sum())
 
+    n_collapsed_predicted_restrictions = 0
+    if (
+        n_ms_rows
+        and "is_predicted_restriction" in obs.columns
+        and "mhc_allele_provenance" in obs.columns
+    ):
+        pred_b2 = obs["is_predicted_restriction"].astype("boolean").fillna(False)
+        mono_b2 = (
+            obs["is_monoallelic"].astype("boolean").fillna(False)
+            if "is_monoallelic" in obs.columns
+            else pd.Series(False, index=obs.index, dtype="boolean")
+        )
+        prov_s2 = obs["mhc_allele_provenance"].astype("string").fillna("")
+        if "mhc_allele_set_size" in obs.columns:
+            sz_s2 = pd.to_numeric(obs["mhc_allele_set_size"], errors="coerce").fillna(0)
+            size1_mask = sz_s2.eq(1)
+        elif "mhc_allele_set" in obs.columns:
+            aset_s2 = obs["mhc_allele_set"].astype("string").fillna("")
+            size1_mask = aset_s2.ne("") & (~aset_s2.str.contains(";", regex=False))
+        else:
+            size1_mask = pd.Series(True, index=obs.index)
+        n_collapsed_predicted_restrictions = int(
+            (pred_b2 & (~mono_b2) & prov_s2.eq("exact") & size1_mask).sum()
+        )
+
     iedb_metadata_coverage = {
         "n_rows_with_mhc_evidence_code": (
             int(obs["mhc_restriction_evidence_code"].astype("string").fillna("").ne("").sum())
@@ -2537,6 +2564,7 @@ def presto_readiness_audit(
             else 0
         ),
         "n_unflagged_inferred_restrictions": n_unflagged_inferred_restrictions,
+        "n_collapsed_predicted_restrictions": n_collapsed_predicted_restrictions,
         "n_invalid_metadata_values": n_invalid_metadata_values,
     }
 
@@ -2559,6 +2587,7 @@ def presto_readiness_audit(
         "zero_unflagged_statistically_inferred_restrictions": (
             n_unflagged_inferred_restrictions == 0
         ),
+        "zero_collapsed_predicted_restrictions": n_collapsed_predicted_restrictions == 0,
         "valid_iedb_metadata_ranges": n_invalid_metadata_values == 0,
     }
 

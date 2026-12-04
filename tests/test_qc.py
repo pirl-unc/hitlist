@@ -2159,6 +2159,8 @@ def test_presto_readiness_audit_catches_unflagged_inferred_and_bad_metadata(tmp_
     assert (
         audit["invariants"]["checks"]["zero_unflagged_statistically_inferred_restrictions"] is False
     )
+    assert audit["invariants"]["checks"]["zero_collapsed_predicted_restrictions"] is False
     assert audit["invariants"]["checks"]["valid_iedb_metadata_ranges"] is False
     assert audit["iedb_metadata_coverage"]["n_unflagged_inferred_restrictions"] == 1
+    assert audit["iedb_metadata_coverage"]["n_collapsed_predicted_restrictions"] == 1
     assert audit["iedb_metadata_coverage"]["n_invalid_metadata_values"] >= 4
