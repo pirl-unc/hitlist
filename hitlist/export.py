@@ -3561,8 +3561,25 @@ def generate_observations_table(
 
     # The ``_fb`` shadows are gone already: the coalesce above consumes each
     # one with ``pop`` so ~40 object columns no longer ride from there to here
-    # just to be dropped (#566).  Only the two join keys are left.
-    obs = pd.concat([obs.drop(columns=["_pmid_int", "_mhc_class_norm"]), derived_flags], axis=1)
+    # just to be dropped (#566).  Only the two join keys are left (plus drop any
+    # pre-existing derived flag columns so concat overwrites rather than
+    # duplicating them).
+    obs = pd.concat(
+        [
+            obs.drop(
+                columns=[
+                    "_pmid_int",
+                    "_mhc_class_norm",
+                    "has_peptide_level_allele",
+                    "is_chimeric",
+                    "is_engineered_mhc",
+                ],
+                errors="ignore",
+            ),
+            derived_flags,
+        ],
+        axis=1,
+    )
 
     # "No shadow reaches the export" used to be enforced by that single drop
     # naming ``fb_cols``; the coalesce's ``pop`` calls now enforce it 48 times
