@@ -711,3 +711,79 @@ def test_predicted_restriction_does_not_collapse_allele_set_1067():
     assert ann.loc[3, "mhc_allele_set_size"] == 1
     assert ann.loc[3, "mhc_allele_set_completeness"] == "complete"
     assert bool(ann.loc[3, "is_predicted_restriction"]) is False
+
+
+def test_predicted_restriction_review_edge_cases_1068():
+    """PR #1068 review follow-ups: shared mask consistency, predicted serotype not narrowing
+    recovered genotypes, and expand_allele_set class-filter fallback to host_mhc_types."""
+    from hitlist.curation import expand_allele_set
+
+    # 1. expand_allele_set falls back from wrong-class attributed_alleles to host_mhc_types
+    aset, prov, sz = expand_allele_set(
+        "HLA-DRB1*03:01",
+        "HLA-DRB1*03:01;HLA-DRB1*04:05",
+        pmid=33858848,
+        mhc_class="II",
+        attributed_alleles=frozenset({"HLA-A*02:01", "HLA-B*07:02"}),
+        predicted_restriction=True,
+    )
+    assert (aset, prov, sz) == ("HLA-DRB1*03:01;HLA-DRB1*04:05", "sample_allele_match", 2)
+
+    # 2. Predicted serotype/gene restriction does NOT narrow recovered cell-line genotype,
+    #    and shared _predicted_restriction_mask respects is_monoallelic & pre-existing bool flag
+    obs = pd.DataFrame(
+        [
+            # Predicted serotype HLA-A2 on JY -> must recover full JY genotype (A*02:01;B*07:02;C*07:02)
+            {
+                "pmid": 999999,
+                "peptide": "GILGFVFTL",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "mhc_restriction": "HLA-A2",
+                "serotypes": "HLA-A2",
+                "host_mhc_types": "",
+                "mhc_allele_set": "",
+                "mhc_allele_provenance": "unmatched",
+                "mhc_allele_set_size": 0,
+                "cell_line_name": "JY cell (B cell)",
+                "cell_name": "JY",
+                "host": "Homo sapiens",
+                "attributed_sample_label": "",
+                "is_monoallelic": False,
+                "is_predicted_restriction": True,
+                "restriction_evidence": "unknown",
+                "mhc_restriction_evidence_code": "",
+            },
+            # Monoallelic row with restriction_evidence="predicted" still never flagged predicted
+            {
+                "pmid": 999999,
+                "peptide": "SLLQHLIGL",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "mhc_restriction": "HLA-A*02:01",
+                "serotypes": "HLA-A2",
+                "host_mhc_types": "",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_allele_provenance": "exact",
+                "mhc_allele_set_size": 1,
+                "cell_line_name": "B721.221",
+                "cell_name": "B721.221",
+                "host": "Homo sapiens",
+                "attributed_sample_label": "",
+                "is_monoallelic": True,
+                "is_predicted_restriction": True,
+                "restriction_evidence": "predicted",
+                "mhc_restriction_evidence_code": "",
+            },
+        ]
+    )
+    rec = mhc_genotypes.recover_bundle_allele_sets(obs)
+    ann = mhc_genotypes.annotate_allele_set_quality(rec)
+
+    assert ann.loc[0, "mhc_allele_set"] == "HLA-A*02:01;HLA-B*07:02;HLA-C*07:02"
+    assert ann.loc[0, "mhc_allele_provenance"] == "reference_cell_line_genotype"
+    assert bool(ann.loc[0, "is_predicted_restriction"]) is True
+
+    assert ann.loc[1, "mhc_allele_set"] == "HLA-A*02:01"
+    assert ann.loc[1, "mhc_allele_provenance"] == "exact"
+    assert bool(ann.loc[1, "is_predicted_restriction"]) is False
