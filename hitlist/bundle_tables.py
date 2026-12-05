@@ -1307,7 +1307,13 @@ def _parse_allele_metadata(token: str) -> dict[str, object]:
             norm = mhcseqs.normalize_allele_name(s)
         except Exception:
             norm = ""
-        return bool(norm and norm in known)
+        if norm and norm in known:
+            return True
+        try:
+            rec = mhcseqs.lookup(s)
+        except Exception:
+            return False
+        return bool(rec is not None and getattr(rec, "sequence", ""))
 
     is_acc = _chain_accessioned(parsed) if parsed is not None else False
     return {

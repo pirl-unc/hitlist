@@ -75,7 +75,7 @@ dependencies = [
     "mhcgnomes>=3.91.0",
     # Non-model vertebrate MHC groove sequences and allele/accession
     # normalization across 223 vertebrate species (#980); imported lazily.
-    "mhcseqs>=2.14.0",
+    "mhcseqs>=2.44.0",
     # Canonical bundled CTA panel; imported only when a gene set is queried.
     "oncoref>=1.8.207",
 ]
