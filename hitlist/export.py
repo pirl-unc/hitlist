@@ -2329,6 +2329,53 @@ def _run_curated_sample_attribution(
             obs[col] = obs[col].where(obs[col].notna(), bool_fb)
         obs[col] = obs[col].astype("boolean").fillna(False).astype(bool)
 
+    # 3a-bis) Statement-map yield before class-pool (#37):
+    # When a study pairs a 4-digit-typed arm with a class-only arm (e.g. PMID
+    # 32502341 B-ALL 10H080 typed to 6 alleles vs healthy B-LCL typed to
+    # "HLA class I"), Stage 1's exact-allele join only indexes the typed arm
+    # and can attach rows carrying a shared allele (HLA-A*02:01 / HLA-B*44:03)
+    # to the typed arm even when the row's mapped elution statement names the
+    # class-only arm. Yield back to Stage 3b whenever the statement names a
+    # same-class arm whose curated MHC does not contradict the row's restriction
+    # (reported_mhc_fields_overlap is None, i.e. class-only/untyped); genuine
+    # contradictions (overlap is False) still proceed to Stage 3d refusal.
+    if _stmt_maps and "assay_comments" in obs.columns and "condition_id" in obs.columns:
+        for _pmid_s, _smap_s in _stmt_maps.items():
+            _m_study = (obs["_pmid_int"] == float(_pmid_s)).fillna(False) & (
+                obs["condition_id"] != ""
+            )
+            if not _m_study.any():
+                continue
+            _stmts_s = _fillna_scalar_safe(obs.loc[_m_study, "assay_comments"], "").astype(str)
+            _arms_s = _fillna_scalar_safe(obs.loc[_m_study, "condition_id"], "").astype(str)
+            _clss_s = _fillna_scalar_safe(obs.loc[_m_study, "_mhc_class_norm"], "").astype(str)
+            _rests_s = _fillna_scalar_safe(obs.loc[_m_study, "mhc_restriction"], "").astype(str)
+            _yield_idxs = []
+            for _idx, _stmt, _arm, _cls, _rest in zip(
+                obs.index[_m_study],
+                _stmts_s.tolist(),
+                _arms_s.tolist(),
+                _clss_s.tolist(),
+                _rests_s.tolist(),
+            ):
+                _allowed = _smap_s.allowed(_stmt)
+                if _allowed is None or _arm in _allowed:
+                    continue
+                if any(
+                    _cls in _smap_s.arm_classes.get(_t, frozenset())
+                    and reported_mhc_fields_overlap(_rest, (_smap_s.arm_mhcs or {}).get(_t, ""))
+                    is None
+                    for _t in _allowed
+                ):
+                    _yield_idxs.append(_idx)
+            if _yield_idxs:
+                for _col in str_meta_cols:
+                    obs.loc[_yield_idxs, _col] = ""
+                for _col in float_meta_cols:
+                    obs.loc[_yield_idxs, _col] = np.nan
+                for _col in bool_meta_cols:
+                    obs.loc[_yield_idxs, _col] = False
+
     # 3b) Class-pool tie-break: for obs rows whose mhc_restriction is a
     # class-only sentinel ("HLA class I" / "Saha class I" / etc.) or
     # otherwise didn't allele-match, try to assign a specific sample by

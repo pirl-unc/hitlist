@@ -169,15 +169,19 @@ def test_pfammatter_2020_32502341_resolves_ball_10h080_xenograft(monkeypatch):
         },
     ]
     res = _export(monkeypatch, rows)
-    assert res.condition_id.tolist() == ["b_all_10h080_xenograft", ""]
-    assert res.sample_attribution.tolist() == ["allele_exact", "elution_conditions_excluded"]
+    assert res.condition_id.tolist() == ["b_all_10h080_xenograft", "b_lcl_tmt"]
+    assert res.sample_attribution.tolist() == ["allele_exact", "elution_conditions"]
+    assert res.sample_mhc.tolist() == [
+        "HLA-A*02:01 HLA-A*11:01 HLA-B*40:01 HLA-B*44:03 HLA-C*03:04 HLA-C*16:01",
+        "HLA class I",
+    ]
 
     patterns_df, pattern_codes = attribute_observation_condition_patterns(
         pd.DataFrame(rows), samples=generate_ms_samples_table()
     )
     assert [patterns_df.iloc[c]["mhc"] for c in pattern_codes] == [
         "HLA-A*02:01 HLA-A*11:01 HLA-B*40:01 HLA-B*44:03 HLA-C*03:04 HLA-C*16:01",
-        "",
+        "HLA class I",
     ]
 
 
