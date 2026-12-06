@@ -722,10 +722,10 @@ def _consensus_condition_record(
             continue
         vals_str = {
             ("unknown" if col in _SAMPLE_CONDITION_UNKNOWN_DEFAULT_COLUMNS else "")
-            if r.get(col) is None
-            or (isinstance(r.get(col), float) and np.isnan(r.get(col)))
-            or str(r.get(col)) == ""
-            else str(r.get(col))
+            if (val := r.get(col)) is None
+            or (isinstance(val, float) and np.isnan(val))
+            or str(val) == ""
+            else str(val)
             for r in pattern_rows
         }
         if len(vals_str) == 1:
