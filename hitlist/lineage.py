@@ -402,6 +402,6 @@ def attach_lineage_applicability(frame: pd.DataFrame, *, copy: bool = True) -> p
             codes[cellular_mask] = APPLICABILITY_STATUSES.index("applicable_unresolved")
             codes[resolved_mask] = APPLICABILITY_STATUSES.index("applicable_resolved")
         result[f"{axis}_applicability"] = pd.Categorical.from_codes(
-            codes, categories=list(APPLICABILITY_STATUSES)
+            codes, categories=pd.Index(APPLICABILITY_STATUSES)
         )
     return result

@@ -201,7 +201,7 @@ class ProteomeILIndex:
                 pid,
                 pos,
             )
-            record = {
+            record: dict[str, object] = {
                 "peptide": cand_pep,
                 "n_flank": n_flank,
                 "c_flank": c_flank,

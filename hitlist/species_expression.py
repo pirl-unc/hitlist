@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 from collections import defaultdict
+from typing import Any
 
 AA = frozenset("ACDEFGHIKLMNPQRSTVWY")
 REFERENCE_FIELDS = {
@@ -261,7 +262,7 @@ def expression_audit(occurrences, samples, allocations, groups, candidates, poli
         namespaces = defaultdict(list)
         for row in by_group[sid]:
             namespaces[canonical_json(row["namespace"])].append(row)
-        namespace_reports = []
+        namespace_reports: list[dict[str, Any]] = []
         for namespace, rows in sorted(namespaces.items()):
             allowed, normal_evidence = [], []
             coverage = normal_expression_coverage(rows, samples, policy)

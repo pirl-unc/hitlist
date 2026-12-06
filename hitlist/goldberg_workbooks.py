@@ -46,11 +46,16 @@ def workbook_rows(path_or_buffer):
                         strings.append("".join(n.text or "" for n in node.iter(NS + "t")))
                         node.clear()
         relationships = {
-            node.get("Id"): posixpath.normpath(posixpath.join("xl", node.get("Target"))).lstrip("/")
+            node.get("Id"): posixpath.normpath(
+                posixpath.join("xl", node.get("Target") or "")
+            ).lstrip("/")
             for node in ET.fromstring(book.read("xl/_rels/workbook.xml.rels"))
         }
         workbook = ET.fromstring(book.read("xl/workbook.xml"))
-        for sheet in workbook.find(NS + "sheets"):
+        sheets = workbook.find(NS + "sheets")
+        if sheets is None:
+            raise ValueError("Workbook missing sheets element")
+        for sheet in sheets:
             member = relationships[sheet.get(REL_NS + "id")]
             with book.open(member) as stream:
                 root = None

@@ -28,7 +28,8 @@ unified export surface for downstream training workflows.
 from __future__ import annotations
 
 import re
-from typing import NamedTuple
+from collections.abc import Mapping
+from typing import Any, NamedTuple
 from urllib.parse import quote
 
 import numpy as np
@@ -1507,7 +1508,7 @@ def generate_ms_samples_table(
                 else:
                     override_origin = "none"
 
-            row = {
+            row: dict[str, Any] = {
                 "species": species,
                 "sample_label": sample.get("sample_label", ""),
                 # Issue #149: keep the simplified ``perturbation`` for
@@ -1895,7 +1896,7 @@ def _run_curated_sample_attribution(
                 ):
                     allele_rows.append({**meta, "_allele": pair_restriction})
             for component in normalized_components:
-                row = {**meta, "_allele": component}
+                row: dict[str, Any] = {**meta, "_allele": component}
                 if from_serotype:
                     row["sample_attribution"] = "serotype_expansion"
                 allele_rows.append(row)
@@ -2487,7 +2488,7 @@ def _run_curated_sample_attribution(
                 for (_pmid_g, _cls_g), _grp_rows in _eligible_df.groupby(
                     ["_pmid_int", "_mhc_class_norm"]
                 ):
-                    for _c in _class_candidates.get((int(_pmid_g), str(_cls_g)), []):
+                    for _c in _class_candidates.get((int(str(_pmid_g)), str(_cls_g)), []):
                         _g = str(_c[2].get("sample_group", ""))
                         if _g:
                             _grp_cell_varies_within.setdefault(_g, False)
@@ -3090,9 +3091,9 @@ def _run_curated_sample_attribution(
         for k in all_study_pmids:
             rec = _acq_record(overrides.get(k, {}), ms_acq_pmids.get(k, {}))
             if rec is not None:
-                het_cols = heterogeneous_by_pmid.get(int(k))
-                if het_cols:
-                    for col in het_cols:
+                study_het_cols = heterogeneous_by_pmid.get(int(k))
+                if study_het_cols:
+                    for col in study_het_cols:
                         if col in _FLOAT_ACQUISITION_FIELDS:
                             rec[col] = float("nan")
                         else:
@@ -4089,7 +4090,7 @@ def generate_sample_expression_table(
     # arm's own condition block rather than guessed from its label (#576).
     engineered = engineered_material_mask(samples)
     rows: list[dict] = []
-    for position, (_, s) in enumerate(samples.iterrows()):
+    for position, s in enumerate(samples.to_dict("records")):
         anchor = resolve_sample_expression_anchor(
             str(s.get("sample_label") or ""),
             pmid=int(s["pmid"]) if pd.notna(s.get("pmid")) else None,
@@ -4241,7 +4242,7 @@ def _attach_peptide_origin(
     grouping_cols = [*sample_cols, *extra_resolver_cols, _ENGINEERED_MATERIAL_COLUMN]
     unique_samples = df[grouping_cols].drop_duplicates().reset_index(drop=True)
     anchor_records: list[dict] = []
-    for _, s in unique_samples.iterrows():
+    for s in unique_samples.to_dict("records"):
         anchor = resolve_sample_expression_anchor(
             str(s.get("sample_label") or ""),
             cell_name=str(s.get("cell_name") or "") or None,
@@ -4296,11 +4297,15 @@ def _attach_peptide_origin(
             unique_rows = group[["gene_name", "gene_id"]].drop_duplicates()
             candidates_by_peptide[str(pep)] = [
                 {
-                    "gene_name": str(r.get("gene_name") or ""),
-                    "gene_id": str(r.get("gene_id") or ""),
+                    "gene_name": str(gname or ""),
+                    "gene_id": str(gid or ""),
                 }
-                for _, r in unique_rows.iterrows()
-                if r.get("gene_name")
+                for gname, gid in zip(
+                    unique_rows["gene_name"].tolist(),
+                    unique_rows["gene_id"].tolist(),
+                    strict=True,
+                )
+                if gname
             ]
 
     # ------------------------------------------------------------------
@@ -4342,11 +4347,13 @@ def _attach_peptide_origin(
     }
 
     origin_rows: list[dict] = []
-    # ``itertuples`` avoids the iterrows FutureWarning in recent pandas
-    # and is ~5x faster on the small unique-pair frame.
-    for pair in unique_pairs.itertuples(index=False):
-        peptide = pair.peptide
-        line_key = pair.expression_key
+    for peptide_val, line_key_val in zip(
+        unique_pairs["peptide"].tolist(),
+        unique_pairs["expression_key"].tolist(),
+        strict=True,
+    ):
+        peptide = str(peptide_val)
+        line_key = str(line_key_val) if pd.notna(line_key_val) else ""
         if not line_key or line_key not in tpm_by_line or tpm_by_line[line_key].empty:
             scored = dict(empty_origin)
         else:
@@ -4356,7 +4363,7 @@ def _attach_peptide_origin(
                 line_expression_df=tpm_by_line[line_key],
                 transcript_lookup=transcript_lookup,
             )
-        origin_rows.append({"peptide": peptide, "expression_key": line_key, **scored})
+        origin_rows.append({"peptide": peptide_val, "expression_key": line_key_val, **scored})
 
     origin_df = pd.DataFrame(
         origin_rows, columns=["peptide", "expression_key", *_PEPTIDE_ORIGIN_COLUMNS]
@@ -4785,7 +4792,7 @@ def generate_training_table(
 
     resolved_gene_names, resolved_gene_ids = _resolve_gene_filters(gene, gene_name, gene_id)
 
-    shared_kwargs = {
+    shared_kwargs: dict[str, Any] = {
         "mhc_class": mhc_class,
         "species": species,
         "source_species": source_species,
@@ -5070,14 +5077,14 @@ def _resolve_gene_filters(
     if gene is not None:
         from .genes import resolve_gene_query
 
-        for q in normalize_filter_values(gene, "gene"):
+        for q in normalize_filter_values(gene, "gene") or []:
             spec = resolve_gene_query(q)
             resolved_gene_names |= spec["names"]
             resolved_gene_ids |= spec["ids"]
     if gene_name is not None:
-        resolved_gene_names |= set(normalize_filter_values(gene_name, "gene_name"))
+        resolved_gene_names |= set(normalize_filter_values(gene_name, "gene_name") or [])
     if gene_id is not None:
-        resolved_gene_ids |= set(normalize_filter_values(gene_id, "gene_id"))
+        resolved_gene_ids |= set(normalize_filter_values(gene_id, "gene_id") or [])
     return resolved_gene_names, resolved_gene_ids
 
 
@@ -5584,7 +5591,7 @@ def _sample_serotypes(sample_mhc: str, mhc_class: str = "") -> tuple[str, ...]:
     )
 
 
-def _source_bucket(row: pd.Series) -> str:
+def _source_bucket(row: pd.Series | Mapping[Any, Any]) -> str:
     if _truthy(row.get("src_cancer", False)):
         return "cancer"
     if _truthy(row.get("src_adjacent_to_tumor", False)):
@@ -5762,7 +5769,7 @@ def generate_ms_peptide_summary_table(
         )
 
     flags: list[dict] = []
-    for _, row in work.iterrows():
+    for row in work.to_dict("records"):
         row_alleles = _normalized_allele_components(str(row.get("mhc_restriction", "")))
         row_allele = row_alleles[0] if row_alleles else ""
         row_serotype_keys = {
@@ -5994,8 +6001,9 @@ def validate_mhc_alleles() -> pd.DataFrame:
             parsed_name = str(result)
             parsed_type = type(result).__name__
             species_name = ""
-            if hasattr(result, "species"):
-                species_name = result.species.name
+            species_obj = getattr(result, "species", None)
+            if species_obj is not None:
+                species_name = species_obj.name
 
             valid = parsed_type not in ("ParseError", "str")
 

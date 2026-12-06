@@ -79,8 +79,8 @@ BUNDLE_TABLE_ALIASES: dict[str, str] = {
 }
 
 # Context-local pins support nested API calls and independent reader threads.
-_pins = ContextVar("hitlist_dataset_pins", default=None)
-_staging = ContextVar("hitlist_dataset_staging", default=None)
+_pins: ContextVar[dict[Path, Path] | None] = ContextVar("hitlist_dataset_pins", default=None)
+_staging: ContextVar[Path | None] = ContextVar("hitlist_dataset_staging", default=None)
 _warned_stale_roots: set[tuple[Path, Path]] = set()
 
 

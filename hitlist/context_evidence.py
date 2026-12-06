@@ -17,7 +17,6 @@ from itertools import zip_longest
 from pathlib import Path
 
 import pyarrow as pa
-import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from .conditions import (
@@ -882,15 +881,9 @@ def _write_assay_context(mhc_dir, cohort_dir, typed_dir, historical_arms, audit_
             ):
                 if training_batch is None or identity_batch is None:
                     raise ValueError("Cohort identity/training row count mismatch")
-                if (
-                    training_batch.num_rows != identity_batch.num_rows
-                    or not pc.all(
-                        pc.equal(
-                            _batch_column(training_batch, "provenance_id"),
-                            _batch_column(identity_batch, "provenance_id"),
-                        )
-                    ).as_py()
-                ):
+                if training_batch.num_rows != identity_batch.num_rows or not _batch_column(
+                    training_batch, "provenance_id"
+                ).equals(_batch_column(identity_batch, "provenance_id")):
                     raise ValueError("Cohort identity/training row order mismatch")
                 ids = _batch_column(training_batch, "provenance_id").to_pylist()
                 if any(not value for value in ids):
@@ -947,7 +940,7 @@ def _write_assay_context(mhc_dir, cohort_dir, typed_dir, historical_arms, audit_
                     )
                 writer.write_table(table.cast(context_schema))
                 counts["n_assay_context_rows"] += len(ids)
-            if writer is None:
+            if writer is None or context_schema is None:
                 raise ValueError("Cohort source has no assay rows")
         finally:
             if writer is not None:

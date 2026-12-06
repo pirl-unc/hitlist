@@ -9,6 +9,7 @@ import shutil
 import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -22,7 +23,7 @@ from .mapp_evidence import _schema, _Sink
 from .provenance import file_digest
 
 RECIPE_ID = "goldberg2025_observed_baseline_composition_v1"
-CONTRACT = {
+CONTRACT: dict[str, Any] = {
     "recipe_id": RECIPE_ID,
     "schema_version": 1,
     "baseline_recipe": "goldberg2025_baseline_candidates_v1",

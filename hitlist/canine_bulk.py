@@ -450,7 +450,7 @@ def curate_canine_bulk(
     for name, spec in source["assets"].items():
         if spec["size_bytes"] > bounds["max_input_bytes"]:
             raise ValueError("Source exceeds max_input_bytes")
-        if name in (local_assets or {}):
+        if local_assets is not None and name in local_assets:
             path = Path(local_assets[name])
         elif allow_download:
             path = fetch_canine_bulk_asset(

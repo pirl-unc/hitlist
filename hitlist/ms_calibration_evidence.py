@@ -17,6 +17,7 @@ import zipfile
 from collections import Counter, defaultdict
 from itertools import pairwise
 from pathlib import Path
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -349,6 +350,8 @@ def _workbooks(source_dir, tables):
                     for r in ET.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
                 }
                 sheet = workbook.find("s:sheets/s:sheet", NS)
+                if sheet is None:
+                    raise ValueError(f"Workbook missing sheet element: {asset}")
                 target = relationships[
                     sheet.attrib[
                         "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
@@ -457,7 +460,9 @@ def _write_protocol_parameters(books, tables):
                 "site_source_cell": book.source(site_cell) if site_cell else None,
                 "position_unit_raw": position_unit,
                 "value": float(value) if _numeric(value) else None,
-                "position_value": float(position) if _numeric(position) else None,
+                "position_value": (
+                    float(position) if position is not None and _numeric(position) else None
+                ),
             }
         )
 
@@ -810,7 +815,7 @@ def _build_tables(source_dir):
 
 
 def _reconciliation(tables):
-    counts = {f"n_{name}_rows": len(rows) for name, rows in tables.items()}
+    counts: dict[str, Any] = {f"n_{name}_rows": len(rows) for name, rows in tables.items()}
     for mode in ("raw", "normalized"):
         statuses = Counter(
             x["value_status"] for x in tables["s4_measurements"] if x["representation"] == mode

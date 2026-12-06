@@ -10,6 +10,7 @@ import shutil
 import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
+from typing import Any
 
 import pyarrow.parquet as pq
 
@@ -31,7 +32,7 @@ TABLE_BINDINGS = {
         "source_records",
     )
 }
-CONTRACT = {
+CONTRACT: dict[str, Any] = {
     "recipe_id": RECIPE_ID,
     "schema_version": 1,
     "endpoint": "conditional_within_parent_sample_representative_feature_area_composition",

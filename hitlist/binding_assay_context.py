@@ -94,9 +94,10 @@ CLAIM_STATUSES = {
 
 
 def _load_ledger(path=LEDGER_SOURCE):
-    if file_digest(path)["sha256"] != LEDGER_SHA256:
+    source_path = Path(str(path))
+    if file_digest(source_path)["sha256"] != LEDGER_SHA256:
         raise ValueError("Unrecognized binding protocol review ledger")
-    ledger = json.loads(Path(path).read_text())
+    ledger = json.loads(source_path.read_text())
     if ledger.get("schema_version") != 1 or ledger.get("revision") != REVIEW_REVISION:
         raise ValueError("Unsupported binding protocol review revision")
     if ledger.get("expected_binding_rows") != 938 or ledger.get("expected_cohort_rows") != 910:
@@ -142,7 +143,11 @@ def _source_section(source_xml, ledger):
     root = ET.parse(source_xml).getroot()
     section = root.find(f".//sec[@id='{ledger['source']['section_id']}']")
     title = section.find("title") if section is not None else None
-    if title is None or "".join(title.itertext()) != ledger["source"]["section_title"]:
+    if (
+        section is None
+        or title is None
+        or "".join(title.itertext()) != ledger["source"]["section_title"]
+    ):
         raise ValueError("Binding protocol source section changed")
     license_text = " ".join("".join(node.itertext()) for node in root.findall(".//license"))
     if "Creative Commons Attribution License" not in license_text:
@@ -445,7 +450,7 @@ METHOD_REVIEW_COLUMNS: tuple[str, ...] = (
 
 def binding_method_review_contract(path=METHOD_REVIEW_LEDGER_SOURCE) -> dict:
     """Load and validate the source-linked binding assay method review ledger (#871)."""
-    contract = json.loads(Path(path).read_text(encoding="utf-8"))
+    contract = json.loads(Path(str(path)).read_text(encoding="utf-8"))
     if contract.get("schema_version") != 1 or contract.get("revision") != METHOD_REVIEW_REVISION:
         raise ValueError("Unsupported binding assay method review revision")
     cited = contract.get("cited_protocols")
@@ -679,7 +684,7 @@ VALID_AVAILABILITY_STATUSES: frozenset[str] = frozenset(
 
 def binding_protocol_registry_contract(path=PROTOCOL_REGISTRY_LEDGER_SOURCE) -> dict:
     """Load and validate the multi-study source-reviewed binding protocol registry (#721, #785)."""
-    contract = json.loads(Path(path).read_text(encoding="utf-8"))
+    contract = json.loads(Path(str(path)).read_text(encoding="utf-8"))
     if (
         contract.get("schema_version") != 1
         or contract.get("revision") != PROTOCOL_REGISTRY_REVISION

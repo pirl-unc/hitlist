@@ -11,6 +11,7 @@ import shutil
 import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
+from typing import Any
 
 import pyarrow.parquet as pq
 
@@ -289,7 +290,7 @@ def compile_responses(tables, proteins):
             ):
                 raise ValueError("Candidate target/qualifier disagreement")
             units[m["lineage_group_id"]].append(m)
-    response_groups = {}
+    response_groups: dict[str, dict[str, Any]] = {}
     measurement_group = {}
     for unit, members in sorted(units.items()):
         signatures = {

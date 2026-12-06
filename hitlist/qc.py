@@ -45,6 +45,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -264,7 +265,9 @@ def mhc_token_audit(
             na_sentinel = object()
             token_counts: dict[tuple[object, str], int] = {}
             original_na: dict[object, object] = {}
-            for (pmid_val, raw_value), n_rows in pair_counts.items():
+            for (pmid_val, raw_value), n_rows in zip(
+                pair_counts.index.tolist(), pair_counts.tolist(), strict=True
+            ):
                 raw_key = na_sentinel if pd.isna(raw_value) else raw_value
                 tokens = split_cache.get(raw_key)
                 if tokens is None:
@@ -782,18 +785,19 @@ def sample_attribution_audit(
     in_scope = eligible[eligible["pmid"].notna()]
     in_scope = in_scope[in_scope["pmid"].astype(int).isin(obs_pmids)]
 
+    in_scope_records = in_scope.to_dict("records")
     attributed_per_pmid: dict[int, int] = {}
     arms_per_pmid: dict[int, int] = {}
-    for row in in_scope.itertuples():
-        pmid = int(row.pmid)
+    for row in in_scope_records:
+        pmid = int(row["pmid"])
         arms_per_pmid[pmid] = arms_per_pmid.get(pmid, 0) + 1
-        if (pmid, str(row.sample_label)) in attributed:
+        if (pmid, str(row["sample_label"])) in attributed:
             attributed_per_pmid[pmid] = attributed_per_pmid.get(pmid, 0) + 1
 
     findings = []
-    for row in in_scope.itertuples():
-        pmid = int(row.pmid)
-        if (pmid, str(row.sample_label)) in attributed:
+    for row in in_scope_records:
+        pmid = int(row["pmid"])
+        if (pmid, str(row["sample_label"])) in attributed:
             continue
         n_attributed = attributed_per_pmid.get(pmid, 0)
         if n_attributed:
@@ -811,10 +815,10 @@ def sample_attribution_audit(
         findings.append(
             {
                 "pmid": pmid,
-                "study_label": str(getattr(row, "study_label", "") or ""),
-                "sample_label": str(row.sample_label),
-                "mhc_class": str(getattr(row, "mhc_class", "") or ""),
-                "condition": str(getattr(row, "condition", "") or ""),
+                "study_label": str(row.get("study_label", "") or ""),
+                "sample_label": str(row["sample_label"]),
+                "mhc_class": str(row.get("mhc_class", "") or ""),
+                "condition": str(row.get("condition", "") or ""),
                 "bucket": bucket,
                 # The study's recorded arm-resolution verdict (#366), so a
                 # reader can tell "nobody has looked at this" from "this was
@@ -1222,7 +1226,7 @@ def lineage_coverage(
         contexts_by_pmid.setdefault(int(ctx["pmid"]), []).append(ctx)
 
     rows: list[dict] = []
-    for pmid_val, n_obs in counts.items():
+    for pmid_val, n_obs in zip(counts.index.tolist(), counts.tolist(), strict=True):
         n_obs_int = int(n_obs)
         if n_obs_int < min_rows:
             continue
@@ -2543,7 +2547,9 @@ def presto_readiness_audit(
     if samples_df is not None and not samples_df.empty:
         n_samples = len(samples_df)
         row_counts = (
-            pd.to_numeric(samples_df.get("n_rows", 0), errors="coerce").fillna(0).astype("int64")
+            pd.to_numeric(samples_df["n_rows"], errors="coerce").fillna(0).astype("int64")
+            if "n_rows" in samples_df.columns
+            else pd.Series(0, index=samples_df.index, dtype="int64")
         )
         n_sample_rows_sum = int(row_counts.sum())
         fk_ok = n_sample_rows_sum == n_ms_rows
@@ -2911,7 +2917,7 @@ def presto_readiness_audit(
     }
 
 
-def presto_readiness_table(audit: dict[str, object]) -> pd.DataFrame:
+def presto_readiness_table(audit: dict[str, Any]) -> pd.DataFrame:
     """Flatten :func:`presto_readiness_audit` output into a tidy CSV-friendly DataFrame."""
     n_ms = int(audit.get("n_ms_rows") or 0)
     rows: list[dict[str, object]] = []

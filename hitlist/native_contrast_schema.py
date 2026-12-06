@@ -1,5 +1,7 @@
 """Fixed native same-parent contrast contract and compact output grains."""
 
+from typing import Any
+
 import pyarrow as pa
 
 from .mapp_evidence import _schema
@@ -20,7 +22,7 @@ TABLES = (
     "material_links",
 )
 SAMPLES = ("Cont1", "Cont2", "Cont3", "KD1", "KD2", "KD3")
-CONTRACT = {
+CONTRACT: dict[str, Any] = {
     "recipe_id": RECIPE_ID,
     "endpoint": "same_parent_observed_native_signal_log10_ratio_change",
     "source_revision": "pxd018722_hi20s_native_v1",

@@ -52,11 +52,13 @@ def comparison(left, right, contract):
         return "invalid", None
     if not a.is_finite() or not b.is_finite():
         return "nonfinite", None
+    a_exp = a.as_tuple().exponent
+    b_exp = b.as_tuple().exponent
+    if not isinstance(a_exp, int) or not isinstance(b_exp, int):
+        return "nonfinite", None
     # Enough significant places to preserve exact subtraction across exponents.
     with localcontext() as context:
-        context.prec = (
-            max(a.adjusted(), b.adjusted()) - min(a.as_tuple().exponent, b.as_tuple().exponent) + 4
-        )
+        context.prec = max(a.adjusted(), b.adjusted()) - min(a_exp, b_exp) + 4
         delta = a - b
         status = (
             "same_literal"

@@ -48,6 +48,7 @@ from collections.abc import Mapping
 from functools import lru_cache
 from os.path import dirname, join
 from types import MappingProxyType
+from typing import Any
 
 import pandas as pd
 
@@ -781,7 +782,7 @@ def validate_sample_conditions(
 
 
 def validate_study_conditions(
-    entry: Mapping[str, object], *, strict_schema_rules: bool = True
+    entry: Mapping[str, Any], *, strict_schema_rules: bool = True
 ) -> None:
     """Validate a study's condition block: per-record rules, then the study-scoped ones.
 

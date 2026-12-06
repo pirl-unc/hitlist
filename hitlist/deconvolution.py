@@ -100,7 +100,7 @@ def audit_pmid_class_pools(
             )
             by_pmid.append(
                 {
-                    "pmid": int(pmid_val) if pd.notna(pmid_val) else None,
+                    "pmid": int(float(str(pmid_val))) if pd.notna(pmid_val) else None,
                     "n_observations": len(grp),
                     "n_peptides": int(grp[peptide_col].nunique()),
                     "n_singleton_observations": int((grp["_pool_size"] == 1).sum()),
@@ -280,7 +280,7 @@ def build_monoallelic_motif_models(
     dedup = dedup.loc[
         dedup["_allele"].ne("")
         & dedup["_pep"].str.len().isin(allowed_lengths)
-        & dedup["_pep"].map(lambda s: set(s) <= valid_aa)
+        & dedup["_pep"].map(lambda s: isinstance(s, str) and set(s) <= valid_aa)
     ][["_allele", "_pep"]].drop_duplicates()
 
     # Empirical background across all valid training peptides (smoothed with uniform floor).
@@ -297,7 +297,7 @@ def build_monoallelic_motif_models(
         peps = grp["_pep"].tolist()
         if len(peps) < min_peptides:
             continue
-        length = int(pep_len)
+        length = int(str(pep_len))
         counts = np.full((length, len(AMINO_ACIDS)), float(pseudocount), dtype=np.float64)
         for pep in peps:
             for pos, ch in enumerate(pep):

@@ -372,9 +372,10 @@ def _extract_quantity_tables(archive_path, destination, source_dataset):
                     continue
                 expected_size = None
                 if member.isfile():
-                    with archive.extractfile(member) as stream:
-                        if stream is None:
-                            raise ValueError(f"Archive member cannot be read: {member.name}")
+                    extracted = archive.extractfile(member)
+                    if extracted is None:
+                        raise ValueError(f"Archive member cannot be read: {member.name}")
+                    with extracted as stream:
                         member_digest = hashlib.sha256()
                         member_size = 0
                         row_count = 0

@@ -222,7 +222,7 @@ def _write_training_bundle(
             for batch in source.iter_batches(batch_size=batch_size):
                 for row in batch.to_pylist():
                     example, reason = _route(row, task=task, observed_field=observed_field)
-                    if reason is not None:
+                    if reason is not None or example is None:
                         excluded_rows.append(
                             {
                                 "source_assay_id": row["source_assay_id"],

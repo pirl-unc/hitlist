@@ -741,8 +741,12 @@ class EvidenceStore:
                 )
             else:
                 direct_where[field] = requested
-        physical = list(
-            dict.fromkeys(source for kind, source in sources.values() if kind == "physical")
+        physical: list[str] = list(
+            dict.fromkeys(
+                source
+                for kind, source in sources.values()
+                if kind == "physical" and isinstance(source, str)
+            )
         )
         for link in join_map.values():
             if link.source_key not in physical:

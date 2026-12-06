@@ -65,9 +65,10 @@ def search_policies(source):
     if not any(n.text == "10.1073/pnas.2419607122" for n in article.iter("article-id")):
         return []
     section = article.find(".//sec[@id='s6']/sec[@id='s15']")
-    if section is None or section.find("title") is None:
+    title = section.find("title") if section is not None else None
+    if section is None or title is None:
         return []
-    if "".join(section.find("title").itertext()) != "ID-MS Data Analysis and Statistics.":
+    if "".join(title.itertext()) != "ID-MS Data Analysis and Statistics.":
         return []
     phrase = "No additional modifications were included"
     texts = ["".join(p.itertext()) for p in section.iter("p")]

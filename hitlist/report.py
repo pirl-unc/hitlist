@@ -244,10 +244,13 @@ def generate_report(
             .sort_values("rows", ascending=False)
             .head(15)
         )
-        for pmid, row in pmid_counts.iterrows():
-            p(
-                f"  PMID {pmid!s:<12s} {int(row['rows']):>8,} rows  {int(row['peptides']):>8,} peptides"
-            )
+        for pmid, n_rows, n_peptides in zip(
+            pmid_counts.index,
+            pmid_counts["rows"].tolist(),
+            pmid_counts["peptides"].tolist(),
+            strict=True,
+        ):
+            p(f"  PMID {pmid!s:<12s} {int(n_rows):>8,} rows  {int(n_peptides):>8,} peptides")
         p()
 
     # ── PMID override summary ───────────────────────────────────────────

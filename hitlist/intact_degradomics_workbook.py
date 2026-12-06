@@ -34,8 +34,13 @@ def workbook_rows(path):
             for n in ET.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
         }
         book = ET.fromstring(archive.read("xl/workbook.xml"))
-        for sheet in book.find(NS + "sheets"):
+        sheets = book.find(NS + "sheets")
+        if sheets is None:
+            raise ValueError("Workbook missing sheets element")
+        for sheet in sheets:
             target = relationships[sheet.get(REL)]
+            if target is None:
+                raise ValueError("Worksheet relationship missing Target")
             target = target.lstrip("/") if target.startswith("/") else posixpath.join("xl", target)
             with archive.open(posixpath.normpath(target)) as stream:
                 for _, row in ET.iterparse(stream, events=("end",)):

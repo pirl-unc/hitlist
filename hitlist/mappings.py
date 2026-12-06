@@ -36,10 +36,12 @@ import json
 import math
 import os
 import time
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -1227,7 +1229,7 @@ def _prefetch_worker(
 
 
 def _supervise_prefetch_tasks(
-    tasks: list[tuple[str, tuple[str, ...], dict]],
+    tasks: Sequence[tuple[str, tuple[str, ...], Mapping[str, Any]]],
     *,
     release: int,
     verbose: bool,

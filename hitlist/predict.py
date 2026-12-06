@@ -122,7 +122,7 @@ def _warn_about_abstentions(target: pd.DataFrame, max_alleles_per_sample: int) -
     by_reason = reasons[reasons.ne("")].value_counts()
     detail = "; ".join(
         f"{reason} ({count:,} observations, e.g. "
-        f"{', '.join(sorted(_scope_designations(skipped, reasons, reason))[:4])})"
+        f"{', '.join(sorted(_scope_designations(skipped, reasons, str(reason)))[:4])})"
         for reason, count in by_reason.items()
     )
     warnings.warn(
@@ -148,8 +148,11 @@ def _predict_mhcflurry(pairs: pd.DataFrame) -> pd.DataFrame:
     Returns per-row score: affinity_nM, presentation_percentile.  Keeps
     the caller's index.
     """
+    import importlib
+
     try:
-        from mhcflurry import Class1PresentationPredictor
+        mhcflurry = importlib.import_module("mhcflurry")
+        Class1PresentationPredictor = mhcflurry.Class1PresentationPredictor
     except ImportError as e:
         raise RuntimeError(
             "mhcflurry not installed.  Install with: pip install mhcflurry && "
@@ -212,12 +215,13 @@ def _predict_netmhcpan(pairs: pd.DataFrame) -> pd.DataFrame:
     # One netMHCpan invocation per allele is simplest; batch peptides.
     rows: list[dict] = []
     for allele, grp in pairs.groupby("allele"):
+        allele_str = str(allele)
         peps = grp["peptide"].drop_duplicates().tolist()
         with TemporaryDirectory(prefix="hitlist_netmhcpan_") as directory:
             pep_file = Path(directory) / "peptides.txt"
             pep_file.write_text("\n".join(peps) + "\n")
             result = subprocess.run(
-                ["netMHCpan", "-p", str(pep_file), "-a", _netmhcpan_allele_arg(allele), "-BA"],
+                ["netMHCpan", "-p", str(pep_file), "-a", _netmhcpan_allele_arg(allele_str), "-BA"],
                 capture_output=True,
                 text=True,
                 timeout=600,
@@ -229,9 +233,9 @@ def _predict_netmhcpan(pairs: pd.DataFrame) -> pd.DataFrame:
             parts = line.split()
             if len(parts) < 16:
                 continue
-            if resolve_allele_identity(parts[1]) != resolve_allele_identity(allele):
+            if resolve_allele_identity(parts[1]) != resolve_allele_identity(allele_str):
                 raise RuntimeError(
-                    f"NetMHCpan returned allele {parts[1]!r} for requested allele {allele!r}"
+                    f"NetMHCpan returned allele {parts[1]!r} for requested allele {allele_str!r}"
                 )
             try:
                 rows.append(

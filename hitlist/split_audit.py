@@ -300,7 +300,7 @@ def audit_splits(
             axis: {k: v for k, v in value.items() if k != "members"}
             for axis, value in axes[name].items()
         }
-    pairs = []
+    pairs: list[dict[str, Any]] = []
     for left, right in itertools.combinations(sorted(partitions), 2):
         overlaps = {}
         for axis in axes[left]:
@@ -508,9 +508,12 @@ def audit_overlap(
         work["_audit_pep"] = peps
         group_key = group_cols[0] if len(group_cols) == 1 else group_cols
         for key_vals, grp in work.groupby(group_key, dropna=False, sort=True, observed=True):
-            if len(group_cols) == 1:
-                key_vals = (key_vals,)
-            key_dict = dict(zip(group_cols, key_vals))
+            key_tuple = (
+                (key_vals,)
+                if len(group_cols) == 1
+                else (key_vals if isinstance(key_vals, tuple) else (key_vals,))
+            )
+            key_dict = dict(zip(group_cols, key_tuple))
             rows.append(_summarize_group(key_dict, grp["_audit_pep"]))
 
     result = pd.DataFrame(rows, columns=out_cols)
@@ -920,7 +923,7 @@ def assign_lineage_grouped_splits(
     for idx in range(n_rows):
         components.setdefault(find(idx), []).append(idx)
 
-    comp_entries = []
+    comp_entries: list[dict[str, Any]] = []
     for root_idx, member_indices in components.items():
         comp_obs_keys = sorted({obs_keys[i] for i in member_indices})
         comp_reviewed = any(row_has_reviewed[i] for i in member_indices)

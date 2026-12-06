@@ -349,8 +349,7 @@ def query(
                 n_expanded_serotypes += 1
         # Dedup while preserving order — order isn't load-correctness, but
         # tidier in verbose progress.
-        seen: set[str] = set()
-        load_kwargs["mhc_restriction"] = [x for x in expanded if not (x in seen or seen.add(x))]
+        load_kwargs["mhc_restriction"] = list(dict.fromkeys(expanded))
         if n_expanded_serotypes:
             _progress(
                 f"loading observations.parquet (allele pushdown: "
@@ -1093,7 +1092,7 @@ def _score_and_narrow_to_best_allele(
     # allele in each row's best_guess_allele set, tagged with the
     # source row's positional index so we can map results back.
     candidates: list[dict] = []
-    for pos, (_, row) in enumerate(df.iterrows()):
+    for pos, row in enumerate(df.to_dict("records")):
         peptide = str(row["peptide"])
         allele_str = str(row.get("best_guess_allele") or "")
         row_alleles = list(
@@ -1692,7 +1691,7 @@ def format_table(df: pd.DataFrame) -> str:
     # First pass: figure out per-column widths across the whole result so the
     # table columns align uniformly under every (gene, allele) section.
     widths = [len(h) for h in pep_headers]
-    for _, row in df.iterrows():
+    for row in df.to_dict("records"):
         for i, key in enumerate(pep_keys):
             cell = _fmt(pep_headers[i], row[key])
             if len(cell) > widths[i]:
@@ -1757,7 +1756,7 @@ def format_table(df: pd.DataFrame) -> str:
             if best_guess:
                 header += f"  (best guess: {best_guess})"
             block.append(header)
-            for _, row in allele_df.iterrows():
+            for row in allele_df.to_dict("records"):
                 cells = [_fmt(pep_headers[i], row[k]) for i, k in enumerate(pep_keys)]
                 line = (
                     gene_indent

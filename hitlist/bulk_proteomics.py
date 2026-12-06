@@ -55,7 +55,7 @@ from importlib.resources import files
 from pathlib import Path
 
 import pandas as pd
-from pyarrow.lib import ArrowInvalid
+from pyarrow import ArrowInvalid
 
 from .curation_yaml import load_curation_yaml
 from .dataset import dataset_path, dataset_snapshot

@@ -44,6 +44,7 @@ import re
 import shutil
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import mhcgnomes
 import numpy as np
@@ -418,7 +419,7 @@ def scan_netmhcstabpan_stability(
                 frozenset(),
                 species_context="Homo sapiens",
             )
-            cmeta = {
+            cmeta: dict[str, Any] = {
                 "mhc_fields": mhc_annot.as_record_fields(),
                 "construct_resolution_status": c_status,
                 "is_mutant_mhc": is_mut,
@@ -715,9 +716,16 @@ def reconcile_netmhcstabpan_with_iedb(
     s_id_map = {raw: resolve_allele_identity(raw) for raw in s_rest.unique()}
     s_ids = s_rest.map(s_id_map)
     s_peps = result["peptide"].astype("string").fillna("").str.strip().str.upper()
-    s_hours = pd.to_numeric(
-        result.get("raw_stability_hours", result.get("quantitative_value")), errors="coerce"
+    stability_values = (
+        result["raw_stability_hours"]
+        if "raw_stability_hours" in result.columns
+        else (
+            result["quantitative_value"]
+            if "quantitative_value" in result.columns
+            else pd.Series(np.nan, index=result.index, dtype="float64")
+        )
     )
+    s_hours = pd.to_numeric(stability_values, errors="coerce")
     s_cstatus = (
         result["construct_resolution_status"].astype("string").fillna("")
         if "construct_resolution_status" in result.columns

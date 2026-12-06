@@ -882,7 +882,7 @@ def scan(
                 ep_start_pos, ep_end_pos = None, None
 
             record_id = ""
-            if provenance is not None:
+            if provenance is not None and record_csv is not None:
                 record_id = record_csv(row_number, row)
             if iri:
                 if provenance is not None:
@@ -963,7 +963,13 @@ def scan(
                 else ""
             )
             # Claim-bearing duplicates must reach the cross-source merge.
-            if early_skip_active and iri and not attr_applies and not mutation:
+            if (
+                early_skip_active
+                and provenance is not None
+                and iri
+                and not attr_applies
+                and not mutation
+            ):
                 known_target = known_assays.lookup(iri, assay_bucket)
                 if known_target is not None:
                     provenance.redirect(record_id, known_target, "database_copy")
@@ -1154,7 +1160,7 @@ def scan(
                     restrict_cache.clear()
                 restrict_cache[restrict_key] = restrict_result
 
-            row_mhc_class = (
+            row_mhc_class = str(
                 classify_result.get("mhc_class", mhc_fields.get("mhc_class", ""))
                 if classify_source
                 else mhc_fields.get("mhc_class", "")

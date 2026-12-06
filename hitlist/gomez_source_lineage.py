@@ -12,6 +12,7 @@ import tempfile
 import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.dataset as ds
@@ -31,7 +32,7 @@ ROOT = Path("gomez_source")
 RESULTS = ROOT / "results.parquet"
 MEMBERSHIPS = ROOT / "memberships.parquet"
 REGISTRY = ROOT / "registry.json"
-SOURCES = (
+SOURCES: tuple[dict[str, Any], ...] = (
     {
         "id": "s3_method_comparison",
         "archive": "MOESM7.zip",
@@ -219,10 +220,12 @@ def _compile(directory, *, verify=False):
             return
         expected = pa.Table.from_pylist(pending, schema=result_schema)
         if verify:
+            assert actual_reader is not None
             actual = pa.Table.from_batches([next(actual_reader)], schema=result_schema)
             if not actual.equals(expected, check_metadata=False):
                 raise ValueError("Gomez-Zepeda original source result rows changed")
         else:
+            assert writer is not None
             writer.write_table(expected)
         pending.clear()
 
@@ -290,6 +293,7 @@ def _compile(directory, *, verify=False):
                 raise ValueError("Gomez-Zepeda source row count changed")
         flush()
         if verify:
+            assert actual_reader is not None
             try:
                 next(actual_reader)
             except StopIteration:
@@ -317,10 +321,12 @@ def _compile(directory, *, verify=False):
                 return
             expected = pa.Table.from_pylist(membership_rows, schema=membership_schema)
             if verify:
+                assert actual_memberships is not None
                 actual = pa.Table.from_batches([next(actual_memberships)], schema=membership_schema)
                 if not actual.equals(expected, check_metadata=False):
                     raise ValueError("Gomez-Zepeda peptide memberships changed")
             else:
+                assert membership_writer is not None
                 membership_writer.write_table(expected)
             membership_rows.clear()
 
@@ -351,6 +357,7 @@ def _compile(directory, *, verify=False):
                 flush_memberships()
         flush_memberships()
         if verify:
+            assert actual_memberships is not None
             try:
                 next(actual_memberships)
             except StopIteration:
@@ -358,6 +365,7 @@ def _compile(directory, *, verify=False):
             else:
                 raise ValueError("Gomez-Zepeda membership table has extra rows")
         else:
+            assert membership_writer is not None
             membership_writer.close()
         return {
             "n_source_result_rows": sum(source_rows.values()),

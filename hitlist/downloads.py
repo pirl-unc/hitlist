@@ -62,7 +62,7 @@ import re
 import shutil
 import sys
 import tempfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -518,7 +518,7 @@ def _save_manifest(manifest: dict) -> None:
 
 
 @contextlib.contextmanager
-def manifest_transaction() -> Iterator[dict]:
+def manifest_transaction() -> Generator[dict, None, None]:
     """Locked read-modify-write of ``manifest.json`` (#883).
 
     Holds an exclusive ``filelock.FileLock`` on ``.manifest.json.lock`` (next to
@@ -545,7 +545,7 @@ def manifest_transaction() -> Iterator[dict]:
 
 # ``min_size_bytes`` is a floor well below the real artifact, there to reject the
 # empty/error bodies upstreams answer with HTTP 200 (#350, #882), not to pin a size.
-FETCHABLE_DATASETS: dict[str, dict[str, str | int]] = {
+FETCHABLE_DATASETS: dict[str, dict[str, Any]] = {
     # Viral proteomes (auto-downloadable from UniProt REST API; UPIDs and NCBI
     # taxon IDs verified against rest.uniprot.org/proteomes/{upid}, #977)
     "hpv16": {
@@ -2848,8 +2848,9 @@ def preflight(name: str, *, force: bool = False) -> dict:
                     "expected_size_bytes": member_plan["expected_size_bytes"],
                 }
             )
-        sizes = [f["expected_size_bytes"] for f in files]
-        expected_total = sum(sizes) if sizes and all(s is not None for s in sizes) else None
+        raw_sizes = [f["expected_size_bytes"] for f in files]
+        int_sizes = [int(s) for s in raw_sizes if s is not None]
+        expected_total = sum(int_sizes) if int_sizes and len(int_sizes) == len(raw_sizes) else None
         free = _free_bytes_for_path(output)
         entry = load_manifest().get("datasets", {}).get("depmap")
         exists = output.exists()
@@ -3450,7 +3451,13 @@ class VersionedDatasetRegistry(VersionedFileRegistry):
         super().__init__(datasets, cache_dir=cache_dir, error_cls=error_cls)
 
     def download(
-        self, name: str, version: str | None = None, *, force: bool = False, verbose: bool = True
+        self,
+        name: str,
+        version: str | None = None,
+        *,
+        force: bool = False,
+        verbose: bool = True,
+        **download_options,
     ) -> Path:
         # Snapshot a dynamic root once, including status messages and the
         # transfer/receipt transaction. The shared object carries no mutable
@@ -3472,21 +3479,25 @@ class VersionedDatasetRegistry(VersionedFileRegistry):
             url.lower().endswith(suffix) and not dest.name.lower().endswith(suffix)
             for suffix in (".gz", ".zip")
         )
+        options = {
+            "raw": not expand,
+            "decompress": expand,
+            "timeout": _DOWNLOAD_SOCKET_TIMEOUT,
+            "show_progress": verbose and sys.stderr.isatty(),
+            "record_provenance": True,
+            **download_options,
+        }
         return registry.download(
             name,
             version,
             force=force,
-            raw=not expand,
-            decompress=expand,
-            timeout=_DOWNLOAD_SOCKET_TIMEOUT,
-            show_progress=verbose and sys.stderr.isatty(),
-            record_provenance=True,
+            **options,
         )
 
-    def ensure(self, name: str, version: str | None = None) -> Path:
+    def ensure(self, name: str, version: str | None = None, **download_options) -> Path:
         """Reuse silently, or download with the established status messages."""
         version = self.resolve_version(name, version)
         root = Path(self._cache_dir())
         registry = type(self)(self._datasets, cache_dir=lambda: root, error_cls=self._error_cls)
         path = registry.local_path(name, version)
-        return path if path.exists() else registry.download(name, version)
+        return path if path.exists() else registry.download(name, version, **download_options)

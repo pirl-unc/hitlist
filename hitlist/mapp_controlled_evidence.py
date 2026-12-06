@@ -526,7 +526,7 @@ def _write_project(directory, project, sinks):
                     value=value,
                     recomputed_value=reconstructed,
                     absolute_replay_error=abs(value - reconstructed)
-                    if reconstructed is not None
+                    if value is not None and reconstructed is not None
                     else None,
                 )
             add(

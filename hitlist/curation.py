@@ -52,6 +52,7 @@ from dataclasses import dataclass
 from functools import cache, lru_cache
 from os.path import basename, dirname, join
 from types import MappingProxyType
+from typing import Any, cast
 
 import pandas as pd
 from mhcgnomes import Allele, Class2Locus, Gene, Haplotype, MhcClass, Pair, Serotype, Species
@@ -966,7 +967,7 @@ def parse_elution_condition_targets(
     )
 
 
-def validate_elution_condition_ids(entry: Mapping[str, object]) -> None:
+def validate_elution_condition_ids(entry: Mapping[str, Any]) -> None:
     """Validate a study entry's ``elution_condition_ids`` mapping."""
     pmid = entry.get("pmid", entry.get("submission_id"))
     elution_map = entry.get("elution_condition_ids", {})
@@ -974,7 +975,7 @@ def validate_elution_condition_ids(entry: Mapping[str, object]) -> None:
         raise ValueError(f"PMID {pmid}: elution_condition_ids must be a mapping")
     condition_ids = {
         str(sample.get("condition_id"))
-        for sample in (entry.get("ms_samples") or [])  # type: ignore[attr-defined]
+        for sample in (entry.get("ms_samples") or [])
         if sample.get("profiled", True)
         and sample.get("n_samples") != 0
         and sample.get("condition_id")
@@ -4425,8 +4426,8 @@ def _clear_peptide_attribution_caches() -> None:
 # `cache_clear` was reachable on these names while they were themselves
 # `lru_cache`d.  Keep it working now that the cache sits one layer down, so
 # existing callers do not silently lose the ability to invalidate.
-peptide_alleles_for_pmid.cache_clear = _clear_peptide_attribution_caches
-peptide_typings_for_pmid.cache_clear = _clear_peptide_attribution_caches
+cast(Any, peptide_alleles_for_pmid).cache_clear = _clear_peptide_attribution_caches
+cast(Any, peptide_typings_for_pmid).cache_clear = _clear_peptide_attribution_caches
 
 
 def attribute_peptide_to_per_sample_typings(

@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import yaml
+import yaml.constructor
 
 if TYPE_CHECKING:
     from importlib.abc import Traversable
@@ -63,5 +64,7 @@ def load_curation_yaml(source: str | os.PathLike[str] | Traversable) -> Any:
     ``None`` for an empty file, exactly as ``yaml.safe_load`` would — so
     callers keep their ``or []`` / ``or {}`` defaults.
     """
-    text = source.read_text() if hasattr(source, "read_text") else Path(source).read_text()
+    text = (
+        Path(source).read_text() if isinstance(source, (str, os.PathLike)) else source.read_text()
+    )
     return yaml.load(text, Loader=UniqueKeyLoader)

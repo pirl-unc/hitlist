@@ -206,7 +206,8 @@ class Compiler:
         configured = {r["sample_label"]: r["raw_file"] for r in self.contract["acquisitions"]}
         mqpar = ET.parse(self.assets / self.contract["mqpar"])
         raw_names = [
-            Path(node.text.replace("\\", "/")).stem for node in mqpar.findall("filePaths/string")
+            Path((node.text or "").replace("\\", "/")).stem
+            for node in mqpar.findall("filePaths/string")
         ]
         labels = [node.text for node in mqpar.findall("experiments/string")]
         if (
@@ -639,15 +640,15 @@ class Compiler:
         with zipfile.ZipFile(self.assets / filename) as archive:
             styles = ET.fromstring(archive.read("xl/styles.xml"))
         formats = dict(BUILTIN_FORMATS)
-        formats.update(
-            {
-                int(node.get("numFmtId")): node.get("formatCode")
-                for node in styles.findall(namespace + "numFmts/" + namespace + "numFmt")
-            }
-        )
+        for node in styles.findall(namespace + "numFmts/" + namespace + "numFmt"):
+            fmt_id = node.get("numFmtId")
+            fmt_code = node.get("formatCode")
+            if fmt_id is not None and fmt_code is not None:
+                formats[int(fmt_id)] = fmt_code
+        cell_xfs = styles.find(namespace + "cellXfs")
         date_styles = {
             str(index): formats.get(int(style.get("numFmtId", "0")), "")
-            for index, style in enumerate(styles.find(namespace + "cellXfs"))
+            for index, style in enumerate(cell_xfs if cell_xfs is not None else ())
             if is_date_format(formats.get(int(style.get("numFmtId", "0")), ""))
         }
         by_sequence = defaultdict(list)

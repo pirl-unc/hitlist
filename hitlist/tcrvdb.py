@@ -221,7 +221,7 @@ _VALIDATION_LABEL_MAP: dict[str, str] = {
 
 def tcrvdb_source_contract(path=TCRVDB_CONTRACT_SOURCE) -> dict[str, Any]:
     """Load and validate the access-aware TCRvdb paired-receptor adapter contract (#722)."""
-    contract = json.loads(Path(path).read_text(encoding="utf-8"))
+    contract = json.loads(Path(str(path)).read_text(encoding="utf-8"))
     if contract.get("schema_version") != 1 or contract.get("revision") != TCRVDB_CONTRACT_REVISION:
         raise ValueError("Unsupported TCRvdb adapter contract revision")
     terms = contract.get("access_terms") or {}
@@ -638,9 +638,9 @@ def audit_tcrvdb_leakage_and_coverage(df: pd.DataFrame) -> dict[str, Any]:
     receptors_per_pmhc = (
         df.groupby(["peptide", "mhc_restriction"], sort=True)["receptor_pair_id"]
         .nunique()
-        .to_dict()
+        .reset_index(name="n_receptors")
         if len(df)
-        else {}
+        else pd.DataFrame(columns=["peptide", "mhc_restriction", "n_receptors"])
     )
     pmhcs_per_receptor = (
         df.groupby("receptor_pair_id")["peptide"].nunique() if len(df) else pd.Series(dtype=int)
@@ -682,7 +682,13 @@ def audit_tcrvdb_leakage_and_coverage(df: pd.DataFrame) -> dict[str, Any]:
             sorted(Counter(df["beta_sequence_provenance"].astype("string")).items())
         ),
         "n_receptors_by_pmhc": {
-            f"{pep}|{mhc}": int(n) for (pep, mhc), n in receptors_per_pmhc.items()
+            f"{pep}|{mhc}": int(n)
+            for pep, mhc, n in zip(
+                receptors_per_pmhc["peptide"].tolist(),
+                receptors_per_pmhc["mhc_restriction"].tolist(),
+                receptors_per_pmhc["n_receptors"].tolist(),
+                strict=True,
+            )
         },
         "arbitrary_epitope_generalization_claimed": False,
         "redistribution_allowed": False,

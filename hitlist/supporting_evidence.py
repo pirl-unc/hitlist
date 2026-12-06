@@ -462,7 +462,9 @@ def _write_registries(source_dir, typed_dir, expression_counts, expression_profi
         "n_bulk_protocol_scopes": len(protocols),
         "n_expression_sources": len(source_rows),
         "n_line_anchor_claims": len(anchor_rows),
-        "n_line_anchors_with_v4_measurement": sum(row["has_v4_measurement"] for row in anchor_rows),
+        "n_line_anchors_with_v4_measurement": sum(
+            1 for row in anchor_rows if row["has_v4_measurement"]
+        ),
     }
 
 

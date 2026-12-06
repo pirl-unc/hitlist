@@ -197,6 +197,8 @@ class _Sink:
 def _rows(directory, filename, sinks):
     with (directory / "assets" / filename).open(newline="") as stream:
         reader = csv.DictReader(stream, delimiter="\t")
+        if reader.fieldnames is None:
+            raise ValueError("Missing source header")
         if len(reader.fieldnames) != len(set(reader.fieldnames)):
             raise ValueError("Duplicate source column")
         for number, row in enumerate(reader, 2):
