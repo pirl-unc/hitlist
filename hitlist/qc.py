@@ -1228,7 +1228,7 @@ def lineage_coverage(
             continue
         pmid = int(pmid_val)
         entry = overrides.get(pmid, {})
-        n_arms = len(entry.get("ms_samples", []))
+        n_arms = sum(1 for s in entry.get("ms_samples", []) if s.get("profiled", True) is not False)
         ctxs = contexts_by_pmid.get(pmid, [])
         n_ctx = len(ctxs)
         n_origin = sum(

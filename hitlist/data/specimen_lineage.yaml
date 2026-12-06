@@ -3002,6 +3002,939 @@ entities:
     PRIDE PXD022949
   evidence_note: Primary-source Qi 2021 melanoma / EGFR-mutant lung adenocarcinoma cell-line arm (PRIDE
     PXD022949); individual specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:29557506:blood_buffy_coat
+  kind: experimental_origin
+  namespace: PMID:29557506
+  reported_id: blood_buffy_coat
+  evidence_reference: PMID 29557506 (Neidert et al., Acta Neuropathol 2018, doi:10.1007/s00401-018-1836-9);
+    Springer ESM MOESM2/MOESM4
+  evidence_note: Primary-source normal-tissue and GBM ligandome arms from Neidert 2018 (Tübingen/Zurich
+    biobank). Physical specimen and acquisition IDs are not linked per row and remain unknown.
+- identity_id: origin:pmid:29557506:bone_marrow
+  kind: experimental_origin
+  namespace: PMID:29557506
+  reported_id: bone_marrow
+  evidence_reference: PMID 29557506 (Neidert et al., Acta Neuropathol 2018, doi:10.1007/s00401-018-1836-9);
+    Springer ESM MOESM2/MOESM4
+  evidence_note: Primary-source normal-tissue and GBM ligandome arms from Neidert 2018 (Tübingen/Zurich
+    biobank). Physical specimen and acquisition IDs are not linked per row and remain unknown.
+- identity_id: origin:pmid:29557506:brain_cerebellum
+  kind: experimental_origin
+  namespace: PMID:29557506
+  reported_id: brain_cerebellum
+  evidence_reference: PMID 29557506 (Neidert et al., Acta Neuropathol 2018, doi:10.1007/s00401-018-1836-9);
+    Springer ESM MOESM2/MOESM4
+  evidence_note: Primary-source normal-tissue and GBM ligandome arms from Neidert 2018 (Tübingen/Zurich
+    biobank). Physical specimen and acquisition IDs are not linked per row and remain unknown.
+- identity_id: origin:pmid:29557506:colon_stomach_liver_pancreas
+  kind: experimental_origin
+  namespace: PMID:29557506
+  reported_id: colon_stomach_liver_pancreas
+  evidence_reference: PMID 29557506 (Neidert et al., Acta Neuropathol 2018, doi:10.1007/s00401-018-1836-9);
+    Springer ESM MOESM2/MOESM4
+  evidence_note: Primary-source normal-tissue and GBM ligandome arms from Neidert 2018 (Tübingen/Zurich
+    biobank). Physical specimen and acquisition IDs are not linked per row and remain unknown.
+- identity_id: origin:pmid:29557506:kidney
+  kind: experimental_origin
+  namespace: PMID:29557506
+  reported_id: kidney
+  evidence_reference: PMID 29557506 (Neidert et al., Acta Neuropathol 2018, doi:10.1007/s00401-018-1836-9);
+    Springer ESM MOESM2/MOESM4
+  evidence_note: Primary-source normal-tissue and GBM ligandome arms from Neidert 2018 (Tübingen/Zurich
+    biobank). Physical specimen and acquisition IDs are not linked per row and remain unknown.
+- identity_id: origin:pmid:29557506:lung_breast
+  kind: experimental_origin
+  namespace: PMID:29557506
+  reported_id: lung_breast
+  evidence_reference: PMID 29557506 (Neidert et al., Acta Neuropathol 2018, doi:10.1007/s00401-018-1836-9);
+    Springer ESM MOESM2/MOESM4
+  evidence_note: Primary-source normal-tissue and GBM ligandome arms from Neidert 2018 (Tübingen/Zurich
+    biobank). Physical specimen and acquisition IDs are not linked per row and remain unknown.
+- identity_id: origin:pmid:29557506:spleen_ovary_testis
+  kind: experimental_origin
+  namespace: PMID:29557506
+  reported_id: spleen_ovary_testis
+  evidence_reference: PMID 29557506 (Neidert et al., Acta Neuropathol 2018, doi:10.1007/s00401-018-1836-9);
+    Springer ESM MOESM2/MOESM4
+  evidence_note: Primary-source normal-tissue and GBM ligandome arms from Neidert 2018 (Tübingen/Zurich
+    biobank). Physical specimen and acquisition IDs are not linked per row and remain unknown.
+- identity_id: origin:PXD008127:gbm_tumor_tissue
+  kind: experimental_origin
+  namespace: PRIDE:PXD008127
+  reported_id: gbm_tumor_tissue
+  evidence_reference: PMID 31154438 (Shraibman et al., Mol Cell Proteomics 2019, PMC6553928, doi:10.1074/mcp.RA119.001524);
+    PRIDE PXD008127
+  evidence_note: Primary-source GBM tumor and plasma / control plasma arms deposited in PRIDE PXD008127.
+    Arm-level contexts aggregate multiple patients; physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD008127:gbm_patient_plasma_pre_surgery
+  kind: experimental_origin
+  namespace: PRIDE:PXD008127
+  reported_id: gbm_patient_plasma_pre_surgery
+  evidence_reference: PMID 31154438 (Shraibman et al., Mol Cell Proteomics 2019, PMC6553928, doi:10.1074/mcp.RA119.001524);
+    PRIDE PXD008127
+  evidence_note: Primary-source GBM tumor and plasma / control plasma arms deposited in PRIDE PXD008127.
+    Arm-level contexts aggregate multiple patients; physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD008127:gbm_patient_plasma_post_surgery
+  kind: experimental_origin
+  namespace: PRIDE:PXD008127
+  reported_id: gbm_patient_plasma_post_surgery
+  evidence_reference: PMID 31154438 (Shraibman et al., Mol Cell Proteomics 2019, PMC6553928, doi:10.1074/mcp.RA119.001524);
+    PRIDE PXD008127
+  evidence_note: Primary-source GBM tumor and plasma / control plasma arms deposited in PRIDE PXD008127.
+    Arm-level contexts aggregate multiple patients; physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD008127:healthy_donor_plasma
+  kind: experimental_origin
+  namespace: PRIDE:PXD008127
+  reported_id: healthy_donor_plasma
+  evidence_reference: PMID 31154438 (Shraibman et al., Mol Cell Proteomics 2019, PMC6553928, doi:10.1074/mcp.RA119.001524);
+    PRIDE PXD008127
+  evidence_note: Primary-source GBM tumor and plasma / control plasma arms deposited in PRIDE PXD008127.
+    Arm-level contexts aggregate multiple patients; physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD008127:ankylosing_spondylitis_patient_plasma
+  kind: experimental_origin
+  namespace: PRIDE:PXD008127
+  reported_id: ankylosing_spondylitis_patient_plasma
+  evidence_reference: PMID 31154438 (Shraibman et al., Mol Cell Proteomics 2019, PMC6553928, doi:10.1074/mcp.RA119.001524);
+    PRIDE PXD008127
+  evidence_note: Primary-source GBM tumor and plasma / control plasma arms deposited in PRIDE PXD008127.
+    Arm-level contexts aggregate multiple patients; physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD005231:cd165_ebv_lcl
+  kind: experimental_origin
+  namespace: PRIDE:PXD005231
+  reported_id: cd165_ebv_lcl
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  evidence_note: Ten newly generated human immunopeptidomes deposited in PRIDE PXD005231 (six EBV-LCLs,
+    two melanoma TILs, two healthy donor leukaphereses). Physical specimen and acquisition IDs remain
+    unknown.
+- identity_id: origin:PXD005231:cm467_ebv_lcl
+  kind: experimental_origin
+  namespace: PRIDE:PXD005231
+  reported_id: cm467_ebv_lcl
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  evidence_note: Ten newly generated human immunopeptidomes deposited in PRIDE PXD005231 (six EBV-LCLs,
+    two melanoma TILs, two healthy donor leukaphereses). Physical specimen and acquisition IDs remain
+    unknown.
+- identity_id: origin:PXD005231:gd149_ebv_lcl
+  kind: experimental_origin
+  namespace: PRIDE:PXD005231
+  reported_id: gd149_ebv_lcl
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  evidence_note: Ten newly generated human immunopeptidomes deposited in PRIDE PXD005231 (six EBV-LCLs,
+    two melanoma TILs, two healthy donor leukaphereses). Physical specimen and acquisition IDs remain
+    unknown.
+- identity_id: origin:PXD005231:md155_ebv_lcl
+  kind: experimental_origin
+  namespace: PRIDE:PXD005231
+  reported_id: md155_ebv_lcl
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  evidence_note: Ten newly generated human immunopeptidomes deposited in PRIDE PXD005231 (six EBV-LCLs,
+    two melanoma TILs, two healthy donor leukaphereses). Physical specimen and acquisition IDs remain
+    unknown.
+- identity_id: origin:PXD005231:pd42_ebv_lcl
+  kind: experimental_origin
+  namespace: PRIDE:PXD005231
+  reported_id: pd42_ebv_lcl
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  evidence_note: Ten newly generated human immunopeptidomes deposited in PRIDE PXD005231 (six EBV-LCLs,
+    two melanoma TILs, two healthy donor leukaphereses). Physical specimen and acquisition IDs remain
+    unknown.
+- identity_id: origin:PXD005231:ra957_ebv_lcl
+  kind: experimental_origin
+  namespace: PRIDE:PXD005231
+  reported_id: ra957_ebv_lcl
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  evidence_note: Ten newly generated human immunopeptidomes deposited in PRIDE PXD005231 (six EBV-LCLs,
+    two melanoma TILs, two healthy donor leukaphereses). Physical specimen and acquisition IDs remain
+    unknown.
+- identity_id: origin:PXD005231:til1_melanoma_til_expanded
+  kind: experimental_origin
+  namespace: PRIDE:PXD005231
+  reported_id: til1_melanoma_til_expanded
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  evidence_note: Ten newly generated human immunopeptidomes deposited in PRIDE PXD005231 (six EBV-LCLs,
+    two melanoma TILs, two healthy donor leukaphereses). Physical specimen and acquisition IDs remain
+    unknown.
+- identity_id: donor:PXD005231:til1
+  kind: donor
+  namespace: PRIDE:PXD005231
+  reported_id: TIL1
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  evidence_note: Named individual donor TIL1 explicitly reported in PMID 28832583 (Bassani-Sternberg et
+    al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725); PRIDE PXD005231.
+- identity_id: origin:PXD005231:til3_melanoma_til_expanded
+  kind: experimental_origin
+  namespace: PRIDE:PXD005231
+  reported_id: til3_melanoma_til_expanded
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  evidence_note: Ten newly generated human immunopeptidomes deposited in PRIDE PXD005231 (six EBV-LCLs,
+    two melanoma TILs, two healthy donor leukaphereses). Physical specimen and acquisition IDs remain
+    unknown.
+- identity_id: donor:PXD005231:til3
+  kind: donor
+  namespace: PRIDE:PXD005231
+  reported_id: TIL3
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  evidence_note: Named individual donor TIL3 explicitly reported in PMID 28832583 (Bassani-Sternberg et
+    al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725); PRIDE PXD005231.
+- identity_id: origin:PXD005231:apher1_healthy_donor_leukapheresis
+  kind: experimental_origin
+  namespace: PRIDE:PXD005231
+  reported_id: apher1_healthy_donor_leukapheresis
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  evidence_note: Ten newly generated human immunopeptidomes deposited in PRIDE PXD005231 (six EBV-LCLs,
+    two melanoma TILs, two healthy donor leukaphereses). Physical specimen and acquisition IDs remain
+    unknown.
+- identity_id: donor:PXD005231:apher1
+  kind: donor
+  namespace: PRIDE:PXD005231
+  reported_id: Apher1
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  evidence_note: Named individual donor Apher1 explicitly reported in PMID 28832583 (Bassani-Sternberg
+    et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725); PRIDE PXD005231.
+- identity_id: origin:PXD005231:apher6_healthy_donor_leukapheresis
+  kind: experimental_origin
+  namespace: PRIDE:PXD005231
+  reported_id: apher6_healthy_donor_leukapheresis
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  evidence_note: Ten newly generated human immunopeptidomes deposited in PRIDE PXD005231 (six EBV-LCLs,
+    two melanoma TILs, two healthy donor leukaphereses). Physical specimen and acquisition IDs remain
+    unknown.
+- identity_id: donor:PXD005231:apher6
+  kind: donor
+  namespace: PRIDE:PXD005231
+  reported_id: Apher6
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  evidence_note: Named individual donor Apher6 explicitly reported in PMID 28832583 (Bassani-Sternberg
+    et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725); PRIDE PXD005231.
+- identity_id: origin:PXD005502:hla_b27_transgenic_rat_spleen_wt
+  kind: experimental_origin
+  namespace: PRIDE:PXD005502
+  reported_id: hla_b27_transgenic_rat_spleen_wt
+  evidence_reference: PMID 28188227 (Barnea et al., Mol Cell Proteomics 2017, PMC5383784, doi:10.1074/mcp.M116.066241);
+    PRIDE PXD005502
+  evidence_note: Primary-source HLA-B27 transgenic rat spleen WT and ERAP1-KO immunopeptidomes deposited
+    in PRIDE PXD005502. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD005502:hla_b27_transgenic_rat_spleen_erap1_ko
+  kind: experimental_origin
+  namespace: PRIDE:PXD005502
+  reported_id: hla_b27_transgenic_rat_spleen_erap1_ko
+  evidence_reference: PMID 28188227 (Barnea et al., Mol Cell Proteomics 2017, PMC5383784, doi:10.1074/mcp.M116.066241);
+    PRIDE PXD005502
+  evidence_note: Primary-source HLA-B27 transgenic rat spleen WT and ERAP1-KO immunopeptidomes deposited
+    in PRIDE PXD005502. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD045000:menon_2024_c1r_b0702
+  kind: experimental_origin
+  namespace: PRIDE:PXD045000
+  reported_id: menon_2024_c1r_b0702
+  evidence_reference: PMID 38684663 (Menon et al., Nat Commun 2024, PMC11059233, doi:10.1038/s41467-024-47576-y);
+    PRIDE PXD045000
+  evidence_note: Primary-source C1R monoallelic HLA-B*07:02, B*08:01, and B*35:01 (+/- Influenza B) immunopeptidomes
+    deposited in PRIDE PXD045000. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD045000:menon_2024_c1r_b0801
+  kind: experimental_origin
+  namespace: PRIDE:PXD045000
+  reported_id: menon_2024_c1r_b0801
+  evidence_reference: PMID 38684663 (Menon et al., Nat Commun 2024, PMC11059233, doi:10.1038/s41467-024-47576-y);
+    PRIDE PXD045000
+  evidence_note: Primary-source C1R monoallelic HLA-B*07:02, B*08:01, and B*35:01 (+/- Influenza B) immunopeptidomes
+    deposited in PRIDE PXD045000. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD045000:menon_2024_c1r_b3501
+  kind: experimental_origin
+  namespace: PRIDE:PXD045000
+  reported_id: menon_2024_c1r_b3501
+  evidence_reference: PMID 38684663 (Menon et al., Nat Commun 2024, PMC11059233, doi:10.1038/s41467-024-47576-y);
+    PRIDE PXD045000
+  evidence_note: Primary-source C1R monoallelic HLA-B*07:02, B*08:01, and B*35:01 (+/- Influenza B) immunopeptidomes
+    deposited in PRIDE PXD045000. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020079:hrog02_parental_class_i
+  kind: experimental_origin
+  namespace: PRIDE:PXD020079
+  reported_id: hrog02_parental_class_i
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  evidence_note: Primary-source parental and CIITA-transduced GBM cell line (HROG02, HROG17, RA) HLA-I/II
+    immunopeptidomes deposited in PRIDE PXD020079. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020079:hrog17_parental_class_i
+  kind: experimental_origin
+  namespace: PRIDE:PXD020079
+  reported_id: hrog17_parental_class_i
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  evidence_note: Primary-source parental and CIITA-transduced GBM cell line (HROG02, HROG17, RA) HLA-I/II
+    immunopeptidomes deposited in PRIDE PXD020079. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020079:ra_parental_class_i
+  kind: experimental_origin
+  namespace: PRIDE:PXD020079
+  reported_id: ra_parental_class_i
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  evidence_note: Primary-source parental and CIITA-transduced GBM cell line (HROG02, HROG17, RA) HLA-I/II
+    immunopeptidomes deposited in PRIDE PXD020079. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020079:hrog02_parental_class_ii
+  kind: experimental_origin
+  namespace: PRIDE:PXD020079
+  reported_id: hrog02_parental_class_ii
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  evidence_note: Primary-source parental and CIITA-transduced GBM cell line (HROG02, HROG17, RA) HLA-I/II
+    immunopeptidomes deposited in PRIDE PXD020079. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020079:hrog17_parental_class_ii
+  kind: experimental_origin
+  namespace: PRIDE:PXD020079
+  reported_id: hrog17_parental_class_ii
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  evidence_note: Primary-source parental and CIITA-transduced GBM cell line (HROG02, HROG17, RA) HLA-I/II
+    immunopeptidomes deposited in PRIDE PXD020079. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020079:ra_parental_class_ii
+  kind: experimental_origin
+  namespace: PRIDE:PXD020079
+  reported_id: ra_parental_class_ii
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  evidence_note: Primary-source parental and CIITA-transduced GBM cell line (HROG02, HROG17, RA) HLA-I/II
+    immunopeptidomes deposited in PRIDE PXD020079. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020079:hrog02_ciita_transduced_class_i
+  kind: experimental_origin
+  namespace: PRIDE:PXD020079
+  reported_id: hrog02_ciita_transduced_class_i
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  evidence_note: Primary-source parental and CIITA-transduced GBM cell line (HROG02, HROG17, RA) HLA-I/II
+    immunopeptidomes deposited in PRIDE PXD020079. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020079:hrog17_ciita_transduced_class_i
+  kind: experimental_origin
+  namespace: PRIDE:PXD020079
+  reported_id: hrog17_ciita_transduced_class_i
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  evidence_note: Primary-source parental and CIITA-transduced GBM cell line (HROG02, HROG17, RA) HLA-I/II
+    immunopeptidomes deposited in PRIDE PXD020079. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020079:ra_ciita_transduced_class_i
+  kind: experimental_origin
+  namespace: PRIDE:PXD020079
+  reported_id: ra_ciita_transduced_class_i
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  evidence_note: Primary-source parental and CIITA-transduced GBM cell line (HROG02, HROG17, RA) HLA-I/II
+    immunopeptidomes deposited in PRIDE PXD020079. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020079:hrog02_ciita_transduced_class_ii
+  kind: experimental_origin
+  namespace: PRIDE:PXD020079
+  reported_id: hrog02_ciita_transduced_class_ii
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  evidence_note: Primary-source parental and CIITA-transduced GBM cell line (HROG02, HROG17, RA) HLA-I/II
+    immunopeptidomes deposited in PRIDE PXD020079. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020079:hrog17_ciita_transduced_class_ii
+  kind: experimental_origin
+  namespace: PRIDE:PXD020079
+  reported_id: hrog17_ciita_transduced_class_ii
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  evidence_note: Primary-source parental and CIITA-transduced GBM cell line (HROG02, HROG17, RA) HLA-I/II
+    immunopeptidomes deposited in PRIDE PXD020079. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020079:ra_ciita_transduced_class_ii
+  kind: experimental_origin
+  namespace: PRIDE:PXD020079
+  reported_id: ra_ciita_transduced_class_ii
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  evidence_note: Primary-source parental and CIITA-transduced GBM cell line (HROG02, HROG17, RA) HLA-I/II
+    immunopeptidomes deposited in PRIDE PXD020079. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_b_57_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_b_57_01
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_b_27_05
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_b_27_05
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_b_08_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_b_08_01
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_b_07_02
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_b_07_02
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_b_57_03
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_b_57_03
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_b_58_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_b_58_01
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_b_15_02
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_b_15_02
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_a_02_04
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_a_02_04
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_a_24_02
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_a_24_02
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_a_02_07
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_a_02_07
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_a_03_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_a_03_01
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_a_01_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_a_01_01
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_b_51_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_b_51_01
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_a_31_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_a_31_01
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_a_68_02
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_a_68_02
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_b_44_02
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_b_44_02
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009660_PXD017922:c1r_hla_a_02_03
+  kind: experimental_origin
+  namespace: PRIDE:PXD009660;PXD017922
+  reported_id: c1r_hla_a_02_03
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  evidence_note: Primary-source monoallelic C1R transfectant HLA-I immunopeptidomes (17 allotypes) deposited
+    in PRIDE PXD009660 and PXD017922. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD030591:k562_hla_dpa1_01_03_dpb1_02_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD030591
+  reported_id: k562_hla_dpa1_01_03_dpb1_02_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  evidence_note: Primary-source monoallelic HLA-DP-transduced K562 immunopeptidomes (13 DPA1/DPB1 heterodimers)
+    deposited in PRIDE PXD030591. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD030591:k562_hla_dpa1_01_03_dpb1_03_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD030591
+  reported_id: k562_hla_dpa1_01_03_dpb1_03_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  evidence_note: Primary-source monoallelic HLA-DP-transduced K562 immunopeptidomes (13 DPA1/DPB1 heterodimers)
+    deposited in PRIDE PXD030591. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD030591:k562_hla_dpa1_01_03_dpb1_04_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD030591
+  reported_id: k562_hla_dpa1_01_03_dpb1_04_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  evidence_note: Primary-source monoallelic HLA-DP-transduced K562 immunopeptidomes (13 DPA1/DPB1 heterodimers)
+    deposited in PRIDE PXD030591. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD030591:k562_hla_dpa1_01_03_dpb1_04_02
+  kind: experimental_origin
+  namespace: PRIDE:PXD030591
+  reported_id: k562_hla_dpa1_01_03_dpb1_04_02
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  evidence_note: Primary-source monoallelic HLA-DP-transduced K562 immunopeptidomes (13 DPA1/DPB1 heterodimers)
+    deposited in PRIDE PXD030591. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD030591:k562_hla_dpa1_01_03_dpb1_06_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD030591
+  reported_id: k562_hla_dpa1_01_03_dpb1_06_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  evidence_note: Primary-source monoallelic HLA-DP-transduced K562 immunopeptidomes (13 DPA1/DPB1 heterodimers)
+    deposited in PRIDE PXD030591. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD030591:k562_hla_dpa1_02_01_dpb1_01_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD030591
+  reported_id: k562_hla_dpa1_02_01_dpb1_01_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  evidence_note: Primary-source monoallelic HLA-DP-transduced K562 immunopeptidomes (13 DPA1/DPB1 heterodimers)
+    deposited in PRIDE PXD030591. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD030591:k562_hla_dpa1_02_01_dpb1_09_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD030591
+  reported_id: k562_hla_dpa1_02_01_dpb1_09_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  evidence_note: Primary-source monoallelic HLA-DP-transduced K562 immunopeptidomes (13 DPA1/DPB1 heterodimers)
+    deposited in PRIDE PXD030591. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD030591:k562_hla_dpa1_02_01_dpb1_10_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD030591
+  reported_id: k562_hla_dpa1_02_01_dpb1_10_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  evidence_note: Primary-source monoallelic HLA-DP-transduced K562 immunopeptidomes (13 DPA1/DPB1 heterodimers)
+    deposited in PRIDE PXD030591. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD030591:k562_hla_dpa1_02_01_dpb1_11_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD030591
+  reported_id: k562_hla_dpa1_02_01_dpb1_11_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  evidence_note: Primary-source monoallelic HLA-DP-transduced K562 immunopeptidomes (13 DPA1/DPB1 heterodimers)
+    deposited in PRIDE PXD030591. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD030591:k562_hla_dpa1_02_01_dpb1_13_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD030591
+  reported_id: k562_hla_dpa1_02_01_dpb1_13_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  evidence_note: Primary-source monoallelic HLA-DP-transduced K562 immunopeptidomes (13 DPA1/DPB1 heterodimers)
+    deposited in PRIDE PXD030591. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD030591:k562_hla_dpa1_02_01_dpb1_14_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD030591
+  reported_id: k562_hla_dpa1_02_01_dpb1_14_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  evidence_note: Primary-source monoallelic HLA-DP-transduced K562 immunopeptidomes (13 DPA1/DPB1 heterodimers)
+    deposited in PRIDE PXD030591. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD030591:k562_hla_dpa1_02_01_dpb1_17_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD030591
+  reported_id: k562_hla_dpa1_02_01_dpb1_17_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  evidence_note: Primary-source monoallelic HLA-DP-transduced K562 immunopeptidomes (13 DPA1/DPB1 heterodimers)
+    deposited in PRIDE PXD030591. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD030591:k562_hla_dpa1_02_02_dpb1_05_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD030591
+  reported_id: k562_hla_dpa1_02_02_dpb1_05_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  evidence_note: Primary-source monoallelic HLA-DP-transduced K562 immunopeptidomes (13 DPA1/DPB1 heterodimers)
+    deposited in PRIDE PXD030591. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD015039:thp_1_aml
+  kind: experimental_origin
+  namespace: PRIDE:PXD015039
+  reported_id: thp_1_aml
+  evidence_reference: PMID 32387766 (Pandey et al., Mol Immunol 2020, doi:10.1016/j.molimm.2020.04.008);
+    PRIDE PXD015039
+  evidence_note: Primary-source deep THP-1 HLA-I immunopeptidome deposited in PRIDE PXD015039. Physical
+    specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD007756:human_cells_expressing_hla_b27
+  kind: experimental_origin
+  namespace: PRIDE:PXD007756
+  reported_id: human_cells_expressing_hla_b27
+  evidence_reference: PMID 29393594 (Yair-Sabag et al., Proteomics 2018, doi:10.1002/pmic.201700249);
+    PRIDE PXD007756
+  evidence_note: Primary-source HLA-B27 transfectant and transgenic rat spleen immunopeptidomes deposited
+    in PRIDE PXD007756. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD007756:hla_b27_transgenic_rat_spleens_lys_p2
+  kind: experimental_origin
+  namespace: PRIDE:PXD007756
+  reported_id: hla_b27_transgenic_rat_spleens_lys_p2
+  evidence_reference: PMID 29393594 (Yair-Sabag et al., Proteomics 2018, doi:10.1002/pmic.201700249);
+    PRIDE PXD007756
+  evidence_note: Primary-source HLA-B27 transfectant and transgenic rat spleen immunopeptidomes deposited
+    in PRIDE PXD007756. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:42155283:li_2026_jesthom_ebv_lcl
+  kind: experimental_origin
+  namespace: PMID:42155283
+  reported_id: li_2026_jesthom_ebv_lcl
+  evidence_reference: PMID 42155283 (Li et al., J Neuroimmunol 2026, doi:10.1016/j.jneuroim.2026.578971)
+  evidence_note: Primary-source JESTHOM/SCHU EBV-LCL and MS patient PBMC HLA-DR immunopeptidomes reported
+    in PMID 42155283. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:42155283:li_2026_schu_ebv_lcl
+  kind: experimental_origin
+  namespace: PMID:42155283
+  reported_id: li_2026_schu_ebv_lcl
+  evidence_reference: PMID 42155283 (Li et al., J Neuroimmunol 2026, doi:10.1016/j.jneuroim.2026.578971)
+  evidence_note: Primary-source JESTHOM/SCHU EBV-LCL and MS patient PBMC HLA-DR immunopeptidomes reported
+    in PMID 42155283. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:42155283:li_2026_ms_pbmc
+  kind: experimental_origin
+  namespace: PMID:42155283
+  reported_id: li_2026_ms_pbmc
+  evidence_reference: PMID 42155283 (Li et al., J Neuroimmunol 2026, doi:10.1016/j.jneuroim.2026.578971)
+  evidence_note: Primary-source JESTHOM/SCHU EBV-LCL and MS patient PBMC HLA-DR immunopeptidomes reported
+    in PMID 42155283. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PASS01473:ebv_lcls_healthy_donors
+  kind: experimental_origin
+  namespace: PeptideAtlas:PASS01473
+  reported_id: ebv_lcls_healthy_donors
+  evidence_reference: PMID 32357974 (Mei et al., Mol Cell Proteomics 2020, PMC7338083, doi:10.1074/mcp.RA119.001846);
+    PeptideAtlas PASS01473 (reanalysis incl. PXD004023, PXD006939)
+  evidence_note: Multi-deposit reanalysis of public immunopeptidomes (including Pearson 2016 PXD004023
+    and Chong 2018 PXD006939) deposited under PASS01473. Recorded as pooled across PASS01473 and known
+    reanalyzed origins so split audits keep reanalyses together.
+- identity_id: origin:PXD055726:leddy_2025_mtb_dc_class1
+  kind: experimental_origin
+  namespace: PRIDE:PXD055726
+  reported_id: leddy_2025_mtb_dc_class1
+  evidence_reference: PMID 40689854 (Leddy et al., J Exp Med 2025, PMC12279011, doi:10.1084/jem.20250444);
+    PRIDE PXD055726
+  evidence_note: Primary-source PathMHC M. tuberculosis-infected human dendritic cell HLA-I/II immunopeptidomes
+    deposited in PRIDE PXD055726. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD055726:leddy_2025_mtb_dc_class2
+  kind: experimental_origin
+  namespace: PRIDE:PXD055726
+  reported_id: leddy_2025_mtb_dc_class2
+  evidence_reference: PMID 40689854 (Leddy et al., J Exp Med 2025, PMC12279011, doi:10.1084/jem.20250444);
+    PRIDE PXD055726
+  evidence_note: Primary-source PathMHC M. tuberculosis-infected human dendritic cell HLA-I/II immunopeptidomes
+    deposited in PRIDE PXD055726. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD003790:u_87_mg_gbm_untreated
+  kind: experimental_origin
+  namespace: PRIDE:PXD003790
+  reported_id: u_87_mg_gbm_untreated
+  evidence_reference: PMID 27412690 (Shraibman et al., Mol Cell Proteomics 2016, PMC5013317, doi:10.1074/mcp.M116.060350);
+    PRIDE PXD003790
+  evidence_note: Primary-source U-87 MG, T98G, and LNT-229 GBM cell line (+/- decitabine) immunopeptidomes
+    deposited in PRIDE PXD003790. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD003790:u_87_mg_dac_gbm_decitabine
+  kind: experimental_origin
+  namespace: PRIDE:PXD003790
+  reported_id: u_87_mg_dac_gbm_decitabine
+  evidence_reference: PMID 27412690 (Shraibman et al., Mol Cell Proteomics 2016, PMC5013317, doi:10.1074/mcp.M116.060350);
+    PRIDE PXD003790
+  evidence_note: Primary-source U-87 MG, T98G, and LNT-229 GBM cell line (+/- decitabine) immunopeptidomes
+    deposited in PRIDE PXD003790. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD003790:t98g_gbm_untreated
+  kind: experimental_origin
+  namespace: PRIDE:PXD003790
+  reported_id: t98g_gbm_untreated
+  evidence_reference: PMID 27412690 (Shraibman et al., Mol Cell Proteomics 2016, PMC5013317, doi:10.1074/mcp.M116.060350);
+    PRIDE PXD003790
+  evidence_note: Primary-source U-87 MG, T98G, and LNT-229 GBM cell line (+/- decitabine) immunopeptidomes
+    deposited in PRIDE PXD003790. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD003790:t98g_dac_gbm_decitabine
+  kind: experimental_origin
+  namespace: PRIDE:PXD003790
+  reported_id: t98g_dac_gbm_decitabine
+  evidence_reference: PMID 27412690 (Shraibman et al., Mol Cell Proteomics 2016, PMC5013317, doi:10.1074/mcp.M116.060350);
+    PRIDE PXD003790
+  evidence_note: Primary-source U-87 MG, T98G, and LNT-229 GBM cell line (+/- decitabine) immunopeptidomes
+    deposited in PRIDE PXD003790. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD003790:lnt_229_gbm_untreated
+  kind: experimental_origin
+  namespace: PRIDE:PXD003790
+  reported_id: lnt_229_gbm_untreated
+  evidence_reference: PMID 27412690 (Shraibman et al., Mol Cell Proteomics 2016, PMC5013317, doi:10.1074/mcp.M116.060350);
+    PRIDE PXD003790
+  evidence_note: Primary-source U-87 MG, T98G, and LNT-229 GBM cell line (+/- decitabine) immunopeptidomes
+    deposited in PRIDE PXD003790. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD003790:lnt_229_dac_gbm_decitabine
+  kind: experimental_origin
+  namespace: PRIDE:PXD003790
+  reported_id: lnt_229_dac_gbm_decitabine
+  evidence_reference: PMID 27412690 (Shraibman et al., Mol Cell Proteomics 2016, PMC5013317, doi:10.1074/mcp.M116.060350);
+    PRIDE PXD003790
+  evidence_note: Primary-source U-87 MG, T98G, and LNT-229 GBM cell line (+/- decitabine) immunopeptidomes
+    deposited in PRIDE PXD003790. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:26992070:maver_1_mantle_cell_lymphoma
+  kind: experimental_origin
+  namespace: PMID:26992070
+  reported_id: maver_1_mantle_cell_lymphoma
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  evidence_note: Primary-source cell line (MAVER-1, HEK293, HL-60, RPMI8226, THP-1, CA46) and melanoma/healthy
+    serum HLA-I immunopeptidomes from Ritz 2016. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:26992070:hek293_human_embryonic_kidney
+  kind: experimental_origin
+  namespace: PMID:26992070
+  reported_id: hek293_human_embryonic_kidney
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  evidence_note: Primary-source cell line (MAVER-1, HEK293, HL-60, RPMI8226, THP-1, CA46) and melanoma/healthy
+    serum HLA-I immunopeptidomes from Ritz 2016. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:26992070:hl_60_acute_myeloid_leukemia
+  kind: experimental_origin
+  namespace: PMID:26992070
+  reported_id: hl_60_acute_myeloid_leukemia
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  evidence_note: Primary-source cell line (MAVER-1, HEK293, HL-60, RPMI8226, THP-1, CA46) and melanoma/healthy
+    serum HLA-I immunopeptidomes from Ritz 2016. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:26992070:rpmi8226_multiple_myeloma
+  kind: experimental_origin
+  namespace: PMID:26992070
+  reported_id: rpmi8226_multiple_myeloma
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  evidence_note: Primary-source cell line (MAVER-1, HEK293, HL-60, RPMI8226, THP-1, CA46) and melanoma/healthy
+    serum HLA-I immunopeptidomes from Ritz 2016. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:26992070:thp_1_acute_monocytic_leukemia
+  kind: experimental_origin
+  namespace: PMID:26992070
+  reported_id: thp_1_acute_monocytic_leukemia
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  evidence_note: Primary-source cell line (MAVER-1, HEK293, HL-60, RPMI8226, THP-1, CA46) and melanoma/healthy
+    serum HLA-I immunopeptidomes from Ritz 2016. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:26992070:ca46_b_cell_lymphoma
+  kind: experimental_origin
+  namespace: PMID:26992070
+  reported_id: ca46_b_cell_lymphoma
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  evidence_note: Primary-source cell line (MAVER-1, HEK293, HL-60, RPMI8226, THP-1, CA46) and melanoma/healthy
+    serum HLA-I immunopeptidomes from Ritz 2016. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:26992070:melanoma_patient_sera
+  kind: experimental_origin
+  namespace: PMID:26992070
+  reported_id: melanoma_patient_sera
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  evidence_note: Primary-source cell line (MAVER-1, HEK293, HL-60, RPMI8226, THP-1, CA46) and melanoma/healthy
+    serum HLA-I immunopeptidomes from Ritz 2016. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:26992070:healthy_volunteer_sera
+  kind: experimental_origin
+  namespace: PMID:26992070
+  reported_id: healthy_volunteer_sera
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  evidence_note: Primary-source cell line (MAVER-1, HEK293, HL-60, RPMI8226, THP-1, CA46) and melanoma/healthy
+    serum HLA-I immunopeptidomes from Ritz 2016. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020011:cd14_monocytes_resting
+  kind: experimental_origin
+  namespace: PRIDE:PXD020011
+  reported_id: cd14_monocytes_resting
+  evidence_reference: PMID 32983136 (Marino et al., Front Immunol 2020, PMC7485268, doi:10.3389/fimmu.2020.01981);
+    PRIDE PXD020011
+  evidence_note: Primary-source activated/resting immune cell subset immunopeptidomes (donors D1-D4) deposited
+    in PRIDE PXD020011. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020011:immature_dcs
+  kind: experimental_origin
+  namespace: PRIDE:PXD020011
+  reported_id: immature_dcs
+  evidence_reference: PMID 32983136 (Marino et al., Front Immunol 2020, PMC7485268, doi:10.3389/fimmu.2020.01981);
+    PRIDE PXD020011
+  evidence_note: Primary-source activated/resting immune cell subset immunopeptidomes (donors D1-D4) deposited
+    in PRIDE PXD020011. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020011:mature_dcs
+  kind: experimental_origin
+  namespace: PRIDE:PXD020011
+  reported_id: mature_dcs
+  evidence_reference: PMID 32983136 (Marino et al., Front Immunol 2020, PMC7485268, doi:10.3389/fimmu.2020.01981);
+    PRIDE PXD020011
+  evidence_note: Primary-source activated/resting immune cell subset immunopeptidomes (donors D1-D4) deposited
+    in PRIDE PXD020011. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020011:cd8_t_cells_activated
+  kind: experimental_origin
+  namespace: PRIDE:PXD020011
+  reported_id: cd8_t_cells_activated
+  evidence_reference: PMID 32983136 (Marino et al., Front Immunol 2020, PMC7485268, doi:10.3389/fimmu.2020.01981);
+    PRIDE PXD020011
+  evidence_note: Primary-source activated/resting immune cell subset immunopeptidomes (donors D1-D4) deposited
+    in PRIDE PXD020011. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020011:cd4_t_cells_activated
+  kind: experimental_origin
+  namespace: PRIDE:PXD020011
+  reported_id: cd4_t_cells_activated
+  evidence_reference: PMID 32983136 (Marino et al., Front Immunol 2020, PMC7485268, doi:10.3389/fimmu.2020.01981);
+    PRIDE PXD020011
+  evidence_note: Primary-source activated/resting immune cell subset immunopeptidomes (donors D1-D4) deposited
+    in PRIDE PXD020011. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD020011:cd19_b_cells_activated
+  kind: experimental_origin
+  namespace: PRIDE:PXD020011
+  reported_id: cd19_b_cells_activated
+  evidence_reference: PMID 32983136 (Marino et al., Front Immunol 2020, PMC7485268, doi:10.3389/fimmu.2020.01981);
+    PRIDE PXD020011
+  evidence_note: Primary-source activated/resting immune cell subset immunopeptidomes (donors D1-D4) deposited
+    in PRIDE PXD020011. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD017824_PXD017839:ebv_lcls
+  kind: experimental_origin
+  namespace: PRIDE:PXD017824;PXD017839
+  reported_id: ebv_lcls
+  evidence_reference: PMID 33298915 (Jappe et al., Nat Commun 2020, PMC7726561, doi:10.1038/s41467-020-20166-4);
+    PRIDE PXD017824 / PXD017839
+  evidence_note: Primary-source pMHC thermostability DDA/DIA immunopeptidomes deposited in PRIDE PXD017824
+    and PXD017839. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD023545:cell_line_untreated
+  kind: experimental_origin
+  namespace: PRIDE:PXD023545
+  reported_id: cell_line_untreated
+  evidence_reference: PMID 33912179 (Mifsud et al., Front Immunol 2021, PMC8071863, doi:10.3389/fimmu.2021.653710);
+    PRIDE PXD023545
+  evidence_note: Primary-source untreated and carbamazepine-treated cell line immunopeptidomes deposited
+    in PRIDE PXD023545. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD023545:cell_line_carbamazepine
+  kind: experimental_origin
+  namespace: PRIDE:PXD023545
+  reported_id: cell_line_carbamazepine
+  evidence_reference: PMID 33912179 (Mifsud et al., Front Immunol 2021, PMC8071863, doi:10.3389/fimmu.2021.653710);
+    PRIDE PXD023545
+  evidence_note: Primary-source untreated and carbamazepine-treated cell line immunopeptidomes deposited
+    in PRIDE PXD023545. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009925:meningioma_tissue_direct_ex_vivo
+  kind: experimental_origin
+  namespace: PRIDE:PXD009925
+  reported_id: meningioma_tissue_direct_ex_vivo
+  evidence_reference: PMID 30429286 (Gfeller et al., J Immunol 2018, doi:10.4049/jimmunol.1800914); PRIDE
+    PXD009925
+  evidence_note: Primary-source 12 newly generated human meningioma tissue HLA-I immunopeptidomes (and
+    cell line panel) deposited in PRIDE PXD009925. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD009925:cell_lines
+  kind: experimental_origin
+  namespace: PRIDE:PXD009925
+  reported_id: cell_lines
+  evidence_reference: PMID 30429286 (Gfeller et al., J Immunol 2018, doi:10.4049/jimmunol.1800914); PRIDE
+    PXD009925
+  evidence_note: Primary-source 12 newly generated human meningioma tissue HLA-I immunopeptidomes (and
+    cell line panel) deposited in PRIDE PXD009925. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD024415:chen_2021_hct116
+  kind: experimental_origin
+  namespace: PRIDE:PXD024415
+  reported_id: chen_2021_hct116
+  evidence_reference: PMID 34260243 (Chen et al., J Am Soc Mass Spectrom 2021, doi:10.1021/jasms.1c00076);
+    PRIDE PXD024415
+  evidence_note: Primary-source HCT 116 and Jurkat HLA-I immunopeptidomes deposited in PRIDE PXD024415.
+    Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD024415:chen_2021_jurkat
+  kind: experimental_origin
+  namespace: PRIDE:PXD024415
+  reported_id: chen_2021_jurkat
+  evidence_reference: PMID 34260243 (Chen et al., J Am Soc Mass Spectrom 2021, doi:10.1021/jasms.1c00076);
+    PRIDE PXD024415
+  evidence_note: Primary-source HCT 116 and Jurkat HLA-I immunopeptidomes deposited in PRIDE PXD024415.
+    Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD013831:adenocarcinoma_tissue_direct_ex_vivo
+  kind: experimental_origin
+  namespace: PRIDE:PXD013831
+  reported_id: adenocarcinoma_tissue_direct_ex_vivo
+  evidence_reference: PMID 31848261 (Solleder et al., Mol Cell Proteomics 2020, PMC7000122, doi:10.1074/mcp.TIR119.001641);
+    PRIDE PXD013831
+  evidence_note: Primary-source phosphorylated HLA-I ligandome datasets deposited in PRIDE PXD013831.
+    Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD013831:cell_lines
+  kind: experimental_origin
+  namespace: PRIDE:PXD013831
+  reported_id: cell_lines
+  evidence_reference: PMID 31848261 (Solleder et al., Mol Cell Proteomics 2020, PMC7000122, doi:10.1074/mcp.TIR119.001641);
+    PRIDE PXD013831
+  evidence_note: Primary-source phosphorylated HLA-I ligandome datasets deposited in PRIDE PXD013831.
+    Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD057177_PXD065200:goh_2025_c1r_a0201_untreated
+  kind: experimental_origin
+  namespace: PRIDE:PXD057177;PXD065200
+  reported_id: goh_2025_c1r_a0201_untreated
+  evidence_reference: PMID 40906332 (Goh et al., Allergy 2025, PMC12590334, doi:10.1111/all.70025); PRIDE
+    PXD057177 / PXD065200
+  evidence_note: Primary-source untreated and benzylpenicillin-treated C1R-HLA-A*02:01 immunopeptidomes
+    deposited in PRIDE PXD057177 and PXD065200. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD057177_PXD065200:goh_2025_c1r_a0201_benzylpenicillin
+  kind: experimental_origin
+  namespace: PRIDE:PXD057177;PXD065200
+  reported_id: goh_2025_c1r_a0201_benzylpenicillin
+  evidence_reference: PMID 40906332 (Goh et al., Allergy 2025, PMC12590334, doi:10.1111/all.70025); PRIDE
+    PXD057177 / PXD065200
+  evidence_note: Primary-source untreated and benzylpenicillin-treated C1R-HLA-A*02:01 immunopeptidomes
+    deposited in PRIDE PXD057177 and PXD065200. Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:32897882:bv173_b_all_cml_blast_crisis
+  kind: experimental_origin
+  namespace: PMID:32897882
+  reported_id: bv173_b_all_cml_blast_crisis
+  evidence_reference: PMID 32897882 (Klatt et al., JCI Insight 2020, PMC7566711, doi:10.1172/jci.insight.141264)
+  evidence_note: Primary-source BV-173, AML14, and JMN acetonitrile-gradient HLA-I immunopeptidomes from
+    Klatt 2020 (PMC7566711). Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:32897882:aml14_leukemia
+  kind: experimental_origin
+  namespace: PMID:32897882
+  reported_id: aml14_leukemia
+  evidence_reference: PMID 32897882 (Klatt et al., JCI Insight 2020, PMC7566711, doi:10.1172/jci.insight.141264)
+  evidence_note: Primary-source BV-173, AML14, and JMN acetonitrile-gradient HLA-I immunopeptidomes from
+    Klatt 2020 (PMC7566711). Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:pmid:32897882:jmn_mesothelioma
+  kind: experimental_origin
+  namespace: PMID:32897882
+  reported_id: jmn_mesothelioma
+  evidence_reference: PMID 32897882 (Klatt et al., JCI Insight 2020, PMC7566711, doi:10.1172/jci.insight.141264)
+  evidence_note: Primary-source BV-173, AML14, and JMN acetonitrile-gradient HLA-I immunopeptidomes from
+    Klatt 2020 (PMC7566711). Physical specimen and acquisition IDs remain unknown.
+- identity_id: origin:PXD004023:ebv_lcls_multiple_donors
+  kind: experimental_origin
+  namespace: PRIDE:PXD004023
+  reported_id: ebv_lcls_multiple_donors
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023
+  evidence_note: Primary-source 18-donor EBV-LCL HLA-I immunopeptidome deposited in PRIDE PXD004023 (later
+    reanalyzed in Mei 2020 PASS01473). Physical specimen and acquisition IDs remain unknown.
 aliases: []
 contexts:
 - pmid: 28228285
@@ -6014,3 +6947,911 @@ contexts:
     status: resolved
     ids:
     - origin:PXD022949:qi_2021_egfr_lung_lines
+- pmid: 29557506
+  condition_id: blood_buffy_coat
+  evidence_reference: PMID 29557506 (Neidert et al., Acta Neuropathol 2018, doi:10.1007/s00401-018-1836-9);
+    Springer ESM MOESM2/MOESM4
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:29557506:blood_buffy_coat
+- pmid: 29557506
+  condition_id: bone_marrow
+  evidence_reference: PMID 29557506 (Neidert et al., Acta Neuropathol 2018, doi:10.1007/s00401-018-1836-9);
+    Springer ESM MOESM2/MOESM4
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:29557506:bone_marrow
+- pmid: 29557506
+  condition_id: brain_cerebellum
+  evidence_reference: PMID 29557506 (Neidert et al., Acta Neuropathol 2018, doi:10.1007/s00401-018-1836-9);
+    Springer ESM MOESM2/MOESM4
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:29557506:brain_cerebellum
+- pmid: 29557506
+  condition_id: colon_stomach_liver_pancreas
+  evidence_reference: PMID 29557506 (Neidert et al., Acta Neuropathol 2018, doi:10.1007/s00401-018-1836-9);
+    Springer ESM MOESM2/MOESM4
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:29557506:colon_stomach_liver_pancreas
+- pmid: 29557506
+  condition_id: kidney
+  evidence_reference: PMID 29557506 (Neidert et al., Acta Neuropathol 2018, doi:10.1007/s00401-018-1836-9);
+    Springer ESM MOESM2/MOESM4
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:29557506:kidney
+- pmid: 29557506
+  condition_id: lung_breast
+  evidence_reference: PMID 29557506 (Neidert et al., Acta Neuropathol 2018, doi:10.1007/s00401-018-1836-9);
+    Springer ESM MOESM2/MOESM4
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:29557506:lung_breast
+- pmid: 29557506
+  condition_id: spleen_ovary_testis
+  evidence_reference: PMID 29557506 (Neidert et al., Acta Neuropathol 2018, doi:10.1007/s00401-018-1836-9);
+    Springer ESM MOESM2/MOESM4
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:29557506:spleen_ovary_testis
+- pmid: 31154438
+  condition_id: gbm_tumor_tissue
+  evidence_reference: PMID 31154438 (Shraibman et al., Mol Cell Proteomics 2019, PMC6553928, doi:10.1074/mcp.RA119.001524);
+    PRIDE PXD008127
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD008127:gbm_tumor_tissue
+- pmid: 31154438
+  condition_id: gbm_patient_plasma_pre_surgery
+  evidence_reference: PMID 31154438 (Shraibman et al., Mol Cell Proteomics 2019, PMC6553928, doi:10.1074/mcp.RA119.001524);
+    PRIDE PXD008127
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD008127:gbm_patient_plasma_pre_surgery
+- pmid: 31154438
+  condition_id: gbm_patient_plasma_post_surgery
+  evidence_reference: PMID 31154438 (Shraibman et al., Mol Cell Proteomics 2019, PMC6553928, doi:10.1074/mcp.RA119.001524);
+    PRIDE PXD008127
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD008127:gbm_patient_plasma_post_surgery
+- pmid: 31154438
+  condition_id: healthy_donor_plasma
+  evidence_reference: PMID 31154438 (Shraibman et al., Mol Cell Proteomics 2019, PMC6553928, doi:10.1074/mcp.RA119.001524);
+    PRIDE PXD008127
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD008127:healthy_donor_plasma
+- pmid: 31154438
+  condition_id: ankylosing_spondylitis_patient_plasma
+  evidence_reference: PMID 31154438 (Shraibman et al., Mol Cell Proteomics 2019, PMC6553928, doi:10.1074/mcp.RA119.001524);
+    PRIDE PXD008127
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD008127:ankylosing_spondylitis_patient_plasma
+- pmid: 28832583
+  condition_id: cd165_ebv_lcl
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD005231:cd165_ebv_lcl
+- pmid: 28832583
+  condition_id: cm467_ebv_lcl
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD005231:cm467_ebv_lcl
+- pmid: 28832583
+  condition_id: gd149_ebv_lcl
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD005231:gd149_ebv_lcl
+- pmid: 28832583
+  condition_id: md155_ebv_lcl
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD005231:md155_ebv_lcl
+- pmid: 28832583
+  condition_id: pd42_ebv_lcl
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD005231:pd42_ebv_lcl
+- pmid: 28832583
+  condition_id: ra957_ebv_lcl
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD005231:ra957_ebv_lcl
+- pmid: 28832583
+  condition_id: til1_melanoma_til_expanded
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD005231:til1_melanoma_til_expanded
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD005231:til1
+- pmid: 28832583
+  condition_id: til3_melanoma_til_expanded
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD005231:til3_melanoma_til_expanded
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD005231:til3
+- pmid: 28832583
+  condition_id: apher1_healthy_donor_leukapheresis
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD005231:apher1_healthy_donor_leukapheresis
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD005231:apher1
+- pmid: 28832583
+  condition_id: apher6_healthy_donor_leukapheresis
+  evidence_reference: PMID 28832583 (Bassani-Sternberg et al., PLoS Comput Biol 2017, PMC5584980, doi:10.1371/journal.pcbi.1005725);
+    PRIDE PXD005231
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD005231:apher6_healthy_donor_leukapheresis
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD005231:apher6
+- pmid: 28188227
+  condition_id: hla_b27_transgenic_rat_spleen_wt
+  evidence_reference: PMID 28188227 (Barnea et al., Mol Cell Proteomics 2017, PMC5383784, doi:10.1074/mcp.M116.066241);
+    PRIDE PXD005502
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD005502:hla_b27_transgenic_rat_spleen_wt
+- pmid: 28188227
+  condition_id: hla_b27_transgenic_rat_spleen_erap1_ko
+  evidence_reference: PMID 28188227 (Barnea et al., Mol Cell Proteomics 2017, PMC5383784, doi:10.1074/mcp.M116.066241);
+    PRIDE PXD005502
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD005502:hla_b27_transgenic_rat_spleen_erap1_ko
+- pmid: 38684663
+  condition_id: menon_2024_c1r_b0702
+  evidence_reference: PMID 38684663 (Menon et al., Nat Commun 2024, PMC11059233, doi:10.1038/s41467-024-47576-y);
+    PRIDE PXD045000
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD045000:menon_2024_c1r_b0702
+- pmid: 38684663
+  condition_id: menon_2024_c1r_b0801
+  evidence_reference: PMID 38684663 (Menon et al., Nat Commun 2024, PMC11059233, doi:10.1038/s41467-024-47576-y);
+    PRIDE PXD045000
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD045000:menon_2024_c1r_b0801
+- pmid: 38684663
+  condition_id: menon_2024_c1r_b3501
+  evidence_reference: PMID 38684663 (Menon et al., Nat Commun 2024, PMC11059233, doi:10.1038/s41467-024-47576-y);
+    PRIDE PXD045000
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD045000:menon_2024_c1r_b3501
+- pmid: 33592498
+  condition_id: hrog02_parental_class_i
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020079:hrog02_parental_class_i
+- pmid: 33592498
+  condition_id: hrog17_parental_class_i
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020079:hrog17_parental_class_i
+- pmid: 33592498
+  condition_id: ra_parental_class_i
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020079:ra_parental_class_i
+- pmid: 33592498
+  condition_id: hrog02_parental_class_ii
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020079:hrog02_parental_class_ii
+- pmid: 33592498
+  condition_id: hrog17_parental_class_ii
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020079:hrog17_parental_class_ii
+- pmid: 33592498
+  condition_id: ra_parental_class_ii
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020079:ra_parental_class_ii
+- pmid: 33592498
+  condition_id: hrog02_ciita_transduced_class_i
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020079:hrog02_ciita_transduced_class_i
+- pmid: 33592498
+  condition_id: hrog17_ciita_transduced_class_i
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020079:hrog17_ciita_transduced_class_i
+- pmid: 33592498
+  condition_id: ra_ciita_transduced_class_i
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020079:ra_ciita_transduced_class_i
+- pmid: 33592498
+  condition_id: hrog02_ciita_transduced_class_ii
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020079:hrog02_ciita_transduced_class_ii
+- pmid: 33592498
+  condition_id: hrog17_ciita_transduced_class_ii
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020079:hrog17_ciita_transduced_class_ii
+- pmid: 33592498
+  condition_id: ra_ciita_transduced_class_ii
+  evidence_reference: PMID 33592498 (Forlani et al., Mol Cell Proteomics 2021, PMC8724627, doi:10.1074/mcp.RA120.002201);
+    PRIDE PXD020079
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020079:ra_ciita_transduced_class_ii
+- pmid: 30315122
+  condition_id: c1r_hla_b_57_01
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_b_57_01
+- pmid: 30315122
+  condition_id: c1r_hla_b_27_05
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_b_27_05
+- pmid: 30315122
+  condition_id: c1r_hla_b_08_01
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_b_08_01
+- pmid: 30315122
+  condition_id: c1r_hla_b_07_02
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_b_07_02
+- pmid: 30315122
+  condition_id: c1r_hla_b_57_03
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_b_57_03
+- pmid: 30315122
+  condition_id: c1r_hla_b_58_01
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_b_58_01
+- pmid: 30315122
+  condition_id: c1r_hla_b_15_02
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_b_15_02
+- pmid: 30315122
+  condition_id: c1r_hla_a_02_04
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_a_02_04
+- pmid: 30315122
+  condition_id: c1r_hla_a_24_02
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_a_24_02
+- pmid: 30315122
+  condition_id: c1r_hla_a_02_07
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_a_02_07
+- pmid: 30315122
+  condition_id: c1r_hla_a_03_01
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_a_03_01
+- pmid: 30315122
+  condition_id: c1r_hla_a_01_01
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_a_01_01
+- pmid: 30315122
+  condition_id: c1r_hla_b_51_01
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_b_51_01
+- pmid: 30315122
+  condition_id: c1r_hla_a_31_01
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_a_31_01
+- pmid: 30315122
+  condition_id: c1r_hla_a_68_02
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_a_68_02
+- pmid: 30315122
+  condition_id: c1r_hla_b_44_02
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_b_44_02
+- pmid: 30315122
+  condition_id: c1r_hla_a_02_03
+  evidence_reference: PMID 30315122 (Faridi et al., Sci Immunol 2018, doi:10.1126/sciimmunol.aar3947);
+    PRIDE PXD009660 / PXD017922
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009660_PXD017922:c1r_hla_a_02_03
+- pmid: 35251023
+  condition_id: k562_hla_dpa1_01_03_dpb1_02_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD030591:k562_hla_dpa1_01_03_dpb1_02_01
+- pmid: 35251023
+  condition_id: k562_hla_dpa1_01_03_dpb1_03_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD030591:k562_hla_dpa1_01_03_dpb1_03_01
+- pmid: 35251023
+  condition_id: k562_hla_dpa1_01_03_dpb1_04_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD030591:k562_hla_dpa1_01_03_dpb1_04_01
+- pmid: 35251023
+  condition_id: k562_hla_dpa1_01_03_dpb1_04_02
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD030591:k562_hla_dpa1_01_03_dpb1_04_02
+- pmid: 35251023
+  condition_id: k562_hla_dpa1_01_03_dpb1_06_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD030591:k562_hla_dpa1_01_03_dpb1_06_01
+- pmid: 35251023
+  condition_id: k562_hla_dpa1_02_01_dpb1_01_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD030591:k562_hla_dpa1_02_01_dpb1_01_01
+- pmid: 35251023
+  condition_id: k562_hla_dpa1_02_01_dpb1_09_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD030591:k562_hla_dpa1_02_01_dpb1_09_01
+- pmid: 35251023
+  condition_id: k562_hla_dpa1_02_01_dpb1_10_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD030591:k562_hla_dpa1_02_01_dpb1_10_01
+- pmid: 35251023
+  condition_id: k562_hla_dpa1_02_01_dpb1_11_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD030591:k562_hla_dpa1_02_01_dpb1_11_01
+- pmid: 35251023
+  condition_id: k562_hla_dpa1_02_01_dpb1_13_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD030591:k562_hla_dpa1_02_01_dpb1_13_01
+- pmid: 35251023
+  condition_id: k562_hla_dpa1_02_01_dpb1_14_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD030591:k562_hla_dpa1_02_01_dpb1_14_01
+- pmid: 35251023
+  condition_id: k562_hla_dpa1_02_01_dpb1_17_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD030591:k562_hla_dpa1_02_01_dpb1_17_01
+- pmid: 35251023
+  condition_id: k562_hla_dpa1_02_02_dpb1_05_01
+  evidence_reference: PMID 35251023 (Laghmouchi et al., Front Immunol 2022, PMC8888658, doi:10.3389/fimmu.2022.831822);
+    PRIDE PXD030591
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD030591:k562_hla_dpa1_02_02_dpb1_05_01
+- pmid: 32387766
+  condition_id: thp_1_aml
+  evidence_reference: PMID 32387766 (Pandey et al., Mol Immunol 2020, doi:10.1016/j.molimm.2020.04.008);
+    PRIDE PXD015039
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD015039:thp_1_aml
+- pmid: 29393594
+  condition_id: human_cells_expressing_hla_b27
+  evidence_reference: PMID 29393594 (Yair-Sabag et al., Proteomics 2018, doi:10.1002/pmic.201700249);
+    PRIDE PXD007756
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD007756:human_cells_expressing_hla_b27
+- pmid: 29393594
+  condition_id: hla_b27_transgenic_rat_spleens_lys_p2
+  evidence_reference: PMID 29393594 (Yair-Sabag et al., Proteomics 2018, doi:10.1002/pmic.201700249);
+    PRIDE PXD007756
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD007756:hla_b27_transgenic_rat_spleens_lys_p2
+- pmid: 42155283
+  condition_id: li_2026_jesthom_ebv_lcl
+  evidence_reference: PMID 42155283 (Li et al., J Neuroimmunol 2026, doi:10.1016/j.jneuroim.2026.578971)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:42155283:li_2026_jesthom_ebv_lcl
+- pmid: 42155283
+  condition_id: li_2026_schu_ebv_lcl
+  evidence_reference: PMID 42155283 (Li et al., J Neuroimmunol 2026, doi:10.1016/j.jneuroim.2026.578971)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:42155283:li_2026_schu_ebv_lcl
+- pmid: 42155283
+  condition_id: li_2026_ms_pbmc
+  evidence_reference: PMID 42155283 (Li et al., J Neuroimmunol 2026, doi:10.1016/j.jneuroim.2026.578971)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:42155283:li_2026_ms_pbmc
+- pmid: 32357974
+  condition_id: ebv_lcls_healthy_donors
+  evidence_reference: PMID 32357974 (Mei et al., Mol Cell Proteomics 2020, PMC7338083, doi:10.1074/mcp.RA119.001846);
+    PeptideAtlas PASS01473 (reanalysis incl. PXD004023, PXD006939)
+  experimental_origin:
+    status: pooled
+    ids:
+    - origin:PASS01473:ebv_lcls_healthy_donors
+    - origin:PXD004023:ebv_lcls_multiple_donors
+    - origin:PXD006939:b_lcls_jy_cd165_pd42_cm467_ra957_untreated
+- pmid: 40689854
+  condition_id: leddy_2025_mtb_dc_class1
+  evidence_reference: PMID 40689854 (Leddy et al., J Exp Med 2025, PMC12279011, doi:10.1084/jem.20250444);
+    PRIDE PXD055726
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD055726:leddy_2025_mtb_dc_class1
+- pmid: 40689854
+  condition_id: leddy_2025_mtb_dc_class2
+  evidence_reference: PMID 40689854 (Leddy et al., J Exp Med 2025, PMC12279011, doi:10.1084/jem.20250444);
+    PRIDE PXD055726
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD055726:leddy_2025_mtb_dc_class2
+- pmid: 27412690
+  condition_id: u_87_mg_gbm_untreated
+  evidence_reference: PMID 27412690 (Shraibman et al., Mol Cell Proteomics 2016, PMC5013317, doi:10.1074/mcp.M116.060350);
+    PRIDE PXD003790
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD003790:u_87_mg_gbm_untreated
+- pmid: 27412690
+  condition_id: u_87_mg_dac_gbm_decitabine
+  evidence_reference: PMID 27412690 (Shraibman et al., Mol Cell Proteomics 2016, PMC5013317, doi:10.1074/mcp.M116.060350);
+    PRIDE PXD003790
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD003790:u_87_mg_dac_gbm_decitabine
+- pmid: 27412690
+  condition_id: t98g_gbm_untreated
+  evidence_reference: PMID 27412690 (Shraibman et al., Mol Cell Proteomics 2016, PMC5013317, doi:10.1074/mcp.M116.060350);
+    PRIDE PXD003790
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD003790:t98g_gbm_untreated
+- pmid: 27412690
+  condition_id: t98g_dac_gbm_decitabine
+  evidence_reference: PMID 27412690 (Shraibman et al., Mol Cell Proteomics 2016, PMC5013317, doi:10.1074/mcp.M116.060350);
+    PRIDE PXD003790
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD003790:t98g_dac_gbm_decitabine
+- pmid: 27412690
+  condition_id: lnt_229_gbm_untreated
+  evidence_reference: PMID 27412690 (Shraibman et al., Mol Cell Proteomics 2016, PMC5013317, doi:10.1074/mcp.M116.060350);
+    PRIDE PXD003790
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD003790:lnt_229_gbm_untreated
+- pmid: 27412690
+  condition_id: lnt_229_dac_gbm_decitabine
+  evidence_reference: PMID 27412690 (Shraibman et al., Mol Cell Proteomics 2016, PMC5013317, doi:10.1074/mcp.M116.060350);
+    PRIDE PXD003790
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD003790:lnt_229_dac_gbm_decitabine
+- pmid: 26992070
+  condition_id: maver_1_mantle_cell_lymphoma
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:26992070:maver_1_mantle_cell_lymphoma
+- pmid: 26992070
+  condition_id: hek293_human_embryonic_kidney
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:26992070:hek293_human_embryonic_kidney
+- pmid: 26992070
+  condition_id: hl_60_acute_myeloid_leukemia
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:26992070:hl_60_acute_myeloid_leukemia
+- pmid: 26992070
+  condition_id: rpmi8226_multiple_myeloma
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:26992070:rpmi8226_multiple_myeloma
+- pmid: 26992070
+  condition_id: thp_1_acute_monocytic_leukemia
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:26992070:thp_1_acute_monocytic_leukemia
+- pmid: 26992070
+  condition_id: ca46_b_cell_lymphoma
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:26992070:ca46_b_cell_lymphoma
+- pmid: 26992070
+  condition_id: melanoma_patient_sera
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:26992070:melanoma_patient_sera
+- pmid: 26992070
+  condition_id: healthy_volunteer_sera
+  evidence_reference: PMID 26992070 (Ritz et al., Proteomics 2016, PMC5557336, doi:10.1002/pmic.201500445)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:26992070:healthy_volunteer_sera
+- pmid: 32983136
+  condition_id: cd14_monocytes_resting
+  evidence_reference: PMID 32983136 (Marino et al., Front Immunol 2020, PMC7485268, doi:10.3389/fimmu.2020.01981);
+    PRIDE PXD020011
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020011:cd14_monocytes_resting
+- pmid: 32983136
+  condition_id: immature_dcs
+  evidence_reference: PMID 32983136 (Marino et al., Front Immunol 2020, PMC7485268, doi:10.3389/fimmu.2020.01981);
+    PRIDE PXD020011
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020011:immature_dcs
+- pmid: 32983136
+  condition_id: mature_dcs
+  evidence_reference: PMID 32983136 (Marino et al., Front Immunol 2020, PMC7485268, doi:10.3389/fimmu.2020.01981);
+    PRIDE PXD020011
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020011:mature_dcs
+- pmid: 32983136
+  condition_id: cd8_t_cells_activated
+  evidence_reference: PMID 32983136 (Marino et al., Front Immunol 2020, PMC7485268, doi:10.3389/fimmu.2020.01981);
+    PRIDE PXD020011
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020011:cd8_t_cells_activated
+- pmid: 32983136
+  condition_id: cd4_t_cells_activated
+  evidence_reference: PMID 32983136 (Marino et al., Front Immunol 2020, PMC7485268, doi:10.3389/fimmu.2020.01981);
+    PRIDE PXD020011
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020011:cd4_t_cells_activated
+- pmid: 32983136
+  condition_id: cd19_b_cells_activated
+  evidence_reference: PMID 32983136 (Marino et al., Front Immunol 2020, PMC7485268, doi:10.3389/fimmu.2020.01981);
+    PRIDE PXD020011
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD020011:cd19_b_cells_activated
+- pmid: 33298915
+  condition_id: ebv_lcls
+  evidence_reference: PMID 33298915 (Jappe et al., Nat Commun 2020, PMC7726561, doi:10.1038/s41467-020-20166-4);
+    PRIDE PXD017824 / PXD017839
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD017824_PXD017839:ebv_lcls
+- pmid: 33912179
+  condition_id: cell_line_untreated
+  evidence_reference: PMID 33912179 (Mifsud et al., Front Immunol 2021, PMC8071863, doi:10.3389/fimmu.2021.653710);
+    PRIDE PXD023545
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD023545:cell_line_untreated
+- pmid: 33912179
+  condition_id: cell_line_carbamazepine
+  evidence_reference: PMID 33912179 (Mifsud et al., Front Immunol 2021, PMC8071863, doi:10.3389/fimmu.2021.653710);
+    PRIDE PXD023545
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD023545:cell_line_carbamazepine
+- pmid: 30429286
+  condition_id: meningioma_tissue_direct_ex_vivo
+  evidence_reference: PMID 30429286 (Gfeller et al., J Immunol 2018, doi:10.4049/jimmunol.1800914); PRIDE
+    PXD009925
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009925:meningioma_tissue_direct_ex_vivo
+- pmid: 30429286
+  condition_id: cell_lines
+  evidence_reference: PMID 30429286 (Gfeller et al., J Immunol 2018, doi:10.4049/jimmunol.1800914); PRIDE
+    PXD009925
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD009925:cell_lines
+- pmid: 34260243
+  condition_id: chen_2021_hct116
+  evidence_reference: PMID 34260243 (Chen et al., J Am Soc Mass Spectrom 2021, doi:10.1021/jasms.1c00076);
+    PRIDE PXD024415
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD024415:chen_2021_hct116
+- pmid: 34260243
+  condition_id: chen_2021_jurkat
+  evidence_reference: PMID 34260243 (Chen et al., J Am Soc Mass Spectrom 2021, doi:10.1021/jasms.1c00076);
+    PRIDE PXD024415
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD024415:chen_2021_jurkat
+- pmid: 31848261
+  condition_id: adenocarcinoma_tissue_direct_ex_vivo
+  evidence_reference: PMID 31848261 (Solleder et al., Mol Cell Proteomics 2020, PMC7000122, doi:10.1074/mcp.TIR119.001641);
+    PRIDE PXD013831
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013831:adenocarcinoma_tissue_direct_ex_vivo
+- pmid: 31848261
+  condition_id: cell_lines
+  evidence_reference: PMID 31848261 (Solleder et al., Mol Cell Proteomics 2020, PMC7000122, doi:10.1074/mcp.TIR119.001641);
+    PRIDE PXD013831
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013831:cell_lines
+- pmid: 40906332
+  condition_id: goh_2025_c1r_a0201_untreated
+  evidence_reference: PMID 40906332 (Goh et al., Allergy 2025, PMC12590334, doi:10.1111/all.70025); PRIDE
+    PXD057177 / PXD065200
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD057177_PXD065200:goh_2025_c1r_a0201_untreated
+- pmid: 40906332
+  condition_id: goh_2025_c1r_a0201_benzylpenicillin
+  evidence_reference: PMID 40906332 (Goh et al., Allergy 2025, PMC12590334, doi:10.1111/all.70025); PRIDE
+    PXD057177 / PXD065200
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD057177_PXD065200:goh_2025_c1r_a0201_benzylpenicillin
+- pmid: 32897882
+  condition_id: bv173_b_all_cml_blast_crisis
+  evidence_reference: PMID 32897882 (Klatt et al., JCI Insight 2020, PMC7566711, doi:10.1172/jci.insight.141264)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:32897882:bv173_b_all_cml_blast_crisis
+- pmid: 32897882
+  condition_id: aml14_leukemia
+  evidence_reference: PMID 32897882 (Klatt et al., JCI Insight 2020, PMC7566711, doi:10.1172/jci.insight.141264)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:32897882:aml14_leukemia
+- pmid: 32897882
+  condition_id: jmn_mesothelioma
+  evidence_reference: PMID 32897882 (Klatt et al., JCI Insight 2020, PMC7566711, doi:10.1172/jci.insight.141264)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:32897882:jmn_mesothelioma
+- pmid: 27841757
+  condition_id: ebv_lcls_multiple_donors
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
