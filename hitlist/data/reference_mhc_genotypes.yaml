@@ -542,6 +542,70 @@ cell_lines:
       Cellosaurus CVCL_0547 (PubMed 9178645); HLA-II verified in Cellosaurus
       CVCL_0547 (PubMed 15748285 NCI-60 SBT, PubMed 26589293).
 
+  AML14:
+    species: Homo sapiens
+    synonyms: [AML14, AML-14]
+    class_i_alleles:
+      - HLA-A*02:01
+      - HLA-A*32:01
+      - HLA-B*44:02
+      - HLA-B*51:01
+      - HLA-C*05:01
+      - HLA-C*14:02
+    class_ii_alleles: []
+    mhc_null_class_i: false
+    evidence_reference: >-
+      Human acute myeloid leukemia cell line AML14 (CVCL_8286); complete 4-digit
+      HLA-I genotype verified in PMID 32897882 (Klatt et al., JCI Insight 2020,
+      PMC7566711).
+
+  BV-173:
+    species: Homo sapiens
+    synonyms: [BV-173, BV173]
+    class_i_alleles:
+      - HLA-A*02:01
+      - HLA-A*30:01
+      - HLA-B*15:10
+      - HLA-B*18:01
+      - HLA-C*03:04
+      - HLA-C*12:03
+    class_ii_alleles: []
+    mhc_null_class_i: false
+    evidence_reference: >-
+      Human B-cell precursor leukemia / CML blast crisis cell line BV-173
+      (CVCL_0181; DSMZ ACC-20); complete 4-digit HLA-I genotype verified in
+      PMID 32897882 (Klatt et al., JCI Insight 2020, PMC7566711).
+
+  JMN:
+    species: Homo sapiens
+    synonyms: [JMN]
+    class_i_alleles:
+      - HLA-A*02:01
+      - HLA-B*08:01
+      - HLA-C*07:01
+    class_ii_alleles: []
+    mhc_null_class_i: false
+    evidence_reference: >-
+      Human malignant mesothelioma cell line JMN (CVCL_M005); homozygous 4-digit
+      HLA-I genotype verified in PMID 32897882 (Klatt et al., JCI Insight 2020,
+      PMC7566711) and PMID 41903651 (PMC13156753).
+
+  UWB1.289:
+    species: Homo sapiens
+    synonyms: [UWB1.289, UWB.1 289, UWB.1289, UWB1-289, UWB1289]
+    class_i_alleles:
+      - HLA-A*03:01
+      - HLA-A*68:01
+      - HLA-B*07:02
+      - HLA-C*03:32
+      - HLA-C*07:02
+    class_ii_alleles: []
+    mhc_null_class_i: false
+    evidence_reference: >-
+      Human high-grade serous ovarian carcinoma cell line UWB1.289 (CVCL_B079;
+      ATCC CRL-2945); 4-digit HLA-I genotype verified verbatim in PMID 29242379
+      (Chong et al., Mol Cell Proteomics 2018, PMC5836376, Fig. 5A & Results).
+
   EL-4:
     species: Mus musculus
     synonyms: [EL-4, EL4, EL.4]

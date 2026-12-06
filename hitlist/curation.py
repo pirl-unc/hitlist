@@ -4252,8 +4252,8 @@ def peptide_alleles_for_pmid(pmid: int | str) -> Mapping[str, frozenset[str]]:
     -----
     **Empty for most studies, and that is not an error.**  It requires a
     ``peptide_attributions`` CSV, which only a handful of PMIDs have — as
-    of version 2.75.0, PMIDs 28832583, 29242379, 31154438, 31844290, 35239002,
-    and 36423003.  A sentinel test pins
+    of version 2.79.0, PMIDs 28832583, 29242379, 31154438, 31844290, 34932366,
+    35239002, and 36423003.  A sentinel test pins
     that list so this sentence fails loudly rather than going quietly
     stale.  Every other study returns an empty map, so a caller must treat
     "no entry" as "not narrowed", never as "no alleles".  This is worth

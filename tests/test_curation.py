@@ -3574,9 +3574,15 @@ def test_registered_pmids_with_peptide_attributions_match_documentation():
     with_attributions = {
         pmid for pmid, entry in load_pmid_overrides().items() if entry.get("peptide_attributions")
     }
-    assert with_attributions == {28832583, 29242379, 31154438, 31844290, 35239002, 36423003}, (
-        "update the caveat in peptide_alleles_for_pmid / peptide_typings_for_pmid"
-    )
+    assert with_attributions == {
+        28832583,
+        29242379,
+        31154438,
+        31844290,
+        34932366,
+        35239002,
+        36423003,
+    }, "update the caveat in peptide_alleles_for_pmid / peptide_typings_for_pmid"
 
 
 def test_scoped_peptide_attributions_28832583_and_29242379():

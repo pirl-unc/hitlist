@@ -16,7 +16,11 @@ def test_pfammatter_deposit_is_ebv_lcl_and_all_model_is_a_xenograft(monkeypatch)
     assert all_model["condition_material"] == "in_vivo"
     assert all_model["override"] == "cancer_patient"
     assert "10H080" in all_model["sample_label"]
-    assert all(s["mhc"] == "HLA class I" for s in entry["ms_samples"])
+    assert lcl["mhc"] == "HLA class I"
+    assert (
+        all_model["mhc"]
+        == "HLA-A*02:01 HLA-A*11:01 HLA-B*40:01 HLA-B*44:03 HLA-C*03:04 HLA-C*16:01"
+    )
     flags = classify_ms_row(
         pmid=32502341,
         process_type="No immunization",

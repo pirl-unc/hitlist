@@ -6592,8 +6592,9 @@
         condition_evidence: "curated_text"
         condition_control: "untreated"
         condition_control_for: "uwb_1_289_ovarian_carcinoma_ifn_gamma"
-        mhc_class: "I+II"
-        ip_antibody: "W6/32 (I) + HB145/L243 (II)"
+        mhc_class: "I"
+        mhc: "HLA-A*03:01 HLA-A*68:01 HLA-B*07:02 HLA-C*03:32 HLA-C*07:02"
+        ip_antibody: "W6/32"
         classification: cancer
       - sample_label: "UWB.1 289 (ovarian carcinoma) + IFN-gamma"
         sample_group: "UWB.1 289 (ovarian carcinoma)"
@@ -6603,8 +6604,9 @@
         condition_evidence: "curated_text"
         condition_combination: "single"
         condition_cytokines: "IFNG"
-        mhc_class: "I+II"
-        ip_antibody: "W6/32 (I) + HB145/L243 (II)"
+        mhc_class: "I"
+        mhc: "HLA-A*03:01 HLA-A*68:01 HLA-B*07:02 HLA-C*03:32 HLA-C*07:02"
+        ip_antibody: "W6/32"
         classification: cancer
       - sample_label: "primary meningioma tissue"
         sample_group: "primary meningioma tissue"
@@ -9272,6 +9274,45 @@
     elution_condition_ids:
       "The epitope was eluted from the following conditions: TMT (20 millions).":
         - b_lcl_tmt
+      "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions: Native (20,60,100 millions).":
+        - b_all_10h080_xenograft
+      "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions: TMT (20 millions).":
+        - b_all_10h080_xenograft
+      "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions: TMT (60 millions).":
+        - b_all_10h080_xenograft
+      "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions: TMT (100 millions).":
+        - b_all_10h080_xenograft
+      "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions: Native (20,60,100 millions), TMT (20 millions).":
+        - b_all_10h080_xenograft
+      "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions: Native (20,60,100 millions), TMT (60 millions).":
+        - b_all_10h080_xenograft
+      "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions: Native (20,60,100 millions), TMT (100 millions).":
+        - b_all_10h080_xenograft
+      "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions: TMT (20 millions), TMT (60 millions).":
+        - b_all_10h080_xenograft
+      "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions: TMT (20 millions), TMT (100 millions).":
+        - b_all_10h080_xenograft
+      "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions: TMT (60 millions), TMT (100 millions).":
+        - b_all_10h080_xenograft
+      "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions: Native (20,60,100 millions), TMT (20 millions), TMT (60 millions).":
+        - b_all_10h080_xenograft
+      "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions: Native (20,60,100 millions), TMT (20 millions), TMT (100 millions).":
+        - b_all_10h080_xenograft
+      "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions: Native (20,60,100 millions), TMT (60 millions), TMT (100 millions).":
+        - b_all_10h080_xenograft
+      "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions: TMT (20 millions), TMT (60 millions), TMT (100 millions).":
+        - b_all_10h080_xenograft
+      "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions: Native (20,60,100 millions), TMT (20 millions), TMT (60 millions), TMT (100 millions).":
+        - b_all_10h080_xenograft
+    elution_token_condition_ids:
+      prefix: "The epitope was eluted using the pan-MHC Class I mAb W6/32. The MHC allele was predicted based on binding affinity. The epitope was eluted from the following conditions:"
+      tokens:
+        "native 90 min": b_lcl_tmt
+        "native 180 minute": b_lcl_tmt
+        "native 240 minute": b_lcl_tmt
+        "TMT 90 minute": b_lcl_tmt
+        "TMT 180 minute": b_lcl_tmt
+        "TMT 240 minute": b_lcl_tmt
     ip_antibody: W6/32
     acquisition_mode: DDA
     fragmentation: HCD
@@ -9297,12 +9338,12 @@
         condition_id: "b_all_10h080_xenograft"
         condition_status: "annotated"
         condition_evidence: "primary_source"
-        condition_reference: "doi:10.1021/acs.analchem.0c01545.s001, Figures S4-S5; US20230158132, Examples 1 and 3; PRIDE PXD017918"
+        condition_reference: "doi:10.1021/acs.analchem.0c01545.s001, Figures S4-S5; US20230158132, Examples 1 and 3; PRIDE PXD017918; PRIDE PXD009753 SDRF (10H080 HLA-I genotype)"
         condition_control: "untreated"
         condition_material: "in_vivo"
         mhc_class: "I"
-        mhc: "HLA class I"
-        note: "The supplement identifies 10H080; the authors' cell-transplantation methods document expansion in mice. No B-ALL observations occur in the current 10-row IEDB deposit."
+        mhc: "HLA-A*02:01 HLA-A*11:01 HLA-B*40:01 HLA-B*44:03 HLA-C*03:04 HLA-C*16:01"
+        note: "10H080 B-ALL xenograft (11,019 IEDB rows); complete 6-allele HLA-I genotype verified from PRIDE PXD009753 SDRF and Laumont et al. 2018 (Sci Transl Med)."
 
   - pmid: 27846572
     study_label: "Liepe 2016 — proteasome-spliced peptides"
@@ -9852,52 +9893,64 @@
         mhc: "HLA-B*40:02 HLA-B*39:01"
 
   - pmid: 32897882
-    # Arm-resolution verdict (#366).
-    arm_resolution: curation_gap
+    arm_resolution: resolved
     arm_resolution_note: >
-      3,590 rows remain arm-ambiguous, but a per-row discriminator is present, so this is
-      unfinished curation rather than a limit of the deposit. Measured: varying per-row
-      fields: cell_name (3 distinct), source_tissue (2 distinct), assay_comments (944
-      distinct). Whether that field varies WITH THE ARM (rather than being study-level
-      boilerplate that names every arm on every row) still needs per-study checking -- that
-      check is the work this verdict marks, and #366 records narrative fields as a known dead
-      end for exactly this reason.
+      Primary paper (PMC7566711, Klatt et al. 2020) profiles three cancer cell lines
+      (BV173, AML14, JMN) across 30%/40%/50% ACN elution. IEDB cell_name directly names
+      BV-173 (13,321 rows) and AML14 (13,186 rows), while JMN (2,800 rows) carries
+      cell_name='epithelial cell' and exact 'The epitope was eluted from JMN cells...'
+      assay_comments mapped cleanly via elution_condition_ids (#37).
     study_label: "Klatt 2020 — hydrophobic peptide recovery method"
     title: "Solving an MHC allele-specific bias in the reported immunopeptidome"
     override: cell_line
     note: >
-      BV173 (B-ALL/CML), MSTO-211H (mesothelioma), JY (EBV-LCL).
-      Method paper on acetonitrile concentration optimization for
-      hydrophobic peptide recovery.
+      BV-173 (B-ALL/CML blast crisis, CVCL_0181), AML14 (myeloid leukemia, CVCL_8286),
+      and JMN (malignant mesothelioma, CVCL_M005). Method paper on acetonitrile
+      concentration optimization for hydrophobic peptide recovery (PMC7566711).
+      Corrected prior erroneous arm set (MSTO-211H / JY were not profiled in PMC7566711).
+    elution_condition_ids:
+      "The epitope was eluted from JMN cells using each of the following concentrations of acetonitrile: 30%.":
+        - jmn_mesothelioma
+      "The epitope was eluted from JMN cells using each of the following concentrations of acetonitrile: 40%.":
+        - jmn_mesothelioma
+      "The epitope was eluted from JMN cells using each of the following concentrations of acetonitrile: 50%.":
+        - jmn_mesothelioma
+      "The epitope was eluted from JMN cells using each of the following concentrations of acetonitrile: 30%, 40%.":
+        - jmn_mesothelioma
+      "The epitope was eluted from JMN cells using each of the following concentrations of acetonitrile: 30%, 50%.":
+        - jmn_mesothelioma
+      "The epitope was eluted from JMN cells using each of the following concentrations of acetonitrile: 40%, 50%.":
+        - jmn_mesothelioma
+      "The epitope was eluted from JMN cells using each of the following concentrations of acetonitrile: 30%, 40%, 50%.":
+        - jmn_mesothelioma
     ms_samples:
-      - sample_label: "BV173 (B-ALL/CML blast crisis)"
+      - sample_label: "BV-173 (BV173, B-ALL/CML blast crisis)"
         condition: "unperturbed"
         condition_id: "bv173_b_all_cml_blast_crisis"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC7566711 (Klatt et al., JCI Insight 2020)"
         condition_control: "untreated"
         mhc_class: "I"
         mhc: "HLA-A*02:01 HLA-A*30:01 HLA-B*15:10 HLA-B*18:01 HLA-C*03:04 HLA-C*12:03"
-      - sample_label: "MSTO-211H (biphasic mesothelioma)"
+      - sample_label: "AML14 (leukemia)"
         condition: "unperturbed"
-        condition_id: "msto_211h_biphasic_mesothelioma"
+        condition_id: "aml14_leukemia"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC7566711 (Klatt et al., JCI Insight 2020)"
         condition_control: "untreated"
         mhc_class: "I"
-        mhc: "HLA-A*01:01 HLA-A*03:01 HLA-B*07:02 HLA-B*39:01 HLA-C*07:02"
-      - sample_label: "JY (EBV-LCL)"
+        mhc: "HLA-A*02:01 HLA-A*32:01 HLA-B*44:02 HLA-B*51:01 HLA-C*05:01 HLA-C*14:02"
+      - sample_label: "JMN (malignant mesothelioma)"
         condition: "unperturbed"
-        condition_id: "jy_ebv_lcl"
+        condition_id: "jmn_mesothelioma"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC7566711 (Klatt et al., JCI Insight 2020); PMC13156753"
         condition_control: "untreated"
         mhc_class: "I"
-        mhc: "HLA-A*02:01 HLA-B*07:02 HLA-C*07:02"
-
-        reference_proteomes:
-          - uniprot: UP000153037
-            proteome_label: Epstein-Barr virus
+        mhc: "HLA-A*02:01 HLA-B*08:01 HLA-C*07:01"
   - pmid: 36284347
     study_label: "Fujiwara 2022 — PDAC tissue immunopeptidome"
     title: "Direct identification of HLA class I and class II-restricted T cell epitopes in pancreatic cancer tissues by mass spectrometry"
@@ -10602,7 +10655,10 @@
         condition_mhc_context: "soluble_mhc"
         condition_material: "biofluid"
         mhc_class: "I"
-        mhc: "HLA-A*25:01 HLA-A*32:01 HLA-B*18:01 HLA-B*43:01 HLA-C*04:01 HLA-C*12:03"
+        # PMC9114951 Table 1 prints HLA-B 18:01/43:01, but HLA-B*43 does not exist in
+        # IPD-IMGT/HLA (#1080). Omit the impossible allele rather than guessing its identity.
+        mhc: "HLA-A*25:01 HLA-A*32:01 HLA-B*18:01 HLA-C*04:01 HLA-C*12:03"
+        mhc_basis: "partial_subset"
         classification: cancer_patient
       - sample_label: "P11 pleural effusion (lung adenocarcinoma)"
         n_samples: 1
@@ -11354,8 +11410,30 @@
       II (4,862), but that is the assay axis, not the donor-disease axis the two arms encode.
     title: "HLA allele-specific quantitative profiling of T1D B lymphocyte immunopeptidome"
     override:
+    peptide_attributions: peptide_attributions/sudhir_2022_pxd026184.csv.gz
+    peptide_attribution_alleles:
+      GM02675_GM02676:
+        - "HLA-A*01:01"
+        - "HLA-A*25:01"
+        - "HLA-B*08:01"
+        - "HLA-B*18:01"
+        - "HLA-C*07:01"
+        - "HLA-C*12:03"
+        - "HLA-DRB1*03:01"
+        - "HLA-DRB1*04:01"
+        - "HLA-DQA1*03:01/DQB1*02:01"
+        - "HLA-DQA1*03:01/DQB1*03:02"
+        - "HLA-DQA1*05:01/DQB1*02:01"
+        - "HLA-DQA1*05:01/DQB1*03:02"
+        - "HLA-DPA1*01:03/DPB1*02:01"
+        - "HLA-DPA1*01:03/DPB1*04:01"
     note: >
-      EBV-LCLs from T1D patients and healthy controls. Mixed disease.
+      EBV-LCLs from T1D patients and healthy controls (Coriell GM02675/GM02676 HLA-matched
+      family pair plus 6 additional lines GM02678/GM02679/GM02812/GM02765/GM02741/GM03027).
+      Class-scoped peptide attributions extracted from PRIDE PXD026184 MaxQuant tables
+      (peptides_HLA-I_2cells-data.txt & peptides_HLA-II_2cells-data.txt) restricted strictly
+      to peptides unique to the HLA-identical GM02675/GM02676 pair (absent from 6cells tables);
+      complete 6-locus HLA-I/II genotype verified verbatim from PMC8742597 (#37).
     ms_samples:
       - sample_label: "EBV-LCLs from T1D patients"
         condition: "unperturbed"
