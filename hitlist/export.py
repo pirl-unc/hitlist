@@ -2363,6 +2363,7 @@ def _run_curated_sample_attribution(
                     continue
                 if any(
                     _cls in _smap_s.arm_classes.get(_t, frozenset())
+                    and not sample_mhc_candidates((_smap_s.arm_mhcs or {}).get(_t, "")).exact
                     and reported_mhc_fields_overlap(_rest, (_smap_s.arm_mhcs or {}).get(_t, ""))
                     is None
                     for _t in _allowed
