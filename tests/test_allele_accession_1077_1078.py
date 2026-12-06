@@ -14,13 +14,372 @@
 
 from __future__ import annotations
 
+import csv
+
 import pandas as pd
 import pytest
 
 from hitlist import bundle_tables, curation, qc
 
+_MINI_CATALOG_COLUMNS = [
+    "two_field_allele",
+    "representative_allele",
+    "gene",
+    "mhc_class",
+    "chain",
+    "species",
+    "species_category",
+    "species_prefix",
+    "source",
+    "source_id",
+    "sequence",
+    "mature_start",
+    "mature_sequence",
+    "is_functional",
+]
 
-def test_allele_catalog_lookup_and_mutation_validation():
+# Authentic mhcseqs>=2.49.0 representative entries so unit tests exercise real
+# AlleleCatalog.get() alias/genus bridging and apply_mutations() WT validation
+# deterministically on offline CI runners without ~/.cache/mhcseqs/.
+_MINI_CATALOG_ROWS = [
+    {
+        "two_field_allele": "HLA-A*02:01",
+        "representative_allele": "HLA-A*02:01:01:100",
+        "gene": "A",
+        "mhc_class": "I",
+        "chain": "alpha",
+        "species": "Homo sapiens",
+        "species_category": "human",
+        "species_prefix": "HLA",
+        "source": "imgt",
+        "source_id": "HLA24674",
+        "sequence": (
+            "MAVMAPRTLVLLLSGALALTQTWAGSHSMRYFFTSVSRPGRGEPRFIAVGYVDDTQFVRFDSDAASQRMEPRAPWIEQEGPE"
+            "YWDGETRKVKAHSQTHRVDLGTLRGYYNQSEAGSHTVQRMYGCDVGSDWRFLRGYHQYAYDGKDYIALKEDLRSWTAADMAA"
+            "QTTKHKWEAAHVAEQLRAYLEGTCVEWLRRYLENGKETLQRTDAPKTHMTHHAVSDHEATLRCWALSFYPAEITLTWQRDGE"
+            "DQTQDTELVETRPAGDGTFQKWAAVVVPSGQEQRYTCHVQHEGLPKPLTLRWEPSSQPTIPIVGIIAGLVLFGAVITGAVVA"
+            "AVMWRRKSSDRKGGSYSQAASSDSAQGSDVSLTACKV"
+        ),
+        "mature_start": "24",
+        "mature_sequence": (
+            "GSHSMRYFFTSVSRPGRGEPRFIAVGYVDDTQFVRFDSDAASQRMEPRAPWIEQEGPEYWDGETRKVKAHSQTHRVDLGTLR"
+            "GYYNQSEAGSHTVQRMYGCDVGSDWRFLRGYHQYAYDGKDYIALKEDLRSWTAADMAAQTTKHKWEAAHVAEQLRAYLEGTC"
+            "VEWLRRYLENGKETLQRTDAPKTHMTHHAVSDHEATLRCWALSFYPAEITLTWQRDGEDQTQDTELVETRPAGDGTFQKWAA"
+            "VVVPSGQEQRYTCHVQHEGLPKPLTLRWEPSSQPTIPIVGIIAGLVLFGAVITGAVVAAVMWRRKSSDRKGGSYSQAASSDS"
+            "AQGSDVSLTACKV"
+        ),
+        "is_functional": "True",
+    },
+    {
+        "two_field_allele": "HLA-DRA*01:01",
+        "representative_allele": "HLA-DRA*01:01:01:01",
+        "gene": "DRA",
+        "mhc_class": "II",
+        "chain": "alpha",
+        "species": "Homo sapiens",
+        "species_category": "human",
+        "species_prefix": "HLA",
+        "source": "imgt",
+        "source_id": "HLA00662",
+        "sequence": (
+            "MAISGVPVLGFFIIAVLMSAQESWAIKEEHVIIQAEFYLNPDQSGEFMFDFDGDEIFHVDMAKKETVWRLEEFGRFASFEAQ"
+            "GALANIAVDKANLEIMTKRSNYTPITNVPPEVTVLTNSPVELREPNVLICFIDKFTPPVVNVTWLRNGKPVTTGVSETVFLP"
+            "REDHLFRKFHYLPFLPSTEDVYDCRVEHWGLDEPLLKHWEFDAPSPLPETTENVVCALGLTVGLVGIIIGTIFIIKGVRKSN"
+            "AAERRGPL"
+        ),
+        "mature_start": "25",
+        "mature_sequence": (
+            "IKEEHVIIQAEFYLNPDQSGEFMFDFDGDEIFHVDMAKKETVWRLEEFGRFASFEAQGALANIAVDKANLEIMTKRSNYTPI"
+            "TNVPPEVTVLTNSPVELREPNVLICFIDKFTPPVVNVTWLRNGKPVTTGVSETVFLPREDHLFRKFHYLPFLPSTEDVYDCR"
+            "VEHWGLDEPLLKHWEFDAPSPLPETTENVVCALGLTVGLVGIIIGTIFIIKGVRKSNAAERRGPL"
+        ),
+        "is_functional": "True",
+    },
+    {
+        "two_field_allele": "HLA-DRA*01:02",
+        "representative_allele": "HLA-DRA*01:02:02:01",
+        "gene": "DRA",
+        "mhc_class": "II",
+        "chain": "alpha",
+        "species": "Homo sapiens",
+        "species_category": "human",
+        "species_prefix": "HLA",
+        "source": "imgt",
+        "source_id": "HLA01593",
+        "sequence": (
+            "MAISGVPVLGFFIIAVLMSAQESWAIKEEHVIIQAEFYLNPDQSGEFMFDFDGDEIFHVDMAKKETVWRLEEFGRFASFEAQ"
+            "GALANIAVDKANLEIMTKRSNYTPITNVPPEVTVLTNSPVELREPNVLICFIDKFTPPVVNVTWLRNGKPVTTGVSETVFLP"
+            "REDHLFRKFHYLPFLPSTEDVYDCRVEHWGLDEPLLKHWEFDAPSPLPETTENVVCALGLTVGLVGIIIGTIFIIKGLRKSN"
+            "AAERRGPL"
+        ),
+        "mature_start": "25",
+        "mature_sequence": (
+            "IKEEHVIIQAEFYLNPDQSGEFMFDFDGDEIFHVDMAKKETVWRLEEFGRFASFEAQGALANIAVDKANLEIMTKRSNYTPI"
+            "TNVPPEVTVLTNSPVELREPNVLICFIDKFTPPVVNVTWLRNGKPVTTGVSETVFLPREDHLFRKFHYLPFLPSTEDVYDCR"
+            "VEHWGLDEPLLKHWEFDAPSPLPETTENVVCALGLTVGLVGIIIGTIFIIKGLRKSNAAERRGPL"
+        ),
+        "is_functional": "True",
+    },
+    {
+        "two_field_allele": "HLA-DRB1*03:01",
+        "representative_allele": "HLA-DRB1*03:01:01:01",
+        "gene": "DRB1",
+        "mhc_class": "II",
+        "chain": "beta",
+        "species": "Homo sapiens",
+        "species_category": "human",
+        "species_prefix": "HLA",
+        "source": "imgt",
+        "source_id": "HLA00671",
+        "sequence": (
+            "MVCLRLPGGSCMAVLTVTLMVLSSPLALAGDTRPRFLEYSTSECHFFNGTERVRYLDRYFHNQEENVRFDSDVGEFRAVTEL"
+            "GRPDAEYWNSQKDLLEQKRGRVDNYCRHNYGVVESFTVQRRVHPKVTVYPSKTQPLQHHNLLVCSVSGFYPGSIEVRWFRNG"
+            "QEEKTGVVSTGLIHNGDWTFQTLVMLETVPRSGEVYTCQVEHPSVTSPLTVEWRARSESAQSKMLSGVGGFVLGLLFLGAGL"
+            "FIYFRNQKGHSGLQPRGFLS"
+        ),
+        "mature_start": "29",
+        "mature_sequence": (
+            "GDTRPRFLEYSTSECHFFNGTERVRYLDRYFHNQEENVRFDSDVGEFRAVTELGRPDAEYWNSQKDLLEQKRGRVDNYCRHN"
+            "YGVVESFTVQRRVHPKVTVYPSKTQPLQHHNLLVCSVSGFYPGSIEVRWFRNGQEEKTGVVSTGLIHNGDWTFQTLVMLETV"
+            "PRSGEVYTCQVEHPSVTSPLTVEWRARSESAQSKMLSGVGGFVLGLLFLGAGLFIYFRNQKGHSGLQPRGFLS"
+        ),
+        "is_functional": "True",
+    },
+    {
+        "two_field_allele": "HLA-DPA1*01:03",
+        "representative_allele": "HLA-DPA1*01:03:01:100",
+        "gene": "DPA1",
+        "mhc_class": "II",
+        "chain": "alpha",
+        "species": "Homo sapiens",
+        "species_category": "human",
+        "species_prefix": "HLA",
+        "source": "imgt",
+        "source_id": "HLA42957",
+        "sequence": (
+            "MRPEDRMFHIRAVILRALSLAFLLSLRGAGAIKADHVSTYAAFVQTHRPTGEFMFEFDEDEMFYVDLDKKETVWHLEEFGQA"
+            "FSFEAQGGLANIAILNNNLNTLIQRSNHTQATNDPPEVTVFPKEPVELGQPNTLICHIDKFFPPVLNVTWLCNGELVTEGVA"
+            "ESLFLPRTDYSFHKFHYLTFVPSAEDFYDCRVEHWGLDQPLLKHWEAQEPIQMPETTETVLCALGLVLGLVGIIVGTVLIIK"
+            "SLRSGHDPRAQGTL"
+        ),
+        "mature_start": "31",
+        "mature_sequence": (
+            "IKADHVSTYAAFVQTHRPTGEFMFEFDEDEMFYVDLDKKETVWHLEEFGQAFSFEAQGGLANIAILNNNLNTLIQRSNHTQA"
+            "TNDPPEVTVFPKEPVELGQPNTLICHIDKFFPPVLNVTWLCNGELVTEGVAESLFLPRTDYSFHKFHYLTFVPSAEDFYDCR"
+            "VEHWGLDQPLLKHWEAQEPIQMPETTETVLCALGLVLGLVGIIVGTVLIIKSLRSGHDPRAQGTL"
+        ),
+        "is_functional": "True",
+    },
+    {
+        "two_field_allele": "HLA-DPB1*02:01",
+        "representative_allele": "HLA-DPB1*02:01:02:100",
+        "gene": "DPB1",
+        "mhc_class": "II",
+        "chain": "beta",
+        "species": "Homo sapiens",
+        "species_category": "human",
+        "species_prefix": "HLA",
+        "source": "imgt",
+        "source_id": "HLA39841",
+        "sequence": (
+            "MMVLQVSAAPRTVALTALLMVLLTSVVQGRATPENYLFQGRQECYAFNGTQRFLERYIYNREEFVRFDSDVGEFRAVTELGR"
+            "PDEEYWNSQKDILEEERAVPDRMCRHNYELGGPMTLQRRVQPRVNVSPSKKGPLQHHNLLVCHVTDFYPGSIQVRWFLNGQE"
+            "ETAGVVSTNLIRNGDWTFQILVMLEMTPQQGDVYTCQVEHTSLDSPVTVEWKAQSDSARSKTLTGAGGFVLGLIICGVGIFM"
+            "HRRSKKVQRGSA"
+        ),
+        "mature_start": "29",
+        "mature_sequence": (
+            "RATPENYLFQGRQECYAFNGTQRFLERYIYNREEFVRFDSDVGEFRAVTELGRPDEEYWNSQKDILEEERAVPDRMCRHNYE"
+            "LGGPMTLQRRVQPRVNVSPSKKGPLQHHNLLVCHVTDFYPGSIQVRWFLNGQEETAGVVSTNLIRNGDWTFQILVMLEMTPQ"
+            "QGDVYTCQVEHTSLDSPVTVEWKAQSDSARSKTLTGAGGFVLGLIICGVGIFMHRRSKKVQRGSA"
+        ),
+        "is_functional": "True",
+    },
+    {
+        "two_field_allele": "Rano-A1*a",
+        "representative_allele": "Rano-A1*a",
+        "gene": "A1",
+        "mhc_class": "I",
+        "chain": "alpha",
+        "species": "Rattus norvegicus",
+        "species_category": "rodent",
+        "species_prefix": "Rano",
+        "source": "uniprot",
+        "source_id": "P16391",
+        "sequence": (
+            "MEAMAPRTLLLLLAAALAPTQTRAGSHSLRYFYTAVSRPGLGEPRFISVGYVDDTEFVRFDSDAENPRYEPRARWMEREGPE"
+            "YWERETQIAKGHEQSFRGSLRTAQSYYNQSKGGSHTLQWMYGCDMGSDGRLLRGYRQDAYDGKDYIALNEDLKTWTAADFAA"
+            "QITRNKWERARYAERLRAYLEGTCVEWLRRYLENGKETLLRSDPPKAHVTLHPRPEGDVTLRCWALGFYPADITLTWQLNGE"
+            "DLTQDMELVETRPAGDGTFQKWASVVVPLGKEQNYTCRVEHEGLPKPLSQRWEPPSSSTKTNVIIAVLVVLGAVVIIGAVVA"
+            "AVMRRRRNTGGKGGNYAPAPGRDSSQSSDVSLPDCKA"
+        ),
+        "mature_start": "24",
+        "mature_sequence": (
+            "GSHSLRYFYTAVSRPGLGEPRFISVGYVDDTEFVRFDSDAENPRYEPRARWMEREGPEYWERETQIAKGHEQSFRGSLRTAQ"
+            "SYYNQSKGGSHTLQWMYGCDMGSDGRLLRGYRQDAYDGKDYIALNEDLKTWTAADFAAQITRNKWERARYAERLRAYLEGTC"
+            "VEWLRRYLENGKETLLRSDPPKAHVTLHPRPEGDVTLRCWALGFYPADITLTWQLNGEDLTQDMELVETRPAGDGTFQKWAS"
+            "VVVPLGKEQNYTCRVEHEGLPKPLSQRWEPPSSSTKTNVIIAVLVVLGAVVIIGAVVAAVMRRRRNTGGKGGNYAPAPGRDS"
+            "SQSSDVSLPDCKA"
+        ),
+        "is_functional": "True",
+    },
+    {
+        "two_field_allele": "Rano-A1*c",
+        "representative_allele": "Rano-A1*c",
+        "gene": "A1",
+        "mhc_class": "I",
+        "chain": "alpha",
+        "species": "Rattus norvegicus",
+        "species_category": "rodent",
+        "species_prefix": "Rano",
+        "source": "uniprot",
+        "source_id": "Q95565",
+        "sequence": (
+            "GSHSLRYFDIAVSRPGLGEPRYISVGYVDDTEFARYDSDAENRRYQPRARWMEREGPEYWERNTPIYKGKEQTFRVNLRTLR"
+            "GYYNQSEGGSHTIQEMYGCDVGSDGSLLRGYEQFAYDGRDYIALNEDLKTWTAADFAARISRNKLERDGFADLHRAYLEGEC"
+            "VESLRRYLELGKETLLRSDPPKAHVTLHPRPEGDVTLRCWALGFYPADITLTWQLNGEDLTQDMELVETRPAGDGTFQKWAS"
+            "VVVPLGKEQNYTCRVEHEGLPKPLSQRWEPPSSSTKTNVIIAVLVVLGAVVIIGAVVAAVMRRRRNTGGKGGNYAPAPGRDS"
+            "SQSSDVSLPDCKA"
+        ),
+        "mature_start": "0",
+        "mature_sequence": (
+            "GSHSLRYFDIAVSRPGLGEPRYISVGYVDDTEFARYDSDAENRRYQPRARWMEREGPEYWERNTPIYKGKEQTFRVNLRTLR"
+            "GYYNQSEGGSHTIQEMYGCDVGSDGSLLRGYEQFAYDGRDYIALNEDLKTWTAADFAARISRNKLERDGFADLHRAYLEGEC"
+            "VESLRRYLELGKETLLRSDPPKAHVTLHPRPEGDVTLRCWALGFYPADITLTWQLNGEDLTQDMELVETRPAGDGTFQKWAS"
+            "VVVPLGKEQNYTCRVEHEGLPKPLSQRWEPPSSSTKTNVIIAVLVVLGAVVIIGAVVAAVMRRRRNTGGKGGNYAPAPGRDS"
+            "SQSSDVSLPDCKA"
+        ),
+        "is_functional": "True",
+    },
+    {
+        "two_field_allele": "Rano-A2*c",
+        "representative_allele": "Rano-A2*c",
+        "gene": "A2",
+        "mhc_class": "I",
+        "chain": "alpha",
+        "species": "Rattus norvegicus",
+        "species_category": "rodent",
+        "species_prefix": "Rano",
+        "source": "ipd_mhc",
+        "source_id": "RT108359",
+        "sequence": (
+            "GSHSLRYFETAVSRPGLGEPRYMEVGYVDDTQFVRYDSDAENPRYEPRARWMEREGPEYWERETQIARGNEQSFRVSLRNLL"
+            "GYYNQSAGGSHTLQRMYGCDVGSDGSLLRGYEQFAYDGKDYIALNEDLKTWTAADFAARISRNKLERDGFADLHRAYLEGEC"
+            "VESLRRYLELGKETLLRSDPPKAHVTLHPRPEGDVTLRCWALGFYPADITLTWQLNGEDLTQDMELVETRPAGDGTFQKWAS"
+            "VVVPLGKEQNYTCRVEHEGLPKPLSQRWEPPSSSTKTNVIIAVLVVLGAVVIIGAVVAAVMRRRRNTGGKGGNYAPAPGRDS"
+            "SQSSDVSLPDCKA"
+        ),
+        "mature_start": "0",
+        "mature_sequence": (
+            "GSHSLRYFETAVSRPGLGEPRYMEVGYVDDTQFVRYDSDAENPRYEPRARWMEREGPEYWERETQIARGNEQSFRVSLRNLL"
+            "GYYNQSAGGSHTLQRMYGCDVGSDGSLLRGYEQFAYDGKDYIALNEDLKTWTAADFAARISRNKLERDGFADLHRAYLEGEC"
+            "VESLRRYLELGKETLLRSDPPKAHVTLHPRPEGDVTLRCWALGFYPADITLTWQLNGEDLTQDMELVETRPAGDGTFQKWAS"
+            "VVVPLGKEQNYTCRVEHEGLPKPLSQRWEPPSSSTKTNVIIAVLVVLGAVVIIGAVVAAVMRRRRNTGGKGGNYAPAPGRDS"
+            "SQSSDVSLPDCKA"
+        ),
+        "is_functional": "True",
+    },
+    {
+        "two_field_allele": "H2-Ea*r",
+        "representative_allele": "H2-Ea*r",
+        "gene": "Ea",
+        "mhc_class": "II",
+        "chain": "alpha",
+        "species": "Mus musculus",
+        "species_category": "murine",
+        "species_prefix": "H2",
+        "source": "uniprot",
+        "source_id": "P04224",
+        "sequence": (
+            "MATIGALVLRFFFIAVLMSSQKSWAIKEEHTIIQAEFYLLPDKRGEFMFDFDGDEIFHVDIEKSETIWRLEEFAKFASFEAQ"
+            "GALANIAVDKANLDVMKERSNNTPDANVAPEVTVLSRSPVNLGEPNILICFIDKFSPPVVNVTWLRNGRPVTEGVSETVFLP"
+            "RDDHLFRKFHYLTFLPSTDDFYDCEVDHWGLEEPLRKHWEFEEKTLLPETKENVVCALGLFVGLVGIVVGIILIMKGIKKRN"
+            "VVERRQGAL"
+        ),
+        "mature_start": "25",
+        "mature_sequence": (
+            "IKEEHTIIQAEFYLLPDKRGEFMFDFDGDEIFHVDIEKSETIWRLEEFAKFASFEAQGALANIAVDKANLDVMKERSNNTPD"
+            "ANVAPEVTVLSRSPVNLGEPNILICFIDKFSPPVVNVTWLRNGRPVTEGVSETVFLPRDDHLFRKFHYLTFLPSTDDFYDCE"
+            "VDHWGLEEPLRKHWEFEEKTLLPETKENVVCALGLFVGLVGIVVGIILIMKGIKKRNVVERRQGAL"
+        ),
+        "is_functional": "True",
+    },
+    {
+        "two_field_allele": "H2-Eb1*r",
+        "representative_allele": "H2-Eb1*r",
+        "gene": "Eb1",
+        "mhc_class": "II",
+        "chain": "beta",
+        "species": "Mus musculus",
+        "species_category": "murine",
+        "species_prefix": "H2",
+        "source": "uniprot",
+        "source_id": "Q31103",
+        "sequence": (
+            "MVWLPRVPCVAAVILLLTVLSPPVALVRDSRPWFLEYSTSECHFYNGTQRVRLLERYFYNLEENLRFDSDVGEFRAVTELGR"
+            "PDAENWNSQPEFLEERRAAVDTYCRHNYEISDKFLVRRRVEPTVTVYPTKTQPLEHHNLLVCSVSDFYPGNIEVRWFRNGKE"
+            "EKTGIVSTGLVRNGDWTFQTLVMLETVPQSGEVYTCQVEHPSLTDPVTVEWKAQSTSAQNKMLSGVGGFVLGLLFLGAGLFI"
+            "YFRNQKGQSGLQPTGLLS"
+        ),
+        "mature_start": "26",
+        "mature_sequence": (
+            "VRDSRPWFLEYSTSECHFYNGTQRVRLLERYFYNLEENLRFDSDVGEFRAVTELGRPDAENWNSQPEFLEERRAAVDTYCRH"
+            "NYEISDKFLVRRRVEPTVTVYPTKTQPLEHHNLLVCSVSDFYPGNIEVRWFRNGKEEKTGIVSTGLVRNGDWTFQTLVMLET"
+            "VPQSGEVYTCQVEHPSLTDPVTVEWKAQSTSAQNKMLSGVGGFVLGLLFLGAGLFIYFRNQKGQSGLQPTGLLS"
+        ),
+        "is_functional": "True",
+    },
+    {
+        "two_field_allele": "H2-Eb1*u",
+        "representative_allele": "H2-Eb1*u",
+        "gene": "Eb1",
+        "mhc_class": "II",
+        "chain": "beta",
+        "species": "Mus musculus",
+        "species_category": "murine",
+        "species_prefix": "H2",
+        "source": "uniprot",
+        "source_id": "Q31124",
+        "sequence": (
+            "MMWLPRVPCVAAVILLLTVLSPPVALVRDSRPRFLGYSTSECHFYNGTQRVRFLDRYFYNREEWVRFDSDVGEYRAVTELGR"
+            "PEAENWNSQPEILEQRRAAVDTYCRHNYEISDKFLVRRRVEPTVTVYPTKTQPLEHHNLLVCSVSDFYPGNIEVRWFRNGKE"
+            "EKTGIVSTGLVRNGDWTFQTLVMLETVPQGGEVYTCQVEHPSLTDPVTVEWKAQSTSAQNKMLSGVGGFVLGLLFLGAGLFI"
+            "Y"
+        ),
+        "mature_start": "26",
+        "mature_sequence": (
+            "VRDSRPRFLGYSTSECHFYNGTQRVRFLDRYFYNREEWVRFDSDVGEYRAVTELGRPEAENWNSQPEILEQRRAAVDTYCRH"
+            "NYEISDKFLVRRRVEPTVTVYPTKTQPLEHHNLLVCSVSDFYPGNIEVRWFRNGKEEKTGIVSTGLVRNGDWTFQTLVMLET"
+            "VPQGGEVYTCQVEHPSLTDPVTVEWKAQSTSAQNKMLSGVGGFVLGLLFLGAGLFIY"
+        ),
+        "is_functional": "True",
+    },
+]
+
+
+@pytest.fixture
+def mini_mhcseqs_catalog(tmp_path, monkeypatch):
+    """Real mhcseqs.AlleleCatalog backed by a compact fixture CSV (offline-safe)."""
+    from mhcseqs.catalog import AlleleCatalog
+
+    csv_path = tmp_path / "mini-mhc-full-seqs.csv"
+    with csv_path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=_MINI_CATALOG_COLUMNS)
+        writer.writeheader()
+        writer.writerows(_MINI_CATALOG_ROWS)
+
+    cat = AlleleCatalog.from_csv(csv_path)
+    monkeypatch.setattr(bundle_tables, "_mhcseqs_catalog", lambda: cat)
+    bundle_tables._parse_allele_metadata.cache_clear()
+    bundle_tables.inspect_allele_accession.cache_clear()
+    try:
+        yield cat
+    finally:
+        bundle_tables._parse_allele_metadata.cache_clear()
+        bundle_tables.inspect_allele_accession.cache_clear()
+
+
+def test_allele_catalog_lookup_and_mutation_validation(mini_mhcseqs_catalog):
     """#1077/#1078: AlleleCatalog.get() accessions RT1-A*a / H2-EB*u and surfaces mutation ValueErrors."""
     for ok_allele in (
         "RT1-A*a",
@@ -103,7 +462,9 @@ def test_pmid_mhc_restriction_rewrites_scoped_only_to_curated_pmids():
     assert curation.apply_pmid_mhc_restriction_rewrite(None, "RT1-Ac") == "RT1-Ac"
 
 
-def test_allele_accession_audit_catches_invalid_mutants_and_nonexistent_hla(tmp_path):
+def test_allele_accession_audit_catches_invalid_mutants_and_nonexistent_hla(
+    tmp_path, mini_mhcseqs_catalog
+):
     """#1076/#1077: allele_accession_audit and presto_readiness_audit catch both defect classes."""
     alleles = pd.DataFrame(
         {
@@ -173,8 +534,6 @@ def test_curated_yaml_has_zero_nonexistent_classical_hla_or_invalid_mutants(tmp_
 
 def test_scanner_applies_pmid_mhc_restriction_rewrites_end_to_end(tmp_path):
     """#1077/#1078/#1083: scanner applies PMID-scoped rewrites and leaves other PMIDs intact."""
-    import csv
-
     from hitlist.scanner import scan
 
     csv_path = tmp_path / "iedb.csv"
