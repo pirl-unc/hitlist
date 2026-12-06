@@ -1732,6 +1732,214 @@ def blank_tissue_provenance_audit(
     )
 
 
+_CLASSICAL_HLA_GENES = frozenset({"A", "B", "C", "DRB1", "DQA1", "DQB1", "DPA1", "DPB1"})
+
+_ALLELE_ACCESSION_AUDIT_COLUMNS = [
+    "source",
+    "allele",
+    "chain",
+    "status",
+    "detail",
+    "severity",
+]
+
+
+def _check_allele_token_accession(
+    token: str,
+    *,
+    source: str,
+    findings: list[dict[str, object]],
+    seen: set[tuple[str, str, str, str]],
+) -> None:
+    """Validate one allele/pair token against ``mhcseqs`` (#1076, #1077)."""
+    import mhcgnomes
+
+    from .bundle_tables import inspect_allele_accession
+    from .curation import classify_allele_resolution
+
+    text = str(token or "").strip()
+    if not text:
+        return
+    is_acc, mut_err = inspect_allele_accession(text)
+    if mut_err:
+        key = (source, text, text, "invalid_mutation")
+        if key not in seen:
+            seen.add(key)
+            findings.append(
+                {
+                    "source": source,
+                    "allele": text,
+                    "chain": text,
+                    "status": "invalid_mutation",
+                    "detail": mut_err,
+                    "severity": "error",
+                }
+            )
+        return
+    if is_acc:
+        return
+
+    parsed = mhcgnomes.parse(text, raise_on_error=False)
+    if parsed is None:
+        return
+    chains = (
+        [parsed.alpha, parsed.beta]
+        if isinstance(parsed, mhcgnomes.Pair)
+        else ([parsed] if isinstance(parsed, mhcgnomes.Allele) else [])
+    )
+    for ch in chains:
+        if not isinstance(ch, mhcgnomes.Allele):
+            continue
+        if getattr(getattr(ch, "species", None), "prefix", "") != "HLA":
+            continue
+        if getattr(ch, "gene_name", "") not in _CLASSICAL_HLA_GENES:
+            continue
+        chain_str = ch.to_string()
+        if classify_allele_resolution(chain_str) != "four_digit":
+            continue
+        ch_acc, ch_mut_err = inspect_allele_accession(chain_str)
+        if ch_mut_err:
+            key = (source, text, chain_str, "invalid_mutation")
+            if key not in seen:
+                seen.add(key)
+                findings.append(
+                    {
+                        "source": source,
+                        "allele": text,
+                        "chain": chain_str,
+                        "status": "invalid_mutation",
+                        "detail": ch_mut_err,
+                        "severity": "error",
+                    }
+                )
+        elif not ch_acc:
+            key = (source, text, chain_str, "unaccessioned_classical_hla")
+            if key not in seen:
+                seen.add(key)
+                findings.append(
+                    {
+                        "source": source,
+                        "allele": text,
+                        "chain": chain_str,
+                        "status": "unaccessioned_classical_hla",
+                        "detail": (
+                            f"{chain_str} is a 4-digit classical HLA allele absent from "
+                            f"mhcseqs / IPD-IMGT/HLA"
+                        ),
+                        "severity": "error",
+                    }
+                )
+
+
+def allele_accession_audit(
+    *,
+    bundle: str | Path | None = None,
+    root: str | Path | None = None,
+    include_curated_yaml: bool = True,
+) -> pd.DataFrame:
+    """Audit ``alleles.parquet`` and curated YAML for invalid mutants or nonexistent classical HLA (#1076, #1077).
+
+    Flags two hard data-integrity errors:
+    - ``invalid_mutation``: ``mhcseqs.load_catalog().get()`` raised ``ValueError``
+      (e.g., wild-type residue mismatch like ``HLA-DRB1*03:01 Q74R mutant``).
+    - ``unaccessioned_classical_hla``: a 4-digit classical human HLA allele
+      (``HLA-A/B/C/DRB1/DQA1/DQB1/DPA1/DPB1``) absent from ``mhcseqs`` / IPD-IMGT/HLA
+      (e.g., ``HLA-B*43:01``, ``HLA-DPB1*02:12``, ``HLA-DQA1*02:02``).
+    """
+    from importlib.resources import files
+
+    from .curation_yaml import load_curation_yaml
+    from .dataset import bundle_path, dataset_path
+    from .downloads import data_dir
+
+    findings: list[dict[str, object]] = []
+    seen: set[tuple[str, str, str, str]] = set()
+
+    alleles_p: Path | None = None
+    try:
+        if bundle is not None:
+            base_dir = bundle_path(None, bundle=bundle, root=root, allow_legacy=True)
+            cand = base_dir / "alleles.parquet"
+        else:
+            resolved_root = data_dir() if root is None else Path(root)
+            cand = dataset_path("alleles.parquet", root=resolved_root)
+        if cand.exists():
+            alleles_p = cand
+    except Exception:
+        alleles_p = None
+
+    if alleles_p is not None:
+        adf = pd.read_parquet(alleles_p, columns=["allele"])
+        for tok in adf["allele"].astype("string").dropna().unique():
+            _check_allele_token_accession(
+                str(tok), source="alleles.parquet", findings=findings, seen=seen
+            )
+
+    if include_curated_yaml:
+        for pmid, entry in load_pmid_overrides().items():
+            for tok in _flatten_hla_alleles(entry.get("hla_alleles")):
+                _check_allele_token_accession(
+                    tok, source=f"pmid_overrides:{pmid}:hla_alleles", findings=findings, seen=seen
+                )
+            for s in entry.get("ms_samples") or []:
+                lbl = s.get("sample_label", "")
+                raw_mhc = s.get("mhc")
+                if raw_mhc:
+                    for tok in re.split(r"[;,\s]+", str(raw_mhc).strip()):
+                        if tok:
+                            _check_allele_token_accession(
+                                tok,
+                                source=f"pmid_overrides:{pmid}:{lbl}",
+                                findings=findings,
+                                seen=seen,
+                            )
+                for a in s.get("alleles") or []:
+                    _check_allele_token_accession(
+                        str(a),
+                        source=f"pmid_overrides:{pmid}:{lbl}",
+                        findings=findings,
+                        seen=seen,
+                    )
+            for dst in (entry.get("mhc_restriction_rewrites") or {}).values():
+                _check_allele_token_accession(
+                    str(dst),
+                    source=f"pmid_overrides:{pmid}:mhc_restriction_rewrites",
+                    findings=findings,
+                    seen=seen,
+                )
+
+        ref_data = load_curation_yaml(
+            files("hitlist").joinpath("data/reference_mhc_genotypes.yaml")
+        )
+        cl_map = ref_data.get("cell_lines", ref_data) if isinstance(ref_data, dict) else {}
+        items = (
+            cl_map.items()
+            if isinstance(cl_map, dict)
+            else [
+                (item.get("name", "?"), item) for item in (cl_map or []) if isinstance(item, dict)
+            ]
+        )
+        for name, entry in items:
+            if not isinstance(entry, dict):
+                continue
+            for key in ("class_i_alleles", "class_ii_alleles", "alleles"):
+                for tok in entry.get(key) or []:
+                    _check_allele_token_accession(
+                        str(tok),
+                        source=f"reference_mhc_genotypes:{name}:{key}",
+                        findings=findings,
+                        seen=seen,
+                    )
+
+    if not findings:
+        return pd.DataFrame(columns=_ALLELE_ACCESSION_AUDIT_COLUMNS)
+    return (
+        pd.DataFrame(findings, columns=_ALLELE_ACCESSION_AUDIT_COLUMNS)
+        .sort_values(["status", "allele", "source"], kind="mergesort")
+        .reset_index(drop=True)
+    )
+
+
 @dataset_snapshot()
 def run_all(mhc_class: str | None = None) -> dict[str, pd.DataFrame]:
     """Run every QC check and return a name → DataFrame mapping.
@@ -1745,6 +1953,7 @@ def run_all(mhc_class: str | None = None) -> dict[str, pd.DataFrame]:
         "resolution": resolution_histogram(mhc_class=mhc_class),
         "normalization": normalization_drift(),
         "mhc_tokens": mhc_token_audit(),
+        "allele_accession": allele_accession_audit(),
         "cross_reference": cross_reference(mhc_class=mhc_class),
         "discrepancies": discrepancies(mhc_class=mhc_class),
         "proteome_coverage": proteome_coverage(),
@@ -2631,6 +2840,26 @@ def presto_readiness_audit(
         "n_invalid_metadata_values": n_invalid_metadata_values,
     }
 
+    # Allele accession & mutation validation audit on alleles.parquet (#1076, #1077).
+    alleles_p = (
+        base_dir / "alleles.parquet"
+        if bundle is not None
+        else dataset_path("alleles.parquet", root=resolved_root)
+    )
+    n_invalid_mhc_mutations = 0
+    n_unaccessioned_classical_hla = 0
+    if alleles_p.exists():
+        acc_audit = allele_accession_audit(
+            bundle=base_dir if bundle is not None else None,
+            root=None if bundle is not None else resolved_root,
+            include_curated_yaml=False,
+        )
+        if not acc_audit.empty:
+            n_invalid_mhc_mutations = int((acc_audit["status"] == "invalid_mutation").sum())
+            n_unaccessioned_classical_hla = int(
+                (acc_audit["status"] == "unaccessioned_classical_hla").sum()
+            )
+
     checks = {
         "mhc_class_sums_to_ms_rows": sum(by_mhc_class.values()) == n_ms_rows,
         "typing_resolution_sums_to_ms_rows": sum(by_typing_resolution.values()) == n_ms_rows,
@@ -2652,6 +2881,8 @@ def presto_readiness_audit(
         ),
         "zero_collapsed_predicted_restrictions": n_collapsed_predicted_restrictions == 0,
         "valid_iedb_metadata_ranges": n_invalid_metadata_values == 0,
+        "zero_invalid_mhc_mutations": n_invalid_mhc_mutations == 0,
+        "zero_unaccessioned_classical_hla": n_unaccessioned_classical_hla == 0,
     }
 
     return {
@@ -2660,6 +2891,8 @@ def presto_readiness_audit(
         "n_samples": int(sample_context["n_samples"]),
         "n_predicted_restriction_rows": n_predicted_restriction_rows,
         "n_class_label_implausible_rows": n_class_label_implausible_rows,
+        "n_invalid_mhc_mutations": n_invalid_mhc_mutations,
+        "n_unaccessioned_classical_hla": n_unaccessioned_classical_hla,
         "by_mhc_class": by_mhc_class,
         "by_typing_resolution": by_typing_resolution,
         "by_allele_set_completeness": by_allele_set_completeness,

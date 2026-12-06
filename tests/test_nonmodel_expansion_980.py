@@ -30,7 +30,7 @@ def test_mhcgnomes_and_mhcseqs_minimum_versions():
     from hitlist.bundle_tables import _parse_allele_metadata
 
     assert Version(mhcgnomes.__version__) >= Version("3.91.0")
-    assert Version(mhcseqs.__version__) >= Version("2.44.0")
+    assert Version(mhcseqs.__version__) >= Version("2.49.0")
     assert mhcgnomes.parse("FLA-E*00301").to_string() == "FLA-E*003:01"
     # mhcseqs>=2.44.0 (pirl-unc/mhcseqs#237) preserves source-attested canonical
     # MHC prefixes (FLA, Gaga, H2, BoLA, Saha, RT1, ...) even on mhcgnomes>=3.100.
@@ -39,8 +39,19 @@ def test_mhcgnomes_and_mhcseqs_minimum_versions():
     assert mhcseqs.get_ncbi_taxid("Ptal") == 9402
 
     # 2-digit <-> 3-digit avian aliasing (Gaga-BF2*21:01 -> Gaga-BF2*021:01) and
-    # newly curated alleles in mhcseqs>=2.44.0 resolve as accessioned.
-    for allele in ("Gaga-BF2*21:01", "Gaga-BF1*21:01", "H2-Q7*b", "FLA-E*003:01"):
+    # curated alleles in mhcseqs>=2.49.0 (pirl-unc/mhcseqs#237, #245-#256) resolve
+    # as accessioned via AlleleCatalog.get().
+    for allele in (
+        "Gaga-BF2*21:01",
+        "Gaga-BF1*21:01",
+        "H2-Q7*b",
+        "FLA-E*003:01",
+        "RT1-A*a",
+        "RT1-A1*c",
+        "RT1-A2*c",
+        "H2-EB*u",
+        "H2-EA*r/EB*r",
+    ):
         assert _parse_allele_metadata(allele)["is_accessioned"] is True
 
 

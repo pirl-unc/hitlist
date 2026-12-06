@@ -189,6 +189,11 @@ PMID_ENTRY_FIELDS = MappingProxyType(
         "reference_proteomes": "study-level viral/parasite proteomes; per-sample values win",
         "restriction_evidence": "study-wide evidence for a named MHC restriction (#415)",
         "restriction_evidence_rules": "condition-matched restriction-evidence overrides (#415)",
+        "mhc_restriction_rewrites": (
+            "PMID-scoped mapping of erroneous or ambiguous raw MHC restriction strings to "
+            "primary-source-verified replacements; applied by scanner and supplement loaders "
+            "(#1077, #1078)"
+        ),
         "aliases": "citation provenance (withdrawn_pmid, benchmark dataset names)",
         "peptide_attributions": "relative path to a per-peptide sample-attribution CSV (#360)",
         "peptide_attribution_alleles": (
@@ -1159,6 +1164,24 @@ def load_pmid_overrides() -> dict[int, dict]:
                 "map and a nonempty list of distinct, stripped restriction strings"
             )
         validate_elution_condition_ids(e)
+        rewrites = e.get("mhc_restriction_rewrites")
+        if rewrites is not None and (
+            not isinstance(rewrites, dict)
+            or not rewrites
+            or any(
+                not isinstance(src, str)
+                or not isinstance(dst, str)
+                or not src.strip()
+                or not dst.strip()
+                or src != src.strip()
+                or dst != dst.strip()
+                for src, dst in rewrites.items()
+            )
+        ):
+            raise ValueError(
+                f"PMID {e.get('pmid')}: mhc_restriction_rewrites must be a non-empty "
+                f"mapping of stripped, non-empty source -> target restriction strings"
+            )
         if group_sizes and ungrouped_labels:
             raise ValueError(
                 f"PMID {e.get('pmid')}: sample_group is curated on "
@@ -1558,6 +1581,43 @@ def pmid_mhc_species_context(pmid) -> str:
     """
     provenance = pmid_provenance(pmid)
     return normalize_species(provenance.get("species", ""))
+
+
+@cache
+def pmid_mhc_restriction_rewrites(pmid) -> MappingProxyType[str, str]:
+    """PMID-scoped primary-source rewrites for erroneous/ambiguous MHC restrictions.
+
+    Used strictly for verified upstream database errors (e.g. IEDB/MRO impossible
+    mutant labels in #1077, non-existent DPB1*02:12 typo in #1083) or locus
+    disambiguation proven by PDB/paper records (e.g. RT1-Ac -> RT1-A1*c for
+    PDB 1KJV in #1078). Never applies across unrelated studies.
+    """
+    key = _coerce_pmid(pmid)
+    if key is None:
+        return MappingProxyType({})
+    entry = load_pmid_overrides().get(key)
+    if not entry:
+        return MappingProxyType({})
+    raw_map = entry.get("mhc_restriction_rewrites")
+    if not raw_map:
+        return MappingProxyType({})
+    return MappingProxyType({str(k).strip(): str(v).strip() for k, v in raw_map.items()})
+
+
+def apply_pmid_mhc_restriction_rewrite(pmid, raw_restriction: str) -> str:
+    """Apply any PMID-scoped primary-source rewrite to ``raw_restriction`` (#1077, #1078)."""
+    if not raw_restriction:
+        return raw_restriction
+    rewrites = pmid_mhc_restriction_rewrites(pmid)
+    if not rewrites:
+        return raw_restriction
+    cleaned = raw_restriction.strip()
+    if cleaned in rewrites:
+        return rewrites[cleaned]
+    normalized = normalize_allele(cleaned)
+    if normalized in rewrites:
+        return rewrites[normalized]
+    return raw_restriction
 
 
 # ── Cached mhcgnomes parse ─────────────────────────────────────────────────
@@ -5203,6 +5263,7 @@ def _clear_curation_caches() -> None:
         load_monoallelic_lines,
         pmid_provenance,
         pmid_mhc_species_context,
+        pmid_mhc_restriction_rewrites,
         _load_registry,
         _ebv_lcl_mono_hosts,
         _pmid_allele_pool,

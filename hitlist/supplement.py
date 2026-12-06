@@ -30,6 +30,7 @@ import pandas as pd
 
 from .curation import (
     CLASS_ONLY_CANDIDATE_PROVENANCES,
+    apply_pmid_mhc_restriction_rewrite,
     classify_ms_row,
     expand_allele_set,
     is_non_peptide_ligand,
@@ -242,7 +243,9 @@ def scan_supplementary(
         mhc_cls_arr = df["mhc_class"].to_numpy()
         identity_by_input = {
             (restriction, reported_class): resolve_mhc_annotation(
-                restriction, reported_class, mhc_species_context
+                apply_pmid_mhc_restriction_rewrite(pmid, restriction),
+                reported_class,
+                mhc_species_context,
             ).as_record_fields()
             for restriction, reported_class in df[["mhc_restriction", "mhc_class"]]
             .drop_duplicates()

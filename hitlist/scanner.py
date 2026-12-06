@@ -40,6 +40,7 @@ except ImportError:
 from .curation import (
     CLASS_ONLY_CANDIDATE_PROVENANCES,
     _arm_antigen_mode,
+    apply_pmid_mhc_restriction_rewrite,
     classify_ms_row,
     expand_allele_set,
     load_pmid_overrides,
@@ -972,11 +973,12 @@ def scan(
                 assay_keys = new_assay_keys
                 fast_columns = None
 
-            mhc_key = (mhc_res_raw, reported_mhc_class, mhc_species_context)
+            mhc_res_effective = apply_pmid_mhc_restriction_rewrite(pmid, mhc_res_raw)
+            mhc_key = (mhc_res_effective, reported_mhc_class, mhc_species_context)
             mhc_entry = mhc_cache.get(mhc_key)
             if mhc_entry is None:
                 mhc_annotation = resolve_mhc_annotation(
-                    mhc_res_raw,
+                    mhc_res_effective,
                     reported_mhc_class,
                     mhc_species_context,
                 )
