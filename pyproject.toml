@@ -75,7 +75,10 @@ dependencies = [
     "mhcgnomes>=3.91.0",
     # Non-model vertebrate MHC groove sequences and allele/accession
     # normalization across 223 vertebrate species (#980); imported lazily.
-    "mhcseqs>=2.44.0",
+    # >=2.49.0 (pirl-unc/mhcseqs#245-#256) adds RT1-A*a, H2-EB*u, H2-EA*r/EB*r,
+    # rat longest-sequence selection, O(1) AlleleCatalog.get() alias/genus
+    # resolution, and strict wild-type residue validation on mutations (#1077, #1078).
+    "mhcseqs>=2.49.0",
     # Canonical bundled CTA panel; imported only when a gene set is queried.
     "oncoref>=1.8.207",
 ]

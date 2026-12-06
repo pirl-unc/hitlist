@@ -1232,30 +1232,60 @@ def build_samples_table(
 
 
 @lru_cache(maxsize=1)
-def _mhcseqs_known_alleles() -> frozenset[str] | None:
-    """Return allele names with sequence records in ``mhcseqs``, or None if CSV is absent."""
+def _mhcseqs_catalog():
+    """Return the cached ``mhcseqs`` ``AlleleCatalog``, or None if unavailable (#1078)."""
     try:
         import mhcseqs
 
-        rows = mhcseqs.load_sequences_dict()
+        return mhcseqs.load_catalog()
     except Exception:
         return None
-    known: set[str] = set()
-    for row in rows:
-        if not row.get("sequence"):
-            continue
-        for key in ("two_field_allele", "representative_allele"):
-            val = row.get(key)
-            if val:
-                known.add(str(val))
-    return frozenset(known)
+
+
+def _inspect_chain_accession(obj, catalog) -> tuple[bool, str]:
+    """Return ``(is_accessioned, mutation_error)`` for a parsed allele or pair (#1077, #1078).
+
+    Distinguishes ``mhcseqs`` mutation ``ValueError`` (wild-type residue mismatch
+    or out-of-range coordinate) from missing-allele lookup misses (``None``) so
+    upstream mutant defects surface loudly in QC rather than silently turning
+    into ``is_accessioned=False``.
+    """
+    import mhcgnomes
+
+    from .curation import classify_allele_resolution
+
+    if isinstance(obj, mhcgnomes.Pair):
+        ok_a, err_a = _inspect_chain_accession(obj.alpha, catalog)
+        ok_b, err_b = _inspect_chain_accession(obj.beta, catalog)
+        errs = [e for e in (err_a, err_b) if e]
+        return (ok_a and ok_b), "; ".join(errs)
+    if not isinstance(obj, mhcgnomes.Allele):
+        return False, ""
+    s = obj.to_string()
+    if catalog is None:
+        return classify_allele_resolution(s) == "four_digit", ""
+    try:
+        rec = catalog.get(s)
+    except ValueError as exc:
+        return False, f"{s}: {exc}"
+    return bool(rec is not None and getattr(rec, "sequence", "")), ""
+
+
+@lru_cache(maxsize=8192)
+def inspect_allele_accession(token: str) -> tuple[bool, str]:
+    """Check whether ``token`` is accessioned in ``mhcseqs`` and report any mutation error."""
+    import mhcgnomes
+
+    parsed = mhcgnomes.parse(token, raise_on_error=False)
+    if parsed is None:
+        return False, ""
+    return _inspect_chain_accession(parsed, _mhcseqs_catalog())
 
 
 @lru_cache(maxsize=8192)
 def _parse_allele_metadata(token: str) -> dict[str, object]:
     """Canonicalize an allele token and compute metadata for ``alleles.parquet`` (#992)."""
     import mhcgnomes
-    import mhcseqs
 
     from .curation import (
         canonical_binomial_species,
@@ -1291,31 +1321,10 @@ def _parse_allele_metadata(token: str) -> dict[str, object]:
 
     resolution = classify_allele_resolution(canonical) or "unknown"
 
-    known = _mhcseqs_known_alleles()
-
-    def _chain_accessioned(obj) -> bool:
-        if isinstance(obj, mhcgnomes.Pair):
-            return _chain_accessioned(obj.alpha) and _chain_accessioned(obj.beta)
-        if not isinstance(obj, mhcgnomes.Allele):
-            return False
-        s = obj.to_string()
-        if known is None:
-            return classify_allele_resolution(s) == "four_digit"
-        if s in known:
-            return True
-        try:
-            norm = mhcseqs.normalize_allele_name(s)
-        except Exception:
-            norm = ""
-        if norm and norm in known:
-            return True
-        try:
-            rec = mhcseqs.lookup(s)
-        except Exception:
-            return False
-        return bool(rec is not None and getattr(rec, "sequence", ""))
-
-    is_acc = _chain_accessioned(parsed) if parsed is not None else False
+    catalog = _mhcseqs_catalog()
+    is_acc, mutation_err = (
+        _inspect_chain_accession(parsed, catalog) if parsed is not None else (False, "")
+    )
     return {
         "allele": canonical,
         "mhc_species": species_name,
@@ -1324,6 +1333,7 @@ def _parse_allele_metadata(token: str) -> dict[str, object]:
         "gene": gene_name,
         "allele_resolution": resolution,
         "is_accessioned": is_acc,
+        "mutation_error": mutation_err,
     }
 
 
@@ -1460,17 +1470,30 @@ def build_alleles_table(
         return pd.DataFrame(columns=columns)
 
     rows = []
+    mutation_errors: list[str] = []
     for canon in all_alleles:
         meta = _parse_allele_metadata(canon)
+        mut_err = str(meta.get("mutation_error") or "")
+        if mut_err:
+            mutation_errors.append(f"{canon} ({mut_err})")
         rows.append(
             {
-                **meta,
+                **{k: v for k, v in meta.items() if k != "mutation_error"},
                 "n_ms_monoallelic_peptides": len(ms_mono.get(canon, ())),
                 "n_ms_multiallelic_peptides": len(ms_multi.get(canon, ())),
                 "n_binding_peptides": len(bd_peps.get(canon, ())),
                 "n_other_assay_peptides": len(other_peps.get(canon, ())),
                 "n_studies": len(studies.get(canon, ())),
             }
+        )
+    if mutation_errors:
+        import warnings
+
+        warnings.warn(
+            "Invalid MHC mutation(s) rejected by mhcseqs while building alleles.parquet: "
+            + "; ".join(mutation_errors),
+            UserWarning,
+            stacklevel=2,
         )
     df = pd.DataFrame(rows, columns=columns)
     for col in (

@@ -495,6 +495,8 @@ def test_run_all_returns_named_dataframes(tmp_path, monkeypatch):
         "resolution",
         "normalization",
         "mhc_tokens",
+        # #1076/#1077: classical HLA accession + mhcseqs mutation validation audit.
+        "allele_accession",
         "cross_reference",
         "discrepancies",
         # v1.30.26: proteome_coverage joined the run_all aggregator

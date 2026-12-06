@@ -6335,7 +6335,7 @@
       Only 34% HLA-I overlap between untreated and treated.
     hla_alleles:
       class_i: ["HLA-A*02:01", "HLA-A*02:17", "HLA-B*40:02", "HLA-B*41:01", "HLA-C*02:02", "HLA-C*17:01"]
-      class_ii: ["HLA-DRB1*07:01", "HLA-DRB1*13:05", "HLA-DPA1*02:01", "HLA-DPB1*17:01", "HLA-DQA1*02:02", "HLA-DQB1*03:01"]
+      class_ii: ["HLA-DRB1*07:01", "HLA-DRB1*13:05", "HLA-DPB1*02:01", "HLA-DPB1*17:01", "HLA-DQB1*02:02", "HLA-DQB1*03:01"]
     perturbations:
       - "IFN-gamma 50 IU/mL 48h (half of samples)"
     ms_samples:
@@ -6369,7 +6369,7 @@
         condition_cytokines: "IFNG"
         mhc_class: "II"
         ip_antibody: "LB3.1 (DR), B721 (DP), SPV-L3 (DQ)"
-        mhc: "HLA-DRB1*07:01 HLA-DRB1*13:05 HLA-DPA1*02:01 HLA-DPB1*17:01 HLA-DQA1*02:02 HLA-DQB1*03:01"
+        mhc: "HLA-DRB1*07:01 HLA-DRB1*13:05 HLA-DPB1*02:01 HLA-DPB1*17:01 HLA-DQB1*02:02 HLA-DQB1*03:01"
 
   - pmid: 29242379
     instrument: "Q Exactive HF"
@@ -23331,3 +23331,62 @@
         condition_material: cultured
         mhc_class: II
         mhc: "H2-AA*k/AB*k"
+
+  - pmid: 12470953
+    study_label: "Speir 2001 — Rat RT1-A1*c & RT1-A*a crystal structures (PDB 1KJV)"
+    title: "Crystal structures of two rat MHC class Ia (RT1-A) molecules that are associated differentially with peptide transporter alleles TAP-A and TAP-B"
+    note: >
+      IEDB assay/1588617 (x-ray crystallography, PDB 1KJV, peptide NPRAMQALL) reports
+      ambiguous "RT1-Ac" (normalized to RT1-A*c), whereas PVG haplotype RT1^c encodes two
+      distinct Class Ia loci (RT1-A1*c Q95565 vs RT1-A2*c Q95568). RCSB PDB 1KJV polymer
+      entity 1 (1KJV_1) explicitly names "MHC class I RT1-A1c heavy chain" with 100%
+      UniProt match to Q95565 across residues 1-276 (#1078).
+    mhc_restriction_rewrites:
+      "RT1-Ac": "RT1-A1*c"
+      "RT1-A*c": "RT1-A1*c"
+
+  - pmid: 19776016
+    study_label: "Jacobson 2009 — HLA-DR3-Arg74 thyroglobulin peptide binding"
+    title: "A peptide-binding motif for HLA-DR3-Arg74 in autoimmune thyroid disease"
+    note: >
+      Tomer lab autoimmune thyroiditis binding series (5 rows in binding.parquet).
+      IEDB/MRO erroneously curated wild-type HLA-DRB1*03:01 (which naturally carries
+      Arg74; mature residues 70-78 QKRGRVDNY) as "HLA-DRA*01:02/DRB1*03:01 Q74R mutant".
+      Primary-source methods (cf. PMC7819272) confirm the tested DRbeta1-Arg74 construct
+      is wild-type HLA-DRB1*03:01 contrasted against the protective R74Q mutant (#1077).
+    mhc_restriction_rewrites:
+      "HLA-DRA*01:02/DRB1*03:01 Q74R mutant": "HLA-DRA*01:02/DRB1*03:01"
+
+  - pmid: 26703475
+    study_label: "Li 2016 — HLA-DR3-Arg74 peptide binding & blockade"
+    title: "Small molecules blocking HLA-DRbeta1-Arg74 peptide presentation in autoimmune thyroiditis"
+    note: >
+      Tomer lab autoimmune thyroiditis binding series (3 rows in binding.parquet).
+      IEDB/MRO erroneously curated wild-type HLA-DRB1*03:01 (natural Arg74) as
+      "HLA-DRA*01:01/DRB1*03:01 Q74R mutant"; primary-source methods confirm wild-type
+      HLA-DRA*01:01/DRB1*03:01 (#1077).
+    mhc_restriction_rewrites:
+      "HLA-DRA*01:01/DRB1*03:01 Q74R mutant": "HLA-DRA*01:01/DRB1*03:01"
+
+  - pmid: 31980336
+    study_label: "Li 2020 — HLA-DR3-Arg74 TSHR/Tg binding screen"
+    title: "Blocking HLA-DR3-Arg74 presentation of thyroid autoantigens"
+    note: >
+      Tomer lab autoimmune thyroiditis binding series (44 rows in binding.parquet).
+      IEDB/MRO erroneously curated wild-type HLA-DRB1*03:01 (natural Arg74) as
+      "HLA-DRA*01:01/DRB1*03:01 Q74R mutant"; PMC7819272 Methods confirm the construct
+      is wild-type HLA-DRA*01:01/DRB1*03:01 (#1077).
+    mhc_restriction_rewrites:
+      "HLA-DRA*01:01/DRB1*03:01 Q74R mutant": "HLA-DRA*01:01/DRB1*03:01"
+
+  - pmid: 11423174
+    study_label: "Amicosante 2001 — Beryllium binding to HLA-DP2 Glu69 vs Lys69"
+    title: "Beryllium binding to HLA-DP molecule carrying the marker of susceptibility to berylliosis glutamate beta 69"
+    note: >
+      IEDB assay/1684751 (beryllium sulfate binding) inherits MRO's nonexistent
+      "HLA-DPA1*01:03/DPB1*02:12 E69K mutant" (HLA-DPB1*02:12 does not exist in
+      IPD-IMGT/HLA; MRO mangled pre-2010 DPB1*02012 = HLA-DPB1*02:01:02). Amicosante et al.
+      2001 (Hum Immunol 62:686-693) tested soluble HLA-DP2 (HLA-DPA1*01:03/DPB1*02:01,
+      carrying Glu69) and its E69K (Lys69) mutant (#1083).
+    mhc_restriction_rewrites:
+      "HLA-DPA1*01:03/DPB1*02:12 E69K mutant": "HLA-DPA1*01:03/DPB1*02:01 E69K mutant"
