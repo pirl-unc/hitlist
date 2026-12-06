@@ -581,3 +581,113 @@ def test_audit_training_release_diff_distinguishes_annotation_vs_source_updates(
     assert diff_src["measurement_invariants_preserved"] is False
     assert diff_src["measurement_invariant_violations"] == {"measurement_value": 1}
     assert diff_src["change_classification"] == "source_acquisition_refresh"
+
+
+def test_wave3_specimen_lineage_coverage_zero_fabricated_ids_and_reanalysis_grouping():
+    """#680 Wave 3: 24 primary-source cohorts, zero fabricated specimen/acquisition IDs,
+    named Bassani-Sternberg 2017 donors, and Mei 2020 <-> Pearson/Chong reanalysis grouping."""
+    from hitlist.curation import load_pmid_overrides
+
+    registry = load_lineage()
+    overrides = load_pmid_overrides()
+    wave3_pmids = {
+        29557506,
+        31154438,
+        28832583,
+        28188227,
+        38684663,
+        33592498,
+        30315122,
+        35251023,
+        32387766,
+        29393594,
+        42155283,
+        32357974,
+        40689854,
+        27412690,
+        26992070,
+        32983136,
+        33298915,
+        33912179,
+        30429286,
+        34260243,
+        31848261,
+        40906332,
+        32897882,
+        27841757,
+    }
+    wave3_ctxs = [c for c in registry["contexts"] if int(c["pmid"]) in wave3_pmids]
+    assert {int(c["pmid"]) for c in wave3_ctxs} == wave3_pmids
+    assert len(wave3_ctxs) == 113
+
+    for ctx in wave3_ctxs:
+        pmid = int(ctx["pmid"])
+        valid_cids = {
+            s["condition_id"]
+            for s in overrides[pmid].get("ms_samples", [])
+            if s.get("profiled", True) is not False
+        }
+        assert ctx["condition_id"] in valid_cids
+        assert ctx.get("specimen", {"status": "unknown"})["status"] == "unknown"
+        assert ctx.get("acquisition", {"status": "unknown"})["status"] == "unknown"
+
+    rows = pd.DataFrame(
+        {
+            "evidence_row_id": [
+                "ms:mei:ebv",
+                "ms:pearson:ebv",
+                "ms:chong:blcl",
+                "ms:bs2017:til1",
+                "ms:klatt:aml14",
+                "ms:menon:b0702",
+            ],
+            "pmid": [32357974, 27841757, 29242379, 28832583, 32897882, 38684663],
+            "condition_id": [
+                "ebv_lcls_healthy_donors",
+                "ebv_lcls_multiple_donors",
+                "b_lcls_jy_cd165_pd42_cm467_ra957_untreated",
+                "til1_melanoma_til_expanded",
+                "aml14_leukemia",
+                "menon_2024_c1r_b0702",
+            ],
+            "sample_attribution": "curated_sample_label",
+            "evidence_kind": "ms",
+            "peptide": [f"WAVE3PEP{i}K" for i in range(6)],
+            "mhc_restriction": "HLA-A*02:01",
+            "has_peptide_level_allele": True,
+        }
+    )
+    attached = attach_lineage(rows, registry)
+    assert set(attached["specimen_status"]) == {"unknown"}
+    assert set(attached["acquisition_status"]) == {"unknown"}
+    assert attached.iloc[0]["experimental_origin_status"] == "pooled"
+    assert json.loads(attached.iloc[3]["donor_ids"]) == ["donor:PXD005231:til1"]
+
+    assigned, _ = assign_lineage_grouped_splits(
+        rows,
+        fractions={"train": 0.5, "val": 0.25, "test": 0.25},
+        group_axes=("experimental_origin", "specimen", "donor"),
+        policy="independent_experiments",
+    )
+    by_id = assigned.set_index("evidence_row_id")["split_partition"].to_dict()
+    assert by_id["ms:mei:ebv"] == by_id["ms:pearson:ebv"] == by_id["ms:chong:blcl"]
+
+
+def test_lineage_coverage_counts_profiled_arms_only():
+    """Unprofiled documentation arms (profiled: false) must not mark fully covered
+    studies like Nicholas 2022 (35051231) or Abelin 2017 (28228285) as partial."""
+    from hitlist.qc import lineage_coverage
+
+    obs = pd.DataFrame(
+        {
+            "pmid": [35051231, 35051231, 28228285, 29557506],
+            "evidence_row_id": ["r1", "r2", "r3", "r4"],
+        }
+    )
+    cov = lineage_coverage(observations=obs).set_index("pmid")
+    assert cov.loc[35051231, "n_curated_arms"] == 12
+    assert cov.loc[35051231, "lineage_status"] == "covered"
+    assert cov.loc[28228285, "n_curated_arms"] == 16
+    assert cov.loc[28228285, "lineage_status"] == "covered"
+    assert cov.loc[29557506, "n_curated_arms"] == 7
+    assert cov.loc[29557506, "lineage_status"] == "covered"
