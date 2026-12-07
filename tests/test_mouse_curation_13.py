@@ -53,13 +53,13 @@ def test_mouse_curation_13_apm_knockouts_and_drugs():
         s.get("condition_knockout_genes") == "ERAP1" for s in overrides[20173027]["ms_samples"]
     )
 
-    # PMID 23386199: ERAP1 KO and TAP1 KO on Class II I-Ab
+    # PMID 23386199: ERAP1 KO and TAP1 KO on Class II I-Ab (plus explicit WT "none")
     ko_genes_23386199 = {
         s.get("condition_knockout_genes")
         for s in overrides[23386199]["ms_samples"]
         if s.get("condition_knockout_genes")
     }
-    assert ko_genes_23386199 == {"ERAP1", "TAP1"}
+    assert ko_genes_23386199 == {"ERAP1", "TAP1", "none"}
 
     # PMID 20485683: GILT/IFI30 KO
     assert any(

@@ -23555,6 +23555,7 @@
         condition_reference: "PMC2938112; de_verteuil_2010_dc_20484733.json"
         condition_control: untreated
         condition_control_for: de_verteuil_2010_bmdc_lmp7_mecl1_dko_class_i
+        condition_knockout_genes: "none"
         condition_material: cultured
         mhc_class: I
         mhc: "H2-K*b H2-D*b"
@@ -23570,13 +23571,28 @@
         condition_material: cultured
         mhc_class: I
         mhc: "H2-K*b H2-D*b"
-      - sample_label: "C57BL/6 BMDCs (H2-Q1/H2-Q2 non-classical)"
+      - sample_label: "C57BL/6 BMDCs WT (H2-Q1/H2-Q2 non-classical)"
         n_samples: 3
-        condition: "C57BL/6 BMDCs (WT / Psmb8+Psmb10 dKO non-classical H2-Q)"
-        condition_id: de_verteuil_2010_bmdc_non_classical
+        condition: "unperturbed WT C57BL/6 BMDCs (H2-Q1/H2-Q2 non-classical)"
+        condition_id: de_verteuil_2010_bmdc_wt_non_classical
         condition_status: annotated
         condition_evidence: primary_source
         condition_reference: "PMC2938112; IEDB H2-Q1/H2-Q2 rows"
+        condition_control: untreated
+        condition_control_for: de_verteuil_2010_bmdc_lmp7_mecl1_dko_non_classical
+        condition_knockout_genes: "none"
+        condition_material: cultured
+        mhc_class: non-classical
+        mhc: "H2-Q1 H2-Q2"
+      - sample_label: "C57BL/6 BMDCs Psmb8/Psmb10 dKO (H2-Q1/H2-Q2 non-classical)"
+        n_samples: 3
+        condition: "Psmb8 (LMP7) + Psmb10 (MECL-1) double knockout (H2-Q1/H2-Q2 non-classical)"
+        condition_id: de_verteuil_2010_bmdc_lmp7_mecl1_dko_non_classical
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC2938112; IEDB H2-Q1/H2-Q2 rows"
+        condition_combination: simultaneous
+        condition_knockout_genes: "PSMB10;PSMB8"
         condition_material: cultured
         mhc_class: non-classical
         mhc: "H2-Q1 H2-Q2"
@@ -23602,6 +23618,7 @@
         condition_reference: "PMC3087292; IEDB host=C57BL/6"
         condition_control: untreated
         condition_control_for: blanchard_2010_b6_eraap_ko_splenocytes
+        condition_knockout_genes: "none"
         condition_material: direct_ex_vivo
         mhc_class: I
         mhc: "H2-K*b H2-D*b"
@@ -23784,6 +23801,7 @@
         condition_evidence: primary_source
         condition_reference: "PMC3798073; IEDB assay_comments"
         condition_control: untreated
+        condition_knockout_genes: "none"
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "H2-AA*b/AB*b"
@@ -23865,6 +23883,7 @@
         condition_reference: "PMC2868880; IEDB"
         condition_control: untreated
         condition_control_for: pmid_20485683_b6_gilt_ko_splenocytes
+        condition_knockout_genes: "none"
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "H2-AA*b/AB*b"
