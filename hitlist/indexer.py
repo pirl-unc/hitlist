@@ -117,17 +117,21 @@ def validate_alleles_from_index(allele_df: pd.DataFrame) -> pd.DataFrame:
         return allele_df
 
     rows = []
-    for _, row in allele_df.iterrows():
-        allele_str = row["allele"]
+    for allele_str, n_occurrences in zip(
+        allele_df["allele"].tolist(),
+        allele_df["n_occurrences"].tolist(),
+        strict=True,
+    ):
         try:
             result = parse(allele_str)
+            species = getattr(result, "species", None)
             rows.append(
                 {
                     "allele": allele_str,
-                    "n_occurrences": row["n_occurrences"],
+                    "n_occurrences": n_occurrences,
                     "parsed_name": str(result),
                     "parsed_type": type(result).__name__,
-                    "species": result.species.name if hasattr(result, "species") else "",
+                    "species": species.name if species is not None else "",
                     "valid": True,
                 }
             )
@@ -135,7 +139,7 @@ def validate_alleles_from_index(allele_df: pd.DataFrame) -> pd.DataFrame:
             rows.append(
                 {
                     "allele": allele_str,
-                    "n_occurrences": row["n_occurrences"],
+                    "n_occurrences": n_occurrences,
                     "parsed_name": "",
                     "parsed_type": "ParseError",
                     "species": "",

@@ -250,7 +250,9 @@ def _datacache_bundle_dataset(
 
     def _files() -> list[dict[str, Any]]:
         state = _inspect()
-        base = Path(state.bundle) if state.status == "available" and state.bundle else root_fn()
+        base = (
+            Path(str(state.bundle)) if state.status == "available" and state.bundle else root_fn()
+        )
         installed = state.status == "available"
         return [
             {
@@ -648,7 +650,7 @@ def _pxd013455_datasets() -> dict[str, ManagedDataset]:
     def _pub_path() -> Path:
         state = _pub_inspect()
         if state.status == "available" and state.bundle:
-            return Path(state.bundle)
+            return Path(str(state.bundle))
         return _pub_root()
 
     def _pub_files() -> list[dict[str, Any]]:

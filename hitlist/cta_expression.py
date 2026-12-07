@@ -478,7 +478,8 @@ def resolve_expression_table(
     patterns = [name.strip().upper() for name in exclude_gene_patterns]
     excluded = frame.gene_name.map(
         lambda name: (
-            name.upper() not in exceptions
+            isinstance(name, str)
+            and name.upper() not in exceptions
             and any(fnmatchcase(name.upper(), pattern) for pattern in patterns)
         )
     )

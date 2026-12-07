@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from collections.abc import Mapping
 from importlib.resources import files
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -68,7 +70,7 @@ _CONTEXT_ONLY_EXCLUSIONS: dict[str, str] = {
 
 def dlbcl_treatment_conflict_contract(path=DLBCL_CONFLICT_SOURCE) -> dict:
     """Load and validate the pinned DLBCL (PMID 35561310) dose-unit conflict ledger (#930)."""
-    contract = json.loads(Path(path).read_text(encoding="utf-8"))
+    contract = json.loads(Path(str(path)).read_text(encoding="utf-8"))
     if contract.get("schema_version") != 1 or contract.get("revision") != DLBCL_CONFLICT_REVISION:
         raise ValueError("Unsupported DLBCL treatment conflict revision")
     if contract.get("pmid") != 35561310 or contract.get("pmcid") != "PMC9327544":
@@ -100,7 +102,7 @@ def dlbcl_treatment_conflict_contract(path=DLBCL_CONFLICT_SOURCE) -> dict:
 
 def apc_stimulus_protocol_contract(path=APC_PROTOCOL_SOURCE) -> dict:
     """Load and validate the pinned APC/stimulus protocol and cell-population ledger (#904)."""
-    contract = json.loads(Path(path).read_text(encoding="utf-8"))
+    contract = json.loads(Path(str(path)).read_text(encoding="utf-8"))
     if contract.get("schema_version") != 1 or contract.get("revision") != APC_PROTOCOL_REVISION:
         raise ValueError("Unsupported APC stimulus protocol revision")
     fc = contract.get("factor_classes", {})
@@ -117,7 +119,7 @@ def _token_set(value: object) -> set[str]:
     return {tok for tok in split_condition_tokens(str(value)) if tok and tok != "none"}
 
 
-def _infer_is_apc(row: pd.Series, proto: dict) -> bool:
+def _infer_is_apc(row: pd.Series | Mapping[Any, Any], proto: dict) -> bool:
     if "is_measured_apc" in proto:
         return bool(proto["is_measured_apc"])
     text = " ".join(
@@ -168,10 +170,10 @@ def build_stimulus_contrast_catalog(
     records: list[dict] = []
     for pmid in relevant_pmids:
         study = samples[samples["pmid"].astype(int) == pmid].copy()
-        by_cid: dict[str, pd.Series] = {}
+        by_cid: dict[str, Mapping[Any, Any]] = {}
         comparators_for: dict[str, list[str]] = {}
         targets_of: dict[str, list[str]] = {}
-        for _, row in study.iterrows():
+        for row in study.to_dict("records"):
             cid = str(row.get("condition_id", "") or "").strip()
             if not cid:
                 continue

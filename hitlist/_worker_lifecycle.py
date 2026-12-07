@@ -31,7 +31,7 @@ import contextlib
 import signal
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 
 
 class ParentTerminated(SystemExit):
@@ -44,7 +44,7 @@ class ParentTerminated(SystemExit):
 
 
 @contextlib.contextmanager
-def graceful_sigterm_scope() -> Iterator[bool]:
+def graceful_sigterm_scope() -> Generator[bool, None, None]:
     """Convert default parent-only ``SIGTERM`` handling into :class:`ParentTerminated`.
 
     Yields ``True`` when this scope installed the temporary handler and ``False``

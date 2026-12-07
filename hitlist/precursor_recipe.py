@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 RECIPE_ID = "pxd009360_precursor_quantity_qualification_v1"
 RECIPE_SCHEMA_VERSION = 1
 
-CONTRACT = {
+CONTRACT: dict[str, Any] = {
     "recipe_id": RECIPE_ID,
     "schema_version": RECIPE_SCHEMA_VERSION,
     "source_dataset": "PXD009360",

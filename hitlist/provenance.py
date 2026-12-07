@@ -188,7 +188,7 @@ class ContributorCollector:
         else:
             self._space_ops = 0
             self._next_space_check = time.monotonic() + 1
-        for directory in {self.scratch_dir, self._output_directory} - {None}:
+        for directory in {d for d in (self.scratch_dir, self._output_directory) if d is not None}:
             free = shutil.disk_usage(directory).free
             if free <= self.min_free_bytes:
                 raise self._storage_error(
@@ -204,10 +204,15 @@ class ContributorCollector:
             return 1
         return 0
 
+    def _require_db(self) -> sqlite3.Connection:
+        if self.db is None:
+            raise RuntimeError("Provenance graph database is closed")
+        return self.db
+
     def _execute(self, sql, parameters=()):
         self._check_space()
         try:
-            return self.db.execute(sql, parameters)
+            return self._require_db().execute(sql, parameters)
         except sqlite3.Error as error:
             translated = self._translate_error(error)
             if translated is not None:
@@ -217,7 +222,7 @@ class ContributorCollector:
     def _executemany(self, sql, parameters):
         self._check_space()
         try:
-            return self.db.executemany(sql, parameters)
+            return self._require_db().executemany(sql, parameters)
         except sqlite3.Error as error:
             translated = self._translate_error(error)
             if translated is not None:
@@ -483,13 +488,14 @@ class ContributorCollector:
 
     def _set_scratch_limit(self, n_bytes):
         """Apply a temporary reservation within the caller's total scratch budget."""
+        db = self._require_db()
         self._flush_payloads()
         self._flush_edges()
         self._flush_assays()
         n_pages = n_bytes // 4096
-        if self.db.execute("PRAGMA page_count").fetchone()[0] > n_pages:
+        if db.execute("PRAGMA page_count").fetchone()[0] > n_pages:
             raise self._storage_error("existing graph exceeds its reserved scratch space")
-        actual = self.db.execute(f"PRAGMA max_page_count={n_pages}").fetchone()[0]
+        actual = db.execute(f"PRAGMA max_page_count={n_pages}").fetchone()[0]
         if actual != n_pages:
             raise self._storage_error("could not apply the scratch reservation")
         self.max_scratch_bytes = n_pages * 4096
@@ -499,12 +505,15 @@ class ContributorCollector:
         path = Path(path)
         if path.exists():
             raise ValueError("Contributor snapshot destination already exists")
+        db = self._require_db()
+        if self._temporary is None:
+            raise RuntimeError("Provenance scratch directory is closed")
         self._flush_payloads()
         self._flush_edges()
         self._flush_assays()
         self._assay_bitset = None
-        self.db.commit()
-        self.db.close()
+        db.commit()
+        db.close()
         self.db = None
         (Path(self._temporary.name) / "records.sqlite").replace(path)
         return self.sources
@@ -513,11 +522,12 @@ class ContributorCollector:
         """Merge a private source worker's graph without changing public identities."""
         if self.sources.keys() & sources.keys():
             raise ValueError("Contributor snapshot repeats a source namespace")
+        db = self._require_db()
         self._flush_payloads()
         self._flush_edges()
         self._flush_assays()
         self._assay_bitset = None
-        self.db.commit()
+        db.commit()
         self._execute("ATTACH DATABASE ? AS captured", (str(path),))
         try:
             next_block = self._execute(
@@ -536,18 +546,18 @@ class ContributorCollector:
             self._execute(
                 "INSERT INTO edges SELECT source, target, relation, label FROM captured.edges"
             )
-            self.db.commit()
+            db.commit()
             self._block_id += next_block
             self.sources.update(sources)
         except BaseException:
             # Preserve the import error if cleanup also encounters a damaged DB.
             # The enclosing build discards this graph and never publishes it.
             with contextlib.suppress(sqlite3.Error):
-                self.db.rollback()
-                self.db.execute("DETACH DATABASE captured")
+                db.rollback()
+                db.execute("DETACH DATABASE captured")
             raise
         else:
-            self.db.execute("DETACH DATABASE captured")
+            db.execute("DETACH DATABASE captured")
 
     def observe(self, record_id: str, sample_label="") -> str:
         node = f"observation:{record_id}"
@@ -636,7 +646,7 @@ class ContributorCollector:
             (last_root, self._ROOT_BATCH_SIZE),
         ).fetchall():
             last_root = roots[-1][0]
-            self.db.executemany(
+            self._require_db().executemany(
                 "INSERT INTO frontier VALUES (?, ?, '', 0)", ((root, root) for (root,) in roots)
             )
             frontier, next_frontier = "frontier", "next_frontier"
@@ -691,13 +701,14 @@ class ContributorCollector:
             self._flush_assays()
             self._assay_bitset = None
             self._assay_bitset_scan_id = None
+            db = self._require_db()
             for frame in frames:
                 if "provenance_id" in frame and len(frame):
-                    self.db.executemany(
+                    db.executemany(
                         "INSERT INTO retained VALUES (?)",
                         [(value,) for value in frame["provenance_id"].tolist()],
                     )
-            self.db.commit()
+            db.commit()
             with pq.ParquetWriter(temporary, schema, compression="zstd") as writer:
                 c_node: list[str] = []
                 c_source: list[str] = []

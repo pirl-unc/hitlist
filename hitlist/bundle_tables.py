@@ -32,9 +32,10 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from functools import lru_cache
 from pathlib import Path
+from typing import Any, SupportsInt
 
 import numpy as np
 import pandas as pd
@@ -312,7 +313,9 @@ def derive_sample_id(
     if pmid is not None:
         try:
             if not pd.isna(pmid):
-                pmid_str = str(int(pmid))
+                pmid_str = (
+                    str(int(pmid)) if isinstance(pmid, (SupportsInt, str)) else str(pmid).strip()
+                )
         except (TypeError, ValueError):
             pmid_str = str(pmid).strip()
     parts: tuple[str, ...] = (
@@ -450,7 +453,7 @@ def _str_series(df: pd.DataFrame, col: str) -> pd.Series:
     if isinstance(s.dtype, pd.CategoricalDtype):
         cats = s.cat.categories.astype("string").str.strip()
         if not cats.has_duplicates:
-            out = s.cat.rename_categories(cats)
+            out = s.cat.rename_categories(cats.tolist())
             if out.isna().any():
                 if "" not in out.cat.categories:
                     out = out.cat.add_categories([""])
@@ -651,8 +654,8 @@ def _bulk_proteomics_lookup(
 
 
 def _consensus_condition_record(
-    pattern_rows: list[dict[str, object]],
-) -> dict[str, object]:
+    pattern_rows: Sequence[Mapping[Any, Any]],
+) -> dict[str, Any]:
     """Combine attributed condition metadata across patterns sharing one ``sample_id``."""
 
     def _default_val(col: str) -> object:
@@ -719,10 +722,10 @@ def _consensus_condition_record(
             continue
         vals_str = {
             ("unknown" if col in _SAMPLE_CONDITION_UNKNOWN_DEFAULT_COLUMNS else "")
-            if r.get(col) is None
-            or (isinstance(r.get(col), float) and np.isnan(r.get(col)))
-            or str(r.get(col)) == ""
-            else str(r.get(col))
+            if (val := r.get(col)) is None
+            or (isinstance(val, float) and np.isnan(val))
+            or str(val) == ""
+            else str(val)
             for r in pattern_rows
         }
         if len(vals_str) == 1:
@@ -1297,8 +1300,9 @@ def _parse_allele_metadata(token: str) -> dict[str, object]:
     parsed = mhcgnomes.parse(token, raise_on_error=False)
     canonical = parsed.to_string() if parsed is not None else token
     species_name = ""
-    if parsed is not None and getattr(parsed, "species", None) is not None:
-        species_name = canonical_binomial_species(str(parsed.species.name or ""))
+    species = getattr(parsed, "species", None) if parsed is not None else None
+    if species is not None:
+        species_name = canonical_binomial_species(str(species.name or ""))
     taxon_id = canonical_species_taxon_id(species_name)
 
     raw_class = mhc_class_of(canonical) or ""
@@ -1366,7 +1370,7 @@ def _collect_allele_stats(
         return
 
     sub = pd.DataFrame({"pool": raw_pool[valid], "peptide": peptides[valid]})
-    if mode == "ms":
+    if mode == "ms" and is_mono is not None:
         sub["is_mono"] = is_mono[valid].to_numpy(dtype=bool)
         for (pool_str, mono_flag), grp in sub.groupby(["pool", "is_mono"], sort=False):
             tokens = parse_allele_set(pool_str)

@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 from collections import Counter, defaultdict
+from typing import Any
 
 RECIPE_ID = "mapp_captured_composition_v1"
 REFERENCE_ID = "reviewed_2026_03_isoforms"
@@ -27,7 +28,7 @@ TABLES = (
     "peptide_reference_occurrences",
     "peptide_reference_coverage",
 )
-RECIPE = {
+RECIPE: dict[str, Any] = {
     "recipe_id": RECIPE_ID,
     "schema_version": 1,
     "source_id": "pxd009092",
@@ -76,7 +77,7 @@ PAIR_RECIPE["recipe_id"] = PAIR_RECIPE_ID
 PAIR_RECIPE["selection"]["min_eligible_peptides_per_parent"] = 2
 PAIR_RECIPE["split"]["salt"] = RECIPE_ID
 PAIR_RECIPE["split"]["key"] = "sha256(split_salt + ':' + lexically_smallest_component_peptide_id)"
-RECIPES = {RECIPE_ID: RECIPE, PAIR_RECIPE_ID: PAIR_RECIPE}
+RECIPES: dict[str, dict[str, Any]] = {RECIPE_ID: RECIPE, PAIR_RECIPE_ID: PAIR_RECIPE}
 
 RUN_RECIPE_ID = "mapp_complete_run_composition_v1"
 RUN_RECIPE = json.loads(json.dumps(PAIR_RECIPE))
@@ -291,7 +292,7 @@ def compile_mapp_recipe(tables, *, recipe_id=RECIPE_ID):
             }
         )
         for condition in CONDITIONS:
-            candidates = []
+            candidates: list[dict[str, Any]] = []
             for member in members:
                 pid = member["peptide_row_id"]
                 p, measure = peptides[pid], publisher[pid, condition]
@@ -355,7 +356,7 @@ def compile_mapp_recipe(tables, *, recipe_id=RECIPE_ID):
                     "split": _partition(component),
                     "condition": condition,
                     "context": [float(condition == "TNF+IFN")],
-                    **source_context,
+                    **(source_context or {}),
                     "candidates": candidates,
                 }
             )
@@ -399,7 +400,7 @@ def _compile_complete_runs(tables):
     evidence = defaultdict(list)
     for row in tables["evidence"]:
         evidence[row["peptide_row_id"], row["channel_id"]].append(row)
-    observations = []
+    observations: list[dict[str, Any]] = []
     for contributor in base["contributors"]:
         pid = contributor["peptide_row_id"]
         example, _ = candidates[pid]

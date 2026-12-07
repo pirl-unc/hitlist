@@ -107,10 +107,13 @@ class Compiler:
         return raw, value, status
 
     def rows(self, role, sheet, *, start):
-        return sorted(
-            {int(re.search(r"[0-9]+$", p)[0]) for p in self.sheet(role, sheet).cells}
-            - set(range(1, start))
-        )
+        row_numbers: set[int] = set()
+        for coordinate in self.sheet(role, sheet).cells:
+            match = re.search(r"[0-9]+$", coordinate)
+            if match is None:
+                raise ValueError(f"Invalid sheet coordinate {coordinate!r}")
+            row_numbers.add(int(match[0]))
+        return sorted(row_numbers - set(range(1, start)))
 
     def asset_id(self, role):
         return identity("asset", self.contract["workbooks"][role])
@@ -660,10 +663,13 @@ class Compiler:
                 raw = None
                 if included and not (n_missing or n_invalid):
                     values = [Decimal(t["quantitative_raw"]) for t in included]
+                    exponents = [e for v in values if isinstance((e := v.as_tuple().exponent), int)]
+                    if len(exponents) != len(values):
+                        raise ValueError("Non-finite decimal value in included transitions")
                     with localcontext() as context:
                         context.prec = (
                             max(v.adjusted() for v in values)
-                            - min(v.as_tuple().exponent for v in values)
+                            - min(exponents)
                             + len(str(len(values)))
                             + 4
                         )

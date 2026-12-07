@@ -7,6 +7,7 @@ import json
 import math
 import sys
 from collections import Counter, defaultdict
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.dataset as ds
@@ -20,7 +21,7 @@ OUTPUT_KIND = "registered_intact_organ_transfer"
 TABLES = kinetics.TABLES
 ORGANS = ("Brain", "Liver", "Spleen")
 TIMES = {0: "baseline", 30: "test", 60: "test", 90: "extrapolation", 120: "extrapolation"}
-CONTRACT = {
+CONTRACT: dict[str, Any] = {
     "recipe_id": RECIPE_ID,
     "schema_version": 1,
     "endpoint": "log10_product_intact_ratio_minus_organ_nominal_zero_mean_log_ratio",

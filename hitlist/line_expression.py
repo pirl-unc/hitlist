@@ -85,9 +85,10 @@ from dataclasses import dataclass
 from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
+from typing import SupportsInt
 
 import pandas as pd
-from pyarrow.lib import ArrowInvalid
+from pyarrow import ArrowInvalid
 
 from .curation_yaml import load_curation_yaml
 from .dataset import dataset_path
@@ -482,7 +483,7 @@ def _reference_line(entry: dict) -> str:
     while True:
         parent_name = current.get("parent_line")
         parent = _anchor_by_name(parent_name) if parent_name else None
-        if parent is None or parent_name in visited:
+        if parent is None or not parent_name or parent_name in visited:
             return str(current.get("name") or "")
         visited.add(parent_name)
         current = parent
@@ -509,6 +510,8 @@ def _curated_engineering(pmid: object, sample_label: str) -> tuple[str, frozense
     from .conditions import is_engineered_material
     from .curation import load_pmid_overrides
 
+    if not isinstance(pmid, (SupportsInt, str)):
+        return _NOT_ENGINEERED, none
     study = load_pmid_overrides().get(int(pmid))
     if not study:
         return _NOT_ENGINEERED, none
@@ -861,7 +864,7 @@ def _parent_line_lookup() -> dict[str, str]:
 @lru_cache(maxsize=1)
 def _gene_name_map() -> dict[str, str]:
     """The packaged ENSG (version-stripped) -> HGNC symbol map."""
-    m = pd.read_csv(files(_DATA_MODULE) / _GENE_NAME_MAP_FILE, dtype=str).fillna("")
+    m = pd.read_csv(Path(str(files(_DATA_MODULE) / _GENE_NAME_MAP_FILE)), dtype=str).fillna("")
     return {gid.split(".")[0]: nm for gid, nm in zip(m["gene_id"], m["gene_name"]) if gid and nm}
 
 
@@ -877,7 +880,9 @@ def _fill_gene_names_from_packaged_map(df: pd.DataFrame) -> pd.DataFrame:
     if need.any():
         id2name = _gene_name_map()
         df.loc[need, "gene_name"] = (
-            gid[need].map(lambda g: id2name.get(g.split(".")[0], "")).to_numpy()
+            gid[need]
+            .map(lambda g: id2name.get(g.split(".")[0], "") if isinstance(g, str) else "")
+            .to_numpy()
         )
     return df
 
@@ -1530,16 +1535,15 @@ def compute_peptide_origin(
     if not candidate_genes:
         return dict(_EMPTY_PEPTIDE_ORIGIN)
 
-    if isinstance(candidate_genes[0], str):
-        gene_entries = [{"gene_name": g, "gene_id": ""} for g in candidate_genes]
-    else:
-        gene_entries = [
-            {
-                "gene_name": str(g.get("gene_name") or ""),
-                "gene_id": str(g.get("gene_id") or ""),
-            }
-            for g in candidate_genes
-        ]
+    gene_entries: list[dict[str, str]] = [
+        {"gene_name": g, "gene_id": ""}
+        if isinstance(g, str)
+        else {
+            "gene_name": str(g.get("gene_name") or ""),
+            "gene_id": str(g.get("gene_id") or ""),
+        }
+        for g in candidate_genes
+    ]
     # Deduplicate while preserving gene_id when available.
     seen: dict[str, dict] = {}
     for entry in gene_entries:

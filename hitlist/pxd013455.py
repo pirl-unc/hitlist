@@ -182,25 +182,35 @@ def _protocol(paths, catalog):
         ):
             raise ValueError("Effective selected-run digestion settings disagree")
     xml = ET.parse(paths["mqpar-celllines.xml"]).getroot()
-    columns = [
-        [child.text for child in xml.find(tag)]
-        for tag in ("filePaths", "experiments", "fractions", "paramGroupIndices")
-    ]
+    columns = []
+    for tag in ("filePaths", "experiments", "fractions", "paramGroupIndices"):
+        section = xml.find(tag)
+        if section is None:
+            raise ValueError(f"Missing <{tag}> in standalone XML")
+        columns.append([child.text for child in section])
     if len({len(column) for column in columns}) != 1:
         raise ValueError("XML run metadata columns have unequal lengths")
     xml_rows = [row for row in zip(*columns) if row[1] == experiment]
-    if {(PureWindowsPath(row[0]).stem, row[2]) for row in xml_rows} != membership or len(
+    if {(PureWindowsPath(row[0] or "").stem, row[2]) for row in xml_rows} != membership or len(
         xml_rows
     ) != len(selected):
         raise ValueError("Effective results and standalone XML membership disagree")
-    groups = list(xml.find("parameterGroups"))
+    param_groups = xml.find("parameterGroups")
+    if param_groups is None:
+        raise ValueError("Missing <parameterGroups> in standalone XML")
+    groups = list(param_groups)
     for row in xml_rows:
+        if row[3] is None:
+            raise ValueError("Missing paramGroupIndices value in standalone XML")
         group = groups[int(row[3])]
-        if [item.text for item in group.find("enzymes")] != [
-            catalog["search_space"]["enzyme"]
-        ] or int(group.findtext("maxMissedCleavages")) != catalog["search_space"][
-            "max_missed_cleavages"
-        ]:
+        enzymes_el = group.find("enzymes")
+        max_missed = group.findtext("maxMissedCleavages")
+        if (
+            enzymes_el is None
+            or max_missed is None
+            or [item.text for item in enzymes_el] != [catalog["search_space"]["enzyme"]]
+            or int(max_missed) != catalog["search_space"]["max_missed_cleavages"]
+        ):
             raise ValueError("Effective digestion settings disagree with standalone XML")
     with open(paths["experimentalDesignTemplate-celllines.txt"], newline="") as handle:
         design = [

@@ -477,10 +477,8 @@ def lookup_strain_genotype(
             tg = tuple(entry.get("transgenic_alleles") or ())
             host_species = str(entry.get("host_species", ""))
             # Determine MHC groove species from selected alleles (e.g. HLA-A*02:01 -> Homo sapiens).
-            allele_species = {
-                normalize_mhc_token(a).mhc_species
-                for a in alleles
-                if normalize_mhc_token(a).mhc_species
+            allele_species: set[str] = {
+                sp for a in alleles if (sp := normalize_mhc_token(a).mhc_species)
             }
             if len(allele_species) == 1:
                 mhc_species = next(iter(allele_species))
@@ -843,17 +841,15 @@ def recover_mhc_genotypes_for_frame(
                     locus_set=extract_locus_set(reported, host_mhc, mhc_class=mhc_cls),
                 )
             )
-            species_set = {
-                normalize_mhc_token(t).mhc_species
-                for t in norm_tokens
-                if normalize_mhc_token(t).mhc_species
+            species_set: set[str] = {
+                sp for t in norm_tokens if (sp := normalize_mhc_token(t).mhc_species)
             }
             mhc_sp = (
                 next(iter(species_set))
                 if len(species_set) == 1
-                else existing_mhc_sp.strip() or infer_host_species(host_raw)
+                else (existing_mhc_sp.strip() or infer_host_species(host_raw) or "")
             )
-            host_sp = infer_host_species(host_raw) or mhc_sp
+            host_sp = infer_host_species(host_raw) or mhc_sp or ""
             unique_cache[key] = (
                 allele_set_str,
                 size,
@@ -1103,7 +1099,7 @@ def _is_engineered_mhc_context(condition_mhc_context: str) -> bool:
 
 
 def _filter_candidates_by_class_species_restriction(
-    candidates: tuple[str, ...] | set[str],
+    candidates: tuple[str, ...] | set[str] | frozenset[str],
     *,
     mhc_class: str,
     mhc_species: str,

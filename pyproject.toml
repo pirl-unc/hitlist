@@ -91,6 +91,7 @@ alleles = []
 curation = ["openpyxl>=3.1.5"]
 dev = [
     "openpyxl>=3.1.5",
+    "pandas-stubs",
     "pytest",
     "pytest-cov",
     "pytest-xdist",
@@ -101,6 +102,7 @@ dev = [
     # could block a deploy with no source change.  Bump this
     # deliberately, in a PR that fixes whatever the new rules flag.
     "ruff>=0.16,<0.17",
+    "ty>=1.1,<2",
 ]
 
 [project.scripts]
@@ -221,6 +223,16 @@ ignore = ["E501", "B008", "B905", "SIM108", "UP007", "UP017"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["hitlist"]
+
+[tool.ty.environment]
+python-version = "3.11"
+
+[tool.ty.src]
+include = ["hitlist"]
+
+[tool.ty.rules]
+unused-ignore-comment = "error"
+unused-type-ignore-comment = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

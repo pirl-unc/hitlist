@@ -17,8 +17,10 @@ import shutil
 import tempfile
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import openpyxl
+import openpyxl.utils
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -38,7 +40,7 @@ LINEAGE_TABLE = ROOT / "lineage.parquet"
 COVERAGE = ROOT / "coverage.json"
 ASSETS = Path(__file__).parent / "data/evidence_revisions/tmab_assets.json"
 
-_PRIMARY = {
+_PRIMARY: dict[str, dict[str, Any]] = {
     "dasgupta_s1.xlsx": {
         "sheet": "Table S1",
         "header_row": 7,
@@ -97,7 +99,7 @@ _PRIMARY = {
     },
 }
 
-_HEATMAP = {
+_HEATMAP: dict[str, dict[str, Any]] = {
     "dasgupta_s2.xlsx": {"sheet": "Table S2", "data_row": 18, "sequence": 5},
     "gelman_s2.xlsx": {"sheet": "Sheet1", "data_row": 15, "sequence": 6},
 }

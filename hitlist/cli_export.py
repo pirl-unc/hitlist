@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from typing import Any
 
 from .cli_common import print_subgroup_help
 from .curation import (
@@ -40,7 +41,7 @@ class _MembershipChoices(argparse.Action):
         super().__init__(*args, **kwargs)
 
     def __call__(self, parser, namespace, values, option_string=None):
-        normalized = normalize_filter_values(values, option_string or self.dest)
+        normalized = normalize_filter_values(values, option_string or self.dest) or []
         for value in normalized:
             if value not in self.allowed_values:
                 raise argparse.ArgumentError(
@@ -376,7 +377,7 @@ def _export_training(args: argparse.Namespace):
     """Reproduce the historical MHC training export for source audits."""
     from .export import generate_training_table
 
-    options = {
+    options: dict[str, Any] = {
         "include_evidence": getattr(args, "include_evidence", "both"),
         "mhc_class": getattr(args, "mhc_class", None),
         "species": getattr(args, "species", None),

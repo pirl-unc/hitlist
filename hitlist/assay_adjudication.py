@@ -89,7 +89,7 @@ REVIEW_SCHEMA = pa.schema(
 
 def load_assay_adjudications(path=None):
     """Read the pinned review ledger, rejecting duplicate or incomplete claims."""
-    source = REVIEW_SOURCE if path is None else Path(path)
+    source = Path(str(REVIEW_SOURCE)) if path is None else Path(path)
     if file_digest(source)["sha256"] != REVIEW_SHA256:
         raise ValueError("Unrecognized assay adjudication input bytes")
     document = load_curation_yaml(source)

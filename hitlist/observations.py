@@ -1176,7 +1176,7 @@ def _load_peptide_index(
         filters.append(("mhc_species", "==", normalize_species(species)))
     if source is not None:
         filters.append(("source", "==", source))
-    if mhc_restriction is not None:
+    if mhc_restriction is not None and wanted_restrictions is not None:
         # Set-membership match (#45): post-#45, ``mhc_restriction`` may
         # be a single 4-digit allele OR a semicolon-joined multi-allele
         # set (the donor's typed alleles when the per-peptide attribution
@@ -1400,7 +1400,9 @@ def _load_peptide_index(
     # A private object key cannot collide with a parquet or requested column.
     # Combining it with the normalized non-peptide mask below makes the
     # default full-index load perform one whole-frame row selection (#603).
-    repair_keep_column = object()
+    repair_keep_column = "__hitlist_repair_keep__"
+    while repair_keep_column in df.columns:
+        repair_keep_column += "_"
     repair_keep = _repair_scoped_peptide_attributions(df)
     if repair_keep is not None:
         df[repair_keep_column] = repair_keep.to_numpy(dtype=bool)
@@ -1445,7 +1447,7 @@ def _load_peptide_index(
                     if column not in df.columns:
                         continue
                     values = {s: fields[column] for s, fields in annotations.items()}
-                    expected = restrictions.loc[in_scope].map(values).fillna("")
+                    expected = restrictions.loc[in_scope].map(values).astype("string").fillna("")
                     current = df.loc[in_scope, column].astype("string").fillna("")
                     changed_idx = expected.index[current.ne(expected)]
                     if len(changed_idx) == 0:

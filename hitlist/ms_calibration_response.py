@@ -11,6 +11,7 @@ import statistics
 import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
+from typing import Any
 
 import pyarrow.parquet as pq
 
@@ -27,7 +28,7 @@ TABLE_BINDINGS = {
     "protocol_parameters": "calibration_protocol_parameter",
     "source_assertions": "calibration_source_assertion",
 }
-CONTRACT = {
+CONTRACT: dict[str, Any] = {
     "recipe_id": RECIPE_ID,
     "schema_version": 1,
     "source_id": "pxd004886",

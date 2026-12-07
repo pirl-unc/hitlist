@@ -8,6 +8,7 @@ import shutil
 import tempfile
 from importlib.metadata import version
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -378,7 +379,7 @@ def write_training_bundle(
             line_expression._index_status,
         ):
             cached.cache_clear()
-    complete_options = {**options, "columns": None}
+    complete_options: dict[str, Any] = {**options, "columns": None}
     training = generate_training_table(**complete_options)
     identities = _identity_table(training)
     ids = identities.provenance_id.unique().tolist()

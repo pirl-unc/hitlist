@@ -94,7 +94,7 @@ def parse_sarango_2022_sdrf(
 
     raw_df = pd.read_csv(path, sep="\t", dtype=str).fillna("")
     rows: list[dict[str, Any]] = []
-    for idx, rec in raw_df.iterrows():
+    for idx, rec in enumerate(raw_df.to_dict("records")):
         source_name = rec.get("source name", "").strip()
         arm_label, condition_id = _arm_from_source_name(source_name)
         mhc_complex = rec.get("characteristics[mhc protein complex]", "").strip()

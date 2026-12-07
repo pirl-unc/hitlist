@@ -844,10 +844,7 @@ def _prepare_quantitative_binding_task(
     acc_src["measurement_type"] = pd.Series("quantitative", index=acc_src.index, dtype="string")
     acc_src["measurement_kind"] = acc_src["binding_endpoint_family"]
     pmids_str = (
-        pd.to_numeric(acc_src.get("pmid"), errors="coerce")
-        .astype("Int64")
-        .astype("string")
-        .fillna("")
+        pd.to_numeric(acc_src["pmid"], errors="coerce").astype("Int64").astype("string").fillna("")
         if "pmid" in acc_src.columns
         else pd.Series("", index=acc_src.index, dtype="string")
     )
@@ -1851,7 +1848,7 @@ def prepare_ms_training_data(
     )
 
     pmids_str = (
-        pd.to_numeric(acc_src.get("pmid"), errors="coerce")
+        pd.to_numeric(acc_src["pmid"], errors="coerce")
         .astype("Int64")
         .astype("string")
         .fillna("unknown_pmid")

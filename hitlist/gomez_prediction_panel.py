@@ -18,6 +18,7 @@ import tempfile
 import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.dataset as ds
@@ -41,7 +42,7 @@ PREDICTIONS = ROOT / "prediction_rows.parquet"
 PROJECTION = ROOT / "restriction_projection.parquet"
 REVIEW = ROOT / "review.json"
 
-SOURCE_ASSETS = (
+SOURCE_ASSETS: tuple[dict[str, Any], ...] = (
     {
         "phase": "s5_prediction_panel",
         "asset": "MOESM8.zip",

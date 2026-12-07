@@ -13,6 +13,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import openpyxl
+import openpyxl.utils
 import pyarrow.parquet as pq
 
 from .evidence_snapshot import snapshot_file
@@ -302,6 +303,8 @@ def _identifications(path, sinks):
     references = {}
     for node in root.iter(namespace + "DBSequence"):
         key = node.get("id")
+        if key is None:
+            raise ValueError("Missing source DBSequence ID")
         if key in references:
             raise ValueError("Duplicate source DBSequence ID")
         reference = _id("reference", path.name, key)
@@ -339,16 +342,21 @@ def _identifications(path, sinks):
     evidence_ids = set()
     for node in root.iter(namespace + "PeptideEvidence"):
         key = node.get("id")
+        if key is None:
+            raise ValueError("Missing source peptide-evidence ID")
         if key in evidence_ids:
             raise ValueError("Duplicate source peptide-evidence ID")
         evidence_ids.add(key)
         sequence, modifications = peptides[node.get("peptide_ref")]
+        db_ref = node.get("dBSequence_ref")
+        if db_ref is None:
+            raise ValueError("Missing source dBSequence_ref")
         sinks["identifications"].add(
             {
                 "identification_id": _id("identification", path.name, key),
                 "source_file": path.name,
                 "source_locator": "PeptideEvidence:" + key,
-                "reference_record_id": references[node.get("dBSequence_ref")],
+                "reference_record_id": references[db_ref],
                 "peptide_sequence": sequence,
                 "peptide_modifications_raw": modifications,
                 "source_peptide_ref": node.get("peptide_ref"),

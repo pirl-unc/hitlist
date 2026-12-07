@@ -206,14 +206,16 @@ def _curation_fingerprints(*, fetch_missing_assets: bool = True) -> dict:
     from .curation_yaml import load_curation_yaml
     from .downloads import packaged_or_cached
 
+    pmid_overrides_path = Path(_data_path("pmid_overrides.yaml"))
     paths: dict[str, Path | None] = {
-        name: Path(_data_path(name))
-        for name in ("pmid_overrides.yaml", "tissue_categories.yaml", "monoallelic_lines.yaml")
+        "pmid_overrides.yaml": pmid_overrides_path,
+        "tissue_categories.yaml": Path(_data_path("tissue_categories.yaml")),
+        "monoallelic_lines.yaml": Path(_data_path("monoallelic_lines.yaml")),
     }
     paths["cell_lines.yaml"] = _registry_path()
     # Read the on-disk YAML, not the cached curation loader: an edit may add
     # or remove a dependency while this interpreter still has the old map.
-    entries = load_curation_yaml(paths["pmid_overrides.yaml"]) or []
+    entries = load_curation_yaml(pmid_overrides_path) or []
     for entry in entries:
         rel_path = entry.get("peptide_attributions")
         if not rel_path:
@@ -2154,7 +2156,7 @@ def _fill_gene_names_via_ensembl(
         if verbose:
             print(f"  gene_name fill: no usable Ensembl release; {len(want):,} kept blank")
         return df
-    filled = gid[need].map(lambda g: id2name.get(g.split(".")[0], ""))
+    filled = gid[need].map(lambda g: id2name.get(g.split(".")[0], "") if isinstance(g, str) else "")
     df.loc[need, "gene_name"] = filled.to_numpy()
     if verbose:
         print(
@@ -2678,17 +2680,20 @@ def _add_flanking(
             fetch_species_proteome(canonical, verbose=True, use_uniprot=use_uniprot)
 
     # Map per species; collect representative per peptide (global)
-    best_rows: list[dict] = []
+    best_rows: list[pd.DataFrame] = []
     per_species_stats: list[tuple[str, int, int]] = []
 
-    species_iter = sorted(species_to_peptides)
-    if tqdm is not None and n_species > 1:
-        species_iter = tqdm(species_iter, desc="Flanking annotation", unit="species")
+    species_list = sorted(species_to_peptides)
+    species_progress = (
+        tqdm(species_list, desc="Flanking annotation", unit="species")
+        if tqdm is not None and n_species > 1
+        else None
+    )
 
-    for canonical in species_iter:
+    for canonical in species_progress if species_progress is not None else species_list:
         peptides = species_to_peptides[canonical]
-        if tqdm is not None and n_species > 1:
-            species_iter.set_postfix_str(f"{canonical} ({len(peptides):,} peps)")
+        if species_progress is not None:
+            species_progress.set_postfix_str(f"{canonical} ({len(peptides):,} peps)")
         else:
             print(f"\n  [{canonical}] mapping {len(peptides):,} peptides ...")
 

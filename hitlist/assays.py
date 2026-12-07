@@ -1,7 +1,9 @@
 """Assay modality is positive evidence, not the complement of binding (#644)."""
 
+import importlib
 import re
 from functools import lru_cache
+from typing import Any
 
 import pandas as pd
 
@@ -44,7 +46,7 @@ def _matches(value, pattern, *, negate=False):
     if isinstance(value, str):
         result = re.search(pattern, value) is not None
         return not result if negate else result
-    import pyarrow.compute as pc
+    pc: Any = importlib.import_module("pyarrow.compute")
 
     result = pc.match_substring_regex(value, pattern)
     return ~result if negate else result
@@ -161,8 +163,9 @@ def ms_exclusion_reasons(frame):
 def assay_expression(columns, kind):
     """Filter before pandas materialization, even on legacy projected reads."""
     import pyarrow as pa
-    import pyarrow.compute as pc
     import pyarrow.dataset as ds
+
+    pc: Any = importlib.import_module("pyarrow.compute")
 
     def field(name):
         value = ds.field(name).cast(pa.string()) if name in columns else ds.scalar("")

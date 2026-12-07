@@ -397,7 +397,9 @@ def dilution_observer_nominal_dose_recipe(
         )
         .reset_index(drop=True)
     )
-    level_to_fold = {row.nominal_level_id: int(idx) for idx, row in ordered_levels.iterrows()}
+    level_to_fold = {
+        level_id: idx for idx, level_id in enumerate(ordered_levels["nominal_level_id"].tolist())
+    }
     std_slots["leave_level_out_fold"] = std_slots["nominal_level_id"].map(level_to_fold)
     std_slots["dia_method"] = std_slots["dia_index_from_name"].map(
         lambda x: f"DIA{int(x)}" if pd.notna(x) else "unknown"

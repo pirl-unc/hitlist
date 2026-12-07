@@ -216,7 +216,10 @@ class Compiler:
         )
         rows = defaultdict(list)
         for coordinate, cell in sheet.cells.items():
-            rows[int(re.search(r"[0-9]+$", coordinate)[0])].append(cell)
+            match = re.search(r"[0-9]+$", coordinate)
+            if match is None:
+                raise ValueError(f"Invalid sheet coordinate {coordinate!r}")
+            rows[int(match[0])].append(cell)
         for rownum, cells in sorted(rows.items()):
             sequence = self.value(sheet, f"A{rownum}")
             disposition = "source_metadata"

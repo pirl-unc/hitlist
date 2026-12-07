@@ -115,7 +115,7 @@ def join_psms_to_supplement_rows(
     psm_by_pep: dict[str, list[dict[str, Any]]] = {}
     has_psm_allele = psm_df is not None and len(psm_df) > 0 and "mhc_restriction" in psm_df.columns
     if psm_df is not None and len(psm_df) > 0:
-        for idx, rec in psm_df.iterrows():
+        for idx, rec in zip(psm_df.index.tolist(), psm_df.to_dict("records"), strict=True):
             pep = str(rec.get("peptide", "")).strip()
             if not pep:
                 continue
@@ -138,7 +138,9 @@ def join_psms_to_supplement_rows(
                 psm_by_pep_allele.setdefault((pep, allele), []).append(entry)
 
     out_rows: list[dict[str, Any]] = []
-    for row_idx, rec in supplement_df.iterrows():
+    for row_idx, rec in zip(
+        supplement_df.index.tolist(), supplement_df.to_dict("records"), strict=True
+    ):
         pep = str(rec.get("peptide", "")).strip()
         allele = str(rec.get("mhc_restriction", "") or "").strip()
         dataset_val = rec.get("dataset")

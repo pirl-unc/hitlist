@@ -413,13 +413,36 @@ def test_develop_sh_exits_with_the_check(tmp_path, check_status):
 
 
 def test_lint_and_format_cover_the_script_through_one_list(tmp_path):
-    """lint.sh and format.sh pass no paths, so pyproject's include list is the only list."""
-    calls = tmp_path / "ruff_calls"
-    _stub(tmp_path / "ruff", f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{calls}"\n')
-    env = dict(os.environ, PATH=f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    """lint.sh and format.sh pass no paths to ruff, and lint.sh also runs ty on hitlist."""
+    ruff_calls = tmp_path / "ruff_calls"
+    ty_calls = tmp_path / "ty_calls"
+    fake_python = "/fake/python"
+    _stub(tmp_path / "ruff", f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{ruff_calls}"\n')
+    _stub(
+        tmp_path / "python3",
+        f"""#!/bin/sh
+if [ "$1" = "-c" ]; then
+    printf "%s\\n" "{fake_python}"
+elif [ "$1" = "-m" ] && [ "$2" = "ruff" ]; then
+    shift 2
+    printf "%s\\n" "$*" >> "{ruff_calls}"
+elif [ "$1" = "-m" ] && [ "$2" = "ty" ]; then
+    shift 2
+    printf "%s\\n" "$*" >> "{ty_calls}"
+else
+    exit 1
+fi
+""",
+    )
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHON", "VIRTUAL_ENV")}
+    env["PATH"] = f"{tmp_path}{os.pathsep}{os.environ['PATH']}"
     for script in ("lint.sh", "format.sh"):
-        subprocess.run(["bash", script], cwd=REPO, env=env, check=True, capture_output=True)
-    assert calls.read_text().splitlines() == ["check", "format --check", "format"]
+        shutil.copy(REPO / script, tmp_path / script)
+        subprocess.run(["bash", script], cwd=tmp_path, env=env, check=True, capture_output=True)
+    assert ruff_calls.read_text().splitlines() == ["check", "format --check", "format"]
+    assert ty_calls.read_text().splitlines() == [
+        f"check --error-on-warning --python {fake_python} hitlist"
+    ]
     listed = subprocess.run(
         [sys.executable, "-m", "ruff", "check", "--show-files"],
         cwd=REPO,

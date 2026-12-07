@@ -289,7 +289,7 @@ def _iter_assays_with_cells(
     catalog = load_curation_yaml(catalog_path or CATALOG_PATH)
     paths = (
         {IEDB_NAME: Path(iedb_path), CEDAR_NAME: Path(cedar_path)}
-        if iedb_path is not None
+        if iedb_path is not None and cedar_path is not None
         else tcell_assay_sources(data_root=data_root)
     )
     actual_sources: dict[str, dict] = {}

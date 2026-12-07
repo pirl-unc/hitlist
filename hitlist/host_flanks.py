@@ -34,6 +34,7 @@ import json
 import re
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -194,7 +195,7 @@ def build_proteomes_registry(
             if entry.get("upid"):
                 manifest_by_key[str(entry["upid"])] = entry
 
-    mapped_stats: dict[str, dict[str, object]] = {}
+    mapped_stats: dict[str, dict[str, Any]] = {}
     if mappings_df is not None and not mappings_df.empty:
         prot_col = "proteome" if "proteome" in mappings_df.columns else "proteome_id"
         if prot_col in mappings_df.columns and "peptide" in mappings_df.columns:
@@ -228,12 +229,18 @@ def build_proteomes_registry(
                     n_proteins_observed=("protein_id", "nunique"),
                     n_peptides_mapped=("peptide", "nunique"),
                 )
-                for pid, row in agg.iterrows():
-                    first_src = "" if pd.isna(row["source"]) else str(row["source"])
+                for pid, src_val, n_prot, n_pep in zip(
+                    agg.index.tolist(),
+                    agg["source"].tolist(),
+                    agg["n_proteins_observed"].tolist(),
+                    agg["n_peptides_mapped"].tolist(),
+                    strict=True,
+                ):
+                    first_src = "" if pd.isna(src_val) else str(src_val)
                     mapped_stats[str(pid)] = {
                         "source": first_src,
-                        "n_proteins_observed": int(row["n_proteins_observed"]),
-                        "n_peptides_mapped": int(row["n_peptides_mapped"]),
+                        "n_proteins_observed": int(n_prot),
+                        "n_peptides_mapped": int(n_pep),
                     }
 
     # Include proteomes searched with 0 matches from peptide_mappings_meta.json
@@ -306,7 +313,7 @@ def build_proteomes_registry(
             n_proteins = int(stat.get("n_proteins_observed") or 0)
 
         n_peptides_mapped = int(
-            stat.get("n_peptides_mapped")
+            stat["n_peptides_mapped"]
             if "n_peptides_mapped" in stat
             else (meta_entry.get("peptides_matched") or 0)
         )
@@ -568,27 +575,35 @@ def load_host_protein_context(peptides, *, proteome_id="Homo sapiens", bundle=No
     frame = requested.merge(primary, on="peptide", how="left", validate="one_to_one")
     protein_path = directory / HOST_PROTEIN_FILE
     ids = frame["protein_id"].dropna().unique().tolist()
-    proteins = {}
+    proteins: dict[str, str] = {}
     if protein_path.is_file() and ids:
         selected = pd.read_parquet(
             protein_path, filters=[("proteome_id", "==", proteome_id), ("protein_id", "in", ids)]
         )
-        for row in selected.itertuples(index=False):
-            if (
-                row.protein_id in proteins
-                or hashlib.sha256(row.sequence.encode("ascii")).hexdigest() != row.sequence_sha256
-            ):
-                raise ValueError(f"Conflicting or corrupt host reference {row.protein_id}")
-            proteins[row.protein_id] = row.sequence
+        for pid, seq_val, sha_val in zip(
+            selected["protein_id"].tolist(),
+            selected["sequence"].tolist(),
+            selected["sequence_sha256"].tolist(),
+            strict=True,
+        ):
+            seq_str = str(seq_val)
+            if pid in proteins or hashlib.sha256(seq_str.encode("ascii")).hexdigest() != sha_val:
+                raise ValueError(f"Conflicting or corrupt host reference {pid}")
+            proteins[pid] = seq_str
 
     avail_prots = _available_proteome_ids(primary_flanks=primary, bundle=directory)
     proteome_available = proteome_id in avail_prots
 
     statuses, flank_statuses, starts, ends = [], [], [], []
-    for row in frame.itertuples(index=False):
-        seq = proteins.get(row.protein_id)
+    for peptide_val, pid, pos_val in zip(
+        frame["peptide"].tolist(),
+        frame["protein_id"].tolist(),
+        frame["position"].tolist(),
+        strict=True,
+    ):
+        seq = proteins.get(pid)
         start = end = pd.NA
-        if pd.isna(row.protein_id):
+        if pd.isna(pid):
             status = "unmapped"
             fstatus = (
                 "unmapped_proteome_available"
@@ -599,16 +614,18 @@ def load_host_protein_context(peptides, *, proteome_id="Homo sapiens", bundle=No
             status = "reference_unavailable"
             fstatus = "reference_unavailable"
         elif (
-            pd.isna(row.position)
-            or row.position < 0
-            or not seq.startswith(row.peptide, int(row.position))
+            pd.isna(pos_val)
+            or int(pos_val) < 0
+            or not seq.startswith(str(peptide_val), int(pos_val))
         ):
             status = "coordinate_mismatch"
             fstatus = "coordinate_mismatch"
         else:
+            pos_int = int(pos_val)
+            pep_str = str(peptide_val)
             status = "verified"
-            start = row.position == 0
-            end = row.position + len(row.peptide) == len(seq)
+            start = pos_int == 0
+            end = pos_int + len(pep_str) == len(seq)
             if start and end:
                 fstatus = "mapped_both_termini"
             elif start:

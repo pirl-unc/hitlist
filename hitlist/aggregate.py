@@ -14,8 +14,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from functools import lru_cache
+from typing import Any
 
 import pandas as pd
 
@@ -495,7 +496,7 @@ def _parse_token_field(raw: str) -> list[tuple[str, str, str]]:
     return out
 
 
-def _inspect_observation_mhc(row: dict[str, object]) -> dict[str, object]:
+def _inspect_observation_mhc(row: Mapping[Any, Any]) -> dict[str, Any]:
     raw_restriction = _clean_str(row.get("mhc_restriction", ""))
     raw_allele_set = _clean_str(row.get("mhc_allele_set", ""))
     raw_host_mhc = _clean_str(row.get("host_mhc_types", ""))
@@ -823,7 +824,7 @@ def attribute_peptides(
 
     predicted_map = _extract_predicted_map(predicted_assignments, requested_norm_map)
 
-    obs_by_peptide: dict[str, list[dict[str, object]]] = {}
+    obs_by_peptide: dict[str, list[dict[Any, Any]]] = {}
     if not obs.empty and "peptide" in obs.columns:
         for rec in obs.to_dict("records"):
             pep = _clean_str(rec.get("peptide", ""))
@@ -831,7 +832,7 @@ def attribute_peptides(
                 obs_by_peptide.setdefault(pep, []).append(rec)
 
     requested_keys = set(requested_norm_map.keys())
-    out_rows: list[dict[str, object]] = []
+    out_rows: list[dict[Any, Any]] = []
 
     for cand in cand_df.to_dict("records"):
         pep = _clean_str(cand.get("peptide", ""))

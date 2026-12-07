@@ -7,19 +7,22 @@ becomes the only surviving representation of an assay or source claim.
 
 from __future__ import annotations
 
+import importlib
 import json
 import shutil
 import sqlite3
 import tempfile
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import pyarrow as pa
-import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from .evidence_snapshot import snapshot_file
 from .provenance import CONTRIBUTOR_COLUMNS, file_digest
+
+pc: Any = importlib.import_module("pyarrow.compute")
 
 PACKAGE_SCHEMA_VERSION = 2
 # Freeze each MHC package's catalog contract independently of the live catalog.

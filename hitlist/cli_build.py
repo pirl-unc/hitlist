@@ -34,7 +34,6 @@ def _data_build(args: argparse.Namespace) -> None:
 
 def _data_fetch_proteomes(args: argparse.Namespace) -> None:
     """Auto-fetch reference proteomes for species present in MHC elution data."""
-    import pandas as pd
 
     from .downloads import fetch_species_proteome, lookup_proteome
     from .observations import is_built, load_mhc_elution
@@ -47,19 +46,20 @@ def _data_fetch_proteomes(args: argparse.Namespace) -> None:
         sys.exit(1)
 
     obs = load_mhc_elution(columns=["source_organism", "mhc_species"])
-    counts = pd.Series(dtype=int)
+    counts: dict[str, int] = {}
     if "source_organism" in obs.columns:
-        counts = obs["source_organism"].value_counts()
+        for sp, n in obs["source_organism"].value_counts().items():
+            counts[str(sp)] = int(n)
 
     # Also include mhc_species entries that aren't already covered by
     # source_organism — this captures species where source_organism is
     # missing but the MHC allele reveals the host species.
     mhc_counts = obs["mhc_species"].value_counts()
     for sp, n in mhc_counts.items():
-        if sp and sp not in counts.index:
-            counts[sp] = n
+        if sp and str(sp) not in counts:
+            counts[str(sp)] = int(n)
 
-    if counts.empty:
+    if not counts:
         print("No species information found in observations.")
         sys.exit(0)
 

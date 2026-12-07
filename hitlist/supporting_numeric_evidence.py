@@ -133,9 +133,9 @@ def _write_one(native_path, typed_path, output_path, *, kind):
         native_rows = _rows(native_path, native_columns)
         typed_rows = _rows(typed_path, typed_columns)
         for index, (native, typed) in enumerate(
-            zip_longest(native_rows, typed_rows, fillvalue=_MISSING)
+            zip_longest(native_rows, typed_rows, fillvalue=None)
         ):
-            if native is _MISSING or typed is _MISSING:
+            if native is None or typed is None:
                 raise ValueError(f"{kind} native/typed result count differs")
             source = native["source" if kind == "bulk" else "source_id"]
             grain = native["granularity"]

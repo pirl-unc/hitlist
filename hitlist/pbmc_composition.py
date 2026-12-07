@@ -9,6 +9,7 @@ import shutil
 import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -34,7 +35,7 @@ TABLE_BINDINGS = {
     "material_links": "mapp_material_link",
     "label_aliases": "mapp_label_alias",
 }
-CONTRACT = {
+CONTRACT: dict[str, Any] = {
     "recipe_id": RECIPE_ID,
     "schema_version": 1,
     "endpoint": "conditional_observed_source_accession_acquisition_MAPP_intensity_composition",

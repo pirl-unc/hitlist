@@ -9,6 +9,7 @@ import math
 from dataclasses import asdict, dataclass
 from numbers import Integral
 from pathlib import Path
+from typing import SupportsFloat, SupportsInt
 
 import pandas as pd
 
@@ -166,13 +167,13 @@ def _fasta_records(path, *, max_protein_residues, max_reference_bytes):
 
     opener = gzip.open if str(path).endswith(".gz") else open
     seen = set()
-    header = None
-    fragments = []
+    header: str | None = None
+    fragments: list[str] = []
     n_residues = 0
     n_bytes = 0
 
-    def record():
-        token = header.split()[0]
+    def record(entry_header: str):
+        token = entry_header.split()[0]
         accession = token.split("|")[1] if token.startswith(("sp|", "tr|")) else token
         if accession in seen:
             raise ValueError(f"Duplicate protein identifier in search FASTA: {accession}")
@@ -181,7 +182,7 @@ def _fasta_records(path, *, max_protein_residues, max_reference_bytes):
             raise ValueError("Search reference exceeds 500000 protein identifiers")
         if not fragments:
             raise ValueError(f"Empty protein sequence: {accession}")
-        gene = re.search(r"(?:^|\s)GN=([^\s]+)", header)
+        gene = re.search(r"(?:^|\s)GN=([^\s]+)", entry_header)
         sequence = "".join(fragments).removesuffix("*")
         if not sequence or any(not r.isalpha() or not r.isascii() for r in sequence):
             raise ValueError(f"Invalid protein sequence: {accession}")
@@ -196,7 +197,7 @@ def _fasta_records(path, *, max_protein_residues, max_reference_bytes):
                 raise ValueError("FASTA line exceeds max_protein_residues")
             if line.startswith(">"):
                 if header is not None:
-                    yield record()
+                    yield record(header)
                 header = line[1:].strip()
                 if not header:
                     raise ValueError("Empty FASTA header")
@@ -212,7 +213,7 @@ def _fasta_records(path, *, max_protein_residues, max_reference_bytes):
                     raise ValueError("Protein exceeds max_protein_residues; no silent truncation")
                 fragments.append(sequence)
         if header is not None:
-            yield record()
+            yield record(header)
 
 
 def _select_scope(frame, filters):
@@ -260,9 +261,13 @@ def _sequence_evidence(frame):
             raise ValueError(f"Conflicting aggregate replicate counts for {peptide}")
         count = counts[0] if len(counts) else pd.NA
         if not pd.isna(count):
-            if isinstance(count, bool) or not float(count).is_integer():
+            if (
+                isinstance(count, bool)
+                or not isinstance(count, (SupportsFloat, SupportsInt, str))
+                or not float(count).is_integer()
+            ):
                 raise ValueError("Detected replicate counts must be integers")
-            count = int(count)
+            count = int(float(count))
         if "replicate_id" in rows and rows.replicate_id.notna().all():
             count = rows.replicate_id.nunique()
         if not pd.isna(count) and count <= 0:
@@ -457,7 +462,7 @@ def iter_detectability_training_set(
     if (peptide_observations is None) != (protein_observations is None):
         raise ValueError("Supply both peptide_observations and protein_observations, or neither")
     source_inputs = {}
-    if peptide_observations is None:
+    if peptide_observations is None or protein_observations is None:
         peptide_observations, protein_observations, source_inputs = _packaged_observations(
             cell_line,
             digestion_enzyme,
@@ -712,6 +717,8 @@ def export_detectability_training_set(output_dir, *, max_output_bytes=1024**3, *
             finally:
                 if writer is not None:
                     writer.close()
+        if manifest is None:
+            raise ValueError("No detectability candidate chunks produced")
         manifest.update(
             n_candidates=n_candidates,
             n_observed_candidates=n_observed_candidates,
@@ -760,7 +767,11 @@ def _packaged_observations(cell_line, enzyme, depth, enrichment, ph, contract, m
     if contract.fixed_residue_modifications != {"C": 57.021464}:
         raise ValueError("Packaged search requires fixed Carbamidomethyl(C), +57.021464 Da")
     tables = []
-    inputs = {"curation": file_digest(policy_path), "scope": arm, "source": policy["provenance"]}
+    inputs = {
+        "curation": file_digest(Path(str(policy_path))),
+        "scope": arm,
+        "source": policy["provenance"],
+    }
     for suffix in ("peptides", "protein_abundance"):
         path = Path(_bulk_data_path(f"bekker_jensen_2017_{suffix}.csv.gz"))
         inputs[suffix] = {"path": str(path), **file_digest(path)}

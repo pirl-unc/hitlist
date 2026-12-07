@@ -133,18 +133,19 @@ def read_reference(path, reference_format):
     """Read literal reviewed UniProt FASTA or DAT with reference-local aliases."""
     path = Path(path)
     if reference_format == "uniprot_fasta":
-        header, sequence = None, []
+        header: str | None = None
+        sequence: list[str] = []
 
-        def finish():
-            parts = header.split("|", 2)
+        def finish(entry_header: str):
+            parts = entry_header.split("|", 2)
             if len(parts) != 3 or parts[0] != "sp":
                 raise ValueError("Expected reviewed UniProt FASTA header")
-            match = re.search(r"\bSV=(\d+)", header)
-            taxonomy = re.search(r"\bOX=(\d+)", header)
+            match = re.search(r"\bSV=(\d+)", entry_header)
+            taxonomy = re.search(r"\bOX=(\d+)", entry_header)
             return _record(
                 parts[1],
                 "".join(sequence),
-                header=header,
+                header=entry_header,
                 metadata={
                     "entry": parts[2].split()[0],
                     "taxonomy": taxonomy.group(1) if taxonomy else None,
@@ -159,14 +160,14 @@ def read_reference(path, reference_format):
                     continue
                 if line.startswith(">"):
                     if header is not None:
-                        yield finish()
+                        yield finish(header)
                     header, sequence = line[1:], []
                 elif header is None:
                     raise ValueError("Sequence before FASTA header")
                 else:
                     sequence.append(line)
         if header is not None:
-            yield finish()
+            yield finish(header)
     elif reference_format == "uniprot_dat_gzip":
         tags, sequence, in_sequence = defaultdict(list), [], False
         with gzip.open(path, "rt") as stream:
@@ -176,9 +177,9 @@ def read_reference(path, reference_format):
                     accessions = " ".join(tags["AC"]).replace(";", " ").split()
                     size = re.search(r"(\d+) AA", " ".join(tags["SQ"]))
                     version = [
-                        re.search(r"sequence version (\d+)", x).group(1)
+                        m.group(1)
                         for x in tags["DT"]
-                        if "sequence version " in x
+                        if (m := re.search(r"sequence version (\d+)", x)) is not None
                     ]
                     seq = "".join(sequence)
                     if (

@@ -167,7 +167,7 @@ def compile_contrasts(source, destination):
             "reference_peptide_id": None,
             "posterior_error_probability": pep,
         }
-        if not reasons:
+        if not reasons and parent is not None:
             eligible[parent].append(pid)
 
     for decision in decisions.values():
@@ -178,14 +178,18 @@ def compile_contrasts(source, destination):
             decision.update(status="excluded", reasons_json=_json(sorted(set(reasons))))
     examples, parent_rows, contributors = [], [], []
     for parent, members in sorted(eligible.items()):
-        if len(members) < 2:
+        if parent is None or len(members) < 2:
             continue
+        parent_sha = str(parent)
         if len({components[p]["dependency_group_id"] for p in members}) != 1:
             raise ValueError("Same-parent peptides cross original dependency components")
         reference = min(
             members,
             key=lambda p: _hash(
-                "pxd018722-native-reference-v1|" + parent + "|" + peptides[p]["peptide_sequence"]
+                "pxd018722-native-reference-v1|"
+                + parent_sha
+                + "|"
+                + peptides[p]["peptide_sequence"]
             ),
         )
         group = components[reference]["dependency_group_id"]
