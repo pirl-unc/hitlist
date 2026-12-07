@@ -691,3 +691,112 @@ def test_lineage_coverage_counts_profiled_arms_only():
     assert cov.loc[28228285, "lineage_status"] == "covered"
     assert cov.loc[29557506, "n_curated_arms"] == 7
     assert cov.loc[29557506, "lineage_status"] == "covered"
+
+
+def test_wave4_specimen_lineage_coverage_and_scull_pandey_reanalysis_link():
+    """#680 Wave 4: 30 primary-source cohorts (zero partial studies remaining), zero
+    fabricated specimen/acquisition IDs, named Leddy 2025 & Pfammatter 2020 donors,
+    and Scull 2021 (34509645) <-> Pandey 2020 (32387766) PXD015039 reanalysis link."""
+    from hitlist.curation import load_pmid_overrides
+    from hitlist.qc import lineage_coverage
+
+    registry = load_lineage()
+    overrides = load_pmid_overrides()
+    wave4_pmids = {
+        28904123,
+        35154160,
+        29786170,
+        33936100,
+        41440022,
+        25576301,
+        32502341,
+        36010968,
+        41191777,
+        34932366,
+        42228098,
+        27846572,
+        34171305,
+        25502872,
+        36241641,
+        34509645,
+        36656713,
+        32488085,
+        26783342,
+        25418920,
+        27920218,
+        36215666,
+        23481700,
+        36284347,
+        26154972,
+        29493099,
+        29632711,
+        29508533,
+        37938771,
+        28834231,
+    }
+    wave4_ctxs = [c for c in registry["contexts"] if int(c["pmid"]) in wave4_pmids]
+    assert {int(c["pmid"]) for c in wave4_ctxs} == wave4_pmids
+
+    for ctx in wave4_ctxs:
+        pmid = int(ctx["pmid"])
+        valid_cids = {
+            s["condition_id"]
+            for s in overrides[pmid].get("ms_samples", [])
+            if s.get("profiled", True) is not False
+        }
+        assert ctx["condition_id"] in valid_cids
+        assert ctx.get("specimen", {"status": "unknown"})["status"] == "unknown"
+        assert ctx.get("acquisition", {"status": "unknown"})["status"] == "unknown"
+
+    # Both previously partial cohorts (25576301, 27846572) are now fully covered.
+    obs = pd.DataFrame(
+        {
+            "pmid": [25576301, 27846572, 34509645, 32387766, 41191777, 32502341],
+            "evidence_row_id": [f"w4:{i}" for i in range(6)],
+        }
+    )
+    cov = lineage_coverage(observations=obs).set_index("pmid")
+    assert set(cov["lineage_status"]) == {"covered"}
+
+    # Scull 2021 (34509645) reanalyzes Pandey 2020 PRIDE PXD015039 (32387766) ->
+    # split grouping must keep both studies in the same partition.
+    rows = pd.DataFrame(
+        {
+            "evidence_row_id": [
+                "ms:pandey:thp1",
+                "ms:scull:thp1",
+                "ms:leddy:d1",
+                "ms:pfammatter:10h080",
+                "ms:dimarco:c0602",
+                "ms:stopfer:skmel5",
+            ],
+            "pmid": [32387766, 34509645, 41191777, 32502341, 28904123, 32488085],
+            "condition_id": [
+                "thp_1_aml",
+                "thp_1_aml",
+                "leddy_2025_modc_donor1_mtb",
+                "b_all_10h080_xenograft",
+                "c1r_hla_c_06_02",
+                "sk_mel_5_dmso",
+            ],
+            "sample_attribution": "curated_sample_label",
+            "evidence_kind": "ms",
+            "peptide": [f"WAVE4PEP{i}K" for i in range(6)],
+            "mhc_restriction": "HLA-A*02:01",
+            "has_peptide_level_allele": True,
+        }
+    )
+    attached = attach_lineage(rows, registry)
+    assert json.loads(attached.iloc[0]["experimental_origin_ids"]) == ["origin:PXD015039:thp_1_aml"]
+    assert json.loads(attached.iloc[1]["experimental_origin_ids"]) == ["origin:PXD015039:thp_1_aml"]
+    assert json.loads(attached.iloc[2]["donor_ids"]) == ["donor:PXD055952:donor1"]
+    assert json.loads(attached.iloc[3]["donor_ids"]) == ["donor:PXD017918:10H080"]
+
+    assigned, _ = assign_lineage_grouped_splits(
+        rows,
+        fractions={"train": 0.5, "val": 0.25, "test": 0.25},
+        group_axes=("experimental_origin", "specimen", "donor"),
+        policy="independent_experiments",
+    )
+    by_id = assigned.set_index("evidence_row_id")["split_partition"].to_dict()
+    assert by_id["ms:pandey:thp1"] == by_id["ms:scull:thp1"]
