@@ -437,7 +437,8 @@ fi
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHON", "VIRTUAL_ENV")}
     env["PATH"] = f"{tmp_path}{os.pathsep}{os.environ['PATH']}"
     for script in ("lint.sh", "format.sh"):
-        subprocess.run(["bash", script], cwd=REPO, env=env, check=True, capture_output=True)
+        shutil.copy(REPO / script, tmp_path / script)
+        subprocess.run(["bash", script], cwd=tmp_path, env=env, check=True, capture_output=True)
     assert ruff_calls.read_text().splitlines() == ["check", "format --check", "format"]
     assert ty_calls.read_text().splitlines() == [
         f"check --error-on-warning --python {fake_python} hitlist"
