@@ -4142,6 +4142,13 @@
     study_label: Shapiro 2025 — HLA-I antigen processing KO panel
     title: Deleterious KOs in the HLA Class I Antigen Processing and Presentation Machinery Induce Distinct Changes in the Immunopeptidome
     override: cell_line
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: >
+      All 117,655 supplementary per-KO CSV rows route 1-to-1 to their matching HAP1 KO arm via
+      cell_name. The 27,734 IEDB-deposited rows added in the late-2026 export record peptides
+      positively eluted across multiple KO arms in assay_comments (e.g. "eluted from CALR KO
+      cells; eluted from WT cells") under a single HAP1 cell_name, so multi-arm ambiguity on the
+      IEDB rows reflects shared biological detection across isogenic KO arms.
     note: >
       Isogenic panel of 11 single-gene CRISPR KOs in HAP1 (near-haploid CML-derived cell line).
       Most comprehensive HLA-I antigen-processing-machinery perturbation study to date.
@@ -4656,6 +4663,11 @@
     study_label: Shraibman 2016 — GBM + decitabine
     title: Human Leukocyte Antigen (HLA) Peptides Derived from Tumor Antigens Induced by Inhibition of DNA Methylation for Development of Drug-facilitated Immunotherapy
     override: cell_line
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: >
+      27,189 of 36,257 IEDB rows carry assay_comments stating "The epitope was eluted from
+      untreated cells. The epitope was eluted from Decitabine-treated cells.", positively
+      observing the same peptide in both untreated and decitabine-treated GBM arms.
     note: >
       3 GBM cell lines each profiled ± decitabine (DAC). DAC is a DNMT inhibitor that demethylates promoters
       and induces CTA expression (MAGE, SSX, GAGE families). 3 biological replicates per condition. All
@@ -6210,26 +6222,45 @@
     title: "A Wider and Deeper Peptide-Binding Groove for the Class I Molecules from B15 Compared with B19 Chickens Correlates with Relative Resistance to Marek's Disease"
     override:
     species: Gallus gallus (chicken)
+    arm_resolution: resolved
+    arm_resolution_note: >
+      All 1,247 IEDB rows reach their arm once the MDCC-265L B19/B19 lymphoblastoid line (1,230
+      B19 class I liver B-cell rows naming MDCC-265L in antigen_processing_comments) is separated
+      from primary BWEL blood PBMCs typed to IPD-MHC Gaga-BF2*015:01 (5 rows, B15/BF2*1501) and
+      Gaga-BF2*015:02 (12 rows, B19/BF2*1901).
     note: >
-      BF2*1501 (B15) and BF2*1901 (B19) immunopeptidomics + X-ray crystallography. B15 wider/deeper groove
-      correlates with MD resistance. In IEDB.
+      BF2*1501 (B15, IPD-MHC Gaga-BF2*015:01) and BF2*1901 (B19, IPD-MHC Gaga-BF2*015:02)
+      immunopeptidomics + X-ray crystallography. B15 wider/deeper groove correlates with MD
+      resistance. In IEDB: 1,230 peptides from MDCC-265L (MDV-transformed P-line B19/B19 liver
+      lymphoblastoid cell line) and 17 peptides from homozygous BWEL B15/B19 blood PBMCs.
     ms_samples:
-      - sample_label: B15 chicken cells (BF2*1501)
+      - sample_label: B15 chicken PBMCs (BF2*1501)
+        source: "Primary blood PBMCs from homozygous BWEL line BW/G 5 (B15/B15) chickens"
         condition: unperturbed
         condition_id: "b15_chicken_cells_bf2_1501"
         condition_status: "annotated"
         condition_evidence: "curated_text"
         condition_control: "untreated"
         mhc_class: I
-        mhc: "Gaga-BF2*1501"
-      - sample_label: B19 chicken cells (BF2*1901)
+        mhc: "Gaga-BF2*015:01"
+      - sample_label: B19 chicken PBMCs (BF2*1901)
+        source: "Primary blood PBMCs from homozygous BWEL line BW/G 7 (B19/B19) chickens"
         condition: unperturbed
         condition_id: "b19_chicken_cells_bf2_1901"
         condition_status: "annotated"
         condition_evidence: "curated_text"
         condition_control: "untreated"
         mhc_class: I
-        mhc: "Gaga-BF2*1901"
+        mhc: "Gaga-BF2*015:02"
+      - sample_label: MDCC-265L liver B cell lymphoblastoid line
+        source: "MDCC-265L MDV-transformed liver lymphoblastoid B-cell line (inbred P-line MHC B19/B19)"
+        condition: "unperturbed — MDV-transformed B19/B19 lymphoblastoid cell line"
+        condition_id: "mdcc_265l_b19_lymphoblastoid_bf2_1901"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: I
+        mhc: "Gaga-BF2*015:02"
   - pmid: 15972670
     study_label: Hickman-Miller 2005 — Mamu class I (6 alleles)
     title: Rhesus macaque MHC class I molecules present HLA-B-like peptides
@@ -20665,6 +20696,17 @@
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "HLA class II"
+      - sample_label: "Primary human NSCLC lung tumor specimens (HLA-E non-classical)"
+        n_samples: 1
+        source: "Direct ex vivo primary human NSCLC surgical tumor tissue"
+        condition: "primary NSCLC lung tumor ex vivo (HLA-E)"
+        condition_id: neumann_2013_nsclc_non_classical
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC11028602; IEDB assay/28531545 (VMAPRTLVL on HLA-E)"
+        condition_material: direct_ex_vivo
+        mhc_class: non-classical
+        mhc: "HLA-E"
 
   - pmid: 40466865
     study_label: "Cobos-Figueroa 2025 — monoallelic C1R HLA-B*27:05, B*14:03, and B*14:02 peptidomes"
@@ -22093,6 +22135,17 @@
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "HLA class II"
+      - sample_label: "Primary human NSCLC lung tumor specimens (HLA-E non-classical)"
+        n_samples: 1
+        source: "Direct ex vivo primary human NSCLC surgical tumor tissue"
+        condition: "primary NSCLC lung tumor ex vivo (HLA-E)"
+        condition_id: neumann_2013_nsclc_non_classical
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC11028602; IEDB assay/28531545 (VMAPRTLVL on HLA-E)"
+        condition_material: direct_ex_vivo
+        mhc_class: non-classical
+        mhc: "HLA-E"
       - sample_label: "C57BL/6 mouse splenocytes (H2-AA*b/AB*b)"
         species: "Mus musculus"
         n_samples: 1
@@ -22510,6 +22563,17 @@
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "HLA class II"
+      - sample_label: "Primary human NSCLC lung tumor specimens (HLA-E non-classical)"
+        n_samples: 1
+        source: "Direct ex vivo primary human NSCLC surgical tumor tissue"
+        condition: "primary NSCLC lung tumor ex vivo (HLA-E)"
+        condition_id: neumann_2013_nsclc_non_classical
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC11028602; IEDB assay/28531545 (VMAPRTLVL on HLA-E)"
+        condition_material: direct_ex_vivo
+        mhc_class: non-classical
+        mhc: "HLA-E"
 
   - pmid: 37073954
     study_label: "Leddy 2023 — M. tuberculosis-infected human macrophage HLA-I"
@@ -22726,6 +22790,17 @@
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "HLA class II"
+      - sample_label: "Primary human NSCLC lung tumor specimens (HLA-E non-classical)"
+        n_samples: 1
+        source: "Direct ex vivo primary human NSCLC surgical tumor tissue"
+        condition: "primary NSCLC lung tumor ex vivo (HLA-E)"
+        condition_id: neumann_2013_nsclc_non_classical
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC11028602; IEDB assay/28531545 (VMAPRTLVL on HLA-E)"
+        condition_material: direct_ex_vivo
+        mhc_class: non-classical
+        mhc: "HLA-E"
 
   - pmid: 22348091
     study_label: "Karle 2012 — LPS-matured human moDCs pulsed with Bet v 1 pollen allergen"
@@ -22873,6 +22948,17 @@
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "HLA class II"
+      - sample_label: "Primary human NSCLC lung tumor specimens (HLA-E non-classical)"
+        n_samples: 1
+        source: "Direct ex vivo primary human NSCLC surgical tumor tissue"
+        condition: "primary NSCLC lung tumor ex vivo (HLA-E)"
+        condition_id: neumann_2013_nsclc_non_classical
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC11028602; IEDB assay/28531545 (VMAPRTLVL on HLA-E)"
+        condition_material: direct_ex_vivo
+        mhc_class: non-classical
+        mhc: "HLA-E"
 
   - pmid: 19117535
     study_label: "Muixí 2008 (Adv Immunol) — autoimmune thyroiditis HLA-DR"
@@ -22897,6 +22983,17 @@
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "HLA class II"
+      - sample_label: "Primary human NSCLC lung tumor specimens (HLA-E non-classical)"
+        n_samples: 1
+        source: "Direct ex vivo primary human NSCLC surgical tumor tissue"
+        condition: "primary NSCLC lung tumor ex vivo (HLA-E)"
+        condition_id: neumann_2013_nsclc_non_classical
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC11028602; IEDB assay/28531545 (VMAPRTLVL on HLA-E)"
+        condition_material: direct_ex_vivo
+        mhc_class: non-classical
+        mhc: "HLA-E"
 
   - pmid: 17145369
     study_label: "Gebreselassie 2006 — human B-cell line HLA-B*51:01 class I peptidome"
@@ -23077,6 +23174,17 @@
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "HLA class II"
+      - sample_label: "Primary human NSCLC lung tumor specimens (HLA-E non-classical)"
+        n_samples: 1
+        source: "Direct ex vivo primary human NSCLC surgical tumor tissue"
+        condition: "primary NSCLC lung tumor ex vivo (HLA-E)"
+        condition_id: neumann_2013_nsclc_non_classical
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC11028602; IEDB assay/28531545 (VMAPRTLVL on HLA-E)"
+        condition_material: direct_ex_vivo
+        mhc_class: non-classical
+        mhc: "HLA-E"
 
   - pmid: 26707565
     study_label: "Zhou 2016 — HEK293T HLA-DQ2/DQ8/DQ5/DQ6 transfectants (+/- HLA-DM)"
@@ -23390,3 +23498,476 @@
       carrying Glu69) and its E69K (Lys69) mutant (#1083).
     mhc_restriction_rewrites:
       "HLA-DPA1*01:03/DPB1*02:12 E69K mutant": "HLA-DPA1*01:03/DPB1*02:01 E69K mutant"
+
+  - pmid: 36583994
+    study_label: "PMID 36583994 — BALB/c mouse PBMC Brucella immunopeptidome (H2-d I+II)"
+    title: "Identification of potential antigenic peptides of Brucella through proteome and peptidome"
+    species: "Mus musculus"
+    override: healthy
+    arm_resolution: resolved
+    arm_resolution_note: "Single BALB/c PBMC cohort cleanly split by MHC class (764 H2 class I, 336 H2 class II)."
+    note: >
+      BALB/c (H2-d) mouse PBMC MHC-I and MHC-II immunopeptidome (1,100 rows in IEDB; Vet Med Sci
+      2023, PMC9856995, doi:10.1002/vms3.1048) after Brucella challenge. #13.
+    ms_samples:
+      - sample_label: "BALB/c mouse PBMCs — Brucella challenge (H2 class I)"
+        condition: "Brucella challenge, BALB/c PBMCs"
+        condition_id: pmid_36583994_balbc_pbmc_class_i
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC9856995; IEDB host=BALB/c"
+        condition_material: direct_ex_vivo
+        condition_infection: "Brucella"
+        mhc_class: I
+        mhc: "H2-K*d H2-D*d H2-L*d"
+      - sample_label: "BALB/c mouse PBMCs — Brucella challenge (H2 class II)"
+        condition: "Brucella challenge, BALB/c PBMCs"
+        condition_id: pmid_36583994_balbc_pbmc_class_ii
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC9856995; IEDB host=BALB/c"
+        condition_material: direct_ex_vivo
+        condition_infection: "Brucella"
+        mhc_class: II
+        mhc: "H2-AA*d/AB*d H2-EA*d/EB*d"
+
+  - pmid: 20484733
+    study_label: "de Verteuil 2010 — C57BL/6 BMDC WT vs LMP7/MECL-1 dKO (H2-b)"
+    title: "Deletion of immunoproteasome subunits imprints on the transcriptome and has a broad impact on peptides presented by major histocompatibility complex I molecules"
+    species: "Mus musculus"
+    override: activated_apc
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "C57BL/6 WT and Psmb8/Psmb10 (LMP7/MECL-1) double-KO BMDCs share H2-K*b/H2-D*b and non-classical H2-Q1/Q2 elutions; IEDB splits host across C57BL/6 (417) and generic mouse (416) without a KO column."
+    note: >
+      Primary C57BL/6 mouse bone-marrow-derived dendritic cell MHC-I immunopeptidome comparing WT
+      vs Psmb8/Psmb10 (LMP7/MECL-1) double-KO (833 rows in IEDB: 693 classical H2-K*b/D*b + 140
+      non-classical H2-Q1/Q2; de Verteuil et al., Mol Cell Proteomics 2010, PMC2938112). Contract
+      documented in de_verteuil_2010_dc_20484733.json. #13.
+    perturbations:
+      - "Psmb8 (LMP7) + Psmb10 (MECL-1) double knockout"
+    ms_samples:
+      - sample_label: "C57BL/6 BMDCs WT (H2-b classical class I)"
+        n_samples: 3
+        condition: "unperturbed WT C57BL/6 BMDCs"
+        condition_id: de_verteuil_2010_bmdc_wt_class_i
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC2938112; de_verteuil_2010_dc_20484733.json"
+        condition_control: untreated
+        condition_control_for: de_verteuil_2010_bmdc_lmp7_mecl1_dko_class_i
+        condition_material: cultured
+        mhc_class: I
+        mhc: "H2-K*b H2-D*b"
+      - sample_label: "C57BL/6 BMDCs Psmb8/Psmb10 dKO (H2-b classical class I)"
+        n_samples: 3
+        condition: "Psmb8 (LMP7) + Psmb10 (MECL-1) double knockout"
+        condition_id: de_verteuil_2010_bmdc_lmp7_mecl1_dko_class_i
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC2938112; de_verteuil_2010_dc_20484733.json"
+        condition_combination: simultaneous
+        condition_knockout_genes: "PSMB10;PSMB8"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "H2-K*b H2-D*b"
+      - sample_label: "C57BL/6 BMDCs (H2-Q1/H2-Q2 non-classical)"
+        n_samples: 3
+        condition: "C57BL/6 BMDCs (WT / Psmb8+Psmb10 dKO non-classical H2-Q)"
+        condition_id: de_verteuil_2010_bmdc_non_classical
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC2938112; IEDB H2-Q1/H2-Q2 rows"
+        condition_material: cultured
+        mhc_class: non-classical
+        mhc: "H2-Q1 H2-Q2"
+
+  - pmid: 20173027
+    study_label: "Blanchard 2010 — C57BL/6 splenocytes WT vs ERAAP/ERAP1 KO (H2-b)"
+    title: "Endoplasmic reticulum aminopeptidase associated with antigen processing defines the composition and structure of MHC class I peptide repertoire in normal and virus-infected cells"
+    species: "Mus musculus"
+    override: healthy
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "C57BL/6 WT (430 rows) and B6.ERAAP-/- (160 rows) splenocytes share H2-K*b/H2-D*b; host and antigen_processing_comments distinguish most ERAAP-/- rows while shared ligands overlap."
+    note: >
+      Primary C57BL/6 mouse splenocyte MHC-I immunopeptidome comparing WT vs ERAAP (ERAP1) KO
+      (590 rows in IEDB; Blanchard et al., J Immunol 2010, PMC3087292). #13.
+    perturbations:
+      - "ERAAP (ERAP1) knockout"
+    ms_samples:
+      - sample_label: "C57BL/6 WT splenocytes (H2-b)"
+        condition: "unperturbed WT C57BL/6 splenocytes"
+        condition_id: blanchard_2010_b6_wt_splenocytes
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3087292; IEDB host=C57BL/6"
+        condition_control: untreated
+        condition_control_for: blanchard_2010_b6_eraap_ko_splenocytes
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "H2-K*b H2-D*b"
+      - sample_label: "C57BL/6 ERAAP-/- (ERAP1 KO) splenocytes (H2-b)"
+        condition: "ERAAP (ERAP1) knockout splenocytes"
+        condition_id: blanchard_2010_b6_eraap_ko_splenocytes
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3087292; IEDB host=B6.ERAAP null"
+        condition_combination: single
+        condition_knockout_genes: "ERAP1"
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "H2-K*b H2-D*b"
+
+  - pmid: 18299400
+    study_label: "Fortier 2008 — C57BL/6 EL4 thymoma vs normal thymocytes (H2-b)"
+    title: "The MHC class I peptide repertoire is molded by the transcriptome"
+    species: "Mus musculus"
+    override: cell_line
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "EL4 thymoma (295 rows) and normal C57BL/6 thymocytes (189 rows) are separated by cell_name for classical H2-K*b/D*b while 33 non-classical H2-Q2 rows span both tissues."
+    note: >
+      Comparative MHC-I immunopeptidome of C57BL/6 EL4 T-cell lymphoma vs normal C57BL/6
+      thymocytes (484 rows in IEDB: 451 classical H2-K*b/D*b + 33 non-classical H2-Q2; Fortier
+      et al., J Exp Med 2008, PMC2275383). #13.
+    ms_samples:
+      - sample_label: "EL4 murine T-cell lymphoma (H2-b class I)"
+        condition: "cultured EL4 thymoma cell line"
+        condition_id: fortier_2008_el4_class_i
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC2275383; IEDB cell_name=EL4 cell"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "H2-K*b H2-D*b"
+      - sample_label: "C57BL/6 normal thymocytes (H2-b class I)"
+        condition: "ex vivo normal C57BL/6 thymocytes"
+        condition_id: fortier_2008_thymocytes_class_i
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC2275383; IEDB cell_name=thymocyte"
+        condition_control: untreated
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "H2-K*b H2-D*b"
+      - sample_label: "EL4 / C57BL/6 thymocytes (H2-Q2 non-classical)"
+        condition: "EL4 thymoma and C57BL/6 thymocytes (H2-Q2)"
+        condition_id: fortier_2008_non_classical
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC2275383; IEDB H2-Q2 rows"
+        condition_material: cultured
+        mhc_class: non-classical
+        mhc: "H2-Q2"
+
+  - pmid: 33822842
+    study_label: "Wan 2021 — NOD mouse blood B cell I-Ag7 immunopeptidome"
+    title: "Blood leukocytes recapitulate diabetogenic peptide-MHC-II complexes displayed in the pancreatic islets"
+    species: "Mus musculus"
+    override: healthy
+    arm_resolution: resolved
+    arm_resolution_note: "Single NOD mouse peripheral blood B-cell I-Ag7 (H2-AA*d/AB*g7) cohort (453 rows)."
+    note: >
+      NOD mouse peripheral blood B-cell MHC-II (I-Ag7, H2-AA*d/AB*g7) immunopeptidome profiled
+      after glucose challenge and at baseline (453 rows in IEDB; Wan et al., J Exp Med 2021,
+      PMC8034384). #13.
+    ms_samples:
+      - sample_label: "NOD mouse peripheral blood B cells (H2-AA*d/AB*g7)"
+        condition: "NOD mouse peripheral blood B cells (± glucose challenge)"
+        condition_id: wan_2021_nod_blood_b_cells
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC8034384; IEDB host=NOD"
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        mhc: "H2-AA*d/AB*g7"
+
+  - pmid: 21952136
+    study_label: "Caron 2011 — EL4 mouse T lymphoma + rapamycin (mTOR inhibition, H2-b)"
+    title: "The MHC I immunopeptidome conveys to the cell surface an integrative view of cellular regulation"
+    species: "Mus musculus"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "EL4 rapamycin-treated cohort split cleanly by MHC class (387 classical H2-K*b/D*b, 35 non-classical H2-Q1/Q2)."
+    note: >
+      EL4 murine T-cell lymphoma (H2-b) treated with 20 ng/mL rapamycin (mTOR inhibitor) to probe
+      translational/autophagy remodeling of the MHC-I ligandome (422 rows in IEDB: 387 H2-K*b/D*b
+      + 35 H2-Q1/Q2; Caron et al., Mol Syst Biol 2011, PMC3202804). #13.
+    perturbations:
+      - "Rapamycin 20 ng/mL (mTOR inhibition)"
+    ms_samples:
+      - sample_label: "EL4 murine T-cell lymphoma + rapamycin (H2-b class I)"
+        condition: "rapamycin 20 ng/mL (mTOR inhibition)"
+        condition_id: caron_2011_el4_rapamycin_class_i
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3202804; IEDB antigen_processing_comments"
+        condition_combination: single
+        condition_drugs: "rapamycin"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "H2-K*b H2-D*b"
+      - sample_label: "EL4 murine T-cell lymphoma + rapamycin (H2-Q1/Q2 non-classical)"
+        condition: "rapamycin 20 ng/mL (H2-Q1/Q2 non-classical)"
+        condition_id: caron_2011_el4_rapamycin_non_classical
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3202804; IEDB H2-Q1/H2-Q2 rows"
+        condition_combination: single
+        condition_drugs: "rapamycin"
+        condition_material: cultured
+        mhc_class: non-classical
+        mhc: "H2-Q1 H2-Q2"
+
+  - pmid: 38689020
+    study_label: "PMID 38689020 — NOD NIT-1 pancreatic beta cell ER-stress H2-K*d/D*b peptidome"
+    title: "Immunopeptidome mining reveals a novel ERS-induced target in T1D"
+    species: "Mus musculus"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "Single NIT-1 (NOD pancreatic beta cell line) M1/42 MHC-I cohort (402 rows, H2-K*d/H2-D*b)."
+    note: >
+      NOD mouse NIT-1 pancreatic beta cell line MHC-I immunopeptidome (M1/42 IP; H2-K*d + H2-D*b)
+      profiled under untreated and ER-stress conditions (402 rows in IEDB; Cell Mol Immunol 2024,
+      PMC11143349). #13.
+    ms_samples:
+      - sample_label: "NIT-1 NOD pancreatic beta cell line ± ER stress (H2-K*d/D*b)"
+        condition: "NIT-1 pancreatic beta cells (± ER stress)"
+        condition_id: pmid_38689020_nit1_beta_cells
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC11143349; IEDB cell_name=NIT-1"
+        condition_material: cultured
+        ip_antibody: "M1/42"
+        mhc_class: I
+        mhc: "H2-K*d H2-D*b"
+
+  - pmid: 28935714
+    study_label: "Draheim 2017 — C57BL/6 MutuDC splenic cDC1 Plasmodium berghei MHC-II"
+    title: "Profiling MHC II immunopeptidome of blood-stage malaria reveals that cDC1 control the functionality of parasite-specific CD4 T cells"
+    species: "Mus musculus"
+    override: activated_apc
+    arm_resolution: resolved
+    arm_resolution_note: "Single C57BL/6 MutuDC cDC1 line pulsed with Plasmodium berghei ANKA (390 rows, H2-AA*b/AB*b)."
+    note: >
+      C57BL/6 splenic cDC1 line (MutuDC) incubated with Plasmodium berghei ANKA blood-stage malaria
+      parasites; MHC-II (I-Ab, H2-AA*b/AB*b) immunopeptidome (390 rows in IEDB; Draheim et al.,
+      EMBO Mol Med 2017, PMC5666312). #13.
+    ms_samples:
+      - sample_label: "C57BL/6 MutuDC splenic cDC1 + Plasmodium berghei (H2-AA*b/AB*b)"
+        condition: "MutuDC cDC1 pulsed with Plasmodium berghei ANKA"
+        condition_id: draheim_2017_mutudc_pberghei
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5666312; IEDB antigen_processing_comments"
+        condition_infection: "Plasmodium berghei ANKA"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "H2-AA*b/AB*b"
+
+  - pmid: 23386199
+    study_label: "PMID 23386199 — C57BL/6 splenocyte MHC-II in WT, ERAP1 KO, and TAP1 KO"
+    title: "Sculpting MHC class II-restricted self and non-self peptidome by the class I Ag-processing machinery and its impact on Th-cell responses"
+    species: "Mus musculus"
+    override: healthy
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "C57BL/6 WT, ERAAP-/- (ERAP1 KO), and TAP1-/- splenocytes share H2-AA*b/AB*b; IEDB assay_comments report multi-genotype detection combinations per peptide."
+    note: >
+      C57BL/6 splenocyte MHC-II (I-Ab, H2-AA*b/AB*b) immunopeptidome comparing WT, ERAAP-/- (ERAP1
+      KO), and TAP1-/- mice (380 rows in IEDB; Eur J Immunol 2013, PMC3798073). #13.
+    perturbations:
+      - "ERAAP (ERAP1) knockout"
+      - "TAP1 knockout"
+    ms_samples:
+      - sample_label: "C57BL/6 WT splenocytes (H2-AA*b/AB*b)"
+        condition: "unperturbed WT C57BL/6 splenocytes"
+        condition_id: pmid_23386199_b6_wt_splenocytes
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3798073; IEDB assay_comments"
+        condition_control: untreated
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        mhc: "H2-AA*b/AB*b"
+      - sample_label: "C57BL/6 ERAAP-/- splenocytes (H2-AA*b/AB*b)"
+        condition: "ERAAP (ERAP1) knockout splenocytes"
+        condition_id: pmid_23386199_b6_erap1_ko_splenocytes
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3798073; IEDB assay_comments"
+        condition_combination: single
+        condition_knockout_genes: "ERAP1"
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        mhc: "H2-AA*b/AB*b"
+      - sample_label: "C57BL/6 TAP1-/- splenocytes (H2-AA*b/AB*b)"
+        condition: "TAP1 knockout splenocytes"
+        condition_id: pmid_23386199_b6_tap1_ko_splenocytes
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3798073; IEDB assay_comments"
+        condition_combination: single
+        condition_knockout_genes: "TAP1"
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        mhc: "H2-AA*b/AB*b"
+
+  - pmid: 18250455
+    study_label: "Karunakaran 2008 — C57BL/6 BMDC Chlamydia muridarum immunopeptidome (I+II)"
+    title: "Immunoproteomic discovery of novel T cell antigens from the obligate intracellular pathogen Chlamydia"
+    species: "Mus musculus"
+    override: activated_apc
+    arm_resolution: resolved
+    arm_resolution_note: "Single C57BL/6 Chlamydia-infected BMDC cohort cleanly split by MHC class (178 H2-b class I, 158 H2-AA*b/AB*b class II)."
+    note: >
+      C57BL/6 mouse bone-marrow-derived dendritic cells infected with Chlamydia muridarum; MHC-I
+      (H2-K*b/H2-D*b) and MHC-II (H2-AA*b/AB*b) immunopeptidome (336 rows in IEDB; Karunakaran
+      et al., J Immunol 2008, doi:10.4049/jimmunol.180.4.2459). #13.
+    ms_samples:
+      - sample_label: "C57BL/6 BMDCs + Chlamydia muridarum (H2-b class I)"
+        condition: "Chlamydia muridarum infected C57BL/6 BMDCs (MHC-I)"
+        condition_id: karunakaran_2008_bmdc_chlamydia_class_i
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "doi:10.4049/jimmunol.180.4.2459; IEDB"
+        condition_infection: "Chlamydia muridarum"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "H2-K*b H2-D*b"
+      - sample_label: "C57BL/6 BMDCs + Chlamydia muridarum (H2-AA*b/AB*b class II)"
+        condition: "Chlamydia muridarum infected C57BL/6 BMDCs (MHC-II)"
+        condition_id: karunakaran_2008_bmdc_chlamydia_class_ii
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "doi:10.4049/jimmunol.180.4.2459; IEDB"
+        condition_infection: "Chlamydia muridarum"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "H2-AA*b/AB*b"
+
+  - pmid: 20485683
+    study_label: "PMID 20485683 — C57BL/6 splenocyte MHC-II WT vs GILT/IFI30 KO (H2-AA*b/AB*b)"
+    title: "Comparative quantitative mass spectrometry analysis of MHC class II-associated peptides reveals a role for GILT in formation of self-peptide repertoire"
+    species: "Mus musculus"
+    override: healthy
+    arm_resolution: no_row_discriminator
+    arm_resolution_note: "All 303 IEDB rows share identical host (C57BL/6), cell_name (splenocyte), and antigen_processing_comments without a per-row WT vs GILT-/- column."
+    note: >
+      C57BL/6 splenocyte MHC-II (I-Ab, H2-AA*b/AB*b) quantitative comparison of WT vs GILT
+      (IFI30, gamma-interferon-inducible lysosomal thiol reductase) knockout mice (303 rows in
+      IEDB; PLoS One 2010, PMC2868880). #13.
+    perturbations:
+      - "GILT (IFI30) knockout"
+    ms_samples:
+      - sample_label: "C57BL/6 WT splenocytes (H2-AA*b/AB*b)"
+        condition: "unperturbed WT C57BL/6 splenocytes"
+        condition_id: pmid_20485683_b6_wt_splenocytes
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC2868880; IEDB"
+        condition_control: untreated
+        condition_control_for: pmid_20485683_b6_gilt_ko_splenocytes
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        mhc: "H2-AA*b/AB*b"
+      - sample_label: "C57BL/6 GILT-/- (IFI30 KO) splenocytes (H2-AA*b/AB*b)"
+        condition: "GILT (IFI30) knockout splenocytes"
+        condition_id: pmid_20485683_b6_gilt_ko_splenocytes
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC2868880; IEDB antigen_processing_comments"
+        condition_combination: single
+        condition_knockout_genes: "IFI30"
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        mhc: "H2-AA*b/AB*b"
+
+  - pmid: 31361958
+    study_label: "PMID 31361958 — C57BL/6 TAP1-KO mouse splenocyte MHC-I ligandome"
+    title: "Natural Spleen Cell Ligandome in Transporter Antigen Processing-Deficient Mice"
+    species: "Mus musculus"
+    override: healthy
+    arm_resolution: resolved
+    arm_resolution_note: "Single C57BL/6 TAP1-null splenocyte cohort (295 rows, H2-K*b/H2-D*b)."
+    note: >
+      TAP-independent MHC-I ligandome eluted from C57BL/6 TAP1-/- mouse splenocytes (295 rows in
+      IEDB; J Proteome Res 2019, doi:10.1021/acs.jproteome.9b00416). #13.
+    perturbations:
+      - "TAP1 knockout"
+    ms_samples:
+      - sample_label: "C57BL/6 TAP1-/- splenocytes (H2-b)"
+        condition: "TAP1 knockout mouse splenocytes"
+        condition_id: pmid_31361958_b6_tap1_ko_splenocytes
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "doi:10.1021/acs.jproteome.9b00416; IEDB host=C57BL/6 TAP null"
+        condition_combination: single
+        condition_knockout_genes: "TAP1"
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "H2-K*b H2-D*b"
+
+  - pmid: 41417904
+    study_label: "PMID 41417904 — C57BL/6 Vaccinia virus multi-cell-type MHC-I immunopeptidome"
+    title: "A poxvirus model reveals general correlates of antigen presentation and immunogenicity for vaccine design"
+    species: "Mus musculus"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "Single C57BL/6 Vaccinia-infected multi-cell-type cohort (BMDC, DC2.4, MC57G, primary fibroblast; 210 rows, H2-K*b/H2-D*b)."
+    note: >
+      C57BL/6 mouse Vaccinia virus (VACV) MHC-I (H2-K*b/H2-D*b) immunopeptidome across primary
+      BMDCs, DC2.4, MC57G fibroblasts, and primary fibroblasts (210 rows in IEDB; Sci Adv 2025,
+      PMC12716421, doi:10.1126/sciadv.aea8105). #13.
+    ms_samples:
+      - sample_label: "C57BL/6 VACV-infected APCs and fibroblasts (H2-b)"
+        condition: "Vaccinia virus (VACV) infected C57BL/6 cells (BMDC, DC2.4, MC57G, fibroblast)"
+        condition_id: pmid_41417904_b6_vacv_panel
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC12716421; IEDB antigen_processing_comments"
+        condition_infection: "Vaccinia virus"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "H2-K*b H2-D*b"
+
+  - pmid: 19224205
+    study_label: "PMID 19224205 — C57BL/6 healthy mouse splenocyte MHC-I ligandome"
+    title: "Identification of naturally processed ligands in the C57BL/6 mouse using large-scale mass spectrometric peptide sequencing and bioinformatics prediction"
+    species: "Mus musculus"
+    override: healthy
+    arm_resolution: resolved
+    arm_resolution_note: "Single unperturbed C57BL/6 splenocyte cohort (175 rows, H2-K*b/H2-D*b)."
+    note: >
+      Baseline C57BL/6 mouse splenocyte MHC-I (H2-K*b/H2-D*b) immunopeptidome (175 rows in IEDB;
+      Immunogenetics 2009, doi:10.1007/s00251-009-0360-4). #13.
+    ms_samples:
+      - sample_label: "C57BL/6 healthy splenocytes (H2-b)"
+        condition: "unperturbed healthy C57BL/6 splenocytes"
+        condition_id: pmid_19224205_b6_healthy_splenocytes
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "doi:10.1007/s00251-009-0360-4; IEDB"
+        condition_control: untreated
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "H2-K*b H2-D*b"
+
+  - pmid: 30718433
+    study_label: "Croft 2019 — C57BL/6 DC2.4 Vaccinia virus MHC-I immunopeptidome"
+    title: "Most viral peptides displayed by class I MHC on infected cells are immunogenic"
+    species: "Mus musculus"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "Single C57BL/6 DC2.4 Vaccinia-infected cohort (172 rows, H2-K*b/H2-D*b)."
+    note: >
+      C57BL/6 DC2.4 dendritic cell line infected in vitro with Vaccinia virus (VACV); individual
+      H2-K*b and H2-D*b elutions (172 rows in IEDB; Croft et al., PNAS 2019, PMC6386720). #13.
+    ms_samples:
+      - sample_label: "C57BL/6 DC2.4 + Vaccinia virus (H2-b)"
+        condition: "Vaccinia virus (VACV) infected DC2.4 cells"
+        condition_id: croft_2019_dc24_vacv
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC6386720; IEDB antigen_processing_comments"
+        condition_infection: "Vaccinia virus"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "H2-K*b H2-D*b"

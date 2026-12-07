@@ -126,8 +126,8 @@ jobs:
       # Existing per-worker memory guards and both complete test phases remain.
       TEST_SH_MAX: "1"
       PYTEST_ADDOPTS: "-ra"
-      CORPUS_VERSION: v4
-      CORPUS_MANIFEST_SHA256: 2318bc53cdae228285218991d58fbcc2bd7266327cec1dd3ed9a03b1c944a5b7
+      CORPUS_VERSION: v5
+      CORPUS_MANIFEST_SHA256: e7137fc165fb46ab7780c2e41829775bd8c0b415ea4765de9635d04868cc802d
     steps:
       - uses: actions/checkout@v7
         with:
