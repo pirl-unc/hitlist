@@ -669,10 +669,30 @@ def _resolve_ensembl_gtf_path(ensembl) -> Path | None:
     if direct is not None:
         return direct
 
-    # Current pyensembl lazily populates ``ensembl.gtf_path`` only when
-    # ``ensembl.db`` is touched; without this check, every Ensembl release
-    # silently skipped the disk cache and rebuilt from SQLite (#63).
+    # Current pyensembl leaves ``ensembl.gtf_path`` as ``None`` until ``.db``
+    # is opened, and touching ``.db`` on an uninstalled release triggers a
+    # network fetch. Compute the local cached path without side effects first
+    # via ``download_cache.cached_path(gtf_path_or_url)`` (#63).
     try:
+        dc = getattr(ensembl, "download_cache", None)
+        gtf_url = getattr(ensembl, "gtf_path_or_url", None) or getattr(
+            ensembl, "_gtf_path_or_url", None
+        )
+        if dc is not None and gtf_url:
+            cached = dc.cached_path(gtf_url)
+            if cached:
+                p = Path(str(cached))
+                if p.is_file():
+                    return p
+    except Exception:
+        pass
+
+    # If the release is already installed locally (or is a synthetic fake without
+    # ``required_local_files_exist``), fall back to inspecting ``ensembl.db``.
+    try:
+        req_fn = getattr(ensembl, "required_local_files_exist", None)
+        if callable(req_fn) and not req_fn():
+            return None
         db = getattr(ensembl, "db", None)
     except Exception:
         db = None
