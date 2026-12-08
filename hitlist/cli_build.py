@@ -180,6 +180,63 @@ def _add_build_proteomes_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--force", "-f", action="store_true", help="Re-download cached proteomes")
 
 
+def _data_build_quantitative_ms(args: argparse.Namespace) -> None:
+    """Fetch, verify, ingest, and write the shared ``quantitative_ms.parquet`` table."""
+    from .quantitative_ms import build_quantitative_ms
+
+    meta = build_quantitative_ms(
+        datasets=args.dataset or None,
+        source_root=args.source_dir,
+        out_path=args.output,
+        force=args.force,
+        fetch=not args.no_fetch,
+        verbose=True,
+    )
+    print(
+        f"\nWrote {meta['parquet_file']}: {meta['n_rows']:,} rows across "
+        f"{meta['n_datasets']} dataset(s), {meta['n_peptides']:,} unique peptides "
+        f"(sha256={meta['sha256'][:16]}...)."
+    )
+    for ds in meta.get("by_dataset", []):
+        print(
+            f"  - {ds['dataset_id']}: {ds['n_rows']:,} rows, {ds['n_peptides']:,} peptides, "
+            f"observed={ds['n_observed_rows']:,}, missing={ds['n_missing_rows']:,}, "
+            f"units={ds['measurement_units']}, pools={ds['measured_pools']}"
+        )
+
+
+def _add_build_quantitative_ms_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "--dataset",
+        action="append",
+        default=[],
+        help="Registered quantitative MS dataset_id to ingest (repeatable; default: all ingestible)",
+    )
+    p.add_argument(
+        "--source-dir",
+        default=None,
+        help="Directory holding cached/fetched per-dataset source files (default: ~/.hitlist/quantitative_ms_sources)",
+    )
+    p.add_argument(
+        "--output",
+        default=None,
+        help="Output parquet path (default: ~/.hitlist/quantitative_ms/quantitative_ms.parquet)",
+    )
+    p.add_argument(
+        "--no-fetch",
+        action="store_true",
+        default=False,
+        help="Skip downloading remote assets and read only pre-fetched files under --source-dir",
+    )
+    p.add_argument(
+        "--force",
+        "-f",
+        action="store_true",
+        default=False,
+        help="Re-download remote source assets even when cached SHA-256 matches",
+    )
+
+
 def _build_top_level_build_parser(sub: argparse._SubParsersAction) -> None:
     """Register the canonical ``hitlist build`` group."""
     p_build = sub.add_parser(
@@ -206,6 +263,12 @@ def _build_top_level_build_parser(sub: argparse._SubParsersAction) -> None:
     )
     _add_build_proteomes_args(p)
 
+    p = bs.add_parser(
+        "quantitative-ms",
+        help="Fetch, verify, and ingest registered quantitative MS tables into quantitative_ms.parquet",
+    )
+    _add_build_quantitative_ms_args(p)
+
 
 def _handle_build(args: argparse.Namespace) -> None:
     """Dispatch ``hitlist build <subcommand>`` to the same handlers as the
@@ -224,6 +287,7 @@ def _handle_build(args: argparse.Namespace) -> None:
         "mhc-bundle": _data_build,
         "observations": _data_build,
         "proteomes": _data_fetch_proteomes,
+        "quantitative-ms": _data_build_quantitative_ms,
     }
     handlers[cmd](args)
 

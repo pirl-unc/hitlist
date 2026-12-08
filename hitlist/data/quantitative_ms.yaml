@@ -1,17 +1,19 @@
 # Unified quantitative MS immunopeptidomics study registry (#24, #726, #817, #986).
 #
 # Per #986, per-study metadata, license/redistribution status, measurement units,
-# censoring semantics, and adapter wiring live in YAML under hitlist/data/ rather
-# than bespoke per-paper Python package families. All normalized records land in
-# the shared modality table ``quantitative_ms.parquet`` via hitlist.quantitative_ms.
+# censoring semantics, pinned source assets, and adapter wiring live in YAML under
+# hitlist/data/ rather than bespoke per-paper Python package families. All normalized
+# records land in the shared modality table ``quantitative_ms.parquet`` via
+# hitlist.quantitative_ms.
 
-schema_version: 1
+schema_version: 2
 
 studies:
   - dataset_id: shapiro_2025_hap1
     pmid: 40113210
     study_label: "Shapiro 2025 — HAP1 HLA-I antigen processing KO quantitative panel"
     source_adapter: hap1_quantitative
+    ingestion_status: "ingestible"
     source_accessions:
       - PXD056426
     organism_name: "Homo sapiens"
@@ -30,7 +32,29 @@ studies:
       - normalized
     censoring_policy: "missing_distinct_from_zero"
     license_status: "cc_by_4_0"
+    assets_manifest_ref: "hitlist/data/evidence_revisions/hap1_assets.json"
     package_contract_ref: "hitlist/data/evidence_revisions/hap1_contract.json"
+    source_assets:
+      - filename: "mmc5.xlsx"
+        role: "hap1_sample_and_run_design"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC12090245.1/mmc5.xlsx"
+        sha256: "7bfe2706e4e1402f33fe5caa2eefd0ccc89a322c931a52e90bfd9eb3f4b56853"
+        size_bytes: 15874
+      - filename: "mmc6.csv"
+        role: "hap1_hla1_elution_canonical_quantities"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC12090245.1/mmc6.csv"
+        sha256: "e017c1acc7d5fd94c103cd7b927d6a8723e6f756e04d5a2aedd8ede2d434570f"
+        size_bytes: 4648173
+      - filename: "mmc7.csv"
+        role: "hap1_hla1_elution_noncanonical_quantities"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC12090245.1/mmc7.csv"
+        sha256: "3b3941ffb30a73db8e97747ac931cefffffa78b2329ddb36814ba135ae4af140"
+        size_bytes: 7583070
+      - filename: "mmc8.csv"
+        role: "hap1_matched_bulk_proteomics_quantities"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC12090245.1/mmc8.csv"
+        sha256: "067b92da4e7111e946e51714bfe682ea0f16f4782f397cd49d72096c8787f340"
+        size_bytes: 7353467
     notes: >
       Isogenic HAP1 single-gene CRISPR KO panel (11 APM knockouts + WT). Keeps HLA-I
       elution peptide intensities strictly distinct from matched bulk proteomics protein
@@ -41,6 +65,7 @@ studies:
     pmid: 38848214
     study_label: "Nanaware 2024 — Human native lymph & mouse DC MHC-II quantities"
     source_adapter: nanaware_lymph
+    ingestion_status: "ingestible"
     source_accessions:
       - PXD051024
       - PXD044801
@@ -78,8 +103,9 @@ studies:
 
   - dataset_id: stopfer_2020_hipmhc_tmt
     pmid: 32488085
-    study_label: "Stopfer 2020 — hipMHC+TMT absolute copies-per-cell quantification"
-    source_adapter: pride_targeted_table
+    study_label: "Stopfer 2020 — hipMHC+TMT perturbation & absolute fmol quantification"
+    source_adapter: stopfer_2020_hipmhc
+    ingestion_status: "ingestible"
     source_accessions:
       - PXD017407
     organism_name: "Homo sapiens"
@@ -88,24 +114,36 @@ studies:
     measured_pools:
       - hla_class_i_elution
     quantity_kinds:
-      - copies_per_cell
       - tmt_intensity
+      - abundance
     measurement_units:
-      - copies_per_cell
       - tmt_reporter_intensity
+      - fmol
     quantity_scales:
-      - absolute
+      - raw
       - normalized
+      - absolute
     censoring_policy: "explicit_bound_or_missing"
     license_status: "public_pride_deposit"
+    package_contract_ref: "hitlist/data/evidence_revisions/perturbation_quantities.json"
+    source_assets:
+      - filename: "41467_2020_16588_MOESM4_ESM.xlsx"
+        role: "data2_absolute_fmol_table"
+        url: "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-020-16588-9/MediaObjects/41467_2020_16588_MOESM4_ESM.xlsx"
+        sha256: "c21da72f94f2caef59689e7f90a2f845fec824290a49e163a21a26d42cdd75da"
+        size_bytes: 13504
     notes: >
-      Heavy isotope-labeled pMHC internal standards (hipMHC) coupled to TMT multiplexing
-      for absolute copies-per-cell immunopeptidomics quantification (#24).
+      Heavy isotope-labeled pMHC internal standards (hipMHC) coupled to TMT multiplexing.
+      Combines Supplementary Data 3 & 5 (MOESM5/MOESM7 via perturbation_quantities: raw,
+      hipMHC-normalized, and mean-adjusted TMT reporter intensities across palbociclib
+      and IFN-gamma perturbation panels) with Supplementary Data 2 Table 2.1 (MOESM4:
+      interpolated endogenous fmol for BCAP31 KLDVGNAEV and DDX5 KQVSDLISV in MDA-MB-231) (#24).
 
   - dataset_id: stopfer_2021_surequant_isomhc
     pmid: 34497125
-    study_label: "Stopfer 2021 — SureQuant-IsoMHC targeted absolute quantification"
-    source_adapter: pride_targeted_table
+    study_label: "Stopfer 2021 — SureQuant-IsoMHC targeted & discovery HLA-I quantification"
+    source_adapter: stopfer_2021_surequant
+    ingestion_status: "ingestible"
     source_accessions:
       - PXD024917
     organism_name: "Homo sapiens"
@@ -113,51 +151,124 @@ studies:
     quantification_method: "SureQuant_IsoMHC"
     measured_pools:
       - hla_class_i_elution
+      - primary_tumor_hla_class_i_elution
+      - iso18_direct_spike_calibration
+      - iso18_hipmhc_calibration
+      - surequant_internal_standard_transition
     quantity_kinds:
-      - copies_per_cell
+      - tmt_intensity
+      - area
+      - abundance
     measurement_units:
-      - copies_per_cell
-      - fmol
+      - tmt_reporter_intensity
+      - peak_area
+      - arbitrary_intensity
     quantity_scales:
-      - absolute
+      - raw
+      - normalized
     censoring_policy: "explicit_bound_or_missing"
     license_status: "public_pride_deposit"
+    package_contract_ref: "hitlist/data/evidence_revisions/stopfer_2021_iso18_pxd024917.json"
+    source_conflict_note: >
+      Dataset S3B 100 fmol column E blanks reflect absent PRIDE replicate 100fmol_2 while
+      100fmol_3 was shifted into column D; Dataset S6A Valine 4.007 Da conflicts with
+      S3/S6B V[+6]; SKMEL5 genotype is unverified (withdrawn A375 removed). Known-dose
+      calibration spikes and heavy SureQuant internal standards remain in separate
+      measured_pool values from endogenous cell-line and primary-tumor elutions.
+    source_assets:
+      - filename: "pnas.2111173118.sd02.xlsx"
+        role: "skmel5_tmt_and_lfq_tables"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC8449407.1/pnas.2111173118.sd02.xlsx"
+        sha256: "d99e183c0074c68151dce0c5d88597ca62080aa08e87c618ed9103907618b273"
+        size_bytes: 699248
+      - filename: "pnas.2111173118.sd04.xlsx"
+        role: "tumor_t1_ms1_abundances"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC8449407.1/pnas.2111173118.sd04.xlsx"
+        sha256: "46713b8abd733eaee8e7be714e96c1661fa1f3b3b4e4cc8b57def8b0706c1909"
+        size_bytes: 843333
+      - filename: "Tumors_TransitionResults.xlsx"
+        role: "pride_skyline_tumors_transitions"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/09/PXD024917/Tumors_TransitionResults.xlsx"
+        sha256: "b80556784d8abb12ba6da7f8a1335241fdd8f61933421c51fff37d961bb0fd3a"
+        size_bytes: 284717
     notes: >
-      SureQuant-IsoMHC targeted absolute quantification of HLA-I peptides across human
-      cell lines and primary tumor biopsies (#24).
+      SureQuant-IsoMHC quantification across SKMEL5 (DMSO vs 100 nM binimetinib TMT-6plex
+      Dataset S2A, label-free integrated area Dataset S2B, targeted Skyline transitions)
+      and primary human melanoma biopsies T1-T10 (targeted Skyline transitions + T1 MS1
+      abundances Dataset S4), plus Iso18 known-dose S3A/S3B calibration curves (#24).
 
   - dataset_id: pollock_2021_tomahaq
     pmid: 34129938
-    study_label: "Pollock 2021 — TOMAHAQ targeted immunopeptidomics quantification"
-    source_adapter: pride_targeted_table
+    study_label: "Pollock 2021 — TOMAHAQ & untargeted TMT neoepitope quantification (MC38)"
+    source_adapter: pollock_2021_tomahaq
+    ingestion_status: "ingestible"
     source_accessions:
       - MSV000086582
-    organism_name: "Homo sapiens"
+    organism_name: "Mus musculus;Homo sapiens"
     mhc_class: "I"
     quantification_method: "TOMAHAQ"
     measured_pools:
-      - hla_class_i_elution
+      - hla_class_i_elution_tomahaq_ms3
+      - hla_class_i_elution_untargeted_tmt
     quantity_kinds:
-      - copies_per_cell
       - tmt_intensity
     measurement_units:
-      - copies_per_cell
       - tmt_reporter_intensity
     quantity_scales:
-      - absolute
-      - normalized
+      - raw
     censoring_policy: "explicit_bound_or_missing"
     license_status: "public_massive_deposit"
+    source_assets:
+      - filename: "toma1.csv"
+        role: "tomahaq_ms3_quant_list1"
+        url: "https://raw.githubusercontent.com/sbpollock/NeoToma2021/f7df59fd8a9e93e7fdb66b7ab3c18d017723614e/Fig4/Fig4C/toma1.csv"
+        sha256: "ca204687c36ae29eb6d8ab2e74866678e6fcab565b17677cc1901f30119f5165"
+        size_bytes: 161677
+      - filename: "toma2.csv"
+        role: "tomahaq_ms3_quant_list2"
+        url: "https://raw.githubusercontent.com/sbpollock/NeoToma2021/f7df59fd8a9e93e7fdb66b7ab3c18d017723614e/Fig4/Fig4C/toma2.csv"
+        sha256: "910943c3b04a9d502d4d36d3d37cae44662e417b7419f8fbffa66ad7d10e8938"
+        size_bytes: 143560
+      - filename: "toma3.csv"
+        role: "tomahaq_ms3_quant_list3"
+        url: "https://raw.githubusercontent.com/sbpollock/NeoToma2021/f7df59fd8a9e93e7fdb66b7ab3c18d017723614e/Fig4/Fig4C/toma3.csv"
+        sha256: "f36a5d75948cf457674390b43e22b4425ca36a5147e99aea5e19e564f83a787b"
+        size_bytes: 67414
+      - filename: "4_targets_1.csv"
+        role: "tomahaq_target_map_1"
+        url: "https://raw.githubusercontent.com/sbpollock/NeoToma2021/f7df59fd8a9e93e7fdb66b7ab3c18d017723614e/Fig4/TOMAHAQ/4_targets_1.csv"
+        sha256: "692f930e8dcc07e79d31996e6e375da2ec8b94e5f6836543392291bf9b30a2b7"
+        size_bytes: 1848
+      - filename: "4_targets_2.csv"
+        role: "tomahaq_target_map_2"
+        url: "https://raw.githubusercontent.com/sbpollock/NeoToma2021/f7df59fd8a9e93e7fdb66b7ab3c18d017723614e/Fig4/TOMAHAQ/4_targets_2.csv"
+        sha256: "0ecb979f64805f86fe811137c31132b6bbf0ffc7b29c3ca17052b8692506bf71"
+        size_bytes: 1812
+      - filename: "4_targets_3.csv"
+        role: "tomahaq_target_map_3"
+        url: "https://raw.githubusercontent.com/sbpollock/NeoToma2021/f7df59fd8a9e93e7fdb66b7ab3c18d017723614e/Fig4/TOMAHAQ/4_targets_3.csv"
+        sha256: "970800240e2aca730fa016bfda1181b77773f71effc96228d90b18301003e2a0"
+        size_bytes: 654
+      - filename: "untargeted_MS2.csv"
+        role: "untargeted_tmt_ms2_quant"
+        url: "https://raw.githubusercontent.com/sbpollock/NeoToma2021/f7df59fd8a9e93e7fdb66b7ab3c18d017723614e/Fig4/Fig4E/untargeted_MS2.csv"
+        sha256: "ca053aba77b5a5eea1d4d80456a5637b3799b71482618068cc34039d238b3bdb"
+        size_bytes: 665316
     notes: >
       Triggered-by-offset, multiplexed, accurate-mass, high-resolution, absolute
-      quantification (TOMAHAQ) of MHC-I peptides (#24).
+      quantification (TOMAHAQ) of MC38 idAdpgkG mouse MHC-I (H-2Kb/H-2Db) neoepitopes
+      across 4 IFN-gamma-primed arms (Control, Dox, Both, dTag) plus matched untargeted
+      TMT-6plex MS2 elution quantities from the official sbpollock/NeoToma2021 archive
+      cited in PMC8255936 / MSV000086582 (#24).
 
   - dataset_id: wu_2019_lc_mrm
     pmid: 31253788
-    study_label: "Wu 2019 — LC-MRM absolute copies-per-cell MHC-I quantification"
-    source_adapter: supplementary_targeted_table
-    source_accessions: []
-    organism_name: "Homo sapiens"
+    study_label: "Wu 2019 — LC-MRM absolute copies-per-cell influenza MHC-I quantification"
+    source_adapter: wu_2019_lc_mrm
+    ingestion_status: "ingestible"
+    source_accessions:
+      - PMC6599079
+    organism_name: "Mus musculus"
     mhc_class: "I"
     quantification_method: "LC_MRM"
     measured_pools:
@@ -169,16 +280,52 @@ studies:
     quantity_scales:
       - absolute
     censoring_policy: "explicit_bound_or_missing"
-    license_status: "journal_supplement"
+    license_status: "cc_by_4_0"
+    source_conflict_note: >
+      LET1 direct-infection rows in Supplementary Data 2 (MOESM5) contain literal 0.001
+      values for undetectable/floor entries alongside positive copies/cell; retained
+      verbatim with quantitative_raw='0.001' without silent rewriting. Cells marked
+      'N.T.' (not tested) are preserved as value_status='unsearched'.
+    source_assets:
+      - filename: "41467_2019_10661_MOESM5_ESM.xlsx"
+        role: "supplementary_data_2_copies_per_cell"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC6599079.1/41467_2019_10661_MOESM5_ESM.xlsx"
+        sha256: "e1b78782143ece282da1d60c121a526c37e3d2b00819a4f978058e93cab05604"
+        size_bytes: 16546
+    epitope_table:
+      "NP366-374 Db": {peptide: "ASNENMETM", allele: "H2-D*b", protein: "IAV_PR8_NP"}
+      "NS2114-121 Kb": {peptide: "RTFSFQLI", allele: "H2-K*b", protein: "IAV_PR8_NS2"}
+      "NA181-191 Db": {peptide: "SGPDNGAVAVL", allele: "H2-D*b", protein: "IAV_PR8_NA"}
+      "PB1F262-70 Db": {peptide: "LSLRNPILV", allele: "H2-D*b", protein: "IAV_PR8_PB1-F2"}
+      "PB1703-711 Kb": {peptide: "SSYRRPVGI", allele: "H2-K*b", protein: "IAV_PR8_PB1"}
+      "NA181-190 Db": {peptide: "SGPDNGAVAV", allele: "H2-D*b", protein: "IAV_PR8_NA"}
+      "M1207-216 Db": {peptide: "SQARQMVQAM", allele: "H2-D*b", protein: "IAV_PR8_M1"}
+      "M1128-135 Kb": {peptide: "MGLIYNRM", allele: "H2-K*b", protein: "IAV_PR8_M1"}
+      "HA402-409 Kb": {peptide: "MNIQFTAV", allele: "H2-K*b", protein: "IAV_PR8_HA"}
+      "NS28-16 Kb": {peptide: "SFQDILLRM", allele: "H2-K*b", protein: "IAV_PR8_NS2"}
+      "HA389-399 Db": {peptide: "NGITNKVNTVI", allele: "H2-D*b", protein: "IAV_PR8_HA"}
+      "HA41-49 Db": {peptide: "VTVTHSVNL", allele: "H2-D*b", protein: "IAV_PR8_HA"}
+      "HA41-49 Kb": {peptide: "VTVTHSVNL", allele: "H2-K*b", protein: "IAV_PR8_HA"}
+      "HA304-311 Kb": {peptide: "SSLPYQNI", allele: "H2-K*b", protein: "IAV_PR8_HA"}
+      "PB2227-234 Kb": {peptide: "VYIEVLHL", allele: "H2-K*b", protein: "IAV_PR8_PB2"}
+      "M1227-237 Db": {peptide: "AGLKNDLLENL", allele: "H2-D*b", protein: "IAV_PR8_M1"}
+      "HA308-316 Db": {peptide: "YQNIHPVTI", allele: "H2-D*b", protein: "IAV_PR8_HA"}
+      "NP36-43 Kb": {peptide: "IGRFYIQM", allele: "H2-K*b", protein: "IAV_PR8_NP"}
+      "PA224-233 Db": {peptide: "SSLENFRAYV", allele: "H2-D*b", protein: "IAV_PR8_PA"}
+      "NP55-63 Db": {peptide: "RLIQNSLTI", allele: "H2-D*b", protein: "IAV_PR8_NP"}
+      "PB1653-660 Kb": {peptide: "KNMEYDAV", allele: "H2-K*b", protein: "IAV_PR8_PB1"}
     notes: >
-      Targeted LC-MRM absolute quantification of copies per cell for selected HLA-I
-      epitopes (#24).
+      Targeted LC-MRM/AQUA absolute copies-per-cell quantification of 21 Influenza A (PR8)
+      H-2Db/H-2Kb epitopes across DC2.4 direct infection, LET1 direct infection, and
+      A549->MutuDC cross-presentation replicates (PMC6599079 Table 1 + Supplementary Data 2) (#24).
 
   - dataset_id: salek_2024_optiprm
     pmid: 39111711
-    study_label: "Salek 2024 — optiPRM absolute MHC-I peptide quantification"
+    study_label: "Salek 2024 — optiPRM targeted neoantigen detection"
     source_adapter: supplementary_targeted_table
-    source_accessions: []
+    ingestion_status: "no_public_quantitative_table"
+    source_accessions:
+      - PMC11405902
     organism_name: "Homo sapiens"
     mhc_class: "I"
     quantification_method: "optiPRM"
@@ -194,5 +341,7 @@ studies:
     censoring_policy: "explicit_bound_or_missing"
     license_status: "journal_supplement"
     notes: >
-      Optimized parallel reaction monitoring (optiPRM) absolute copies-per-cell
-      quantification across tumor/healthy HLA-I panels (#24).
+      PMC11405902 supplements (mmc2-mmc5) publish sample metadata, LC-MS file inventories,
+      and NetMHCpan/RNA-seq tables for 5 detected neoepitopes, but do not include a
+      machine-readable per-peptide copies-per-cell quantitative table. Retained in the
+      registry as non-ingested until quantitative tables are deposited (#24).

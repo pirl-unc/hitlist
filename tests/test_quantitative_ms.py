@@ -5,18 +5,29 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
+import openpyxl
 import pandas as pd
 import pytest
 
 from hitlist.quantitative_ms import (
     QUANTITATIVE_MS_COLUMNS,
+    build_quantitative_ms,
     empty_quantitative_ms_frame,
+    ingestible_quantitative_ms_datasets,
     load_quantitative_ms,
     load_quantitative_ms_registry,
     normalize_hap1_quantitative_package,
     normalize_nanaware_lymph_package,
+    normalize_perturbation_quantities_package,
     normalize_quantitative_table,
+    parse_hap1_supplement_tables,
+    parse_pollock_2021_tomahaq_tables,
     parse_quantitative_cell,
+    parse_stopfer_2020_absolute_table,
+    parse_stopfer_2021_quantitative_tables,
+    parse_wu_2019_lc_mrm_table,
+    quantitative_ms_meta_path,
+    quantitative_ms_path,
     summarize_quantitative_ms,
     validate_quantitative_ms_frame,
     write_quantitative_ms_parquet,
@@ -302,3 +313,419 @@ def test_hap1_and_nanaware_package_adapters_preserve_lineage_and_conflicts(tmp_p
     assert meta["n_datasets"] == 2
     assert meta["n_rows"] == 3
     assert set(meta["counts_by_unit"]) == {"arbitrary_intensity", "peak_area"}
+
+
+def test_ingestible_registry_lists_six_public_studies():
+    ds_ids = ingestible_quantitative_ms_datasets()
+    assert set(ds_ids) == {
+        "shapiro_2025_hap1",
+        "nanaware_2024_lymph_dc",
+        "stopfer_2020_hipmhc_tmt",
+        "stopfer_2021_surequant_isomhc",
+        "pollock_2021_tomahaq",
+        "wu_2019_lc_mrm",
+    }
+    reg = load_quantitative_ms_registry()
+    assert reg["wu_2019_lc_mrm"]["organism_name"] == "Mus musculus"
+    assert reg["salek_2024_optiprm"]["ingestion_status"] == "no_public_quantitative_table"
+
+
+def test_stopfer_2020_perturbation_and_absolute_fmol_adapters(tmp_path: Path):
+    # 1. Synthetic perturbation_quantities typed directory nested under perturbation_quantities/typed
+    typed = tmp_path / "stopfer2020_pkg" / "perturbation_quantities" / "typed"
+    typed.mkdir(parents=True)
+    pd.DataFrame(
+        [
+            {
+                "form_id": "f1",
+                "peptide_sequence": "KLDVGNAEV",
+                "modified_sequence_raw": "KLDVGNAEV",
+                "protein_label_raw": "BCAP31",
+                "gene_symbol_raw": "BCAP31",
+            },
+            {
+                "form_id": "f2",
+                "peptide_sequence": "RLSSVDSLV",
+                "modified_sequence_raw": "RL[S]SVDSLV",
+                "protein_label_raw": "P12345",
+                "gene_symbol_raw": "GENE1",
+            },
+        ]
+    ).to_parquet(typed / "forms.parquet", index=False)
+    pd.DataFrame(
+        [
+            {
+                "sample_id": "s_ctrl",
+                "plex_id": "plex1",
+                "condition_id": "sk_mel_5_dmso",
+                "reporter_channel": "DMSO 1",
+                "arm_role": "control",
+                "source_slot_ordinal": 1,
+            },
+            {
+                "sample_id": "s_trt",
+                "plex_id": "plex1",
+                "condition_id": "sk_mel_5_palbociclib_1um",
+                "reporter_channel": "1uM 1",
+                "arm_role": "treated",
+                "source_slot_ordinal": 1,
+            },
+        ]
+    ).to_parquet(typed / "samples.parquet", index=False)
+    pd.DataFrame(
+        [
+            {
+                "plex_id": "plex1",
+                "cell_line_name": "SK-MEL-5",
+                "control_condition_id": "sk_mel_5_dmso",
+                "treated_condition_id": "sk_mel_5_palbociclib_1um",
+                "dose_qualification": "source_title_and_header_agree",
+            }
+        ]
+    ).to_parquet(typed / "plexes.parquet", index=False)
+    pd.DataFrame(
+        [
+            {
+                "condition_id": "sk_mel_5_dmso",
+                "cellular_mhc_genotype": "HLA-A*02:01",
+                "candidate_mhc_set": "HLA-A*02:01",
+                "reported_mhc": "HLA class I",
+            },
+            {
+                "condition_id": "sk_mel_5_palbociclib_1um",
+                "cellular_mhc_genotype": "HLA-A*02:01",
+                "candidate_mhc_set": "HLA-A*02:01",
+                "reported_mhc": "HLA class I",
+            },
+        ]
+    ).to_parquet(typed / "conditions.parquet", index=False)
+    pd.DataFrame(
+        [
+            {
+                "measurement_id": "m_raw",
+                "form_id": "f1",
+                "sample_id": "s_ctrl",
+                "plex_id": "plex1",
+                "source_record_id": "sr1",
+                "quantity_kind": "raw_reporter",
+                "quantitative_value": 1000.0,
+                "quantitative_raw": "1000.0",
+                "value_status": "reported_finite",
+                "source_locator": "MOESM5.xlsx#3.1!E8",
+            },
+            {
+                "measurement_id": "m_norm",
+                "form_id": "f2",
+                "sample_id": "s_trt",
+                "plex_id": "plex1",
+                "source_record_id": "sr2",
+                "quantity_kind": "hipmhc_normalized_reporter",
+                "quantitative_value": math.nan,
+                "quantitative_raw": "",
+                "value_status": "not_reported",
+                "source_locator": "MOESM5.xlsx#3.1!T9",
+            },
+        ]
+    ).to_parquet(typed / "measurements.parquet", index=False)
+
+    pert_df = normalize_perturbation_quantities_package(tmp_path / "stopfer2020_pkg")
+    assert len(pert_df) == 2
+    assert pert_df.loc[0, "quantity_scale"] == "raw"
+    assert pert_df.loc[0, "control_condition_id"] == ""
+    assert pert_df.loc[1, "quantity_scale"] == "normalized"
+    assert pert_df.loc[1, "normalization_method"] == "hipMHC_internal_standard"
+    assert pert_df.loc[1, "control_condition_id"] == "sk_mel_5_dmso"
+    assert pert_df.loc[1, "value_status"] == "missing"
+    assert pd.isna(pert_df.loc[1, "quantitative_value"])
+    assert pert_df.loc[1, "peptide_modifications_raw"] == "RL[S]SVDSLV"
+
+    # 2. Synthetic MOESM4 Table 2.1 interpolated fmol
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.title = "Table 2.1"
+    ws.append(["Table 2.1 interpolated concentration"])
+    ws.append(["BCAP31: KLDVGNAEV"])
+    ws.append(
+        ["TMT channel", "TMT-129", "TMT-130", "TMT-131", None, "TMT-129", "TMT-130", "TMT-131"]
+    )
+    ws.append([None, None, None, None, "fmol, interpolated", 29.17, 25.76, 31.78])
+    ws.append(["DDX5: KQVSDLISV"])
+    ws.append([None, 0.3, 1, 3, None, "TMT-126", "TMT-127N", "TMT-128C"])
+    ws.append([None, None, None, None, "fmol, interpolated", 1.5, 1.23, 1.24])
+    moesm4 = tmp_path / "41467_2020_16588_MOESM4_ESM.xlsx"
+    wb.save(moesm4)
+
+    abs_df = parse_stopfer_2020_absolute_table(moesm4)
+    assert len(abs_df) == 6
+    assert set(abs_df["peptide"]) == {"KLDVGNAEV", "KQVSDLISV"}
+    assert set(abs_df["measurement_unit"]) == {"fmol"}
+    assert set(abs_df["quantity_scale"]) == {"absolute"}
+    assert abs_df[abs_df["peptide"] == "KLDVGNAEV"]["quantitative_value"].tolist() == pytest.approx(
+        [29.17, 25.76, 31.78]
+    )
+
+
+def test_stopfer_2021_pollock_2021_wu_2019_and_end_to_end_build(tmp_path: Path):
+    src_root = tmp_path / "sources"
+
+    # --- Stopfer 2021 minimal synthetic sd02 + sd04 + Tumors_TransitionResults ---
+    s21_dir = src_root / "stopfer_2021_surequant_isomhc"
+    s21_dir.mkdir(parents=True)
+    wb2 = openpyxl.Workbook()
+    ws2a = wb2.active
+    assert ws2a is not None
+    ws2a.title = "DatasetS2A"
+    ws2a.append(
+        ["TMT", None, None, None, "TMT126", "TMT127", "TMT128", "TMT129", "TMT130", "TMT131"]
+    )
+    ws2a.append(
+        [
+            "Annotated Sequence",
+            "Length",
+            "Gene",
+            "Master Protein Descriptions",
+            "DMSO1",
+            "DMSO2",
+            "DMSO3",
+            "100nM 1",
+            "100nM 2",
+            "100nM 3",
+        ]
+    )
+    ws2a.append(["AAEEGLREL", 9, "DAPK3", "DAPK3 desc", 100.0, 200.0, None, 300.0, 400.0, 500.0])
+    ws2b = wb2.create_sheet("DatasetS2B")
+    ws2b.append(["LFQ"])
+    ws2b.append([None, None, None, None, "Replicate"])
+    ws2b.append(["Sequence", "Modifications", "Master Protein Descriptions", "Gene", 1, 2, 3, 4, 5])
+    ws2b.append(
+        ["RLLGTEFQV", "1xTMT6plex", "SLC45A2 desc", "'SLC45A2'", 10.0, 20.0, 30.0, 40.0, 50.0]
+    )
+    wb2.save(s21_dir / "pnas.2111173118.sd02.xlsx")
+
+    wb4 = openpyxl.Workbook()
+    ws4 = wb4.active
+    assert ws4 is not None
+    ws4.title = "T1"
+    ws4.append(["Peptide IDs", None, None, None, None, "Peptide abundances"])
+    ws4.append(
+        [
+            "Sequence",
+            "Desc",
+            "Total",
+            None,
+            None,
+            "Sequence",
+            "Desc",
+            "Abundances Grouped Sample",
+            "Length",
+            "Gene",
+        ]
+    )
+    ws4.append(
+        ["AAAAGRKTL", "ID_only", 9, None, None, "VSDRVTVLY", "COQ6 desc", 542520640, 9, "'COQ6'"]
+    )
+    wb4.save(s21_dir / "pnas.2111173118.sd04.xlsx")
+
+    wbt = openpyxl.Workbook()
+    wst = wbt.active
+    assert wst is not None
+    wst.title = "Sheet2"
+    wst.append(
+        [
+            "Peptide",
+            "Modified Sequence",
+            "Replicate",
+            "Precursor Mz",
+            "Precursor Charge",
+            "Product Mz",
+            "Product Charge",
+            "Fragment Ion",
+            "Retention Time",
+            "Area",
+            "Peak Rank",
+        ]
+    )
+    wst.append(["ALDGGNKHFL", "ALDGGNKHFL", "T1", 500.0, 2, 600.0, 1, "y5", 40.0, 1000, 1])
+    wst.append(["ALDGGNKHFL", "ALDGGNKHFL", "T1", 500.0, 2, 700.0, 1, "y6", 40.0, 2500, 2])
+    wst.append(["ALDGGNKHFL", "ALDGGNKHFL[+7]", "T1", 503.5, 2, 607.0, 1, "y5", 40.0, 9999, 1])
+    wbt.save(s21_dir / "Tumors_TransitionResults.xlsx")
+
+    s21_df = parse_stopfer_2021_quantitative_tables(s21_dir)
+    # 6 S2A + 5 S2B + 1 T1 MS1 + 2 Skyline grouped (1 endogenous + 1 heavy standard) = 14 rows
+    assert len(s21_df) == 14
+    # Side-by-side ID-only peptide AAAAGRKTL must NOT be ingested from sd04 T1!
+    assert "AAAAGRKTL" not in set(s21_df["peptide"])
+    assert "VSDRVTVLY" in set(s21_df["peptide"])
+    # Endogenous tumor Skyline summed area (1000 + 2500 = 3500) kept distinct from heavy [+7] standard
+    endog = s21_df[
+        (s21_df["peptide"] == "ALDGGNKHFL")
+        & (s21_df["measured_pool"] == "primary_tumor_hla_class_i_elution")
+    ]
+    heavy = s21_df[
+        (s21_df["peptide"] == "ALDGGNKHFL")
+        & (s21_df["measured_pool"] == "surequant_internal_standard_transition")
+    ]
+    assert len(endog) == 1 and endog["quantitative_value"].iloc[0] == pytest.approx(3500.0)
+    assert len(heavy) == 1 and heavy["quantitative_value"].iloc[0] == pytest.approx(9999.0)
+
+    # --- Pollock 2021 minimal synthetic toma1 + 4_targets_1 + untargeted_MS2 ---
+    p21_dir = src_root / "pollock_2021_tomahaq"
+    p21_dir.mkdir(parents=True)
+    (p21_dir / "4_targets_1.csv").write_text(
+        "Adpgk,ASMTNMELM\nAdpgk_OX1,ASM*TNMELM\n", encoding="utf-8"
+    )
+    pd.DataFrame(
+        [
+            {
+                "Protein": "Adpgk_OX1",
+                "z": 2,
+                "MS2ScanNumber": 100,
+                "MS3SPSIons": 3,
+                "MS3Quant2": 50.0,
+                "MS3Quant6": 250.0,
+                "MS3Quant9": 120.0,
+                "MS3Quant10": math.nan,
+            }
+        ]
+    ).to_csv(p21_dir / "toma1.csv", index=False)
+    pd.DataFrame(
+        [
+            {
+                "Protein Accession": "sp|Q01320|TOP2A_MOUSE",
+                "Peptide": "C.N(+229.16)SMVLFDHV.G",
+                "Scan": 11718,
+                "Source File": "untargeted.raw",
+                "PTM": "TMT6plex",
+                "Intensity TMT6-127": 1000.0,
+                "Intensity TMT6-129": 2000.0,
+                "Intensity TMT6-130": 3000.0,
+                "Intensity TMT6-131": 0.0,
+            }
+        ]
+    ).to_csv(p21_dir / "untargeted_MS2.csv", index=False)
+
+    p21_df = parse_pollock_2021_tomahaq_tables(p21_dir)
+    assert len(p21_df) == 8
+    toma_rows = p21_df[p21_df["measured_pool"] == "hla_class_i_elution_tomahaq_ms3"]
+    assert set(toma_rows["peptide"]) == {"ASMTNMELM"}
+    assert "Oxidation(M)" in toma_rows["peptide_modifications_raw"].iloc[0]
+    assert (
+        toma_rows[toma_rows["condition_id"] == "idadpgkg_mc38_ifn_gamma_dtag_13"][
+            "value_status"
+        ].iloc[0]
+        == "missing"
+    )
+    ms2_rows = p21_df[p21_df["measured_pool"] == "hla_class_i_elution_untargeted_tmt"]
+    assert set(ms2_rows["peptide"]) == {"NSMVLFDHV"}
+    assert (
+        ms2_rows[ms2_rows["condition_id"] == "idadpgkg_mc38_ifn_gamma_dtag_13"][
+            "value_status"
+        ].iloc[0]
+        == "zero_reported"
+    )
+
+    # --- Wu 2019 minimal synthetic MOESM5 ---
+    w19_dir = src_root / "wu_2019_lc_mrm"
+    w19_dir.mkdir(parents=True)
+    wbw = openpyxl.Workbook()
+    wsw = wbw.active
+    assert wsw is not None
+    wsw.title = "Direct&Cross-presentation"
+    wsw.append(["Supplementary Data 2"])
+    wsw.append(["DC2.4 | direct infection", "NP366-374 Db", "NS2114-121 Kb"])
+    wsw.append(["Replicate 1", 5289.16, "N.T."])
+    wsw.append(["A549>Mutu | Cross-presentation", "NP366-374 Db", "NS2114-121 Kb"])
+    wsw.append(["Replicate 1", 0, 3.68])
+    wbw.save(w19_dir / "41467_2019_10661_MOESM5_ESM.xlsx")
+
+    w19_df = parse_wu_2019_lc_mrm_table(w19_dir / "41467_2019_10661_MOESM5_ESM.xlsx")
+    assert len(w19_df) == 4
+    assert set(w19_df["peptide"]) == {"ASNENMETM", "RTFSFQLI"}
+    assert set(w19_df["measurement_unit"]) == {"copies_per_cell"}
+    assert set(w19_df["mhc_allele_set"]) == {"H2-D*b", "H2-K*b"}
+    assert w19_df.loc[w19_df["quantitative_raw"] == "N.T.", "value_status"].iloc[0] == "unsearched"
+    assert (
+        w19_df.loc[w19_df["quantitative_value"] == 0.0, "value_status"].iloc[0] == "zero_reported"
+    )
+
+    # --- End-to-end build_quantitative_ms(fetch=False) across all 3 synthetic dirs ---
+    out_pq = tmp_path / "quantitative_ms.parquet"
+    meta = build_quantitative_ms(
+        datasets=["stopfer_2021_surequant_isomhc", "pollock_2021_tomahaq", "wu_2019_lc_mrm"],
+        source_root=src_root,
+        out_path=out_pq,
+        fetch=False,
+        verbose=False,
+    )
+    assert meta["n_datasets"] == 3
+    assert meta["n_rows"] == 26
+    loaded = load_quantitative_ms(out_pq, verify_sha256=True)
+    assert len(loaded) == 26
+    assert set(loaded["measurement_unit"]) == {
+        "copies_per_cell",
+        "peak_area",
+        "tmt_reporter_intensity",
+        "arbitrary_intensity",
+    }
+
+
+def test_quantitative_ms_default_paths_live_outside_immutable_bundles():
+    from hitlist.downloads import data_dir
+
+    root = data_dir()
+    pq_path = quantitative_ms_path()
+    meta_path = quantitative_ms_meta_path()
+    assert pq_path == root / "quantitative_ms" / "quantitative_ms.parquet"
+    assert meta_path == root / "quantitative_ms" / "quantitative_ms_meta.json"
+    assert "bundles" not in pq_path.parts
+
+
+def test_parse_hap1_supplement_tables_separates_pools_and_preserves_missing(tmp_path: Path):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.title = "DIA"
+    ws.append(["knockout_condition", "biological_replicate", "acquisition_mode"])
+    ws.append(["wt", 1, "DIA"])
+    ws.append(["ERAP1", 1, "DIA"])
+    ws_p = wb.create_sheet("proteomics")
+    ws_p.append(["knockout_condition", "biological_replicate", "acquisition_mode"])
+    ws_p.append(["wt", 1, "proteomics"])
+    ws_p.append(["ERAP1", 1, "proteomics"])
+    wb.save(tmp_path / "mmc5.xlsx")
+
+    (tmp_path / "mmc6.csv").write_text(
+        "peptide,mapped_proteins,wt_1_.intensity,ERAP1_1_.intensity\nSLYNTVATL,P12345,1500.5,\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "mmc7.csv").write_text(
+        "peptide,mapped_proteins,wt_1_.intensity,ERAP1_1_.intensity\nGILGFVFTL,NONCANON1,0,42.0\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "mmc8.csv").write_text(
+        "protein_id,wt_1_.intensity,ERAP1_1_.intensity\nP12345,9000.0,8500.0\n",
+        encoding="utf-8",
+    )
+
+    df = parse_hap1_supplement_tables(tmp_path)
+    assert len(df) == 6
+    assert set(df["measured_pool"]) == {
+        "hla_class_i_elution",
+        "hla_class_i_elution_noncanonical",
+        "matched_bulk_proteomics",
+    }
+    elut = df[df["measured_pool"] == "hla_class_i_elution"]
+    erap1_row = elut[elut["condition_id"] == "hap1_erap1_ko"].iloc[0]
+    assert erap1_row["control_condition_id"] == "hap1_wildtype"
+    assert erap1_row["value_status"] == "missing"
+    assert pd.isna(erap1_row["quantitative_value"])
+    wt_noncanon = df[
+        (df["measured_pool"] == "hla_class_i_elution_noncanonical")
+        & (df["condition_id"] == "hap1_wildtype")
+    ].iloc[0]
+    assert wt_noncanon["value_status"] == "zero_reported"
+    assert wt_noncanon["control_condition_id"] == ""
+    prot_rows = df[df["measured_pool"] == "matched_bulk_proteomics"]
+    assert set(prot_rows["quantity_kind"]) == {"lfq_intensity"}
+    assert set(prot_rows["parent_protein_raw"]) == {"P12345"}

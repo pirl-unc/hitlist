@@ -37,6 +37,8 @@ import hashlib
 import json
 import math
 import re
+import tempfile
+import urllib.request
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -45,7 +47,6 @@ import numpy as np
 import pandas as pd
 
 from .curation_yaml import load_curation_yaml
-from .dataset import dataset_path
 from .downloads import data_dir
 from .parquet_io import atomic_write_parquet
 
@@ -165,13 +166,18 @@ def _registry_path() -> Path:
 
 
 def quantitative_ms_path() -> Path:
-    """Default path for the shared ``quantitative_ms.parquet`` modality table."""
-    return dataset_path("quantitative_ms.parquet", root=data_dir())
+    """Default path for the shared ``quantitative_ms.parquet`` modality table.
+
+    Stored under ``<data_dir>/quantitative_ms/`` rather than inside an immutable
+    datacache MHC bundle directory so independent quantitative MS builds never
+    violate datacache bundle integrity manifests.
+    """
+    return data_dir() / "quantitative_ms" / "quantitative_ms.parquet"
 
 
 def quantitative_ms_meta_path() -> Path:
     """Default path for the SHA-256 manifest sidecar of ``quantitative_ms.parquet``."""
-    return dataset_path("quantitative_ms_meta.json", root=data_dir())
+    return data_dir() / "quantitative_ms" / "quantitative_ms_meta.json"
 
 
 @lru_cache(maxsize=4)
@@ -251,12 +257,18 @@ def _normalize_value_status(raw_status: object, parsed_status: str) -> str:
     mapping = {
         "observed": "observed",
         "positive": "observed",
+        "source_positive": "observed",
+        "source_negative": "observed",
         "present": "observed",
         "missing": "missing",
         "na": "missing",
         "empty": "missing",
         "blank": "missing",
+        "source_missing_empty": "missing",
+        "source_missing_na": "missing",
+        "source_nonfinite": "missing",
         "zero": "zero_reported",
+        "source_zero": "zero_reported",
         "zero_reported": "zero_reported",
         "below_lod": "below_lod",
         "blod": "below_lod",
@@ -265,6 +277,7 @@ def _normalize_value_status(raw_status: object, parsed_status: str) -> str:
         "failed_qc": "failed_qc",
         "unsearched": "unsearched",
         "non_numeric": "non_numeric",
+        "unparsed_source_text": "non_numeric",
     }
     return mapping.get(text, parsed_status)
 
@@ -580,12 +593,18 @@ def normalize_quantitative_table(
     return _finalize_quantitative_frame(pd.DataFrame(rows))
 
 
+def _resolve_typed_dir(package_dir: str | Path, subdir: str, required_file: str) -> Path:
+    root = Path(package_dir)
+    for candidate in (root, root / "typed", root / subdir / "typed"):
+        if (candidate / required_file).is_file():
+            return candidate
+    raise FileNotFoundError(f"Package missing {required_file} under {root}")
+
+
 def normalize_hap1_quantitative_package(package_dir: str | Path) -> pd.DataFrame:
     """Adapt a built #726 HAP1 quantitative package into the shared ``quantitative_ms`` schema."""
-    root = Path(package_dir)
+    root = _resolve_typed_dir(package_dir, "hap1", "quantities.parquet")
     q_path = root / "quantities.parquet"
-    if not q_path.is_file():
-        raise FileNotFoundError(f"HAP1 quantitative package missing {q_path}")
 
     quantities = pd.read_parquet(q_path)
     if quantities.empty:
@@ -696,10 +715,8 @@ def normalize_hap1_quantitative_package(package_dir: str | Path) -> pd.DataFrame
 
 def normalize_nanaware_lymph_package(package_dir: str | Path) -> pd.DataFrame:
     """Adapt a built #817 Nanaware 2024 lymph/DC package into the shared ``quantitative_ms`` schema."""
-    root = Path(package_dir)
+    root = _resolve_typed_dir(package_dir, "nanaware_lymph", "quantities.parquet")
     q_path = root / "quantities.parquet"
-    if not q_path.is_file():
-        raise FileNotFoundError(f"Nanaware lymph package missing {q_path}")
 
     quantities = pd.read_parquet(q_path)
     if quantities.empty:
@@ -960,3 +977,1630 @@ def summarize_quantitative_ms(df: pd.DataFrame) -> dict[str, Any]:
         "counts_by_pool": {str(k): int(v) for k, v in df["measured_pool"].value_counts().items()},
         "by_dataset": by_dataset,
     }
+
+
+_PEAKS_FLANK_RE = re.compile(r"^[A-Z-]\.(.+)\.[A-Z-]$")
+_PAREN_MOD_RE = re.compile(r"\([^)]*\)")
+_BRACKET_MOD_RE = re.compile(r"\[[^\]]+\]")
+_NON_AA_RE = re.compile(r"[^A-Z]")
+
+
+def _opt_int_str(val: object) -> str:
+    if val is None:
+        return ""
+    try:
+        f = float(str(val))
+    except (TypeError, ValueError):
+        return ""
+    if math.isnan(f) or math.isinf(f):
+        return ""
+    return str(int(f))
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _download_verified_asset(
+    url: str,
+    dest: Path,
+    *,
+    expected_sha256: str | None = None,
+    expected_size: int | None = None,
+    force: bool = False,
+    allow_unverified_checksum: bool = False,
+    verbose: bool = True,
+) -> Path:
+    """Download ``url`` atomically to ``dest`` and verify SHA-256 / size."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not force and dest.is_file():
+        if expected_sha256 and not allow_unverified_checksum:
+            if _sha256_file(dest) == expected_sha256:
+                return dest
+        elif expected_size is None or dest.stat().st_size == expected_size:
+            return dest
+
+    if verbose:
+        print(f"Fetching {dest.name} from {url} ...")
+    tmp = dest.with_name(f".{dest.name}.part")
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "hitlist-quantitative-ms/1.0"})
+        with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as out:
+            while True:
+                chunk = resp.read(1 << 20)
+                if not chunk:
+                    break
+                out.write(chunk)
+        if expected_size is not None and not allow_unverified_checksum:
+            actual_size = tmp.stat().st_size
+            if actual_size != expected_size:
+                raise ValueError(
+                    f"Size mismatch for {dest.name}: expected {expected_size}, got {actual_size}"
+                )
+        if expected_sha256 and not allow_unverified_checksum:
+            actual_sha = _sha256_file(tmp)
+            if actual_sha != expected_sha256:
+                raise ValueError(
+                    f"SHA-256 mismatch for {dest.name}: expected {expected_sha256}, got {actual_sha}"
+                )
+        tmp.replace(dest)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+    return dest
+
+
+def normalize_perturbation_quantities_package(package_dir: str | Path) -> pd.DataFrame:
+    """Adapt a Stopfer 2020 (PXD017407) ``perturbation_quantities`` package into ``quantitative_ms`` (#24)."""
+    root = _resolve_typed_dir(package_dir, "perturbation_quantities", "measurements.parquet")
+    measurements = pd.read_parquet(root / "measurements.parquet")
+    if measurements.empty:
+        return empty_quantitative_ms_frame()
+
+    forms = (
+        pd.read_parquet(root / "forms.parquet")
+        if (root / "forms.parquet").is_file()
+        else pd.DataFrame()
+    )
+    samples = (
+        pd.read_parquet(root / "samples.parquet")
+        if (root / "samples.parquet").is_file()
+        else pd.DataFrame()
+    )
+    plexes = (
+        pd.read_parquet(root / "plexes.parquet")
+        if (root / "plexes.parquet").is_file()
+        else pd.DataFrame()
+    )
+    conditions = (
+        pd.read_parquet(root / "conditions.parquet")
+        if (root / "conditions.parquet").is_file()
+        else pd.DataFrame()
+    )
+
+    form_map = (
+        forms.set_index("form_id").to_dict("index")
+        if not forms.empty and "form_id" in forms.columns
+        else {}
+    )
+    sample_map = (
+        samples.set_index("sample_id").to_dict("index")
+        if not samples.empty and "sample_id" in samples.columns
+        else {}
+    )
+    plex_map = (
+        plexes.set_index("plex_id").to_dict("index")
+        if not plexes.empty and "plex_id" in plexes.columns
+        else {}
+    )
+    cond_map = (
+        conditions.set_index("condition_id").to_dict("index")
+        if not conditions.empty and "condition_id" in conditions.columns
+        else {}
+    )
+
+    reg = load_quantitative_ms_registry().get("stopfer_2020_hipmhc_tmt", {})
+    pmid = reg.get("pmid", 32488085)
+    study_label = str(reg.get("study_label") or "Stopfer 2020 — hipMHC+TMT")
+    accession = ";".join(reg.get("source_accessions") or ("PXD017407",))
+
+    kind_scale_map = {
+        "raw_reporter": ("tmt_intensity", "tmt_reporter_intensity", "raw", ""),
+        "hipmhc_normalized_reporter": (
+            "tmt_intensity",
+            "tmt_reporter_intensity",
+            "normalized",
+            "hipMHC_internal_standard",
+        ),
+        "mean_adjusted_reporter": (
+            "tmt_intensity",
+            "tmt_reporter_intensity",
+            "normalized",
+            "hipMHC_mean_adjusted",
+        ),
+    }
+    status_map = {
+        "reported_finite": "observed",
+        "reported_zero": "zero_reported",
+        "not_reported": "missing",
+        "invalid_numeric": "non_numeric",
+    }
+
+    rows: list[dict[str, Any]] = []
+    for rec in measurements.to_dict("records"):
+        fid = str(rec.get("form_id") or "")
+        sid = str(rec.get("sample_id") or "")
+        pid = str(rec.get("plex_id") or "")
+        f_info = form_map.get(fid, {})
+        s_info = sample_map.get(sid, {})
+        p_info = plex_map.get(pid, {})
+        cid = str(s_info.get("condition_id") or "")
+        c_info = cond_map.get(cid, {})
+
+        pep = str(f_info.get("peptide_sequence") or "").strip().upper()
+        if not pep:
+            continue
+
+        raw_kind = str(rec.get("quantity_kind") or "")
+        q_kind, q_unit, q_scale, norm_method = kind_scale_map.get(
+            raw_kind, ("tmt_intensity", "tmt_reporter_intensity", "unknown", raw_kind)
+        )
+        raw_status = str(rec.get("value_status") or "")
+        q_val, q_raw, parsed_status, lod_v, lloq_v = parse_quantitative_cell(
+            rec.get("quantitative_value")
+            if pd.notna(rec.get("quantitative_value"))
+            else rec.get("quantitative_raw")
+        )
+        v_status = status_map.get(raw_status, parsed_status)
+        if v_status == "missing":
+            q_val = math.nan
+
+        arm_role = str(s_info.get("arm_role") or "")
+        ctrl_cid = str(p_info.get("control_condition_id") or "") if arm_role == "treated" else ""
+        dose_qual = str(p_info.get("dose_qualification") or "")
+        conflict = (
+            f"dose_qualification={dose_qual}"
+            if dose_qual and dose_qual != "source_title_and_header_agree"
+            else ""
+        )
+        locator = str(rec.get("source_locator") or "")
+        src_file = locator.split("#", 1)[0] if "#" in locator else ""
+        allele_set = str(
+            c_info.get("cellular_mhc_genotype")
+            or c_info.get("candidate_mhc_set")
+            or c_info.get("reported_mhc")
+            or ""
+        )
+        mod_raw = str(f_info.get("modified_sequence_raw") or "")
+        mods_text = mod_raw if mod_raw and mod_raw != pep else ""
+        parent_raw = str(f_info.get("protein_label_raw") or f_info.get("gene_symbol_raw") or "")
+        slot_ord = s_info.get("source_slot_ordinal")
+        bio_rep = str(int(slot_ord)) if pd.notna(slot_ord) else ""
+
+        rows.append(
+            {
+                "measurement_id": str(rec.get("measurement_id") or ""),
+                "dataset_id": "stopfer_2020_hipmhc_tmt",
+                "pmid": pmid,
+                "study_label": study_label,
+                "source_accession": accession,
+                "source_record_id": str(rec.get("source_record_id") or ""),
+                "source_file": src_file,
+                "source_locator": locator,
+                "sample_id": sid,
+                "sample_label": str(s_info.get("reporter_channel") or sid),
+                "condition_id": cid,
+                "control_condition_id": ctrl_cid,
+                "biological_replicate": bio_rep,
+                "technical_replicate": "",
+                "run_id": pid,
+                "organism_name": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": allele_set,
+                "measured_pool": "hla_class_i_elution",
+                "quantification_method": "hipMHC_TMT",
+                "peptide": pep,
+                "peptide_modifications_raw": mods_text,
+                "parent_protein_raw": parent_raw,
+                "precursor_charge": "",
+                "quantity_kind": q_kind,
+                "quantitative_value": q_val,
+                "quantitative_raw": str(rec.get("quantitative_raw") or q_raw),
+                "value_status": v_status,
+                "measurement_unit": q_unit,
+                "quantity_scale": q_scale,
+                "normalization_method": norm_method,
+                "lod_value": lod_v,
+                "lloq_value": lloq_v,
+                "eligibility_status": "admitted"
+                if v_status in {"observed", "zero_reported"}
+                else "retained_non_observed",
+                "source_conflict_note": conflict,
+            }
+        )
+
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
+def parse_stopfer_2020_absolute_table(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse Stopfer 2020 Supplementary Data 2 Table 2.1 (MOESM4) interpolated endogenous fmol (#24)."""
+    import openpyxl
+
+    path = Path(xlsx_path)
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    try:
+        if "Table 2.1" not in wb.sheetnames:
+            raise ValueError(f"{path.name} missing expected 'Table 2.1' worksheet")
+        ws = wb["Table 2.1"]
+        grid = [list(r) for r in ws.iter_rows(values_only=True)]
+    finally:
+        wb.close()
+
+    reg = load_quantitative_ms_registry().get("stopfer_2020_hipmhc_tmt", {})
+    pmid = reg.get("pmid", 32488085)
+    study_label = str(reg.get("study_label") or "Stopfer 2020 — hipMHC+TMT")
+    accession = ";".join(reg.get("source_accessions") or ("PXD017407",))
+
+    header_re = re.compile(r"^([A-Za-z0-9_-]+)\s*:\s*([ACDEFGHIKLMNPQRSTVWY]+)\s*$")
+    rows: list[dict[str, Any]] = []
+    cur_gene = ""
+    cur_pep = ""
+    cur_channels: list[str] = []
+
+    for row_idx, row in enumerate(grid, start=1):
+        first = str(row[0] or "").strip() if row else ""
+        m = header_re.match(first)
+        if m:
+            cur_gene, cur_pep = m.group(1), m.group(2).upper()
+            cur_channels = []
+            continue
+        if not cur_pep:
+            continue
+        # Endogenous TMT channel headers live in cols F-H (indices 5-7).
+        if len(row) >= 8:
+            cand_ch = [str(row[c] or "").strip() for c in (5, 6, 7)]
+            if all(ch.upper().startswith("TMT") for ch in cand_ch):
+                cur_channels = cand_ch
+        col_e = str(row[4] or "").strip().lower() if len(row) > 4 else ""
+        if "fmol" in col_e and "interpolated" in col_e and len(row) >= 8:
+            channels = cur_channels or ["rep1", "rep2", "rep3"]
+            for rep_idx, col_idx in enumerate((5, 6, 7), start=1):
+                ch = channels[rep_idx - 1]
+                q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(row[col_idx])
+                sid = f"stopfer2020:mda_mb_231:{cur_gene}:{ch}"
+                mid = _deterministic_measurement_id(
+                    "stopfer_2020_hipmhc_tmt",
+                    ("moesm4_table2_1", row_idx, col_idx, cur_pep, ch),
+                )
+                rows.append(
+                    {
+                        "measurement_id": mid,
+                        "dataset_id": "stopfer_2020_hipmhc_tmt",
+                        "pmid": pmid,
+                        "study_label": study_label,
+                        "source_accession": accession,
+                        "source_record_id": f"stopfer2020:Table2.1:r{row_idx}",
+                        "source_file": path.name,
+                        "source_locator": f"Table 2.1!R{row_idx}C{col_idx + 1}",
+                        "sample_id": sid,
+                        "sample_label": f"MDA-MB-231 {ch}",
+                        "condition_id": "mda_mb_231_untreated",
+                        "control_condition_id": "",
+                        "biological_replicate": str(rep_idx),
+                        "technical_replicate": "",
+                        "run_id": f"mda_mb_231_tmt6_{cur_gene}",
+                        "organism_name": "Homo sapiens",
+                        "mhc_class": "I",
+                        "mhc_allele_set": "HLA-A*02:01",
+                        "measured_pool": "hla_class_i_elution",
+                        "quantification_method": "hipMHC_TMT",
+                        "peptide": cur_pep,
+                        "peptide_modifications_raw": "",
+                        "parent_protein_raw": cur_gene,
+                        "precursor_charge": "2",
+                        "quantity_kind": "abundance",
+                        "quantitative_value": q_val,
+                        "quantitative_raw": q_raw,
+                        "value_status": v_status,
+                        "measurement_unit": "fmol",
+                        "quantity_scale": "absolute",
+                        "normalization_method": "hipMHC_linear_standard_curve",
+                        "lod_value": lod_v,
+                        "lloq_value": lloq_v,
+                        "eligibility_status": "admitted"
+                        if v_status in {"observed", "zero_reported"}
+                        else "retained_non_observed",
+                        "source_conflict_note": "",
+                    }
+                )
+
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
+def _parse_stopfer_2021_sd02(
+    xlsx_path: Path, *, pmid: int, study_label: str, accession: str, conflict_note: str
+) -> list[dict[str, Any]]:
+    import openpyxl
+
+    rows: list[dict[str, Any]] = []
+    wb = openpyxl.load_workbook(xlsx_path, read_only=True, data_only=True)
+    try:
+        if "DatasetS2A" in wb.sheetnames:
+            ws = wb["DatasetS2A"]
+            channel_specs = [
+                (4, "TMT126", "DMSO1", "skmel5_dmso_control", "", "1"),
+                (5, "TMT127", "DMSO2", "skmel5_dmso_control", "", "2"),
+                (6, "TMT128", "DMSO3", "skmel5_dmso_control", "", "3"),
+                (7, "TMT129", "100nM 1", "skmel5_binimetinib_100nm", "skmel5_dmso_control", "1"),
+                (8, "TMT130", "100nM 2", "skmel5_binimetinib_100nm", "skmel5_dmso_control", "2"),
+                (9, "TMT131", "100nM 3", "skmel5_binimetinib_100nm", "skmel5_dmso_control", "3"),
+            ]
+            for r_idx, row in enumerate(ws.iter_rows(min_row=3, values_only=True), start=3):
+                if not row or not row[0]:
+                    continue
+                pep = _NON_AA_RE.sub("", str(row[0]).strip().upper())
+                if not pep:
+                    continue
+                gene = str(row[2] or "").strip().strip("'")
+                prot = str(row[3] or "").strip()
+                parent = gene or prot
+                for c_idx, ch, lbl, cond, ctrl, rep in channel_specs:
+                    raw_val = row[c_idx] if len(row) > c_idx else None
+                    q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(raw_val)
+                    sid = f"stopfer2021:skmel5_tmt:{ch}:{lbl.replace(' ', '_')}"
+                    mid = _deterministic_measurement_id(
+                        "stopfer_2021_surequant_isomhc",
+                        ("sd02_s2a", r_idx, c_idx, pep, ch),
+                    )
+                    rows.append(
+                        {
+                            "measurement_id": mid,
+                            "dataset_id": "stopfer_2021_surequant_isomhc",
+                            "pmid": pmid,
+                            "study_label": study_label,
+                            "source_accession": accession,
+                            "source_record_id": f"stopfer2021:DatasetS2A:r{r_idx}",
+                            "source_file": xlsx_path.name,
+                            "source_locator": f"DatasetS2A!R{r_idx}C{c_idx + 1}",
+                            "sample_id": sid,
+                            "sample_label": f"SKMEL5 {lbl} ({ch})",
+                            "condition_id": cond,
+                            "control_condition_id": ctrl,
+                            "biological_replicate": rep,
+                            "technical_replicate": "",
+                            "run_id": "skmel5_tmt6plex",
+                            "organism_name": "Homo sapiens",
+                            "mhc_class": "I",
+                            "mhc_allele_set": "",
+                            "measured_pool": "hla_class_i_elution",
+                            "quantification_method": "TMT6plex",
+                            "peptide": pep,
+                            "peptide_modifications_raw": "",
+                            "parent_protein_raw": parent,
+                            "precursor_charge": "",
+                            "quantity_kind": "tmt_intensity",
+                            "quantitative_value": q_val,
+                            "quantitative_raw": q_raw,
+                            "value_status": v_status,
+                            "measurement_unit": "tmt_reporter_intensity",
+                            "quantity_scale": "normalized",
+                            "normalization_method": "TMT6plex_reported",
+                            "lod_value": lod_v,
+                            "lloq_value": lloq_v,
+                            "eligibility_status": "admitted"
+                            if v_status in {"observed", "zero_reported"}
+                            else "retained_non_observed",
+                            "source_conflict_note": conflict_note,
+                        }
+                    )
+
+        if "DatasetS2B" in wb.sheetnames:
+            ws = wb["DatasetS2B"]
+            for r_idx, row in enumerate(ws.iter_rows(min_row=4, values_only=True), start=4):
+                if not row or not row[0]:
+                    continue
+                pep = _NON_AA_RE.sub("", str(row[0]).strip().upper())
+                if not pep:
+                    continue
+                mods = str(row[1] or "").strip()
+                gene = str(row[3] or "").strip().strip("'")
+                prot = str(row[2] or "").strip()
+                parent = gene or prot
+                for rep_num, c_idx in enumerate((4, 5, 6, 7, 8), start=1):
+                    raw_val = row[c_idx] if len(row) > c_idx else None
+                    q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(raw_val)
+                    sid = f"stopfer2021:skmel5_lfq:rep{rep_num}"
+                    mid = _deterministic_measurement_id(
+                        "stopfer_2021_surequant_isomhc",
+                        ("sd02_s2b", r_idx, c_idx, pep, rep_num),
+                    )
+                    rows.append(
+                        {
+                            "measurement_id": mid,
+                            "dataset_id": "stopfer_2021_surequant_isomhc",
+                            "pmid": pmid,
+                            "study_label": study_label,
+                            "source_accession": accession,
+                            "source_record_id": f"stopfer2021:DatasetS2B:r{r_idx}",
+                            "source_file": xlsx_path.name,
+                            "source_locator": f"DatasetS2B!R{r_idx}C{c_idx + 1}",
+                            "sample_id": sid,
+                            "sample_label": f"SKMEL5 LFQ Replicate {rep_num}",
+                            "condition_id": "skmel5_lfq_untreated",
+                            "control_condition_id": "",
+                            "biological_replicate": str(rep_num),
+                            "technical_replicate": "",
+                            "run_id": f"skmel5_lfq_rep{rep_num}",
+                            "organism_name": "Homo sapiens",
+                            "mhc_class": "I",
+                            "mhc_allele_set": "",
+                            "measured_pool": "hla_class_i_elution",
+                            "quantification_method": "DDA_LFQ_area",
+                            "peptide": pep,
+                            "peptide_modifications_raw": mods,
+                            "parent_protein_raw": parent,
+                            "precursor_charge": "",
+                            "quantity_kind": "area",
+                            "quantitative_value": q_val,
+                            "quantitative_raw": q_raw,
+                            "value_status": v_status,
+                            "measurement_unit": "peak_area",
+                            "quantity_scale": "raw",
+                            "normalization_method": "",
+                            "lod_value": lod_v,
+                            "lloq_value": lloq_v,
+                            "eligibility_status": "admitted"
+                            if v_status in {"observed", "zero_reported"}
+                            else "retained_non_observed",
+                            "source_conflict_note": conflict_note,
+                        }
+                    )
+    finally:
+        wb.close()
+    return rows
+
+
+def _parse_stopfer_2021_sd04_t1(
+    xlsx_path: Path, *, pmid: int, study_label: str, accession: str, conflict_note: str
+) -> list[dict[str, Any]]:
+    import openpyxl
+
+    rows: list[dict[str, Any]] = []
+    wb = openpyxl.load_workbook(xlsx_path, read_only=True, data_only=True)
+    try:
+        if "T1" not in wb.sheetnames:
+            return rows
+        ws = wb["T1"]
+        # Side-by-side table: abundance block is strictly cols F..J (indices 5..9).
+        for r_idx, row in enumerate(ws.iter_rows(min_row=3, values_only=True), start=3):
+            if not row or len(row) <= 7 or not row[5]:
+                continue
+            pep = _NON_AA_RE.sub("", str(row[5]).strip().upper())
+            if not pep:
+                continue
+            prot = str(row[6] or "").strip()
+            gene = str(row[9] or "").strip().strip("'") if len(row) > 9 else ""
+            q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(row[7])
+            mid = _deterministic_measurement_id(
+                "stopfer_2021_surequant_isomhc", ("sd04_t1", r_idx, pep)
+            )
+            rows.append(
+                {
+                    "measurement_id": mid,
+                    "dataset_id": "stopfer_2021_surequant_isomhc",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": accession,
+                    "source_record_id": f"stopfer2021:sd04:T1:r{r_idx}",
+                    "source_file": xlsx_path.name,
+                    "source_locator": f"T1!H{r_idx}",
+                    "sample_id": "stopfer2021:tumor:T1",
+                    "sample_label": "Primary Melanoma Tumor T1",
+                    "condition_id": "melanoma_biopsy_T1",
+                    "control_condition_id": "",
+                    "biological_replicate": "1",
+                    "technical_replicate": "",
+                    "run_id": "tumor_T1_discovery_ms1",
+                    "organism_name": "Homo sapiens",
+                    "mhc_class": "I",
+                    "mhc_allele_set": "",
+                    "measured_pool": "primary_tumor_hla_class_i_elution",
+                    "quantification_method": "DDA_MS1_abundance",
+                    "peptide": pep,
+                    "peptide_modifications_raw": "",
+                    "parent_protein_raw": gene or prot,
+                    "precursor_charge": "",
+                    "quantity_kind": "abundance",
+                    "quantitative_value": q_val,
+                    "quantitative_raw": q_raw,
+                    "value_status": v_status,
+                    "measurement_unit": "arbitrary_intensity",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "lod_value": lod_v,
+                    "lloq_value": lloq_v,
+                    "eligibility_status": "admitted"
+                    if v_status in {"observed", "zero_reported"}
+                    else "retained_non_observed",
+                    "source_conflict_note": conflict_note,
+                }
+            )
+    finally:
+        wb.close()
+    return rows
+
+
+def _parse_stopfer_2021_skyline_transitions(
+    xlsx_path: Path,
+    *,
+    is_tumor: bool,
+    pmid: int,
+    study_label: str,
+    accession: str,
+    conflict_note: str,
+) -> list[dict[str, Any]]:
+    from .iso18_calibration import (
+        iso18_calibration_source_contract,
+        parse_skmel5_binimetinib_transitions,
+    )
+
+    rows: list[dict[str, Any]] = []
+    if not is_tumor:
+        trans_df = parse_skmel5_binimetinib_transitions(xlsx_path)
+        if trans_df.empty:
+            return rows
+        contract_reps = iso18_calibration_source_contract()["skmel5_replicate_design"]["replicates"]
+        grouped = trans_df.groupby(
+            ["peptide", "modified_sequence", "replicate_id", "precursor_charge"],
+            dropna=False,
+            sort=True,
+        )
+        for key, grp in grouped:
+            if not isinstance(key, tuple) or len(key) != 4:
+                continue
+            pep_base, mod_seq, rep_name, charge = key
+            pep = _NON_AA_RE.sub("", str(pep_base or "").strip().upper())
+            if not pep:
+                continue
+            mod_str = str(mod_seq or "").strip()
+            is_heavy = bool(_BRACKET_MOD_RE.search(mod_str))
+            pool = "surequant_internal_standard_transition" if is_heavy else "hla_class_i_elution"
+            rep_str = str(rep_name or "")
+            rep_meta = contract_reps.get(rep_str, {})
+            arm = str(rep_meta.get("arm") or "unknown")
+            cond_id = f"skmel5_{arm}"
+            ctrl_id = "" if arm == "vehicle_dmso" else "skmel5_vehicle_dmso"
+            bio_rep = str(rep_meta.get("replicate_index") or "")
+            series = str(rep_meta.get("series") or "")
+            areas = pd.to_numeric(grp["transition_area"], errors="coerce")
+            if areas.notna().any():
+                total_area = float(areas.sum())
+                v_status = "zero_reported" if total_area == 0.0 else "observed"
+                q_raw = repr(total_area)
+            else:
+                total_area = math.nan
+                v_status = "missing"
+                q_raw = ""
+            mid = _deterministic_measurement_id(
+                "stopfer_2021_surequant_isomhc",
+                ("skmel5_skyline", pep, mod_str, rep_str, str(charge)),
+            )
+            rows.append(
+                {
+                    "measurement_id": mid,
+                    "dataset_id": "stopfer_2021_surequant_isomhc",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": accession,
+                    "source_record_id": f"stopfer2021:skmel5_skyline:{rep_str}:{mod_str}",
+                    "source_file": xlsx_path.name,
+                    "source_locator": f"n_transitions={len(grp)};series={series}",
+                    "sample_id": f"stopfer2021:skmel5_surequant:{rep_str}",
+                    "sample_label": rep_str,
+                    "condition_id": cond_id,
+                    "control_condition_id": ctrl_id,
+                    "biological_replicate": bio_rep,
+                    "technical_replicate": series,
+                    "run_id": rep_str,
+                    "organism_name": "Homo sapiens",
+                    "mhc_class": "I",
+                    "mhc_allele_set": "",
+                    "measured_pool": pool,
+                    "quantification_method": "SureQuant_IsoMHC",
+                    "peptide": pep,
+                    "peptide_modifications_raw": mod_str if is_heavy else "",
+                    "parent_protein_raw": "",
+                    "precursor_charge": str(charge) if pd.notna(charge) else "",
+                    "quantity_kind": "area",
+                    "quantitative_value": total_area,
+                    "quantitative_raw": q_raw,
+                    "value_status": v_status,
+                    "measurement_unit": "peak_area",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "lod_value": math.nan,
+                    "lloq_value": math.nan,
+                    "eligibility_status": "admitted"
+                    if v_status in {"observed", "zero_reported"}
+                    else "retained_non_observed",
+                    "source_conflict_note": conflict_note,
+                }
+            )
+        return rows
+
+    # Tumor biopsy Skyline transition export (Tumors_TransitionResults.xlsx)
+    import openpyxl
+
+    wb = openpyxl.load_workbook(xlsx_path, read_only=True, data_only=True)
+    try:
+        ws = wb[wb.sheetnames[0]]
+        it = ws.iter_rows(values_only=True)
+        headers = [str(c or "").strip() for c in next(it)]
+        col_idx = {h: i for i, h in enumerate(headers)}
+        accum: dict[tuple[str, str, str, str], list[float | None]] = {}
+        for row in it:
+            if not row:
+                continue
+            pep_raw = row[col_idx["Peptide"]] if "Peptide" in col_idx else None
+            if not pep_raw:
+                continue
+            pep = _NON_AA_RE.sub("", str(pep_raw).strip().upper())
+            if not pep:
+                continue
+            mod_str = str(row[col_idx["Modified Sequence"]] or "").strip()
+            rep_str = str(row[col_idx["Replicate"]] or "").strip()
+            chg_raw = row[col_idx["Precursor Charge"]] if "Precursor Charge" in col_idx else ""
+            chg_str = str(chg_raw).strip() if chg_raw is not None else ""
+            area_raw = row[col_idx["Area"]] if "Area" in col_idx else None
+            val, _, st, _, _ = parse_quantitative_cell(area_raw)
+            accum.setdefault((pep, mod_str, rep_str, chg_str), []).append(
+                val if st in {"observed", "zero_reported"} else None
+            )
+    finally:
+        wb.close()
+
+    for (pep, mod_str, rep_str, chg_str), vals in sorted(accum.items()):
+        is_heavy = bool(_BRACKET_MOD_RE.search(mod_str))
+        pool = (
+            "surequant_internal_standard_transition"
+            if is_heavy
+            else "primary_tumor_hla_class_i_elution"
+        )
+        valid = [v for v in vals if v is not None]
+        if valid:
+            total_area = float(sum(valid))
+            v_status = "zero_reported" if total_area == 0.0 else "observed"
+            q_raw = repr(total_area)
+        else:
+            total_area = math.nan
+            v_status = "missing"
+            q_raw = ""
+        mid = _deterministic_measurement_id(
+            "stopfer_2021_surequant_isomhc",
+            ("tumors_skyline", pep, mod_str, rep_str, chg_str),
+        )
+        rows.append(
+            {
+                "measurement_id": mid,
+                "dataset_id": "stopfer_2021_surequant_isomhc",
+                "pmid": pmid,
+                "study_label": study_label,
+                "source_accession": accession,
+                "source_record_id": f"stopfer2021:tumors_skyline:{rep_str}:{mod_str}",
+                "source_file": xlsx_path.name,
+                "source_locator": f"n_transitions={len(vals)}",
+                "sample_id": f"stopfer2021:tumor_surequant:{rep_str}",
+                "sample_label": f"Primary Melanoma Tumor {rep_str}",
+                "condition_id": f"melanoma_biopsy_{rep_str}",
+                "control_condition_id": "",
+                "biological_replicate": "1",
+                "technical_replicate": "",
+                "run_id": rep_str,
+                "organism_name": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "",
+                "measured_pool": pool,
+                "quantification_method": "SureQuant_IsoMHC",
+                "peptide": pep,
+                "peptide_modifications_raw": mod_str if is_heavy else "",
+                "parent_protein_raw": "",
+                "precursor_charge": chg_str,
+                "quantity_kind": "area",
+                "quantitative_value": total_area,
+                "quantitative_raw": q_raw,
+                "value_status": v_status,
+                "measurement_unit": "peak_area",
+                "quantity_scale": "raw",
+                "normalization_method": "",
+                "lod_value": math.nan,
+                "lloq_value": math.nan,
+                "eligibility_status": "admitted"
+                if v_status in {"observed", "zero_reported"}
+                else "retained_non_observed",
+                "source_conflict_note": conflict_note,
+            }
+        )
+    return rows
+
+
+def parse_stopfer_2021_quantitative_tables(source_dir: str | Path) -> pd.DataFrame:
+    """Ingest Stopfer 2021 (PXD024917 / PMC8449407) quantitative & calibration tables (#24)."""
+    from .iso18_calibration import parse_iso18_calibration_workbooks
+
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("stopfer_2021_surequant_isomhc", {})
+    pmid = int(reg.get("pmid", 34497125))
+    study_label = str(reg.get("study_label") or "Stopfer 2021 — SureQuant-IsoMHC")
+    accession = ";".join(reg.get("source_accessions") or ("PXD024917",))
+    conflict_note = str(reg.get("source_conflict_note") or "").strip()
+
+    rows: list[dict[str, Any]] = []
+
+    sd02 = root / "pnas.2111173118.sd02.xlsx"
+    if sd02.is_file():
+        rows.extend(
+            _parse_stopfer_2021_sd02(
+                sd02,
+                pmid=pmid,
+                study_label=study_label,
+                accession=accession,
+                conflict_note=conflict_note,
+            )
+        )
+
+    sd04 = root / "pnas.2111173118.sd04.xlsx"
+    if sd04.is_file():
+        rows.extend(
+            _parse_stopfer_2021_sd04_t1(
+                sd04,
+                pmid=pmid,
+                study_label=study_label,
+                accession=accession,
+                conflict_note=conflict_note,
+            )
+        )
+
+    # S3A/S3B known-dose Iso18 calibration spikes (kept in distinct calibration pools)
+    if (
+        (root / "pnas.2111173118.sd01.xlsx").is_file()
+        and (root / "pnas.2111173118.sd03.xlsx").is_file()
+        and (root / "pnas.2111173118.sd06.xlsx").is_file()
+    ):
+        cal = parse_iso18_calibration_workbooks(root)
+        cal_df = cal["calibration_measurements"]
+        for rec in cal_df.to_dict("records"):
+            pep = _NON_AA_RE.sub("", str(rec.get("peptide") or "").strip().upper())
+            if not pep:
+                continue
+            sheet = str(rec.get("source_sheet") or "")
+            pool = (
+                "iso18_direct_spike_calibration"
+                if sheet == "DatasetS3A"
+                else "iso18_hipmhc_calibration"
+            )
+            dose = rec.get("nominal_standard_amount_fmol")
+            dose_tag = f"{dose}fmol" if pd.notna(dose) else "unknown_dose"
+            col_lbl = str(rec.get("source_ordinal_column") or "")
+            raw_sig = (
+                rec.get("reported_signal_area")
+                if pd.notna(rec.get("reported_signal_area"))
+                else rec.get("reported_signal_raw")
+            )
+            q_val, q_raw, parsed_status, lod_v, lloq_v = parse_quantitative_cell(raw_sig)
+            val_state = str(rec.get("value_state") or "")
+            if val_state == "literal_blank":
+                v_status = "missing"
+                q_val = math.nan
+            else:
+                v_status = parsed_status
+            mid = _deterministic_measurement_id(
+                "stopfer_2021_surequant_isomhc",
+                ("sd03_cal", sheet, rec.get("source_cell"), pep, dose_tag, col_lbl),
+            )
+            rows.append(
+                {
+                    "measurement_id": mid,
+                    "dataset_id": "stopfer_2021_surequant_isomhc",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": accession,
+                    "source_record_id": f"stopfer2021:{sheet}:{rec.get('source_cell')}",
+                    "source_file": "pnas.2111173118.sd03.xlsx",
+                    "source_locator": f"{sheet}!{rec.get('source_cell')}",
+                    "sample_id": f"stopfer2021:{pool}:{dose_tag}:col{col_lbl}",
+                    "sample_label": f"{sheet} {dose_tag} col {col_lbl}",
+                    "condition_id": f"{pool}_{dose_tag}",
+                    "control_condition_id": "",
+                    "biological_replicate": col_lbl,
+                    "technical_replicate": "",
+                    "run_id": str(rec.get("verified_acquisition_replicate") or ""),
+                    "organism_name": "Homo sapiens",
+                    "mhc_class": "I",
+                    "mhc_allele_set": "",
+                    "measured_pool": pool,
+                    "quantification_method": "SureQuant_IsoMHC",
+                    "peptide": pep,
+                    "peptide_modifications_raw": str(rec.get("modified_sequence") or ""),
+                    "parent_protein_raw": str(rec.get("gene") or ""),
+                    "precursor_charge": "",
+                    "quantity_kind": "area",
+                    "quantitative_value": q_val,
+                    "quantitative_raw": q_raw,
+                    "value_status": v_status,
+                    "measurement_unit": "peak_area",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "lod_value": lod_v,
+                    "lloq_value": lloq_v,
+                    "eligibility_status": "calibration_standard",
+                    "source_conflict_note": conflict_note,
+                }
+            )
+
+    skmel5_trans = root / "SKMEL5_Transitions_DMSO_MEKi.xlsx"
+    if skmel5_trans.is_file():
+        rows.extend(
+            _parse_stopfer_2021_skyline_transitions(
+                skmel5_trans,
+                is_tumor=False,
+                pmid=pmid,
+                study_label=study_label,
+                accession=accession,
+                conflict_note=conflict_note,
+            )
+        )
+
+    tumors_trans = root / "Tumors_TransitionResults.xlsx"
+    if tumors_trans.is_file():
+        rows.extend(
+            _parse_stopfer_2021_skyline_transitions(
+                tumors_trans,
+                is_tumor=True,
+                pmid=pmid,
+                study_label=study_label,
+                accession=accession,
+                conflict_note=conflict_note,
+            )
+        )
+
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
+def parse_pollock_2021_tomahaq_tables(source_dir: str | Path) -> pd.DataFrame:
+    """Ingest Pollock 2021 (MSV000086582 / NeoToma2021) TOMAHAQ MS3 & untargeted TMT tables (#24)."""
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("pollock_2021_tomahaq", {})
+    pmid = int(reg.get("pmid", 34129938))
+    study_label = str(reg.get("study_label") or "Pollock 2021 — TOMAHAQ")
+    accession = ";".join(reg.get("source_accessions") or ("MSV000086582",))
+
+    rows: list[dict[str, Any]] = []
+
+    # 1. Targeted TOMAHAQ MS3 (Fig4C toma1..3.csv mapped via 4_targets_1..3.csv)
+    toma_channels = [
+        ("MS3Quant2", "Control", "idadpgkg_mc38_ifn_gamma_control", ""),
+        (
+            "MS3Quant6",
+            "Dox",
+            "idadpgkg_mc38_ifn_gamma_doxycycline",
+            "idadpgkg_mc38_ifn_gamma_control",
+        ),
+        (
+            "MS3Quant9",
+            "Both",
+            "idadpgkg_mc38_ifn_gamma_doxycycline_dtag_13",
+            "idadpgkg_mc38_ifn_gamma_control",
+        ),
+        (
+            "MS3Quant10",
+            "dTag",
+            "idadpgkg_mc38_ifn_gamma_dtag_13",
+            "idadpgkg_mc38_ifn_gamma_control",
+        ),
+    ]
+    for list_idx in (1, 2, 3):
+        toma_path = root / f"toma{list_idx}.csv"
+        map_path = root / f"4_targets_{list_idx}.csv"
+        if not (toma_path.is_file() and map_path.is_file()):
+            continue
+        tmap_df = pd.read_csv(map_path, header=None, names=["Protein", "Peptide"])
+        tmap = dict(
+            zip(
+                tmap_df["Protein"].astype("string").str.strip(),
+                tmap_df["Peptide"].astype("string").str.strip(),
+            )
+        )
+        tdf = pd.read_csv(toma_path)
+        for r_idx, rec in enumerate(tdf.to_dict("records"), start=1):
+            prot = str(rec.get("Protein") or "").strip()
+            raw_pep = str(tmap.get(prot, "")).strip()
+            if not raw_pep:
+                continue
+            has_ox = "*" in raw_pep
+            pep = _NON_AA_RE.sub("", raw_pep.upper())
+            if not pep:
+                continue
+            mod_raw = f"Oxidation(M): {raw_pep}" if has_ox else ""
+            chg_str = _opt_int_str(rec.get("z"))
+            ms2_scan_str = _opt_int_str(rec.get("MS2ScanNumber"))
+            sps_str = _opt_int_str(rec.get("MS3SPSIons"))
+            loc_meta = f"row:{r_idx};ms2_scan={ms2_scan_str};sps_ions={sps_str}"
+            for col_name, arm_lbl, cond_id, ctrl_id in toma_channels:
+                if col_name not in rec:
+                    continue
+                q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(rec.get(col_name))
+                sid = f"pollock2021:toma{list_idx}:{arm_lbl}"
+                mid = _deterministic_measurement_id(
+                    "pollock_2021_tomahaq",
+                    (f"toma{list_idx}", r_idx, pep, col_name),
+                )
+                rows.append(
+                    {
+                        "measurement_id": mid,
+                        "dataset_id": "pollock_2021_tomahaq",
+                        "pmid": pmid,
+                        "study_label": study_label,
+                        "source_accession": accession,
+                        "source_record_id": f"pollock2021:toma{list_idx}:r{r_idx}",
+                        "source_file": toma_path.name,
+                        "source_locator": f"{loc_meta};col={col_name}",
+                        "sample_id": sid,
+                        "sample_label": f"idAdpgkG MC38 {arm_lbl} (TOMAHAQ list {list_idx})",
+                        "condition_id": cond_id,
+                        "control_condition_id": ctrl_id,
+                        "biological_replicate": "1",
+                        "technical_replicate": f"target_list_{list_idx}",
+                        "run_id": f"toma{list_idx}",
+                        "organism_name": "Mus musculus",
+                        "mhc_class": "I",
+                        "mhc_allele_set": "H2-K*b;H2-D*b",
+                        "measured_pool": "hla_class_i_elution_tomahaq_ms3",
+                        "quantification_method": "TOMAHAQ",
+                        "peptide": pep,
+                        "peptide_modifications_raw": mod_raw,
+                        "parent_protein_raw": prot,
+                        "precursor_charge": chg_str,
+                        "quantity_kind": "tmt_intensity",
+                        "quantitative_value": q_val,
+                        "quantitative_raw": q_raw,
+                        "value_status": v_status,
+                        "measurement_unit": "tmt_reporter_intensity",
+                        "quantity_scale": "raw",
+                        "normalization_method": "",
+                        "lod_value": lod_v,
+                        "lloq_value": lloq_v,
+                        "eligibility_status": "admitted"
+                        if v_status in {"observed", "zero_reported"}
+                        else "retained_non_observed",
+                        "source_conflict_note": "",
+                    }
+                )
+
+    # 2. Untargeted TMT-6plex MS2 (Fig4E untargeted_MS2.csv)
+    ms2_path = root / "untargeted_MS2.csv"
+    if ms2_path.is_file():
+        ms2_df = pd.read_csv(ms2_path)
+        ms2_channels = [
+            ("Intensity TMT6-127", "Control", "idadpgkg_mc38_ifn_gamma_control", ""),
+            (
+                "Intensity TMT6-129",
+                "Dox",
+                "idadpgkg_mc38_ifn_gamma_doxycycline",
+                "idadpgkg_mc38_ifn_gamma_control",
+            ),
+            (
+                "Intensity TMT6-130",
+                "Both",
+                "idadpgkg_mc38_ifn_gamma_doxycycline_dtag_13",
+                "idadpgkg_mc38_ifn_gamma_control",
+            ),
+            (
+                "Intensity TMT6-131",
+                "dTag",
+                "idadpgkg_mc38_ifn_gamma_dtag_13",
+                "idadpgkg_mc38_ifn_gamma_control",
+            ),
+        ]
+        for r_idx, rec in enumerate(ms2_df.to_dict("records"), start=1):
+            raw_seq = str(rec.get("Peptide") or "").strip()
+            if not raw_seq:
+                continue
+            m_flank = _PEAKS_FLANK_RE.match(raw_seq)
+            inner = m_flank.group(1) if m_flank else raw_seq
+            pep = _NON_AA_RE.sub("", _PAREN_MOD_RE.sub("", inner).upper())
+            if not pep:
+                continue
+            ptm = str(rec.get("PTM") or "").strip()
+            mod_raw = f"{inner}; {ptm}" if ptm else (inner if inner != pep else "")
+            prot = str(rec.get("Protein Accession") or "").strip()
+            scan = str(rec.get("Scan") or "").strip()
+            for col_name, arm_lbl, cond_id, ctrl_id in ms2_channels:
+                if col_name not in rec:
+                    continue
+                q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(rec.get(col_name))
+                sid = f"pollock2021:untargeted_ms2:{arm_lbl}"
+                mid = _deterministic_measurement_id(
+                    "pollock_2021_tomahaq",
+                    ("untargeted_ms2", r_idx, pep, col_name),
+                )
+                rows.append(
+                    {
+                        "measurement_id": mid,
+                        "dataset_id": "pollock_2021_tomahaq",
+                        "pmid": pmid,
+                        "study_label": study_label,
+                        "source_accession": accession,
+                        "source_record_id": f"pollock2021:untargeted_ms2:r{r_idx}",
+                        "source_file": ms2_path.name,
+                        "source_locator": f"row:{r_idx};scan={scan};col={col_name}",
+                        "sample_id": sid,
+                        "sample_label": f"idAdpgkG MC38 {arm_lbl} (untargeted TMT-MS2)",
+                        "condition_id": cond_id,
+                        "control_condition_id": ctrl_id,
+                        "biological_replicate": "1",
+                        "technical_replicate": "",
+                        "run_id": str(rec.get("Source File") or "untargeted_MS2"),
+                        "organism_name": "Mus musculus",
+                        "mhc_class": "I",
+                        "mhc_allele_set": "H2-K*b;H2-D*b",
+                        "measured_pool": "hla_class_i_elution_untargeted_tmt",
+                        "quantification_method": "TMT6plex_MS2",
+                        "peptide": pep,
+                        "peptide_modifications_raw": mod_raw,
+                        "parent_protein_raw": prot,
+                        "precursor_charge": "",
+                        "quantity_kind": "tmt_intensity",
+                        "quantitative_value": q_val,
+                        "quantitative_raw": q_raw,
+                        "value_status": v_status,
+                        "measurement_unit": "tmt_reporter_intensity",
+                        "quantity_scale": "raw",
+                        "normalization_method": "",
+                        "lod_value": lod_v,
+                        "lloq_value": lloq_v,
+                        "eligibility_status": "admitted"
+                        if v_status in {"observed", "zero_reported"}
+                        else "retained_non_observed",
+                        "source_conflict_note": "",
+                    }
+                )
+
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
+def parse_wu_2019_lc_mrm_table(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse Wu 2019 (PMID 31253788 / PMC6599079) MOESM5 absolute copies-per-cell table (#24)."""
+    import openpyxl
+
+    path = Path(xlsx_path)
+    reg = load_quantitative_ms_registry().get("wu_2019_lc_mrm", {})
+    pmid = int(reg.get("pmid", 31253788))
+    study_label = str(reg.get("study_label") or "Wu 2019 — LC-MRM copies/cell")
+    accession = ";".join(reg.get("source_accessions") or ("PMC6599079",))
+    conflict_note = str(reg.get("source_conflict_note") or "").strip()
+    epitope_table: dict[str, dict[str, str]] = reg.get("epitope_table") or {}
+
+    arm_map = {
+        "DC2.4 | direct infection": ("dc2_4_direct_infection", "DC2.4 direct PR8 infection"),
+        "LET1 | direct infection": ("let1_direct_infection", "LET1 direct PR8 infection"),
+        "A549>Mutu | Cross-presentation": (
+            "a549_mutu_cross_presentation",
+            "A549->MutuDC PR8 cross-presentation",
+        ),
+    }
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    try:
+        ws = wb["Direct&Cross-presentation"]
+        grid = [list(r[:25]) for r in ws.iter_rows(values_only=True)]
+    finally:
+        wb.close()
+
+    rows: list[dict[str, Any]] = []
+    cur_cond_id = ""
+    cur_arm_label = ""
+    cur_headers: list[tuple[int, str]] = []
+
+    for r_idx, row in enumerate(grid, start=1):
+        first = str(row[0] or "").strip() if row else ""
+        if first in arm_map:
+            cur_cond_id, cur_arm_label = arm_map[first]
+            cur_headers = [
+                (c_idx, str(cell).strip())
+                for c_idx, cell in enumerate(row[1:], start=1)
+                if cell is not None and str(cell).strip()
+            ]
+            continue
+        if not cur_cond_id or not first.lower().startswith("replicate"):
+            continue
+        rep_num = re.sub(r"[^0-9]", "", first) or first
+        for c_idx, ep_label in cur_headers:
+            ep_meta = epitope_table.get(ep_label)
+            if not ep_meta:
+                continue
+            pep = str(ep_meta["peptide"]).strip().upper()
+            allele = str(ep_meta["allele"]).strip()
+            prot = str(ep_meta["protein"]).strip()
+            raw_cell = row[c_idx] if c_idx < len(row) else None
+            raw_text = str(raw_cell).strip() if raw_cell is not None else ""
+            if raw_text.upper() in {"N.T.", "NT", "NOT TESTED"}:
+                q_val, q_raw, v_status, lod_v, lloq_v = (
+                    math.nan,
+                    raw_text,
+                    "unsearched",
+                    math.nan,
+                    math.nan,
+                )
+            else:
+                q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(raw_cell)
+            sid = f"wu2019:{cur_cond_id}:rep{rep_num}"
+            mid = _deterministic_measurement_id(
+                "wu_2019_lc_mrm",
+                (cur_cond_id, rep_num, ep_label, pep, allele),
+            )
+            rows.append(
+                {
+                    "measurement_id": mid,
+                    "dataset_id": "wu_2019_lc_mrm",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": accession,
+                    "source_record_id": f"wu2019:MOESM5:r{r_idx}",
+                    "source_file": path.name,
+                    "source_locator": f"Direct&Cross-presentation!R{r_idx}C{c_idx + 1}",
+                    "sample_id": sid,
+                    "sample_label": f"{cur_arm_label} Replicate {rep_num}",
+                    "condition_id": cur_cond_id,
+                    "control_condition_id": "",
+                    "biological_replicate": rep_num,
+                    "technical_replicate": "",
+                    "run_id": sid,
+                    "organism_name": "Mus musculus",
+                    "mhc_class": "I",
+                    "mhc_allele_set": allele,
+                    "measured_pool": "hla_class_i_elution",
+                    "quantification_method": "LC_MRM",
+                    "peptide": pep,
+                    "peptide_modifications_raw": "",
+                    "parent_protein_raw": f"{prot} ({ep_label})",
+                    "precursor_charge": "",
+                    "quantity_kind": "copies_per_cell",
+                    "quantitative_value": q_val,
+                    "quantitative_raw": q_raw,
+                    "value_status": v_status,
+                    "measurement_unit": "copies_per_cell",
+                    "quantity_scale": "absolute",
+                    "normalization_method": "AQUA_heavy_standard_curve",
+                    "lod_value": lod_v,
+                    "lloq_value": lloq_v,
+                    "eligibility_status": "admitted"
+                    if v_status in {"observed", "zero_reported"}
+                    else "retained_non_observed",
+                    "source_conflict_note": conflict_note,
+                }
+            )
+
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
+def _package_data_path(rel_ref: str) -> Path:
+    cleaned = rel_ref.removeprefix("hitlist/")
+    return Path(__file__).parent / cleaned
+
+
+def _resolve_dataset_assets(dataset_id: str) -> list[dict[str, Any]]:
+    """Return pinned asset specs (filename, url, sha256, size_bytes) for an ingestible dataset."""
+    registry = load_quantitative_ms_registry()
+    if dataset_id not in registry:
+        raise ValueError(f"Unknown quantitative MS dataset_id: {dataset_id!r}")
+    entry = registry[dataset_id]
+    assets: list[dict[str, Any]] = []
+
+    if dataset_id == "shapiro_2025_hap1":
+        # Pinned immutable PMC Open Data S3 mmc5-mmc8 assets live in entry["source_assets"].
+        pass
+    elif dataset_id == "nanaware_2024_lymph_dc":
+        contract = json.loads(
+            _package_data_path(entry["package_contract_ref"]).read_text(encoding="utf-8")
+        )
+        # Only quantitative workbooks referenced by contract["blocks"] are needed for quantities.
+        block_files = {b["filename"] for b in contract["blocks"]}
+        for a in contract["assets"]:
+            if a["filename"] in block_files:
+                assets.append(
+                    {
+                        "filename": a["filename"],
+                        "url": a["source_url"],
+                        "sha256": a["sha256"],
+                        "size_bytes": a.get("size_bytes"),
+                    }
+                )
+    elif dataset_id == "stopfer_2020_hipmhc_tmt":
+        contract = json.loads(
+            _package_data_path(entry["package_contract_ref"]).read_text(encoding="utf-8")
+        )
+        for a in contract["assets"]:
+            assets.append(
+                {
+                    "filename": a["filename"],
+                    "url": a["source_url"],
+                    "sha256": a["sha256"],
+                    "size_bytes": a.get("size_bytes"),
+                }
+            )
+    elif dataset_id == "stopfer_2021_surequant_isomhc":
+        contract = json.loads(
+            _package_data_path(entry["package_contract_ref"]).read_text(encoding="utf-8")
+        )
+        for key in (
+            "sd01",
+            "sd03",
+            "sd06",
+            "sd07",
+            "pride_direct_spike",
+            "pride_hipmhc_spikein",
+            "pride_skmel5_dmso_meki",
+        ):
+            a = contract["verified_assets"][key]
+            assets.append(
+                {
+                    "filename": a["filename"],
+                    "url": a["url"],
+                    "sha256": a["sha256"],
+                    "size_bytes": a.get("size_bytes"),
+                }
+            )
+
+    for a in entry.get("source_assets") or ():
+        assets.append(
+            {
+                "filename": a["filename"],
+                "url": a["url"],
+                "sha256": a["sha256"],
+                "size_bytes": a.get("size_bytes"),
+            }
+        )
+    return assets
+
+
+def ingestible_quantitative_ms_datasets() -> list[str]:
+    """Return ordered list of registered ``dataset_id`` values with public ingestible sources."""
+    registry = load_quantitative_ms_registry()
+    return [
+        ds_id
+        for ds_id, entry in registry.items()
+        if str(entry.get("ingestion_status") or "") == "ingestible"
+    ]
+
+
+def fetch_quantitative_ms_sources(
+    datasets: list[str] | None = None,
+    *,
+    source_root: str | Path | None = None,
+    force: bool = False,
+    allow_unverified_checksum: bool = False,
+    verbose: bool = True,
+) -> dict[str, Path]:
+    """Download and SHA-256-verify pinned public assets for quantitative MS datasets."""
+    ds_ids = list(datasets) if datasets is not None else ingestible_quantitative_ms_datasets()
+    root = Path(source_root) if source_root is not None else data_dir() / "quantitative_ms_sources"
+    resolved: dict[str, Path] = {}
+    for ds_id in ds_ids:
+        ds_dir = root / ds_id
+        ds_dir.mkdir(parents=True, exist_ok=True)
+        for spec in _resolve_dataset_assets(ds_id):
+            _download_verified_asset(
+                spec["url"],
+                ds_dir / spec["filename"],
+                expected_sha256=spec.get("sha256"),
+                expected_size=spec.get("size_bytes"),
+                force=force,
+                allow_unverified_checksum=allow_unverified_checksum,
+                verbose=verbose,
+            )
+        resolved[ds_id] = ds_dir
+    return resolved
+
+
+def parse_hap1_supplement_tables(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Shapiro 2025 HAP1 immutable PMC S3 tables (mmc5/6/7/8) into ``quantitative_ms`` (#726)."""
+    import csv
+
+    import openpyxl
+
+    from .hap1_quantitative import CONTRACT, _number, _sample_id
+
+    root = Path(source_dir)
+    contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
+    reg = load_quantitative_ms_registry().get("shapiro_2025_hap1", {})
+    pmid = int(reg.get("pmid", 40113210))
+    study_label = str(reg.get("study_label") or "Shapiro 2025 — HAP1 quantitative")
+    accession = ";".join(reg.get("source_accessions") or ("PXD056426",))
+
+    # Build contexts & declared sample roster from mmc5.xlsx + hap1_contract.json
+    contexts: dict[tuple[str, str], dict[str, Any]] = {}
+    for cond_key, reviewed in contract["contexts"].items():
+        for modality, protocol in contract["protocols"].items():
+            contexts[(modality, cond_key)] = {
+                "context_id": f"{reviewed['condition_id']}:{modality}",
+                "condition_id": reviewed["condition_id"],
+                "control_condition_id": ""
+                if cond_key == "wt"
+                else contract["contexts"]["wt"]["condition_id"],
+                "organism_name": contract["organism_name"],
+                "mhc_class": reviewed["mhc_class"],
+                "mhc_genotype": reviewed["mhc"],
+                **protocol,
+            }
+
+    samples: dict[str, dict[str, Any]] = {}
+    mmc5 = root / "mmc5.xlsx"
+    if mmc5.is_file():
+        wb = openpyxl.load_workbook(mmc5, read_only=True, data_only=True)
+        try:
+            for sname in wb.sheetnames:
+                ws = wb[sname]
+                it = ws.iter_rows(values_only=True)
+                header_raw = next(it, None)
+                if not header_raw:
+                    continue
+                headers = [str(c or "").strip() for c in header_raw]
+                h_idx = {h: i for i, h in enumerate(headers)}
+                cond_col = h_idx.get("knockout_condition", h_idx.get("ko_cond"))
+                rep_col = h_idx.get("biological_replicate", h_idx.get("BR"))
+                if cond_col is None or rep_col is None:
+                    continue
+                mode_col = h_idx.get("acquisition_mode", h_idx.get("mode"))
+                for row in it:
+                    if not row or cond_col >= len(row) or row[cond_col] is None:
+                        continue
+                    cond_key = str(row[cond_col]).strip()
+                    rep_val = str(row[rep_col]).strip() if rep_col < len(row) else ""
+                    mode_val = (
+                        str(row[mode_col]).strip()
+                        if mode_col is not None and mode_col < len(row) and row[mode_col]
+                        else ("proteomics" if "proteomics" in sname.lower() else "DIA")
+                    )
+                    modality = "proteomics" if mode_val == "proteomics" else "elution"
+                    if (modality, cond_key) not in contexts:
+                        continue
+                    sid = _sample_id(modality, cond_key, rep_val)
+                    samples[sid] = {
+                        "sample_id": sid,
+                        "condition_key": cond_key,
+                        "modality": modality,
+                        "biological_replicate_raw": rep_val,
+                        "sample_label_raw": f"{cond_key}_{rep_val}",
+                        "ctx": contexts[(modality, cond_key)],
+                    }
+        finally:
+            wb.close()
+
+    col_re = re.compile(
+        r"^(.+)_([123])_?\.(sampling_density|intensity|protein_coverage_proteomics)$"
+    )
+    status_map = {
+        "source_positive": "observed",
+        "source_negative": "observed",
+        "source_zero": "zero_reported",
+        "source_missing_empty": "missing",
+        "source_missing_NA": "missing",
+        "source_nonfinite": "missing",
+        "unparsed_source_text": "non_numeric",
+    }
+    rows: list[dict[str, Any]] = []
+
+    for member in ("mmc6.csv", "mmc7.csv", "mmc8.csv"):
+        csv_path = root / member
+        if not csv_path.is_file():
+            continue
+        with csv_path.open("r", encoding="utf-8-sig", newline="") as fh:
+            reader = csv.DictReader(fh)
+            if reader.fieldnames is None:
+                continue
+            field_specs: list[tuple[str, str, str, str, str]] = []
+            for field in reader.fieldnames:
+                if field in ("peptide", "mapped_proteins", "protein_id"):
+                    continue
+                m = col_re.match(field)
+                if m is None:
+                    continue
+                cond_key, rep_str, suffix = m.groups()
+                field_specs.append((field, cond_key, rep_str, suffix, member))
+
+            for row_idx, rec in enumerate(reader, start=1):
+                pep = str(rec.get("peptide") or "").strip().upper()
+                parent = str(rec.get("mapped_proteins") or rec.get("protein_id") or "").strip()
+                for field, cond_key, rep_str, suffix, mem in field_specs:
+                    modality = "elution" if pep or suffix == "sampling_density" else "proteomics"
+                    sid = _sample_id(modality, cond_key, rep_str)
+                    s_info = samples.get(sid)
+                    ctx = (
+                        s_info["ctx"]
+                        if s_info is not None
+                        else contexts.get((modality, cond_key), {})
+                    )
+                    raw_val = rec.get(field)
+                    val, raw_status = _number(raw_val)
+                    v_status = status_map.get(raw_status, "missing" if val is None else "observed")
+                    q_val = math.nan if v_status == "missing" or val is None else float(val)
+
+                    if mem == "mmc6.csv":
+                        pool = "hla_class_i_elution"
+                        q_kind, q_unit, q_scale = "intensity", "arbitrary_intensity", "normalized"
+                        elig = "deferred_endpoint_recipe"
+                    elif mem == "mmc7.csv":
+                        pool = "hla_class_i_elution_noncanonical"
+                        q_kind, q_unit, q_scale = "intensity", "arbitrary_intensity", "normalized"
+                        elig = "deferred_noncanonical_replay"
+                    else:
+                        pool = "matched_bulk_proteomics"
+                        if suffix == "intensity":
+                            q_kind, q_unit, q_scale = (
+                                "lfq_intensity",
+                                "arbitrary_intensity",
+                                "normalized",
+                            )
+                        else:
+                            q_kind, q_unit, q_scale = (
+                                "abundance",
+                                "relative_abundance",
+                                "relative",
+                            )
+                        elig = "deferred_endpoint_recipe"
+
+                    mid = _deterministic_measurement_id(
+                        "shapiro_2025_hap1", (mem, row_idx, field, pep, parent)
+                    )
+                    rows.append(
+                        {
+                            "measurement_id": mid,
+                            "dataset_id": "shapiro_2025_hap1",
+                            "pmid": pmid,
+                            "study_label": study_label,
+                            "source_accession": accession,
+                            "source_record_id": f"hap1:{mem}:r{row_idx}",
+                            "source_file": mem,
+                            "source_locator": f"{mem}:row:{row_idx}:{field}",
+                            "sample_id": sid,
+                            "sample_label": f"{cond_key}_{rep_str}",
+                            "condition_id": str(ctx.get("condition_id") or cond_key),
+                            "control_condition_id": str(ctx.get("control_condition_id") or ""),
+                            "biological_replicate": rep_str,
+                            "technical_replicate": "",
+                            "run_id": "",
+                            "organism_name": str(ctx.get("organism_name") or "Homo sapiens"),
+                            "mhc_class": str(ctx.get("mhc_class") or "I"),
+                            "mhc_allele_set": str(ctx.get("mhc_genotype") or ""),
+                            "measured_pool": pool,
+                            "quantification_method": "DIA_LFQ",
+                            "peptide": pep,
+                            "peptide_modifications_raw": "",
+                            "parent_protein_raw": parent,
+                            "precursor_charge": "",
+                            "quantity_kind": q_kind,
+                            "quantitative_value": q_val,
+                            "quantitative_raw": "" if raw_val is None else str(raw_val),
+                            "value_status": v_status,
+                            "measurement_unit": q_unit,
+                            "quantity_scale": q_scale,
+                            "normalization_method": str(ctx.get("normalization_policy") or ""),
+                            "lod_value": math.nan,
+                            "lloq_value": math.nan,
+                            "eligibility_status": elig,
+                            "source_conflict_note": "",
+                        }
+                    )
+
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
+def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
+    """Compile and normalize one registered quantitative MS study from verified source files."""
+    src = Path(source_dir)
+    if dataset_id == "shapiro_2025_hap1":
+        if (src / "mmc6.csv").is_file() or (src / "mmc8.csv").is_file():
+            return parse_hap1_supplement_tables(src)
+        return normalize_hap1_quantitative_package(src)
+
+    if dataset_id == "nanaware_2024_lymph_dc":
+        from .mapp_evidence import _Sink
+        from .nanaware_lymph import CONTRACT, SCHEMAS, _workbook_block
+
+        contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory(prefix="hitlist-qms-nanaware-") as tmp:
+            typed_dir = Path(tmp) / "typed"
+            typed_dir.mkdir(parents=True)
+            sinks = {
+                name: _Sink(typed_dir, name, schema=SCHEMAS[name])
+                for name in ("contexts", "samples", "source_records", "observations", "quantities")
+            }
+            try:
+                for name in ("contexts", "samples"):
+                    for row in contract[name]:
+                        sinks[name].add(row)
+                sample_index = {row["sample_id"]: row for row in contract["samples"]}
+                for block in contract["blocks"]:
+                    _workbook_block(src, block, sinks, sample_index)
+            finally:
+                for sink in sinks.values():
+                    sink.close()
+            return normalize_nanaware_lymph_package(typed_dir)
+
+    if dataset_id == "stopfer_2020_hipmhc_tmt":
+        from .perturbation_quantities import source_contract
+        from .perturbation_quantity_compiler import write_perturbation_tables
+
+        frames: list[pd.DataFrame] = []
+        contract = source_contract()
+        pert_assets = {a["filename"]: src / a["filename"] for a in contract["assets"]}
+        if all(p.is_file() for p in pert_assets.values()):
+            with tempfile.TemporaryDirectory(prefix="hitlist-qms-stopfer2020-") as tmp:
+                typed_dir = Path(tmp) / "typed"
+                write_perturbation_tables(src, typed_dir, contract)
+                frames.append(normalize_perturbation_quantities_package(typed_dir))
+        moesm4 = src / "41467_2020_16588_MOESM4_ESM.xlsx"
+        if moesm4.is_file():
+            frames.append(parse_stopfer_2020_absolute_table(moesm4))
+        return (
+            _finalize_quantitative_frame(pd.concat(frames, ignore_index=True))
+            if frames
+            else empty_quantitative_ms_frame()
+        )
+
+    if dataset_id == "stopfer_2021_surequant_isomhc":
+        return parse_stopfer_2021_quantitative_tables(src)
+
+    if dataset_id == "pollock_2021_tomahaq":
+        return parse_pollock_2021_tomahaq_tables(src)
+
+    if dataset_id == "wu_2019_lc_mrm":
+        moesm5 = src / "41467_2019_10661_MOESM5_ESM.xlsx"
+        if not moesm5.is_file():
+            raise FileNotFoundError(f"Wu 2019 source workbook not found: {moesm5}")
+        return parse_wu_2019_lc_mrm_table(moesm5)
+
+    raise ValueError(
+        f"No quantitative MS ingestion adapter registered for dataset_id={dataset_id!r}"
+    )
+
+
+def build_quantitative_ms(
+    datasets: list[str] | None = None,
+    *,
+    source_root: str | Path | None = None,
+    out_path: str | Path | None = None,
+    force: bool = False,
+    fetch: bool = True,
+    allow_unverified_checksum: bool = False,
+    verbose: bool = True,
+) -> dict[str, Any]:
+    """Fetch, validate, ingest, and write the unified ``quantitative_ms.parquet`` artifact (#24)."""
+    ds_ids = list(datasets) if datasets is not None else ingestible_quantitative_ms_datasets()
+    root = Path(source_root) if source_root is not None else data_dir() / "quantitative_ms_sources"
+    if fetch:
+        source_dirs = fetch_quantitative_ms_sources(
+            ds_ids,
+            source_root=root,
+            force=force,
+            allow_unverified_checksum=allow_unverified_checksum,
+            verbose=verbose,
+        )
+    else:
+        source_dirs = {ds_id: root / ds_id for ds_id in ds_ids}
+
+    frames: list[pd.DataFrame] = []
+    for ds_id in ds_ids:
+        if verbose:
+            print(f"Ingesting {ds_id} from {source_dirs[ds_id]} ...")
+        df = ingest_quantitative_ms_dataset(ds_id, source_dirs[ds_id])
+        if verbose:
+            print(f"  -> {len(df):,} rows ({df['peptide'].nunique():,} unique peptides)")
+        if not df.empty:
+            frames.append(df)
+
+    return write_quantitative_ms_parquet(frames, out_path=out_path)
