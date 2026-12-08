@@ -14,7 +14,7 @@ schema_version: 1
 
 studies:
   - dataset_id: maben_2021_erap1_kinetics
-    pmid: 34471127
+    pmid: 34489420
     doi: "10.1038/s41467-021-25564-w"
     study_label: "Maben 2021 — Purified recombinant ERAP1 biochemical trimming kinetics"
     stage: "stage_3_erap_trimming"
@@ -115,7 +115,7 @@ studies:
       Must preserve explicit is_spliced and splice_type flags (#1092).
 
   - dataset_id: peters_2003_tap_affinity
-    pmid: 12901945
+    pmid: 12902473
     doi: "10.4049/jimmunol.171.4.1741"
     study_label: "Peters 2003 — Quantitative human TAP binding & transport affinity library"
     stage: "stage_2_tap_transport"
@@ -142,10 +142,10 @@ studies:
     notes: >
       Canonical quantitative human TAP binding/transport affinity benchmark across
       9-mers and N-terminally extended precursors, building on van Endert (1994,
-      PMID 7895156), Uebel (1997, PMID 9256443), and Daniel (1998, PMID 9670935) (#1093).
+      PMID 7895159), Uebel (1997, PMID 9256420), and Daniel (1998, PMID 9670935) (#1093).
 
   - dataset_id: bashirova_2020_tapasin_dependence
-    pmid: 33097669
+    pmid: 33097667
     doi: "10.1073/pnas.2013554117"
     study_label: "Bashirova 2020 — Quantitative HLA class I allele tapasin-independence scores"
     stage: "stage_4_chaperone_editing"
@@ -198,7 +198,7 @@ studies:
 
   - dataset_id: morozov_tapbpr_capture_tracking
     pmid: 34039964
-    doi: "10.1038/s41467-021-23470-9"
+    doi: "10.1038/s41467-021-23225-6"
     study_label: "Morozov / McShan — TAPBPR-assisted & recombinant MHC-I peptide capture tracking"
     stage: "arms_1_2_cytosolic_capture"
     processing_pathway: "tapbpr_bound_intermediate"
