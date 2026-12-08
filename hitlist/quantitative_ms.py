@@ -3339,6 +3339,720 @@ def parse_sanz_bravo_2018b_erap2_table(peptides_txt: str | Path) -> pd.DataFrame
     return _finalize_quantitative_frame(pd.DataFrame(rows))
 
 
+def _parse_mzid_gz_psm_counts(mzid_gz_path: str | Path) -> list[dict[str, Any]]:
+    """Stream-parse a gzipped mzIdentML file into aggregated per-(run, peptide, mod, charge) PSM counts."""
+    import gzip
+    import xml.etree.ElementTree as ET
+    from collections import defaultdict
+
+    path = Path(mzid_gz_path)
+    spectra_stem: dict[str, str] = {}
+    peptides: dict[str, tuple[str, str]] = {}
+    dbseq_acc: dict[str, str] = {}
+    pep_ev_prot: dict[str, tuple[str, bool]] = {}
+    agg: dict[tuple[str, str, str, str], dict[str, Any]] = defaultdict(
+        lambda: {"n_psms": 0, "proteins": set(), "best_score": math.nan}
+    )
+
+    with gzip.open(path, "rb") as fh:
+        for _event, elem in ET.iterparse(fh, events=("end",)):
+            tag = elem.tag.rsplit("}", 1)[-1]
+            if tag == "SpectraData":
+                sid = str(elem.attrib.get("id") or "")
+                loc = str(elem.attrib.get("location") or elem.attrib.get("name") or "")
+                stem = Path(loc.replace("\\", "/")).stem
+                if sid:
+                    spectra_stem[sid] = stem
+                elem.clear()
+            elif tag == "DBSequence":
+                dbid = str(elem.attrib.get("id") or "")
+                acc = str(elem.attrib.get("accession") or "")
+                if dbid and acc:
+                    dbseq_acc[dbid] = acc
+                elem.clear()
+            elif tag == "Peptide":
+                pid = str(elem.attrib.get("id") or "")
+                seq = ""
+                mods: list[str] = []
+                for child in elem:
+                    ctag = child.tag.rsplit("}", 1)[-1]
+                    if ctag == "PeptideSequence" and child.text:
+                        seq = _NON_AA_RE.sub("", child.text.strip().upper())
+                    elif ctag == "Modification":
+                        loc_pos = child.attrib.get("location") or ""
+                        mod_name = ""
+                        for sub in child:
+                            if sub.tag.rsplit("}", 1)[-1] == "cvParam":
+                                mod_name = str(sub.attrib.get("name") or "")
+                                if mod_name:
+                                    break
+                        if mod_name:
+                            mods.append(f"{mod_name}@{loc_pos}" if loc_pos else mod_name)
+                if pid and seq:
+                    peptides[pid] = (seq, ";".join(mods))
+                elem.clear()
+            elif tag == "PeptideEvidence":
+                peid = str(elem.attrib.get("id") or "")
+                db_ref = str(elem.attrib.get("dBSequence_ref") or "")
+                is_decoy = str(elem.attrib.get("isDecoy") or "").lower() == "true"
+                if peid:
+                    pep_ev_prot[peid] = (dbseq_acc.get(db_ref, ""), is_decoy)
+                elem.clear()
+            elif tag == "SpectrumIdentificationResult":
+                sdata_ref = str(elem.attrib.get("spectraData_ref") or "")
+                run_stem = spectra_stem.get(sdata_ref, sdata_ref)
+                for child in elem:
+                    if child.tag.rsplit("}", 1)[-1] != "SpectrumIdentificationItem":
+                        continue
+                    if str(child.attrib.get("passThreshold") or "true").lower() != "true":
+                        continue
+                    rank_str = str(child.attrib.get("rank") or "1")
+                    if rank_str != "1":
+                        continue
+                    pep_ref = str(child.attrib.get("peptide_ref") or "")
+                    if pep_ref not in peptides:
+                        continue
+                    seq, mod_raw = peptides[pep_ref]
+                    chg = str(child.attrib.get("chargeState") or "")
+                    is_decoy = False
+                    prots: list[str] = []
+                    best_s = math.nan
+                    for sub in child:
+                        stag = sub.tag.rsplit("}", 1)[-1]
+                        if stag == "PeptideEvidenceRef":
+                            ev_ref = str(sub.attrib.get("peptideEvidence_ref") or "")
+                            acc, dec = pep_ev_prot.get(ev_ref, ("", False))
+                            if dec:
+                                is_decoy = True
+                            elif acc:
+                                prots.append(acc)
+                        elif stag == "cvParam":
+                            val = sub.attrib.get("value")
+                            if val is not None:
+                                try:
+                                    fv = float(val)
+                                    if math.isnan(best_s) or fv > best_s:
+                                        best_s = fv
+                                except ValueError:
+                                    pass
+                    if is_decoy:
+                        continue
+                    key = (run_stem, seq, mod_raw, chg)
+                    slot = agg[key]
+                    slot["n_psms"] += 1
+                    for acc in prots:
+                        slot["proteins"].add(acc)
+                    if not math.isnan(best_s) and (
+                        math.isnan(slot["best_score"]) or best_s > slot["best_score"]
+                    ):
+                        slot["best_score"] = best_s
+                elem.clear()
+
+    out: list[dict[str, Any]] = []
+    for (run_stem, seq, mod_raw, chg), slot in agg.items():
+        out.append(
+            {
+                "run_stem": run_stem,
+                "peptide": seq,
+                "peptide_modifications_raw": mod_raw,
+                "precursor_charge": chg,
+                "parent_protein_raw": ";".join(sorted(slot["proteins"]))[:500],
+                "n_psms": int(slot["n_psms"]),
+                "best_score": slot["best_score"],
+            }
+        )
+    return out
+
+
+def parse_kaur_2023_b44_tapasin(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Kaur 2023 (PMID 37737643 / PXD046825) 721.221 HLA-B*44:02/05 +/- tapasin KO (#1095)."""
+    import openpyxl
+
+    root = Path(source_dir)
+    mzid_path = root / "peptides_1_1_0.mzid.gz"
+    legend_path = root / "Legend_for_Identifiers_of_Mass_spectrometry_files.xlsx"
+    if not mzid_path.is_file():
+        raise FileNotFoundError(f"Kaur 2023 mzid.gz not found: {mzid_path}")
+
+    reg = load_quantitative_ms_registry().get("kaur_2023_b44_tapasin", {})
+    pmid = int(reg.get("pmid", 37737643))
+    study_label = str(reg.get("study_label") or "Kaur 2023 — 721.221 HLA-B*44 +/- tapasin KO")
+    accession = ";".join(reg.get("source_accessions") or ("PXD046825", "PMC10592002"))
+    conflict_note = str(reg.get("source_conflict_note") or "").strip()
+
+    # Map run stems -> (condition_id, control_condition_id, allele, label, eligibility)
+    run_map: dict[str, tuple[str, str, str, str, str]] = {}
+    if legend_path.is_file():
+        wb = openpyxl.load_workbook(legend_path, read_only=True, data_only=True)
+        try:
+            for sname in wb.sheetnames:
+                is_extra = "additional" in sname.lower()
+                elig = "excluded_batch_per_author_legend" if is_extra else "admitted"
+                ws = wb[sname]
+                rows_grid = [r for r in ws.iter_rows(values_only=True) if any(r)]
+                if len(rows_grid) < 3:
+                    continue
+                col_headers = [str(c or "").strip() for c in rows_grid[1]]
+                for row in rows_grid[2:]:
+                    for c_idx, cell in enumerate(row):
+                        run_id = str(cell or "").strip()
+                        if not run_id or c_idx >= len(col_headers):
+                            continue
+                        hdr = col_headers[c_idx]
+                        if "TPN-KO" in hdr:
+                            spec = (
+                                "lcl721_221_b4405_tpn_ko",
+                                "lcl721_221_b4405_wt",
+                                "HLA-B*44:05",
+                                "721.221 B*44:05 TPN-KO",
+                                elig,
+                            )
+                        elif "44:02" in hdr:
+                            spec = (
+                                "lcl721_221_b4402_wt",
+                                "lcl721_221_b4405_wt",
+                                "HLA-B*44:02",
+                                "721.221 B*44:02 WT",
+                                elig,
+                            )
+                        else:
+                            spec = (
+                                "lcl721_221_b4405_wt",
+                                "",
+                                "HLA-B*44:05",
+                                "721.221 B*44:05 WT",
+                                elig,
+                            )
+                        # Primary figure runs take precedence over duplicate mentions.
+                        if run_id not in run_map or (
+                            run_map[run_id][4] != "admitted" and elig == "admitted"
+                        ):
+                            run_map[run_id] = spec
+        finally:
+            wb.close()
+
+    psm_records = _parse_mzid_gz_psm_counts(mzid_path)
+    rows: list[dict[str, Any]] = []
+    for rec in psm_records:
+        run_stem = rec["run_stem"]
+        if run_stem not in run_map:
+            continue
+        cond_id, ctrl_id, allele, lbl, elig = run_map[run_stem]
+        n_psms = int(rec["n_psms"])
+        mid = _deterministic_measurement_id(
+            "kaur_2023_b44_tapasin",
+            (run_stem, rec["peptide"], rec["peptide_modifications_raw"], rec["precursor_charge"]),
+        )
+        rows.append(
+            {
+                "measurement_id": mid,
+                "dataset_id": "kaur_2023_b44_tapasin",
+                "pmid": pmid,
+                "study_label": study_label,
+                "source_accession": accession,
+                "source_record_id": f"pxd046825:{run_stem}",
+                "source_file": mzid_path.name,
+                "source_locator": f"run={run_stem};peaks_score={rec['best_score']:.2f}"
+                if not math.isnan(rec["best_score"])
+                else f"run={run_stem}",
+                "sample_id": f"kaur2023:{cond_id}:{run_stem}",
+                "sample_label": f"{lbl} ({run_stem})",
+                "condition_id": cond_id,
+                "control_condition_id": ctrl_id,
+                "biological_replicate": run_stem,
+                "technical_replicate": "",
+                "run_id": run_stem,
+                "organism_name": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": allele,
+                "measured_pool": "hla_class_i_elution",
+                "quantification_method": "DDA_PEAKS_PSM_count",
+                "peptide": rec["peptide"],
+                "peptide_modifications_raw": rec["peptide_modifications_raw"],
+                "parent_protein_raw": rec["parent_protein_raw"],
+                "precursor_charge": rec["precursor_charge"],
+                "quantity_kind": "psm_count",
+                "quantitative_value": float(n_psms),
+                "quantitative_raw": str(n_psms),
+                "value_status": "observed",
+                "measurement_unit": "psm_count",
+                "quantity_scale": "raw",
+                "normalization_method": "",
+                "lod_value": math.nan,
+                "lloq_value": math.nan,
+                "eligibility_status": elig,
+                "source_conflict_note": conflict_note if elig != "admitted" else "",
+                "ms_id_evidence": "msms",
+            }
+        )
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
+def parse_pxd054743_b44_tapasin_focusing(mzid_gz_path: str | Path) -> pd.DataFrame:
+    """Parse PXD054743 721.220 HLA-B*44:02+tsn / B*44:05+tsn / B*44:05-W147A (tapasin-null) (#1095)."""
+    path = Path(mzid_gz_path)
+    reg = load_quantitative_ms_registry().get("pxd054743_b44_tapasin_focusing", {})
+    study_label = str(reg.get("study_label") or "PXD054743 — 721.220 HLA-B*44 tapasin focusing")
+    accession = ";".join(reg.get("source_accessions") or ("PXD054743",))
+    pool_re = re.compile(r"pool_(\d+)", re.IGNORECASE)
+
+    psm_records = _parse_mzid_gz_psm_counts(path)
+    rows: list[dict[str, Any]] = []
+    for rec in psm_records:
+        run_stem = rec["run_stem"]
+        low = run_stem.lower()
+        if "b4402tsn" in low:
+            cond_id, ctrl_id, allele, lbl = (
+                "lcl721_220_b4402_tsn",
+                "lcl721_220_b4405_tsn",
+                "HLA-B*44:02",
+                "721.220 B*44:02 + tapasin",
+            )
+        elif "b4405w147a" in low:
+            cond_id, ctrl_id, allele, lbl = (
+                "lcl721_220_b4405_w147a_tpn_null",
+                "lcl721_220_b4405_tsn",
+                "HLA-B*44:05",
+                "721.220 B*44:05-W147A (tapasin-null)",
+            )
+        elif "b4405tsn" in low:
+            cond_id, ctrl_id, allele, lbl = (
+                "lcl721_220_b4405_tsn",
+                "",
+                "HLA-B*44:05",
+                "721.220 B*44:05 + tapasin",
+            )
+        else:
+            continue
+        m_pool = pool_re.search(run_stem)
+        pool_num = m_pool.group(1) if m_pool else ""
+        n_psms = int(rec["n_psms"])
+        mid = _deterministic_measurement_id(
+            "pxd054743_b44_tapasin_focusing",
+            (run_stem, rec["peptide"], rec["peptide_modifications_raw"], rec["precursor_charge"]),
+        )
+        rows.append(
+            {
+                "measurement_id": mid,
+                "dataset_id": "pxd054743_b44_tapasin_focusing",
+                "pmid": pd.NA,
+                "study_label": study_label,
+                "source_accession": accession,
+                "source_record_id": f"pxd054743:{run_stem}",
+                "source_file": path.name,
+                "source_locator": f"run={run_stem};peaks_score={rec['best_score']:.2f}"
+                if not math.isnan(rec["best_score"])
+                else f"run={run_stem}",
+                "sample_id": f"pxd054743:{cond_id}:pool{pool_num}",
+                "sample_label": f"{lbl} pool {pool_num}",
+                "condition_id": cond_id,
+                "control_condition_id": ctrl_id,
+                "biological_replicate": "1",
+                "technical_replicate": f"pool_{pool_num}" if pool_num else "",
+                "run_id": run_stem,
+                "organism_name": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": allele,
+                "measured_pool": "hla_class_i_elution",
+                "quantification_method": "DDA_PEAKS_PSM_count",
+                "peptide": rec["peptide"],
+                "peptide_modifications_raw": rec["peptide_modifications_raw"],
+                "parent_protein_raw": rec["parent_protein_raw"],
+                "precursor_charge": rec["precursor_charge"],
+                "quantity_kind": "psm_count",
+                "quantitative_value": float(n_psms),
+                "quantitative_raw": str(n_psms),
+                "value_status": "observed",
+                "measurement_unit": "psm_count",
+                "quantity_scale": "raw",
+                "normalization_method": "",
+                "lod_value": math.nan,
+                "lloq_value": math.nan,
+                "eligibility_status": "admitted",
+                "source_conflict_note": "",
+                "ms_id_evidence": "msms",
+            }
+        )
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
+def parse_aflalo_2025_b44_tapbpr_workbook(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse Aflalo 2025 (PMID 41246309 / PMC12615179) HeLaM B*44:02/05 TAPBPR WT vs KD (#1095)."""
+    import openpyxl
+
+    path = Path(xlsx_path)
+    reg = load_quantitative_ms_registry().get("aflalo_2025_b44_tapbpr", {})
+    pmid = int(reg.get("pmid", 41246309))
+    study_label = str(reg.get("study_label") or "Aflalo 2025 — HeLaM HLA-B*44 TAPBPR WT vs KD")
+    accession = ";".join(reg.get("source_accessions") or ("PXD063219", "PMC12615179"))
+
+    arm_map = {
+        "B4402 wt": ("helam_b4402_tapbpr_wt", "", "HLA-B*44:02", "HeLaM B*44:02 TAPBPR WT"),
+        "B4402 KD": (
+            "helam_b4402_tapbpr_kd",
+            "helam_b4402_tapbpr_wt",
+            "HLA-B*44:02",
+            "HeLaM B*44:02 TAPBPR KD",
+        ),
+        "B4405 wt": ("helam_b4405_tapbpr_wt", "", "HLA-B*44:05", "HeLaM B*44:05 TAPBPR WT"),
+        "B4405 KD": (
+            "helam_b4405_tapbpr_kd",
+            "helam_b4405_tapbpr_wt",
+            "HLA-B*44:05",
+            "HeLaM B*44:05 TAPBPR KD",
+        ),
+    }
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    rows: list[dict[str, Any]] = []
+    try:
+        ws = wb["Sheet1"]
+        it = ws.iter_rows(values_only=True)
+        header_raw = next(it, None)
+        if not header_raw:
+            return empty_quantitative_ms_frame()
+        h_idx = {str(h or "").strip(): i for i, h in enumerate(header_raw)}
+        cond_col = h_idx.get("Cell line/Condition", 7)
+        area_col = h_idx.get("Area", 4)
+        prot_col = h_idx.get("Protein Group Accessions", 2)
+        mod_col = h_idx.get("Modifications", 3)
+        qval_col = h_idx.get("q-Value", 5)
+        psm_col = h_idx.get("# PSMs", 1)
+
+        for r_idx, row in enumerate(it, start=2):
+            if not row or not row[0]:
+                continue
+            cond_raw = str(row[cond_col] or "").strip() if cond_col < len(row) else ""
+            if cond_raw not in arm_map:
+                continue
+            cond_id, ctrl_id, allele, lbl = arm_map[cond_raw]
+            pep = _NON_AA_RE.sub("", str(row[0]).strip().upper())
+            if not pep:
+                continue
+            mod_raw = str(row[mod_col] or "").strip() if mod_col < len(row) and row[mod_col] else ""
+            parent = (
+                str(row[prot_col] or "").strip() if prot_col < len(row) and row[prot_col] else ""
+            )
+            psms_str = _opt_int_str(row[psm_col] if psm_col < len(row) else None)
+            q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(
+                row[area_col] if area_col < len(row) else None
+            )
+            qv_num, _, _, _, _ = parse_quantitative_cell(
+                row[qval_col] if qval_col < len(row) else None
+            )
+            if not math.isnan(qv_num):
+                qv_num = min(max(qv_num, 0.0), 1.0)
+            mid = _deterministic_measurement_id(
+                "aflalo_2025_b44_tapbpr",
+                (r_idx, cond_id, pep, mod_raw),
+            )
+            rows.append(
+                {
+                    "measurement_id": mid,
+                    "dataset_id": "aflalo_2025_b44_tapbpr",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": accession,
+                    "source_record_id": f"pmc12615179:Table1:r{r_idx}",
+                    "source_file": path.name,
+                    "source_locator": f"Sheet1!R{r_idx};psms={psms_str}",
+                    "sample_id": f"aflalo2025:{cond_id}",
+                    "sample_label": lbl,
+                    "condition_id": cond_id,
+                    "control_condition_id": ctrl_id,
+                    "biological_replicate": "pooled_5reps",
+                    "technical_replicate": "",
+                    "run_id": cond_id,
+                    "organism_name": "Homo sapiens",
+                    "mhc_class": "I",
+                    "mhc_allele_set": allele,
+                    "measured_pool": "hla_class_i_elution",
+                    "quantification_method": "DDA_MS1_area",
+                    "peptide": pep,
+                    "peptide_modifications_raw": mod_raw,
+                    "parent_protein_raw": parent,
+                    "precursor_charge": "",
+                    "quantity_kind": "area",
+                    "quantitative_value": q_val,
+                    "quantitative_raw": q_raw,
+                    "value_status": v_status,
+                    "measurement_unit": "peak_area",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "lod_value": lod_v,
+                    "lloq_value": lloq_v,
+                    "eligibility_status": "admitted"
+                    if v_status in {"observed", "zero_reported"}
+                    else "retained_non_observed",
+                    "source_conflict_note": "",
+                    "adj_pvalue": qv_num,
+                    "ms_id_evidence": "msms",
+                }
+            )
+    finally:
+        wb.close()
+
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
+def parse_altenburg_2026_mouse_tapbpr_workbook(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse Altenburg 2026 (PMID 42064070 / PMC13124576) mouse B16 & MC-38 TAPBPR KD/KO (#1095)."""
+    import openpyxl
+
+    path = Path(xlsx_path)
+    reg = load_quantitative_ms_registry().get("altenburg_2026_mouse_tapbpr", {})
+    pmid = int(reg.get("pmid", 42064070))
+    study_label = str(reg.get("study_label") or "Altenburg 2026 — Mouse B16 & MC-38 TAPBPR KD/KO")
+    accession = ";".join(reg.get("source_accessions") or ("PXD068540", "PMC13124576"))
+
+    # condition -> (cond_id, ctrl_id, allele, cell_line, tissue, ip_ab, contrast_id, pert_target, pert_mode, active, absent)
+    cond_specs: dict[str, tuple[str, str, str, str, str, str, str, str, str, str, str]] = {
+        "B16_WT_DBKO": (
+            "b16_db_ko_kb_tapbpr_wt",
+            "",
+            "H2-K*b",
+            "B16",
+            "Melanoma",
+            "Y-3",
+            "altenburg_2026_b16_h2kb_tapbpr",
+            "",
+            "none",
+            "ERAP1;MHC;TAP1;TAP2;TAPBP;TAPBPR",
+            "H2-Db",
+        ),
+        "B16_Bulk_DBKO": (
+            "b16_db_ko_kb_tapbpr_kd",
+            "b16_db_ko_kb_tapbpr_wt",
+            "H2-K*b",
+            "B16",
+            "Melanoma",
+            "Y-3",
+            "altenburg_2026_b16_h2kb_tapbpr",
+            "TAPBPR",
+            "knockdown",
+            "ERAP1;MHC;TAP1;TAP2;TAPBP",
+            "H2-Db",
+        ),
+        "B16_WT_KBKO": (
+            "b16_kb_ko_db_tapbpr_wt",
+            "",
+            "H2-D*b",
+            "B16",
+            "Melanoma",
+            "B22-249",
+            "altenburg_2026_b16_h2db_tapbpr",
+            "",
+            "none",
+            "ERAP1;MHC;TAP1;TAP2;TAPBP;TAPBPR",
+            "H2-Kb",
+        ),
+        "B16_Bulk_KBKO": (
+            "b16_kb_ko_db_tapbpr_kd",
+            "b16_kb_ko_db_tapbpr_wt",
+            "H2-D*b",
+            "B16",
+            "Melanoma",
+            "B22-249",
+            "altenburg_2026_b16_h2db_tapbpr",
+            "TAPBPR",
+            "knockdown",
+            "ERAP1;MHC;TAP1;TAP2;TAPBP",
+            "H2-Kb",
+        ),
+        "MC38_WT_KB": (
+            "mc38_kb_tapbpr_wt",
+            "",
+            "H2-K*b",
+            "MC38",
+            "Colon",
+            "Y-3",
+            "altenburg_2026_mc38_h2kb_tapbpr",
+            "",
+            "none",
+            "ERAP1;MHC;TAP1;TAP2;TAPBP;TAPBPR",
+            "",
+        ),
+        "MC38_CL3_KB": (
+            "mc38_kb_tapbpr_ko",
+            "mc38_kb_tapbpr_wt",
+            "H2-K*b",
+            "MC38",
+            "Colon",
+            "Y-3",
+            "altenburg_2026_mc38_h2kb_tapbpr",
+            "TAPBPR",
+            "knockout",
+            "ERAP1;MHC;TAP1;TAP2;TAPBP",
+            "TAPBPR",
+        ),
+        "MC38_WT_DB": (
+            "mc38_db_tapbpr_wt",
+            "",
+            "H2-D*b",
+            "MC38",
+            "Colon",
+            "B22-249",
+            "altenburg_2026_mc38_h2db_tapbpr",
+            "",
+            "none",
+            "ERAP1;MHC;TAP1;TAP2;TAPBP;TAPBPR",
+            "",
+        ),
+        "MC38_CL3_DB": (
+            "mc38_db_tapbpr_ko",
+            "mc38_db_tapbpr_wt",
+            "H2-D*b",
+            "MC38",
+            "Colon",
+            "B22-249",
+            "altenburg_2026_mc38_h2db_tapbpr",
+            "TAPBPR",
+            "knockout",
+            "ERAP1;MHC;TAP1;TAP2;TAPBP",
+            "TAPBPR",
+        ),
+    }
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    rows: list[dict[str, Any]] = []
+    try:
+        for sname in ("B16", "MC-38"):
+            if sname not in wb.sheetnames:
+                continue
+            ws = wb[sname]
+            it = ws.iter_rows(values_only=True)
+            header_raw = next(it, None)
+            if not header_raw:
+                continue
+            h_idx = {str(h or "").strip(): i for i, h in enumerate(header_raw)}
+            seq_col = h_idx.get(
+                "Sequence (m to M)", h_idx.get("sequence", h_idx.get("Sequence", 0))
+            )
+            cond_col = h_idx.get("Cell line/Condition")
+            area_col = h_idx.get("Area")
+            prot_col = h_idx.get("Protein Group Accessions")
+            mod_col = h_idx.get("Modifications")
+            qval_col = h_idx.get("q-Value")
+            chg_col = h_idx.get("Charge")
+            rep_col = h_idx.get("Replicate")
+            psm_col = h_idx.get("# PSMs")
+            if cond_col is None or area_col is None:
+                continue
+
+            for r_idx, row in enumerate(it, start=2):
+                if not row or cond_col >= len(row):
+                    continue
+                cond_raw = str(row[cond_col] or "").strip()
+                if cond_raw not in cond_specs:
+                    continue
+                (
+                    cond_id,
+                    ctrl_id,
+                    allele,
+                    cell_line,
+                    tissue,
+                    ip_ab,
+                    cg_id,
+                    p_target,
+                    p_mode,
+                    act_m,
+                    abs_m,
+                ) = cond_specs[cond_raw]
+                raw_seq = str(row[seq_col] or "").strip() if seq_col < len(row) else ""
+                pep = _NON_AA_RE.sub("", raw_seq.upper())
+                if not pep:
+                    continue
+                mod_raw = (
+                    str(row[mod_col] or "").strip()
+                    if mod_col is not None and mod_col < len(row) and row[mod_col]
+                    else ""
+                )
+                parent = (
+                    str(row[prot_col] or "").strip()
+                    if prot_col is not None and prot_col < len(row) and row[prot_col]
+                    else ""
+                )
+                chg_str = _opt_int_str(
+                    row[chg_col] if chg_col is not None and chg_col < len(row) else None
+                )
+                rep_str = (
+                    str(row[rep_col] or "").strip()
+                    if rep_col is not None and rep_col < len(row) and row[rep_col] is not None
+                    else ""
+                )
+                psms_str = _opt_int_str(
+                    row[psm_col] if psm_col is not None and psm_col < len(row) else None
+                )
+                q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(
+                    row[area_col] if area_col < len(row) else None
+                )
+                qv_num, _, _, _, _ = parse_quantitative_cell(
+                    row[qval_col] if qval_col is not None and qval_col < len(row) else None
+                )
+                if not math.isnan(qv_num):
+                    qv_num = min(max(qv_num, 0.0), 1.0)
+                sid = f"altenburg2026:{cond_id}:{rep_str or 'pooled'}"
+                mid = _deterministic_measurement_id(
+                    "altenburg_2026_mouse_tapbpr",
+                    (sname, r_idx, cond_id, rep_str, pep, mod_raw, chg_str),
+                )
+                rows.append(
+                    {
+                        "measurement_id": mid,
+                        "dataset_id": "altenburg_2026_mouse_tapbpr",
+                        "pmid": pmid,
+                        "study_label": study_label,
+                        "source_accession": accession,
+                        "source_record_id": f"pmc13124576:{sname}:r{r_idx}",
+                        "source_file": path.name,
+                        "source_locator": f"{sname}!R{r_idx};psms={psms_str}",
+                        "sample_id": sid,
+                        "sample_label": f"{cond_raw}" + (f" ({rep_str})" if rep_str else ""),
+                        "condition_id": cond_id,
+                        "control_condition_id": ctrl_id,
+                        "biological_replicate": rep_str,
+                        "technical_replicate": "",
+                        "run_id": f"{cond_id}_{rep_str}" if rep_str else cond_id,
+                        "organism_name": "Mus musculus",
+                        "mhc_class": "I",
+                        "mhc_allele_set": allele,
+                        "measured_pool": "hla_class_i_elution",
+                        "quantification_method": "DDA_MS1_area",
+                        "peptide": pep,
+                        "peptide_modifications_raw": mod_raw,
+                        "parent_protein_raw": parent,
+                        "precursor_charge": chg_str,
+                        "quantity_kind": "area",
+                        "quantitative_value": q_val,
+                        "quantitative_raw": q_raw,
+                        "value_status": v_status,
+                        "measurement_unit": "peak_area",
+                        "quantity_scale": "raw",
+                        "normalization_method": "",
+                        "lod_value": lod_v,
+                        "lloq_value": lloq_v,
+                        "eligibility_status": "admitted"
+                        if v_status in {"observed", "zero_reported"}
+                        else "retained_non_observed",
+                        "source_conflict_note": "",
+                        "cell_line_name": cell_line,
+                        "source_tissue": tissue,
+                        "contrast_group_id": cg_id,
+                        "perturbation_target": p_target,
+                        "perturbation_mode": p_mode,
+                        "active_machinery": act_m,
+                        "absent_machinery": abs_m,
+                        "ip_antibody": ip_ab,
+                        "adj_pvalue": qv_num,
+                        "ms_id_evidence": "msms",
+                    }
+                )
+    finally:
+        wb.close()
+
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
 def _package_data_path(rel_ref: str) -> Path:
     cleaned = rel_ref.removeprefix("hitlist/")
     return Path(__file__).parent / cleaned
@@ -3763,6 +4477,27 @@ def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> p
         if not peptides.is_file():
             raise FileNotFoundError(f"Sanz-Bravo 2018b MaxQuant peptides.txt not found: {peptides}")
         return parse_sanz_bravo_2018b_erap2_table(peptides)
+
+    if dataset_id == "kaur_2023_b44_tapasin":
+        return parse_kaur_2023_b44_tapasin(src)
+
+    if dataset_id == "pxd054743_b44_tapasin_focusing":
+        mzid = src / "B44_peptides_1_1_0.mzid.gz"
+        if not mzid.is_file():
+            raise FileNotFoundError(f"PXD054743 mzid.gz not found: {mzid}")
+        return parse_pxd054743_b44_tapasin_focusing(mzid)
+
+    if dataset_id == "aflalo_2025_b44_tapbpr":
+        table1 = src / "Table1.xlsx"
+        if not table1.is_file():
+            raise FileNotFoundError(f"Aflalo 2025 Table1.xlsx not found: {table1}")
+        return parse_aflalo_2025_b44_tapbpr_workbook(table1)
+
+    if dataset_id == "altenburg_2026_mouse_tapbpr":
+        table1 = src / "Table1.xlsx"
+        if not table1.is_file():
+            raise FileNotFoundError(f"Altenburg 2026 Table1.xlsx not found: {table1}")
+        return parse_altenburg_2026_mouse_tapbpr_workbook(table1)
 
     raise ValueError(
         f"No quantitative MS ingestion adapter registered for dataset_id={dataset_id!r}"

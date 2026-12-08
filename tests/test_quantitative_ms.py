@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import math
 from pathlib import Path
 
@@ -22,6 +23,8 @@ from hitlist.quantitative_ms import (
     normalize_perturbation_quantities_package,
     normalize_quantitative_table,
     parse_a375_2025_erap1_workbook,
+    parse_aflalo_2025_b44_tapbpr_workbook,
+    parse_altenburg_2026_mouse_tapbpr_workbook,
     parse_chen_2020_b51_erap1_workbook,
     parse_hap1_supplement_tables,
     parse_pollock_2021_tomahaq_tables,
@@ -54,8 +57,19 @@ def test_quantitative_ms_registry_loads_all_expected_studies():
         "chen_2020_b51_erap1_kd",
         "sanz_bravo_2018b_erap2_oe",
         "barnea_2017_b27_rat_erap1_ko",
+        "kaur_2023_b44_tapasin",
+        "pxd054743_b44_tapasin_focusing",
+        "aflalo_2025_b44_tapbpr",
+        "altenburg_2026_mouse_tapbpr",
+        "hermann_2015_tapbpr_editing",
+        "altenburg_2024_tapbpr_reanalysis",
     }
     assert expected <= set(registry.keys())
+    assert registry["hermann_2015_tapbpr_editing"]["ingestion_status"] == "dryad_api_auth_required"
+    assert (
+        registry["altenburg_2024_tapbpr_reanalysis"]["ingestion_status"]
+        == "dryad_api_auth_required"
+    )
     assert registry["barnea_2017_b27_rat_erap1_ko"]["ingestion_status"] == "large_archive_only_26gb"
     assert registry["barnea_2017_b27_rat_erap1_ko"]["source_organism"] == "Rattus norvegicus"
     assert registry["barnea_2017_b27_rat_erap1_ko"]["mhc_species"] == "Homo sapiens"
@@ -342,6 +356,10 @@ def test_ingestible_registry_lists_public_studies():
         "tsao_2024_erap_hlae",
         "chen_2020_b51_erap1_kd",
         "sanz_bravo_2018b_erap2_oe",
+        "kaur_2023_b44_tapasin",
+        "pxd054743_b44_tapasin_focusing",
+        "aflalo_2025_b44_tapbpr",
+        "altenburg_2026_mouse_tapbpr",
     }
     reg = load_quantitative_ms_registry()
     assert reg["wu_2019_lc_mrm"]["organism_name"] == "Mus musculus"
@@ -1084,3 +1102,157 @@ def test_parse_a375_2025_tsao_2024_and_chen_2020_erap_cohorts(tmp_path: Path):
     assert set(df_chen["mhc_construct"]) == {"mhc_transfectant"}
     assert (df_chen["value_status"] == "zero_reported").sum() == 1
     assert df_chen.loc[0, "source_sha256"].startswith("db99fad6069de2a4")
+
+
+def test_parse_stage4_tapasin_mzid_and_tapbpr_workbooks(tmp_path: Path):
+    # 1. Kaur 2023 (PXD046825) mzid.gz + legend
+    k_dir = tmp_path / "kaur"
+    k_dir.mkdir()
+    mzid_xml = """<MzIdentML xmlns="http://psidev.info/psi/pi/mzIdentML/1.1">
+      <SequenceCollection>
+        <DBSequence id="DB1" accession="P04439"/>
+        <Peptide id="P1"><PeptideSequence>EEFGRAFSF</PeptideSequence></Peptide>
+        <Peptide id="P2"><PeptideSequence>DECOYPEP</PeptideSequence></Peptide>
+        <PeptideEvidence id="PE1" dBSequence_ref="DB1" isDecoy="false"/>
+        <PeptideEvidence id="PE2" dBSequence_ref="DB1" isDecoy="true"/>
+      </SequenceCollection>
+      <DataCollection>
+        <Inputs>
+          <SpectraData id="SD1" location="file:/X/RUN_WT.mgf"/>
+          <SpectraData id="SD2" location="file:/X/RUN_KO.mgf"/>
+          <SpectraData id="SD3" location="file:/X/RUN_EXTRA.mgf"/>
+        </Inputs>
+        <AnalysisData>
+          <SpectrumIdentificationList id="SIL1">
+            <SpectrumIdentificationResult id="SIR1" spectraData_ref="SD1">
+              <SpectrumIdentificationItem id="SII1" rank="1" passThreshold="true" chargeState="2" peptide_ref="P1">
+                <PeptideEvidenceRef peptideEvidence_ref="PE1"/>
+                <cvParam name="PEAKS:peptideScore" value="40.0"/>
+              </SpectrumIdentificationItem>
+              <SpectrumIdentificationItem id="SII2" rank="1" passThreshold="true" chargeState="2" peptide_ref="P2">
+                <PeptideEvidenceRef peptideEvidence_ref="PE2"/>
+              </SpectrumIdentificationItem>
+            </SpectrumIdentificationResult>
+            <SpectrumIdentificationResult id="SIR2" spectraData_ref="SD2">
+              <SpectrumIdentificationItem id="SII3" rank="1" passThreshold="true" chargeState="2" peptide_ref="P1">
+                <PeptideEvidenceRef peptideEvidence_ref="PE1"/>
+              </SpectrumIdentificationItem>
+            </SpectrumIdentificationResult>
+            <SpectrumIdentificationResult id="SIR3" spectraData_ref="SD3">
+              <SpectrumIdentificationItem id="SII4" rank="1" passThreshold="true" chargeState="2" peptide_ref="P1">
+                <PeptideEvidenceRef peptideEvidence_ref="PE1"/>
+              </SpectrumIdentificationItem>
+            </SpectrumIdentificationResult>
+          </SpectrumIdentificationList>
+        </AnalysisData>
+      </DataCollection>
+    </MzIdentML>"""
+    with gzip.open(k_dir / "peptides_1_1_0.mzid.gz", "wb") as fh:
+        fh.write(mzid_xml.encode("utf-8"))
+    wb_leg = openpyxl.Workbook()
+    ws1 = wb_leg.active
+    assert ws1 is not None
+    ws1.title = "B4405-WT vs. B4405-TPN-KO"
+    ws1.append(["Title"])
+    ws1.append(["B*44:05-WT (six runs)", "B*44:05-TPN-KO (six runs)"])
+    ws1.append(["RUN_WT", "RUN_KO"])
+    ws2 = wb_leg.create_sheet("Additional runs")
+    ws2.append(["Excluded"])
+    ws2.append(["B*44:05-WT", "B*44:05-TPN-KO"])
+    ws2.append(["RUN_EXTRA", None])
+    wb_leg.save(k_dir / "Legend_for_Identifiers_of_Mass_spectrometry_files.xlsx")
+
+    df_k = ingest_quantitative_ms_dataset("kaur_2023_b44_tapasin", k_dir)
+    assert len(df_k) == 3  # Decoy filtered out; WT, KO, EXTRA retained
+    ko_k = df_k[df_k["condition_id"] == "lcl721_221_b4405_tpn_ko"].iloc[0]
+    assert ko_k["excluded_processing_stages"] == "plc_tapasin_editing"
+    assert ko_k["control_arm_id"] == "lcl721_221_b4405_wt"
+    extra_k = df_k[df_k["run_id"] == "RUN_EXTRA"].iloc[0]
+    assert extra_k["eligibility_status"] == "excluded_batch_per_author_legend"
+
+    # 2. PXD054743 721.220 B44 tapasin focusing
+    p_dir = tmp_path / "pxd054743"
+    p_dir.mkdir()
+    mzid2 = mzid_xml.replace("RUN_WT.mgf", "20150621_Pat_220B4405tsn_pool_1.mgf").replace(
+        "RUN_KO.mgf", "20150629_Pat_220B4405W147A_pool_1.mgf"
+    )
+    with gzip.open(p_dir / "B44_peptides_1_1_0.mzid.gz", "wb") as fh:
+        fh.write(mzid2.encode("utf-8"))
+    df_p = ingest_quantitative_ms_dataset("pxd054743_b44_tapasin_focusing", p_dir)
+    assert len(df_p) == 2
+    assert set(df_p["instrument"]) == {"TripleTOF 5600+"}
+    assert set(df_p["ms1_resolution_tier"]) == {"medium_res"}
+    w147a = df_p[df_p["condition_id"] == "lcl721_220_b4405_w147a_tpn_null"].iloc[0]
+    assert w147a["excluded_processing_stages"] == "plc_tapasin_editing"
+
+    # 3. Aflalo 2025 HeLaM B44 TAPBPR WT vs KD
+    wb_af = openpyxl.Workbook()
+    ws_af = wb_af.active
+    assert ws_af is not None
+    ws_af.title = "Sheet1"
+    ws_af.append(
+        [
+            " ",
+            "# PSMs",
+            "Protein Group Accessions",
+            "Modifications",
+            "Area",
+            "q-Value",
+            "XCorr",
+            "Cell line/Condition",
+        ]
+    )
+    ws_af.append(["KENVKDYYQKW", 20, "P09234", None, 3.4e7, 0.0, 5.4, "B4402 wt"])
+    ws_af.append(["KENVKDYYQKW", 8, "P09234", None, 1.1e7, 0.001, 4.9, "B4402 KD"])
+    p_af = tmp_path / "Table1.xlsx"
+    wb_af.save(p_af)
+    df_af = parse_aflalo_2025_b44_tapbpr_workbook(p_af)
+    assert len(df_af) == 2
+    assert set(df_af["mhc_allele_set"]) == {"HLA-B*44:02"}
+    assert df_af.loc[1, "perturbation_mode"] == "knockdown"
+    assert df_af.loc[1, "control_arm_id"] == "helam_b4402_tapbpr_wt"
+
+    # 4. Altenburg 2026 Mouse B16 & MC-38 TAPBPR KD/KO
+    wb_al = openpyxl.Workbook()
+    ws_b16 = wb_al.active
+    assert ws_b16 is not None
+    ws_b16.title = "B16"
+    ws_b16.append(
+        [
+            "A6",
+            "Sequence",
+            "Sequence (m to M)",
+            "# PSMs",
+            "Protein Group Accessions",
+            "Modifications",
+            "Area",
+            "q-Value",
+            "Charge",
+            "Cell line/Condition",
+            "Replicate",
+        ]
+    )
+    ws_b16.append(
+        ["High", "RNYEYLIRL", "RNYEYLIRL", 12, "Q9BQ70", None, 1.0e9, 0.0, 2, "B16_WT_DBKO", "Rep1"]
+    )
+    ws_mc = wb_al.create_sheet("MC-38")
+    ws_mc.append(
+        [
+            "sequence",
+            "# PSMs",
+            "Protein Group Accessions",
+            "Modifications",
+            "Area",
+            "q-Value",
+            "Cell line/Condition",
+        ]
+    )
+    ws_mc.append(["RNYEYLIRL", 5, "Q8R3L2", None, 4.1e7, 0.0, "MC38_CL3_KB"])
+    p_al = tmp_path / "Table1_mouse.xlsx"
+    wb_al.save(p_al)
+    df_al = parse_altenburg_2026_mouse_tapbpr_workbook(p_al)
+    assert len(df_al) == 2
+    assert set(df_al["mhc_allele_set"]) == {"H2-K*b"}
+    mc_row = df_al[df_al["cell_line_name"] == "MC38"].iloc[0]
+    assert mc_row["excluded_processing_stages"] == "tapbpr_editing"
+    assert mc_row["control_arm_id"] == "mc38_kb_tapbpr_wt"
