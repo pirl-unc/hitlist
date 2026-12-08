@@ -800,7 +800,7 @@ def build_peptide_mappings(
     group_key_by_canonical = {
         c: _proteome_group_key(canonical_to_entry.get(c, {})) for c in species_to_peptides
     }
-    group_peptide_totals: dict[tuple[str, str], int] = {}
+    group_peptide_totals: dict[str, int] = {}
     for c, gkey in group_key_by_canonical.items():
         group_peptide_totals[gkey] = group_peptide_totals.get(gkey, 0) + len(species_to_peptides[c])
     ordered_canonicals = sorted(
