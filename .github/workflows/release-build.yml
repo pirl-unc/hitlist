@@ -122,9 +122,13 @@ jobs:
     # Allow both complete phases with headroom for hosted-runner variation.
     timeout-minutes: 90
     env:
-      # The complete corpus needs conservative concurrency on the hosted runner.
-      # Existing per-worker memory guards and both complete test phases remain.
-      TEST_SH_MAX: "1"
+      # Dedicated hosted runner (4 vCPUs, 16 GB RAM + 8 GB swap): run the
+      # non-integration unit phase across all available cores (matching
+      # tests.yml) while keeping the full-corpus integration phase strictly
+      # serial (#566, #754).
+      TEST_SH_CPU_RESERVE: "0"
+      TEST_SH_UNIT_MAX: "4"
+      TEST_SH_INTEGRATION_MAX: "1"
       PYTEST_ADDOPTS: "-ra"
       CORPUS_VERSION: v5
       CORPUS_MANIFEST_SHA256: e7137fc165fb46ab7780c2e41829775bd8c0b415ea4765de9635d04868cc802d
