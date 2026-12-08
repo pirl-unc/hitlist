@@ -1067,7 +1067,146 @@ def _has_over_diploid_single_copy_gene(tokens: tuple[str, ...]) -> bool:
 def _str_col(df: pd.DataFrame, col: str) -> pd.Series:
     if col not in df.columns:
         return pd.Series("", index=df.index, dtype="string")
-    return df[col].astype("string").fillna("").str.strip()
+    s = df[col]
+    if isinstance(s.dtype, pd.CategoricalDtype):
+        cats = s.cat.categories
+        if len(cats) == 0:
+            return pd.Series("", index=df.index, dtype="string")
+        clean_cats = cats.astype("string").fillna("").str.strip().to_numpy(dtype=object)
+        raw_codes = s.cat.codes.to_numpy()
+        vals = np.where(raw_codes >= 0, clean_cats[np.maximum(raw_codes, 0)], "")
+        return pd.Series(vals, index=df.index, dtype="string")
+    return s.astype("string").fillna("").str.strip()
+
+
+def _encode_str_series(s: pd.Series | None, n_rows: int) -> tuple[np.ndarray, np.ndarray]:
+    """Encode a string/categorical/bool Series into compact int32 codes + unique lookup (#63).
+
+    Avoids materializing millions of Python/Arrow strings for Categorical columns by
+    normalizing only ``s.cat.categories`` and indexing via ``s.cat.codes``.
+    """
+    if s is None:
+        return np.zeros(n_rows, dtype=np.int32), np.array([""], dtype=object)
+    if isinstance(s.dtype, pd.CategoricalDtype):
+        raw_cats = s.cat.categories
+        if len(raw_cats) == 0:
+            return np.zeros(len(s), dtype=np.int32), np.array([""], dtype=object)
+        clean_cats = raw_cats.astype("string").fillna("").str.strip().to_numpy(dtype=object)
+        cat_codes, uniq = pd.factorize(pd.Index(clean_cats, dtype=object), sort=False)
+        uniq_arr = uniq.to_numpy(dtype=object)
+        raw_codes = s.cat.codes.to_numpy()
+        has_missing = bool((raw_codes < 0).any())
+        if has_missing:
+            empty_matches = np.flatnonzero(uniq_arr == "")
+            if empty_matches.size > 0:
+                empty_code = int(empty_matches[0])
+            else:
+                empty_code = len(uniq_arr)
+                uniq_arr = np.append(uniq_arr, "")
+            codes = np.where(
+                raw_codes >= 0,
+                cat_codes[np.maximum(raw_codes, 0)],
+                empty_code,
+            ).astype(np.int32, copy=False)
+        else:
+            codes = cat_codes[raw_codes].astype(np.int32, copy=False)
+        return codes, uniq_arr
+    if pd.api.types.is_bool_dtype(s.dtype) or isinstance(s.dtype, pd.BooleanDtype):
+        b = s.astype("boolean").fillna(False).to_numpy(dtype=np.int32)
+        return b, np.array([False, True], dtype=object)
+    cleaned = s.astype("string").fillna("").str.strip()
+    codes, uniq = pd.factorize(cleaned, sort=False)
+    return codes.astype(np.int32, copy=False), uniq.to_numpy(dtype=object)
+
+
+def _encode_pattern_col(
+    patterns_df: pd.DataFrame | None,
+    pattern_codes: np.ndarray | None,
+    col: str,
+    n_rows: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Encode a pattern-table column into int32 codes without expanding to ``n_rows`` strings."""
+    if (
+        patterns_df is None
+        or patterns_df.empty
+        or pattern_codes is None
+        or col not in patterns_df.columns
+    ):
+        return np.zeros(n_rows, dtype=np.int32), np.array([""], dtype=object)
+    pat_codes_u, uniq = _encode_str_series(patterns_df[col], len(patterns_df))
+    return pat_codes_u[pattern_codes].astype(np.int32, copy=False), uniq
+
+
+def _factorize_encoded_columns(
+    encoded: dict[str, tuple[np.ndarray, np.ndarray]],
+) -> tuple[np.ndarray, pd.DataFrame]:
+    """Group pre-encoded int32 key columns via contiguous ``np.void`` view (#63).
+
+    Packing K int32 code arrays into one fixed-width byte view and running a
+    single ``pd.factorize`` is ~10x faster than pandas MultiIndex/groupby on
+    K separate columns and allocates far less transient memory.
+    """
+    keys = list(encoded.keys())
+    code_arrays = [encoded[k][0].astype(np.int32, copy=False) for k in keys]
+    n_rows = len(code_arrays[0]) if code_arrays else 0
+    if n_rows == 0:
+        return np.empty(0, dtype=np.int32), pd.DataFrame({k: [] for k in keys})
+    if len(code_arrays) == 1:
+        grp_codes_raw, uniq_single = pd.factorize(code_arrays[0], sort=False)
+        grp_codes = grp_codes_raw.astype(np.int32, copy=False)
+        n_groups = len(uniq_single)
+    else:
+        mat = np.ascontiguousarray(np.column_stack(code_arrays))
+        view = mat.view(np.dtype((np.void, mat.shape[1] * 4))).ravel()
+        grp_codes_raw, uniq_void = pd.factorize(view, sort=False)
+        grp_codes = grp_codes_raw.astype(np.int32, copy=False)
+        n_groups = len(uniq_void)
+    first_pos = np.empty(n_groups, dtype=np.int64)
+    first_pos[grp_codes[::-1]] = np.arange(n_rows - 1, -1, -1, dtype=np.int64)
+    unique_df = pd.DataFrame(
+        {k: encoded[k][1][code_arrays[i][first_pos]] for i, k in enumerate(keys)},
+    )
+    return grp_codes, unique_df
+
+
+def _cat_from_group_values(values: list[str], grp_codes: np.ndarray) -> pd.Categorical:
+    """Build a Categorical over ``grp_codes`` without expanding to an object array."""
+    u_codes, cats = pd.factorize(pd.Index(values, dtype=object), sort=True)
+    return pd.Categorical.from_codes(u_codes[grp_codes], categories=cats)
+
+
+def _series_str_lower_contains_mask(
+    df: pd.DataFrame,
+    col: str,
+    *,
+    exact: tuple[str, ...] = (),
+    substrings: tuple[str, ...] = (),
+) -> np.ndarray:
+    """Evaluate lowercased exact/substring predicates on categories when Categorical (#63)."""
+    n = len(df)
+    if col not in df.columns or n == 0:
+        return np.zeros(n, dtype=bool)
+    s = df[col]
+    if isinstance(s.dtype, pd.CategoricalDtype):
+        cats = s.cat.categories
+        if len(cats) == 0:
+            return np.zeros(n, dtype=bool)
+        cat_lower = cats.astype("string").fillna("").str.strip().str.lower()
+        cat_hit = np.zeros(len(cats), dtype=bool)
+        if exact:
+            cat_hit |= np.asarray(cat_lower.isin(exact), dtype=bool)
+        for sub in substrings:
+            cat_hit |= np.asarray(cat_lower.str.contains(sub, regex=False, na=False), dtype=bool)
+        raw_codes = s.cat.codes.to_numpy()
+        missing_hit = "" in exact
+        return np.where(raw_codes >= 0, cat_hit[np.maximum(raw_codes, 0)], missing_hit)
+    lowered = s.astype("string").fillna("").str.strip().str.lower()
+    hit = np.zeros(n, dtype=bool)
+    if exact:
+        hit |= lowered.isin(exact).to_numpy(dtype=bool)
+    for sub in substrings:
+        hit |= lowered.str.contains(sub, regex=False, na=False).to_numpy(dtype=bool)
+    return hit
 
 
 def _is_class_ablated(
@@ -1221,50 +1360,55 @@ def _tighten_pool_allele_sets(
     from .bundle_tables import parse_allele_set
     from .curation import sample_mhc_candidates
 
-    existing_aset = _str_col(out, "mhc_allele_set")
-    existing_prov = _str_col(out, "mhc_allele_provenance")
-    pat_mhc_vals = patterns_df["mhc"].astype("string").fillna("").str.strip().to_numpy(dtype=object)
-    pat_mhc_all = pd.Series(pat_mhc_vals[pattern_codes], index=out.index, dtype="string")
-
-    candidate_mask = (
-        existing_aset.ne("")
-        & pat_mhc_all.ne("")
-        & (existing_prov.isin(_STUDY_POOL_PROVENANCES) | existing_prov.eq("sample_allele_match"))
+    n_rows = len(out)
+    aset_codes, aset_uniq = _encode_str_series(
+        out["mhc_allele_set"] if "mhc_allele_set" in out.columns else None, n_rows
     )
-    if not candidate_mask.any():
+    prov_codes, prov_uniq = _encode_str_series(
+        out["mhc_allele_provenance"] if "mhc_allele_provenance" in out.columns else None, n_rows
+    )
+    pat_mhc_codes, pat_mhc_uniq = _encode_pattern_col(patterns_df, pattern_codes, "mhc", n_rows)
+
+    aset_nonempty_u = np.array([v != "" for v in aset_uniq], dtype=bool)
+    pat_nonempty_u = np.array([v != "" for v in pat_mhc_uniq], dtype=bool)
+    eligible_prov_set = set(_STUDY_POOL_PROVENANCES) | {"sample_allele_match"}
+    prov_eligible_u = np.array([v in eligible_prov_set for v in prov_uniq], dtype=bool)
+
+    candidate_mask_arr = (
+        aset_nonempty_u[aset_codes] & pat_nonempty_u[pat_mhc_codes] & prov_eligible_u[prov_codes]
+    )
+    if not candidate_mask_arr.any():
         return out
 
-    idx = out.index[candidate_mask]
-    pos = np.flatnonzero(candidate_mask.to_numpy(dtype=bool))
+    pos = np.flatnonzero(candidate_mask_arr)
+    idx = out.index[pos]
     sub_codes = pattern_codes[pos]
+    sub_out = out.iloc[pos]
+    n_sub = len(pos)
 
-    def _pat_series(col: str) -> pd.Series:
-        if col not in patterns_df.columns:
-            return pd.Series("", index=idx, dtype="string")
-        vals = patterns_df[col].astype("string").fillna("").str.strip().to_numpy(dtype=object)
-        return pd.Series(vals[sub_codes], index=idx, dtype="string")
-
-    key_df = pd.DataFrame(
-        {
-            "existing_aset": existing_aset.loc[idx],
-            "existing_prov": existing_prov.loc[idx],
-            "mhc_class": _str_col(out.loc[idx], "mhc_class"),
-            "mhc_species": _str_col(out.loc[idx], "mhc_species"),
-            "mhc_restriction": _str_col(out.loc[idx], "mhc_restriction"),
-            "attributed_sample_label": _str_col(out.loc[idx], "attributed_sample_label"),
-            "pat_mhc": pat_mhc_all.loc[idx],
-            "pat_ko": _pat_series("condition_knockout_genes"),
-            "pat_lbl": _pat_series("sample_label"),
-        },
-        index=idx,
-    )
-    grp_codes = (
-        key_df.groupby(list(key_df.columns), sort=False, dropna=False, observed=True)
-        .ngroup()
-        .to_numpy(dtype=np.int32)
-    )
-    _, first_pos = np.unique(grp_codes, return_index=True)
-    unique_df = key_df.iloc[first_pos]
+    encoded: dict[str, tuple[np.ndarray, np.ndarray]] = {
+        "existing_aset": (aset_codes[pos], aset_uniq),
+        "existing_prov": (prov_codes[pos], prov_uniq),
+        "mhc_class": _encode_str_series(
+            sub_out["mhc_class"] if "mhc_class" in sub_out.columns else None, n_sub
+        ),
+        "mhc_species": _encode_str_series(
+            sub_out["mhc_species"] if "mhc_species" in sub_out.columns else None, n_sub
+        ),
+        "mhc_restriction": _encode_str_series(
+            sub_out["mhc_restriction"] if "mhc_restriction" in sub_out.columns else None, n_sub
+        ),
+        "attributed_sample_label": _encode_str_series(
+            sub_out["attributed_sample_label"]
+            if "attributed_sample_label" in sub_out.columns
+            else None,
+            n_sub,
+        ),
+        "pat_mhc": (pat_mhc_codes[pos], pat_mhc_uniq),
+        "pat_ko": _encode_pattern_col(patterns_df, sub_codes, "condition_knockout_genes", n_sub),
+        "pat_lbl": _encode_pattern_col(patterns_df, sub_codes, "sample_label", n_sub),
+    }
+    grp_codes, unique_df = _factorize_encoded_columns(encoded)
 
     tight_sets: list[str] = []
     tight_sizes: list[int] = []
@@ -1311,18 +1455,18 @@ def _tighten_pool_allele_sets(
             tight_sets.append("")
             tight_sizes.append(0)
 
-    sets_arr = np.asarray(tight_sets, dtype=object)[grp_codes]
     sizes_arr = np.asarray(tight_sizes, dtype=np.int64)[grp_codes]
     hit_mask = sizes_arr > 0
     if not hit_mask.any():
         return out
 
+    sets_arr = np.asarray(tight_sets, dtype=object)[grp_codes]
     hit_idx = idx[hit_mask]
-    new_aset = existing_aset.copy()
+    new_aset = _str_col(out, "mhc_allele_set")
     new_aset.loc[hit_idx] = sets_arr[hit_mask]
     out["mhc_allele_set"] = new_aset
 
-    new_prov = existing_prov.copy()
+    new_prov = _str_col(out, "mhc_allele_provenance")
     new_prov.loc[hit_idx] = "curated_sample_typing"
     out["mhc_allele_provenance"] = new_prov
 
@@ -1344,32 +1488,37 @@ def _predicted_restriction_mask(frame: pd.DataFrame) -> pd.Series:
     so predicted-restriction detection never drifts between bundle recovery and quality
     annotation. Curated monoallelic rows (``is_monoallelic=True``) are never flagged.
     """
-    is_mono_s = (
-        frame["is_monoallelic"].astype("boolean").fillna(False).astype(bool)
-        if "is_monoallelic" in frame.columns
-        else pd.Series(False, index=frame.index, dtype=bool)
+    n = len(frame)
+    if "is_monoallelic" in frame.columns:
+        is_mono_arr = frame["is_monoallelic"].astype("boolean").fillna(False).to_numpy(dtype=bool)
+    else:
+        is_mono_arr = np.zeros(n, dtype=bool)
+
+    ev_pred = _series_str_lower_contains_mask(
+        frame,
+        "restriction_evidence",
+        exact=("predicted",),
+        substrings=("prediction", "statistically inferred"),
     )
-    ev_lower = _str_col(frame, "restriction_evidence").str.lower()
-    raw_ev_lower = _str_col(frame, "mhc_restriction_evidence_code").str.lower()
-    inferred_from_code = ev_lower.isin(("", "unknown")) & (
-        raw_ev_lower.str.contains("statistically inferred", regex=False, na=False)
-        | raw_ev_lower.str.contains("prediction", regex=False, na=False)
+    ev_blank_or_unknown = _series_str_lower_contains_mask(
+        frame,
+        "restriction_evidence",
+        exact=("", "unknown"),
     )
-    is_pred_col = (
-        frame["is_predicted_restriction"].astype("boolean").fillna(False).astype(bool)
-        if "is_predicted_restriction" in frame.columns
-        else pd.Series(False, index=frame.index, dtype=bool)
+    raw_ev_inferred = _series_str_lower_contains_mask(
+        frame,
+        "mhc_restriction_evidence_code",
+        substrings=("statistically inferred", "prediction"),
     )
-    return (
-        (~is_mono_s)
-        & (
-            is_pred_col
-            | ev_lower.eq("predicted")
-            | ev_lower.str.contains("prediction", regex=False, na=False)
-            | ev_lower.str.contains("statistically inferred", regex=False, na=False)
-            | inferred_from_code
+    if "is_predicted_restriction" in frame.columns:
+        is_pred_col = (
+            frame["is_predicted_restriction"].astype("boolean").fillna(False).to_numpy(dtype=bool)
         )
-    ).astype(bool)
+    else:
+        is_pred_col = np.zeros(n, dtype=bool)
+
+    mask = (~is_mono_arr) & (is_pred_col | ev_pred | (ev_blank_or_unknown & raw_ev_inferred))
+    return pd.Series(mask, index=frame.index, dtype=bool)
 
 
 def recover_bundle_allele_sets(
@@ -1400,87 +1549,84 @@ def recover_bundle_allele_sets(
 
     from .curation import sample_mhc_candidates
 
-    out = obs.copy()
-    existing_aset = _str_col(out, "mhc_allele_set")
-    existing_prov = _str_col(out, "mhc_allele_provenance").replace("", "unmatched")
+    # Shallow copy avoids duplicating 110 unchanged columns across 6M+ rows (#63);
+    # every modified column below is replaced with a newly allocated Series.
+    out = obs.copy(deep=False)
+    n_rows = len(out)
+    aset_codes, aset_uniq = _encode_str_series(
+        out["mhc_allele_set"] if "mhc_allele_set" in out.columns else None, n_rows
+    )
+    prov_codes, prov_uniq = _encode_str_series(
+        out["mhc_allele_provenance"] if "mhc_allele_provenance" in out.columns else None, n_rows
+    )
     if "mhc_allele_set_size" in out.columns:
         existing_size = (
             pd.to_numeric(out["mhc_allele_set_size"], errors="coerce").fillna(0).astype("int64")
         )
+        size_eq_1 = existing_size.to_numpy(dtype=np.int64) == 1
     else:
         existing_size = pd.Series(0, index=out.index, dtype="int64")
+        size_eq_1 = np.zeros(n_rows, dtype=bool)
 
     is_pred_s = _predicted_restriction_mask(out)
+    is_pred_arr = is_pred_s.to_numpy(dtype=bool)
+
+    aset_empty_u = np.array([v == "" for v in aset_uniq], dtype=bool)
+    prov_exact_u = np.array([v == "exact" for v in prov_uniq], dtype=bool)
 
     # #1067: Also recover/uncollapse predicted non-monoallelic rows that were
     # previously collapsed to (mhc_restriction, provenance="exact", size=1).
-    collapsed_pred_mask = is_pred_s & existing_prov.eq("exact") & existing_size.eq(1)
-    unmatched_mask = existing_aset.eq("") | collapsed_pred_mask
-    if not unmatched_mask.any():
+    collapsed_pred_arr = is_pred_arr & prov_exact_u[prov_codes] & size_eq_1
+    unmatched_arr = aset_empty_u[aset_codes] | collapsed_pred_arr
+    if not unmatched_arr.any():
         return _tighten_pool_allele_sets(out, patterns_df=patterns_df, pattern_codes=pattern_codes)
 
-    idx = out.index[unmatched_mask]
-    mhc_class_s = _str_col(out.loc[idx], "mhc_class")
-    mhc_species_s = _str_col(out.loc[idx], "mhc_species")
-    mhc_rest_s = _str_col(out.loc[idx], "mhc_restriction")
-    host_mhc_s = _str_col(out.loc[idx], "host_mhc_types")
-    cell_line_s = _str_col(out.loc[idx], "cell_line_name")
-    cell_name_s = _str_col(out.loc[idx], "cell_name")
-    host_s = _str_col(out.loc[idx], "host")
-    attr_lbl_s = _str_col(out.loc[idx], "attributed_sample_label")
-    is_pred_sub = is_pred_s.loc[idx]
+    pos = np.flatnonzero(unmatched_arr)
+    idx = out.index[pos]
+    sub_out = out.iloc[pos]
+    n_sub = len(pos)
 
-    if (
+    has_patterns = (
         patterns_df is not None
         and not patterns_df.empty
         and pattern_codes is not None
-        and len(pattern_codes) == len(out)
-    ):
-        pos = np.flatnonzero(unmatched_mask.to_numpy(dtype=bool))
-        sub_codes = pattern_codes[pos]
-
-        def _pat_series(col: str) -> pd.Series:
-            if col not in patterns_df.columns:
-                return pd.Series("", index=idx, dtype="string")
-            vals = patterns_df[col].astype("string").fillna("").str.strip().to_numpy(dtype=object)
-            return pd.Series(vals[sub_codes], index=idx, dtype="string")
-
-        pat_mhc_s = _pat_series("mhc")
-        pat_ko_s = _pat_series("condition_knockout_genes")
-        pat_ctx_s = _pat_series("condition_mhc_context")
-        pat_lbl_s = _pat_series("sample_label")
-    else:
-        pat_mhc_s = pd.Series("", index=idx, dtype="string")
-        pat_ko_s = pd.Series("", index=idx, dtype="string")
-        pat_ctx_s = pd.Series("", index=idx, dtype="string")
-        pat_lbl_s = pd.Series("", index=idx, dtype="string")
-
-    key_df = pd.DataFrame(
-        {
-            "mhc_class": mhc_class_s,
-            "mhc_species": mhc_species_s,
-            "mhc_restriction": mhc_rest_s,
-            "host_mhc_types": host_mhc_s,
-            "cell_line_name": cell_line_s,
-            "cell_name": cell_name_s,
-            "host": host_s,
-            "attributed_sample_label": attr_lbl_s,
-            "pat_mhc": pat_mhc_s,
-            "pat_ko": pat_ko_s,
-            "pat_ctx": pat_ctx_s,
-            "pat_lbl": pat_lbl_s,
-            "is_pred": is_pred_sub,
-        },
-        index=idx,
+        and len(pattern_codes) == n_rows
     )
-    key_cols = list(key_df.columns)
-    grp_codes = (
-        key_df.groupby(key_cols, sort=False, dropna=False, observed=True)
-        .ngroup()
-        .to_numpy(dtype=np.int32)
-    )
-    _, first_pos = np.unique(grp_codes, return_index=True)
-    unique_df = key_df.iloc[first_pos]
+    sub_codes = pattern_codes[pos] if has_patterns else None
+
+    encoded: dict[str, tuple[np.ndarray, np.ndarray]] = {
+        "mhc_class": _encode_str_series(
+            sub_out["mhc_class"] if "mhc_class" in sub_out.columns else None, n_sub
+        ),
+        "mhc_species": _encode_str_series(
+            sub_out["mhc_species"] if "mhc_species" in sub_out.columns else None, n_sub
+        ),
+        "mhc_restriction": _encode_str_series(
+            sub_out["mhc_restriction"] if "mhc_restriction" in sub_out.columns else None, n_sub
+        ),
+        "host_mhc_types": _encode_str_series(
+            sub_out["host_mhc_types"] if "host_mhc_types" in sub_out.columns else None, n_sub
+        ),
+        "cell_line_name": _encode_str_series(
+            sub_out["cell_line_name"] if "cell_line_name" in sub_out.columns else None, n_sub
+        ),
+        "cell_name": _encode_str_series(
+            sub_out["cell_name"] if "cell_name" in sub_out.columns else None, n_sub
+        ),
+        "host": _encode_str_series(sub_out["host"] if "host" in sub_out.columns else None, n_sub),
+        "attributed_sample_label": _encode_str_series(
+            sub_out["attributed_sample_label"]
+            if "attributed_sample_label" in sub_out.columns
+            else None,
+            n_sub,
+        ),
+        "pat_mhc": _encode_pattern_col(patterns_df, sub_codes, "mhc", n_sub),
+        "pat_ko": _encode_pattern_col(patterns_df, sub_codes, "condition_knockout_genes", n_sub),
+        "pat_ctx": _encode_pattern_col(patterns_df, sub_codes, "condition_mhc_context", n_sub),
+        "pat_lbl": _encode_pattern_col(patterns_df, sub_codes, "sample_label", n_sub),
+        "is_pred": (is_pred_arr[pos].astype(np.int32), np.array([False, True], dtype=object)),
+    }
+    grp_codes, unique_df = _factorize_encoded_columns(encoded)
 
     recovered_sets: list[str] = []
     recovered_provs: list[str] = []
@@ -1598,17 +1744,17 @@ def recover_bundle_allele_sets(
             recovered_provs.append("")
             recovered_sizes.append(0)
 
-    sets_arr = np.asarray(recovered_sets, dtype=object)[grp_codes]
-    provs_arr = np.asarray(recovered_provs, dtype=object)[grp_codes]
     sizes_arr = np.asarray(recovered_sizes, dtype=np.int64)[grp_codes]
-
     hit_mask = sizes_arr > 0
-    clear_pred_mask = collapsed_pred_mask.loc[idx].to_numpy(dtype=bool) & (~hit_mask)
+    clear_pred_mask = collapsed_pred_arr[pos] & (~hit_mask)
     if not hit_mask.any() and not clear_pred_mask.any():
         return _tighten_pool_allele_sets(out, patterns_df=patterns_df, pattern_codes=pattern_codes)
 
-    new_aset = existing_aset.copy()
-    new_prov = existing_prov.copy()
+    sets_arr = np.asarray(recovered_sets, dtype=object)[grp_codes]
+    provs_arr = np.asarray(recovered_provs, dtype=object)[grp_codes]
+
+    new_aset = _str_col(out, "mhc_allele_set")
+    new_prov = _str_col(out, "mhc_allele_provenance").replace("", "unmatched")
     new_size = existing_size.copy()
 
     if hit_mask.any():
@@ -1832,7 +1978,8 @@ def annotate_allele_set_quality(
     - ``allele_pairing_status``
     - ``is_predicted_restriction`` (bool)
     """
-    out = obs.copy()
+    # Shallow copy avoids duplicating 110 unchanged columns across 6M+ rows (#63).
+    out = obs.copy(deep=False)
     if out.empty:
         out["mhc_locus_set"] = pd.Series(dtype="string", index=out.index)
         out["mhc_typing_resolution"] = pd.Series(dtype="string", index=out.index)
@@ -1841,57 +1988,61 @@ def annotate_allele_set_quality(
         out["is_predicted_restriction"] = pd.Series(dtype=bool, index=out.index)
         return out
 
-    aset_s = _str_col(out, "mhc_allele_set")
-    prov_s = _str_col(out, "mhc_allele_provenance")
-    rest_s = _str_col(out, "mhc_restriction")
-    host_mhc_s = _str_col(out, "host_mhc_types")
-    cls_s = _str_col(out, "mhc_class")
+    n_rows = len(out)
     is_pred_series = _predicted_restriction_mask(out)
+    is_pred_arr = is_pred_series.to_numpy(dtype=bool)
+
     # On untyped predicted-restriction rows (#1067), ignore the serotype merely
     # derived from the predicted allele so typing resolution stays class_only
     # unless host_mhc_types itself provides a serotype.
-    sero_s = _str_col(out, "serotypes").where(~is_pred_series, "")
+    sero_codes, sero_uniq = _encode_str_series(
+        out["serotypes"] if "serotypes" in out.columns else None, n_rows
+    )
+    if is_pred_arr.any():
+        empty_matches = np.flatnonzero(sero_uniq == "")
+        if empty_matches.size > 0:
+            empty_sero_code = int(empty_matches[0])
+        else:
+            empty_sero_code = len(sero_uniq)
+            sero_uniq = np.append(sero_uniq, "")
+        sero_codes = np.where(is_pred_arr, empty_sero_code, sero_codes).astype(np.int32, copy=False)
 
     has_patterns = (
         patterns_df is not None
         and not patterns_df.empty
         and pattern_codes is not None
-        and len(pattern_codes) == len(out)
+        and len(pattern_codes) == n_rows
     )
-    if has_patterns and "mhc" in patterns_df.columns:
-        pat_vals = patterns_df["mhc"].astype("string").fillna("").str.strip().to_numpy(dtype=object)
-        curated_mhc_s = pd.Series(pat_vals[pattern_codes], index=out.index, dtype="string")
-    else:
-        curated_mhc_s = pd.Series("", index=out.index, dtype="string")
+    curated_mhc_enc = (
+        _encode_pattern_col(patterns_df, pattern_codes, "mhc", n_rows)
+        if has_patterns and "mhc" in patterns_df.columns
+        else (np.zeros(n_rows, dtype=np.int32), np.array([""], dtype=object))
+    )
+    mhc_basis_enc = (
+        _encode_pattern_col(patterns_df, pattern_codes, "mhc_basis", n_rows)
+        if has_patterns and "mhc_basis" in patterns_df.columns
+        else _encode_str_series(out["mhc_basis"] if "mhc_basis" in out.columns else None, n_rows)
+    )
 
-    if has_patterns and "mhc_basis" in patterns_df.columns:
-        basis_vals = (
-            patterns_df["mhc_basis"].astype("string").fillna("").str.strip().to_numpy(dtype=object)
-        )
-        mhc_basis_s = pd.Series(basis_vals[pattern_codes], index=out.index, dtype="string")
-    else:
-        mhc_basis_s = _str_col(out, "mhc_basis")
-
-    key_df = pd.DataFrame(
-        {
-            "aset": aset_s,
-            "prov": prov_s,
-            "rest": rest_s,
-            "host_mhc": host_mhc_s,
-            "cls": cls_s,
-            "sero": sero_s,
-            "curated_mhc": curated_mhc_s,
-            "mhc_basis": mhc_basis_s,
-        },
-        index=out.index,
-    )
-    grp_codes = (
-        key_df.groupby(list(key_df.columns), sort=False, dropna=False, observed=True)
-        .ngroup()
-        .to_numpy(dtype=np.int32)
-    )
-    _, first_pos = np.unique(grp_codes, return_index=True)
-    unique_df = key_df.iloc[first_pos]
+    encoded: dict[str, tuple[np.ndarray, np.ndarray]] = {
+        "aset": _encode_str_series(
+            out["mhc_allele_set"] if "mhc_allele_set" in out.columns else None, n_rows
+        ),
+        "prov": _encode_str_series(
+            out["mhc_allele_provenance"] if "mhc_allele_provenance" in out.columns else None, n_rows
+        ),
+        "rest": _encode_str_series(
+            out["mhc_restriction"] if "mhc_restriction" in out.columns else None, n_rows
+        ),
+        "host_mhc": _encode_str_series(
+            out["host_mhc_types"] if "host_mhc_types" in out.columns else None, n_rows
+        ),
+        "cls": _encode_str_series(out["mhc_class"] if "mhc_class" in out.columns else None, n_rows),
+        "sero": (sero_codes, sero_uniq),
+        "curated_mhc": curated_mhc_enc,
+        "mhc_basis": mhc_basis_enc,
+    }
+    grp_codes, unique_df = _factorize_encoded_columns(encoded)
 
     loci_u: list[str] = []
     res_u: list[str] = []
@@ -1919,10 +2070,10 @@ def annotate_allele_set_quality(
         comp_u.append(comp)
         pair_u.append(pair)
 
-    out["mhc_locus_set"] = pd.Categorical(np.asarray(loci_u, dtype=object)[grp_codes])
-    out["mhc_typing_resolution"] = pd.Categorical(np.asarray(res_u, dtype=object)[grp_codes])
-    out["mhc_allele_set_completeness"] = pd.Categorical(np.asarray(comp_u, dtype=object)[grp_codes])
-    out["allele_pairing_status"] = pd.Categorical(np.asarray(pair_u, dtype=object)[grp_codes])
+    out["mhc_locus_set"] = _cat_from_group_values(loci_u, grp_codes)
+    out["mhc_typing_resolution"] = _cat_from_group_values(res_u, grp_codes)
+    out["mhc_allele_set_completeness"] = _cat_from_group_values(comp_u, grp_codes)
+    out["allele_pairing_status"] = _cat_from_group_values(pair_u, grp_codes)
     out["is_predicted_restriction"] = is_pred_series
     return out
 

@@ -288,6 +288,15 @@ class _PackedIndex:
     def _char_to_code(self) -> dict[str, int]:
         return {ch: i for i, ch in enumerate(self.alphabet)}
 
+    @cached_property
+    def _ascii_lut(self) -> np.ndarray:
+        lut = np.full(256, 255, dtype=np.uint64)
+        for code, ch in enumerate(self.alphabet):
+            o = ord(ch)
+            if o < 256:
+                lut[o] = code
+        return lut
+
     def encode(self, kmer: str) -> int | None:
         """Pack a k-mer into its uint64 code, or ``None`` if any residue is
         outside the index's alphabet (→ guaranteed absent)."""
@@ -315,6 +324,52 @@ class _PackedIndex:
             return None
         off = self.offsets[len(peptide)]
         return self.values[len(peptide)][off[i] : off[i + 1]]
+
+    def batch_locate_seeds(self, seeds: list[str], k: int) -> np.ndarray:
+        """Vectorized seed lookup for ``seeds`` of exact length ``k``.
+
+        Returns an int64 array of length ``len(seeds)`` giving the index into
+        ``self.codes[k]`` / ``self.offsets[k]`` for each matched seed, or
+        ``-1`` when absent or containing out-of-alphabet residues.
+        """
+        n = len(seeds)
+        out = np.full(n, -1, dtype=np.int64)
+        codes = self.codes.get(k)
+        if n == 0 or codes is None or codes.size == 0:
+            return out
+
+        ascii_pos: list[int] = []
+        ascii_seeds: list[str] = []
+        for idx_i, s in enumerate(seeds):
+            if len(s) == k and s.isascii():
+                ascii_pos.append(idx_i)
+                ascii_seeds.append(s)
+        if not ascii_seeds:
+            return out
+
+        buf = np.frombuffer("".join(ascii_seeds).encode("ascii"), dtype=np.uint8).reshape(
+            len(ascii_seeds), k
+        )
+        c = self._ascii_lut[buf]
+        valid = (c != 255).all(axis=1)
+        if not valid.any():
+            return out
+
+        valid_c = c[valid]
+        bits_u = np.uint64(self.bits)
+        kc = np.zeros(valid_c.shape[0], dtype=np.uint64)
+        for j in range(k):
+            kc = (kc << bits_u) | valid_c[:, j]
+
+        pos = np.searchsorted(codes, kc)
+        in_bounds = pos < codes.size
+        safe_pos = np.where(in_bounds, pos, 0)
+        matched = in_bounds & (codes[safe_pos] == kc)
+        if matched.any():
+            ascii_pos_arr = np.asarray(ascii_pos, dtype=np.int64)
+            valid_pos_arr = ascii_pos_arr[valid]
+            out[valid_pos_arr[matched]] = pos[matched]
+        return out
 
     def iter_kmers(self):
         """Yield every indexed k-mer string (decode each code). Rare/cold path."""
@@ -575,38 +630,77 @@ def _resolve_ensembl_gtf_path(ensembl) -> Path | None:
     """Find the local GTF file for a pyensembl release, or return None.
 
     pyensembl's public surface for this is a moving target across
-    versions — newer releases expose ``gtf_path``; older ones nest it
-    under ``Genome.requires_gtf`` / ``GenomeSource``.  We probe a small
-    sequence of common attribute names and fall back to ``None`` (which
-    disables caching for that release) rather than crash.
+    versions — newer releases expose ``gtf_path`` lazily (it stays ``None``
+    until ``ensembl.db`` is initialized); older ones nest it under
+    ``Genome.requires_gtf`` / ``GenomeSource``.  We probe direct attributes
+    first, then safely initialize ``ensembl.db`` and probe ``db.gtf_path``,
+    ``ensembl.gtf_path``, and ``db.local_db_path`` before falling back to
+    ``None`` (which disables caching for that release) rather than crash.
 
     Tests with synthetic ``EnsemblRelease`` fakes naturally land here —
     they don't expose any of these attributes — so caching is silently
     skipped and the existing cold-path behavior is preserved.
     """
-    for attr in ("gtf_path", "_gtf_path", "gtf"):
-        try:
-            val = getattr(ensembl, attr)
-        except Exception:
-            # Includes AttributeError (attr missing) plus property-getter
-            # exceptions like OSError when the local GTF hasn't been
-            # downloaded yet.  Either way, skip this attr and try the next.
-            continue
-        if val is None:
-            continue
-        # Some attrs are properties returning a path string; others are
-        # bound methods.  Try call-then-fall-back.
-        if callable(val):
+
+    def _probe(obj, attrs: tuple[str, ...]) -> Path | None:
+        for attr in attrs:
             try:
-                val = val()
+                val = getattr(obj, attr)
             except Exception:
                 continue
-        try:
-            p = Path(str(val))
-        except Exception:
-            continue
-        if p.is_file():
-            return p
+            if val is None:
+                continue
+            if callable(val):
+                try:
+                    val = val()
+                except Exception:
+                    continue
+            if val is None:
+                continue
+            try:
+                p = Path(str(val))
+            except Exception:
+                continue
+            if p.is_file():
+                return p
+        return None
+
+    direct = _probe(ensembl, ("gtf_path", "_gtf_path", "gtf"))
+    if direct is not None:
+        return direct
+
+    # Current pyensembl leaves ``ensembl.gtf_path`` as ``None`` until ``.db``
+    # is opened, and touching ``.db`` on an uninstalled release triggers a
+    # network fetch. Compute the local cached path without side effects first
+    # via ``download_cache.cached_path(gtf_path_or_url)`` (#63).
+    try:
+        dc = getattr(ensembl, "download_cache", None)
+        gtf_url = getattr(ensembl, "gtf_path_or_url", None) or getattr(
+            ensembl, "_gtf_path_or_url", None
+        )
+        if dc is not None and gtf_url:
+            cached = dc.cached_path(gtf_url)
+            if cached:
+                p = Path(str(cached))
+                if p.is_file():
+                    return p
+    except Exception:
+        pass
+
+    # If the release is already installed locally (or is a synthetic fake without
+    # ``required_local_files_exist``), fall back to inspecting ``ensembl.db``.
+    try:
+        req_fn = getattr(ensembl, "required_local_files_exist", None)
+        if callable(req_fn) and not req_fn():
+            return None
+        db = getattr(ensembl, "db", None)
+    except Exception:
+        db = None
+    if db is not None:
+        via_db = _probe(db, ("gtf_path", "local_db_path"))
+        if via_db is not None:
+            return via_db
+        return _probe(ensembl, ("gtf_path", "_gtf_path", "gtf"))
     return None
 
 
@@ -1378,71 +1472,197 @@ class ProteomeIndex:
             ``unique_c_flank`` (same for c_flank).
         """
         peptide_list = list(set(peptides))
-        pep_iter = (
-            _tqdm(peptide_list, desc="Mapping peptides", leave=False)
-            if (_tqdm and verbose)
-            else peptide_list
-        )
+        if not peptide_list or not self.lengths:
+            return pd.DataFrame(columns=list(_MAP_PEPTIDES_COLUMNS))
 
-        rows: list[dict] = []
+        # Pre-index per-protein sequence + metadata by integer prot_idx once
+        # so the inner loop avoids repeated dict lookups and avoids building
+        # millions of per-row dicts (#63).
+        protein_ids_arr = self._protein_ids
+        proteins_dict = self.proteins
+        protein_meta_dict = self.protein_meta
+        prot_seqs = [proteins_dict[pid] for pid in protein_ids_arr]
+        prot_gene_names: list[str] = []
+        prot_gene_ids: list[str] = []
+        prot_gene_biotypes: list[str] = []
+        prot_transcript_ids: list[str] = []
+        prot_is_canon: list[bool] = []
+        for pid in protein_ids_arr:
+            m = protein_meta_dict.get(pid)
+            if m:
+                prot_gene_names.append(m.get("gene_name", ""))
+                prot_gene_ids.append(m.get("gene_id", ""))
+                prot_gene_biotypes.append(m.get("gene_biotype", ""))
+                prot_transcript_ids.append(m.get("transcript_id", ""))
+                prot_is_canon.append(bool(m.get("is_canonical_transcript", False)))
+            else:
+                prot_gene_names.append("")
+                prot_gene_ids.append("")
+                prot_gene_biotypes.append("")
+                prot_transcript_ids.append("")
+                prot_is_canon.append(False)
+
+        out_peptide: list[str] = []
+        out_protein_id: list[str] = []
+        out_gene_name: list[str] = []
+        out_gene_id: list[str] = []
+        out_gene_biotype: list[str] = []
+        out_transcript_id: list[str] = []
+        out_is_canon: list[bool] = []
+        out_position: list[int] = []
+        out_n_flank: list[str] = []
+        out_c_flank: list[str] = []
         source_counts: list[int] = []
         unique_n_flanks: list[str] = []
         unique_c_flanks: list[str] = []
-        for pep in pep_iter:
-            hits = self.lookup(pep)
-            protein_ids: set[str] = set()
-            n_flanks: set[str] = set()
-            c_flanks: set[str] = set()
-            first_row = len(rows)
-            for prot_id, pos in hits:
-                seq = self.proteins[prot_id]
-                m = self.protein_meta.get(prot_id, {})
-                n_flank = seq[max(0, pos - flank) : pos]
-                c_flank = seq[pos + len(pep) : pos + len(pep) + flank]
-                protein_ids.add(prot_id)
-                n_flanks.add(n_flank)
-                c_flanks.add(c_flank)
-                rows.append(
-                    {
-                        "peptide": pep,
-                        "protein_id": prot_id,
-                        "gene_name": m.get("gene_name", ""),
-                        "gene_id": m.get("gene_id", ""),
-                        "gene_biotype": m.get("gene_biotype", ""),
-                        # Issue #141: transcript_id is now a first-class
-                        # column distinct from protein_id.  For Ensembl-
-                        # backed indexes it carries the ENST; for FASTA-
-                        # backed indexes it's "".  is_canonical_transcript
-                        # marks the longest translated selected transcript per
-                        # gene (the Ensembl-canonical proxy).
-                        "transcript_id": m.get("transcript_id", ""),
-                        "is_canonical_transcript": bool(m.get("is_canonical_transcript", False)),
-                        "position": pos,
-                        "n_flank": n_flank,
-                        "c_flank": c_flank,
-                    }
-                )
-            # Hits are already grouped by peptide. Avoid constructing millions
-            # of tiny pandas frames just to recover these same groups.
-            n_occurrences = len(rows) - first_row
-            source_counts.extend([len(protein_ids)] * n_occurrences)
-            unique_n_flanks.extend(
-                [next(iter(n_flanks)) if len(n_flanks) == 1 else ""] * n_occurrences
-            )
-            unique_c_flanks.extend(
-                [next(iter(c_flanks)) if len(c_flanks) == 1 else ""] * n_occurrences
-            )
 
-        if not rows:
+        # Fast batch seed-lookup path when backed by _PackedIndex (#63):
+        # group peptides by their chosen seed length k = max(L <= len(pep))
+        # and run one vectorized np.searchsorted per seed length instead of
+        # millions of scalar searchsorted calls.
+        if isinstance(self.index, _PackedIndex):
+            sorted_lengths = tuple(sorted(self.lengths))
+            min_seed = sorted_lengths[0]
+            if len(sorted_lengths) == 1:
+                peps_by_k: dict[int, list[str]] = {
+                    min_seed: [p for p in peptide_list if p and len(p) >= min_seed]
+                }
+            else:
+                peps_by_k = {L: [] for L in sorted_lengths}
+                for p in peptide_list:
+                    if not p or len(p) < min_seed:
+                        continue
+                    lp = len(p)
+                    chosen_k = min_seed
+                    for L in sorted_lengths:
+                        if lp >= L:
+                            chosen_k = L
+                        else:
+                            break
+                    peps_by_k[chosen_k].append(p)
+
+            pos_mask = _POS_MASK
+            prot_bits = _PROT_BITS
+            for k, k_peps in peps_by_k.items():
+                if not k_peps:
+                    continue
+                seeds = [p[:k] for p in k_peps]
+                code_indices = self.index.batch_locate_seeds(seeds, k)
+                offsets = self.index.offsets[k]
+                values = self.index.values[k]
+                hit_positions = np.flatnonzero(code_indices >= 0)
+                if hit_positions.size == 0:
+                    continue
+                iter_positions = (
+                    _tqdm(hit_positions.tolist(), desc="Mapping peptides", leave=False)
+                    if (_tqdm and verbose)
+                    else hit_positions.tolist()
+                )
+                for idx_i in iter_positions:
+                    pep = k_peps[idx_i]
+                    span = len(pep)
+                    ci = int(code_indices[idx_i])
+                    start_off = int(offsets[ci])
+                    end_off = int(offsets[ci + 1])
+                    first_row = len(out_peptide)
+                    protein_ids_seen: set[int] = set()
+                    n_flanks_seen: set[str] = set()
+                    c_flanks_seen: set[str] = set()
+                    for packed in values[start_off:end_off].tolist():
+                        prot_idx = packed >> prot_bits
+                        pos = packed & pos_mask
+                        seq = prot_seqs[prot_idx]
+                        if seq[pos : pos + span] != pep:
+                            continue
+                        n_flank = seq[pos - flank : pos] if pos >= flank else seq[:pos]
+                        c_flank = seq[pos + span : pos + span + flank]
+                        protein_ids_seen.add(prot_idx)
+                        n_flanks_seen.add(n_flank)
+                        c_flanks_seen.add(c_flank)
+                        out_peptide.append(pep)
+                        out_protein_id.append(protein_ids_arr[prot_idx])
+                        out_gene_name.append(prot_gene_names[prot_idx])
+                        out_gene_id.append(prot_gene_ids[prot_idx])
+                        out_gene_biotype.append(prot_gene_biotypes[prot_idx])
+                        out_transcript_id.append(prot_transcript_ids[prot_idx])
+                        out_is_canon.append(prot_is_canon[prot_idx])
+                        out_position.append(pos)
+                        out_n_flank.append(n_flank)
+                        out_c_flank.append(c_flank)
+                    n_occurrences = len(out_peptide) - first_row
+                    if n_occurrences:
+                        source_counts.extend([len(protein_ids_seen)] * n_occurrences)
+                        unique_n_flanks.extend(
+                            [next(iter(n_flanks_seen)) if len(n_flanks_seen) == 1 else ""]
+                            * n_occurrences
+                        )
+                        unique_c_flanks.extend(
+                            [next(iter(c_flanks_seen)) if len(c_flanks_seen) == 1 else ""]
+                            * n_occurrences
+                        )
+        else:
+            pep_iter = (
+                _tqdm(peptide_list, desc="Mapping peptides", leave=False)
+                if (_tqdm and verbose)
+                else peptide_list
+            )
+            prot_to_idx_map = {pid: i for i, pid in enumerate(protein_ids_arr)}
+            for pep in pep_iter:
+                hits = self.lookup(pep)
+                if not hits:
+                    continue
+                span = len(pep)
+                protein_ids_seen_s: set[str] = set()
+                n_flanks_seen = set()
+                c_flanks_seen = set()
+                first_row = len(out_peptide)
+                for prot_id, pos in hits:
+                    prot_idx = prot_to_idx_map[prot_id]
+                    seq = prot_seqs[prot_idx]
+                    n_flank = seq[pos - flank : pos] if pos >= flank else seq[:pos]
+                    c_flank = seq[pos + span : pos + span + flank]
+                    protein_ids_seen_s.add(prot_id)
+                    n_flanks_seen.add(n_flank)
+                    c_flanks_seen.add(c_flank)
+                    out_peptide.append(pep)
+                    out_protein_id.append(prot_id)
+                    out_gene_name.append(prot_gene_names[prot_idx])
+                    out_gene_id.append(prot_gene_ids[prot_idx])
+                    out_gene_biotype.append(prot_gene_biotypes[prot_idx])
+                    out_transcript_id.append(prot_transcript_ids[prot_idx])
+                    out_is_canon.append(prot_is_canon[prot_idx])
+                    out_position.append(pos)
+                    out_n_flank.append(n_flank)
+                    out_c_flank.append(c_flank)
+                n_occurrences = len(out_peptide) - first_row
+                source_counts.extend([len(protein_ids_seen_s)] * n_occurrences)
+                unique_n_flanks.extend(
+                    [next(iter(n_flanks_seen)) if len(n_flanks_seen) == 1 else ""] * n_occurrences
+                )
+                unique_c_flanks.extend(
+                    [next(iter(c_flanks_seen)) if len(c_flanks_seen) == 1 else ""] * n_occurrences
+                )
+
+        if not out_peptide:
             return pd.DataFrame(columns=list(_MAP_PEPTIDES_COLUMNS))
 
-        df = pd.DataFrame(rows)
-
-        df["n_sources"] = source_counts
-        df["unique_n_flank"] = unique_n_flanks
-        df["unique_c_flank"] = unique_c_flanks
-
-        return df
+        return pd.DataFrame(
+            {
+                "peptide": out_peptide,
+                "protein_id": out_protein_id,
+                "gene_name": out_gene_name,
+                "gene_id": out_gene_id,
+                "gene_biotype": out_gene_biotype,
+                "transcript_id": out_transcript_id,
+                "is_canonical_transcript": out_is_canon,
+                "position": out_position,
+                "n_flank": out_n_flank,
+                "c_flank": out_c_flank,
+                "n_sources": source_counts,
+                "unique_n_flank": unique_n_flanks,
+                "unique_c_flank": unique_c_flanks,
+            }
+        )
 
 
 # ---------------------------------------------------------------------------
