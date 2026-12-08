@@ -98,8 +98,7 @@ studies:
     stage: "stage_1_proteasome_cleavage"
     processing_pathway: "cell_free_proteasome_digest"
     active_machinery:
-      - c20S
-      - i20S
+      - proteasome
     absent_machinery:
       - B2M
       - ERAP1
@@ -111,20 +110,36 @@ studies:
     mhc_construct: "none"
     extraction_method: "purified_in_vitro"
     acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
     prep_protocol: "enzymatic_digest"
+    ip_antibody: "none"
+    search_engine: "Mascot;invitroSPI"
     organism_name: "Homo sapiens"
+    mhc_species: ""
     mhc_class: ""
     source_accessions:
-      - PXD031709
-      - PXD025346
+      - PMC9832164
+      - PXD016782
+      - PXD021339
+      - PXD025893
+      - PXD025995
+      - 10.6084/m9.figshare.17143865.v1
     endpoints:
       - proteasome_cleavage
-    ingestion_status: "tracked_pending_source_pin"
+    ingestion_status: "ingestible"
     license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "ProteasomeDB.csv"
+        role: "invitrospi_proteasomedb_psm_atlas"
+        url: "https://ndownloader.figshare.com/files/37690590"
+        sha256: "ad90af151615b1d4d12c804a38f5a742dddbe55734d66822124d1550785935f4"
+        size_bytes: 61787937
     notes: >
-      Purified constitutive (c20S) and immunoproteasome (i20S) in vitro polypeptide
-      digests containing both canonical non-spliced and cis/trans spliced products.
-      Must preserve explicit is_spliced and splice_type flags (#1092).
+      Purified human constitutive (20S/26S standard, 20S K562) and immunoproteasome
+      (20S/26S immuno) in vitro digests across 80 synthetic polypeptide substrates
+      (229,353 PSMs; ProteasomeDB.csv from Figshare 10.6084/m9.figshare.17143865.v1).
+      Restores native I/L residues from substrateSeq for non-spliced PCP products and
+      preserves explicit is_spliced, splice_type, and synErrSR2 flags (#1092).
 
   - dataset_id: peters_2003_tap_affinity
     pmid: 12902473

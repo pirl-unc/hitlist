@@ -28,6 +28,7 @@ from hitlist.processing_assays import (
     normalize_machinery_tokens,
     normalize_processing_assay_table,
     parse_deeptap_ds868_table,
+    parse_invitrospi_proteasomedb,
     parse_maben_2021_erap1_zip,
     parse_marijt_2018_teipp_xml,
     parse_mcshan_morozov_2021_tapbpr_workbook,
@@ -60,6 +61,7 @@ def test_processing_assays_registry_loads_and_validates():
     assert registry["invitrospi_2023_proteasome"]["pmid"] == 36627305
     assert registry["morozov_2016_tapbpr_editing"]["pmid"] == 26869717
     assert set(ingestible_processing_assay_datasets()) >= {
+        "invitrospi_2023_proteasome",
         "maben_2021_erap1_kinetics",
         "peters_2003_tap_affinity",
         "deeptap_2023_tap_classification",
@@ -439,3 +441,103 @@ def test_parse_maben_2021_erap1_zip(tmp_path: Path):
         101.78
     )
     assert df.loc[0, "source_sha256"].startswith("a9d7bcbae52b25e5")
+
+
+def test_parse_invitrospi_proteasomedb(tmp_path: Path):
+    p_csv = tmp_path / "ProteasomeDB.csv"
+    sub_seq = "VSRQLRTKAWNRQIYPEWTEAQR"
+    pd.DataFrame(
+        [
+            {
+                "sampleID": "S1",
+                "runID": 1,
+                "protIsotype": "20S standard",
+                "digestTime": 20,
+                "proteasomeSpecies": "human",
+                "instrument": "QE_FT",
+                "fragmentation": "HCD",
+                "substrateSeq": sub_seq,
+                "substrateOrigin": "P40967-2|PMEL[35-57]",
+                "substrateSpecies": "human",
+                "substrateID": "TSN2",
+                "pepSeq": "KAWNRQLYP",
+                "ionScore": 35.2,
+                "qValue": 0.004,
+                "productType": "PCP",
+                "spliceType": "",
+                "positions": "8_16",
+                "synErrSR2": "",
+                "PTM": "",
+            },
+            {
+                "sampleID": "S2",
+                "runID": 2,
+                "protIsotype": "20S standard",
+                "digestTime": 20,
+                "proteasomeSpecies": "human",
+                "instrument": "QE_FT",
+                "fragmentation": "HCD",
+                "substrateSeq": sub_seq,
+                "substrateOrigin": "P40967-2|PMEL[35-57]",
+                "substrateSpecies": "human",
+                "substrateID": "TSN2",
+                "pepSeq": "KAWNRQLYP",
+                "ionScore": 42.1,
+                "qValue": 0.001,
+                "productType": "PCP",
+                "spliceType": "",
+                "positions": "8_16",
+                "synErrSR2": "",
+                "PTM": "",
+            },
+            {
+                "sampleID": "S3",
+                "runID": 3,
+                "protIsotype": "20S immuno",
+                "digestTime": 20,
+                "proteasomeSpecies": "human",
+                "instrument": "Fusion",
+                "fragmentation": "HCD",
+                "substrateSeq": sub_seq,
+                "substrateOrigin": "P40967-2|PMEL[35-57]",
+                "substrateSpecies": "human",
+                "substrateID": "TSN2",
+                "pepSeq": "VSRQLQLY",
+                "ionScore": 25.0,
+                "qValue": 0.008,
+                "productType": "PSP",
+                "spliceType": "cis",
+                "positions": "1_5_13_15",
+                "synErrSR2": "yes",
+                "PTM": "",
+            },
+        ]
+    ).to_csv(p_csv, index=False)
+
+    df = parse_invitrospi_proteasomedb(p_csv)
+    assert len(df) == 2
+    pcp = df[~df["is_spliced"]].iloc[0]
+    psp = df[df["is_spliced"]].iloc[0]
+
+    assert pcp["peptide"] == "KAWNRQIYP"
+    assert pcp["start_pos"] == 8
+    assert pcp["end_pos"] == 16
+    assert pcp["n_flank_15"] == "VSRQLRT"
+    assert pcp["c_flank_15"] == "EWTEAQR"
+    assert not bool(pcp["is_substrate_n_term"])
+    assert not bool(pcp["is_substrate_c_term"])
+    assert pcp["splice_type"] == "none"
+    assert pcp["quant_value"] == pytest.approx(2.0)
+    assert pcp["adj_pvalue"] == pytest.approx(0.001)
+    assert pcp["substrate_uniprot"] == "P40967-2"
+    assert pcp["enzyme_isoform"] == "c20S"
+    assert pcp["incubation_time_min"] == pytest.approx(1200.0)
+    assert pcp["included_processing_stages"] == "ms_detection;proteasome"
+    assert "tap_transport" in pcp["excluded_processing_stages"]
+    assert pcp["source_sha256"].startswith("ad90af151615b1d4")
+
+    assert psp["splice_type"] == "cis"
+    assert psp["enzyme_isoform"] == "i20S"
+    assert psp["contrast_group_id"] == "invitrospi_tsn2_isoform"
+    assert psp["control_arm_id"] == "tsn2_c20s_20h"
+    assert psp["eligibility_status"] == "synthesis_error_flagged"

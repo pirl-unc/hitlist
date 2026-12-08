@@ -1945,12 +1945,314 @@ def parse_maben_2021_erap1_zip(zip_path: str | Path) -> pd.DataFrame:
     return _finalize_processing_assays_frame(pd.DataFrame(rows))
 
 
+_INVITROSPI_NON_AA_RE = re.compile(r"[^A-Z]")
+
+
+_INVITROSPI_ISOFORM_MAP: dict[str, tuple[str, str, str, str]] = {
+    # raw protIsotype -> (enzyme_isoform, active_machinery, pert_target, pert_mode)
+    "20S standard": ("c20S", "PSMB5;PSMB6;PSMB7;proteasome", "", "none"),
+    "20S K562": ("c20S_K562", "PSMB5;PSMB6;PSMB7;proteasome", "", "allotype_variant"),
+    "20S immuno": (
+        "i20S",
+        "PSMB8;PSMB9;PSMB10;proteasome",
+        "PSMB8;PSMB9;PSMB10",
+        "allotype_variant",
+    ),
+    "26S standard": ("c26S", "PSMB5;PSMB6;PSMB7;proteasome", "26S_cap", "allotype_variant"),
+    "26S immuno": (
+        "i26S",
+        "PSMB8;PSMB9;PSMB10;proteasome",
+        "PSMB8;PSMB9;PSMB10",
+        "allotype_variant",
+    ),
+}
+
+_INVITROSPI_SPECIES_MAP: dict[str, str] = {
+    "human": "Homo sapiens",
+    "HHV-4": "Human gammaherpesvirus 4",
+    "MuHV-1": "Murid betaherpesvirus 1",
+    "HIV-1": "Human immunodeficiency virus 1",
+    "Listeria monocytogenes": "Listeria monocytogenes",
+    "Mycobacterium tuberculosis": "Mycobacterium tuberculosis",
+}
+
+_INVITROSPI_INSTRUMENT_MAP: dict[str, str] = {
+    "XL_IT": "LTQ Orbitrap XL (IT-CID)",
+    "XL_FT": "LTQ Orbitrap XL (FT-HCD)",
+    "QE_FT": "Q Exactive",
+    "Fusion": "Orbitrap Fusion",
+}
+
+
+def _classify_invitrospi_splice_type(product_type: str, raw_splice: str) -> tuple[bool, str]:
+    if product_type == "PCP":
+        return False, "none"
+    tokens = {t.strip().lower() for t in raw_splice.split(";") if t.strip()}
+    if not tokens:
+        return True, "unknown"
+    if tokens <= {"cis", "revcis"}:
+        return True, "cis"
+    if tokens == {"trans"}:
+        return True, "trans"
+    return True, "unknown"
+
+
+def parse_invitrospi_proteasomedb(csv_path: str | Path) -> pd.DataFrame:
+    """Parse Roetschke 2023 (PMID 36627305) invitroSPI ``ProteasomeDB.csv`` (#1092).
+
+    Aggregates PSM rows by ``(substrate, proteasome isoform, digest time, instrument,
+    peptide product, splice classification, positions, PTM, synthesis-error flag)`` into
+    ``processing_assays.parquet`` rows with ``endpoint="proteasome_cleavage"`` and
+    ``quant_unit="psm_count"``. For non-spliced ``PCP`` products, restores native
+    ``I``/``L`` residues directly from ``substrateSeq[start_pos-1:end_pos]`` and derives
+    exact 15-mer N/C flanking sequences and substrate-terminus flags.
+    """
+    path = Path(csv_path)
+    reg = load_processing_assays_registry().get("invitrospi_2023_proteasome", {})
+    pmid = int(reg.get("pmid", 36627305))
+    doi = str(reg.get("doi") or "10.1038/s41597-022-01890-6")
+    study_label = str(
+        reg.get("study_label")
+        or "Roetschke 2023 — invitroSPI purified 20S & immunoproteasome digest atlas"
+    )
+    accession = ";".join(
+        reg.get("source_accessions") or ("PMC9832164", "10.6084/m9.figshare.17143865.v1")
+    )
+    conflict_note = (
+        "ProteasomeDB.csv substitutes I->L in pepSeq; native I/L residues are restored "
+        "from substrateSeq for non-spliced PCP rows (0 mismatches), while spliced PSP "
+        "rows retain reported I->L sequences and synErrSR2='yes' rows carry "
+        "eligibility_status='synthesis_error_flagged' (#1092)."
+    )
+
+    raw = pd.read_csv(path, low_memory=False)
+    if raw.empty:
+        return empty_processing_assays_frame()
+
+    # Track substrates assayed across multiple proteasome isoforms for contrast linkage.
+    iso_counts = raw.groupby("substrateID")["protIsotype"].nunique()
+    multi_iso_subs = {str(sub_id) for sub_id in iso_counts[iso_counts > 1].index}
+    c20s_sub_times = {
+        (str(sub_id), float(t_h))
+        for sub_id, t_h in raw.loc[
+            raw["protIsotype"].astype(str) == "20S standard", ["substrateID", "digestTime"]
+        ]
+        .drop_duplicates()
+        .itertuples(index=False, name=None)
+        if pd.notna(t_h)
+    }
+
+    grp_cols = [
+        "substrateID",
+        "substrateSeq",
+        "substrateOrigin",
+        "substrateSpecies",
+        "protIsotype",
+        "digestTime",
+        "proteasomeSpecies",
+        "instrument",
+        "fragmentation",
+        "pepSeq",
+        "productType",
+        "spliceType",
+        "positions",
+        "PTM",
+        "synErrSR2",
+    ]
+    for col in grp_cols:
+        if col not in raw.columns:
+            raw[col] = ""
+    raw["_qval_num"] = pd.to_numeric(raw.get("qValue"), errors="coerce")
+    raw["_ion_num"] = pd.to_numeric(raw.get("ionScore"), errors="coerce")
+    raw["_run_key"] = raw.get("sampleID", pd.Series("", index=raw.index)).astype(str)
+
+    agg = (
+        raw.groupby(grp_cols, dropna=False, sort=False)
+        .agg(
+            n_psms=("pepSeq", "size"),
+            best_qvalue=("_qval_num", "min"),
+            best_ion_score=("_ion_num", "max"),
+            n_samples=("_run_key", "nunique"),
+        )
+        .reset_index()
+    )
+
+    rows: list[dict[str, Any]] = []
+    for rec in agg.to_dict("records"):
+        sub_id = str(rec["substrateID"] or "").strip()
+        sub_seq = _INVITROSPI_NON_AA_RE.sub("", str(rec["substrateSeq"] or "").strip().upper())
+        sub_origin = str(rec["substrateOrigin"] or "").strip()
+        sub_uniprot = sub_origin.split("|", 1)[0].strip() if "|" in sub_origin else ""
+        if sub_uniprot.lower() in {"nan", "na", "none"}:
+            sub_uniprot = ""
+        sub_sp_raw = str(rec["substrateSpecies"] or "").strip()
+        src_org = _INVITROSPI_SPECIES_MAP.get(sub_sp_raw, sub_sp_raw or "Homo sapiens")
+        prot_sp_raw = str(rec["proteasomeSpecies"] or "human").strip()
+        org_name = _INVITROSPI_SPECIES_MAP.get(prot_sp_raw, "Homo sapiens")
+
+        iso_raw = str(rec["protIsotype"] or "").strip()
+        isoform, act_mach, pert_target, pert_mode = _INVITROSPI_ISOFORM_MAP.get(
+            iso_raw, (iso_raw or "proteasome", "proteasome", "", "other")
+        )
+        t_h_raw = rec["digestTime"]
+        t_h = float(t_h_raw) if pd.notna(t_h_raw) else math.nan
+        inc_min = t_h * 60.0 if not math.isnan(t_h) else math.nan
+        t_slug = f"{int(t_h)}h" if not math.isnan(t_h) else "na"
+
+        inst_raw = str(rec["instrument"] or "").strip()
+        inst_name = _INVITROSPI_INSTRUMENT_MAP.get(inst_raw, inst_raw)
+        frag_raw = str(rec["fragmentation"] or "").strip()
+
+        prod_type = str(rec["productType"] or "").strip().upper()
+        raw_splice = "" if pd.isna(rec["spliceType"]) else str(rec["spliceType"]).strip()
+        pos_str = "" if pd.isna(rec["positions"]) else str(rec["positions"]).strip()
+        ptm_raw = "" if pd.isna(rec["PTM"]) else str(rec["PTM"]).strip()
+        syn_err = "" if pd.isna(rec["synErrSR2"]) else str(rec["synErrSR2"]).strip().lower()
+        pep_raw = _INVITROSPI_NON_AA_RE.sub("", str(rec["pepSeq"] or "").strip().upper())
+        if not pep_raw:
+            continue
+
+        is_spliced, splice_type = _classify_invitrospi_splice_type(prod_type, raw_splice)
+        pep_out = pep_raw
+        start_pos: Any = pd.NA
+        end_pos: Any = pd.NA
+        n_flank = ""
+        c_flank = ""
+        is_n_term: Any = pd.NA
+        is_c_term: Any = pd.NA
+
+        if not is_spliced and pos_str and ";" not in pos_str and "_" in pos_str and sub_seq:
+            parts = pos_str.split("_")
+            if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+                s_pos, e_pos = int(parts[0]), int(parts[1])
+                if 1 <= s_pos <= e_pos <= len(sub_seq):
+                    native_slice = sub_seq[s_pos - 1 : e_pos]
+                    if native_slice.replace("I", "L") == pep_raw.replace("I", "L"):
+                        pep_out = native_slice
+                    start_pos = s_pos
+                    end_pos = e_pos
+                    n_flank = sub_seq[max(0, s_pos - 16) : s_pos - 1]
+                    c_flank = sub_seq[e_pos : e_pos + 15]
+                    is_n_term = s_pos == 1
+                    is_c_term = e_pos == len(sub_seq)
+
+        in_contrast = sub_id in multi_iso_subs
+        arm_id = f"{sub_id.lower()}_{isoform.lower()}_{t_slug}"
+        ctrl_arm = ""
+        cg_id = ""
+        if in_contrast:
+            cg_id = f"invitrospi_{sub_id.lower()}_isoform"
+            if isoform != "c20S" and not math.isnan(t_h) and (sub_id, t_h) in c20s_sub_times:
+                ctrl_arm = f"{sub_id.lower()}_c20s_{t_slug}"
+            elif isoform == "c20S":
+                pert_target = ""
+                pert_mode = "none"
+        else:
+            pert_target = ""
+            pert_mode = "none"
+
+        q_best = float(rec["best_qvalue"]) if pd.notna(rec["best_qvalue"]) else math.nan
+        if not math.isnan(q_best):
+            q_best = min(max(q_best, 0.0), 1.0)
+        ion_best = float(rec["best_ion_score"]) if pd.notna(rec["best_ion_score"]) else math.nan
+        n_psms = int(rec["n_psms"])
+        n_samples = int(rec["n_samples"])
+        elig = "synthesis_error_flagged" if syn_err == "yes" else "admitted"
+        ion_txt = f"{ion_best:.2f}" if not math.isnan(ion_best) else "na"
+        loc = (
+            f"substrate={sub_id};isoform={iso_raw};time_h={t_slug};frag={frag_raw};"
+            f"pos={pos_str};raw_splice={raw_splice or 'none'};"
+            f"best_ion_score={ion_txt};n_samples={n_samples}"
+        )
+        rid = _deterministic_assay_record_id(
+            "invitrospi_2023_proteasome",
+            (
+                sub_id,
+                iso_raw,
+                t_slug,
+                inst_raw,
+                frag_raw,
+                pep_out,
+                prod_type,
+                raw_splice,
+                pos_str,
+                ptm_raw,
+                syn_err,
+            ),
+        )
+        rows.append(
+            {
+                "assay_record_id": rid,
+                "dataset_id": "invitrospi_2023_proteasome",
+                "pmid": pmid,
+                "doi": doi,
+                "study_label": study_label,
+                "source_accession": accession,
+                "source_file": path.name,
+                "source_locator": loc,
+                "processing_pathway": "cell_free_proteasome_digest",
+                "active_machinery": act_mach,
+                "absent_machinery": "B2M;ERAP1;ERAP2;MHC;TAP1;TAP2;TAPBP",
+                "mhc_construct": "none",
+                "extraction_method": "purified_in_vitro",
+                "organism_name": org_name,
+                "source_organism": src_org,
+                "mhc_species": "",
+                "mhc_class": "",
+                "contrast_group_id": cg_id,
+                "arm_id": arm_id,
+                "control_arm_id": ctrl_arm,
+                "perturbation_target": pert_target,
+                "perturbation_mode": pert_mode,
+                "enzyme_isoform": isoform,
+                "peptide": pep_out,
+                "peptide_modifications_raw": ptm_raw,
+                "substrate_sequence": sub_seq,
+                "substrate_uniprot": sub_uniprot,
+                "substrate_id": sub_id,
+                "start_pos": start_pos,
+                "end_pos": end_pos,
+                "n_flank_15": n_flank,
+                "c_flank_15": c_flank,
+                "is_substrate_n_term": is_n_term,
+                "is_substrate_c_term": is_c_term,
+                "is_spliced": is_spliced,
+                "splice_type": splice_type,
+                "incubation_time_min": inc_min,
+                "instrument": inst_name,
+                "acquisition_mode": "DDA",
+                "ms1_resolution_tier": "high_res",
+                "prep_protocol": "enzymatic_digest",
+                "ip_antibody": "none",
+                "search_engine": "Mascot;invitroSPI",
+                "ms_id_evidence": "msms",
+                "endpoint": "proteasome_cleavage",
+                "assay_method": "purified_proteasome_in_vitro_digest_lcms",
+                "quant_value": float(n_psms),
+                "quant_raw": str(n_psms),
+                "quant_unit": "psm_count",
+                "qualifier": "=",
+                "value_status": "observed",
+                "adj_pvalue": q_best,
+                "eligibility_status": elig,
+                "source_conflict_note": conflict_note,
+            }
+        )
+
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
 def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered partial-pathway dataset from verified source files."""
     registry = load_processing_assays_registry()
     if dataset_id not in registry:
         raise ValueError(f"Unknown processing assay dataset_id: {dataset_id!r}")
     src = Path(source_dir)
+    if dataset_id == "invitrospi_2023_proteasome":
+        target = src / "ProteasomeDB.csv"
+        if not target.is_file():
+            raise FileNotFoundError(f"invitroSPI ProteasomeDB.csv not found: {target}")
+        return parse_invitrospi_proteasomedb(target)
     if dataset_id == "maben_2021_erap1_kinetics":
         target = src / "41467_2021_25564_MOESM3_ESM.zip"
         if not target.is_file():
