@@ -23990,3 +23990,119 @@
         condition_material: cultured
         mhc_class: I
         mhc: "H2-K*b H2-D*b"
+
+  # --- Non-classical MHC class Ib peptide MS completion (#8) ---
+
+  - pmid: 24958902
+    study_label: "Chen 2014 — mouse H2-T11 / H2-T23*a (Qa-1a) in human HeLa cells"
+    title: "Expression of the mouse MHC class Ib H2-T11 gene product, a paralog of H2-T23 (Qa-1) with shared peptide-binding specificity"
+    species: "Mus musculus"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "Single HeLa transductant cohort expressing hybrid mouse class Ib H2-T11 / H2-T23*a (41 rows in IEDB)."
+    note: >
+      Human HeLa cells transduced with mouse non-classical MHC class Ib H2-T11 (alpha3-substituted
+      hybrid T11D3) and paralog H2-T23*a (Qa-1a); chimeric transfectant system (human HeLa source
+      proteome presented by mouse class Ib MHC; Chen et al., J Immunol 2014, PMC4211609). #8, #46.
+    ms_samples:
+      - sample_label: "HeLa transduced with mouse H2-T23*a / H2-T11 (class Ib)"
+        condition: "mouse H2-T11 / H2-T23*a (Qa-1a) transductant in human HeLa cells"
+        condition_id: chen_2014_hela_mouse_h2_t23a_t11
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC4211609 Abstract & Methods; IEDB"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: non-classical
+        mhc: "H2-T23*a"
+
+  - pmid: 40347012
+    study_label: "Altadill 2025 — HCMV antigen presentation by HLA-G*01:01 in MSR3-mel"
+    title: "Human Cytomegalovirus Antigen Presentation by HLA-G in Infected Cells"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "Single HCMV-infected MSR3-mel HLA-G*01:01 elution cohort (22 rows in IEDB, W6/32 IP)."
+    note: >
+      HLA-G*01:01 peptides immunoprecipitated with W6/32 from human cytomegalovirus (HCMV)-infected
+      MSR3-mel (CVCL_VV18) melanoma cells (22 rows in IEDB; Altadill et al., HLA 2025, PMC12065092,
+      doi:10.1111/tan.70089). #8.
+    ip_antibody: W6/32
+    ms_samples:
+      - sample_label: "MSR3-mel HCMV-infected (HLA-G*01:01)"
+        condition: "HCMV-infected MSR3-mel melanoma cells expressing HLA-G*01:01"
+        condition_id: altadill_2025_msr3_mel_hcmv_hla_g
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC12065092; doi:10.1111/tan.70089; IEDB assay_comments"
+        condition_infection: "Human cytomegalovirus"
+        condition_material: cultured
+        mhc_class: non-classical
+        mhc: "HLA-G*01:01"
+
+  - pmid: 10657640
+    study_label: "Zappacosta 2000 — murine non-classical class Ib Q10 (H2-Q10) in RMA cells"
+    title: "The murine liver-specific nonclassical MHC class I molecule Q10 binds a classical peptide repertoire"
+    species: "Mus musculus"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "Single RMA mouse T-lymphoma cohort expressing hybrid Q10 class Ib polypeptides (6 rows in IEDB)."
+    note: >
+      Murine liver-specific soluble non-classical MHC class Ib Q10 (H2-Q10; alpha1/alpha2 domains
+      expressed as hybrid polypeptides in mouse RMA T lymphoma cells; IEDB records restriction as
+      H2-Q2; 6 rows in IEDB; Zappacosta et al., J Immunol 2000, doi:10.4049/jimmunol.164.4.1906). #8.
+    ms_samples:
+      - sample_label: "RMA mouse T lymphoma expressing hybrid Q10 (class Ib)"
+        condition: "mouse RMA cells transfected with hybrid murine class Ib Q10"
+        condition_id: zappacosta_2000_rma_mouse_q10
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "doi:10.4049/jimmunol.164.4.1906 Abstract; IEDB"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: non-classical
+        mhc: "H2-Q2"
+
+  - pmid: 12734347
+    study_label: "Davies 2003 — mouse Qa-1b (H2-T23) Hsp60 peptide in human HMy2.C1R cells"
+    title: "A peptide from heat shock protein 60 is the dominant peptide bound to Qa-1 in the absence of the MHC class Ia leader sequence peptide Qdm"
+    species: "Mus musculus"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "Single HMy2.C1R transfectant cohort expressing mouse Qa-1b (2 rows in IEDB)."
+    note: >
+      Mouse non-classical MHC class Ib Qa-1b (H2-T23; recorded in IEDB as H2-Q1) expressed in human
+      HMy2.C1R B lymphoblastoid cells lacking classical HLA-A/B leader Qdm (2 rows in IEDB; chimeric
+      transfectant system; Davies et al., J Immunol 2003, doi:10.4049/jimmunol.170.10.5027). #8, #46.
+    ms_samples:
+      - sample_label: "HMy2.C1R transfected with mouse Qa-1b (H2-T23)"
+        condition: "human HMy2.C1R cells transfected with mouse non-classical Qa-1b"
+        condition_id: davies_2003_c1r_mouse_qa1b
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "doi:10.4049/jimmunol.170.10.5027; IEDB"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: non-classical
+        mhc: "H2-Q1"
+
+  - pmid: 16034073
+    study_label: "Wooden 2005 — HLA-E MRP7 peptide in heat-shocked 721.221 cells"
+    title: "Cutting edge: HLA-E binds a peptide derived from the ATP-binding cassette transporter multidrug resistance-associated protein 7 and inhibits NK cell-mediated lysis"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    arm_resolution: resolved
+    arm_resolution_note: "Single heat-stressed (42 C) 721.221 HLA-E elution cohort (1 row in IEDB)."
+    note: >
+      HLA-E complexes isolated from heat-stressed (42 C) MHC class Ia-null human 721.221 EBV-LCLs
+      (1 row in IEDB; Wooden et al., J Immunol 2005, doi:10.4049/jimmunol.175.3.1383). #8.
+    ms_samples:
+      - sample_label: "721.221 heat-shocked 42 C (HLA-E)"
+        condition: "heat-stressed (42 C) MHC class Ia-null 721.221 B cells"
+        condition_id: wooden_2005_721_221_heat_shock_hla_e
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "doi:10.4049/jimmunol.175.3.1383; IEDB assay_comments"
+        condition_material: cultured
+        mhc_class: non-classical
+        mhc: "HLA-E"

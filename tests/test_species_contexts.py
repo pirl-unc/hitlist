@@ -29,18 +29,18 @@ def test_review_manifest_records_coverage_and_explicit_queue():
     payload = load_species_contexts()
     inventory = payload["inventory"]
     assert inventory["corpus"] == "ci-corpus-v2"
-    assert inventory["n_reviewed_pmids"] == 28
+    assert inventory["n_reviewed_pmids"] == 30
     assert inventory["n_reviewed_flagged_rows"] == 95442
     assert inventory["n_flagged_rows"] == 96838
     assert inventory["reviewed_flagged_fraction"] == "0.9856"
-    assert inventory["n_review_queue_pmids"] == 202
+    assert inventory["n_review_queue_pmids"] == 200
     assert inventory["n_missing_pmid_flagged_rows"] == 423
     assert set(inventory["reviewed_pmids"]).isdisjoint(inventory["review_queue_pmids"])
 
 
 def test_complete_registry_includes_unattached_and_unresolved_reviews():
     contexts = generate_species_contexts_table()
-    assert contexts.pmid.nunique() == 28
+    assert contexts.pmid.nunique() == 30
     # This review is useful before observation attribution exists: the audit
     # table carries it, while an empty condition_ids prevents PMID broadcast.
     equine = contexts[contexts.species_context_id == "mouse_p815_expressing_equine_mhc"].iloc[0]
@@ -310,3 +310,30 @@ def test_wave8_chimeric_queue_links_and_axes():
     pbmc = samples[(samples.pmid == 42155283) & (samples.condition_id == "li_2026_ms_pbmc")].iloc[0]
     assert pbmc.species_context_kind == "native"
     assert pbmc.in_vivo_host_species == "Homo sapiens"
+
+
+def test_nonclassical_chimeric_transfectants_and_curated_arms():
+    """#8 & #46: newly curated non-classical peptide MS cohorts and promoted chimeric reviews."""
+    overrides = load_pmid_overrides()
+    samples = generate_ms_samples_table()
+
+    for pmid in (24958902, 40347012, 10657640, 12734347, 16034073):
+        assert pmid in overrides
+        assert overrides[pmid]["arm_resolution"] == "resolved"
+        arms = overrides[pmid]["ms_samples"]
+        assert len(arms) == 1
+        assert arms[0]["mhc_class"] == "non-classical"
+
+    davies = samples[
+        (samples.pmid == 12734347) & (samples.condition_id == "davies_2003_c1r_mouse_qa1b")
+    ].iloc[0]
+    assert davies.species_context_kind == "mhc_transfectant"
+    assert davies.presenting_species == "Homo sapiens"
+    assert davies.introduced_mhc_species == "Mus musculus"
+
+    chen = samples[
+        (samples.pmid == 24958902) & (samples.condition_id == "chen_2014_hela_mouse_h2_t23a_t11")
+    ].iloc[0]
+    assert chen.species_context_kind == "mhc_transfectant"
+    assert chen.presenting_species == "Homo sapiens"
+    assert chen.introduced_mhc_species == "Mus musculus"
