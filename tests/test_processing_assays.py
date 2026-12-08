@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import math
+import zipfile
 from pathlib import Path
 
 import openpyxl
@@ -26,6 +28,7 @@ from hitlist.processing_assays import (
     normalize_machinery_tokens,
     normalize_processing_assay_table,
     parse_deeptap_ds868_table,
+    parse_maben_2021_erap1_zip,
     parse_marijt_2018_teipp_xml,
     parse_mcshan_morozov_2021_tapbpr_workbook,
     parse_peters_ds613_tap_table,
@@ -57,6 +60,7 @@ def test_processing_assays_registry_loads_and_validates():
     assert registry["invitrospi_2023_proteasome"]["pmid"] == 36627305
     assert registry["morozov_2016_tapbpr_editing"]["pmid"] == 26869717
     assert set(ingestible_processing_assay_datasets()) >= {
+        "maben_2021_erap1_kinetics",
         "peters_2003_tap_affinity",
         "deeptap_2023_tap_classification",
         "marijt_2018_teipp_panel",
@@ -389,3 +393,49 @@ def test_parse_mcshan_morozov_2021_tapbpr_workbook(tmp_path: Path):
     assert set(mut_rows["perturbation_mode"]) == {"loss_of_function"}
     assert all(s.endswith("_tapbpr_wt") for s in mut_rows["control_arm_id"])
     assert df.loc[0, "source_sha256"].startswith("558f2109f9a919db")
+
+
+def test_parse_maben_2021_erap1_zip(tmp_path: Path):
+    wb_main = openpyxl.Workbook()
+    ws_main = wb_main.active
+    assert ws_main is not None
+    ws_main.title = "Fig 2h"
+    for _ in range(4):
+        ws_main.append(["header"])
+    # Rows 5-6: [None, None, conc_M, WT1, WT2, C404S_1, C404S_2, C443S_1, C443S_2]
+    ws_main.append([None, None, 1e-5, 0.42, 0.45, 0.12, 0.14, 0.08, 0.09])
+    ws_main.append([None, None, 2e-5, 0.81, 0.85, 0.21, 0.23, None, None])
+    buf_main = io.BytesIO()
+    wb_main.save(buf_main)
+
+    wb_supp = openpyxl.Workbook()
+    ws_supp = wb_supp.active
+    assert ws_supp is not None
+    ws_supp.title = "Fig S8d"
+    for _ in range(4):
+        ws_supp.append(["header"])
+    # Row 5: missing D5 (col idx 3) on LF9, observed on BPA probe with unclipped >100%
+    ws_supp.append([None, None, 0.0, None, 0.0, None, None, 0.0, 101.78, 99.5])
+    buf_supp = io.BytesIO()
+    wb_supp.save(buf_supp)
+
+    zpath = tmp_path / "41467_2021_25564_MOESM3_ESM.zip"
+    with zipfile.ZipFile(zpath, "w") as zf:
+        zf.writestr("Source Data_Main Figures.xlsx", buf_main.getvalue())
+        zf.writestr("Source Data_Supplementary Figures.xlsx", buf_supp.getvalue())
+
+    df = parse_maben_2021_erap1_zip(zpath)
+    assert len(df) == 16  # 12 Fig 2h + 4 Fig S8d
+    assert set(df["processing_pathway"]) == {"cell_free_erap_digest"}
+    assert set(df["included_processing_stages"]) == {"erap_trimming"}
+    assert all(
+        "tap_transport" in s and "mhc_binding" in s for s in df["excluded_processing_stages"]
+    )
+    assert df["inhibitor_concentration_um"].isna().all()
+    missing = df[df["value_status"] == "missing"]
+    assert len(missing) == 3  # 2 C443S missing + 1 D5 missing
+    assert missing["quant_value"].isna().all()
+    assert df.loc[df["endpoint"] == "erap_time_course", "quant_value"].max() == pytest.approx(
+        101.78
+    )
+    assert df.loc[0, "source_sha256"].startswith("a9d7bcbae52b25e5")

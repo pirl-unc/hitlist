@@ -671,3 +671,342 @@ studies:
       and NetMHCpan/RNA-seq tables for 5 detected neoepitopes, but do not include a
       machine-readable per-peptide copies-per-cell quantitative table. Retained in the
       registry as non-ingested until quantitative tables are deposited (#24).
+
+  - dataset_id: temponeras_2022_erap2i
+    pmid: 35163832
+    study_label: "Temponeras 2022 — MOLT-4 selective ERAP2 inhibitor (DG011A) immunopeptidome"
+    source_adapter: temponeras_2022_erap2i
+    ingestion_status: "ingestible"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "MOLT-4"
+    source_tissue: "T-ALL"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Q Exactive"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "MaxQuant"
+    arm_metadata:
+      molt4_control:
+        contrast_group_id: "temponeras_2022_molt4_erap2i"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        active_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP"]
+      molt4_dg011a_1um:
+        contrast_group_id: "temponeras_2022_molt4_erap2i"
+        perturbation_target: "ERAP2"
+        perturbation_mode: "inhibitor"
+        inhibitor_compound: "DG011A"
+        inhibitor_concentration_um: 1.0
+    source_accessions:
+      - PXD029895
+      - PMC8836666
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_MaxQuant_intensity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    source_conflict_note: >
+      PRIDE KEY_For_Samples.xlsx and MaxQuant peptides.txt label the selective ERAP2
+      inhibitor arm 'DG001', whereas PMC8836666 reports the same compound as DG011A
+      (1 uM, 48 h). Run-level MaxQuant Identification type ('By MS/MS' vs 'By matching')
+      is preserved in ms_id_evidence (#1094).
+    source_assets:
+      - filename: "peptides.txt"
+        role: "maxquant_peptides_quantitative_table"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2022/02/PXD029895/peptides.txt"
+        sha256: "f022a942482d34a8700e5c01823bad70c77c35fa4e4b164024869d369189a92b"
+        size_bytes: 1254975
+      - filename: "KEY_For_Samples.xlsx"
+        role: "pride_sample_key"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2022/02/PXD029895/KEY_For_Samples.xlsx"
+        sha256: "93bf6a7864aa886b2df02243ad1ad34c73346ba6882ec23b29df362fdf020674"
+        size_bytes: 9726
+    notes: >
+      Matched vehicle control vs selective ERAP2 inhibitor DG011A (1 uM, 48 h) across
+      3 biological replicates x technical injections in human MOLT-4 leukemia cells
+      (HLA-A*01:01, A*25:01, B*18:01, B*57:01, C*06:02, C*12:03) (#1094).
+
+  - dataset_id: a375_2025_erap1_ko_inh
+    pmid: 40189142
+    study_label: "A-375 2025 — ERAP1 KO & allosteric inhibitor (compound 3) DIA immunopeptidome"
+    source_adapter: a375_2025_erap1_ko_inh
+    ingestion_status: "ingestible"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "A-375"
+    source_tissue: "Melanoma"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Exploris 480"
+    acquisition_mode: "DIA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "Spectronaut 19"
+    arm_metadata:
+      a375_wt:
+        contrast_group_id: "a375_2025_erap1_ko_inh"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        active_machinery: ["ERAP1", "MHC", "TAP1", "TAP2", "TAPBP"]
+      a375_erap1_ko:
+        contrast_group_id: "a375_2025_erap1_ko_inh"
+        perturbation_target: "ERAP1"
+        perturbation_mode: "knockout"
+        absent_machinery: ["ERAP1"]
+      a375_erap1_inhibitor_10um:
+        contrast_group_id: "a375_2025_erap1_ko_inh"
+        perturbation_target: "ERAP1"
+        perturbation_mode: "inhibitor"
+        inhibitor_compound: "compound_3_B3P_allosteric"
+        inhibitor_concentration_um: 10.0
+    source_accessions:
+      - PXD054494
+      - PXD054491
+      - PMC12136889
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DIA_Spectronaut_MaxLFQ"
+    measured_pools:
+      - hla_class_i_elution
+      - hla_class_i_elution_differential_contrast
+    quantity_kinds:
+      - lfq_intensity
+      - log2_fold_change
+    measurement_units:
+      - arbitrary_intensity
+      - log2_fold_change
+    quantity_scales:
+      - normalized
+      - log2
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    source_conflict_note: >
+      Spectronaut Report 1/2 rows marked EG.IsImputed=True are retained with
+      eligibility_status='imputed_value' so downstream consumers can filter strictly
+      to directly observed DIA precursor quantities. Paired proteome deposit: PXD054491 (#1094).
+    source_assets:
+      - filename: "mmc2.xlsx"
+        role: "spectronaut_immunopeptidome_reports_and_contrasts"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC12136889.1/mmc2.xlsx"
+        sha256: "3624151974364d764be5821413ba90e9bb446231e349883385a5cbdbfc479aeb"
+        size_bytes: 5855835
+    notes: >
+      Matched A-375 melanoma WT vs ERAP1 KO vs 10 uM allosteric ERAP1 inhibitor
+      (compound 3 targeting the B3P site) DIA-MaxLFQ immunopeptidomics (Report 1 & 2)
+      plus reported AVG Log2 Ratio & Qvalue differential contrast tables (#1094).
+
+  - dataset_id: tsao_2024_erap_hlae
+    pmid: 39561763
+    study_label: "Tsao 2024 — HLA-E VL9 AQUA absolute fmol across ERAP1/ERAP2/double KO"
+    source_adapter: tsao_2024_erap_hlae
+    ingestion_status: "ingestible"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Exploris 480"
+    acquisition_mode: "PRM"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "3D12"
+    search_engine: "Skyline"
+    source_accessions:
+      - PXD052031
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "AQUA_PRM_fmol"
+    measured_pools:
+      - hla_e_elution
+    quantity_kinds:
+      - abundance
+    measurement_units:
+      - fmol
+    quantity_scales:
+      - absolute
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "public_pride_deposit"
+    source_assets:
+      - filename: "Mapping_rawfiles.csv"
+        role: "rawfile_arm_mapping"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2024/11/PXD052031/Mapping_rawfiles.csv"
+        sha256: "58db4ebc5d3b7559f14b66cdd8e9232dd1c2d077d2363c0c298251df2387bd25"
+        size_bytes: 4024
+      - filename: "HCT_AQUA.csv"
+        role: "hct116_hlae_aqua_fmol"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2024/11/PXD052031/HCT_AQUA.csv"
+        sha256: "a7001de2e8401258b67924ca36baa3b1bdaa4d31354f1d96925c638d3c3f4d25"
+        size_bytes: 33467
+      - filename: "SCaBER_AQUA.csv"
+        role: "scaber_hlae_aqua_fmol"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2024/11/PXD052031/SCaBER_AQUA.csv"
+        sha256: "6bc612ad922f572f359a46a0937b1c7a91729bd0f2895300ab6da30da33d5bdc"
+        size_bytes: 25530
+      - filename: "NCI_AQUA.csv"
+        role: "nci_hlae_aqua_fmol"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2024/11/PXD052031/NCI_AQUA.csv"
+        sha256: "1fa18d6cc2ff90c50c0e6b4785bffaa68a263804d4d6174772fd6454c734b23d"
+        size_bytes: 17156
+    notes: >
+      Absolute AQUA fmol quantification of HLA-E leader peptides across IFN-gamma-primed
+      HCT 116, SCaBER, and NCI lines under NTC, ERAP1 KO, ERAP2 KO, ERAP1+ERAP2 double KO,
+      HLA-E KO, and B2M KO (Immunity 2024, PMID 39561763, PXD052031) (#1094).
+
+  - dataset_id: chen_2020_b51_erap1_kd
+    pmid: 32161166
+    study_label: "Chen 2020 — Monoallelic HeLa HLA-B*51:01 ERAP1 knockdown immunopeptidome"
+    source_adapter: chen_2020_b51_erap1_kd
+    ingestion_status: "ingestible"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "HeLa.ABC-KO.B51"
+    source_tissue: "Uterine Cervix"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Fusion Lumos"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "Mascot"
+    arm_metadata:
+      hela_abc_ko_hla_b_51_01_control_shrna:
+        contrast_group_id: "chen_2020_hela_b51_erap1_kd"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        active_machinery: ["ERAP1", "MHC", "TAP1", "TAP2", "TAPBP"]
+        absent_machinery: ["HLA-A", "HLA-C"]
+      hela_abc_ko_hla_b_51_01_erap1_shrna:
+        contrast_group_id: "chen_2020_hela_b51_erap1_kd"
+        perturbation_target: "ERAP1"
+        perturbation_mode: "knockdown"
+        absent_machinery: ["HLA-A", "HLA-C"]
+    source_accessions:
+      - PXD013064
+      - PMC7196583
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_MS1_intensity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "153410_2_supp_490789_q6zj38.xlsx"
+        role: "chen_2020_b51_quantitative_peptidome"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC7196583.1/153410_2_supp_490789_q6zj38.xlsx"
+        sha256: "db99fad6069de2a48f5ce8c48599ba9f32f095405d98f465fabe40425996e992"
+        size_bytes: 709983
+    notes: >
+      10,679 monoallelic HLA-B*51:01 peptides quantified across 2 independent experiments
+      of control shRNA vs ERAP1 shRNA knockdown in HeLa.ABC-KO.B51 cells (isolating the
+      P2-Pro vs P2-Ala ERAP1 subpeptidome split) (#1094).
+
+  - dataset_id: sanz_bravo_2018b_erap2_oe
+    pmid: 29769354
+    study_label: "Sanz-Bravo 2018b — HLA-A*29:02 PF-GFP vs PF-ERAP2 overexpression (PXD007679)"
+    source_adapter: sanz_bravo_2018b_erap2_oe
+    ingestion_status: "ingestible"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "PF97387"
+    source_tissue: "EBV-LCL"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Q Exactive"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "MaxQuant 1.5.8.3"
+    arm_metadata:
+      pf97387_gfp_lentiviral_control:
+        contrast_group_id: "sanz_bravo_2018b_pf97387_erap2_oe"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        absent_machinery: ["ERAP2"]
+      pf97387_erap2_lentiviral_oe:
+        contrast_group_id: "sanz_bravo_2018b_pf97387_erap2_oe"
+        perturbation_target: "ERAP2"
+        perturbation_mode: "overexpression"
+        active_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP"]
+    source_accessions:
+      - PXD007679
+      - PMC6072538
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_MaxQuant_intensity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "public_pride_deposit"
+    package_contract_ref: "hitlist/data/evidence_revisions/sanz_bravo_2018b_erap2_29769354.json"
+    source_conflict_note: >
+      Extracted via HTTP-Range from PXD007679/A29-19-3-18.zip (combined/txt/peptides.txt).
+      Run-level Identification type ('By MS/MS' vs 'By matching') is preserved in
+      ms_id_evidence. Never pool with the unseparated IEDB rows for PMID 29769354 (#1094).
+    notes: >
+      5,502 clean HLA-A*29:02 peptides quantified across 3 PF-GFP (A29(-)-1..3,
+      ERAP2-null background) vs 3 PF-ERAP2 (A29(+)-1..3, lentiviral ERAP2 OE) runs
+      from PXD007679 (#1094).
+
+  - dataset_id: barnea_2017_b27_rat_erap1_ko
+    pmid: 28188227
+    study_label: "Barnea 2017 — HLA-B27 transgenic rat Erap1 KO vs WT (PXD005502)"
+    source_adapter: barnea_2017_b27_rat_erap1_ko
+    ingestion_status: "large_archive_only_26gb"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "mhc_transgenic"
+    extraction_method: "whole_cell_ip"
+    source_tissue: "Spleen"
+    source_organism: "Rattus norvegicus"
+    mhc_species: "Homo sapiens"
+    source_accessions:
+      - PXD005502
+      - PMC5383784
+    organism_name: "Rattus norvegicus"
+    mhc_class: "I"
+    quantification_method: "DDA_MaxQuant_intensity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "public_pride_deposit"
+    source_conflict_note: >
+      IEDB pools WT and ERAP1-KO transgenic rats (arm_resolution=axis_mismatch),
+      PMC5383784 is non-OA on PMC S3, and PRIDE PXD005502 packages MaxQuant outputs
+      inside 26 GB .7z / 17 GB .rar solid archives without standalone tabular exports.
+      Retained in the registry as non-ingested until standalone arm-separated tables are
+      extracted (#1094).
+    notes: >
+      HLA-B*27:05 transgenic rat spleen WT vs Erap1 KO contrast. Do not promote pooled
+      IEDB rows from other_assays.parquet (#1094).

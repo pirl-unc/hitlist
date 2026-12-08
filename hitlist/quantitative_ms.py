@@ -2591,6 +2591,754 @@ def parse_wu_2019_lc_mrm_table(xlsx_path: str | Path) -> pd.DataFrame:
     return _finalize_quantitative_frame(pd.DataFrame(rows))
 
 
+_BRACKET_MOD_RE = re.compile(r"\[[^\]]*\]")
+
+
+def _parse_maxquant_id_evidence(raw_id_type: object) -> str:
+    """Map MaxQuant 'Identification type' cell to canonical ``ms_id_evidence`` token."""
+    text = str(raw_id_type or "").strip().lower()
+    if "ms/ms" in text or "msms" in text:
+        return "msms"
+    if "matching" in text:
+        return "match_between_runs"
+    return "unreported"
+
+
+def _is_maxquant_flagged(val: object) -> bool:
+    return str(val or "").strip() == "+"
+
+
+def parse_temponeras_2022_erap2i_table(peptides_txt: str | Path) -> pd.DataFrame:
+    """Parse Temponeras 2022 (PMID 35163832 / PXD029895) MOLT-4 ERAP2i MaxQuant peptides (#1094)."""
+    path = Path(peptides_txt)
+    reg = load_quantitative_ms_registry().get("temponeras_2022_erap2i", {})
+    pmid = int(reg.get("pmid", 35163832))
+    study_label = str(reg.get("study_label") or "Temponeras 2022 — MOLT-4 ERAP2i (DG011A)")
+    accession = ";".join(reg.get("source_accessions") or ("PXD029895", "PMC8836666"))
+    conflict_note = str(reg.get("source_conflict_note") or "").strip()
+    mhc_alleles = "HLA-A*01:01;HLA-A*25:01;HLA-B*18:01;HLA-B*57:01;HLA-C*06:02;HLA-C*12:03"
+
+    df = pd.read_csv(path, sep="\t", low_memory=False)
+    run_re = re.compile(r"^Intensity (Control|DG001)_(\d+)_(\d+)$")
+    run_specs: list[tuple[str, str, str, str, str, str, str]] = []
+    for col in df.columns:
+        m = run_re.match(str(col))
+        if not m:
+            continue
+        arm_raw, bio_rep, tech_rep = m.groups()
+        run_tag = f"{arm_raw}_{bio_rep}_{tech_rep}"
+        id_col = f"Identification type {run_tag}"
+        if arm_raw == "Control":
+            cond_id, ctrl_id = "molt4_control", ""
+        else:
+            cond_id, ctrl_id = "molt4_dg011a_1um", "molt4_control"
+        run_specs.append((str(col), id_col, run_tag, cond_id, ctrl_id, bio_rep, tech_rep))
+
+    rows: list[dict[str, Any]] = []
+    for r_idx, rec in enumerate(df.to_dict("records"), start=1):
+        if _is_maxquant_flagged(rec.get("Reverse")) or _is_maxquant_flagged(
+            rec.get("Potential contaminant")
+        ):
+            continue
+        pep = _NON_AA_RE.sub("", str(rec.get("Sequence") or "").strip().upper())
+        if not pep:
+            continue
+        parent = str(
+            rec.get("Leading razor protein") or rec.get("Proteins") or rec.get("Gene names") or ""
+        ).strip()
+        if parent.lower() == "nan":
+            parent = ""
+        charges_raw = str(rec.get("Charges") or "").strip()
+        if charges_raw.lower() == "nan":
+            charges_raw = ""
+        for int_col, id_col, run_tag, cond_id, ctrl_id, bio_rep, tech_rep in run_specs:
+            q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(rec.get(int_col))
+            ms_ev = _parse_maxquant_id_evidence(rec.get(id_col))
+            if v_status == "observed" or (v_status == "zero_reported" and ms_ev == "msms"):
+                elig = "admitted"
+            else:
+                elig = "unobserved_in_run"
+            sid = f"temponeras2022:{run_tag}"
+            mid = _deterministic_measurement_id(
+                "temponeras_2022_erap2i",
+                (r_idx, pep, run_tag),
+            )
+            lbl_prefix = "MOLT-4 Control" if cond_id == "molt4_control" else "MOLT-4 DG011A 1uM"
+            rows.append(
+                {
+                    "measurement_id": mid,
+                    "dataset_id": "temponeras_2022_erap2i",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": accession,
+                    "source_record_id": f"pxd029895:peptides:r{r_idx}",
+                    "source_file": path.name,
+                    "source_locator": f"row:{r_idx};col={int_col}",
+                    "sample_id": sid,
+                    "sample_label": f"{lbl_prefix} rep {bio_rep}.{tech_rep}",
+                    "condition_id": cond_id,
+                    "control_condition_id": ctrl_id,
+                    "biological_replicate": bio_rep,
+                    "technical_replicate": tech_rep,
+                    "run_id": run_tag,
+                    "organism_name": "Homo sapiens",
+                    "mhc_class": "I",
+                    "mhc_allele_set": mhc_alleles,
+                    "measured_pool": "hla_class_i_elution",
+                    "quantification_method": "DDA_MaxQuant_intensity",
+                    "peptide": pep,
+                    "peptide_modifications_raw": "",
+                    "parent_protein_raw": parent,
+                    "precursor_charge": charges_raw,
+                    "quantity_kind": "intensity",
+                    "quantitative_value": q_val,
+                    "quantitative_raw": q_raw,
+                    "value_status": v_status,
+                    "measurement_unit": "arbitrary_intensity",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "lod_value": lod_v,
+                    "lloq_value": lloq_v,
+                    "eligibility_status": elig,
+                    "source_conflict_note": conflict_note,
+                    "ms_id_evidence": ms_ev,
+                }
+            )
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
+def parse_a375_2025_erap1_workbook(mmc2_xlsx: str | Path) -> pd.DataFrame:
+    """Parse A-375 2025 (PMID 40189142 / PMC12136889) ERAP1 KO & inhibitor workbook (#1094)."""
+    import openpyxl
+
+    path = Path(mmc2_xlsx)
+    reg = load_quantitative_ms_registry().get("a375_2025_erap1_ko_inh", {})
+    pmid = int(reg.get("pmid", 40189142))
+    study_label = str(reg.get("study_label") or "A-375 2025 — ERAP1 KO & allosteric inhibitor")
+    accession = ";".join(reg.get("source_accessions") or ("PXD054494", "PXD054491", "PMC12136889"))
+    conflict_note = str(reg.get("source_conflict_note") or "").strip()
+    mhc_alleles = "HLA-A*01:01;HLA-A*02:01;HLA-B*44:03;HLA-B*57:01;HLA-C*06:02;HLA-C*16:01"
+
+    cond_map = {
+        "WT": ("a375_wt", "", "A-375 WT"),
+        "ERAP1_KO": ("a375_erap1_ko", "a375_wt", "A-375 ERAP1 KO"),
+        "Inhibitor": (
+            "a375_erap1_inhibitor_10um",
+            "a375_wt",
+            "A-375 ERAP1 inhibitor 10uM",
+        ),
+    }
+
+    rows: list[dict[str, Any]] = []
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    try:
+        # 1. Precursor-level DIA MaxLFQ reports (Report 1 & Report 2)
+        for report_num, sheet_name in (
+            (1, "Report 1 blanks removed"),
+            (2, "Report 2 blanks removed"),
+        ):
+            if sheet_name not in wb.sheetnames:
+                continue
+            ws = wb[sheet_name]
+            it = ws.iter_rows(values_only=True)
+            header_raw = next(it, None)
+            if not header_raw:
+                continue
+            h_idx = {str(h or "").strip(): i for i, h in enumerate(header_raw)}
+
+            def _cell(row: tuple[Any, ...], name: str, col_map: dict[str, int] = h_idx) -> Any:
+                idx = col_map.get(name)
+                return row[idx] if idx is not None and idx < len(row) else None
+
+            for r_idx, row in enumerate(it, start=2):
+                if not row:
+                    continue
+                is_decoy = _cell(row, "EG.IsDecoy")
+                if str(is_decoy).strip().lower() in {"true", "1", "yes"}:
+                    continue
+                cond_raw = str(_cell(row, "R.Condition") or "").strip()
+                if cond_raw not in cond_map:
+                    continue
+                cond_id, ctrl_id, cond_lbl = cond_map[cond_raw]
+                pep = _NON_AA_RE.sub(
+                    "", str(_cell(row, "PEP.StrippedSequence") or "").strip().upper()
+                )
+                if not pep:
+                    continue
+                mod_raw = str(_cell(row, "EG.IntModifiedPeptide") or "").strip().strip("_")
+                if mod_raw == pep:
+                    mod_raw = ""
+                parent = str(_cell(row, "PG.ProteinGroups") or "").strip()
+                fname = str(_cell(row, "R.FileName") or "").strip()
+                rep_str = _opt_int_str(_cell(row, "R.Replicate"))
+                chg_str = _opt_int_str(_cell(row, "FG.Charge"))
+                is_imputed = str(_cell(row, "EG.IsImputed")).strip().lower() in {
+                    "true",
+                    "1",
+                    "yes",
+                }
+                q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(
+                    _cell(row, "FG.Quantity")
+                )
+                if is_imputed:
+                    elig = "imputed_value"
+                elif v_status in {"observed", "zero_reported"}:
+                    elig = "admitted"
+                else:
+                    elig = "retained_non_observed"
+                sid = f"a375_2025:r{report_num}:{cond_raw}:{fname}"
+                mid = _deterministic_measurement_id(
+                    "a375_2025_erap1_ko_inh",
+                    (sheet_name, r_idx, fname, pep, mod_raw, chg_str),
+                )
+                rows.append(
+                    {
+                        "measurement_id": mid,
+                        "dataset_id": "a375_2025_erap1_ko_inh",
+                        "pmid": pmid,
+                        "study_label": study_label,
+                        "source_accession": accession,
+                        "source_record_id": f"pmc12136889:report{report_num}:r{r_idx}",
+                        "source_file": path.name,
+                        "source_locator": f"{sheet_name}!R{r_idx}",
+                        "sample_id": sid,
+                        "sample_label": f"{cond_lbl} Report {report_num} ({fname})",
+                        "condition_id": cond_id,
+                        "control_condition_id": ctrl_id,
+                        "biological_replicate": rep_str,
+                        "technical_replicate": f"report_{report_num}",
+                        "run_id": fname,
+                        "organism_name": "Homo sapiens",
+                        "mhc_class": "I",
+                        "mhc_allele_set": mhc_alleles,
+                        "measured_pool": "hla_class_i_elution",
+                        "quantification_method": "DIA_Spectronaut_MaxLFQ",
+                        "peptide": pep,
+                        "peptide_modifications_raw": mod_raw,
+                        "parent_protein_raw": parent,
+                        "precursor_charge": chg_str,
+                        "quantity_kind": "lfq_intensity",
+                        "quantitative_value": q_val,
+                        "quantitative_raw": q_raw,
+                        "value_status": v_status,
+                        "measurement_unit": "arbitrary_intensity",
+                        "quantity_scale": "normalized",
+                        "normalization_method": str(_cell(row, "E.LFQMethod") or "MaxLFQ"),
+                        "lod_value": lod_v,
+                        "lloq_value": lloq_v,
+                        "eligibility_status": elig,
+                        "source_conflict_note": conflict_note,
+                        "ms_id_evidence": "msms",
+                    }
+                )
+
+        # 2. Pre-computed differential contrast sheets (Inhibitor/WT and ERAP1_KO/WT)
+        for sheet_name, cond_id, ctrl_id, arm_lbl in (
+            (
+                "candidates merged inh_wt",
+                "a375_erap1_inhibitor_10um",
+                "a375_wt",
+                "A-375 ERAP1 inhibitor 10uM vs WT",
+            ),
+            (
+                "candidates merged ko_wt",
+                "a375_erap1_ko",
+                "a375_wt",
+                "A-375 ERAP1 KO vs WT",
+            ),
+        ):
+            if sheet_name not in wb.sheetnames:
+                continue
+            ws = wb[sheet_name]
+            it = ws.iter_rows(values_only=True)
+            header_raw = next(it, None)
+            if not header_raw:
+                continue
+            h_idx = {str(h or "").strip(): i for i, h in enumerate(header_raw)}
+
+            def _cval(row: tuple[Any, ...], name: str, col_map: dict[str, int] = h_idx) -> Any:
+                idx = col_map.get(name)
+                return row[idx] if idx is not None and idx < len(row) else None
+
+            for r_idx, row in enumerate(it, start=2):
+                if not row:
+                    continue
+                pep = _NON_AA_RE.sub("", str(_cval(row, "Peptide Sequence") or "").strip().upper())
+                if not pep:
+                    continue
+                run_num = _opt_int_str(_cval(row, "Run"))
+                parent = str(_cval(row, "ProteinGroups") or _cval(row, "UniProtIds") or "").strip()
+                q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(
+                    _cval(row, "AVG Log2 Ratio")
+                )
+                q_pval, _pr, _ps, _, _ = parse_quantitative_cell(_cval(row, "Qvalue"))
+                if not math.isnan(q_pval):
+                    q_pval = min(max(q_pval, 0.0), 1.0)
+                sid = f"a375_2025:contrast:{cond_id}:run{run_num}"
+                mid = _deterministic_measurement_id(
+                    "a375_2025_erap1_ko_inh",
+                    (sheet_name, r_idx, run_num, pep),
+                )
+                rows.append(
+                    {
+                        "measurement_id": mid,
+                        "dataset_id": "a375_2025_erap1_ko_inh",
+                        "pmid": pmid,
+                        "study_label": study_label,
+                        "source_accession": accession,
+                        "source_record_id": f"pmc12136889:{sheet_name}:r{r_idx}",
+                        "source_file": path.name,
+                        "source_locator": f"{sheet_name}!R{r_idx}",
+                        "sample_id": sid,
+                        "sample_label": f"{arm_lbl} (Report {run_num} summary)",
+                        "condition_id": cond_id,
+                        "control_condition_id": ctrl_id,
+                        "biological_replicate": f"report_{run_num}" if run_num else "",
+                        "technical_replicate": "",
+                        "run_id": f"report_{run_num}" if run_num else "",
+                        "organism_name": "Homo sapiens",
+                        "mhc_class": "I",
+                        "mhc_allele_set": mhc_alleles,
+                        "measured_pool": "hla_class_i_elution_differential_contrast",
+                        "quantification_method": "DIA_Spectronaut_MaxLFQ",
+                        "peptide": pep,
+                        "peptide_modifications_raw": "",
+                        "parent_protein_raw": parent,
+                        "precursor_charge": "",
+                        "quantity_kind": "log2_fold_change",
+                        "quantitative_value": q_val,
+                        "quantitative_raw": q_raw,
+                        "value_status": v_status,
+                        "measurement_unit": "log2_fold_change",
+                        "quantity_scale": "log2",
+                        "normalization_method": "Spectronaut_MaxLFQ_contrast",
+                        "lod_value": lod_v,
+                        "lloq_value": lloq_v,
+                        "eligibility_status": "admitted"
+                        if v_status in {"observed", "zero_reported"}
+                        else "retained_non_observed",
+                        "source_conflict_note": conflict_note,
+                        "log2_fc_vs_control": q_val,
+                        "adj_pvalue": q_pval,
+                        "ms_id_evidence": "msms",
+                    }
+                )
+    finally:
+        wb.close()
+
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
+def parse_tsao_2024_erap_hlae_tables(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Tsao 2024 (PMID 39561763 / PXD052031) HLA-E AQUA fmol tables across ERAP KOs (#1094)."""
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("tsao_2024_erap_hlae", {})
+    pmid = int(reg.get("pmid", 39561763))
+    study_label = str(reg.get("study_label") or "Tsao 2024 — HLA-E VL9 AQUA ERAP1/2 KO")
+    accession = ";".join(reg.get("source_accessions") or ("PXD052031",))
+
+    line_specs = [
+        ("HCT_AQUA.csv", "hct116", "HCT 116", "Colon"),
+        ("SCaBER_AQUA.csv", "scaber", "SCaBER", "Bladder"),
+        ("NCI_AQUA.csv", "nci_h1650", "NCI-H1650", "Lung"),
+    ]
+    group_specs: dict[str, tuple[str, str, str, str, str]] = {
+        # Group -> (cond_suffix, pert_target, pert_mode, active_mach, absent_mach)
+        "NTC": (
+            "ntc",
+            "IFNG",
+            "cytokine",
+            "B2M;ERAP1;ERAP2;HLA-E;MHC;TAP1;TAP2;TAPBP",
+            "",
+        ),
+        "ERAP1": (
+            "erap1_ko",
+            "ERAP1",
+            "knockout",
+            "B2M;ERAP2;HLA-E;MHC;TAP1;TAP2;TAPBP",
+            "ERAP1",
+        ),
+        "ERAP2": (
+            "erap2_ko",
+            "ERAP2",
+            "knockout",
+            "B2M;ERAP1;HLA-E;MHC;TAP1;TAP2;TAPBP",
+            "ERAP2",
+        ),
+        "ERAP1_ERAP2": (
+            "erap1_erap2_dko",
+            "ERAP1;ERAP2",
+            "knockout",
+            "B2M;HLA-E;MHC;TAP1;TAP2;TAPBP",
+            "ERAP1;ERAP2",
+        ),
+        "HLAE_KO": (
+            "hlae_ko",
+            "HLA-E",
+            "knockout",
+            "B2M;ERAP1;ERAP2;TAP1;TAP2;TAPBP",
+            "HLA-E",
+        ),
+        "B2M_KO": (
+            "b2m_ko",
+            "B2M",
+            "knockout",
+            "ERAP1;ERAP2;TAP1;TAP2;TAPBP",
+            "B2M",
+        ),
+    }
+
+    rows: list[dict[str, Any]] = []
+    for fname, line_slug, cell_name, tissue in line_specs:
+        csv_path = root / fname
+        if not csv_path.is_file():
+            continue
+        df = pd.read_csv(csv_path)
+        for r_idx, rec in enumerate(df.to_dict("records"), start=1):
+            grp = str(rec.get("Group") or "").strip()
+            if grp not in group_specs:
+                continue
+            cond_suffix, p_target, p_mode, act_mach, abs_mach = group_specs[grp]
+            cond_id = f"{line_slug}_{cond_suffix}"
+            ctrl_id = "" if grp == "NTC" else f"{line_slug}_ntc"
+            raw_mod_seq = str(rec.get("Peptide Modified Sequence") or "").strip()
+            pep = _NON_AA_RE.sub("", _BRACKET_MOD_RE.sub("", raw_mod_seq).upper())
+            if not pep:
+                continue
+            mod_display = str(rec.get("Peptide_mod_Sequence") or "").strip()
+            mod_raw = (
+                raw_mod_seq if raw_mod_seq != pep else (mod_display if mod_display != pep else "")
+            )
+            light_prec = str(rec.get("light Precursor") or "").strip()
+            chg_count = light_prec.count("+")
+            chg_str = str(chg_count) if chg_count > 0 else ""
+            rep_str = _opt_int_str(rec.get("Rep"))
+            raw_file = str(rec.get("Raw_file") or "").strip()
+            comment = str(rec.get("Peptide_comment") or "").strip().lower()
+            q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(rec.get("fmol_light"))
+            if comment == "noise_exclude":
+                v_status = "failed_qc"
+                elig = "failed_qc"
+            elif v_status in {"observed", "zero_reported"}:
+                elig = "admitted"
+            else:
+                elig = "retained_non_observed"
+            sid = f"tsao2024:{line_slug}:{grp}:rep{rep_str}"
+            mid = _deterministic_measurement_id(
+                "tsao_2024_erap_hlae",
+                (fname, r_idx, grp, rep_str, raw_mod_seq),
+            )
+            rows.append(
+                {
+                    "measurement_id": mid,
+                    "dataset_id": "tsao_2024_erap_hlae",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": accession,
+                    "source_record_id": f"pxd052031:{fname}:r{r_idx}",
+                    "source_file": fname,
+                    "source_locator": f"row:{r_idx};comment={comment or 'ok'}",
+                    "sample_id": sid,
+                    "sample_label": f"{cell_name} IFN-g {grp} rep {rep_str}",
+                    "condition_id": cond_id,
+                    "control_condition_id": ctrl_id,
+                    "biological_replicate": rep_str,
+                    "technical_replicate": "",
+                    "run_id": raw_file,
+                    "organism_name": "Homo sapiens",
+                    "mhc_class": "I",
+                    "mhc_allele_set": "HLA-E",
+                    "measured_pool": "hla_e_elution",
+                    "quantification_method": "AQUA_PRM_fmol",
+                    "peptide": pep,
+                    "peptide_modifications_raw": mod_raw,
+                    "parent_protein_raw": str(
+                        rec.get("Peptide_ID") or rec.get("Protein") or ""
+                    ).strip(),
+                    "precursor_charge": chg_str,
+                    "quantity_kind": "abundance",
+                    "quantitative_value": q_val,
+                    "quantitative_raw": q_raw,
+                    "value_status": v_status,
+                    "measurement_unit": "fmol",
+                    "quantity_scale": "absolute",
+                    "normalization_method": "AQUA_heavy_200fmol_spike",
+                    "lod_value": lod_v,
+                    "lloq_value": lloq_v,
+                    "eligibility_status": elig,
+                    "source_conflict_note": "",
+                    "cell_line_name": cell_name,
+                    "source_tissue": tissue,
+                    "contrast_group_id": f"tsao_2024_{line_slug}_hlae",
+                    "perturbation_target": p_target,
+                    "perturbation_mode": p_mode,
+                    "active_machinery": act_mach,
+                    "absent_machinery": abs_mach,
+                    "ms_id_evidence": "msms",
+                }
+            )
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
+def parse_chen_2020_b51_erap1_workbook(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse Chen 2020 (PMID 32161166 / PMC7196583) HeLa HLA-B*51:01 ERAP1 KD workbook (#1094)."""
+    import openpyxl
+
+    path = Path(xlsx_path)
+    reg = load_quantitative_ms_registry().get("chen_2020_b51_erap1_kd", {})
+    pmid = int(reg.get("pmid", 32161166))
+    study_label = str(reg.get("study_label") or "Chen 2020 — HeLa HLA-B*51:01 ERAP1 KD")
+    accession = ";".join(reg.get("source_accessions") or ("PXD013064", "PMC7196583"))
+
+    arm_specs = [
+        (
+            "Exp-1 ctr-siRNA",
+            "hela_abc_ko_hla_b_51_01_control_shrna",
+            "",
+            "1",
+            "Exp-1 Control shRNA",
+        ),
+        (
+            "Exp-2 ctr-siRNA",
+            "hela_abc_ko_hla_b_51_01_control_shrna",
+            "",
+            "2",
+            "Exp-2 Control shRNA",
+        ),
+        (
+            "Exp-1 ERAP1-siRNA",
+            "hela_abc_ko_hla_b_51_01_erap1_shrna",
+            "hela_abc_ko_hla_b_51_01_control_shrna",
+            "1",
+            "Exp-1 ERAP1 shRNA",
+        ),
+        (
+            "Exp-2 ERAP1-siRNA",
+            "hela_abc_ko_hla_b_51_01_erap1_shrna",
+            "hela_abc_ko_hla_b_51_01_control_shrna",
+            "2",
+            "Exp-2 ERAP1 shRNA",
+        ),
+    ]
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    rows: list[dict[str, Any]] = []
+    try:
+        ws = wb[wb.sheetnames[0]]
+        it = ws.iter_rows(values_only=True)
+        header_raw = next(it, None)
+        if not header_raw:
+            return empty_quantitative_ms_frame()
+        h_idx = {str(h or "").strip(): i for i, h in enumerate(header_raw)}
+        pep_col = h_idx.get("Peptide")
+        acc_col = h_idx.get("Accession")
+        if pep_col is None:
+            return empty_quantitative_ms_frame()
+        resolved_arms = [
+            (h_idx[col_name], col_name, cond_id, ctrl_id, exp_rep, lbl)
+            for col_name, cond_id, ctrl_id, exp_rep, lbl in arm_specs
+            if col_name in h_idx
+        ]
+        for r_idx, row in enumerate(it, start=2):
+            if not row or pep_col >= len(row) or not row[pep_col]:
+                continue
+            pep = _NON_AA_RE.sub("", str(row[pep_col]).strip().upper())
+            if not pep:
+                continue
+            parent = (
+                str(row[acc_col] or "").strip()
+                if acc_col is not None and acc_col < len(row)
+                else ""
+            )
+            for c_idx, col_name, cond_id, ctrl_id, exp_rep, lbl in resolved_arms:
+                raw_cell = row[c_idx] if c_idx < len(row) else None
+                q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(raw_cell)
+                sid = f"chen2020:{cond_id}:exp{exp_rep}"
+                mid = _deterministic_measurement_id(
+                    "chen_2020_b51_erap1_kd",
+                    (r_idx, pep, col_name),
+                )
+                rows.append(
+                    {
+                        "measurement_id": mid,
+                        "dataset_id": "chen_2020_b51_erap1_kd",
+                        "pmid": pmid,
+                        "study_label": study_label,
+                        "source_accession": accession,
+                        "source_record_id": f"pmc7196583:supp:r{r_idx}",
+                        "source_file": path.name,
+                        "source_locator": f"{ws.title}!R{r_idx}C{c_idx + 1}",
+                        "sample_id": sid,
+                        "sample_label": f"HeLa.ABC-KO.B51 {lbl}",
+                        "condition_id": cond_id,
+                        "control_condition_id": ctrl_id,
+                        "biological_replicate": exp_rep,
+                        "technical_replicate": "",
+                        "run_id": f"exp{exp_rep}_{cond_id}",
+                        "organism_name": "Homo sapiens",
+                        "mhc_class": "I",
+                        "mhc_allele_set": "HLA-B*51:01",
+                        "measured_pool": "hla_class_i_elution",
+                        "quantification_method": "DDA_MS1_intensity",
+                        "peptide": pep,
+                        "peptide_modifications_raw": "",
+                        "parent_protein_raw": parent,
+                        "precursor_charge": "",
+                        "quantity_kind": "intensity",
+                        "quantitative_value": q_val,
+                        "quantitative_raw": q_raw,
+                        "value_status": v_status,
+                        "measurement_unit": "arbitrary_intensity",
+                        "quantity_scale": "raw",
+                        "normalization_method": "",
+                        "lod_value": lod_v,
+                        "lloq_value": lloq_v,
+                        "eligibility_status": "admitted"
+                        if v_status == "observed"
+                        else "unobserved_in_run",
+                        "source_conflict_note": "",
+                        "ms_id_evidence": "msms" if v_status == "observed" else "unreported",
+                    }
+                )
+    finally:
+        wb.close()
+
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
+def parse_sanz_bravo_2018b_erap2_table(peptides_txt: str | Path) -> pd.DataFrame:
+    """Parse Sanz-Bravo 2018b (PMID 29769354 / PXD007679) HLA-A*29:02 ERAP2 OE peptides (#1094)."""
+    path = Path(peptides_txt)
+    reg = load_quantitative_ms_registry().get("sanz_bravo_2018b_erap2_oe", {})
+    pmid = int(reg.get("pmid", 29769354))
+    study_label = str(reg.get("study_label") or "Sanz-Bravo 2018b — HLA-A*29:02 ERAP2 OE")
+    accession = ";".join(reg.get("source_accessions") or ("PXD007679", "PMC6072538"))
+    conflict_note = str(reg.get("source_conflict_note") or "").strip()
+
+    contract_url = "http://ftp.pride.ebi.ac.uk/pride/data/archive/2018/05/PXD007679/A29-19-3-18.zip#combined/txt/peptides.txt"
+    contract_sha = "c47c5f02a1996b8c52db32eaf53070caf9aaf26d23ba8815f4510abc57c32eeb"
+    if reg.get("package_contract_ref"):
+        contract = json.loads(
+            _package_data_path(str(reg["package_contract_ref"])).read_text(encoding="utf-8")
+        )
+        arch = contract.get("pride_inventory", {}).get("lentiviral_oe_archive", {})
+        member = arch.get("verified_extracted_members", {}).get("peptides.txt", {})
+        if arch.get("url") and member.get("member_suffix"):
+            base_url = str(arch["url"]).replace(
+                "https://ftp.pride.ebi.ac.uk/", "http://ftp.pride.ebi.ac.uk/"
+            )
+            contract_url = f"{base_url}#{member['member_suffix']}"
+        if member.get("sha256"):
+            contract_sha = str(member["sha256"])
+
+    df = pd.read_csv(path, sep="\t", low_memory=False)
+    run_specs = [
+        ("A29(-)-1", "Seq56011_QE2", "pf97387_gfp_lentiviral_control", "", "1", "PF-GFP rep 1"),
+        ("A29(-)-2", "Seq56012_QE2", "pf97387_gfp_lentiviral_control", "", "2", "PF-GFP rep 2"),
+        ("A29(-)-3", "Seq56013_QE2", "pf97387_gfp_lentiviral_control", "", "3", "PF-GFP rep 3"),
+        (
+            "A29(+)-1",
+            "Seq56014_QE2",
+            "pf97387_erap2_lentiviral_oe",
+            "pf97387_gfp_lentiviral_control",
+            "1",
+            "PF-ERAP2 OE rep 1",
+        ),
+        (
+            "A29(+)-2",
+            "Seq56015_QE2",
+            "pf97387_erap2_lentiviral_oe",
+            "pf97387_gfp_lentiviral_control",
+            "2",
+            "PF-ERAP2 OE rep 2",
+        ),
+        (
+            "A29(+)-3",
+            "Seq56016_QE2",
+            "pf97387_erap2_lentiviral_oe",
+            "pf97387_gfp_lentiviral_control",
+            "3",
+            "PF-ERAP2 OE rep 3",
+        ),
+    ]
+    active_runs = [spec for spec in run_specs if f"Intensity {spec[0]}" in df.columns]
+
+    rows: list[dict[str, Any]] = []
+    for r_idx, rec in enumerate(df.to_dict("records"), start=1):
+        if _is_maxquant_flagged(rec.get("Reverse")) or _is_maxquant_flagged(
+            rec.get("Potential contaminant")
+        ):
+            continue
+        pep = _NON_AA_RE.sub("", str(rec.get("Sequence") or "").strip().upper())
+        if not pep:
+            continue
+        parent = str(
+            rec.get("Leading razor protein") or rec.get("Proteins") or rec.get("Gene names") or ""
+        ).strip()
+        if parent.lower() == "nan":
+            parent = ""
+        charges_raw = str(rec.get("Charges") or "").strip()
+        if charges_raw.lower() == "nan":
+            charges_raw = ""
+        for exp_lbl, raw_run, cond_id, ctrl_id, rep_str, sample_lbl in active_runs:
+            int_col = f"Intensity {exp_lbl}"
+            id_col = f"Identification type {exp_lbl}"
+            q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(rec.get(int_col))
+            ms_ev = _parse_maxquant_id_evidence(rec.get(id_col))
+            if v_status == "observed" or (v_status == "zero_reported" and ms_ev == "msms"):
+                elig = "admitted"
+            else:
+                elig = "unobserved_in_run"
+            sid = f"sanz_bravo_2018b:{exp_lbl}"
+            mid = _deterministic_measurement_id(
+                "sanz_bravo_2018b_erap2_oe",
+                (r_idx, pep, exp_lbl),
+            )
+            rows.append(
+                {
+                    "measurement_id": mid,
+                    "dataset_id": "sanz_bravo_2018b_erap2_oe",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": accession,
+                    "source_record_id": f"pxd007679:peptides:r{r_idx}",
+                    "source_file": path.name,
+                    "source_locator": f"A29-19-3-18.zip#combined/txt/peptides.txt:row:{r_idx};col={int_col}",
+                    "source_url": contract_url,
+                    "source_sha256": contract_sha,
+                    "sample_id": sid,
+                    "sample_label": f"PF97387 {sample_lbl}",
+                    "condition_id": cond_id,
+                    "control_condition_id": ctrl_id,
+                    "biological_replicate": rep_str,
+                    "technical_replicate": "",
+                    "run_id": raw_run,
+                    "organism_name": "Homo sapiens",
+                    "mhc_class": "I",
+                    "mhc_allele_set": "HLA-A*29:02",
+                    "measured_pool": "hla_class_i_elution",
+                    "quantification_method": "DDA_MaxQuant_intensity",
+                    "peptide": pep,
+                    "peptide_modifications_raw": "",
+                    "parent_protein_raw": parent,
+                    "precursor_charge": charges_raw,
+                    "quantity_kind": "intensity",
+                    "quantitative_value": q_val,
+                    "quantitative_raw": q_raw,
+                    "value_status": v_status,
+                    "measurement_unit": "arbitrary_intensity",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "lod_value": lod_v,
+                    "lloq_value": lloq_v,
+                    "eligibility_status": elig,
+                    "source_conflict_note": conflict_note,
+                    "ms_id_evidence": ms_ev,
+                }
+            )
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
 def _package_data_path(rel_ref: str) -> Path:
     cleaned = rel_ref.removeprefix("hitlist/")
     return Path(__file__).parent / cleaned
@@ -2696,6 +3444,27 @@ def fetch_quantitative_ms_sources(
     for ds_id in ds_ids:
         ds_dir = root / ds_id
         ds_dir.mkdir(parents=True, exist_ok=True)
+        if ds_id == "sanz_bravo_2018b_erap2_oe":
+            from .study_qualifications import _fetch_remote_zip_members_verified
+
+            entry = load_quantitative_ms_registry()[ds_id]
+            contract = json.loads(
+                _package_data_path(str(entry["package_contract_ref"])).read_text(encoding="utf-8")
+            )
+            arch = contract["pride_inventory"]["lentiviral_oe_archive"]
+            url = str(arch["url"]).replace(
+                "https://ftp.pride.ebi.ac.uk/", "http://ftp.pride.ebi.ac.uk/"
+            )
+            members = {"peptides.txt": arch["verified_extracted_members"]["peptides.txt"]}
+            _fetch_remote_zip_members_verified(
+                url,
+                int(arch["size_bytes"]),
+                members,
+                ds_dir,
+                force=force,
+            )
+            resolved[ds_id] = ds_dir
+            continue
         for spec in _resolve_dataset_assets(ds_id):
             _download_verified_asset(
                 spec["url"],
@@ -2967,6 +3736,33 @@ def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> p
         if not moesm5.is_file():
             raise FileNotFoundError(f"Wu 2019 source workbook not found: {moesm5}")
         return parse_wu_2019_lc_mrm_table(moesm5)
+
+    if dataset_id == "temponeras_2022_erap2i":
+        peptides = src / "peptides.txt"
+        if not peptides.is_file():
+            raise FileNotFoundError(f"Temponeras 2022 MaxQuant peptides.txt not found: {peptides}")
+        return parse_temponeras_2022_erap2i_table(peptides)
+
+    if dataset_id == "a375_2025_erap1_ko_inh":
+        mmc2 = src / "mmc2.xlsx"
+        if not mmc2.is_file():
+            raise FileNotFoundError(f"A-375 2025 mmc2.xlsx workbook not found: {mmc2}")
+        return parse_a375_2025_erap1_workbook(mmc2)
+
+    if dataset_id == "tsao_2024_erap_hlae":
+        return parse_tsao_2024_erap_hlae_tables(src)
+
+    if dataset_id == "chen_2020_b51_erap1_kd":
+        supp = src / "153410_2_supp_490789_q6zj38.xlsx"
+        if not supp.is_file():
+            raise FileNotFoundError(f"Chen 2020 source workbook not found: {supp}")
+        return parse_chen_2020_b51_erap1_workbook(supp)
+
+    if dataset_id == "sanz_bravo_2018b_erap2_oe":
+        peptides = src / "peptides.txt"
+        if not peptides.is_file():
+            raise FileNotFoundError(f"Sanz-Bravo 2018b MaxQuant peptides.txt not found: {peptides}")
+        return parse_sanz_bravo_2018b_erap2_table(peptides)
 
     raise ValueError(
         f"No quantitative MS ingestion adapter registered for dataset_id={dataset_id!r}"
