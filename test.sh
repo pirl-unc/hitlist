@@ -43,6 +43,10 @@
 #   TEST_SH_MIN                 floor on workers (default: 1); also the preflight guard's
 #                               worker-count target -- lower it to relax the guard
 #   TEST_SH_MAX                 hard ceiling on workers, both passes (default: unset)
+#   TEST_SH_UNIT_MAX            optional per-phase ceiling for non-integration pass (default: TEST_SH_MAX)
+#   TEST_SH_INTEGRATION_MAX     optional per-phase ceiling for integration pass (default: TEST_SH_MAX)
+#   TEST_SH_CPU_RESERVE         optional explicit CPU core reserve (default: unset = 1 on 2-3 CPUs, 2 on 4+;
+#                               set to 0 on dedicated CI runners to use all available cores)
 #   TEST_SH_MEMORY_RETRY_DELAY_SECONDS  delay for --retry-memory (default: 120)
 #   TEST_SH_ALLOW_UNKNOWN_MEMORY       explicit opt-in to one worker when the
 #                                      memory probe fails (default: 0)
@@ -57,6 +61,9 @@ set -eo pipefail
 PER_WORKER_GB="${PER_WORKER_GB:-2.5}"
 TEST_SH_MIN="${TEST_SH_MIN:-1}"
 TEST_SH_MAX="${TEST_SH_MAX:-0}"
+TEST_SH_UNIT_MAX="${TEST_SH_UNIT_MAX:-$TEST_SH_MAX}"
+TEST_SH_INTEGRATION_MAX="${TEST_SH_INTEGRATION_MAX:-$TEST_SH_MAX}"
+TEST_SH_CPU_RESERVE="${TEST_SH_CPU_RESERVE:-}"
 TEST_SH_MEMORY_RETRY_DELAY_SECONDS="${TEST_SH_MEMORY_RETRY_DELAY_SECONDS:-120}"
 TEST_SH_ALLOW_UNKNOWN_MEMORY="${TEST_SH_ALLOW_UNKNOWN_MEMORY:-0}"
 TEST_SH_PROFILE="${TEST_SH_PROFILE:-1}"
@@ -96,6 +103,12 @@ cpu_count() {
 
 cpu_cap() {
     local c="$1"
+    if [[ -n "$TEST_SH_CPU_RESERVE" ]]; then
+        local cap=$(( c - TEST_SH_CPU_RESERVE ))
+        if (( cap < 1 )); then cap=1; fi
+        echo "$cap"
+        return
+    fi
     if   (( c <= 1 )); then echo 1
     elif (( c <= 3 )); then echo $(( c - 1 ))
     else                    echo $(( c - 2 ))
@@ -139,6 +152,7 @@ CPU_CAP=$(cpu_cap "$CPUS")
 # starting -- exactly the situation #483 was filed from.
 worker_count() {
     local per_worker_gb="$1"
+    local phase_max="${2:-$TEST_SH_MAX}"
     local avail mem_cap avail_gb workers probed=1
     if avail=$(available_bytes 2>/dev/null) && [[ "$avail" =~ ^[0-9]+$ ]]; then
         mem_cap=$(awk -v b="$avail" -v g="$per_worker_gb" 'BEGIN { print int(b / 1024^3 / g) }')
@@ -155,7 +169,7 @@ worker_count() {
     fi
     if (( CPU_CAP < mem_cap )); then workers=$CPU_CAP; else workers=$mem_cap; fi
     if (( workers < TEST_SH_MIN )); then workers=$TEST_SH_MIN; fi
-    if (( TEST_SH_MAX > 0 && workers > TEST_SH_MAX )); then workers=$TEST_SH_MAX; fi
+    if (( phase_max > 0 && workers > phase_max )); then workers=$phase_max; fi
     # Serial fallback still consumes one worker's budget (#526).
     if (( ! use_xdist )); then workers=1; fi
     # -n 0 still executes serial pytest and consumes one process's budget (#635).
@@ -265,10 +279,14 @@ run_pytest() {
         # name rather than only a count of pytest dots (#754).
         progress_args=(-vv)
     fi
+    local phase_max="$TEST_SH_UNIT_MAX"
+    if [[ "$marker" == "integration" ]]; then
+        phase_max="$TEST_SH_INTEGRATION_MAX"
+    fi
     local xdist_flags=()
     local status workers mem_note attempted_retry=0
     while true; do
-        read -r status workers mem_note < <(worker_count "$per_worker_gb")
+        read -r status workers mem_note < <(worker_count "$per_worker_gb" "$phase_max")
         if [[ "$status" == "probe_failed" ]]; then
             log "$mem_note (#634)"
             return 2

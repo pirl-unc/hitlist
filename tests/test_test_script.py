@@ -30,8 +30,11 @@ def _stub_env(
         executable.write_text(f"#!/bin/sh\n{body}\n")
         executable.chmod(0o755)
 
-    return dict(
-        os.environ,
+    env = dict(os.environ)
+    # Strip inherited phase-specific CI env vars so tests exercise explicit inputs cleanly.
+    for key in ("TEST_SH_UNIT_MAX", "TEST_SH_INTEGRATION_MAX", "TEST_SH_CPU_RESERVE"):
+        env.pop(key, None)
+    env.update(
         PATH=f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
         PER_WORKER_GB="2.5",
         INTEGRATION_PER_WORKER_GB="5",
@@ -41,6 +44,7 @@ def _stub_env(
         TEST_SH_MAX=str(worker_max),
         **extra_env,
     )
+    return env
 
 
 def _split_invocations(args):
@@ -477,3 +481,37 @@ def test_real_pytest_collection_honors_explicit_file_without_full_suite(tmp_path
     collected_lines = [line for line in result.stdout.splitlines() if line.startswith("tests/")]
     assert collected_lines
     assert all(line.startswith("tests/test_cli_version.py::") for line in collected_lines)
+
+
+def test_phase_specific_worker_caps_and_cpu_reserve(tmp_path):
+    """TEST_SH_UNIT_MAX, TEST_SH_INTEGRATION_MAX, and TEST_SH_CPU_RESERVE=0 let
+    a dedicated 4-core CI runner parallelize the unit pass across all 4 cores
+    while keeping the integration pass strictly serial at 1 worker."""
+    # 1,000,000 * 16384 B = ~15.26 GiB available -> mem_cap=6 (unit 2.5G), 3 (int 5G)
+    env = _stub_env(
+        tmp_path,
+        1_000_000,
+        0,
+        probe_fails=False,
+        worker_min=1,
+        worker_max=0,
+        TEST_SH_CPU_RESERVE="0",
+        TEST_SH_UNIT_MAX="4",
+        TEST_SH_INTEGRATION_MAX="1",
+    )
+    (tmp_path / "getconf").write_text("#!/bin/sh\necho 4\n")
+    result = subprocess.run(["bash", str(SCRIPT), "--all"], env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    light, integration = _split_invocations(result.stdout.splitlines())
+    assert light[:4] == ["-m", "pytest", "-n", "4"]
+    assert integration[:4] == ["-m", "pytest", "-n", "1"]
+
+    # Without TEST_SH_CPU_RESERVE, 4 CPUs preserves the legacy reserve-2 default (2 workers).
+    del env["TEST_SH_CPU_RESERVE"]
+    result_default = subprocess.run(
+        ["bash", str(SCRIPT), "--all"], env=env, capture_output=True, text=True
+    )
+    assert result_default.returncode == 0, result_default.stderr
+    light_d, integration_d = _split_invocations(result_default.stdout.splitlines())
+    assert light_d[:4] == ["-m", "pytest", "-n", "2"]
+    assert integration_d[:4] == ["-m", "pytest", "-n", "1"]
