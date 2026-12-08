@@ -1,0 +1,198 @@
+# Unified quantitative MS immunopeptidomics study registry (#24, #726, #817, #986).
+#
+# Per #986, per-study metadata, license/redistribution status, measurement units,
+# censoring semantics, and adapter wiring live in YAML under hitlist/data/ rather
+# than bespoke per-paper Python package families. All normalized records land in
+# the shared modality table ``quantitative_ms.parquet`` via hitlist.quantitative_ms.
+
+schema_version: 1
+
+studies:
+  - dataset_id: shapiro_2025_hap1
+    pmid: 40113210
+    study_label: "Shapiro 2025 — HAP1 HLA-I antigen processing KO quantitative panel"
+    source_adapter: hap1_quantitative
+    source_accessions:
+      - PXD056426
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DIA_LFQ"
+    measured_pools:
+      - hla_class_i_elution
+      - matched_bulk_proteomics
+    quantity_kinds:
+      - intensity
+      - lfq_intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+      - normalized
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    package_contract_ref: "hitlist/data/evidence_revisions/hap1_contract.json"
+    notes: >
+      Isogenic HAP1 single-gene CRISPR KO panel (11 APM knockouts + WT). Keeps HLA-I
+      elution peptide intensities strictly distinct from matched bulk proteomics protein
+      abundances, preserves raw vs normalized scales, biological/technical replicates,
+      and parent/control lineage (#726).
+
+  - dataset_id: nanaware_2024_lymph_dc
+    pmid: 38848214
+    study_label: "Nanaware 2024 — Human native lymph & mouse DC MHC-II quantities"
+    source_adapter: nanaware_lymph
+    source_accessions:
+      - PXD051024
+      - PXD044801
+      - PXD044885
+      - PXD051618
+      - MSV000094586
+      - PXD052267
+      - MSV000094761
+    organism_name: "Homo sapiens;Mus musculus"
+    mhc_class: "II"
+    quantification_method: "DDA_LFQ_area"
+    measured_pools:
+      - extracellular_lymph_native_peptidome
+      - flt3l_expanded_dc_mhc_ii_elution
+    quantity_kinds:
+      - area
+      - intensity
+    measurement_units:
+      - peak_area
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+      - normalized
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_nc_nd_source_fetch_only"
+    package_contract_ref: "hitlist/data/evidence_revisions/nanaware_lymph.json"
+    source_conflict_note: >
+      Human native lymph primary methods specify Q-Exactive HF whereas community SDRF
+      specifies Orbitrap Fusion Lumos; mouse DC S4(e) database-search vs spectral-library
+      blocks reuse acquisitions and must not be pooled as independent replicates (#817).
+    notes: >
+      Preserves extracellular human IBD lymph vs B16-FLT3-L-expanded mouse cervical/mesenteric
+      DC MHC-II (I-Ab) distinctions, unresolved replicate channel mappings, and explicit
+      observed/missing/zero states without redistributing CC-BY-NC-ND source workbooks.
+
+  - dataset_id: stopfer_2020_hipmhc_tmt
+    pmid: 32488085
+    study_label: "Stopfer 2020 — hipMHC+TMT absolute copies-per-cell quantification"
+    source_adapter: pride_targeted_table
+    source_accessions:
+      - PXD017407
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "hipMHC_TMT"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - copies_per_cell
+      - tmt_intensity
+    measurement_units:
+      - copies_per_cell
+      - tmt_reporter_intensity
+    quantity_scales:
+      - absolute
+      - normalized
+    censoring_policy: "explicit_bound_or_missing"
+    license_status: "public_pride_deposit"
+    notes: >
+      Heavy isotope-labeled pMHC internal standards (hipMHC) coupled to TMT multiplexing
+      for absolute copies-per-cell immunopeptidomics quantification (#24).
+
+  - dataset_id: stopfer_2021_surequant_isomhc
+    pmid: 34497125
+    study_label: "Stopfer 2021 — SureQuant-IsoMHC targeted absolute quantification"
+    source_adapter: pride_targeted_table
+    source_accessions:
+      - PXD024917
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "SureQuant_IsoMHC"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - copies_per_cell
+    measurement_units:
+      - copies_per_cell
+      - fmol
+    quantity_scales:
+      - absolute
+    censoring_policy: "explicit_bound_or_missing"
+    license_status: "public_pride_deposit"
+    notes: >
+      SureQuant-IsoMHC targeted absolute quantification of HLA-I peptides across human
+      cell lines and primary tumor biopsies (#24).
+
+  - dataset_id: pollock_2021_tomahaq
+    pmid: 34129938
+    study_label: "Pollock 2021 — TOMAHAQ targeted immunopeptidomics quantification"
+    source_adapter: pride_targeted_table
+    source_accessions:
+      - MSV000086582
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "TOMAHAQ"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - copies_per_cell
+      - tmt_intensity
+    measurement_units:
+      - copies_per_cell
+      - tmt_reporter_intensity
+    quantity_scales:
+      - absolute
+      - normalized
+    censoring_policy: "explicit_bound_or_missing"
+    license_status: "public_massive_deposit"
+    notes: >
+      Triggered-by-offset, multiplexed, accurate-mass, high-resolution, absolute
+      quantification (TOMAHAQ) of MHC-I peptides (#24).
+
+  - dataset_id: wu_2019_lc_mrm
+    pmid: 31253788
+    study_label: "Wu 2019 — LC-MRM absolute copies-per-cell MHC-I quantification"
+    source_adapter: supplementary_targeted_table
+    source_accessions: []
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "LC_MRM"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - copies_per_cell
+    measurement_units:
+      - copies_per_cell
+    quantity_scales:
+      - absolute
+    censoring_policy: "explicit_bound_or_missing"
+    license_status: "journal_supplement"
+    notes: >
+      Targeted LC-MRM absolute quantification of copies per cell for selected HLA-I
+      epitopes (#24).
+
+  - dataset_id: salek_2024_optiprm
+    pmid: 39111711
+    study_label: "Salek 2024 — optiPRM absolute MHC-I peptide quantification"
+    source_adapter: supplementary_targeted_table
+    source_accessions: []
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "optiPRM"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - copies_per_cell
+    measurement_units:
+      - copies_per_cell
+      - fmol
+    quantity_scales:
+      - absolute
+    censoring_policy: "explicit_bound_or_missing"
+    license_status: "journal_supplement"
+    notes: >
+      Optimized parallel reaction monitoring (optiPRM) absolute copies-per-cell
+      quantification across tumor/healthy HLA-I panels (#24).

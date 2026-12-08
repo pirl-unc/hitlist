@@ -484,3 +484,454 @@ def deconvolve_allele_pools(
         "counts_by_status": counts,
     }
     return result, summary
+
+
+# ---------------------------------------------------------------------------
+# Exploratory sample-level HLA genotype deconvolution (#1057)
+# ---------------------------------------------------------------------------
+
+#: Strict provenance tag isolating motif-inferred genotypes from experimental typing (#1057).
+INFERRED_GENOTYPE_PROVENANCE: str = "motif_inferred_genotype"
+
+#: Strict completeness tag ensuring inferred genotypes are NEVER promoted to ``"complete"`` (#1057).
+INFERRED_GENOTYPE_COMPLETENESS: str = "inferred_untyped"
+
+_AA_ASCII_LUT = np.full(256, -1, dtype=np.int16)
+for _aa_idx, _aa_ch in enumerate(AMINO_ACIDS):
+    _AA_ASCII_LUT[ord(_aa_ch)] = _aa_idx
+
+_LOCUS_RE = re.compile(r"^([A-Za-z0-9]+-[A-Za-z0-9]+)\*")
+_TWO_DIGIT_RE = re.compile(r"^([A-Za-z0-9]+-[A-Za-z0-9]+\*[0-9]+)")
+
+
+def _allele_locus(allele: str) -> str:
+    m = _LOCUS_RE.match(str(allele).strip())
+    return m.group(1) if m else ""
+
+
+def _allele_two_digit(allele: str) -> str:
+    m = _TWO_DIGIT_RE.match(str(allele).strip())
+    return m.group(1) if m else str(allele).strip()
+
+
+def _score_peptides_against_panel(
+    peptides: list[str],
+    motif_models: dict[str, Any],
+    candidate_alleles: list[str],
+) -> tuple[list[str], np.ndarray]:
+    """Compute vectorized (n_peptides, n_alleles) log2-odds score matrix (#1057).
+
+    Returns ``(scored_peptides, log2_odds_matrix)`` where missing ``(allele, length)``
+    entries are filled with ``-inf`` so an allele without a motif for length ``L``
+    never absorbs peptides of length ``L``.
+    """
+    models: dict[tuple[str, int], dict[str, Any]] = motif_models.get("models", {})
+    allowed_lengths = set(motif_models.get("lengths", ()))
+    if not peptides or not candidate_alleles or not models:
+        return [], np.empty((0, len(candidate_alleles)), dtype=np.float64)
+
+    by_len: dict[int, list[str]] = {}
+    for pep in peptides:
+        lp = len(pep)
+        if lp in allowed_lengths and pep.isascii():
+            by_len.setdefault(lp, []).append(pep)
+
+    scored_peps: list[str] = []
+    score_blocks: list[np.ndarray] = []
+    n_alleles = len(candidate_alleles)
+
+    for length, len_peps in sorted(by_len.items()):
+        buf = np.frombuffer("".join(len_peps).encode("ascii"), dtype=np.uint8).reshape(
+            len(len_peps), length
+        )
+        aa_idx = _AA_ASCII_LUT[buf]
+        valid = (aa_idx >= 0).all(axis=1)
+        if not valid.any():
+            continue
+        aa_valid = aa_idx[valid]
+        valid_peps = [len_peps[int(i)] for i in np.flatnonzero(valid)]
+
+        block = np.full((len(valid_peps), n_alleles), -np.inf, dtype=np.float64)
+        avail_indices: list[int] = []
+        mats: list[np.ndarray] = []
+        for j, allele in enumerate(candidate_alleles):
+            m = models.get((allele, length))
+            if m is not None:
+                avail_indices.append(j)
+                mats.append(m["log_odds"])
+        if not avail_indices:
+            continue
+        # tensor: (n_avail, length, 20); aa_valid: (n_valid, length)
+        tensor = np.stack(mats, axis=0)
+        pos_idx = np.arange(length, dtype=np.int64)[np.newaxis, :]
+        # Vectorized lookup -> (n_avail, n_valid, length) summed over length -> (n_valid, n_avail)
+        scored_avail = tensor[:, pos_idx, aa_valid].sum(axis=-1).T
+        block[:, avail_indices] = scored_avail
+        scored_peps.extend(valid_peps)
+        score_blocks.append(block)
+
+    if not score_blocks:
+        return [], np.empty((0, n_alleles), dtype=np.float64)
+    return scored_peps, np.vstack(score_blocks)
+
+
+def _em_refine_mixture(
+    log_lik_selected: np.ndarray,
+    *,
+    n_iters: int = 20,
+    bg_prior_weight: float = 0.15,
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """Run EM on a ``(n_peptides, k + 1)`` natural log-likelihood matrix (col 0 = background).
+
+    Returns ``(weights, responsibilities, total_log_likelihood)``.
+    """
+    _n_peps, n_comp = log_lik_selected.shape
+    weights = np.full(n_comp, (1.0 - bg_prior_weight) / max(1, n_comp - 1), dtype=np.float64)
+    weights[0] = bg_prior_weight
+    if n_comp == 1:
+        weights[0] = 1.0
+
+    eps = 1e-12
+    resp = np.empty_like(log_lik_selected)
+    total_ll = 0.0
+    for _ in range(n_iters):
+        log_w = np.log(np.maximum(weights, eps))
+        joint = log_lik_selected + log_w[np.newaxis, :]
+        row_max = np.max(joint, axis=1, keepdims=True)
+        shifted = np.exp(joint - row_max)
+        row_sum = shifted.sum(axis=1, keepdims=True)
+        resp = shifted / np.maximum(row_sum, eps)
+        total_ll = float(np.sum(row_max[:, 0] + np.log(np.maximum(row_sum[:, 0], eps))))
+        weights = np.maximum(resp.mean(axis=0), eps)
+        weights /= weights.sum()
+    return weights, resp, total_ll
+
+
+def infer_sample_hla_genotype(
+    peptides: list[str] | set[str] | pd.Series,
+    motif_models: dict[str, Any],
+    *,
+    candidate_alleles: list[str] | tuple[str, ...] | None = None,
+    min_peptides: int = 100,
+    max_alleles: int = 6,
+    max_per_locus: int = 2,
+    enforce_diploid_loci: bool = True,
+    min_allele_fraction: float = 0.03,
+    min_mean_log_odds: float = 2.5,
+    min_delta_ll_per_peptide: float = 0.04,
+    em_iters: int = 20,
+) -> dict[str, Any]:
+    """Infer advisory sample-level HLA genotype from eluted peptides via mixture-of-PWMs (#1057).
+
+    Strictly exploratory and non-circular:
+    - Uses only empirical mono-allelic PSSM/PWM models built by
+      :func:`build_monoallelic_motif_models` (no external black-box predictor).
+    - NEVER mutates native allele columns and ALWAYS stamps
+      ``inferred_mhc_provenance="motif_inferred_genotype"``,
+      ``inferred_mhc_completeness="inferred_untyped"``,
+      ``is_predicted_restriction=True``, and ``training_eligible=False``.
+    """
+    models: dict[tuple[str, int], dict[str, Any]] = motif_models.get("models", {})
+    if candidate_alleles is None:
+        panel = sorted({allele for allele, _ in models})
+    else:
+        available_set = {allele for allele, _ in models}
+        panel = sorted(
+            {str(a).strip() for a in candidate_alleles if str(a).strip() in available_set}
+        )
+
+    clean_peps = sorted(
+        {
+            str(p).strip().upper()
+            for p in peptides
+            if p is not None and not (isinstance(p, float) and math.isnan(p)) and str(p).strip()
+        }
+    )
+
+    def _abstain(status: str, n_scored: int = 0) -> dict[str, Any]:
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "inference_status": status,
+            "inferred_mhc_allele_set": "",
+            "inferred_mhc_provenance": INFERRED_GENOTYPE_PROVENANCE,
+            "inferred_mhc_completeness": INFERRED_GENOTYPE_COMPLETENESS,
+            "is_predicted_restriction": True,
+            "training_eligible": False,
+            "sample_ploidy_flag": "undetermined",
+            "n_input_peptides": len(clean_peps),
+            "n_peptides_scored": n_scored,
+            "n_alleles_inferred": 0,
+            "n_panel_alleles": len(panel),
+            "background_weight": 1.0,
+            "total_log_likelihood": 0.0,
+            "per_allele": [],
+        }
+
+    if not panel:
+        return _abstain("empty_panel")
+
+    scored_peps, log2_scores = _score_peptides_against_panel(clean_peps, motif_models, panel)
+    n_scored = len(scored_peps)
+    if n_scored < min_peptides:
+        return _abstain("insufficient_peptides", n_scored=n_scored)
+
+    # Convert log2-odds to natural log-likelihood ratios relative to background (0.0).
+    ln2 = math.log(2.0)
+    cand_ll = log2_scores * ln2  # shape (n_scored, n_panel)
+    bg_ll = np.zeros((n_scored, 1), dtype=np.float64)
+
+    selected_idx: list[int] = []
+    selected_gains: list[float] = []
+    locus_counts: dict[str, int] = {}
+
+    cur_ll_mat = bg_ll
+    cur_weights, cur_resp, cur_total_ll = _em_refine_mixture(cur_ll_mat, n_iters=1)
+    # Current per-peptide mixture log-likelihood: log(sum_k w_k exp(ll_ik))
+    cur_mix_ll = np.zeros(n_scored, dtype=np.float64)
+    probe_alpha = 0.15
+    log_1ma = math.log(1.0 - probe_alpha)
+    log_a = math.log(probe_alpha)
+
+    def _eligible_mask() -> np.ndarray:
+        mask = np.ones(len(panel), dtype=bool)
+        for idx_s in selected_idx:
+            mask[idx_s] = False
+        if enforce_diploid_loci:
+            for j, a in enumerate(panel):
+                if not mask[j]:
+                    continue
+                loc = _allele_locus(a)
+                if loc and locus_counts.get(loc, 0) >= max_per_locus:
+                    mask[j] = False
+        return mask
+
+    while len(selected_idx) < max_alleles:
+        elig = _eligible_mask()
+        if not elig.any():
+            break
+        elig_indices = np.flatnonzero(elig)
+        # Vectorized marginal log-likelihood gain across ALL eligible candidates in one op.
+        cand_slice = cand_ll[:, elig_indices]  # (n_scored, n_elig)
+        proposed = np.logaddexp(cur_mix_ll[:, np.newaxis] + log_1ma, cand_slice + log_a)
+        gains = (proposed.sum(axis=0) - cur_mix_ll.sum()) / float(n_scored)
+        best_pos = int(np.argmax(gains))
+        best_gain = float(gains[best_pos])
+        if best_gain < min_delta_ll_per_peptide:
+            break
+
+        best_j = int(elig_indices[best_pos])
+        trial_idx = [*selected_idx, best_j]
+        trial_ll_mat = np.hstack([bg_ll, cand_ll[:, trial_idx]])
+        trial_weights, trial_resp, trial_total_ll = _em_refine_mixture(
+            trial_ll_mat, n_iters=em_iters
+        )
+
+        # Verify the newly added allele earns sufficient mixture weight AND anchor enrichment.
+        new_comp = len(trial_idx)  # 0 is bg; 1..k are selected alleles
+        new_weight = float(trial_weights[new_comp])
+        hard_assign = np.argmax(trial_resp, axis=1)
+        assigned_mask = hard_assign == new_comp
+        n_assigned = int(assigned_mask.sum())
+        if n_assigned == 0:
+            break
+        mean_bits = float(np.mean(log2_scores[assigned_mask, best_j]))
+        if new_weight < min_allele_fraction or mean_bits < min_mean_log_odds:
+            break
+
+        selected_idx = trial_idx
+        selected_gains.append(best_gain)
+        loc = _allele_locus(panel[best_j])
+        if loc:
+            locus_counts[loc] = locus_counts.get(loc, 0) + 1
+        cur_ll_mat = trial_ll_mat
+        cur_weights = trial_weights
+        cur_resp = trial_resp
+        cur_total_ll = trial_total_ll
+        # Refresh per-peptide mixture log-likelihood for next forward step.
+        log_w = np.log(np.maximum(cur_weights, 1e-12))
+        joint = cur_ll_mat + log_w[np.newaxis, :]
+        rmax = np.max(joint, axis=1)
+        cur_mix_ll = rmax + np.log(
+            np.maximum(np.exp(joint - rmax[:, np.newaxis]).sum(axis=1), 1e-12)
+        )
+
+    if not selected_idx:
+        return _abstain("no_enriched_motif", n_scored=n_scored)
+
+    # Prune any earlier allele whose final refined weight fell below threshold after later additions.
+    keep_positions = [
+        pos
+        for pos in range(len(selected_idx))
+        if float(cur_weights[pos + 1]) >= min_allele_fraction
+    ]
+    if len(keep_positions) < len(selected_idx) and keep_positions:
+        selected_idx = [selected_idx[p] for p in keep_positions]
+        selected_gains = [selected_gains[p] for p in keep_positions]
+        cur_ll_mat = np.hstack([bg_ll, cand_ll[:, selected_idx]])
+        cur_weights, cur_resp, cur_total_ll = _em_refine_mixture(cur_ll_mat, n_iters=em_iters)
+        log_w = np.log(np.maximum(cur_weights, 1e-12))
+        joint = cur_ll_mat + log_w[np.newaxis, :]
+        rmax = np.max(joint, axis=1)
+        cur_mix_ll = rmax + np.log(
+            np.maximum(np.exp(joint - rmax[:, np.newaxis]).sum(axis=1), 1e-12)
+        )
+
+    # Multi-donor / pooled sample diagnostic: after reaching max_alleles, test whether
+    # unselected alleles still yield strong residual log-likelihood gain.
+    ploidy_flag = "diploid_compatible"
+    if len(selected_idx) >= max_alleles:
+        rem_mask = np.ones(len(panel), dtype=bool)
+        for idx_s in selected_idx:
+            rem_mask[idx_s] = False
+        if rem_mask.any():
+            rem_idx = np.flatnonzero(rem_mask)
+            rem_prop = np.logaddexp(
+                cur_mix_ll[:, np.newaxis] + log_1ma, cand_ll[:, rem_idx] + log_a
+            )
+            rem_max_gain = float(
+                np.max((rem_prop.sum(axis=0) - cur_mix_ll.sum()) / float(n_scored))
+            )
+            if rem_max_gain >= min_delta_ll_per_peptide * 1.5:
+                ploidy_flag = "multi_donor_or_pooled"
+
+    hard_assign = np.argmax(cur_resp, axis=1)
+    per_allele: list[dict[str, Any]] = []
+    for pos, j in enumerate(selected_idx):
+        comp_id = pos + 1
+        assigned_mask = hard_assign == comp_id
+        n_assigned = int(assigned_mask.sum())
+        mean_bits = float(np.mean(log2_scores[assigned_mask, j])) if n_assigned > 0 else math.nan
+        allele_name = panel[j]
+        per_allele.append(
+            {
+                "allele": allele_name,
+                "locus": _allele_locus(allele_name),
+                "two_digit": _allele_two_digit(allele_name),
+                "mixture_weight": float(cur_weights[comp_id]),
+                "n_assigned_peptides": n_assigned,
+                "mean_log_odds": mean_bits,
+                "delta_log_likelihood_per_peptide": float(selected_gains[pos]),
+            }
+        )
+    per_allele.sort(key=lambda r: (-r["mixture_weight"], r["allele"]))
+    inferred_alleles = sorted(r["allele"] for r in per_allele)
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "inference_status": "inferred",
+        "inferred_mhc_allele_set": ";".join(inferred_alleles),
+        "inferred_mhc_provenance": INFERRED_GENOTYPE_PROVENANCE,
+        "inferred_mhc_completeness": INFERRED_GENOTYPE_COMPLETENESS,
+        "is_predicted_restriction": True,
+        "training_eligible": False,
+        "sample_ploidy_flag": ploidy_flag,
+        "n_input_peptides": len(clean_peps),
+        "n_peptides_scored": n_scored,
+        "n_alleles_inferred": len(inferred_alleles),
+        "n_panel_alleles": len(panel),
+        "background_weight": float(cur_weights[0]),
+        "total_log_likelihood": float(cur_total_ll),
+        "per_allele": per_allele,
+    }
+
+
+def _prf(tp: int, fp: int, fn: int) -> dict[str, float]:
+    prec = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    rec = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    f1 = 2.0 * prec * rec / (prec + rec) if (prec + rec) > 0 else 0.0
+    return {"precision": prec, "recall": rec, "f1": f1, "n_tp": tp, "n_fp": fp, "n_fn": fn}
+
+
+def benchmark_sample_genotype_deconvolution(
+    samples_peptides: list[dict[str, Any]],
+    motif_models: dict[str, Any],
+    *,
+    candidate_alleles: list[str] | tuple[str, ...] | None = None,
+    **infer_kwargs: Any,
+) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Benchmark :func:`infer_sample_hla_genotype` on ground-truth typed diploid samples (#1057).
+
+    Each item in ``samples_peptides`` must provide:
+    - ``sample_id`` (str)
+    - ``true_alleles`` (str or iterable of canonical alleles)
+    - ``peptides`` (iterable of eluted peptide sequences)
+    """
+    panel = set(
+        candidate_alleles
+        if candidate_alleles is not None
+        else {allele for allele, _ in motif_models.get("models", {})}
+    )
+
+    tp4 = fp4 = fn4 = 0
+    tp2 = fp2 = fn2 = 0
+    locus_counts: dict[str, list[int]] = {}
+    rows: list[dict[str, Any]] = []
+
+    for item in samples_peptides:
+        sid = str(item["sample_id"])
+        true_all = set(parse_allele_pool(item["true_alleles"]))
+        true_in_panel = true_all & panel
+        res = infer_sample_hla_genotype(
+            item["peptides"],
+            motif_models,
+            candidate_alleles=sorted(panel),
+            **infer_kwargs,
+        )
+        pred_all = set(parse_allele_pool(res["inferred_mhc_allele_set"]))
+
+        s_tp4 = len(pred_all & true_all)
+        s_fp4 = len(pred_all - true_all)
+        s_fn4 = len(true_all - pred_all)
+        tp4 += s_tp4
+        fp4 += s_fp4
+        fn4 += s_fn4
+
+        true_2d = {_allele_two_digit(a) for a in true_all}
+        pred_2d = {_allele_two_digit(a) for a in pred_all}
+        s_tp2 = len(pred_2d & true_2d)
+        s_fp2 = len(pred_2d - true_2d)
+        s_fn2 = len(true_2d - pred_2d)
+        tp2 += s_tp2
+        fp2 += s_fp2
+        fn2 += s_fn2
+
+        for loc in sorted({_allele_locus(a) for a in (true_all | pred_all)} - {""}):
+            t_loc = {a for a in true_all if _allele_locus(a) == loc}
+            p_loc = {a for a in pred_all if _allele_locus(a) == loc}
+            c = locus_counts.setdefault(loc, [0, 0, 0])
+            c[0] += len(t_loc & p_loc)
+            c[1] += len(p_loc - t_loc)
+            c[2] += len(t_loc - p_loc)
+
+        rows.append(
+            {
+                "sample_id": sid,
+                "inference_status": res["inference_status"],
+                "sample_ploidy_flag": res["sample_ploidy_flag"],
+                "n_peptides_scored": res["n_peptides_scored"],
+                "n_true_alleles": len(true_all),
+                "n_true_alleles_in_panel": len(true_in_panel),
+                "n_inferred_alleles": len(pred_all),
+                "true_mhc_allele_set": ";".join(sorted(true_all)),
+                "inferred_mhc_allele_set": res["inferred_mhc_allele_set"],
+                "precision_4digit": _prf(s_tp4, s_fp4, s_fn4)["precision"],
+                "recall_4digit": _prf(s_tp4, s_fp4, s_fn4)["recall"],
+                "f1_4digit": _prf(s_tp4, s_fp4, s_fn4)["f1"],
+                "precision_2digit": _prf(s_tp2, s_fp2, s_fn2)["precision"],
+                "recall_2digit": _prf(s_tp2, s_fp2, s_fn2)["recall"],
+                "f1_2digit": _prf(s_tp2, s_fp2, s_fn2)["f1"],
+                "training_eligible": False,
+            }
+        )
+
+    per_sample_df = pd.DataFrame(rows)
+    summary = {
+        "schema_version": SCHEMA_VERSION,
+        "n_samples": len(rows),
+        "n_inferred_samples": sum(1 for r in rows if r["inference_status"] == "inferred"),
+        "four_digit": _prf(tp4, fp4, fn4),
+        "two_digit": _prf(tp2, fp2, fn2),
+        "by_locus_4digit": {loc: _prf(*counts) for loc, counts in sorted(locus_counts.items())},
+        "training_eligible": False,
+    }
+    return per_sample_df, summary
