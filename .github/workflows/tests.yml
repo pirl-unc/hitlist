@@ -137,10 +137,9 @@ jobs:
   # provenance must fail before tests.
   integration:
     runs-on: ubuntu-latest
-    # The previous 20-minute cap canceled #714 and #717 during hosted-runner
-    # slowdowns; #717's 96 integration tests passed before job cancellation.
-    # Allow wrap-up and coverage upload without weakening the full gate (#718).
-    timeout-minutes: 30
+    # The previous 30-minute cap fit ci-corpus-v4 (4.4M rows); ci-corpus-v5
+    # grows to 6.35M rows and 108 integration tests under --cov=hitlist (#678).
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository

@@ -88,7 +88,9 @@ import os
 import re
 from functools import WRAPPER_ASSIGNMENTS, lru_cache, wraps
 from pathlib import Path
+from typing import Any
 
+import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -1073,6 +1075,63 @@ def _restore_antigen_context(frame):
             frame.loc[indices, column] = result[column]
 
 
+#: Low-cardinality string columns read directly as PyArrow dictionary arrays
+#: (→ ``pd.Categorical``) so 6M+ row loads avoid materializing gigabytes of
+#: repeated strings such as ``reference_authors`` (1.6 GB) and ``reference_title``
+#: (723 MB) (#63, #678).
+_LOAD_DICTIONARY_STRING_COLUMNS: tuple[str, ...] = (
+    "reference_authors",
+    "reference_title",
+    "antigen_processing_comments",
+    "host_mhc_types",
+    "mhc_allele_set",
+    "assay_comments",
+    "serotypes",
+    "ms_outcome_status",
+    "mhc_allele_provenance",
+    "assay_location_in_reference",
+    "ms_confidence_tier",
+    "ms_id_evidence",
+    "ms_confidence_source",
+    "contaminant_basis",
+    "ptm_category",
+    "peptidoform_review_status",
+    "peptidoform_evidence",
+    "supplementary_file",
+    "submission_id",
+)
+
+
+def _read_parquet_with_dictionaries(
+    path: Path,
+    *,
+    columns: list[str] | None,
+    filters: Any,
+    parquet_schema: pa.Schema,
+) -> pd.DataFrame:
+    """Read parquet while dictionary-encoding high-repetition string columns in C++ (#63)."""
+    target_cols = set(columns) if columns is not None else set(parquet_schema.names)
+    read_dict = [
+        c
+        for c in _LOAD_DICTIONARY_STRING_COLUMNS
+        if c in target_cols
+        and c in parquet_schema.names
+        and (
+            pa.types.is_string(parquet_schema.field(c).type)
+            or pa.types.is_large_string(parquet_schema.field(c).type)
+        )
+    ]
+    if read_dict:
+        table = pq.read_table(
+            path,
+            columns=columns,
+            filters=filters,
+            read_dictionary=read_dict,
+        )
+        return table.to_pandas()
+    return pd.read_parquet(path, columns=columns, filters=filters)
+
+
 def _load_peptide_index(
     path: Path,
     *,
@@ -1361,32 +1420,74 @@ def _load_peptide_index(
                 pmid_field = ds.field("pmid")
                 keep_ms_pmid = pmid_field.is_null() | ~pmid_field.isin(excluded_vals)
                 predicate = keep_ms_pmid if predicate is None else predicate & keep_ms_pmid
-    df = pd.read_parquet(path, columns=read_columns, filters=predicate)
+    df = _read_parquet_with_dictionaries(
+        path,
+        columns=read_columns,
+        filters=predicate,
+        parquet_schema=parquet_schema,
+    )
     if restore_antigen:
         _restore_antigen_context(df)
     if "serotype" not in df and "serotypes" in df and (columns is None or "serotype" in columns):
-        df["serotype"] = df["serotypes"].astype("string").str.extract(r"^([^;]*)", expand=False)
+        sero_col = df["serotypes"]
+        if isinstance(sero_col.dtype, pd.CategoricalDtype):
+            first_cats = (
+                sero_col.cat.categories.astype("string")
+                .str.extract(r"^([^;]*)", expand=False)
+                .fillna("")
+                .to_numpy(dtype=object)
+            )
+            u_codes, cats = pd.factorize(pd.Index(first_cats, dtype=object), sort=False)
+            raw_codes = sero_col.cat.codes.to_numpy()
+            out_codes = np.where(raw_codes >= 0, u_codes[np.maximum(raw_codes, 0)], -1)
+            df["serotype"] = pd.Categorical.from_codes(out_codes, categories=cats)
+        else:
+            df["serotype"] = sero_col.astype("string").str.extract(r"^([^;]*)", expand=False)
     # Arrow has already established admission, including for projected legacy
     # reads. Recompute annotations only when they are requested or unstored.
     from .assays import ANNOTATION_COLUMNS, annotate_assays
 
     if columns is None or set(columns) & set(ANNOTATION_COLUMNS):
         if kind == "ms":
-            df["assay_modality"] = "ms"
+            df["assay_modality"] = pd.Categorical.from_codes(
+                np.zeros(len(df), dtype=np.int8), categories=pd.Index(["ms"])
+            )
             df["is_ms_observation"] = True
             df["is_binding_assay"] = False
             if "assay_modality_source" not in df:
                 method = df.get("assay_method", pd.Series("", index=df.index))
-                df["assay_modality_source"] = "assay_method"
-                df.loc[
-                    method.astype("string").fillna("").str.strip().eq(""), "assay_modality_source"
-                ] = "curated_ms_supplement"
+                if isinstance(method.dtype, pd.CategoricalDtype):
+                    m_blank_cat = np.asarray(
+                        method.cat.categories.astype("string").fillna("").str.strip() == "",
+                        dtype=bool,
+                    )
+                    m_raw = method.cat.codes.to_numpy()
+                    m_blank = np.where(m_raw >= 0, m_blank_cat[np.maximum(m_raw, 0)], True)
+                else:
+                    m_blank = (
+                        method.astype("string").fillna("").str.strip().eq("").to_numpy(dtype=bool)
+                    )
+                df["assay_modality_source"] = pd.Categorical.from_codes(
+                    m_blank.astype(np.int8),
+                    categories=pd.Index(["assay_method", "curated_ms_supplement"]),
+                )
             if columns is None or "ms_outcome_status" in columns:
                 outcome = df.get("qualitative_measurement", pd.Series("", index=df.index))
-                df["ms_outcome_status"] = "positive_result"
-                df.loc[
-                    outcome.astype("string").fillna("").str.strip().eq(""), "ms_outcome_status"
-                ] = "curated_ligand_table"
+                if isinstance(outcome.dtype, pd.CategoricalDtype):
+                    o_blank_cat = np.asarray(
+                        outcome.cat.categories.astype("string").fillna("").str.strip() == "",
+                        dtype=bool,
+                    )
+                    o_raw = outcome.cat.codes.to_numpy()
+                    o_blank = np.where(o_raw >= 0, o_blank_cat[np.maximum(o_raw, 0)], True)
+                else:
+                    o_blank = (
+                        outcome.astype("string").fillna("").str.strip().eq("").to_numpy(dtype=bool)
+                    )
+                df["ms_outcome_status"] = pd.Categorical.from_codes(
+                    o_blank.astype(np.int8),
+                    categories=pd.Index(["positive_result", "curated_ligand_table"]),
+                )
         elif not set(ANNOTATION_COLUMNS) <= set(df):
             annotate_assays(df)
             if kind == "binding":
@@ -1410,15 +1511,18 @@ def _load_peptide_index(
     # Refresh only derived identities. Reported restrictions stay intact,
     # including on indexes built before the retirement rule (#456).
     if "mhc_allele_set" in df.columns:
-        candidate_sets = df["mhc_allele_set"].astype("string").fillna("")
+        aset_s = df["mhc_allele_set"]
+        if isinstance(aset_s.dtype, pd.CategoricalDtype):
+            uniq_sets = [str(s) for s in aset_s.cat.categories]
+        else:
+            uniq_sets = [str(s) for s in aset_s.dropna().unique()]
         identity_map = {
-            s: resolve_allele_identity(s)
-            for s in candidate_sets.unique()
-            if resolve_allele_identity(s) != s
+            s: resolve_allele_identity(s) for s in uniq_sets if resolve_allele_identity(s) != s
         }
         if identity_map:
+            candidate_sets = aset_s.astype("string").fillna("")
             changed = candidate_sets.isin(identity_map)
-            df["mhc_allele_set"] = df["mhc_allele_set"].astype("string")
+            df["mhc_allele_set"] = candidate_sets
             df.loc[changed, "mhc_allele_set"] = candidate_sets[changed].map(identity_map)
             if "mhc_allele_set_size" in df.columns:
                 sizes = {s: len(s.split(";")) if s else 0 for s in identity_map.values()}
@@ -1433,36 +1537,99 @@ def _load_peptide_index(
         # Current alias/split tables cannot enumerate historical changes:
         # removed aliases and new IEF memberships also stale stored values
         # (#907). Resolve the distinct vocabulary, then replace only changes.
-        uniq_restrictions = df["mhc_restriction"].dropna().unique()
-        annotations = {
-            str(s): resolve_mhc_annotation(str(s)).as_record_fields()
-            for s in uniq_restrictions
-            if str(s).strip()
-        }
+        rest_s = df["mhc_restriction"]
+        if isinstance(rest_s.dtype, pd.CategoricalDtype):
+            uniq_restrictions = [str(s) for s in rest_s.cat.categories if str(s).strip()]
+        else:
+            uniq_restrictions = [str(s) for s in rest_s.dropna().unique() if str(s).strip()]
+        annotations = {s: resolve_mhc_annotation(s).as_record_fields() for s in uniq_restrictions}
         if annotations:
-            restrictions = df["mhc_restriction"].astype("string").fillna("")
-            in_scope = restrictions.isin(annotations)
-            if in_scope.any():
-                for column in ("serotype", "serotypes", "serotype_source"):
-                    if column not in df.columns:
-                        continue
-                    values = {s: fields[column] for s, fields in annotations.items()}
-                    expected = restrictions.loc[in_scope].map(values).astype("string").fillna("")
-                    current = df.loc[in_scope, column].astype("string").fillna("")
-                    changed_idx = expected.index[current.ne(expected)]
-                    if len(changed_idx) == 0:
-                        continue
-                    if isinstance(df[column].dtype, pd.CategoricalDtype):
-                        needed = [
-                            v
-                            for v in expected.loc[changed_idx].unique()
-                            if v not in df[column].cat.categories
-                        ]
-                        if needed:
-                            df[column] = df[column].cat.add_categories(needed)
-                    else:
-                        df[column] = df[column].astype("string")
-                    df.loc[changed_idx, column] = expected.loc[changed_idx]
+            if isinstance(rest_s.dtype, pd.CategoricalDtype):
+                rest_cats = [str(c) for c in rest_s.cat.categories]
+                rest_codes = rest_s.cat.codes.to_numpy()
+                in_scope_cat = np.array([c in annotations for c in rest_cats], dtype=bool)
+                in_scope_arr = np.where(
+                    rest_codes >= 0, in_scope_cat[np.maximum(rest_codes, 0)], False
+                )
+                if in_scope_arr.any():
+                    for column in ("serotype", "serotypes", "serotype_source"):
+                        if column not in df.columns:
+                            continue
+                        exp_by_rest_cat = np.array(
+                            [annotations[c][column] if c in annotations else "" for c in rest_cats],
+                            dtype=object,
+                        )
+                        col_s = df[column]
+                        if isinstance(col_s.dtype, pd.CategoricalDtype):
+                            cur_cats = [str(c) for c in col_s.cat.categories]
+                            cur_codes = col_s.cat.codes.to_numpy()
+                            # Fast categorical check: only inspect rows whose
+                            # (rest_code, cur_code) pair actually disagrees.
+                            # Pack pair into int64 -> check unique pairs (~1k) in <5ms!
+                            in_pos = np.flatnonzero(in_scope_arr)
+                            rc_sub = rest_codes[in_pos].astype(np.int64)
+                            cc_sub = cur_codes[in_pos].astype(np.int64)
+                            pair_keys = (rc_sub << 32) | (cc_sub & 0xFFFFFFFF)
+                            uniq_pairs, inv = np.unique(pair_keys, return_inverse=True)
+                            pair_changed = np.zeros(len(uniq_pairs), dtype=bool)
+                            for pi, pk in enumerate(uniq_pairs.tolist()):
+                                r_i = pk >> 32
+                                c_i = pk & 0xFFFFFFFF
+                                if c_i >= 0x80000000:
+                                    c_i -= 0x100000000
+                                cur_val = cur_cats[c_i] if c_i >= 0 else ""
+                                if cur_val != exp_by_rest_cat[r_i]:
+                                    pair_changed[pi] = True
+                            if not pair_changed.any():
+                                continue
+                            changed_pos = in_pos[pair_changed[inv]]
+                            changed_exp = exp_by_rest_cat[rest_codes[changed_pos]]
+                            needed = [
+                                v for v in pd.unique(changed_exp) if v not in col_s.cat.categories
+                            ]
+                            if needed:
+                                df[column] = col_s.cat.add_categories(needed)
+                            df.loc[df.index[changed_pos], column] = changed_exp
+                        else:
+                            in_pos = np.flatnonzero(in_scope_arr)
+                            expected_arr = exp_by_rest_cat[rest_codes[in_pos]]
+                            current_arr = (
+                                col_s.iloc[in_pos]
+                                .astype("string")
+                                .fillna("")
+                                .to_numpy(dtype=object)
+                            )
+                            diff_mask = current_arr != expected_arr
+                            if not diff_mask.any():
+                                continue
+                            df[column] = col_s.astype("string")
+                            df.loc[df.index[in_pos[diff_mask]], column] = expected_arr[diff_mask]
+            else:
+                restrictions = rest_s.astype("string").fillna("")
+                in_scope = restrictions.isin(annotations)
+                if in_scope.any():
+                    for column in ("serotype", "serotypes", "serotype_source"):
+                        if column not in df.columns:
+                            continue
+                        values = {s: fields[column] for s, fields in annotations.items()}
+                        expected = (
+                            restrictions.loc[in_scope].map(values).astype("string").fillna("")
+                        )
+                        current = df.loc[in_scope, column].astype("string").fillna("")
+                        changed_idx = expected.index[current.ne(expected)]
+                        if len(changed_idx) == 0:
+                            continue
+                        if isinstance(df[column].dtype, pd.CategoricalDtype):
+                            needed = [
+                                v
+                                for v in expected.loc[changed_idx].unique()
+                                if v not in df[column].cat.categories
+                            ]
+                            if needed:
+                                df[column] = df[column].cat.add_categories(needed)
+                        else:
+                            df[column] = df[column].astype("string")
+                        df.loc[changed_idx, column] = expected.loc[changed_idx]
 
     # This provenance is refreshed with membership, so a parquet predicate
     # would discard rows using stale values before they could be repaired.
@@ -1525,71 +1692,60 @@ def _load_peptide_index(
     # consumer to rebuild the parquet. Unique-map over ~hundreds of unique
     # values keeps the per-call cost sub-second on the full 4.4M-row index.
     if "mhc_restriction" in df.columns and len(df) > 0:
-        uniq = df["mhc_restriction"].dropna().unique()
-        if len(uniq) > 0:
+        rest_col = df["mhc_restriction"]
+        if isinstance(rest_col.dtype, pd.CategoricalDtype):
+            uniq = rest_col.cat.categories
             norm_map = {str(a): normalize_allele(a) for a in uniq}
-            # Cast to ``StringDtype`` before map/fillna — categorical
-            # ``mhc_restriction`` (post-#137) rejects assignments outside
-            # its category set, which would silently break this normalization
-            # path on old-schema parquets.  Round-trip back to whatever
-            # dtype pandas chooses for the assigned column.
-            normalized = df["mhc_restriction"].astype("string")
-            df["mhc_restriction"] = normalized.map(norm_map).fillna(normalized)
+            if any(k != v for k, v in norm_map.items()):
+                mapped_cats = [norm_map[str(a)] for a in uniq]
+                u_codes, new_cats = pd.factorize(pd.Index(mapped_cats, dtype=object), sort=False)
+                raw_codes = rest_col.cat.codes.to_numpy()
+                out_codes = np.where(raw_codes >= 0, u_codes[np.maximum(raw_codes, 0)], -1)
+                df["mhc_restriction"] = pd.Categorical.from_codes(out_codes, categories=new_cats)
+        else:
+            uniq = rest_col.dropna().unique()
+            if len(uniq) > 0:
+                norm_map = {str(a): normalize_allele(a) for a in uniq}
+                if any(k != v for k, v in norm_map.items()):
+                    normalized = rest_col.astype("string")
+                    df["mhc_restriction"] = normalized.map(norm_map).fillna(normalized)
 
-    # ── MHC class-label severity tiers (#182, #201) ──────────────────────
-    # Flags rows whose curated ``mhc_class`` disagrees with the
-    # peptide's length, since IEDB occasionally mislabels class. Four
-    # tiers per row, computed off the bare peptide length:
-    #
-    #             ok            borderline    suspect     implausible
-    #   class I   8-12          13-14         15-17       ≥18 or ≤7
-    #   class II  11-44         8-10          5-7         ≥45 or ≤4
-    #
-    # Borderline = uncommon-but-real biology (bulged class-I, short
-    # class-II). Implausible = almost certainly curation drift; cutoffs
-    # set off the empirical break in Stražar 2023's HLA-II
-    # immunopeptidome which extends to ~51 aa.
-    #
-    # ``mhc_class_label_suspect`` is the backwards-compatible binary
-    # flag — equals ``severity in {"suspect", "implausible"}``.
-    # Callers wanting only the strict drift filter use the
-    # ``exclude_class_label_implausible`` loader parameter.
     if "mhc_class" in df.columns and "peptide" in df.columns:
-        # Strip IEDB inline PTM annotation before measuring length.
-        # Pre-v1.30.10 parquets may carry "LQPFPQPQLPY + DEAM(Q8)" in the
-        # peptide column; the bare-length split keeps the severity tier
-        # honest on those without affecting v1.30.10+ rows where
-        # ``peptide`` is already the bare sequence. ``regex=False`` is
-        # required — pandas otherwise reads ``+`` as a regex quantifier
-        # and the split silently no-ops.
-        plen = df["peptide"].astype(str).str.split(" + ", n=1, regex=False).str[0].str.len()
-        # ``mhc_class`` is post-#137 categorical; fillna with ``""`` requires
-        # the value to already be in the category set, which it generally
-        # isn't (categories are usually ``{"I", "II", "non classical"}``).
-        # Cast to plain ``StringDtype`` first — accepts any string fill.
-        cls = df["mhc_class"].astype("string").fillna("")
+        pep_s = df["peptide"].astype("string")
+        has_inline_ptm = pep_s.str.contains(" + ", regex=False, na=False)
+        if has_inline_ptm.any():
+            plen = pep_s.str.split(" + ", n=1, regex=False).str[0].str.len()
+        else:
+            plen = pep_s.str.len()
+        plen_arr = plen.fillna(-1).to_numpy(dtype=np.int32)
 
-        # Default everything to "ok"; refine downward.
-        severity = pd.Series("ok", index=df.index, dtype="object")
+        cls_s = df["mhc_class"]
+        if isinstance(cls_s.dtype, pd.CategoricalDtype):
+            cls_cats = [str(c) for c in cls_s.cat.categories]
+            cls_codes = cls_s.cat.codes.to_numpy()
+            i_cat = np.array([c == "I" for c in cls_cats], dtype=bool)
+            ii_cat = np.array([c == "II" for c in cls_cats], dtype=bool)
+            cls_i = np.where(cls_codes >= 0, i_cat[np.maximum(cls_codes, 0)], False)
+            cls_ii = np.where(cls_codes >= 0, ii_cat[np.maximum(cls_codes, 0)], False)
+        else:
+            cls_str = cls_s.astype("string").fillna("")
+            cls_i = cls_str.eq("I").to_numpy(dtype=bool)
+            cls_ii = cls_str.eq("II").to_numpy(dtype=bool)
 
-        # Class I tiers (canonical 8-12).
-        cls_i = cls == "I"
-        severity[cls_i & (plen.between(13, 14))] = "borderline"
-        severity[cls_i & (plen.between(15, 17))] = "suspect"
-        severity[cls_i & (plen >= 18)] = "implausible"
-        severity[cls_i & (plen <= 7)] = "implausible"
+        # Compact int8 codes -> 6 MB Categorical instead of 327 MB object array (#63).
+        # 0: ok, 1: borderline, 2: suspect, 3: implausible
+        sev_codes = np.zeros(len(df), dtype=np.int8)
+        sev_codes[cls_i & (plen_arr >= 13) & (plen_arr <= 14)] = 1
+        sev_codes[cls_i & (plen_arr >= 15) & (plen_arr <= 17)] = 2
+        sev_codes[cls_i & ((plen_arr >= 18) | ((plen_arr >= 0) & (plen_arr <= 7)))] = 3
+        sev_codes[cls_ii & (plen_arr >= 8) & (plen_arr <= 10)] = 1
+        sev_codes[cls_ii & (plen_arr >= 5) & (plen_arr <= 7)] = 2
+        sev_codes[cls_ii & (((plen_arr >= 0) & (plen_arr <= 4)) | (plen_arr >= 45))] = 3
 
-        # Class II tiers (canonical 11-30).
-        cls_ii = cls == "II"
-        severity[cls_ii & (plen.between(8, 10))] = "borderline"
-        severity[cls_ii & (plen.between(5, 7))] = "suspect"
-        severity[cls_ii & (plen <= 4)] = "implausible"
-        severity[cls_ii & (plen >= 45)] = "implausible"
-
-        df["mhc_class_label_severity"] = severity
-        # Backwards-compatible binary flag — same semantics as v1.30.0:
-        # any row that's worse than "borderline".
-        df["mhc_class_label_suspect"] = severity.isin({"suspect", "implausible"})
+        df["mhc_class_label_severity"] = pd.Categorical.from_codes(
+            sev_codes, categories=pd.Index(["ok", "borderline", "suspect", "implausible"])
+        )
+        df["mhc_class_label_suspect"] = sev_codes >= 2
 
     # Drop rows whose curated class disagrees with the bimodal length
     # distribution (#182). One-line opt-in for training pipelines that
