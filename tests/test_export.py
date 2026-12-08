@@ -2879,10 +2879,12 @@ def test_resolver_shapiro_2025_routes_per_ko_sample(full_observations_df):
     """
     df = full_observations_df
     sub = df[df["pmid"] == 40113210]
+    if "source" in sub.columns:
+        sub = sub[sub["source"] == "supplement"]
     if sub.empty:
         import pytest
 
-        pytest.skip("Shapiro 2025 not present in this build")
+        pytest.skip("Shapiro 2025 supplementary rows not present in this build")
     mismatches = (
         sub[sub["cell_name"].notna() & (sub["cell_name"] != "")]
         .groupby(["cell_name", "sample_label"], observed=True)

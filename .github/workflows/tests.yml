@@ -9,8 +9,8 @@ env:
   # scripts/publish_ci_corpus.sh (tag ci-corpus-<CORPUS_VERSION>).
   # Changing this invalidates the integration job's cache so CI pulls the
   # new corpus.  release-build.yml carries its own copy of this value.
-  CORPUS_VERSION: v4
-  CORPUS_MANIFEST_SHA256: 2318bc53cdae228285218991d58fbcc2bd7266327cec1dd3ed9a03b1c944a5b7
+  CORPUS_VERSION: v5
+  CORPUS_MANIFEST_SHA256: e7137fc165fb46ab7780c2e41829775bd8c0b415ea4765de9635d04868cc802d
   PYTEST_ADDOPTS: "-ra"
   PYTHONUNBUFFERED: "1"
 
@@ -137,10 +137,9 @@ jobs:
   # provenance must fail before tests.
   integration:
     runs-on: ubuntu-latest
-    # The previous 20-minute cap canceled #714 and #717 during hosted-runner
-    # slowdowns; #717's 96 integration tests passed before job cancellation.
-    # Allow wrap-up and coverage upload without weakening the full gate (#718).
-    timeout-minutes: 30
+    # The previous 30-minute cap fit ci-corpus-v4 (4.4M rows); ci-corpus-v5
+    # grows to 6.35M rows and 108 integration tests under --cov=hitlist (#678).
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
