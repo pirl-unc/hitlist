@@ -1484,9 +1484,13 @@ def _load_peptide_index(
                     o_blank = (
                         outcome.astype("string").fillna("").str.strip().eq("").to_numpy(dtype=bool)
                     )
-                df["ms_outcome_status"] = pd.Categorical.from_codes(
-                    o_blank.astype(np.int8),
-                    categories=pd.Index(["positive_result", "curated_ligand_table"]),
+                ms_outcome_labels = np.array(
+                    ["positive_result", "curated_ligand_table"], dtype=object
+                )
+                df["ms_outcome_status"] = pd.Series(
+                    ms_outcome_labels[o_blank.astype(np.int8)],
+                    index=df.index,
+                    dtype="str",
                 )
         elif not set(ANNOTATION_COLUMNS) <= set(df):
             annotate_assays(df)
@@ -1742,8 +1746,9 @@ def _load_peptide_index(
         sev_codes[cls_ii & (plen_arr >= 5) & (plen_arr <= 7)] = 2
         sev_codes[cls_ii & (((plen_arr >= 0) & (plen_arr <= 4)) | (plen_arr >= 45))] = 3
 
-        df["mhc_class_label_severity"] = pd.Categorical.from_codes(
-            sev_codes, categories=pd.Index(["ok", "borderline", "suspect", "implausible"])
+        sev_labels = np.array(["ok", "borderline", "suspect", "implausible"], dtype=object)
+        df["mhc_class_label_severity"] = pd.Series(
+            sev_labels[sev_codes], index=df.index, dtype="object"
         )
         df["mhc_class_label_suspect"] = sev_codes >= 2
 
