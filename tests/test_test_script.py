@@ -30,8 +30,11 @@ def _stub_env(
         executable.write_text(f"#!/bin/sh\n{body}\n")
         executable.chmod(0o755)
 
-    return dict(
-        os.environ,
+    env = dict(os.environ)
+    # Strip inherited phase-specific CI env vars so tests exercise explicit inputs cleanly.
+    for key in ("TEST_SH_UNIT_MAX", "TEST_SH_INTEGRATION_MAX", "TEST_SH_CPU_RESERVE"):
+        env.pop(key, None)
+    env.update(
         PATH=f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
         PER_WORKER_GB="2.5",
         INTEGRATION_PER_WORKER_GB="5",
@@ -41,6 +44,7 @@ def _stub_env(
         TEST_SH_MAX=str(worker_max),
         **extra_env,
     )
+    return env
 
 
 def _split_invocations(args):
