@@ -5,9 +5,11 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
+import openpyxl
 import pandas as pd
 import pytest
 
+from hitlist.curation import load_pmid_overrides
 from hitlist.processing_assays import (
     ENDPOINT_FAMILY_VALUES,
     EXTRACTION_METHOD_VALUES,
@@ -23,6 +25,10 @@ from hitlist.processing_assays import (
     load_processing_assays_registry,
     normalize_machinery_tokens,
     normalize_processing_assay_table,
+    parse_deeptap_ds868_table,
+    parse_marijt_2018_teipp_xml,
+    parse_mcshan_morozov_2021_tapbpr_workbook,
+    parse_peters_ds613_tap_table,
     summarize_processing_assays,
     validate_processing_assays_frame,
     write_processing_assays_parquet,
@@ -36,15 +42,26 @@ def test_processing_assays_registry_loads_and_validates():
         "evnouchidou_2008_erap1_internal",
         "invitrospi_2023_proteasome",
         "peters_2003_tap_affinity",
+        "deeptap_2023_tap_classification",
+        "marijt_2018_teipp_panel",
         "bashirova_2020_tapasin_dependence",
         "hartman_2010_cell_free_class2",
-        "morozov_tapbpr_capture_tracking",
+        "mcshan_morozov_2021_tapbpr",
+        "morozov_2016_tapbpr_editing",
+        "anjanappa_2020_disulfide_mhc",
+        "cytosolic_extract_rec_mhc_capture_tracking",
     }
     assert expected <= set(registry.keys())
     assert registry["maben_2021_erap1_kinetics"]["processing_pathway"] == "cell_free_erap_digest"
     assert registry["peters_2003_tap_affinity"]["processing_pathway"] == "purified_tap_transport"
     assert registry["invitrospi_2023_proteasome"]["pmid"] == 36627305
-    assert isinstance(ingestible_processing_assay_datasets(), list)
+    assert registry["morozov_2016_tapbpr_editing"]["pmid"] == 26869717
+    assert set(ingestible_processing_assay_datasets()) >= {
+        "peters_2003_tap_affinity",
+        "deeptap_2023_tap_classification",
+        "marijt_2018_teipp_panel",
+        "mcshan_morozov_2021_tapbpr",
+    }
 
 
 def test_normalize_machinery_tokens_sorts_and_deduplicates():
@@ -266,3 +283,109 @@ def test_empty_build_and_summary_and_vocabularies(tmp_path: Path):
     assert "viral_inhibitor" in PERTURBATION_MODE_VALUES
     assert {"none", "cis", "trans"} <= SPLICE_TYPE_VALUES
     assert "tap_ic50" in ENDPOINT_FAMILY_VALUES
+
+
+def test_parse_ds613_and_ds868_tap_tables(tmp_path: Path):
+    wb613 = openpyxl.Workbook()
+    ws613 = wb613.active
+    assert ws613 is not None
+    ws613.title = "regression_DS613"
+    ws613.append(["peptide", "log(IC50_relative)", "IC50(nM)", "label", "binary_label"])
+    ws613.append(["NKADVILKY", -4.605, 4.00068, 0.91, 1])
+    ws613.append(["RRYNASTEL", 0.0, 400.0, 0.5, 1])
+    p613 = tmp_path / "regression_DS613.xlsx"
+    wb613.save(p613)
+
+    df613 = parse_peters_ds613_tap_table(p613)
+    assert len(df613) == 2
+    assert set(df613["endpoint"]) == {"tap_ic50"}
+    assert set(df613["quant_unit"]) == {"nM"}
+    assert set(df613["included_processing_stages"]) == {"tap_transport"}
+    assert all("mhc_binding" in s for s in df613["excluded_processing_stages"])
+    assert df613.loc[0, "source_sha256"].startswith("ffcebdf10880b42a")
+
+    wb868 = openpyxl.Workbook()
+    ws868 = wb868.active
+    assert ws868 is not None
+    ws868.title = "DS868"
+    ws868.append(["peptide", "source", "label", "length", "overlap"])
+    ws868.append(["AAAAAAAAY", "MHCBN; DS613", 1, 9, "Yes"])
+    ws868.append(["SLLQHLIGLAAA", "literature", 0, 12, "No"])
+    p868 = tmp_path / "classification_DS868.xlsx"
+    wb868.save(p868)
+
+    df868 = parse_deeptap_ds868_table(p868)
+    assert len(df868) == 2
+    assert set(df868["endpoint"]) == {"tap_affinity"}
+    assert set(df868["quant_unit"]) == {"binary_binder"}
+    assert df868.loc[1, "value_status"] == "zero_reported"
+    assert "ds613_overlap=No" in df868.loc[1, "source_locator"]
+    assert df868.loc[0, "source_sha256"].startswith("d8abb6de0ab8df63")
+
+
+def test_parse_marijt_2018_teipp_xml_and_pmid_override(tmp_path: Path):
+    xml = """<article><table-wrap><table>
+    <tr><th>#</th><th>Gene</th><th>Peptide</th><th>Accession</th><th>IC50</th><th>Tissue</th><th>N</th><th>C</th><th>Rep</th></tr>
+    <tr><td>Ubiquitous TEIPP</td></tr>
+    <tr><td>p14</td><td>LRPAP1</td><td>FLGPWPAAS</td><td>D6REW6</td><td>353</td><td>All</td><td>++</td><td>++</td><td>14/14</td></tr>
+    <tr><td>Tissue-specific TEIPP</td></tr>
+    <tr><td>p30</td><td>IFI30</td><td>LLLDVPTAAV</td><td>M0QZG3</td><td>10</td><td>Mixed</td><td>++</td><td>++</td><td>5/8</td></tr>
+    </table></table-wrap></article>"""
+    p_xml = tmp_path / "PMC6122969.1.xml"
+    p_xml.write_text(xml, encoding="utf-8")
+
+    df = parse_marijt_2018_teipp_xml(p_xml)
+    assert len(df) == 2
+    assert list(df["peptide"]) == ["FLGPWPAAS", "LLLDVPTAAV"]
+    assert list(df["substrate_id"]) == ["LRPAP1", "IFI30"]
+    assert list(df["substrate_uniprot"]) == ["D6REW6", "M0QZG3"]
+    assert set(df["mhc_allele_set"]) == {"HLA-A*02:01"}
+    assert set(df["excluded_processing_stages"]) == {"tap_transport"}
+    assert df.loc[0, "arm_id"] == "518a2_tap1_ko_ubiquitous_teipp"
+    assert df.loc[1, "arm_id"] == "518a2_tap1_ko_tissue_specific_teipp"
+    assert df.loc[0, "source_sha256"].startswith("94bbbfcc3c745cba")
+
+    overrides = load_pmid_overrides()
+    assert 30115740 in overrides
+    sample_ids = {s["condition_id"] for s in overrides[30115740]["ms_samples"]}
+    assert {
+        "marijt_2018_518a2_wt",
+        "marijt_2018_518a2_tap1_ko",
+        "marijt_2018_t2_tap_deficient",
+    } <= sample_ids
+
+
+def test_parse_mcshan_morozov_2021_tapbpr_workbook(tmp_path: Path):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.title = "Figure 5"
+    ws.append(["Figure 5d left (same data to Supplementary Fig 7b)"])
+    ws.append(
+        ["IC50 measurements by FP; values are mP", "Replicate 1", "Replicate 2", "Replicate 3"]
+    )
+    ws.append(["log [peptide] nM", "TAX9 - TAPBPR WT", None, None, None, "KLL15 - TAPBPR WT"])
+    ws.append([0, 100.1, 93.0, 96.5, None, 98.6, 96.3, 97.4])
+    ws.append([2, 15.9, 19.2, 17.5, None, 42.6, 40.8, 41.7])
+    ws.append([])
+    ws.append(
+        ["log [peptide] nM", "TAX9 - TAPBPR ΔALAS", None, None, None, "KLL15 - TAPBPR ΔG24-R36"]
+    )
+    ws.append([0, 105.2, 94.8, 100.0, None, 99.0, 95.0, 97.0])
+    p_xlsx = tmp_path / "41467_2021_23225_MOESM4_ESM.xlsx"
+    wb.save(p_xlsx)
+
+    df = parse_mcshan_morozov_2021_tapbpr_workbook(p_xlsx)
+    assert len(df) == 18
+    assert set(df["peptide"]) == {"LLFGYPVYV", "KLLEIPDPDKNWATL"}
+    assert set(df["enzyme_isoform"]) == {"TAPBPR_WT", "TAPBPR_dALAS", "TAPBPR_dG24-R36"}
+    assert set(df["processing_pathway"]) == {"tapbpr_bound_intermediate"}
+    assert set(df["included_processing_stages"]) == {"mhc_binding;tapbpr_editing"}
+    assert all(
+        "tap_transport" in s and "ms_detection" in s for s in df["excluded_processing_stages"]
+    )
+    assert df["tapbpr_present"].all()
+    mut_rows = df[df["enzyme_isoform"] != "TAPBPR_WT"]
+    assert set(mut_rows["perturbation_mode"]) == {"loss_of_function"}
+    assert all(s.endswith("_tapbpr_wt") for s in mut_rows["control_arm_id"])
+    assert df.loc[0, "source_sha256"].startswith("558f2109f9a919db")

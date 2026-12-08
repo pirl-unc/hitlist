@@ -125,7 +125,7 @@ studies:
   - dataset_id: peters_2003_tap_affinity
     pmid: 12902473
     doi: "10.4049/jimmunol.171.4.1741"
-    study_label: "Peters 2003 — Quantitative human TAP binding & transport affinity library"
+    study_label: "Peters 2003 / Diez-Rivero 2010 (DS613) — Quantitative human TAP binding affinity library"
     stage: "stage_2_tap_transport"
     processing_pathway: "purified_tap_transport"
     active_machinery:
@@ -144,16 +144,108 @@ studies:
     ms1_resolution_tier: "non_ms"
     prep_protocol: "biochemical_assay"
     organism_name: "Homo sapiens"
+    source_organism: "Homo sapiens"
+    mhc_species: ""
     mhc_class: "I"
     endpoints:
       - tap_ic50
-      - tap_affinity
-    ingestion_status: "tracked_pending_source_pin"
-    license_status: "public_literature_table"
+    ingestion_status: "ingestible"
+    license_status: "apache_2_0_redistributed_benchmark"
+    source_assets:
+      - filename: "regression_DS613.xlsx"
+        role: "ds613_quantitative_human_tap_ic50"
+        url: "https://raw.githubusercontent.com/zjupgx/DeepTAP/d2dad5bdea146ecc245304f509e97ae8137f94fd/data/reg_data/regression_DS613.xlsx"
+        sha256: "ffcebdf10880b42ac1042add7c57c26db42e76bf89be4ef13c629bb218cf3f01"
+        size_bytes: 40252
     notes: >
-      Canonical quantitative human TAP binding/transport affinity benchmark across
-      9-mers and N-terminally extended precursors, building on van Endert (1994,
-      PMID 7895159), Uebel (1997, PMID 9256420), and Daniel (1998, PMID 9670935) (#1093).
+      Canonical 613-peptide quantitative human microsomal TAP binding affinity
+      benchmark (DS613; IC50 in nM calibrated to reference RRYNASTEL = 400 nM),
+      compiled from Peters 2003 (PMID 12902473), Daniel 1998 (PMID 9670935),
+      van Endert 1994 (PMID 7895159), Uebel 1997 (PMID 9256420), and Diez-Rivero
+      2010 (PMID 19705485), pinned from Apache-2.0 zjupgx/DeepTAP (PMID 37454505) (#1093).
+
+  - dataset_id: deeptap_2023_tap_classification
+    pmid: 37454505
+    doi: "10.1016/j.compbiomed.2023.107247"
+    study_label: "Zhang 2023 (DeepTAP DS868) — Length-diverse (6-17 aa) human TAP binding classification"
+    stage: "stage_2_tap_transport"
+    processing_pathway: "purified_tap_transport"
+    active_machinery:
+      - TAP1
+      - TAP2
+    absent_machinery:
+      - B2M
+      - ERAP1
+      - ERAP2
+      - MHC
+      - TAPBP
+      - proteasome
+    mhc_construct: "none"
+    extraction_method: "microsomal_membrane"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "biochemical_assay"
+    organism_name: "Homo sapiens"
+    source_organism: "Homo sapiens"
+    mhc_species: ""
+    mhc_class: "I"
+    endpoints:
+      - tap_affinity
+    ingestion_status: "ingestible"
+    license_status: "apache_2_0_redistributed_benchmark"
+    source_assets:
+      - filename: "classification_DS868.xlsx"
+        role: "ds868_length_diverse_tap_classification"
+        url: "https://raw.githubusercontent.com/zjupgx/DeepTAP/d2dad5bdea146ecc245304f509e97ae8137f94fd/data/cla_data/classification_DS868.xlsx"
+        sha256: "d8abb6de0ab8df63d3ef3e19d5239bb1e2a0b134b96cf8e7cac49204d01fd5b8"
+        size_bytes: 36603
+    notes: >
+      868-peptide human TAP binding benchmark spanning lengths 6-17 aa (including
+      255 peptides outside DS613 from MHCBN and primary literature). Preserves
+      upstream source provenance and DS613 overlap status in source_locator (#1093).
+
+  - dataset_id: marijt_2018_teipp_panel
+    pmid: 30115740
+    doi: "10.1084/jem.20180577"
+    study_label: "Marijt 2018 — TAP-deficient human TEIPP neoantigen panel (Table 1)"
+    stage: "stage_2_tap_transport"
+    processing_pathway: "endogenous_whole_cell"
+    active_machinery:
+      - B2M
+      - ERAP1
+      - MHC
+      - TAPBP
+    absent_machinery:
+      - TAP1
+      - TAP2
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "biochemical_assay"
+    organism_name: "Homo sapiens"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    cell_line_name: "518A2"
+    source_tissue: "Melanoma"
+    mhc_class: "I"
+    source_accessions:
+      - PMC6122969
+    endpoints:
+      - mhc_capture_detection
+    ingestion_status: "ingestible"
+    license_status: "cc_by_nc_sa_4_0"
+    source_assets:
+      - filename: "PMC6122969.1.xml"
+        role: "pmc_fulltext_table1_teipp_candidates"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC6122969.1/PMC6122969.1.xml"
+        sha256: "94bbbfcc3c745cba4474632d625c2bd5b5b607e69469564ec98fa6e45a516352"
+        size_bytes: 140368
+    notes: >
+      16 verified human HLA-A*02:01 TAP-independent TEIPP self-neoantigens
+      (including LRPAP1 FLGPWPAAS and IFI30 LLLDVPTAAV) presented by TAP-deficient
+      human tumor cells (518A2 TAP1-KO / T2), with UniProt accession, gene symbol,
+      ubiquitous vs tissue-specific classification, and HLA-A*02:01 IC50 (nM) (#1093).
 
   - dataset_id: bashirova_2020_tapasin_dependence
     pmid: 33097667
@@ -207,13 +299,14 @@ studies:
       Reductionist cell-free MHC-II antigen processing system with purified Cathepsin
       B/H/S and soluble recombinant HLA-DR1 +/- HLA-DM at endosomal pH ~5.0 (#1096).
 
-  - dataset_id: morozov_tapbpr_capture_tracking
+  - dataset_id: mcshan_morozov_2021_tapbpr
     pmid: 34039964
     doi: "10.1038/s41467-021-23225-6"
-    study_label: "Morozov / McShan — TAPBPR-assisted & recombinant MHC-I peptide capture tracking"
+    study_label: "McShan / Morozov 2021 — TAPBPR WT vs scoop-loop/trap-mutant HLA-A*02:01 peptide loading"
     stage: "arms_1_2_cytosolic_capture"
     processing_pathway: "tapbpr_bound_intermediate"
     active_machinery:
+      - B2M
       - MHC
       - TAPBPR
     absent_machinery:
@@ -229,12 +322,127 @@ studies:
     ms1_resolution_tier: "non_ms"
     prep_protocol: "biochemical_assay"
     organism_name: "Homo sapiens"
+    source_organism: "Human T-lymphotropic virus 1"
+    mhc_species: "Homo sapiens"
+    mhc_class: "I"
+    source_accessions:
+      - PMC8154891
+    endpoints:
+      - mhc_capture_intensity
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "41467_2021_23225_MOESM4_ESM.xlsx"
+        role: "mcshan_morozov_2021_source_data"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC8154891.1/41467_2021_23225_MOESM4_ESM.xlsx"
+        sha256: "558f2109f9a919dba2fdb59bf5604ae4b4c4a8e9747636df62ca5bd5659734b9"
+        size_bytes: 5757086
+    notes: >
+      Cell-free recombinant HLA-A*02:01 + TAPBPR (WT vs dALAS scoop-loop mutant vs
+      dG24-R36 peptide-trap deletion) fluorescence-polarization competitive loading
+      curves across TAX8 (LFGYPVYV), TAX9 (LLFGYPVYV), TAX10 (LLFGGYPVYV),
+      TAX11 (LLFGGGYPVYV), TAX12 (LLFGGGGYPVYV), and KLL15 (KLLEIPDPDKNWATL)
+      from Figure 5d and Supplementary Fig 8b/8c (#1097).
+
+  - dataset_id: morozov_2016_tapbpr_editing
+    pmid: 26869717
+    doi: "10.1073/pnas.1519894113"
+    study_label: "Morozov 2016 — TAPBPR interaction with MHC-I promotes peptide editing (PNAS)"
+    stage: "arms_1_2_cytosolic_capture"
+    processing_pathway: "tapbpr_bound_intermediate"
+    active_machinery:
+      - B2M
+      - MHC
+      - TAPBPR
+    absent_machinery:
+      - ERAP1
+      - ERAP2
+      - TAP1
+      - TAP2
+      - TAPBP
+      - proteasome
+    mhc_construct: "tapbpr_assisted_recombinant"
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "biochemical_assay"
+    organism_name: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    mhc_class: "I"
+    source_accessions:
+      - PMC4776512
+    endpoints:
+      - mhc_capture_detection
+    ingestion_status: "no_public_machine_readable_table"
+    license_status: "public_literature_audit"
+    notes: >
+      Foundational TAPBPR-MHC-I peptide editing paper (true PMID 26869717,
+      PMC4776512; note #1097 had a typo 26861927). Biochemical SPR/FP/SEC
+      analysis without deposited machine-readable peptide capture tables (#1097).
+
+  - dataset_id: anjanappa_2020_disulfide_mhc
+    pmid: 32161266
+    doi: "10.1038/s41467-020-14862-4"
+    study_label: "Anjanappa / Springer 2020 — Disulfide-stabilized empty HLA-A*02:01 (Y84C/A139C) native MS"
+    stage: "arms_1_2_cytosolic_capture"
+    processing_pathway: "cytosolic_extract_rec_mhc_capture"
+    active_machinery:
+      - B2M
+      - MHC
+    absent_machinery:
+      - ERAP1
+      - ERAP2
+      - TAP1
+      - TAP2
+      - TAPBP
+      - TAPBPR
+      - proteasome
+    mhc_construct: "disulfide_empty_recombinant"
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "DDA"
+    prep_protocol: "biochemical_assay"
+    organism_name: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    mhc_class: "I"
+    source_accessions:
+      - PXD016708
+    endpoints:
+      - mhc_capture_detection
+    ingestion_status: "raw_native_ms_peaklists_only"
+    license_status: "cc_by_4_0"
+    notes: >
+      Native MS and structural study of disulfide-stabilized empty recombinant
+      HLA-A*02:01 (Y84C/A139C). PRIDE PXD016708 contains native-MS peaklists and
+      raw spectra rather than a tabular cytosolic-extract peptide capture table (#1097).
+
+  - dataset_id: cytosolic_extract_rec_mhc_capture_tracking
+    pmid: null
+    doi: ""
+    study_label: "Arms 1 & 2 — Digitonin cytosolic extract + recombinant MHC-I (+/- ERAP1/2) capture tracking"
+    stage: "arms_1_2_cytosolic_capture"
+    processing_pathway: "cytosolic_extract_rec_mhc_capture"
+    active_machinery:
+      - B2M
+      - MHC
+      - proteasome
+    absent_machinery:
+      - ERAP1
+      - ERAP2
+      - TAP1
+      - TAP2
+      - TAPBP
+    mhc_construct: "disulfide_empty_recombinant"
+    extraction_method: "digitonin_cytosol"
+    organism_name: "Homo sapiens"
+    mhc_species: "Homo sapiens"
     mhc_class: "I"
     endpoints:
       - mhc_capture_detection
-    ingestion_status: "tracked_pending_source_audit"
-    license_status: "public_literature_audit"
+      - mhc_capture_intensity
+    ingestion_status: "tracked_pending_public_data"
+    license_status: "pending_public_deposit"
     notes: >
-      Tracks TAPBPR-stabilized peptide-receptive MHC-I capture and disulfide-stabilized
-      empty recombinant MHC-I (Y84C/A139C) cytosolic extract capture studies (+/- ERAP1/2)
-      under #1097. Source-table availability audit runs in PR 2.
+      Schema-ready placeholder tracking Arm 1 (cytosolic_extract_rec_mhc_capture)
+      and Arm 2 (cytosolic_extract_rec_erap_mhc_capture) digitonin cytosolic
+      extract + recombinant/empty MHC-I +/- ERAP1/2 MS capture cohorts as public
+      tables are deposited (#1097).

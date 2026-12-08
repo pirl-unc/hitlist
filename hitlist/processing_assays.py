@@ -30,6 +30,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 import urllib.request
 from collections.abc import Iterable
 from functools import lru_cache
@@ -132,6 +133,7 @@ DEFAULT_PATHWAY_STAGES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "plc_tapasin_editing",
             "tapbpr_editing",
             "mhc_binding",
+            "ms_detection",
         ),
     ),
     "cytosolic_extract_rec_mhc_capture": (
@@ -150,6 +152,7 @@ DEFAULT_PATHWAY_STAGES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "tap_transport",
             "erap_trimming",
             "plc_tapasin_editing",
+            "ms_detection",
         ),
     ),
     "cell_free_reconstituted_class2": (
@@ -1337,11 +1340,427 @@ def fetch_processing_assay_sources(
     return resolved
 
 
+def parse_peters_ds613_tap_table(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse DS613 quantitative human microsomal TAP binding affinity table (#1093)."""
+    import openpyxl
+
+    from .quantitative_ms import parse_quantitative_cell
+
+    path = Path(xlsx_path)
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    try:
+        ws = wb[wb.sheetnames[0]]
+        it = ws.iter_rows(values_only=True)
+        header = [str(c or "").strip() for c in next(it, ())]
+        h_idx = {h: i for i, h in enumerate(header)}
+        pep_col = h_idx.get("peptide")
+        ic50_col = h_idx.get("IC50(nM)")
+        log_col = h_idx.get("log(IC50_relative)")
+        bin_col = h_idx.get("binary_label")
+        if pep_col is None or ic50_col is None:
+            raise ValueError(f"{path.name} missing required DS613 columns: {header}")
+
+        reg = load_processing_assays_registry().get("peters_2003_tap_affinity", {})
+        rows: list[dict[str, Any]] = []
+        for r_idx, row in enumerate(it, start=2):
+            if not row or pep_col >= len(row) or not row[pep_col]:
+                continue
+            pep = re.sub(r"[^A-Z]", "", str(row[pep_col]).strip().upper())
+            if not pep:
+                continue
+            raw_ic50 = row[ic50_col] if ic50_col < len(row) else None
+            q_val, q_raw, v_status, _lod, _lloq = parse_quantitative_cell(raw_ic50)
+            log_rel = row[log_col] if log_col is not None and log_col < len(row) else None
+            bin_lbl = row[bin_col] if bin_col is not None and bin_col < len(row) else None
+            loc = f"{ws.title}!R{r_idx};log_ic50_rel={log_rel};binary_label={bin_lbl}"
+            rid = _deterministic_assay_record_id(
+                "peters_2003_tap_affinity", (path.name, r_idx, pep)
+            )
+            rows.append(
+                {
+                    "assay_record_id": rid,
+                    "dataset_id": "peters_2003_tap_affinity",
+                    "pmid": reg.get("pmid", 12902473),
+                    "doi": str(reg.get("doi") or "10.4049/jimmunol.171.4.1741"),
+                    "study_label": str(reg.get("study_label") or "Peters 2003 / DS613"),
+                    "source_accession": "DS613",
+                    "source_file": path.name,
+                    "source_locator": loc,
+                    "processing_pathway": "purified_tap_transport",
+                    "active_machinery": "TAP1;TAP2",
+                    "absent_machinery": "B2M;ERAP1;ERAP2;MHC;TAPBP;proteasome",
+                    "mhc_construct": "none",
+                    "extraction_method": "microsomal_membrane",
+                    "organism_name": "Homo sapiens",
+                    "source_organism": "Homo sapiens",
+                    "mhc_species": "",
+                    "mhc_class": "I",
+                    "contrast_group_id": "human_tap_ds613_ic50",
+                    "arm_id": "human_tap_microsomal_binding",
+                    "control_arm_id": "",
+                    "perturbation_mode": "none",
+                    "peptide": pep,
+                    "endpoint": "tap_ic50",
+                    "assay_method": "microsomal_tap_binding",
+                    "quant_value": q_val,
+                    "quant_raw": q_raw,
+                    "quant_unit": "nM",
+                    "qualifier": "=" if v_status in {"observed", "zero_reported"} else "",
+                    "value_status": v_status,
+                    "eligibility_status": "admitted"
+                    if v_status in {"observed", "zero_reported"}
+                    else "retained_non_observed",
+                }
+            )
+    finally:
+        wb.close()
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
+def parse_deeptap_ds868_table(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse DeepTAP DS868 length-diverse (6-17 aa) human TAP binding classification table (#1093)."""
+    import openpyxl
+
+    from .quantitative_ms import parse_quantitative_cell
+
+    path = Path(xlsx_path)
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    try:
+        ws = wb[wb.sheetnames[0]]
+        it = ws.iter_rows(values_only=True)
+        header = [str(c or "").strip() for c in next(it, ())]
+        h_idx = {h: i for i, h in enumerate(header)}
+        pep_col = h_idx.get("peptide")
+        lbl_col = h_idx.get("label")
+        src_col = h_idx.get("source")
+        ov_col = h_idx.get("overlap")
+        if pep_col is None or lbl_col is None:
+            raise ValueError(f"{path.name} missing required DS868 columns: {header}")
+
+        reg = load_processing_assays_registry().get("deeptap_2023_tap_classification", {})
+        rows: list[dict[str, Any]] = []
+        for r_idx, row in enumerate(it, start=2):
+            if not row or pep_col >= len(row) or not row[pep_col]:
+                continue
+            pep = re.sub(r"[^A-Z]", "", str(row[pep_col]).strip().upper())
+            if not pep:
+                continue
+            raw_lbl = row[lbl_col] if lbl_col < len(row) else None
+            q_val, q_raw, v_status, _lod, _lloq = parse_quantitative_cell(raw_lbl)
+            src_txt = (
+                str(row[src_col] or "").strip()
+                if src_col is not None and src_col < len(row)
+                else ""
+            )
+            ov_txt = (
+                str(row[ov_col] or "").strip() if ov_col is not None and ov_col < len(row) else ""
+            )
+            loc = f"{ws.title}!R{r_idx};source={src_txt};ds613_overlap={ov_txt}"
+            rid = _deterministic_assay_record_id(
+                "deeptap_2023_tap_classification", (path.name, r_idx, pep)
+            )
+            rows.append(
+                {
+                    "assay_record_id": rid,
+                    "dataset_id": "deeptap_2023_tap_classification",
+                    "pmid": reg.get("pmid", 37454505),
+                    "doi": str(reg.get("doi") or "10.1016/j.compbiomed.2023.107247"),
+                    "study_label": str(reg.get("study_label") or "Zhang 2023 / DS868"),
+                    "source_accession": "DS868",
+                    "source_file": path.name,
+                    "source_locator": loc,
+                    "processing_pathway": "purified_tap_transport",
+                    "active_machinery": "TAP1;TAP2",
+                    "absent_machinery": "B2M;ERAP1;ERAP2;MHC;TAPBP;proteasome",
+                    "mhc_construct": "none",
+                    "extraction_method": "microsomal_membrane",
+                    "organism_name": "Homo sapiens",
+                    "source_organism": "Homo sapiens",
+                    "mhc_species": "",
+                    "mhc_class": "I",
+                    "contrast_group_id": "human_tap_ds868_classification",
+                    "arm_id": "human_tap_microsomal_binding_binary",
+                    "control_arm_id": "",
+                    "perturbation_mode": "none",
+                    "peptide": pep,
+                    "endpoint": "tap_affinity",
+                    "assay_method": "microsomal_tap_binding",
+                    "quant_value": q_val,
+                    "quant_raw": q_raw,
+                    "quant_unit": "binary_binder",
+                    "qualifier": "=" if v_status in {"observed", "zero_reported"} else "",
+                    "value_status": v_status,
+                    "eligibility_status": "admitted"
+                    if v_status in {"observed", "zero_reported"}
+                    else "retained_non_observed",
+                }
+            )
+    finally:
+        wb.close()
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
+def parse_marijt_2018_teipp_xml(xml_path: str | Path) -> pd.DataFrame:
+    """Parse Marijt 2018 (PMID 30115740, PMC6122969) Table 1 human TAP-deficient TEIPP panel (#1093)."""
+    from .quantitative_ms import parse_quantitative_cell
+
+    path = Path(xml_path)
+    xml_txt = path.read_text(encoding="utf-8", errors="replace")
+    tables = re.findall(r"<table-wrap[^>]*>(.*?)</table-wrap>", xml_txt, re.S)
+    if not tables:
+        raise ValueError(f"{path.name} contains no <table-wrap> elements")
+
+    reg = load_processing_assays_registry().get("marijt_2018_teipp_panel", {})
+    rows: list[dict[str, Any]] = []
+    cur_group = "teipp"
+    for r_idx, tr in enumerate(re.findall(r"<tr[^>]*>(.*?)</tr>", tables[0], re.S), start=1):
+        cells = [
+            re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", c)).strip()
+            for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", tr, re.S)
+        ]
+        if not cells:
+            continue
+        if len(cells) == 1:
+            low = cells[0].lower()
+            if "ubiquitous" in low:
+                cur_group = "ubiquitous_teipp"
+            elif "tissue-specific" in low or "tissue specific" in low:
+                cur_group = "tissue_specific_teipp"
+            continue
+        if not re.match(r"^p\d+$", cells[0], re.I) or len(cells) < 5:
+            continue
+        cand_id, gene, raw_pep, uniprot, raw_ic50 = cells[:5]
+        pep = re.sub(r"[^A-Z]", "", raw_pep.upper())
+        if not pep:
+            continue
+        tissue_scope = cells[5] if len(cells) > 5 else ""
+        tcell_rep = cells[8] if len(cells) > 8 else ""
+        q_val, q_raw, v_status, _lod, _lloq = parse_quantitative_cell(raw_ic50)
+        rid = _deterministic_assay_record_id("marijt_2018_teipp_panel", (path.name, cand_id, pep))
+        rows.append(
+            {
+                "assay_record_id": rid,
+                "dataset_id": "marijt_2018_teipp_panel",
+                "pmid": reg.get("pmid", 30115740),
+                "doi": str(reg.get("doi") or "10.1084/jem.20180577"),
+                "study_label": str(reg.get("study_label") or "Marijt 2018 TEIPP"),
+                "source_accession": "PMC6122969",
+                "source_file": path.name,
+                "source_locator": f"Table1:r{r_idx}:{cand_id};tissue={tissue_scope};tcell_repertoire={tcell_rep}",
+                "processing_pathway": "endogenous_whole_cell",
+                "active_machinery": "B2M;ERAP1;MHC;TAPBP",
+                "absent_machinery": "TAP1;TAP2",
+                "mhc_construct": "native_endogenous",
+                "extraction_method": "whole_cell_ip",
+                "organism_name": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "mhc_species": "Homo sapiens",
+                "cell_line_name": "518A2",
+                "source_tissue": "Melanoma",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "contrast_group_id": "marijt_2018_518a2_tap1_ko_teipp",
+                "arm_id": f"518a2_tap1_ko_{cur_group}",
+                "control_arm_id": "518a2_tap_proficient_wt",
+                "perturbation_target": "TAP1",
+                "perturbation_mode": "knockout",
+                "peptide": pep,
+                "substrate_uniprot": uniprot,
+                "substrate_id": gene,
+                "endpoint": "mhc_capture_detection",
+                "assay_method": "tap_deficient_teipp_screen_hla_a2_ic50",
+                "quant_value": q_val,
+                "quant_raw": q_raw,
+                "quant_unit": "nM",
+                "qualifier": "=" if v_status in {"observed", "zero_reported"} else "",
+                "value_status": v_status,
+                "eligibility_status": "admitted"
+                if v_status in {"observed", "zero_reported"}
+                else "retained_non_observed",
+            }
+        )
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
+_MCSHAN_PEPTIDE_SPECS: dict[str, tuple[str, str, str]] = {
+    "TAX8": ("LFGYPVYV", "Human T-lymphotropic virus 1", "HTLV1_Tax_12_19"),
+    "TAX9": ("LLFGYPVYV", "Human T-lymphotropic virus 1", "HTLV1_Tax_11_19"),
+    "TAX10": ("LLFGGYPVYV", "Human T-lymphotropic virus 1", "HTLV1_Tax_10mer_G_ins"),
+    "TAX11": ("LLFGGGYPVYV", "Human T-lymphotropic virus 1", "HTLV1_Tax_11mer_GG_ins"),
+    "TAX12": ("LLFGGGGYPVYV", "Human T-lymphotropic virus 1", "HTLV1_Tax_12mer_GGG_ins"),
+    "KLL15": ("KLLEIPDPDKNWATL", "Homo sapiens", "KLL15"),
+}
+
+
+def _normalize_tapbpr_isoform(raw_label: str) -> tuple[str, str]:
+    cleaned = raw_label.replace(" ", "").upper()
+    if "WT" in cleaned:
+        return "TAPBPR_WT", "none"
+    if "ALAS" in cleaned:
+        return "TAPBPR_dALAS", "loss_of_function"
+    if "G24" in cleaned or "R36" in cleaned:
+        return "TAPBPR_dG24-R36", "loss_of_function"
+    return raw_label.strip(), "other"
+
+
+def parse_mcshan_morozov_2021_tapbpr_workbook(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse McShan / Morozov 2021 (PMID 34039964) TAPBPR competitive peptide-loading FP curves (#1097)."""
+    import openpyxl
+
+    from .quantitative_ms import parse_quantitative_cell
+
+    path = Path(xlsx_path)
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    reg = load_processing_assays_registry().get("mcshan_morozov_2021_tapbpr", {})
+    rows: list[dict[str, Any]] = []
+
+    try:
+        for sheet_name in ("Figure 5", "Supplementary Fig 8"):
+            if sheet_name not in wb.sheetnames:
+                continue
+            ws = wb[sheet_name]
+            grid = [list(r) for r in ws.iter_rows(values_only=True)]
+            panel_name = sheet_name.lower().replace(" ", "_")
+            cur_panel_tag = panel_name
+            r_idx = 0
+            while r_idx < len(grid):
+                row = grid[r_idx]
+                first = str(row[0] or "").strip() if row else ""
+                low = first.lower()
+                if low.startswith(("figure 5d", "supplementary fig 8")):
+                    cur_panel_tag = re.sub(r"[^a-z0-9]+", "_", low.split("(")[0]).strip("_")
+                    r_idx += 1
+                    continue
+                if low != "log [peptide] nm":
+                    r_idx += 1
+                    continue
+
+                # Discover (start_col, peptide_key, tapbpr_isoform, pert_mode) triplets on this header row.
+                series_specs: list[tuple[int, str, str, str]] = []
+                for c_idx in range(1, len(row)):
+                    cell_txt = str(row[c_idx] or "").strip()
+                    if not cell_txt or "-" not in cell_txt:
+                        continue
+                    pep_part, iso_part = [p.strip() for p in cell_txt.split("-", 1)]
+                    pep_key = pep_part.upper()
+                    if pep_key not in _MCSHAN_PEPTIDE_SPECS:
+                        continue
+                    isoform, p_mode = _normalize_tapbpr_isoform(iso_part)
+                    series_specs.append((c_idx, pep_key, isoform, p_mode))
+
+                # Read subsequent numeric concentration rows until blank / non-numeric col 0.
+                data_r = r_idx + 1
+                while data_r < len(grid):
+                    drow = grid[data_r]
+                    if not drow or drow[0] is None:
+                        break
+                    try:
+                        log_nm = float(str(drow[0]).strip())
+                    except ValueError:
+                        break
+                    if math.isnan(log_nm) or math.isinf(log_nm):
+                        break
+                    conc_um = (10.0**log_nm) * 1e-3
+
+                    for start_c, pep_key, isoform, p_mode in series_specs:
+                        pep_seq, src_org, sub_id = _MCSHAN_PEPTIDE_SPECS[pep_key]
+                        cg_id = f"mcshan2021_{cur_panel_tag}_{pep_key.lower()}"
+                        arm_id = f"{cur_panel_tag}_{pep_key.lower()}_{isoform.lower()}"
+                        ctrl_arm_id = (
+                            ""
+                            if isoform == "TAPBPR_WT"
+                            else f"{cur_panel_tag}_{pep_key.lower()}_tapbpr_wt"
+                        )
+                        for rep_i in range(3):
+                            col_c = start_c + rep_i
+                            raw_val = drow[col_c] if col_c < len(drow) else None
+                            q_val, q_raw, v_status, _lod, _lloq = parse_quantitative_cell(raw_val)
+                            rid = _deterministic_assay_record_id(
+                                "mcshan_morozov_2021_tapbpr",
+                                (sheet_name, data_r + 1, col_c + 1, pep_seq, isoform, rep_i + 1),
+                            )
+                            rows.append(
+                                {
+                                    "assay_record_id": rid,
+                                    "dataset_id": "mcshan_morozov_2021_tapbpr",
+                                    "pmid": reg.get("pmid", 34039964),
+                                    "doi": str(reg.get("doi") or "10.1038/s41467-021-23225-6"),
+                                    "study_label": str(
+                                        reg.get("study_label") or "McShan / Morozov 2021 TAPBPR"
+                                    ),
+                                    "source_accession": "PMC8154891",
+                                    "source_file": path.name,
+                                    "source_locator": f"{sheet_name}!R{data_r + 1}C{col_c + 1};log_nM={log_nm:.6g}",
+                                    "processing_pathway": "tapbpr_bound_intermediate",
+                                    "active_machinery": "B2M;MHC;TAPBPR",
+                                    "absent_machinery": "ERAP1;ERAP2;TAP1;TAP2;TAPBP;proteasome",
+                                    "mhc_construct": "tapbpr_assisted_recombinant",
+                                    "extraction_method": "purified_in_vitro",
+                                    "tapbpr_present": True,
+                                    "organism_name": "Homo sapiens",
+                                    "source_organism": src_org,
+                                    "mhc_species": "Homo sapiens",
+                                    "mhc_class": "I",
+                                    "mhc_allele_set": "HLA-A*02:01",
+                                    "contrast_group_id": cg_id,
+                                    "arm_id": arm_id,
+                                    "control_arm_id": ctrl_arm_id,
+                                    "perturbation_target": ""
+                                    if isoform == "TAPBPR_WT"
+                                    else "TAPBPR",
+                                    "perturbation_mode": p_mode,
+                                    "inhibitor_concentration_um": conc_um,
+                                    "enzyme_isoform": isoform,
+                                    "peptide": pep_seq,
+                                    "substrate_id": sub_id,
+                                    "endpoint": "mhc_capture_intensity",
+                                    "assay_method": "fluorescence_polarization_competition",
+                                    "quant_value": q_val,
+                                    "quant_raw": q_raw,
+                                    "quant_unit": "mP",
+                                    "qualifier": "="
+                                    if v_status in {"observed", "zero_reported"}
+                                    else "",
+                                    "value_status": v_status,
+                                    "replicate_id": str(rep_i + 1),
+                                    "eligibility_status": "admitted"
+                                    if v_status in {"observed", "zero_reported"}
+                                    else "retained_non_observed",
+                                }
+                            )
+                    data_r += 1
+                r_idx = data_r
+    finally:
+        wb.close()
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
 def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered partial-pathway dataset from verified source files."""
     registry = load_processing_assays_registry()
     if dataset_id not in registry:
         raise ValueError(f"Unknown processing assay dataset_id: {dataset_id!r}")
+    src = Path(source_dir)
+    if dataset_id == "peters_2003_tap_affinity":
+        target = src / "regression_DS613.xlsx"
+        if not target.is_file():
+            raise FileNotFoundError(f"DS613 TAP affinity table not found: {target}")
+        return parse_peters_ds613_tap_table(target)
+    if dataset_id == "deeptap_2023_tap_classification":
+        target = src / "classification_DS868.xlsx"
+        if not target.is_file():
+            raise FileNotFoundError(f"DS868 TAP classification table not found: {target}")
+        return parse_deeptap_ds868_table(target)
+    if dataset_id == "marijt_2018_teipp_panel":
+        target = src / "PMC6122969.1.xml"
+        if not target.is_file():
+            raise FileNotFoundError(f"Marijt 2018 PMC XML not found: {target}")
+        return parse_marijt_2018_teipp_xml(target)
+    if dataset_id == "mcshan_morozov_2021_tapbpr":
+        target = src / "41467_2021_23225_MOESM4_ESM.xlsx"
+        if not target.is_file():
+            raise FileNotFoundError(f"McShan/Morozov 2021 source workbook not found: {target}")
+        return parse_mcshan_morozov_2021_tapbpr_workbook(target)
     status = str(registry[dataset_id].get("ingestion_status") or "")
     raise ValueError(
         f"No processing assay ingestion adapter registered for dataset_id={dataset_id!r} "

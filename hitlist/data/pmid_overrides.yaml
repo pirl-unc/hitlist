@@ -24106,3 +24106,52 @@
         condition_material: cultured
         mhc_class: non-classical
         mhc: "HLA-E"
+
+  - pmid: 30115740
+    study_label: "Marijt 2018 — TAP-deficient human TEIPP neoantigen screen (518A2 TAP1-KO / T2)"
+    title: "Identification of non-mutated neoantigens presented by TAP-deficient tumors"
+    species: "Homo sapiens"
+    override: cell_line
+    note: >
+      Human TAP-independent self-neoantigen (TEIPP) discovery comparing TAP-proficient
+      518A2 melanoma cells against CRISPR TAP1 knockout (518A2 TAP1 KO) and TAP-deficient
+      T2 lymphoblastoid cells on HLA-A*02:01 (Marijt et al., J Exp Med 2018, PMC6122969,
+      doi:10.1084/jem.20180577). Table 1 verified TEIPP candidates are also ingested into
+      processing_assays.parquet (marijt_2018_teipp_panel). #1093.
+    perturbations:
+      - "TAP1 CRISPR/Cas9 knockout (518A2 melanoma)"
+      - "TAP-deficient T2 background"
+    ms_samples:
+      - sample_label: "518A2 melanoma (TAP-proficient WT)"
+        condition: "unperturbed"
+        condition_id: marijt_2018_518a2_wt
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC6122969 Results & Materials and Methods (518A2 WT vs TAP1 KO)"
+        condition_control: untreated
+        condition_control_for: marijt_2018_518a2_tap1_ko
+        condition_knockout_genes: "none"
+        condition_material: cultured
+        mhc_class: "I"
+        mhc: "HLA-A*02:01"
+      - sample_label: "518A2 melanoma (TAP1 KO)"
+        condition: "TAP1 CRISPR/Cas9 knockout"
+        condition_id: marijt_2018_518a2_tap1_ko
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC6122969 Results & Materials and Methods (518A2 TAP1 KO)"
+        condition_combination: single
+        condition_knockout_genes: "TAP1"
+        condition_material: cultured
+        mhc_class: "I"
+        mhc: "HLA-A*02:01"
+      - sample_label: "T2 lymphoblastoid (TAP-deficient)"
+        condition: "TAP-deficient background (T2)"
+        condition_id: marijt_2018_t2_tap_deficient
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC6122969 Results & Materials and Methods (T2 TAP-deficient line)"
+        condition_background: TAP_deficient
+        condition_material: cultured
+        mhc_class: "I"
+        mhc: "HLA-A*02:01"
