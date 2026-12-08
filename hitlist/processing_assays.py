@@ -2313,12 +2313,116 @@ def parse_bashirova_2020_tapasin_dependence() -> pd.DataFrame:
     return _finalize_processing_assays_frame(pd.DataFrame(rows))
 
 
+def parse_hartman_2010_cell_free_class2() -> pd.DataFrame:
+    """Emit Hartman 2010 (PMID 21037588) cell-free CatB/H/S + HLA-DR1 + HLA-DM epitopes (#1096)."""
+    reg = load_processing_assays_registry().get("hartman_2010_cell_free_class2", {})
+    pmid = int(reg.get("pmid", 21037588))
+    doi = str(reg.get("doi") or "10.1038/nm.2248")
+    study_label = str(
+        reg.get("study_label")
+        or "Hartman 2010 — Cell-free reconstituted Class II processing (CatB/H/S + DR1 +/- DM)"
+    )
+    substrates: dict[str, dict[str, Any]] = reg.get("substrates") or {}
+    epitopes: list[dict[str, Any]] = reg.get("epitopes") or []
+    rows: list[dict[str, Any]] = []
+    for rec in epitopes:
+        sub_id = str(rec["substrate_id"]).strip()
+        sub_meta = substrates.get(sub_id, {})
+        sub_seq = str(sub_meta.get("sequence") or "").strip().upper()
+        src_org = str(sub_meta.get("source_organism") or "Homo sapiens").strip()
+        pep = str(rec["peptide"]).strip().upper()
+        mod_raw = str(rec.get("modifications") or "").strip()
+        locator = str(rec.get("locator") or "").strip()
+        mass_da = float(rec["mass_da"]) if rec.get("mass_da") is not None else math.nan
+
+        start_pos: Any = pd.NA
+        end_pos: Any = pd.NA
+        n_flank = ""
+        c_flank = ""
+        is_n_term: Any = pd.NA
+        is_c_term: Any = pd.NA
+        if sub_seq and pep in sub_seq:
+            idx = sub_seq.find(pep)
+            s_pos = idx + 1
+            e_pos = idx + len(pep)
+            start_pos = s_pos
+            end_pos = e_pos
+            n_flank = sub_seq[max(0, idx - 15) : idx]
+            c_flank = sub_seq[e_pos : e_pos + 15]
+            is_n_term = s_pos == 1
+            is_c_term = e_pos == len(sub_seq)
+
+        rid = _deterministic_assay_record_id(
+            "hartman_2010_cell_free_class2",
+            (sub_id, pep, mod_raw, locator),
+        )
+        rows.append(
+            {
+                "assay_record_id": rid,
+                "dataset_id": "hartman_2010_cell_free_class2",
+                "pmid": pmid,
+                "doi": doi,
+                "study_label": study_label,
+                "source_accession": "PMC3058316",
+                "source_file": "NIHMS224657-supplement-1.pdf",
+                "source_locator": f"{locator};mass_da={mass_da:.2f}"
+                if not math.isnan(mass_da)
+                else locator,
+                "processing_pathway": "cell_free_reconstituted_class2",
+                "active_machinery": "CTSB;CTSH;CTSS;HLA-DM;HLA-DR1",
+                "absent_machinery": "CD74;HLA-DOA;HLA-DOB;IFI30;LGMN",
+                "mhc_construct": "soluble_recombinant",
+                "extraction_method": "purified_in_vitro",
+                "organism_name": "Homo sapiens",
+                "source_organism": src_org,
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "II",
+                "mhc_allele_set": "HLA-DRA*01:01/DRB1*01:01",
+                "contrast_group_id": f"hartman_2010_{sub_id.lower()}_dr1_dm",
+                "arm_id": f"hartman2010_{sub_id.lower()}_catbhs_dr1_dm_plus",
+                "control_arm_id": "",
+                "perturbation_target": "HLA-DM",
+                "perturbation_mode": "absent_vs_present",
+                "enzyme_isoform": "CTSB;CTSH;CTSS",
+                "peptide": pep,
+                "peptide_modifications_raw": mod_raw,
+                "substrate_sequence": sub_seq,
+                "substrate_id": sub_id,
+                "start_pos": start_pos,
+                "end_pos": end_pos,
+                "n_flank_15": n_flank,
+                "c_flank_15": c_flank,
+                "is_substrate_n_term": is_n_term,
+                "is_substrate_c_term": is_c_term,
+                "temperature_c": 37.0,
+                "ph": 5.0,
+                "instrument": "MALDI-TOF/TOF",
+                "acquisition_mode": "DDA",
+                "ms1_resolution_tier": "medium_res",
+                "prep_protocol": "enzymatic_digest",
+                "ip_antibody": "L243",
+                "ms_id_evidence": "msms",
+                "endpoint": "class2_cell_free_detection",
+                "assay_method": "cell_free_cathepsin_b_h_s_rec_hla_dr1_dm_maldi",
+                "quant_value": 1.0,
+                "quant_raw": "detected",
+                "quant_unit": "binary_detected",
+                "qualifier": "=",
+                "value_status": "observed",
+                "eligibility_status": "admitted",
+            }
+        )
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
 def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered partial-pathway dataset from verified source files."""
     registry = load_processing_assays_registry()
     if dataset_id not in registry:
         raise ValueError(f"Unknown processing assay dataset_id: {dataset_id!r}")
     src = Path(source_dir)
+    if dataset_id == "hartman_2010_cell_free_class2":
+        return parse_hartman_2010_cell_free_class2()
     if dataset_id == "bashirova_2020_tapasin_dependence":
         return parse_bashirova_2020_tapasin_dependence()
     if dataset_id == "invitrospi_2023_proteasome":

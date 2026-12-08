@@ -24155,3 +24155,25 @@
         condition_material: cultured
         mhc_class: "I"
         mhc: "HLA-A*02:01"
+
+  - pmid: 21037588
+    study_label: "Hartman 2010 — Cell-free reconstituted Class II processing (CatB/H/S + HLA-DR1 +/- DM)"
+    title: "A reductionist cell-free major histocompatibility complex class II antigen processing system identifies immunodominant epitopes"
+    species: "Homo sapiens"
+    override: cell_line
+    note: >
+      Reductionist cell-free MHC class II antigen processing system reconstituting purified
+      Cathepsin B, H, and S with soluble recombinant HLA-DR1 (HLA-DRA*01:01/DRB1*01:01)
+      and HLA-DM at endosomal pH 5.0 (no CD74/CLIP, no HLA-DO, no cellular trafficking;
+      Hartman et al., Nature Medicine 2010, PMC3058316, doi:10.1038/nm.2248). Verified
+      epitopes with recombinant substrate coordinates are also ingested into
+      processing_assays.parquet (hartman_2010_cell_free_class2). #1096.
+    ms_samples:
+      - sample_label: "Cell-free CatB/H/S + recombinant HLA-DR1 + HLA-DM (pH 5.0)"
+        condition: "cell-free reconstituted Class II processing (CatB/H/S + HLA-DR1 + HLA-DM, pH 5.0)"
+        condition_id: hartman_2010_cell_free_dr1_dm_plus
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3058316 Supplementary Tables 1, 3, 4 & Methods (pH 5.0, 37 C, L243 IP)"
+        mhc_class: "II"
+        mhc: "HLA-DRA*01:01/DRB1*01:01"

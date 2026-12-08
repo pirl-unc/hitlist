@@ -25,6 +25,7 @@ from hitlist.quantitative_ms import (
     parse_a375_2025_erap1_workbook,
     parse_aflalo_2025_b44_tapbpr_workbook,
     parse_altenburg_2026_mouse_tapbpr_workbook,
+    parse_alvaro_benito_2018_hla_dm_tables,
     parse_chen_2020_b51_erap1_workbook,
     parse_hap1_supplement_tables,
     parse_pollock_2021_tomahaq_tables,
@@ -63,8 +64,14 @@ def test_quantitative_ms_registry_loads_all_expected_studies():
         "altenburg_2026_mouse_tapbpr",
         "hermann_2015_tapbpr_editing",
         "altenburg_2024_tapbpr_reanalysis",
+        "alvaro_benito_2018_hla_dm",
+        "bararia_2020_ctss_fl",
+        "nanaware_2019_hla_do_ko",
     }
     assert expected <= set(registry.keys())
+    assert registry["bararia_2020_ctss_fl"]["ingestion_status"] == "non_mhc_proteomics_only"
+    assert registry["bararia_2020_ctss_fl"]["pmid"] == 32330423
+    assert registry["nanaware_2019_hla_do_ko"]["ingestion_status"] == "massive_ftp_staging_required"
     assert registry["hermann_2015_tapbpr_editing"]["ingestion_status"] == "dryad_api_auth_required"
     assert (
         registry["altenburg_2024_tapbpr_reanalysis"]["ingestion_status"]
@@ -360,6 +367,7 @@ def test_ingestible_registry_lists_public_studies():
         "pxd054743_b44_tapasin_focusing",
         "aflalo_2025_b44_tapbpr",
         "altenburg_2026_mouse_tapbpr",
+        "alvaro_benito_2018_hla_dm",
     }
     reg = load_quantitative_ms_registry()
     assert reg["wu_2019_lc_mrm"]["organism_name"] == "Mus musculus"
@@ -1256,3 +1264,46 @@ def test_parse_stage4_tapasin_mzid_and_tapbpr_workbooks(tmp_path: Path):
     mc_row = df_al[df_al["cell_line_name"] == "MC38"].iloc[0]
     assert mc_row["excluded_processing_stages"] == "tapbpr_editing"
     assert mc_row["control_arm_id"] == "mc38_kb_tapbpr_wt"
+
+
+def test_parse_alvaro_benito_2018_hla_dm_tables(tmp_path: Path):
+    wb3 = openpyxl.Workbook()
+    ws3 = wb3.active
+    assert ws3 is not None
+    ws3.append(["Table S3"])
+    ws3.append(["Core Epitope", "Proteins", "DMhigh_A_01", "DMlow_A_01", "DRonly_A_01"])
+    ws3.append(["*LMQALPMGALPQ", "P04233", 0.0, 2.5, 12.3])
+    ws3.append(["LPLVVEDKVEGYKKT", "P36578", 0.14, 0.03, 0.0])
+    ws3.append(["Relative abundances footnote text", None, None, None, None])
+    wb3.save(tmp_path / "table_3.xlsx")
+
+    wb4 = openpyxl.Workbook()
+    ws4 = wb4.active
+    assert ws4 is not None
+    ws4.append(["Table S4"])
+    ws4.append(
+        [
+            "Condition",
+            "Peptide Sequence",
+            "- Log (P)",
+            "Log2 Fold difference",
+            "Proteins",
+            "Leading razor protein",
+        ]
+    )
+    ws4.append(["DML", "KPVSKMRMATPLLMQALP", 6.3, -9.68, "P04233", "P04233"])
+    ws4.append(["DMH", "SIQVDGKTIKAQ", 4.0, 5.07, "Q12345", "Q12345"])
+    wb4.save(tmp_path / "table_4.xlsx")
+
+    df = parse_alvaro_benito_2018_hla_dm_tables(tmp_path)
+    assert len(df) == 8  # 2x3 Table S3 + 2 Table S4
+    assert set(df["mhc_class"]) == {"II"}
+    assert set(df["mhc_allele_set"]) == {"HLA-DRB1*03:01"}
+    assert set(df["instrument"]) == {"Orbitrap Velos"}
+    assert set(df["ip_antibody"]) == {"L243"}
+    null_rows = df[df["condition_id"] == "t2_dr3_dm_null"]
+    assert all("hla_dm_do_editing" in s for s in null_rows["excluded_processing_stages"])
+    clip = df[df["peptide"] == "KPVSKMRMATPLLMQALP"].iloc[0]
+    assert clip["log2_fc_vs_control"] == pytest.approx(-9.68)
+    assert clip["adj_pvalue"] == pytest.approx(10.0 ** (-6.3))
+    assert clip["source_sha256"].startswith("757508e2641eaf72")

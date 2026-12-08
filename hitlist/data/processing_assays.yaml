@@ -423,15 +423,57 @@ studies:
       - LGMN
     mhc_construct: "soluble_recombinant"
     extraction_method: "purified_in_vitro"
+    instrument: "MALDI-TOF/TOF"
+    acquisition_mode: "DDA"
+    ms1_resolution_tier: "medium_res"
+    prep_protocol: "enzymatic_digest"
+    ip_antibody: "L243"
     organism_name: "Homo sapiens"
+    mhc_species: "Homo sapiens"
     mhc_class: "II"
+    source_accessions:
+      - PMC3058316
     endpoints:
       - class2_cell_free_detection
-    ingestion_status: "tracked_pending_source_pin"
-    license_status: "public_literature_table"
+    ingestion_status: "ingestible"
+    license_status: "public_nihms_manuscript"
+    source_assets:
+      - filename: "NIHMS224657-supplement-1.pdf"
+        role: "pmc_s3_supplementary_tables_1_to_4"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC3058316.1/NIHMS224657-supplement-1.pdf"
+        sha256: "e7ddea03b2875d8c04047c964cb49c67d10ee17c112512de01b0553bf4f35f97"
+        size_bytes: 712368
+    substrates:
+      rHA1:
+        source_organism: "Influenza A virus"
+        sequence: "MRGSHHHHHHTDPSSRSADADTICIGYHANNSTDTVDTVLEKNVTVTHSVNLLEDSHNGKLCRLKGIAPLQLKCNIAGWLLGNPECDPLLPVRSWSYIVETPNSENGICYPGDFIDYEELREQLSSVSSFERFEIFPKESSWPNHNTNGVTAACSHEGKSSFYRNLLWLTEKEGSYPKLKNSYVNKKGKEVLVLWGIHHPPNSKEQQNLYQNENAYVSVVTSNYNRRFTPEIAERPKVRDQAGRMNYYWTLLKPGDTIIFEANGNLIAPMYAFALSRGFGSGIITSNASMHECNTKCQTPLGAINSSLPYQNIHPVTIGECPKYVRSAKLRMVTGLRNIPSIQSRGACPKYVKQNTLKLATGMRKLHHHHHH"
+      LSA-NRC:
+        source_organism: "Plasmodium falciparum"
+        sequence: "MGTNSEKDEIIKSNLRSGSSNSRNRINEEKHEKKHVLSHNSYEKTKNNENNKFFDKDKELTMSNVKNVSTNFKSLLRNLGVSENIFLKENKLNKEGKLIEHIINDDDDKKKYIKGQDENRQEDLEEKAAEQQSDLEQERLAKEKLQERLAKEKLQEQQRDLEQRKADTKKNLERKKEHGDVLAEDLYGRLEIPAIELPSENERGYYIPHQSSLPQDNRGNSRDSKEISIIEKTNRESITTNVEGRRDIHKGHLEEKKDGSIKPEQKEDKSADIQNHTLETVNISDVNDFQISKYEDEISAEYDDSLIDEEEDDEDLDEFKPIVQYDNFQDEENIGIYKELEDLIEKNENLDDLDEGIEKSSEELSEEKIKKGKKYEKTKDNNFKPNDKSLYDEHIKKYKNDKQVNKEKEKFIKSLFHIFDGDNEILQIVDELSEDITKYFMKLGGSGSPHHHHHH"
+      bCII:
+        source_organism: "Bos taurus"
+        sequence: ""
+      H5N1_HA1:
+        source_organism: "Influenza A virus"
+        sequence: ""
+    epitopes:
+      - {substrate_id: "rHA1", peptide: "GACPKYVKQNTLKLATGMR", modifications: "Ccam;Mox", mass_da: 2153.0, locator: "SuppTable1!rHA1_HA306-318_2153"}
+      - {substrate_id: "rHA1", peptide: "GACPKYVKQNTLKLATGMRK", modifications: "Ccam;Mox", mass_da: 2217.0, locator: "SuppTable1!rHA1_HA306-318_2217"}
+      - {substrate_id: "rHA1", peptide: "SRGACPKYVKQNTLKLATGMRK", modifications: "Ccam;Mox", mass_da: 2524.0, locator: "SuppTable1!rHA1_HA306-318_2524"}
+      - {substrate_id: "rHA1", peptide: "INSSLPYQNIHPVTIGECPK", modifications: "Ccam", mass_da: 2265.0, locator: "SuppTable1!rHA1_HA298-317_2265"}
+      - {substrate_id: "rHA1", peptide: "AINSSLPYQNIHPVTIGECPK", modifications: "Ccam", mass_da: 2339.0, locator: "SuppTable1!rHA1_HA298-317_2339"}
+      - {substrate_id: "bCII", peptide: "QTGEPGIAGFKGEQGPKGEPGPAGVQGAPGPAG", modifications: "4xHydroxyproline", mass_da: 3064.46, locator: "SuppTable3!bCII273-305_4OH"}
+      - {substrate_id: "H5N1_HA1", peptide: "SNGNFIAPEYAYKIVKKGDS", modifications: "", mass_da: 2201.0, locator: "SuppFig10!H5N1_HA259-278"}
+      - {substrate_id: "LSA-NRC", peptide: "YDNFQDEENIGIYK", modifications: "", mass_da: 1747.0, locator: "SuppTable4!LSA-NRC_1747"}
+      - {substrate_id: "LSA-NRC", peptide: "YDNFQDEENIGIYKE", modifications: "", mass_da: 1877.0, locator: "SuppTable4!LSA-NRC_1877"}
+      - {substrate_id: "LSA-NRC", peptide: "EDITKYFMKLGGSGSPHHHH", modifications: "", mass_da: 2278.0, locator: "SuppTable4!LSA-NRC_2278"}
+      - {substrate_id: "LSA-NRC", peptide: "EDITKYFMKLGGSGSPHHHH", modifications: "Mox", mass_da: 2295.0, locator: "SuppTable4!LSA-NRC_2295_Mox"}
+      - {substrate_id: "LSA-NRC", peptide: "LPSENERGYYIPHQSSLPQDNRGNSRDSKE", modifications: "", mass_da: 3475.0, locator: "SuppTable4!LSA-NRC_3475"}
     notes: >
       Reductionist cell-free MHC-II antigen processing system with purified Cathepsin
-      B/H/S and soluble recombinant HLA-DR1 +/- HLA-DM at endosomal pH ~5.0 (#1096).
+      B/H/S and soluble recombinant HLA-DR1 + HLA-DM at endosomal pH 5.0 (37 C, L243 IP,
+      MALDI-TOF/TOF) across rHA1, bovine CII, H5N1 HA1, and P. falciparum LSA-NRC
+      (Nature Medicine 2010, PMID 21037588, PMC3058316) (#1096).
 
   - dataset_id: mcshan_morozov_2021_tapbpr
     pmid: 34039964
