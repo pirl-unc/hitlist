@@ -1,5 +1,12 @@
 # Active Hitlist Tasks
 
+## Partial-Pathway & Stage-Isolated Antigen Processing Datasets (`#1091`–`#1097`, `v2.88.0+`)
+
+- [ ] **PR 1 (`v2.88.0` — `#1091`)**: Unified partial-pathway & contrast metadata schema (`hitlist/processing_assays.py` + `hitlist/data/processing_assays.yaml` -> `processing_assays.parquet` + `hitlist build processing-assays`), plus `quantitative_ms.parquet` v2 additive `#1091` columns with declarative YAML arm metadata for existing cohorts (Shapiro 2025 HAP1 TAP1/TAP2/TAPBP/ERAP1/B2M KO, Stopfer 2020/2021, Pollock 2021, Wu 2019, Nanaware 2024).
+- [ ] **PR 2 (`v2.89.0` — `#1093`, `#1097`)**: Stage 2 TAP affinity libraries & TAP-KO TEIPP contrasts (`PMID 30115740`) + Arms 1 & 2 Morozov / TAPBPR / disulfide-MHC cell-free capture source audit & ingestion.
+- [ ] **PR 3 (`v2.90.0` — `#1094`)**: Stage 3 ERAP1/ERAP2 biochemical kinetics (`maben_2021`) + matched ERAP1/2 KO/OE/inhibitor quantitative immunopeptidomes (`PXD007679`, `PXD029895`, `PXD054494`/`PXD054491`, `PXD052031`, Barnea 2017, Chen 2020).
+- [ ] **Follow-on PRs (`#1092`, `#1095`, `#1096`)**: Stage 1 `invitroSPI` proteasome digests, Stage 4 Tapasin/TAPBPR + Bashirova tapasin independence, Stage 5 Class II proteolysis & HLA-DM/DO editing.
+
 ## Presto MS Data Completeness & Annotation Upgrade (`v2.54.0`–`v2.57.0`)
 
 Strict scope: provide 100% of observed MS data with maximum curated/verified condition, allele, proteome/coordinate, PTM, contaminant, and cross-modality annotations for Presto. Zero synthetic negative generation in `hitlist`.
