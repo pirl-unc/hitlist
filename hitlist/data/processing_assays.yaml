@@ -1,0 +1,240 @@
+# Unified partial-pathway / stage-isolated antigen processing assay registry (#1091, #986).
+#
+# Per #986, per-study metadata, pathway scope, active/absent machinery declarations,
+# license/availability status, and SHA-256-pinned source assets live in YAML under
+# hitlist/data/ rather than bespoke per-paper Python package families. All normalized
+# stage-isolated measurements land in the shared SHA-256-verified modality table
+# ``processing_assays.parquet`` via ``hitlist.processing_assays``.
+#
+# Cellular paired-arm quantitative immunopeptidomes (WT vs KO/KD/OE/inhibitor) live
+# in ``quantitative_ms.yaml`` / ``quantitative_ms.parquet`` using the same #1091
+# pathway and contrast metadata contract.
+
+schema_version: 1
+
+studies:
+  - dataset_id: maben_2021_erap1_kinetics
+    pmid: 34489420
+    doi: "10.1038/s41467-021-25564-w"
+    study_label: "Maben 2021 — Purified recombinant ERAP1 biochemical trimming kinetics"
+    stage: "stage_3_erap_trimming"
+    processing_pathway: "cell_free_erap_digest"
+    active_machinery:
+      - ERAP1
+    absent_machinery:
+      - B2M
+      - ERAP2
+      - MHC
+      - TAP1
+      - TAP2
+      - TAPBP
+      - proteasome
+    mhc_construct: "none"
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "biochemical_assay"
+    organism_name: "Homo sapiens"
+    mhc_class: ""
+    endpoints:
+      - erap_endpoint_fraction
+      - erap_kinetic_parameter
+      - small_molecule_reporter
+    ingestion_status: "qualified_adapter_pending"
+    license_status: "cc_by_4_0"
+    contract_ref: "hitlist/data/evidence_revisions/erap1_biochemical_inventory.json"
+    source_assets:
+      - filename: "41467_2021_25564_MOESM3_ESM.zip"
+        role: "maben_2021_source_data_zip"
+        url: "https://media.springernature.com/original/springer-static/esm/art%3A10.1038%2Fs41467-021-25564-w/MediaObjects/41467_2021_25564_MOESM3_ESM.zip"
+        sha256: "a9d7bcbae52b25e55aec5f725578238fd0e6719720153dc829b999dd4bde5d2c"
+        size_bytes: 479402
+    notes: >
+      Pure recombinant human ERAP1 biochemical assays (Nature Communications 2021;
+      correction DOI 10.1038/s41467-023-37300-7 does not affect numeric data).
+      SHA-256-pinned in erap1_biochemical_inventory.json; adapter lands in #1094.
+
+  - dataset_id: evnouchidou_2008_erap1_internal
+    pmid: 18987748
+    doi: "10.1371/journal.pone.0003658"
+    study_label: "Evnouchidou 2008 — Internal sequence specificity of ERAP1"
+    stage: "stage_3_erap_trimming"
+    processing_pathway: "cell_free_erap_digest"
+    active_machinery:
+      - ERAP1
+    absent_machinery:
+      - B2M
+      - ERAP2
+      - MHC
+      - TAP1
+      - TAP2
+      - TAPBP
+      - proteasome
+    mhc_construct: "none"
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "biochemical_assay"
+    organism_name: "Homo sapiens"
+    mhc_class: ""
+    endpoints:
+      - erap_trimming_rate
+    ingestion_status: "no_public_machine_readable_table"
+    license_status: "cc_by_4_0"
+    contract_ref: "hitlist/data/evidence_revisions/erap1_biochemical_inventory.json"
+    notes: >
+      Audited in erap1_biochemical_inventory.json: published graphs and aggregate
+      library summaries only; no deposited raw replicate tables. Do not expand
+      unresolved peptide library mixtures or fabricate single-peptide rates (#1094).
+
+  - dataset_id: invitrospi_2023_proteasome
+    pmid: 36627305
+    doi: "10.1038/s41597-022-01890-6"
+    study_label: "Roetschke 2023 — invitroSPI purified 20S & immunoproteasome digest atlas"
+    stage: "stage_1_proteasome_cleavage"
+    processing_pathway: "cell_free_proteasome_digest"
+    active_machinery:
+      - c20S
+      - i20S
+    absent_machinery:
+      - B2M
+      - ERAP1
+      - ERAP2
+      - MHC
+      - TAP1
+      - TAP2
+      - TAPBP
+    mhc_construct: "none"
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "DDA"
+    prep_protocol: "enzymatic_digest"
+    organism_name: "Homo sapiens"
+    mhc_class: ""
+    source_accessions:
+      - PXD031709
+      - PXD025346
+    endpoints:
+      - proteasome_cleavage
+    ingestion_status: "tracked_pending_source_pin"
+    license_status: "cc_by_4_0"
+    notes: >
+      Purified constitutive (c20S) and immunoproteasome (i20S) in vitro polypeptide
+      digests containing both canonical non-spliced and cis/trans spliced products.
+      Must preserve explicit is_spliced and splice_type flags (#1092).
+
+  - dataset_id: peters_2003_tap_affinity
+    pmid: 12902473
+    doi: "10.4049/jimmunol.171.4.1741"
+    study_label: "Peters 2003 — Quantitative human TAP binding & transport affinity library"
+    stage: "stage_2_tap_transport"
+    processing_pathway: "purified_tap_transport"
+    active_machinery:
+      - TAP1
+      - TAP2
+    absent_machinery:
+      - B2M
+      - ERAP1
+      - ERAP2
+      - MHC
+      - TAPBP
+      - proteasome
+    mhc_construct: "none"
+    extraction_method: "microsomal_membrane"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "biochemical_assay"
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    endpoints:
+      - tap_ic50
+      - tap_affinity
+    ingestion_status: "tracked_pending_source_pin"
+    license_status: "public_literature_table"
+    notes: >
+      Canonical quantitative human TAP binding/transport affinity benchmark across
+      9-mers and N-terminally extended precursors, building on van Endert (1994,
+      PMID 7895159), Uebel (1997, PMID 9256420), and Daniel (1998, PMID 9670935) (#1093).
+
+  - dataset_id: bashirova_2020_tapasin_dependence
+    pmid: 33097667
+    doi: "10.1073/pnas.2013554117"
+    study_label: "Bashirova 2020 — Quantitative HLA class I allele tapasin-independence scores"
+    stage: "stage_4_chaperone_editing"
+    processing_pathway: "allele_chaperone_dependence"
+    active_machinery:
+      - MHC
+      - TAPBP
+    absent_machinery: []
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "unknown"
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    endpoints:
+      - tapasin_independence_score
+    ingestion_status: "tracked_pending_source_pin"
+    license_status: "public_literature_table"
+    notes: >
+      Allele-level tapasin-independence ratios across 97 HLA-A/B/C allotypes measured
+      in 721.220 +/- tapasin cells (#1095).
+
+  - dataset_id: hartman_2010_cell_free_class2
+    pmid: 21037588
+    doi: "10.1038/nm.2248"
+    study_label: "Hartman 2010 — Cell-free reconstituted Class II processing (CatB/H/S + DR1 +/- DM)"
+    stage: "stage_5_class2_editing"
+    processing_pathway: "cell_free_reconstituted_class2"
+    active_machinery:
+      - CTSB
+      - CTSH
+      - CTSS
+      - HLA-DM
+      - HLA-DR1
+    absent_machinery:
+      - CD74
+      - HLA-DOA
+      - HLA-DOB
+      - IFI30
+      - LGMN
+    mhc_construct: "soluble_recombinant"
+    extraction_method: "purified_in_vitro"
+    organism_name: "Homo sapiens"
+    mhc_class: "II"
+    endpoints:
+      - class2_cell_free_detection
+    ingestion_status: "tracked_pending_source_pin"
+    license_status: "public_literature_table"
+    notes: >
+      Reductionist cell-free MHC-II antigen processing system with purified Cathepsin
+      B/H/S and soluble recombinant HLA-DR1 +/- HLA-DM at endosomal pH ~5.0 (#1096).
+
+  - dataset_id: morozov_tapbpr_capture_tracking
+    pmid: 34039964
+    doi: "10.1038/s41467-021-23225-6"
+    study_label: "Morozov / McShan — TAPBPR-assisted & recombinant MHC-I peptide capture tracking"
+    stage: "arms_1_2_cytosolic_capture"
+    processing_pathway: "tapbpr_bound_intermediate"
+    active_machinery:
+      - MHC
+      - TAPBPR
+    absent_machinery:
+      - ERAP1
+      - ERAP2
+      - TAP1
+      - TAP2
+      - TAPBP
+      - proteasome
+    mhc_construct: "tapbpr_assisted_recombinant"
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "biochemical_assay"
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    endpoints:
+      - mhc_capture_detection
+    ingestion_status: "tracked_pending_source_audit"
+    license_status: "public_literature_audit"
+    notes: >
+      Tracks TAPBPR-stabilized peptide-receptive MHC-I capture and disulfide-stabilized
+      empty recombinant MHC-I (Y84C/A139C) cytosolic extract capture studies (+/- ERAP1/2)
+      under #1097. Source-table availability audit runs in PR 2.

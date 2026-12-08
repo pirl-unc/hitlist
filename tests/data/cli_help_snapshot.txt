@@ -307,16 +307,19 @@ options:
   --check      Verify the bundle hashes and require the target path to exist.
 
 ===== hitlist build --help =====
-usage: hitlist build [-h] {mhc-bundle,observations,proteomes,quantitative-ms} ...
+usage: hitlist build [-h]
+                     {mhc-bundle,observations,proteomes,quantitative-ms,processing-assays} ...
 
 positional arguments:
-  {mhc-bundle,observations,proteomes,quantitative-ms}
+  {mhc-bundle,observations,proteomes,quantitative-ms,processing-assays}
     mhc-bundle (observations)
                         Build the multi-table MHC evidence bundle (MS elution, binding, other,
                         samples, mappings)
     proteomes           Auto-fetch reference proteomes for species present in MHC elution data
     quantitative-ms     Fetch, verify, and ingest registered quantitative MS tables into
                         quantitative_ms.parquet
+    processing-assays   Fetch, verify, and ingest registered partial-pathway antigen processing
+                        assays into processing_assays.parquet
 
 options:
   -h, --help            show this help message and exit
@@ -384,6 +387,23 @@ options:
                         ~/.hitlist/quantitative_ms_sources)
   --output OUTPUT       Output parquet path (default:
                         ~/.hitlist/quantitative_ms/quantitative_ms.parquet)
+  --no-fetch            Skip downloading remote assets and read only pre-fetched files under
+                        --source-dir
+  --force, -f           Re-download remote source assets even when cached SHA-256 matches
+
+===== hitlist build processing-assays --help =====
+usage: hitlist build processing-assays [-h] [--dataset DATASET] [--source-dir SOURCE_DIR]
+                                       [--output OUTPUT] [--no-fetch] [--force]
+
+options:
+  -h, --help            show this help message and exit
+  --dataset DATASET     Registered processing assay dataset_id to ingest (repeatable; default: all
+                        ingestible)
+  --source-dir SOURCE_DIR
+                        Directory holding cached/fetched per-dataset source files (default:
+                        ~/.hitlist/processing_assay_sources)
+  --output OUTPUT       Output parquet path (default:
+                        ~/.hitlist/processing_assays/processing_assays.parquet)
   --no-fetch            Skip downloading remote assets and read only pre-fetched files under
                         --source-dir
   --force, -f           Re-download remote source assets even when cached SHA-256 matches

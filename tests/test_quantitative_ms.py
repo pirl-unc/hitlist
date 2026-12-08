@@ -729,3 +729,127 @@ def test_parse_hap1_supplement_tables_separates_pools_and_preserves_missing(tmp_
     prot_rows = df[df["measured_pool"] == "matched_bulk_proteomics"]
     assert set(prot_rows["quantity_kind"]) == {"lfq_intensity"}
     assert set(prot_rows["parent_protein_raw"]) == {"P12345"}
+
+    # #1091 partial-pathway, provenance, species, cell & MS metadata populated from quantitative_ms.yaml
+    assert erap1_row["processing_pathway"] == "endogenous_whole_cell"
+    assert erap1_row["mhc_construct"] == "native_endogenous"
+    assert erap1_row["extraction_method"] == "whole_cell_ip"
+    assert erap1_row["cell_line_name"] == "HAP1"
+    assert erap1_row["source_tissue"] == "Myeloid leukemia"
+    assert erap1_row["source_organism"] == "Homo sapiens"
+    assert erap1_row["mhc_species"] == "Homo sapiens"
+    assert erap1_row["instrument"] == "Q Exactive HF-X"
+    assert erap1_row["acquisition_mode"] == "DIA"
+    assert erap1_row["ms1_resolution_tier"] == "high_res"
+    assert erap1_row["ip_antibody"] == "W6/32"
+    assert erap1_row["search_engine"] == "DIA-NN"
+    assert erap1_row["source_sha256"].startswith("e017c1acc7d5fd94")
+    assert "PMC12090245.1/mmc6.csv" in erap1_row["source_url"]
+    assert erap1_row["contrast_group_id"] == "shapiro_2025_hap1_apm_ko"
+    assert erap1_row["arm_id"] == "hap1_erap1_ko"
+    assert erap1_row["control_arm_id"] == "hap1_wildtype"
+    assert erap1_row["perturbation_target"] == "ERAP1"
+    assert erap1_row["perturbation_mode"] == "knockout"
+    assert erap1_row["absent_machinery"] == "ERAP1"
+    assert "tap_transport" in erap1_row["included_processing_stages"]
+
+    wt_elut = elut[elut["condition_id"] == "hap1_wildtype"].iloc[0]
+    assert wt_elut["perturbation_mode"] == "none"
+    assert wt_elut["control_arm_id"] == ""
+    assert "TAP1" in wt_elut["active_machinery"]
+
+    assert set(prot_rows["processing_pathway"]) == {"bulk_proteome"}
+    assert set(prot_rows["mhc_construct"]) == {"none"}
+    assert set(prot_rows["mhc_species"]) == {""}
+    assert set(prot_rows["extraction_method"]) == {"whole_cell_lysate"}
+    assert set(prot_rows["ip_antibody"]) == {"none"}
+    assert set(prot_rows["search_engine"]) == {"IonQuant"}
+    assert set(prot_rows["contrast_group_id"]) == {"shapiro_2025_hap1_apm_ko_bulk"}
+    assert all("mhc_binding" in s for s in prot_rows["excluded_processing_stages"])
+
+
+def test_quantitative_ms_partial_pathway_filters_and_validation(tmp_path: Path):
+    raw_df = pd.DataFrame(
+        {
+            "peptide": ["SLYNTVATL", "GILGFVFTL"],
+            "sample_id": ["skmel5_dmso_1", "skmel5_bini_1"],
+            "copies_per_cell": [100.0, 250.0],
+            "condition_id": ["skmel5_dmso_control", "skmel5_binimetinib_100nm"],
+            "control_condition_id": ["", "skmel5_dmso_control"],
+        }
+    )
+    norm = normalize_quantitative_table(
+        raw_df,
+        dataset_id="stopfer_2021_surequant_isomhc",
+        source_file="test.csv",
+        condition_id_col="condition_id",
+        control_condition_id_col="control_condition_id",
+    )
+    assert norm.loc[1, "perturbation_mode"] == "inhibitor"
+    assert norm.loc[1, "inhibitor_compound"] == "binimetinib"
+    assert norm.loc[1, "inhibitor_concentration_um"] == pytest.approx(0.1)
+    assert norm.loc[1, "contrast_group_id"] == "stopfer_2021_skmel5_binimetinib_tmt"
+    assert norm.loc[1, "cell_line_name"] == "SK-MEL-5"
+    assert norm.loc[1, "instrument"] == "Orbitrap Exploris 480"
+    assert norm.loc[1, "ms1_resolution_tier"] == "high_res"
+
+    # Cross-species viral source vs mouse MHC + low-res QTRAP tier derivation (Wu 2019)
+    wu_norm = normalize_quantitative_table(
+        pd.DataFrame({"peptide": ["ASNENMETM"], "sample_id": ["dc1"], "copies_per_cell": [50.0]}),
+        dataset_id="wu_2019_lc_mrm",
+        source_file="41467_2019_10661_MOESM5_ESM.xlsx",
+    )
+    assert wu_norm.loc[0, "source_organism"] == "Influenza A virus"
+    assert wu_norm.loc[0, "mhc_species"] == "Mus musculus"
+    assert wu_norm.loc[0, "instrument"] == "QTRAP 5500"
+    assert wu_norm.loc[0, "ms1_resolution_tier"] == "low_res"
+    assert wu_norm.loc[0, "source_sha256"].startswith("e1b78782143ece28")
+
+    # TAP1 KO automatically shifts tap_transport into excluded_processing_stages
+    tap_ko = normalize_quantitative_table(
+        pd.DataFrame(
+            {
+                "peptide": ["FLGPWPAAS"],
+                "sample_id": ["hap1_tap1_1"],
+                "copies_per_cell": [10.0],
+                "condition_id": ["hap1_tap1_ko"],
+                "control_condition_id": ["hap1_wildtype"],
+            }
+        ),
+        dataset_id="shapiro_2025_hap1",
+        condition_id_col="condition_id",
+        control_condition_id_col="control_condition_id",
+    )
+    assert "tap_transport" in tap_ko.loc[0, "excluded_processing_stages"]
+    assert "tap_transport" not in tap_ko.loc[0, "included_processing_stages"]
+
+    out_pq = tmp_path / "qms_v2.parquet"
+    meta = write_quantitative_ms_parquet(norm, out_path=out_pq)
+    assert meta["schema_version"] == 2
+    assert meta["n_contrast_groups"] == 1
+    assert meta["counts_by_pathway"] == {"endogenous_whole_cell": 2}
+
+    filtered = load_quantitative_ms(
+        out_pq,
+        processing_pathway="endogenous_whole_cell",
+        perturbation_mode="inhibitor",
+    )
+    assert len(filtered) == 1
+    assert filtered.loc[0, "peptide"] == "GILGFVFTL"
+
+    bad = norm.copy()
+    bad["active_machinery"] = "TAP1"
+    bad["absent_machinery"] = "TAP1"
+    with pytest.raises(ValueError, match="both active_machinery and absent_machinery"):
+        validate_quantitative_ms_frame(bad)
+
+    bad_ctrl = norm.copy()
+    bad_ctrl["arm_id"] = "same_arm"
+    bad_ctrl["control_arm_id"] = "same_arm"
+    with pytest.raises(ValueError, match="control_arm_id equal to arm_id"):
+        validate_quantitative_ms_frame(bad_ctrl)
+
+    bad_padj = norm.copy()
+    bad_padj["adj_pvalue"] = 2.0
+    with pytest.raises(ValueError, match="out-of-range adj_pvalue"):
+        validate_quantitative_ms_frame(bad_padj)

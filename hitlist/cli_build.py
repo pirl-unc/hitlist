@@ -237,6 +237,65 @@ def _add_build_quantitative_ms_args(p: argparse.ArgumentParser) -> None:
     )
 
 
+def _data_build_processing_assays(args: argparse.Namespace) -> None:
+    """Fetch, verify, ingest, and write the shared ``processing_assays.parquet`` table."""
+    from .processing_assays import build_processing_assays
+
+    meta = build_processing_assays(
+        datasets=args.dataset or None,
+        source_root=args.source_dir,
+        out_path=args.output,
+        force=args.force,
+        fetch=not args.no_fetch,
+        verbose=True,
+    )
+    print(
+        f"\nWrote {meta['parquet_file']}: {meta['n_rows']:,} rows across "
+        f"{meta['n_datasets']} dataset(s), {meta['n_peptides']:,} unique peptides "
+        f"(sha256={meta['sha256'][:16]}...)."
+    )
+    for ds in meta.get("by_dataset", []):
+        print(
+            f"  - {ds['dataset_id']}: {ds['n_rows']:,} rows, {ds['n_peptides']:,} peptides, "
+            f"pathways={ds['pathways']}, endpoints={ds['endpoints']}"
+        )
+
+
+def _add_build_processing_assays_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "--dataset",
+        action="append",
+        default=[],
+        help="Registered processing assay dataset_id to ingest (repeatable; default: all ingestible)",
+    )
+    p.add_argument(
+        "--source-dir",
+        default=None,
+        help=(
+            "Directory holding cached/fetched per-dataset source files "
+            "(default: ~/.hitlist/processing_assay_sources)"
+        ),
+    )
+    p.add_argument(
+        "--output",
+        default=None,
+        help="Output parquet path (default: ~/.hitlist/processing_assays/processing_assays.parquet)",
+    )
+    p.add_argument(
+        "--no-fetch",
+        action="store_true",
+        default=False,
+        help="Skip downloading remote assets and read only pre-fetched files under --source-dir",
+    )
+    p.add_argument(
+        "--force",
+        "-f",
+        action="store_true",
+        default=False,
+        help="Re-download remote source assets even when cached SHA-256 matches",
+    )
+
+
 def _build_top_level_build_parser(sub: argparse._SubParsersAction) -> None:
     """Register the canonical ``hitlist build`` group."""
     p_build = sub.add_parser(
@@ -269,6 +328,15 @@ def _build_top_level_build_parser(sub: argparse._SubParsersAction) -> None:
     )
     _add_build_quantitative_ms_args(p)
 
+    p = bs.add_parser(
+        "processing-assays",
+        help=(
+            "Fetch, verify, and ingest registered partial-pathway antigen processing assays "
+            "into processing_assays.parquet"
+        ),
+    )
+    _add_build_processing_assays_args(p)
+
 
 def _handle_build(args: argparse.Namespace) -> None:
     """Dispatch ``hitlist build <subcommand>`` to the same handlers as the
@@ -288,6 +356,7 @@ def _handle_build(args: argparse.Namespace) -> None:
         "observations": _data_build,
         "proteomes": _data_fetch_proteomes,
         "quantitative-ms": _data_build_quantitative_ms,
+        "processing-assays": _data_build_processing_assays,
     }
     handlers[cmd](args)
 
