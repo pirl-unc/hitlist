@@ -2062,9 +2062,17 @@ def parse_invitrospi_proteasomedb(csv_path: str | Path) -> pd.DataFrame:
     for col in grp_cols:
         if col not in raw.columns:
             raw[col] = ""
-    raw["_qval_num"] = pd.to_numeric(raw.get("qValue"), errors="coerce")
-    raw["_ion_num"] = pd.to_numeric(raw.get("ionScore"), errors="coerce")
-    raw["_run_key"] = raw.get("sampleID", pd.Series("", index=raw.index)).astype(str)
+    raw["_qval_num"] = (
+        pd.to_numeric(raw["qValue"], errors="coerce") if "qValue" in raw.columns else np.nan
+    )
+    raw["_ion_num"] = (
+        pd.to_numeric(raw["ionScore"], errors="coerce") if "ionScore" in raw.columns else np.nan
+    )
+    raw["_run_key"] = (
+        raw["sampleID"].astype(str)
+        if "sampleID" in raw.columns
+        else pd.Series("", index=raw.index, dtype="string")
+    )
 
     agg = (
         raw.groupby(grp_cols, dropna=False, sort=False)
