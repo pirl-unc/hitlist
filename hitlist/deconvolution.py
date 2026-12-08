@@ -549,7 +549,7 @@ def _score_peptides_against_panel(
         if not valid.any():
             continue
         aa_valid = aa_idx[valid]
-        valid_peps = [p for p, ok in zip(len_peps, valid.tolist()) if ok]
+        valid_peps = [len_peps[int(i)] for i in np.flatnonzero(valid)]
 
         block = np.full((len(valid_peps), n_alleles), -np.inf, dtype=np.float64)
         avail_indices: list[int] = []
