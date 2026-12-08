@@ -76,7 +76,7 @@
     "pride_direct_spike": {
       "filename": "Iso18_DirectSpike_TransitionResults.xlsx",
       "s7_literal_filename": "Iso18_DirectSpike_TransitionResults.xlsx",
-      "url": "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/07/PXD024917/Iso18_DirectSpike_TransitionResults.xlsx",
+      "url": "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/09/PXD024917/Iso18_DirectSpike_TransitionResults.xlsx",
       "sha256": "d359bf7b8afd0ade9df9539d941c0f7931b8c39657a444d3bf8025e54ff1d995",
       "role": "pride_skyline_direct_spike_transitions",
       "source_repository": "PRIDE PXD024917"
@@ -85,7 +85,7 @@
       "filename": "Iso18_hipMHCspikein_TransitionResults.xlsx",
       "s7_literal_filename": "Iso18_hipMHCspiikein_TransitionResults.xlsx",
       "filename_spelling_note": "Dataset S7 row 59 spells this filename with a double 'i' (Iso18_hipMHCspiikein_TransitionResults.xlsx); the actual PRIDE PXD024917 deposit filename uses a single 'i' (Iso18_hipMHCspikein_TransitionResults.xlsx).",
-      "url": "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/07/PXD024917/Iso18_hipMHCspikein_TransitionResults.xlsx",
+      "url": "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/09/PXD024917/Iso18_hipMHCspikein_TransitionResults.xlsx",
       "sha256": "8426f43364ea1d84244403811956f501664abf8001e7043ec8fc1ae546175308",
       "role": "pride_skyline_hipmhc_spikein_transitions",
       "source_repository": "PRIDE PXD024917"
@@ -93,7 +93,7 @@
     "pride_skmel5_dmso_meki": {
       "filename": "SKMEL5_Transitions_DMSO_MEKi.xlsx",
       "s7_literal_filename": "SKMEL5_Transitions_DMSO_MEKi.xlsx",
-      "url": "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/07/PXD024917/SKMEL5_Transitions_DMSO_MEKi.xlsx",
+      "url": "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/09/PXD024917/SKMEL5_Transitions_DMSO_MEKi.xlsx",
       "sha256": "032c4dbe800471f68c38dd58d1ef46b1a64292d0f1c13701b976fe1a9c9e0127",
       "role": "pride_skyline_skmel5_binimetinib_vs_dmso_transitions",
       "source_repository": "PRIDE PXD024917"
