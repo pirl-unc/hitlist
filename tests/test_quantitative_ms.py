@@ -13,6 +13,7 @@ from hitlist.quantitative_ms import (
     QUANTITATIVE_MS_COLUMNS,
     build_quantitative_ms,
     empty_quantitative_ms_frame,
+    ingest_quantitative_ms_dataset,
     ingestible_quantitative_ms_datasets,
     load_quantitative_ms,
     load_quantitative_ms_registry,
@@ -20,11 +21,14 @@ from hitlist.quantitative_ms import (
     normalize_nanaware_lymph_package,
     normalize_perturbation_quantities_package,
     normalize_quantitative_table,
+    parse_a375_2025_erap1_workbook,
+    parse_chen_2020_b51_erap1_workbook,
     parse_hap1_supplement_tables,
     parse_pollock_2021_tomahaq_tables,
     parse_quantitative_cell,
     parse_stopfer_2020_absolute_table,
     parse_stopfer_2021_quantitative_tables,
+    parse_tsao_2024_erap_hlae_tables,
     parse_wu_2019_lc_mrm_table,
     quantitative_ms_meta_path,
     quantitative_ms_path,
@@ -44,8 +48,17 @@ def test_quantitative_ms_registry_loads_all_expected_studies():
         "pollock_2021_tomahaq",
         "wu_2019_lc_mrm",
         "salek_2024_optiprm",
+        "temponeras_2022_erap2i",
+        "a375_2025_erap1_ko_inh",
+        "tsao_2024_erap_hlae",
+        "chen_2020_b51_erap1_kd",
+        "sanz_bravo_2018b_erap2_oe",
+        "barnea_2017_b27_rat_erap1_ko",
     }
     assert expected <= set(registry.keys())
+    assert registry["barnea_2017_b27_rat_erap1_ko"]["ingestion_status"] == "large_archive_only_26gb"
+    assert registry["barnea_2017_b27_rat_erap1_ko"]["source_organism"] == "Rattus norvegicus"
+    assert registry["barnea_2017_b27_rat_erap1_ko"]["mhc_species"] == "Homo sapiens"
     assert registry["shapiro_2025_hap1"]["pmid"] == 40113210
     assert registry["nanaware_2024_lymph_dc"]["pmid"] == 38848214
     assert registry["stopfer_2020_hipmhc_tmt"]["pmid"] == 32488085
@@ -315,7 +328,7 @@ def test_hap1_and_nanaware_package_adapters_preserve_lineage_and_conflicts(tmp_p
     assert set(meta["counts_by_unit"]) == {"arbitrary_intensity", "peak_area"}
 
 
-def test_ingestible_registry_lists_six_public_studies():
+def test_ingestible_registry_lists_public_studies():
     ds_ids = ingestible_quantitative_ms_datasets()
     assert set(ds_ids) == {
         "shapiro_2025_hap1",
@@ -324,10 +337,16 @@ def test_ingestible_registry_lists_six_public_studies():
         "stopfer_2021_surequant_isomhc",
         "pollock_2021_tomahaq",
         "wu_2019_lc_mrm",
+        "temponeras_2022_erap2i",
+        "a375_2025_erap1_ko_inh",
+        "tsao_2024_erap_hlae",
+        "chen_2020_b51_erap1_kd",
+        "sanz_bravo_2018b_erap2_oe",
     }
     reg = load_quantitative_ms_registry()
     assert reg["wu_2019_lc_mrm"]["organism_name"] == "Mus musculus"
     assert reg["salek_2024_optiprm"]["ingestion_status"] == "no_public_quantitative_table"
+    assert reg["barnea_2017_b27_rat_erap1_ko"]["ingestion_status"] == "large_archive_only_26gb"
 
 
 def test_stopfer_2020_perturbation_and_absolute_fmol_adapters(tmp_path: Path):
@@ -853,3 +872,215 @@ def test_quantitative_ms_partial_pathway_filters_and_validation(tmp_path: Path):
     bad_padj["adj_pvalue"] = 2.0
     with pytest.raises(ValueError, match="out-of-range adj_pvalue"):
         validate_quantitative_ms_frame(bad_padj)
+
+
+def test_parse_temponeras_2022_and_sanz_bravo_2018b_maxquant_erap(tmp_path: Path):
+    # 1. Temponeras 2022 MOLT-4 ERAP2i (PXD029895)
+    t_dir = tmp_path / "temponeras"
+    t_dir.mkdir()
+    t_path = t_dir / "peptides.txt"
+    pd.DataFrame(
+        {
+            "Sequence": ["KTFKQYQFY", "REVPEPTIDE", "CONTAMPEP"],
+            "Leading razor protein": ["P12345", "REV__P99", "CON__KRT"],
+            "Charges": ["2", "2", "2"],
+            "Reverse": ["", "+", ""],
+            "Potential contaminant": ["", "", "+"],
+            "Intensity Control_1_1": [1.5e6, 100.0, 200.0],
+            "Identification type Control_1_1": ["By MS/MS", "By MS/MS", "By MS/MS"],
+            "Intensity DG001_1_1": [4.2e6, 0.0, 0.0],
+            "Identification type DG001_1_1": ["By matching", "", ""],
+        }
+    ).to_csv(t_path, sep="\t", index=False)
+
+    df_t = ingest_quantitative_ms_dataset("temponeras_2022_erap2i", t_dir)
+    assert len(df_t) == 2  # Reverse & contaminant filtered out
+    assert set(df_t["peptide"]) == {"KTFKQYQFY"}
+    assert set(df_t["cell_line_name"]) == {"MOLT-4"}
+    assert set(df_t["ms_id_evidence"]) == {"msms", "match_between_runs"}
+    inh_row = df_t[df_t["condition_id"] == "molt4_dg011a_1um"].iloc[0]
+    assert inh_row["control_arm_id"] == "molt4_control"
+    assert inh_row["inhibitor_compound"] == "DG011A"
+    assert inh_row["inhibitor_concentration_um"] == pytest.approx(1.0)
+    assert inh_row["source_sha256"].startswith("f022a942482d34a8")
+
+    # 2. Sanz-Bravo 2018b HLA-A*29:02 ERAP2 OE (PXD007679)
+    s_dir = tmp_path / "sanz"
+    s_dir.mkdir()
+    s_path = s_dir / "peptides.txt"
+    pd.DataFrame(
+        {
+            "Sequence": ["RRYQKSTEL", "REVSEQ"],
+            "Leading razor protein": ["Q99999", "REV__1"],
+            "Charges": ["2;3", "2"],
+            "Reverse": ["", "+"],
+            "Potential contaminant": ["", ""],
+            "Intensity A29(-)-1": [0.0, 10.0],
+            "Identification type A29(-)-1": ["", ""],
+            "Intensity A29(+)-1": [9.8e5, 10.0],
+            "Identification type A29(+)-1": ["By MS/MS", "By MS/MS"],
+        }
+    ).to_csv(s_path, sep="\t", index=False)
+
+    df_s = ingest_quantitative_ms_dataset("sanz_bravo_2018b_erap2_oe", s_dir)
+    assert len(df_s) == 2
+    assert set(df_s["mhc_allele_set"]) == {"HLA-A*29:02"}
+    assert set(df_s["cell_line_name"]) == {"PF97387"}
+    ctrl_row = df_s[df_s["condition_id"] == "pf97387_gfp_lentiviral_control"].iloc[0]
+    oe_row = df_s[df_s["condition_id"] == "pf97387_erap2_lentiviral_oe"].iloc[0]
+    assert ctrl_row["value_status"] == "zero_reported"
+    assert ctrl_row["ms_id_evidence"] == "unreported"
+    assert ctrl_row["absent_machinery"] == "ERAP2"
+    assert oe_row["perturbation_mode"] == "overexpression"
+    assert oe_row["ms_id_evidence"] == "msms"
+    assert oe_row["source_sha256"].startswith("c47c5f02a1996b8c")
+
+
+def test_parse_a375_2025_tsao_2024_and_chen_2020_erap_cohorts(tmp_path: Path):
+    # 1. A-375 2025 ERAP1 KO + inhibitor (Report 1 + candidates merged ko_wt)
+    wb_a = openpyxl.Workbook()
+    ws_r1 = wb_a.active
+    assert ws_r1 is not None
+    ws_r1.title = "Report 1 blanks removed"
+    ws_r1.append(
+        [
+            "E.LFQMethod",
+            "R.Condition",
+            "R.FileName",
+            "R.Replicate",
+            "PG.ProteinGroups",
+            "PEP.StrippedSequence",
+            "EG.IntModifiedPeptide",
+            "EG.IsDecoy",
+            "EG.IsImputed",
+            "FG.Charge",
+            "FG.Quantity",
+        ]
+    )
+    ws_r1.append(
+        [
+            "MaxLFQ",
+            "WT",
+            "15467_1",
+            1,
+            "GN=ABCB4",
+            "FSDKELAAY",
+            "_FSDKELAAY_",
+            False,
+            False,
+            2,
+            12.5,
+        ]
+    )
+    ws_r1.append(
+        [
+            "MaxLFQ",
+            "ERAP1_KO",
+            "15470_1",
+            1,
+            "GN=ABCB4",
+            "FSDKELAAY",
+            "_FSDKELAAY_",
+            False,
+            True,
+            2,
+            45.0,
+        ]
+    )
+    ws_r1.append(
+        ["MaxLFQ", "WT", "15467_1", 1, "DECOY", "DECOYPEP", "_DECOYPEP_", True, False, 2, 1.0]
+    )
+    ws_ko = wb_a.create_sheet("candidates merged ko_wt")
+    ws_ko.append(
+        [
+            "Run",
+            "Comparison (group1/group2)",
+            "Peptide Sequence",
+            "length",
+            "ProteinGroups",
+            "AVG Log2 Ratio",
+            "Absolute AVG Log2 Ratio",
+            "Pvalue",
+            "Qvalue",
+            "UniProtIds",
+        ]
+    )
+    ws_ko.append(
+        [1, "ERAP1_KO / WT", "FSDKELAAY", 9, "GN=ABCB4", 2.35, 2.35, 0.001, 0.005, "P21439"]
+    )
+    p_a375 = tmp_path / "mmc2.xlsx"
+    wb_a.save(p_a375)
+
+    df_a = parse_a375_2025_erap1_workbook(p_a375)
+    assert len(df_a) == 3  # 2 non-decoy Report 1 rows + 1 contrast row
+    imp_rows = df_a[df_a["eligibility_status"] == "imputed_value"]
+    assert len(imp_rows) == 1
+    assert imp_rows.iloc[0]["absent_machinery"] == "ERAP1"
+    c_row = df_a[df_a["measured_pool"] == "hla_class_i_elution_differential_contrast"].iloc[0]
+    assert c_row["log2_fc_vs_control"] == pytest.approx(2.35)
+    assert c_row["adj_pvalue"] == pytest.approx(0.005)
+    assert c_row["instrument"] == "Orbitrap Exploris 480"
+
+    # 2. Tsao 2024 HLA-E AQUA fmol (PXD052031)
+    tsao_dir = tmp_path / "tsao"
+    tsao_dir.mkdir()
+    pd.DataFrame(
+        {
+            "ID": [1, 2, 3],
+            "Protein": ["PEPT12", "PEPT12", "PEPT12"],
+            "Peptide Modified Sequence": ["VM[+16]APRTLLL", "VMAPRTLLL", "VMAPRTLVL"],
+            "Peptide_ID": ["PEPT12", "PEPT12", "PEPT17"],
+            "Peptide_mod_Sequence": ["VM(ox)APRTLLL", "VMAPRTLLL", "VMAPRTLVL"],
+            "fmol_light": [26.85, 8.12, 0.01],
+            "Peptide_comment": ["ok", "ok", "noise_exclude"],
+            "Rep": [1, 1, 1],
+            "Group": ["NTC", "ERAP1_ERAP2", "ERAP1"],
+            "light Precursor": ["515.31++", "507.31++", "500.30++"],
+            "Raw_file": ["r1.raw", "r2.raw", "r3.raw"],
+        }
+    ).to_csv(tsao_dir / "HCT_AQUA.csv", index=False)
+
+    df_tsao = parse_tsao_2024_erap_hlae_tables(tsao_dir)
+    assert len(df_tsao) == 3
+    assert set(df_tsao["measurement_unit"]) == {"fmol"}
+    assert set(df_tsao["mhc_allele_set"]) == {"HLA-E"}
+    assert set(df_tsao["cell_line_name"]) == {"HCT 116"}
+    assert df_tsao.loc[0, "peptide"] == "VMAPRTLLL"
+    assert df_tsao.loc[0, "peptide_modifications_raw"] == "VM[+16]APRTLLL"
+    assert df_tsao.loc[0, "precursor_charge"] == "2"
+    dko_row = df_tsao[df_tsao["condition_id"] == "hct116_erap1_erap2_dko"].iloc[0]
+    assert dko_row["excluded_processing_stages"] == "erap_trimming"
+    assert dko_row["control_arm_id"] == "hct116_ntc"
+    qc_row = df_tsao[df_tsao["condition_id"] == "hct116_erap1_ko"].iloc[0]
+    assert qc_row["value_status"] == "failed_qc"
+    assert qc_row["eligibility_status"] == "failed_qc"
+
+    # 3. Chen 2020 HeLa HLA-B*51:01 ERAP1 KD (PMC7196583)
+    wb_c = openpyxl.Workbook()
+    ws_c = wb_c.active
+    assert ws_c is not None
+    ws_c.title = "Sheet"
+    ws_c.append(
+        [
+            "Peptide",
+            "P1 amino acid",
+            "P2 amino acid",
+            "PΩ amino acid",
+            "Exp-1 ctr-siRNA",
+            "Exp-2 ctr-siRNA",
+            "Exp-1 ERAP1-siRNA",
+            "Exp-2 ERAP1-siRNA",
+            "Accession",
+        ]
+    )
+    ws_c.append(["MPLKHYLLL", "M", "P", "L", 7.42e7, 0, 1.39e8, 3.57e7, "Q8TF66|LRC15_HUMAN"])
+    p_chen = tmp_path / "153410_2_supp_490789_q6zj38.xlsx"
+    wb_c.save(p_chen)
+
+    df_chen = parse_chen_2020_b51_erap1_workbook(p_chen)
+    assert len(df_chen) == 4
+    assert set(df_chen["mhc_allele_set"]) == {"HLA-B*51:01"}
+    assert set(df_chen["cell_line_name"]) == {"HeLa.ABC-KO.B51"}
+    assert set(df_chen["mhc_construct"]) == {"mhc_transfectant"}
+    assert (df_chen["value_status"] == "zero_reported").sum() == 1
+    assert df_chen.loc[0, "source_sha256"].startswith("db99fad6069de2a4")

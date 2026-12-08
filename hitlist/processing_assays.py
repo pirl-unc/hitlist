@@ -28,10 +28,12 @@ aligned with :mod:`hitlist.curation` and :file:`hitlist/data/ms_acquisition.yaml
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import math
 import re
 import urllib.request
+import zipfile
 from collections.abc import Iterable
 from functools import lru_cache
 from pathlib import Path
@@ -1735,12 +1737,225 @@ def parse_mcshan_morozov_2021_tapbpr_workbook(xlsx_path: str | Path) -> pd.DataF
     return _finalize_processing_assays_frame(pd.DataFrame(rows))
 
 
+def parse_maben_2021_erap1_zip(zip_path: str | Path) -> pd.DataFrame:
+    """Parse Maben 2021 (PMID 34489420) purified ERAP1 biochemical trimming panels (#1094).
+
+    Strictly honors ``erap1_biochemical_inventory.json``:
+    - Fig 2h: 12 LF9 (LVAFKARKF) concentrations x 3 isoforms (WT, C404S, C443S) x 2 reps = 72 slots
+      (preserving blank cells H14/I15 as ``value_status="missing"`` with ``NaN``).
+    - Fig S8d: 9 timepoints x 2 substrates (LVAFKARKF, LLKHHAFSFK-BPA) x 2 reps = 36 slots
+      (preserving blank cell D5 as ``missing`` and never clipping values above 100%).
+    """
+    import openpyxl
+
+    from .quantitative_ms import parse_quantitative_cell
+
+    path = Path(zip_path)
+    reg = load_processing_assays_registry().get("maben_2021_erap1_kinetics", {})
+    rows: list[dict[str, Any]] = []
+
+    with zipfile.ZipFile(path) as zf:
+        members = {Path(m).name: m for m in zf.namelist() if not m.startswith("__MACOSX")}
+
+        # 1. Fig 2h (initial hydrolysis rate of LVAFKARKF by ERAP1 WT, C404S, C443S)
+        main_member = members.get("Source Data_Main Figures.xlsx")
+        if main_member is not None:
+            wb = openpyxl.load_workbook(
+                io.BytesIO(zf.read(main_member)), read_only=True, data_only=True
+            )
+            try:
+                if "Fig 2h" in wb.sheetnames:
+                    ws = wb["Fig 2h"]
+                    iso_specs = [
+                        ("ERAP1_WT", "none", "", "", (3, 4)),
+                        (
+                            "ERAP1_C404S",
+                            "loss_of_function",
+                            "ERAP1",
+                            "maben2021_fig2h_erap1_wt",
+                            (5, 6),
+                        ),
+                        (
+                            "ERAP1_C443S",
+                            "loss_of_function",
+                            "ERAP1",
+                            "maben2021_fig2h_erap1_wt",
+                            (7, 8),
+                        ),
+                    ]
+                    for r_idx, row in enumerate(
+                        ws.iter_rows(min_row=5, max_row=16, values_only=True), start=5
+                    ):
+                        if not row or len(row) <= 2 or row[2] is None:
+                            continue
+                        conc_m = float(str(row[2]))
+                        conc_um = conc_m * 1e6
+                        for isoform, p_mode, p_target, ctrl_arm, col_pair in iso_specs:
+                            for rep_i, c_idx in enumerate(col_pair, start=1):
+                                raw_val = row[c_idx] if c_idx < len(row) else None
+                                q_val, q_raw, v_status, _lod, _lloq = parse_quantitative_cell(
+                                    raw_val
+                                )
+                                rid = _deterministic_assay_record_id(
+                                    "maben_2021_erap1_kinetics",
+                                    ("Fig 2h", r_idx, c_idx + 1, isoform, rep_i),
+                                )
+                                rows.append(
+                                    {
+                                        "assay_record_id": rid,
+                                        "dataset_id": "maben_2021_erap1_kinetics",
+                                        "pmid": reg.get("pmid", 34489420),
+                                        "doi": str(reg.get("doi") or "10.1038/s41467-021-25564-w"),
+                                        "study_label": str(
+                                            reg.get("study_label") or "Maben 2021 ERAP1"
+                                        ),
+                                        "source_accession": "MOESM3",
+                                        "source_file": path.name,
+                                        "source_locator": f"Source Data_Main Figures.xlsx#Fig 2h!R{r_idx}C{c_idx + 1};substrate_uM={conc_um:.4g}",
+                                        "processing_pathway": "cell_free_erap_digest",
+                                        "active_machinery": "ERAP1",
+                                        "absent_machinery": "B2M;ERAP2;MHC;TAP1;TAP2;TAPBP;proteasome",
+                                        "mhc_construct": "none",
+                                        "extraction_method": "purified_in_vitro",
+                                        "organism_name": "Homo sapiens",
+                                        "source_organism": "Homo sapiens",
+                                        "mhc_species": "",
+                                        "mhc_class": "",
+                                        "contrast_group_id": "maben_2021_fig2h_lf9_hydrolysis",
+                                        "arm_id": f"maben2021_fig2h_{isoform.lower()}",
+                                        "control_arm_id": ctrl_arm,
+                                        "perturbation_target": p_target,
+                                        "perturbation_mode": p_mode,
+                                        "enzyme_isoform": isoform,
+                                        "peptide": "VAFKARKF",
+                                        "precursor_sequence": "LVAFKARKF",
+                                        "substrate_sequence": "LVAFKARKF",
+                                        "substrate_id": "LF9",
+                                        "start_pos": 2,
+                                        "end_pos": 9,
+                                        "n_flank_15": "L",
+                                        "is_substrate_n_term": False,
+                                        "is_substrate_c_term": True,
+                                        "endpoint": "erap_trimming_rate",
+                                        "assay_method": "recombinant_erap1_peptide_hydrolysis",
+                                        "quant_value": q_val,
+                                        "quant_raw": q_raw,
+                                        "quant_unit": "hydrolysis_rate",
+                                        "qualifier": "="
+                                        if v_status in {"observed", "zero_reported"}
+                                        else "",
+                                        "value_status": v_status,
+                                        "replicate_id": str(rep_i),
+                                        "eligibility_status": "admitted"
+                                        if v_status in {"observed", "zero_reported"}
+                                        else "retained_non_observed",
+                                    }
+                                )
+            finally:
+                wb.close()
+
+        # 2. Fig S8d (time-course trimming of LVAFKARKF & LLKHHAFSFK-BPA at 20 uM)
+        supp_member = members.get("Source Data_Supplementary Figures.xlsx")
+        if supp_member is not None:
+            wb = openpyxl.load_workbook(
+                io.BytesIO(zf.read(supp_member)), read_only=True, data_only=True
+            )
+            try:
+                if "Fig S8d" in wb.sheetnames:
+                    ws = wb["Fig S8d"]
+                    panel_specs = [
+                        ("LF9", "LVAFKARKF", "VAFKARKF", "", 2, (3, 4)),
+                        ("LLKHHAFSFK-BPA", "LLKHHAFSFK", "LKHHAFSFK", "C-term BPA", 7, (8, 9)),
+                    ]
+                    for r_idx, row in enumerate(
+                        ws.iter_rows(min_row=5, max_row=13, values_only=True), start=5
+                    ):
+                        if not row:
+                            continue
+                        for sub_id, prec_seq, prod_seq, mod_raw, time_col, col_pair in panel_specs:
+                            if time_col >= len(row) or row[time_col] is None:
+                                continue
+                            t_min = float(str(row[time_col]))
+                            for rep_i, c_idx in enumerate(col_pair, start=1):
+                                raw_val = row[c_idx] if c_idx < len(row) else None
+                                q_val, q_raw, v_status, _lod, _lloq = parse_quantitative_cell(
+                                    raw_val
+                                )
+                                rid = _deterministic_assay_record_id(
+                                    "maben_2021_erap1_kinetics",
+                                    ("Fig S8d", r_idx, c_idx + 1, sub_id, rep_i),
+                                )
+                                rows.append(
+                                    {
+                                        "assay_record_id": rid,
+                                        "dataset_id": "maben_2021_erap1_kinetics",
+                                        "pmid": reg.get("pmid", 34489420),
+                                        "doi": str(reg.get("doi") or "10.1038/s41467-021-25564-w"),
+                                        "study_label": str(
+                                            reg.get("study_label") or "Maben 2021 ERAP1"
+                                        ),
+                                        "source_accession": "MOESM3",
+                                        "source_file": path.name,
+                                        "source_locator": f"Source Data_Supplementary Figures.xlsx#Fig S8d!R{r_idx}C{c_idx + 1};substrate_uM=20",
+                                        "processing_pathway": "cell_free_erap_digest",
+                                        "active_machinery": "ERAP1",
+                                        "absent_machinery": "B2M;ERAP2;MHC;TAP1;TAP2;TAPBP;proteasome",
+                                        "mhc_construct": "none",
+                                        "extraction_method": "purified_in_vitro",
+                                        "organism_name": "Homo sapiens",
+                                        "source_organism": "Homo sapiens",
+                                        "mhc_species": "",
+                                        "mhc_class": "",
+                                        "contrast_group_id": "maben_2021_figs8d_bpa_probe_timecourse",
+                                        "arm_id": f"maben2021_figs8d_{sub_id.lower().replace('-', '_')}",
+                                        "control_arm_id": ""
+                                        if sub_id == "LF9"
+                                        else "maben2021_figs8d_lf9",
+                                        "perturbation_mode": "none" if sub_id == "LF9" else "other",
+                                        "enzyme_isoform": "ERAP1_WT",
+                                        "peptide": prod_seq,
+                                        "precursor_sequence": prec_seq,
+                                        "peptide_modifications_raw": mod_raw,
+                                        "substrate_sequence": prec_seq,
+                                        "substrate_id": sub_id,
+                                        "start_pos": 2,
+                                        "end_pos": len(prec_seq),
+                                        "n_flank_15": prec_seq[0],
+                                        "is_substrate_n_term": False,
+                                        "is_substrate_c_term": True,
+                                        "incubation_time_min": t_min,
+                                        "endpoint": "erap_time_course",
+                                        "assay_method": "recombinant_erap1_trimming_timecourse",
+                                        "quant_value": q_val,
+                                        "quant_raw": q_raw,
+                                        "quant_unit": "percent_trimmed",
+                                        "qualifier": "="
+                                        if v_status in {"observed", "zero_reported"}
+                                        else "",
+                                        "value_status": v_status,
+                                        "replicate_id": str(rep_i),
+                                        "eligibility_status": "admitted"
+                                        if v_status in {"observed", "zero_reported"}
+                                        else "retained_non_observed",
+                                    }
+                                )
+            finally:
+                wb.close()
+
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
 def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered partial-pathway dataset from verified source files."""
     registry = load_processing_assays_registry()
     if dataset_id not in registry:
         raise ValueError(f"Unknown processing assay dataset_id: {dataset_id!r}")
     src = Path(source_dir)
+    if dataset_id == "maben_2021_erap1_kinetics":
+        target = src / "41467_2021_25564_MOESM3_ESM.zip"
+        if not target.is_file():
+            raise FileNotFoundError(f"Maben 2021 ERAP1 source ZIP not found: {target}")
+        return parse_maben_2021_erap1_zip(target)
     if dataset_id == "peters_2003_tap_affinity":
         target = src / "regression_DS613.xlsx"
         if not target.is_file():
