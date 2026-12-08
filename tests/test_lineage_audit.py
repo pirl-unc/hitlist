@@ -800,3 +800,88 @@ def test_wave4_specimen_lineage_coverage_and_scull_pandey_reanalysis_link():
     )
     by_id = assigned.set_index("evidence_row_id")["split_partition"].to_dict()
     assert by_id["ms:pandey:thp1"] == by_id["ms:scull:thp1"]
+
+
+def test_wave5_specimen_lineage_coverage():
+    """#680 Wave 5: next 30 uncovered human MS cohorts (87 profiled arms), zero
+    fabricated donor/specimen/acquisition IDs, and verified PRIDE/MassIVE origins."""
+    from hitlist.curation import load_pmid_overrides
+    from hitlist.qc import lineage_coverage
+
+    registry = load_lineage()
+    overrides = load_pmid_overrides()
+    wave5_pmids = {
+        25645385,
+        34087483,
+        33141586,
+        29314611,
+        32161166,
+        28218747,
+        24715725,
+        33043033,
+        33981976,
+        30524438,
+        31217245,
+        27600516,
+        31530632,
+        30410026,
+        33392160,
+        39617188,
+        28514659,
+        29632046,
+        42069060,
+        29437277,
+        30779550,
+        40684438,
+        26375851,
+        33717175,
+        27862975,
+        28467828,
+        40466865,
+        30833945,
+        33691108,
+        35561310,
+    }
+    wave5_ctxs = [c for c in registry["contexts"] if int(c["pmid"]) in wave5_pmids]
+    assert {int(c["pmid"]) for c in wave5_ctxs} == wave5_pmids
+    assert len(wave5_ctxs) == 87
+
+    for ctx in wave5_ctxs:
+        pmid = int(ctx["pmid"])
+        valid_cids = {
+            s["condition_id"]
+            for s in overrides[pmid].get("ms_samples", [])
+            if s.get("profiled", True) is not False
+        }
+        assert ctx["condition_id"] in valid_cids
+        assert ctx.get("donor", {"status": "unknown"})["status"] == "unknown"
+        assert ctx.get("specimen", {"status": "unknown"})["status"] == "unknown"
+        assert ctx.get("acquisition", {"status": "unknown"})["status"] == "unknown"
+
+    obs = pd.DataFrame(
+        {
+            "pmid": sorted(wave5_pmids),
+            "evidence_row_id": [f"w5:{pmid}" for pmid in sorted(wave5_pmids)],
+        }
+    )
+    cov = lineage_coverage(observations=obs).set_index("pmid")
+    assert set(cov["lineage_status"]) == {"covered"}
+
+    entities_by_id = {e["identity_id"]: e for e in registry["entities"]}
+    expected_namespaces = {
+        33691108: "PRIDE:PXD020620",
+        42069060: "MassIVE:MSV000099922",
+        40684438: "MassIVE:MSV000093843",
+        40466865: "MassIVE:MSV000095860",
+        24715725: "PRIDE:PXD009801",
+        31530632: "PRIDE:PXD014804",
+        39617188: "PRIDE:PXD069058",
+        29632046: "PRIDE:PXD008500",
+        29437277: "PRIDE:PXD004471",
+    }
+    for pmid, expected_ns in expected_namespaces.items():
+        pmid_ctxs = [c for c in wave5_ctxs if int(c["pmid"]) == pmid]
+        assert pmid_ctxs
+        for ctx in pmid_ctxs:
+            for oid in ctx["experimental_origin"]["ids"]:
+                assert entities_by_id[oid]["namespace"] == expected_ns
