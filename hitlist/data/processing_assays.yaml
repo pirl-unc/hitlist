@@ -31,6 +31,9 @@ studies:
       - proteasome
     mhc_construct: "none"
     extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "biochemical_assay"
     organism_name: "Homo sapiens"
     mhc_class: ""
     endpoints:
@@ -69,6 +72,9 @@ studies:
       - proteasome
     mhc_construct: "none"
     extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "biochemical_assay"
     organism_name: "Homo sapiens"
     mhc_class: ""
     endpoints:
@@ -100,6 +106,8 @@ studies:
       - TAPBP
     mhc_construct: "none"
     extraction_method: "purified_in_vitro"
+    acquisition_mode: "DDA"
+    prep_protocol: "enzymatic_digest"
     organism_name: "Homo sapiens"
     mhc_class: ""
     source_accessions:
@@ -132,6 +140,9 @@ studies:
       - proteasome
     mhc_construct: "none"
     extraction_method: "microsomal_membrane"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "biochemical_assay"
     organism_name: "Homo sapiens"
     mhc_class: "I"
     endpoints:
@@ -214,6 +225,9 @@ studies:
       - proteasome
     mhc_construct: "tapbpr_assisted_recombinant"
     extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "biochemical_assay"
     organism_name: "Homo sapiens"
     mhc_class: "I"
     endpoints:

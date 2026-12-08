@@ -13,14 +13,16 @@
 """Unified partial-pathway / stage-isolated antigen processing assay schema & loaders (#1091).
 
 Follows the #986 architecture contract: per-study metadata, pathway scope,
-active/absent machinery declarations, license/availability status, and SHA-256-pinned
+active/absent machinery declarations, explicit processing-stage inclusion/exclusion,
+cell/species/MS-instrument provenance, license/availability status, and SHA-256-pinned
 source assets live in YAML (:file:`hitlist/data/processing_assays.yaml`) rather than
 bespoke per-paper Python modules, and normalized measurements land in one shared
 SHA-256-verified modality table (``processing_assays.parquet``).
 
-This module also defines the shared #1091 controlled vocabularies imported by
-:mod:`hitlist.quantitative_ms` so cellular perturbation immunopeptidomes and
-cell-free / stage-isolated assays share one consistent metadata contract for Presto.
+This module also defines the shared #1091 controlled vocabularies and metadata helpers
+imported by :mod:`hitlist.quantitative_ms` so cellular perturbation immunopeptidomes and
+cell-free / stage-isolated assays share one consistent training contract for Presto,
+aligned with :mod:`hitlist.curation` and :file:`hitlist/data/ms_acquisition.yaml`.
 """
 
 from __future__ import annotations
@@ -37,6 +39,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from .curation import (
+    MS1_RESOLUTION_TIER_VALUES,
+    MS_ID_EVIDENCE_VALUES,
+    classify_ms1_resolution_tier,
+    load_ms_acquisition,
+)
 from .curation_yaml import load_curation_yaml
 from .downloads import data_dir
 from .parquet_io import atomic_write_parquet
@@ -59,6 +67,138 @@ PROCESSING_PATHWAY_VALUES: frozenset[str] = frozenset(
         "bulk_proteome",
         "unknown",
     }
+)
+
+#: Canonical antigen-processing & detection stages that an assay includes or bypasses (#1091).
+PROCESSING_STAGE_VALUES: frozenset[str] = frozenset(
+    {
+        "proteasome",
+        "cytosolic_peptidases",
+        "tap_transport",
+        "erap_trimming",
+        "plc_tapasin_editing",
+        "tapbpr_editing",
+        "endolysosomal_proteolysis",
+        "cd74_clip",
+        "hla_dm_do_editing",
+        "mhc_binding",
+        "ms_detection",
+    }
+)
+
+#: Default (included_stages, excluded_stages) per processing pathway for Class I / general assays.
+DEFAULT_PATHWAY_STAGES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "endogenous_whole_cell": (
+        (
+            "proteasome",
+            "cytosolic_peptidases",
+            "tap_transport",
+            "erap_trimming",
+            "plc_tapasin_editing",
+            "mhc_binding",
+            "ms_detection",
+        ),
+        (),
+    ),
+    "cell_free_proteasome_digest": (
+        ("proteasome", "ms_detection"),
+        (
+            "cytosolic_peptidases",
+            "tap_transport",
+            "erap_trimming",
+            "plc_tapasin_editing",
+            "tapbpr_editing",
+            "mhc_binding",
+        ),
+    ),
+    "purified_tap_transport": (
+        ("tap_transport",),
+        (
+            "proteasome",
+            "cytosolic_peptidases",
+            "erap_trimming",
+            "plc_tapasin_editing",
+            "tapbpr_editing",
+            "mhc_binding",
+            "ms_detection",
+        ),
+    ),
+    "cell_free_erap_digest": (
+        ("erap_trimming",),
+        (
+            "proteasome",
+            "cytosolic_peptidases",
+            "tap_transport",
+            "plc_tapasin_editing",
+            "tapbpr_editing",
+            "mhc_binding",
+        ),
+    ),
+    "cytosolic_extract_rec_mhc_capture": (
+        ("proteasome", "cytosolic_peptidases", "mhc_binding", "ms_detection"),
+        ("tap_transport", "erap_trimming", "plc_tapasin_editing"),
+    ),
+    "cytosolic_extract_rec_erap_mhc_capture": (
+        ("proteasome", "cytosolic_peptidases", "erap_trimming", "mhc_binding", "ms_detection"),
+        ("tap_transport", "plc_tapasin_editing"),
+    ),
+    "tapbpr_bound_intermediate": (
+        ("tapbpr_editing", "mhc_binding"),
+        (
+            "proteasome",
+            "cytosolic_peptidases",
+            "tap_transport",
+            "erap_trimming",
+            "plc_tapasin_editing",
+        ),
+    ),
+    "cell_free_reconstituted_class2": (
+        ("endolysosomal_proteolysis", "hla_dm_do_editing", "mhc_binding", "ms_detection"),
+        ("cd74_clip",),
+    ),
+    "allele_chaperone_dependence": (
+        ("plc_tapasin_editing", "mhc_binding"),
+        ("ms_detection",),
+    ),
+    "synthetic_ms_library": (
+        ("ms_detection",),
+        (
+            "proteasome",
+            "cytosolic_peptidases",
+            "tap_transport",
+            "erap_trimming",
+            "plc_tapasin_editing",
+            "tapbpr_editing",
+            "endolysosomal_proteolysis",
+            "cd74_clip",
+            "hla_dm_do_editing",
+            "mhc_binding",
+        ),
+    ),
+    "bulk_proteome": (
+        ("ms_detection",),
+        (
+            "tap_transport",
+            "erap_trimming",
+            "plc_tapasin_editing",
+            "tapbpr_editing",
+            "cd74_clip",
+            "hla_dm_do_editing",
+            "mhc_binding",
+        ),
+    ),
+    "unknown": ((), ()),
+}
+
+_CLASS_II_WHOLE_CELL_STAGES: tuple[tuple[str, ...], tuple[str, ...]] = (
+    (
+        "endolysosomal_proteolysis",
+        "cd74_clip",
+        "hla_dm_do_editing",
+        "mhc_binding",
+        "ms_detection",
+    ),
+    ("tap_transport", "erap_trimming", "plc_tapasin_editing", "tapbpr_editing"),
 )
 
 #: Allowed MHC construct provenance values (#1091, #1097).
@@ -154,9 +294,17 @@ ASSAY_VALUE_STATUS_VALUES: frozenset[str] = frozenset(
     }
 )
 
+#: Allowed MS1 resolution tier values (extends ``curation.MS1_RESOLUTION_TIER_VALUES`` with ``non_ms``).
+ASSAY_MS1_RESOLUTION_TIER_VALUES: frozenset[str] = frozenset(
+    (*MS1_RESOLUTION_TIER_VALUES, "non_ms")
+)
+
+#: Allowed MS identification evidence modes (aligned verbatim with ``curation.MS_ID_EVIDENCE_VALUES``).
+ASSAY_MS_ID_EVIDENCE_VALUES: frozenset[str] = frozenset(MS_ID_EVIDENCE_VALUES)
+
 #: Canonical column order for ``processing_assays.parquet`` (#1091).
 PROCESSING_ASSAY_COLUMNS: tuple[str, ...] = (
-    # Identity & provenance
+    # Identity & primary-source provenance
     "assay_record_id",
     "dataset_id",
     "pmid",
@@ -165,14 +313,23 @@ PROCESSING_ASSAY_COLUMNS: tuple[str, ...] = (
     "source_accession",
     "source_file",
     "source_locator",
-    # Pathway / assay scope (#1091 #1, #1097)
+    "source_url",
+    "source_sha256",
+    # Pathway & antigen-processing stage scope (#1091 #1, #1097)
     "processing_pathway",
+    "included_processing_stages",
+    "excluded_processing_stages",
     "active_machinery",
     "absent_machinery",
     "mhc_construct",
     "extraction_method",
     "tapbpr_present",
+    # Species, cell, tissue, and MHC identity (aligned with observations/samples)
     "organism_name",
+    "source_organism",
+    "mhc_species",
+    "cell_line_name",
+    "source_tissue",
     "mhc_class",
     "mhc_allele_set",
     # Paired-arm & perturbation contrast linkage (#1091 #2)
@@ -202,6 +359,14 @@ PROCESSING_ASSAY_COLUMNS: tuple[str, ...] = (
     "temperature_c",
     "ph",
     "incubation_time_min",
+    # MS / analytical acquisition provenance (aligned with ms_acquisition.yaml & samples.parquet)
+    "instrument",
+    "acquisition_mode",
+    "ms1_resolution_tier",
+    "prep_protocol",
+    "ip_antibody",
+    "search_engine",
+    "ms_id_evidence",
     # Quantitative measurement & censoring
     "endpoint",
     "assay_method",
@@ -235,7 +400,7 @@ _BOOL_COLUMNS: frozenset[str] = frozenset(
 
 
 def normalize_machinery_tokens(value: object) -> str:
-    """Normalize a machinery component list or ``;``-separated string into sorted unique tokens."""
+    """Normalize a machinery or stage list / ``;``-separated string into sorted unique tokens."""
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return ""
     tokens: set[str] = set()
@@ -253,7 +418,7 @@ def normalize_machinery_tokens(value: object) -> str:
 
 
 def split_machinery_tokens(value: object) -> frozenset[str]:
-    """Return the set of machinery component tokens from a cell value."""
+    """Return the set of component/stage tokens from a cell value."""
     normalized = normalize_machinery_tokens(value)
     if not normalized:
         return frozenset()
@@ -276,6 +441,120 @@ def validate_machinery_disjoint(active_series: pd.Series, absent_series: pd.Seri
                 f"Row {idx} lists machinery component(s) in both active_machinery and "
                 f"absent_machinery: {sorted(overlap)}"
             )
+
+
+def validate_processing_stages(included_series: pd.Series, excluded_series: pd.Series) -> None:
+    """Validate stage tokens against :data:`PROCESSING_STAGE_VALUES` and enforce disjointness."""
+    for idx, (inc_raw, exc_raw) in enumerate(
+        zip(
+            included_series.astype("string").fillna(""),
+            excluded_series.astype("string").fillna(""),
+        )
+    ):
+        inc = split_machinery_tokens(inc_raw)
+        exc = split_machinery_tokens(exc_raw)
+        bad_inc = inc - PROCESSING_STAGE_VALUES
+        if bad_inc:
+            raise ValueError(
+                f"Row {idx} has invalid included_processing_stages token(s): {sorted(bad_inc)}"
+            )
+        bad_exc = exc - PROCESSING_STAGE_VALUES
+        if bad_exc:
+            raise ValueError(
+                f"Row {idx} has invalid excluded_processing_stages token(s): {sorted(bad_exc)}"
+            )
+        overlap = inc & exc
+        if overlap:
+            raise ValueError(
+                f"Row {idx} lists stage(s) in both included_processing_stages and "
+                f"excluded_processing_stages: {sorted(overlap)}"
+            )
+
+
+def derive_processing_stages(
+    processing_pathway: str,
+    *,
+    mhc_class: str = "",
+    absent_machinery: object = None,
+    active_machinery: object = None,
+) -> tuple[str, str]:
+    """Derive canonical ``(included_processing_stages, excluded_processing_stages)`` for a row."""
+    pw = str(processing_pathway or "unknown").strip() or "unknown"
+    if pw == "endogenous_whole_cell" and str(mhc_class or "").strip().upper() == "II":
+        base_inc, base_exc = _CLASS_II_WHOLE_CELL_STAGES
+    else:
+        base_inc, base_exc = DEFAULT_PATHWAY_STAGES.get(pw, ((), ()))
+
+    inc = set(base_inc)
+    exc = set(base_exc)
+    absent = split_machinery_tokens(absent_machinery)
+    active = split_machinery_tokens(active_machinery)
+
+    # Reflect explicit single-stage KOs / exclusions in cellular arms.
+    if absent & {"TAP1", "TAP2"}:
+        inc.discard("tap_transport")
+        exc.add("tap_transport")
+    if "TAPBP" in absent:
+        inc.discard("plc_tapasin_editing")
+        exc.add("plc_tapasin_editing")
+    if "TAPBPR" in absent or "TAPBPL" in absent:
+        inc.discard("tapbpr_editing")
+        exc.add("tapbpr_editing")
+    if "ERAP1" in absent and "ERAP2" in absent:
+        inc.discard("erap_trimming")
+        exc.add("erap_trimming")
+    if "CD74" in absent:
+        inc.discard("cd74_clip")
+        exc.add("cd74_clip")
+    if absent & {"HLA-DM", "HLA-DMA", "HLA-DMB"}:
+        inc.discard("hla_dm_do_editing")
+        exc.add("hla_dm_do_editing")
+
+    # Reflect explicit active chaperones if declared.
+    if active & {"TAPBPR", "TAPBPL"}:
+        exc.discard("tapbpr_editing")
+        inc.add("tapbpr_editing")
+
+    return normalize_machinery_tokens(inc), normalize_machinery_tokens(exc)
+
+
+def lookup_pmid_ms_acquisition(pmid: object) -> dict[str, Any]:
+    """Look up primary-source MS acquisition defaults from ``ms_acquisition.yaml`` by PMID."""
+    if pmid is None or (isinstance(pmid, float) and math.isnan(pmid)):
+        return {}
+    try:
+        pmid_int = int(str(pmid))
+    except (TypeError, ValueError):
+        return {}
+    return dict(load_ms_acquisition().get("pmids", {}).get(pmid_int, {}))
+
+
+def resolve_ms1_resolution_tier(
+    instrument: str | None,
+    *,
+    explicit_tier: str | None = None,
+    acquisition_mode: str | None = None,
+) -> str:
+    """Resolve MS1 resolution tier consistently with :func:`hitlist.curation.classify_ms1_resolution_tier`."""
+    tier = str(explicit_tier or "").strip()
+    if tier == "non_ms":
+        return "non_ms"
+    if str(acquisition_mode or "").strip().lower() == "non_ms":
+        return "non_ms"
+    return classify_ms1_resolution_tier(instrument, explicit_tier=tier or None)
+
+
+def index_source_assets(entry: dict[str, Any]) -> dict[str, dict[str, str]]:
+    """Map ``filename -> {url, sha256}`` for pinned assets declared on a YAML study entry."""
+    out: dict[str, dict[str, str]] = {}
+    for asset in entry.get("source_assets") or ():
+        fname = str(asset.get("filename") or "").strip()
+        if fname:
+            out[fname] = {
+                "url": str(asset.get("url") or ""),
+                "sha256": str(asset.get("sha256") or ""),
+            }
+    return out
 
 
 def _registry_path() -> Path:
@@ -328,6 +607,21 @@ def load_processing_assays_registry(path: str | Path | None = None) -> dict[str,
             raise ValueError(
                 f"Dataset {ds_id!r} declares overlapping active/absent machinery: {sorted(overlap)}"
             )
+        inc_stages = split_machinery_tokens(entry.get("included_processing_stages"))
+        exc_stages = split_machinery_tokens(entry.get("excluded_processing_stages"))
+        bad_stages = (inc_stages | exc_stages) - PROCESSING_STAGE_VALUES
+        if bad_stages:
+            raise ValueError(
+                f"Dataset {ds_id!r} declares unknown processing stage(s): {sorted(bad_stages)}"
+            )
+        if inc_stages & exc_stages:
+            raise ValueError(
+                f"Dataset {ds_id!r} declares overlapping included/excluded stages: "
+                f"{sorted(inc_stages & exc_stages)}"
+            )
+        tier = str(entry.get("ms1_resolution_tier") or "").strip()
+        if tier and tier not in ASSAY_MS1_RESOLUTION_TIER_VALUES:
+            raise ValueError(f"Dataset {ds_id!r} declares unknown ms1_resolution_tier {tier!r}")
         for endpoint in entry.get("endpoints") or ():
             if endpoint not in ENDPOINT_FAMILY_VALUES:
                 raise ValueError(f"Dataset {ds_id!r} declares unknown endpoint {endpoint!r}")
@@ -361,7 +655,7 @@ def empty_processing_assays_frame() -> pd.DataFrame:
 
 
 def validate_processing_assays_frame(df: pd.DataFrame) -> None:
-    """Validate unified partial-pathway assay schema, enums, machinery disjointness, and bounds."""
+    """Validate unified partial-pathway assay schema, enums, machinery/stage disjointness, and bounds."""
     missing_cols = [c for c in PROCESSING_ASSAY_COLUMNS if c not in df.columns]
     if missing_cols:
         raise ValueError(f"processing_assays frame missing required columns: {missing_cols}")
@@ -377,6 +671,8 @@ def validate_processing_assays_frame(df: pd.DataFrame) -> None:
         ("endpoint", ENDPOINT_FAMILY_VALUES),
         ("qualifier", QUALIFIER_VALUES),
         ("value_status", ASSAY_VALUE_STATUS_VALUES),
+        ("ms1_resolution_tier", ASSAY_MS1_RESOLUTION_TIER_VALUES),
+        ("ms_id_evidence", ASSAY_MS_ID_EVIDENCE_VALUES),
     )
     for col, allowed in enum_checks:
         invalid = set(df[col].astype("string").fillna("").unique()) - allowed
@@ -384,6 +680,7 @@ def validate_processing_assays_frame(df: pd.DataFrame) -> None:
             raise ValueError(f"Invalid {col} value(s): {sorted(invalid)}")
 
     validate_machinery_disjoint(df["active_machinery"], df["absent_machinery"])
+    validate_processing_stages(df["included_processing_stages"], df["excluded_processing_stages"])
 
     # Invariant: missing rows must have NaN quant_value (never coerced to 0.0).
     status_s = df["value_status"].astype("string").fillna("")
@@ -437,6 +734,133 @@ def validate_processing_assays_frame(df: pd.DataFrame) -> None:
         )
 
 
+def _apply_processing_assay_defaults(out: pd.DataFrame) -> None:
+    """Backfill stage inclusion/exclusion, species, cell, provenance, and MS metadata from YAML."""
+    registry = load_processing_assays_registry()
+    n = len(out)
+    if n == 0:
+        return
+
+    ds_vals = out["dataset_id"].tolist()
+    pmid_vals = out["pmid"].tolist()
+    file_vals = out["source_file"].tolist()
+    url_vals = out["source_url"].tolist()
+    sha_vals = out["source_sha256"].tolist()
+    pw_vals = out["processing_pathway"].tolist()
+    inc_vals = out["included_processing_stages"].tolist()
+    exc_vals = out["excluded_processing_stages"].tolist()
+    act_vals = out["active_machinery"].tolist()
+    abs_vals = out["absent_machinery"].tolist()
+    con_vals = out["mhc_construct"].tolist()
+    org_vals = out["organism_name"].tolist()
+    src_org_vals = out["source_organism"].tolist()
+    mhc_sp_vals = out["mhc_species"].tolist()
+    cell_vals = out["cell_line_name"].tolist()
+    tis_vals = out["source_tissue"].tolist()
+    cls_vals = out["mhc_class"].tolist()
+    inst_vals = out["instrument"].tolist()
+    acq_vals = out["acquisition_mode"].tolist()
+    tier_vals = out["ms1_resolution_tier"].tolist()
+    prep_vals = out["prep_protocol"].tolist()
+    ab_vals = out["ip_antibody"].tolist()
+    eng_vals = out["search_engine"].tolist()
+    ev_vals = out["ms_id_evidence"].tolist()
+
+    asset_cache: dict[str, dict[str, dict[str, str]]] = {}
+    ms_cache: dict[int, dict[str, Any]] = {}
+
+    for i in range(n):
+        ds_id = ds_vals[i]
+        entry = registry.get(ds_id, {})
+        if ds_id not in asset_cache:
+            asset_cache[ds_id] = index_source_assets(entry)
+        asset_info = asset_cache[ds_id].get(file_vals[i], {})
+
+        if not url_vals[i] and asset_info.get("url"):
+            url_vals[i] = asset_info["url"]
+        if not sha_vals[i] and asset_info.get("sha256"):
+            sha_vals[i] = asset_info["sha256"]
+
+        # Species axes
+        if not src_org_vals[i]:
+            src_org_vals[i] = str(entry.get("source_organism") or org_vals[i] or "")
+        if not mhc_sp_vals[i] and con_vals[i] != "none":
+            mhc_sp_vals[i] = str(entry.get("mhc_species") or org_vals[i] or "")
+
+        # Cell & tissue
+        if not cell_vals[i] and entry.get("cell_line_name"):
+            cell_vals[i] = str(entry["cell_line_name"])
+        if not tis_vals[i] and entry.get("source_tissue"):
+            tis_vals[i] = str(entry["source_tissue"])
+
+        # Explicit processing-stage inclusion/exclusion
+        if not inc_vals[i] and not exc_vals[i]:
+            if entry.get("included_processing_stages") or entry.get("excluded_processing_stages"):
+                inc_vals[i] = normalize_machinery_tokens(entry.get("included_processing_stages"))
+                exc_vals[i] = normalize_machinery_tokens(entry.get("excluded_processing_stages"))
+            else:
+                inc_vals[i], exc_vals[i] = derive_processing_stages(
+                    pw_vals[i],
+                    mhc_class=cls_vals[i],
+                    absent_machinery=abs_vals[i],
+                    active_machinery=act_vals[i],
+                )
+        else:
+            inc_vals[i] = normalize_machinery_tokens(inc_vals[i])
+            exc_vals[i] = normalize_machinery_tokens(exc_vals[i])
+
+        # MS acquisition metadata: row > YAML > ms_acquisition.yaml(pmid)
+        ms_fb: dict[str, Any] = {}
+        raw_pmid = pmid_vals[i]
+        if pd.notna(raw_pmid):
+            p_int = int(raw_pmid)
+            if p_int not in ms_cache:
+                ms_cache[p_int] = lookup_pmid_ms_acquisition(p_int)
+            ms_fb = ms_cache[p_int]
+
+        if not inst_vals[i]:
+            inst_vals[i] = str(entry.get("instrument") or ms_fb.get("instrument") or "")
+        if not acq_vals[i]:
+            acq_vals[i] = str(
+                entry.get("acquisition_mode") or ms_fb.get("acquisition_mode") or "unknown"
+            )
+        if not prep_vals[i]:
+            prep_vals[i] = str(
+                entry.get("prep_protocol") or ms_fb.get("prep_protocol") or "unknown"
+            )
+        if not ab_vals[i]:
+            ab_vals[i] = str(entry.get("ip_antibody") or ms_fb.get("ip_antibody") or "")
+        if not eng_vals[i]:
+            eng_vals[i] = str(entry.get("search_engine") or ms_fb.get("search_engine") or "")
+        if not tier_vals[i]:
+            tier_vals[i] = resolve_ms1_resolution_tier(
+                inst_vals[i],
+                explicit_tier=str(
+                    entry.get("ms1_resolution_tier") or ms_fb.get("ms1_resolution_tier") or ""
+                )
+                or None,
+                acquisition_mode=acq_vals[i],
+            )
+        if not ev_vals[i]:
+            ev_vals[i] = "unreported"
+
+    out["source_url"] = pd.Series(url_vals, index=out.index, dtype="string")
+    out["source_sha256"] = pd.Series(sha_vals, index=out.index, dtype="string")
+    out["included_processing_stages"] = pd.Series(inc_vals, index=out.index, dtype="string")
+    out["excluded_processing_stages"] = pd.Series(exc_vals, index=out.index, dtype="string")
+    out["source_organism"] = pd.Series(src_org_vals, index=out.index, dtype="string")
+    out["mhc_species"] = pd.Series(mhc_sp_vals, index=out.index, dtype="string")
+    out["cell_line_name"] = pd.Series(cell_vals, index=out.index, dtype="string")
+    out["source_tissue"] = pd.Series(tis_vals, index=out.index, dtype="string")
+    out["instrument"] = pd.Series(inst_vals, index=out.index, dtype="string")
+    out["acquisition_mode"] = pd.Series(acq_vals, index=out.index, dtype="string")
+    out["ms1_resolution_tier"] = pd.Series(tier_vals, index=out.index, dtype="string")
+    out["prep_protocol"] = pd.Series(prep_vals, index=out.index, dtype="string")
+    out["ip_antibody"] = pd.Series(ab_vals, index=out.index, dtype="string")
+    out["search_engine"] = pd.Series(eng_vals, index=out.index, dtype="string")
+    out["ms_id_evidence"] = pd.Series(ev_vals, index=out.index, dtype="string")
+
+
 def _finalize_processing_assays_frame(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return empty_processing_assays_frame()
@@ -477,6 +901,7 @@ def _finalize_processing_assays_frame(df: pd.DataFrame) -> pd.DataFrame:
     out["value_status"] = out["value_status"].replace("", "missing").astype("string")
 
     out = out.reset_index(drop=True)
+    _apply_processing_assay_defaults(out)
     validate_processing_assays_frame(out)
     return out
 
@@ -498,8 +923,20 @@ def normalize_processing_assay_table(
     study_label: str = "",
     source_accession: str = "",
     source_file: str = "",
+    source_url: str = "",
+    source_sha256: str = "",
     organism_name: str = "",
+    source_organism: str = "",
+    mhc_species: str = "",
+    cell_line_name: str = "",
+    source_tissue: str = "",
     mhc_class: str = "",
+    instrument: str = "",
+    acquisition_mode: str = "",
+    ms1_resolution_tier: str = "",
+    prep_protocol: str = "",
+    ip_antibody: str = "",
+    search_engine: str = "",
     peptide_col: str = "peptide",
     value_col: str | None = "quant_value",
     qualifier_col: str | None = None,
@@ -528,6 +965,12 @@ def normalize_processing_assay_table(
     eff_construct = mhc_construct or str(reg.get("mhc_construct") or "unknown")
     eff_extract = extraction_method or str(reg.get("extraction_method") or "unknown")
     eff_org = organism_name or str(reg.get("organism_name") or "")
+    eff_src_org = source_organism or str(reg.get("source_organism") or eff_org)
+    eff_mhc_sp = mhc_species or str(
+        reg.get("mhc_species") or ("" if eff_construct == "none" else eff_org)
+    )
+    eff_cell = cell_line_name or str(reg.get("cell_line_name") or "")
+    eff_tissue = source_tissue or str(reg.get("source_tissue") or "")
     eff_class = mhc_class or str(reg.get("mhc_class") or "")
 
     rows: list[dict[str, Any]] = []
@@ -565,7 +1008,11 @@ def normalize_processing_assay_table(
             "source_accession": eff_acc,
             "source_file": source_file,
             "source_locator": str(rec.get("source_locator") or f"row:{row_idx}"),
+            "source_url": str(rec.get("source_url") or source_url),
+            "source_sha256": str(rec.get("source_sha256") or source_sha256),
             "processing_pathway": str(rec.get("processing_pathway") or eff_pathway),
+            "included_processing_stages": str(rec.get("included_processing_stages") or ""),
+            "excluded_processing_stages": str(rec.get("excluded_processing_stages") or ""),
             "active_machinery": normalize_machinery_tokens(
                 rec.get("active_machinery") if "active_machinery" in rec else eff_active
             ),
@@ -576,6 +1023,10 @@ def normalize_processing_assay_table(
             "extraction_method": str(rec.get("extraction_method") or eff_extract),
             "tapbpr_present": rec.get("tapbpr_present", pd.NA),
             "organism_name": str(rec.get("organism_name") or eff_org),
+            "source_organism": str(rec.get("source_organism") or eff_src_org),
+            "mhc_species": str(rec.get("mhc_species") or eff_mhc_sp),
+            "cell_line_name": str(rec.get("cell_line_name") or eff_cell),
+            "source_tissue": str(rec.get("source_tissue") or eff_tissue),
             "mhc_class": str(rec.get("mhc_class") or eff_class),
             "mhc_allele_set": str(rec.get("mhc_allele_set") or ""),
             "contrast_group_id": str(rec.get("contrast_group_id") or contrast_group_id),
@@ -603,6 +1054,13 @@ def normalize_processing_assay_table(
             "temperature_c": rec.get("temperature_c", math.nan),
             "ph": rec.get("ph", math.nan),
             "incubation_time_min": rec.get("incubation_time_min", math.nan),
+            "instrument": str(rec.get("instrument") or instrument),
+            "acquisition_mode": str(rec.get("acquisition_mode") or acquisition_mode),
+            "ms1_resolution_tier": str(rec.get("ms1_resolution_tier") or ms1_resolution_tier),
+            "prep_protocol": str(rec.get("prep_protocol") or prep_protocol),
+            "ip_antibody": str(rec.get("ip_antibody") or ip_antibody),
+            "search_engine": str(rec.get("search_engine") or search_engine),
+            "ms_id_evidence": str(rec.get("ms_id_evidence") or ""),
             "endpoint": str(rec.get("endpoint") or endpoint),
             "assay_method": str(rec.get("assay_method") or assay_method),
             "quant_value": q_val,
@@ -729,6 +1187,8 @@ def load_processing_assays(
     processing_pathway: str | list[str] | None = None,
     endpoint: str | list[str] | None = None,
     contrast_group_id: str | list[str] | None = None,
+    included_stage: str | None = None,
+    excluded_stage: str | None = None,
     is_spliced: bool | None = None,
     observed_only: bool = False,
     verify_sha256: bool = True,
@@ -770,6 +1230,18 @@ def load_processing_assays(
             {contrast_group_id} if isinstance(contrast_group_id, str) else set(contrast_group_id)
         )
         df = df[df["contrast_group_id"].isin(cg_set)]
+    if included_stage is not None and "included_processing_stages" in df.columns:
+        df = df[
+            df["included_processing_stages"].map(
+                lambda v: included_stage in split_machinery_tokens(v)
+            )
+        ]
+    if excluded_stage is not None and "excluded_processing_stages" in df.columns:
+        df = df[
+            df["excluded_processing_stages"].map(
+                lambda v: excluded_stage in split_machinery_tokens(v)
+            )
+        ]
     if is_spliced is not None:
         df = df[df["is_spliced"].astype("boolean").eq(bool(is_spliced)).fillna(False)]
     if observed_only:

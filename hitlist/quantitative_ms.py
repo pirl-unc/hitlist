@@ -50,12 +50,20 @@ from .curation_yaml import load_curation_yaml
 from .downloads import data_dir
 from .parquet_io import atomic_write_parquet
 from .processing_assays import (
+    ASSAY_MS1_RESOLUTION_TIER_VALUES,
+    ASSAY_MS_ID_EVIDENCE_VALUES,
     EXTRACTION_METHOD_VALUES,
     MHC_CONSTRUCT_VALUES,
     PERTURBATION_MODE_VALUES,
     PROCESSING_PATHWAY_VALUES,
+    derive_processing_stages,
+    index_source_assets,
+    lookup_pmid_ms_acquisition,
     normalize_machinery_tokens,
+    resolve_ms1_resolution_tier,
+    split_machinery_tokens,
     validate_machinery_disjoint,
+    validate_processing_stages,
 )
 
 SCHEMA_VERSION: int = 2
@@ -156,8 +164,16 @@ QUANTITATIVE_MS_COLUMNS: tuple[str, ...] = (
     "lloq_value",
     "eligibility_status",
     "source_conflict_note",
-    # Partial-pathway & perturbation contrast metadata (#1091)
+    # Provenance, species, cell/tissue, partial-pathway stages, contrast & MS metadata (#1091)
+    "source_url",
+    "source_sha256",
+    "source_organism",
+    "mhc_species",
+    "cell_line_name",
+    "source_tissue",
     "processing_pathway",
+    "included_processing_stages",
+    "excluded_processing_stages",
     "active_machinery",
     "absent_machinery",
     "mhc_construct",
@@ -171,6 +187,13 @@ QUANTITATIVE_MS_COLUMNS: tuple[str, ...] = (
     "inhibitor_concentration_um",
     "log2_fc_vs_control",
     "adj_pvalue",
+    "instrument",
+    "acquisition_mode",
+    "ms1_resolution_tier",
+    "prep_protocol",
+    "ip_antibody",
+    "search_engine",
+    "ms_id_evidence",
 )
 
 _FLOAT_COLUMNS: frozenset[str] = frozenset(
@@ -464,18 +487,21 @@ def validate_quantitative_ms_frame(df: pd.DataFrame) -> None:
             "quantitative_value; missing entries must never be coerced to zero"
         )
 
-    # #1091 partial-pathway & contrast metadata invariants
+    # #1091 partial-pathway, contrast & MS metadata invariants
     for col, allowed in (
         ("processing_pathway", PROCESSING_PATHWAY_VALUES),
         ("mhc_construct", MHC_CONSTRUCT_VALUES),
         ("extraction_method", EXTRACTION_METHOD_VALUES),
         ("perturbation_mode", PERTURBATION_MODE_VALUES),
+        ("ms1_resolution_tier", ASSAY_MS1_RESOLUTION_TIER_VALUES),
+        ("ms_id_evidence", ASSAY_MS_ID_EVIDENCE_VALUES),
     ):
         invalid = set(df[col].astype("string").fillna("").unique()) - allowed
         if invalid:
             raise ValueError(f"Invalid {col} value(s): {sorted(invalid)}")
 
     validate_machinery_disjoint(df["active_machinery"], df["absent_machinery"])
+    validate_processing_stages(df["included_processing_stages"], df["excluded_processing_stages"])
 
     arm_s = df["arm_id"].astype("string").fillna("")
     ctrl_s = df["control_arm_id"].astype("string").fillna("")
@@ -497,7 +523,7 @@ def validate_quantitative_ms_frame(df: pd.DataFrame) -> None:
 
 
 def _apply_partial_pathway_defaults(out: pd.DataFrame) -> None:
-    """Populate declarative #1091 pathway/contrast defaults from ``quantitative_ms.yaml``."""
+    """Populate declarative #1091 pathway, stage, provenance, cell, species & MS defaults."""
     registry = load_quantitative_ms_registry()
     n = len(out)
     if n == 0:
@@ -512,9 +538,21 @@ def _apply_partial_pathway_defaults(out: pd.DataFrame) -> None:
         out.loc[ctrl_blank, "control_arm_id"] = out.loc[ctrl_blank, "control_condition_id"]
 
     ds_vals = out["dataset_id"].tolist()
+    pmid_vals = out["pmid"].tolist()
+    file_vals = out["source_file"].tolist()
+    url_vals = out["source_url"].tolist()
+    sha_vals = out["source_sha256"].tolist()
+    org_vals = out["organism_name"].tolist()
+    src_org_vals = out["source_organism"].tolist()
+    mhc_sp_vals = out["mhc_species"].tolist()
+    cell_vals = out["cell_line_name"].tolist()
+    tis_vals = out["source_tissue"].tolist()
+    cls_vals = out["mhc_class"].tolist()
     pool_vals = out["measured_pool"].tolist()
     cond_vals = out["condition_id"].tolist()
     pw_vals = out["processing_pathway"].tolist()
+    inc_vals = out["included_processing_stages"].tolist()
+    exc_vals = out["excluded_processing_stages"].tolist()
     act_vals = out["active_machinery"].tolist()
     abs_vals = out["absent_machinery"].tolist()
     con_vals = out["mhc_construct"].tolist()
@@ -524,11 +562,30 @@ def _apply_partial_pathway_defaults(out: pd.DataFrame) -> None:
     pm_vals = out["perturbation_mode"].tolist()
     ic_vals = out["inhibitor_compound"].tolist()
     conc_vals = out["inhibitor_concentration_um"].tolist()
+    inst_vals = out["instrument"].tolist()
+    acq_vals = out["acquisition_mode"].tolist()
+    tier_vals = out["ms1_resolution_tier"].tolist()
+    prep_vals = out["prep_protocol"].tolist()
+    ab_vals = out["ip_antibody"].tolist()
+    eng_vals = out["search_engine"].tolist()
+    ev_vals = out["ms_id_evidence"].tolist()
+
+    asset_cache: dict[str, dict[str, dict[str, str]]] = {}
+    ms_cache: dict[int, dict[str, Any]] = {}
 
     for i in range(n):
-        entry = registry.get(ds_vals[i], {})
+        ds_id = ds_vals[i]
+        entry = registry.get(ds_id, {})
         pool_ov = (entry.get("pool_overrides") or {}).get(pool_vals[i], {})
         arm_ov = (entry.get("arm_metadata") or {}).get(cond_vals[i], {})
+
+        if ds_id not in asset_cache:
+            asset_cache[ds_id] = index_source_assets(entry)
+        asset_info = asset_cache[ds_id].get(file_vals[i], {})
+        if not url_vals[i] and asset_info.get("url"):
+            url_vals[i] = asset_info["url"]
+        if not sha_vals[i] and asset_info.get("sha256"):
+            sha_vals[i] = asset_info["sha256"]
 
         if not pw_vals[i]:
             pw_vals[i] = str(
@@ -568,7 +625,124 @@ def _apply_partial_pathway_defaults(out: pd.DataFrame) -> None:
         if pd.isna(conc_vals[i]) and arm_ov.get("inhibitor_concentration_um") is not None:
             conc_vals[i] = float(arm_ov["inhibitor_concentration_um"])
 
+        # Species & cell/tissue metadata
+        if not src_org_vals[i]:
+            src_org_vals[i] = str(
+                arm_ov.get("source_organism")
+                or pool_ov.get("source_organism")
+                or entry.get("source_organism")
+                or org_vals[i]
+                or ""
+            )
+        if not mhc_sp_vals[i] and con_vals[i] != "none":
+            mhc_sp_vals[i] = str(
+                arm_ov.get("mhc_species")
+                or pool_ov.get("mhc_species")
+                or entry.get("mhc_species")
+                or org_vals[i]
+                or ""
+            )
+        if not cell_vals[i]:
+            cell_vals[i] = str(
+                arm_ov.get("cell_line_name")
+                or pool_ov.get("cell_line_name")
+                or entry.get("cell_line_name")
+                or ""
+            )
+        if not tis_vals[i]:
+            tis_vals[i] = str(
+                arm_ov.get("source_tissue")
+                or pool_ov.get("source_tissue")
+                or entry.get("source_tissue")
+                or ""
+            )
+
+        # Processing-stage inclusion/exclusion
+        if not inc_vals[i] and not exc_vals[i]:
+            inc_vals[i], exc_vals[i] = derive_processing_stages(
+                pw_vals[i],
+                mhc_class=cls_vals[i],
+                absent_machinery=abs_vals[i],
+                active_machinery=act_vals[i],
+            )
+        else:
+            inc_vals[i] = normalize_machinery_tokens(inc_vals[i])
+            exc_vals[i] = normalize_machinery_tokens(exc_vals[i])
+
+        # MS acquisition metadata: row > arm > pool > study > ms_acquisition.yaml(pmid)
+        ms_fb: dict[str, Any] = {}
+        raw_pmid = pmid_vals[i]
+        if pd.notna(raw_pmid):
+            p_int = int(raw_pmid)
+            if p_int not in ms_cache:
+                ms_cache[p_int] = lookup_pmid_ms_acquisition(p_int)
+            ms_fb = ms_cache[p_int]
+
+        if not inst_vals[i]:
+            inst_vals[i] = str(
+                arm_ov.get("instrument")
+                or pool_ov.get("instrument")
+                or entry.get("instrument")
+                or ms_fb.get("instrument")
+                or ""
+            )
+        if not acq_vals[i]:
+            acq_vals[i] = str(
+                arm_ov.get("acquisition_mode")
+                or pool_ov.get("acquisition_mode")
+                or entry.get("acquisition_mode")
+                or ms_fb.get("acquisition_mode")
+                or "unknown"
+            )
+        if not prep_vals[i]:
+            prep_vals[i] = str(
+                arm_ov.get("prep_protocol")
+                or pool_ov.get("prep_protocol")
+                or entry.get("prep_protocol")
+                or ms_fb.get("prep_protocol")
+                or "unknown"
+            )
+        if not ab_vals[i]:
+            ab_vals[i] = str(
+                arm_ov.get("ip_antibody")
+                or pool_ov.get("ip_antibody")
+                or entry.get("ip_antibody")
+                or ms_fb.get("ip_antibody")
+                or ""
+            )
+        if not eng_vals[i]:
+            eng_vals[i] = str(
+                arm_ov.get("search_engine")
+                or pool_ov.get("search_engine")
+                or entry.get("search_engine")
+                or ms_fb.get("search_engine")
+                or ""
+            )
+        if not tier_vals[i]:
+            tier_vals[i] = resolve_ms1_resolution_tier(
+                inst_vals[i],
+                explicit_tier=str(
+                    arm_ov.get("ms1_resolution_tier")
+                    or pool_ov.get("ms1_resolution_tier")
+                    or entry.get("ms1_resolution_tier")
+                    or ms_fb.get("ms1_resolution_tier")
+                    or ""
+                )
+                or None,
+                acquisition_mode=acq_vals[i],
+            )
+        if not ev_vals[i]:
+            ev_vals[i] = "unreported"
+
+    out["source_url"] = pd.Series(url_vals, index=out.index, dtype="string")
+    out["source_sha256"] = pd.Series(sha_vals, index=out.index, dtype="string")
+    out["source_organism"] = pd.Series(src_org_vals, index=out.index, dtype="string")
+    out["mhc_species"] = pd.Series(mhc_sp_vals, index=out.index, dtype="string")
+    out["cell_line_name"] = pd.Series(cell_vals, index=out.index, dtype="string")
+    out["source_tissue"] = pd.Series(tis_vals, index=out.index, dtype="string")
     out["processing_pathway"] = pd.Series(pw_vals, index=out.index, dtype="string")
+    out["included_processing_stages"] = pd.Series(inc_vals, index=out.index, dtype="string")
+    out["excluded_processing_stages"] = pd.Series(exc_vals, index=out.index, dtype="string")
     out["active_machinery"] = pd.Series(
         [normalize_machinery_tokens(v) for v in act_vals], index=out.index, dtype="string"
     )
@@ -582,6 +756,13 @@ def _apply_partial_pathway_defaults(out: pd.DataFrame) -> None:
     out["perturbation_mode"] = pd.Series(pm_vals, index=out.index, dtype="string")
     out["inhibitor_compound"] = pd.Series(ic_vals, index=out.index, dtype="string")
     out["inhibitor_concentration_um"] = pd.Series(conc_vals, index=out.index, dtype="float64")
+    out["instrument"] = pd.Series(inst_vals, index=out.index, dtype="string")
+    out["acquisition_mode"] = pd.Series(acq_vals, index=out.index, dtype="string")
+    out["ms1_resolution_tier"] = pd.Series(tier_vals, index=out.index, dtype="string")
+    out["prep_protocol"] = pd.Series(prep_vals, index=out.index, dtype="string")
+    out["ip_antibody"] = pd.Series(ab_vals, index=out.index, dtype="string")
+    out["search_engine"] = pd.Series(eng_vals, index=out.index, dtype="string")
+    out["ms_id_evidence"] = pd.Series(ev_vals, index=out.index, dtype="string")
 
 
 def _finalize_quantitative_frame(df: pd.DataFrame) -> pd.DataFrame:
@@ -1051,6 +1232,8 @@ def load_quantitative_ms(
     contrast_group_id: str | list[str] | None = None,
     perturbation_target: str | list[str] | None = None,
     perturbation_mode: str | list[str] | None = None,
+    included_stage: str | None = None,
+    excluded_stage: str | None = None,
     observed_only: bool = False,
     verify_sha256: bool = True,
 ) -> pd.DataFrame:
@@ -1108,6 +1291,18 @@ def load_quantitative_ms(
             {perturbation_mode} if isinstance(perturbation_mode, str) else set(perturbation_mode)
         )
         df = df[df["perturbation_mode"].isin(pm_set)]
+    if included_stage is not None and "included_processing_stages" in df.columns:
+        df = df[
+            df["included_processing_stages"].map(
+                lambda v: included_stage in split_machinery_tokens(v)
+            )
+        ]
+    if excluded_stage is not None and "excluded_processing_stages" in df.columns:
+        df = df[
+            df["excluded_processing_stages"].map(
+                lambda v: excluded_stage in split_machinery_tokens(v)
+            )
+        ]
     if observed_only:
         df = df[df["value_status"].isin({"observed", "zero_reported"})]
     return df.reset_index(drop=True)

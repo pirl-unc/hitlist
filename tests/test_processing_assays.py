@@ -76,6 +76,12 @@ def test_normalize_and_sha256_roundtrip_across_partial_pathways(tmp_path: Path):
     assert (tap_df["processing_pathway"] == "purified_tap_transport").all()
     assert (tap_df["active_machinery"] == "TAP1;TAP2").all()
     assert "MHC" in tap_df.loc[0, "absent_machinery"]
+    assert tap_df.loc[0, "included_processing_stages"] == "tap_transport"
+    assert "mhc_binding" in tap_df.loc[0, "excluded_processing_stages"]
+    assert "erap_trimming" in tap_df.loc[0, "excluded_processing_stages"]
+    assert tap_df.loc[0, "ms1_resolution_tier"] == "non_ms"
+    assert tap_df.loc[0, "source_organism"] == "Homo sapiens"
+    assert tap_df.loc[0, "mhc_species"] == ""
     assert tap_df.loc[0, "peptide"] == "RRYNASTEL"
     assert tap_df.loc[0, "qualifier"] == "="
     assert tap_df.loc[1, "value_status"] == "below_lod"
@@ -137,6 +143,16 @@ def test_normalize_and_sha256_roundtrip_across_partial_pathways(tmp_path: Path):
     )
     assert len(tap_obs) == 1
     assert tap_obs.loc[0, "peptide"] == "RRYNASTEL"
+
+    tap_stage = load_processing_assays(
+        out_pq, included_stage="tap_transport", excluded_stage="mhc_binding"
+    )
+    assert len(tap_stage) == 3
+
+    prot_stage = load_processing_assays(
+        out_pq, included_stage="proteasome", excluded_stage="tap_transport"
+    )
+    assert len(prot_stage) == 2
 
     # Corrupting parquet triggers SHA-256 mismatch error
     out_pq.write_bytes(out_pq.read_bytes() + b"corrupt")
@@ -205,6 +221,27 @@ def test_validation_rejects_broken_invariants():
     bad = base.copy()
     bad["processing_pathway"] = "made_up_pathway"
     with pytest.raises(ValueError, match="Invalid processing_pathway"):
+        validate_processing_assays_frame(bad)
+
+    # Overlapping processing stages
+    bad = base.copy()
+    bad["included_processing_stages"] = "tap_transport;erap_trimming"
+    bad["excluded_processing_stages"] = "erap_trimming;mhc_binding"
+    with pytest.raises(
+        ValueError, match="included_processing_stages and excluded_processing_stages"
+    ):
+        validate_processing_assays_frame(bad)
+
+    # Unknown processing stage token
+    bad = base.copy()
+    bad["included_processing_stages"] = "unknown_stage_xyz"
+    with pytest.raises(ValueError, match="invalid included_processing_stages"):
+        validate_processing_assays_frame(bad)
+
+    # Invalid ms1_resolution_tier
+    bad = base.copy()
+    bad["ms1_resolution_tier"] = "ultra_res"
+    with pytest.raises(ValueError, match="Invalid ms1_resolution_tier"):
         validate_processing_assays_frame(bad)
 
 

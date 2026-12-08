@@ -17,16 +17,31 @@ studies:
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
+    cell_line_name: "HAP1"
+    source_tissue: "Myeloid leukemia"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Q Exactive HF-X"
+    acquisition_mode: "DIA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "DIA-NN"
     pool_overrides:
       matched_bulk_proteomics:
         processing_pathway: "bulk_proteome"
         mhc_construct: "none"
         extraction_method: "whole_cell_lysate"
+        prep_protocol: "enzymatic_digest"
+        ip_antibody: "none"
+        search_engine: "IonQuant"
         contrast_group_id: "shapiro_2025_hap1_apm_ko_bulk"
       whole_cell_digest_protein_inference:
         processing_pathway: "bulk_proteome"
         mhc_construct: "none"
         extraction_method: "whole_cell_lysate"
+        prep_protocol: "enzymatic_digest"
+        ip_antibody: "none"
+        search_engine: "IonQuant"
         contrast_group_id: "shapiro_2025_hap1_apm_ko_bulk"
     arm_metadata:
       hap1_wildtype:
@@ -145,11 +160,16 @@ studies:
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
+    instrument: "Q Exactive HF"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
     pool_overrides:
       extracellular_lymph_native_peptidome:
         processing_pathway: "bulk_proteome"
         mhc_construct: "none"
         extraction_method: "biofluid_native"
+        source_tissue: "Lymph"
+        ip_antibody: "none"
     source_accessions:
       - PXD051024
       - PXD044801
@@ -193,84 +213,125 @@ studies:
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Exploris 480"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "Proteome Discoverer"
     arm_metadata:
       mda_mb_231_untreated:
         contrast_group_id: "stopfer_2020_mda_mb_231_baseline"
+        cell_line_name: "MDA-MB-231"
+        source_tissue: "Breast"
         perturbation_mode: "none"
       sk_mel_5_dmso:
         contrast_group_id: "stopfer_2020_sk_mel_5"
+        cell_line_name: "SK-MEL-5"
+        source_tissue: "Melanoma"
         perturbation_mode: "none"
       sk_mel_5_palbociclib_1um:
         contrast_group_id: "stopfer_2020_sk_mel_5"
+        cell_line_name: "SK-MEL-5"
+        source_tissue: "Melanoma"
         perturbation_target: "CDK4;CDK6"
         perturbation_mode: "drug"
         inhibitor_compound: "palbociclib"
         inhibitor_concentration_um: 1.0
       sk_mel_5_palbociclib_10um:
         contrast_group_id: "stopfer_2020_sk_mel_5"
+        cell_line_name: "SK-MEL-5"
+        source_tissue: "Melanoma"
         perturbation_target: "CDK4;CDK6"
         perturbation_mode: "drug"
         inhibitor_compound: "palbociclib"
         inhibitor_concentration_um: 10.0
       sk_mel_5_ifng:
         contrast_group_id: "stopfer_2020_sk_mel_5"
+        cell_line_name: "SK-MEL-5"
+        source_tissue: "Melanoma"
         perturbation_target: "IFNG"
         perturbation_mode: "cytokine"
       sk_mel_28_dmso:
         contrast_group_id: "stopfer_2020_sk_mel_28"
+        cell_line_name: "SK-MEL-28"
+        source_tissue: "Melanoma"
         perturbation_mode: "none"
       sk_mel_28_palbociclib_1um:
         contrast_group_id: "stopfer_2020_sk_mel_28"
+        cell_line_name: "SK-MEL-28"
+        source_tissue: "Melanoma"
         perturbation_target: "CDK4;CDK6"
         perturbation_mode: "drug"
         inhibitor_compound: "palbociclib"
         inhibitor_concentration_um: 1.0
       sk_mel_28_palbociclib_10um:
         contrast_group_id: "stopfer_2020_sk_mel_28"
+        cell_line_name: "SK-MEL-28"
+        source_tissue: "Melanoma"
         perturbation_target: "CDK4;CDK6"
         perturbation_mode: "drug"
         inhibitor_compound: "palbociclib"
         inhibitor_concentration_um: 10.0
       sk_mel_28_ifng:
         contrast_group_id: "stopfer_2020_sk_mel_28"
+        cell_line_name: "SK-MEL-28"
+        source_tissue: "Melanoma"
         perturbation_target: "IFNG"
         perturbation_mode: "cytokine"
       sk_mel_2_dmso:
         contrast_group_id: "stopfer_2020_sk_mel_2"
+        cell_line_name: "SK-MEL-2"
+        source_tissue: "Melanoma"
         perturbation_mode: "none"
       sk_mel_2_palbociclib_1um:
         contrast_group_id: "stopfer_2020_sk_mel_2"
+        cell_line_name: "SK-MEL-2"
+        source_tissue: "Melanoma"
         perturbation_target: "CDK4;CDK6"
         perturbation_mode: "drug"
         inhibitor_compound: "palbociclib"
         inhibitor_concentration_um: 1.0
       sk_mel_2_palbociclib_10um:
         contrast_group_id: "stopfer_2020_sk_mel_2"
+        cell_line_name: "SK-MEL-2"
+        source_tissue: "Melanoma"
         perturbation_target: "CDK4;CDK6"
         perturbation_mode: "drug"
         inhibitor_compound: "palbociclib"
         inhibitor_concentration_um: 10.0
       sk_mel_2_ifng:
         contrast_group_id: "stopfer_2020_sk_mel_2"
+        cell_line_name: "SK-MEL-2"
+        source_tissue: "Melanoma"
         perturbation_target: "IFNG"
         perturbation_mode: "cytokine"
       ipc_298_dmso:
         contrast_group_id: "stopfer_2020_ipc_298"
+        cell_line_name: "IPC-298"
+        source_tissue: "Melanoma"
         perturbation_mode: "none"
       ipc_298_palbociclib_1um:
         contrast_group_id: "stopfer_2020_ipc_298"
+        cell_line_name: "IPC-298"
+        source_tissue: "Melanoma"
         perturbation_target: "CDK4;CDK6"
         perturbation_mode: "drug"
         inhibitor_compound: "palbociclib"
         inhibitor_concentration_um: 1.0
       ipc_298_palbociclib_10um:
         contrast_group_id: "stopfer_2020_ipc_298"
+        cell_line_name: "IPC-298"
+        source_tissue: "Melanoma"
         perturbation_target: "CDK4;CDK6"
         perturbation_mode: "drug"
         inhibitor_compound: "palbociclib"
         inhibitor_concentration_um: 10.0
       ipc_298_ifng:
         contrast_group_id: "stopfer_2020_ipc_298"
+        cell_line_name: "IPC-298"
+        source_tissue: "Melanoma"
         perturbation_target: "IFNG"
         perturbation_mode: "cytokine"
     source_accessions:
@@ -314,34 +375,53 @@ studies:
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Exploris 480"
+    acquisition_mode: "SureQuant"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "Skyline"
     pool_overrides:
       iso18_direct_spike_calibration:
         processing_pathway: "synthetic_ms_library"
         mhc_construct: "none"
         extraction_method: "synthetic_pool"
+        prep_protocol: "synthetic_assay"
+        ip_antibody: "none"
       iso18_hipmhc_calibration:
         processing_pathway: "synthetic_ms_library"
         mhc_construct: "soluble_recombinant"
         extraction_method: "synthetic_pool"
+        prep_protocol: "synthetic_assay"
       surequant_internal_standard_transition:
         processing_pathway: "synthetic_ms_library"
         mhc_construct: "soluble_recombinant"
         extraction_method: "synthetic_pool"
+        prep_protocol: "synthetic_assay"
     arm_metadata:
       skmel5_dmso_control:
         contrast_group_id: "stopfer_2021_skmel5_binimetinib_tmt"
+        cell_line_name: "SK-MEL-5"
+        source_tissue: "Melanoma"
         perturbation_mode: "none"
       skmel5_binimetinib_100nm:
         contrast_group_id: "stopfer_2021_skmel5_binimetinib_tmt"
+        cell_line_name: "SK-MEL-5"
+        source_tissue: "Melanoma"
         perturbation_target: "MAP2K1;MAP2K2"
         perturbation_mode: "inhibitor"
         inhibitor_compound: "binimetinib"
         inhibitor_concentration_um: 0.1
       skmel5_vehicle_dmso:
         contrast_group_id: "stopfer_2021_skmel5_binimetinib_surequant"
+        cell_line_name: "SK-MEL-5"
+        source_tissue: "Melanoma"
         perturbation_mode: "none"
       skmel5_binimetinib:
         contrast_group_id: "stopfer_2021_skmel5_binimetinib_surequant"
+        cell_line_name: "SK-MEL-5"
+        source_tissue: "Melanoma"
         perturbation_target: "MAP2K1;MAP2K2"
         perturbation_mode: "inhibitor"
         inhibitor_compound: "binimetinib"
@@ -407,6 +487,14 @@ studies:
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
+    cell_line_name: "MC38"
+    source_tissue: "Colon"
+    source_organism: "Mus musculus"
+    mhc_species: "Mus musculus"
+    instrument: "Orbitrap Fusion Lumos"
+    acquisition_mode: "TOMAHAQ"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "Y-3;28-14-8S"
     arm_metadata:
       idadpgkg_mc38_ifn_gamma_control:
         contrast_group_id: "pollock_2021_mc38_idadpgkg"
@@ -494,6 +582,13 @@ studies:
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
+    source_organism: "Influenza A virus"
+    mhc_species: "Mus musculus"
+    instrument: "QTRAP 5500"
+    acquisition_mode: "MRM"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "Y-3;28-14-8S"
+    search_engine: "Skyline"
     source_accessions:
       - PMC6599079
     organism_name: "Mus musculus"
