@@ -142,7 +142,7 @@ def atlas_specimen_lineage_contract() -> dict:
         "tracked_issue": 705,
         "atlas_release": ATLAS_RELEASE,
         "source_accession": "PXD019643",
-        "crosswalk_snapshot_date": "2026-10-20",
+        "crosswalk_snapshot_date": "2026-11-10",
         "pinned_sources": {
             "sample_hits.tsv.gz": {
                 "sha256": "0e8771113cae27c620b2b9619f035675ddcc87b8d7dfac50750e71ab60eb0167",
@@ -153,17 +153,22 @@ def atlas_specimen_lineage_contract() -> dict:
                 "has_run_or_result_key": False,
             },
             "PXD019643_community_annotated.sdrf.tsv": {
-                "sha256": "baa1907cc847abc382683492970eef9da6fbbb24ef4448dab6dbe76357c67fb2",
-                "size_bytes": 1177127,
+                "sha256": "43073b7d35cc33e4e2a880410bdb4d6f87915aba42ddd6089e3917aba78fae1a",
+                "size_bytes": 1295138,
+                "sdrf_template_version": "v1.1.0",
                 "n_rows": 1468,
                 "n_hla_i_rows": 752,
                 "n_hla_ii_rows": 716,
-                "n_exact_peak_inventory_matches": 1468,
-                "n_exact_raw_stem_matches": 1466,
-                "n_unmatched_raw_stems": 2,
+                "n_unique_source_names": 492,
+                "n_exact_data_file_inventory_matches": 1468,
+                "n_exact_raw_inventory_matches": 1466,
+                "n_exact_peak_inventory_matches": 2,
+                "prior_snapshot_2026_10_20_sha256": (
+                    "baa1907cc847abc382683492970eef9da6fbbb24ef4448dab6dbe76357c67fb2"
+                ),
             },
             "pride_files_inventory.json": {
-                "sha256": "3bac909670e737f9f71d8bb5aad1f5e26b33f68f2c3b8bace1a350f8d6b987b0",
+                "sha256": "bec1530cea7841e9d97ff4b9270c94e954d39145a8f4c7b4aa5ed521dda013b6",
                 "n_records": 3426,
                 "n_result_records_unlinked_to_observations": 483,
             },
@@ -214,22 +219,37 @@ def audit_atlas_sdrf_specimen_lineage(sdrf_df, inventory_df, primary_groups_df) 
         if col not in primary_groups_df.columns:
             raise ValueError(f"primary_groups_df missing required column {col!r}")
 
-    peak_files = inventory_df.loc[
-        inventory_df["fileCategory"].astype(str).str.upper() == "PEAK", "fileName"
-    ].astype(str)
-    peak_counts = peak_files.value_counts().to_dict()
+    cat_upper = inventory_df["fileCategory"].astype(str).str.upper()
+    peak_counts = (
+        inventory_df.loc[cat_upper == "PEAK", "fileName"].astype(str).value_counts().to_dict()
+    )
+    raw_counts = (
+        inventory_df.loc[cat_upper == "RAW", "fileName"].astype(str).value_counts().to_dict()
+    )
+    data_file_counts = (
+        inventory_df.loc[cat_upper.isin({"PEAK", "RAW"}), "fileName"]
+        .astype(str)
+        .value_counts()
+        .to_dict()
+    )
 
     n_exact_unique_peak = 0
-    n_unmatched_peak = 0
-    n_ambiguous_peak = 0
+    n_exact_unique_raw = 0
+    n_exact_unique_data_file = 0
+    n_unmatched_data_file = 0
+    n_ambiguous_data_file = 0
     for fname in sdrf_df["comment[data file]"].astype(str):
-        cnt = peak_counts.get(fname, 0)
-        if cnt == 1:
-            n_exact_unique_peak += 1
-        elif cnt == 0:
-            n_unmatched_peak += 1
+        total_cnt = data_file_counts.get(fname, 0)
+        if total_cnt == 1:
+            n_exact_unique_data_file += 1
+            if peak_counts.get(fname, 0) == 1:
+                n_exact_unique_peak += 1
+            elif raw_counts.get(fname, 0) == 1:
+                n_exact_unique_raw += 1
+        elif total_cnt == 0:
+            n_unmatched_data_file += 1
         else:
-            n_ambiguous_peak += 1
+            n_ambiguous_data_file += 1
 
     # Group SDRF source names by normalized (donor, lower(strip(tissue)), hla_class)
     sdrf_keyed = sdrf_df.copy()
@@ -267,9 +287,11 @@ def audit_atlas_sdrf_specimen_lineage(sdrf_df, inventory_df, primary_groups_df) 
     return {
         "tracked_issue": 705,
         "n_sdrf_rows": len(sdrf_df),
+        "n_exact_unique_data_file_matches": n_exact_unique_data_file,
+        "n_exact_unique_raw_matches": n_exact_unique_raw,
         "n_exact_unique_peak_matches": n_exact_unique_peak,
-        "n_unmatched_peak_files": n_unmatched_peak,
-        "n_ambiguous_peak_files": n_ambiguous_peak,
+        "n_unmatched_peak_files": n_unmatched_data_file,
+        "n_ambiguous_peak_files": n_ambiguous_data_file,
         "n_primary_groups": len(primary_groups_df),
         "n_total_observations": n_total_obs,
         "n_candidate_context_observations": n_candidate_context_obs,

@@ -1779,3 +1779,188 @@ def test_contract_ref_assets_populate_source_url_and_sha256():
         )
         assert df["source_url"].iloc[0] != "", ds_id
         assert df["source_sha256"].iloc[0] != "", ds_id
+
+
+def test_nanaware_and_hap1_pool_and_b2m_control_semantics_817_726(tmp_path: Path):
+    """#817 & #726: Nanaware human native lymph = biofluid_native (no MHC-I IP);
+    mouse DC = canonical H2-IAb; HAP1 non-B2M = semicolon alleles, B2M-KO = empty background."""
+    # 1. Nanaware 2024: extracellular native lymph vs mouse DC MHC-II
+    nana_dir = tmp_path / "nanaware_lymph"
+    nana_dir.mkdir()
+    pd.DataFrame(
+        [
+            {
+                "context_id": "nanaware2024:human_native",
+                "organism_name": "Homo sapiens",
+                "mhc_class": "",
+                "mhc_genotype": "",
+                "measured_pool": "native_extracellular_lymph_peptides",
+                "normalization_policy": "unqualified_area",
+            },
+            {
+                "context_id": "nanaware2024:dc_cervical",
+                "organism_name": "Mus musculus",
+                "mhc_class": "II",
+                "mhc_genotype": "H-2-IAb_capture_context_not_peptide_specific_restriction",
+                "measured_pool": "MHC_II_immunoaffinity_eluted_peptides",
+                "normalization_policy": "unqualified_area",
+            },
+        ]
+    ).to_parquet(nana_dir / "contexts.parquet", index=False)
+    pd.DataFrame(
+        [
+            {"sample_id": "s_hum", "sample_label_raw": "Lymph_1", "biological_replicate_raw": "1"},
+            {"sample_id": "s_dc", "sample_label_raw": "CervDC_1", "biological_replicate_raw": "1"},
+        ]
+    ).to_parquet(nana_dir / "samples.parquet", index=False)
+    pd.DataFrame(
+        [
+            {
+                "source_record_id": "r_hum",
+                "source_file": "NIHMS2005243-supplement-9.xlsx",
+                "source_locator": "S6a:2",
+            },
+            {
+                "source_record_id": "r_dc",
+                "source_file": "NIHMS2005243-supplement-7.xlsx",
+                "source_locator": "S4e:2",
+            },
+        ]
+    ).to_parquet(nana_dir / "source_records.parquet", index=False)
+    pd.DataFrame(
+        [
+            {"observation_id": "o_hum", "peptide_modifications_raw": "", "charge_raw": "2"},
+            {"observation_id": "o_dc", "peptide_modifications_raw": "", "charge_raw": "2"},
+        ]
+    ).to_parquet(nana_dir / "observations.parquet", index=False)
+    pd.DataFrame(
+        [
+            {
+                "measurement_id": "m_hum",
+                "sample_id": "s_hum",
+                "context_id": "nanaware2024:human_native",
+                "observation_id": "o_hum",
+                "source_record_id": "r_hum",
+                "peptide_sequence": "SIINFEKL",
+                "parent_label_raw": "P02768",
+                "quantity_kind": "area",
+                "quantitative_value": 5000.0,
+                "quantitative_raw": "5000",
+                "value_status": "observed",
+                "measurement_unit": "peak_area",
+                "quantity_scale": "raw",
+            },
+            {
+                "measurement_id": "m_dc",
+                "sample_id": "s_dc",
+                "context_id": "nanaware2024:dc_cervical",
+                "observation_id": "o_dc",
+                "source_record_id": "r_dc",
+                "peptide_sequence": "ASFEAQGALANIAVDKA",
+                "parent_label_raw": "P01901",
+                "quantity_kind": "area",
+                "quantitative_value": 12000.0,
+                "quantitative_raw": "12000",
+                "value_status": "observed",
+                "measurement_unit": "peak_area",
+                "quantity_scale": "raw",
+            },
+        ]
+    ).to_parquet(nana_dir / "quantities.parquet", index=False)
+
+    nana_df = normalize_nanaware_lymph_package(nana_dir).set_index("condition_id")
+    hum = nana_df.loc["nanaware2024:human_native"]
+    assert hum["extraction_method"] == "biofluid_native"
+    assert hum["processing_pathway"] == "bulk_proteome"
+    assert hum["mhc_construct"] == "none"
+    assert hum["included_processing_stages"] == "ms_detection"
+    assert hum["mhc_allele_set"] == ""
+    assert hum["source_organism"] == "Homo sapiens"
+
+    dc = nana_df.loc["nanaware2024:dc_cervical"]
+    assert dc["extraction_method"] == "whole_cell_ip"
+    assert dc["mhc_class"] == "II"
+    assert dc["mhc_allele_set"] == "H2-IAb"
+    assert dc["source_organism"] == "Mus musculus"
+    assert dc["perturbation_target"] == "FLT3LG"
+
+    # 2. HAP1: semicolon-delimited alleles on WT/KO, empty mhc_allele_set on B2M-KO & bulk
+    hap1_dir = tmp_path / "hap1"
+    hap1_dir.mkdir()
+    pd.DataFrame(
+        [
+            {
+                "context_id": "wt_elut",
+                "condition_id": "hap1_wildtype",
+                "control_condition_id": "",
+                "organism_name": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_genotype": "HLA-A*02:01 HLA-B*40:01 HLA-C*03:04",
+                "measured_pool": "hla_class_i_elution",
+                "normalization_policy": "median_normalized",
+            },
+            {
+                "context_id": "b2m_elut",
+                "condition_id": "hap1_b2m_ko",
+                "control_condition_id": "hap1_wildtype",
+                "organism_name": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_genotype": "HLA-A*02:01 HLA-B*40:01 HLA-C*03:04",
+                "measured_pool": "hla_class_i_elution",
+                "normalization_policy": "median_normalized",
+            },
+        ]
+    ).to_parquet(hap1_dir / "contexts.parquet", index=False)
+    pd.DataFrame(
+        [
+            {
+                "sample_id": "s_wt",
+                "condition_id": "hap1_wildtype",
+                "sample_label_raw": "WT_1",
+                "biological_replicate_raw": "1",
+            },
+            {
+                "sample_id": "s_b2m",
+                "condition_id": "hap1_b2m_ko",
+                "sample_label_raw": "B2M_1",
+                "biological_replicate_raw": "1",
+            },
+        ]
+    ).to_parquet(hap1_dir / "samples.parquet", index=False)
+    pd.DataFrame(
+        [
+            {
+                "measurement_id": "m_wt",
+                "sample_id": "s_wt",
+                "context_id": "wt_elut",
+                "source_record_id": "r1",
+                "peptide_sequence": "GILGFVFTL",
+                "parent_label_raw": "P03485",
+                "quantity_kind": "intensity",
+                "quantitative_value": 100.0,
+                "quantitative_raw": "100",
+                "value_status": "observed",
+                "measurement_unit": "arbitrary_intensity",
+                "quantity_scale": "normalized",
+            },
+            {
+                "measurement_id": "m_b2m",
+                "sample_id": "s_b2m",
+                "context_id": "b2m_elut",
+                "source_record_id": "r2",
+                "peptide_sequence": "GILGFVFTL",
+                "parent_label_raw": "P03485",
+                "quantity_kind": "intensity",
+                "quantitative_value": 5.0,
+                "quantitative_raw": "5",
+                "value_status": "observed",
+                "measurement_unit": "arbitrary_intensity",
+                "quantity_scale": "normalized",
+            },
+        ]
+    ).to_parquet(hap1_dir / "quantities.parquet", index=False)
+
+    hap1_df = normalize_hap1_quantitative_package(hap1_dir).set_index("condition_id")
+    assert hap1_df.loc["hap1_wildtype", "mhc_allele_set"] == "HLA-A*02:01;HLA-B*40:01;HLA-C*03:04"
+    assert hap1_df.loc["hap1_b2m_ko", "mhc_allele_set"] == ""
+    assert hap1_df.loc["hap1_b2m_ko", "mhc_construct"] == "none"
