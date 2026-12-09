@@ -679,3 +679,55 @@ studies:
       courses (0-120 min, 3 replicates/timepoint) via intact degradomics MS (Q Exactive UHMR,
       ClipsMS). MultiMass Assignment > 1 tagged eligibility_status='ambiguous_multimass';
       enzyme-free aSyn controls tagged 'negative_control_no_enzyme' (#1092).
+
+  - dataset_id: merops_2022_endolysosomal_proteases
+    pmid: 29145643
+    doi: "10.1093/nar/gkx1134"
+    study_label: "MEROPS 12 — Curated endolysosomal protease cleavage sites (CTSS/L/B/H/D/E/V/K/G/C & LGMN)"
+    stage: "stage_5_class2_processing"
+    processing_pathway: "cell_free_endolysosomal_proteolysis"
+    active_machinery:
+      - CTSB
+      - CTSC
+      - CTSD
+      - CTSE
+      - CTSG
+      - CTSH
+      - CTSK
+      - CTSL
+      - CTSS
+      - CTSV
+      - LGMN
+    absent_machinery:
+      - CD74
+      - HLA-DM
+      - HLA-DOA
+      - HLA-DOB
+      - MHC
+    mhc_construct: "none"
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "ms_cleavage_profiling"
+    prep_protocol: "pics_tails_or_merops_curated_cleavage"
+    organism_name: "Homo sapiens;Mus musculus"
+    source_organism: "Homo sapiens;Mus musculus"
+    mhc_species: ""
+    mhc_class: "II"
+    endpoints:
+      - endolysosomal_cleavage
+    ingestion_status: "ingestible"
+    license_status: "embl_ebi_merops_lgpl_open_data"
+    source_assets:
+      - filename: "Substrate_search.txt"
+        role: "merops_12_curated_cleavage_sites"
+        url: "http://ftp.ebi.ac.uk/pub/databases/merops/current_release/Substrate_search.txt"
+        sha256: "a42b67a58666b5a61c94bfeb92dd66dc89116ea4d7926b3131280771ac640ec2"
+        size_bytes: 29005829
+    notes: >
+      EMBL-EBI MEROPS 12 curated cleavage-site database (Rawlings et al., NAR 2018, verified
+      PMID 29145643, PMC5753285; includes Biniossek 2011 PICS for Cathepsins B/L/S and TAILS
+      proteomics). Extracts 15,908 cleavage sites across all 11 MHC-II endolysosomal proteases
+      (CTSS 3,126; CTSL 2,956; LGMN/AEP 2,266; CTSK 2,207; CTSV 1,654; CTSE 1,596; CTSD 923;
+      CTSB 634; CTSG 465; CTSH 48; CTSC 33) with exact P4..P1 (n_flank_15), P1'..P4'
+      (c_flank_15), substrate UniProt, and P1 coordinate. Theoretical predictions (195 rows)
+      are tagged eligibility_status='theoretical_prediction_excluded' and synthetic substrates
+      (136 rows) are tagged 'synthetic_substrate' (#1096).

@@ -1921,3 +1921,49 @@ studies:
       Nature Biotechnology 2018 (PMID 30346940, PRIDE PXD007263). 3,146 peptides x 12 runs
       (0h, 1h, 2h, 6h cytokine stimulation, 3 biological replicates/timepoint) with per-run
       MaxQuant 'By MS/MS' vs 'By matching' provenance (#759, #1092).
+
+  - dataset_id: sarango_2022_t6bp_class2
+    pmid: 36215666
+    study_label: "Sarango 2022 — HeLa-CIITA TAX1BP1(T6BP) autophagy KD HLA-DRB1*01:02 (PXD024417 audit)"
+    source_adapter: sarango_2022_t6bp_class2
+    ingestion_status: "pride_msf_only_no_public_peptide_table"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "HeLa-CIITA"
+    source_tissue: "Uterine Cervix"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Fusion Lumos"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "Tue39;W6/32"
+    search_engine: "Sequest;Proteome Discoverer;Percolator"
+    package_contract_ref: "hitlist/data/evidence_revisions/sarango_2022_pxd024417.json"
+    source_accessions:
+      - PXD024417
+      - PMC9724678
+    organism_name: "Homo sapiens"
+    mhc_class: "II"
+    quantification_method: "DDA_ProteomeDiscoverer_MS1_intensity"
+    measured_pools:
+      - hla_class_ii_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "public_pride_deposit"
+    source_conflict_note: >
+      Audited PRIDE PXD024417 (40 .raw, 40 Proteome Discoverer .msf SQLite binaries, 1 SDRF)
+      and PMC9724678 OA S3 (EMBR-23-e55470-s006.xls is protein-level T6BP interactome Dataset
+      EV1, not MHC-II peptide elution intensities). 5 technical acquisitions per group are NOT
+      5 biological replicates, and the second siRNA biological experiment mapping remains
+      unresolved in PRIDE (#858, #1096). Retained as audited non-ingested until peptide-level
+      MSF/quant tables are extracted cleanly.
+    notes: >
+      EMBO Reports 2022 (PMID 36215666, PMC9724678, DOI 10.15252/embr.202255470, PXD024417).
+      Autophagy receptor TAX1BP1/T6BP knockdown in HeLa-CIITA (paper-verified HLA-DRB1*01:02)
+      modulating endolysosomal MHC-II antigen presentation (#858, #1096).
