@@ -59,6 +59,7 @@ PROCESSING_PATHWAY_VALUES: frozenset[str] = frozenset(
     {
         "endogenous_whole_cell",
         "cell_free_proteasome_digest",
+        "intracellular_proteasome_mapp",
         "purified_tap_transport",
         "cell_free_erap_digest",
         "cytosolic_extract_rec_mhc_capture",
@@ -104,6 +105,17 @@ DEFAULT_PATHWAY_STAGES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (),
     ),
     "cell_free_proteasome_digest": (
+        ("proteasome", "ms_detection"),
+        (
+            "cytosolic_peptidases",
+            "tap_transport",
+            "erap_trimming",
+            "plc_tapasin_editing",
+            "tapbpr_editing",
+            "mhc_binding",
+        ),
+    ),
+    "intracellular_proteasome_mapp": (
         ("proteasome", "ms_detection"),
         (
             "cytosolic_peptidases",
@@ -225,6 +237,7 @@ MHC_CONSTRUCT_VALUES: frozenset[str] = frozenset(
 EXTRACTION_METHOD_VALUES: frozenset[str] = frozenset(
     {
         "whole_cell_ip",
+        "proteasome_mapp_ip",
         "mild_acid_elution",
         "digitonin_cytosol",
         "acid_heat_extract",
@@ -2415,6 +2428,249 @@ def parse_hartman_2010_cell_free_class2() -> pd.DataFrame:
     return _finalize_processing_assays_frame(pd.DataFrame(rows))
 
 
+def parse_zittlau_2025_intact_degradomics(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Zittlau 2025 (PMID 39964708 / PXD058121) 20S intact degradomics workbooks (#1092)."""
+    import openpyxl
+
+    root = Path(source_dir)
+    reg = load_processing_assays_registry().get("zittlau_2025_intact_degradomics", {})
+    pmid = int(reg.get("pmid", 39964708))
+    doi = str(reg.get("doi") or "10.1073/pnas.2419607122")
+    study_label = str(
+        reg.get("study_label")
+        or "Zittlau 2025 — Cross-organ mouse 20S proteasome intact degradomics of alpha-synuclein"
+    )
+    sub_uniprot = str(reg.get("substrate_uniprot") or "P37840").strip()
+    sub_seq = str(
+        reg.get("substrate_sequence")
+        or (
+            "MDVFMKGLSKAKEGVVAAAEKTKQGVAEAAGKTKEGVLYVGSKTKEGVVHGVATVAEKTKEQVTNVGGAVV"
+            "TGVTAVAQKTVEGAGSIAAATGFVKKDQLGKNEEGAPQEGILEDMPVDPDNEAYEMPSEEGYQDYEPEA"
+        )
+    ).strip()
+
+    f1_re = re.compile(r"^(20S_AlphaSyn|AlphaSyn)_(\d+)min_R(\d+)$")
+    f2_re = re.compile(r"^20S_AlphaSyn_(\d+)min_R(\d+)$")
+    f3_re = re.compile(r"^(Brain|Liver|Spleen)_20S_aSyn_(\d+)min_(\d+)$")
+
+    workbooks = (
+        ("F1_SF2_SF3_SF4_SF5_SearchResults.xlsx", "f1"),
+        ("F2_SF6_SearchResults.xlsx", "f2"),
+        ("F3_SF7_SearchResults.xlsx", "f3"),
+    )
+    rows: list[dict[str, Any]] = []
+    for fname, fig_tag in workbooks:
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        wb = openpyxl.load_workbook(fpath, read_only=True, data_only=True)
+        try:
+            for sheet_name in wb.sheetnames:
+                ws = wb[sheet_name]
+                all_rows = list(ws.iter_rows(values_only=True))
+                if len(all_rows) < 2:
+                    continue
+                hdr = [str(c or "").strip() for c in all_rows[0]]
+                if "Sequence" not in hdr:
+                    continue
+                h_idx = {h: i for i, h in enumerate(hdr) if h}
+                seq_i = h_idx["Sequence"]
+                start_i = h_idx.get("Start AA")
+                end_i = h_idx.get("End AA")
+                int_i = h_idx.get("Intensity")
+                frag_i = h_idx.get("Frag Type")
+                mod_i = h_idx.get("Localized Mod")
+                err_i = h_idx.get("Error")
+                mm_i = h_idx.get("MultiMass Assignment")
+
+                is_no_enzyme = False
+                if fig_tag == "f1":
+                    m1 = f1_re.match(sheet_name)
+                    if not m1:
+                        continue
+                    cond_tok, t_str, rep_str = m1.groups()
+                    time_min = float(t_str)
+                    if cond_tok == "AlphaSyn":
+                        is_no_enzyme = True
+                        isoform = "none"
+                        contrast_group = f"zittlau_2025_f1_20s_vs_ctrl_{int(time_min)}min"
+                        arm_id = f"f1_asyn_only_{int(time_min)}min"
+                        ctrl_arm = ""
+                        pert_target = ""
+                        pert_mode = "none"
+                        tissue = ""
+                    else:
+                        isoform = "mouse_liver_20S"
+                        contrast_group = f"zittlau_2025_f1_20s_vs_ctrl_{int(time_min)}min"
+                        arm_id = f"f1_liver_20s_{int(time_min)}min"
+                        ctrl_arm = f"f1_asyn_only_{int(time_min)}min"
+                        pert_target = "proteasome"
+                        pert_mode = "absent_vs_present"
+                        tissue = "Liver"
+                elif fig_tag == "f2":
+                    m2 = f2_re.match(sheet_name)
+                    if not m2:
+                        continue
+                    t_str, rep_str = m2.groups()
+                    time_min = float(t_str)
+                    isoform = "mouse_liver_20S"
+                    contrast_group = "zittlau_2025_f2_liver_20s_timecourse"
+                    arm_id = f"f2_liver_20s_{int(time_min)}min"
+                    ctrl_arm = "f2_liver_20s_0min" if time_min > 0 else ""
+                    pert_target = ""
+                    pert_mode = "none"
+                    tissue = "Liver"
+                else:
+                    m3 = f3_re.match(sheet_name)
+                    if not m3:
+                        continue
+                    organ, t_str, rep_str = m3.groups()
+                    time_min = float(t_str)
+                    organ_lc = organ.lower()
+                    iso_map = {
+                        "brain": "mouse_brain_c20S",
+                        "liver": "mouse_liver_20S",
+                        "spleen": "mouse_spleen_i20S",
+                    }
+                    isoform = iso_map[organ_lc]
+                    contrast_group = f"zittlau_2025_f3_organ_20s_{int(time_min)}min"
+                    arm_id = f"f3_{organ_lc}_20s_{int(time_min)}min"
+                    ctrl_arm = f"f3_brain_20s_{int(time_min)}min" if organ_lc != "brain" else ""
+                    pert_target = "proteasome_isoform" if organ_lc != "brain" else ""
+                    pert_mode = "allotype_variant" if organ_lc != "brain" else "none"
+                    tissue = organ
+
+                for r_idx, row in enumerate(all_rows[1:], start=2):
+                    if len(row) <= seq_i or not row[seq_i]:
+                        continue
+                    raw_seq = str(row[seq_i]).strip().upper()
+                    pep = re.sub(r"[^A-Z]", "", raw_seq)
+                    if not pep:
+                        continue
+                    raw_start = row[start_i] if start_i is not None and len(row) > start_i else None
+                    s_pos = int(raw_start) if isinstance(raw_start, (int, float)) else -1
+                    raw_end = row[end_i] if end_i is not None and len(row) > end_i else None
+                    e_pos = int(raw_end) if isinstance(raw_end, (int, float)) else -1
+                    if s_pos >= 1 and e_pos >= s_pos and e_pos <= len(sub_seq):
+                        n_flank = sub_seq[max(0, s_pos - 16) : s_pos - 1]
+                        c_flank = sub_seq[e_pos : min(len(sub_seq), e_pos + 15)]
+                        is_nterm = s_pos == 1
+                        is_cterm = e_pos == len(sub_seq)
+                    else:
+                        n_flank = ""
+                        c_flank = ""
+                        is_nterm = False
+                        is_cterm = False
+
+                    raw_int = row[int_i] if int_i is not None and len(row) > int_i else None
+                    q_val = (
+                        float(raw_int)
+                        if isinstance(raw_int, (int, float)) and not math.isnan(float(raw_int))
+                        else math.nan
+                    )
+                    v_status = "observed" if not math.isnan(q_val) else "missing"
+                    raw_mm = row[mm_i] if mm_i is not None and len(row) > mm_i else None
+                    mm_n = int(raw_mm) if isinstance(raw_mm, (int, float)) else 1
+                    frag_type = (
+                        str(row[frag_i] or "").strip()
+                        if frag_i is not None and len(row) > frag_i
+                        else ""
+                    )
+                    mod_val = (
+                        str(row[mod_i] or "").strip()
+                        if mod_i is not None and len(row) > mod_i and row[mod_i] not in (None, 0)
+                        else ""
+                    )
+                    err_val = (
+                        f"{float(row[err_i]):.2f}ppm"
+                        if err_i is not None
+                        and len(row) > err_i
+                        and isinstance(row[err_i], (int, float))
+                        else ""
+                    )
+
+                    if is_no_enzyme:
+                        elig = "negative_control_no_enzyme"
+                    elif mm_n > 1:
+                        elig = "ambiguous_multimass"
+                    else:
+                        elig = "admitted"
+
+                    rid = _deterministic_assay_record_id(
+                        "zittlau_2025_intact_degradomics",
+                        (fig_tag, sheet_name, r_idx, pep, s_pos, e_pos),
+                    )
+                    rows.append(
+                        {
+                            "assay_record_id": rid,
+                            "dataset_id": "zittlau_2025_intact_degradomics",
+                            "pmid": pmid,
+                            "doi": doi,
+                            "study_label": study_label,
+                            "source_accession": "PXD058121;PMC11874349",
+                            "source_file": fname,
+                            "source_locator": f"{sheet_name}!R{r_idx}"
+                            + (f";{frag_type}" if frag_type else "")
+                            + (f";err={err_val}" if err_val else "")
+                            + (f";multimass={mm_n}" if mm_n > 1 else ""),
+                            "processing_pathway": "cell_free_proteasome_digest",
+                            "active_machinery": "" if is_no_enzyme else "20S_proteasome",
+                            "absent_machinery": (
+                                "B2M;ERAP1;ERAP2;MHC;TAP1;TAP2;TAPBP;proteasome"
+                                if is_no_enzyme
+                                else "B2M;ERAP1;ERAP2;MHC;TAP1;TAP2;TAPBP"
+                            ),
+                            "mhc_construct": "none",
+                            "extraction_method": "purified_in_vitro",
+                            "organism_name": "Mus musculus",
+                            "source_organism": "Homo sapiens",
+                            "mhc_species": "",
+                            "cell_line_name": "",
+                            "source_tissue": tissue,
+                            "mhc_class": "",
+                            "mhc_allele_set": "",
+                            "peptide": pep,
+                            "peptide_modifications_raw": mod_val,
+                            "substrate_uniprot": sub_uniprot,
+                            "substrate_sequence": sub_seq,
+                            "start_pos": s_pos,
+                            "end_pos": e_pos,
+                            "n_flank_15": n_flank,
+                            "c_flank_15": c_flank,
+                            "is_substrate_n_term": is_nterm,
+                            "is_substrate_c_term": is_cterm,
+                            "is_spliced": False,
+                            "splice_type": "none",
+                            "enzyme_isoform": isoform,
+                            "temperature_c": 37.0,
+                            "ph": 7.4,
+                            "incubation_time_min": time_min,
+                            "contrast_group_id": contrast_group,
+                            "arm_id": arm_id,
+                            "control_arm_id": ctrl_arm,
+                            "perturbation_target": pert_target,
+                            "perturbation_mode": pert_mode,
+                            "biological_replicate": rep_str,
+                            "endpoint": "proteasome_cleavage",
+                            "quant_value": q_val,
+                            "quant_unit": "peak_intensity",
+                            "quant_raw": "" if math.isnan(q_val) else f"{q_val:.6g}",
+                            "qualifier": "=",
+                            "value_status": v_status,
+                            "instrument": "Q Exactive UHMR",
+                            "acquisition_mode": "native_top_down_intact_ms",
+                            "prep_protocol": "purified_20s_intact_degradomics",
+                            "search_engine": "ClipsMS",
+                            "ms_id_evidence": "msms",
+                            "eligibility_status": elig,
+                        }
+                    )
+        finally:
+            wb.close()
+
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
 def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered partial-pathway dataset from verified source files."""
     registry = load_processing_assays_registry()
@@ -2430,6 +2686,8 @@ def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> 
         if not target.is_file():
             raise FileNotFoundError(f"invitroSPI ProteasomeDB.csv not found: {target}")
         return parse_invitrospi_proteasomedb(target)
+    if dataset_id == "zittlau_2025_intact_degradomics":
+        return parse_zittlau_2025_intact_degradomics(src)
     if dataset_id == "maben_2021_erap1_kinetics":
         target = src / "41467_2021_25564_MOESM3_ESM.zip"
         if not target.is_file():

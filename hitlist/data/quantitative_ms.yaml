@@ -1613,3 +1613,143 @@ studies:
       Immunogenetics 2015 (PMID 25502872, PMC4297300, DOI 10.1007/s00251-014-0819-9; CC-BY-4.0).
       Promoted from hitlist.bergseng_2015_dq into unified quantitative_ms.parquet: 12,712
       HLA-DQ peptides x 54 runs across 9 EBV-LCL lines (DQ2.5, DQ2.2, DQ7.5) (#859, #24).
+
+  - dataset_id: wolf_levy_2018_mapp
+    pmid: 30346940
+    study_label: "Wolf-Levy 2018 — HEK293 MAPP intracellular proteasome degradome (UT vs TNFa+IFNg)"
+    source_adapter: wolf_levy_2018_mapp
+    ingestion_status: "ingestible"
+    processing_pathway: "intracellular_proteasome_mapp"
+    mhc_construct: "none"
+    extraction_method: "proteasome_mapp_ip"
+    cell_line_name: "HEK293"
+    source_tissue: "Embryonic Kidney"
+    source_organism: "Homo sapiens"
+    mhc_species: ""
+    instrument: "Q Exactive"
+    acquisition_mode: "DDA"
+    prep_protocol: "mapp_crosslinked_proteasome_ip"
+    ip_antibody: "anti-20S proteasome (MAPP)"
+    search_engine: "MaxQuant 1.5.3.30"
+    arm_metadata:
+      hek293_mapp_ut:
+        contrast_group_id: "wolf_levy_2018_hek293_mapp_cytokine"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        active_machinery: ["c20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+      hek293_mapp_tnf_ifng:
+        contrast_group_id: "wolf_levy_2018_hek293_mapp_cytokine"
+        perturbation_target: "PSMB8;PSMB9;PSMB10"
+        perturbation_mode: "cytokine"
+        active_machinery: ["c20S", "i20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+    source_accessions:
+      - PXD009092
+      - PMC8897557
+    organism_name: "Homo sapiens"
+    mhc_class: ""
+    quantification_method: "DDA_MaxQuant_MAPP_log10_median_intensity"
+    measured_pools:
+      - proteasome_associated_peptides
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - log10
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "publisher_supplement_unverified_redistribution"
+    source_conflict_note: >
+      MAPP captures proteasome-associated endogenous peptides inside intact cells BEFORE TAP,
+      ERAP, Tapasin, and MHC-I selection (NOT MHC-bound elutions or free cytosolic molar
+      concentrations). Only unimputed Log10 Transformed columns C-D are ingested; imputed
+      columns E-F are excluded. PRIDE project.json reports peptide FDR=0.1 whereas paper
+      methods report 1% FDR (#752, #1092).
+    source_assets:
+      - filename: "41587_2018_BFnbt4279_MOESM10_ESM.xlsx"
+        role: "mapp_ut_vs_tnf_ifng_peptides"
+        url: "https://static-content.springer.com/esm/art%3A10.1038%2Fnbt.4279/MediaObjects/41587_2018_BFnbt4279_MOESM10_ESM.xlsx"
+        sha256: "22ca91a68f772042a8a96848bc2a9446b120046fcfe2baa31968e5d05d839ce3"
+        size_bytes: 467804
+    notes: >
+      Nature Biotechnology 2018 (verified PMID 30346940, PMC8897557, DOI 10.1038/nbt.4279,
+      PXD009092). Intracellular MAPP proteasome degradome in HEK293 cells comparing untreated
+      baseline vs TNFalpha+IFNgamma immunoproteasome stimulation (6,311 unique peptides,
+      unimputed Log10 median intensities) (#752, #1092).
+
+  - dataset_id: goldberg_2025_mapp
+    pmid: 40044870
+    study_label: "Goldberg 2025 — A549 MAPP intracellular proteasome degradome (Ctrl vs Salmonella 1h/4h)"
+    source_adapter: goldberg_2025_mapp
+    ingestion_status: "ingestible"
+    processing_pathway: "intracellular_proteasome_mapp"
+    mhc_construct: "none"
+    extraction_method: "proteasome_mapp_ip"
+    cell_line_name: "A549"
+    source_tissue: "Lung"
+    source_organism: "Homo sapiens"
+    mhc_species: ""
+    instrument: "Orbitrap Exploris 480"
+    acquisition_mode: "DDA"
+    prep_protocol: "mapp_crosslinked_proteasome_ip"
+    ip_antibody: "anti-20S proteasome (MAPP)"
+    search_engine: "MaxQuant"
+    arm_metadata:
+      a549_mapp_ctrl_1h:
+        contrast_group_id: "goldberg_2025_a549_mapp_1h"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        active_machinery: ["c20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+      a549_mapp_infect_1h:
+        contrast_group_id: "goldberg_2025_a549_mapp_1h"
+        perturbation_target: "Salmonella_enterica_1h"
+        perturbation_mode: "other"
+        active_machinery: ["c20S", "i20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+      a549_mapp_ctrl_4h:
+        contrast_group_id: "goldberg_2025_a549_mapp_4h"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        active_machinery: ["c20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+      a549_mapp_infect_4h:
+        contrast_group_id: "goldberg_2025_a549_mapp_4h"
+        perturbation_target: "Salmonella_enterica_4h"
+        perturbation_mode: "other"
+        active_machinery: ["c20S", "i20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+    source_accessions:
+      - PXD052314
+    organism_name: "Homo sapiens"
+    mhc_class: ""
+    quantification_method: "DDA_MaxQuant_MAPP_intensity"
+    measured_pools:
+      - proteasome_associated_peptides
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    source_conflict_note: >
+      A549 lung epithelial cells (non-professional APCs); MAPP captures proteasome-associated
+      peptides BEFORE TAP/ERAP/MHC selection. Table 5 MAPP_peptidomics contains 21,082 of
+      30,364 original PRIDE search peptide rows (9,282 omitted in publisher table); replicate
+      suffixes 5450/Infect4_2 and 5454/Infect4_3 differ from original search 5450/Infect4_3
+      and 5454/Infect4_4; search FASTA Human_SP_27042020_with_E-coli.fasta is absent from
+      deposit (#825, #1092).
+    source_assets:
+      - filename: "41586_2025_8615_MOESM5_ESM.zip"
+        role: "goldberg_2025_publisher_supplement_zip"
+        url: "https://static-content.springer.com/esm/art%3A10.1038%2Fs41586-025-08615-w/MediaObjects/41586_2025_8615_MOESM5_ESM.zip"
+        sha256: "4de056f094c34e1cfcdde14410d5ac35c45de7d187e9c6b987b7c5c75ff78714"
+        size_bytes: 48110489
+    notes: >
+      Nature 2025 (verified PMID 40044870, DOI 10.1038/s41586-025-08615-w, PXD052314;
+      Goldberg, Lobov et al.). 21,082 endogenous proteasome-derived MAPP peptides across
+      12 runs (A549 Ctrl vs Salmonella enterica 1h & 4h, 3 replicates/arm) with per-run
+      MaxQuant 'By MS/MS' vs 'By matching' identification provenance (#825, #1092).
