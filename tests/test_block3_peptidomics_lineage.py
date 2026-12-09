@@ -78,7 +78,12 @@ def test_nanaware_quantitative_grain_and_accession_normalization_guards():
 def test_atlas_specimen_lineage_contract_and_audit_guard():
     contract = atlas_specimen_lineage_contract()
     assert contract["tracked_issue"] == 705
-    assert contract["pinned_sources"]["PXD019643_community_annotated.sdrf.tsv"]["n_rows"] == 1468
+    assert contract["crosswalk_snapshot_date"] == "2026-11-10"
+    sdrf_meta = contract["pinned_sources"]["PXD019643_community_annotated.sdrf.tsv"]
+    assert sdrf_meta["n_rows"] == 1468
+    assert sdrf_meta["n_exact_data_file_inventory_matches"] == 1468
+    assert sdrf_meta["n_exact_raw_inventory_matches"] == 1466
+    assert sdrf_meta["n_exact_peak_inventory_matches"] == 2
     assert contract["n_multi_source_name_primary_groups"] == 5
     assert contract["qc_inclusion_status"] == "unknown"
     assert contract["observation_specimen_status"] == "unknown"
@@ -134,8 +139,19 @@ def test_atlas_specimen_lineage_contract_and_audit_guard():
         ]
     )
     audit = audit_atlas_sdrf_specimen_lineage(sdrf_df, inv_df, groups_df)
+    assert audit["n_exact_unique_data_file_matches"] == 3
     assert audit["n_exact_unique_peak_matches"] == 3
+    assert audit["n_exact_unique_raw_matches"] == 0
     assert audit["n_unmatched_peak_files"] == 0
+
+    # Also verify v1.1.0 RAW+PEAK mixed data-file matching (#705, 2026-11-10 snapshot)
+    sdrf_raw = sdrf_df.copy()
+    sdrf_raw.loc[0, "comment[data file]"] = "run1.raw"
+    audit_raw = audit_atlas_sdrf_specimen_lineage(sdrf_raw, inv_df, groups_df)
+    assert audit_raw["n_exact_unique_data_file_matches"] == 3
+    assert audit_raw["n_exact_unique_raw_matches"] == 1
+    assert audit_raw["n_exact_unique_peak_matches"] == 2
+    assert audit_raw["n_unmatched_peak_files"] == 0
     assert audit["n_multi_source_name_groups"] == 1
     assert audit["n_multi_source_name_observations"] == 500
     assert audit["n_observations_qc_resolved"] == 0

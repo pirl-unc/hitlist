@@ -1019,6 +1019,18 @@ def normalize_hap1_quantitative_package(package_dir: str | Path) -> pd.DataFrame
         q_unit = _normalize_unit(row.get("measurement_unit"), q_kind, default="arbitrary_intensity")
         q_scale = _normalize_scale(row.get("quantity_scale"), default="unknown")
 
+        cond_id_val = str(s_info.get("condition_id") or c_info.get("condition_id") or "")
+        pool_val = str(c_info.get("measured_pool") or s_info.get("modality") or "")
+        raw_geno = str(c_info.get("mhc_genotype") or "").strip()
+        if (
+            cond_id_val == "hap1_b2m_ko"
+            or "proteomics" in pool_val
+            or "protein_inference" in pool_val
+        ):
+            allele_set_val = ""
+        else:
+            allele_set_val = ";".join(tok for tok in re.split(r"[;\s,]+", raw_geno) if tok)
+
         rows.append(
             {
                 "measurement_id": str(row.get("measurement_id") or ""),
@@ -1033,15 +1045,17 @@ def normalize_hap1_quantitative_package(package_dir: str | Path) -> pd.DataFrame
                 ),
                 "sample_id": sid,
                 "sample_label": str(s_info.get("sample_label_raw") or ""),
-                "condition_id": str(s_info.get("condition_id") or c_info.get("condition_id") or ""),
+                "condition_id": cond_id_val,
                 "control_condition_id": str(c_info.get("control_condition_id") or ""),
                 "biological_replicate": str(s_info.get("biological_replicate_raw") or ""),
                 "technical_replicate": "",
                 "run_id": "",
                 "organism_name": str(c_info.get("organism_name") or "Homo sapiens"),
-                "mhc_class": str(c_info.get("mhc_class") or "I"),
-                "mhc_allele_set": str(c_info.get("mhc_genotype") or ""),
-                "measured_pool": str(c_info.get("measured_pool") or s_info.get("modality") or ""),
+                "mhc_class": ""
+                if ("proteomics" in pool_val or "protein_inference" in pool_val)
+                else str(c_info.get("mhc_class") or "I"),
+                "mhc_allele_set": allele_set_val,
+                "measured_pool": pool_val,
                 "quantification_method": "DIA_LFQ",
                 "peptide": str(row.get("peptide_sequence") or "").strip().upper(),
                 "peptide_modifications_raw": "",
@@ -1144,6 +1158,15 @@ def normalize_nanaware_lymph_package(package_dir: str | Path) -> pd.DataFrame:
         q_unit = _normalize_unit(row.get("measurement_unit"), q_kind, default="peak_area")
         q_scale = _normalize_scale(row.get("quantity_scale"), default="raw")
 
+        raw_mhc = str(c_info.get("mhc_genotype") or "").strip()
+        pool_nana = str(c_info.get("measured_pool") or "")
+        if "extracellular_lymph" in pool_nana or cid == "nanaware2024:human_native":
+            nana_mhc_class = ""
+            nana_allele_set = ""
+        else:
+            nana_mhc_class = str(c_info.get("mhc_class") or "II")
+            nana_allele_set = "H2-IAb" if raw_mhc.startswith("H-2-IAb_capture_context") else raw_mhc
+
         rows.append(
             {
                 "measurement_id": str(row.get("measurement_id") or ""),
@@ -1162,9 +1185,9 @@ def normalize_nanaware_lymph_package(package_dir: str | Path) -> pd.DataFrame:
                 "technical_replicate": "",
                 "run_id": "",
                 "organism_name": str(c_info.get("organism_name") or ""),
-                "mhc_class": str(c_info.get("mhc_class") or ""),
-                "mhc_allele_set": str(c_info.get("mhc_genotype") or ""),
-                "measured_pool": str(c_info.get("measured_pool") or ""),
+                "mhc_class": nana_mhc_class,
+                "mhc_allele_set": nana_allele_set,
+                "measured_pool": pool_nana,
                 "quantification_method": "DDA_LFQ_area",
                 "peptide": str(row.get("peptide_sequence") or "").strip().upper(),
                 "peptide_modifications_raw": str(o_info.get("peptide_modifications_raw") or ""),
@@ -5340,6 +5363,14 @@ def parse_hap1_supplement_tables(source_dir: str | Path) -> pd.DataFrame:
                     mid = _deterministic_measurement_id(
                         "shapiro_2025_hap1", (mem, row_idx, field, pep, parent)
                     )
+                    cond_id_str = str(ctx.get("condition_id") or cond_key)
+                    raw_geno = str(ctx.get("mhc_genotype") or "").strip()
+                    if cond_id_str == "hap1_b2m_ko" or pool == "matched_bulk_proteomics":
+                        hap1_allele_set = ""
+                    else:
+                        hap1_allele_set = ";".join(
+                            tok for tok in re.split(r"[;\s,]+", raw_geno) if tok
+                        )
                     rows.append(
                         {
                             "measurement_id": mid,
@@ -5352,14 +5383,16 @@ def parse_hap1_supplement_tables(source_dir: str | Path) -> pd.DataFrame:
                             "source_locator": f"{mem}:row:{row_idx}:{field}",
                             "sample_id": sid,
                             "sample_label": f"{cond_key}_{rep_str}",
-                            "condition_id": str(ctx.get("condition_id") or cond_key),
+                            "condition_id": cond_id_str,
                             "control_condition_id": str(ctx.get("control_condition_id") or ""),
                             "biological_replicate": rep_str,
                             "technical_replicate": "",
                             "run_id": "",
                             "organism_name": str(ctx.get("organism_name") or "Homo sapiens"),
-                            "mhc_class": str(ctx.get("mhc_class") or "I"),
-                            "mhc_allele_set": str(ctx.get("mhc_genotype") or ""),
+                            "mhc_class": ""
+                            if pool == "matched_bulk_proteomics"
+                            else str(ctx.get("mhc_class") or "I"),
+                            "mhc_allele_set": hap1_allele_set,
                             "measured_pool": pool,
                             "quantification_method": "DIA_LFQ",
                             "peptide": pep,

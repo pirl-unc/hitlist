@@ -4,7 +4,8 @@
   "audited_dates": [
     "2026-10-13",
     "2026-11-25",
-    "2026-11-30"
+    "2026-11-30",
+    "2026-12-09"
   ],
   "tracked_issues": [
     666,
@@ -193,7 +194,7 @@
       "proteomexchange_accession": "PXD079374",
       "preprint_version": 1,
       "posted_date": "2026-10-12",
-      "last_checked_date": "2026-12-02",
+      "last_checked_date": "2026-12-09",
       "peer_reviewed": false,
       "license": "cc_no",
       "redistributable": false,
@@ -227,8 +228,8 @@
         "evidence_kind"
       ],
       "limitations": [
-        "bioRxiv API reports license=cc_no; do not bundle or redistribute preprint tables in Hitlist.",
-        "Preprint full methods, residual endogenous MHC, FDR/confidence, searched reference and raw deposit accession remain unverified as of 2026-11-25.",
+        "bioRxiv API reports license=cc_no (re-verified 2026-12-09: version=1, published=NA); do not bundle or redistribute preprint tables in Hitlist.",
+        "jPOST/ProteomeXchange deposit JPST004683 / PXD079374 remains embargoed/unreleased as of 2026-12-09; full methods, residual endogenous MHC, FDR/confidence and searched reference remain unverified.",
         "Normal-tissue source-protein expression comparisons are not experimental normal-organ DLA presentation and cannot satisfy #674.",
         "Do not extrapolate the ten measured DLA-88 alleles to predicted motif neighbours or treat cultures as independent normal dogs."
       ]

@@ -52,6 +52,7 @@ studies:
         absent_machinery: []
       hap1_b2m_ko:
         contrast_group_id: "shapiro_2025_hap1_apm_ko"
+        mhc_construct: "none"
         perturbation_target: "B2M"
         perturbation_mode: "knockout"
         absent_machinery: ["B2M"]
@@ -168,8 +169,39 @@ studies:
         processing_pathway: "bulk_proteome"
         mhc_construct: "none"
         extraction_method: "biofluid_native"
+        prep_protocol: "ultrafiltration"
         source_tissue: "Lymph"
         ip_antibody: "none"
+      native_extracellular_lymph_peptides:
+        processing_pathway: "bulk_proteome"
+        mhc_construct: "none"
+        extraction_method: "biofluid_native"
+        prep_protocol: "ultrafiltration"
+        source_tissue: "Lymph"
+        ip_antibody: "none"
+    arm_metadata:
+      "nanaware2024:human_native":
+        contrast_group_id: "nanaware_2024_human_native_lymph"
+        source_organism: "Homo sapiens"
+        mhc_species: ""
+        source_tissue: "Lymph"
+        perturbation_mode: "none"
+      "nanaware2024:dc_cervical":
+        contrast_group_id: "nanaware_2024_mouse_dc_mhcii"
+        source_organism: "Mus musculus"
+        mhc_species: "Mus musculus"
+        source_tissue: "Cervical lymph node"
+        ip_antibody: "Y3P"
+        perturbation_target: "FLT3LG"
+        perturbation_mode: "cytokine"
+      "nanaware2024:dc_mesenteric":
+        contrast_group_id: "nanaware_2024_mouse_dc_mhcii"
+        source_organism: "Mus musculus"
+        mhc_species: "Mus musculus"
+        source_tissue: "Mesenteric lymph node"
+        ip_antibody: "Y3P"
+        perturbation_target: "FLT3LG"
+        perturbation_mode: "cytokine"
     source_accessions:
       - PXD051024
       - PXD044801
