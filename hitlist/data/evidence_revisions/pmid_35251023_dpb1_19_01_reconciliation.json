@@ -57,8 +57,8 @@
   ],
   "extra_deposited_restriction": "HLA-DPA1*02:02/DPB1*19:01",
   "corpus_inventory": {
-    "ci_corpus_version": "v5",
-    "ci_corpus_manifest_sha256": "e7137fc165fb46ab7780c2e41829775bd8c0b415ea4765de9635d04868cc802d",
+    "ci_corpus_version": "v6",
+    "ci_corpus_manifest_sha256": "5b6e975a34bb42cdcfce2897cd6eb7a1fd7a9f88e176e31ca1988769b1188ce1",
     "n_total_pmid_observations": 45961,
     "n_deposited_restrictions": 14,
     "n_affected_observations": 1322,
