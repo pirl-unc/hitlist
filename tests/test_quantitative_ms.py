@@ -36,6 +36,7 @@ from hitlist.quantitative_ms import (
     parse_stopfer_2020_absolute_table,
     parse_stopfer_2021_quantitative_tables,
     parse_tsao_2024_erap_hlae_tables,
+    parse_wolf_levy_2018_controlled_mapp_table,
     parse_wolf_levy_2018_mapp_workbook,
     parse_wu_2019_lc_mrm_table,
     quantitative_ms_meta_path,
@@ -376,6 +377,8 @@ def test_ingestible_registry_lists_public_studies():
         "bergseng_2015_dq",
         "wolf_levy_2018_mapp",
         "goldberg_2025_mapp",
+        "wolf_levy_2018_mapp_epoxomicin",
+        "wolf_levy_2018_mapp_cytokine_timecourse",
     }
     reg = load_quantitative_ms_registry()
     assert reg["wu_2019_lc_mrm"]["organism_name"] == "Mus musculus"
@@ -1597,3 +1600,128 @@ def test_parse_wolf_levy_2018_and_goldberg_2025_mapp(tmp_path: Path):
         (df_gb["peptide"] == "AAAAAGTATSQR") & (df_gb["condition_id"] == "a549_mapp_ctrl_1h")
     ].iloc[0]
     assert ctrl_z["value_status"] == "zero_reported"
+
+
+def test_parse_wolf_levy_2018_controlled_mapp_tables(tmp_path: Path):
+    # 1. PXD009508 epoxomicin proteasome inhibition (alpha6 vs iso/gap controls)
+    ep_dir = tmp_path / "epoxo"
+    ep_dir.mkdir()
+    p_ep = ep_dir / "peptides.txt"
+    p_ep.write_text(
+        "\t".join(
+            [
+                "Sequence",
+                "Leading razor protein",
+                "Start position",
+                "End position",
+                "Charges",
+                "Reverse",
+                "Potential contaminant",
+                "Identification type 1511_7181-300a_alpha6-ut_1",
+                "Identification type 1514_7181-300a_alpha6-epoxo_1",
+                "Identification type 1517_7181-300a_iso-ut_1",
+                "Intensity 1511_7181-300a_alpha6-ut_1",
+                "Intensity 1514_7181-300a_alpha6-epoxo_1",
+                "Intensity 1517_7181-300a_iso-ut_1",
+            ]
+        )
+        + "\n"
+        + "\t".join(
+            [
+                "AAAAAAGSGTPRE",
+                "Q9NR33",
+                "2",
+                "14",
+                "2",
+                "",
+                "",
+                "By MS/MS",
+                "By matching",
+                "",
+                "5000000",
+                "1200000",
+                "0",
+            ]
+        )
+        + "\n"
+        + "\t".join(
+            [
+                "REVDECOYSEQ",
+                "REV__P00001",
+                "1",
+                "11",
+                "2",
+                "+",
+                "",
+                "By MS/MS",
+                "",
+                "",
+                "90000",
+                "0",
+                "0",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    df_ep = parse_wolf_levy_2018_controlled_mapp_table(
+        p_ep, dataset_id="wolf_levy_2018_mapp_epoxomicin"
+    )
+    assert len(df_ep) == 6
+    validate_quantitative_ms_frame(df_ep)
+    assert set(df_ep["processing_pathway"]) == {"intracellular_proteasome_mapp"}
+    ep_row = df_ep[
+        (df_ep["peptide"] == "AAAAAAGSGTPRE")
+        & (df_ep["condition_id"] == "hek293_mapp_alpha6_epoxo")
+    ].iloc[0]
+    assert ep_row["inhibitor_compound"] == "epoxomicin"
+    assert ep_row["inhibitor_concentration_um"] == pytest.approx(1.0)
+    assert ep_row["control_arm_id"] == "hek293_mapp_alpha6_ut"
+    assert ep_row["ms_id_evidence"] == "match_between_runs"
+    assert ep_row["measured_pool"] == "proteasome_associated_peptides"
+    assert ep_row["source_sha256"].startswith("fd2511e14c037e9f")
+
+    iso_row = df_ep[
+        (df_ep["peptide"] == "AAAAAAGSGTPRE") & (df_ep["condition_id"] == "hek293_mapp_iso_ut")
+    ].iloc[0]
+    assert iso_row["measured_pool"] == "mapp_capture_control"
+    assert iso_row["eligibility_status"] == "capture_control_iso"
+
+    rev_row = df_ep[df_ep["peptide"] == "REVDECOYSEQ"].iloc[0]
+    assert rev_row["eligibility_status"] == "reverse_decoy_flagged"
+
+    # 2. PXD007263 cytokine stimulation time course (0h, 1h, 2h, 6h)
+    tc_dir = tmp_path / "tc"
+    tc_dir.mkdir()
+    p_tc = tc_dir / "peptides.txt"
+    p_tc.write_text(
+        "\t".join(
+            [
+                "Sequence",
+                "Leading razor protein",
+                "Charges",
+                "Reverse",
+                "Potential contaminant",
+                "Identification type 667_TNF-TP-0-6_0_1",
+                "Identification type 670_TNF-TP-0-6_6_1",
+                "Intensity 667_TNF-TP-0-6_0_1",
+                "Intensity 670_TNF-TP-0-6_6_1",
+            ]
+        )
+        + "\n"
+        + "\t".join(
+            ["SIINFEKLAA", "P12345", "2", "", "", "By MS/MS", "By MS/MS", "100000", "900000"]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    df_tc = parse_wolf_levy_2018_controlled_mapp_table(
+        p_tc, dataset_id="wolf_levy_2018_mapp_cytokine_timecourse"
+    )
+    assert len(df_tc) == 2
+    validate_quantitative_ms_frame(df_tc)
+    t6 = df_tc[df_tc["condition_id"] == "hek293_mapp_tnf_6h"].iloc[0]
+    assert t6["control_arm_id"] == "hek293_mapp_tnf_0h"
+    assert t6["perturbation_mode"] == "cytokine"
+    assert t6["ms_id_evidence"] == "msms"
+    assert t6["source_sha256"].startswith("86b71a2d90f91ce1")
