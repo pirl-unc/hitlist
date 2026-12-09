@@ -1753,3 +1753,171 @@ studies:
       Goldberg, Lobov et al.). 21,082 endogenous proteasome-derived MAPP peptides across
       12 runs (A549 Ctrl vs Salmonella enterica 1h & 4h, 3 replicates/arm) with per-run
       MaxQuant 'By MS/MS' vs 'By matching' identification provenance (#825, #1092).
+
+  - dataset_id: wolf_levy_2018_mapp_epoxomicin
+    pmid: 30346940
+    study_label: "Wolf-Levy 2018 — HEK293 MAPP proteasome inhibition (epoxomicin 1 uM, 4h vs UT)"
+    source_adapter: wolf_levy_2018_mapp_epoxomicin
+    ingestion_status: "ingestible"
+    processing_pathway: "intracellular_proteasome_mapp"
+    mhc_construct: "none"
+    extraction_method: "proteasome_mapp_ip"
+    cell_line_name: "HEK293"
+    source_tissue: "Embryonic Kidney"
+    source_organism: "Homo sapiens"
+    mhc_species: ""
+    instrument: "Q Exactive"
+    acquisition_mode: "DDA"
+    prep_protocol: "mapp_crosslinked_proteasome_ip"
+    ip_antibody: "anti-20S proteasome (alpha6 / iso / gap controls)"
+    search_engine: "MaxQuant"
+    arm_metadata:
+      hek293_mapp_alpha6_ut:
+        contrast_group_id: "wolf_levy_2018_mapp_epoxomicin_alpha6"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        active_machinery: ["c20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+      hek293_mapp_alpha6_epoxo:
+        contrast_group_id: "wolf_levy_2018_mapp_epoxomicin_alpha6"
+        perturbation_target: "proteasome"
+        perturbation_mode: "inhibitor"
+        inhibitor_compound: "epoxomicin"
+        inhibitor_concentration_um: 1.0
+        active_machinery: ["c20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+      hek293_mapp_iso_ut:
+        contrast_group_id: "wolf_levy_2018_mapp_epoxomicin_iso_ctrl"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        active_machinery: ["c20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+      hek293_mapp_iso_epoxo:
+        contrast_group_id: "wolf_levy_2018_mapp_epoxomicin_iso_ctrl"
+        perturbation_target: "proteasome"
+        perturbation_mode: "inhibitor"
+        inhibitor_compound: "epoxomicin"
+        inhibitor_concentration_um: 1.0
+        active_machinery: ["c20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+      hek293_mapp_gap_ut:
+        contrast_group_id: "wolf_levy_2018_mapp_epoxomicin_gap_ctrl"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        active_machinery: ["c20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+      hek293_mapp_gap_epoxo:
+        contrast_group_id: "wolf_levy_2018_mapp_epoxomicin_gap_ctrl"
+        perturbation_target: "proteasome"
+        perturbation_mode: "inhibitor"
+        inhibitor_compound: "epoxomicin"
+        inhibitor_concentration_um: 1.0
+        active_machinery: ["c20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+    source_accessions:
+      - PXD009508
+    organism_name: "Homo sapiens"
+    mhc_class: ""
+    quantification_method: "DDA_MaxQuant_MAPP_intensity"
+    measured_pools:
+      - proteasome_associated_peptides
+      - mapp_capture_control
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "public_pride_deposit"
+    source_conflict_note: >
+      Controlled MAPP proteasome-inhibition panel (epoxomicin 1 uM, 4h live-cell vs UT).
+      Candidate proteasome capture ('alpha6', unresolved alias vs publication PSMA1) is
+      strictly separated from isotype ('iso') and GAP ('gap') negative capture controls
+      (tagged measured_pool='mapp_capture_control', eligibility_status='capture_control_*').
+      Original search FASTA Human_UP_2016_02.fasta bytes absent from deposit (#759, #1092).
+    source_assets:
+      - filename: "peptides.txt"
+        role: "maxquant_mapp_epoxomicin_peptides"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2018/10/PXD009508/search.tar.gz"
+        archive_member: "txt/peptides.txt"
+        sha256: "fd2511e14c037e9fc589e6fdaa845a1edcfc2842878d68bcd7e41b7eb7722f1a"
+        size_bytes: 2621492
+    notes: >
+      Nature Biotechnology 2018 (PMID 30346940, PRIDE PXD009508). 6,060 peptides x 18 runs
+      (alpha6/iso/gap capture x UT vs 1 uM epoxomicin proteasome inhibition, 3 replicates/arm)
+      with per-run MaxQuant 'By MS/MS' vs 'By matching' provenance (#759, #1092).
+
+  - dataset_id: wolf_levy_2018_mapp_cytokine_timecourse
+    pmid: 30346940
+    study_label: "Wolf-Levy 2018 — HEK293 MAPP cytokine stimulation time course (0h, 1h, 2h, 6h)"
+    source_adapter: wolf_levy_2018_mapp_cytokine_timecourse
+    ingestion_status: "ingestible"
+    processing_pathway: "intracellular_proteasome_mapp"
+    mhc_construct: "none"
+    extraction_method: "proteasome_mapp_ip"
+    cell_line_name: "HEK293"
+    source_tissue: "Embryonic Kidney"
+    source_organism: "Homo sapiens"
+    mhc_species: ""
+    instrument: "Q Exactive"
+    acquisition_mode: "DDA"
+    prep_protocol: "mapp_crosslinked_proteasome_ip"
+    ip_antibody: "anti-20S proteasome (MAPP)"
+    search_engine: "MaxQuant"
+    arm_metadata:
+      hek293_mapp_tnf_0h:
+        contrast_group_id: "wolf_levy_2018_mapp_cytokine_timecourse"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        active_machinery: ["c20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+      hek293_mapp_tnf_1h:
+        contrast_group_id: "wolf_levy_2018_mapp_cytokine_timecourse"
+        perturbation_target: "PSMB8;PSMB9;PSMB10"
+        perturbation_mode: "cytokine"
+        active_machinery: ["c20S", "i20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+      hek293_mapp_tnf_2h:
+        contrast_group_id: "wolf_levy_2018_mapp_cytokine_timecourse"
+        perturbation_target: "PSMB8;PSMB9;PSMB10"
+        perturbation_mode: "cytokine"
+        active_machinery: ["c20S", "i20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+      hek293_mapp_tnf_6h:
+        contrast_group_id: "wolf_levy_2018_mapp_cytokine_timecourse"
+        perturbation_target: "PSMB8;PSMB9;PSMB10"
+        perturbation_mode: "cytokine"
+        active_machinery: ["c20S", "i20S", "proteasome"]
+        absent_machinery: ["ERAP1", "ERAP2", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+    source_accessions:
+      - PXD007263
+    organism_name: "Homo sapiens"
+    mhc_class: ""
+    quantification_method: "DDA_MaxQuant_MAPP_intensity"
+    measured_pools:
+      - proteasome_associated_peptides
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "public_pride_deposit"
+    source_conflict_note: >
+      Deposited MaxQuant run labels use literal 'TNF-TP-0-6_{0,1,2,6}h' whereas publication
+      methods describe TNFalpha+IFNgamma cytokine stimulation; both are preserved without
+      silently overwriting the deposited label. Original search FASTA Human_UP_2016_02.fasta
+      bytes absent from deposit (#759, #1092).
+    source_assets:
+      - filename: "peptides.txt"
+        role: "maxquant_mapp_cytokine_timecourse_peptides"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2018/10/PXD007263/search.tar.gz"
+        archive_member: "txt/peptides.txt"
+        sha256: "86b71a2d90f91ce129570009c1ed49438e02336a82acb901984d5780a20273e3"
+        size_bytes: 1638913
+    notes: >
+      Nature Biotechnology 2018 (PMID 30346940, PRIDE PXD007263). 3,146 peptides x 12 runs
+      (0h, 1h, 2h, 6h cytokine stimulation, 3 biological replicates/timepoint) with per-run
+      MaxQuant 'By MS/MS' vs 'By matching' provenance (#759, #1092).

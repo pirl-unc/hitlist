@@ -4780,6 +4780,259 @@ def parse_goldberg_2025_mapp_zip(zip_path: str | Path) -> pd.DataFrame:
     return _finalize_quantitative_frame(out)
 
 
+def _fetch_remote_tar_gz_member_verified(
+    url: str,
+    member_suffix: str,
+    dest: Path,
+    *,
+    expected_sha256: str | None = None,
+    expected_size: int | None = None,
+    force: bool = False,
+    allow_unverified_checksum: bool = False,
+    verbose: bool = True,
+) -> Path:
+    """Stream-extract one member from a remote ``.tar.gz`` archive and verify its SHA-256."""
+    import tarfile
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not force and dest.is_file():
+        if expected_sha256 and not allow_unverified_checksum:
+            if _sha256_file(dest) == expected_sha256:
+                return dest
+        elif expected_size is None or dest.stat().st_size == expected_size:
+            return dest
+
+    if verbose:
+        print(f"Streaming {member_suffix} from {url} ...")
+    tmp = dest.with_name(f".{dest.name}.part")
+    found = False
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "hitlist-quantitative-ms/1.0"})
+        with (
+            urllib.request.urlopen(req, timeout=300) as resp,
+            tarfile.open(fileobj=resp, mode="r|gz") as tf,
+        ):
+            for member in tf:
+                if member.name == member_suffix or member.name.endswith("/" + member_suffix):
+                    src_fh = tf.extractfile(member)
+                    if src_fh is None:
+                        continue
+                    with tmp.open("wb") as out:
+                        while True:
+                            chunk = src_fh.read(1 << 20)
+                            if not chunk:
+                                break
+                            out.write(chunk)
+                    found = True
+                    break
+        if not found:
+            raise FileNotFoundError(f"Archive member {member_suffix!r} not found in {url}")
+        if expected_size is not None and not allow_unverified_checksum:
+            actual_size = tmp.stat().st_size
+            if actual_size != expected_size:
+                raise ValueError(
+                    f"Size mismatch for {dest.name}: expected {expected_size}, got {actual_size}"
+                )
+        if expected_sha256 and not allow_unverified_checksum:
+            actual_sha = _sha256_file(tmp)
+            if actual_sha != expected_sha256:
+                raise ValueError(
+                    f"SHA-256 mismatch for {dest.name}: expected {expected_sha256}, got {actual_sha}"
+                )
+        tmp.replace(dest)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+    return dest
+
+
+def parse_wolf_levy_2018_controlled_mapp_table(
+    peptides_txt: str | Path,
+    *,
+    dataset_id: str,
+) -> pd.DataFrame:
+    """Parse Wolf-Levy 2018 controlled MAPP MaxQuant peptides.txt (PXD009508 / PXD007263)."""
+    import csv
+
+    path = Path(peptides_txt)
+    if dataset_id not in (
+        "wolf_levy_2018_mapp_epoxomicin",
+        "wolf_levy_2018_mapp_cytokine_timecourse",
+    ):
+        raise ValueError(f"Unsupported controlled MAPP dataset_id: {dataset_id!r}")
+
+    reg = load_quantitative_ms_registry().get(dataset_id, {})
+    pmid = int(reg.get("pmid", 30346940))
+    study_label = str(reg.get("study_label") or dataset_id)
+    accession = ";".join(reg.get("source_accessions") or ())
+    conflict_note = str(reg.get("source_conflict_note") or "").strip()
+
+    epoxo_re = re.compile(r"^Intensity (\d+_7181-300a_(alpha6|iso|gap)-(ut|epoxo)_([123]))$")
+    tnf_re = re.compile(r"^Intensity (\d+_TNF-TP-0-6_([0126])_([123]))$")
+
+    mids: list[str] = []
+    rec_ids: list[str] = []
+    locators: list[str] = []
+    sample_ids: list[str] = []
+    sample_labels: list[str] = []
+    cond_ids: list[str] = []
+    ctrl_ids: list[str] = []
+    bio_reps: list[str] = []
+    run_ids: list[str] = []
+    pools: list[str] = []
+    peptides: list[str] = []
+    parents: list[str] = []
+    charges: list[str] = []
+    q_vals: list[float] = []
+    q_raws: list[str] = []
+    v_statuses: list[str] = []
+    eligs: list[str] = []
+    ms_evs: list[str] = []
+
+    with path.open("r", encoding="utf-8", errors="replace", newline="") as fh:
+        reader = csv.DictReader(fh, delimiter="\t")
+        fieldnames = list(reader.fieldnames or [])
+        run_specs: list[tuple[str, str, str, str, str, str, str, str]] = []
+        for col in fieldnames:
+            if dataset_id == "wolf_levy_2018_mapp_epoxomicin":
+                m = epoxo_re.match(col)
+                if not m:
+                    continue
+                run_name, capture, treatment, rep_str = m.groups()
+                cond_id = f"hek293_mapp_{capture}_{treatment}"
+                ctrl_id = f"hek293_mapp_{capture}_ut" if treatment == "epoxo" else ""
+                pool = (
+                    "proteasome_associated_peptides"
+                    if capture == "alpha6"
+                    else "mapp_capture_control"
+                )
+                cap_elig = "" if capture == "alpha6" else f"capture_control_{capture}"
+                id_col = f"Identification type {run_name}"
+                run_specs.append((col, id_col, run_name, cond_id, ctrl_id, rep_str, pool, cap_elig))
+            else:
+                m = tnf_re.match(col)
+                if not m:
+                    continue
+                run_name, hour_str, rep_str = m.groups()
+                cond_id = f"hek293_mapp_tnf_{hour_str}h"
+                ctrl_id = "hek293_mapp_tnf_0h" if hour_str != "0" else ""
+                id_col = f"Identification type {run_name}"
+                run_specs.append(
+                    (
+                        col,
+                        id_col,
+                        run_name,
+                        cond_id,
+                        ctrl_id,
+                        rep_str,
+                        "proteasome_associated_peptides",
+                        "",
+                    )
+                )
+
+        if not run_specs:
+            return empty_quantitative_ms_frame()
+
+        tag = "pxd009508" if dataset_id == "wolf_levy_2018_mapp_epoxomicin" else "pxd007263"
+        for r_idx, rec in enumerate(reader, start=2):
+            seq_raw = str(rec.get("Sequence") or "").strip().upper()
+            pep = _NON_AA_RE.sub("", seq_raw)
+            if not pep:
+                continue
+            prot = str(
+                rec.get("Leading razor protein")
+                or rec.get("Proteins")
+                or rec.get("Gene names")
+                or ""
+            ).strip()
+            chg = str(rec.get("Charges") or "").strip()
+            s_pos = str(rec.get("Start position") or "").strip()
+            e_pos = str(rec.get("End position") or "").strip()
+            coord_tag = f";pos={s_pos}-{e_pos}" if s_pos and e_pos else ""
+            is_rev = str(rec.get("Reverse") or "").strip() == "+"
+            is_contam = str(rec.get("Potential contaminant") or "").strip() == "+"
+            rec_id = f"{tag}:peptides:r{r_idx}"
+
+            for int_col, id_col, run_name, cond_id, ctrl_id, rep_str, pool, cap_elig in run_specs:
+                raw_v = rec.get(int_col)
+                ms_ev = _parse_maxquant_id_evidence(rec.get(id_col))
+                q_val, q_raw, v_status, _lod, _lloq = parse_quantitative_cell(raw_v)
+                if is_rev:
+                    elig = "reverse_decoy_flagged"
+                elif is_contam:
+                    elig = "contaminant_flagged"
+                elif cap_elig:
+                    elig = cap_elig
+                elif v_status == "observed":
+                    elig = "admitted"
+                else:
+                    elig = "unobserved_in_run"
+
+                mids.append(f"{tag}:r{r_idx}:{run_name}")
+                rec_ids.append(rec_id)
+                locators.append(f"peptides.txt!R{r_idx}:{int_col}{coord_tag}")
+                sample_ids.append(f"{tag}:{run_name}")
+                sample_labels.append(f"HEK293 MAPP {run_name}")
+                cond_ids.append(cond_id)
+                ctrl_ids.append(ctrl_id)
+                bio_reps.append(rep_str)
+                run_ids.append(run_name)
+                pools.append(pool)
+                peptides.append(pep)
+                parents.append(prot)
+                charges.append(chg)
+                q_vals.append(q_val)
+                q_raws.append(q_raw)
+                v_statuses.append(v_status)
+                eligs.append(elig)
+                ms_evs.append(ms_ev)
+
+    if not mids:
+        return empty_quantitative_ms_frame()
+
+    out = pd.DataFrame(
+        {
+            "measurement_id": mids,
+            "dataset_id": dataset_id,
+            "pmid": pmid,
+            "study_label": study_label,
+            "source_accession": accession,
+            "source_record_id": rec_ids,
+            "source_file": path.name,
+            "source_locator": locators,
+            "sample_id": sample_ids,
+            "sample_label": sample_labels,
+            "condition_id": cond_ids,
+            "control_condition_id": ctrl_ids,
+            "biological_replicate": bio_reps,
+            "technical_replicate": "",
+            "run_id": run_ids,
+            "organism_name": "Homo sapiens",
+            "mhc_class": "",
+            "mhc_allele_set": "",
+            "measured_pool": pools,
+            "quantification_method": "DDA_MaxQuant_MAPP_intensity",
+            "peptide": peptides,
+            "peptide_modifications_raw": "",
+            "parent_protein_raw": parents,
+            "precursor_charge": charges,
+            "quantity_kind": "intensity",
+            "quantitative_value": q_vals,
+            "quantitative_raw": q_raws,
+            "value_status": v_statuses,
+            "measurement_unit": "arbitrary_intensity",
+            "quantity_scale": "raw",
+            "normalization_method": "none",
+            "lod_value": np.nan,
+            "lloq_value": np.nan,
+            "eligibility_status": eligs,
+            "source_conflict_note": conflict_note,
+            "ms_id_evidence": ms_evs,
+        }
+    )
+    return _finalize_quantitative_frame(out)
+
+
 def _resolve_dataset_assets(dataset_id: str) -> list[dict[str, Any]]:
     """Return pinned asset specs (filename, url, sha256, size_bytes) for an ingestible dataset."""
     registry = load_quantitative_ms_registry()
@@ -4850,6 +5103,7 @@ def _resolve_dataset_assets(dataset_id: str) -> list[dict[str, Any]]:
                 "url": a["url"],
                 "sha256": a["sha256"],
                 "size_bytes": a.get("size_bytes"),
+                "archive_member": a.get("archive_member"),
             }
         )
     return assets
@@ -4902,15 +5156,27 @@ def fetch_quantitative_ms_sources(
             resolved[ds_id] = ds_dir
             continue
         for spec in _resolve_dataset_assets(ds_id):
-            _download_verified_asset(
-                spec["url"],
-                ds_dir / spec["filename"],
-                expected_sha256=spec.get("sha256"),
-                expected_size=spec.get("size_bytes"),
-                force=force,
-                allow_unverified_checksum=allow_unverified_checksum,
-                verbose=verbose,
-            )
+            if spec.get("archive_member"):
+                _fetch_remote_tar_gz_member_verified(
+                    spec["url"],
+                    str(spec["archive_member"]),
+                    ds_dir / spec["filename"],
+                    expected_sha256=spec.get("sha256"),
+                    expected_size=spec.get("size_bytes"),
+                    force=force,
+                    allow_unverified_checksum=allow_unverified_checksum,
+                    verbose=verbose,
+                )
+            else:
+                _download_verified_asset(
+                    spec["url"],
+                    ds_dir / spec["filename"],
+                    expected_sha256=spec.get("sha256"),
+                    expected_size=spec.get("size_bytes"),
+                    force=force,
+                    allow_unverified_checksum=allow_unverified_checksum,
+                    verbose=verbose,
+                )
         resolved[ds_id] = ds_dir
     return resolved
 
@@ -5247,6 +5513,17 @@ def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> p
         if not sup_zip.is_file():
             raise FileNotFoundError(f"Goldberg 2025 MAPP supplement zip not found: {sup_zip}")
         return parse_goldberg_2025_mapp_zip(sup_zip)
+
+    if dataset_id in (
+        "wolf_levy_2018_mapp_epoxomicin",
+        "wolf_levy_2018_mapp_cytokine_timecourse",
+    ):
+        peptides = src / "peptides.txt"
+        if not peptides.is_file():
+            raise FileNotFoundError(
+                f"Wolf-Levy 2018 controlled MAPP peptides.txt not found: {peptides}"
+            )
+        return parse_wolf_levy_2018_controlled_mapp_table(peptides, dataset_id=dataset_id)
 
     raise ValueError(
         f"No quantitative MS ingestion adapter registered for dataset_id={dataset_id!r}"
