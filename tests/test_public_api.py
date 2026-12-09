@@ -63,6 +63,8 @@ def test_public_api_is_small_and_discoverable():
     assert "load_mhc_binding" in hitlist.__all__
     assert "load_other_mhc_assays" in hitlist.__all__
     assert "load_bulk_proteomics" in hitlist.__all__
+    assert "load_quantitative_ms" in hitlist.__all__
+    assert "load_processing_assays" in hitlist.__all__
     assert "generate_mhc_elution_table" in hitlist.__all__
     assert "generate_training_table" in hitlist.__all__
     assert "EvidenceStore" not in hitlist.__all__

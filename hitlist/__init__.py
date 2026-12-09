@@ -55,6 +55,8 @@ _PUBLIC_API: dict[str, str] = {
     "load_mhc_binding": ".observations",
     "load_other_mhc_assays": ".observations",
     "load_bulk_proteomics": ".bulk_proteomics",
+    "load_quantitative_ms": ".quantitative_ms",
+    "load_processing_assays": ".processing_assays",
     "load_all_evidence": ".observations",
     "load_binding_dataset": ".ml_datasets",
     "load_ms_dataset": ".ml_datasets",

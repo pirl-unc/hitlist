@@ -1475,3 +1475,141 @@ studies:
     notes: >
       Matched LG-2 HLA-DR1 WT vs DO-KO (clones 1 & 2) and mouse splenic B cell H2-Ab WT
       vs H2-O KO immunopeptidomes (MCP 2019, PMID 30573663, MSV000082570) (#1096).
+
+  - dataset_id: olsson_2022_dodm_ratio
+    pmid: 35085787
+    study_label: "Olsson 2022 — T2.DR4 HLA-DM & 4-level HLA-DO:DM titration + CRISPR DO-KO"
+    source_adapter: olsson_2022_dodm_ratio
+    ingestion_status: "ingestible"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "T2"
+    source_tissue: "T2 hybrid (CEM x 721.174)"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "LTQ Orbitrap Elite"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "L243"
+    search_engine: "PEAKS Studio;Sequest;MaxQuant"
+    arm_metadata:
+      t2_dr4_no_dm_do:
+        contrast_group_id: "olsson_2022_t2dr4_dm_do_titration"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        active_machinery: ["CD74", "CTSB", "CTSH", "CTSS", "HLA-DR4"]
+        absent_machinery: ["HLA-DM", "HLA-DOA", "HLA-DOB", "TAP1", "TAP2"]
+      t2_dr4_dm_only:
+        contrast_group_id: "olsson_2022_t2dr4_dm_do_titration"
+        perturbation_target: "HLA-DM"
+        perturbation_mode: "transfection"
+        active_machinery: ["CD74", "CTSB", "CTSH", "CTSS", "HLA-DM", "HLA-DR4"]
+        absent_machinery: ["HLA-DOA", "HLA-DOB", "TAP1", "TAP2"]
+      t2_dr4_dm_do_low:
+        contrast_group_id: "olsson_2022_t2dr4_dm_do_titration"
+        perturbation_target: "HLA-DO"
+        perturbation_mode: "overexpression"
+        active_machinery: ["CD74", "CTSB", "CTSH", "CTSS", "HLA-DM", "HLA-DOA", "HLA-DOB", "HLA-DR4"]
+        absent_machinery: ["TAP1", "TAP2"]
+      t2_dr4_dm_do_med:
+        contrast_group_id: "olsson_2022_t2dr4_dm_do_titration"
+        perturbation_target: "HLA-DO"
+        perturbation_mode: "overexpression"
+        active_machinery: ["CD74", "CTSB", "CTSH", "CTSS", "HLA-DM", "HLA-DOA", "HLA-DOB", "HLA-DR4"]
+        absent_machinery: ["TAP1", "TAP2"]
+      t2_dr4_dm_do_high:
+        contrast_group_id: "olsson_2022_t2dr4_dm_do_titration"
+        perturbation_target: "HLA-DO"
+        perturbation_mode: "overexpression"
+        active_machinery: ["CD74", "CTSB", "CTSH", "CTSS", "HLA-DM", "HLA-DOA", "HLA-DOB", "HLA-DR4"]
+        absent_machinery: ["TAP1", "TAP2"]
+      t2_dr4_dm_doko_from_2d7:
+        contrast_group_id: "olsson_2022_t2dr4_2d7_doko"
+        perturbation_target: "HLA-DO"
+        perturbation_mode: "knockout"
+        active_machinery: ["CD74", "CTSB", "CTSH", "CTSS", "HLA-DM", "HLA-DR4"]
+        absent_machinery: ["HLA-DOA", "HLA-DOB", "TAP1", "TAP2"]
+    source_accessions:
+      - PXD024392
+      - PMC10329146
+    organism_name: "Homo sapiens"
+    mhc_class: "II"
+    quantification_method: "DDA_MS1_peak_area"
+    measured_pools:
+      - hla_class_ii_elution
+    quantity_kinds:
+      - area
+    measurement_units:
+      - peak_area
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    source_conflict_note: >
+      Relative DO:DM ratio gradient (not DO-only or absolute concentration); CRISPR DOKO
+      (clone 2D7_KO) derives from high-DO:DM parental clone 2D7 and stays in its own contrast
+      group (olsson_2022_t2dr4_2d7_doko) rather than pooled with DR4DM. Missing MS1 cells are
+      preserved as value_status='missing' (never zero or negative); computational NetMHCIIpan
+      Affinity(nM) and PLAtEAU imputed cores are excluded (#860, #1096).
+    source_assets:
+      - filename: "PMC10329146_mmc4.xlsx"
+        role: "dataset_s3_mhc_ii_ms1_peak_areas"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC10329146.1/mmc4.xlsx"
+        sha256: "1b0b735fe1d5400651ae125b3da427d2d26004c42ecacda91029860546e5fb27"
+        size_bytes: 7838853
+    notes: >
+      MCP 2022 (PMID 35085787, PMC10329146, PXD024392; Olsson, Jiang et al., CC-BY-4.0).
+      Promoted from hitlist.dohm_ratio_peptidomics into unified quantitative_ms.parquet:
+      10,587 HLA-DRA*01:01/DRB1*04:01 peptides x 36 runs (6 conditions x 2 bio x 3 tech
+      replicates) isolating HLA-DM and a 4-level HLA-DO:DM titration + CRISPR HLA-DO KO
+      (#860, #1096).
+
+  - dataset_id: bergseng_2015_dq
+    pmid: 25502872
+    study_label: "Bergseng 2015 — HLA-DQ2.5 / DQ2.2 / DQ7.5 B-LCL quantitative MS1 ion volumes"
+    source_adapter: bergseng_2015_dq
+    ingestion_status: "ingestible"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: ""
+    source_tissue: "EBV-LCL"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Q Exactive"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "SPV-L3"
+    search_engine: "MaxQuant 1.3.0.5 (Andromeda)"
+    source_accessions:
+      - PMC4297300
+    organism_name: "Homo sapiens"
+    mhc_class: "II"
+    quantification_method: "DDA_MaxQuant_ion_peak_volume"
+    measured_pools:
+      - hla_class_ii_elution
+    quantity_kinds:
+      - area
+    measurement_units:
+      - peak_area
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    source_conflict_note: >
+      Allelic B-LCL comparison (not processing KO). MaxQuant 3-min RT alignment enabled so
+      per-run MS/MS is not guaranteed (ms_id_evidence='unreported'). Header group 'RN' is not
+      explicitly linked to CD114 in PMC4297300 text/Table 1 and is retained with blank
+      mhc_allele_set and eligibility_status='unresolved_header_alias'. Explicit zeros stay
+      value_status='zero_reported' (never biological absence) (#859, #24).
+    source_assets:
+      - filename: "251_2014_819_MOESM3_ESM.xlsx"
+        role: "maxquant_hla_dq_ion_peak_volumes"
+        url: "https://static-content.springer.com/esm/art%3A10.1007%2Fs00251-014-0819-9/MediaObjects/251_2014_819_MOESM3_ESM.xlsx"
+        sha256: "30d6206813788ffd05eabded3f276d950605b923e4798aaabba0be6d5a50dd37"
+        size_bytes: 4693608
+    notes: >
+      Immunogenetics 2015 (PMID 25502872, PMC4297300, DOI 10.1007/s00251-014-0819-9; CC-BY-4.0).
+      Promoted from hitlist.bergseng_2015_dq into unified quantitative_ms.parquet: 12,712
+      HLA-DQ peptides x 54 runs across 9 EBV-LCL lines (DQ2.5, DQ2.2, DQ7.5) (#859, #24).
