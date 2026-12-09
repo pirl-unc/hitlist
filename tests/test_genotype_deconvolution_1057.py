@@ -10,8 +10,10 @@ from hitlist.deconvolution import (
     AMINO_ACIDS,
     INFERRED_GENOTYPE_COMPLETENESS,
     INFERRED_GENOTYPE_PROVENANCE,
+    audit_sample_genotype_concordance,
     benchmark_sample_genotype_deconvolution,
     build_monoallelic_motif_models,
+    disambiguate_serotype_sample,
     infer_sample_hla_genotype,
 )
 
@@ -154,3 +156,96 @@ def test_infer_sample_hla_genotype_flags_multi_donor_pool_and_benchmark_metrics(
     assert summary["four_digit"]["f1"] == 1.0
     assert summary["two_digit"]["f1"] == 1.0
     assert summary["training_eligible"] is False
+
+
+def test_locus_aware_low_abundance_hla_c_recovery():
+    """#1057: low-expression HLA-C (~2% of peptides) is recovered by locus-aware threshold."""
+    models, motifs = _build_synthetic_panel(seed=707)
+    rng = random.Random(808)
+    peps: list[str] = []
+    # Dominant HLA-A/B (~96%) + low-abundance HLA-C (~2.4% of sample, below flat 3% cutoff)
+    peps.extend(
+        _synth_peptides(
+            rng, p2=motifs["HLA-A*02:01"][0], p9=motifs["HLA-A*02:01"][1], n_peptides=350
+        )
+    )
+    peps.extend(
+        _synth_peptides(
+            rng, p2=motifs["HLA-B*07:02"][0], p9=motifs["HLA-B*07:02"][1], n_peptides=350
+        )
+    )
+    peps.extend(
+        _synth_peptides(
+            rng, p2=motifs["HLA-B*44:02"][0], p9=motifs["HLA-B*44:02"][1], n_peptides=280
+        )
+    )
+    peps.extend(
+        _synth_peptides(
+            rng, p2=motifs["HLA-C*07:02"][0], p9=motifs["HLA-C*07:02"][1], n_peptides=25
+        )
+    )
+
+    res = infer_sample_hla_genotype(peps, models, min_peptides=100)
+    assert res["inference_status"] == "inferred"
+    inferred = set(res["inferred_mhc_allele_set"].split(";"))
+    assert "HLA-C*07:02" in inferred
+    assert {"HLA-A*02:01", "HLA-B*07:02", "HLA-B*44:02"} <= inferred
+    assert res["training_eligible"] is False
+
+
+def test_audit_sample_genotype_concordance_detects_incomplete_and_mismatched_typing():
+    """#1057: QC concordance flags incomplete typing and allele swaps without mutating truth."""
+    models, motifs = _build_synthetic_panel(seed=909)
+    rng = random.Random(1010)
+    true_alleles = ["HLA-A*02:01", "HLA-A*24:02", "HLA-B*07:02", "HLA-B*44:02"]
+    peps = [
+        p
+        for a in true_alleles
+        for p in _synth_peptides(rng, p2=motifs[a][0], p9=motifs[a][1], n_peptides=120)
+    ]
+
+    # 1. Concordant full genotype
+    ok = audit_sample_genotype_concordance(peps, ";".join(true_alleles), models)
+    assert ok["concordance_status"] == "concordant"
+    assert ok["unexplained_inferred_alleles"] == []
+    assert ok["reported_explained_fraction"] >= 0.85
+    assert ok["is_predicted_restriction"] is True
+    assert ok["training_eligible"] is False
+
+    # 2. Incomplete typing (only HLA-A*24:02 listed — HCT-15 pattern from #1055/#1057)
+    inc = audit_sample_genotype_concordance(peps, "HLA-A*24:02", models)
+    assert inc["concordance_status"] == "incomplete_typing_suspected"
+    assert "HLA-A*24:02" in inc["matched_4digit_alleles"]
+    assert len(inc["unexplained_inferred_alleles"]) >= 2
+    assert inc["training_eligible"] is False
+
+    # 3. Complete mismatch / cell-line swap
+    bad = audit_sample_genotype_concordance(peps, "HLA-A*01:01;HLA-B*27:05", models)
+    assert bad["concordance_status"] == "mismatch_suspected"
+    assert bad["matched_2digit_alleles"] == []
+    assert bad["training_eligible"] is False
+
+
+def test_disambiguate_serotype_sample_ranks_four_digit_subtypes_advisory_only():
+    """#1057: serotype-to-4-digit diagnostic ranks matching panel subtypes with strict isolation."""
+    rng = random.Random(1111)
+    # Build two distinct B*44 subtypes differing at P9 anchor
+    b4402_peps = _synth_peptides(rng, p2="E", p9="YW", n_peptides=250)
+    b4403_peps = _synth_peptides(rng, p2="E", p9="FL", n_peptides=250)
+    rows = [{"mhc_restriction": "HLA-B*44:02", "peptide": p} for p in b4402_peps] + [
+        {"mhc_restriction": "HLA-B*44:03", "peptide": p} for p in b4403_peps
+    ]
+    models = build_monoallelic_motif_models(
+        pd.DataFrame(rows), lengths=(9,), min_peptides=50, pseudocount=0.5
+    )
+
+    query = _synth_peptides(rng, p2="E", p9="FL", n_peptides=120)
+    res = disambiguate_serotype_sample(query, "HLA-B*44", models, min_peptides=50)
+    assert res["disambiguation_status"] == "disambiguated"
+    assert res["top_subtype"] == "HLA-B*44:03"
+    assert res["runner_up_subtype"] == "HLA-B*44:02"
+    assert res["margin_ll_per_peptide"] > 0.2
+    assert res["inferred_mhc_provenance"] == INFERRED_GENOTYPE_PROVENANCE
+    assert res["inferred_mhc_completeness"] == INFERRED_GENOTYPE_COMPLETENESS
+    assert res["is_predicted_restriction"] is True
+    assert res["training_eligible"] is False
