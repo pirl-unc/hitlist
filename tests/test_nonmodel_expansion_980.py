@@ -255,7 +255,9 @@ def test_wave5_chicken_and_pig_pmid_curations():
     motz = overrides[36146698]
     assert "Sus scrofa" in motz["species"]
     assert len(motz["ms_samples"]) == 2
-    assert {s["mhc"] for s in motz["ms_samples"]} == {"SLA class I"}
+    assert {s["mhc"] for s in motz["ms_samples"]} == {
+        "SLA-1*07 SLA-1*08 SLA-1*12 SLA-1*13 SLA-2*06 SLA-2*10 SLA-3*04 SLA-3*05"
+    }
 
     manifest = {e["file"]: e for e in supplement.load_supplementary_manifest()}
     for fname, pmid in (
