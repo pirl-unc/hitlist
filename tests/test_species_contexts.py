@@ -29,18 +29,18 @@ def test_review_manifest_records_coverage_and_explicit_queue():
     payload = load_species_contexts()
     inventory = payload["inventory"]
     assert inventory["corpus"] == "ci-corpus-v2"
-    assert inventory["n_reviewed_pmids"] == 30
+    assert inventory["n_reviewed_pmids"] == 65
     assert inventory["n_reviewed_flagged_rows"] == 95442
     assert inventory["n_flagged_rows"] == 96838
     assert inventory["reviewed_flagged_fraction"] == "0.9856"
-    assert inventory["n_review_queue_pmids"] == 200
+    assert inventory["n_review_queue_pmids"] == 171
     assert inventory["n_missing_pmid_flagged_rows"] == 423
     assert set(inventory["reviewed_pmids"]).isdisjoint(inventory["review_queue_pmids"])
 
 
 def test_complete_registry_includes_unattached_and_unresolved_reviews():
     contexts = generate_species_contexts_table()
-    assert contexts.pmid.nunique() == 30
+    assert contexts.pmid.nunique() == 65
     # This review is useful before observation attribution exists: the audit
     # table carries it, while an empty condition_ids prevents PMID broadcast.
     equine = contexts[contexts.species_context_id == "mouse_p815_expressing_equine_mhc"].iloc[0]
@@ -337,3 +337,58 @@ def test_nonclassical_chimeric_transfectants_and_curated_arms():
     assert chen.species_context_kind == "mhc_transfectant"
     assert chen.presenting_species == "Homo sapiens"
     assert chen.introduced_mhc_species == "Mus musculus"
+
+
+def test_ms_chimeric_queue_completion_46():
+    """#46: all live MS chimeric queue and unreviewed PMIDs have primary-source contexts."""
+    samples = generate_ms_samples_table()
+    contexts = generate_species_contexts_table()
+
+    # Cross-species BoLA-DRB3 transfected into murine L cells (PMID 12648094)
+    sharif = samples[
+        (samples.pmid == 12648094) & (samples.condition_id == "sharif_2003_bola_drb3_12_01")
+    ].iloc[0]
+    assert sharif.presenting_species == "Mus musculus"
+    assert sharif.introduced_mhc_species == "Bos taurus"
+    assert sharif.supported_foreign_species == "Bos taurus"
+    assert sharif.species_context_kind == "culture_supplement;mhc_transfectant"
+
+    # Three-axis chimeric T2-Kbm3 probed by murine 2C T cells (PMID 9064319)
+    t2_kbm3 = contexts[
+        contexts.species_context_id == "tallquist_1996_human_t2_mouse_h2kbm3_transfectant"
+    ].iloc[0]
+    assert t2_kbm3.presenting_species == "Homo sapiens"
+    assert t2_kbm3.introduced_mhc_species == "Mus musculus"
+    assert t2_kbm3.effector_species == "Mus musculus"
+    assert t2_kbm3.species_context_kind == "mhc_transfectant"
+
+    # Mouse RMA-S / HLA-A2-Tg transfectant+transgenic with murine CTL effectors (PMID 22031944)
+    rmas = contexts[
+        contexts.species_context_id == "lorente_2012_mouse_rmas_hla_transfectant_vacv"
+    ].iloc[0]
+    assert rmas.presenting_species == "Mus musculus"
+    assert rmas.introduced_mhc_species == "Homo sapiens"
+    assert rmas.effector_species == "Mus musculus"
+
+    # Bovine PBMC pulsed with exogenous chicken OVA vs native Theileria arms (PMID 33789985)
+    ova = samples[
+        (samples.pmid == 33789985) & (samples.condition_id == "fisch_2021_pbmc_ova")
+    ].iloc[0]
+    assert ova.presenting_species == "Bos taurus"
+    assert ova.supported_foreign_species == "Gallus gallus"
+    assert ova.species_context_kind == "exogenous_antigen;native"
+
+    theileria = samples[
+        (samples.pmid == 33789985) & (samples.condition_id == "fisch_2021_2123tp")
+    ].iloc[0]
+    assert theileria.presenting_species == "Bos taurus"
+    assert theileria.supported_foreign_species == ""
+    assert theileria.species_context_kind == "native"
+
+    # Cell-free human HLA-DR1 + HLA-DM with exogenous bovine CII (PMID 21037588)
+    hartman = samples[
+        (samples.pmid == 21037588) & (samples.condition_id == "hartman_2010_cell_free_dr1_dm_plus")
+    ].iloc[0]
+    assert hartman.presenting_species == ""
+    assert hartman.supported_foreign_species == "Bos taurus"
+    assert hartman.species_context_kind == "exogenous_antigen"
