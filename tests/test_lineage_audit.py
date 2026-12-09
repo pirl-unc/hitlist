@@ -885,3 +885,103 @@ def test_wave5_specimen_lineage_coverage():
         for ctx in pmid_ctxs:
             for oid in ctx["experimental_origin"]["ids"]:
                 assert entities_by_id[oid]["namespace"] == expected_ns
+
+
+def test_wave6_specimen_lineage_coverage():
+    """#680 Wave 6: 34 primary non-human + human MS cohorts (92 profiled arms), zero
+    fabricated donor/specimen/acquisition IDs, and verified PRIDE/MassIVE origins."""
+    from hitlist.curation import load_pmid_overrides
+    from hitlist.qc import lineage_coverage
+
+    registry = load_lineage()
+    overrides = load_pmid_overrides()
+    wave6_pmids = {
+        34428180,
+        33789985,
+        29115832,
+        30084848,
+        33460454,
+        33901176,
+        40505327,
+        25428506,
+        29615400,
+        30573663,
+        35318648,
+        42809615,
+        26495903,
+        39147027,
+        32265295,
+        40051755,
+        41534530,
+        37759700,
+        42273698,
+        31219806,
+        42735508,
+        37828378,
+        41540279,
+        34561969,
+        41315082,
+        31998317,
+        25892735,
+        27452731,
+        28011936,
+        34433824,
+        29789417,
+        29769354,
+        25880248,
+        24714562,
+    }
+    wave6_ctxs = [c for c in registry["contexts"] if int(c["pmid"]) in wave6_pmids]
+    assert {int(c["pmid"]) for c in wave6_ctxs} == wave6_pmids
+    assert len(wave6_ctxs) == 92
+
+    # Multi-cohort reanalysis PMID 32561536 (Erhard 2020) remains intentionally unlinked
+    assert 32561536 not in {int(c["pmid"]) for c in registry["contexts"]}
+
+    for ctx in wave6_ctxs:
+        pmid = int(ctx["pmid"])
+        valid_cids = {
+            s["condition_id"]
+            for s in overrides[pmid].get("ms_samples", [])
+            if s.get("profiled", True) is not False
+        }
+        assert ctx["condition_id"] in valid_cids
+        assert ctx.get("donor", {"status": "unknown"})["status"] == "unknown"
+        assert ctx.get("specimen", {"status": "unknown"})["status"] == "unknown"
+        assert ctx.get("acquisition", {"status": "unknown"})["status"] == "unknown"
+
+    obs = pd.DataFrame(
+        {
+            "pmid": sorted(wave6_pmids),
+            "evidence_row_id": [f"w6:{pmid}" for pmid in sorted(wave6_pmids)],
+        }
+    )
+    cov = lineage_coverage(observations=obs).set_index("pmid")
+    assert set(cov["lineage_status"]) == {"covered"}
+
+    entities_by_id = {e["identity_id"]: e for e in registry["entities"]}
+    expected_namespaces = {
+        33789985: "PRIDE:PXD024053",
+        29115832: "PRIDE:PXD008151",
+        30084848: "PRIDE:PXD008733",
+        33460454: "PRIDE:PXD020614",
+        33901176: "PRIDE:PXD023954",
+        30573663: "MassIVE:MSV000082570",
+        35318648: "PRIDE:PXD025345",
+        42809615: "PRIDE:PXD066780",
+        39147027: "PRIDE:PXD047750",
+        37759700: "PRIDE:PXD044235",
+        42273698: "PRIDE:PXD041578",
+        37828378: "PRIDE:PXD045025",
+        41540279: "PRIDE:PXD058775",
+        41315082: "MassIVE:MSV000096258",
+        34433824: "PRIDE:PXD019466",
+        29789417: "PRIDE:PXD009602",
+        29769354: "PRIDE:PXD007679",
+    }
+    for pmid, expected_ns in expected_namespaces.items():
+        pmid_ctxs = [c for c in wave6_ctxs if int(c["pmid"]) == pmid]
+        assert pmid_ctxs
+        for ctx in pmid_ctxs:
+            for oid in ctx["experimental_origin"]["ids"]:
+                assert entities_by_id[oid]["namespace"] == expected_ns
