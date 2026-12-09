@@ -877,6 +877,14 @@ SPECIES_PROTEOMES: dict[str, dict[str, str | int]] = {
         "proteome_id": "UP000008225",
         "expected_taxon_id": 9483,
     },
+    "Carassius auratus": {
+        "kind": "uniprot",
+        "proteome_id": "UP000515129",
+        "expected_taxon_id": 7957,
+    },
+    # Carassius gibelio (gibel carp, OX=101364) is intentionally NOT mapped to
+    # UP000515129: UniProt Proteomes has 0 reference proteomes for taxid 101364
+    # (live-checked 2026-12-09); sister Carassius auratus (OX=7957) is registered above (#980).
     # Trichosurus vulpecula (brushtail possum, OX=9337) is intentionally NOT
     # registered: UniProt Proteomes has no proteome for Trichosurus (previously
     # UP000504604 erroneously resolved to Sesamum indicum / sesame seed, #977).

@@ -342,6 +342,27 @@ def mhc_token_audit(
 #: sample's own molecules (#564).
 MAX_ALLELES_PER_LOCUS = 2
 
+#: Biological diploid per-prefix allele ceilings for documented multi-copy or
+#: multi-locus vertebrate MHC class I families where a single diploid genome
+#: legitimately carries >2 alleles under one IPD-MHC prefix (#980):
+#: - ``SLA-1`` (Sus scrofa): duplicated SLA-1 haplotypes (e.g. Lr-Hp 35.0,
+#:   Lr-Hp 24.0; Ho et al. 2009 / PMC9502253) carry 2 SLA-1 genes per chromosome
+#:   (up to 4 alleles per diploid pig).
+#: - ``Saha-I`` (Sarcophilus harrisii): unassigned multi-locus classical class I
+#:   prefix spanning duplicated UA/UB/UC/UD/UK loci (Gastaldello et al. 2021,
+#:   PMC8114214).
+#: - ``Mamu-A`` / ``Mamu-B`` / ``Mafa-A`` / ``Mafa-B`` / ``BoLA-N``: multi-copy
+#:   macaque and bovine classical class I gene families.
+MAX_ALLELES_BY_LOCUS: Mapping[str, int] = {
+    "SLA-1": 4,
+    "Saha-I": 10,
+    "Mamu-A": 6,
+    "Mamu-B": 16,
+    "Mafa-A": 6,
+    "Mafa-B": 16,
+    "BoLA-N": 6,
+}
+
 _PLOIDY_AUDIT_COLUMNS = [
     "pmid",
     "sample_label",
@@ -430,7 +451,8 @@ def sample_ploidy_audit(overrides: Mapping[int, dict] | None = None) -> pd.DataF
                         if locus:
                             by_locus.setdefault(locus, set()).add(chain)
                 for locus, alleles in sorted(by_locus.items()):
-                    if len(alleles) <= MAX_ALLELES_PER_LOCUS:
+                    max_allowed = MAX_ALLELES_BY_LOCUS.get(locus, MAX_ALLELES_PER_LOCUS)
+                    if len(alleles) <= max_allowed:
                         continue
                     findings.append(
                         {
@@ -443,7 +465,7 @@ def sample_ploidy_audit(overrides: Mapping[int, dict] | None = None) -> pd.DataF
                             "n_alleles_total": len(candidates.exact),
                             "reason": (
                                 f"{len(alleles)} alleles at {locus}; a diploid sample carries at "
-                                f"most {MAX_ALLELES_PER_LOCUS}, so this {field} field pools "
+                                f"most {max_allowed}, so this {field} field pools "
                                 "several samples"
                             ),
                         }

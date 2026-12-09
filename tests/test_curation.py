@@ -3353,27 +3353,24 @@ def test_class_only_typed_samples_are_declared_not_incidental():
     """A class-only ``mhc`` skips the allele-join guard, so switching a
     sample to a sentinel silently removes it from that check.
 
-    Rather than enumerate all 100 class-only samples, pin the ones #375
-    converted, so the conversion stays deliberate.
-
-    PMID 36423003 used to be pinned here too.  It was a genuine downgrade
-    — IEDB carries real 4-digit BoLA alleles for it (#381) — and the pin
-    said "until those are curated".  They now are: the study is split
-    into one sample per cell line, each carrying that animal's haplotype,
-    so no class-only sentinel remains to pin.
+    Both PMID 36423003 (#381) and PMID 36146698 (#980: Motz 2022 Table 3
+    SLA-I Lr-Hp 35.0/24.0 mod allele groups) have now been upgraded from
+    class-only sentinels to primary-source alleles, so neither remains
+    class-only.
     """
     from hitlist.curation import extract_allele_tokens, is_class_only_token
     from hitlist.export import generate_ms_samples_table
 
     samples = generate_ms_samples_table().set_index(["pmid", "sample_label"])
-    for key, mhc in (
-        ((36146698, "PAM mock-infected (SLA-I Lr-Hp 35.0/24.0 mod)"), "SLA class I"),
-        ((36146698, "PAM PRRSV-1 AUT15-33-infected (SLA-I Lr-Hp 35.0/24.0 mod)"), "SLA class I"),
+    expected_motz = "SLA-1*07 SLA-1*08 SLA-1*12 SLA-1*13 SLA-2*06 SLA-2*10 SLA-3*04 SLA-3*05"
+    for key in (
+        (36146698, "PAM mock-infected (SLA-I Lr-Hp 35.0/24.0 mod)"),
+        (36146698, "PAM PRRSV-1 AUT15-33-infected (SLA-I Lr-Hp 35.0/24.0 mod)"),
     ):
         value = str(samples.loc[key, "mhc"])
-        assert value == mhc, f"{key} mhc changed: {value!r}"
-        assert is_class_only_token(value), key
-        assert extract_allele_tokens(value) == [], key
+        assert value == expected_motz, f"{key} mhc changed: {value!r}"
+        assert not is_class_only_token(value), key
+        assert len(extract_allele_tokens(value)) == 8, key
 
 
 def test_mhc_species_of_resolves_every_designation_kind():
@@ -3445,16 +3442,28 @@ _KNOWN_POOLED_ALLELE_SAMPLES: set = set()
 #: four DP pairs, four DQ pairs and the four DR chains.
 _MAX_ALLELES_PER_SAMPLE = {"I": 6, "II": 12}
 
+# Documented multi-copy vertebrate classical MHC class I genomes where a single
+# diploid individual legitimately carries >6 class I alleles (#980):
+# - Sus scrofa: duplicated SLA-1 haplotypes (4 SLA-1 + 2 SLA-2 + 2 SLA-3 = 8)
+# - Sarcophilus harrisii: multi-locus Saha-UA/UB/UC/UD/UK family (up to 10)
+# - Macaca mulatta / M. fascicularis: expanded Mamu/Mafa A/B class I arrays
+_MAX_CLASS_I_BY_SPECIES = {
+    "Sus scrofa": 8,
+    "Sarcophilus harrisii": 10,
+    "Macaca mulatta": 20,
+    "Macaca fascicularis": 20,
+}
+
 
 def test_no_sample_carries_a_pooled_allele_union():
     """A per-sample ``mhc`` must be one donor's genotype, not a pool.
 
     tasks/per_sample_allele_curation_audit.md fixes the limits: 6 alleles
-    for class I (heterozygous A/B/C), 12 for class II (DRB1 x2, DRB3/4/5 x2,
-    DQA1 x2, DQB1 x2, DPA1 x2, DPB1 x2; the audit's original 10 left DRB3/4/5
-    out, and held only while no sample carried a complete class-II typing).  Above that the
-    value is a union across donors, the sample-metadata join attributes
-    every peptide against alleles no single animal carries, and
+    for class I (heterozygous A/B/C; species-adjusted for documented multi-copy
+    vertebrate MHC-I families such as swine duplicated SLA-1 and Tasmanian devil
+    Saha-I), 12 for class II (DRB1 x2, DRB3/4/5 x2, DQA1 x2, DQB1 x2, DPA1 x2,
+    DPB1 x2).  Above that the value is a union across donors, the sample-metadata
+    join attributes every peptide against alleles no single animal carries, and
     ``predict.max_alleles_per_sample`` exists to skip such samples as
     "misleading best-allele calls".
 
@@ -3466,9 +3475,13 @@ def test_no_sample_carries_a_pooled_allele_union():
 
     pooled, flagged = [], set()
     for _, row in generate_ms_samples_table().iterrows():
-        limit = _MAX_ALLELES_PER_SAMPLE.get(str(row.get("mhc_class") or ""))
+        mhc_cls = str(row.get("mhc_class") or "")
+        limit = _MAX_ALLELES_PER_SAMPLE.get(mhc_cls)
         if limit is None:
             continue
+        if mhc_cls == "I":
+            sp = str(row.get("species") or "")
+            limit = _MAX_CLASS_I_BY_SPECIES.get(sp, limit)
         n_alleles = len(extract_allele_tokens(str(row.get("mhc") or "")))
         if n_alleles <= limit:
             continue
