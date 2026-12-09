@@ -475,3 +475,33 @@ def test_wave7_pathogen_proteomes_resolve_with_verified_upids():
         assert entry is not None, f"lookup_proteome({organism!r}) returned None"
         assert entry["proteome_id"] == upid
         assert entry["expected_taxon_id"] == taxon_id
+
+
+def test_non_model_vertebrate_wave_proteome_and_allele_curations_980():
+    """#980: Carassius auratus proteome and primary-source non-model MHC typing upgrades."""
+    from hitlist.curation import load_pmid_overrides, pmid_mhc_restriction_rewrites
+
+    carau = downloads.lookup_proteome("Carassius auratus")
+    assert carau is not None
+    assert carau["proteome_id"] == "UP000515129"
+    assert carau["expected_taxon_id"] == 7957
+    assert "Carassius gibelio" not in downloads.SPECIES_PROTEOMES
+
+    ov = load_pmid_overrides()
+    # Gastaldello 2021 (PMID 33460454): exact per-arm Saha-I allele rosters (PMC8114214)
+    saha_arms = {s["condition_id"]: s["mhc"] for s in ov[33460454]["ms_samples"]}
+    assert "Saha-I*27:01" in saha_arms["devil_fibroblasts_healthy_host"]
+    assert saha_arms["dft1_cell_line_4906_ifn_gamma"] == "Saha-I*32 Saha-I*35 Saha-I*90"
+    assert "Saha-I*74" in saha_arms["dft2_cell_line_red_velvet"]
+
+    # Motz 2022 (PMID 36146698): Table 3 SLA-I Lr-Hp 35.0/24.0 mod allele groups
+    for s in ov[36146698]["ms_samples"]:
+        assert "SLA-1*12" in s["mhc"] and "SLA-2*10" in s["mhc"] and "SLA-3*05" in s["mhc"]
+
+    # Gleimer 2011 (PMID 21209280): non-polymorphic chimpanzee Patr-AL*01:01 rewrite
+    assert pmid_mhc_restriction_rewrites(21209280) == {"Patr-AL": "Patr-AL*01:01"}
+
+    # C57BL/6 H2-b non-classical H2-Q1/Q2 rewrites
+    assert pmid_mhc_restriction_rewrites(27371725) == {"H2-Q1": "H2-Q1*b", "H2-Q2": "H2-Q2*b"}
+    assert pmid_mhc_restriction_rewrites(20484733) == {"H2-Q1": "H2-Q1*b", "H2-Q2": "H2-Q2*b"}
+    assert pmid_mhc_restriction_rewrites(18299400) == {"H2-Q2": "H2-Q2*b"}

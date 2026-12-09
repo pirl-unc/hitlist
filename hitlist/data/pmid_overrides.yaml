@@ -5578,7 +5578,7 @@
         condition_reference: "PMC9502253 Section 2.4 & Table 1"
         condition_control: "untreated"
         mhc_class: I
-        mhc: SLA class I
+        mhc: "SLA-1*07 SLA-1*08 SLA-1*12 SLA-1*13 SLA-2*06 SLA-2*10 SLA-3*04 SLA-3*05"
       - sample_label: "PAM PRRSV-1 AUT15-33-infected (SLA-I Lr-Hp 35.0/24.0 mod)"
         n_samples: 4
         source: "Primary porcine alveolar macrophages infected in vitro with PRRSV-1 AUT15-33 (MOI 0.1, 18 h; 4 replicates B05-B08)"
@@ -5591,7 +5591,7 @@
         condition_infection: "PRRSV"
         condition_control_for: "motz_2022_pam_mock"
         mhc_class: I
-        mhc: SLA class I
+        mhc: "SLA-1*07 SLA-1*08 SLA-1*12 SLA-1*13 SLA-2*06 SLA-2*10 SLA-3*04 SLA-3*05"
   - pmid: 32796065
     study_label: Wu 2020 — PRRSV porcine MHC-II
     title: Porcine Reproductive and Respiratory Syndrome Virus Promotes SLA-DR-Mediated Antigen Presentation of Nonstructural Proteins To Evoke a Nonneutralizing Antibody Response In Vivo
@@ -8806,9 +8806,10 @@
         condition_evidence: "curated_text"
         condition_control: "untreated"
         mhc_class: "I"
-      # Saha-UA=SahaI*35, Saha-UB=SahaI*90, Saha-UC=SahaI*27, Saha-UD=SahaI*32
-      # Fibroblasts also express SahaI*49/82 (unassigned locus)
-        mhc: "Saha-UA Saha-UB Saha-UC Saha-UD"
+      # Primary-source PMC8114214 Fig. 2A & Results allele rosters (#980;
+      # single-field Saha-I* known_alleles tracked upstream in pirl-unc/mhcgnomes#364).
+      # Fibroblasts: SahaI*27/27-1, SahaI*35 (UA), SahaI*90 (UB), SahaI*49/82, SahaI*32 (UD), SahaI*UK
+        mhc: "Saha-I*27 Saha-I*27:01 Saha-I*32 Saha-I*35 Saha-I*49 Saha-I*82 Saha-I*90 Saha-I*uk"
       - sample_label: "DFT1 cell line 4906 + IFN-gamma"
         n_samples: 4
         condition: "IFN-gamma (required to induce MHC-I expression)"
@@ -8818,8 +8819,8 @@
         condition_combination: "single"
         condition_cytokines: "IFNG"
         mhc_class: "I"
-      # DFT1 expresses SahaI*35 (UA), SahaI*90 (UB), SahaI*32 (UD), and Saha-UK
-        mhc: "Saha-UA Saha-UB Saha-UD Saha-UK"
+      # DFT1 4906 + IFN-gamma expresses SahaI*35 (UA), SahaI*90 (UB), SahaI*32 (UD) (PMC8114214)
+        mhc: "Saha-I*32 Saha-I*35 Saha-I*90"
       - sample_label: "DFT2 cell line Red Velvet"
         n_samples: 4
         condition: "unperturbed — constitutively MHC-I positive"
@@ -8829,9 +8830,8 @@
         condition_control: "untreated"
         condition_background: "mhc_i_constitutive"
         mhc_class: "I"
-      # DFT2 expresses SahaI*27 (UC), SahaI*27-1 (UC variant), SahaI*35 (UA),
-      # SahaI*90 (UB), SahaI*32 (UD), Saha-UK; SahaI*74/88 unique but unassigned locus
-        mhc: "Saha-UA Saha-UB Saha-UC Saha-UD Saha-UK"
+      # DFT2 Red Velvet expresses SahaI*27/27-1, SahaI*74/88, SahaI*35 (UA), SahaI*90 (UB), SahaI*32 (UD)
+        mhc: "Saha-I*27 Saha-I*27:01 Saha-I*32 Saha-I*35 Saha-I*74 Saha-I*88 Saha-I*90"
 
   - pmid: 34535575
     study_label: "Wang 2021 — brushtail possum MHC-I structure (NOT cellular IP)"
@@ -14328,6 +14328,9 @@
     # allele-specific ligands would be circular for anything training or
     # benchmarking a binding predictor (#364).
     restriction_evidence: predicted
+    mhc_restriction_rewrites:
+      "H2-Q1": "H2-Q1*b"
+      "H2-Q2": "H2-Q2*b"
     note: >
       ERAAP (Arts1-tm1Ucb; Arts1 is a synonym for mouse Erap1 — the paper
       itself never writes Erap1) knockout versus wild-type C57BL/6.
@@ -14374,7 +14377,7 @@
         condition_control: "untreated"
         condition_knockout_genes: "none"
         mhc_class: "non-classical"
-        mhc: "H-2Q1 H-2Q2"
+        mhc: "H2-Q1*b H2-Q2*b"
       - sample_label: "ERAAP KO BMDC (non-classical H2-Q1/Q2)"
         condition: "ERAAP knockout"
         condition_id: "eraap_ko_bmdc_non_classical_h2_q1_q2"
@@ -14383,7 +14386,7 @@
         condition_combination: "single"
         condition_knockout_genes: "ERAP1"
         mhc_class: "non-classical"
-        mhc: "H-2Q1 H-2Q2"
+        mhc: "H2-Q1*b H2-Q2*b"
 
   - pmid: 33020145
     study_label: "Ruibal 2020 — Qa-1/HLA-E cross-species binding (NOT elution)"
@@ -14479,6 +14482,8 @@
     title: "Chimpanzee Patr-AL peptides showing A02 supertypic specificity"
     override: cell_line
     species: "Pan troglodytes (chimpanzee)"
+    mhc_restriction_rewrites:
+      "Patr-AL": "Patr-AL*01:01"
     ms_samples:
       - sample_label: "transfected cells expressing Patr-AL"
         condition: "unperturbed"
@@ -14487,7 +14492,7 @@
         condition_evidence: "curated_text"
         condition_control: "untreated"
         mhc_class: "non-classical"
-        mhc: Patr-AL
+        mhc: "Patr-AL*01:01"
 
   - pmid: 38480730
     prep_protocol: "acid_elution_ip"
@@ -23538,6 +23543,9 @@
     override: activated_apc
     arm_resolution: multi_arm_evidence
     arm_resolution_note: "C57BL/6 WT and Psmb8/Psmb10 (LMP7/MECL-1) double-KO BMDCs share H2-K*b/H2-D*b and non-classical H2-Q1/Q2 elutions; IEDB splits host across C57BL/6 (417) and generic mouse (416) without a KO column."
+    mhc_restriction_rewrites:
+      "H2-Q1": "H2-Q1*b"
+      "H2-Q2": "H2-Q2*b"
     note: >
       Primary C57BL/6 mouse bone-marrow-derived dendritic cell MHC-I immunopeptidome comparing WT
       vs Psmb8/Psmb10 (LMP7/MECL-1) double-KO (833 rows in IEDB: 693 classical H2-K*b/D*b + 140
@@ -23583,7 +23591,7 @@
         condition_knockout_genes: "none"
         condition_material: cultured
         mhc_class: non-classical
-        mhc: "H2-Q1 H2-Q2"
+        mhc: "H2-Q1*b H2-Q2*b"
       - sample_label: "C57BL/6 BMDCs Psmb8/Psmb10 dKO (H2-Q1/H2-Q2 non-classical)"
         n_samples: 3
         condition: "Psmb8 (LMP7) + Psmb10 (MECL-1) double knockout (H2-Q1/H2-Q2 non-classical)"
@@ -23595,7 +23603,7 @@
         condition_knockout_genes: "PSMB10;PSMB8"
         condition_material: cultured
         mhc_class: non-classical
-        mhc: "H2-Q1 H2-Q2"
+        mhc: "H2-Q1*b H2-Q2*b"
 
   - pmid: 20173027
     study_label: "Blanchard 2010 — C57BL/6 splenocytes WT vs ERAAP/ERAP1 KO (H2-b)"
@@ -23641,6 +23649,8 @@
     override: cell_line
     arm_resolution: multi_arm_evidence
     arm_resolution_note: "EL4 thymoma (295 rows) and normal C57BL/6 thymocytes (189 rows) are separated by cell_name for classical H2-K*b/D*b while 33 non-classical H2-Q2 rows span both tissues."
+    mhc_restriction_rewrites:
+      "H2-Q2": "H2-Q2*b"
     note: >
       Comparative MHC-I immunopeptidome of C57BL/6 EL4 T-cell lymphoma vs normal C57BL/6
       thymocytes (484 rows in IEDB: 451 classical H2-K*b/D*b + 33 non-classical H2-Q2; Fortier
@@ -23673,7 +23683,7 @@
         condition_reference: "PMC2275383; IEDB H2-Q2 rows"
         condition_material: cultured
         mhc_class: non-classical
-        mhc: "H2-Q2"
+        mhc: "H2-Q2*b"
 
   - pmid: 33822842
     study_label: "Wan 2021 — NOD mouse blood B cell I-Ag7 immunopeptidome"
@@ -24061,7 +24071,7 @@
         condition_mhc_context: mhc_transfectant
         condition_material: cultured
         mhc_class: non-classical
-        mhc: "H2-Q2"
+        mhc: "H2-Q2*b"
 
   - pmid: 12734347
     study_label: "Davies 2003 — mouse Qa-1b (H2-T23) Hsp60 peptide in human HMy2.C1R cells"
