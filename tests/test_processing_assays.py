@@ -29,6 +29,7 @@ from hitlist.processing_assays import (
     normalize_processing_assay_table,
     parse_bashirova_2020_tapasin_dependence,
     parse_deeptap_ds868_table,
+    parse_hartman_2010_cell_free_class2,
     parse_invitrospi_proteasomedb,
     parse_maben_2021_erap1_zip,
     parse_marijt_2018_teipp_xml,
@@ -63,6 +64,7 @@ def test_processing_assays_registry_loads_and_validates():
     assert registry["morozov_2016_tapbpr_editing"]["pmid"] == 26869717
     assert set(ingestible_processing_assay_datasets()) >= {
         "bashirova_2020_tapasin_dependence",
+        "hartman_2010_cell_free_class2",
         "invitrospi_2023_proteasome",
         "maben_2021_erap1_kinetics",
         "peters_2003_tap_affinity",
@@ -558,3 +560,22 @@ def test_parse_bashirova_2020_tapasin_dependence():
     assert b4402["quant_value"] == pytest.approx(190.40)
     assert b4405["quant_value"] == pytest.approx(1.82)
     assert b4402["log2_fc_vs_control"] > b4405["log2_fc_vs_control"]
+
+
+def test_parse_hartman_2010_cell_free_class2():
+    df = parse_hartman_2010_cell_free_class2()
+    assert len(df) == 12
+    assert set(df["processing_pathway"]) == {"cell_free_reconstituted_class2"}
+    assert set(df["included_processing_stages"]) == {
+        "endolysosomal_proteolysis;hla_dm_do_editing;mhc_binding;ms_detection"
+    }
+    assert set(df["excluded_processing_stages"]) == {"cd74_clip"}
+    assert set(df["mhc_allele_set"]) == {"HLA-DRA*01:01/DRB1*01:01"}
+    assert set(df["mhc_construct"]) == {"soluble_recombinant"}
+    assert (df["ph"] == 5.0).all()
+    assert all(s.startswith("e7ddea03b2875d8c") for s in df["source_sha256"])
+    lsa = df[df["peptide"] == "YDNFQDEENIGIYK"].iloc[0]
+    assert lsa["start_pos"] == 325
+    assert lsa["end_pos"] == 338
+    assert lsa["source_organism"] == "Plasmodium falciparum"
+    assert 21037588 in load_pmid_overrides()

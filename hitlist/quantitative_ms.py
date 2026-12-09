@@ -4053,6 +4053,200 @@ def parse_altenburg_2026_mouse_tapbpr_workbook(xlsx_path: str | Path) -> pd.Data
     return _finalize_quantitative_frame(pd.DataFrame(rows))
 
 
+def parse_alvaro_benito_2018_hla_dm_tables(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Alvaro-Benito 2018 (PMID 29774024 / PMC5943503) T2.DR3 HLA-DM tables (#1096)."""
+    import openpyxl
+
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("alvaro_benito_2018_hla_dm", {})
+    pmid = int(reg.get("pmid", 29774024))
+    study_label = str(
+        reg.get("study_label") or "Alvaro-Benito 2018 — T2.DR3 HLA-DM high vs low vs DM-null"
+    )
+    accession = ";".join(reg.get("source_accessions") or ("PXD008775", "PMC5943503"))
+    conflict_note = str(reg.get("source_conflict_note") or "").strip()
+
+    rows: list[dict[str, Any]] = []
+
+    # 1. Table S3: PLAtEAU relative abundance (%) across DMhigh, DMlow, DRonly (DM-null)
+    t3_path = root / "table_3.xlsx"
+    if t3_path.is_file():
+        run_re = re.compile(r"^(DMhigh|DMlow|DRonly)_([AB])_(\d+)$")
+        wb = openpyxl.load_workbook(t3_path, read_only=True, data_only=True)
+        try:
+            ws = wb[wb.sheetnames[0]]
+            all_rows = list(ws.iter_rows(values_only=True))
+            if len(all_rows) >= 3:
+                headers = [str(c or "").strip() for c in all_rows[1]]
+                run_cols: list[tuple[int, str, str, str, str, str]] = []
+                for c_idx, h in enumerate(headers):
+                    m = run_re.match(h)
+                    if not m:
+                        continue
+                    arm_raw, bio_lbl, tech_num = m.groups()
+                    if arm_raw == "DMhigh":
+                        cond_id, ctrl_id = "t2_dr3_dm_high", "t2_dr3_dm_low"
+                    elif arm_raw == "DMlow":
+                        cond_id, ctrl_id = "t2_dr3_dm_low", ""
+                    else:
+                        cond_id, ctrl_id = "t2_dr3_dm_null", "t2_dr3_dm_low"
+                    run_cols.append((c_idx, h, cond_id, ctrl_id, bio_lbl, tech_num))
+
+                for r_idx, row in enumerate(all_rows[2:], start=3):
+                    if not row or not row[0]:
+                        continue
+                    raw_ep = str(row[0]).strip()
+                    # Skip trailing descriptive footnote row (contains spaces / no Proteins col).
+                    if " " in raw_ep:
+                        continue
+                    has_star = "*" in raw_ep
+                    pep = _NON_AA_RE.sub("", raw_ep.upper())
+                    if not pep:
+                        continue
+                    parent = str(row[1] or "").strip() if len(row) > 1 and row[1] else ""
+                    for c_idx, run_name, cond_id, ctrl_id, bio_lbl, tech_num in run_cols:
+                        raw_cell = row[c_idx] if c_idx < len(row) else None
+                        q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(raw_cell)
+                        mid = _deterministic_measurement_id(
+                            "alvaro_benito_2018_hla_dm",
+                            ("table_3", r_idx, pep, run_name),
+                        )
+                        rows.append(
+                            {
+                                "measurement_id": mid,
+                                "dataset_id": "alvaro_benito_2018_hla_dm",
+                                "pmid": pmid,
+                                "study_label": study_label,
+                                "source_accession": accession,
+                                "source_record_id": f"pmc5943503:table_3:r{r_idx}",
+                                "source_file": t3_path.name,
+                                "source_locator": f"Sheet1!R{r_idx}C{c_idx + 1}"
+                                + (f";raw_epitope={raw_ep}" if has_star else ""),
+                                "sample_id": f"alvaro2018:{run_name}",
+                                "sample_label": f"T2.DR3 {run_name}",
+                                "condition_id": cond_id,
+                                "control_condition_id": ctrl_id,
+                                "biological_replicate": bio_lbl,
+                                "technical_replicate": tech_num,
+                                "run_id": run_name,
+                                "organism_name": "Homo sapiens",
+                                "mhc_class": "II",
+                                "mhc_allele_set": "HLA-DRB1*03:01",
+                                "measured_pool": "hla_class_ii_elution",
+                                "quantification_method": "DDA_MaxQuant_PLAtEAU_relative_abundance",
+                                "peptide": pep,
+                                "peptide_modifications_raw": "",
+                                "parent_protein_raw": parent,
+                                "precursor_charge": "",
+                                "quantity_kind": "abundance",
+                                "quantitative_value": q_val,
+                                "quantitative_raw": q_raw,
+                                "value_status": v_status,
+                                "measurement_unit": "relative_abundance",
+                                "quantity_scale": "relative",
+                                "normalization_method": "PLAtEAU_percent_total_intensity",
+                                "lod_value": lod_v,
+                                "lloq_value": lloq_v,
+                                "eligibility_status": "admitted"
+                                if v_status == "observed"
+                                else "unobserved_in_run",
+                                "source_conflict_note": conflict_note if has_star else "",
+                                "ms_id_evidence": "msms"
+                                if v_status == "observed"
+                                else "unreported",
+                            }
+                        )
+        finally:
+            wb.close()
+
+    # 2. Tables S4 (MaxQuant peptides) & S5 (PLAtEAU consensus epitopes): DMH vs DML log2FC
+    for fname, tag_lbl in (
+        ("table_4.xlsx", "maxquant_peptides_dmh_vs_dml"),
+        ("table_5.xlsx", "plateau_epitopes_dmh_vs_dml"),
+    ):
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        wb = openpyxl.load_workbook(fpath, read_only=True, data_only=True)
+        try:
+            ws = wb[wb.sheetnames[0]]
+            all_rows = list(ws.iter_rows(values_only=True))
+            if len(all_rows) < 3:
+                continue
+            cur_group = ""
+            for r_idx, row in enumerate(all_rows[2:], start=3):
+                if not row:
+                    continue
+                if row[0] is not None and str(row[0]).strip() in {"DML", "DMH"}:
+                    cur_group = str(row[0]).strip()
+                raw_seq = str(row[1] or "").strip() if len(row) > 1 and row[1] else ""
+                if not raw_seq or " " in raw_seq:
+                    continue
+                pep = _NON_AA_RE.sub("", raw_seq.upper())
+                if not pep:
+                    continue
+                neg_log_p, _, _, _, _ = parse_quantitative_cell(row[2] if len(row) > 2 else None)
+                lfc_val, lfc_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(
+                    row[3] if len(row) > 3 else None
+                )
+                pval = (10.0 ** (-neg_log_p)) if not math.isnan(neg_log_p) else math.nan
+                if not math.isnan(pval):
+                    pval = min(max(pval, 0.0), 1.0)
+                parent = str(row[5] or row[4] or "").strip() if len(row) > 5 else ""
+                mid = _deterministic_measurement_id(
+                    "alvaro_benito_2018_hla_dm",
+                    (fname, r_idx, pep, cur_group),
+                )
+                rows.append(
+                    {
+                        "measurement_id": mid,
+                        "dataset_id": "alvaro_benito_2018_hla_dm",
+                        "pmid": pmid,
+                        "study_label": study_label,
+                        "source_accession": accession,
+                        "source_record_id": f"pmc5943503:{fname}:r{r_idx}",
+                        "source_file": fname,
+                        "source_locator": f"Sheet1!R{r_idx};enriched_in={cur_group}",
+                        "sample_id": f"alvaro2018:{tag_lbl}",
+                        "sample_label": f"T2.DR3 DMhigh vs DMlow ({tag_lbl})",
+                        "condition_id": "t2_dr3_dm_high",
+                        "control_condition_id": "t2_dr3_dm_low",
+                        "biological_replicate": "A+B",
+                        "technical_replicate": "",
+                        "run_id": tag_lbl,
+                        "organism_name": "Homo sapiens",
+                        "mhc_class": "II",
+                        "mhc_allele_set": "HLA-DRB1*03:01",
+                        "measured_pool": "hla_class_ii_elution_differential_contrast",
+                        "quantification_method": "DDA_MaxQuant_PLAtEAU_relative_abundance",
+                        "peptide": pep,
+                        "peptide_modifications_raw": "",
+                        "parent_protein_raw": parent,
+                        "precursor_charge": "",
+                        "quantity_kind": "log2_fold_change",
+                        "quantitative_value": lfc_val,
+                        "quantitative_raw": lfc_raw,
+                        "value_status": v_status,
+                        "measurement_unit": "log2_fold_change",
+                        "quantity_scale": "log2",
+                        "normalization_method": "t_test_log2_fold_difference_DMH_vs_DML",
+                        "lod_value": lod_v,
+                        "lloq_value": lloq_v,
+                        "eligibility_status": "admitted"
+                        if v_status in {"observed", "zero_reported"}
+                        else "retained_non_observed",
+                        "source_conflict_note": conflict_note,
+                        "log2_fc_vs_control": lfc_val,
+                        "adj_pvalue": pval,
+                        "ms_id_evidence": "msms",
+                    }
+                )
+        finally:
+            wb.close()
+
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
 def _package_data_path(rel_ref: str) -> Path:
     cleaned = rel_ref.removeprefix("hitlist/")
     return Path(__file__).parent / cleaned
@@ -4498,6 +4692,9 @@ def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> p
         if not table1.is_file():
             raise FileNotFoundError(f"Altenburg 2026 Table1.xlsx not found: {table1}")
         return parse_altenburg_2026_mouse_tapbpr_workbook(table1)
+
+    if dataset_id == "alvaro_benito_2018_hla_dm":
+        return parse_alvaro_benito_2018_hla_dm_tables(src)
 
     raise ValueError(
         f"No quantitative MS ingestion adapter registered for dataset_id={dataset_id!r}"

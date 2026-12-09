@@ -1317,3 +1317,161 @@ studies:
     notes: >
       Wellcome Open Res 2024 (PMID 38800518, corrected from 39634969), reanalyzing Ilca/Hermann
       TAPBPR WT/GSloop/G30L/M29 HeLa datasets deposited on Dryad 10.5061/dryad.p5k0156 (#1095).
+
+  - dataset_id: alvaro_benito_2018_hla_dm
+    pmid: 29774024
+    study_label: "Alvaro-Benito 2018 — T2.DR3 HLA-DM high vs low vs DM-null (PLAtEAU)"
+    source_adapter: alvaro_benito_2018_hla_dm
+    ingestion_status: "ingestible"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "T2.DR3"
+    source_tissue: "T2 hybrid (CEM x 721.174)"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Velos"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "L243"
+    search_engine: "MaxQuant;PLAtEAU"
+    arm_metadata:
+      t2_dr3_dm_high:
+        contrast_group_id: "alvaro_benito_2018_t2_dr3_hla_dm"
+        perturbation_target: "HLA-DM"
+        perturbation_mode: "overexpression"
+        active_machinery: ["CD74", "CTSB", "CTSH", "CTSS", "HLA-DM", "HLA-DR3"]
+        absent_machinery: ["HLA-DOA", "HLA-DOB", "TAP1", "TAP2"]
+      t2_dr3_dm_low:
+        contrast_group_id: "alvaro_benito_2018_t2_dr3_hla_dm"
+        perturbation_target: "HLA-DM"
+        perturbation_mode: "none"
+        active_machinery: ["CD74", "CTSB", "CTSH", "CTSS", "HLA-DM", "HLA-DR3"]
+        absent_machinery: ["HLA-DOA", "HLA-DOB", "TAP1", "TAP2"]
+      t2_dr3_dm_null:
+        contrast_group_id: "alvaro_benito_2018_t2_dr3_hla_dm"
+        perturbation_target: "HLA-DM"
+        perturbation_mode: "knockout"
+        active_machinery: ["CD74", "CTSB", "CTSH", "CTSS", "HLA-DR3"]
+        absent_machinery: ["HLA-DM", "HLA-DOA", "HLA-DOB", "TAP1", "TAP2"]
+    source_accessions:
+      - PXD008775
+      - PMC5943503
+    organism_name: "Homo sapiens"
+    mhc_class: "II"
+    quantification_method: "DDA_MaxQuant_PLAtEAU_relative_abundance"
+    measured_pools:
+      - hla_class_ii_elution
+      - hla_class_ii_elution_differential_contrast
+    quantity_kinds:
+      - abundance
+      - log2_fold_change
+    measurement_units:
+      - relative_abundance
+      - log2_fold_change
+    quantity_scales:
+      - relative
+      - log2
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    source_conflict_note: >
+      Table S3 reports PLAtEAU relative abundance (%) across 2 biological x 3 technical
+      replicates of T2.DR3 DMhigh, DMlow, and DRonly (DM-null); leading asterisks (*) on
+      overlapping register-shift core epitopes are stripped for peptide and preserved in
+      source_locator. Table S4/S5 report DMH vs DML log2 fold differences (negative =
+      enriched in DMlow, e.g. CLIP KPVSKMRMATPLLMQALP at -9.68) (#1096).
+    source_assets:
+      - filename: "table_3.xlsx"
+        role: "plateau_dr3_dm_relative_abundance"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC5943503.1/table_3.xlsx"
+        sha256: "b8b77d1bc8e28e6fc91d65e26a3892c03fc7b30358db01f2b3404f486ab0f9e9"
+        size_bytes: 54994
+      - filename: "table_4.xlsx"
+        role: "maxquant_dr3_dmh_vs_dml_differential_peptides"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC5943503.1/table_4.xlsx"
+        sha256: "757508e2641eaf72049365407e230b5b8eac79563e226f295199ff02e999c0c3"
+        size_bytes: 15817
+      - filename: "table_5.xlsx"
+        role: "plateau_dr3_dmh_vs_dml_differential_epitopes"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC5943503.1/table_5.xlsx"
+        sha256: "b7263d4cb8dfd7503dd7fc7d47a39f3a93d8a1d03e913c7345297e5457ed01de"
+        size_bytes: 29861
+    notes: >
+      Front Immunol 2018 (verified PMID 29774024, corrected from 29765365; PMC5943503,
+      PXD008775). Quantitative T2.DR3 (HLA-DRB1*03:01) HLA-DM high vs low vs DM-null
+      Class II immunopeptidomics cleanly separating CLIP/DM-sensitive vs DM-resistant
+      epitopes (#1096).
+
+  - dataset_id: bararia_2020_ctss_fl
+    pmid: 32330423
+    study_label: "Bararia 2020 — Cathepsin S (CTSS) Y132D/KO follicular lymphoma study (PXD014612 audit)"
+    source_adapter: bararia_2020_ctss_fl
+    ingestion_status: "non_mhc_proteomics_only"
+    processing_pathway: "bulk_proteome"
+    mhc_construct: "none"
+    extraction_method: "whole_cell_lysate"
+    source_organism: "Homo sapiens"
+    mhc_species: ""
+    source_accessions:
+      - PXD014612
+    organism_name: "Homo sapiens"
+    mhc_class: "II"
+    quantification_method: "DDA_MaxQuant_intensity"
+    measured_pools:
+      - matched_bulk_proteomics
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "public_pride_deposit"
+    source_conflict_note: >
+      Audited PRIDE PXD014612 (P111-Sample_information.txt): deposited runs measure
+      HEK293 FLAG-tagged CTSS autocatalytic processing (proCTSS_WT, intCTSS_WT, active
+      CTSS_WT), NOT MHC class II eluted immunopeptidomes. Verified PMID is 32330423
+      (Cell Reports 2020, doi:10.1016/j.celrep.2020.107522; corrected from 32375056).
+      Retained as non-ingested to avoid conflating FLAG-CTSS proteomics with MHC-II
+      elution data (#1096).
+    notes: >
+      Do not ingest PXD014612 as MHC-II immunopeptidomics (#1096).
+
+  - dataset_id: nanaware_2019_hla_do_ko
+    pmid: 30573663
+    study_label: "Nanaware 2019 — LG-2 HLA-DR1 & mouse H2-Ab HLA-DO KO immunopeptidomes (MSV000082570)"
+    source_adapter: nanaware_2019_hla_do_ko
+    ingestion_status: "massive_ftp_staging_required"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens;Mus musculus"
+    mhc_species: "Homo sapiens;Mus musculus"
+    instrument: "Q Exactive"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    source_accessions:
+      - MSV000082570
+      - PXD010301
+      - PMC6398211
+    organism_name: "Homo sapiens;Mus musculus"
+    mhc_class: "II"
+    quantification_method: "DDA_MS1_intensity"
+    measured_pools:
+      - hla_class_ii_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "public_massive_deposit"
+    source_conflict_note: >
+      IEDB rows for PMID 30573663 omit HLA-DO genotype (pmid_overrides.yaml
+      arm_resolution='axis_mismatch'), PMC6398211 is non-OA on PMC S3, and MassIVE
+      MSV000082570 (PXD010301) is not exposed via PROXI /files. Retained in registry
+      with verified MassIVE provenance until MSV000082570 result tables are staged (#1096).
+    notes: >
+      Matched LG-2 HLA-DR1 WT vs DO-KO (clones 1 & 2) and mouse splenic B cell H2-Ab WT
+      vs H2-O KO immunopeptidomes (MCP 2019, PMID 30573663, MSV000082570) (#1096).
