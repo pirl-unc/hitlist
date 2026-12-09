@@ -1725,3 +1725,57 @@ def test_parse_wolf_levy_2018_controlled_mapp_tables(tmp_path: Path):
     assert t6["perturbation_mode"] == "cytokine"
     assert t6["ms_id_evidence"] == "msms"
     assert t6["source_sha256"].startswith("86b71a2d90f91ce1")
+
+
+def test_contract_ref_assets_populate_source_url_and_sha256():
+    """Studies pinned via package_contract_ref (Nanaware 2024, Stopfer 2020/2021) must populate 100% URL & SHA-256."""
+    cases = (
+        (
+            "nanaware_2024_lymph_dc",
+            38848214,
+            "NIHMS2005243-supplement-7.xlsx",
+            "APQEVTYTQLIG",
+            "area",
+            "peak_area",
+        ),
+        (
+            "stopfer_2020_hipmhc_tmt",
+            32488085,
+            "41467_2020_16588_MOESM5_ESM.xlsx",
+            "SIINFEKL",
+            "tmt_intensity",
+            "tmt_reporter_intensity",
+        ),
+        (
+            "stopfer_2021_surequant_isomhc",
+            34497125,
+            "SKMEL5_Transitions_DMSO_MEKi.xlsx",
+            "ALDGGNKHFL",
+            "area",
+            "peak_area",
+        ),
+    )
+    for ds_id, pmid, src_file, pep, q_kind, unit in cases:
+        df = normalize_quantitative_table(
+            pd.DataFrame(
+                [
+                    {
+                        "measurement_id": f"{ds_id}:1",
+                        "pmid": pmid,
+                        "source_file": src_file,
+                        "peptide": pep,
+                        "quantitative_value": 1000.0,
+                        "value_status": "observed",
+                        "measurement_unit": unit,
+                        "quantity_kind": q_kind,
+                        "quantity_scale": "raw",
+                        "organism_name": "Homo sapiens",
+                    }
+                ]
+            ),
+            dataset_id=ds_id,
+            source_file=src_file,
+            value_col="quantitative_value",
+        )
+        assert df["source_url"].iloc[0] != "", ds_id
+        assert df["source_sha256"].iloc[0] != "", ds_id

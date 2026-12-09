@@ -580,7 +580,16 @@ def _apply_partial_pathway_defaults(out: pd.DataFrame) -> None:
         arm_ov = (entry.get("arm_metadata") or {}).get(cond_vals[i], {})
 
         if ds_id not in asset_cache:
-            asset_cache[ds_id] = index_source_assets(entry)
+            indexed = dict(index_source_assets(entry))
+            if ds_id in registry:
+                for spec in _resolve_dataset_assets(ds_id):
+                    fname = str(spec.get("filename") or "").strip()
+                    if fname and fname not in indexed:
+                        indexed[fname] = {
+                            "url": str(spec.get("url") or "").strip(),
+                            "sha256": str(spec.get("sha256") or "").strip(),
+                        }
+            asset_cache[ds_id] = indexed
         asset_info = asset_cache[ds_id].get(file_vals[i], {})
         if not url_vals[i] and asset_info.get("url"):
             url_vals[i] = asset_info["url"]
