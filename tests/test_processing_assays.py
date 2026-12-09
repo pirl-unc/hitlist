@@ -579,3 +579,11 @@ def test_parse_hartman_2010_cell_free_class2():
     assert lsa["end_pos"] == 338
     assert lsa["source_organism"] == "Plasmodium falciparum"
     assert 21037588 in load_pmid_overrides()
+
+
+def test_maben_2021_uses_direct_springer_cdn_url():
+    reg = load_processing_assays_registry()["maben_2021_erap1_kinetics"]
+    urls = [a["url"] for a in reg["source_assets"]]
+    assert urls == [
+        "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-021-25564-w/MediaObjects/41467_2021_25564_MOESM3_ESM.zip"
+    ]

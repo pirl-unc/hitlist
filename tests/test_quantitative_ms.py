@@ -26,8 +26,10 @@ from hitlist.quantitative_ms import (
     parse_aflalo_2025_b44_tapbpr_workbook,
     parse_altenburg_2026_mouse_tapbpr_workbook,
     parse_alvaro_benito_2018_hla_dm_tables,
+    parse_bergseng_2015_dq_workbook,
     parse_chen_2020_b51_erap1_workbook,
     parse_hap1_supplement_tables,
+    parse_olsson_2022_dodm_ratio_workbook,
     parse_pollock_2021_tomahaq_tables,
     parse_quantitative_cell,
     parse_stopfer_2020_absolute_table,
@@ -368,6 +370,8 @@ def test_ingestible_registry_lists_public_studies():
         "aflalo_2025_b44_tapbpr",
         "altenburg_2026_mouse_tapbpr",
         "alvaro_benito_2018_hla_dm",
+        "olsson_2022_dodm_ratio",
+        "bergseng_2015_dq",
     }
     reg = load_quantitative_ms_registry()
     assert reg["wu_2019_lc_mrm"]["organism_name"] == "Mus musculus"
@@ -1307,3 +1311,183 @@ def test_parse_alvaro_benito_2018_hla_dm_tables(tmp_path: Path):
     assert clip["log2_fc_vs_control"] == pytest.approx(-9.68)
     assert clip["adj_pvalue"] == pytest.approx(10.0 ** (-6.3))
     assert clip["source_sha256"].startswith("757508e2641eaf72")
+
+
+def test_parse_olsson_2022_dodm_ratio_workbook(tmp_path: Path):
+    wb = openpyxl.Workbook()
+    ws_id = wb.active
+    assert ws_id is not None
+    ws_id.title = "Supp_data_MHC_peptides"
+    ws_id.append(
+        [
+            "Sample ID",
+            "Peptide",
+            "Proteins",
+            "SpecID",
+            "Scanf",
+            "Xcorr",
+            "10lgP",
+            "ALC",
+            "Q_value",
+            "PEP_sore",
+            "Peptide",
+        ]
+    )
+    ws_id.append(
+        [
+            "T2DR4_1",
+            "LPKPPKPVSKM[+15.99]RMATPLLMQA",
+            "P04233",
+            "S1",
+            "100",
+            3.2,
+            45.0,
+            95.0,
+            0.001,
+            0.002,
+            "R.LPKPPKPVSKM[+15.99]RMATPLLMQA.L",
+        ]
+    )
+
+    ws_q = wb.create_sheet("Supp_data_MHC_quant")
+    ws_q.append(
+        [
+            "Accession",
+            "Proteins",
+            "Peptide",
+            "DR4_rep1_1",
+            "DR4DM_rep1_1",
+            "DR4DMDO+_rep1_1",
+            "DR4DMDO+++_rep1_1",
+            "DOKO_rep1_1",
+        ]
+    )
+    ws_q.append(
+        [
+            "P04233",
+            "CD74_HUMAN",
+            "LPKPPKPVSKM[+15.99]RMATPLLMQA",
+            1.5e7,
+            2.0e5,
+            8.0e5,
+            5.0e6,
+            None,
+        ]
+    )
+    ws_q.append(["P12345", "TEST_HUMAN", "APQEVTYTQLIG", None, 4.2e6, 3.1e6, 1.0e6, 3.8e6])
+    p = tmp_path / "PMC10329146_mmc4.xlsx"
+    wb.save(p)
+
+    df = parse_olsson_2022_dodm_ratio_workbook(p)
+    assert len(df) == 10
+    validate_quantitative_ms_frame(df)
+    assert set(df["mhc_class"]) == {"II"}
+    assert set(df["mhc_allele_set"]) == {"HLA-DRA*01:01/DRB1*04:01"}
+    assert set(df["instrument"]) == {"LTQ Orbitrap Elite"}
+    assert set(df["ip_antibody"]) == {"L243"}
+    assert set(df["ms_id_evidence"]) == {"unreported"}
+    assert all(s.startswith("1b0b735fe1d54006") for s in df["source_sha256"])
+
+    dr4 = df[df["condition_id"] == "t2_dr4_no_dm_do"]
+    assert all("hla_dm_do_editing" in s for s in dr4["excluded_processing_stages"])
+
+    doko = df[df["condition_id"] == "t2_dr4_dm_doko_from_2d7"]
+    assert set(doko["contrast_group_id"]) == {"olsson_2022_t2dr4_2d7_doko"}
+    assert set(doko["control_arm_id"]) == {"t2_dr4_dm_do_high"}
+    assert set(doko["perturbation_mode"]) == {"knockout"}
+
+    clip_doko = doko[doko["peptide"] == "LPKPPKPVSKMRMATPLLMQA"].iloc[0]
+    assert clip_doko["value_status"] == "missing"
+    assert pd.isna(clip_doko["quantitative_value"])
+    assert clip_doko["peptide_modifications_raw"] == "LPKPPKPVSKM[+15.99]RMATPLLMQA"
+
+
+def test_parse_bergseng_2015_dq_workbook(tmp_path: Path):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.title = "Sheet1"
+    ws.append(["Bergseng 2015 Table S3"])
+    ws.append(
+        [
+            "Peptide number",
+            "Sequence",
+            "Length",
+            "Mass",
+            "Proteins",
+            "Leading razor protein",
+            "Unique (Groups)",
+            "Unique (Proteins)",
+            "Charges",
+            "PEP",
+            "Score",
+            "Reverse",
+            "Contaminant",
+            "Ion peak volume P9088_1a",
+            "Ion peak volume RN_1a",
+        ]
+    )
+    ws.append(
+        [
+            1,
+            "DLPKPPKPVSKMRMA",
+            15,
+            1695.9,
+            "P04233",
+            "P04233",
+            "yes",
+            "yes",
+            "2;3",
+            0.001,
+            120.0,
+            None,
+            None,
+            2.5e8,
+            0.0,
+        ]
+    )
+    ws.append(
+        [
+            2,
+            "APQEVTYTQLIG",
+            12,
+            1304.7,
+            "P12345",
+            "P12345",
+            "yes",
+            "yes",
+            "2",
+            0.25,
+            40.0,
+            None,
+            None,
+            None,
+            1.2e7,
+        ]
+    )
+    p = tmp_path / "251_2014_819_MOESM3_ESM.xlsx"
+    wb.save(p)
+
+    df = parse_bergseng_2015_dq_workbook(p)
+    assert len(df) == 4
+    validate_quantitative_ms_frame(df)
+    assert set(df["mhc_class"]) == {"II"}
+    assert set(df["instrument"]) == {"Q Exactive"}
+    assert set(df["ip_antibody"]) == {"SPV-L3"}
+    assert set(df["ms_id_evidence"]) == {"unreported"}
+    assert all(s.startswith("30d6206813788ffd") for s in df["source_sha256"])
+
+    p9088_obs = df[(df["run_id"] == "P9088_1a") & (df["peptide"] == "DLPKPPKPVSKMRMA")].iloc[0]
+    assert p9088_obs["mhc_allele_set"] == "HLA-DQA1*05:01/DQB1*02:01"
+    assert p9088_obs["cell_line_name"] == "9088 PF04015"
+    assert p9088_obs["value_status"] == "observed"
+    assert p9088_obs["eligibility_status"] == "admitted"
+
+    rn_zero = df[(df["run_id"] == "RN_1a") & (df["peptide"] == "DLPKPPKPVSKMRMA")].iloc[0]
+    assert rn_zero["mhc_allele_set"] == ""
+    assert rn_zero["value_status"] == "zero_reported"
+    assert rn_zero["eligibility_status"] == "unresolved_header_alias"
+
+    high_pep = df[(df["run_id"] == "P9088_1a") & (df["peptide"] == "APQEVTYTQLIG")].iloc[0]
+    assert high_pep["value_status"] == "missing"
+    assert high_pep["eligibility_status"] == "exceeds_methods_pep_0_1"

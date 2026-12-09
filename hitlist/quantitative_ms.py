@@ -4252,6 +4252,234 @@ def _package_data_path(rel_ref: str) -> Path:
     return Path(__file__).parent / cleaned
 
 
+def parse_olsson_2022_dodm_ratio_workbook(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse Olsson 2022 (PMID 35085787 / PXD024392) DO:DM titration + DO-KO workbook (#860, #1096)."""
+    from .dohm_ratio_peptidomics import parse_dodm_ratio_workbook
+
+    path = Path(xlsx_path)
+    reg = load_quantitative_ms_registry().get("olsson_2022_dodm_ratio", {})
+    pmid = int(reg.get("pmid", 35085787))
+    study_label = str(
+        reg.get("study_label")
+        or "Olsson 2022 — T2.DR4 HLA-DM & 4-level HLA-DO:DM titration + CRISPR DO-KO"
+    )
+    accession = ";".join(reg.get("source_accessions") or ("PXD024392", "PMC10329146"))
+    conflict_note = str(reg.get("source_conflict_note") or "").strip()
+
+    parsed = parse_dodm_ratio_workbook(path, verify_pin=False)
+    q_df: pd.DataFrame = parsed["ms1_quantities"]
+    if q_df.empty:
+        return empty_quantitative_ms_frame()
+
+    cond_map: dict[str, tuple[str, str]] = {
+        "DR4": ("t2_dr4_no_dm_do", ""),
+        "DR4DM": ("t2_dr4_dm_only", "t2_dr4_no_dm_do"),
+        "DR4DMDO+": ("t2_dr4_dm_do_low", "t2_dr4_dm_only"),
+        "DR4DMDO++": ("t2_dr4_dm_do_med", "t2_dr4_dm_only"),
+        "DR4DMDO+++": ("t2_dr4_dm_do_high", "t2_dr4_dm_only"),
+        "DOKO": ("t2_dr4_dm_doko_from_2d7", "t2_dr4_dm_do_high"),
+    }
+    state_map = {
+        "positive": "observed",
+        "explicit_zero": "zero_reported",
+        "missing": "missing",
+    }
+
+    cond_keys = q_df["condition_key"].astype("string").fillna("")
+    condition_ids = cond_keys.map(lambda k: cond_map.get(str(k), (str(k), ""))[0])
+    control_ids = cond_keys.map(lambda k: cond_map.get(str(k), ("", ""))[1])
+    v_status = q_df["value_state"].astype("string").map(state_map).fillna("missing")
+    q_vals = pd.to_numeric(q_df["raw_ms1_area"], errors="coerce")
+    q_raw = q_vals.map(lambda v: "" if pd.isna(v) else f"{float(v):.6g}")
+    run_ids = q_df["run_id"].astype("string").fillna("")
+    clones = q_df["clone_name"].astype("string").fillna("")
+    elig = v_status.map(lambda s: "admitted" if s == "observed" else "unobserved_in_run")
+
+    pep_clean = (
+        q_df["peptide"]
+        .astype("string")
+        .fillna("")
+        .str.upper()
+        .str.replace(_NON_AA_RE, "", regex=True)
+    )
+    has_ptm = q_df["has_ptm"].astype(bool)
+    mods_raw = q_df["peptide_raw"].astype("string").fillna("").where(has_ptm, "")
+    parent_raw = q_df["accession_raw"].astype("string").fillna("")
+    prots_fallback = q_df["proteins_raw"].astype("string").fillna("")
+    parent_combined = parent_raw.where(parent_raw != "", prots_fallback)
+
+    out = pd.DataFrame(
+        {
+            "measurement_id": q_df["measurement_id"].astype("string"),
+            "dataset_id": "olsson_2022_dodm_ratio",
+            "pmid": pmid,
+            "study_label": study_label,
+            "source_accession": accession,
+            "source_record_id": "pmc10329146:mmc4:r" + q_df["source_row_1based"].astype("string"),
+            "source_file": path.name,
+            "source_locator": q_df["source_cell_locator"].astype("string"),
+            "sample_id": "olsson2022:" + run_ids,
+            "sample_label": "T2.DR4 " + clones + " (" + run_ids + ")",
+            "condition_id": condition_ids,
+            "control_condition_id": control_ids,
+            "biological_replicate": q_df["biological_replicate"].astype("string"),
+            "technical_replicate": q_df["technical_replicate"].astype("string"),
+            "run_id": run_ids,
+            "organism_name": "Homo sapiens",
+            "mhc_class": "II",
+            "mhc_allele_set": q_df["mhc_allele_set"].astype("string"),
+            "measured_pool": "hla_class_ii_elution",
+            "quantification_method": "DDA_MS1_peak_area",
+            "peptide": pep_clean,
+            "peptide_modifications_raw": mods_raw,
+            "parent_protein_raw": parent_combined,
+            "precursor_charge": "",
+            "quantity_kind": "area",
+            "quantitative_value": q_vals,
+            "quantitative_raw": q_raw,
+            "value_status": v_status,
+            "measurement_unit": "peak_area",
+            "quantity_scale": "raw",
+            "normalization_method": "none",
+            "lod_value": np.nan,
+            "lloq_value": np.nan,
+            "eligibility_status": elig,
+            "source_conflict_note": conflict_note,
+            "ms_id_evidence": "unreported",
+        }
+    )
+    out = out[out["peptide"] != ""].reset_index(drop=True)
+    return _finalize_quantitative_frame(out)
+
+
+def parse_bergseng_2015_dq_workbook(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse Bergseng 2015 (PMID 25502872 / PMC4297300) HLA-DQ MS1 ion-volume workbook (#859, #24)."""
+    from .bergseng_2015_dq import parse_bergseng_2015_workbook
+
+    path = Path(xlsx_path)
+    reg = load_quantitative_ms_registry().get("bergseng_2015_dq", {})
+    pmid = int(reg.get("pmid", 25502872))
+    study_label = str(
+        reg.get("study_label")
+        or "Bergseng 2015 — HLA-DQ2.5 / DQ2.2 / DQ7.5 B-LCL quantitative MS1 ion volumes"
+    )
+    accession = ";".join(reg.get("source_accessions") or ("PMC4297300",))
+    conflict_note = str(reg.get("source_conflict_note") or "").strip()
+
+    parsed = parse_bergseng_2015_workbook(path, verify_pin=False)
+    meas_df: pd.DataFrame = parsed["measurements"]
+    peps_df: pd.DataFrame = parsed["peptides"]
+    runs_df: pd.DataFrame = parsed["runs"]
+    if meas_df.empty:
+        return empty_quantitative_ms_frame()
+
+    pep_cols = [
+        "peptide_number",
+        "proteins_raw",
+        "leading_razor_protein",
+        "charges_raw",
+        "reverse_flag",
+        "contaminant_flag",
+    ]
+    run_cols = [
+        "run_id",
+        "cell_line_name",
+        "table1_join_status",
+        "dq_serotype",
+        "mhc_allele_set",
+    ]
+    merged = meas_df.merge(peps_df[pep_cols], on="peptide_number", how="left").merge(
+        runs_df[run_cols], on="run_id", how="left"
+    )
+
+    state_map = {
+        "positive": "observed",
+        "explicit_zero": "zero_reported",
+        "missing": "missing",
+    }
+    v_status = merged["value_state"].astype("string").map(state_map).fillna("missing")
+    q_vals = pd.to_numeric(merged["raw_ion_peak_volume"], errors="coerce")
+    q_raw = q_vals.map(lambda v: "" if pd.isna(v) else f"{float(v):.6g}")
+
+    pep_clean = (
+        merged["peptide"]
+        .astype("string")
+        .fillna("")
+        .str.upper()
+        .str.replace(_NON_AA_RE, "", regex=True)
+    )
+    grp_s = merged["header_group"].astype("string").fillna("")
+    run_ids = merged["run_id"].astype("string").fillna("")
+    cell_lines = merged["cell_line_name"].astype("string").fillna("")
+    serotypes = merged["dq_serotype"].astype("string").fillna("")
+    join_status = merged["table1_join_status"].astype("string").fillna("")
+    rev_flag = merged["reverse_flag"].astype("string").fillna("")
+    contam_flag = merged["contaminant_flag"].astype("string").fillna("")
+    exceeds_pep = merged["exceeds_methods_pep_0_1"].astype(bool)
+
+    elig = pd.Series("admitted", index=merged.index, dtype="string")
+    elig = elig.mask(v_status != "observed", "unobserved_in_run")
+    elig = elig.mask(exceeds_pep, "exceeds_methods_pep_0_1")
+    elig = elig.mask(contam_flag != "", "contaminant_flagged")
+    elig = elig.mask(rev_flag != "", "reverse_decoy_flagged")
+    elig = elig.mask(join_status == "unresolved_alias", "unresolved_header_alias")
+
+    parent_razor = merged["leading_razor_protein"].astype("string").fillna("")
+    parent_all = merged["proteins_raw"].astype("string").fillna("")
+    parent_combined = parent_razor.where(parent_razor != "", parent_all)
+
+    sample_label = (
+        cell_lines.where(cell_lines != "", grp_s)
+        + " ("
+        + serotypes.where(serotypes != "", "unresolved_alias")
+        + ")"
+    )
+
+    out = pd.DataFrame(
+        {
+            "measurement_id": merged["measurement_id"].astype("string"),
+            "dataset_id": "bergseng_2015_dq",
+            "pmid": pmid,
+            "study_label": study_label,
+            "source_accession": accession,
+            "source_record_id": "pmc4297300:moesm3:p" + merged["peptide_number"].astype("string"),
+            "source_file": path.name,
+            "source_locator": merged["source_cell_locator"].astype("string"),
+            "sample_id": "bergseng2015:" + run_ids,
+            "sample_label": sample_label,
+            "condition_id": "bergseng_2015_" + grp_s.str.lower(),
+            "control_condition_id": "",
+            "biological_replicate": merged["experiment_number"].astype("string"),
+            "technical_replicate": merged["technical_replicate"].astype("string"),
+            "run_id": run_ids,
+            "organism_name": "Homo sapiens",
+            "mhc_class": "II",
+            "mhc_allele_set": merged["mhc_allele_set"].astype("string").fillna(""),
+            "measured_pool": "hla_class_ii_elution",
+            "quantification_method": "DDA_MaxQuant_ion_peak_volume",
+            "peptide": pep_clean,
+            "peptide_modifications_raw": "",
+            "parent_protein_raw": parent_combined,
+            "precursor_charge": merged["charges_raw"].astype("string").fillna(""),
+            "quantity_kind": "area",
+            "quantitative_value": q_vals,
+            "quantitative_raw": q_raw,
+            "value_status": v_status,
+            "measurement_unit": "peak_area",
+            "quantity_scale": "raw",
+            "normalization_method": "none",
+            "lod_value": np.nan,
+            "lloq_value": np.nan,
+            "eligibility_status": elig,
+            "source_conflict_note": conflict_note,
+            "cell_line_name": cell_lines,
+            "ms_id_evidence": "unreported",
+        }
+    )
+    out = out[out["peptide"] != ""].reset_index(drop=True)
+    return _finalize_quantitative_frame(out)
+
+
 def _resolve_dataset_assets(dataset_id: str) -> list[dict[str, Any]]:
     """Return pinned asset specs (filename, url, sha256, size_bytes) for an ingestible dataset."""
     registry = load_quantitative_ms_registry()
@@ -4695,6 +4923,18 @@ def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> p
 
     if dataset_id == "alvaro_benito_2018_hla_dm":
         return parse_alvaro_benito_2018_hla_dm_tables(src)
+
+    if dataset_id == "olsson_2022_dodm_ratio":
+        mmc4 = src / "PMC10329146_mmc4.xlsx"
+        if not mmc4.is_file():
+            raise FileNotFoundError(f"Olsson 2022 DO:DM workbook not found: {mmc4}")
+        return parse_olsson_2022_dodm_ratio_workbook(mmc4)
+
+    if dataset_id == "bergseng_2015_dq":
+        moesm3 = src / "251_2014_819_MOESM3_ESM.xlsx"
+        if not moesm3.is_file():
+            raise FileNotFoundError(f"Bergseng 2015 DQ workbook not found: {moesm3}")
+        return parse_bergseng_2015_dq_workbook(moesm3)
 
     raise ValueError(
         f"No quantitative MS ingestion adapter registered for dataset_id={dataset_id!r}"
