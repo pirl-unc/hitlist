@@ -4290,7 +4290,14 @@ def parse_olsson_2022_dodm_ratio_workbook(xlsx_path: str | Path) -> pd.DataFrame
     control_ids = cond_keys.map(lambda k: cond_map.get(str(k), ("", ""))[1])
     v_status = q_df["value_state"].astype("string").map(state_map).fillna("missing")
     q_vals = pd.to_numeric(q_df["raw_ms1_area"], errors="coerce")
-    q_raw = q_vals.map(lambda v: "" if pd.isna(v) else f"{float(v):.6g}")
+    q_raw = pd.Series(
+        [
+            "" if math.isnan(v) else f"{v:.6g}"
+            for v in q_vals.to_numpy(dtype=float, na_value=math.nan)
+        ],
+        index=q_df.index,
+        dtype="string",
+    )
     run_ids = q_df["run_id"].astype("string").fillna("")
     clones = q_df["clone_name"].astype("string").fillna("")
     elig = v_status.map(lambda s: "admitted" if s == "observed" else "unobserved_in_run")
@@ -4399,7 +4406,14 @@ def parse_bergseng_2015_dq_workbook(xlsx_path: str | Path) -> pd.DataFrame:
     }
     v_status = merged["value_state"].astype("string").map(state_map).fillna("missing")
     q_vals = pd.to_numeric(merged["raw_ion_peak_volume"], errors="coerce")
-    q_raw = q_vals.map(lambda v: "" if pd.isna(v) else f"{float(v):.6g}")
+    q_raw = pd.Series(
+        [
+            "" if math.isnan(v) else f"{v:.6g}"
+            for v in q_vals.to_numpy(dtype=float, na_value=math.nan)
+        ],
+        index=merged.index,
+        dtype="string",
+    )
 
     pep_clean = (
         merged["peptide"]
