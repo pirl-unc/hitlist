@@ -1010,3 +1010,310 @@ studies:
     notes: >
       HLA-B*27:05 transgenic rat spleen WT vs Erap1 KO contrast. Do not promote pooled
       IEDB rows from other_assays.parquet (#1094).
+
+  - dataset_id: kaur_2023_b44_tapasin
+    pmid: 37737643
+    study_label: "Kaur 2023 — 721.221 HLA-B*44:02 vs HLA-B*44:05 (+/- tapasin KO) immunopeptidome"
+    source_adapter: kaur_2023_b44_tapasin
+    ingestion_status: "ingestible"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "721.221"
+    source_tissue: "EBV-LCL"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Q Exactive HF"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "PEAKS"
+    arm_metadata:
+      lcl721_221_b4402_wt:
+        contrast_group_id: "kaur_2023_721_221_b44_tapasin"
+        perturbation_target: "HLA-B*44:02"
+        perturbation_mode: "allotype_variant"
+        active_machinery: ["ERAP1", "MHC", "TAP1", "TAP2", "TAPBP"]
+      lcl721_221_b4405_wt:
+        contrast_group_id: "kaur_2023_721_221_b44_tapasin"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        active_machinery: ["ERAP1", "MHC", "TAP1", "TAP2", "TAPBP"]
+      lcl721_221_b4405_tpn_ko:
+        contrast_group_id: "kaur_2023_721_221_b44_tapasin"
+        perturbation_target: "TAPBP"
+        perturbation_mode: "knockout"
+        absent_machinery: ["TAPBP"]
+    source_accessions:
+      - PXD046825
+      - PMC10592002
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_PEAKS_PSM_count"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - psm_count
+    measurement_units:
+      - psm_count
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "public_pride_deposit"
+    source_conflict_note: >
+      Runs listed on the 'Additional runs' tab of Legend_for_Identifiers_of_Mass_spectrometry_files.xlsx
+      were excluded by the authors from manuscript figures due to batch timing differences and are
+      tagged eligibility_status='excluded_batch_per_author_legend' (#1095).
+    source_assets:
+      - filename: "peptides_1_1_0.mzid.gz"
+        role: "peaks_mzid_psm_identifications"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2024/07/PXD046825/peptides_1_1_0.mzid.gz"
+        sha256: "678801d83c4c19f495155ff6084a860104483d80ad27e61f5d46c76cfe9fc9e8"
+        size_bytes: 7199720
+      - filename: "Legend_for_Identifiers_of_Mass_spectrometry_files.xlsx"
+        role: "pride_run_to_arm_legend"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2024/07/PXD046825/Legend_for_Identifiers_of_Mass_spectrometry_files.xlsx"
+        sha256: "5d97b675fd55b3a94dacc687f38bd73094f75e90094852f022740240450f44b3"
+        size_bytes: 11979
+    notes: >
+      Matched 721.221 monoallelic HLA-B*44:05 WT vs HLA-B*44:05 TAPBP-KO vs HLA-B*44:02 WT
+      peptidomes isolating tapasin-mediated C-terminal tryptophan editing (J Immunol 2023,
+      PMID 37737643, PXD046825) (#1095).
+
+  - dataset_id: pxd054743_b44_tapasin_focusing
+    pmid: null
+    study_label: "PXD054743 — 721.220 HLA-B*44:02+tsn vs B*44:05+tsn vs B*44:05-W147A (tapasin-null)"
+    source_adapter: pxd054743_b44_tapasin_focusing
+    ingestion_status: "ingestible"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "721.220"
+    source_tissue: "EBV-LCL"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "TripleTOF 5600+"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "PEAKS"
+    arm_metadata:
+      lcl721_220_b4402_tsn:
+        contrast_group_id: "pxd054743_721_220_b44_tapasin"
+        perturbation_target: "HLA-B*44:02"
+        perturbation_mode: "allotype_variant"
+        active_machinery: ["ERAP1", "MHC", "TAP1", "TAP2", "TAPBP"]
+      lcl721_220_b4405_tsn:
+        contrast_group_id: "pxd054743_721_220_b44_tapasin"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        active_machinery: ["ERAP1", "MHC", "TAP1", "TAP2", "TAPBP"]
+      lcl721_220_b4405_w147a_tpn_null:
+        contrast_group_id: "pxd054743_721_220_b44_tapasin"
+        perturbation_target: "TAPBP"
+        perturbation_mode: "knockout"
+        absent_machinery: ["TAPBP"]
+    source_accessions:
+      - PXD054743
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_PEAKS_PSM_count"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - psm_count
+    measurement_units:
+      - psm_count
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "public_pride_deposit"
+    source_assets:
+      - filename: "B44_peptides_1_1_0.mzid.gz"
+        role: "peaks_mzid_psm_identifications"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/06/PXD054743/B44_peptides_1_1_0.mzid.gz"
+        sha256: "239084036e54e6a4dc9b8b4b4e40b5e61a8c7aa0517be1ea4a0f4dac623b8d5a"
+        size_bytes: 7349844
+    notes: >
+      27 pooled TripleTOF 5600+ fractions across 721.220-B*44:02+tapasin,
+      721.220-B*44:05+tapasin, and tapasin-deficient 721.220-B*44:05-W147A
+      (PRIDE PXD054743, 'Evidence of focusing the MHC class I immunopeptidome by tapasin') (#1095).
+
+  - dataset_id: aflalo_2025_b44_tapbpr
+    pmid: 41246309
+    study_label: "Aflalo 2025 — HeLaM HLA-B*44:02 & B*44:05 TAPBPR WT vs KD immunopeptidome"
+    source_adapter: aflalo_2025_b44_tapbpr
+    ingestion_status: "ingestible"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "HeLaM.ABC-KO"
+    source_tissue: "Uterine Cervix"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Fusion Lumos"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "Proteome Discoverer"
+    arm_metadata:
+      helam_b4402_tapbpr_wt:
+        contrast_group_id: "aflalo_2025_helam_b4402_tapbpr"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        active_machinery: ["ERAP1", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+        absent_machinery: ["HLA-A", "HLA-C"]
+      helam_b4402_tapbpr_kd:
+        contrast_group_id: "aflalo_2025_helam_b4402_tapbpr"
+        perturbation_target: "TAPBPR"
+        perturbation_mode: "knockdown"
+        active_machinery: ["ERAP1", "MHC", "TAP1", "TAP2", "TAPBP"]
+        absent_machinery: ["HLA-A", "HLA-C"]
+      helam_b4405_tapbpr_wt:
+        contrast_group_id: "aflalo_2025_helam_b4405_tapbpr"
+        perturbation_target: ""
+        perturbation_mode: "none"
+        active_machinery: ["ERAP1", "MHC", "TAP1", "TAP2", "TAPBP", "TAPBPR"]
+        absent_machinery: ["HLA-A", "HLA-C"]
+      helam_b4405_tapbpr_kd:
+        contrast_group_id: "aflalo_2025_helam_b4405_tapbpr"
+        perturbation_target: "TAPBPR"
+        perturbation_mode: "knockdown"
+        active_machinery: ["ERAP1", "MHC", "TAP1", "TAP2", "TAPBP"]
+        absent_machinery: ["HLA-A", "HLA-C"]
+    source_accessions:
+      - PXD063219
+      - PMC12615179
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_MS1_area"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - area
+    measurement_units:
+      - peak_area
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "Table1.xlsx"
+        role: "pmc_s3_b44_tapbpr_quant_peptidome"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC12615179.1/Table1.xlsx"
+        sha256: "a3e4c80fe9942fcf5aed699bcd330ad1e79e4754ace57a2fd21cb4dc18dc4643"
+        size_bytes: 1439400
+    notes: >
+      17,022 monoallelic HeLaM.ABC-KO HLA-B*44:02 and HLA-B*44:05 peptide precursor
+      areas across matched TAPBPR WT vs TAPBPR KD arms (Front Immunol 2025,
+      PMID 41246309, PMC12615179, PXD063219) (#1095).
+
+  - dataset_id: altenburg_2026_mouse_tapbpr
+    pmid: 42064070
+    study_label: "Altenburg 2026 — Mouse B16 & MC-38 H-2Kb/H-2Db TAPBPR WT vs KD/KO immunopeptidome"
+    source_adapter: altenburg_2026_mouse_tapbpr
+    ingestion_status: "ingestible"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Mus musculus"
+    mhc_species: "Mus musculus"
+    instrument: "Q Exactive"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "Y-3;B22-249"
+    search_engine: "Proteome Discoverer"
+    source_accessions:
+      - PXD068540
+      - PMC13124576
+    organism_name: "Mus musculus"
+    mhc_class: "I"
+    quantification_method: "DDA_MS1_area"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - area
+    measurement_units:
+      - peak_area
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "Table1.xlsx"
+        role: "pmc_s3_mouse_tapbpr_b16_mc38_peptidome"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC13124576.1/Table1.xlsx"
+        sha256: "24d42dfb1703bbac0c5ce9b9e42153ac2d9715821205a79744af6f573fb703b9"
+        size_bytes: 6267973
+    notes: >
+      31,881 quantitative MS1 peak areas across mouse B16 (monoallelic H2-Kb via H2-Db KO
+      and monoallelic H2-Db via H2-Kb KO, each TAPBPR WT vs KD) and MC-38 (H2-Kb and H2-Db
+      IPs, TAPBPR WT vs KO clone CL3) (Front Immunol 2026, PMID 42064070, PMC13124576,
+      PXD068540) (#1095).
+
+  - dataset_id: hermann_2015_tapbpr_editing
+    pmid: 26439010
+    study_label: "Hermann 2015 — HeLa & KBM7 TAPBPR KO/shRNA/OE immunopeptidomes (Dryad)"
+    source_adapter: hermann_2015_tapbpr_editing
+    ingestion_status: "dryad_api_auth_required"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    source_accessions:
+      - PMC4718805
+      - 10.5061/dryad.487j9
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_MS1_intensity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc0_dryad"
+    source_conflict_note: >
+      Dryad API v2 file downloads for 10.5061/dryad.487j9 now return HTTP 401 Unauthorized
+      without an authenticated Dryad token. Retained in registry until unauthenticated mirror
+      or authenticated staging is available (#1095).
+    notes: >
+      eLife 2015 (PMID 26439010, corrected from 26437648). 5 Excel tables archived on Dryad
+      10.5061/dryad.487j9 (HeLa WT vs TAPBPR OE, HeLa IFNg WT vs TAPBPR KO/shTAPBPR, KBM7) (#1095).
+
+  - dataset_id: altenburg_2024_tapbpr_reanalysis
+    pmid: 38800518
+    study_label: "Altenburg 2024 — Reanalysis of TAPBPR peptide editing across HLA-A/-B/-C (Dryad)"
+    source_adapter: altenburg_2024_tapbpr_reanalysis
+    ingestion_status: "dryad_api_auth_required"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    source_accessions:
+      - PMC11126903
+      - 10.5061/dryad.p5k0156
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_MS1_intensity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc0_dryad"
+    source_conflict_note: >
+      Dryad API v2 file downloads for 10.5061/dryad.p5k0156 return HTTP 401 Unauthorized
+      without a Dryad API token. Retained in registry as non-ingested (#1095).
+    notes: >
+      Wellcome Open Res 2024 (PMID 38800518, corrected from 39634969), reanalyzing Ilca/Hermann
+      TAPBPR WT/GSloop/G30L/M29 HeLa datasets deposited on Dryad 10.5061/dryad.p5k0156 (#1095).

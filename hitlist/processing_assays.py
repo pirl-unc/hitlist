@@ -2250,12 +2250,77 @@ def parse_invitrospi_proteasomedb(csv_path: str | Path) -> pd.DataFrame:
     return _finalize_processing_assays_frame(pd.DataFrame(rows))
 
 
+def parse_bashirova_2020_tapasin_dependence() -> pd.DataFrame:
+    """Emit all 97 Bashirova 2020 (PMID 33097667) Table S1 HLA-I tapasin-dependence scores (#1095).
+
+    Values are ``MFI ratio (+tpn/-tpn)`` measured in 721.220+tapasin vs. 721.220 cells
+    (higher ratio = stronger tapasin dependence, e.g. ``HLA-B*44:02 = 190.40`` vs.
+    ``HLA-B*44:05 = 1.82``; ``log2_fc_vs_control = log2(mfi_ratio)``).
+    """
+    reg = load_processing_assays_registry().get("bashirova_2020_tapasin_dependence", {})
+    pmid = int(reg.get("pmid", 33097667))
+    doi = str(reg.get("doi") or "10.1073/pnas.2013554117")
+    study_label = str(
+        reg.get("study_label")
+        or "Bashirova 2020 — Quantitative HLA class I allele tapasin-dependence scores"
+    )
+    entries = reg.get("table_s1_alleles") or []
+    rows: list[dict[str, Any]] = []
+    for rec in entries:
+        allele = str(rec["allele"]).strip()
+        ratio = float(rec["mfi_ratio"])
+        sd = float(rec["sd"])
+        rid = _deterministic_assay_record_id("bashirova_2020_tapasin_dependence", (allele,))
+        rows.append(
+            {
+                "assay_record_id": rid,
+                "dataset_id": "bashirova_2020_tapasin_dependence",
+                "pmid": pmid,
+                "doi": doi,
+                "study_label": study_label,
+                "source_accession": "PMC7668082",
+                "source_file": "pnas.2013554117.sapp.pdf",
+                "source_locator": f"Table S1!{allele};sd={sd:.2f}",
+                "processing_pathway": "allele_chaperone_dependence",
+                "active_machinery": "MHC;TAPBP",
+                "absent_machinery": "",
+                "mhc_construct": "mhc_transfectant",
+                "extraction_method": "unknown",
+                "organism_name": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "mhc_species": "Homo sapiens",
+                "cell_line_name": "721.220",
+                "source_tissue": "EBV-LCL",
+                "mhc_class": "I",
+                "mhc_allele_set": allele,
+                "contrast_group_id": "bashirova_2020_721_220_tpn_panel",
+                "arm_id": f"bashirova2020_{allele.lower().replace('*', '_').replace(':', '_').replace('-', '_')}",
+                "control_arm_id": "",
+                "perturbation_target": "TAPBP",
+                "perturbation_mode": "absent_vs_present",
+                "peptide": "",
+                "endpoint": "tapasin_independence_score",
+                "assay_method": "flow_cytometry_surface_mfi_ratio_721_220_plus_over_minus_tpn",
+                "quant_value": ratio,
+                "quant_raw": f"{ratio:.2f}",
+                "quant_unit": "mfi_ratio_tpn_plus_over_minus",
+                "qualifier": "=",
+                "value_status": "observed",
+                "log2_fc_vs_control": math.log2(ratio) if ratio > 0 else math.nan,
+                "eligibility_status": "admitted",
+            }
+        )
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
 def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered partial-pathway dataset from verified source files."""
     registry = load_processing_assays_registry()
     if dataset_id not in registry:
         raise ValueError(f"Unknown processing assay dataset_id: {dataset_id!r}")
     src = Path(source_dir)
+    if dataset_id == "bashirova_2020_tapasin_dependence":
+        return parse_bashirova_2020_tapasin_dependence()
     if dataset_id == "invitrospi_2023_proteasome":
         target = src / "ProteasomeDB.csv"
         if not target.is_file():

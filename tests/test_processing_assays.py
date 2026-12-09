@@ -27,6 +27,7 @@ from hitlist.processing_assays import (
     load_processing_assays_registry,
     normalize_machinery_tokens,
     normalize_processing_assay_table,
+    parse_bashirova_2020_tapasin_dependence,
     parse_deeptap_ds868_table,
     parse_invitrospi_proteasomedb,
     parse_maben_2021_erap1_zip,
@@ -61,6 +62,7 @@ def test_processing_assays_registry_loads_and_validates():
     assert registry["invitrospi_2023_proteasome"]["pmid"] == 36627305
     assert registry["morozov_2016_tapbpr_editing"]["pmid"] == 26869717
     assert set(ingestible_processing_assay_datasets()) >= {
+        "bashirova_2020_tapasin_dependence",
         "invitrospi_2023_proteasome",
         "maben_2021_erap1_kinetics",
         "peters_2003_tap_affinity",
@@ -541,3 +543,18 @@ def test_parse_invitrospi_proteasomedb(tmp_path: Path):
     assert psp["contrast_group_id"] == "invitrospi_tsn2_isoform"
     assert psp["control_arm_id"] == "tsn2_c20s_20h"
     assert psp["eligibility_status"] == "synthesis_error_flagged"
+
+
+def test_parse_bashirova_2020_tapasin_dependence():
+    df = parse_bashirova_2020_tapasin_dependence()
+    assert len(df) == 97
+    assert set(df["processing_pathway"]) == {"allele_chaperone_dependence"}
+    assert set(df["endpoint"]) == {"tapasin_independence_score"}
+    assert set(df["included_processing_stages"]) == {"mhc_binding;plc_tapasin_editing"}
+    assert set(df["excluded_processing_stages"]) == {"ms_detection"}
+    assert all(s.startswith("7ebaaa0a60a73cb2") for s in df["source_sha256"])
+    b4402 = df[df["mhc_allele_set"] == "HLA-B*44:02"].iloc[0]
+    b4405 = df[df["mhc_allele_set"] == "HLA-B*44:05"].iloc[0]
+    assert b4402["quant_value"] == pytest.approx(190.40)
+    assert b4405["quant_value"] == pytest.approx(1.82)
+    assert b4402["log2_fc_vs_control"] > b4405["log2_fc_vs_control"]
