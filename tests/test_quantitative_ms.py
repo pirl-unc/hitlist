@@ -28,6 +28,7 @@ from hitlist.quantitative_ms import (
     parse_alvaro_benito_2018_hla_dm_tables,
     parse_bergseng_2015_dq_workbook,
     parse_chen_2020_b51_erap1_workbook,
+    parse_goldberg_2025_mapp_zip,
     parse_hap1_supplement_tables,
     parse_olsson_2022_dodm_ratio_workbook,
     parse_pollock_2021_tomahaq_tables,
@@ -35,6 +36,7 @@ from hitlist.quantitative_ms import (
     parse_stopfer_2020_absolute_table,
     parse_stopfer_2021_quantitative_tables,
     parse_tsao_2024_erap_hlae_tables,
+    parse_wolf_levy_2018_mapp_workbook,
     parse_wu_2019_lc_mrm_table,
     quantitative_ms_meta_path,
     quantitative_ms_path,
@@ -372,6 +374,8 @@ def test_ingestible_registry_lists_public_studies():
         "alvaro_benito_2018_hla_dm",
         "olsson_2022_dodm_ratio",
         "bergseng_2015_dq",
+        "wolf_levy_2018_mapp",
+        "goldberg_2025_mapp",
     }
     reg = load_quantitative_ms_registry()
     assert reg["wu_2019_lc_mrm"]["organism_name"] == "Mus musculus"
@@ -1491,3 +1495,105 @@ def test_parse_bergseng_2015_dq_workbook(tmp_path: Path):
     high_pep = df[(df["run_id"] == "P9088_1a") & (df["peptide"] == "APQEVTYTQLIG")].iloc[0]
     assert high_pep["value_status"] == "missing"
     assert high_pep["eligibility_status"] == "exceeds_methods_pep_0_1"
+
+
+def test_parse_wolf_levy_2018_and_goldberg_2025_mapp(tmp_path: Path):
+    import io
+    import zipfile
+
+    # 1. Wolf-Levy 2018 MAPP: unimputed Log10 cols C/D only (imputed cols E/F excluded)
+    wb_wl = openpyxl.Workbook()
+    ws_wl = wb_wl.active
+    assert ws_wl is not None
+    ws_wl.append(["Supplementary Data 2"])
+    ws_wl.append([None, None, "Log10 Transformed", None, "Imputed", None])
+    ws_wl.append(
+        [
+            "Sequence",
+            "Gene names",
+            "Median IntensityUT",
+            "Median IntensityTNF+IFN",
+            "Median IntensityUT",
+            "Median IntensityTNF+IFN",
+        ]
+    )
+    ws_wl.append([None, None, "(n = 1)", "(n = 2)", None, None])
+    ws_wl.append(["AAAAAAGSGTPRE", "POLE4", 6.8, 7.2, 6.8, 7.2])
+    ws_wl.append(["SIINFEKLAA", "TEST1", None, 6.5, 5.1, 6.5])
+    p_wl = tmp_path / "41587_2018_BFnbt4279_MOESM10_ESM.xlsx"
+    wb_wl.save(p_wl)
+
+    df_wl = parse_wolf_levy_2018_mapp_workbook(p_wl)
+    assert len(df_wl) == 4
+    validate_quantitative_ms_frame(df_wl)
+    assert set(df_wl["processing_pathway"]) == {"intracellular_proteasome_mapp"}
+    assert set(df_wl["extraction_method"]) == {"proteasome_mapp_ip"}
+    assert set(df_wl["measured_pool"]) == {"proteasome_associated_peptides"}
+    assert set(df_wl["included_processing_stages"]) == {"ms_detection;proteasome"}
+    assert all(
+        "tap_transport" in s and "mhc_binding" in s for s in df_wl["excluded_processing_stages"]
+    )
+    ut_miss = df_wl[
+        (df_wl["peptide"] == "SIINFEKLAA") & (df_wl["condition_id"] == "hek293_mapp_ut")
+    ].iloc[0]
+    assert ut_miss["value_status"] == "missing"
+    assert pd.isna(ut_miss["quantitative_value"])  # must NOT use imputed 5.1 from col E!
+    assert ut_miss["source_sha256"].startswith("22ca91a68f772042")
+
+    # 2. Goldberg 2025 MAPP zip: Table 5 MAPP_peptidomics with per-run By MS/MS vs By matching
+    wb_gb = openpyxl.Workbook()
+    ws_gb = wb_gb.active
+    assert ws_gb is not None
+    ws_gb.title = "MAPP_peptidomics"
+    ws_gb.append(
+        [
+            "Sequence",
+            "Leading razor protein",
+            "Gene names",
+            "Start position",
+            "End position",
+            "Charges",
+            "Identification type 5424_A549AMP30_Ctrl_1",
+            "Identification type 5426_A549AMP30_Infect_1",
+            "Intensity 5424_A549AMP30_Ctrl_1",
+            "Intensity 5426_A549AMP30_Infect_1",
+        ]
+    )
+    ws_gb.append(
+        [
+            "AAAAAAGSGTPRE",
+            "Q9NR33",
+            "POLE4",
+            2,
+            14,
+            "2",
+            "By MS/MS",
+            "By matching",
+            5126000,
+            6833700,
+        ]
+    )
+    ws_gb.append(["AAAAAGTATSQR", "Q9Y2Z0", "SUGT1", 2, 13, "2", None, "By MS/MS", 0, 1950000])
+    buf = io.BytesIO()
+    wb_gb.save(buf)
+    p_zip = tmp_path / "41586_2025_8615_MOESM5_ESM.zip"
+    with zipfile.ZipFile(p_zip, "w") as zf:
+        zf.writestr("2024-04-08499C-s5/Supplementary Table 5 - proteomics.xlsx", buf.getvalue())
+
+    df_gb = parse_goldberg_2025_mapp_zip(p_zip)
+    assert len(df_gb) == 4
+    validate_quantitative_ms_frame(df_gb)
+    assert set(df_gb["processing_pathway"]) == {"intracellular_proteasome_mapp"}
+    assert set(df_gb["instrument"]) == {"Orbitrap Exploris 480"}
+    assert set(df_gb["cell_line_name"]) == {"A549"}
+    inf1 = df_gb[
+        (df_gb["peptide"] == "AAAAAAGSGTPRE") & (df_gb["condition_id"] == "a549_mapp_infect_1h")
+    ].iloc[0]
+    assert inf1["ms_id_evidence"] == "match_between_runs"
+    assert inf1["control_arm_id"] == "a549_mapp_ctrl_1h"
+    assert "pos=2-14" in inf1["source_locator"]
+    assert inf1["source_sha256"].startswith("4de056f094c34e1c")
+    ctrl_z = df_gb[
+        (df_gb["peptide"] == "AAAAAGTATSQR") & (df_gb["condition_id"] == "a549_mapp_ctrl_1h")
+    ].iloc[0]
+    assert ctrl_z["value_status"] == "zero_reported"

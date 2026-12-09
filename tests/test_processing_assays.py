@@ -35,6 +35,7 @@ from hitlist.processing_assays import (
     parse_marijt_2018_teipp_xml,
     parse_mcshan_morozov_2021_tapbpr_workbook,
     parse_peters_ds613_tap_table,
+    parse_zittlau_2025_intact_degradomics,
     summarize_processing_assays,
     validate_processing_assays_frame,
     write_processing_assays_parquet,
@@ -587,3 +588,144 @@ def test_maben_2021_uses_direct_springer_cdn_url():
     assert urls == [
         "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-021-25564-w/MediaObjects/41467_2021_25564_MOESM3_ESM.zip"
     ]
+
+
+def test_parse_zittlau_2025_intact_degradomics(tmp_path: Path):
+    wb1 = openpyxl.Workbook()
+    ws_ctrl = wb1.active
+    assert ws_ctrl is not None
+    ws_ctrl.title = "AlphaSyn_120min_R1"
+    hdr = [
+        "Mass ID",
+        "Input Monoisotopic Mass y-ions",
+        "Input Monoisotopic Mass b-/by-ions -H2O",
+        "Sum Intensity",
+        None,
+        None,
+        "Mass ID",
+        "Frag_number_ClipsMS",
+        "Frag Type",
+        "Localized Mod",
+        "Unlocalized Mod",
+        "Term Mod",
+        "Observed Mass",
+        "Theoretical Mass",
+        "Start AA",
+        "End AA",
+        "Error",
+        "Sequence",
+        "Intensity",
+        "Formula",
+        "MultiMass Assignment",
+    ]
+    ws_ctrl.append(hdr)
+    ws_ctrl.append(
+        [
+            1,
+            100.0,
+            82.0,
+            10.0,
+            None,
+            None,
+            1,
+            1,
+            "Y Fragment",
+            0,
+            None,
+            0,
+            723.28,
+            723.28,
+            135,
+            140,
+            1.0,
+            "DYEPEA",
+            55.0,
+            "C31",
+            1,
+        ]
+    )
+    wb1.save(tmp_path / "F1_SF2_SF3_SF4_SF5_SearchResults.xlsx")
+
+    wb3 = openpyxl.Workbook()
+    ws_br = wb3.active
+    assert ws_br is not None
+    ws_br.title = "Brain_20S_aSyn_60min_1"
+    ws_br.append(hdr)
+    ws_br.append(
+        [
+            1,
+            100.0,
+            82.0,
+            100.0,
+            None,
+            None,
+            1,
+            1,
+            "Y Fragment",
+            0,
+            None,
+            0,
+            723.28,
+            723.28,
+            135,
+            140,
+            1.9,
+            "DYEPEA",
+            266.24,
+            "C31",
+            1,
+        ]
+    )
+    ws_sp = wb3.create_sheet("Spleen_20S_aSyn_60min_1")
+    ws_sp.append(hdr)
+    ws_sp.append(
+        [
+            1,
+            200.0,
+            182.0,
+            200.0,
+            None,
+            None,
+            2,
+            2,
+            "Internal",
+            0,
+            None,
+            0,
+            1329.5,
+            1329.5,
+            130,
+            140,
+            -2.5,
+            "EEGYQDYEPEA",
+            727.54,
+            "C57",
+            2,
+        ]
+    )
+    wb3.save(tmp_path / "F3_SF7_SearchResults.xlsx")
+
+    df = parse_zittlau_2025_intact_degradomics(tmp_path)
+    assert len(df) == 3
+    validate_processing_assays_frame(df)
+    assert set(df["organism_name"]) == {"Mus musculus"}
+    assert set(df["source_organism"]) == {"Homo sapiens"}
+    assert set(df["substrate_uniprot"]) == {"P37840"}
+    assert set(df["instrument"]) == {"Q Exactive UHMR"}
+    assert (df["temperature_c"] == 37.0).all()
+    assert (df["ph"] == 7.4).all()
+
+    ctrl = df[df["arm_id"] == "f1_asyn_only_120min"].iloc[0]
+    assert ctrl["eligibility_status"] == "negative_control_no_enzyme"
+    assert "proteasome" in ctrl["absent_machinery"]
+
+    br = df[df["enzyme_isoform"] == "mouse_brain_c20S"].iloc[0]
+    assert br["eligibility_status"] == "admitted"
+    assert bool(br["is_substrate_c_term"])
+    assert br["n_flank_15"] == "PDNEAYEMPSEEGYQ"
+    assert br["source_sha256"].startswith("71f6ef6327387a0b")
+
+    sp = df[df["enzyme_isoform"] == "mouse_spleen_i20S"].iloc[0]
+    assert sp["eligibility_status"] == "ambiguous_multimass"
+    assert sp["control_arm_id"] == "f3_brain_20s_60min"
+    assert sp["contrast_group_id"] == "zittlau_2025_f3_organ_20s_60min"

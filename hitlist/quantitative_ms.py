@@ -4494,6 +4494,292 @@ def parse_bergseng_2015_dq_workbook(xlsx_path: str | Path) -> pd.DataFrame:
     return _finalize_quantitative_frame(out)
 
 
+def parse_wolf_levy_2018_mapp_workbook(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse Wolf-Levy 2018 (PMID 30346940 / PXD009092) MAPP UT vs TNF+IFN workbook (#752, #1092)."""
+    import openpyxl
+
+    path = Path(xlsx_path)
+    reg = load_quantitative_ms_registry().get("wolf_levy_2018_mapp", {})
+    pmid = int(reg.get("pmid", 30346940))
+    study_label = str(
+        reg.get("study_label")
+        or "Wolf-Levy 2018 — HEK293 MAPP intracellular proteasome degradome (UT vs TNFa+IFNg)"
+    )
+    accession = ";".join(reg.get("source_accessions") or ("PXD009092", "PMC8897557"))
+    conflict_note = str(reg.get("source_conflict_note") or "").strip()
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    rows: list[dict[str, Any]] = []
+    try:
+        ws = wb[wb.sheetnames[0]]
+        all_rows = list(ws.iter_rows(values_only=True))
+        # Row 0: title, Row 1: Log10 Transformed / Imputed banner, Row 2: column headers,
+        # Row 3: '(n = 4983)' / '(n = 5311)', Row 4+: peptide rows.
+        # Only columns 2 (UT) and 3 (TNF+IFN) are unimputed Log10 Transformed intensities;
+        # columns 4 and 5 are imputed and are strictly excluded.
+        arms = (
+            (2, "hek293_mapp_ut", "", "HEK293 MAPP UT (unimputed Log10 median)"),
+            (
+                3,
+                "hek293_mapp_tnf_ifng",
+                "hek293_mapp_ut",
+                "HEK293 MAPP TNFa+IFNg (unimputed Log10 median)",
+            ),
+        )
+        for r_idx, row in enumerate(all_rows[4:], start=5):
+            if not row or not row[0]:
+                continue
+            pep = _NON_AA_RE.sub("", str(row[0]).strip().upper())
+            if not pep:
+                continue
+            gene = str(row[1] or "").strip() if len(row) > 1 and row[1] is not None else ""
+            for col_i, cond_id, ctrl_id, sample_lbl in arms:
+                raw_cell = row[col_i] if len(row) > col_i else None
+                q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(raw_cell)
+                mid = _deterministic_measurement_id(
+                    "wolf_levy_2018_mapp",
+                    ("moesm10", r_idx, pep, cond_id),
+                )
+                rows.append(
+                    {
+                        "measurement_id": mid,
+                        "dataset_id": "wolf_levy_2018_mapp",
+                        "pmid": pmid,
+                        "study_label": study_label,
+                        "source_accession": accession,
+                        "source_record_id": f"pxd009092:moesm10:r{r_idx}",
+                        "source_file": path.name,
+                        "source_locator": f"Sheet1!R{r_idx}C{col_i + 1}",
+                        "sample_id": f"wolflevy2018:{cond_id}",
+                        "sample_label": sample_lbl,
+                        "condition_id": cond_id,
+                        "control_condition_id": ctrl_id,
+                        "biological_replicate": "median",
+                        "technical_replicate": "",
+                        "run_id": cond_id,
+                        "organism_name": "Homo sapiens",
+                        "mhc_class": "",
+                        "mhc_allele_set": "",
+                        "measured_pool": "proteasome_associated_peptides",
+                        "quantification_method": "DDA_MaxQuant_MAPP_log10_median_intensity",
+                        "peptide": pep,
+                        "peptide_modifications_raw": "",
+                        "parent_protein_raw": gene,
+                        "precursor_charge": "",
+                        "quantity_kind": "intensity",
+                        "quantitative_value": q_val,
+                        "quantitative_raw": q_raw,
+                        "value_status": v_status,
+                        "measurement_unit": "arbitrary_intensity",
+                        "quantity_scale": "log10",
+                        "normalization_method": "log10_transformed_median_unimputed",
+                        "lod_value": lod_v,
+                        "lloq_value": lloq_v,
+                        "eligibility_status": "admitted"
+                        if v_status == "observed"
+                        else "unobserved_in_run",
+                        "source_conflict_note": conflict_note,
+                        "ms_id_evidence": "unreported",
+                    }
+                )
+    finally:
+        wb.close()
+
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
+def parse_goldberg_2025_mapp_zip(zip_path: str | Path) -> pd.DataFrame:
+    """Parse Goldberg 2025 (PMID 40044870 / PXD052314) Table 5 MAPP_peptidomics (#825, #1092)."""
+    import io
+    import zipfile
+
+    import openpyxl
+
+    path = Path(zip_path)
+    reg = load_quantitative_ms_registry().get("goldberg_2025_mapp", {})
+    pmid = int(reg.get("pmid", 40044870))
+    study_label = str(
+        reg.get("study_label")
+        or "Goldberg 2025 — A549 MAPP intracellular proteasome degradome (Ctrl vs Salmonella 1h/4h)"
+    )
+    accession = ";".join(reg.get("source_accessions") or ("PXD052314",))
+    conflict_note = str(reg.get("source_conflict_note") or "").strip()
+
+    run_re = re.compile(r"^Intensity (\d+_A549AMP30_(Ctrl|Infect|Ctrl4|Infect4)_(\d+))$")
+    arm_map: dict[str, tuple[str, str]] = {
+        "Ctrl": ("a549_mapp_ctrl_1h", ""),
+        "Infect": ("a549_mapp_infect_1h", "a549_mapp_ctrl_1h"),
+        "Ctrl4": ("a549_mapp_ctrl_4h", ""),
+        "Infect4": ("a549_mapp_infect_4h", "a549_mapp_ctrl_4h"),
+    }
+
+    with zipfile.ZipFile(path) as zf:
+        t5_members = [n for n in zf.namelist() if "Table 5" in n and n.endswith(".xlsx")]
+        if not t5_members:
+            raise FileNotFoundError(f"Supplementary Table 5 workbook not found in {path}")
+        raw_xlsx = zf.read(t5_members[0])
+
+    wb = openpyxl.load_workbook(io.BytesIO(raw_xlsx), read_only=True, data_only=True)
+    try:
+        ws = wb["MAPP_peptidomics"]
+        all_rows = list(ws.iter_rows(values_only=True))
+    finally:
+        wb.close()
+
+    if len(all_rows) < 2:
+        return empty_quantitative_ms_frame()
+
+    headers = [str(c or "").strip() for c in all_rows[0]]
+    h_idx = {h: i for i, h in enumerate(headers) if h}
+    seq_i = h_idx["Sequence"]
+    prot_i = h_idx.get("Leading razor protein", h_idx.get("Proteins"))
+    gene_i = h_idx.get("Gene names")
+    start_i = h_idx.get("Start position")
+    end_i = h_idx.get("End position")
+    chg_i = h_idx.get("Charges")
+
+    run_specs: list[tuple[int, int | None, str, str, str, str]] = []
+    for c_idx, h in enumerate(headers):
+        m = run_re.match(h)
+        if not m:
+            continue
+        run_name, cond_tok, rep_num = m.groups()
+        cond_id, ctrl_id = arm_map[cond_tok]
+        id_type_col = h_idx.get(f"Identification type {run_name}")
+        run_specs.append((c_idx, id_type_col, run_name, cond_id, ctrl_id, rep_num))
+
+    if not run_specs:
+        return empty_quantitative_ms_frame()
+
+    # Build column-oriented lists for fast vectorized assembly (~253K rows).
+    mids: list[str] = []
+    rec_ids: list[str] = []
+    locators: list[str] = []
+    sample_ids: list[str] = []
+    sample_labels: list[str] = []
+    cond_ids: list[str] = []
+    ctrl_ids: list[str] = []
+    bio_reps: list[str] = []
+    run_ids: list[str] = []
+    peptides: list[str] = []
+    parents: list[str] = []
+    charges: list[str] = []
+    q_vals: list[float] = []
+    q_raws: list[str] = []
+    v_statuses: list[str] = []
+    eligs: list[str] = []
+    ms_evs: list[str] = []
+
+    for r_idx, row in enumerate(all_rows[1:], start=2):
+        if len(row) <= seq_i or not row[seq_i]:
+            continue
+        pep = _NON_AA_RE.sub("", str(row[seq_i]).strip().upper())
+        if not pep:
+            continue
+        prot = str(row[prot_i] or "").strip() if prot_i is not None and len(row) > prot_i else ""
+        if not prot and gene_i is not None and len(row) > gene_i:
+            prot = str(row[gene_i] or "").strip()
+        chg = str(row[chg_i] or "").strip() if chg_i is not None and len(row) > chg_i else ""
+        s_pos = (
+            str(row[start_i])
+            if start_i is not None and len(row) > start_i and row[start_i] is not None
+            else ""
+        )
+        e_pos = (
+            str(row[end_i])
+            if end_i is not None and len(row) > end_i and row[end_i] is not None
+            else ""
+        )
+        coord_tag = f";pos={s_pos}-{e_pos}" if s_pos and e_pos else ""
+        rec_id = f"pxd052314:table5:r{r_idx}"
+
+        for c_idx, id_col, run_name, cond_id, ctrl_id, rep_num in run_specs:
+            raw_v = row[c_idx] if len(row) > c_idx else None
+            raw_id = row[id_col] if id_col is not None and len(row) > id_col else None
+            ms_ev = _parse_maxquant_id_evidence(raw_id)
+            if raw_v is None or raw_v == "" or not isinstance(raw_v, (int, float)):
+                val = math.nan
+                raw_s = ""
+                status = "missing"
+                elig = "unobserved_in_run"
+            else:
+                val = float(raw_v)
+                if math.isnan(val):
+                    raw_s = ""
+                    status = "missing"
+                    elig = "unobserved_in_run"
+                elif val == 0.0:
+                    raw_s = "0"
+                    status = "zero_reported"
+                    elig = "unobserved_in_run"
+                else:
+                    raw_s = f"{val:.6g}"
+                    status = "observed"
+                    elig = "admitted"
+            mids.append(f"goldberg2025:r{r_idx}:{run_name}")
+            rec_ids.append(rec_id)
+            locators.append(f"MAPP_peptidomics!R{r_idx}C{c_idx + 1}{coord_tag}")
+            sample_ids.append(f"goldberg2025:{run_name}")
+            sample_labels.append(f"A549 MAPP {run_name}")
+            cond_ids.append(cond_id)
+            ctrl_ids.append(ctrl_id)
+            bio_reps.append(rep_num)
+            run_ids.append(run_name)
+            peptides.append(pep)
+            parents.append(prot)
+            charges.append(chg)
+            q_vals.append(val)
+            q_raws.append(raw_s)
+            v_statuses.append(status)
+            eligs.append(elig)
+            ms_evs.append(ms_ev)
+
+    if not mids:
+        return empty_quantitative_ms_frame()
+
+    out = pd.DataFrame(
+        {
+            "measurement_id": mids,
+            "dataset_id": "goldberg_2025_mapp",
+            "pmid": pmid,
+            "study_label": study_label,
+            "source_accession": accession,
+            "source_record_id": rec_ids,
+            "source_file": path.name,
+            "source_locator": locators,
+            "sample_id": sample_ids,
+            "sample_label": sample_labels,
+            "condition_id": cond_ids,
+            "control_condition_id": ctrl_ids,
+            "biological_replicate": bio_reps,
+            "technical_replicate": "",
+            "run_id": run_ids,
+            "organism_name": "Homo sapiens",
+            "mhc_class": "",
+            "mhc_allele_set": "",
+            "measured_pool": "proteasome_associated_peptides",
+            "quantification_method": "DDA_MaxQuant_MAPP_intensity",
+            "peptide": peptides,
+            "peptide_modifications_raw": "",
+            "parent_protein_raw": parents,
+            "precursor_charge": charges,
+            "quantity_kind": "intensity",
+            "quantitative_value": q_vals,
+            "quantitative_raw": q_raws,
+            "value_status": v_statuses,
+            "measurement_unit": "arbitrary_intensity",
+            "quantity_scale": "raw",
+            "normalization_method": "none",
+            "lod_value": np.nan,
+            "lloq_value": np.nan,
+            "eligibility_status": eligs,
+            "source_conflict_note": conflict_note,
+            "ms_id_evidence": ms_evs,
+        }
+    )
+    return _finalize_quantitative_frame(out)
+
+
 def _resolve_dataset_assets(dataset_id: str) -> list[dict[str, Any]]:
     """Return pinned asset specs (filename, url, sha256, size_bytes) for an ingestible dataset."""
     registry = load_quantitative_ms_registry()
@@ -4949,6 +5235,18 @@ def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> p
         if not moesm3.is_file():
             raise FileNotFoundError(f"Bergseng 2015 DQ workbook not found: {moesm3}")
         return parse_bergseng_2015_dq_workbook(moesm3)
+
+    if dataset_id == "wolf_levy_2018_mapp":
+        moesm10 = src / "41587_2018_BFnbt4279_MOESM10_ESM.xlsx"
+        if not moesm10.is_file():
+            raise FileNotFoundError(f"Wolf-Levy 2018 MAPP workbook not found: {moesm10}")
+        return parse_wolf_levy_2018_mapp_workbook(moesm10)
+
+    if dataset_id == "goldberg_2025_mapp":
+        sup_zip = src / "41586_2025_8615_MOESM5_ESM.zip"
+        if not sup_zip.is_file():
+            raise FileNotFoundError(f"Goldberg 2025 MAPP supplement zip not found: {sup_zip}")
+        return parse_goldberg_2025_mapp_zip(sup_zip)
 
     raise ValueError(
         f"No quantitative MS ingestion adapter registered for dataset_id={dataset_id!r}"

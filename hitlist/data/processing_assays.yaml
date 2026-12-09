@@ -622,3 +622,60 @@ studies:
       and Arm 2 (cytosolic_extract_rec_erap_mhc_capture) digitonin cytosolic
       extract + recombinant/empty MHC-I +/- ERAP1/2 MS capture cohorts as public
       tables are deposited (#1097).
+
+  - dataset_id: zittlau_2025_intact_degradomics
+    pmid: 39964708
+    doi: "10.1073/pnas.2419607122"
+    study_label: "Zittlau 2025 — Cross-organ mouse 20S proteasome intact degradomics of alpha-synuclein"
+    stage: "stage_1_proteasome"
+    processing_pathway: "cell_free_proteasome_digest"
+    active_machinery:
+      - 20S_proteasome
+    absent_machinery:
+      - B2M
+      - ERAP1
+      - ERAP2
+      - MHC
+      - TAP1
+      - TAP2
+      - TAPBP
+    mhc_construct: "none"
+    extraction_method: "purified_in_vitro"
+    instrument: "Q Exactive UHMR"
+    acquisition_mode: "native_top_down_intact_ms"
+    prep_protocol: "purified_20s_intact_degradomics"
+    search_engine: "ClipsMS"
+    organism_name: "Mus musculus"
+    source_organism: "Homo sapiens"
+    mhc_species: ""
+    mhc_class: ""
+    endpoints:
+      - proteasome_cleavage
+    ingestion_status: "ingestible"
+    license_status: "cc0_pride_search_results"
+    contract_ref: "hitlist/data/evidence_revisions/intact_degradomics.json"
+    substrate_uniprot: "P37840"
+    substrate_sequence: "MDVFMKGLSKAKEGVVAAAEKTKQGVAEAAGKTKEGVLYVGSKTKEGVVHGVATVAEKTKEQVTNVGGAVVTGVTAVAQKTVEGAGSIAAATGFVKKDQLGKNEEGAPQEGILEDMPVDPDNEAYEMPSEEGYQDYEPEA"
+    source_assets:
+      - filename: "F1_SF2_SF3_SF4_SF5_SearchResults.xlsx"
+        role: "f1_20s_vs_negative_controls"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/08/PXD058121/F1_SF2_SF3_SF4_SF5_SearchResults.xlsx"
+        sha256: "a456075c84dae86e3104882fb0f0e5d6cf8a2f3fbffa7b204b6fb60c77f4d99b"
+        size_bytes: 276292
+      - filename: "F2_SF6_SearchResults.xlsx"
+        role: "f2_liver_20s_timecourse_0_120min"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/08/PXD058121/F2_SF6_SearchResults.xlsx"
+        sha256: "9f71662595a5539dd8f135bef7ee042a90135f5147fe2482af53daeac3af36cb"
+        size_bytes: 457989
+      - filename: "F3_SF7_SearchResults.xlsx"
+        role: "f3_cross_organ_brain_liver_spleen_20s"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/08/PXD058121/F3_SF7_SearchResults.xlsx"
+        sha256: "71f6ef6327387a0b739c358015a49f9b39c7bc6f3703e6cc413ee9eaf307f55f"
+        size_bytes: 760180
+    notes: >
+      PNAS 2025 (PMID 39964708, PMC11874349, PXD058121; Zittlau, Zachor-Movshovitz et al.).
+      Purified mouse brain (c20S), liver (mixed 20S), and spleen (i20S) 20S proteasomes
+      digesting human alpha-synuclein (P37840, 140 aa) at 37 C, pH 7.4 across kinetic time
+      courses (0-120 min, 3 replicates/timepoint) via intact degradomics MS (Q Exactive UHMR,
+      ClipsMS). MultiMass Assignment > 1 tagged eligibility_status='ambiguous_multimass';
+      enzyme-free aSyn controls tagged 'negative_control_no_enzyme' (#1092).
