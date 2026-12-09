@@ -34,6 +34,7 @@ from hitlist.processing_assays import (
     parse_maben_2021_erap1_zip,
     parse_marijt_2018_teipp_xml,
     parse_mcshan_morozov_2021_tapbpr_workbook,
+    parse_merops_endolysosomal_proteases,
     parse_peters_ds613_tap_table,
     parse_zittlau_2025_intact_degradomics,
     summarize_processing_assays,
@@ -729,3 +730,182 @@ def test_parse_zittlau_2025_intact_degradomics(tmp_path: Path):
     assert sp["eligibility_status"] == "ambiguous_multimass"
     assert sp["control_arm_id"] == "f3_brain_20s_60min"
     assert sp["contrast_group_id"] == "zittlau_2025_f3_organ_20s_60min"
+
+
+def test_parse_merops_endolysosomal_proteases(tmp_path: Path):
+    p = tmp_path / "Substrate_search.txt"
+    p.write_text(
+        "\n".join(
+            [
+                "\t".join(
+                    [
+                        "'CLE0194658'",
+                        "'C01.034'",
+                        "'10 kDa heat shock protein'",
+                        "'Peptide-Gly50+Ser-Peptide'",
+                        "'Val'",
+                        "'Ala'",
+                        "'Val'",
+                        "'Gly'",
+                        "'Ser'",
+                        "'Gly'",
+                        "'Ser'",
+                        "'Lys'",
+                        "'<%Biniossek %etal, 2011%>'",
+                        "'P61604'",
+                        "50",
+                        "'Homo sapiens'",
+                        "'cathepsin S'",
+                        "NULL",
+                        "NULL",
+                        "'41-66'",
+                        "'MS'",
+                        "'IN'",
+                        "'non-physiological'",
+                    ]
+                ),
+                "\t".join(
+                    [
+                        "'CLE0999001'",
+                        "'C13.004'",
+                        "'invariant chain'",
+                        "'Peptide-Asn100+Ala-Peptide'",
+                        "'Leu'",
+                        "'Pro'",
+                        "'Lys'",
+                        "'Asn'",
+                        "'Ala'",
+                        "'Thr'",
+                        "'Pro'",
+                        "'Leu'",
+                        "'<%Manoury 1998%>'",
+                        "'P04233'",
+                        "100",
+                        "'Mus musculus (Mouse)'",
+                        "'legumain'",
+                        "NULL",
+                        "NULL",
+                        "'1-200'",
+                        "'NT'",
+                        "'IN'",
+                        "'theoretical'",
+                    ]
+                ),
+                "\t".join(
+                    [
+                        "'CLE0999002'",
+                        "'C01.060'",
+                        "'Z-FR-AMC'",
+                        "'Z-Phe-Arg+AMC'",
+                        "'-'",
+                        "'Z'",
+                        "'Phe'",
+                        "'Arg'",
+                        "'AMC'",
+                        "'-'",
+                        "'-'",
+                        "'-'",
+                        "'<%Test%>'",
+                        "NULL",
+                        "NULL",
+                        "NULL",
+                        "'cathepsin B'",
+                        "NULL",
+                        "NULL",
+                        "NULL",
+                        "NULL",
+                        "NULL",
+                        "'synthetic'",
+                    ]
+                ),
+                "\t".join(
+                    [
+                        "'CLE0166975'",
+                        "'A01.001'",
+                        "'pepsin substrate'",
+                        "'Ala+Val'",
+                        "'Arg'",
+                        "'Thr'",
+                        "'Ile'",
+                        "'Ala'",
+                        "'Val'",
+                        "'Asn'",
+                        "'Tyr'",
+                        "'Thr'",
+                        "'<%Other%>'",
+                        "'P00334'",
+                        "107",
+                        "'Drosophila melanogaster'",
+                        "'pepsin A'",
+                        "NULL",
+                        "NULL",
+                        "'1-256'",
+                        "'NT'",
+                        "'VT'",
+                        "'non-physiological'",
+                    ]
+                ),
+            ]
+        )
+        + "\n",
+        encoding="latin-1",
+    )
+
+    df = parse_merops_endolysosomal_proteases(p)
+    assert len(df) == 3  # pepsin A (A01.001) excluded
+    validate_processing_assays_frame(df)
+    assert set(df["processing_pathway"]) == {"cell_free_endolysosomal_proteolysis"}
+    assert set(df["included_processing_stages"]) == {"endolysosomal_proteolysis"}
+    assert all(
+        "hla_dm_do_editing" in s and "mhc_binding" in s for s in df["excluded_processing_stages"]
+    )
+
+    ctss = df[df["enzyme_isoform"] == "CTSS"].iloc[0]
+    assert ctss["peptide"] == "VAVGSGSK"
+    assert ctss["n_flank_15"] == "VAVG"
+    assert ctss["c_flank_15"] == "SGSK"
+    assert ctss["substrate_uniprot"] == "P61604"
+    assert ctss["start_pos"] == 50
+    assert ctss["eligibility_status"] == "admitted"
+    assert ctss["ms_id_evidence"] == "msms"
+    assert ctss["source_sha256"].startswith("a42b67a58666b5a6")
+
+    lgmn = df[df["enzyme_isoform"] == "LGMN"].iloc[0]
+    assert lgmn["source_organism"] == "Mus musculus"
+    assert lgmn["eligibility_status"] == "theoretical_prediction_excluded"
+
+    ctsb = df[df["enzyme_isoform"] == "CTSB"].iloc[0]
+    assert ctsb["eligibility_status"] == "non_canonical_p1_p1prime"
+    assert "P1'=AMC" in ctsb["peptide_modifications_raw"]
+
+
+def test_registry_homogeneity_for_presto_and_mhcflurry():
+    """Every ingestible dataset across both unified registries must declare complete provenance & stage scope."""
+    from hitlist.quantitative_ms import (
+        ingestible_quantitative_ms_datasets,
+        load_quantitative_ms_registry,
+    )
+
+    pa_reg = load_processing_assays_registry()
+    for ds_id in ingestible_processing_assay_datasets():
+        entry = pa_reg[ds_id]
+        assert entry.get("processing_pathway") in PROCESSING_PATHWAY_VALUES, ds_id
+        assert entry.get("extraction_method") in EXTRACTION_METHOD_VALUES, ds_id
+        assert entry.get("source_organism") or entry.get("organism_name"), ds_id
+        assert (
+            entry.get("source_assets") or entry.get("table_s1_alleles") or entry.get("epitopes")
+        ), ds_id
+        for asset in entry.get("source_assets") or ():
+            assert "media.springernature.com" not in str(asset.get("url") or ""), ds_id
+            assert asset.get("sha256"), ds_id
+
+    qms_reg = load_quantitative_ms_registry()
+    for ds_id in ingestible_quantitative_ms_datasets():
+        entry = qms_reg[ds_id]
+        assert entry.get("processing_pathway") in PROCESSING_PATHWAY_VALUES, ds_id
+        assert entry.get("extraction_method") in EXTRACTION_METHOD_VALUES, ds_id
+        assert entry.get("organism_name"), ds_id
+        assert entry.get("instrument"), ds_id
+        for asset in entry.get("source_assets") or ():
+            assert "media.springernature.com" not in str(asset.get("url") or ""), ds_id
+            assert asset.get("sha256"), ds_id

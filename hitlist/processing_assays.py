@@ -65,6 +65,7 @@ PROCESSING_PATHWAY_VALUES: frozenset[str] = frozenset(
         "cytosolic_extract_rec_mhc_capture",
         "cytosolic_extract_rec_erap_mhc_capture",
         "tapbpr_bound_intermediate",
+        "cell_free_endolysosomal_proteolysis",
         "cell_free_reconstituted_class2",
         "allele_chaperone_dependence",
         "synthetic_ms_library",
@@ -167,6 +168,20 @@ DEFAULT_PATHWAY_STAGES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "erap_trimming",
             "plc_tapasin_editing",
             "ms_detection",
+        ),
+    ),
+    "cell_free_endolysosomal_proteolysis": (
+        ("endolysosomal_proteolysis",),
+        (
+            "proteasome",
+            "cytosolic_peptidases",
+            "tap_transport",
+            "erap_trimming",
+            "plc_tapasin_editing",
+            "tapbpr_editing",
+            "cd74_clip",
+            "hla_dm_do_editing",
+            "mhc_binding",
         ),
     ),
     "cell_free_reconstituted_class2": (
@@ -288,6 +303,7 @@ ENDPOINT_FAMILY_VALUES: frozenset[str] = frozenset(
         "erap_time_course",
         "mhc_capture_detection",
         "mhc_capture_intensity",
+        "endolysosomal_cleavage",
         "class2_cell_free_detection",
         "tapasin_independence_score",
         "small_molecule_reporter",
@@ -2671,6 +2687,192 @@ def parse_zittlau_2025_intact_degradomics(source_dir: str | Path) -> pd.DataFram
     return _finalize_processing_assays_frame(pd.DataFrame(rows))
 
 
+_MEROPS_STAGE5_PROTEASES: dict[str, tuple[str, str]] = {
+    "C01.034": ("CTSS", "cathepsin S"),
+    "C01.032": ("CTSL", "cathepsin L"),
+    "C13.004": ("LGMN", "legumain (AEP)"),
+    "C01.036": ("CTSK", "cathepsin K"),
+    "C01.009": ("CTSV", "cathepsin V (L2)"),
+    "A01.010": ("CTSE", "cathepsin E"),
+    "A01.009": ("CTSD", "cathepsin D"),
+    "C01.060": ("CTSB", "cathepsin B"),
+    "S01.133": ("CTSG", "cathepsin G"),
+    "C01.040": ("CTSH", "cathepsin H"),
+    "C01.070": ("CTSC", "cathepsin C (DPPI)"),
+}
+
+_AA3_TO_1: dict[str, str] = {
+    "Ala": "A",
+    "Arg": "R",
+    "Asn": "N",
+    "Asp": "D",
+    "Cys": "C",
+    "Gln": "Q",
+    "Glu": "E",
+    "Gly": "G",
+    "His": "H",
+    "Ile": "I",
+    "Leu": "L",
+    "Lys": "K",
+    "Met": "M",
+    "Phe": "F",
+    "Pro": "P",
+    "Ser": "S",
+    "Thr": "T",
+    "Trp": "W",
+    "Tyr": "Y",
+    "Val": "V",
+}
+
+
+def _normalize_merops_organism(raw_org: str) -> str:
+    text = raw_org.strip()
+    if not text or text.upper() == "NULL":
+        return ""
+    if text == "Mus musculus (Mouse)":
+        return "Mus musculus"
+    if text == "Homo sapiens (Human)":
+        return "Homo sapiens"
+    return text
+
+
+def parse_merops_endolysosomal_proteases(substrate_search_txt: str | Path) -> pd.DataFrame:
+    """Parse EMBL-EBI MEROPS Substrate_search.txt for Stage 5 endolysosomal proteases (#1096).
+
+    Extracts all cleavage sites for the 11 canonical MHC-II endolysosomal proteases
+    (CTSS, CTSL, LGMN/AEP, CTSK, CTSV, CTSE, CTSD, CTSB, CTSG, CTSH, CTSC), mapping
+    P4..P1 -> ``n_flank_15``, P1'..P4' -> ``c_flank_15``, and ``n_flank_15 + c_flank_15``
+    -> ``peptide`` (up to 8-mer cleavage motif). Theoretical predictions and synthetic
+    substrates are explicitly tagged via ``eligibility_status`` so downstream trainers
+    can filter cleanly without silent mixing.
+    """
+    path = Path(substrate_search_txt)
+    reg = load_processing_assays_registry().get("merops_2022_endolysosomal_proteases", {})
+    pmid = int(reg.get("pmid", 29145643))
+    doi = str(reg.get("doi") or "10.1093/nar/gkx1134")
+    study_label = str(
+        reg.get("study_label")
+        or "MEROPS 12 — Curated endolysosomal protease cleavage sites (CTSS/L/B/H/D/E/V/K/G/C & LGMN)"
+    )
+
+    def _unquote(tok: str) -> str:
+        s = tok.strip()
+        if len(s) >= 2 and s[0] == "'" and s[-1] == "'":
+            s = s[1:-1]
+        return "" if s.upper() == "NULL" else s.strip()
+
+    rows: list[dict[str, Any]] = []
+    raw_text = path.read_bytes().decode("latin-1")
+    for line in raw_text.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 23:
+            continue
+        m_code = _unquote(parts[1])
+        if m_code not in _MEROPS_STAGE5_PROTEASES:
+            continue
+        gene_sym, _prot_label = _MEROPS_STAGE5_PROTEASES[m_code]
+        cle_id = _unquote(parts[0])
+        p_raw = [_unquote(parts[i]) for i in range(4, 12)]
+        p4, p3, p2, p1, p1p, p2p, p3p, p4p = p_raw
+        p1_aa = _AA3_TO_1.get(p1, "")
+        p1p_aa = _AA3_TO_1.get(p1p, "")
+        has_canon_scissile = bool(p1_aa and p1p_aa)
+
+        n_flank = "".join(_AA3_TO_1.get(tok, "") for tok in (p4, p3, p2, p1))
+        c_flank = "".join(_AA3_TO_1.get(tok, "") for tok in (p1p, p2p, p3p, p4p))
+        window = n_flank + c_flank
+        if not window:
+            continue
+
+        citation = _unquote(parts[12])
+        uniprot = _unquote(parts[13])
+        p1_pos_raw = _unquote(parts[14])
+        p1_pos = int(p1_pos_raw) if p1_pos_raw.isdigit() else -1
+        src_org = _normalize_merops_organism(_unquote(parts[15]))
+        method = _unquote(parts[20])
+        cleavage_type = _unquote(parts[22]).lower()
+
+        if cleavage_type == "theoretical":
+            elig = "theoretical_prediction_excluded"
+        elif not has_canon_scissile:
+            elig = "non_canonical_p1_p1prime"
+        elif cleavage_type == "synthetic":
+            elig = "synthetic_substrate"
+        else:
+            elig = "admitted"
+
+        is_ms = method == "MS"
+        rows.append(
+            {
+                "assay_record_id": f"merops2022:{cle_id}",
+                "dataset_id": "merops_2022_endolysosomal_proteases",
+                "pmid": pmid,
+                "doi": doi,
+                "study_label": study_label,
+                "source_accession": f"MEROPS:{m_code}",
+                "source_file": path.name,
+                "source_locator": (
+                    f"{path.name}:{cle_id};code={m_code};type={cleavage_type or 'unknown'}"
+                    + (f";method={method}" if method else "")
+                    + (f";ref={citation[:80]}" if citation else "")
+                ),
+                "processing_pathway": "cell_free_endolysosomal_proteolysis",
+                "active_machinery": gene_sym,
+                "absent_machinery": "CD74;HLA-DM;HLA-DOA;HLA-DOB;MHC",
+                "mhc_construct": "none",
+                "extraction_method": "purified_in_vitro",
+                "organism_name": src_org or "Homo sapiens",
+                "source_organism": src_org or "Homo sapiens",
+                "mhc_species": "",
+                "cell_line_name": "",
+                "source_tissue": "",
+                "mhc_class": "II",
+                "mhc_allele_set": "",
+                "peptide": window,
+                "peptide_modifications_raw": (
+                    ";".join(
+                        f"{lbl}={tok}"
+                        for lbl, tok in zip(
+                            ("P4", "P3", "P2", "P1", "P1'", "P2'", "P3'", "P4'"), p_raw, strict=True
+                        )
+                        if tok and tok != "-" and tok not in _AA3_TO_1
+                    )
+                ),
+                "substrate_uniprot": uniprot,
+                "substrate_sequence": "",
+                "start_pos": p1_pos,
+                "end_pos": p1_pos,
+                "n_flank_15": n_flank,
+                "c_flank_15": c_flank,
+                "is_substrate_n_term": p1_pos == 1,
+                "is_substrate_c_term": False,
+                "is_spliced": False,
+                "splice_type": "none",
+                "enzyme_isoform": gene_sym,
+                "contrast_group_id": "",
+                "arm_id": f"merops_{gene_sym.lower()}_{cleavage_type or 'experimental'}",
+                "control_arm_id": "",
+                "perturbation_target": "",
+                "perturbation_mode": "none",
+                "endpoint": "endolysosomal_cleavage",
+                "quant_value": 1.0,
+                "quant_unit": "cleavage_detected",
+                "quant_raw": "1",
+                "qualifier": "=",
+                "value_status": "observed",
+                "instrument": "",
+                "acquisition_mode": "ms_cleavage_profiling" if is_ms else "non_ms",
+                "ms1_resolution_tier": "unknown" if is_ms else "non_ms",
+                "prep_protocol": "pics_tails_or_merops_curated_cleavage",
+                "search_engine": "",
+                "ms_id_evidence": "msms" if is_ms else "unreported",
+                "eligibility_status": elig,
+            }
+        )
+
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
 def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered partial-pathway dataset from verified source files."""
     registry = load_processing_assays_registry()
@@ -2688,6 +2890,11 @@ def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> 
         return parse_invitrospi_proteasomedb(target)
     if dataset_id == "zittlau_2025_intact_degradomics":
         return parse_zittlau_2025_intact_degradomics(src)
+    if dataset_id == "merops_2022_endolysosomal_proteases":
+        target = src / "Substrate_search.txt"
+        if not target.is_file():
+            raise FileNotFoundError(f"MEROPS Substrate_search.txt not found: {target}")
+        return parse_merops_endolysosomal_proteases(target)
     if dataset_id == "maben_2021_erap1_kinetics":
         target = src / "41467_2021_25564_MOESM3_ESM.zip"
         if not target.is_file():
