@@ -2,820 +2,1560 @@ schema_version: 1
 inventory:
   corpus: ci-corpus-v2
   hitlist_version: 1.64.3
-  reviewed_on: "2026-10-01"
-  selection: >-
-    Every PMID already carrying a curated cross-species sample, plus the ten
-    known-PMID studies with the most rows flagged by is_chimeric,
-    is_engineered_mhc, or xenograft. The flags selected papers for review; they
-    were not accepted as evidence.
-    PMID 42199926 was additionally reviewed from original canine/DLA workbooks
-    on 2026-10-08, PMID 42402043 (T. gondii HLA-A2/DR1 transgenic mice) was
-    added on 2026-11-30 after fixing host-axis chimerism detection (#46), and
-    PMIDs 15240697, 16075062, 32531997, 41991935, and 42155283 were added on
-    2026-11-30 to clear the remaining unreviewed warn chimeric queue (#46).
-    Observation/flagged-row coverage remains the original v2 corpus snapshot;
-    candidate and reviewed PMID counts include these additions.
+  reviewed_on: '2026-10-01'
+  selection: Every PMID already carrying a curated cross-species sample, plus the ten known-PMID studies
+    with the most rows flagged by is_chimeric, is_engineered_mhc, or xenograft. The flags selected papers
+    for review; they were not accepted as evidence. PMID 42199926 was additionally reviewed from original
+    canine/DLA workbooks on 2026-10-08, PMID 42402043 (T. gondii HLA-A2/DR1 transgenic mice) was added
+    on 2026-11-30 after fixing host-axis chimerism detection (#46), and PMIDs 15240697, 16075062, 32531997,
+    41991935, and 42155283 were added on 2026-11-30 to clear the remaining unreviewed warn chimeric queue
+    (#46). Observation/flagged-row coverage remains the original v2 corpus snapshot; candidate and reviewed
+    PMID counts include these additions. On 2026-12-09, all 29 remaining live-MS review-queue PMIDs plus
+    6 additional unreviewed live-MS chimeric PMIDs (35 PMIDs / 39 contexts) were reviewed from primary
+    literature (#46), achieving 0 unreviewed and 0 queued live MS chimeric studies.
   n_observation_rows: 4398040
   n_flagged_rows: 96838
   n_flagged_pmids: 223
-  n_candidate_pmids: 230
-  n_reviewed_pmids: 30
+  n_candidate_pmids: 236
+  n_reviewed_pmids: 65
   n_reviewed_flagged_rows: 95442
-  reviewed_flagged_fraction: "0.9856"
-  n_review_queue_pmids: 200
+  reviewed_flagged_fraction: '0.9856'
+  n_review_queue_pmids: 171
   n_missing_pmid_flagged_rows: 423
-  reviewed_pmids: [12734347, 15240697, 16075062, 18512783, 20112406, 21209280, 22299025, 22544926, 22898188, 24958902, 26495903, 26740625, 26811146, 26992070, 27893789, 28188227, 28315936, 29314611, 29393594, 29615400, 30484775, 30573663, 32502341, 32531997, 33725478, 39111711, 41991935, 42155283, 42199926, 42402043]
-  review_queue_pmids: [1318201, 1319610, 1323833, 1371527, 1378019, 1380674, 1383319, 1578131, 1656276, 1697879, 1721832, 1737923, 2459204, 2477244, 2480232, 2809202, 7500030, 7511673, 7514128, 7519208, 7521666, 7522161, 7537302, 7595200, 7604034, 7650494, 7708669, 7743181, 7814870, 7947455, 8084337, 8144888, 8144889, 8171015, 8228825, 8265661, 8268130, 8315383, 8370082, 8437623, 8477806, 8606061, 8625990, 8726461, 8746565, 8806802, 8871645, 8906823, 8920873, 8921955, 8947604, 8958276, 8981922, 8982766, 8982770, 9036993, 9040010, 9064319, 9096370, 9130268, 9144467, 9174606, 9297530, 9368599, 9418131, 9521085, 9529148, 9529149, 9551903, 9627000, 9652824, 9693969, 9759870, 9759881, 9846695, 9916705, 9933100, 10190902, 10233671, 10380706, 10430937, 10452992, 10477598, 10583947, 10590255, 10807784, 10894169, 10958351, 11009082, 11180106, 11207252, 11441068, 11465105, 11535811, 11564833, 11801660, 11859148, 11884537, 11905843, 12042320, 12083518, 12083519, 12124879, 12391225, 12406194, 12538696, 12542794, 12548559, 12571864, 12589760, 12648094, 12663770, 12682247, 12727928, 12756272, 12778490, 12845499, 12882830, 12939341, 12960328, 14530340, 14595439, 14734614, 14978103, 15096478, 15096482, 15118850, 15565337, 15651071, 15845547, 16105036, 16393994, 16423049, 16479539, 16493087, 16849447, 17517108, 17620420, 17848196, 17944901, 18160138, 18250455, 18361933, 18426793, 19206147, 19676074, 19700193, 19789338, 19949070, 19950171, 20017190, 20093428, 20309862, 20705101, 20934997, 21037588, 22039305, 22403068, 22467652, 22537173, 22539795, 22944299, 22973070, 23209377, 23382674, 23455500, 23578666, 23885222, 24029580, 24127554, 24244658, 24806963, 25135637, 25156726, 25348595, 25413013, 25428506, 25958206, 26085090, 26703475, 27054574, 27550523, 28711866, 28935714, 29550802, 29588316, 29599287, 29974988, 30305319, 30425106, 30778481, 31213507, 31666297, 31776204, 31796585, 32102875, 33539685, 33637105, 34526989, 34987519]
-
+  reviewed_pmids: [1319610, 7604034, 8315383, 8981922, 9064319, 10380706, 11465105, 11801660, 12042320,
+    12391225, 12648094, 12734347, 12756272, 12939341, 15118850, 15240697, 15565337, 16075062, 16393994,
+    16479539, 18160138, 18250455, 18512783, 20112406, 20934997, 21037588, 21209280, 22009320, 22031944,
+    22299025, 22544926, 22898188, 23382674, 24244658, 24958902, 25135637, 25428506, 26495903, 26740625,
+    26811146, 26992070, 27550523, 27893789, 28188227, 28315936, 28935714, 29314611, 29393594, 29615400,
+    29974988, 30484775, 30573663, 31213507, 32002300, 32502341, 32531997, 33725478, 33789985, 39111711,
+    41130749, 41991935, 42155283, 42199926, 42228098, 42402043]
+  review_queue_pmids: [1318201, 1323833, 1371527, 1378019, 1380674, 1383319, 1578131, 1656276, 1697879,
+    1721832, 1737923, 2459204, 2477244, 2480232, 2809202, 7500030, 7511673, 7514128, 7519208, 7521666,
+    7522161, 7537302, 7595200, 7650494, 7708669, 7743181, 7814870, 7947455, 8084337, 8144888, 8144889,
+    8171015, 8228825, 8265661, 8268130, 8370082, 8437623, 8477806, 8606061, 8625990, 8726461, 8746565,
+    8806802, 8871645, 8906823, 8920873, 8921955, 8947604, 8958276, 8982766, 8982770, 9036993, 9040010,
+    9096370, 9130268, 9144467, 9174606, 9297530, 9368599, 9418131, 9521085, 9529148, 9529149, 9551903,
+    9627000, 9652824, 9693969, 9759870, 9759881, 9846695, 9916705, 9933100, 10190902, 10233671, 10430937,
+    10452992, 10477598, 10583947, 10590255, 10807784, 10894169, 10958351, 11009082, 11180106, 11207252,
+    11441068, 11535811, 11564833, 11859148, 11884537, 11905843, 12083518, 12083519, 12124879, 12406194,
+    12538696, 12542794, 12548559, 12571864, 12589760, 12663770, 12682247, 12727928, 12778490, 12845499,
+    12882830, 12960328, 14530340, 14595439, 14734614, 14978103, 15096478, 15096482, 15651071, 15845547,
+    16105036, 16423049, 16493087, 16849447, 17517108, 17620420, 17848196, 17944901, 18361933, 18426793,
+    19206147, 19676074, 19700193, 19789338, 19949070, 19950171, 20017190, 20093428, 20309862, 20705101,
+    22039305, 22403068, 22467652, 22537173, 22539795, 22944299, 22973070, 23209377, 23455500, 23578666,
+    23885222, 24029580, 24127554, 24806963, 25156726, 25348595, 25413013, 25958206, 26085090, 26703475,
+    27054574, 28711866, 29550802, 29588316, 29599287, 30305319, 30425106, 30778481, 31666297, 31776204,
+    31796585, 32102875, 33539685, 33637105, 34526989, 34987519]
 records:
-  - pmid: 18512783
-    species_context_id: ben_dr10_ebv_lcl_review
-    condition_ids: [ben_dr10_ebv_lcl]
-    species_context_status: partial
-    species_context_scope: BEN-DR10 human EBV-transformed B-lymphoblastoid cells
-    species_context_kind: native
-    species_context_reference: "https://doi.org/10.1002/art.23503 — Methods, HLA-DR10 peptide isolation"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Bos taurus
-    species_context_note: >-
-      The paper supports a human EBV-LCL and human HLA-DR10. It does not
-      independently establish the single bovine source assignment as biological
-      material presented in this experiment.
-
-  - pmid: 20112406
-    species_context_id: soluble_hla_b27_human_producers
-    condition_ids: [soluble_hla_b_27_05_chondrocytic_hela_producer]
-    species_context_status: partial
-    species_context_scope: soluble HLA-B*27:05 secreted by cultured chondrocytic or HeLa producer cells
-    species_context_kind: native
-    species_context_reference: "https://doi.org/10.1002/art.27257 — Methods and abstract"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Canis lupus familiaris;Mus musculus;Pan troglodytes;Rattus norvegicus
-    species_context_note: >-
-      The MS material is soluble human HLA made by human producer cells. The
-      paper does not support the four rare non-human source assignments as
-      experimental species inputs.
-
-  - pmid: 21209280
-    species_context_id: human_221_cells_expressing_patr_al
-    condition_ids: [transfected_cells_expressing_patr_al]
-    species_context_status: partial
-    species_context_scope: human 721.221 cells secreting transfected chimpanzee Patr-AL
-    species_context_kind: mhc_transfectant
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC3124313/ — Methods, Characterization of Patr-AL and HLA-A peptide pools"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: Pan troglodytes
-    supported_foreign_species: ""
-    reviewed_candidate_species: Bos taurus;Homo sapiens
-    species_context_note: >-
-      Human source peptides on Patr-AL are explained by the human transfectant.
-      Bovine peptide-source assignments and records labeling the host as
-      chimpanzee are not independently supported by the MS methods.
-
-  - pmid: 22299025
-    species_context_id: human_b_and_t_lymphocyte_cultures
-    condition_ids: []
-    species_context_status: partial
-    species_context_scope: cloned human B and activated CD4 T lymphocytes used for HLA-DR peptide elution
-    species_context_kind: native
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC3267721/ — Cell culture reagents and antibodies; HLA-DR peptide elution"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Mus musculus
-    species_context_note: >-
-      The source describes human lymphocyte cultures. Although B-cell medium
-      contained fetal bovine serum, it does not establish mouse material as the
-      biological origin of the 41 mouse-assigned peptide records.
-
-  - pmid: 22544926
-    species_context_id: human_endothelial_cell_review
-    condition_ids: []
-    species_context_status: unresolved
-    species_context_scope: human vascular endothelial-cell HLA ligand experiments
-    species_context_kind: ""
-    species_context_reference: "https://doi.org/10.4049/jimmunol.1101506 — Materials and Methods"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Bos taurus;Mus musculus
-    species_context_note: >-
-      The accessible primary-source description establishes human endothelial
-      cells but does not independently explain the isolated bovine and mouse
-      peptide-source assignments.
-
-  - pmid: 22898188
-    species_context_id: tap_impaired_hla_e_human_cells
-    condition_ids: [tap_deficient_cells_expressing_hla_e_01_03]
-    species_context_status: partial
-    species_context_scope: TAP-impaired human cells used to isolate the alternative HLA-E repertoire
-    species_context_kind: native
-    species_context_reference: "https://doi.org/10.1016/j.molimm.2012.07.009 — Methods and abstract"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Gallus gallus
-    species_context_note: >-
-      The HLA-E peptidome came from human TAP-impaired cells. The paper does not
-      independently establish chicken material as a source in that MS system.
-
-  - pmid: 26495903
-    species_context_id: mouse_a20_and_spleen_mhcii
-    condition_ids: []
-    species_context_status: partial
-    species_context_scope: murine A20 lymphoma cells and BALB/c or C57BL/6 spleens
-    species_context_kind: native
-    species_context_reference: "https://onlinelibrary.wiley.com/doi/10.1002/eji.201545930 — abstract; Supporting Figure 1 and Tables 1B, 2D, 3B"
-    presenting_species: Mus musculus
-    in_vivo_host_species: Mus musculus
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Bos taurus
-    species_context_note: >-
-      The authors explicitly report species-level protein-assignment ambiguity
-      in the supplements. That ambiguity does not establish bovine biological
-      material in the mouse MHC-II eluates.
-
-  - pmid: 26740625
-    species_context_id: hla_dr1_transgenic_mouse_dcs
-    condition_ids: [dcs_from_lymph_nodes_hla_dr1_transgenic_mouse]
-    species_context_status: partial
-    species_context_scope: dendritic cells isolated from HLA-DR1 transgenic mice
-    species_context_kind: mhc_transgenic
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4786700/ — Experimental Procedures, Mice and Treatment; Mouse cDC Preparation"
-    presenting_species: Mus musculus
-    in_vivo_host_species: Mus musculus
-    lineage_host_species: ""
-    introduced_mhc_species: Homo sapiens
-    supported_foreign_species: ""
-    reviewed_candidate_species: Homo sapiens;Mus musculus
-    species_context_note: >-
-      Mouse-source ligands on human HLA-DR1 are supported by the transgenic
-      system. The methods searched mouse proteins and compared conserved human
-      orthologues; they do not establish human tissue as peptide input for the
-      44 human-source assignments.
-
-  - pmid: 26811146
-    species_context_id: human_c1r_expressing_hla_b27
-    condition_ids: [cell_line_expressing_hla_b_27_05]
-    species_context_status: resolved
-    species_context_scope: human HMy2.C1R cells transfected with HLA-B*27:05
-    species_context_kind: mhc_transfectant
-    species_context_reference: "https://doi.org/10.1021/acs.jproteome.5b01146 — Supporting Information S3; IEDB assay 2736686"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: Homo sapiens
-    supported_foreign_species: ""
-    reviewed_candidate_species: Homo sapiens
-    species_context_note: >-
-      The presenting line is human C1R. Macaca mulatta is the origin of the
-      comparison MHC allele, not the source species of either cultured arm.
-
-  - pmid: 26811146
-    species_context_id: human_c1r_expressing_mamu_b08
-    condition_ids: [cell_line_expressing_mamu_b_008_01]
-    species_context_status: resolved
-    species_context_scope: human HMy2.C1R cells transfected with Mamu-B*008:01
-    species_context_kind: mhc_transfectant
-    species_context_reference: "https://doi.org/10.1021/acs.jproteome.5b01146 — Supporting Information S2; IEDB assay 2736686"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: Macaca mulatta
-    supported_foreign_species: ""
-    reviewed_candidate_species: Homo sapiens
-    species_context_note: >-
-      Human-source peptides on macaque MHC are expected in this explicitly
-      transfected human cell system.
-
-  - pmid: 26992070
-    species_context_id: human_cell_lines_and_sera_review
-    condition_ids: [ca46_b_cell_lymphoma, healthy_volunteer_sera, hek293_human_embryonic_kidney, hl_60_acute_myeloid_leukemia, maver_1_mantle_cell_lymphoma, melanoma_patient_sera, rpmi8226_multiple_myeloma, thp_1_acute_monocytic_leukemia]
-    species_context_status: partial
-    species_context_scope: six human cell lines plus melanoma-patient and healthy-volunteer serum
-    species_context_kind: native
-    species_context_reference: "https://doi.org/10.1002/pmic.201500445 — Experimental Section and Figure 2"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: Homo sapiens
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Mus musculus
-    species_context_note: >-
-      The sampled cellular and soluble-HLA systems are human. The paper does
-      not establish mouse material as the origin of the single mouse-assigned
-      peptide record.
-
-  - pmid: 27893789
-    species_context_id: human_c1r_expressing_dla88
-    condition_ids: [c1r_transfected_with_dla_88_501_01]
-    species_context_status: partial
-    species_context_scope: human C1R cells transfected with canine DLA-88*501:01
-    species_context_kind: mhc_transfectant
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC5125661/ — Materials and Methods, Cell Lines; Transfection and Cell Culturing; Table 1"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: Canis lupus familiaris
-    supported_foreign_species: ""
-    reviewed_candidate_species: Canis lupus familiaris;Homo sapiens
-    species_context_note: >-
-      Human-source ligands on canine MHC are supported by the transfectant. The
-      cells themselves are not canine, so canine source-protein assignments
-      require peptide-level evidence and are not validated by this context.
-
-  - pmid: 27893789
-    species_context_id: human_k562_expressing_dla88
-    condition_ids: [k562_transfected_with_dla_88_501_01]
-    species_context_status: partial
-    species_context_scope: human K562 cells transfected with canine DLA-88*501:01
-    species_context_kind: mhc_transfectant
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC5125661/ — Materials and Methods, Cell Lines; Transfection and Cell Culturing; Table 1"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: Canis lupus familiaris
-    supported_foreign_species: ""
-    reviewed_candidate_species: Canis lupus familiaris;Homo sapiens
-    species_context_note: >-
-      Human-source ligands on canine MHC are supported by the transfectant. The
-      cells themselves are not canine, so canine source-protein assignments
-      require peptide-level evidence and are not validated by this context.
-
-  - pmid: 28188227
-    species_context_id: hla_b27_transgenic_rat_spleens
-    condition_ids: [hla_b27_transgenic_rat_spleen_erap1_ko, hla_b27_transgenic_rat_spleen_wt]
-    species_context_status: partial
-    species_context_scope: spleens from HLA-B*27:05 and human beta-2-microglobulin transgenic rats
-    species_context_kind: mhc_transgenic
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC5383784/ — Experimental Procedures and Table I"
-    presenting_species: Rattus norvegicus
-    in_vivo_host_species: Rattus norvegicus
-    lineage_host_species: ""
-    introduced_mhc_species: Homo sapiens
-    supported_foreign_species: ""
-    reviewed_candidate_species: Homo sapiens;Rattus norvegicus
-    species_context_note: >-
-      Rat-source peptides on human HLA-B27 are supported. The MS search used the
-      rat proteome; the 51 human source assignments are not independently shown
-      to be human peptide inputs by the transgene alone.
-
-  - pmid: 28315936
-    species_context_id: mouse_p815_expressing_equine_mhc
-    condition_ids: []
-    species_context_status: partial
-    species_context_scope: mouse P815 clones transfected with Eqca-16*00101 or Eqca-1*00201
-    species_context_kind: mhc_transfectant
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC5555743/ — Materials and Methods, MHC purification and peptide elution"
-    presenting_species: Mus musculus
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: Equus caballus
-    supported_foreign_species: ""
-    reviewed_candidate_species: Mus musculus
-    species_context_note: >-
-      Mouse-source ligands on equine MHC are explained by the P815 transfectant.
-      The source does not support records that label the presenting host itself
-      as horse.
-
-  - pmid: 29314611
-    species_context_id: human_hla_ii_cell_lines_and_plasma
-    condition_ids: [cell_lines_class_ii, nhl_patient_plasma_shla]
-    species_context_status: partial
-    species_context_scope: human Maver-1 and DOHH2 cells plus human plasma soluble HLA-II
-    species_context_kind: native
-    species_context_reference: "https://doi.org/10.1002/pmic.201700246 — Experimental Section and abstract"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: Homo sapiens
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Gallus gallus
-    species_context_note: >-
-      The study describes human cells and plasma. It does not independently
-      establish chicken material as the source of the 18 chicken-assigned
-      peptide records.
-
-  - pmid: 29393594
-    species_context_id: human_cells_expressing_hla_b27
-    condition_ids: [human_cells_expressing_hla_b27]
-    species_context_status: resolved
-    species_context_scope: HeLa and C1R human cells stably expressing HLA-B*27:05, B*27:09, or C67S variants
-    species_context_kind: mhc_transfectant
-    species_context_reference: "https://doi.org/10.1002/pmic.201700249 — Experimental Section; PRIDE PXD007756"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: Homo sapiens
-    supported_foreign_species: ""
-    reviewed_candidate_species: Homo sapiens
-    species_context_note: >-
-      These are cultured human transfectants and must be kept distinct from the
-      transgenic-rat spleen preparations in the same paper.
-
-  - pmid: 29393594
-    species_context_id: hla_b27_transgenic_rat_spleens_lys_p2
-    condition_ids: [hla_b27_transgenic_rat_spleens_lys_p2]
-    species_context_status: partial
-    species_context_scope: HLA-B*27:05 and HLA-B*27:05-C67S transgenic rat spleens
-    species_context_kind: mhc_transgenic
-    species_context_reference: "https://doi.org/10.1002/pmic.201700249 — Experimental Section; PRIDE PXD007756"
-    presenting_species: Rattus norvegicus
-    in_vivo_host_species: Rattus norvegicus
-    lineage_host_species: ""
-    introduced_mhc_species: Homo sapiens
-    supported_foreign_species: ""
-    reviewed_candidate_species: Homo sapiens;Rattus norvegicus
-    species_context_note: >-
-      Rat-source peptides on human HLA-B27 are supported. The paper does not
-      make a human peptide-source assignment in rat spleen valid merely because
-      the transgene is human.
-
-  - pmid: 29615400
-    species_context_id: human_cells_expressing_mouse_h2q
-    condition_ids: []
-    species_context_status: resolved
-    species_context_scope: human HeLa and 721.221 cells transfected with soluble H-2Dq or H-2Kq
-    species_context_kind: mhc_transfectant
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC5984706/ — Methods, Cell lines, transfection, and production of MHC complexes"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: Mus musculus
-    supported_foreign_species: ""
-    reviewed_candidate_species: Homo sapiens
-    species_context_note: >-
-      Human-source ligands on mouse H-2q are supported for the transfected
-      human-cell experiments.
-
-  - pmid: 29615400
-    species_context_id: native_mouse_h2q_tumors
-    condition_ids: []
-    species_context_status: resolved
-    species_context_scope: MMTV-PyMT tumors grown in FVB mice and harvested for native H-2q elution
-    species_context_kind: native
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC5984706/ — Methods, MMTV-PyMT tumors and MHC peptide isolation"
-    presenting_species: Mus musculus
-    in_vivo_host_species: Mus musculus
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Mus musculus
-    species_context_note: >-
-      This native mouse-tumor arm is a separate experiment from the human-cell
-      H-2q transfectants.
-
-  - pmid: 30484775
-    species_context_id: human_helam_tapbpr_immunopeptidome
-    condition_ids:
-      - helam_tapbpr_ko_ifng_tapbpr_m29
-      - helam_tapbpr_ko_ifng_tapbpr_og30l
-      - helam_tapbpr_ko_ifng_tapbpr_oloop
-      - helam_tapbpr_ko_ifng_tapbpr_wt
-    species_context_status: resolved
-    species_context_scope: human HeLaM cells expressing TAPBPR variants for immunopeptidomic analysis
-    species_context_kind: native
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC6307860/ — Methods, Cell culture; Immunopeptidomic analysis"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: ""
-    species_context_note: >-
-      The curated MS arm is a human HeLaM immunopeptidome and is distinct from
-      the paper's peptide-exchange assays in other species systems.
-
-  - pmid: 30484775
-    species_context_id: mouse_mhc_ovalbumin_assay
-    condition_ids: []
-    species_context_status: resolved
-    species_context_scope: mouse MHC assay using an ovalbumin-derived model peptide
-    species_context_kind: exogenous_antigen
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC6307860/ — peptide-exchange assay Methods"
-    presenting_species: Mus musculus
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: Gallus gallus
-    reviewed_candidate_species: Gallus gallus
-    species_context_note: >-
-      The one chicken-source/mouse-MHC candidate belongs to an ovalbumin model
-      peptide assay, not to the human HeLaM immunopeptidome. PMID-wide context
-      would conflate those experiments.
-
-  - pmid: 30573663
-    species_context_id: human_lg2_hla_do_cell_culture
-    condition_ids: []
-    species_context_status: resolved
-    species_context_scope: human LG-2 wild-type and HLA-DO knockout cell cultures
-    species_context_kind: culture_supplement
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC6398211/ — Methods, CRISPR/Cas9 knockout and cell culture; database search"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: Bos taurus
-    reviewed_candidate_species: Bos taurus
-    species_context_note: >-
-      LG-2 cells were grown with fetal bovine serum, the search included a
-      bovine FASTA, and the paper discusses extracellular medium components.
-      Bovine-source candidates are independently plausible for this culture arm.
-
-  - pmid: 30573663
-    species_context_id: mouse_splenic_b_cells_h2o
-    condition_ids: [mouse_splenocytes_do_ko, mouse_splenocytes_wt]
-    species_context_status: partial
-    species_context_scope: splenic B cells from H2-O-deficient and wild-type mice
-    species_context_kind: native
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC6398211/ — Methods, mice and mouse B-cell isolation"
-    presenting_species: Mus musculus
-    in_vivo_host_species: Mus musculus
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Bos taurus
-    species_context_note: >-
-      The ex vivo mouse B-cell MHC-II preparation is supported. The primary
-      source does not independently establish the single bovine-source record
-      in this mouse arm.
-
-  - pmid: 32502341
-    species_context_id: human_ebv_b_lcl_tmt
-    condition_ids: [b_lcl_tmt]
-    species_context_status: resolved
-    species_context_scope: cultured human EBV-transformed B-LCL used for the deposited TMT preparation
-    species_context_kind: native
-    species_context_reference: "https://doi.org/10.1021/acs.analchem.0c01545 — Supporting Figures S1-S3; PRIDE PXD017918"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Homo sapiens
-    species_context_note: >-
-      This is the deposited B-LCL material and is separate from the paper's
-      B-ALL xenograft model.
-
-  - pmid: 32502341
-    species_context_id: human_b_all_in_nsg_mouse
-    condition_ids: [b_all_10h080_xenograft]
-    species_context_status: resolved
-    species_context_scope: human B-ALL 10H080 expanded in NSG mice and recovered from mouse spleens
-    species_context_kind: xenograft
-    species_context_reference: "https://doi.org/10.1021/acs.analchem.0c01545 — Supporting Figures S4-S5; US20230158132, Examples 1 and 3"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: Mus musculus
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Homo sapiens
-    species_context_note: >-
-      The leukemic cells were transplanted into NSG mice and isolated from
-      spleens 30-60 days later, so this arm is a literature-supported xenograft.
-
-  - pmid: 33725478
-    species_context_id: mouse_dcs_with_ova_and_hel
-    condition_ids: []
-    species_context_status: resolved
-    species_context_scope: mouse dendritic-cell antigen processing and immunization with ovalbumin or hen egg lysozyme
-    species_context_kind: exogenous_antigen
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC8046741/ — Methods, in vitro antigen processing of HEL and OVA; mouse immunization"
-    presenting_species: Mus musculus
-    in_vivo_host_species: Mus musculus
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: Gallus gallus
-    reviewed_candidate_species: Gallus gallus
-    species_context_note: >-
-      Chicken-source candidates are independently explained by deliberate OVA
-      and HEL exposure in mouse antigen-processing experiments.
-
-  - pmid: 39111711
-    species_context_id: pdx_derived_human_cell_line
-    condition_ids: [pdx_derived_cell_line_ifn_gamma, pdx_derived_cell_line_untreated]
-    species_context_status: resolved
-    species_context_scope: cultured human pancreatic-cancer cell line derived after passage as a patient-derived xenograft
-    species_context_kind: xenograft_derived_culture
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11405902/ — Experimental Design; PDX Cell Line; Figure 3; https://pmc.ncbi.nlm.nih.gov/articles/PMC5215250/ — Methods"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: Mus musculus
-    introduced_mhc_species: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Homo sapiens
-    species_context_note: >-
-      Xenograft passage is part of the lineage, but the material subjected to
-      immunopeptidomics was a cultured human PDX-derived cell line. IFN-gamma
-      treated and untreated cultures are distinct arms.
-
-  - pmid: 39111711
-    species_context_id: native_human_tumor_biopsies
-    condition_ids: [patient_tumor_biopsies]
-    species_context_status: resolved
-    species_context_scope: three snap-frozen human tumor biopsies
-    species_context_kind: native
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11405902/ — Experimental Design; Patient Tumor Material"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: Homo sapiens
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Homo sapiens
-    species_context_note: >-
-      These are direct patient tumor specimens and are separate from the
-      PDX-derived cultured cell line.
-
-  - pmid: 42199926
-    species_context_id: hct116_dla_transductants
-    condition_ids:
-    - hct116_dla_88_003_02
-    - hct116_dla_88_012_01
-    - hct116_dla_88_501_01
-    species_context_status: resolved
-    species_context_scope: Three DLA-transduced HCT116 HLA-I KO cell lines
-    species_context_kind: mhc_transfectant
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC13200046/ \u2014 Results, Table\
-      \ 1, Figure 1 and STAR Methods"
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ''
-    introduced_mhc_species: Canis lupus familiaris
-    species_context_note: Human peptide-source cells express introduced canine MHC; this is not native
-      canine protein translation. DLA-88*501:01 construct is reported with AA21 P > L.
-  - pmid: 42199926
-    species_context_id: native_canine_tumors
-    condition_ids:
-    - 163828a_bb7_6
-    - bogey_bb7_6
-    - lily_h58a
-    - lola_bb7_6
-    - lola_h58a
-    species_context_status: resolved
-    species_context_scope: Five IPs from four canine tumors; two Lola IPs share a specimen
-    species_context_kind: native
-    species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC13200046/ \u2014 Results, Table\
-      \ 1, Figure 1 and STAR Methods"
-    presenting_species: Canis lupus familiaris
-    in_vivo_host_species: Canis lupus familiaris
-    introduced_mhc_species: ''
-    species_context_note: Endogenous dog tumors; donor RNA typing does not establish individual peptide
-      restrictions. Added from offline source review after the v2 corpus coverage snapshot.
-  - pmid: 42402043
-    species_context_id: hla_a2_dr1_tg_mouse_spleen_tgondii
-    condition_ids:
-      - liang_2026_hla_a2_tg_mouse_spleen_tgondii
-    species_context_status: resolved
-    species_context_scope: >-
-      splenocytes from Toxoplasma gondii-infected HLA-A*02:01/DRB1*01:01 transgenic mice
-      (days 1-42 post-infection, mild acid elution)
-    species_context_kind: mhc_transgenic
-    species_context_reference: >-
-      https://pmc.ncbi.nlm.nih.gov/articles/PMC13348963/ — Abstract and Methods,
-      HLA-A*02:01/DRB1*01:01 transgenic mice and mild acid elution
-    presenting_species: Mus musculus
-    in_vivo_host_species: Mus musculus
-    lineage_host_species: ""
-    introduced_mhc_species: Homo sapiens
-    effector_species: ""
-    mhc_donor_individual: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: "Mus musculus;Toxoplasma gondii"
-    species_context_note: >-
-      Toxoplasma gondii pathogen peptides eluted by mild acid elution from transgenic
-      Mus musculus splenocytes expressing introduced human HLA-A*02:01. Added after
-      extending host-axis chimerism detection to pathogen-infected MHC-transgenic systems (#46).
-
-  - pmid: 15240697
-    species_context_id: rat_rinm5f_hla_dr0401_transfectant
-    condition_ids:
-      - muntasell_2004_rinm5f_hla_dr0401
-    species_context_status: resolved
-    species_context_scope: >-
-      rat RINm5F pancreatic beta-cell insulinoma transfected with human HLA-DRB1*04:01
-      (+/- human invariant chain CD74 and HLA-DM)
-    species_context_kind: mhc_transfectant
-    species_context_reference: >-
-      https://doi.org/10.4049/jimmunol.173.2.1081 — Materials and Methods, Cell lines and
-      transfections (RINm5F-DR4, -DR4Ii, -DR4IiDM)
-    presenting_species: Rattus norvegicus
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: Homo sapiens
-    effector_species: ""
-    mhc_donor_individual: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: "Homo sapiens;Rattus norvegicus"
-    species_context_note: >-
-      Endogenous rat pancreatic beta-cell proteome peptides presented on introduced human
-      HLA-DRB1*04:01 in cultured rat RINm5F insulinoma transfectants. Moved from review_queue_pmids
-      to reviewed_pmids during Wave 8 chimeric curation (#46).
-
-  - pmid: 16075062
-    species_context_id: nod_wt_m12c3_iag7_hybridoma
-    condition_ids:
-      - suri_2005_nod_iag7_hybridoma
-    species_context_status: resolved
-    species_context_scope: >-
-      murine M12.C3 B-cell lymphoma fused to wild-type NOD mouse splenocytes expressing
-      native murine H2-AA*d/AB*g7
-    species_context_kind: native
-    species_context_reference: >-
-      https://pmc.ncbi.nlm.nih.gov/articles/PMC1242191/ — Methods, Mice and B cell hybridomas
-    presenting_species: Mus musculus
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    effector_species: ""
-    mhc_donor_individual: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Mus musculus
-    species_context_note: >-
-      Native murine H2-Ag7 arm of Suri 2005 (M12.C3 x WT NOD mouse hybridoma). Kept separate
-      from the chimeric HLA-DQ8 transgenic NOD hybridoma arm.
-
-  - pmid: 16075062
-    species_context_id: nod_hla_dq8_tg_m12c3_hybridoma
-    condition_ids:
-      - suri_2005_nod_hla_dq8_tg_hybridoma
-    species_context_status: resolved
-    species_context_scope: >-
-      murine M12.C3 B-cell lymphoma fused to HLA-DQ8 transgenic NOD mouse splenocytes
-      expressing introduced human HLA-DQ8
-    species_context_kind: mhc_transgenic
-    species_context_reference: >-
-      https://pmc.ncbi.nlm.nih.gov/articles/PMC1242191/ — Methods, Mice and B cell hybridomas
-    presenting_species: Mus musculus
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: Homo sapiens
-    effector_species: ""
-    mhc_donor_individual: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: "Homo sapiens;Mus musculus"
-    species_context_note: >-
-      Murine B-cell hybridoma derived from HLA-DQ8 transgenic NOD mouse splenocytes presenting
-      endogenous murine self-peptides on introduced human HLA-DQ8. Moved from review_queue_pmids
-      to reviewed_pmids (#46).
-
-  - pmid: 32531997
-    species_context_id: human_hela_kb_orfv_transfectant
-    condition_ids:
-      - muller_2020_hela_kb_orfv
-    species_context_status: resolved
-    species_context_scope: >-
-      human HeLa epithelial cells stably transfected with murine H2-K*b (HeLa-Kb) infected
-      with Orf virus strain D1701 (MOI=5, 20 h)
-    species_context_kind: mhc_transfectant
-    species_context_reference: >-
-      https://pmc.ncbi.nlm.nih.gov/articles/PMC7349966/ — Materials and Methods, Cell lines
-      and MHC ligandome analysis (HeLa-Kb)
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: Mus musculus
-    effector_species: ""
-    mhc_donor_individual: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: "Homo sapiens;Mus musculus;Orf virus"
-    species_context_note: >-
-      Chimeric human HeLa cells stably expressing introduced mouse H2-K*b infected with Orf
-      virus D1701. Cleared from the warn unreviewed chimeric queue (#46).
-
-  - pmid: 41991935
-    species_context_id: mouse_lk35_2_hel_exogenous_pulse
-    condition_ids:
-      - pmid_41991935_lk35_2_hel_pulse
-    species_context_status: resolved
-    species_context_scope: >-
-      murine LK 35.2 B-cell hybridoma pulsed in culture with exogenous hen egg lysozyme
-      (Gallus gallus HEL) for H2-AA*k/AB*k MHC-II elution
-    species_context_kind: exogenous_antigen
-    species_context_reference: >-
-      https://pmc.ncbi.nlm.nih.gov/articles/PMC13087043/ — Methods, MHC-II peptide elution
-      from HEL-pulsed LK 35.2 cells
-    presenting_species: Mus musculus
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    effector_species: ""
-    mhc_donor_individual: ""
-    supported_foreign_species: Gallus gallus
-    reviewed_candidate_species: "Gallus gallus;Mus musculus"
-    species_context_note: >-
-      Native murine H2-Ak presentation on murine LK 35.2 B cells pulsed with exogenous chicken
-      (Gallus gallus) hen egg lysozyme protein; not an engineered MHC chimera. Cleared from
-      the warn unreviewed chimeric queue (#46).
-
-  - pmid: 42155283
-    species_context_id: li_2026_ebv_lcl_fbs_supplement
-    condition_ids:
-      - li_2026_jesthom_ebv_lcl
-      - li_2026_schu_ebv_lcl
-    species_context_status: partial
-    species_context_scope: >-
-      homozygous human IHWG EBV-transformed B-LCLs JESTHOM (HLA-DRB1*01:01) and SCHU
-      (HLA-DRB1*15:01) cultured in FBS-supplemented medium
-    species_context_kind: culture_supplement
-    species_context_reference: >-
-      https://doi.org/10.1016/j.jneuroim.2026.578971 — Methods, EBV-LCL culture and HLA-DR
-      immunopeptidomics
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    effector_species: ""
-    mhc_donor_individual: ""
-    supported_foreign_species: Bos taurus
-    reviewed_candidate_species: "Bos taurus;Hevea brasiliensis;Homo sapiens"
-    species_context_note: >-
-      Native human HLA-DR on cultured human EBV-LCLs JESTHOM and SCHU. Bovine peptides reflect
-      expected FBS culture-supplement uptake on MHC-II; rare non-bovine plant/foreign database
-      hits (e.g. Hevea brasiliensis) are not supported as biological inputs. Cleared from the
-      warn unreviewed chimeric queue (#46).
-
-  - pmid: 42155283
-    species_context_id: li_2026_ms_pbmc_native
-    condition_ids:
-      - li_2026_ms_pbmc
-    species_context_status: resolved
-    species_context_scope: >-
-      primary multiple sclerosis patient PBMCs (HLA class II)
-    species_context_kind: native
-    species_context_reference: >-
-      https://doi.org/10.1016/j.jneuroim.2026.578971 — Methods, MS patient PBMC HLA-II
-      immunopeptidomics
-    presenting_species: Homo sapiens
-    in_vivo_host_species: Homo sapiens
-    lineage_host_species: ""
-    introduced_mhc_species: ""
-    effector_species: ""
-    mhc_donor_individual: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: Homo sapiens
-    species_context_note: >-
-      Direct primary multiple sclerosis patient PBMC arm kept separate from the cultured
-      JESTHOM/SCHU EBV-LCL arms.
-
-  - pmid: 12734347
-    species_context_id: davies_2003_c1r_mouse_qa1b_transfectant
-    condition_ids:
-      - davies_2003_c1r_mouse_qa1b
-    species_context_status: resolved
-    species_context_scope: >-
-      human HMy2.C1R B lymphoblastoid cells transfected with mouse non-classical MHC class Ib Qa-1b (H2-T23)
-    species_context_kind: mhc_transfectant
-    species_context_reference: >-
-      https://doi.org/10.4049/jimmunol.170.10.5027 — Abstract & Methods, Qa-1b elution from HMy2.C1R transfectants
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: Mus musculus
-    effector_species: ""
-    mhc_donor_individual: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: "Homo sapiens;Mus musculus"
-    species_context_note: >-
-      Chimeric non-classical MHC transfectant (#8, #46): human HMy2.C1R presenting cells expressing
-      introduced mouse Qa-1b (H2-T23; recorded in IEDB as H2-Q1). Human Hsp60 peptides presented on
-      mouse Qa-1b are expected from the human presenting-cell background.
-
-  - pmid: 24958902
-    species_context_id: chen_2014_hela_mouse_h2_t23a_t11_transfectant
-    condition_ids:
-      - chen_2014_hela_mouse_h2_t23a_t11
-    species_context_status: resolved
-    species_context_scope: >-
-      human HeLa cells transduced with hybrid mouse non-classical MHC class Ib H2-T11 / H2-T23*a (Qa-1a)
-    species_context_kind: mhc_transfectant
-    species_context_reference: >-
-      https://pmc.ncbi.nlm.nih.gov/articles/PMC4211609/ — Abstract & Methods, H2-T11 / Qa-1a transductants in HeLa
-    presenting_species: Homo sapiens
-    in_vivo_host_species: ""
-    lineage_host_species: ""
-    introduced_mhc_species: Mus musculus
-    effector_species: ""
-    mhc_donor_individual: ""
-    supported_foreign_species: ""
-    reviewed_candidate_species: "Homo sapiens;Mus musculus"
-    species_context_note: >-
-      Chimeric non-classical MHC transfectant (#8, #46): human HeLa presenting cells transduced
-      with mouse MHC class Ib H2-T11 (T11D3) and H2-T23*a (Qa-1a). Human source peptides eluted from
-      mouse H2-T23*a are biologically explained by the human presenting cell line.
+- pmid: 18512783
+  species_context_id: ben_dr10_ebv_lcl_review
+  condition_ids:
+  - ben_dr10_ebv_lcl
+  species_context_status: partial
+  species_context_scope: BEN-DR10 human EBV-transformed B-lymphoblastoid cells
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1002/art.23503 — Methods, HLA-DR10 peptide isolation
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Bos taurus
+  species_context_note: The paper supports a human EBV-LCL and human HLA-DR10. It does not independently
+    establish the single bovine source assignment as biological material presented in this experiment.
+- pmid: 20112406
+  species_context_id: soluble_hla_b27_human_producers
+  condition_ids:
+  - soluble_hla_b_27_05_chondrocytic_hela_producer
+  species_context_status: partial
+  species_context_scope: soluble HLA-B*27:05 secreted by cultured chondrocytic or HeLa producer cells
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1002/art.27257 — Methods and abstract
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Canis lupus familiaris;Mus musculus;Pan troglodytes;Rattus norvegicus
+  species_context_note: The MS material is soluble human HLA made by human producer cells. The paper does
+    not support the four rare non-human source assignments as experimental species inputs.
+- pmid: 21209280
+  species_context_id: human_221_cells_expressing_patr_al
+  condition_ids:
+  - transfected_cells_expressing_patr_al
+  species_context_status: partial
+  species_context_scope: human 721.221 cells secreting transfected chimpanzee Patr-AL
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC3124313/ — Methods, Characterization
+    of Patr-AL and HLA-A peptide pools
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Pan troglodytes
+  supported_foreign_species: ''
+  reviewed_candidate_species: Bos taurus;Homo sapiens
+  species_context_note: Human source peptides on Patr-AL are explained by the human transfectant. Bovine
+    peptide-source assignments and records labeling the host as chimpanzee are not independently supported
+    by the MS methods.
+- pmid: 22299025
+  species_context_id: human_b_and_t_lymphocyte_cultures
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: cloned human B and activated CD4 T lymphocytes used for HLA-DR peptide elution
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC3267721/ — Cell culture reagents
+    and antibodies; HLA-DR peptide elution
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Mus musculus
+  species_context_note: The source describes human lymphocyte cultures. Although B-cell medium contained
+    fetal bovine serum, it does not establish mouse material as the biological origin of the 41 mouse-assigned
+    peptide records.
+- pmid: 22544926
+  species_context_id: human_endothelial_cell_review
+  condition_ids: []
+  species_context_status: unresolved
+  species_context_scope: human vascular endothelial-cell HLA ligand experiments
+  species_context_kind: ''
+  species_context_reference: https://doi.org/10.4049/jimmunol.1101506 — Materials and Methods
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Bos taurus;Mus musculus
+  species_context_note: The accessible primary-source description establishes human endothelial cells
+    but does not independently explain the isolated bovine and mouse peptide-source assignments.
+- pmid: 22898188
+  species_context_id: tap_impaired_hla_e_human_cells
+  condition_ids:
+  - tap_deficient_cells_expressing_hla_e_01_03
+  species_context_status: partial
+  species_context_scope: TAP-impaired human cells used to isolate the alternative HLA-E repertoire
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1016/j.molimm.2012.07.009 — Methods and abstract
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Gallus gallus
+  species_context_note: The HLA-E peptidome came from human TAP-impaired cells. The paper does not independently
+    establish chicken material as a source in that MS system.
+- pmid: 26495903
+  species_context_id: mouse_a20_and_spleen_mhcii
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: murine A20 lymphoma cells and BALB/c or C57BL/6 spleens
+  species_context_kind: native
+  species_context_reference: https://onlinelibrary.wiley.com/doi/10.1002/eji.201545930 — abstract; Supporting
+    Figure 1 and Tables 1B, 2D, 3B
+  presenting_species: Mus musculus
+  in_vivo_host_species: Mus musculus
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Bos taurus
+  species_context_note: The authors explicitly report species-level protein-assignment ambiguity in the
+    supplements. That ambiguity does not establish bovine biological material in the mouse MHC-II eluates.
+- pmid: 26740625
+  species_context_id: hla_dr1_transgenic_mouse_dcs
+  condition_ids:
+  - dcs_from_lymph_nodes_hla_dr1_transgenic_mouse
+  species_context_status: partial
+  species_context_scope: dendritic cells isolated from HLA-DR1 transgenic mice
+  species_context_kind: mhc_transgenic
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC4786700/ — Experimental Procedures,
+    Mice and Treatment; Mouse cDC Preparation
+  presenting_species: Mus musculus
+  in_vivo_host_species: Mus musculus
+  lineage_host_species: ''
+  introduced_mhc_species: Homo sapiens
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus
+  species_context_note: Mouse-source ligands on human HLA-DR1 are supported by the transgenic system.
+    The methods searched mouse proteins and compared conserved human orthologues; they do not establish
+    human tissue as peptide input for the 44 human-source assignments.
+- pmid: 26811146
+  species_context_id: human_c1r_expressing_hla_b27
+  condition_ids:
+  - cell_line_expressing_hla_b_27_05
+  species_context_status: resolved
+  species_context_scope: human HMy2.C1R cells transfected with HLA-B*27:05
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://doi.org/10.1021/acs.jproteome.5b01146 — Supporting Information S3;
+    IEDB assay 2736686
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Homo sapiens
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens
+  species_context_note: The presenting line is human C1R. Macaca mulatta is the origin of the comparison
+    MHC allele, not the source species of either cultured arm.
+- pmid: 26811146
+  species_context_id: human_c1r_expressing_mamu_b08
+  condition_ids:
+  - cell_line_expressing_mamu_b_008_01
+  species_context_status: resolved
+  species_context_scope: human HMy2.C1R cells transfected with Mamu-B*008:01
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://doi.org/10.1021/acs.jproteome.5b01146 — Supporting Information S2;
+    IEDB assay 2736686
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Macaca mulatta
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens
+  species_context_note: Human-source peptides on macaque MHC are expected in this explicitly transfected
+    human cell system.
+- pmid: 26992070
+  species_context_id: human_cell_lines_and_sera_review
+  condition_ids:
+  - ca46_b_cell_lymphoma
+  - healthy_volunteer_sera
+  - hek293_human_embryonic_kidney
+  - hl_60_acute_myeloid_leukemia
+  - maver_1_mantle_cell_lymphoma
+  - melanoma_patient_sera
+  - rpmi8226_multiple_myeloma
+  - thp_1_acute_monocytic_leukemia
+  species_context_status: partial
+  species_context_scope: six human cell lines plus melanoma-patient and healthy-volunteer serum
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1002/pmic.201500445 — Experimental Section and Figure
+    2
+  presenting_species: Homo sapiens
+  in_vivo_host_species: Homo sapiens
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Mus musculus
+  species_context_note: The sampled cellular and soluble-HLA systems are human. The paper does not establish
+    mouse material as the origin of the single mouse-assigned peptide record.
+- pmid: 27893789
+  species_context_id: human_c1r_expressing_dla88
+  condition_ids:
+  - c1r_transfected_with_dla_88_501_01
+  species_context_status: partial
+  species_context_scope: human C1R cells transfected with canine DLA-88*501:01
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC5125661/ — Materials and Methods,
+    Cell Lines; Transfection and Cell Culturing; Table 1
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Canis lupus familiaris
+  supported_foreign_species: ''
+  reviewed_candidate_species: Canis lupus familiaris;Homo sapiens
+  species_context_note: Human-source ligands on canine MHC are supported by the transfectant. The cells
+    themselves are not canine, so canine source-protein assignments require peptide-level evidence and
+    are not validated by this context.
+- pmid: 27893789
+  species_context_id: human_k562_expressing_dla88
+  condition_ids:
+  - k562_transfected_with_dla_88_501_01
+  species_context_status: partial
+  species_context_scope: human K562 cells transfected with canine DLA-88*501:01
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC5125661/ — Materials and Methods,
+    Cell Lines; Transfection and Cell Culturing; Table 1
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Canis lupus familiaris
+  supported_foreign_species: ''
+  reviewed_candidate_species: Canis lupus familiaris;Homo sapiens
+  species_context_note: Human-source ligands on canine MHC are supported by the transfectant. The cells
+    themselves are not canine, so canine source-protein assignments require peptide-level evidence and
+    are not validated by this context.
+- pmid: 28188227
+  species_context_id: hla_b27_transgenic_rat_spleens
+  condition_ids:
+  - hla_b27_transgenic_rat_spleen_erap1_ko
+  - hla_b27_transgenic_rat_spleen_wt
+  species_context_status: partial
+  species_context_scope: spleens from HLA-B*27:05 and human beta-2-microglobulin transgenic rats
+  species_context_kind: mhc_transgenic
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC5383784/ — Experimental Procedures
+    and Table I
+  presenting_species: Rattus norvegicus
+  in_vivo_host_species: Rattus norvegicus
+  lineage_host_species: ''
+  introduced_mhc_species: Homo sapiens
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Rattus norvegicus
+  species_context_note: Rat-source peptides on human HLA-B27 are supported. The MS search used the rat
+    proteome; the 51 human source assignments are not independently shown to be human peptide inputs by
+    the transgene alone.
+- pmid: 28315936
+  species_context_id: mouse_p815_expressing_equine_mhc
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: mouse P815 clones transfected with Eqca-16*00101 or Eqca-1*00201
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC5555743/ — Materials and Methods,
+    MHC purification and peptide elution
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Equus caballus
+  supported_foreign_species: ''
+  reviewed_candidate_species: Mus musculus
+  species_context_note: Mouse-source ligands on equine MHC are explained by the P815 transfectant. The
+    source does not support records that label the presenting host itself as horse.
+- pmid: 29314611
+  species_context_id: human_hla_ii_cell_lines_and_plasma
+  condition_ids:
+  - cell_lines_class_ii
+  - nhl_patient_plasma_shla
+  species_context_status: partial
+  species_context_scope: human Maver-1 and DOHH2 cells plus human plasma soluble HLA-II
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1002/pmic.201700246 — Experimental Section and abstract
+  presenting_species: Homo sapiens
+  in_vivo_host_species: Homo sapiens
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Gallus gallus
+  species_context_note: The study describes human cells and plasma. It does not independently establish
+    chicken material as the source of the 18 chicken-assigned peptide records.
+- pmid: 29393594
+  species_context_id: human_cells_expressing_hla_b27
+  condition_ids:
+  - human_cells_expressing_hla_b27
+  species_context_status: resolved
+  species_context_scope: HeLa and C1R human cells stably expressing HLA-B*27:05, B*27:09, or C67S variants
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://doi.org/10.1002/pmic.201700249 — Experimental Section; PRIDE PXD007756
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Homo sapiens
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens
+  species_context_note: These are cultured human transfectants and must be kept distinct from the transgenic-rat
+    spleen preparations in the same paper.
+- pmid: 29393594
+  species_context_id: hla_b27_transgenic_rat_spleens_lys_p2
+  condition_ids:
+  - hla_b27_transgenic_rat_spleens_lys_p2
+  species_context_status: partial
+  species_context_scope: HLA-B*27:05 and HLA-B*27:05-C67S transgenic rat spleens
+  species_context_kind: mhc_transgenic
+  species_context_reference: https://doi.org/10.1002/pmic.201700249 — Experimental Section; PRIDE PXD007756
+  presenting_species: Rattus norvegicus
+  in_vivo_host_species: Rattus norvegicus
+  lineage_host_species: ''
+  introduced_mhc_species: Homo sapiens
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Rattus norvegicus
+  species_context_note: Rat-source peptides on human HLA-B27 are supported. The paper does not make a
+    human peptide-source assignment in rat spleen valid merely because the transgene is human.
+- pmid: 29615400
+  species_context_id: human_cells_expressing_mouse_h2q
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: human HeLa and 721.221 cells transfected with soluble H-2Dq or H-2Kq
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC5984706/ — Methods, Cell lines,
+    transfection, and production of MHC complexes
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Mus musculus
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens
+  species_context_note: Human-source ligands on mouse H-2q are supported for the transfected human-cell
+    experiments.
+- pmid: 29615400
+  species_context_id: native_mouse_h2q_tumors
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: MMTV-PyMT tumors grown in FVB mice and harvested for native H-2q elution
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC5984706/ — Methods, MMTV-PyMT tumors
+    and MHC peptide isolation
+  presenting_species: Mus musculus
+  in_vivo_host_species: Mus musculus
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Mus musculus
+  species_context_note: This native mouse-tumor arm is a separate experiment from the human-cell H-2q
+    transfectants.
+- pmid: 30484775
+  species_context_id: human_helam_tapbpr_immunopeptidome
+  condition_ids:
+  - helam_tapbpr_ko_ifng_tapbpr_m29
+  - helam_tapbpr_ko_ifng_tapbpr_og30l
+  - helam_tapbpr_ko_ifng_tapbpr_oloop
+  - helam_tapbpr_ko_ifng_tapbpr_wt
+  species_context_status: resolved
+  species_context_scope: human HeLaM cells expressing TAPBPR variants for immunopeptidomic analysis
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC6307860/ — Methods, Cell culture;
+    Immunopeptidomic analysis
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: ''
+  species_context_note: The curated MS arm is a human HeLaM immunopeptidome and is distinct from the paper's
+    peptide-exchange assays in other species systems.
+- pmid: 30484775
+  species_context_id: mouse_mhc_ovalbumin_assay
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: mouse MHC assay using an ovalbumin-derived model peptide
+  species_context_kind: exogenous_antigen
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC6307860/ — peptide-exchange assay
+    Methods
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: Gallus gallus
+  reviewed_candidate_species: Gallus gallus
+  species_context_note: The one chicken-source/mouse-MHC candidate belongs to an ovalbumin model peptide
+    assay, not to the human HeLaM immunopeptidome. PMID-wide context would conflate those experiments.
+- pmid: 30573663
+  species_context_id: human_lg2_hla_do_cell_culture
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: human LG-2 wild-type and HLA-DO knockout cell cultures
+  species_context_kind: culture_supplement
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC6398211/ — Methods, CRISPR/Cas9
+    knockout and cell culture; database search
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: Bos taurus
+  reviewed_candidate_species: Bos taurus
+  species_context_note: LG-2 cells were grown with fetal bovine serum, the search included a bovine FASTA,
+    and the paper discusses extracellular medium components. Bovine-source candidates are independently
+    plausible for this culture arm.
+- pmid: 30573663
+  species_context_id: mouse_splenic_b_cells_h2o
+  condition_ids:
+  - mouse_splenocytes_do_ko
+  - mouse_splenocytes_wt
+  species_context_status: partial
+  species_context_scope: splenic B cells from H2-O-deficient and wild-type mice
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC6398211/ — Methods, mice and mouse
+    B-cell isolation
+  presenting_species: Mus musculus
+  in_vivo_host_species: Mus musculus
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Bos taurus
+  species_context_note: The ex vivo mouse B-cell MHC-II preparation is supported. The primary source does
+    not independently establish the single bovine-source record in this mouse arm.
+- pmid: 32502341
+  species_context_id: human_ebv_b_lcl_tmt
+  condition_ids:
+  - b_lcl_tmt
+  species_context_status: resolved
+  species_context_scope: cultured human EBV-transformed B-LCL used for the deposited TMT preparation
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1021/acs.analchem.0c01545 — Supporting Figures S1-S3;
+    PRIDE PXD017918
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens
+  species_context_note: This is the deposited B-LCL material and is separate from the paper's B-ALL xenograft
+    model.
+- pmid: 32502341
+  species_context_id: human_b_all_in_nsg_mouse
+  condition_ids:
+  - b_all_10h080_xenograft
+  species_context_status: resolved
+  species_context_scope: human B-ALL 10H080 expanded in NSG mice and recovered from mouse spleens
+  species_context_kind: xenograft
+  species_context_reference: https://doi.org/10.1021/acs.analchem.0c01545 — Supporting Figures S4-S5;
+    US20230158132, Examples 1 and 3
+  presenting_species: Homo sapiens
+  in_vivo_host_species: Mus musculus
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens
+  species_context_note: The leukemic cells were transplanted into NSG mice and isolated from spleens 30-60
+    days later, so this arm is a literature-supported xenograft.
+- pmid: 33725478
+  species_context_id: mouse_dcs_with_ova_and_hel
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: mouse dendritic-cell antigen processing and immunization with ovalbumin or hen
+    egg lysozyme
+  species_context_kind: exogenous_antigen
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8046741/ — Methods, in vitro antigen
+    processing of HEL and OVA; mouse immunization
+  presenting_species: Mus musculus
+  in_vivo_host_species: Mus musculus
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: Gallus gallus
+  reviewed_candidate_species: Gallus gallus
+  species_context_note: Chicken-source candidates are independently explained by deliberate OVA and HEL
+    exposure in mouse antigen-processing experiments.
+- pmid: 39111711
+  species_context_id: pdx_derived_human_cell_line
+  condition_ids:
+  - pdx_derived_cell_line_ifn_gamma
+  - pdx_derived_cell_line_untreated
+  species_context_status: resolved
+  species_context_scope: cultured human pancreatic-cancer cell line derived after passage as a patient-derived
+    xenograft
+  species_context_kind: xenograft_derived_culture
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC11405902/ — Experimental Design;
+    PDX Cell Line; Figure 3; https://pmc.ncbi.nlm.nih.gov/articles/PMC5215250/ — Methods
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: Mus musculus
+  introduced_mhc_species: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens
+  species_context_note: Xenograft passage is part of the lineage, but the material subjected to immunopeptidomics
+    was a cultured human PDX-derived cell line. IFN-gamma treated and untreated cultures are distinct
+    arms.
+- pmid: 39111711
+  species_context_id: native_human_tumor_biopsies
+  condition_ids:
+  - patient_tumor_biopsies
+  species_context_status: resolved
+  species_context_scope: three snap-frozen human tumor biopsies
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC11405902/ — Experimental Design;
+    Patient Tumor Material
+  presenting_species: Homo sapiens
+  in_vivo_host_species: Homo sapiens
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens
+  species_context_note: These are direct patient tumor specimens and are separate from the PDX-derived
+    cultured cell line.
+- pmid: 42199926
+  species_context_id: hct116_dla_transductants
+  condition_ids:
+  - hct116_dla_88_003_02
+  - hct116_dla_88_012_01
+  - hct116_dla_88_501_01
+  species_context_status: resolved
+  species_context_scope: Three DLA-transduced HCT116 HLA-I KO cell lines
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC13200046/ — Results, Table 1, Figure
+    1 and STAR Methods
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  introduced_mhc_species: Canis lupus familiaris
+  species_context_note: Human peptide-source cells express introduced canine MHC; this is not native canine
+    protein translation. DLA-88*501:01 construct is reported with AA21 P > L.
+- pmid: 42199926
+  species_context_id: native_canine_tumors
+  condition_ids:
+  - 163828a_bb7_6
+  - bogey_bb7_6
+  - lily_h58a
+  - lola_bb7_6
+  - lola_h58a
+  species_context_status: resolved
+  species_context_scope: Five IPs from four canine tumors; two Lola IPs share a specimen
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC13200046/ — Results, Table 1, Figure
+    1 and STAR Methods
+  presenting_species: Canis lupus familiaris
+  in_vivo_host_species: Canis lupus familiaris
+  introduced_mhc_species: ''
+  species_context_note: Endogenous dog tumors; donor RNA typing does not establish individual peptide
+    restrictions. Added from offline source review after the v2 corpus coverage snapshot.
+- pmid: 42402043
+  species_context_id: hla_a2_dr1_tg_mouse_spleen_tgondii
+  condition_ids:
+  - liang_2026_hla_a2_tg_mouse_spleen_tgondii
+  species_context_status: resolved
+  species_context_scope: splenocytes from Toxoplasma gondii-infected HLA-A*02:01/DRB1*01:01 transgenic
+    mice (days 1-42 post-infection, mild acid elution)
+  species_context_kind: mhc_transgenic
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC13348963/ — Abstract and Methods,
+    HLA-A*02:01/DRB1*01:01 transgenic mice and mild acid elution
+  presenting_species: Mus musculus
+  in_vivo_host_species: Mus musculus
+  lineage_host_species: ''
+  introduced_mhc_species: Homo sapiens
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Mus musculus;Toxoplasma gondii
+  species_context_note: Toxoplasma gondii pathogen peptides eluted by mild acid elution from transgenic
+    Mus musculus splenocytes expressing introduced human HLA-A*02:01. Added after extending host-axis
+    chimerism detection to pathogen-infected MHC-transgenic systems (#46).
+- pmid: 15240697
+  species_context_id: rat_rinm5f_hla_dr0401_transfectant
+  condition_ids:
+  - muntasell_2004_rinm5f_hla_dr0401
+  species_context_status: resolved
+  species_context_scope: rat RINm5F pancreatic beta-cell insulinoma transfected with human HLA-DRB1*04:01
+    (+/- human invariant chain CD74 and HLA-DM)
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://doi.org/10.4049/jimmunol.173.2.1081 — Materials and Methods, Cell
+    lines and transfections (RINm5F-DR4, -DR4Ii, -DR4IiDM)
+  presenting_species: Rattus norvegicus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Homo sapiens
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Rattus norvegicus
+  species_context_note: Endogenous rat pancreatic beta-cell proteome peptides presented on introduced
+    human HLA-DRB1*04:01 in cultured rat RINm5F insulinoma transfectants. Moved from review_queue_pmids
+    to reviewed_pmids during Wave 8 chimeric curation (#46).
+- pmid: 16075062
+  species_context_id: nod_wt_m12c3_iag7_hybridoma
+  condition_ids:
+  - suri_2005_nod_iag7_hybridoma
+  species_context_status: resolved
+  species_context_scope: murine M12.C3 B-cell lymphoma fused to wild-type NOD mouse splenocytes expressing
+    native murine H2-AA*d/AB*g7
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC1242191/ — Methods, Mice and B cell
+    hybridomas
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Mus musculus
+  species_context_note: Native murine H2-Ag7 arm of Suri 2005 (M12.C3 x WT NOD mouse hybridoma). Kept
+    separate from the chimeric HLA-DQ8 transgenic NOD hybridoma arm.
+- pmid: 16075062
+  species_context_id: nod_hla_dq8_tg_m12c3_hybridoma
+  condition_ids:
+  - suri_2005_nod_hla_dq8_tg_hybridoma
+  species_context_status: resolved
+  species_context_scope: murine M12.C3 B-cell lymphoma fused to HLA-DQ8 transgenic NOD mouse splenocytes
+    expressing introduced human HLA-DQ8
+  species_context_kind: mhc_transgenic
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC1242191/ — Methods, Mice and B cell
+    hybridomas
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Homo sapiens
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus
+  species_context_note: Murine B-cell hybridoma derived from HLA-DQ8 transgenic NOD mouse splenocytes
+    presenting endogenous murine self-peptides on introduced human HLA-DQ8. Moved from review_queue_pmids
+    to reviewed_pmids (#46).
+- pmid: 32531997
+  species_context_id: human_hela_kb_orfv_transfectant
+  condition_ids:
+  - muller_2020_hela_kb_orfv
+  species_context_status: resolved
+  species_context_scope: human HeLa epithelial cells stably transfected with murine H2-K*b (HeLa-Kb) infected
+    with Orf virus strain D1701 (MOI=5, 20 h)
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC7349966/ — Materials and Methods,
+    Cell lines and MHC ligandome analysis (HeLa-Kb)
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Mus musculus
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus;Orf virus
+  species_context_note: Chimeric human HeLa cells stably expressing introduced mouse H2-K*b infected with
+    Orf virus D1701. Cleared from the warn unreviewed chimeric queue (#46).
+- pmid: 41991935
+  species_context_id: mouse_lk35_2_hel_exogenous_pulse
+  condition_ids:
+  - pmid_41991935_lk35_2_hel_pulse
+  species_context_status: resolved
+  species_context_scope: murine LK 35.2 B-cell hybridoma pulsed in culture with exogenous hen egg lysozyme
+    (Gallus gallus HEL) for H2-AA*k/AB*k MHC-II elution
+  species_context_kind: exogenous_antigen
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC13087043/ — Methods, MHC-II peptide
+    elution from HEL-pulsed LK 35.2 cells
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: Gallus gallus
+  reviewed_candidate_species: Gallus gallus;Mus musculus
+  species_context_note: Native murine H2-Ak presentation on murine LK 35.2 B cells pulsed with exogenous
+    chicken (Gallus gallus) hen egg lysozyme protein; not an engineered MHC chimera. Cleared from the
+    warn unreviewed chimeric queue (#46).
+- pmid: 42155283
+  species_context_id: li_2026_ebv_lcl_fbs_supplement
+  condition_ids:
+  - li_2026_jesthom_ebv_lcl
+  - li_2026_schu_ebv_lcl
+  species_context_status: partial
+  species_context_scope: homozygous human IHWG EBV-transformed B-LCLs JESTHOM (HLA-DRB1*01:01) and SCHU
+    (HLA-DRB1*15:01) cultured in FBS-supplemented medium
+  species_context_kind: culture_supplement
+  species_context_reference: https://doi.org/10.1016/j.jneuroim.2026.578971 — Methods, EBV-LCL culture
+    and HLA-DR immunopeptidomics
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: Bos taurus
+  reviewed_candidate_species: Bos taurus;Hevea brasiliensis;Homo sapiens
+  species_context_note: Native human HLA-DR on cultured human EBV-LCLs JESTHOM and SCHU. Bovine peptides
+    reflect expected FBS culture-supplement uptake on MHC-II; rare non-bovine plant/foreign database hits
+    (e.g. Hevea brasiliensis) are not supported as biological inputs. Cleared from the warn unreviewed
+    chimeric queue (#46).
+- pmid: 42155283
+  species_context_id: li_2026_ms_pbmc_native
+  condition_ids:
+  - li_2026_ms_pbmc
+  species_context_status: resolved
+  species_context_scope: primary multiple sclerosis patient PBMCs (HLA class II)
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1016/j.jneuroim.2026.578971 — Methods, MS patient PBMC
+    HLA-II immunopeptidomics
+  presenting_species: Homo sapiens
+  in_vivo_host_species: Homo sapiens
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens
+  species_context_note: Direct primary multiple sclerosis patient PBMC arm kept separate from the cultured
+    JESTHOM/SCHU EBV-LCL arms.
+- pmid: 12734347
+  species_context_id: davies_2003_c1r_mouse_qa1b_transfectant
+  condition_ids:
+  - davies_2003_c1r_mouse_qa1b
+  species_context_status: resolved
+  species_context_scope: human HMy2.C1R B lymphoblastoid cells transfected with mouse non-classical MHC
+    class Ib Qa-1b (H2-T23)
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://doi.org/10.4049/jimmunol.170.10.5027 — Abstract & Methods, Qa-1b
+    elution from HMy2.C1R transfectants
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Mus musculus
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus
+  species_context_note: 'Chimeric non-classical MHC transfectant (#8, #46): human HMy2.C1R presenting
+    cells expressing introduced mouse Qa-1b (H2-T23; recorded in IEDB as H2-Q1). Human Hsp60 peptides
+    presented on mouse Qa-1b are expected from the human presenting-cell background.'
+- pmid: 24958902
+  species_context_id: chen_2014_hela_mouse_h2_t23a_t11_transfectant
+  condition_ids:
+  - chen_2014_hela_mouse_h2_t23a_t11
+  species_context_status: resolved
+  species_context_scope: human HeLa cells transduced with hybrid mouse non-classical MHC class Ib H2-T11
+    / H2-T23*a (Qa-1a)
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC4211609/ — Abstract & Methods, H2-T11
+    / Qa-1a transductants in HeLa
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Mus musculus
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus
+  species_context_note: 'Chimeric non-classical MHC transfectant (#8, #46): human HeLa presenting cells
+    transduced with mouse MHC class Ib H2-T11 (T11D3) and H2-T23*a (Qa-1a). Human source peptides eluted
+    from mouse H2-T23*a are biologically explained by the human presenting cell line.'
+- pmid: 25428506
+  species_context_id: yadav_2014_mc38_tramp_c1_mouse_tumors
+  condition_ids:
+  - yadav_2014_mc38
+  - yadav_2014_tramp_c1
+  species_context_status: partial
+  species_context_scope: murine C57BL/6 MC-38 colon carcinoma and TRAMP-C1 prostate tumor lines
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1038/nature14001 — Methods, MHC-I peptide isolation from
+    MC-38 and TRAMP-C1
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus
+  species_context_note: Native murine H-2Kb/Db MHC-I peptidomes from MC-38 and TRAMP-C1 lines. Five Homo
+    sapiens keratin/ortholog assignments are contaminant or database-homology artifacts rather than human
+    biological material (#46).
+- pmid: 25135637
+  species_context_id: trujillo_2014_human_cells_native
+  condition_ids:
+  - trujillo_2014_human_blcl_class1
+  - trujillo_2014_human_blcl_class2
+  - trujillo_2014_human_c1r
+  species_context_status: resolved
+  species_context_scope: human EBV B-LCL and HMy2.C1R cell lines analyzed for cysteine-modified HLA ligands
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC4183829/ — Experimental Procedures,
+    Cell lines and MHC-peptide elution
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens
+  species_context_note: Native human HLA-I and HLA-II arms kept distinct from the murine NOD/DC2.4 arms
+    within the same multi-species study (#46).
+- pmid: 25135637
+  species_context_id: trujillo_2014_mouse_cells_native
+  condition_ids:
+  - trujillo_2014_mouse_dc24_vacv
+  - trujillo_2014_mouse_nit1_ifng
+  - trujillo_2014_mouse_nod_tissue
+  species_context_status: resolved
+  species_context_scope: murine NOD pancreas/NIT-1 and C57BL/6 DC2.4 cells analyzed for cysteine-modified
+    H-2 ligands
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC4183829/ — Experimental Procedures,
+    Murine cell lines and tissues
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Mus musculus
+  species_context_note: Native murine H-2 arms (NOD tissue, NIT-1 + IFN-gamma, DC2.4 + vaccinia) separated
+    cleanly from the human B-LCL/C1R arms (#46).
+- pmid: 28935714
+  species_context_id: draheim_2017_mutudc_pberghei_mouse
+  condition_ids:
+  - draheim_2017_mutudc_pberghei
+  species_context_status: partial
+  species_context_scope: C57BL/6 murine splenic DC line MutuDC incubated with Plasmodium berghei-parasitized
+    mouse RBCs
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC5666312/ — Materials and Methods,
+    MHC-II immunopeptidomics of MutuDC
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus
+  species_context_note: Native C57BL/6 murine MutuDC I-Ab presentation of mouse self and P. berghei parasite
+    peptides. Twenty-six Homo sapiens assignments reflect conserved ortholog/contaminant database hits
+    rather than human biological material (#46).
+- pmid: 18250455
+  species_context_id: karunakaran_2008_mouse_bmdc_chlamydia
+  condition_ids:
+  - karunakaran_2008_bmdc_chlamydia_class_i
+  - karunakaran_2008_bmdc_chlamydia_class_ii
+  species_context_status: partial
+  species_context_scope: C57BL/6 bone marrow-derived murine dendritic cells infected with Chlamydia muridarum
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.4049/jimmunol.180.4.2459 — Materials and Methods, BMDC
+    infection and MHC elution
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Bos taurus;Mus musculus
+  species_context_note: Native C57BL/6 murine BMDC MHC-I/II presentation during Chlamydia muridarum infection.
+    One Bos taurus assignment is not independently established as bovine biological material (#46).
+- pmid: 20934997
+  species_context_id: bade_doding_2011_hek293_hla_b41
+  condition_ids:
+  - bade_doding_2011_hek293_b4101
+  - bade_doding_2011_hek293_b4102
+  - bade_doding_2011_hek293_b4103
+  - bade_doding_2011_hek293_b4104
+  - bade_doding_2011_hek293_b4105
+  - bade_doding_2011_hek293_b4106
+  species_context_status: partial
+  species_context_scope: human HEK293 cells secreting recombinant soluble HLA-B*41:01 through HLA-B*41:06
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC3012774/ — Design and Methods, Soluble
+    HLA-B*41 production in HEK293
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Bos taurus;Homo sapiens
+  species_context_note: Native human HLA-B*41 secreted by human HEK293 producer cells. One bovine albumin
+    hit reflects unverified culture-serum contamination rather than intentional foreign-species input
+    (#46).
+- pmid: 8315383
+  species_context_id: chicz_1993_human_ebv_lcl_hla_dr
+  condition_ids:
+  - chicz_1993_ebv_lcl_hla_dr
+  species_context_status: partial
+  species_context_scope: human EBV-transformed B-LCLs cultured in bovine serum for HLA-DR2/3/4/7/8 elution
+  species_context_kind: culture_supplement;native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC2191090/ — Abstract & Results, Exogenous
+    bovine serum proteins bound to HLA-DR
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: Bos taurus
+  reviewed_candidate_species: Bos taurus;Homo sapiens;Rattus norvegicus
+  species_context_note: Primary paper explicitly documents exogenous bovine serum proteins bound to every
+    HLA-DR allele (27 Bos taurus rows = culture_supplement). Two Rattus norvegicus conserved-ortholog
+    assignments are not rat inputs (#46).
+- pmid: 12391225
+  species_context_id: lippolis_2002_priess_ebv_lcl_dr0401
+  condition_ids:
+  - lippolis_2002_priess_dr0401
+  species_context_status: resolved
+  species_context_scope: human PRIESS EBV-transformed B-LCL cultured in FBS-supplemented medium for HLA-DR*04:01
+    elution
+  species_context_kind: culture_supplement;native
+  species_context_reference: https://doi.org/10.4049/jimmunol.169.9.5089 — Materials and Methods & Table
+    I, Bovine serotransferrin nested set
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: Bos taurus
+  reviewed_candidate_species: Bos taurus;Homo sapiens
+  species_context_note: Human PRIESS EBV-LCL HLA-DRB1*04:01 nested-set study; 11 bovine serotransferrin
+    peptides reflect expected MHC-II endocytic presentation of FBS culture-medium protein (#46).
+- pmid: 16479539
+  species_context_id: suri_2006_mouse_h2kd_native
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: murine NOD splenocytes and C57BL/6 RMA/RMA-S cells expressing native H-2Kd
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1002/eji.200526235 — Abstract & Materials and Methods,
+    Normal and TAP-deficient H-2Kd lines
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus
+  species_context_note: Native murine H-2Kd presentation in NOD splenocytes and RMA/RMA-S lines; kept
+    distinct from the human T2-Kd transfectant arm in the same paper (#46).
+- pmid: 16479539
+  species_context_id: suri_2006_human_t2_mouse_h2kd_transfectant
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: human TAP-deficient T2 cells transfected with murine H-2Kd
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://doi.org/10.1002/eji.200526235 — Materials and Methods, TAP-deficient
+    T2-Kd transfectant
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Mus musculus
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus
+  species_context_note: 'Chimeric TAP-deficient transfectant: human T2 presenting cells expressing introduced
+    mouse H-2Kd. Conserved-ortholog Mus musculus IEDB source assignments on T2 rows reflect sequence identity
+    with human self proteins (#46).'
+- pmid: 11465105
+  species_context_id: dongre_2001_mouse_iab_apc_native
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: murine C57BL/6 activated B cells and macrophages expressing native I-Ab
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1002/1521-4141(200105)31:5<1485::AID-IMMU1485>3.0.CO;2-A
+    — Abstract & Methods, I-Ab elution from B6 APCs
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Bos taurus;Mus musculus
+  species_context_note: Native C57BL/6 murine I-Ab peptidome from B cells and macrophages. Three Bos taurus
+    assignments are not independently established as bovine inputs beyond culture medium (#46).
+- pmid: 12042320
+  species_context_id: ramos_2002_human_c1r_hla_b27
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: human HMy2.C1R transfectants expressing HLA-B*27:05 and HLA-B*27:09
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1074/jbc.M204155200 — Experimental Procedures, C1R-B*27:05
+    and C1R-B*27:09 transfectants
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus;Rattus norvegicus;Sus scrofa
+  species_context_note: Human HMy2.C1R cells expressing human HLA-B*27:05/*27:09. Non-human mammalian
+    assignments (ribosomal/ubiquitin proteins) are conserved-sequence database hits rather than non-human
+    material (#46).
+- pmid: 18160138
+  species_context_id: marcilla_2008_human_pbmc_hla_b27
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: primary peripheral blood mononuclear cells from a healthy HLA-B*27:05 human donor
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1016/j.imlet.2007.11.011 — Abstract & Materials and Methods,
+    Primary donor PBMC HLA-B27 elution
+  presenting_species: Homo sapiens
+  in_vivo_host_species: Homo sapiens
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Rattus norvegicus
+  species_context_note: Direct ex vivo healthy human donor PBMC HLA-B*27:05 elution. One Rattus norvegicus
+    ribosomal protein S25 hit is a conserved mammalian ortholog assignment (#46).
+- pmid: 27550523
+  species_context_id: malaker_2017_human_melanoma_ebv_lcl_mhcii
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: human melanoma cell lines and matched EBV-LCL cultured in FBS-supplemented medium
+    for MHC-II glycopeptide elution
+  species_context_kind: culture_supplement;native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC5218890/ — Results & SI Table 1,
+    11 bovine glycopeptides from FBS
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: Bos taurus
+  reviewed_candidate_species: Bos taurus;Homo sapiens
+  species_context_note: Primary paper (PMC5218890) explicitly documents 11 bovine glycopeptides originating
+    from fetal bovine serum in cell culture medium alongside 93 human MHC-II glycopeptides (#46).
+- pmid: 11801660
+  species_context_id: suri_2002_mouse_iag7_apc
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: murine APCs expressing wild-type or beta57 mutant I-Ag7
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.4049/jimmunol.168.3.1235 — Abstract & Materials and Methods,
+    Murine I-Ag7 APC elution
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Bos taurus;Cavia porcellus;Homo sapiens;Mus musculus;Sus scrofa
+  species_context_note: Native murine I-Ag7 presentation in cultured mouse APCs; non-mouse mammalian database
+    assignments reflect FBS or conserved-ortholog sequence matches not independently verified as foreign
+    inputs (#46).
+- pmid: 24244658
+  species_context_id: van_haren_2013_human_dc_fviii_ova
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: human monocyte-derived dendritic cells pulsed with exogenous chicken ovalbumin
+    and human FVIII
+  species_context_kind: exogenous_antigen;native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC3828219/ — Abstract & Materials
+    and Methods, Ovalbumin and FVIII pulsing of human moDCs
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: Gallus gallus
+  reviewed_candidate_species: Gallus gallus;Homo sapiens
+  species_context_note: Primary paper (PMC3828219) explicitly pulses human moDCs with chicken ovalbumin
+    (18 Gallus gallus rows) and human coagulation factor VIII for HLA-DR elution (#46).
+- pmid: 16393994
+  species_context_id: suri_2006_mouse_iep_apc
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: murine B6.P APCs expressing native I-Ep
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.4049/jimmunol.176.2.1062 — Abstract & Materials and Methods,
+    Murine I-Ep peptide elution
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: Mus musculus
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Bos taurus;Mus musculus
+  species_context_note: Native murine B6.P I-Ep presentation probed with murine 2.102 T cells. Four Bos
+    taurus assignments are not independently documented as bovine inputs (#46).
+- pmid: 15565337
+  species_context_id: diaz_2005_human_ebv_lcl_hla_dp2
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: human EBV-transformed B-LCLs eluted for HLA-DP2 ligands
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1007/s00251-004-0735-5 — Abstract & Materials and Methods,
+    EBV-LCL HLA-DP2 peptide elution
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Bos taurus;Canis lupus familiaris;Homo sapiens;Sus scrofa
+  species_context_note: Native human EBV-LCL HLA-DP2 elution; rare bovine/canine/porcine hits reflect
+    FBS or conserved mammalian database matches rather than confirmed non-human biological material (#46).
+- pmid: 15118850
+  species_context_id: bade_doding_2004_human_ebv_lcl_hla_a6602
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: human B-LCL transfectants secreting recombinant soluble HLA-A*66:02
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1007/s00251-004-0677-y — Abstract & Materials and Methods,
+    Recombinant soluble HLA-A*66:02
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Bos taurus;Homo sapiens
+  species_context_note: Human producer cells secreting human HLA-A*66:02. One Bos taurus alpha-2-HS-glycoprotein
+    hit is unverified serum carryover (#46).
+- pmid: 12939341
+  species_context_id: macdonald_2003_human_ebv_lcl_hla_b44
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: human EBV-LCLs expressing HLA-B*44:02 and HLA-B*44:03
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC2194191/ — Materials and Methods,
+    HLA-B*44:02 and B*44:03 peptide elution
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus
+  species_context_note: Native human HLA-B*44:02/B*44:03 elution from human B-LCLs. Two Mus musculus ribosomal
+    protein S5 hits are conserved-ortholog database assignments (#46).
+- pmid: 12648094
+  species_context_id: sharif_2003_mouse_lcell_bola_drb3_transfectant
+  condition_ids:
+  - sharif_2003_bola_drb3_12_01
+  - sharif_2003_bola_drb3_27_03
+  species_context_status: resolved
+  species_context_scope: murine L-cell fibroblasts transfected with bovine BoLA-DRB3*12:01 or *27:03 (plus
+    homozygous cattle PBMCs for *27:03) cultured in FBS
+  species_context_kind: culture_supplement;mhc_transfectant
+  species_context_reference: https://doi.org/10.1046/j.1365-2052.2003.00961.x — Abstract & Methods, BoLA-DRB3
+    transfectants and foreign culture-medium peptides
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Bos taurus
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: Bos taurus
+  reviewed_candidate_species: Bos taurus;Mus musculus
+  species_context_note: 'Chimeric cross-species MHC-II transfectant: murine L-cell fibroblasts expressing
+    bovine BoLA-DRB3*12:01 or *27:03 (and bovine PBMCs for *27:03), with primary paper explicitly documenting
+    bovine serum culture-medium ligands alongside mouse self peptides (#46).'
+- pmid: 12756272
+  species_context_id: seamons_2003_b10pl_mouse_mbp_pulsed_apc
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: B10.PL murine splenocytes pulsed with exogenous whole myelin basic protein (MBP)
+    for I-Au elution
+  species_context_kind: exogenous_antigen;native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC2193784/ — Materials and Methods
+    & Results, MBP-pulsed B10.PL splenocytes
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: Mus musculus
+  mhc_donor_individual: ''
+  supported_foreign_species: Rattus norvegicus
+  reviewed_candidate_species: Mus musculus;Rattus norvegicus
+  species_context_note: B10.PL mouse splenocytes pulsed with exogenous whole MBP and probed with MBP-specific
+    murine TCR-transgenic T cells; IEDB maps the conserved N-terminal Ac1-18 and 121-150 MBP sequences
+    to Rattus norvegicus (#46).
+- pmid: 10380706
+  species_context_id: seeger_1999_human_c1r_hla_a6601
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: human HMy2.C1R cells transfected with human HLA-A*66:01
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1007/s002510050539 — Title & IEDB assay curation, C1R-A*66:01
+    elution
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens
+  species_context_note: Native human HLA-A*66:01 expressed in human HMy2.C1R cells; no cross-species presentation
+    (#46).
+- pmid: 21037588
+  species_context_id: hartman_2010_cell_free_hla_dr1_exogenous
+  condition_ids:
+  - hartman_2010_cell_free_dr1_dm_plus
+  species_context_status: resolved
+  species_context_scope: cell-free recombinant human HLA-DR1 + HLA-DM + cathepsins B/H/S digesting exogenous
+    bovine type II collagen and pathogen antigens
+  species_context_kind: exogenous_antigen
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC3058316/ — Abstract & Methods, Cell-free
+    HLA-DR1 processing of bCII, HA1, and LSA-NRC
+  presenting_species: ''
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: Bos taurus
+  reviewed_candidate_species: Bos taurus
+  species_context_note: 'Cell-free reductionist human HLA-DR1 + HLA-DM biochemical assay (no presenting
+    cell) processing exogenous bovine type II collagen (bCII) plus influenza HA1 and P. falciparum LSA-NRC
+    (#46, #1096).'
+- pmid: 1319610
+  species_context_id: hunt_1992_mouse_a20_iad_native
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: murine A20 B-cell lymphoma line expressing native I-Ad
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1126/science.1319610 — Abstract & Methods, Murine I-Ad
+    peptide elution from A20 cells
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Gallus gallus;Mus musculus
+  species_context_note: Murine A20 I-Ad elution study; exogenous chicken ovalbumin / phage repressor control
+    rows are not separated at arm level in IEDB (#46).
+- pmid: 8981922
+  species_context_id: boisgerault_1996_human_c1r_hla_b27
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: human HMy2.C1R cells expressing HLA-B*27:05 and HLA-B*27:03
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC507741/ — Abstract & Methods, C1R-B*27:05
+    and B*27:03 peptide elution
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Rattus norvegicus
+  species_context_note: Native human HLA-B*27:05/*27:03 expressed in human HMy2.C1R cells. One Rattus
+    norvegicus 60S ribosomal protein L36 hit is a conserved-ortholog database assignment (#46).
+- pmid: 29974988
+  species_context_id: gouw_2018_human_dc_bovine_whey
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: human monocyte-derived dendritic cells pulsed with hydrolysed cow's milk whey
+    (Bos taurus beta-lactoglobulin)
+  species_context_kind: exogenous_antigen
+  species_context_reference: https://doi.org/10.1111/cea.13223 — Abstract & Methods, ProPresent HLA-DRB1
+    elution of hydrolysed bovine whey
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: Homo sapiens
+  mhc_donor_individual: ''
+  supported_foreign_species: Bos taurus
+  reviewed_candidate_species: Bos taurus;Homo sapiens
+  species_context_note: Human DCs explicitly pulsed with hydrolysed cow's milk whey formula (Bos taurus
+    beta-lactoglobulin) and validated with human cow's milk-specific T cell lines (#46).
+- pmid: 23382674
+  species_context_id: croft_2013_mouse_dc24_vacv_ova
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: C57BL/6 murine DC2.4 cells infected with recombinant vaccinia virus WR-NP-S-GFP
+    encoding chicken ovalbumin SIINFEKL
+  species_context_kind: exogenous_antigen
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC3561264/ — Results & Materials and
+    Methods, DC2.4 infected with VACV WR-NP-S-GFP
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: Mus musculus
+  mhc_donor_individual: ''
+  supported_foreign_species: Gallus gallus
+  reviewed_candidate_species: Gallus gallus;Mus musculus
+  species_context_note: Primary paper (PMC3561264) explicitly infects C57BL/6 murine DC2.4 cells with
+    recombinant vaccinia virus expressing chicken ovalbumin SIINFEKL (Gallus gallus) alongside native
+    VACV epitopes (#46).
+- pmid: 9064319
+  species_context_id: tallquist_1996_mouse_h2kbm_native
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: murine H-2Kbm8/Kbm3 splenocytes and BW5147 cells probed with murine 2C CD8+ T
+    cells
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC2192781/ — Materials and Methods,
+    Murine BW5147 and H-2bm8/bm3 elution
+  presenting_species: Mus musculus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: Mus musculus
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Mus musculus
+  species_context_note: Native murine H-2Kbm3/Kbm8 presentation of mouse MLRQ allopeptide dEV-8 recognized
+    by murine 2C CD8+ T cells; separated from the human T2 transfectant arm (#46).
+- pmid: 9064319
+  species_context_id: tallquist_1996_human_t2_mouse_h2kbm3_transfectant
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: human T2 cells transfected with murine H-2Kbm3 / H-2Kbm8 probed with murine 2C
+    CD8+ T cells
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC2192781/ — Materials and Methods,
+    T2 cells transfected with Kbm8 and Kbm3
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Mus musculus
+  effector_species: Mus musculus
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus
+  species_context_note: 'Three-axis chimeric system: human T2 presenting cells transfected with murine
+    H-2Kbm3/Kbm8 and probed by murine 2C alloreactive CD8+ T cells (#46).'
+- pmid: 7604034
+  species_context_id: davenport_1995_human_ebv_lcl_hla_dr13
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: human EBV-transformed B-LCLs eluted for HLA-DRB1*13:01 and DRB1*13:02 ligands
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC41559/ — Materials and Methods,
+    EBV-LCL HLA-DR13 peptide elution
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens
+  species_context_note: Native human EBV-LCL HLA-DRB1*13:01/*13:02 elution; no cross-species presentation
+    (#46).
+- pmid: 31213507
+  species_context_id: cazzamalli_2018_mouse_ct26_human_caix
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: BALB/c mice bearing syngeneic murine CT26 colon carcinoma transfected with human
+    carbonic anhydrase IX (CAIX)
+  species_context_kind: exogenous_antigen
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC6994256/ — Abstract & Methods, CT26-hCAIX
+    tumors in BALB/c mice
+  presenting_species: Mus musculus
+  in_vivo_host_species: Mus musculus
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: Mus musculus
+  mhc_donor_individual: ''
+  supported_foreign_species: Homo sapiens
+  reviewed_candidate_species: Homo sapiens;Mus musculus
+  species_context_note: Primary paper (PMC6994256) explicitly transfects murine CT26 tumors in BALB/c
+    mice with human CAIX and elutes the human CAIX peptide LGPGREYRAL on murine H-2 class I (#46).
+- pmid: 22031944
+  species_context_id: lorente_2012_mouse_rmas_hla_transfectant_vacv
+  condition_ids: []
+  species_context_status: resolved
+  species_context_scope: TAP-deficient murine RMA-S cells transfected with human HLA-A*02:01/B*07:02/B*51:01
+    and HLA-A2-transgenic mice infected with vaccinia virus WR
+  species_context_kind: mhc_transfectant;mhc_transgenic
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC3255926/ — Abstract & Materials
+    and Methods, TAP-deficient RMA-S-HLA transfectants and HLA-A2-Tg mice
+  presenting_species: Mus musculus
+  in_vivo_host_species: Mus musculus
+  lineage_host_species: ''
+  introduced_mhc_species: Homo sapiens
+  effector_species: Mus musculus
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus
+  species_context_note: Chimeric cross-species HLA expression in mouse TAP-deficient RMA-S cells and HLA-A2-transgenic
+    mice infected with vaccinia virus WR, evaluated with murine CTL responses (#46).
+- pmid: 33789985
+  species_context_id: fisch_2021_bovine_pbmc_ova_pulse
+  condition_ids:
+  - fisch_2021_pbmc_ova
+  species_context_status: resolved
+  species_context_scope: bovine PBMCs pulsed with exogenous chicken ovalbumin for BoLA-DR elution
+  species_context_kind: exogenous_antigen;native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8113073/ — Materials and Methods,
+    OVA-pulsed bovine PBMCs
+  presenting_species: Bos taurus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: Gallus gallus
+  reviewed_candidate_species: Bos taurus;Gallus gallus
+  species_context_note: Bovine PBMCs explicitly pulsed with chicken ovalbumin (Gallus gallus) as exogenous
+    BoLA-DR test antigen, kept separate from the native/Theileria-infected bovine arms (#46).
+- pmid: 33789985
+  species_context_id: fisch_2021_bovine_theileria_native
+  condition_ids:
+  - fisch_2021_2123tp
+  - fisch_2021_2229ta
+  - fisch_2021_2229tp
+  - fisch_2021_2824tp
+  - fisch_2021_495tp
+  - fisch_2021_5072tp
+  - fisch_2021_5350tp
+  - fisch_2021_641tp
+  - fisch_2021_o11ta_n1
+  - fisch_2021_o11ta_n2
+  species_context_status: resolved
+  species_context_scope: Theileria parva- and Theileria annulata-infected bovine lymphoblastoid lines
+    expressing native BoLA-DR
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8113073/ — Materials and Methods,
+    Theileria-transformed bovine cell lines
+  presenting_species: Bos taurus
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Bos taurus
+  species_context_note: Native Bos taurus BoLA-DR presentation on Theileria-infected bovine cell lines,
+    kept separate from the OVA-pulsed PBMC arm (#46).
+- pmid: 42228098
+  species_context_id: dorvash_2026_human_panc1_c1r_native
+  condition_ids:
+  - dorvash_2026_c1r_a0201_class1
+  - dorvash_2026_c1r_class2
+  - dorvash_2026_panc1_class1
+  species_context_status: partial
+  species_context_scope: human PANC-1 and HMy2.C1R-A*02:01 cell lines analyzed by hybrid EAD+CID (ExCID)
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC13277712/ — Experimental Section,
+    PANC-1 and C1R-A*02:01 immunopeptidomics
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Bos taurus;Homo sapiens;Mus musculus
+  species_context_note: Native human PANC-1 and C1R-A*02:01 lines; three bovine/murine assignments reflect
+    culture-serum or conserved-ortholog database hits (#46).
+- pmid: 32002300
+  species_context_id: kretzschmar_2019_fvb_mouse_mmtv_pymt
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: autochthonous FVB/NJ MMTV-PyMT murine metastatic breast tumors expressing native
+    H-2q
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC6959440/ — Abstract & Methods, Primary
+    MMTV-PyMT tumors in FVB/NJ mice
+  presenting_species: Mus musculus
+  in_vivo_host_species: Mus musculus
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: Mus musculus
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus
+  species_context_note: Autochthonous FVB/NJ murine MMTV-PyMT breast tumors presenting murine polyomavirus
+    middle T antigen on murine H-2q. Two IEDB rows mislabel host as Homo sapiens; no human material exists
+    in this study (#46).
+- pmid: 22009320
+  species_context_id: bade_doding_2011_human_hek293_hla_b4408
+  condition_ids: []
+  species_context_status: partial
+  species_context_scope: human HEK293 cells secreting recombinant soluble HLA-B*44:08
+  species_context_kind: native
+  species_context_reference: https://doi.org/10.1007/s00251-011-0583-z — Abstract & Materials and Methods,
+    Recombinant soluble HLA-B*44:08
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus
+  species_context_note: Human producer cells expressing soluble human HLA-B*44:08. One Mus musculus assignment
+    is a conserved mammalian ortholog hit (#46).
+- pmid: 41130749
+  species_context_id: nikopaschou_2026_human_a375_erap1_allotypes
+  condition_ids:
+  - nikopaschou_2026_a375_erap1_allotype10
+  - nikopaschou_2026_a375_erap1_allotype2
+  species_context_status: partial
+  species_context_scope: human A-375 ERAP1-KO melanoma cells reconstituted with human ERAP1 allotype 2
+    or 10
+  species_context_kind: native
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC12779449/ — Materials and Methods,
+    A-375 ERAP1 allotype immunopeptidomics
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: ''
+  effector_species: ''
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Rattus norvegicus
+  species_context_note: Native human A-375 melanoma cells reconstituted with human ERAP1 allotypes; one
+    Rattus norvegicus assignment is a conserved-ortholog database hit (#46).
