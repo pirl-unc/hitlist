@@ -1586,19 +1586,8 @@
     study_label: Ritz 2016 — high-sensitivity HLA peptidome
     # Arm-resolution verdict (#451): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
-    arm_resolution: curation_gap
-    arm_resolution_note: >
-      A clean per-row discriminator is present: cell_name takes 7 distinct values
-      (MAVER-1-Lymphoblast 7,786; HL-60-Myeloblast 6,835; THP-1-Monocyte 5,733;
-      293-T-Epithelial cell 5,247; RPMI-8226-Lymphoblast 4,739; CA46-Lymphoblast 2,896;
-      Mononuclear cell 1,561) and assay_comments takes 11, each naming a single system, for
-      example 'Class I ligands were eluted from MHC obtained from Mantle Cell Lymphoma cell
-      line MAVER-1.'. Those values map one to one onto the six curated cell-line arms, yet
-      16,821 of 34,797 rows remain arm-ambiguous, so this is unfinished curation rather than a
-      limit of the deposit. The two serum arms are the exception: all 1,561 serum rows carry
-      cell_name 'Mononuclear cell' and the single comment 'Class I ligands were eluted from
-      soluble MHC obtained from the sera of melanoma patients.', with nothing separating the
-      healthy volunteer sera from the melanoma sera.
+    arm_resolution: resolved
+    arm_resolution_note: "All 11 non-empty assay_comments name a single curated system (MAVER-1 7,786; HL-60 6,835; THP-1 5,733; RPMI8226 4,739; CA46 2,896; HEK293 soluble 168; melanoma patient sera 1,561), and the 5,079 blank-comment rows carry cell_name 'HEK293 cell (epithelial cell)' matching hek293_human_embryonic_kidney. Mapped via elution_condition_ids so 34,797/34,797 rows reach their exact arm and the 1,561 melanoma patient sera rows no longer misattribute to THP-1."
     title: "High-sensitivity HLA class I peptidome analysis enables a precise definition of peptide motifs and the identification of peptides from cell lines and patients' sera"
     override:
     note: >
@@ -1634,6 +1623,29 @@
         - "HLA-B*15:11"
         - "HLA-B*35:01"
         - "HLA-C*03:03"
+    elution_condition_ids:
+      "Class I ligands were eluted from MHC obtained from Mantle Cell Lymphoma cell line MAVER-1.":
+        - maver_1_mantle_cell_lymphoma
+      "Class I ligands were eluted from MHC obtained from acute promyelocytic leukemia cell line HL-60.":
+        - hl_60_acute_myeloid_leukemia
+      "Class I ligands were eluted from MHC obtained from HL-60 cell line.":
+        - hl_60_acute_myeloid_leukemia
+      "Class I ligands were eluted from MHC obtained from acute monocytic leukemia cell line THP-1.":
+        - thp_1_acute_monocytic_leukemia
+      "Class I ligands were eluted from MHC obtained from THP-1 cell line.":
+        - thp_1_acute_monocytic_leukemia
+      "Class I ligands were eluted from MHC obtained from plasmacytoma myeloma cell line RPMI8226.":
+        - rpmi8226_multiple_myeloma
+      "Class I ligands were eluted from soluble MHC obtained from the RPMI8226 cell line.":
+        - rpmi8226_multiple_myeloma
+      "Class I ligands were eluted from MHC obtained CA46 Burkitt's lymphoma cells.":
+        - ca46_b_cell_lymphoma
+      "Class I ligands were eluted from soluble MHC obtained from the CA46 cell line.":
+        - ca46_b_cell_lymphoma
+      "Class I ligands were eluted from soluble MHC obtained from the HEK293 cell line.":
+        - hek293_human_embryonic_kidney
+      "Class I ligands were eluted from soluble MHC obtained from the sera of melanoma patients.":
+        - melanoma_patient_sera
     ms_samples:
       - sample_label: MAVER-1 (mantle cell lymphoma)
         n_samples: 1
@@ -8972,19 +8984,8 @@
     study_label: "Olsson 2021 — mantle cell lymphoma ± IFNg"
     # Arm-resolution verdict (#451): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
-    arm_resolution: curation_gap
-    arm_resolution_note: >
-      assay_comments is a real per-row treatment discriminator here: 3 distinct values, 'The
-      epitope was eluted from untreated and IFNg-treated cells.' (13,616 rows), 'The epitope
-      was eluted from untreated cells, but not from IFNg-treated cells.' (2,136) and the IFNg-
-      only mirror (2,035). The 4,171 rows in the two exclusive categories each name exactly
-      one curated arm, so evidence on the arm axis exists and is not being used. The residual
-      ambiguity is class-shaped rather than narrative-shaped: 9,246 of the 9,248 ambiguous
-      rows carry mhc_restriction 'HLA class II', and both arms are curated with the identical
-      I+II genotype, so allele matching cannot separate them. cell_name, source_tissue and
-      antigen_processing_comments are each constant across the study. The 13,616 both-arms
-      rows are genuine multi-arm evidence, but the exclusive rows are recoverable, and
-      recovering them is the work this verdict marks.
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "Mapped all 3 non-empty assay_comments via elution_condition_ids with explicit not_detected negatives: 4,171 exclusive rows resolve cleanly (2,136 untreated-only, 2,035 IFNg-only). The remaining 19,595 rows are either explicitly detected in both arms (13,616 rows, 'untreated and IFNg-treated cells') or blank-comment Supplemental Table 3 summary rows (5,979 rows) carrying constant cell_name/source_tissue/mhc_restriction with no arm label."
     title: "An Integrated Genomic, Proteomic, and Immunopeptidomic Approach to Discover Treatment-Induced Neoantigens"
     override: cell_line
     note: >
@@ -9000,6 +9001,20 @@
       types A*02:01:01,02:05:01.
     perturbations:
       - "IFN-gamma (vs untreated control)"
+    elution_condition_ids:
+      "The epitope was eluted from untreated cells, but not from IFNg-treated cells.":
+        detected:
+          - granta_519_mantle_cell_lymphoma_untreated
+        not_detected:
+          - granta_519_ifn_gamma
+      "The epitope was eluted from IFNg-treated cells, but not from untreated cells.":
+        detected:
+          - granta_519_ifn_gamma
+        not_detected:
+          - granta_519_mantle_cell_lymphoma_untreated
+      "The epitope was eluted from untreated and IFNg-treated cells.":
+        - granta_519_mantle_cell_lymphoma_untreated
+        - granta_519_ifn_gamma
     ms_samples:
       - sample_label: "GRANTA-519 (mantle cell lymphoma, untreated)"
         condition: "unperturbed"
@@ -9203,14 +9218,8 @@
 
   - pmid: 36010968
     # Arm-resolution verdict (#366).
-    arm_resolution: curation_gap
-    arm_resolution_note: >
-      10,323 rows remain arm-ambiguous, but a per-row discriminator is present, so this is
-      unfinished curation rather than a limit of the deposit. Measured: varying per-row
-      fields: assay_comments (27 distinct). Whether that field varies WITH THE ARM (rather
-      than being study-level boilerplate that names every arm on every row) still needs per-
-      study checking -- that check is the work this verdict marks, and #366 records narrative
-      fields as a known dead end for exactly this reason.
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "All 27 assay_comments are mapped via elution_condition_ids: 10,900/21,674 rows name a single SaOS-2 TP53 arm and resolve cleanly (6,574 R175H; 1,996 R273H; 2,330 vector control), while the remaining 10,774 rows explicitly list two or three transfection arms together and represent genuine multi-arm shared identifications."
     study_label: "Vadakekolathu 2022 — SaOS-2 p53 mutant immunopeptidome"
     title: "Multi-Omic Analysis of Two Common P53 Mutations"
     override: cell_line
@@ -9221,6 +9230,91 @@
     perturbations:
       - "TP53 R175H mutant transfection"
       - "TP53 R273H mutant transfection"
+    elution_condition_ids:
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with a vector control.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with a vector control.  Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutation, R175H.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r175h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with a vector control.  Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutation, R273H.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r273h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with a vector control.  Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutations, R175H, or R273H.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r175h
+        - saos_2_tp53_r273h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutation, R175H, or a vector control  Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutation, R273H.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r175h
+        - saos_2_tp53_r273h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutation, R175H, or a vector control.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r175h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutation, R175H.":
+        - saos_2_tp53_r175h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutation, R175H.  Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with a vector control.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r175h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutation, R175H.  Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutation R273H, or a vector control.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r175h
+        - saos_2_tp53_r273h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutation, R175H.  Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutation, R273H, or a vector control.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r175h
+        - saos_2_tp53_r273h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutation, R175H.  Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutation, R273H.":
+        - saos_2_tp53_r175h
+        - saos_2_tp53_r273h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutation, R273H, or a vector control  Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutation, R175H.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r175h
+        - saos_2_tp53_r273h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutation, R273H, or a vector control.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r273h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutation, R273H.":
+        - saos_2_tp53_r273h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutation, R273H.  Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with a vector control.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r273h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutation, R273H.  Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutation, R175H, or a vector control.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r175h
+        - saos_2_tp53_r273h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutation, R273H.  Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutation, R175H.":
+        - saos_2_tp53_r175h
+        - saos_2_tp53_r273h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutations, R175H, or R273H, or a vector control.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r175h
+        - saos_2_tp53_r273h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutations, R175H, or R273H.":
+        - saos_2_tp53_r175h
+        - saos_2_tp53_r273h
+      "Epitope-HLA-A*02:01 complexes were eluted from SaOS-2 cells transfected with p53 mutations, R175H, or R273H.  Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with a vector control.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r175h
+        - saos_2_tp53_r273h
+      "Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with a vector control.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+      "Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutation, R175H, or a vector control.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r175h
+      "Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutation, R175H.":
+        - saos_2_tp53_r175h
+      "Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutation, R273H, or a vector control.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r273h
+      "Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutation, R273H.":
+        - saos_2_tp53_r273h
+      "Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutations, R175H, or R273H, or a vector control.":
+        - saos_2_osteosarcoma_tp53_null_vector_control
+        - saos_2_tp53_r175h
+        - saos_2_tp53_r273h
+      "Epitope-pan HLA Class I complexes were eluted from SaOS-2 cells transfected with p53 mutations, R175H, or R273H.":
+        - saos_2_tp53_r175h
+        - saos_2_tp53_r273h
     ms_samples:
       - sample_label: "SaOS-2 (osteosarcoma, TP53-null, vector control)"
         condition: "unperturbed — empty vector"
@@ -9380,19 +9474,8 @@
     study_label: "Liepe 2016 — proteasome-spliced peptides"
     # Arm-resolution verdict (#451): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
-    arm_resolution: curation_gap
-    arm_resolution_note: >
-      The 11,733 ambiguous rows are the GR-LCL block and the deposit names it per row:
-      antigen_processing_comments takes 29 distinct values, of which "HLA-I peptide complexes
-      were immunoprecipitated from lysed GR-LCL" covers 11,322 rows, and assay_comments (35
-      values) repeats "the GR lymphoblastoid cell line (GR-LCL)". mhc_restriction agrees:
-      11,730 rows carry GR-LCL's exact six-allele genotype
-      HLA-A*01:01;HLA-A*03:01;HLA-B*07:02;HLA-B*27:05;HLA-C*02:02;HLA-C*07:02, which no other
-      curated arm shares. cell_name splits the study four ways, one value per curated arm (B
-      cell 11,733; Fibroblast 3,614; C1R cells-B cell 3,206; T2 cells-Lymphoblast 111), and
-      the other three blocks do reach their arm. Only 387 rows are genuinely shared between
-      two arms ("lysed GR-LCL or primary human fibroblasts"); the remaining rows name one arm
-      and the curation does not exploit it.
+    arm_resolution: resolved
+    arm_resolution_note: "All 35 non-empty assay_comments name a single curated cell system (GR-LCL 11,733 rows; primary human fibroblasts 3,614 rows; C1R B cell line 3,205 rows; T2 cell line 111 rows), and the single blank-comment row carries HMy2.C1R cell_name and C1R HLA-B*35:03/B*40:02/C*04:01 restriction. Mapped via elution_condition_ids so 18,664/18,664 rows reach their exact arm."
     title: "A large fraction of HLA class I ligands are proteasome-generated spliced peptides"
     override: cell_line
     rules:
@@ -9414,6 +9497,77 @@
       matching the four cell types above (B cell / EBV-LCL 11,733; Fibroblast
       3,614; C1R 3,206; T2 111). Both were removed; T2, which the paper uses as
       the TAP-deficient control and which carries 111 rows, was added.
+    elution_condition_ids:
+      "The HLA-I-eluted immunopeptidome of the C1R B cell line was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] for peptide identification.":
+        - c1r_parental_b_lymphoblastoid
+      "The HLA-I-eluted immunopeptidome of the C1R B cell line was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] for peptide identification. The epitope is proposed to be a spliced peptide derived from a natural human protein.":
+        - c1r_parental_b_lymphoblastoid
+      "The HLA-I-eluted immunopeptidome of the C1R B cell line was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] or by higher-energy collision dissociation (HCD) for peptide identification.":
+        - c1r_parental_b_lymphoblastoid
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] for peptide identification. The epitope is proposed to be a spliced peptide derived from a natural human protein.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] or by  higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] or by higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] or higher-energy collision dissociation (HCD) for peptide identification. The epitope is proposed to be a spliced peptide derived from a natural human protein.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by a method of  higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by a method of higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by higher-energy collision dissociation (HCD) for peptide identification. The epitope is proposed to be a spliced peptide derived from a natural human protein.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) or one dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] or by higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) or one-dimaneional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] or by higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) or one-dimendional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] or by higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) or one-dimensioanl (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] or by higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) or one-dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) or one-dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] or by higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) or one-dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)]or by higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) ot one-dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] or by higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)]  or by higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] by higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] for peptide identification. The epitope is proposed to be a spliced peptide derived from a natural human protein.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] higher-energy collision dissociation (HCD)  for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] oe by higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] or by  higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] or by higher-energy collision dissociation (HCD)  for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] or by higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] or by higher-energy collision dissociation (HCD) for peptide identification. The epitope is proposed to be a spliced peptide derived from a natural human protein.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the GR lymphoblastoid cell line (GR-LCL) was analyzed by a two-dimensional (2D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)]or by higher-energy collision dissociation (HCD) for peptide identification.":
+        - gr_lcl_ebv_lcl
+      "The HLA-I-eluted immunopeptidome of the T2 cell line was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] for peptide identification.":
+        - t2_tap_deficient_lymphoblastoid
+      "The HLA-I-eluted immunopeptidome of the T2 cell line was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] for peptide identification. The epitope is proposed to be a spliced peptide derived from a natural human protein.":
+        - t2_tap_deficient_lymphoblastoid
+      "The HLA-I-eluted immunopeptidome of the T2 cell line was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by a hybrid peptide fragmentation method [electron-transfer higher-energy collision dissociation (EThcD)] or by higher-energy collision dissociation (HCD) for peptide identification.":
+        - t2_tap_deficient_lymphoblastoid
+      "The HLA-I-eluted immunopeptidome of the primary human fibroblasts was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by higher-energy collision dissociation (HCD) for peptide identification.":
+        - primary_fibroblasts
+      "The HLA-I-eluted immunopeptidome of the primary human fibroblasts was analyzed by a one-dimensional (1D) peptide prefractionation strategy followed by higher-energy collision dissociation (HCD) for peptide identification. The epitope is proposed to be a spliced peptide derived from a natural human protein.":
+        - primary_fibroblasts
     ms_samples:
       - sample_label: "GR-LCL (EBV-LCL)"
         override: ebv_lcl
@@ -10008,23 +10162,44 @@
     study_label: "Olsson 2018 — primary T cell subsets (healthy)"
     # Arm-resolution verdict (#451): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
-    arm_resolution: curation_gap
-    arm_resolution_note: >
-      assay_comments takes 10 distinct values, and 11,758 of the 13,779 rows name exactly one
-      of the three curated arms: 'The epitope was eluted from CD3/28 stimulated and expanded
-      non-regulatory (CD4+/CD25-) T cells.' (6,533 rows, the activated arm), 'The epitope was
-      eluted from non-regulatory (CD4+/CD25-) T cells.' (4,504, Tconv) and 'The epitope was
-      eluted from regulatory (CD4+/CD25+) T cells.' (721, Treg). cell_name and source_tissue
-      are constant at 1 distinct value each ('PBMC', 'Blood') and mhc_restriction is the
-      single value 'HLA class I', so this narrative is the only discriminator the deposit
-      carries. Every row is currently ambiguous, so it is deposited and unused. The remaining
-      2,019 rows enumerate two or three subsets together and are genuinely multi-arm.
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "All 10 assay_comments are mapped via elution_condition_ids: 11,758/13,779 rows name a single T-cell subset and resolve cleanly (6,533 primary_activated_t_cells; 4,504 primary_tconv_healthy_donors; 721 primary_treg_healthy_donors), while the remaining 2,021 rows explicitly enumerate two or three subsets together and represent genuine multi-arm shared identifications."
     title: "T-Cell Immunopeptidomes Reveal Cell Subtype Surface Markers Derived From Intracellular Proteins"
     override: healthy
     note: >
       Primary human T cell subsets (Treg, Tconv, activated) from healthy
       donors, direct ex vivo. 13,804 unique HLA ligands. Activated T cells
       are in-vitro stimulated subset.
+    elution_condition_ids:
+      "The epitope was eluted from CD3/28 stimulated and expanded non-regulatory (CD4+/CD25-) T cells.":
+        - primary_activated_t_cells
+      "The epitope was eluted from non-regulatory (CD4+/CD25-) T cells.":
+        - primary_tconv_healthy_donors
+      "The epitope was eluted from regulatory (CD4+/CD25+) T cells.":
+        - primary_treg_healthy_donors
+      "The epitope was eluted from regulatory (CD4+/CD25+), and non-regulatory (CD4+/CD25-) T cells.":
+        - primary_treg_healthy_donors
+        - primary_tconv_healthy_donors
+      "The epitope was eluted from non-regulatory (CD4+/CD25-), and CD3/28 stimulated and expanded non-regulatory T cells.":
+        - primary_tconv_healthy_donors
+        - primary_activated_t_cells
+      "The epitope was eluted from regulatory (CD4+/CD25+), and CD3/28 stimulated and expanded non-regulatory (CD4+/CD25-) T cells.":
+        - primary_treg_healthy_donors
+        - primary_activated_t_cells
+      "The epitope was eluted from regulatory (CD4+/CD25+), non-regulatory (CD4+/CD25-), and CD3/28 stimulated and expanded non-regulatory T cells.":
+        - primary_treg_healthy_donors
+        - primary_tconv_healthy_donors
+        - primary_activated_t_cells
+      "The epitope was eluted from CD3/28 stimulated and expanded non-regulatory (CD4+/CD25-) T cells. The epitope was eluted from non-regulatory (CD4+/CD25-), and CD3/28 stimulated and expanded non-regulatory T cells.":
+        - primary_tconv_healthy_donors
+        - primary_activated_t_cells
+      "The epitope was eluted from CD3/28 stimulated and expanded non-regulatory (CD4+/CD25-) T cells. The epitope was eluted from non-regulatory (CD4+/CD25-) T cells.":
+        - primary_tconv_healthy_donors
+        - primary_activated_t_cells
+      "The epitope was eluted from non-regulatory (CD4+/CD25-) T cells. The epitope was eluted from regulatory (CD4+/CD25+), non-regulatory (CD4+/CD25-), and CD3/28 stimulated and expanded non-regulatory T cells.":
+        - primary_treg_healthy_donors
+        - primary_tconv_healthy_donors
+        - primary_activated_t_cells
     ms_samples:
       - sample_label: "primary Treg (healthy donors)"
         condition: "unperturbed — direct ex vivo"
@@ -11198,21 +11373,32 @@
     study_label: "Komov 2021 — IFN + DRiPs in breast cancer"
     # Arm-resolution verdict (#451): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
-    arm_resolution: curation_gap
-    arm_resolution_note: >
-      assay_comments takes 7 distinct values and 4,311 rows name exactly one arm ('The epitope
-      was eluted from IFNg treated cells.' 1,832; 'The epitope was eluted from IFN-B treated
-      cells.' 1,822; 'The epitope was eluted from untreated cells.' 657), while cell_name,
-      source_tissue and antigen_processing_comments are each constant. The deposit also
-      separates IFN-beta from IFN-gamma per row, whereas the curation carries a single pooled
-      '+ IFN' arm, so even those single-arm rows have no arm to land on. The other 7,995 rows
-      do enumerate several arms at once ('untreated cells, and cells treated with IFN-B, or
-      IFNg') and are genuinely multi-arm, but the single-arm subset is unexploited per-row
-      signal.
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "Split the pooled '+ IFN' arm into explicit IFN-gamma (IFNG) and IFN-beta (IFNB1) arms and mapped all 7 assay_comments via elution_condition_ids: 4,311/12,306 single-arm rows resolve cleanly (1,832 IFNg; 1,822 IFN-B; 657 untreated), while the remaining 7,995 rows explicitly enumerate two or three conditions together and represent genuine multi-arm identifications."
     title: "Effect of interferons on presentation of defective ribosomal products as HLA peptides"
     override: cell_line
     perturbations:
       - "IFN treatment (type/concentration in methods)"
+    elution_condition_ids:
+      "The epitope was eluted from untreated cells.":
+        - breast_adenocarcinoma_cell_line_untreated
+      "The epitope was eluted from IFNg treated cells.":
+        - breast_adenocarcinoma_cell_line_ifn_gamma
+      "The epitope was eluted from IFN-B treated cells.":
+        - breast_adenocarcinoma_cell_line_ifn_beta
+      "The epitope was eluted from cells treated with IFN-B, or IFNg.":
+        - breast_adenocarcinoma_cell_line_ifn_beta
+        - breast_adenocarcinoma_cell_line_ifn_gamma
+      "The epitope was eluted from untreated cells, and cells treated with IFNg.":
+        - breast_adenocarcinoma_cell_line_untreated
+        - breast_adenocarcinoma_cell_line_ifn_gamma
+      "The epitope was eluted from untreated cells, and cells treated with IFN-B.":
+        - breast_adenocarcinoma_cell_line_untreated
+        - breast_adenocarcinoma_cell_line_ifn_beta
+      "The epitope was eluted from untreated cells, and cells treated with IFN-B, or IFNg.":
+        - breast_adenocarcinoma_cell_line_untreated
+        - breast_adenocarcinoma_cell_line_ifn_beta
+        - breast_adenocarcinoma_cell_line_ifn_gamma
     ms_samples:
       - sample_label: "breast adenocarcinoma cell line (untreated)"
         condition: "unperturbed"
@@ -11220,16 +11406,25 @@
         condition_status: "annotated"
         condition_evidence: "curated_text"
         condition_control: "untreated"
-        condition_control_for: "breast_adenocarcinoma_cell_line_ifn"
+        condition_control_for: "breast_adenocarcinoma_cell_line_ifn_beta;breast_adenocarcinoma_cell_line_ifn_gamma"
         mhc_class: "I"
         mhc: "HLA class I"
-      - sample_label: "breast adenocarcinoma cell line + IFN"
-        condition: "IFN treatment"
-        condition_id: "breast_adenocarcinoma_cell_line_ifn"
-        condition_status: "partial"
+      - sample_label: "breast adenocarcinoma cell line + IFN-gamma"
+        condition: "IFN-gamma treatment"
+        condition_id: "breast_adenocarcinoma_cell_line_ifn_gamma"
+        condition_status: "annotated"
         condition_evidence: "curated_text"
         condition_combination: "single"
-        condition_cytokines: "IFN"
+        condition_cytokines: "IFNG"
+        mhc_class: "I"
+        mhc: "HLA class I"
+      - sample_label: "breast adenocarcinoma cell line + IFN-beta"
+        condition: "IFN-beta treatment"
+        condition_id: "breast_adenocarcinoma_cell_line_ifn_beta"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_combination: "single"
+        condition_cytokines: "IFNB1"
         mhc_class: "I"
         mhc: "HLA class I"
 
@@ -11276,20 +11471,15 @@
     study_label: "Ritz 2018 — sHLA class II (NHL + cell lines)"
     # Arm-resolution verdict (#451): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
-    arm_resolution: curation_gap
-    arm_resolution_note: >
-      Measured: cell_name (2 distinct: Lymphoblast 11,322; Plasma cell 420), source_tissue (2
-      distinct: Lymphoid 11,322; Blood 420) and assay_comments (2 distinct: 'The epitope was
-      eluted from the human mantle cell lymphoma cell line MAVER-1 or human follicular
-      lymphoma cell line DOHH2.' on 11,304 rows, 'The epitope was eluted from plasma of 4
-      donors.' on 420) all partition the rows along exactly the curated boundary between the
-      NHL plasma arm and the cell-line arm. The 420 plasma rows attribute and the 11,322 cell-
-      line rows do not, even though the same three fields identify them, so the discriminator
-      exists and the arms are not yet curated to use it. The deposit never says which of
-      MAVER-1 or DOHH2 a given peptide came from, but the curation pools both lines into one
-      arm, so that pooling is not what blocks attribution.
+    arm_resolution: resolved
+    arm_resolution_note: "Mapped both non-empty assay_comments via elution_condition_ids (11,304 MAVER-1/DOHH2 cell-line rows -> cell_lines_class_ii; 420 donor plasma rows -> nhl_patient_plasma_shla) and included lymphoblastoid wording in cell_lines_class_ii sample_label so the 18 blank-comment MAVER-1 lymphoblast/lymphoid rows also resolve cleanly (11,742/11,742 rows resolved)."
     title: "Membranal and blood-soluble HLA class II peptidome using DDA and DIA"
     override:
+    elution_condition_ids:
+      "The epitope was eluted from the human mantle cell lymphoma cell line MAVER-1 or human follicular lymphoma cell line DOHH2.":
+        - cell_lines_class_ii
+      "The epitope was eluted from plasma of 4 donors.":
+        - nhl_patient_plasma_shla
     ms_samples:
       - sample_label: "NHL patient plasma (sHLA)"
         condition: "unperturbed — sHLA from plasma"
@@ -11301,7 +11491,7 @@
         condition_material: "biofluid"
         mhc_class: "II"
         classification: cancer_patient
-      - sample_label: "cell lines (class II)"
+      - sample_label: "MAVER-1 / DOHH2 lymphoblastoid cell lines (class II)"
         condition: "unperturbed"
         condition_id: "cell_lines_class_ii"
         condition_status: "annotated"
@@ -11313,22 +11503,32 @@
     study_label: "Gutierrez-Hoffmann 2020 — Borrelia-infected DCs"
     # Arm-resolution verdict (#451): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
-    arm_resolution: curation_gap
-    arm_resolution_note: >
-      assay_comments takes 7 distinct values, and 5,014 rows carry a single-arm statement:
-      'The epitope was eluted from cells stimulated with Borrelia burgdorferi.' (2,142), 'The
-      epitope was eluted from unstimulated cells.' (1,631), and 'The epitope was eluted from
-      cells stimulated with LTA from Staphylococcus aureus.' (1,241). cell_name (1 value,
-      'Dendritic cell'), source_tissue (1, 'Blood') and antigen_processing_comments (0) add
-      nothing, but assay_comments alone partitions those rows onto exactly the stimulation
-      axis the arms encode. Only two arms are curated, unstimulated and Borrelia
-      restimulation, and the deposited LTA-stimulated arm is not curated at all, so even rows
-      naming a single stimulus have nowhere to land. The other 6,092 rows name two or three
-      stimuli at once and are genuinely multi-arm.
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "Added the deposited Staphylococcus aureus LTA-stimulated DC arm (dcs_lta_stimulation) and mapped all 7 assay_comments via elution_condition_ids: 5,014/11,106 single-stimulus rows resolve cleanly (2,142 Borrelia; 1,631 unstimulated; 1,241 LTA), while the remaining 6,092 rows explicitly enumerate two or three stimulation arms together (genuine multi-arm evidence)."
     title: "Borrelia burgdorferi-induced changes in class II self-immunopeptidome on DCs"
     override: activated_apc
     perturbations:
       - "Borrelia burgdorferi infection/restimulation"
+    elution_condition_ids:
+      "The epitope was eluted from unstimulated cells.":
+        - dcs_direct_ex_vivo
+      "The epitope was eluted from cells stimulated with Borrelia burgdorferi.":
+        - dcs_borrelia_restimulation
+      "The epitope was eluted from cells stimulated with LTA from Staphylococcus aureus.":
+        - dcs_lta_stimulation
+      "The epitope was eluted from cells stimulated with LTA from Staphylococcus aureus, or with Borrelia burgdorferi.":
+        - dcs_lta_stimulation
+        - dcs_borrelia_restimulation
+      "The epitope was eluted from unstimulated cells and cells stimulated with LTA from Staphylococcus aureus.":
+        - dcs_direct_ex_vivo
+        - dcs_lta_stimulation
+      "The epitope was eluted from unstimulated cells and cells stimulated with Borrelia burgdorferi.":
+        - dcs_direct_ex_vivo
+        - dcs_borrelia_restimulation
+      "The epitope was eluted from unstimulated cells and from cells stimulated with LTA from Staphylococcus aureus, or with Borrelia burgdorferi.":
+        - dcs_direct_ex_vivo
+        - dcs_lta_stimulation
+        - dcs_borrelia_restimulation
     ms_samples:
       - sample_label: "DCs (direct ex vivo)"
         condition: "unperturbed"
@@ -11336,7 +11536,7 @@
         condition_status: "annotated"
         condition_evidence: "curated_text"
         condition_control: "untreated"
-        condition_control_for: "dcs_borrelia_restimulation"
+        condition_control_for: "dcs_borrelia_restimulation;dcs_lta_stimulation"
         mhc_class: "II"
         mhc: "HLA class II"
       - sample_label: "DCs + Borrelia restimulation"
@@ -11346,6 +11546,15 @@
         condition_evidence: "curated_text"
         condition_combination: "single"
         condition_stimulation: "antigen_restimulation"
+        mhc_class: "II"
+        mhc: "HLA class II"
+      - sample_label: "DCs + Staphylococcus aureus LTA stimulation"
+        condition: "Staphylococcus aureus lipoteichoic acid (LTA) stimulation"
+        condition_id: "dcs_lta_stimulation"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_combination: "single"
+        condition_stimulation: "LTA"
         mhc_class: "II"
         mhc: "HLA class II"
 
@@ -15526,14 +15735,8 @@
         mhc: "HLA-A*02:01 HLA-A*24:02 HLA-B*08:01 HLA-B*35:01 HLA-C*04:01 HLA-C*07:06"
   - pmid: 26768311
     # Arm-resolution verdict (#366).
-    arm_resolution: curation_gap
-    arm_resolution_note: >
-      2,070 rows remain arm-ambiguous, but a per-row discriminator is present, so this is
-      unfinished curation rather than a limit of the deposit. Measured: varying per-row
-      fields: assay_comments (3 distinct). Whether that field varies WITH THE ARM (rather than
-      being study-level boilerplate that names every arm on every row) still needs per-study
-      checking -- that check is the work this verdict marks, and #366 records narrative fields
-      as a known dead end for exactly this reason.
+    arm_resolution: arm_not_recorded
+    arm_resolution_note: "Mapped both non-empty assay_comments via elution_condition_ids (1,144 virus-infected -> 5 VACV arms; 924 uninfected -> 5 uninfected arms) and grouped each monoallelic HeLa-sHLA line by sample_group: 2,068/2,070 rows (99.9%) resolve to their exact allele and infection arm, while only 2 blank-comment rows resolve to their monoallelic sample_group without an infection label."
     study_label: "Spencer 2015 — HeLa ± vaccinia self-peptidome shift"
     title: "Viral infection causes a shift in the self peptide repertoire presented by human MHC class I molecules"
     override: cell_line
@@ -15573,11 +15776,25 @@
       HeLa types as A*68:02 / B*15:03 / C*12:03 with 6p LOH (Cellosaurus
       CVCL_0030; Boegel 2014 PMID 25960936, TCLP PMID 26589293), none of which
       appears in this study because endogenous HLA is not secreted.
+    elution_condition_ids:
+      "The epitope was eluted from virus-infected cells.":
+        - hela_shla_hla_a_01_01_vaccinia_vacv
+        - hela_shla_hla_a_02_01_vaccinia_vacv
+        - hela_shla_hla_b_07_02_vaccinia_vacv
+        - hela_shla_hla_b_35_01_vaccinia_vacv
+        - hela_shla_hla_b_45_01_vaccinia_vacv
+      "The epitope was eluted from uninfected cells.":
+        - hela_shla_hla_a_01_01_uninfected
+        - hela_shla_hla_a_02_01_uninfected
+        - hela_shla_hla_b_07_02_uninfected
+        - hela_shla_hla_b_35_01_uninfected
+        - hela_shla_hla_b_45_01_uninfected
     ms_samples:
       - sample_label: "HeLa-sHLA-HLA-A*01:01 uninfected"
+        sample_group: "HeLa-sHLA-HLA-A*01:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain; supernatant W6/32-purified"
-        condition: "unperturbed — mono-allelic"
+        condition: "unperturbed — uninfected mono-allelic"
         condition_id: "hela_shla_hla_a_01_01_uninfected"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -15587,6 +15804,7 @@
         mhc_class: "I"
         mhc: "HLA-A*01:01"
       - sample_label: "HeLa-sHLA-HLA-A*01:01 + vaccinia (VACV)"
+        sample_group: "HeLa-sHLA-HLA-A*01:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain, vaccinia virus (WR) infected; supernatant W6/32-purified"
         condition: "vaccinia (VACV) infection"
@@ -15600,9 +15818,10 @@
         mhc_class: "I"
         mhc: "HLA-A*01:01"
       - sample_label: "HeLa-sHLA-HLA-A*02:01 uninfected"
+        sample_group: "HeLa-sHLA-HLA-A*02:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain; supernatant W6/32-purified"
-        condition: "unperturbed — mono-allelic"
+        condition: "unperturbed — uninfected mono-allelic"
         condition_id: "hela_shla_hla_a_02_01_uninfected"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -15612,6 +15831,7 @@
         mhc_class: "I"
         mhc: "HLA-A*02:01"
       - sample_label: "HeLa-sHLA-HLA-A*02:01 + vaccinia (VACV)"
+        sample_group: "HeLa-sHLA-HLA-A*02:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain, vaccinia virus (WR) infected; supernatant W6/32-purified"
         condition: "vaccinia (VACV) infection"
@@ -15625,9 +15845,10 @@
         mhc_class: "I"
         mhc: "HLA-A*02:01"
       - sample_label: "HeLa-sHLA-HLA-B*07:02 uninfected"
+        sample_group: "HeLa-sHLA-HLA-B*07:02"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain; supernatant W6/32-purified"
-        condition: "unperturbed — mono-allelic"
+        condition: "unperturbed — uninfected mono-allelic"
         condition_id: "hela_shla_hla_b_07_02_uninfected"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -15637,6 +15858,7 @@
         mhc_class: "I"
         mhc: "HLA-B*07:02"
       - sample_label: "HeLa-sHLA-HLA-B*07:02 + vaccinia (VACV)"
+        sample_group: "HeLa-sHLA-HLA-B*07:02"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain, vaccinia virus (WR) infected; supernatant W6/32-purified"
         condition: "vaccinia (VACV) infection"
@@ -15650,9 +15872,10 @@
         mhc_class: "I"
         mhc: "HLA-B*07:02"
       - sample_label: "HeLa-sHLA-HLA-B*35:01 uninfected"
+        sample_group: "HeLa-sHLA-HLA-B*35:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain; supernatant W6/32-purified"
-        condition: "unperturbed — mono-allelic"
+        condition: "unperturbed — uninfected mono-allelic"
         condition_id: "hela_shla_hla_b_35_01_uninfected"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -15662,6 +15885,7 @@
         mhc_class: "I"
         mhc: "HLA-B*35:01"
       - sample_label: "HeLa-sHLA-HLA-B*35:01 + vaccinia (VACV)"
+        sample_group: "HeLa-sHLA-HLA-B*35:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain, vaccinia virus (WR) infected; supernatant W6/32-purified"
         condition: "vaccinia (VACV) infection"
@@ -15675,9 +15899,10 @@
         mhc_class: "I"
         mhc: "HLA-B*35:01"
       - sample_label: "HeLa-sHLA-HLA-B*45:01 uninfected"
+        sample_group: "HeLa-sHLA-HLA-B*45:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain; supernatant W6/32-purified"
-        condition: "unperturbed — mono-allelic"
+        condition: "unperturbed — uninfected mono-allelic"
         condition_id: "hela_shla_hla_b_45_01_uninfected"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -15687,6 +15912,7 @@
         mhc_class: "I"
         mhc: "HLA-B*45:01"
       - sample_label: "HeLa-sHLA-HLA-B*45:01 + vaccinia (VACV)"
+        sample_group: "HeLa-sHLA-HLA-B*45:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain, vaccinia virus (WR) infected; supernatant W6/32-purified"
         condition: "vaccinia (VACV) infection"
@@ -15827,14 +16053,8 @@
   # ── #33c / #36 batch 5 — single-allele medium studies (100-1000 peptides) ──
   - pmid: 19748539
     # Arm-resolution verdict (#366).
-    arm_resolution: curation_gap
-    arm_resolution_note: >
-      125 rows remain arm-ambiguous, but a per-row discriminator is present, so this is
-      unfinished curation rather than a limit of the deposit. Measured: varying per-row
-      fields: assay_comments (6 distinct). Whether that field varies WITH THE ARM (rather than
-      being study-level boilerplate that names every arm on every row) still needs per-study
-      checking -- that check is the work this verdict marks, and #366 records narrative fields
-      as a known dead end for exactly this reason.
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "All 6 assay_comments are mapped via elution_condition_ids: 20/125 rows explicitly state unique isolation from influenza-infected HeLa cells and not naive cells (detected in hela_influenza_a_hla_a_02_01, not_detected in hela_naive_hla_a_02_01), while the remaining 105 rows report increased presentation in infected compared to naive cells (present in both arms)."
     study_label: "Wahl 2010 — HeLa ± influenza A self-peptidome (HLA-A*02:01)"
     title: "HLA class I molecules reflect an altered host proteome after influenza virus infection"
     override: cell_line
@@ -15843,6 +16063,31 @@
       (PR8/7485/309) infected — altered presentation after infection.  HeLa is
       a cervical-carcinoma line.  IEDB cell_name "HeLa cells-Epithelial cell".
       #33c/#36.
+    elution_condition_ids:
+      "This host-derived peptide is isolated from HLA-peptide complexes from cells infected with the 7485 strain of Influenza A H1N1, and its occurrence is unique as it is not isolated from naive HeLa cells or cells infected with 2 other strains of Influenza.":
+        detected:
+          - hela_influenza_a_hla_a_02_01
+        not_detected:
+          - hela_naive_hla_a_02_01
+      "This host-derived peptide is isolated from HLA-peptide complexes from cells infected with the PR8 strain of Influenza A H1N1, and its occurrence is unique as it is not isolated from naive HeLa cells or cells infected with 2 other strains of Influenza.":
+        detected:
+          - hela_influenza_a_hla_a_02_01
+        not_detected:
+          - hela_naive_hla_a_02_01
+      "This host-derived peptide is isolated from HLA-peptide complexes from cells infected with the 309 strain of Influenza A H3N2, and its occurrence is unique as it is not isolated from naive HeLa cells or cells infected with 2 other strains of Influenza.":
+        detected:
+          - hela_influenza_a_hla_a_02_01
+        not_detected:
+          - hela_naive_hla_a_02_01
+      "This host-derived peptide has increased presentation in HeLa cells infected with the H1N1 strains PR8 and 7485 when compared to naive cells.":
+        - hela_naive_hla_a_02_01
+        - hela_influenza_a_hla_a_02_01
+      "This host-derived peptide has increased presentation in HeLa cells infected with the H1N1 strains PR8 and 7485 and H3N2 strain 309 when compared to naive cells.":
+        - hela_naive_hla_a_02_01
+        - hela_influenza_a_hla_a_02_01
+      "This host-derived peptide has increased presentation in HeLa cells infected with the H1N1 strain 7485 and the H3N2 strain 309 when compared to naive cells.":
+        - hela_naive_hla_a_02_01
+        - hela_influenza_a_hla_a_02_01
     ms_samples:
       - sample_label: "HeLa naive (HLA-A*02:01)"
         n_samples: 1
@@ -16104,19 +16349,8 @@
     study_label: "Scholz 2017 — BLS EBV-LCL DR2 transfectants (DRB1*15:01 / DRB5*01:01)"
     # Arm-resolution verdict (#451): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
-    arm_resolution: curation_gap
-    arm_resolution_note: >
-      Both blocks of the 177 ambiguous rows are named per row. 175 are the MGAR arm:
-      antigen_processing_comments takes 2 distinct values and theirs reads "The DR2-homozygous
-      B cell lymphoblastoid cell line MGAR was used as the source of the peptide-HLA-DR
-      complexes", with assay_comments repeating "eluted from the MGAR human lymphoblastoid
-      cell line", while their mhc_restriction is the haplotype-level "HLA-DR2" (175 rows) that
-      fits all three curated DR2 arms and therefore ties. The other 2 rows carry
-      assay_comments "DR2a." and mhc_restriction "HLA-DRA*01:01/DRB5*01:01", naming BLS-DR2a
-      in an alpha/beta notation the arm's plain HLA-DRB5*01:01 string does not match.
-      cell_name separates the two systems the same way (B cell 697 for the BLS transfectants,
-      Lymphoblast 175 for MGAR) while source_tissue is constant (Blood, 1 value). A per-row
-      discriminator exists for every ambiguous row and the curated arms do not use it.
+    arm_resolution: resolved
+    arm_resolution_note: "Mapped both assay_comments via elution_condition_ids: 697 BLS-DR2a/DR2b transfectant rows narrow to bls_dr2b_drb1_15_01 / bls_dr2a_drb5_01_01 and resolve by mhc_restriction, and all 175 MGAR rows resolve directly to mgar_dr15_ebv_lcl_wild_type (872/872 rows resolved)."
     title: "Human Leukocyte Antigen (HLA)-DRB1*15:01 and HLA-DRB5*01:01 Present Complementary Peptide Repertoires"
     override: ebv_lcl
     note: >
@@ -16130,6 +16364,12 @@
       DRB1*15:01 + DRB5*01:01 homozygous), tagged "HLA-DR2" by IEDB.  All three
       arms are EBV-LCLs — not cancer.  IEDB tagged the rows "B cell" / "Cell Line
       / Clone", which otherwise default to src_cancer.  #33c/#36.
+    elution_condition_ids:
+      "MHC-ligand complexes were eluted from patient-derived B cell lines transfected with HLA-DRB1*15:01 or HLA-DRB5*01:01 molecules.":
+        - bls_dr2b_drb1_15_01
+        - bls_dr2a_drb5_01_01
+      "MHC-ligand complexes were eluted from the MGAR human lymphoblastoid cell line.":
+        - mgar_dr15_ebv_lcl_wild_type
     ms_samples:
       - sample_label: "BLS-DR2b (DRB1*15:01)"
         n_samples: 1
@@ -16252,15 +16492,8 @@
   # vaccinia-MVA-infected perturbation of the same LG2 EBV-LCL host.  #33c/#36.
   - pmid: 18507432
     # Arm-resolution verdict (#366).
-    arm_resolution: curation_gap
-    arm_resolution_note: >
-      163 rows remain arm-ambiguous, but a per-row discriminator is present, so this is
-      unfinished curation rather than a limit of the deposit. Measured: varying per-row
-      fields: cell_name (2 distinct), source_tissue (2 distinct), antigen_processing_comments
-      (2 distinct), assay_comments (3 distinct). Whether that field varies WITH THE ARM
-      (rather than being study-level boilerplate that names every arm on every row) still
-      needs per-study checking -- that check is the work this verdict marks, and #366 records
-      narrative fields as a known dead end for exactly this reason.
+    arm_resolution: resolved
+    arm_resolution_note: "Both assay_comments name a single LG2 HLA-DR1 arm (158 uninfected LG2 rows -> lg2_ebv_lcl_uninfected; 3 Vaccinia virus MVA-infected LG2 rows -> lg2_ebv_lcl_vaccinia_virus_mva_infected). Mapped via elution_condition_ids so 161/161 rows resolve."
     study_label: "Strug 2008 — vaccinia peptides on HLA-DR1 from LG2 EBV-LCL"
     title: "Vaccinia peptides eluted from HLA-DR1 isolated from virus-infected cells are recognized by CD4+ T cells from a vaccinated donor"
     override: ebv_lcl
@@ -16273,6 +16506,11 @@
       "Cell Line / Clone", defaulting to src_cancer.  The MVA-infected arm is a
       perturbation of the same LG2 EBV-LCL host — still an EBV-LCL, not a tumor.
       #33c/#36.
+    elution_condition_ids:
+      "The epitope was eluted from HLA-DR1 isolated from LG2 cells.":
+        - lg2_ebv_lcl_uninfected
+      "The epitope was eluted from HLA-DR1 isolated from LG2 cells that were infected with Vaccinia virus MVA.":
+        - lg2_ebv_lcl_vaccinia_virus_mva_infected
     ms_samples:
       - sample_label: "LG2 (EBV-LCL) — uninfected"
         n_samples: 1
@@ -16522,15 +16760,8 @@
   # ── #33c / #36 batch 14 — uncurated carcinoma-line immunopeptidome ──────────
   - pmid: 29371260
     # Arm-resolution verdict (#366).
-    arm_resolution: curation_gap
-    arm_resolution_note: >
-      1 rows remain arm-ambiguous, but a per-row discriminator is present, so this is
-      unfinished curation rather than a limit of the deposit. Measured: varying per-row
-      fields: cell_name (2 distinct), source_tissue (2 distinct), assay_comments (5 distinct).
-      Whether that field varies WITH THE ARM (rather than being study-level boilerplate that
-      names every arm on every row) still needs per-study checking -- that check is the work
-      this verdict marks, and #366 records narrative fields as a known dead end for exactly
-      this reason.
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "All 4 assay_comments are mapped via elution_condition_ids: 121/178 rows resolve to a single arm (86 sw480_colon_carcinoma_bulk; 35 sw480_cancer_stem_cell_like_subpopulation), while the remaining 57 rows explicitly state elution from both SW480 bulk cells and cancer stem cell-like subpopulation (genuine multi-arm evidence, preventing single-arm over-attribution)."
     study_label: "Miyamoto 2018 — SW480 colon carcinoma HLA-A24 ligandome (bulk vs CSC)"
     title: "The Antigen ASB4 on Cancer Stem Cells Serves as a Target for CTL Immunotherapy of Colorectal Cancer"
     override: cell_line
@@ -16544,6 +16775,17 @@
       cancer-stem-cell-like subpopulation sorted from SW480 (91 rows; 56 shared).
       SW480 is a tumor line, so src_cancer is correct (cell_line, not ebv_lcl).
       #33c/#36.
+    elution_condition_ids:
+      "Epitope eluted from SW480 cells.":
+        - sw480_colon_carcinoma_bulk
+      "Epitope eluted from cancer stem cell-like subpopulation isolated from SW480 cells.":
+        - sw480_cancer_stem_cell_like_subpopulation
+      "Epitope eluted from both SW480 cells and cancer stem cell-like subpopulation isolated from SW480 cells.":
+        - sw480_colon_carcinoma_bulk
+        - sw480_cancer_stem_cell_like_subpopulation
+      "Epitope eluted from both SW480 cells and cancer stem cell-like subpopulation isolated from SW480 cells. Epitope eluted from cancer stem cell-like subpopulation isolated from SW480 cells.":
+        - sw480_colon_carcinoma_bulk
+        - sw480_cancer_stem_cell_like_subpopulation
     ms_samples:
       - sample_label: "SW480 (colon carcinoma, bulk)"
         n_samples: 1
@@ -18790,15 +19032,20 @@
     title: "Proteomic identification of MHC class I-associated peptidome derived from non-obese diabetic mouse thymus and pancreas"
     species: "Mus musculus"
     override:
-    arm_resolution: curation_gap
-    arm_resolution_note: >
-      Both NOD thymus (1,185 rows) and NOD pancreas (256 rows) present H2-K*d and H2-D*b;
-      IEDB separates them on source_tissue/cell_name and includes combined thymus-and-pancreas
-      assay_comments on shared peptides.
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "All 3 assay_comments are mapped via elution_condition_ids: 1,060/1,441 tissue-specific rows resolve cleanly (804 wang_2023_nod_thymus; 256 wang_2023_nod_pancreas), while the remaining 381 rows explicitly state elution from both thymus and pancreas derived cells."
     note: >
       Autoimmune NOD mouse MHC class I (H2-K*d, H2-D*b) immunopeptidome of thymus and
       pancreas (1,441 rows / 1,319 unique peptides in IEDB; PRIDE PXD031966; Wang et al.,
       J Proteomics 2023, doi:10.1016/j.jprot.2022.104746). #13.
+    elution_condition_ids:
+      "The epitope was eluted from thymus derived cells.":
+        - wang_2023_nod_thymus
+      "The epitope was eluted from pancreas derived cells.":
+        - wang_2023_nod_pancreas
+      "The epitope was eluted from thymus and pancreas derived cells.":
+        - wang_2023_nod_thymus
+        - wang_2023_nod_pancreas
     ms_samples:
       - sample_label: "NOD mouse thymus (H2-K*d/H2-D*b)"
         n_samples: 1
@@ -19996,17 +20243,35 @@
     title: "Proteogenomic Analysis Unveils the HLA Class I-Presented Immunopeptidome in Melanoma and EGFR-Mutant Lung Adenocarcinoma"
     species: "Homo sapiens"
     override: cell_line
-    arm_resolution: curation_gap
-    arm_resolution_note: >
-      Profiles melanoma (3795Mel, etc.; 20,369 rows) and EGFR-mutant lung adenocarcinoma
-      cell lines (PC-9, NCI-H1975, RA007, etc.; 36,086 rows); IEDB separates lines via
-      cell_name, disease, source_tissue, and assay_comments ("detected on H1975/PC9/RA007/3795Mel").
+    arm_resolution: resolved
+    arm_resolution_note: "All 56,455 deposited rows carry one of 10 cell-line assay_comments naming a single line (3784Mel, 3795Mel -> qi_2021_melanoma_lines [20,369 rows]; PC9, H1975, RA007 -> qi_2021_egfr_lung_lines [36,086 rows]). Mapped via elution_condition_ids so 56,455/56,455 rows reach their exact curated arm."
     note: >
       Proteogenomic HLA class I immunopeptidome (56,455 rows / 50,621 unique peptides in
       IEDB) of melanoma and EGFR-mutant lung adenocarcinoma cell lines (PC-9, NCI-H1975,
       RA007, 3795Mel), characterizing canonical, neoantigen, cancer-germline, PTM, and
       lncRNA-derived ligands (Qi et al., Mol Cell Proteomics 2021,
       doi:10.1016/j.mcpro.2021.100136). #33.
+    elution_condition_ids:
+      "The epitope was observed on 3784Mel cells.":
+        - qi_2021_melanoma_lines
+      "The epitope was detected on 3784Mel cells.":
+        - qi_2021_melanoma_lines
+      "The epitope was observed on 3795Mel cells.":
+        - qi_2021_melanoma_lines
+      "The epitope was detected on 3795Mel cells.":
+        - qi_2021_melanoma_lines
+      "The epitope was observed on PC9 cells.":
+        - qi_2021_egfr_lung_lines
+      "The epitope was detected on PC9 cells.":
+        - qi_2021_egfr_lung_lines
+      "The epitope was identified in H1975 cells.":
+        - qi_2021_egfr_lung_lines
+      "The epitope was detected on H1975 cells.":
+        - qi_2021_egfr_lung_lines
+      "The epitope was identified in RA007 cells.":
+        - qi_2021_egfr_lung_lines
+      "The epitope was detected on RA007 cells.":
+        - qi_2021_egfr_lung_lines
     ms_samples:
       - sample_label: "Melanoma cancer cell lines (3795Mel panel, HLA class I)"
         n_samples: 1

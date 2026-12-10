@@ -844,7 +844,9 @@ def test_wave5_specimen_lineage_coverage():
     }
     wave5_ctxs = [c for c in registry["contexts"] if int(c["pmid"]) in wave5_pmids]
     assert {int(c["pmid"]) for c in wave5_ctxs} == wave5_pmids
-    assert len(wave5_ctxs) == 87
+    # 87 original Wave 5 arms + 1 (PMID 34087483 IFN split into IFNG/IFNB1)
+    # + 1 (PMID 33043033 added deposited S. aureus LTA arm) = 89.
+    assert len(wave5_ctxs) == 89
 
     for ctx in wave5_ctxs:
         pmid = int(ctx["pmid"])
