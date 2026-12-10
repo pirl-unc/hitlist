@@ -4085,6 +4085,147 @@ def parse_altenburg_2026_mouse_tapbpr_workbook(xlsx_path: str | Path) -> pd.Data
     return _finalize_quantitative_frame(pd.DataFrame(rows))
 
 
+def parse_welsh_2020_h2o_ko_tables(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Welsh 2020 (PMID 32069316 / PMC7028248) C57BL/6 B-cell H2-O WT vs KO tables (#1096)."""
+    import openpyxl
+
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("welsh_2020_h2o_ko", {})
+    pmid = int(reg.get("pmid", 32069316))
+    study_label = str(
+        reg.get("study_label")
+        or "Welsh 2020 — C57BL/6 splenic B-cell H2-O (HLA-DO) WT vs KO (I-Ab)"
+    )
+    accession = ";".join(reg.get("source_accessions") or ("PMC7028248",))
+    conflict_note = str(reg.get("source_conflict_note") or "").strip()
+
+    flank_re = re.compile(r"^(?:\(([A-Za-z-])\))?([A-Za-z]+)(?:\(([A-Za-z-])\))?$")
+    lower_mod_map = {
+        "m": "oxidation(M)",
+        "c": "modification(C)",
+        "n": "deamidation(N)",
+        "q": "deamidation(Q)",
+    }
+
+    specs = (
+        ("s1_table_shared.xlsx", "S1_shared", 3, 4),
+        ("s2_table_do_wt_unique.xlsx", "S2_do_wt_unique", 3, None),
+        ("s3_table_do_ko_unique.xlsx", "S3_do_ko_unique", None, 3),
+    )
+
+    rows: list[dict[str, Any]] = []
+    for filename, table_tag, wt_col, ko_col in specs:
+        xlsx_path = root / filename
+        if not xlsx_path.is_file():
+            continue
+        wb = openpyxl.load_workbook(xlsx_path, read_only=True, data_only=True)
+        try:
+            ws = wb[wb.sheetnames[0]]
+            all_rows = list(ws.iter_rows(values_only=True))
+            for r_idx, row in enumerate(all_rows[1:], start=2):
+                if not row or len(row) < 4 or row[2] is None:
+                    continue
+                raw_core = str(row[2]).strip()
+                if not raw_core:
+                    continue
+                compact = re.sub(r"\s+", "", raw_core)
+                m = flank_re.match(compact)
+                if m:
+                    inner_seq = m.group(2)
+                else:
+                    # Strip leading/trailing parenthesized flanks if present
+                    stripped = re.sub(r"^\([^)]*\)|\([^)]*\)$", "", compact)
+                    inner_seq = stripped
+                pep = _NON_AA_RE.sub("", inner_seq.upper())
+                if not pep:
+                    continue
+                mods: list[str] = []
+                for pos, ch in enumerate(inner_seq, start=1):
+                    if ch.islower():
+                        mods.append(f"{lower_mod_map.get(ch, f'mod({ch})')}@{pos}")
+                mod_raw = ";".join(mods)
+                parent = str(row[1] or "").strip() if row[1] is not None else ""
+
+                arm_cells = (
+                    (
+                        "b6_bcell_do_wt",
+                        "",
+                        "C57BL/6 splenic B cells (DO-WT)",
+                        "DO-WT",
+                        row[wt_col] if wt_col is not None and wt_col < len(row) else None,
+                    ),
+                    (
+                        "b6_bcell_do_ko",
+                        "b6_bcell_do_wt",
+                        "C57BL/6 splenic B cells (DO-KO)",
+                        "DO-KO",
+                        row[ko_col] if ko_col is not None and ko_col < len(row) else None,
+                    ),
+                )
+                for cond_id, ctrl_id, sample_label, run_tag, raw_val in arm_cells:
+                    if raw_val is None or str(raw_val).strip() == "":
+                        q_val, q_raw, v_status, lod_v, lloq_v = (
+                            np.nan,
+                            "",
+                            "missing",
+                            np.nan,
+                            np.nan,
+                        )
+                    else:
+                        q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(raw_val)
+                    mid = _deterministic_measurement_id(
+                        "welsh_2020_h2o_ko",
+                        (table_tag, r_idx, pep, cond_id),
+                    )
+                    rows.append(
+                        {
+                            "measurement_id": mid,
+                            "dataset_id": "welsh_2020_h2o_ko",
+                            "pmid": pmid,
+                            "study_label": study_label,
+                            "source_accession": accession,
+                            "source_record_id": f"pmc7028248:{table_tag}:r{r_idx}",
+                            "source_file": filename,
+                            "source_locator": f"{table_tag}!R{r_idx};raw_core={compact}",
+                            "sample_id": f"welsh2020:{cond_id}",
+                            "sample_label": sample_label,
+                            "condition_id": cond_id,
+                            "control_condition_id": ctrl_id,
+                            "biological_replicate": "pooled_2exp",
+                            "technical_replicate": "",
+                            "run_id": f"welsh2020_{run_tag}",
+                            "organism_name": "Mus musculus",
+                            "mhc_class": "II",
+                            "mhc_allele_set": "H2-AA*b/AB*b",
+                            "measured_pool": "hla_class_ii_elution",
+                            "quantification_method": "DDA_Mascot_ProteomeDiscoverer_PSM_count",
+                            "peptide": pep,
+                            "peptide_modifications_raw": mod_raw,
+                            "parent_protein_raw": parent,
+                            "precursor_charge": "",
+                            "quantity_kind": "psm_count",
+                            "quantitative_value": q_val,
+                            "quantitative_raw": q_raw,
+                            "value_status": v_status,
+                            "measurement_unit": "psm_count",
+                            "quantity_scale": "raw",
+                            "normalization_method": "none",
+                            "lod_value": lod_v,
+                            "lloq_value": lloq_v,
+                            "eligibility_status": "admitted"
+                            if v_status == "observed"
+                            else "unobserved_in_run",
+                            "source_conflict_note": conflict_note,
+                        }
+                    )
+        finally:
+            wb.close()
+
+    if not rows:
+        return _finalize_quantitative_frame(pd.DataFrame(columns=QUANTITATIVE_MS_COLUMNS))
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
 def parse_alvaro_benito_2018_hla_dm_tables(source_dir: str | Path) -> pd.DataFrame:
     """Parse Alvaro-Benito 2018 (PMID 29774024 / PMC5943503) T2.DR3 HLA-DM tables (#1096)."""
     import openpyxl
@@ -5531,6 +5672,9 @@ def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> p
 
     if dataset_id == "alvaro_benito_2018_hla_dm":
         return parse_alvaro_benito_2018_hla_dm_tables(src)
+
+    if dataset_id == "welsh_2020_h2o_ko":
+        return parse_welsh_2020_h2o_ko_tables(src)
 
     if dataset_id == "olsson_2022_dodm_ratio":
         mmc4 = src / "PMC10329146_mmc4.xlsx"

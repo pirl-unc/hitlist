@@ -1999,3 +1999,78 @@ studies:
       EMBO Reports 2022 (PMID 36215666, PMC9724678, DOI 10.15252/embr.202255470, PXD024417).
       Autophagy receptor TAX1BP1/T6BP knockdown in HeLa-CIITA (paper-verified HLA-DRB1*01:02)
       modulating endolysosomal MHC-II antigen presentation (#858, #1096).
+
+  - dataset_id: welsh_2020_h2o_ko
+    pmid: 32069316
+    study_label: "Welsh 2020 — C57BL/6 splenic B-cell H2-O (HLA-DO) WT vs KO (I-Ab)"
+    source_adapter: welsh_2020_h2o_ko
+    ingestion_status: "ingestible"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: ""
+    source_tissue: "Spleen"
+    source_organism: "Mus musculus"
+    mhc_species: "Mus musculus"
+    instrument: "Q Exactive Plus"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "anti-I-Ab"
+    search_engine: "Mascot;Proteome Discoverer"
+    arm_metadata:
+      b6_bcell_do_wt:
+        contrast_group_id: "welsh_2020_b6_bcell_h2o"
+        perturbation_target: "HLA-DO"
+        perturbation_mode: "none"
+        active_machinery: ["CD74", "CTSB", "CTSH", "CTSS", "H2-DM", "H2-O", "H2-AA*b/AB*b"]
+        absent_machinery: []
+      b6_bcell_do_ko:
+        contrast_group_id: "welsh_2020_b6_bcell_h2o"
+        perturbation_target: "HLA-DO"
+        perturbation_mode: "knockout"
+        active_machinery: ["CD74", "CTSB", "CTSH", "CTSS", "H2-DM", "H2-AA*b/AB*b"]
+        absent_machinery: ["H2-O"]
+    source_accessions:
+      - PMC7028248
+    organism_name: "Mus musculus"
+    mhc_class: "II"
+    quantification_method: "DDA_Mascot_ProteomeDiscoverer_PSM_count"
+    measured_pools:
+      - hla_class_ii_elution
+    quantity_kinds:
+      - psm_count
+    measurement_units:
+      - psm_count
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    source_conflict_note: >
+      S1–S3 Tables report nested peptide-core families eluted from pooled C57BL/6 splenic
+      B cells (2 independent experiments, 5–10 mice/group) as 'times seen' PSM counts in
+      DO-WT vs DO-KO. Single-letter N/C flanking residues in parentheses are stripped for
+      the peptide sequence and preserved verbatim in source_locator; lowercase modified
+      residues (m=Met oxidation, c=Cys mod, n/q=deamidation) are recorded in
+      peptide_modifications_raw. Unique-to-WT (S2) and unique-to-KO (S3) peptides emit
+      explicit missing rows for the absent arm rather than zero-imputation (#1096).
+    source_assets:
+      - filename: "s1_table_shared.xlsx"
+        role: "welsh_2020_s1_shared_peptides"
+        url: "https://journals.plos.org/plosbiology/article/file?type=supplementary&id=10.1371/journal.pbio.3000590.s007"
+        sha256: "8f73c7137abbf7a8c81efe428a8a28b9031fc97d5e27052db03cd2d3804b0a9c"
+        size_bytes: 15076
+      - filename: "s2_table_do_wt_unique.xlsx"
+        role: "welsh_2020_s2_do_wt_unique"
+        url: "https://journals.plos.org/plosbiology/article/file?type=supplementary&id=10.1371/journal.pbio.3000590.s008"
+        sha256: "56a8ad887bf05eadefd83ae83903b330bd25aba17088ec1e58d613f534d58ec6"
+        size_bytes: 12868
+      - filename: "s3_table_do_ko_unique.xlsx"
+        role: "welsh_2020_s3_do_ko_unique"
+        url: "https://journals.plos.org/plosbiology/article/file?type=supplementary&id=10.1371/journal.pbio.3000590.s009"
+        sha256: "3b455c8de433316b893a31cd3dbda9d78781313ff9dc86ef66b792d228c74888"
+        size_bytes: 11517
+    notes: >
+      PLOS Biology 2020 (PMID 32069316, PMC7028248, DOI 10.1371/journal.pbio.3000590;
+      Welsh, Song, Sadegh-Nasseri). Direct ex vivo C57BL/6 splenic B-cell H2-I-Ab
+      (H2-AA*b/AB*b) quantitative PSM-count comparison of H2-O (murine HLA-DO) wild-type
+      vs knockout mice across 157 peptide core families (#1096).
