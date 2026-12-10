@@ -379,6 +379,7 @@ def test_ingestible_registry_lists_public_studies():
         "goldberg_2025_mapp",
         "wolf_levy_2018_mapp_epoxomicin",
         "wolf_levy_2018_mapp_cytokine_timecourse",
+        "welsh_2020_h2o_ko",
     }
     reg = load_quantitative_ms_registry()
     assert reg["wu_2019_lc_mrm"]["organism_name"] == "Mus musculus"
