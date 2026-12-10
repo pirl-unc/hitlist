@@ -62,9 +62,11 @@ def test_nonhuman_wave_14_entry_present_and_typed(pmid: int):
     assert pmid in overrides
     entry = overrides[pmid]
     assert entry["species"] == "Mus musculus"
-    assert entry.get("arm_resolution")
     samples = entry.get("ms_samples") or []
     assert samples
+    if len(samples) > 1:
+        assert entry.get("arm_resolution")
+        assert len(entry.get("arm_resolution_note") or "") > 40
     for sample in samples:
         assert sample.get("mhc"), f"PMID {pmid} sample {sample.get('sample_label')} missing mhc"
         assert sample.get("condition_id")

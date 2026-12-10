@@ -1166,13 +1166,22 @@ def test_species_summary_covers_non_curated_species():
     assert len(mouse) == 1, "mouse should appear exactly once for class I"
     mouse_row = mouse.iloc[0]
     admitted = load_observations(mhc_class="I", species="Mus musculus", columns=["peptide", "pmid"])
-    assert set(admitted.pmid.dropna()) - set(load_pmid_overrides()), (
-        "The corpus should include MS studies outside the curated sample inventory"
-    )
     assert int(mouse_row["n_pmids"]) == admitted.pmid.nunique()
     assert int(mouse_row["n_peptides"]) == admitted.peptide.nunique()
     assert int(mouse_row["n_observations"]) == len(admitted)
     assert len(admitted) > 10_000
+
+    # All non-human MS cohorts are now curated (#14); verify uncurated MS
+    # studies are still included using Homo sapiens.
+    human = df[df["species"] == "Homo sapiens"]
+    assert len(human) == 1
+    human_admitted = load_observations(
+        mhc_class="I", species="Homo sapiens", columns=["peptide", "pmid"]
+    )
+    assert set(human_admitted.pmid.dropna()) - set(load_pmid_overrides()), (
+        "The corpus should include MS studies outside the curated sample inventory"
+    )
+    assert int(human.iloc[0]["n_pmids"]) == human_admitted.pmid.nunique()
 
 
 @pytest.mark.integration

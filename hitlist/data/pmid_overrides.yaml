@@ -24293,11 +24293,23 @@
     title: "Identification of naturally processed peptides bound to the class I MHC molecule H-2Kd of normal and TAP-deficient cells"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
-    arm_resolution_note: "All 4 cell lines (NOD.C3, NIT-1, RMA-S-Kd, T2-Kd) are cleanly discriminated by cell_name, source_tissue, host, and assay_comments."
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "Exact assay_comments resolve 116 of 126 rows cleanly to NOD.C3 (24), NIT-1 (41), RMA-S (27), and T2 (24); the remaining 10 rows were eluted from both NOD.C3 and NIT-1."
     note: "Matched comparison of H2-K*d-eluted peptides from TAP-proficient NOD.C3/NIT-1 vs TAP-deficient RMA-S (mouse Tap2-deficient) and human T2 (TAP1/TAP2-deleted, transfected with mouse H2-K*d) cell lines (Suri et al., Eur J Immunol 2006, doi:10.1002/eji.200535558). #14, #1093."
     perturbations:
       - "TAP-deficient background (RMA-S and T2)"
+    elution_condition_ids:
+      "The epitope was eluted from the H2-Kd expressing NOD.C3 cell line.":
+        - pmid_16479539_nod_c3_tap_wt
+      "The epitope was eluted from the H2-Kd expressing insulinoma cell line NIT-1.":
+        - pmid_16479539_nit1_tap_wt
+      "The epitope was eluted from the H2-Kd expressing RMAs cells.":
+        - pmid_16479539_rmas_tap_deficient
+      "The epitope was eluted from the H2-Kd expressing T2 cells.":
+        - pmid_16479539_t2_tap_deficient
+      "The epitope was eluted from the H2-Kd expressing NOD.C3 cell line and the insulinoma cell line NIT-1.":
+        - pmid_16479539_nod_c3_tap_wt
+        - pmid_16479539_nit1_tap_wt
     ms_samples:
       - sample_label: "NOD.C3 splenocyte line (TAP-proficient, H2-Kd)"
         condition: "unperturbed TAP-proficient NOD.C3"
@@ -24380,7 +24392,7 @@
     arm_resolution_note: "BMDC (dendritic cell) and BMDM (macrophage) separate cleanly via cell_name; C57BL/6 expresses only H2-AA*b/AB*b (H2-Ea pseudogene)."
     note: "C57BL/6 bone-marrow-derived dendritic cells and macrophages pulsed/infected with Histoplasma capsulatum; resolves IEDB 'H2 class II' on C57BL/6 to canonical H2-AA*b/AB*b (Kischkel et al., Front Immunol 2021, PMC8666718, doi:10.3389/fimmu.2021.764501). #14."
     ms_samples:
-      - sample_label: "C57BL/6 BMDCs (Histoplasma capsulatum, I-Ab)"
+      - sample_label: "C57BL/6 bone-marrow dendritic cells (Histoplasma capsulatum, I-Ab)"
         condition: "Histoplasma capsulatum-exposed C57BL/6 BMDCs"
         condition_id: pmid_34880863_b6_bmdc_hcaps
         condition_status: annotated
@@ -24390,7 +24402,7 @@
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "H2-AA*b/AB*b"
-      - sample_label: "C57BL/6 BMDMs (Histoplasma capsulatum, I-Ab)"
+      - sample_label: "C57BL/6 bone-marrow macrophages (Histoplasma capsulatum, I-Ab)"
         condition: "Histoplasma capsulatum-exposed C57BL/6 macrophages"
         condition_id: pmid_34880863_b6_bmdm_hcaps
         condition_status: annotated
@@ -24406,7 +24418,6 @@
     title: "A single peptide-MHC complex positively selects a diverse and specific CD8 T cell repertoire"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "H2-K*b self-peptides affinity-purified from murine RMA T-lymphoma cells (Wang et al., Immunity 2009, PMC2795041, doi:10.1016/j.immuni.2009.09.013). #14."
     ms_samples:
       - sample_label: "RMA T-lymphoma (H2-Kb)"
@@ -24424,7 +24435,6 @@
     title: "Alloreactive T cells respond specifically to multiple distinct peptide-MHC complexes"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "Naturally processed self-peptides eluted from H2-IEk on murine CH27 B-lymphoma cells (Felix et al., Nat Immunol 2007, doi:10.1038/ni1446). #14."
     ms_samples:
       - sample_label: "CH27 B-lymphoma (H2-IEk)"
@@ -24472,18 +24482,83 @@
     title: "PRR adjuvants restrain high stability peptides presentation on APCs"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: no_row_discriminator
-    arm_resolution_note: "IEDB records all 62 rows under identical A20 B-cell / H2-d class II metadata with a combined PBS/MDP/MPLA/CpG comment."
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "IEDB assay_comments record exact per-peptide combinations across PBS, MDP, MPLA, and CpG arms; 6 rows are arm-specific (4 MDP, 2 PBS) and 56 rows are shared across multiple adjuvant arms."
     note: "BALB/c A20 B-lymphoma cells (H2-d: H2-AA*d/AB*d;H2-EA*d/EB*d) pulsed with Helicobacter pylori NCTC 11637 lysate +/- PBS, MDP, MPLA, or CpG PRR adjuvants (Li et al., NPJ Vaccines 2024, PMC11525433, doi:10.1038/s41541-024-00999-6). #14."
     perturbations:
       - "PRR adjuvants (MDP, MPLA, CpG)"
+    elution_condition_ids:
+      "The epitope was eluted from PBS-treated cells.":
+        - pmid_39475096_a20_pbs
+      "The epitope was eluted from MDP-treated cells.":
+        - pmid_39475096_a20_mdp
+      "The epitope was eluted from PBS- and MDP-treated cells.":
+        - pmid_39475096_a20_pbs
+        - pmid_39475096_a20_mdp
+      "The epitope was eluted from PBS- and MPLA-treated cells.":
+        - pmid_39475096_a20_pbs
+        - pmid_39475096_a20_mpla
+      "The epitope was eluted from MDP- and MPLA-treated cells.":
+        - pmid_39475096_a20_mdp
+        - pmid_39475096_a20_mpla
+      "The epitope was eluted from PBS-, MDP-, and MPLA-treated cells.":
+        - pmid_39475096_a20_pbs
+        - pmid_39475096_a20_mdp
+        - pmid_39475096_a20_mpla
+      "The epitope was eluted from PBS-, MDP-, and CpG-treated cells.":
+        - pmid_39475096_a20_pbs
+        - pmid_39475096_a20_mdp
+        - pmid_39475096_a20_cpg
+      "The epitope was eluted from PBS-, MDP-, MPLA-, and CpG-treated cells.":
+        - pmid_39475096_a20_pbs
+        - pmid_39475096_a20_mdp
+        - pmid_39475096_a20_mpla
+        - pmid_39475096_a20_cpg
     ms_samples:
-      - sample_label: "BALB/c A20 B cells (H. pylori lysate + PBS/PRR adjuvants, H2-d MHC-II)"
-        condition: "Helicobacter pylori lysate + PBS or PRR adjuvants (MDP/MPLA/CpG)"
-        condition_id: pmid_39475096_a20_hpylori_prr
-        condition_status: mixed
+      - sample_label: "BALB/c A20 B cells (H. pylori lysate + PBS control)"
+        condition: "Helicobacter pylori lysate + PBS vehicle control"
+        condition_id: pmid_39475096_a20_pbs
+        condition_status: annotated
         condition_evidence: primary_source
-        condition_reference: "PMID 39475096 / PMC11525433 & IEDB antigen_processing_comments"
+        condition_reference: "PMID 39475096 / PMC11525433 & IEDB assay_comments"
+        condition_control: vehicle
+        condition_vehicle: "PBS"
+        antigen_expression_mode: exogenous_pulsed
+        condition_material: cultured
+        mhc_class: II
+        mhc: "H2-AA*d/AB*d;H2-EA*d/EB*d"
+      - sample_label: "BALB/c A20 B cells (H. pylori lysate + MDP)"
+        condition: "Helicobacter pylori lysate + MDP (NOD2 agonist)"
+        condition_id: pmid_39475096_a20_mdp
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 39475096 / PMC11525433 & IEDB assay_comments"
+        condition_combination: single
+        condition_stimulation: "MDP"
+        antigen_expression_mode: exogenous_pulsed
+        condition_material: cultured
+        mhc_class: II
+        mhc: "H2-AA*d/AB*d;H2-EA*d/EB*d"
+      - sample_label: "BALB/c A20 B cells (H. pylori lysate + MPLA)"
+        condition: "Helicobacter pylori lysate + MPLA (TLR4 agonist)"
+        condition_id: pmid_39475096_a20_mpla
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 39475096 / PMC11525433 & IEDB assay_comments"
+        condition_combination: single
+        condition_stimulation: "MPLA"
+        antigen_expression_mode: exogenous_pulsed
+        condition_material: cultured
+        mhc_class: II
+        mhc: "H2-AA*d/AB*d;H2-EA*d/EB*d"
+      - sample_label: "BALB/c A20 B cells (H. pylori lysate + CpG)"
+        condition: "Helicobacter pylori lysate + CpG (TLR9 agonist)"
+        condition_id: pmid_39475096_a20_cpg
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 39475096 / PMC11525433 & IEDB assay_comments"
+        condition_combination: single
+        condition_stimulation: "CpG"
         antigen_expression_mode: exogenous_pulsed
         condition_material: cultured
         mhc_class: II
@@ -24495,8 +24570,13 @@
     species: "Mus musculus"
     override: cell_line
     arm_resolution: resolved
-    arm_resolution_note: "WT I-Ag7 (35 rows) and H56P S57D mutant I-Ag7PD (26 rows) separate cleanly by mhc_restriction."
+    arm_resolution_note: "WT I-Ag7 (35 rows) and H56P S57D mutant I-Ag7PD (26 rows) separate cleanly by assay_comments and mhc_restriction."
     note: "Murine M12.C3 B-lymphoma cells transfected with WT diabetogenic H2-AA*d/AB*g7 vs H56P S57D P9-pocket mutant I-Ag7PD (Suri et al., Immunity 2002, doi:10.1016/s1074-7613(02)00264-2). #14."
+    elution_condition_ids:
+      "Natural ligands of I-Ag7 were identified from murine cell lines.":
+        - pmid_11801660_m12c3_iag7_wt
+      "Natural ligands of I-Ag7PD were identified from murine cell lines.":
+        - pmid_11801660_m12c3_iag7_pd_mutant
     ms_samples:
       - sample_label: "M12.C3 B lymphoma (I-Ag7 WT)"
         condition: "M12.C3 transfected with WT H2-I-Ag7"
@@ -24504,6 +24584,7 @@
         condition_status: annotated
         condition_evidence: primary_source
         condition_reference: "PMID 11801660 & IEDB antigen_processing_comments"
+        condition_genetic_variants: "none"
         condition_mhc_context: mhc_transfectant
         condition_material: cultured
         mhc_class: II
@@ -24525,7 +24606,6 @@
     title: "Identification of a persistent Ascaris-derived Kalirin epitope associated with chronic T cell activation in the lung"
     species: "Mus musculus"
     override: activated_apc
-    arm_resolution: resolved
     note: "Ex vivo BALB/c pulmonary macrophages harvested 1 month post Ascaris suum egg infection; resolves IEDB 'H2-d class II' on BALB/c to H2-AA*d/AB*d;H2-EA*d/EB*d (Wu et al., 2026). #14."
     ms_samples:
       - sample_label: "BALB/c pulmonary macrophages (Ascaris suum post-infection, H2-d MHC-II)"
@@ -24544,7 +24624,6 @@
     title: "I-Ep-bound self-peptides: identification, characterization, and role in alloreactivity"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "Naturally processed self-peptides eluted from H2-IEp on B6P.C3 (B6.P congenic) cells (Felix et al., J Immunol 2006, doi:10.4049/jimmunol.176.2.1062). #14."
     ms_samples:
       - sample_label: "B6P.C3 cell line (H2-IEp)"
@@ -24562,7 +24641,6 @@
     title: "Immunopeptidomic MHC-I profiling and immunogenicity testing identifies Tcj2 as a new Chagas disease mRNA vaccine candidate"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "C57BL/6 MC57G fibroblasts infected with Trypanosoma cruzi Tulahuen (MOI 7); resolves H2 class I / H2-Kb / H2-Db to canonical H2-K*b;H2-D*b (Versteeg et al., NPJ Vaccines 2024, PMC11655712, doi:10.1038/s41541-024-01040-6). #14."
     ms_samples:
       - sample_label: "MC57G fibroblasts (Trypanosoma cruzi Tulahuen, H2-Kb/Db)"
@@ -24621,7 +24699,6 @@
     title: "First signature of islet beta-cell-derived naturally processed peptides selected by diabetogenic class II MHC molecules"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "NOD/Lt NIT-1 insulinoma cells lentivirally transduced with murine CIITA to induce surface H2-I-Ag7 presentation (Suri et al., J Immunol 2008, doi:10.4049/jimmunol.180.6.3849). #14."
     perturbations:
       - "CIITA overexpression"
@@ -24643,7 +24720,6 @@
     title: "Competition between two MHC binding registers in a single peptide processed from myelin basic protein influences tolerance and susceptibility to autoimmunity"
     species: "Mus musculus"
     override: healthy
-    arm_resolution: resolved
     note: "Ex vivo B10.PL (H2-u) splenocytes presenting rat myelin basic protein peptides on H2-AA*u/AB*u (Seamons et al., J Exp Med 2003, PMC2193927, doi:10.1084/jem.20022226). #14."
     ms_samples:
       - sample_label: "B10.PL splenocytes (H2-IAu)"
@@ -24691,7 +24767,6 @@
     title: "Identification of broadly conserved cross-species protective Leishmania antigen and its responding CD4+ T cells"
     species: "Mus musculus"
     override: activated_apc
-    arm_resolution: resolved
     note: "C57BL/6 BMDCs from Leishmania major Friedlin-infected mice eluted for H2-AA*b/AB*b (Mou et al., Sci Transl Med 2015, doi:10.1126/scitranslmed.aac5477). #14."
     ms_samples:
       - sample_label: "C57BL/6 BMDCs (Leishmania major Friedlin, I-Ab)"
@@ -24710,7 +24785,6 @@
     title: "Identification of a neo-epitope dominating endogenous CD8 T cell responses to MC-38 colorectal cancer"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "C57BL/6 MC-38 colorectal cancer cell line MHC-I immunopeptidome (Rpl18 dominant neoepitope) on H2-K*b and H2-D*b (Hos et al., Oncoimmunology 2019, PMC6959445, doi:10.1080/2162402X.2019.1673125). #14."
     ms_samples:
       - sample_label: "MC-38 colorectal cancer (H2-Kb/Db)"
@@ -24728,7 +24802,6 @@
     title: "Specificity of peptide selection by antigen-presenting cells homozygous or heterozygous for expression of class II MHC molecules: The lack of competition"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "Naturally processed H2-I-Ad peptides eluted from murine APCs comparing homozygous and heterozygous I-Ag7/I-Ad expression (Suri et al., J Immunol 2003, doi:10.4049/jimmunol.170.7.3679). #14."
     ms_samples:
       - sample_label: "Murine APC line (H2-IAd)"
@@ -24746,7 +24819,6 @@
     title: "Peptides presented to the immune system by the murine class II major histocompatibility complex molecule I-Ad"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "Classic early MS/MS characterization of naturally processed H2-I-Ad peptides from murine A20-1.11 B-cell lymphoma (Hunt et al., Science 1992, doi:10.1126/science.1319610). #14."
     ms_samples:
       - sample_label: "A20-1.11 B-cell lymphoma (H2-IAd)"
@@ -24764,7 +24836,6 @@
     title: "Kinetics of antigen expression and epitope presentation during virus infection"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "Quantitative kinetic LC-MS/MS of H2-K*b Vaccinia virus WR / WR-NP-S-GFP epitopes on murine DC2.4 cells (Croft et al., PLoS Pathog 2013, PMC3561257, doi:10.1371/journal.ppat.1003129). #14."
     ms_samples:
       - sample_label: "DC2.4 dendritic cell line (Vaccinia virus WR, H2-Kb)"
@@ -24783,7 +24854,6 @@
     title: "Hb(64-76) epitope binds in different registers and lengths to I-Ek and I-Ak"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "CH27 B-lymphoma cells constitutively expressing mHEL/Hb(64-76) eluted for H2-IEk (Vidal et al., J Immunol 2000, doi:10.4049/jimmunol.165.4.1971). #14."
     ms_samples:
       - sample_label: "CH27mHEL/Hb(64-76) B lymphoma (H2-IEk)"
@@ -24802,7 +24872,6 @@
     title: "Targeting Mutated Plus Germline Epitopes Confers Pre-clinical Efficacy of an Instantly Formulated Cancer Nano-Vaccine"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "C57BL/6 B16F10 melanoma cell line H2-K*b/H2-D*b mutated and germline MHC-I epitopes (Mohsen et al., Front Immunol 2019, PMC6531943, doi:10.3389/fimmu.2019.01015). #14."
     ms_samples:
       - sample_label: "B16F10 melanoma (H2-Kb/Db)"
@@ -24882,7 +24951,6 @@
     title: "Specific recognition of thymic self-peptides induces the positive selection of cytotoxic T lymphocytes"
     species: "Mus musculus"
     override: noncancer_cell_line
-    arm_resolution: resolved
     note: "H2-D*b self-peptides eluted from murine 427.1 thymic epithelial cells (Hu et al., Immunity 1997, doi:10.1016/s1074-7613(00)80525-7). #14."
     ms_samples:
       - sample_label: "427.1 thymic epithelial cells (H2-Db)"
@@ -24900,7 +24968,6 @@
     title: "Peptide analysis, stability studies, and structural modeling explain contradictory peptide motifs and unique properties of the NOD mouse MHC class II molecule H2-A(g7)"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "H2-I-Ag7 self-peptides eluted from transfected M12-C3.A4 murine B-lymphoma cells (Münz et al., Eur J Immunol 2002, doi:10.1002/1521-4141(200208)32:8<2105::AID-IMMU2105>3.0.CO;2-Q). #14."
     ms_samples:
       - sample_label: "M12-C3.A4 B lymphoma (H2-IAg7)"
@@ -24919,8 +24986,8 @@
     title: "Identification of Major Histocompatibility Complex Class II Epitopes From Lyme Autoantigen Apolipoprotein B-100 and Borrelia burgdorferi Mcp4 in Murine Lyme Arthritis"
     species: "Mus musculus"
     override: healthy
-    arm_resolution: resolved
-    arm_resolution_note: "C57BL/6 WT (2 rows) and C57BL/6 Il10-/- (3 rows) separate cleanly by host."
+    arm_resolution: axis_mismatch
+    arm_resolution_note: "C57BL/6 WT (2 rows) and C57BL/6 Il10-/- (3 rows) share lymph node cell_name, source_tissue, H2-AA*b/AB*b, and identical comments; they separate only on the IEDB host strain column."
     note: "Ex vivo lymph nodes from Borrelia burgdorferi N40-infected C57BL/6 WT and IL-10-/- mice eluted for H2-AA*b/AB*b (Danner et al., Arthritis Rheumatol 2024, PMC11606818, doi:10.1002/art.42975). #14."
     ms_samples:
       - sample_label: "C57BL/6 WT lymph nodes (Borrelia burgdorferi, I-Ab)"
@@ -24952,7 +25019,6 @@
     title: "An unbiased peptide-wide discovery approach to select Mycobacterium tuberculosis antigens that target CD8+ T cell response during infection"
     species: "Mus musculus"
     override: activated_apc
-    arm_resolution: resolved
     note: "C57BL/6 adherent spleen cells from M. tuberculosis-infected mice immunoprecipitated with anti-H2-Kb/Db mAb HB-11; resolves IEDB 'H2-b class I' to H2-K*b;H2-D*b (Cayabyab et al., Vaccine 2013, PMC3823978, doi:10.1016/j.vaccine.2013.07.074). #14."
     ms_samples:
       - sample_label: "C57BL/6 adherent splenocytes (Mycobacterium tuberculosis, H2-Kb/Db)"
@@ -24971,7 +25037,6 @@
     title: "Identification of peptides presented through the MHC-II of dendritic cells stimulated with Mycobacterium avium"
     species: "Mus musculus"
     override: noncancer_cell_line
-    arm_resolution: resolved
     note: "C57BL/6-derived JAWS II (p53-/-) immature dendritic cell line stimulated with Mycobacterium avium / BCG; resolves IEDB 'H2 class II' on C57BL/6 JAWS II to canonical H2-AA*b/AB*b (Arredondo-Hernández et al., Tuberculosis 2023, doi:10.1016/j.tube.2023.102375). #14."
     ms_samples:
       - sample_label: "JAWS II dendritic cells (Mycobacterium avium / BCG, I-Ab)"
@@ -24990,7 +25055,6 @@
     title: "Crystal structure of mouse CD1d bound to the self ligand phosphatidylcholine: a molecular basis for NKT cell activation"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "Non-peptide lipid ligands (phosphatidylcholine) bound to recombinant soluble mouse CD1d expressed in Drosophila cells (Giabbai et al., J Immunol 2005, doi:10.4049/jimmunol.175.2.977). #14."
     ms_samples:
       - sample_label: "Drosophila-expressed soluble mouse CD1d (lipid ligands)"
@@ -25009,7 +25073,6 @@
     title: "Reversion analysis reveals the in vivo immunogenicity of a poorly MHC I-binding cancer neoepitope"
     species: "Mus musculus"
     override: activated_apc
-    arm_resolution: resolved
     note: "BALB/c BMDCs pulsed in vitro with synthetic 18-mer mutant peptide (DPSSTYIRPFETKVKLLD) and analyzed by targeted MS for H2-K*d presentation (Ebrahimi-Nik et al., Nat Commun 2021, PMC8568937, doi:10.1038/s41467-021-26646-5). #14."
     ms_samples:
       - sample_label: "BALB/c BMDCs (exogenous 18-mer mutant peptide pulse, H2-Kd)"
@@ -25028,7 +25091,6 @@
     title: "A new liquid chromatography/tandem mass spectrometric approach for the identification of class I major histocompatibility complex associated peptides that eliminates the need for bioassays"
     species: "Mus musculus"
     override: healthy
-    arm_resolution: resolved
     note: "Ex vivo heart tissue from Trypanosoma cruzi-infected H2-b (MHC-II KO or uMT KO) mice eluted for H2-K*b (Brockman et al., J Mass Spectrom 1999, doi:10.1002/(SICI)1096-9888(199906)34:6<601::AID-JMS811>3.0.CO;2-L). #14."
     ms_samples:
       - sample_label: "C57BL/6 heart tissue (Trypanosoma cruzi, H2-Kb)"
@@ -25047,7 +25109,6 @@
     title: "Weak agonist self-peptides promote selection and tuning of virus-specific T cells"
     species: "Mus musculus"
     override: noncancer_cell_line
-    arm_resolution: resolved
     note: "H2-D*b self-peptides eluted from murine 2A9 thymic epithelial cells (Saibil et al., Eur J Immunol 2003, doi:10.1002/eji.200323502). #14."
     ms_samples:
       - sample_label: "2A9 thymic epithelial cells (H2-Db)"
@@ -25065,7 +25126,6 @@
     title: "A non-functional neoepitope specific CD8+ T-cell response induced by tumor derived antigen exposure in vivo"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "BALB/c CT26.WT colon carcinoma cell line H2-K*d eluted neoepitopes (Vormehr et al., Oncoimmunology 2019, PMC6350735, doi:10.1080/2162402X.2018.1553478). #14."
     ms_samples:
       - sample_label: "CT26.WT colon carcinoma (H2-Kd)"
@@ -25083,7 +25143,6 @@
     title: "On the complexity of self"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "Landmark identification of the Y-Ae-reactive I-Ealpha(52-68) self-peptide eluted from H2-I-Ab on LB27.4 B-lymphoma hybridoma cells (Rudensky et al., Nature 1991, doi:10.1038/353660a0). #14."
     ms_samples:
       - sample_label: "LB27.4 B-lymphoma hybridoma (H2-IAb)"
@@ -25101,7 +25160,6 @@
     title: "The making of the dominant MHC class I ligand SYFPEITHI"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "Dominant JAK1-derived H2-K*d ligand SYFPEITHI eluted from DBA/2 P815 mastocytoma cells (Dick et al., Eur J Immunol 1998, doi:10.1002/(SICI)1521-4141(199808)28:08<2478::AID-IMMU2478>3.0.CO;2-U). #14."
     ms_samples:
       - sample_label: "P815 mastocytoma (H2-Kd)"
@@ -25119,7 +25177,6 @@
     title: "Crystal structure of a T cell receptor bound to an allogeneic MHC molecule"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "Endogenous H2-K*b ligand (pBM1) acid-eluted from TAP-deficient RMA-S T-lymphoma cells (Reiser et al., Nat Immunol 2000, doi:10.1038/79728). #14."
     ms_samples:
       - sample_label: "RMA-S T-lymphoma (TAP-deficient, H2-Kb)"
@@ -25138,7 +25195,6 @@
     title: "A naturally processed mitochondrial self-peptide in complex with thymic MHC molecules functions as a selecting ligand for a viral-specific T cell receptor"
     species: "Mus musculus"
     override: healthy
-    arm_resolution: resolved
     note: "Direct ex vivo C57BL/6 thymocyte H2-K*b naturally processed mitochondrial self-peptide (Sasada et al., J Exp Med 2001, PMC2193479, doi:10.1084/jem.194.7.883). #14."
     ms_samples:
       - sample_label: "C57BL/6 thymocytes (H2-Kb)"
@@ -25156,7 +25212,6 @@
     title: "Genome-wide characterization of a viral cytotoxic T lymphocyte epitope repertoire"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "Influenza A/PR8-infected C57BL/6 EL4 T-lymphoma cells eluted for H2-D*b (Zhong et al., J Biol Chem 2003, doi:10.1074/jbc.M307417200). #14."
     ms_samples:
       - sample_label: "EL4 T-lymphoma (Influenza A PR8, H2-Db)"
@@ -25175,7 +25230,6 @@
     title: "Lipid-protein interactions: biosynthetic assembly of CD1 with lipids in the endoplasmic reticulum is evolutionarily conserved"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "Non-peptide phosphatidylinositol lipid ligand eluted from soluble mouse CD1d expressed in murine myeloma plasma cells (Park et al., Proc Natl Acad Sci USA 2004, PMC321749, doi:10.1073/pnas.0307807100). #14."
     ms_samples:
       - sample_label: "Murine myeloma soluble CD1d (phosphatidylinositol lipid)"
@@ -25194,7 +25248,6 @@
     title: "Peptide Processing Is Critical for T-Cell Memory Inflation and May Be Optimized to Improve Immune Protection by CMV-Based Vaccine Vectors"
     species: "Mus musculus"
     override: healthy
-    arm_resolution: resolved
     note: "Direct ex vivo C57BL/6 liver sinusoidal endothelial cells infected with WT vs C-terminally relocated recombinant MCMV eluted for H2-D*b (Dekhtiarenko et al., PLoS Pathog 2016, PMC5158080, doi:10.1371/journal.ppat.1006072). #14."
     ms_samples:
       - sample_label: "C57BL/6 liver sinusoidal endothelial cells (MCMV, H2-Db)"
@@ -25213,7 +25266,6 @@
     title: "Antibody-Based Delivery of Cytokine Payloads to Carbonic Anhydrase IX Leads to Cancer Cures in Immunocompetent Tumor-Bearing Mice"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "BALB/c CT26 colon carcinoma cells stably transfected with human CAIX eluted with M1/42; resolves IEDB 'H2-D' on BALB/c CT26 to canonical H2-D*d (Ziffels et al., Mol Cancer Ther 2019, doi:10.1158/1535-7163.MCT-18-1301). #14."
     ms_samples:
       - sample_label: "CT26.WT colon carcinoma transfected with human CAIX (H2-Dd)"
@@ -25233,7 +25285,6 @@
     title: "Identification of Neoantigens in Two Murine Gastric Cancer Cell Lines Leading to the Neoantigen-Based Immunotherapy"
     species: "Mus musculus"
     override: cell_line
-    arm_resolution: resolved
     note: "C57BL/6 YTN2 MNU-induced gastric adenocarcinoma cell line eluted for H2-K*b neoantigens (Nagaoka et al., Cancers 2021, PMC8700368, doi:10.3390/cancers13246188). #14."
     ms_samples:
       - sample_label: "YTN2 gastric adenocarcinoma (H2-Kb)"
