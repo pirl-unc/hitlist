@@ -210,4 +210,4 @@ def test_synthetic_replay_fixes_ritz_sera_and_routes_arms(tmp_path, monkeypatch)
     assert out.loc["SIINFEKLD", "condition_id"] == "dcs_lta_stimulation"
     assert out.loc["SIINFEKLE", "condition_id"] == "hela_shla_hla_a_02_01_vaccinia_vacv"
     assert out.loc["SIINFEKLF", "condition_id"] == ""
-    assert out.loc["SIINFEKLF", "sample_group"] == "hela_shla_hla_a_01_01"
+    assert out.loc["SIINFEKLF", "sample_group"] == "HeLa-sHLA-HLA-A*01:01"

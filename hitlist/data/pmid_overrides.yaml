@@ -15791,10 +15791,10 @@
         - hela_shla_hla_b_45_01_uninfected
     ms_samples:
       - sample_label: "HeLa-sHLA-HLA-A*01:01 uninfected"
-        sample_group: "hela_shla_hla_a_01_01"
+        sample_group: "HeLa-sHLA-HLA-A*01:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain; supernatant W6/32-purified"
-        condition: "unperturbed — mono-allelic"
+        condition: "unperturbed — uninfected mono-allelic"
         condition_id: "hela_shla_hla_a_01_01_uninfected"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -15804,7 +15804,7 @@
         mhc_class: "I"
         mhc: "HLA-A*01:01"
       - sample_label: "HeLa-sHLA-HLA-A*01:01 + vaccinia (VACV)"
-        sample_group: "hela_shla_hla_a_01_01"
+        sample_group: "HeLa-sHLA-HLA-A*01:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain, vaccinia virus (WR) infected; supernatant W6/32-purified"
         condition: "vaccinia (VACV) infection"
@@ -15818,10 +15818,10 @@
         mhc_class: "I"
         mhc: "HLA-A*01:01"
       - sample_label: "HeLa-sHLA-HLA-A*02:01 uninfected"
-        sample_group: "hela_shla_hla_a_02_01"
+        sample_group: "HeLa-sHLA-HLA-A*02:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain; supernatant W6/32-purified"
-        condition: "unperturbed — mono-allelic"
+        condition: "unperturbed — uninfected mono-allelic"
         condition_id: "hela_shla_hla_a_02_01_uninfected"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -15831,7 +15831,7 @@
         mhc_class: "I"
         mhc: "HLA-A*02:01"
       - sample_label: "HeLa-sHLA-HLA-A*02:01 + vaccinia (VACV)"
-        sample_group: "hela_shla_hla_a_02_01"
+        sample_group: "HeLa-sHLA-HLA-A*02:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain, vaccinia virus (WR) infected; supernatant W6/32-purified"
         condition: "vaccinia (VACV) infection"
@@ -15845,10 +15845,10 @@
         mhc_class: "I"
         mhc: "HLA-A*02:01"
       - sample_label: "HeLa-sHLA-HLA-B*07:02 uninfected"
-        sample_group: "hela_shla_hla_b_07_02"
+        sample_group: "HeLa-sHLA-HLA-B*07:02"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain; supernatant W6/32-purified"
-        condition: "unperturbed — mono-allelic"
+        condition: "unperturbed — uninfected mono-allelic"
         condition_id: "hela_shla_hla_b_07_02_uninfected"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -15858,7 +15858,7 @@
         mhc_class: "I"
         mhc: "HLA-B*07:02"
       - sample_label: "HeLa-sHLA-HLA-B*07:02 + vaccinia (VACV)"
-        sample_group: "hela_shla_hla_b_07_02"
+        sample_group: "HeLa-sHLA-HLA-B*07:02"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain, vaccinia virus (WR) infected; supernatant W6/32-purified"
         condition: "vaccinia (VACV) infection"
@@ -15872,10 +15872,10 @@
         mhc_class: "I"
         mhc: "HLA-B*07:02"
       - sample_label: "HeLa-sHLA-HLA-B*35:01 uninfected"
-        sample_group: "hela_shla_hla_b_35_01"
+        sample_group: "HeLa-sHLA-HLA-B*35:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain; supernatant W6/32-purified"
-        condition: "unperturbed — mono-allelic"
+        condition: "unperturbed — uninfected mono-allelic"
         condition_id: "hela_shla_hla_b_35_01_uninfected"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -15885,7 +15885,7 @@
         mhc_class: "I"
         mhc: "HLA-B*35:01"
       - sample_label: "HeLa-sHLA-HLA-B*35:01 + vaccinia (VACV)"
-        sample_group: "hela_shla_hla_b_35_01"
+        sample_group: "HeLa-sHLA-HLA-B*35:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain, vaccinia virus (WR) infected; supernatant W6/32-purified"
         condition: "vaccinia (VACV) infection"
@@ -15899,10 +15899,10 @@
         mhc_class: "I"
         mhc: "HLA-B*35:01"
       - sample_label: "HeLa-sHLA-HLA-B*45:01 uninfected"
-        sample_group: "hela_shla_hla_b_45_01"
+        sample_group: "HeLa-sHLA-HLA-B*45:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain; supernatant W6/32-purified"
-        condition: "unperturbed — mono-allelic"
+        condition: "unperturbed — uninfected mono-allelic"
         condition_id: "hela_shla_hla_b_45_01_uninfected"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -15912,7 +15912,7 @@
         mhc_class: "I"
         mhc: "HLA-B*45:01"
       - sample_label: "HeLa-sHLA-HLA-B*45:01 + vaccinia (VACV)"
-        sample_group: "hela_shla_hla_b_45_01"
+        sample_group: "HeLa-sHLA-HLA-B*45:01"
         n_samples: 1
         source: "HeLa transfectant secreting a single sHLA heavy chain, vaccinia virus (WR) infected; supernatant W6/32-purified"
         condition: "vaccinia (VACV) infection"
