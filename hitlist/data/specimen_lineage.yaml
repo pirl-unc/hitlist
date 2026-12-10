@@ -4938,13 +4938,22 @@ entities:
   evidence_note: Primary-source experimental origin for breast adenocarcinoma cell line (untreated) in
     PMID 34087483 (Komov 2021). Physical donor, specimen, and raw acquisition identities remain unresolved
     unless separately evidenced.
-- identity_id: origin:PXD022633:breast_adenocarcinoma_cell_line_ifn
+- identity_id: origin:PXD022633:breast_adenocarcinoma_cell_line_ifn_gamma
   kind: experimental_origin
   namespace: PRIDE:PXD022633
-  reported_id: breast adenocarcinoma cell line + IFN
+  reported_id: breast adenocarcinoma cell line + IFN-gamma
   evidence_reference: PMID 34087483 (Komov et al., Mol Cell Proteomics 2021, PMC8724922, doi:10.1016/j.mcpro.2021.100105);
     PRIDE PXD022633
-  evidence_note: Primary-source experimental origin for breast adenocarcinoma cell line + IFN in PMID
+  evidence_note: Primary-source experimental origin for breast adenocarcinoma cell line + IFN-gamma in PMID
+    34087483 (Komov 2021). Physical donor, specimen, and raw acquisition identities remain unresolved
+    unless separately evidenced.
+- identity_id: origin:PXD022633:breast_adenocarcinoma_cell_line_ifn_beta
+  kind: experimental_origin
+  namespace: PRIDE:PXD022633
+  reported_id: breast adenocarcinoma cell line + IFN-beta
+  evidence_reference: PMID 34087483 (Komov et al., Mol Cell Proteomics 2021, PMC8724922, doi:10.1016/j.mcpro.2021.100105);
+    PRIDE PXD022633
+  evidence_note: Primary-source experimental origin for breast adenocarcinoma cell line + IFN-beta in PMID
     34087483 (Komov 2021). Physical donor, specimen, and raw acquisition identities remain unresolved
     unless separately evidenced.
 - identity_id: origin:PXD012437_PXD012498_PXD012771:monocytic_leukemia_cell_line_likely_thp_1
@@ -5023,6 +5032,15 @@ entities:
   evidence_note: Primary-source experimental origin for DCs + Borrelia restimulation in PMID 33043033
     (Gutierrez-Hoffmann 2020). Physical donor, specimen, and raw acquisition identities remain unresolved
     unless separately evidenced.
+- identity_id: origin:pmid:33043033:dcs_lta_stimulation
+  kind: experimental_origin
+  namespace: PubMed:PMID:33043033
+  reported_id: DCs + Staphylococcus aureus LTA stimulation
+  evidence_reference: PMID 33043033 (Gutierrez-Hoffmann et al., Front Med (Lausanne) 2020, PMC7524959,
+    doi:10.3389/fmed.2020.00568)
+  evidence_note: Primary-source experimental origin for DCs + Staphylococcus aureus LTA stimulation in
+    PMID 33043033 (Gutierrez-Hoffmann 2020). Physical donor, specimen, and raw acquisition identities
+    remain unresolved unless separately evidenced.
 - identity_id: origin:PXD021755:hct116_dmso_vehicle_control
   kind: experimental_origin
   namespace: PRIDE:PXD021755
@@ -11245,13 +11263,21 @@ contexts:
     ids:
     - origin:PXD022633:breast_adenocarcinoma_cell_line_untreated
 - pmid: 34087483
-  condition_id: breast_adenocarcinoma_cell_line_ifn
+  condition_id: breast_adenocarcinoma_cell_line_ifn_gamma
   evidence_reference: PMID 34087483 (Komov et al., Mol Cell Proteomics 2021, PMC8724922, doi:10.1016/j.mcpro.2021.100105);
     PRIDE PXD022633
   experimental_origin:
     status: resolved
     ids:
-    - origin:PXD022633:breast_adenocarcinoma_cell_line_ifn
+    - origin:PXD022633:breast_adenocarcinoma_cell_line_ifn_gamma
+- pmid: 34087483
+  condition_id: breast_adenocarcinoma_cell_line_ifn_beta
+  evidence_reference: PMID 34087483 (Komov et al., Mol Cell Proteomics 2021, PMC8724922, doi:10.1016/j.mcpro.2021.100105);
+    PRIDE PXD022633
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD022633:breast_adenocarcinoma_cell_line_ifn_beta
 - pmid: 33141586
   condition_id: monocytic_leukemia_cell_line_likely_thp_1
   evidence_reference: PMID 33141586 (Sturm et al., J Proteome Res 2021, PMC7786382, doi:10.1021/acs.jproteome.0c00386);
@@ -11321,6 +11347,14 @@ contexts:
     status: resolved
     ids:
     - origin:pmid:33043033:dcs_borrelia_restimulation
+- pmid: 33043033
+  condition_id: dcs_lta_stimulation
+  evidence_reference: PMID 33043033 (Gutierrez-Hoffmann et al., Front Med (Lausanne) 2020, PMC7524959,
+    doi:10.3389/fmed.2020.00568)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:33043033:dcs_lta_stimulation
 - pmid: 33981976
   condition_id: hct116_dmso_vehicle_control
   evidence_reference: PMID 33981976 (Becker et al., iScience 2021, PMC8082087, doi:10.1016/j.isci.2021.102389);
