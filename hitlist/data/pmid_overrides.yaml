@@ -25296,3 +25296,1181 @@
         condition_material: cultured
         mhc_class: I
         mhc: "H2-K*b"
+
+  # ── #33 Wave: Top 46 remaining uncurated Homo sapiens MS cohorts (>=35 rows, 2,765 rows) ──
+  - pmid: 31908851
+    study_label: "Bettencourt 2020 — THP-1 macrophages infected with M. bovis BCG (HLA-I & II)"
+    title: "Identification of antigens presented by MHC for vaccines against tuberculosis"
+    species: "Homo sapiens"
+    override: cell_line
+    note: "THP-1 monocyte-derived macrophages (ATCC TIB-202) infected with Mycobacterium bovis BCG Montreal; corrects IEDB generic mononuclear/blood labeling to THP-1 cell_line (Bettencourt et al., NPJ Vaccines 2020, PMC6954243, doi:10.1038/s41541-019-0148-y). #33."
+    ms_samples:
+      - sample_label: "THP-1 macrophages (M. bovis BCG, HLA-I & II)"
+        condition: "Mycobacterium bovis BCG-infected THP-1 macrophages"
+        condition_id: pmid_31908851_thp1_bcg
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 31908851 / PMC6954243 & IEDB antigen_processing_comments"
+        condition_infection: "Mycobacterium bovis BCG"
+        condition_material: cultured
+        mhc_class: I+II
+        mhc: "HLA-A*02:01;HLA-B*15:11;HLA-B*15:15;HLA-C*03:03;HLA-C*03:13;HLA-DRB1*01:01;HLA-DRB1*15:01;HLA-DRB5*01:01"
+
+  - pmid: 12042320
+    study_label: "Ramos 2002 — HMy2.C1R HLA-B*27:05 vs HLA-B*27:09"
+    title: "Differential association of HLA-B*2705 and B*2709 to ankylosing spondylitis correlates with limited peptide subsets but not with altered cell surface stability"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "HMy2.C1R HLA-B*27:05 (55 rows) and HLA-B*27:09 (41 rows) transfectants separate cleanly via mhc_restriction and assay_comments."
+    note: "Matched comparison of HLA-B*27:05 and HLA-B*27:09 (D116H) repertoires eluted from HMy2.C1R transfectants (Ramos et al., J Biol Chem 2002, doi:10.1074/jbc.M205470200). #33."
+    ms_samples:
+      - sample_label: "HMy2.C1R (HLA-B*27:05 transfectant)"
+        condition: "unperturbed HMy2.C1R transfected with HLA-B*27:05"
+        condition_id: pmid_12042320_c1r_b2705
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 12042320 & IEDB assay_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*27:05"
+      - sample_label: "HMy2.C1R (HLA-B*27:09 transfectant)"
+        condition: "unperturbed HMy2.C1R transfected with HLA-B*27:09"
+        condition_id: pmid_12042320_c1r_b2709
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 12042320 & IEDB assay_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*27:09"
+
+  - pmid: 11466336
+    study_label: "Luckey 2001 — Proteasome inhibitor-resistant HLA-I peptides on 721 and C1R"
+    title: "Differences in the expression of human class I MHC alleles and their associated peptides in the presence of proteasome inhibitors"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "B-LCL 721 (60 rows) and HMy2.C1R transfectants (34 rows) separate cleanly via cell_name and assay_comments."
+    note: "HLA class I ligands eluted in the presence of proteasome inhibitors from 721 B-LCL and HMy2.C1R transfectants (Luckey et al., J Immunol 2001, doi:10.4049/jimmunol.167.3.1212). #33, #1092."
+    perturbations:
+      - "proteasome inhibition"
+    elution_condition_ids:
+      "Peptides eluted in the presence of proteasome inhibitors associated with HLA-B on 721 cells.":
+        - pmid_11466336_721_proteasome_inh
+      "Peptides eluted in the presence of proteasome inhibitors associated with HLA-B51, B8 or Cw04 on 721 cells.":
+        - pmid_11466336_721_proteasome_inh
+      "Peptides eluted in the presence of proteasome inhibitors associated with uncertain HLA on 721 cells.":
+        - pmid_11466336_721_proteasome_inh
+      "Peptides eluted in the presence of proteasome inhibitors associated with HLA-B51 or Cw04 on 721 cells.":
+        - pmid_11466336_721_proteasome_inh
+      "Peptides eluted in the presence of proteasome inhibitors associated with HLA-C on 721 cells.":
+        - pmid_11466336_721_proteasome_inh
+      "Peptides eluted in the presence of proteasome inhibitors associated with HLA-B*2705 on C1R cells.":
+        - pmid_11466336_c1r_proteasome_inh
+      "Peptides eluted in the presence of proteasome inhibitors associated with HLA-Cw04 in C1R cells.":
+        - pmid_11466336_c1r_proteasome_inh
+    ms_samples:
+      - sample_label: "B-LCL 721 (proteasome inhibitor treated)"
+        condition: "proteasome inhibitor-treated 721 B-LCL"
+        condition_id: pmid_11466336_721_proteasome_inh
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 11466336 & IEDB assay_comments"
+        condition_combination: single
+        condition_drugs: "proteasome_inhibitor"
+        condition_mhc_context: endogenous_mhc
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-A*02:01;HLA-B51;HLA-B8;HLA-Cw4"
+      - sample_label: "HMy2.C1R transfectants (proteasome inhibitor treated)"
+        condition: "proteasome inhibitor-treated HMy2.C1R transfectants"
+        condition_id: pmid_11466336_c1r_proteasome_inh
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 11466336 & IEDB assay_comments"
+        condition_combination: single
+        condition_drugs: "proteasome_inhibitor"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*27:05;HLA-Cw4"
+
+  - pmid: 18160138
+    study_label: "Stodůlková 2008 — Healthy donor PBMC HLA-B*27:05 peptidome"
+    title: "LC MALDI-TOF MS/MS and LC ESI FTMS analyses of HLA-B27 associated peptides isolated from peripheral blood cells"
+    species: "Homo sapiens"
+    override: healthy
+    note: "Healthy donor peripheral blood mononuclear cells eluted for HLA-B*27:05 (Stodůlková et al., Immunol Lett 2008, doi:10.1016/j.imlet.2007.11.015). #33."
+    ms_samples:
+      - sample_label: "Healthy donor PBMCs (HLA-B*27:05)"
+        condition: "unperturbed healthy donor PBMCs"
+        condition_id: pmid_18160138_pbmc_b2705
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 18160138 Abstract"
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "HLA-B*27:05"
+
+  - pmid: 31276466
+    study_label: "Lorente 2019 — HOM-2 and JY B-LCLs infected with rVACV-Chikungunya"
+    title: "Immunoproteomic analysis of a Chikungunya poxvirus-based vaccine reveals high HLA class II immunoprevalence"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    arm_resolution: axis_mismatch
+    arm_resolution_note: "HOM-2 (45 rows) and JY (43 rows) B-LCLs separate cleanly on cell_name and antigen_processing_comments across shared HLA-I and HLA-II rows; JY and HOM-2 share HLA-C*07:02/DPB1*04:01 in predicted restrictions."
+    note: "Human EBV-LCLs HOM-2 and JY infected with recombinant vaccinia virus expressing Chikungunya structural proteins (Lorente et al., J Proteomics 2019, doi:10.1016/j.jprot.2019.103437). #33."
+    ms_samples:
+      - sample_label: "HOM-2 B-LCL (rVACV-CHIKV, HLA-I & II)"
+        condition: "rVACV-CHIKV-infected HOM-2 B-LCL"
+        condition_id: pmid_31276466_hom2_chikv
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 31276466 & IEDB antigen_processing_comments"
+        condition_infection: "Chikungunya virus;Vaccinia virus"
+        condition_material: cultured
+        mhc_class: I+II
+        mhc: "HLA-A*03:01;HLA-B*27:05;HLA-C*01:02;HLA-DRB1*01:01;HLA-DPA1*01:03/DPB1*04:01"
+      - sample_label: "JY B-LCL (rVACV-CHIKV, HLA-I & II)"
+        condition: "rVACV-CHIKV-infected JY B-LCL"
+        condition_id: pmid_31276466_jy_chikv
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 31276466 & IEDB antigen_processing_comments"
+        condition_infection: "Chikungunya virus;Vaccinia virus"
+        condition_material: cultured
+        mhc_class: I+II
+        mhc: "HLA-A*02:01;HLA-B*07:02;HLA-C*07:02;HLA-DPA1*01:03/DPB1*04:01"
+
+  - pmid: 21467215
+    study_label: "van Haren 2011 — Healthy donor moDCs pulsed with Factor VIII (HLA-DR)"
+    title: "HLA-DR-presented peptide repertoires derived from human monocyte-derived dendritic cells pulsed with blood coagulation factor VIII"
+    species: "Homo sapiens"
+    override: activated_apc
+    note: "Healthy donor monocyte-derived dendritic cells pulsed with coagulation Factor VIII and immunoprecipitated with L243 (van Haren et al., Mol Cell Proteomics 2011, PMC3108843, doi:10.1074/mcp.M110.002246). #33."
+    ms_samples:
+      - sample_label: "Healthy donor moDCs (Factor VIII pulsed, HLA-DR)"
+        condition: "Factor VIII-pulsed mature human moDCs"
+        condition_id: pmid_21467215_modc_fviii
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 21467215 / PMC3108843 & IEDB antigen_processing_comments"
+        antigen_expression_mode: exogenous_pulsed
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 30001391
+    study_label: "Nyambura 2018 — THP-1 macrophages infected with Leishmania donovani"
+    title: "Impact of Leishmania donovani infection on the HLA I self peptide repertoire of human macrophages"
+    species: "Homo sapiens"
+    override: cell_line
+    note: "THP-1-derived human macrophages infected with Leishmania donovani (Nyambura et al., PLoS One 2018, PMC6042748, doi:10.1371/journal.pone.0200297). #33."
+    ms_samples:
+      - sample_label: "THP-1 macrophages (Leishmania donovani, HLA-I)"
+        condition: "Leishmania donovani-infected THP-1 macrophages"
+        condition_id: pmid_30001391_thp1_ldonovani
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 30001391 / PMC6042748 & IEDB assay_comments"
+        condition_infection: "Leishmania donovani"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-A*02:01;HLA-B*15:11;HLA-C*03:03"
+
+  - pmid: 12750860
+    study_label: "Buchsbaum 2003 — Soluble HLA-C*04:02 from MDA-MB-231 and UCI-107"
+    title: "Large-scale analysis of HLA peptides presented by HLA-Cw4"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "MDA-MB-231 (50 rows, pleural effusion) and UCI-107 (33 rows, ovary) separate cleanly via cell_name and source_tissue."
+    note: "Soluble secreted HLA-C*04:02 (paper explicitly specifies Cw*0402) from MDA-MB-231 breast and UCI-107 ovarian carcinoma lines (Buchsbaum et al., J Biol Chem 2003, doi:10.1074/jbc.M301060200). #33."
+    ms_samples:
+      - sample_label: "MDA-MB-231 breast carcinoma (soluble HLA-C*04:02)"
+        condition: "MDA-MB-231 cells secreting soluble HLA-C*04:02"
+        condition_id: pmid_12750860_mdamb231_sc0402
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 12750860 Abstract (Cw*0402 sHLA)"
+        condition_mhc_context: soluble_mhc
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-C*04:02"
+      - sample_label: "UCI-107 ovarian carcinoma (soluble HLA-C*04:02)"
+        condition: "UCI-107 cells secreting soluble HLA-C*04:02"
+        condition_id: pmid_12750860_uci107_sc0402
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 12750860 Abstract (Cw*0402 sHLA)"
+        condition_mhc_context: soluble_mhc
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-C*04:02"
+
+  - pmid: 31560392
+    study_label: "de Wit 2020 — Healthy donor PBMCs infected with Mumps virus genotype G"
+    title: "Identification of Naturally Processed Mumps Virus Epitopes by Mass Spectrometry: Confirmation of Multiple CD8+ T-Cell Responses in Mumps Patients"
+    species: "Homo sapiens"
+    override: healthy
+    note: "Healthy donor PBMCs infected with Mumps virus genotype G (de Wit et al., J Infect Dis 2020, doi:10.1093/infdis/jiz480). #33."
+    ms_samples:
+      - sample_label: "Healthy donor PBMCs (Mumps virus genotype G, HLA-I)"
+        condition: "Mumps virus genotype G-infected healthy donor PBMCs"
+        condition_id: pmid_31560392_pbmc_mumps
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 31560392 & IEDB antigen_processing_comments"
+        condition_infection: "Mumps orthorubulavirus"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-A*01:01;HLA-A*02:01;HLA-B*07:02;HLA-B*40:01;HLA-C*03:04;HLA-C*07:02"
+
+  - pmid: 27058226
+    study_label: "Kowalewski 2016 — U266B1 and MM.1S myeloma +/- carfilzomib proteasome inhibitor"
+    title: "Carfilzomib alters the HLA-presented peptidome of myeloma cells and impairs presentation of peptides with aromatic C-termini"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "U266B1 (51 rows) and MM.1S (28 rows) myeloma lines separate cleanly via cell_name and assay_comments."
+    note: "Multiple myeloma cell lines U266B1 and MM.1S profiled under carfilzomib proteasome inhibition (Kowalewski et al., Blood Cancer J 2016, PMC5030375, doi:10.1038/bcj.2016.46). #33, #1092."
+    perturbations:
+      - "carfilzomib (proteasome inhibitor)"
+    elution_condition_ids:
+      "The class I peptide was eluted from the myeloma cell line, U266. The authors found that carfilzomib treatment alters the HLA-presented peptidome of myeloma cells and impairs presentation of peptides with aromatic C-termini.":
+        - pmid_27058226_u266_carfilzomib
+      "The class I peptide was eluted from the multiple myeloma cell line, MM.1S. The authors found that carfilzomib treatment alters the HLA-presented peptidome of myeloma cells and impairs presentation of peptides with aromatic C-termini.":
+        - pmid_27058226_mm1s_carfilzomib
+    ms_samples:
+      - sample_label: "U266B1 myeloma (carfilzomib cohort)"
+        condition: "U266B1 myeloma cells (+/- carfilzomib proteasome inhibitor)"
+        condition_id: pmid_27058226_u266_carfilzomib
+        condition_status: mixed
+        condition_evidence: primary_source
+        condition_reference: "PMID 27058226 / PMC5030375 & IEDB assay_comments"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-A*02:01;HLA-A*03:01;HLA-B*07:02;HLA-B*40:01;HLA-C*03:04;HLA-C*07:02"
+      - sample_label: "MM.1S myeloma (carfilzomib cohort)"
+        condition: "MM.1S myeloma cells (+/- carfilzomib proteasome inhibitor)"
+        condition_id: pmid_27058226_mm1s_carfilzomib
+        condition_status: mixed
+        condition_evidence: primary_source
+        condition_reference: "PMID 27058226 / PMC5030375 & IEDB assay_comments"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-A*23:01;HLA-A*24:02;HLA-B*42:01;HLA-C*12:03"
+
+  - pmid: 15944288
+    study_label: "Sesma 2005 — 721.220 HLA-B*27:05 with mouse vs human tapasin"
+    title: "Qualitative and quantitative differences in peptides bound to HLA-B27 in the presence of mouse versus human tapasin define a role for tapasin as a size-dependent peptide editor"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "All 74 rows of 721.220-B*27:05 + mouse tapasin (mTpn) vs + human tapasin (hTpn) separate cleanly via antigen_processing_comments discrimination."
+    note: "Tapasin-deficient human 721.220 lymphoblastoid cells reconstituted with HLA-B*27:05 plus either human tapasin (hTpn) or mouse tapasin (mTpn) (Sesma et al., J Biol Chem 2005, doi:10.1074/jbc.M503857200). #33, #1095."
+    perturbations:
+      - "human vs mouse tapasin (TAPBP) reconstitution in 721.220"
+    ms_samples:
+      - sample_label: "721.220-B*27:05 + human tapasin (hTpn)"
+        condition: "721.220 TAPBP-deficient line reconstituted with HLA-B*27:05 and human TAPBP"
+        condition_id: pmid_15944288_721220_b2705_htpn
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 15944288 & IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_overexpression_genes: "TAPBP"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*27:05"
+      - sample_label: "721.220-B*27:05 + mouse tapasin (mTpn)"
+        condition: "721.220 TAPBP-deficient line reconstituted with HLA-B*27:05 and mouse Tapbp"
+        condition_id: pmid_15944288_721220_b2705_mtpn
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 15944288 & IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_overexpression_genes: "TAPBP"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*27:05"
+
+  - pmid: 17975675
+    study_label: "Wahlström 2007 — Sarcoidosis BAL cells HLA-DRB1*03:01 peptidome"
+    title: "Identification of HLA-DR-bound peptides presented by human bronchoalveolar lavage cells in sarcoidosis"
+    species: "Homo sapiens"
+    override: healthy
+    note: "Direct ex vivo human bronchoalveolar lavage (BAL) cells from HLA-DRB1*03:01+ sarcoidosis patients (Wahlström et al., J Clin Invest 2007, PMC2045622, doi:10.1172/JCI32401). #33."
+    ms_samples:
+      - sample_label: "Sarcoidosis BAL cells (HLA-DRB1*03:01)"
+        condition: "ex vivo bronchoalveolar lavage cells from sarcoidosis patients"
+        condition_id: pmid_17975675_bal_sarcoidosis_dr3
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 17975675 / PMC2045622"
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        mhc: "HLA-DRB1*03:01"
+
+  - pmid: 28352266
+    study_label: "Sim 2017 — 721.221-HLA-C*05:01 monoallelic self-peptidome"
+    title: "Canonical and Cross-reactive Binding of NK Cell Inhibitory Receptors to HLA-C Allotypes Is Dictated by Peptides Bound to HLA-C"
+    species: "Homo sapiens"
+    override: cell_line
+    note: "Monoallelic 721.221-HLA-C*05:01 transfectant eluted ligands (Sim et al., Front Immunol 2017, PMC5344903, doi:10.3389/fimmu.2017.00193). #33."
+    ms_samples:
+      - sample_label: "721.221 (HLA-C*05:01 monoallelic)"
+        condition: "unperturbed monoallelic 721.221-HLA-C*05:01"
+        condition_id: pmid_28352266_721221_c0501
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 28352266 / PMC5344903 & IEDB assay_comments"
+        condition_mhc_context: monoallelic
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-C*05:01"
+
+  - pmid: 26579122
+    study_label: "Schellens 2015 — Measles virus-infected human B-LCL panel (HLA-I)"
+    title: "Measles Virus Epitope Presentation by HLA: Novel Insights into Epitope Selection, Dominance, and Microvariation"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    note: "Four human EBV-LCLs (1053, 1077, 1090, 1112) infected with measles virus (Schellens et al., Front Immunol 2015, PMC4620416, doi:10.3389/fimmu.2015.00546). #33."
+    ms_samples:
+      - sample_label: "Human EBV-LCL panel (Measles virus infected, HLA-I)"
+        condition: "Measles virus-infected human B-LCLs (1053/1077/1090/1112)"
+        condition_id: pmid_26579122_blcl_measles
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 26579122 / PMC4620416 & IEDB antigen_processing_comments"
+        condition_infection: "Measles morbillivirus"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA class I"
+
+  - pmid: 27550523
+    study_label: "Malaker 2017 — Melanoma 1363mel & EBV-B cell HLA-DR glycopeptidome"
+    title: "Identification and Characterization of Complex Glycosylated Peptides Presented by the MHC Class II Processing Pathway in Melanoma"
+    species: "Homo sapiens"
+    override: cell_line
+    note: "Complex N-/O-glycosylated HLA-DR peptides eluted from 1363mel melanoma (HLA-DRB1*01:01) and matched EBV-B cells (Malaker et al., J Proteome Res 2017, PMC5286472, doi:10.1021/acs.jproteome.6b00496). #33."
+    ms_samples:
+      - sample_label: "1363mel melanoma & autologous EBV-B cells (HLA-DR)"
+        condition: "unperturbed 1363mel melanoma and autologous EBV-B cells"
+        condition_id: pmid_27550523_1363mel_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 27550523 / PMC5286472 & IEDB assay_comments"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 26944932
+    study_label: "van Lummel 2016 — Healthy donor moDCs pulsed with islet autoantigens (HLA-DR3/DR4)"
+    title: "Dendritic Cells Guide Islet Autoimmunity through a Restricted and Uniquely Processed Peptidome Presented by High-Risk HLA-DR"
+    species: "Homo sapiens"
+    override: activated_apc
+    note: "Healthy donor monocyte-derived dendritic cells pulsed with islet autoantigens and immunoprecipitated with pan-DR B8.11.2 (van Lummel et al., J Immunol 2016, doi:10.4049/jimmunol.1501282). #33."
+    ms_samples:
+      - sample_label: "Healthy donor moDCs (islet autoantigen pulsed, HLA-DR3/DR4)"
+        condition: "islet autoantigen-pulsed healthy donor moDCs (6h)"
+        condition_id: pmid_26944932_modc_islet_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 26944932 & IEDB antigen_processing_comments"
+        antigen_expression_mode: exogenous_pulsed
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 34638844
+    study_label: "Lorente 2021 — C1R-B*27:05 VACV-infected +/- acid stripping"
+    title: "Acid Stripping after Infection Improves the Detection of Viral HLA Class I Natural Ligands Identified by Mass Spectrometry"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "Exact assay_comments resolve 28 acid-stripped-only and 14 untreated-only rows cleanly; the remaining 23 rows were detected in both arms."
+    note: "HMy2.C1R-HLA-B*27:05 cells infected with Vaccinia virus comparing acid-stripped vs untreated cells (Lorente et al., Int J Mol Sci 2021, PMC8508951, doi:10.3390/ijms221910503). #33."
+    elution_condition_ids:
+      "The epitope was eluted from acid-stripped, but not untreated cells.":
+        - pmid_34638844_c1r_b2705_vacv_stripped
+      "The epitope was eluted from untreated cells, but not acid-stripped cells.":
+        - pmid_34638844_c1r_b2705_vacv_untreated
+      "The epitope was eluted from acid-stripped and untreated cells.":
+        - pmid_34638844_c1r_b2705_vacv_stripped
+        - pmid_34638844_c1r_b2705_vacv_untreated
+    ms_samples:
+      - sample_label: "HMy2.C1R-B*27:05 (VACV infected, untreated)"
+        condition: "Vaccinia virus-infected C1R-B*27:05 without acid stripping"
+        condition_id: pmid_34638844_c1r_b2705_vacv_untreated
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 34638844 / PMC8508951 & IEDB assay_comments"
+        condition_infection: "Vaccinia virus"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*27:05"
+      - sample_label: "HMy2.C1R-B*27:05 (VACV infected + acid stripping)"
+        condition: "Vaccinia virus-infected C1R-B*27:05 with post-infection acid stripping"
+        condition_id: pmid_34638844_c1r_b2705_vacv_stripped
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 34638844 / PMC8508951 & IEDB assay_comments"
+        condition_infection: "Vaccinia virus"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*27:05"
+
+  - pmid: 20220067
+    study_label: "Hinrichs 2010 — HEK293 soluble HLA-A*30:01 vs low-expression HLA-A*30:14L"
+    title: "The nature of peptides presented by an HLA class I low expression allele"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "HLA-A*30:01 (32 rows) and HLA-A*30:14L (33 rows) separate cleanly via mhc_restriction."
+    note: "HEK293 cells transfected with soluble HLA-A*30:01 vs disulfide-deficient low-expression HLA-A*30:14L (Hinrichs et al., Haematologica 2010, PMC2913087, doi:10.3324/haematol.2009.019901). #33."
+    ms_samples:
+      - sample_label: "HEK293 (soluble HLA-A*30:01)"
+        condition: "HEK293 secreting soluble HLA-A*30:01"
+        condition_id: pmid_20220067_hek293_sa3001
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 20220067 / PMC2913087 & IEDB antigen_processing_comments"
+        condition_mhc_context: soluble_mhc
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-A*30:01"
+      - sample_label: "HEK293 (soluble HLA-A*30:14L)"
+        condition: "HEK293 secreting soluble HLA-A*30:14L low-expression variant"
+        condition_id: pmid_20220067_hek293_sa3014l
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 20220067 / PMC2913087 & IEDB antigen_processing_comments"
+        condition_mhc_context: soluble_mhc
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-A*30:14L"
+
+  - pmid: 28329770
+    study_label: "Khodadoust 2017 — Primary mantle-cell lymphoma immunoglobulin neoantigens"
+    title: "Antigen presentation profiling reveals recognition of lymphoma immunoglobulin neoantigens"
+    species: "Homo sapiens"
+    override: cancer_patient
+    note: "Direct ex vivo primary human mantle-cell lymphoma tumor cells profiled for HLA class I and class II immunoglobulin neoantigens (Khodadoust et al., Nature 2017, PMC5444324, doi:10.1038/nature21433). #33."
+    ms_samples:
+      - sample_label: "Primary mantle-cell lymphoma (HLA-I & II)"
+        condition: "ex vivo primary human mantle-cell lymphoma tumor cells"
+        condition_id: pmid_28329770_mcl_primary
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 28329770 / PMC5444324 & IEDB assay_comments"
+        condition_material: direct_ex_vivo
+        mhc_class: I+II
+        mhc: unknown
+
+  - pmid: 15004565
+    study_label: "Lemmel 2004 — Awells B-LCL and matched normal vs carcinoma human colon"
+    title: "Differential quantitative analysis of MHC ligands by mass spectrometry using stable isotope labeling"
+    species: "Homo sapiens"
+    arm_resolution: resolved
+    arm_resolution_note: "All 63 rows separate cleanly via assay_comments into Awells B-LCL (27), normal colon tissue (18), and colon carcinoma tissue (18)."
+    note: "Stable-isotope quantitative comparison of Awells B-LCL (+/- keratin 18) and matched normal vs carcinoma human colon tissue (Lemmel et al., Nat Biotechnol 2004, doi:10.1038/nbt947). #33."
+    elution_condition_ids:
+      "The epitope was eluted from normal human HLA-A*0201 and HLA-B*4402 Awells cells and these cells transfected with keratin 18.":
+        - pmid_15004565_awells_blcl
+      "The epitope was eluted from normal human HLA-A*68 positive colon tissue.":
+        - pmid_15004565_normal_colon
+      "The epitope was eluted from normal human HLA-B*08 positive colon tissue.":
+        - pmid_15004565_normal_colon
+      "The epitope was eluted from normal human HLA-A*01 positive colon tissue.":
+        - pmid_15004565_normal_colon
+      "The epitope was eluted from human HLA-A*68 positive colon carcinoma tissue.":
+        - pmid_15004565_colon_carcinoma
+      "The epitope was eluted from human HLA-B*08 positive colon carcinoma tissue.":
+        - pmid_15004565_colon_carcinoma
+      "The epitope was eluted from human HLA-A*01 positive colon carcinoma tissue.":
+        - pmid_15004565_colon_carcinoma
+    ms_samples:
+      - sample_label: "Awells B-LCL (HLA-A*02:01/B*44:02)"
+        condition: "Awells B-LCL (+/- keratin 18 transfection)"
+        condition_id: pmid_15004565_awells_blcl
+        condition_status: mixed
+        condition_evidence: primary_source
+        condition_reference: "PMID 15004565 & IEDB assay_comments"
+        condition_material: cultured
+        override: ebv_lcl
+        mhc_class: I
+        mhc: "HLA-A*02:01;HLA-B*44:02"
+      - sample_label: "Normal human colon tissue"
+        condition: "ex vivo normal human colon tissue"
+        condition_id: pmid_15004565_normal_colon
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 15004565 & IEDB assay_comments"
+        condition_material: direct_ex_vivo
+        override: healthy
+        mhc_class: I
+        mhc: "HLA-A*68:01;HLA-B8;HLA-A1"
+      - sample_label: "Primary human colon carcinoma tissue"
+        condition: "ex vivo human colon carcinoma tissue"
+        condition_id: pmid_15004565_colon_carcinoma
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 15004565 & IEDB assay_comments"
+        condition_material: direct_ex_vivo
+        override: cancer_patient
+        mhc_class: I
+        mhc: "HLA-A*68:01;HLA-B8;HLA-A1"
+
+  - pmid: 34093574
+    study_label: "Illing 2021 — C1R-HLA-B*57:01 abacavir remodeling kinetics"
+    title: "Kinetics of Abacavir-Induced Remodelling of the Major Histocompatibility Complex Class I Peptide Repertoire"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "Exact assay_comments resolve 22 abacavir-only/facilitated rows; 36 rows were detected in both untreated and abacavir-treated C1R.B*57:01, and 5 HLA-C*04:01 rows lack comments."
+    note: "HMy2.C1R-HLA-B*57:01 cells untreated vs abacavir-treated; corrects erroneous IEDB disease='healthy' label to cell_line (Illing et al., Front Immunol 2021, PMC8170210, doi:10.3389/fimmu.2021.672737). #33."
+    perturbations:
+      - "abacavir"
+    elution_condition_ids:
+      "The epitope was eluted from CIR.B*57:01 cells treated with abacavir but not from untreated cells. Abcavir dependence was observed.":
+        - pmid_34093574_c1r_b5701_abacavir
+      "The epitope was eluted from CIR.B*57:01 cells treated with abacavir. Abacavir increased epitope abundance. Abcavir dependence was facilitated.":
+        - pmid_34093574_c1r_b5701_abacavir
+      "The epitope was eluted from untreated CIR.B*57:01 cells, or cells treated with abacavir. Abacavir inhibited epitope abundance. Abcavir dependence was minimal.":
+        - pmid_34093574_c1r_b5701_untreated
+        - pmid_34093574_c1r_b5701_abacavir
+      "The epitope was eluted from untreated CIR.B*57:01 cells, or cells treated with abacavir. Abacavir increased epitope abundance. Abcavir dependence was facilitated.":
+        - pmid_34093574_c1r_b5701_untreated
+        - pmid_34093574_c1r_b5701_abacavir
+      "The epitope was eluted from untreated CIR.B*57:01 cells, or cells treated with abacavir. Abcavir dependence was observed.":
+        - pmid_34093574_c1r_b5701_untreated
+        - pmid_34093574_c1r_b5701_abacavir
+    ms_samples:
+      - sample_label: "HMy2.C1R-B*57:01 (untreated)"
+        condition: "untreated C1R-HLA-B*57:01 cells"
+        condition_id: pmid_34093574_c1r_b5701_untreated
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 34093574 / PMC8170210 & IEDB assay_comments"
+        condition_control: untreated
+        condition_control_for: pmid_34093574_c1r_b5701_abacavir
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*57:01;HLA-C*04:01"
+      - sample_label: "HMy2.C1R-B*57:01 (abacavir treated)"
+        condition: "abacavir-treated C1R-HLA-B*57:01 cells"
+        condition_id: pmid_34093574_c1r_b5701_abacavir
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 34093574 / PMC8170210 & IEDB assay_comments"
+        condition_combination: single
+        condition_drugs: "abacavir"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*57:01;HLA-C*04:01"
+
+  - pmid: 36582233
+    study_label: "Srivastava 2022 — HBV-positive HCC and cirrhotic liver HLA-I"
+    title: "Proteogenomic identification of Hepatitis B virus (HBV) genotype-specific HLA-I restricted peptides from HBV-positive patient liver tissues"
+    species: "Homo sapiens"
+    override: cancer_patient
+    note: "Ex vivo liver tissues from HBV-positive hepatocellular carcinoma and cirrhotic hepatitis patients (Srivastava et al., Front Immunol 2022, PMC9771993, doi:10.3389/fimmu.2022.1032716). #33."
+    ms_samples:
+      - sample_label: "HBV-positive HCC / cirrhotic liver tissues (HLA-I)"
+        condition: "ex vivo HBV-positive HCC and chronic hepatitis liver tissues"
+        condition_id: pmid_36582233_hbv_liver
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 36582233 / PMC9771993 & IEDB antigen_processing_comments"
+        condition_infection: "Hepatitis B virus"
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "HLA class I"
+
+  - pmid: 10513815
+    study_label: "Lamas 1999 — HMy2.C1R-HLA-B*27:05 natural ligands"
+    title: "Modulation at multiple anchor positions of the peptide specificity of HLA-B27 subtypes differentially associated with ankylosing spondylitis"
+    species: "Homo sapiens"
+    override: cell_line
+    note: "Natural HLA-B*27:05 ligands eluted from HMy2.C1R-B*27:05 transfectants (Lamas et al., Arthritis Rheum 1999, doi:10.1002/1529-0131(199909)42:9<1975::AID-ANR25>3.0.CO;2-V). #33."
+    ms_samples:
+      - sample_label: "HMy2.C1R (HLA-B*27:05 transfectant)"
+        condition: "unperturbed HMy2.C1R-HLA-B*27:05 transfectant"
+        condition_id: pmid_10513815_c1r_b2705
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 10513815 & IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*27:05"
+
+  - pmid: 24244658
+    study_label: "van Haren 2013 — Healthy donor LPS-matured moDCs pulsed with FVIII vs OVA"
+    title: "Limited promiscuity of HLA-DRB1 presented peptides derived of blood coagulation factor VIII"
+    species: "Homo sapiens"
+    override: activated_apc
+    arm_resolution: resolved
+    arm_resolution_note: "Factor VIII (36 rows) and ovalbumin (18 rows) pulse arms separate cleanly via assay_comments."
+    note: "Healthy donor LPS-matured moDCs pulsed with 100 nM Factor VIII vs ovalbumin (van Haren et al., PLoS One 2013, PMC3823989, doi:10.1371/journal.pone.0080239). #33."
+    elution_condition_ids:
+      "Presentation of FVIII peptides was measured at 12 to 96 hours.":
+        - pmid_24244658_modc_fviii
+      "Presentation of ovalbumin peptides was measured.":
+        - pmid_24244658_modc_ova
+    ms_samples:
+      - sample_label: "Healthy donor LPS-matured moDCs (Factor VIII pulsed, HLA-DRB1)"
+        condition: "LPS-matured healthy donor moDCs pulsed with 100 nM Factor VIII"
+        condition_id: pmid_24244658_modc_fviii
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 24244658 / PMC3823989 & IEDB assay_comments"
+        antigen_expression_mode: exogenous_pulsed
+        condition_stimulation: "LPS"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DRB1"
+      - sample_label: "Healthy donor LPS-matured moDCs (ovalbumin pulsed, HLA-DRB1)"
+        condition: "LPS-matured healthy donor moDCs pulsed with 100 nM ovalbumin"
+        condition_id: pmid_24244658_modc_ova
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 24244658 / PMC3823989 & IEDB assay_comments"
+        antigen_expression_mode: exogenous_pulsed
+        condition_stimulation: "LPS"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DRB1"
+
+  - pmid: 23646949
+    study_label: "Zhang 2013 — HLA-B*13:01 natural peptide-binding motif (B-LCL)"
+    title: "Peptide-binding motifs and characteristics for HLA-B*13:01 molecule"
+    species: "Homo sapiens"
+    override: cell_line
+    note: "Natural HLA-B*13:01 peptide repertoire eluted from B cells (Zhang et al., Tissue Antigens 2013, doi:10.1111/tan.12114). #33."
+    ms_samples:
+      - sample_label: "Human B-cell line (HLA-B*13:01)"
+        condition: "unperturbed HLA-B*13:01-expressing human B cells"
+        condition_id: pmid_23646949_bcell_b1301
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 23646949 Abstract"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*13:01"
+
+  - pmid: 16115862
+    study_label: "Merino 2005 — HMy2.C1R HLA-B*14:02, HLA-B*14:03, and HLA-B*27:05"
+    title: "Two HLA-B14 subtypes (B*1402 and B*1403) differentially associated with ankylosing spondylitis differ substantially in peptide specificity but have limited peptide and T-cell epitope sharing with HLA-B27"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "HMy2.C1R transfectants expressing HLA-B*14:02 (21), HLA-B*14:03 (21), and HLA-B*27:05 (10) separate cleanly via mhc_restriction and assay_comments."
+    note: "HMy2.C1R transfectants expressing HLA-B*14:02, HLA-B*14:03, and HLA-B*27:05 (Merino et al., J Biol Chem 2005, doi:10.1074/jbc.M505013200). #33."
+    ms_samples:
+      - sample_label: "HMy2.C1R (HLA-B*14:02 transfectant)"
+        condition: "unperturbed HMy2.C1R-HLA-B*14:02 transfectant"
+        condition_id: pmid_16115862_c1r_b1402
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 16115862 & IEDB assay_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*14:02"
+      - sample_label: "HMy2.C1R (HLA-B*14:03 transfectant)"
+        condition: "unperturbed HMy2.C1R-HLA-B*14:03 transfectant"
+        condition_id: pmid_16115862_c1r_b1403
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 16115862 & IEDB assay_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*14:03"
+      - sample_label: "HMy2.C1R (HLA-B*27:05 transfectant)"
+        condition: "unperturbed HMy2.C1R-HLA-B*27:05 transfectant"
+        condition_id: pmid_16115862_c1r_b2705
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 16115862 & IEDB assay_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*27:05"
+
+  - pmid: 28314751
+    study_label: "Malaker 2017 — Primary leukemia & healthy spleen O-GlcNAc HLA-B*07:02 glycopeptides"
+    title: "Identification of Glycopeptides as Posttranslationally Modified Neoantigens in Leukemia"
+    species: "Homo sapiens"
+    override: cancer_patient
+    note: "Primary human leukemia (B-ALL, CLL, AML, CML) and healthy spleen O-GlcNAc-modified HLA-B*07:02 glycopeptides (Malaker et al., Cancer Immunol Res 2017, PMC5413412, doi:10.1158/2326-6066.CIR-16-0280). #33."
+    rules:
+      - condition:
+          Disease: "healthy"
+        override: healthy
+        reason: "Healthy spleen comparator tissue"
+    ms_samples:
+      - sample_label: "Primary leukemia & spleen (O-GlcNAc HLA-B*07:02)"
+        condition: "ex vivo primary human leukemia and healthy spleen cells"
+        condition_id: pmid_28314751_leukemia_b0702
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 28314751 / PMC5413412"
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "HLA-B*07:02"
+
+  - pmid: 39919903
+    study_label: "Tiniakou 2025 — Anti-HMGCR myopathy moDC HLA-DR peptidome"
+    title: "Precise identification and tracking of HMGCR-reactive CD4+ T cells in the target tissue of patients with anti-HMGCR immune-mediated necrotising myopathy"
+    species: "Homo sapiens"
+    override: activated_apc
+    note: "Human monocyte-derived dendritic cells pulsed with HMGCR autoantigen eluted for HLA-DR (Tiniakou et al., Ann Rheum Dis 2025, doi:10.1136/ard-2024-226705). #33."
+    ms_samples:
+      - sample_label: "Human moDCs (HMGCR pulsed, HLA-DR)"
+        condition: "HMGCR-pulsed human moDCs"
+        condition_id: pmid_39919903_modc_hmgcr_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 39919903 Abstract"
+        antigen_expression_mode: exogenous_pulsed
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 18802091
+    study_label: "Escobar 2008 — Monoallelic K562 HLA-B*35 subtype panel (6 allotypes)"
+    title: "Large scale mass spectrometric profiling of peptides eluted from HLA molecules reveals N-terminal-extended peptide motifs"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "All 6 monoallelic K562-HLA-B*35 subtype transfectants (B*35:01/02/03/04/06/08) separate cleanly via mhc_restriction."
+    note: "Monoallelic K562 cells stably expressing six individual HLA-B*35 subtypes (Escobar et al., J Immunol 2008, PMC2583424, doi:10.4049/jimmunol.181.7.4874). #33."
+    ms_samples:
+      - sample_label: "K562 (HLA-B*35:01 monoallelic)"
+        condition: "unperturbed monoallelic K562-HLA-B*35:01"
+        condition_id: pmid_18802091_k562_b3501
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 18802091 / PMC2583424"
+        condition_mhc_context: monoallelic
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*35:01"
+      - sample_label: "K562 (HLA-B*35:02 monoallelic)"
+        condition: "unperturbed monoallelic K562-HLA-B*35:02"
+        condition_id: pmid_18802091_k562_b3502
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 18802091 / PMC2583424"
+        condition_mhc_context: monoallelic
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*35:02"
+      - sample_label: "K562 (HLA-B*35:03 monoallelic)"
+        condition: "unperturbed monoallelic K562-HLA-B*35:03"
+        condition_id: pmid_18802091_k562_b3503
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 18802091 / PMC2583424"
+        condition_mhc_context: monoallelic
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*35:03"
+      - sample_label: "K562 (HLA-B*35:04 monoallelic)"
+        condition: "unperturbed monoallelic K562-HLA-B*35:04"
+        condition_id: pmid_18802091_k562_b3504
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 18802091 / PMC2583424"
+        condition_mhc_context: monoallelic
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*35:04"
+      - sample_label: "K562 (HLA-B*35:06 monoallelic)"
+        condition: "unperturbed monoallelic K562-HLA-B*35:06"
+        condition_id: pmid_18802091_k562_b3506
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 18802091 / PMC2583424"
+        condition_mhc_context: monoallelic
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*35:06"
+      - sample_label: "K562 (HLA-B*35:08 monoallelic)"
+        condition: "unperturbed monoallelic K562-HLA-B*35:08"
+        condition_id: pmid_18802091_k562_b3508
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 18802091 / PMC2583424"
+        condition_mhc_context: monoallelic
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*35:08"
+
+  - pmid: 22009320
+    study_label: "Badrinath 2012 — 721.221 soluble HLA-B*44:08 peptidome"
+    title: "Position 45 influences the peptide binding motif of HLA-B*44:08"
+    species: "Homo sapiens"
+    override: cell_line
+    note: "Soluble HLA-B*44:08 eluted from 721.221 transfectants (Badrinath et al., Immunogenetics 2012, doi:10.1007/s00251-011-0581-x). #33."
+    ms_samples:
+      - sample_label: "721.221 (soluble HLA-B*44:08)"
+        condition: "721.221 cells secreting soluble HLA-B*44:08"
+        condition_id: pmid_22009320_721221_sb4408
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 22009320 & IEDB assay_comments"
+        condition_mhc_context: soluble_mhc
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*44:08"
+
+  - pmid: 17308301
+    study_label: "Marcilla 2007 — C1R-HLA-B*27:05 proteasome-dependent vs proteasome-independent ligands"
+    title: "Proteasome-independent HLA-B27 ligands arise mainly from small basic proteins"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: "All 50 rows separate cleanly via assay_comments into proteasome-dependent (31 rows) and proteasome-independent (19 rows) HLA-B*27:05 ligands."
+    note: "HMy2.C1R-HLA-B*27:05 ligands classified by proteasome dependence under epoxomicin/lactacystin proteasome inhibition (Marcilla et al., Mol Cell Proteomics 2007, doi:10.1074/mcp.M600459-MCP200). #33, #1092."
+    perturbations:
+      - "proteasome inhibition (proteasome-dependent vs independent classification)"
+    elution_condition_ids:
+      "The epitope was eluted from the human lymphoid cell line C1R transfected with HLA-B*27:05. The ligand was proteasome-dependent.":
+        - pmid_17308301_c1r_b2705_prot_dep
+      "The epitope was eluted from the human lymphoid cell line C1R transfected with HLA-B*27:05. The ligand was proteasome-independent.":
+        - pmid_17308301_c1r_b2705_prot_indep
+    ms_samples:
+      - sample_label: "HMy2.C1R-B*27:05 (proteasome-dependent ligands)"
+        condition: "C1R-HLA-B*27:05 untreated / proteasome-dependent ligands"
+        condition_id: pmid_17308301_c1r_b2705_prot_dep
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 17308301 & IEDB assay_comments"
+        condition_control: untreated
+        condition_control_for: pmid_17308301_c1r_b2705_prot_indep
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*27:05"
+      - sample_label: "HMy2.C1R-B*27:05 (proteasome-independent ligands)"
+        condition: "C1R-HLA-B*27:05 proteasome-independent ligands (persisting under proteasome inhibition)"
+        condition_id: pmid_17308301_c1r_b2705_prot_indep
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 17308301 & IEDB assay_comments"
+        condition_combination: single
+        condition_drugs: "proteasome_inhibitor"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*27:05"
+
+  - pmid: 32244010
+    study_label: "Lorente 2020 — JY B-LCL persistently infected with HRSV (HLA-DP2/DP4)"
+    title: "The HLA-DP peptide repertoire from human respiratory syncytial virus is focused on major structural proteins with the exception of the viral polymerase"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    note: "JY EBV-LCL persistently infected with HRSV Long strain; resolves IEDB 'HLA-DP' on JY to verified HLA-DPA1*01:03/DPB1*02:01;HLA-DPA1*01:03/DPB1*04:01 (Lorente et al., J Proteomics 2020, doi:10.1016/j.jprot.2020.103766). #33."
+    ms_samples:
+      - sample_label: "JY B-LCL (HRSV Long persistent infection, HLA-DP)"
+        condition: "HRSV Long-infected JY EBV-LCL"
+        condition_id: pmid_32244010_jy_hrsv_dp
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 32244010 & IEDB antigen_processing_comments"
+        condition_infection: "Human orthopneumovirus"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DPA1*01:03/DPB1*02:01;HLA-DPA1*01:03/DPB1*04:01"
+
+  - pmid: 11875071
+    study_label: "Sesma 2002 — HMy2.C1R HLA-B*27:04 vs HLA-B*27:06"
+    title: "The peptide repertoires of HLA-B27 subtypes differentially associated to spondyloarthropathy (B*2704 and B*2706) differ by specific changes at three anchor positions"
+    species: "Homo sapiens"
+    override: cell_line
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "HLA-B*27:04 (21 rows) and HLA-B*27:06 (20 rows) resolve via mhc_restriction; 5 shared peptides carry serotype HLA-B27 across both transfectants."
+    note: "Matched comparison of HLA-B*27:04 and HLA-B*27:06 eluted from HMy2.C1R transfectants (Sesma et al., J Biol Chem 2002, doi:10.1074/jbc.M200371200). #33."
+    ms_samples:
+      - sample_label: "HMy2.C1R (HLA-B*27:04 transfectant)"
+        condition: "unperturbed HMy2.C1R-HLA-B*27:04 transfectant"
+        condition_id: pmid_11875071_c1r_b2704
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 11875071 & IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*27:04"
+      - sample_label: "HMy2.C1R (HLA-B*27:06 transfectant)"
+        condition: "unperturbed HMy2.C1R-HLA-B*27:06 transfectant"
+        condition_id: pmid_11875071_c1r_b2706
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 11875071 & IEDB antigen_processing_comments"
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*27:06"
+
+  - pmid: 36828807
+    study_label: "Curran 2023 — Healthy donor moDCs pulsed with native vs PAD2/PAD4-citrullinated fibrinogen"
+    title: "Citrullination modulates antigen processing and presentation by revealing cryptic epitopes in rheumatoid arthritis"
+    species: "Homo sapiens"
+    override: activated_apc
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "Exact assay_comments resolve 27 citrullinated-only and 6 native-only rows cleanly; 13 rows were unaffected and presented from both native and citrullinated fibrinogen."
+    note: "Healthy donor moDCs pulsed with native vs PAD2/PAD4-citrullinated human fibrinogen eluted on HLA-DR (Curran et al., Nat Commun 2023, PMC9944263, doi:10.1038/s41467-023-36620-y). #33."
+    elution_condition_ids:
+      "Presentation of the peptide was lost upon in vitro cittrulination of the fibrinogen trimer.":
+        - pmid_36828807_modc_native_fib
+      "Presentation of the peptide was only observed upon in vitro cittrulination of the fibrinogen trimer.":
+        - pmid_36828807_modc_cit_fib
+      "Cittrulination of the fibrinogen trimer had no effect on presentation of the peptide.":
+        - pmid_36828807_modc_native_fib
+        - pmid_36828807_modc_cit_fib
+    ms_samples:
+      - sample_label: "Healthy donor moDCs (native fibrinogen, HLA-DR)"
+        condition: "healthy donor moDCs pulsed with native fibrinogen"
+        condition_id: pmid_36828807_modc_native_fib
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 36828807 / PMC9944263 & IEDB assay_comments"
+        antigen_expression_mode: exogenous_pulsed
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+      - sample_label: "Healthy donor moDCs (PAD2/PAD4-citrullinated fibrinogen, HLA-DR)"
+        condition: "healthy donor moDCs pulsed with PAD2/PAD4-citrullinated fibrinogen"
+        condition_id: pmid_36828807_modc_cit_fib
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 36828807 / PMC9944263 & IEDB assay_comments"
+        antigen_expression_mode: exogenous_pulsed
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 35459695
+    study_label: "Maggi 2022 — Rheumatoid arthritis synovial tissue and DC HLA-DR peptidome"
+    title: "Isolation of HLA-DR-naturally presented peptides identifies T-cell epitopes for rheumatoid arthritis"
+    species: "Homo sapiens"
+    override: healthy
+    note: "Direct ex vivo rheumatoid arthritis synovial tissue and synovial-fluid dendritic cells eluted for HLA-DR (Maggi et al., Ann Rheum Dis 2022, doi:10.1136/annrheumdis-2021-220371). #33."
+    ms_samples:
+      - sample_label: "RA synovial tissue and dendritic cells (HLA-DR)"
+        condition: "ex vivo rheumatoid arthritis synovial tissue and synovial dendritic cells"
+        condition_id: pmid_35459695_ra_synovial_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 35459695 & IEDB assay_comments"
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 32928873
+    study_label: "Azoury 2020 — ECN90 pancreatic beta-cell line stimulated with IFNG / TNF / IL1B"
+    title: "Peptides Derived From Insulin Granule Proteins Are Targeted by CD8+ T Cells Across MHC Class I Restrictions in Humans and NOD Mice"
+    species: "Homo sapiens"
+    override: noncancer_cell_line
+    note: "Non-malignant hTERT/SV40-LT immortalized human beta-cell line ECN90 (CVCL_VJ07) stimulated with IFNG or IFNG+TNF+IL1B per Gonzalez-Duque 2018 (PMID 30078552); resolves IEDB 'HLA class I' to verified ECN90 genotype (Azoury et al., Diabetes 2020, PMC7458042, doi:10.2337/db20-0085). #33."
+    perturbations:
+      - "IFNG or IFNG + TNF + IL1B cytokine stimulation"
+    ms_samples:
+      - sample_label: "ECN90 beta-cell line (cytokine-stimulated, HLA-I)"
+        condition: "ECN90 beta cells stimulated with IFNG or IFNG+TNF+IL1B"
+        condition_id: pmid_32928873_ecn90_cytokine
+        condition_status: mixed
+        condition_evidence: primary_source
+        condition_reference: "PMID 32928873 / PMC7458042 & PMID 30078552 ECN90 genotype"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-A*02:01;HLA-A*03:01;HLA-B*40:01;HLA-B*49:01;HLA-C*03:04;HLA-C*07:01"
+
+  - pmid: 15565337
+    study_label: "Díaz 2005 — Human B-LCL HLA-DPw2 (DPB1*02:01) natural peptidome"
+    title: "Characterization of natural peptide ligands from HLA-DP2: new insights into HLA-DP peptide-binding motifs"
+    species: "Homo sapiens"
+    override: cell_line
+    note: "Natural peptide ligands eluted from HLA-DP2 (HLA-DPw2) on human B-cell line (Díaz et al., Immunogenetics 2005, doi:10.1007/s00251-004-0747-1). #33."
+    ms_samples:
+      - sample_label: "Human B-cell line (HLA-DPw2)"
+        condition: "unperturbed HLA-DP2-expressing human B cells"
+        condition_id: pmid_15565337_bcell_dpw2
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 15565337 Abstract"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 40138458
+    study_label: "Salzler 2025 — Human tumor tissues and cancer lines (HLA-A*02:01 TCRm targets)"
+    title: "CAR T cells based on fully human T cell receptor-mimetic antibodies exhibit potent antitumor activity in vivo"
+    species: "Homo sapiens"
+    override: cancer_patient
+    note: "HLA-A*02:01 target peptides eluted from primary human tumors (lung, bladder, melanoma) and cancer cell lines (IM-9, U266B1, SCaBER, NCI-H1975) (Salzler et al., Sci Transl Med 2025, doi:10.1126/scitranslmed.adj1512). #33."
+    rules:
+      - condition:
+          Culture Condition: "Cell Line / Clone"
+        override: cell_line
+        reason: "Cancer cell line comparator samples (IM-9, U266B1, SCaBER, NCI-H1975)"
+    ms_samples:
+      - sample_label: "Human primary tumors & cancer cell lines (HLA-A*02:01)"
+        condition: "primary human tumors and cancer cell lines"
+        condition_id: pmid_40138458_tumors_a0201
+        condition_status: mixed
+        condition_evidence: primary_source
+        condition_reference: "PMID 40138458 & IEDB assay_comments"
+        mhc_class: I
+        mhc: "HLA-A*02:01"
+
+  - pmid: 15777939
+    study_label: "Ovsyannikova 2005 — Homozygous HLA-DRB1*03:01 EBV-LCL +/- measles vaccine virus"
+    title: "Identification of HLA-DRB1-bound self-peptides following measles virus infection"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    note: "Homozygous HLA-DRB1*03:01 human EBV-LCL persistently infected with attenuated measles vaccine virus vs sham control (Ovsyannikova et al., J Immunol Methods 2005, doi:10.1016/j.jim.2005.01.008). #33."
+    ms_samples:
+      - sample_label: "Homozygous HLA-DRB1*03:01 EBV-LCL (+/- measles vaccine virus)"
+        condition: "homozygous HLA-DRB1*03:01 EBV-LCL +/- Attenuvax measles virus"
+        condition_id: pmid_15777939_ebvlcl_dr0301_mv
+        condition_status: mixed
+        condition_evidence: primary_source
+        condition_reference: "PMID 15777939 & IEDB antigen_processing_comments"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DRB1*03:01"
+
+  - pmid: 17547437
+    study_label: "Philip 2007 — Ovarian cancer SKOV3-A2 and OVCAR3 HLA-A2 peptidome"
+    title: "Shared immunoproteome for ovarian cancer diagnostics and immunotherapy: potential theranostic approach to cancer"
+    species: "Homo sapiens"
+    override: cell_line
+    note: "Human ovarian adenocarcinoma cell lines SKOV3-A2 and OVCAR3 eluted for HLA-A2 (Philip et al., J Proteome Res 2007, doi:10.1021/pr060677m). #33."
+    ms_samples:
+      - sample_label: "SKOV3-A2 & OVCAR3 ovarian carcinoma (HLA-A2)"
+        condition: "unperturbed SKOV3-A2 and OVCAR3 ovarian cancer cell lines"
+        condition_id: pmid_17547437_ovarian_a2
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 17547437 & IEDB assay_comments"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA class I"
+
+  - pmid: 42378906
+    study_label: "van de Wetering 2026 — K562-HLA/BCR transductants & Ramos ACPA BCR neoepitopes"
+    title: "Targeting autoreactive B cells in rheumatoid arthritis through MHC class I-presented BCR-derived neo-epitopes"
+    species: "Homo sapiens"
+    override: cell_line
+    note: "K562 cells transduced with patient-derived ACPA BCR + HLA-I and Ramos B-cell lines eluted with W6/32 (van de Wetering et al., 2026). #33."
+    ms_samples:
+      - sample_label: "K562-BCR/HLA & Ramos B cells (HLA-I)"
+        condition: "K562-ACPA-BCR/HLA transductants and Ramos B-cell lines"
+        condition_id: pmid_42378906_k562_ramos_bcr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 42378906 & IEDB antigen_processing_comments"
+        antigen_expression_mode: overexpressed_transgene
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA class I"
+
+  - pmid: 37471146
+    study_label: "Kanjana 2023 — Postinfectious Lyme arthritis synovial HLA-DR peptidome"
+    title: "Autoimmunity to synovial extracellular matrix proteins in patients with postinfectious Lyme arthritis"
+    species: "Homo sapiens"
+    override: healthy
+    note: "Ex vivo synovial tissue/fluid cells from postinfectious Lyme arthritis patients eluted for HLA-DR (Kanjana et al., J Clin Invest 2023, PMC10468323, doi:10.1172/JCI161170). #33."
+    ms_samples:
+      - sample_label: "Lyme arthritis synovial cells (HLA-DR)"
+        condition: "ex vivo postinfectious Lyme arthritis synovial fluid/tissue cells"
+        condition_id: pmid_37471146_lyme_synovial_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 37471146 / PMC10468323"
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        mhc: "HLA class II"
+
+  - pmid: 42490907
+    study_label: "Catalán 2026 — Rheumatoid arthritis synovial tissue mononuclear cells & SF-DCs (HLA-I)"
+    title: "HLA class I-naturally presented synovial tissue peptides are recognized by CD8+ T lymphocytes from rheumatoid arthritis patients"
+    species: "Homo sapiens"
+    override: healthy
+    note: "Ex vivo knee synovial tissue mononuclear cells from active RA patients plus synovial-fluid-pulsed healthy moDCs (Catalán et al., 2026). #33."
+    ms_samples:
+      - sample_label: "RA synovial tissue mononuclear cells & SF-pulsed DCs (HLA-I)"
+        condition: "ex vivo RA synovial tissue mononuclear cells and SF-pulsed moDCs"
+        condition_id: pmid_42490907_ra_synovial_class1
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 42490907 & IEDB antigen_processing_comments"
+        condition_material: direct_ex_vivo
+        mhc_class: I
+        mhc: "HLA class I"
+
+  - pmid: 29603667
+    study_label: "Blatnik 2018 — CaSki HPV16+ cervical cancer targeted HLA-A*02:01 peptidome"
+    title: "A Targeted LC-MS Strategy for Low-Abundant HLA Class-I-Presented Peptide Detection Identifies Novel Human Papillomavirus T-Cell Epitopes"
+    species: "Homo sapiens"
+    override: cell_line
+    note: "HPV16+ cervical carcinoma cell line CaSki immunoprecipitated with BB7.2 (anti-HLA-A2) for targeted LC-MS detection of E6/E7 epitopes (Blatnik et al., Proteomics 2018, doi:10.1002/pmic.201700390). #33."
+    ms_samples:
+      - sample_label: "CaSki HPV16+ cervical carcinoma (HLA-A*02:01)"
+        condition: "unperturbed HPV16+ CaSki cervical carcinoma cell line"
+        condition_id: pmid_29603667_caski_a0201
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 29603667 & IEDB antigen_processing_comments"
+        condition_infection: "Human papillomavirus type 16"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-A*02:01"
+
+  - pmid: 11782012
+    study_label: "Barnea 2002 — Cancer cell line panel secreting soluble HLA-A2 and HLA-B7"
+    title: "Analysis of endogenous peptides bound by soluble MHC class I molecules: a novel approach for identifying tumor-specific antigens"
+    species: "Homo sapiens"
+    override: cell_line
+    note: "Soluble secreted HLA-A2 and HLA-B7 eluted from transfected human cancer cell lines (C1R, MDA-MB-231, MCF-7, PC-3, UCI-101, UCI-107) (Barnea et al., Eur J Immunol 2002, doi:10.1002/1521-4141(200201)32:1<213::AID-IMMU213>3.0.CO;2-8). #33."
+    ms_samples:
+      - sample_label: "Human cancer cell line panel (soluble HLA-A2/B7)"
+        condition: "cancer cell lines secreting soluble HLA-A2 and HLA-B7"
+        condition_id: pmid_11782012_cancer_shla
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 11782012 & IEDB assay_comments"
+        condition_mhc_context: soluble_mhc
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA class I"
+
+  - pmid: 10562307
+    study_label: "Peakman 1999 — Priess EBV-LCL pulsed with islet autoantigen IA-2ic (HLA-DRB1*04:01)"
+    title: "Naturally processed and presented epitopes of the islet cell autoantigen IA-2 eluted from HLA-DR4"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    note: "Priess EBV-transformed B cells pulsed via lectin delivery with recombinant islet autoantigen IA-2ic and eluted on HLA-DRB1*04:01 (Peakman et al., J Clin Invest 1999, PMC409848, doi:10.1172/JCI7936). #33."
+    ms_samples:
+      - sample_label: "Priess EBV-LCL (IA-2ic pulsed, HLA-DRB1*04:01)"
+        condition: "Priess EBV-LCL pulsed with recombinant IA-2ic autoantigen"
+        condition_id: pmid_10562307_priess_ia2_dr0401
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 10562307 / PMC409848 & IEDB antigen_processing_comments"
+        antigen_expression_mode: exogenous_pulsed
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DRB1*04:01"
