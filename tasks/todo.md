@@ -1,5 +1,16 @@
 # Active Hitlist Tasks
 
+## Wave 2–3: Curation Completion, `ci-corpus-v7`, Coherent Presto Training Corpus & Follow-Up (`v2.106.0`–`v2.113.0`)
+
+- [x] **`v2.106.0` (`#14`, `#36`)**: Curated all 46 remaining uncurated `Mus musculus` MS PMIDs (`4,003` rows -> `0` uncurated non-human MS PMIDs across all 12 non-human species).
+- [x] **`v2.107.0` (`#33`)**: Curated top 46 remaining uncurated `Homo sapiens` MS PMIDs (`>= 35` rows, `2,765` rows).
+- [x] **`v2.108.0` (`#1096`)**: Ingested `welsh_2020_h2o_ko` (PMID `32069316`, PLOS Biology S1–S3) into `quantitative_ms.parquet` (`314` rows / `155` peptides); closed `#1093`, `#1095`, `#1096`, `#1097`.
+- [x] **`v2.109.0`**: Resolved 15 high-yield `curation_gap` cohorts via `elution_condition_ids` (`+103,452` stuck rows unlocked, `1,618` silent misattributions/over-attributions fixed, `curation_gap` 45 -> 30).
+- [x] **`v2.110.0` (`#678` `ci-corpus-v7`)**: Rebuilt immutable corpus `2026-12-10T19-29-54Z` on `hitlist==2.109.0` (`6,347,813` retained MS rows, `3,004,214` with explicit `condition_id` `+107,239`, `14/14` `presto-readiness` passing, `0` cross-partition holdout reuse, `quantitative_ms.parquet` `4,376,753` rows across 23 datasets), published `ci-corpus-v7` (`observations_meta.json` SHA-256 `bfe1a3c301fd9555027582bcd6c2b4ade9fa13d1db9d0cf94ea53a2091da3fe2`), and switched CI + release-build workflows to `v7`.
+- [ ] **`v2.111.0` (`hitlist export presto`)**: Sanity-checked, coherent multi-modality Presto training corpus exporter (unified stage/pathway columns across all 5 fact tables, `sample_id` FK, `line_key` + `expression_match_tier` on `quantitative_ms`, `A-375`/`HeLa*.ABC-KO` expression alias fixes, lean reference `alleles.parquet` deferring sequences to `mhcseqs`, zero-leakage lineage-grouped splits, SHA-256 `manifest.json`) + live verified Presto corpus build.
+- [ ] **`v2.112.0` (Wave 2 `curation_gap` sweep)**: Resolve remaining large `curation_gap` cohorts (`35051231`, `34171305`, `27920218`, `27452731`, `33091337`, `26495903`, `32152506`, `41534530`, etc.).
+- [ ] **`v2.113.0` (`#13` / `#7` closure audit + Stage 3 ERAP1/2 `#1094`)**: Verify & close `#13` (mouse) and `#7` (missing species) against `ci-corpus-v7`, and audit/ingest remaining Stage 3 ERAP1/2 cohorts (`#1094`).
+
 ## Data Curation, Species Expansion, Quantitative/SDRF Provenance & Frozen Training Release (`v2.100.0`–`v2.105.0`)
 
 - [x] **PR 1 (`v2.100.0` — `#46` Chimeric experimental systems)**: Review all 29 live MS `review_queue_pmids` (12,712 rows) plus 6 additional live unreviewed chimeric MS PMIDs (35 PMIDs / 39 primary-source contexts total) in `hitlist/data/species_contexts.yaml` (bringing live `chimeric_curation_audit()` to 0 `unreviewed`, 0 `queued`, 0 `warn` across the 6.35M-row corpus) and verify 4-axis chimeric metadata (`presenting_species`, `in_vivo_host_species`, `introduced_mhc_species`, `effector_species`).
