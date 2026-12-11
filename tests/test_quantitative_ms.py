@@ -1057,7 +1057,7 @@ def test_parse_a375_2025_tsao_2024_and_chen_2020_erap_cohorts(tmp_path: Path):
     c_row = df_a[df_a["measured_pool"] == "hla_class_i_elution_differential_contrast"].iloc[0]
     assert c_row["log2_fc_vs_control"] == pytest.approx(2.35)
     assert c_row["adj_pvalue"] == pytest.approx(0.005)
-    assert c_row["instrument"] == "Orbitrap Exploris 480"
+    assert c_row["instrument"] == "Q Exactive HF-X"
 
     # 2. Tsao 2024 HLA-E AQUA fmol (PXD052031)
     tsao_dir = tmp_path / "tsao"

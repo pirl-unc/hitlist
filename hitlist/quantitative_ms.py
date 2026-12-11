@@ -2961,6 +2961,156 @@ def parse_a375_2025_erap1_workbook(mmc2_xlsx: str | Path) -> pd.DataFrame:
     return _finalize_quantitative_frame(pd.DataFrame(rows))
 
 
+def parse_a375_2025_bulk_proteome(
+    pg_matrix_tsv: str | Path,
+    key_xlsx: str | Path,
+) -> pd.DataFrame:
+    """Parse A-375 2025 unimputed DIA-NN whole-cell proteome (PRIDE PXD060572, #1094).
+
+    Pairs ``Stratikos_30431_181224_report.pg_matrix.tsv`` (9,403 protein groups x 36 runs)
+    with ``KEY_30431.xlsx`` (4 biological replicates x 3 technical injections per arm:
+    ``WT_1..4``, ``Compound_1..4``, ``ERAP1_KO_1..4``). Preserves raw unimputed MaxLFQ
+    intensities with explicit ``missing`` status for NaN cells rather than using the
+    Perseus-imputed supplement ``mmc3.xlsx``.
+    """
+    import openpyxl
+
+    pg_path = Path(pg_matrix_tsv)
+    key_path = Path(key_xlsx)
+    reg = load_quantitative_ms_registry().get("a375_2025_erap1_ko_inh", {})
+    pmid = int(reg.get("pmid", 40189142))
+    study_label = str(reg.get("study_label") or "A-375 2025 — ERAP1 KO & allosteric inhibitor")
+    accession = ";".join(
+        reg.get("source_accessions")
+        or ("PXD054494", "PXD054491", "PXD060572", "PXD060575", "PMC12136889")
+    )
+    conflict_note = str(reg.get("source_conflict_note") or "").strip()
+
+    key_map: dict[str, tuple[str, str, str, str]] = {}
+    wb = openpyxl.load_workbook(key_path, read_only=True, data_only=True)
+    try:
+        ws = wb[wb.sheetnames[0]]
+        for idx, row in enumerate(ws.iter_rows(values_only=True)):
+            if idx == 0 or not row or row[0] is None or row[1] is None:
+                continue
+            raw_num = _opt_int_str(row[0])
+            bio_label = str(row[1]).strip()
+            if not raw_num or not bio_label:
+                continue
+            bio_upper = bio_label.upper()
+            if bio_upper.startswith("WT_"):
+                cond_id, ctrl_id, cond_lbl = "a375_wt", "", "A-375 WT"
+                bio_rep = bio_label.split("_", 1)[1]
+            elif bio_upper.startswith("COMPOUND_"):
+                cond_id, ctrl_id, cond_lbl = (
+                    "a375_erap1_inhibitor_10um",
+                    "a375_wt",
+                    "A-375 ERAP1 inhibitor 10uM",
+                )
+                bio_rep = bio_label.split("_", 1)[1]
+            elif bio_upper.startswith("ERAP1_KO_"):
+                cond_id, ctrl_id, cond_lbl = "a375_erap1_ko", "a375_wt", "A-375 ERAP1 KO"
+                bio_rep = bio_label.split("_")[-1]
+            else:
+                continue
+            key_map[raw_num] = (cond_id, ctrl_id, cond_lbl, bio_rep)
+    finally:
+        wb.close()
+
+    if not key_map:
+        raise ValueError(f"No valid A-375 sample key entries parsed from {key_path}")
+
+    df_pg = pd.read_csv(pg_path, sep="\t", low_memory=False)
+    run_cols: list[tuple[str, str, str, str, str, str, str]] = []
+    for col in df_pg.columns:
+        col_str = str(col)
+        m = re.search(r"(\d+)_(\d+)\.raw$", col_str, flags=re.IGNORECASE)
+        if not m:
+            continue
+        file_num, tech_rep = m.group(1), m.group(2)
+        mapped = key_map.get(file_num)
+        if mapped is None:
+            continue
+        cond_id, ctrl_id, cond_lbl, bio_rep = mapped
+        run_id = f"{file_num}_{tech_rep}"
+        run_cols.append((col_str, run_id, cond_id, ctrl_id, cond_lbl, bio_rep, tech_rep))
+
+    if not run_cols:
+        raise ValueError(f"No mapped DIA-NN run columns found in {pg_path}")
+
+    pg_vals = df_pg["Protein.Group"].fillna("").astype(str).tolist()
+    gene_vals = (
+        df_pg["Genes"].fillna("").astype(str).tolist()
+        if "Genes" in df_pg.columns
+        else [""] * len(df_pg)
+    )
+    rows: list[dict[str, Any]] = []
+    for col_str, run_id, cond_id, ctrl_id, cond_lbl, bio_rep, tech_rep in run_cols:
+        col_vals = df_pg[col_str].tolist()
+        sid = f"a375_2025:bulk:{cond_id}:{run_id}"
+        sample_lbl = f"{cond_lbl} bulk proteome ({run_id})"
+        for r_idx, (pg, gene, raw_val) in enumerate(zip(pg_vals, gene_vals, col_vals), start=2):
+            pg_clean = pg.strip()
+            gene_clean = gene.strip()
+            if not pg_clean and not gene_clean:
+                continue
+            parent = (
+                f"{pg_clean} ({gene_clean})"
+                if (pg_clean and gene_clean)
+                else (pg_clean or gene_clean)
+            )
+            q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(raw_val)
+            elig = (
+                "admitted" if v_status in {"observed", "zero_reported"} else "retained_non_observed"
+            )
+            mid = _deterministic_measurement_id(
+                "a375_2025_erap1_ko_inh",
+                ("bulk_pg_matrix", r_idx, run_id, pg_clean),
+            )
+            rows.append(
+                {
+                    "measurement_id": mid,
+                    "dataset_id": "a375_2025_erap1_ko_inh",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": accession,
+                    "source_record_id": f"pxd060572:pg_matrix:r{r_idx}:{run_id}",
+                    "source_file": pg_path.name,
+                    "source_locator": f"{pg_path.name}:row:{r_idx}:{run_id}",
+                    "sample_id": sid,
+                    "sample_label": sample_lbl,
+                    "condition_id": cond_id,
+                    "control_condition_id": ctrl_id,
+                    "biological_replicate": bio_rep,
+                    "technical_replicate": tech_rep,
+                    "run_id": run_id,
+                    "organism_name": "Homo sapiens",
+                    "mhc_class": "",
+                    "mhc_allele_set": "",
+                    "measured_pool": "matched_bulk_proteomics",
+                    "quantification_method": "DIA_DIANN_MaxLFQ",
+                    "peptide": "",
+                    "peptide_modifications_raw": "",
+                    "parent_protein_raw": parent,
+                    "precursor_charge": "",
+                    "quantity_kind": "lfq_intensity",
+                    "quantitative_value": q_val,
+                    "quantitative_raw": q_raw,
+                    "value_status": v_status,
+                    "measurement_unit": "arbitrary_intensity",
+                    "quantity_scale": "normalized",
+                    "normalization_method": "DIA-NN_MaxLFQ",
+                    "lod_value": lod_v,
+                    "lloq_value": lloq_v,
+                    "eligibility_status": elig,
+                    "source_conflict_note": conflict_note,
+                    "ms_id_evidence": "msms",
+                }
+            )
+
+    return _finalize_quantitative_frame(pd.DataFrame(rows))
+
+
 def parse_tsao_2024_erap_hlae_tables(source_dir: str | Path) -> pd.DataFrame:
     """Parse Tsao 2024 (PMID 39561763 / PXD052031) HLA-E AQUA fmol tables across ERAP KOs (#1094)."""
     root = Path(source_dir)
@@ -5632,7 +5782,16 @@ def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> p
         mmc2 = src / "mmc2.xlsx"
         if not mmc2.is_file():
             raise FileNotFoundError(f"A-375 2025 mmc2.xlsx workbook not found: {mmc2}")
-        return parse_a375_2025_erap1_workbook(mmc2)
+        frames = [parse_a375_2025_erap1_workbook(mmc2)]
+        pg_matrix = src / "Stratikos_30431_181224_report.pg_matrix.tsv"
+        key_xlsx = src / "KEY_30431.xlsx"
+        if pg_matrix.is_file() and key_xlsx.is_file():
+            frames.append(parse_a375_2025_bulk_proteome(pg_matrix, key_xlsx))
+        return (
+            frames[0]
+            if len(frames) == 1
+            else _finalize_quantitative_frame(pd.concat(frames, ignore_index=True))
+        )
 
     if dataset_id == "tsao_2024_erap_hlae":
         return parse_tsao_2024_erap_hlae_tables(src)

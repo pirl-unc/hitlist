@@ -782,11 +782,20 @@ studies:
     source_tissue: "Melanoma"
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
-    instrument: "Orbitrap Exploris 480"
+    instrument: "Q Exactive HF-X"
     acquisition_mode: "DIA"
     prep_protocol: "acid_elution_ip"
     ip_antibody: "W6/32"
     search_engine: "Spectronaut 19"
+    pool_overrides:
+      matched_bulk_proteomics:
+        processing_pathway: "bulk_proteome"
+        mhc_construct: "none"
+        extraction_method: "whole_cell_lysate"
+        prep_protocol: "enzymatic_digest"
+        ip_antibody: "none"
+        search_engine: "DIA-NN"
+        contrast_group_id: "a375_2025_erap1_ko_inh_bulk"
     arm_metadata:
       a375_wt:
         contrast_group_id: "a375_2025_erap1_ko_inh"
@@ -807,6 +816,8 @@ studies:
     source_accessions:
       - PXD054494
       - PXD054491
+      - PXD060572
+      - PXD060575
       - PMC12136889
     organism_name: "Homo sapiens"
     mhc_class: "I"
@@ -814,6 +825,7 @@ studies:
     measured_pools:
       - hla_class_i_elution
       - hla_class_i_elution_differential_contrast
+      - matched_bulk_proteomics
     quantity_kinds:
       - lfq_intensity
       - log2_fold_change
@@ -828,17 +840,32 @@ studies:
     source_conflict_note: >
       Spectronaut Report 1/2 rows marked EG.IsImputed=True are retained with
       eligibility_status='imputed_value' so downstream consumers can filter strictly
-      to directly observed DIA precursor quantities. Paired proteome deposit: PXD054491 (#1094).
+      to directly observed DIA precursor quantities. Paired A-375 whole-cell proteome
+      is ingested from raw unimputed DIA-NN pg_matrix.tsv (PRIDE PXD060572, preferred
+      over Perseus-imputed PMC12136889 mmc3.xlsx); PRIDE PXD054491 & PXD054494 are
+      A-375 immunopeptidomics Parts I/II (Q Exactive HF-X); PXD060575 is THP-1 proteome (#1094).
     source_assets:
       - filename: "mmc2.xlsx"
         role: "spectronaut_immunopeptidome_reports_and_contrasts"
         url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC12136889.1/mmc2.xlsx"
         sha256: "3624151974364d764be5821413ba90e9bb446231e349883385a5cbdbfc479aeb"
         size_bytes: 5855835
+      - filename: "Stratikos_30431_181224_report.pg_matrix.tsv"
+        role: "diann_unimputed_a375_bulk_proteome"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2025/05/PXD060572/Stratikos_30431_181224_report.pg_matrix.tsv"
+        sha256: "c2d886c602931decd0539cae451c480ebe6ca0463b5354f387cc28f7f3bd7d6c"
+        size_bytes: 2905918
+      - filename: "KEY_30431.xlsx"
+        role: "a375_bulk_proteome_sample_key"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2025/05/PXD060572/KEY_30431.xlsx"
+        sha256: "f7af0b011b00cd374ceb603f50a075202f9715f5a91a0c25faedd0fda8b6c2c9"
+        size_bytes: 9509
     notes: >
       Matched A-375 melanoma WT vs ERAP1 KO vs 10 uM allosteric ERAP1 inhibitor
-      (compound 3 targeting the B3P site) DIA-MaxLFQ immunopeptidomics (Report 1 & 2)
-      plus reported AVG Log2 Ratio & Qvalue differential contrast tables (#1094).
+      (compound 3 targeting the B3P site) DIA-MaxLFQ immunopeptidomics (Report 1 & 2,
+      PXD054491/PXD054494, Q Exactive HF-X), reported AVG Log2 Ratio & Qvalue contrasts,
+      and paired unimputed DIA-NN whole-cell proteome (PXD060572, 9,403 protein groups x
+      36 runs across 4 biological x 3 technical replicates per arm) (#1094).
 
   - dataset_id: tsao_2024_erap_hlae
     pmid: 39561763
