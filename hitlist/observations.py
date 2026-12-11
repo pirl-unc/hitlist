@@ -135,6 +135,7 @@ _ATTRIBUTION_CONTEXT_COLUMNS = (
     "mhc_class",
     "cell_name",
     "source_tissue",
+    "disease",
     "antigen_processing_comments",
     "assay_comments",
 )

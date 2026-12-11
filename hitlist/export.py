@@ -62,6 +62,7 @@ from .curation import (
     parse_elution_condition_targets,
     parse_fdr_metadata,
     reported_mhc_fields_overlap,
+    reported_mhc_genotype_matches,
     resolve_allele_identity,
     sample_mhc_candidates,
     sample_mhc_metadata,
@@ -548,7 +549,8 @@ class StatementMap(NamedTuple):
     arm_groups: dict[str, str] | None = None
     arm_mhcs: dict[str, str] | None = None
     token_prefix: str | None = None
-    token_map: dict[str, str] | None = None
+    token_map: dict[str, list[str]] | None = None
+    token_separator: str = ","
 
     def allowed(self, assay_comments: str) -> list[str] | None:
         """The arms this statement names as detected, or ``None`` if unmapped."""
@@ -561,11 +563,11 @@ class StatementMap(NamedTuple):
             if not rest:
                 return None
             resolved: list[str] = []
-            for raw_token in rest.split(","):
+            for raw_token in rest.split(self.token_separator):
                 tok = raw_token.strip()
                 if not tok or tok not in self.token_map:
                     return None
-                resolved.append(self.token_map[tok])
+                resolved.extend(self.token_map[tok])
             return sorted(set(resolved))
         return None
 
@@ -607,6 +609,13 @@ class StatementMap(NamedTuple):
             ):
                 continue
             out.append(arm)
+        if check_restriction and reported_restriction and len(out) > 1:
+            gm = [
+                reported_mhc_genotype_matches(reported_restriction, mhcs.get(arm, ""))
+                for arm in out
+            ]
+            if any(m is True for m in gm):
+                out = [arm for arm, m in zip(out, gm) if m is not False]
         return sorted(set(out))
 
 
@@ -658,6 +667,14 @@ def _statement_maps(overrides: dict[int, dict], samples: pd.DataFrame) -> dict[i
             arm_classes[cid] = frozenset(_sample_class_tokens(row))
             arm_groups[cid] = str(row.get("sample_group", "") or "")
             arm_mhcs[cid] = str(row.get("mhc", "") or "")
+        token_map_norm: dict[str, list[str]] | None = None
+        token_sep = ","
+        if token_spec:
+            token_sep = str(token_spec.get("separator", ","))
+            token_map_norm = {
+                str(k): ([v] if isinstance(v, str) else list(v))
+                for k, v in token_spec["tokens"].items()
+            }
         maps[int(pmid)] = StatementMap(
             targets=targets,
             arm_classes=arm_classes,
@@ -665,7 +682,8 @@ def _statement_maps(overrides: dict[int, dict], samples: pd.DataFrame) -> dict[i
             arm_groups=arm_groups,
             arm_mhcs=arm_mhcs,
             token_prefix=token_spec["prefix"] if token_spec else None,
-            token_map=dict(token_spec["tokens"]) if token_spec else None,
+            token_map=token_map_norm,
+            token_separator=token_sep,
         )
     return maps
 
@@ -717,6 +735,55 @@ def _statement_allowed_candidates(
     if targets is None:
         return candidates
     return [c for c in candidates if c[2].get("condition_id") in targets] or None
+
+
+def _disease_maps(overrides: dict[int, dict]) -> dict[int, dict[str, list[str]]]:
+    """Per-study declarative disease -> condition_ids map from YAML."""
+    maps: dict[int, dict[str, list[str]]] = {}
+    for pmid, entry in overrides.items():
+        raw_map = entry.get("disease_condition_ids")
+        if not raw_map:
+            continue
+        maps[int(pmid)] = {
+            str(k).strip(): ([v] if isinstance(v, str) else list(v)) for k, v in raw_map.items()
+        }
+    return maps
+
+
+def _disease_allowed_candidates(
+    candidates: list[tuple[str, str, dict]],
+    disease: str,
+    disease_map: dict[str, list[str]] | None,
+) -> list[tuple[str, str, dict]] | None:
+    """Narrow candidates using a study's declarative ``disease_condition_ids`` map."""
+    if disease_map is None:
+        return candidates
+    targets = disease_map.get(str(disease).strip())
+    if targets is None:
+        return candidates
+    target_set = set(targets)
+    return [c for c in candidates if c[2].get("condition_id") in target_set] or None
+
+
+def _genotype_narrow_candidates(
+    candidates: list[tuple[str, str, dict]],
+    reported_restriction: str,
+) -> list[tuple[str, str, dict]]:
+    """Drop candidates with contradictory precise multi-allele genotypes when an exact match exists.
+
+    Evaluates only when ``reported_restriction`` names at least two precise molecules
+    (IEDB ``MHC Types Present`` donor panel) and at least one candidate matches that
+    genotype identically on the observed loci. Candidates with untyped/class-only MHC
+    (``None``) are preserved rather than falsely excluded.
+    """
+    if len(candidates) <= 1 or not reported_restriction:
+        return candidates
+    matches = [
+        reported_mhc_genotype_matches(reported_restriction, c[2].get("mhc", "")) for c in candidates
+    ]
+    if not any(m is True for m in matches):
+        return candidates
+    return [c for c, m in zip(candidates, matches) if m is not False]
 
 
 def _blank_arm_identity(meta: dict) -> dict:
@@ -1675,6 +1742,7 @@ _SAMPLE_ATTRIBUTION_KEY_COLUMNS: tuple[str, ...] = (
     "restriction_evidence",
     "cell_name",
     "source_tissue",
+    "disease",
     "antigen_processing_comments",
     "assay_comments",
     "attributed_sample_label",
@@ -1697,6 +1765,7 @@ def _run_curated_sample_attribution(
     ``(allele_df, single_df, class_pool, statement_vetoed)``.
     """
     _study_context = study_context
+    _had_disease_col = "disease" in obs.columns
     meta_cols = [
         "sample_label",
         "condition",
@@ -1794,6 +1863,7 @@ def _run_curated_sample_attribution(
     # normalised, and the single source of which arms it names. Both narrowing
     # stages and the refusal resolution below ask it the same question.
     _stmt_maps = _statement_maps(overrides, samples)
+    _dis_maps = _disease_maps(overrides)
     pmid_meta_df = pd.DataFrame(
         [
             {
@@ -2094,12 +2164,14 @@ def _run_curated_sample_attribution(
                 "mhc_restriction",
                 "cell_name",
                 "source_tissue",
+                "disease",
                 "antigen_processing_comments",
                 "assay_comments",
             ]
             for col in (
                 "cell_name",
                 "source_tissue",
+                "disease",
                 "antigen_processing_comments",
                 "assay_comments",
             ):
@@ -2107,10 +2179,15 @@ def _run_curated_sample_attribution(
                     obs[col] = ""
             _ambig_obs = _fillna_safe_for_categoricals(obs.loc[_ambig_mask, _tiebreak_cols])
             if _study_context is not None:
-                _context_keys = pd.MultiIndex.from_frame(
-                    _study_context[["_pmid_int", "mhc_restriction"]]
+                _ctx_tb = (
+                    _study_context.copy()
+                    if "disease" not in _study_context.columns
+                    else _study_context
                 )
-                _ambig_obs = _study_context.loc[_context_keys.isin(_ambig_index), _tiebreak_cols]
+                if "disease" not in _ctx_tb.columns:
+                    _ctx_tb["disease"] = ""
+                _context_keys = pd.MultiIndex.from_frame(_ctx_tb[["_pmid_int", "mhc_restriction"]])
+                _ambig_obs = _ctx_tb.loc[_context_keys.isin(_ambig_index), _tiebreak_cols]
             _unique_ambig = _ambig_obs.drop_duplicates()
             # Which discriminator fields actually vary per (pmid, allele).
             # The class-pool path computes this to stop study-level
@@ -2153,6 +2230,26 @@ def _run_curated_sample_attribution(
                 # removed arms of other systems (#584 review 3).
                 _pre_stmt = cands
                 cands = _allowed
+                _disease_narrowed = _disease_allowed_candidates(
+                    cands, r["disease"], _dis_maps.get(int(r["_pmid_int"]))
+                )
+                if _disease_narrowed is None:
+                    continue
+                _disease_changed = len(_disease_narrowed) < len(cands)
+                cands = _disease_narrowed
+                if len(cands) == 1 and _disease_changed:
+                    _winner_meta[
+                        (
+                            r["_pmid_int"],
+                            r["mhc_restriction"],
+                            r["cell_name"],
+                            r["source_tissue"],
+                            r["disease"],
+                            r["antigen_processing_comments"],
+                            r["assay_comments"],
+                        )
+                    ] = {**cands[0][2], "sample_attribution": "discriminated"}
+                    continue
                 # When the candidates span different arms, score only
                 # the per-row factual fields.  ``antigen_processing_
                 # comments`` / ``assay_comments`` are narrative and
@@ -2195,6 +2292,7 @@ def _run_curated_sample_attribution(
                                 r["mhc_restriction"],
                                 r["cell_name"],
                                 r["source_tissue"],
+                                r["disease"],
                                 r["antigen_processing_comments"],
                                 r["assay_comments"],
                             )
@@ -2252,6 +2350,7 @@ def _run_curated_sample_attribution(
                         r["mhc_restriction"],
                         r["cell_name"],
                         r["source_tissue"],
+                        r["disease"],
                         r["antigen_processing_comments"],
                         r["assay_comments"],
                     )
@@ -2446,10 +2545,13 @@ def _run_curated_sample_attribution(
                 for col in _disc_cols_all:
                     if col not in obs.columns:
                         obs[col] = ""
+                if "disease" not in obs.columns:
+                    obs["disease"] = ""
                 _tb_cols = [
                     "_pmid_int",
                     "_mhc_class_norm",
                     "mhc_restriction",
+                    "disease",
                     *_disc_cols_all,
                 ]
                 if "restriction_evidence" in obs.columns:
@@ -2534,6 +2636,18 @@ def _run_curated_sample_attribution(
                     _pre_stmt_cands = _cands
                     _cands = _allowed_pool
                     _pool_cands = _allowed_pool
+                    _dis_pool = _disease_allowed_candidates(
+                        _cands, _r["disease"], _dis_maps.get(int(_r["_pmid_int"]))
+                    )
+                    if _dis_pool is None:
+                        continue
+                    _disease_narrowed_pool = len(_dis_pool) < len(_cands)
+                    _cands = _dis_pool
+                    _pool_cands = _dis_pool
+                    _geno_pool = _genotype_narrow_candidates(_cands, _reported_restriction)
+                    _genotype_narrowed_pool = len(_geno_pool) < len(_cands)
+                    _cands = _geno_pool
+                    _pool_cands = _geno_pool
                     # ── group stage (#359) ─────────────────────────────
                     # Opt-in: only studies that curate ``sample_group``.
                     # Narrowing to one system before the arm scorer runs
@@ -2564,7 +2678,11 @@ def _run_curated_sample_attribution(
                     # A group that narrows to one arm was picked by a
                     # row-level discriminator, so say so rather than reporting
                     # that the class pool assigned it.
-                    _pool_attr = "discriminated" if _grouped else "class_pool"
+                    _pool_attr = (
+                        "discriminated"
+                        if (_grouped or _disease_narrowed_pool or _genotype_narrowed_pool)
+                        else "class_pool"
+                    )
                     if len(_cands) == 1:
                         # Single-class candidate inside a multi-sample
                         # PMID — assign without scoring (no ambiguity).
@@ -2574,6 +2692,19 @@ def _run_curated_sample_attribution(
                             for _c in _pre_stmt_cands
                             if _group is None or str(_c[2].get("sample_group", "") or "") == _group
                         ]
+                        if _disease_narrowed_pool:
+                            _group_before = (
+                                _disease_allowed_candidates(
+                                    _group_before,
+                                    _r["disease"],
+                                    _dis_maps.get(int(_r["_pmid_int"])),
+                                )
+                                or _group_before
+                            )
+                        if _genotype_narrowed_pool:
+                            _group_before = _genotype_narrow_candidates(
+                                _group_before, _reported_restriction
+                            )
                         if len(_group_before) > 1:
                             # The statement is what left one candidate, so the
                             # attribution names it rather than the stage that
@@ -3152,6 +3283,8 @@ def _run_curated_sample_attribution(
         for col in _FLOAT_ACQUISITION_FIELDS:
             obs[col] = pd.to_numeric(obs[col], errors="coerce").astype("float64")
 
+    if not _had_disease_col and "disease" in obs.columns:
+        del obs["disease"]
     return allele_df, single_df, _class_pool, _statement_vetoed
 
 
