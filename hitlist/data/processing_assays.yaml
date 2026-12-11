@@ -50,6 +50,11 @@ studies:
         url: "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-021-25564-w/MediaObjects/41467_2021_25564_MOESM3_ESM.zip"
         sha256: "a9d7bcbae52b25e55aec5f725578238fd0e6719720153dc829b999dd4bde5d2c"
         size_bytes: 479402
+    lod_notes: >
+      Continuous biochemical hydrolysis_rate and percent_trimmed assays without published
+      floor/ceiling censoring bounds (values >100% are intentionally unclipped; t=0 baseline
+      0.0 readings are observed baselines, and 3 blank workbook cells H14/I15/D5 carry
+      value_status='missing' and lod_basis='unreported_not_detected') (#1120).
     notes: >
       Pure recombinant human ERAP1 biochemical assays (Nature Communications 2021;
       correction DOI 10.1038/s41467-023-37300-7 does not affect numeric data).
@@ -176,6 +181,10 @@ studies:
         url: "https://raw.githubusercontent.com/zjupgx/DeepTAP/d2dad5bdea146ecc245304f509e97ae8137f94fd/data/reg_data/regression_DS613.xlsx"
         sha256: "ffcebdf10880b42ac1042add7c57c26db42e76bf89be4ef13c629bb218cf3f01"
         size_bytes: 40252
+    lod_notes: >
+      DS613 reports uncensored continuous relative TAP IC50 values in nM (4.0 to 1.73e6 nM,
+      calibrated to RRYNASTEL = 400 nM) with qualifier='=' and no < or > assay ceiling flags
+      in the source table (lod_basis='not_applicable') (#1120).
     notes: >
       Canonical 613-peptide quantitative human microsomal TAP binding affinity
       benchmark (DS613; IC50 in nM calibrated to reference RRYNASTEL = 400 nM),
@@ -513,6 +522,10 @@ studies:
         url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC8154891.1/41467_2021_23225_MOESM4_ESM.xlsx"
         sha256: "558f2109f9a919dba2fdb59bf5604ae4b4c4a8e9747636df62ca5bd5659734b9"
         size_bytes: 5757086
+    lod_notes: >
+      Baseline-subtracted fluorescence polarization readings (-0.6 to 115.7 mP) without
+      censored floor/ceiling bounds (0 mP reflects baseline polarization; PMC8154891 ITC
+      KD2,app upper-limit notes do not apply to FP curves) -> lod_basis='not_applicable' (#1120).
     notes: >
       Cell-free recombinant HLA-A*02:01 + TAPBPR (WT vs dALAS scoop-loop mutant vs
       dG24-R36 peptide-trap deletion) fluorescence-polarization competitive loading
@@ -672,6 +685,10 @@ studies:
         url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/08/PXD058121/F3_SF7_SearchResults.xlsx"
         sha256: "71f6ef6327387a0b739c358015a49f9b39c7bc6f3703e6cc413ee9eaf307f55f"
         size_bytes: 760180
+    lod_notes: >
+      PMC11874349 Methods specify no intensity threshold during spectral deconvolution;
+      continuous peak_intensity rows carry per-arm/replicate empirical_run_min floors in
+      lod_value with lod_basis='empirical_run_min' (#1120).
     notes: >
       PNAS 2025 (PMID 39964708, PMC11874349, PXD058121; Zittlau, Zachor-Movshovitz et al.).
       Purified mouse brain (c20S), liver (mixed 20S), and spleen (i20S) 20S proteasomes

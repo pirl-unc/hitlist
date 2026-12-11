@@ -62,11 +62,15 @@ from .processing_assays import (
     normalize_machinery_tokens,
     resolve_ms1_resolution_tier,
     split_machinery_tokens,
+    validate_lod_bounds_frame,
     validate_machinery_disjoint,
     validate_processing_stages,
 )
+from .processing_assays import (
+    LOD_BASIS_VALUES as LOD_BASIS_VALUES,
+)
 
-SCHEMA_VERSION: int = 2
+SCHEMA_VERSION: int = 3
 
 #: Allowed measurement kinds for unified quantitative MS records.
 QUANTITY_KIND_VALUES: frozenset[str] = frozenset(
@@ -162,6 +166,7 @@ QUANTITATIVE_MS_COLUMNS: tuple[str, ...] = (
     "normalization_method",
     "lod_value",
     "lloq_value",
+    "lod_basis",
     "eligibility_status",
     "source_conflict_note",
     # Provenance, species, cell/tissue, partial-pathway stages, contrast & MS metadata (#1091)
@@ -266,6 +271,44 @@ def load_quantitative_ms_registry(path: str | Path | None = None) -> dict[str, d
         extraction = str(entry.get("extraction_method") or "unknown").strip()
         if extraction not in EXTRACTION_METHOD_VALUES:
             raise ValueError(f"Dataset {ds_id!r} declares unknown extraction_method {extraction!r}")
+        declared_units = set(entry.get("measurement_units") or ())
+        for idx, rule in enumerate(entry.get("lod_bounds") or ()):
+            unit = str(rule.get("measurement_unit") or "").strip()
+            if unit not in MEASUREMENT_UNIT_VALUES:
+                raise ValueError(
+                    f"Dataset {ds_id!r} lod_bounds[{idx}] unknown measurement_unit {unit!r}"
+                )
+            if declared_units and unit not in declared_units:
+                raise ValueError(
+                    f"Dataset {ds_id!r} lod_bounds[{idx}] measurement_unit {unit!r} "
+                    f"not in declared measurement_units {sorted(declared_units)}"
+                )
+            basis = str(rule.get("lod_basis") or "").strip()
+            if basis not in {"reported_lloq", "reported_lod"}:
+                raise ValueError(
+                    f"Dataset {ds_id!r} lod_bounds[{idx}] invalid lod_basis {basis!r}; "
+                    "expected 'reported_lloq' or 'reported_lod'"
+                )
+            lod_v = rule.get("lod_value")
+            lloq_v = rule.get("lloq_value")
+            if lod_v is not None and (not isinstance(lod_v, (int, float)) or float(lod_v) <= 0.0):
+                raise ValueError(f"Dataset {ds_id!r} lod_bounds[{idx}] lod_value must be > 0")
+            if lloq_v is not None and (
+                not isinstance(lloq_v, (int, float)) or float(lloq_v) <= 0.0
+            ):
+                raise ValueError(f"Dataset {ds_id!r} lod_bounds[{idx}] lloq_value must be > 0")
+            if basis == "reported_lloq" and lloq_v is None:
+                raise ValueError(
+                    f"Dataset {ds_id!r} lod_bounds[{idx}] requires lloq_value for 'reported_lloq'"
+                )
+            if basis == "reported_lod" and lod_v is None:
+                raise ValueError(
+                    f"Dataset {ds_id!r} lod_bounds[{idx}] requires lod_value for 'reported_lod'"
+                )
+            if lod_v is not None and lloq_v is not None and float(lod_v) > float(lloq_v):
+                raise ValueError(
+                    f"Dataset {ds_id!r} lod_bounds[{idx}] lod_value ({lod_v}) > lloq_value ({lloq_v})"
+                )
         by_id[ds_id] = dict(entry)
     return by_id
 
@@ -521,6 +564,8 @@ def validate_quantitative_ms_frame(df: pd.DataFrame) -> None:
             f"{int(bad_padj.sum())} row(s) have out-of-range adj_pvalue outside [0, 1]"
         )
 
+    validate_lod_bounds_frame(df, allow_upper_bound=False)
+
 
 def _apply_partial_pathway_defaults(out: pd.DataFrame) -> None:
     """Populate declarative #1091 pathway, stage, provenance, cell, species & MS defaults."""
@@ -774,6 +819,132 @@ def _apply_partial_pathway_defaults(out: pd.DataFrame) -> None:
     out["ms_id_evidence"] = pd.Series(ev_vals, index=out.index, dtype="string")
 
 
+_QMS_NON_CONTINUOUS_UNITS: frozenset[str] = frozenset(
+    {"psm_count", "fold_change", "log2_fold_change", "unknown"}
+)
+_QMS_NON_CONTINUOUS_KINDS: frozenset[str] = frozenset(
+    {"psm_count", "ratio_to_control", "log2_fold_change"}
+)
+
+
+def _apply_quantitative_ms_lod_defaults(out: pd.DataFrame) -> None:
+    """Populate unit-matched primary-source LoD/LLOQ bounds, empirical run floors, and ``lod_basis`` (#1120)."""
+    if out.empty:
+        return
+
+    registry = load_quantitative_ms_registry()
+    status_s = out["value_status"].astype("string").fillna("")
+    val_s = pd.to_numeric(out["quantitative_value"], errors="coerce")
+    unit_s = out["measurement_unit"].astype("string").fillna("")
+    kind_s = out["quantity_kind"].astype("string").fillna("")
+    scale_s = out["quantity_scale"].astype("string").fillna("")
+    unmeasured = status_s.isin({"unsearched", "failed_qc", "non_numeric"})
+
+    # 1. Preserve cell-level parsed bounds (e.g. '<0.5', '<LLOQ 1.0') first.
+    blank_b = out["lod_basis"].eq("")
+    cell_lloq = blank_b & out["lloq_value"].notna()
+    if cell_lloq.any():
+        out.loc[cell_lloq, "lod_basis"] = "reported_lloq"
+    blank_b = out["lod_basis"].eq("")
+    cell_lod = blank_b & out["lod_value"].notna()
+    if cell_lod.any():
+        out.loc[cell_lod, "lod_basis"] = "reported_lod"
+
+    # 2. Apply YAML primary-source lod_bounds rules (strictly unit-matched).
+    for ds_id in out["dataset_id"].dropna().unique():
+        rules = (registry.get(str(ds_id)) or {}).get("lod_bounds") or ()
+        if not rules:
+            continue
+        ds_mask = out["dataset_id"].eq(ds_id) & ~unmeasured
+        for rule in rules:
+            m = ds_mask & unit_s.eq(str(rule["measurement_unit"]))
+            pool_f = str(rule.get("measured_pool") or "").strip()
+            if pool_f:
+                m &= out["measured_pool"].eq(pool_f)
+            pep_f = str(rule.get("peptide") or "").strip().upper()
+            if pep_f:
+                m &= out["peptide"].eq(pep_f)
+            if not m.any():
+                continue
+            if rule.get("lod_value") is not None:
+                m_lod = m & out["lod_value"].isna()
+                if m_lod.any():
+                    out.loc[m_lod, "lod_value"] = float(rule["lod_value"])
+            if rule.get("lloq_value") is not None:
+                m_lloq = m & out["lloq_value"].isna()
+                if m_lloq.any():
+                    out.loc[m_lloq, "lloq_value"] = float(rule["lloq_value"])
+            m_b = m & out["lod_basis"].eq("")
+            if m_b.any():
+                out.loc[m_b, "lod_basis"] = str(rule["lod_basis"])
+
+    # 3. Compute vectorized per-run empirical minimum floor for continuous abundance slices
+    #    without a published unit-matched LoD/LLOQ.
+    emp_eligible = (
+        out["lod_basis"].eq("")
+        & out["lod_value"].isna()
+        & out["lloq_value"].isna()
+        & ~unmeasured
+        & ~unit_s.isin(_QMS_NON_CONTINUOUS_UNITS)
+        & ~kind_s.isin(_QMS_NON_CONTINUOUS_KINDS)
+    )
+    if emp_eligible.any():
+        is_log = scale_s.isin({"log2", "log10"})
+        obs_valid = (
+            emp_eligible & status_s.eq("observed") & val_s.notna() & (is_log | (val_s > 0.0))
+        )
+        if obs_valid.any():
+            run_key = out["run_id"].where(out["run_id"].ne(""), out["sample_id"])
+            tmp = pd.DataFrame(
+                {
+                    "dataset_id": out["dataset_id"],
+                    "run_key": run_key,
+                    "measured_pool": out["measured_pool"],
+                    "quantity_kind": kind_s,
+                    "measurement_unit": unit_s,
+                    "quantity_scale": scale_s,
+                    "quantitative_value": val_s,
+                },
+                index=out.index,
+            )
+            group_cols = [
+                "dataset_id",
+                "run_key",
+                "measured_pool",
+                "quantity_kind",
+                "measurement_unit",
+                "quantity_scale",
+            ]
+            run_mins = (
+                tmp.loc[obs_valid].groupby(group_cols, sort=False)["quantitative_value"].min()
+            )
+            keys = pd.MultiIndex.from_frame(tmp.loc[emp_eligible, group_cols])
+            mapped = pd.Series(
+                keys.map(run_mins.to_dict()),
+                index=out.index[emp_eligible],
+                dtype="float64",
+            )
+            has_min = mapped.notna()
+            if has_min.any():
+                idx_fill = mapped.index[has_min]
+                out.loc[idx_fill, "lod_value"] = mapped.loc[idx_fill]
+                out.loc[idx_fill, "lod_basis"] = "empirical_run_min"
+
+    # 4. Finalize remaining blank lod_basis deterministically.
+    rem = out["lod_basis"].eq("")
+    if rem.any():
+        is_nd = rem & status_s.isin({"missing", "zero_reported", "below_lod", "below_lloq"})
+        out.loc[is_nd, "lod_basis"] = "unreported_not_detected"
+        rem = out["lod_basis"].eq("")
+        out.loc[rem, "lod_basis"] = "not_applicable"
+
+    # Ensure unmeasured/not_applicable rows never carry stale bounds.
+    clear_bounds = out["lod_basis"].isin({"unreported_not_detected", "not_applicable"})
+    if clear_bounds.any():
+        out.loc[clear_bounds, "lod_value"] = np.nan
+        out.loc[clear_bounds, "lloq_value"] = np.nan
+
+
 def _finalize_quantitative_frame(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return empty_quantitative_ms_frame()
@@ -796,6 +967,7 @@ def _finalize_quantitative_frame(df: pd.DataFrame) -> pd.DataFrame:
                 out[col] = pd.Series("", index=df.index, dtype="string")
     out = out.reset_index(drop=True)
     _apply_partial_pathway_defaults(out)
+    _apply_quantitative_ms_lod_defaults(out)
     validate_quantitative_ms_frame(out)
     return out
 
@@ -1354,6 +1526,9 @@ def summarize_quantitative_ms(df: pd.DataFrame) -> dict[str, Any]:
             "counts_by_unit": {},
             "counts_by_pool": {},
             "counts_by_pathway": {},
+            "counts_by_lod_basis": {},
+            "n_rows_with_lod_value": 0,
+            "n_rows_with_lloq_value": 0,
             "by_dataset": [],
         }
     has_pw = "processing_pathway" in df.columns
@@ -1411,6 +1586,15 @@ def summarize_quantitative_ms(df: pd.DataFrame) -> dict[str, Any]:
         }
         if has_pw
         else {},
+        "counts_by_lod_basis": {str(k): int(v) for k, v in df["lod_basis"].value_counts().items()}
+        if "lod_basis" in df.columns
+        else {},
+        "n_rows_with_lod_value": int(df["lod_value"].notna().sum())
+        if "lod_value" in df.columns
+        else 0,
+        "n_rows_with_lloq_value": int(df["lloq_value"].notna().sum())
+        if "lloq_value" in df.columns
+        else 0,
         "by_dataset": by_dataset,
     }
 

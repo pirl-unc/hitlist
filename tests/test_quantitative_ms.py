@@ -882,7 +882,7 @@ def test_quantitative_ms_partial_pathway_filters_and_validation(tmp_path: Path):
 
     out_pq = tmp_path / "qms_v2.parquet"
     meta = write_quantitative_ms_parquet(norm, out_path=out_pq)
-    assert meta["schema_version"] == 2
+    assert meta["schema_version"] == 3
     assert meta["n_contrast_groups"] == 1
     assert meta["counts_by_pathway"] == {"endogenous_whole_cell": 2}
 

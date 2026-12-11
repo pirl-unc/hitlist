@@ -59,6 +59,7 @@ from .line_expression import resolve_sample_expression_anchor
 from .parquet_io import atomic_write_parquet
 from .processing_assays import (
     DEFAULT_PATHWAY_STAGES,
+    LOD_BASIS_VALUES,
     PROCESSING_PATHWAY_VALUES,
     PROCESSING_STAGE_VALUES,
 )
@@ -79,16 +80,6 @@ UNIFIED_STAGE_COLUMNS: tuple[str, ...] = (
     "excluded_processing_stages",
     "active_machinery",
     "absent_machinery",
-)
-
-LOD_BASIS_VALUES: frozenset[str] = frozenset(
-    {
-        "reported_lloq",
-        "reported_lod",
-        "empirical_run_min",
-        "unreported_not_detected",
-        "not_applicable",
-    }
 )
 
 _CLASS_I_DEFAULT_INCLUDED: tuple[str, ...] = (
@@ -218,7 +209,13 @@ def derive_sample_processing_stages(
 
 
 def derive_lod_basis(df: pd.DataFrame) -> pd.Series:
-    """Return explicit per-row ``lod_basis`` for quantitative MS or processing assays."""
+    """Return explicit per-row ``lod_basis`` for quantitative MS or processing assays.
+
+    Preserves authoritative pre-populated ``lod_basis`` values (e.g., ``reported_lloq``,
+    ``reported_lod``, ``empirical_run_min`` from ``quantitative_ms.parquet`` or
+    ``processing_assays.parquet``, #1120) and derives a fallback only for rows where
+    ``lod_basis`` is absent or empty.
+    """
     n_rows = len(df)
     if n_rows == 0:
         return pd.Series([], dtype="string")
@@ -234,11 +231,15 @@ def derive_lod_basis(df: pd.DataFrame) -> pd.Series:
         else pd.Series("", index=df.index, dtype="string")
     )
     not_detected = status.isin(["missing", "zero_reported"])
-    basis = pd.Series("not_applicable", index=df.index, dtype="string")
-    basis = basis.mask(not_detected, "unreported_not_detected")
-    basis = basis.mask(has_lod, "reported_lod")
-    basis = basis.mask(has_lloq, "reported_lloq")
-    return basis
+    derived = pd.Series("not_applicable", index=df.index, dtype="string")
+    derived = derived.mask(not_detected, "unreported_not_detected")
+    derived = derived.mask(has_lod, "reported_lod")
+    derived = derived.mask(has_lloq, "reported_lloq")
+    if "lod_basis" in df.columns:
+        existing = df["lod_basis"].astype("string").fillna("").str.strip()
+        valid_existing = existing.isin(LOD_BASIS_VALUES)
+        return existing.where(valid_existing, derived).astype("string")
+    return derived
 
 
 def _primary_flank_summary(mappings_path: Path) -> pd.DataFrame:
