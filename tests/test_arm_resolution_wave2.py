@@ -32,7 +32,7 @@ EXPECTED_WAVE2_VERDICTS: dict[int, str] = {
     35051231: "multi_arm_evidence",
     34171305: "multi_arm_evidence",
     31844290: "multi_arm_evidence",
-    31154438: "arm_not_recorded",
+    31154438: "axis_mismatch",
     25576301: "arm_not_recorded",
     31092671: "no_row_discriminator",
     36423003: "no_row_discriminator",

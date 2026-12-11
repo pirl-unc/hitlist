@@ -189,6 +189,7 @@ _DEPOSIT_COLUMNS = (
     "qualitative_measurement",
     "cell_name",
     "source_tissue",
+    "disease",
     "antigen_processing_comments",
     "assay_comments",
     "restriction_evidence",

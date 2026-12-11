@@ -1773,13 +1773,13 @@
     study_label: Shraibman 2019 — GBM tumor antigens
     # Arm-resolution verdict (#451): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
-    arm_resolution: arm_not_recorded
+    arm_resolution: axis_mismatch
     arm_resolution_note: >
       Mapped disease_condition_ids across all 3 deposited disease cohorts: ankylosing
       spondylitis (18,641 rows -> ankylosing_spondylitis_patient_plasma) and healthy donor
       controls (6,550 rows -> healthy_donor_plasma) resolve cleanly, while the 58,964
       brain cancer rows share identical PBMC/blood/GBM metadata in IEDB without separating
-      tumor tissue from pre- and post-surgery plasma.
+      tumor tissue from pre- and post-surgery plasma (compartment/timing axis absent in IEDB).
     disease_condition_ids:
       "ankylosing spondylitis": ankylosing_spondylitis_patient_plasma
       "healthy": healthy_donor_plasma
