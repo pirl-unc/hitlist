@@ -210,9 +210,15 @@ PMID_ENTRY_FIELDS = MappingProxyType(
             "export.StatementMap read this (#512, #900)"
         ),
         "elution_token_condition_ids": (
-            "declarative prefix + closed comma-separated token map from deposited "
-            "assay comments to supported condition IDs; export.StatementMap reads "
-            "this and declines any statement containing an unmapped token (#904)"
+            "declarative prefix + closed separated token map (optional separator, default ',') "
+            "from deposited assay comments to supported condition IDs (single or list); "
+            "export.StatementMap reads this and declines any statement containing an unmapped "
+            "token (#904)"
+        ),
+        "disease_condition_ids": (
+            "exact deposited disease strings (including '' for blank healthy/control rows) "
+            "mapped to supported condition IDs (single or list); "
+            "export._run_curated_sample_attribution reads this to narrow candidate arms"
         ),
         "tissue_overrides": "per-tissue overrides; rendered by hitlist.report",
         "arm_resolution": (
@@ -994,16 +1000,25 @@ def validate_elution_condition_ids(entry: Mapping[str, Any]) -> None:
         )
     token_spec = entry.get("elution_token_condition_ids")
     if token_spec is not None:
-        if not isinstance(token_spec, dict) or set(token_spec) != {"prefix", "tokens"}:
+        if (
+            not isinstance(token_spec, dict)
+            or not {"prefix", "tokens"} <= set(token_spec)
+            or not set(token_spec) <= {"prefix", "tokens", "separator"}
+        ):
             raise ValueError(
                 f"PMID {pmid}: elution_token_condition_ids must be a mapping with keys "
-                "'prefix' and 'tokens'"
+                "'prefix', 'tokens', and optional 'separator'"
             )
         prefix = token_spec["prefix"]
         tokens = token_spec["tokens"]
+        separator = token_spec.get("separator", ",")
         if not isinstance(prefix, str) or not prefix.strip() or prefix != prefix.strip():
             raise ValueError(
                 f"PMID {pmid}: elution_token_condition_ids.prefix must be nonempty, stripped text"
+            )
+        if not isinstance(separator, str) or not separator.strip():
+            raise ValueError(
+                f"PMID {pmid}: elution_token_condition_ids.separator must be a nonempty string"
             )
         if not isinstance(tokens, dict) or not tokens:
             raise ValueError(
@@ -1012,11 +1027,55 @@ def validate_elution_condition_ids(entry: Mapping[str, Any]) -> None:
         for token, target in tokens.items():
             if not isinstance(token, str) or not token.strip() or token != token.strip():
                 raise ValueError(f"PMID {pmid}: elution token must be nonempty, stripped text")
-            if not isinstance(target, str) or target not in condition_ids:
+            if isinstance(target, str):
+                target_list = [target]
+            elif (
+                isinstance(target, list)
+                and target
+                and all(isinstance(t, str) for t in target)
+                and len(set(target)) == len(target)
+            ):
+                target_list = target
+            else:
                 raise ValueError(
-                    f"PMID {pmid}: elution token {token!r} references unknown or unprofiled "
-                    f"condition_id {target!r}"
+                    f"PMID {pmid}: elution token {token!r} must map to a condition_id or "
+                    f"nonempty list of distinct condition_ids, got {target!r}"
                 )
+            for cid in target_list:
+                if cid not in condition_ids:
+                    raise ValueError(
+                        f"PMID {pmid}: elution token {token!r} references unknown or unprofiled "
+                        f"condition_id {cid!r}"
+                    )
+    disease_map = entry.get("disease_condition_ids")
+    if disease_map is not None:
+        if not isinstance(disease_map, dict) or not disease_map:
+            raise ValueError(f"PMID {pmid}: disease_condition_ids must be a nonempty mapping")
+        for disease_val, target in disease_map.items():
+            if not isinstance(disease_val, str) or disease_val != disease_val.strip():
+                raise ValueError(
+                    f"PMID {pmid}: disease_condition_ids key {disease_val!r} must be stripped text"
+                )
+            if isinstance(target, str):
+                target_list = [target]
+            elif (
+                isinstance(target, list)
+                and target
+                and all(isinstance(t, str) for t in target)
+                and len(set(target)) == len(target)
+            ):
+                target_list = target
+            else:
+                raise ValueError(
+                    f"PMID {pmid}: disease_condition_ids[{disease_val!r}] must map to a "
+                    f"condition_id or nonempty list of distinct condition_ids, got {target!r}"
+                )
+            for cid in target_list:
+                if cid not in condition_ids:
+                    raise ValueError(
+                        f"PMID {pmid}: disease_condition_ids[{disease_val!r}] references "
+                        f"unknown or unprofiled condition_id {cid!r}"
+                    )
 
 
 @lru_cache(maxsize=1)
@@ -3907,6 +3966,88 @@ def reported_mhc_fields_overlap(first, second) -> bool | None:
         }
 
     return False if loci(left) == loci(right) else None
+
+
+def reported_mhc_genotype_matches(obs_field, sample_field) -> bool | None:
+    """Whether a multi-allele observed genotype matches a curated sample's typing on its loci.
+
+    Only evaluates when ``obs_field`` names at least two distinct precise molecules
+    (i.e. a donor's reported multi-allele HLA panel from IEDB ``MHC Types Present``).
+    Single-allele observations, class-only strings, serotypes, and one-field typings
+    return ``None`` so callers leave single-allele attribution untouched.
+
+    When both fields carry precise typing on the observed loci:
+    - Returns ``True`` when the curated sample covers every observed locus and its
+      alleles on those loci match ``obs_field`` identically (order- and field-depth-
+      compatible).
+    - Returns ``False`` when the sample carries precise typing on at least one shared
+      locus that contradicts ``obs_field`` (a different donor genotype).
+    - Returns ``None`` when the curated sample lacks precise typing (e.g. ``HLA class I``)
+      or shares no loci with ``obs_field`` (undetermined — never falsely excluded).
+    """
+    from mhcgnomes import Allele, Pair
+
+    def precise_molecule(molecule):
+        if isinstance(molecule, Pair):
+            return precise_molecule(molecule.alpha) and precise_molecule(molecule.beta)
+        return (
+            isinstance(molecule, Allele)
+            and molecule.num_allele_fields >= 2
+            and not getattr(molecule, "is_allele_group", False)
+        )
+
+    def molecules(field):
+        candidates = sample_mhc_candidates(field)
+        if candidates.serotypes or candidates.imprecise or not candidates.exact:
+            return ()
+        parsed = tuple(_cached_parse(name) for name in candidates.exact)
+        return parsed if all(precise_molecule(molecule) for molecule in parsed) else ()
+
+    def compatible(left, right):
+        if isinstance(left, Pair) and isinstance(right, Pair):
+            return (compatible(left.alpha, right.alpha) and compatible(left.beta, right.beta)) or (
+                compatible(left.alpha, right.beta) and compatible(left.beta, right.alpha)
+            )
+        if isinstance(left, Pair):
+            return compatible(left.alpha, right) or compatible(left.beta, right)
+        if isinstance(right, Pair):
+            return compatible(left, right.alpha) or compatible(left, right.beta)
+        depth = min(left.num_allele_fields, right.num_allele_fields)
+        return (
+            left.gene.name == right.gene.name
+            and species_compatible(left.species.name, right.species.name)
+            and left.allele_fields[:depth] == right.allele_fields[:depth]
+            and left.mutations == right.mutations
+        )
+
+    def mol_loci(molecule):
+        if isinstance(molecule, Pair):
+            return {molecule.alpha.gene.name, molecule.beta.gene.name}
+        return {molecule.gene.name}
+
+    obs_mols = molecules(obs_field)
+    if len(obs_mols) < 2:
+        return None
+    sample_mols = molecules(sample_field)
+    if not sample_mols:
+        return None
+
+    obs_loci = set().union(*(mol_loci(m) for m in obs_mols))
+    sample_loci = set().union(*(mol_loci(m) for m in sample_mols))
+    shared_loci = obs_loci & sample_loci
+    if not shared_loci:
+        return None
+
+    obs_shared = [m for m in obs_mols if mol_loci(m) <= shared_loci]
+    sample_shared = [m for m in sample_mols if mol_loci(m) <= shared_loci]
+    if not obs_shared or not sample_shared:
+        return None
+
+    all_obs_in_sample = all(any(compatible(o, s) for s in sample_shared) for o in obs_shared)
+    all_sample_in_obs = all(any(compatible(s, o) for o in obs_shared) for s in sample_shared)
+    if not (all_obs_in_sample and all_sample_in_obs):
+        return False
+    return True if obs_loci <= sample_loci else None
 
 
 def _parse_sample_mhc_field(mhc_field) -> frozenset[str]:
