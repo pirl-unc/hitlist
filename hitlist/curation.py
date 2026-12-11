@@ -5398,6 +5398,7 @@ def _clear_curation_caches() -> None:
 
     for cached in (
         load_pmid_overrides,
+        load_ms_acquisition,
         ms_excluded_pmids,
         load_tissue_categories,
         _load_organ_taxonomy,
