@@ -130,8 +130,8 @@ jobs:
       TEST_SH_UNIT_MAX: "4"
       TEST_SH_INTEGRATION_MAX: "1"
       PYTEST_ADDOPTS: "-ra"
-      CORPUS_VERSION: v7
-      CORPUS_MANIFEST_SHA256: bfe1a3c301fd9555027582bcd6c2b4ade9fa13d1db9d0cf94ea53a2091da3fe2
+      CORPUS_VERSION: v8
+      CORPUS_MANIFEST_SHA256: f6380d97c437a82aca801dfb5110920eae9e12801438b2b127d4b1e7d62d58e8
     steps:
       - uses: actions/checkout@v7
         with:
