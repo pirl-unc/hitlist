@@ -40,6 +40,7 @@ import pyarrow.parquet as pq
 
 from .curation_yaml import load_curation_yaml
 from .mhc_genotypes import infer_host_species, resolve_condition_mhc_genotype
+from .species_contexts import classify_effector_receptor_family, resolve_mhc_construct_domains
 from .tcell_assays import (
     CATALOG_PATH,
     SOURCE_VERIFICATION_MODES,
@@ -199,6 +200,14 @@ IMMUNOGENICITY_COLUMNS = (
     "mhc_species",
     "host_species",
     "is_chimeric_mhc_host",
+    "mhc_construct_id",
+    "mhc_groove_species",
+    "mhc_stalk_species",
+    "mhc_stalk_allele",
+    "b2m_species",
+    "is_chimeric_stalk",
+    "effector_species",
+    "effector_receptor_family",
     "host_name",
     "source_assay_id",
     "source_dataset",
@@ -209,7 +218,13 @@ IMMUNOGENICITY_COLUMNS = (
 )
 
 _BOOL_COLS = frozenset(
-    {"target_value", "is_predicted_restriction", "is_chimeric_mhc_host", "cedar_present"}
+    {
+        "target_value",
+        "is_predicted_restriction",
+        "is_chimeric_mhc_host",
+        "is_chimeric_stalk",
+        "cedar_present",
+    }
 )
 _INT_COLS = frozenset(
     {
@@ -648,6 +663,21 @@ def iter_tcell_immunogenicity_assays(
             if resolved_mhc.is_predicted_restriction
             else resolved_mhc.mhc_allele_set_provenance
         )
+        mhc_domains = resolve_mhc_construct_domains(
+            host_name=metadata["host_name"],
+            apc_name=metadata["apc_name"],
+            mhc_species=resolved_mhc.mhc_species,
+            host_species=host_species,
+            mhc_class=metadata["reported_mhc_class"],
+        )
+        effector_receptor = classify_effector_receptor_family(
+            effector_cell_name=metadata["effector_cell_name"],
+            effector_tcr_name=tcr_name,
+            effector_culture_condition=metadata["effector_culture_condition"],
+            assay_method=metadata["assay_method"],
+            response_measured=metadata["response_measured"],
+            reported_mhc_name=cells["MHC Restriction | Name"],
+        )
         yield {
             "example_id": f"iedb:tcell:{metadata['source_assay_id']}",
             "example_unit": "assay",
@@ -715,6 +745,14 @@ def iter_tcell_immunogenicity_assays(
             "mhc_species": resolved_mhc.mhc_species,
             "host_species": host_species,
             "is_chimeric_mhc_host": resolved_mhc.is_chimeric_mhc_host,
+            "mhc_construct_id": mhc_domains.construct_id,
+            "mhc_groove_species": mhc_domains.mhc_groove_species,
+            "mhc_stalk_species": mhc_domains.mhc_stalk_species,
+            "mhc_stalk_allele": mhc_domains.mhc_stalk_allele,
+            "b2m_species": mhc_domains.b2m_species,
+            "is_chimeric_stalk": mhc_domains.is_chimeric_stalk,
+            "effector_species": host_species,
+            "effector_receptor_family": effector_receptor,
             "host_name": metadata["host_name"],
             "source_assay_id": metadata["source_assay_id"],
             "source_dataset": "IEDB",
@@ -765,6 +803,7 @@ def write_tcell_immunogenicity_bundle(
         species_counts = Counter()
         cardinality_counts = Counter()
         repertoire_counts = Counter()
+        receptor_counts = Counter()
         exclusion_counts = Counter()
         studies: set[str] = set()
 
@@ -938,6 +977,21 @@ def write_tcell_immunogenicity_bundle(
                     if resolved_mhc.is_predicted_restriction
                     else resolved_mhc.mhc_allele_set_provenance
                 )
+                mhc_domains = resolve_mhc_construct_domains(
+                    host_name=metadata["host_name"],
+                    apc_name=metadata["apc_name"],
+                    mhc_species=resolved_mhc.mhc_species,
+                    host_species=host_species,
+                    mhc_class=metadata["reported_mhc_class"],
+                )
+                effector_receptor = classify_effector_receptor_family(
+                    effector_cell_name=metadata["effector_cell_name"],
+                    effector_tcr_name=tcr_name,
+                    effector_culture_condition=metadata["effector_culture_condition"],
+                    assay_method=metadata["assay_method"],
+                    response_measured=metadata["response_measured"],
+                    reported_mhc_name=cells["MHC Restriction | Name"],
+                )
                 example = {
                     "example_id": f"iedb:tcell:{metadata['source_assay_id']}",
                     "example_unit": "assay",
@@ -1007,6 +1061,14 @@ def write_tcell_immunogenicity_bundle(
                     "mhc_species": resolved_mhc.mhc_species,
                     "host_species": host_species,
                     "is_chimeric_mhc_host": resolved_mhc.is_chimeric_mhc_host,
+                    "mhc_construct_id": mhc_domains.construct_id,
+                    "mhc_groove_species": mhc_domains.mhc_groove_species,
+                    "mhc_stalk_species": mhc_domains.mhc_stalk_species,
+                    "mhc_stalk_allele": mhc_domains.mhc_stalk_allele,
+                    "b2m_species": mhc_domains.b2m_species,
+                    "is_chimeric_stalk": mhc_domains.is_chimeric_stalk,
+                    "effector_species": host_species,
+                    "effector_receptor_family": effector_receptor,
                     "host_name": metadata["host_name"],
                     "source_assay_id": metadata["source_assay_id"],
                     "source_dataset": "IEDB",
@@ -1025,11 +1087,13 @@ def write_tcell_immunogenicity_bundle(
                     resolved_mhc.mhc_allele_set_size > 0
                 )
                 counts["n_chimeric_mhc_host_examples"] += int(resolved_mhc.is_chimeric_mhc_host)
+                counts["n_chimeric_stalk_examples"] += int(mhc_domains.is_chimeric_stalk)
                 modality_counts[modality]["n_examples"] += 1
                 modality_counts[modality]["n_positive_examples"] += int(target_value)
                 species_counts[host_species or "unknown"] += 1
                 cardinality_counts[resolved_mhc.mhc_allele_cardinality] += 1
                 repertoire_counts[repertoire_type] += 1
+                receptor_counts[effector_receptor] += 1
                 studies.add(example["study_group_id"])
                 if len(training_rows) >= batch_size:
                     training_writer = _flush(
@@ -1084,6 +1148,7 @@ def write_tcell_immunogenicity_bundle(
             "n_examples_with_experimental_mhc": counts["n_examples_with_experimental_mhc"],
             "n_examples_with_mhc_allele_set": counts["n_examples_with_mhc_allele_set"],
             "n_chimeric_mhc_host_examples": counts["n_chimeric_mhc_host_examples"],
+            "n_chimeric_stalk_examples": counts["n_chimeric_stalk_examples"],
             "modality_coverage": {
                 name: {
                     "n_examples": value["n_examples"],
@@ -1095,6 +1160,7 @@ def write_tcell_immunogenicity_bundle(
             "host_species_coverage": dict(sorted(species_counts.items())),
             "mhc_cardinality_coverage": dict(sorted(cardinality_counts.items())),
             "repertoire_coverage": dict(sorted(repertoire_counts.items())),
+            "effector_receptor_family_coverage": dict(sorted(receptor_counts.items())),
             "n_study_groups": len(studies),
             "target_policy": TASK,
             "biophysics_policy": "separated_from_cellular_immunogenicity_training_track",

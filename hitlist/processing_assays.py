@@ -51,8 +51,9 @@ from .curation import (
 from .curation_yaml import load_curation_yaml
 from .downloads import data_dir
 from .parquet_io import atomic_write_parquet
+from .species_contexts import EFFECTOR_RECEPTOR_FAMILY_VALUES
 
-SCHEMA_VERSION: int = 2
+SCHEMA_VERSION: int = 3
 
 #: Allowed processing pathway / assay scope values (#1091, #1097).
 PROCESSING_PATHWAY_VALUES: frozenset[str] = frozenset(
@@ -379,7 +380,12 @@ ASSAY_MS1_RESOLUTION_TIER_VALUES: frozenset[str] = frozenset(
 #: Allowed MS identification evidence modes (aligned verbatim with ``curation.MS_ID_EVIDENCE_VALUES``).
 ASSAY_MS_ID_EVIDENCE_VALUES: frozenset[str] = frozenset(MS_ID_EVIDENCE_VALUES)
 
-#: Canonical column order for ``processing_assays.parquet`` (#1091).
+#: Allowed effector receptor / coreceptor families on processing/innate assays (empty when none) (#1128).
+ASSAY_EFFECTOR_RECEPTOR_FAMILY_VALUES: frozenset[str] = frozenset(
+    ("", *EFFECTOR_RECEPTOR_FAMILY_VALUES)
+)
+
+#: Canonical column order for ``processing_assays.parquet`` (#1091, #1128).
 PROCESSING_ASSAY_COLUMNS: tuple[str, ...] = (
     # Identity & primary-source provenance
     "assay_record_id",
@@ -401,10 +407,16 @@ PROCESSING_ASSAY_COLUMNS: tuple[str, ...] = (
     "mhc_construct",
     "extraction_method",
     "tapbpr_present",
-    # Species, cell, tissue, and MHC identity (aligned with observations/samples)
+    # Species, cell, tissue, MHC domain & effector-receptor identity (#1091, #1128)
     "organism_name",
     "source_organism",
     "mhc_species",
+    "mhc_groove_species",
+    "mhc_stalk_species",
+    "mhc_stalk_allele",
+    "b2m_species",
+    "effector_species",
+    "effector_receptor_family",
     "cell_line_name",
     "source_tissue",
     "mhc_class",
@@ -829,6 +841,7 @@ def validate_processing_assays_frame(df: pd.DataFrame) -> None:
         ("value_status", ASSAY_VALUE_STATUS_VALUES),
         ("ms1_resolution_tier", ASSAY_MS1_RESOLUTION_TIER_VALUES),
         ("ms_id_evidence", ASSAY_MS_ID_EVIDENCE_VALUES),
+        ("effector_receptor_family", ASSAY_EFFECTOR_RECEPTOR_FAMILY_VALUES),
     )
     for col, allowed in enum_checks:
         invalid = set(df[col].astype("string").fillna("").unique()) - allowed

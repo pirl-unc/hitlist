@@ -1,0 +1,210 @@
+schema_version: 1
+description: >-
+  Primary-source registry of engineered and chimeric MHC constructs (#1128)
+  whose peptide-binding groove (alpha1/alpha2 or alpha1/beta1),
+  coreceptor-binding stalk (alpha3 or alpha2/beta2), and beta-2-microglobulin
+  (B2M) light chain originate from distinct alleles or species. Used to resolve
+  domain-level provenance across MS samples, T-cell immunogenicity bundles, and
+  partial-pathway processing assays without conflating xenogeneic coreceptor
+  compatibility with peptide-binding specificity.
+
+effector_receptor_families:
+  tcr_cd8: Classical alpha-beta TCR with CD8 coreceptor engagement
+  tcr_cd4: Classical alpha-beta TCR with CD4 coreceptor engagement
+  tcr_dn: Coreceptor-independent CD4-CD8- double-negative or unconventional alpha-beta T cell (including MAIT/iNKT)
+  tcr_gd: Gamma-delta TCR (coreceptor-independent)
+  nkg2a_cd94: Inhibitory CD94/NKG2A (KLRC1) NK/T-cell receptor
+  nkg2c_cd94: Activating CD94/NKG2C (KLRC2) NK/T-cell receptor
+  kir: Killer-cell immunoglobulin-like receptor (KIR2DL/2DS/3DL/3DS)
+  lilrb1: Leukocyte immunoglobulin-like receptor B1 (LILRB1 / ILT2 / CD85j)
+  lilrb2: Leukocyte immunoglobulin-like receptor B2 (LILRB2 / ILT4 / CD85d)
+  unknown: Immune effector receptor or coreceptor lineage not explicitly reported
+
+constructs:
+  - construct_id: hhd
+    label: HHD monochain (human B2M + HLA-A*02:01 alpha1/alpha2 + mouse H2-Db alpha3)
+    mhc_class: I
+    mhc_groove_species: Homo sapiens
+    mhc_groove_allele: HLA-A*02:01
+    mhc_stalk_species: Mus musculus
+    mhc_stalk_allele: H2-Db
+    b2m_species: Homo sapiens
+    host_species: Mus musculus
+    is_chimeric_stalk: true
+    endogenous_mhc_ko: true
+    pmid: 9182675
+    reference: >-
+      Pascolo et al. J Exp Med 1997 (PMID 9182675); Pajot et al. Eur J Immunol
+      2004 (PMID 15468058) for HHD-DR1 double-transgenic H-2 class I/II KO mice.
+    host_patterns:
+      - '\bHHD(?:[- ]?(?:II|2|DR1|DR3|DR4))?\b'
+      - 'HLA-?A\*?0?2(?::?01|\.1)?[/ -]+HHD\b'
+    notes: >-
+      Covalent human beta-2-microglobulin fused to HLA-A*02:01 alpha1/alpha2
+      and murine H2-Db alpha3/transmembrane/cytoplasmic domains on an
+      H2-Db-/- B2m-/- background so murine CD8 engages the murine alpha3 loop.
+
+  - construct_id: aad
+    label: AAD chimera (HLA-A*02:01 alpha1/alpha2 + mouse H2-Dd alpha3)
+    mhc_class: I
+    mhc_groove_species: Homo sapiens
+    mhc_groove_allele: HLA-A*02:01
+    mhc_stalk_species: Mus musculus
+    mhc_stalk_allele: H2-Dd
+    b2m_species: Mus musculus
+    host_species: Mus musculus
+    is_chimeric_stalk: true
+    endogenous_mhc_ko: false
+    pmid: 8786307
+    reference: Newberg et al. J Immunol 1996 (PMID 8786307).
+    host_patterns:
+      - '\bAAD\b'
+      - 'HLA-?A\*?0?2(?::?01|\.1)?[/ -]+(?:H-?2)?Dd\b'
+      - '\bA2(?:\.1)?[/ -]+Dd\b'
+    notes: >-
+      Chimeric heavy chain combining human HLA-A*02:01 alpha1/alpha2 with
+      murine H2-Dd alpha3/TM/cytoplasmic domains, pairing with endogenous
+      murine B2M to restore murine CD8 coreceptor binding.
+
+  - construct_id: hla_a2_kb
+    label: HLA-A2.1/Kb chimera (HLA-A*02:01 alpha1/alpha2 + mouse H2-Kb alpha3)
+    mhc_class: I
+    mhc_groove_species: Homo sapiens
+    mhc_groove_allele: HLA-A*02:01
+    mhc_stalk_species: Mus musculus
+    mhc_stalk_allele: H2-Kb
+    b2m_species: Mus musculus
+    host_species: Mus musculus
+    is_chimeric_stalk: true
+    endogenous_mhc_ko: false
+    pmid: 1706750
+    reference: Vitiello et al. J Exp Med 1991 (PMID 1706750).
+    host_patterns:
+      - 'HLA-?A\*?0?2(?::?01|\.1)?[/ -]+(?:H-?2)?Kb\b'
+      - '\bA2(?:\.1)?[/ -]+Kb\b'
+    notes: >-
+      Chimeric heavy chain combining human HLA-A*02:01 alpha1/alpha2 with
+      murine H2-Kb alpha3/TM/cytoplasmic domains, pairing with endogenous
+      murine B2M for murine CD8 engagement.
+
+  - construct_id: hla_a11_kb
+    label: HLA-A11/Kb chimera (HLA-A*11:01 alpha1/alpha2 + mouse H2-Kb alpha3)
+    mhc_class: I
+    mhc_groove_species: Homo sapiens
+    mhc_groove_allele: HLA-A*11:01
+    mhc_stalk_species: Mus musculus
+    mhc_stalk_allele: H2-Kb
+    b2m_species: Mus musculus
+    host_species: Mus musculus
+    is_chimeric_stalk: true
+    endogenous_mhc_ko: false
+    pmid: 9366399
+    reference: Alexander et al. J Immunol 1997 (PMID 9366399).
+    host_patterns:
+      - 'HLA-?A\*?11(?::?01)?[/ -]+(?:H-?2)?Kb\b'
+      - '\bA11[/ -]+Kb\b'
+    notes: >-
+      Chimeric heavy chain combining human HLA-A*11:01 alpha1/alpha2 with
+      murine H2-Kb alpha3/TM/cytoplasmic domains and endogenous murine B2M.
+
+  - construct_id: hla_b7_kb
+    label: HLA-B7/Kb chimera (HLA-B*07:02 alpha1/alpha2 + mouse H2-Kb alpha3)
+    mhc_class: I
+    mhc_groove_species: Homo sapiens
+    mhc_groove_allele: HLA-B*07:02
+    mhc_stalk_species: Mus musculus
+    mhc_stalk_allele: H2-Kb
+    b2m_species: Mus musculus
+    host_species: Mus musculus
+    is_chimeric_stalk: true
+    endogenous_mhc_ko: false
+    pmid: 12586826
+    reference: Alexander et al. Hum Immunol 2003 (PMID 12586826).
+    host_patterns:
+      - 'HLA-?B\*?0?7(?::?02)?[/ -]+(?:H-?2)?Kb\b'
+      - '\bB7[/ -]+Kb\b'
+    notes: >-
+      Chimeric heavy chain combining human HLA-B*07:02 alpha1/alpha2 with
+      murine H2-Kb alpha3/TM/cytoplasmic domains and endogenous murine B2M.
+
+  - construct_id: hla_b7_db_monochain
+    label: HLA-B*07:02/H2-Db monochain (human B2M + HLA-B*07:02 alpha1/alpha2 + mouse H2-Db alpha3)
+    mhc_class: I
+    mhc_groove_species: Homo sapiens
+    mhc_groove_allele: HLA-B*07:02
+    mhc_stalk_species: Mus musculus
+    mhc_stalk_allele: H2-Db
+    b2m_species: Homo sapiens
+    host_species: Mus musculus
+    is_chimeric_stalk: true
+    endogenous_mhc_ko: true
+    pmid: 12788307
+    reference: Rohrlich et al. Int Immunol 2003 (PMID 12788307).
+    host_patterns:
+      - 'HLA-?B\*?0?7(?::?02)?[/ -]+(?:H-?2)?Db\b'
+      - '\bB7[/ -]+Db\b'
+    notes: >-
+      Chimeric HLA-B*07:02 alpha1/alpha2 fused to murine H2-Db alpha3/TM/cytoplasmic
+      domains with human B2M on an H-2Kb-/- Db-/- background.
+
+  - construct_id: hla_b27_hu_b2m_tg_rat
+    label: Full-length human HLA-B*27:05 + human B2M transgenic rat
+    mhc_class: I
+    mhc_groove_species: Homo sapiens
+    mhc_groove_allele: HLA-B*27:05
+    mhc_stalk_species: Homo sapiens
+    mhc_stalk_allele: HLA-B*27:05
+    b2m_species: Homo sapiens
+    host_species: Rattus norvegicus
+    is_chimeric_stalk: false
+    endogenous_mhc_ko: false
+    pmid: 2254326
+    reference: Hammer et al. Cell 1990 (PMID 2254326).
+    host_patterns:
+      - 'Rattus.*HLA-?B\*?27'
+      - 'HLA-?B\*?27.*(?:transgenic\s+rat|rat\b)'
+    notes: >-
+      Full-length human HLA-B*27:05 heavy chain co-expressed with human B2M in
+      transgenic rats (non-chimeric human alpha1/alpha2/alpha3 stalk and human B2M).
+
+  - construct_id: h2_t11d3
+    label: Hybrid murine H2-T11 alpha1/alpha2 + H2-Db alpha3 (T11D3)
+    mhc_class: non-classical
+    mhc_groove_species: Mus musculus
+    mhc_groove_allele: H2-T11
+    mhc_stalk_species: Mus musculus
+    mhc_stalk_allele: H2-Db
+    b2m_species: ''
+    host_species: ''
+    is_chimeric_stalk: true
+    endogenous_mhc_ko: false
+    pmid: 24958902
+    reference: Chen et al. J Immunol 2014 (PMID 24958902 / PMC4211609).
+    host_patterns:
+      - '\bH2-?T11D3\b'
+      - '\bT11D3\b'
+    notes: >-
+      Intra-species chimeric MHC class Ib construct fusing murine H2-T11
+      alpha1/alpha2 to murine H2-Db alpha3 to enable 28-14-8S immunoprecipitation.
+      B2M species depends on the expressing host cell (e.g. Homo sapiens in HeLa).
+
+  - construct_id: h2_t23d3
+    label: Hybrid murine H2-T23 (Qa-1a) alpha1/alpha2 + H2-Db alpha3 (T23D3)
+    mhc_class: non-classical
+    mhc_groove_species: Mus musculus
+    mhc_groove_allele: H2-T23a
+    mhc_stalk_species: Mus musculus
+    mhc_stalk_allele: H2-Db
+    b2m_species: ''
+    host_species: ''
+    is_chimeric_stalk: true
+    endogenous_mhc_ko: false
+    pmid: 24958902
+    reference: Chen et al. J Immunol 2014 (PMID 24958902 / PMC4211609).
+    host_patterns:
+      - '\bH2-?T23D3\b'
+      - '\bT23D3\b'
+    notes: >-
+      Intra-species chimeric MHC class Ib construct fusing murine H2-T23 (Qa-1a)
+      alpha1/alpha2 to murine H2-Db alpha3 to enable 28-14-8S immunoprecipitation.
+      B2M species depends on the expressing host cell (e.g. Homo sapiens in HeLa).

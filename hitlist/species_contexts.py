@@ -11,6 +11,7 @@ for audit and cannot be broadcast over a whole study.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from functools import lru_cache
 from os.path import dirname, join
 from types import MappingProxyType
@@ -29,6 +30,19 @@ SPECIES_CONTEXT_KIND_VALUES = (
     "xenograft",
     "xenograft_derived_culture",
 )
+EFFECTOR_RECEPTOR_FAMILY_VALUES = (
+    "tcr_cd8",
+    "tcr_cd4",
+    "tcr_dn",
+    "tcr_gd",
+    "nkg2a_cd94",
+    "nkg2c_cd94",
+    "kir",
+    "lilrb1",
+    "lilrb2",
+    "unknown",
+)
+_EFFECTOR_RECEPTOR_FAMILY_SET = frozenset(EFFECTOR_RECEPTOR_FAMILY_VALUES)
 
 # Ordered exactly as the columns appear in sample and observation exports.
 SPECIES_CONTEXT_FIELDS = MappingProxyType(
@@ -52,9 +66,31 @@ SPECIES_CONTEXT_FIELDS = MappingProxyType(
             "earlier host species in the material's passage history, absent at harvest"
         ),
         "introduced_mhc_species": "species origin of an experimentally introduced MHC",
+        "mhc_groove_species": (
+            "species origin of the peptide-binding groove (alpha1/alpha2 or alpha1/beta1) "
+            "when explicitly established for engineered or chimeric MHC systems (#1128)"
+        ),
+        "mhc_stalk_species": (
+            "species origin of the membrane-proximal / coreceptor-binding stalk "
+            "(alpha3 for Class I; alpha2/beta2 for Class II), e.g. Mus musculus in "
+            "AAD/HHD/A2-Kb chimeric transgenic mice (#1128)"
+        ),
+        "mhc_stalk_allele": (
+            "canonical allele of a chimeric or swapped stalk domain (e.g. H2-Dd in AAD, "
+            "H2-Db in HHD/T11D3/T23D3, H2-Kb in HLA-A2.1/Kb) (#1128)"
+        ),
+        "b2m_species": (
+            "species origin of the associated beta-2-microglobulin light chain for "
+            "Class I molecules (empty for Class II) (#1128)"
+        ),
         "effector_species": (
             "species of immune effector cells (e.g. adoptive T cells) when distinct from "
             "host or presenting cells (#46)"
+        ),
+        "effector_receptor_family": (
+            "controlled immune effector receptor / coreceptor family (tcr_cd8, tcr_cd4, "
+            "tcr_dn, tcr_gd, nkg2a_cd94, nkg2c_cd94, kir, lilrb1, lilrb2, unknown; "
+            "empty when no effector readout is present) (#1128)"
         ),
         "mhc_donor_individual": (
             "identifier for the HLA/MHC donor individual when an engineered-MHC system "
@@ -185,6 +221,11 @@ def _validate_record(record: dict, index: int) -> None:
         raise ValueError(
             f"{where}: supported_foreign_species requires a foreign-source context kind"
         )
+    if record.get("mhc_stalk_allele") and not record.get("mhc_stalk_species"):
+        raise ValueError(f"{where}: mhc_stalk_allele requires mhc_stalk_species")
+    receptor_family = record.get("effector_receptor_family", "")
+    if receptor_family and receptor_family not in _EFFECTOR_RECEPTOR_FAMILY_SET:
+        raise ValueError(f"{where}: invalid effector_receptor_family {receptor_family!r}")
 
 
 @lru_cache(maxsize=1)
@@ -289,3 +330,249 @@ def generate_species_contexts_table() -> pd.DataFrame:
         row["condition_ids"] = ";".join(record.get("condition_ids", []))
         rows.append(row)
     return pd.DataFrame(rows, columns=columns)
+
+
+# ── Chimeric MHC construct registry & effector receptor classifier (#1128) ───
+
+_CHIMERIC_CONSTRUCT_REQUIRED_FIELDS = frozenset(
+    {
+        "construct_id",
+        "label",
+        "mhc_class",
+        "mhc_groove_species",
+        "mhc_groove_allele",
+        "mhc_stalk_species",
+        "mhc_stalk_allele",
+        "b2m_species",
+        "host_species",
+        "is_chimeric_stalk",
+        "endogenous_mhc_ko",
+        "pmid",
+        "reference",
+        "host_patterns",
+    }
+)
+
+
+@dataclass(frozen=True)
+class MhcConstructDomains:
+    """Domain-level provenance of an MHC molecule's groove, stalk, and B2M (#1128)."""
+
+    construct_id: str
+    mhc_groove_species: str
+    mhc_stalk_species: str
+    mhc_stalk_allele: str
+    b2m_species: str
+    is_chimeric_stalk: bool
+    reference_pmid: int | None
+
+
+def _chimeric_constructs_path() -> str:
+    return join(dirname(__file__), "data", "chimeric_mhc_constructs.yaml")
+
+
+@lru_cache(maxsize=1)
+def load_chimeric_mhc_constructs() -> dict:
+    """Load and validate :file:`hitlist/data/chimeric_mhc_constructs.yaml` (#1128)."""
+
+    payload = load_curation_yaml(_chimeric_constructs_path()) or {}
+    if not isinstance(payload, dict):
+        raise ValueError("chimeric_mhc_constructs.yaml must contain a mapping")
+    if payload.get("schema_version") != 1:
+        raise ValueError("chimeric_mhc_constructs.yaml schema_version must be 1")
+    families = payload.get("effector_receptor_families")
+    if not isinstance(families, dict) or set(families) != _EFFECTOR_RECEPTOR_FAMILY_SET:
+        raise ValueError(
+            "chimeric_mhc_constructs.yaml effector_receptor_families must match "
+            "EFFECTOR_RECEPTOR_FAMILY_VALUES"
+        )
+    constructs = payload.get("constructs")
+    if not isinstance(constructs, list) or not constructs:
+        raise ValueError("chimeric_mhc_constructs.yaml must declare a non-empty constructs list")
+    seen_ids: set[str] = set()
+    for idx, entry in enumerate(constructs):
+        where = f"chimeric_mhc_constructs constructs[{idx}]"
+        if not isinstance(entry, dict):
+            raise ValueError(f"{where} must be a mapping")
+        missing = sorted(_CHIMERIC_CONSTRUCT_REQUIRED_FIELDS - set(entry))
+        if missing:
+            raise ValueError(f"{where} is missing required field(s) {missing}")
+        cid = entry["construct_id"]
+        if not isinstance(cid, str) or not _CONTEXT_ID_RE.fullmatch(cid):
+            raise ValueError(f"{where}: malformed construct_id {cid!r}")
+        if cid in seen_ids:
+            raise ValueError(f"{where}: duplicate construct_id {cid!r}")
+        seen_ids.add(cid)
+        if type(entry["pmid"]) is not int or entry["pmid"] <= 0:
+            raise ValueError(f"{where}: pmid must be a positive integer")
+        if not isinstance(entry["is_chimeric_stalk"], bool):
+            raise ValueError(f"{where}: is_chimeric_stalk must be a bool")
+        patterns = entry["host_patterns"]
+        if not isinstance(patterns, list) or not patterns:
+            raise ValueError(f"{where}: host_patterns must be a non-empty list")
+        for pat in patterns:
+            re.compile(str(pat), re.IGNORECASE)
+    return payload
+
+
+@lru_cache(maxsize=1)
+def _compiled_chimeric_constructs() -> tuple[tuple[dict, tuple[re.Pattern[str], ...]], ...]:
+    compiled: list[tuple[dict, tuple[re.Pattern[str], ...]]] = []
+    for entry in load_chimeric_mhc_constructs()["constructs"]:
+        pats = tuple(re.compile(str(p), re.IGNORECASE) for p in entry["host_patterns"])
+        compiled.append((entry, pats))
+    return tuple(compiled)
+
+
+def _normalize_class_bucket(mhc_class: str) -> str:
+    raw = (mhc_class or "").strip().casefold()
+    if not raw:
+        return ""
+    if raw in {"ii", "class ii", "mhc ii", "hla class ii", "2", "iia"}:
+        return "II"
+    if raw in {"ib", "ic", "id", "non-classical", "nonclassical"}:
+        return "non-classical"
+    if raw in {"i", "ia", "class i", "mhc i", "hla class i", "1"}:
+        return "I"
+    return ""
+
+
+def resolve_mhc_construct_domains(
+    *,
+    host_name: str = "",
+    apc_name: str = "",
+    mhc_species: str = "",
+    host_species: str = "",
+    mhc_class: str = "",
+) -> MhcConstructDomains:
+    """Resolve groove, stalk, stalk allele, and B2M species from host/APC/MHC metadata (#1128).
+
+    Matches named chimeric or transgenic constructs from
+    :file:`hitlist/data/chimeric_mhc_constructs.yaml` first. When a named construct
+    does not match:
+    - Native syngeneic systems (``mhc_species == host_species``) inherit groove,
+      stalk, and (for Class I / non-classical) B2M from ``mhc_species``.
+    - Unspecified chimeric hosts (``mhc_species != host_species`` with no named
+      construct) record ``mhc_groove_species = mhc_species`` while leaving
+      ``mhc_stalk_species`` and ``b2m_species`` empty rather than guessing.
+    """
+    class_bucket = _normalize_class_bucket(mhc_class)
+    combined = " ".join(part.strip() for part in (host_name, apc_name) if part and part.strip())
+    if combined:
+        for entry, patterns in _compiled_chimeric_constructs():
+            entry_cls = _normalize_class_bucket(entry["mhc_class"])
+            if class_bucket == "II" and entry_cls in {"I", "non-classical"}:
+                continue
+            if class_bucket in {"I", "non-classical"} and entry_cls == "II":
+                continue
+            if any(pat.search(combined) for pat in patterns):
+                b2m = str(entry["b2m_species"] or "")
+                if not b2m and entry_cls in {"I", "non-classical"} and host_species:
+                    b2m = host_species
+                return MhcConstructDomains(
+                    construct_id=str(entry["construct_id"]),
+                    mhc_groove_species=str(entry["mhc_groove_species"]),
+                    mhc_stalk_species=str(entry["mhc_stalk_species"]),
+                    mhc_stalk_allele=str(entry["mhc_stalk_allele"]),
+                    b2m_species=b2m,
+                    is_chimeric_stalk=bool(entry["is_chimeric_stalk"]),
+                    reference_pmid=int(entry["pmid"]),
+                )
+
+    groove = (mhc_species or "").strip()
+    host = (host_species or "").strip()
+    if groove and host and groove == host:
+        b2m = groove if class_bucket in {"I", "non-classical"} else ""
+        return MhcConstructDomains(
+            construct_id="",
+            mhc_groove_species=groove,
+            mhc_stalk_species=groove,
+            mhc_stalk_allele="",
+            b2m_species=b2m,
+            is_chimeric_stalk=False,
+            reference_pmid=None,
+        )
+    return MhcConstructDomains(
+        construct_id="",
+        mhc_groove_species=groove,
+        mhc_stalk_species="",
+        mhc_stalk_allele="",
+        b2m_species="",
+        is_chimeric_stalk=False,
+        reference_pmid=None,
+    )
+
+
+_RECEPTOR_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("nkg2a_cd94", re.compile(r"\b(?:cd94\s*[/\-]\s*)?nkg2a\b|\bklrc1\b", re.IGNORECASE)),
+    ("nkg2c_cd94", re.compile(r"\b(?:cd94\s*[/\-]\s*)?nkg2c\b|\bklrc2\b", re.IGNORECASE)),
+    ("kir", re.compile(r"\bkir[23]d[ls]\d+[a-z0-9]*\b|\bkir\b", re.IGNORECASE)),
+    ("lilrb1", re.compile(r"\blilrb1\b|\bilt-?2\b|\bcd85j\b", re.IGNORECASE)),
+    ("lilrb2", re.compile(r"\blilrb2\b|\bilt-?4\b|\bcd85d\b", re.IGNORECASE)),
+    (
+        "tcr_gd",
+        re.compile(
+            r"gamma[\s\-]*delta|γδ|\bgd\s*t(?:[\s\-]*cell)?\b|\bv(?:gamma|delta)\d|\btr[gd]v\d",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "tcr_dn",
+        re.compile(
+            r"cd4[\-\u2212]\s*cd8[\-\u2212]|cd8[\-\u2212]\s*cd4[\-\u2212]|"
+            r"double[\s\-]+negative|\bdn\s*t[\s\-]*cell|\bmait\b|\bi?nkt\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "tcr_cd8",
+        re.compile(
+            r"\bcd8(?:\+|\s*positive|\s*t[\s\-]*cell|\s*t\b)|\bctl\b|cytotoxic\s+t[\s\-]*lymphocyte",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "tcr_cd4",
+        re.compile(
+            r"\bcd4(?:\+|\s*positive|\s*t[\s\-]*cell|\s*t\b)|helper\s+t[\s\-]*cell|"
+            r"\bth(?:1|2|17)\b|\btreg\b",
+            re.IGNORECASE,
+        ),
+    ),
+)
+
+
+def classify_effector_receptor_family(
+    *,
+    effector_cell_name: str = "",
+    effector_tcr_name: str = "",
+    effector_culture_condition: str = "",
+    assay_method: str = "",
+    response_measured: str = "",
+    reported_mhc_name: str = "",
+) -> str:
+    """Classify immune effector receptor / coreceptor family from explicit assay metadata (#1128).
+
+    Returns a value in :data:`EFFECTOR_RECEPTOR_FAMILY_VALUES`, defaulting to
+    ``"unknown"`` when coreceptor or innate-receptor identity is not explicitly
+    reported (rather than guessing CD8 vs CD4 from MHC class alone).
+    """
+    text = " ".join(
+        part.strip()
+        for part in (
+            effector_cell_name,
+            effector_tcr_name,
+            effector_culture_condition,
+            assay_method,
+            response_measured,
+        )
+        if part and part.strip()
+    )
+    if text:
+        for family, pattern in _RECEPTOR_PATTERNS:
+            if pattern.search(text):
+                return family
+    mhc_upper = (reported_mhc_name or "").strip().upper()
+    if any(tok in mhc_upper for tok in ("MR1", "CD1A", "CD1B", "CD1C", "CD1D")):
+        return "tcr_dn"
+    return "unknown"
