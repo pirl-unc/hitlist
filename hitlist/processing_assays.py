@@ -1095,7 +1095,11 @@ def _apply_processing_assay_lod_defaults(out: pd.DataFrame) -> None:
                 .min()
             )
             keys = pd.MultiIndex.from_frame(out.loc[emp_eligible, group_cols])
-            mapped = pd.Series(keys.map(run_mins), index=out.index[emp_eligible], dtype="float64")
+            mapped = pd.Series(
+                keys.map(run_mins.to_dict()),
+                index=out.index[emp_eligible],
+                dtype="float64",
+            )
             has_min = mapped.notna()
             if has_min.any():
                 idx_fill = mapped.index[has_min]

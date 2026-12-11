@@ -919,7 +919,11 @@ def _apply_quantitative_ms_lod_defaults(out: pd.DataFrame) -> None:
                 tmp.loc[obs_valid].groupby(group_cols, sort=False)["quantitative_value"].min()
             )
             keys = pd.MultiIndex.from_frame(tmp.loc[emp_eligible, group_cols])
-            mapped = pd.Series(keys.map(run_mins), index=out.index[emp_eligible], dtype="float64")
+            mapped = pd.Series(
+                keys.map(run_mins.to_dict()),
+                index=out.index[emp_eligible],
+                dtype="float64",
+            )
             has_min = mapped.notna()
             if has_min.any():
                 idx_fill = mapped.index[has_min]
