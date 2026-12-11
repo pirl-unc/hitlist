@@ -384,6 +384,23 @@ studies:
       - normalized
       - absolute
     censoring_policy: "explicit_bound_or_missing"
+    lod_bounds:
+      - measurement_unit: "fmol"
+        peptide: "KQVSDLISV"
+        lod_value: 0.1
+        lloq_value: 0.3
+        lod_basis: "reported_lloq"
+        source_citation: "PMC7265461 (PMID 32488085) Results & Supplementary Data 2 Table 2.1: DDX5 hipMHC detected down to 100 amol (0.1 fmol); embedded linear standard curve spans 0.3-3 fmol."
+      - measurement_unit: "fmol"
+        peptide: "KLDVGNAEV"
+        lloq_value: 5.0
+        lod_basis: "reported_lloq"
+        source_citation: "PMC7265461 (PMID 32488085) Supplementary Data 2 Table 2.1: BCAP31 embedded hipMHC linear standard curve spans 5-50 fmol."
+    lod_notes: >
+      Absolute fmol rows (Supplementary Data 2 Table 2.1) carry calibrated peptide-specific
+      hipMHC standard-curve lower bounds (DDX5 KQVSDLISV LoD 0.1 fmol / LLOQ 0.3 fmol;
+      BCAP31 KLDVGNAEV LLOQ 5.0 fmol). Untargeted TMT reporter intensity rows (Data 3 & 5)
+      lack an intensity-unit LLOQ and carry per-run empirical_run_min floors (#1120).
     license_status: "public_pride_deposit"
     package_contract_ref: "hitlist/data/evidence_revisions/perturbation_quantities.json"
     source_assets:
@@ -481,6 +498,13 @@ studies:
       - raw
       - normalized
     censoring_policy: "explicit_bound_or_missing"
+    lod_notes: >
+      PMC8449407 (PMID 34497125) Dataset S3C establishes SureQuant-IsoMHC sensitivity down
+      to 10 amol (0.01 fmol, >=5 transitions on 17/18 Iso18 peptides) with linear embedded
+      standard curves from 0.1-100 fmol (Dataset S3A/S3B). Because ingested rows are stored
+      in peak_area, tmt_reporter_intensity, and arbitrary_intensity units rather than fmol,
+      row-level lod_value carries unit-matched per-run empirical_run_min floors instead of
+      mixing fmol limits onto peak-area rows (#1120).
     license_status: "public_pride_deposit"
     package_contract_ref: "hitlist/data/evidence_revisions/stopfer_2021_iso18_pxd024917.json"
     source_conflict_note: >
@@ -562,6 +586,17 @@ studies:
     quantity_scales:
       - raw
     censoring_policy: "explicit_bound_or_missing"
+    lod_bounds:
+      - measured_pool: "hla_class_i_elution_tomahaq_ms3"
+        measurement_unit: "tmt_reporter_intensity"
+        lloq_value: 15.0
+        lod_basis: "reported_lloq"
+        source_citation: "PMC8255936 (PMID 34129938) Methods & Results: TOMAHAQ MS3 quantification filtered at signal-to-noise (S/N) >= 15 per channel per replicate."
+    lod_notes: >
+      Targeted TOMAHAQ MS3 rows (toma1..3.csv, reporter S/N per channel) carry the primary
+      published per-channel S/N >= 15.0 quantification threshold (reported_lloq); dilution
+      series sensitivity reached 1-100 amol on-column in synthetic yeast background.
+      Untargeted TMT-6plex MS2 rows carry per-run empirical_run_min floors (#1120).
     license_status: "public_massive_deposit"
     source_assets:
       - filename: "toma1.csv"
@@ -635,6 +670,12 @@ studies:
     quantity_scales:
       - absolute
     censoring_policy: "explicit_bound_or_missing"
+    lod_notes: >
+      PMC6599079 (PMID 31253788) optimizes MRM transitions individually per viral epitope
+      and plots dashed limits of detection without a single global numeric LLOQ table.
+      Observed and zero_reported copies_per_cell rows carry per-run empirical_run_min
+      floors; 'N.T.' (not tested) cells remain value_status='unsearched' with
+      lod_basis='not_applicable' (#1120).
     license_status: "cc_by_4_0"
     source_conflict_note: >
       LET1 direct-infection rows in Supplementary Data 2 (MOESM5) contain literal 0.001
@@ -896,6 +937,12 @@ studies:
     quantity_scales:
       - absolute
     censoring_policy: "missing_distinct_from_zero"
+    lod_notes: >
+      PXD052031 (PMID 39561763) AQUA PRM fmol tables use a 200 fmol heavy spike and flag
+      low-signal interference rows as Peptide_comment='noise_exclude' (mapped to
+      value_status='failed_qc', lod_basis='not_applicable') without a single global fmol
+      LLOQ; admitted observed and zero_reported rows carry per-run empirical_run_min
+      floors (#1120).
     license_status: "public_pride_deposit"
     source_assets:
       - filename: "Mapping_rawfiles.csv"

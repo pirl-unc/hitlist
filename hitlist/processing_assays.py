@@ -52,7 +52,7 @@ from .curation_yaml import load_curation_yaml
 from .downloads import data_dir
 from .parquet_io import atomic_write_parquet
 
-SCHEMA_VERSION: int = 1
+SCHEMA_VERSION: int = 2
 
 #: Allowed processing pathway / assay scope values (#1091, #1097).
 PROCESSING_PATHWAY_VALUES: frozenset[str] = frozenset(
@@ -360,6 +360,17 @@ ASSAY_VALUE_STATUS_VALUES: frozenset[str] = frozenset(
     }
 )
 
+#: Shared explicit LoD / LLOQ provenance basis values (#1120).
+LOD_BASIS_VALUES: frozenset[str] = frozenset(
+    {
+        "reported_lloq",
+        "reported_lod",
+        "empirical_run_min",
+        "unreported_not_detected",
+        "not_applicable",
+    }
+)
+
 #: Allowed MS1 resolution tier values (extends ``curation.MS1_RESOLUTION_TIER_VALUES`` with ``non_ms``).
 ASSAY_MS1_RESOLUTION_TIER_VALUES: frozenset[str] = frozenset(
     (*MS1_RESOLUTION_TIER_VALUES, "non_ms")
@@ -441,6 +452,10 @@ PROCESSING_ASSAY_COLUMNS: tuple[str, ...] = (
     "quant_unit",
     "qualifier",
     "value_status",
+    "lod_value",
+    "lloq_value",
+    "upper_bound_value",
+    "lod_basis",
     "log2_fc_vs_control",
     "adj_pvalue",
     "replicate_id",
@@ -455,6 +470,9 @@ _FLOAT_COLUMNS: frozenset[str] = frozenset(
         "ph",
         "incubation_time_min",
         "quant_value",
+        "lod_value",
+        "lloq_value",
+        "upper_bound_value",
         "log2_fc_vs_control",
         "adj_pvalue",
     }
@@ -691,6 +709,38 @@ def load_processing_assays_registry(path: str | Path | None = None) -> dict[str,
         for endpoint in entry.get("endpoints") or ():
             if endpoint not in ENDPOINT_FAMILY_VALUES:
                 raise ValueError(f"Dataset {ds_id!r} declares unknown endpoint {endpoint!r}")
+        for idx, rule in enumerate(entry.get("lod_bounds") or ()):
+            basis = str(rule.get("lod_basis") or "").strip()
+            if basis not in {"reported_lloq", "reported_lod"}:
+                raise ValueError(
+                    f"Dataset {ds_id!r} lod_bounds[{idx}] invalid lod_basis {basis!r}; "
+                    "expected 'reported_lloq' or 'reported_lod'"
+                )
+            ep_filter = str(rule.get("endpoint") or "").strip()
+            if ep_filter and ep_filter not in ENDPOINT_FAMILY_VALUES:
+                raise ValueError(
+                    f"Dataset {ds_id!r} lod_bounds[{idx}] unknown endpoint {ep_filter!r}"
+                )
+            lod_v = rule.get("lod_value")
+            lloq_v = rule.get("lloq_value")
+            if lod_v is not None and (not isinstance(lod_v, (int, float)) or float(lod_v) <= 0.0):
+                raise ValueError(f"Dataset {ds_id!r} lod_bounds[{idx}] lod_value must be > 0")
+            if lloq_v is not None and (
+                not isinstance(lloq_v, (int, float)) or float(lloq_v) <= 0.0
+            ):
+                raise ValueError(f"Dataset {ds_id!r} lod_bounds[{idx}] lloq_value must be > 0")
+            if basis == "reported_lloq" and lloq_v is None:
+                raise ValueError(
+                    f"Dataset {ds_id!r} lod_bounds[{idx}] requires lloq_value for 'reported_lloq'"
+                )
+            if basis == "reported_lod" and lod_v is None:
+                raise ValueError(
+                    f"Dataset {ds_id!r} lod_bounds[{idx}] requires lod_value for 'reported_lod'"
+                )
+            if lod_v is not None and lloq_v is not None and float(lod_v) > float(lloq_v):
+                raise ValueError(
+                    f"Dataset {ds_id!r} lod_bounds[{idx}] lod_value ({lod_v}) > lloq_value ({lloq_v})"
+                )
         by_id[ds_id] = dict(entry)
     return by_id
 
@@ -718,6 +768,46 @@ def empty_processing_assays_frame() -> pd.DataFrame:
         else:
             data[col] = pd.Series(dtype="string")
     return pd.DataFrame(data)
+
+
+def validate_lod_bounds_frame(df: pd.DataFrame, *, allow_upper_bound: bool = False) -> None:
+    """Validate explicit ``lod_basis``, ``lod_value``, ``lloq_value`` (and optional upper bound) (#1120)."""
+    basis_s = df["lod_basis"].astype("string").fillna("")
+    invalid_basis = set(basis_s.unique()) - LOD_BASIS_VALUES
+    if invalid_basis:
+        raise ValueError(f"Invalid lod_basis value(s): {sorted(invalid_basis)}")
+
+    lod_s = pd.to_numeric(df["lod_value"], errors="coerce")
+    lloq_s = pd.to_numeric(df["lloq_value"], errors="coerce")
+
+    bad_lloq = basis_s.eq("reported_lloq") & lloq_s.isna()
+    if bad_lloq.any():
+        raise ValueError(
+            f"{int(bad_lloq.sum())} row(s) have lod_basis='reported_lloq' with missing lloq_value"
+        )
+    bad_lod = basis_s.isin({"reported_lod", "empirical_run_min"}) & lod_s.isna()
+    if bad_lod.any():
+        raise ValueError(
+            f"{int(bad_lod.sum())} row(s) have lod_basis in {{'reported_lod', 'empirical_run_min'}} "
+            "with missing lod_value"
+        )
+    bad_none = basis_s.isin({"unreported_not_detected", "not_applicable"}) & (
+        lod_s.notna() | lloq_s.notna()
+    )
+    if bad_none.any():
+        raise ValueError(
+            f"{int(bad_none.sum())} row(s) have lod_basis in "
+            "{'unreported_not_detected', 'not_applicable'} with non-NaN lod_value/lloq_value"
+        )
+    bad_order = lod_s.notna() & lloq_s.notna() & (lod_s > lloq_s)
+    if bad_order.any():
+        raise ValueError(f"{int(bad_order.sum())} row(s) have lod_value > lloq_value")
+
+    if allow_upper_bound and "upper_bound_value" in df.columns:
+        up_s = pd.to_numeric(df["upper_bound_value"], errors="coerce")
+        bad_up = lod_s.notna() & up_s.notna() & (lod_s > up_s)
+        if bad_up.any():
+            raise ValueError(f"{int(bad_up.sum())} row(s) have lod_value > upper_bound_value")
 
 
 def validate_processing_assays_frame(df: pd.DataFrame) -> None:
@@ -798,6 +888,8 @@ def validate_processing_assays_frame(df: pd.DataFrame) -> None:
         raise ValueError(
             f"{int(bad_padj.sum())} row(s) have out-of-range adj_pvalue outside [0, 1]"
         )
+
+    validate_lod_bounds_frame(df, allow_upper_bound=True)
 
 
 def _apply_processing_assay_defaults(out: pd.DataFrame) -> None:
@@ -927,6 +1019,104 @@ def _apply_processing_assay_defaults(out: pd.DataFrame) -> None:
     out["ms_id_evidence"] = pd.Series(ev_vals, index=out.index, dtype="string")
 
 
+_PA_EMPIRICAL_MIN_UNITS: frozenset[str] = frozenset(
+    {"peak_intensity", "arbitrary_intensity", "peak_area"}
+)
+
+
+def _apply_processing_assay_lod_defaults(out: pd.DataFrame) -> None:
+    """Populate explicit ``lod_value``, ``lloq_value``, ``upper_bound_value``, and ``lod_basis`` (#1120)."""
+    if out.empty:
+        return
+
+    registry = load_processing_assays_registry()
+    qual_s = out["qualifier"].astype("string").fillna("")
+    val_s = pd.to_numeric(out["quant_value"], errors="coerce")
+    status_s = out["value_status"].astype("string").fillna("")
+
+    # 1. Cell-level inequality censoring qualifiers (< / <= lower bound; > / >= upper ceiling).
+    left_censor = qual_s.isin({"<", "<="}) & val_s.notna() & out["lod_value"].isna()
+    if left_censor.any():
+        out.loc[left_censor, "lod_value"] = val_s.loc[left_censor]
+        blank_b = left_censor & out["lod_basis"].eq("")
+        if blank_b.any():
+            out.loc[blank_b, "lod_basis"] = "reported_lod"
+
+    right_censor = qual_s.isin({">", ">="}) & val_s.notna() & out["upper_bound_value"].isna()
+    if right_censor.any():
+        out.loc[right_censor, "upper_bound_value"] = val_s.loc[right_censor]
+
+    # 2. Declarative YAML primary-source lod_bounds rules.
+    for ds_id in out["dataset_id"].dropna().unique():
+        rules = (registry.get(str(ds_id)) or {}).get("lod_bounds") or ()
+        if not rules:
+            continue
+        ds_mask = out["dataset_id"].eq(ds_id) & ~status_s.isin({"unsearched", "failed_qc"})
+        for rule in rules:
+            m = ds_mask.copy()
+            ep_f = str(rule.get("endpoint") or "").strip()
+            if ep_f:
+                m &= out["endpoint"].eq(ep_f)
+            u_f = str(rule.get("quant_unit") or "").strip()
+            if u_f:
+                m &= out["quant_unit"].eq(u_f)
+            pep_f = str(rule.get("peptide") or "").strip().upper()
+            if pep_f:
+                m &= out["peptide"].eq(pep_f)
+            if not m.any():
+                continue
+            if rule.get("lod_value") is not None:
+                m_lod = m & out["lod_value"].isna()
+                if m_lod.any():
+                    out.loc[m_lod, "lod_value"] = float(rule["lod_value"])
+            if rule.get("lloq_value") is not None:
+                m_lloq = m & out["lloq_value"].isna()
+                if m_lloq.any():
+                    out.loc[m_lloq, "lloq_value"] = float(rule["lloq_value"])
+            m_b = m & out["lod_basis"].eq("")
+            if m_b.any():
+                out.loc[m_b, "lod_basis"] = str(rule["lod_basis"])
+
+    # 3. Empirical per-run minimum for continuous MS peak-intensity endpoints lacking reported bounds.
+    emp_eligible = (
+        out["quant_unit"].isin(_PA_EMPIRICAL_MIN_UNITS)
+        & out["lod_basis"].eq("")
+        & out["lod_value"].isna()
+        & out["lloq_value"].isna()
+        & ~status_s.isin({"unsearched", "failed_qc", "non_numeric"})
+    )
+    if emp_eligible.any():
+        obs_pos = emp_eligible & status_s.eq("observed") & val_s.notna() & (val_s > 0.0)
+        if obs_pos.any():
+            group_cols = ["dataset_id", "arm_id", "replicate_id", "quant_unit"]
+            run_mins = (
+                out.loc[obs_pos, [*group_cols, "quant_value"]]
+                .groupby(group_cols, sort=False)["quant_value"]
+                .min()
+            )
+            keys = pd.MultiIndex.from_frame(out.loc[emp_eligible, group_cols])
+            mapped = pd.Series(keys.map(run_mins), index=out.index[emp_eligible], dtype="float64")
+            has_min = mapped.notna()
+            if has_min.any():
+                idx_fill = mapped.index[has_min]
+                out.loc[idx_fill, "lod_value"] = mapped.loc[idx_fill]
+                out.loc[idx_fill, "lod_basis"] = "empirical_run_min"
+
+    # 4. Finalize any remaining blank lod_basis values deterministically.
+    blank = out["lod_basis"].eq("")
+    if blank.any():
+        has_lloq = blank & out["lloq_value"].notna()
+        out.loc[has_lloq, "lod_basis"] = "reported_lloq"
+        rem = out["lod_basis"].eq("")
+        has_lod = rem & out["lod_value"].notna()
+        out.loc[has_lod, "lod_basis"] = "reported_lod"
+        rem = out["lod_basis"].eq("")
+        is_missing = rem & status_s.isin({"missing", "below_lod", "below_lloq"})
+        out.loc[is_missing, "lod_basis"] = "unreported_not_detected"
+        rem = out["lod_basis"].eq("")
+        out.loc[rem, "lod_basis"] = "not_applicable"
+
+
 def _finalize_processing_assays_frame(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return empty_processing_assays_frame()
@@ -968,6 +1158,7 @@ def _finalize_processing_assays_frame(df: pd.DataFrame) -> pd.DataFrame:
 
     out = out.reset_index(drop=True)
     _apply_processing_assay_defaults(out)
+    _apply_processing_assay_lod_defaults(out)
     validate_processing_assays_frame(out)
     return out
 
@@ -1163,6 +1354,10 @@ def summarize_processing_assays(df: pd.DataFrame) -> dict[str, Any]:
             "counts_by_pathway": {},
             "counts_by_endpoint": {},
             "counts_by_value_status": {},
+            "counts_by_lod_basis": {},
+            "n_rows_with_lod_value": 0,
+            "n_rows_with_lloq_value": 0,
+            "n_rows_with_upper_bound_value": 0,
             "by_dataset": [],
         }
 
@@ -1198,6 +1393,18 @@ def summarize_processing_assays(df: pd.DataFrame) -> dict[str, Any]:
         "counts_by_value_status": {
             str(k): int(v) for k, v in df["value_status"].value_counts().items()
         },
+        "counts_by_lod_basis": {str(k): int(v) for k, v in df["lod_basis"].value_counts().items()}
+        if "lod_basis" in df.columns
+        else {},
+        "n_rows_with_lod_value": int(df["lod_value"].notna().sum())
+        if "lod_value" in df.columns
+        else 0,
+        "n_rows_with_lloq_value": int(df["lloq_value"].notna().sum())
+        if "lloq_value" in df.columns
+        else 0,
+        "n_rows_with_upper_bound_value": int(df["upper_bound_value"].notna().sum())
+        if "upper_bound_value" in df.columns
+        else 0,
         "by_dataset": by_dataset,
     }
 
