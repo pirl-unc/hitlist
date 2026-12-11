@@ -1765,6 +1765,7 @@ def _run_curated_sample_attribution(
     ``(allele_df, single_df, class_pool, statement_vetoed)``.
     """
     _study_context = study_context
+    _had_disease_col = "disease" in obs.columns
     meta_cols = [
         "sample_label",
         "condition",
@@ -3282,6 +3283,8 @@ def _run_curated_sample_attribution(
         for col in _FLOAT_ACQUISITION_FIELDS:
             obs[col] = pd.to_numeric(obs[col], errors="coerce").astype("float64")
 
+    if not _had_disease_col and "disease" in obs.columns:
+        del obs["disease"]
     return allele_df, single_df, _class_pool, _statement_vetoed
 
 
@@ -3479,14 +3482,7 @@ def _run_curated_sample_attribution_via_patterns(
         for c in patterns.columns
         if c not in key_col_set
         or (
-            c
-            in (
-                "cell_name",
-                "source_tissue",
-                "disease",
-                "antigen_processing_comments",
-                "assay_comments",
-            )
+            c in ("cell_name", "source_tissue", "antigen_processing_comments", "assay_comments")
             and c not in orig_obs_cols
         )
     ]
