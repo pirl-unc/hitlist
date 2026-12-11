@@ -526,6 +526,43 @@ def run_export(
 
         handle_evidence(args)
         return
+    if cmd == "training-corpus":
+        from .training_corpus import export_training_corpus, verify_training_corpus
+
+        parts = [float(x.strip()) for x in str(args.split_fractions).split(",")]
+        if len(parts) != 3:
+            raise SystemExit(
+                "--split-fractions must be three comma-separated floats (train,val,test)"
+            )
+        manifest = export_training_corpus(
+            args.output_dir,
+            species=args.species,
+            mhc_class=args.mhc_class,
+            split_fractions=(parts[0], parts[1], parts[2]),
+            seed=args.seed,
+            include_processing_assays=not args.no_processing_assays,
+            include_quantitative_ms=not args.no_quantitative_ms,
+            include_mappings=not args.no_mappings,
+            include_expression=not args.no_expression,
+            include_bulk_proteomics=not args.no_bulk_proteomics,
+            allow_unpaired_class_ii_chains=args.allow_unpaired_class_ii,
+            allow_modified_peptides=not args.exclude_modified_peptides,
+            exclude_potential_contaminants=not args.include_contaminants,
+        )
+        print(f"Wrote multi-modality training corpus to {args.output_dir}")
+        for name, info in manifest["files"].items():
+            if name.endswith(".parquet"):
+                print(
+                    f"  {name:28s}: {info['n_rows']:10,d} rows | "
+                    f"{info['n_columns']:3d} cols | {info['size_bytes'] / 1e6:7.2f} MB"
+                )
+        if args.verify:
+            receipt = verify_training_corpus(args.output_dir)
+            print(
+                f"Verified training corpus ({receipt['n_files']} files, "
+                f"cross_partition_reuse={receipt['n_cross_partition_reuse']})."
+            )
+        return
     t0 = _time.perf_counter()
 
     invoked_via_export = (
@@ -1023,6 +1060,89 @@ def register(sub: argparse._SubParsersAction) -> None:
         help="DEPRECATED — use `hitlist expression`. Per-line RNA/transcript TPM.",
     )
     _add_line_expression_args(p_line_expr)
+
+    p_tc = export_sub.add_parser(
+        "training-corpus",
+        help=(
+            "Export a unified, SHA-256-verified, model-agnostic multi-modality Parquet "
+            "training corpus (MS elution, binding affinity, stability, partial-pathway "
+            "processing assays, quantitative MS, samples, reference alleles, mappings, "
+            "RNA expression, bulk proteomics, and cross-modality lineage-grouped splits)."
+        ),
+    )
+    p_tc.add_argument(
+        "--output-dir",
+        "-o",
+        required=True,
+        help="Destination directory for the exported Parquet corpus and manifest.",
+    )
+    p_tc.add_argument(
+        "--species",
+        default="all",
+        help="Target MHC species or 'all' (default: all).",
+    )
+    p_tc.add_argument(
+        "--class",
+        dest="mhc_class",
+        choices=["I", "II", "non-classical"],
+        default=None,
+        help="Optional MHC class filter (default: all classes).",
+    )
+    p_tc.add_argument(
+        "--split-fractions",
+        default="0.8,0.1,0.1",
+        help="Comma-separated train,val,test split fractions (default: 0.8,0.1,0.1).",
+    )
+    p_tc.add_argument(
+        "--seed",
+        default="hitlist-training-corpus-v1",
+        help="Deterministic lineage-grouped split seed.",
+    )
+    p_tc.add_argument(
+        "--no-processing-assays",
+        action="store_true",
+        help="Omit processing_assays.parquet.",
+    )
+    p_tc.add_argument(
+        "--no-quantitative-ms",
+        action="store_true",
+        help="Omit quantitative_ms.parquet.",
+    )
+    p_tc.add_argument(
+        "--no-mappings",
+        action="store_true",
+        help="Omit peptide_mappings.parquet sidecar copy.",
+    )
+    p_tc.add_argument(
+        "--no-expression",
+        action="store_true",
+        help="Omit line_expression.parquet sidecar copy.",
+    )
+    p_tc.add_argument(
+        "--no-bulk-proteomics",
+        action="store_true",
+        help="Omit bulk_proteomics.parquet sidecar copy.",
+    )
+    p_tc.add_argument(
+        "--allow-unpaired-class-ii",
+        action="store_true",
+        help="Allow unpaired polymorphic Class II DP/DQ single chains in affinity/stability.",
+    )
+    p_tc.add_argument(
+        "--exclude-modified-peptides",
+        action="store_true",
+        help="Exclude PTM-modified peptides across MS, affinity, and stability.",
+    )
+    p_tc.add_argument(
+        "--include-contaminants",
+        action="store_true",
+        help="Keep MS rows flagged with is_potential_contaminant=True.",
+    )
+    p_tc.add_argument(
+        "--verify",
+        action="store_true",
+        help="Run verify_training_corpus() immediately after writing.",
+    )
 
     p_counts = export_sub.add_parser(
         "counts",

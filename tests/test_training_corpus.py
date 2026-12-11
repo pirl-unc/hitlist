@@ -1,0 +1,487 @@
+"""Unit tests for the general multi-modality training corpus exporter (v2.111.0)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from hitlist.cli import main as cli_main
+from hitlist.line_expression import resolve_sample_expression_anchor
+from hitlist.training_corpus import (
+    LOD_BASIS_VALUES,
+    UNIFIED_STAGE_COLUMNS,
+    derive_lod_basis,
+    derive_sample_processing_stages,
+    export_training_corpus,
+    verify_training_corpus,
+)
+
+
+def _write_synthetic_bundle(root: Path) -> tuple[Path, Path, Path]:
+    bundle = root / "bundle_v7"
+    bundle.mkdir(parents=True)
+
+    samples = pd.DataFrame(
+        [
+            {
+                "sample_id": "s1",
+                "pmid": 40113210,
+                "condition_id": "hap1_wildtype",
+                "sample_label": "HAP1 wildtype",
+                "sample_attribution": "elution_conditions",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "host_species": "Homo sapiens",
+                "is_chimeric_mhc_host": False,
+                "mhc_allele_set": "HLA-A*02:01;HLA-B*40:01",
+                "is_monoallelic": False,
+                "proteome_id": "homo_sapiens",
+                "cell_line_name": "HAP1",
+                "line_key": "HAP1",
+                "condition_knockout_genes": "none",
+                "condition_mhc_context": "endogenous_mhc",
+                "condition_drugs": "",
+                "n_rows": 2,
+            },
+            {
+                "sample_id": "s2",
+                "pmid": 40113210,
+                "condition_id": "hap1_tap1_ko",
+                "sample_label": "HAP1 TAP1 KO",
+                "sample_attribution": "elution_conditions",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "host_species": "Homo sapiens",
+                "is_chimeric_mhc_host": False,
+                "mhc_allele_set": "HLA-A*02:01;HLA-B*40:01",
+                "is_monoallelic": False,
+                "proteome_id": "homo_sapiens",
+                "cell_line_name": "HAP1",
+                "line_key": "HAP1",
+                "condition_knockout_genes": "TAP1",
+                "condition_mhc_context": "endogenous_mhc",
+                "condition_drugs": "",
+                "n_rows": 1,
+            },
+            {
+                "sample_id": "s3",
+                "pmid": 32069316,
+                "condition_id": "welsh_2020_h2o_ko",
+                "sample_label": "Mouse splenic B cells H2-O KO",
+                "sample_attribution": "single_sample_pmid",
+                "mhc_class": "II",
+                "mhc_species": "Mus musculus",
+                "host_species": "Mus musculus",
+                "is_chimeric_mhc_host": False,
+                "mhc_allele_set": "H2-AA*b/AB*b",
+                "is_monoallelic": True,
+                "proteome_id": "mus_musculus",
+                "cell_line_name": "",
+                "line_key": "",
+                "condition_knockout_genes": "H2-O",
+                "condition_mhc_context": "endogenous_mhc",
+                "condition_drugs": "",
+                "n_rows": 1,
+            },
+        ]
+    )
+    samples.to_parquet(bundle / "samples.parquet", index=False)
+
+    obs = pd.DataFrame(
+        [
+            {
+                "provenance_id": "obs:1",
+                "sample_id": "s1",
+                "pmid": 40113210,
+                "source": "iedb",
+                "assay_iri": "http://example/a1",
+                "reference_iri": "http://example/r1",
+                "peptide": "SIINFEKLA",
+                "peptide_modifications": "",
+                "has_ptm": False,
+                "ptm_category": "none",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_allele_set": "HLA-A*02:01;HLA-B*40:01",
+                "mhc_allele_provenance": "exact",
+                "mhc_allele_set_size": 2,
+                "mhc_typing_resolution": "multi_allele",
+                "mhc_allele_set_completeness": "complete",
+                "allele_pairing_status": "single_chain_class_i",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "is_monoallelic": False,
+                "is_predicted_restriction": False,
+                "restriction_evidence": "experimental",
+                "ms_confidence_tier": "high",
+                "ms_id_evidence": "ms2",
+                "is_potential_contaminant": False,
+                "contaminant_basis": "none",
+                "is_non_peptide_ligand": False,
+            },
+            {
+                "provenance_id": "obs:2",
+                "sample_id": "s1",
+                "pmid": 40113210,
+                "source": "iedb",
+                "assay_iri": "http://example/a2",
+                "reference_iri": "http://example/r1",
+                "peptide": "SIINFEKLB",
+                "peptide_modifications": "",
+                "has_ptm": False,
+                "ptm_category": "none",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_allele_set": "HLA-A*02:01;HLA-B*40:01",
+                "mhc_allele_provenance": "exact",
+                "mhc_allele_set_size": 2,
+                "mhc_typing_resolution": "multi_allele",
+                "mhc_allele_set_completeness": "complete",
+                "allele_pairing_status": "single_chain_class_i",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "is_monoallelic": False,
+                "is_predicted_restriction": False,
+                "restriction_evidence": "experimental",
+                "ms_confidence_tier": "high",
+                "ms_id_evidence": "ms2",
+                "is_potential_contaminant": True,
+                "contaminant_basis": "predictor_unassigned_supplementary",
+                "is_non_peptide_ligand": False,
+            },
+            {
+                "provenance_id": "obs:3",
+                "sample_id": "s2",
+                "pmid": 40113210,
+                "source": "iedb",
+                "assay_iri": "http://example/a3",
+                "reference_iri": "http://example/r1",
+                "peptide": "LLGATCMFV",
+                "peptide_modifications": "",
+                "has_ptm": False,
+                "ptm_category": "none",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_allele_set": "HLA-A*02:01;HLA-B*40:01",
+                "mhc_allele_provenance": "exact",
+                "mhc_allele_set_size": 2,
+                "mhc_typing_resolution": "multi_allele",
+                "mhc_allele_set_completeness": "complete",
+                "allele_pairing_status": "single_chain_class_i",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "is_monoallelic": False,
+                "is_predicted_restriction": False,
+                "restriction_evidence": "experimental",
+                "ms_confidence_tier": "high",
+                "ms_id_evidence": "ms2",
+                "is_potential_contaminant": False,
+                "contaminant_basis": "none",
+                "is_non_peptide_ligand": False,
+            },
+            {
+                "provenance_id": "obs:4",
+                "sample_id": "s3",
+                "pmid": 32069316,
+                "source": "iedb",
+                "assay_iri": "http://example/a4",
+                "reference_iri": "http://example/r2",
+                "peptide": "ASFEAQGALANIAVDKA",
+                "peptide_modifications": "",
+                "has_ptm": False,
+                "ptm_category": "none",
+                "mhc_restriction": "H2-AA*b/AB*b",
+                "mhc_allele_set": "H2-AA*b/AB*b",
+                "mhc_allele_provenance": "exact",
+                "mhc_allele_set_size": 1,
+                "mhc_typing_resolution": "single_allele",
+                "mhc_allele_set_completeness": "complete",
+                "allele_pairing_status": "paired_alpha_beta",
+                "mhc_class": "II",
+                "mhc_species": "Mus musculus",
+                "source_organism": "Mus musculus",
+                "is_monoallelic": True,
+                "is_predicted_restriction": False,
+                "restriction_evidence": "experimental",
+                "ms_confidence_tier": "high",
+                "ms_id_evidence": "ms2",
+                "is_potential_contaminant": False,
+                "contaminant_basis": "none",
+                "is_non_peptide_ligand": False,
+            },
+        ]
+    )
+    obs.to_parquet(bundle / "mhc_ligand_ms_observations.parquet", index=False)
+
+    binding = pd.DataFrame(
+        [
+            {
+                "provenance_id": "bind:1",
+                "peptide": "GILGFVFTL",
+                "peptide_modifications": "",
+                "has_ptm": False,
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "pmid": 12345678,
+                "assay_iri": "http://example/b1",
+                "reference_iri": "http://example/rb1",
+                "assay_method": "purified MHC/competitive/radioactivity",
+                "response_measured": "half maximal inhibitory concentration (IC50)",
+                "measurement_units": "nM",
+                "measurement_inequality": "=",
+                "quantitative_value": 12.5,
+                "qualitative_measurement": "Positive-High",
+                "is_binding_assay": True,
+                "is_non_peptide_ligand": False,
+            },
+            {
+                "provenance_id": "bind:2",
+                "peptide": "NLVPMVATV",
+                "peptide_modifications": "",
+                "has_ptm": False,
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "pmid": 23456789,
+                "assay_iri": "http://example/b2",
+                "reference_iri": "http://example/rb2",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "response_measured": "half life",
+                "measurement_units": "min",
+                "measurement_inequality": "=",
+                "quantitative_value": 180.0,
+                "qualitative_measurement": "Positive",
+                "is_binding_assay": True,
+                "is_non_peptide_ligand": False,
+            },
+        ]
+    )
+    binding.to_parquet(bundle / "binding.parquet", index=False)
+
+    mappings = pd.DataFrame(
+        [
+            {
+                "peptide": "SIINFEKLA",
+                "proteome_id": "homo_sapiens",
+                "protein_id": "P12345",
+                "gene_id": "ENSG000001",
+                "gene_name": "GENE1",
+                "transcript_id": "ENST000001",
+                "n_flank": "AAAAA",
+                "c_flank": "CCCCC",
+            }
+        ]
+    )
+    mappings.to_parquet(bundle / "peptide_mappings.parquet", index=False)
+
+    alleles = pd.DataFrame(
+        [
+            {
+                "allele": "HLA-A*02:01",
+                "mhc_species": "Homo sapiens",
+                "species_taxon_id": 9606,
+                "mhc_class": "I",
+                "gene": "A",
+                "allele_resolution": "four_digit",
+                "is_accessioned": True,
+                "n_ms_monoallelic_peptides": 0,
+                "n_ms_multiallelic_peptides": 2,
+                "n_binding_peptides": 2,
+                "n_other_assay_peptides": 0,
+                "n_studies": 3,
+            }
+        ]
+    )
+    alleles.to_parquet(bundle / "alleles.parquet", index=False)
+
+    (bundle / "observations_meta.json").write_text(json.dumps({"artifact_version": 11}) + "\n")
+
+    pa_path = root / "processing_assays.parquet"
+    pd.DataFrame(
+        [
+            {
+                "assay_record_id": "pa:1",
+                "dataset_id": "peters_2003_tap_affinity",
+                "pmid": 12902473,
+                "organism_name": "Homo sapiens",
+                "mhc_species": "",
+                "mhc_class": "I",
+                "processing_pathway": "purified_tap_transport",
+                "included_processing_stages": "tap_transport",
+                "excluded_processing_stages": "proteasome;mhc_binding",
+                "active_machinery": "TAP1;TAP2",
+                "absent_machinery": "",
+                "peptide": "RRYQKSTEL",
+                "endpoint": "tap_ic50",
+                "quant_value": 50.0,
+                "value_status": "observed",
+            }
+        ]
+    ).to_parquet(pa_path, index=False)
+
+    qms_path = root / "quantitative_ms.parquet"
+    pd.DataFrame(
+        [
+            {
+                "measurement_id": "qms:1",
+                "dataset_id": "shapiro_2025_hap1",
+                "pmid": 40113210,
+                "condition_id": "hap1_tap1_ko",
+                "cell_line_name": "A-375",
+                "organism_name": "Homo sapiens",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "processing_pathway": "endogenous_whole_cell",
+                "included_processing_stages": "proteasome;mhc_binding;ms_detection",
+                "excluded_processing_stages": "tap_transport",
+                "active_machinery": "",
+                "absent_machinery": "TAP1",
+                "peptide": "LLGATCMFV",
+                "quantitative_value": float("nan"),
+                "value_status": "missing",
+                "lod_value": float("nan"),
+                "lloq_value": float("nan"),
+            }
+        ]
+    ).to_parquet(qms_path, index=False)
+
+    return bundle, pa_path, qms_path
+
+
+def test_derive_sample_processing_stages_handles_class_i_ii_ko_and_refolded() -> None:
+    pway, inc, exc, _, absent = derive_sample_processing_stages(
+        "I", condition_knockout_genes="TAP1"
+    )
+    assert pway == "endogenous_whole_cell"
+    assert "tap_transport" not in inc.split(";")
+    assert "tap_transport" in exc.split(";")
+    assert absent == "TAP1"
+
+    pway2, inc2, exc2, _, absent2 = derive_sample_processing_stages(
+        "II", condition_knockout_genes="HLA-DM"
+    )
+    assert pway2 == "endogenous_whole_cell"
+    assert "endolysosomal_proteolysis" in inc2.split(";")
+    assert "hla_dm_do_editing" in exc2.split(";")
+    assert absent2 == "HLA-DM"
+
+    pway3, inc3, exc3, _, _ = derive_sample_processing_stages(
+        "I", condition_mhc_context="refolded_mhc"
+    )
+    assert pway3 == "purified_mhc_binding"
+    assert inc3 == "mhc_binding;ms_detection"
+    assert "proteasome" in exc3.split(";")
+
+
+def test_expression_anchor_fixes_a375_and_helam() -> None:
+    a375 = resolve_sample_expression_anchor("A-375")
+    assert a375.matched_alias == "a-375"
+    assert a375.expression_key in {"A375", "skin"}
+
+    helam = resolve_sample_expression_anchor("HeLaM.ABC-KO")
+    assert helam.matched_alias == "helam.abc-ko"
+    assert helam.expression_key in {"HeLa", "cervix, uterine"}
+
+
+def test_derive_lod_basis_explicit_categories() -> None:
+    df = pd.DataFrame(
+        {
+            "value_status": ["observed", "missing", "zero_reported", "observed", "missing"],
+            "lod_value": [float("nan"), float("nan"), float("nan"), 1.0, 0.5],
+            "lloq_value": [float("nan"), float("nan"), float("nan"), float("nan"), 2.0],
+        }
+    )
+    basis = derive_lod_basis(df).tolist()
+    assert basis == [
+        "not_applicable",
+        "unreported_not_detected",
+        "unreported_not_detected",
+        "reported_lod",
+        "reported_lloq",
+    ]
+    assert set(basis) <= LOD_BASIS_VALUES
+
+
+def test_export_and_verify_training_corpus_roundtrip(tmp_path: Path) -> None:
+    bundle, pa_path, qms_path = _write_synthetic_bundle(tmp_path)
+    out_dir = tmp_path / "exported_corpus"
+
+    manifest = export_training_corpus(
+        out_dir,
+        split_fractions=(0.5, 0.25, 0.25),
+        bundle_dir=bundle,
+        processing_assays_file=pa_path,
+        quantitative_ms_file=qms_path,
+    )
+    assert manifest["schema_version"] == 1
+    assert manifest["sequence_authority"] == "mhcseqs"
+
+    receipt = verify_training_corpus(out_dir)
+    assert receipt["verified"] is True
+    assert receipt["n_ms_rows"] == 3  # 1 contaminant excluded
+    assert receipt["n_binding_affinity_rows"] == 1
+    assert receipt["n_pmhc_stability_rows"] == 1
+    assert receipt["n_processing_assay_rows"] == 1
+    assert receipt["n_quantitative_ms_rows"] == 1
+    assert receipt["n_cross_partition_reuse"] == 0
+
+    ms = pd.read_parquet(out_dir / "ms_presentation.parquet")
+    assert set(UNIFIED_STAGE_COLUMNS).issubset(ms.columns)
+    assert set(ms["mhc_species"]) == {"Homo sapiens", "Mus musculus"}
+    siin = ms[ms["peptide"] == "SIINFEKLA"].iloc[0]
+    assert siin["n_flank"] == "AAAAA"
+    assert siin["c_flank"] == "CCCCC"
+    assert siin["flank_status"] == "unique_flank_pair"
+
+    # Cross-modality split consistency + all 3 partitions populated on 5 distinct PMIDs
+    split_audit_data = json.loads((out_dir / "split_audit.json").read_text())
+    assert split_audit_data["cross_partition_reuse"] == []
+    assert all(split_audit_data["n_units_by_partition"][p] >= 1 for p in ("train", "val", "test"))
+
+    qms = pd.read_parquet(out_dir / "quantitative_ms.parquet")
+    ms_40113210_parts = set(ms.loc[ms["pmid"] == 40113210, "split_partition"])
+    qms_40113210_parts = set(qms.loc[qms["pmid"] == 40113210, "split_partition"])
+    assert len(ms_40113210_parts) == 1
+    assert ms_40113210_parts == qms_40113210_parts
+    assert qms.iloc[0]["line_key"] in {"A375", "skin"}
+    assert qms.iloc[0]["lod_basis"] == "unreported_not_detected"
+
+    # Tampering must be detected by verify_training_corpus
+    (out_dir / "README.md").write_text("tampered\n")
+    with pytest.raises(ValueError, match="Digest mismatch"):
+        verify_training_corpus(out_dir)
+
+
+def test_cli_export_training_corpus_help_and_invocation(tmp_path: Path, monkeypatch) -> None:
+    import sys
+
+    bundle, pa_path, qms_path = _write_synthetic_bundle(tmp_path)
+    out_dir = tmp_path / "cli_out"
+
+    from hitlist import dataset, processing_assays, quantitative_ms
+
+    monkeypatch.setattr(dataset, "dataset_path", lambda name, **kw: bundle / name)
+    monkeypatch.setattr(processing_assays, "processing_assays_path", lambda: pa_path)
+    monkeypatch.setattr(quantitative_ms, "quantitative_ms_path", lambda: qms_path)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "hitlist",
+            "export",
+            "training-corpus",
+            "--output-dir",
+            str(out_dir),
+            "--split-fractions",
+            "0.5,0.25,0.25",
+            "--verify",
+        ],
+    )
+
+    cli_main()
+    assert (out_dir / "manifest.json").exists()
+    assert (out_dir / "ms_presentation.parquet").exists()

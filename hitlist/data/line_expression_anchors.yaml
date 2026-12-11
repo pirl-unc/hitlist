@@ -56,7 +56,7 @@
 lines:
   # ── Tumor / cancer cell lines with DepMap coverage ──────────────────────────
   - name: "HeLa"
-    aliases: ["hela-s3", "hela s3", "hela"]
+    aliases: ["hela-s3", "hela s3", "helam", "hela"]
     parent_line: null
     line_family: tumor_line
     lineage_tissue: "cervix, uterine"
@@ -67,7 +67,7 @@ lines:
     notes: "Cervical adenocarcinoma (HPV18+). Parent for HeLa.ABC-KO and CIITA derivatives."
 
   - name: "HeLa.ABC-KO"
-    aliases: ["hela.abc-ko", "hela abc-ko", "hela-abc-ko", "hela.abc ko"]
+    aliases: ["hela.abc-ko", "hela abc-ko", "hela-abc-ko", "hela.abc ko", "helam.abc-ko"]
     parent_line: "HeLa"
     line_family: tumor_line
     lineage_tissue: "cervix, uterine"
@@ -77,7 +77,7 @@ lines:
     notes: "HLA-A/B/C triple-KO HeLa used as a null background for HLA-I transfection. No exact-line RNA-seq packaged; resolves via parent HeLa (tier 2)."
 
   - name: "A375"
-    aliases: ["a375"]
+    aliases: ["a375", "a-375"]
     parent_line: null
     line_family: tumor_line
     lineage_tissue: "skin"
