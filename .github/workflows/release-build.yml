@@ -129,6 +129,9 @@ jobs:
       TEST_SH_CPU_RESERVE: "0"
       TEST_SH_UNIT_MAX: "4"
       TEST_SH_INTEGRATION_MAX: "1"
+      # Coverage is measured and uploaded by Tests/coverage on every PR and push
+      # to main; skip redundant --cov tracing here to cut release wall-clock ~2x.
+      TEST_SH_NO_COV: "1"
       PYTEST_ADDOPTS: "-ra"
       CORPUS_VERSION: v8
       CORPUS_MANIFEST_SHA256: f6380d97c437a82aca801dfb5110920eae9e12801438b2b127d4b1e7d62d58e8

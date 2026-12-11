@@ -6,6 +6,8 @@ import csv
 import gzip
 import json
 import math
+import warnings
+from contextlib import contextmanager
 from fnmatch import fnmatchcase
 from functools import lru_cache
 from importlib.metadata import version
@@ -32,13 +34,26 @@ _CATEGORY_PRECEDENCE = {
 }
 
 
-def _cta_reference(definition):
-    from oncoref import cta
+@contextmanager
+def _suppress_legacy_oncoref_deprecation():
+    """Suppress expected deprecation warnings from pinned legacy OncoRef shims (#1131)."""
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore",
+            message=r".*oncoref\.(cta|cta_selection).*",
+            category=DeprecationWarning,
+        )
+        yield
 
-    if definition == "strict":
-        return cta.cta_df(), set(cta.cta_gene_ids())
-    if definition == "extended":
-        return cta.cta_extended_df(), set(cta.cta_extended_gene_ids())
+
+def _cta_reference(definition):
+    with _suppress_legacy_oncoref_deprecation():
+        from oncoref import cta
+
+        if definition == "strict":
+            return cta.cta_df(), set(cta.cta_gene_ids())
+        if definition == "extended":
+            return cta.cta_extended_df(), set(cta.cta_extended_gene_ids())
     raise ValueError("CTA definition must be strict or extended")
 
 
@@ -152,29 +167,34 @@ def _load_target_sets_policy():
 
 
 def _load_cta_selection_policy():
-    try:
-        from oncoref import cta_selection
-    except ImportError as error:
-        raise ImportError(
-            "cta_policy='cta_selection' requires oncoref>=1.22.0 (oncoref.cta_selection); "
-            "upgrade oncoref or use cta_policy='legacy'"
-        ) from error
+    with _suppress_legacy_oncoref_deprecation():
+        try:
+            from oncoref import cta_selection
+        except ImportError as error:
+            raise ImportError(
+                "cta_policy='cta_selection' requires oncoref>=1.22.0 (oncoref.cta_selection); "
+                "upgrade oncoref or use cta_policy='legacy'"
+            ) from error
 
-    base = (
-        cta_selection.profiles(species="human").copy()
-        if hasattr(cta_selection, "profiles")
-        else cta_selection.results(species="human").copy()
-    )
-    if hasattr(cta_selection, "sequence_dispositions"):
-        dispositions = cta_selection.sequence_dispositions(species="human")
-        extra_cols = [
-            col for col in dispositions.columns if col == "entity_id" or col not in base.columns
-        ]
-        if "entity_id" in extra_cols and len(extra_cols) > 1:
-            base = base.merge(dispositions[extra_cols], on="entity_id", how="left")
+        base = (
+            cta_selection.profiles(species="human").copy()
+            if hasattr(cta_selection, "profiles")
+            else cta_selection.results(species="human").copy()
+        )
+        if hasattr(cta_selection, "sequence_dispositions"):
+            dispositions = cta_selection.sequence_dispositions(species="human")
+            extra_cols = [
+                col for col in dispositions.columns if col == "entity_id" or col not in base.columns
+            ]
+            if "entity_id" in extra_cols and len(extra_cols) > 1:
+                base = base.merge(dispositions[extra_cols], on="entity_id", how="left")
 
-    contract = cta_selection.contract(species="human") if hasattr(cta_selection, "contract") else {}
-    coverage = cta_selection.coverage(species="human") if hasattr(cta_selection, "coverage") else {}
+        contract = (
+            cta_selection.contract(species="human") if hasattr(cta_selection, "contract") else {}
+        )
+        coverage = (
+            cta_selection.coverage(species="human") if hasattr(cta_selection, "coverage") else {}
+        )
     non_null_policies = sorted(
         {str(v) for v in base.get("policy_id", pd.Series(dtype=str)).dropna() if str(v).strip()}
     )
