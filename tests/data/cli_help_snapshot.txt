@@ -534,11 +534,11 @@ options:
 
 ===== hitlist export --help =====
 usage: hitlist export [-h]
-                      {samples,peptide-counts,summary,alleles,data-alleles,mhc-elution,ms,observations,peptide-summary,binding,mhc-binding,cta-evidence,tissue-blacklist,bulk-proteomics,bulk,line-expression,counts}
+                      {samples,peptide-counts,summary,alleles,data-alleles,mhc-elution,ms,observations,peptide-summary,binding,mhc-binding,cta-evidence,tissue-blacklist,bulk-proteomics,bulk,line-expression,training-corpus,counts}
                       ...
 
 positional arguments:
-  {samples,peptide-counts,summary,alleles,data-alleles,mhc-elution,ms,observations,peptide-summary,binding,mhc-binding,cta-evidence,tissue-blacklist,bulk-proteomics,bulk,line-expression,counts}
+  {samples,peptide-counts,summary,alleles,data-alleles,mhc-elution,ms,observations,peptide-summary,binding,mhc-binding,cta-evidence,tissue-blacklist,bulk-proteomics,bulk,line-expression,training-corpus,counts}
     samples             DEPRECATED — use `hitlist samples`. Per-sample MS conditions table.
     peptide-counts      Count peptides per (species x class) or per (study x class x species).
     summary             DEPRECATED — use `hitlist export peptide-counts --by class`.
@@ -559,6 +559,11 @@ positional arguments:
                         / 'binding' for those.
     bulk                DEPRECATED — use `hitlist export bulk-proteomics`.
     line-expression     DEPRECATED — use `hitlist expression`. Per-line RNA/transcript TPM.
+    training-corpus     Export a unified, SHA-256-verified, model-agnostic multi-modality Parquet
+                        training corpus (MS elution, binding affinity, stability, partial-pathway
+                        processing assays, quantitative MS, samples, reference alleles, mappings,
+                        RNA expression, bulk proteomics, and cross-modality lineage-grouped
+                        splits).
     counts              DEPRECATED — use `hitlist export peptide-counts --by study`.
 
 options:
@@ -1283,6 +1288,40 @@ options:
                         Restrict to one or more source_ids from sources.yaml.
   --output OUTPUT, -o OUTPUT
                         Write to file (.csv or .parquet)
+
+===== hitlist export training-corpus --help =====
+usage: hitlist export training-corpus [-h] --output-dir OUTPUT_DIR [--species SPECIES]
+                                      [--class {I,II,non-classical}]
+                                      [--split-fractions SPLIT_FRACTIONS] [--seed SEED]
+                                      [--no-processing-assays] [--no-quantitative-ms]
+                                      [--no-mappings] [--no-expression] [--no-bulk-proteomics]
+                                      [--allow-unpaired-class-ii] [--exclude-modified-peptides]
+                                      [--include-contaminants] [--verify]
+
+options:
+  -h, --help            show this help message and exit
+  --output-dir OUTPUT_DIR, -o OUTPUT_DIR
+                        Destination directory for the exported Parquet corpus and manifest.
+  --species SPECIES     Target MHC species or 'all' (default: all).
+  --class {I,II,non-classical}
+                        Optional MHC class filter (default: all classes).
+  --split-fractions SPLIT_FRACTIONS
+                        Comma-separated train,val,test split fractions (default: 0.8,0.1,0.1).
+  --seed SEED           Deterministic lineage-grouped split seed.
+  --no-processing-assays
+                        Omit processing_assays.parquet.
+  --no-quantitative-ms  Omit quantitative_ms.parquet.
+  --no-mappings         Omit peptide_mappings.parquet sidecar copy.
+  --no-expression       Omit line_expression.parquet sidecar copy.
+  --no-bulk-proteomics  Omit bulk_proteomics.parquet sidecar copy.
+  --allow-unpaired-class-ii
+                        Allow unpaired polymorphic Class II DP/DQ single chains in
+                        affinity/stability.
+  --exclude-modified-peptides
+                        Exclude PTM-modified peptides across MS, affinity, and stability.
+  --include-contaminants
+                        Keep MS rows flagged with is_potential_contaminant=True.
+  --verify              Run verify_training_corpus() immediately after writing.
 
 ===== hitlist export counts --help =====
 usage: hitlist export counts [-h] [--source {iedb,cedar,merged,all}] [--output OUTPUT]
