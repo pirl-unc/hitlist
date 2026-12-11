@@ -32,7 +32,13 @@ def _stub_env(
 
     env = dict(os.environ)
     # Strip inherited phase-specific CI env vars so tests exercise explicit inputs cleanly.
-    for key in ("TEST_SH_UNIT_MAX", "TEST_SH_INTEGRATION_MAX", "TEST_SH_CPU_RESERVE"):
+    for key in (
+        "TEST_SH_UNIT_MAX",
+        "TEST_SH_INTEGRATION_MAX",
+        "TEST_SH_CPU_RESERVE",
+        "CI",
+        "GITHUB_ACTIONS",
+    ):
         env.pop(key, None)
     env.update(
         PATH=f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
@@ -506,7 +512,7 @@ def test_phase_specific_worker_caps_and_cpu_reserve(tmp_path):
     assert light[:4] == ["-m", "pytest", "-n", "4"]
     assert integration[:4] == ["-m", "pytest", "-n", "1"]
 
-    # Without TEST_SH_CPU_RESERVE, 4 CPUs preserves the legacy reserve-2 default (2 workers).
+    # Without TEST_SH_CPU_RESERVE locally, 4 CPUs preserves the reserve-2 default (2 workers).
     del env["TEST_SH_CPU_RESERVE"]
     result_default = subprocess.run(
         ["bash", str(SCRIPT), "--all"], env=env, capture_output=True, text=True
@@ -515,3 +521,13 @@ def test_phase_specific_worker_caps_and_cpu_reserve(tmp_path):
     light_d, integration_d = _split_invocations(result_default.stdout.splitlines())
     assert light_d[:4] == ["-m", "pytest", "-n", "2"]
     assert integration_d[:4] == ["-m", "pytest", "-n", "1"]
+
+    # In CI, cpu_cap() is exempted when TEST_SH_CPU_RESERVE is unset (4 workers).
+    env_ci = dict(env, CI="true")
+    result_ci = subprocess.run(
+        ["bash", str(SCRIPT), "--all"], env=env_ci, capture_output=True, text=True
+    )
+    assert result_ci.returncode == 0, result_ci.stderr
+    light_ci, integration_ci = _split_invocations(result_ci.stdout.splitlines())
+    assert light_ci[:4] == ["-m", "pytest", "-n", "4"]
+    assert integration_ci[:4] == ["-m", "pytest", "-n", "1"]

@@ -145,7 +145,11 @@ available_bytes() {
 }
 
 CPUS=$(cpu_count)
-CPU_CAP=$(cpu_cap "$CPUS")
+if [[ -z "$TEST_SH_CPU_RESERVE" && ( -n "${CI:-}" || -n "${GITHUB_ACTIONS:-}" ) ]]; then
+    CPU_CAP=$CPUS
+else
+    CPU_CAP=$(cpu_cap "$CPUS")
+fi
 
 # Re-probed for each pass (not cached), since availability can shift
 # meaningfully between the light pass finishing and the heavy one
