@@ -2091,6 +2091,15 @@ def _run_curated_sample_attribution(
     #    (numpy.copy + _merge_blocks) on the 4.3M-row x ~50-col obs
     #    DataFrame; reindex assigns metas in-place and skips that pass
     #    entirely. ~3.7x faster on this branch.
+    def _attach_meta_inplace(target: Any, meta_frame: pd.DataFrame) -> None:
+        # Join meta columns in one consolidated block instead of N sequential
+        # ``target[meta_cols] = ...`` insertions (avoids pandas PerformanceWarning
+        # once total columns exceed 100 while preserving in-place caller semantics).
+        overlap = [c for c in meta_frame.columns if c in target.columns]
+        base = target.drop(columns=overlap) if overlap else target
+        combined = pd.concat([base, meta_frame], axis=1).copy()
+        target._update_inplace(combined)
+
     if not allele_df.empty:
         allele_lookup = allele_df.set_index(["_pmid_int", "_allele"])[meta_cols]
         allele_keys = pd.MultiIndex.from_arrays(
@@ -2098,7 +2107,7 @@ def _run_curated_sample_attribution(
         )
         allele_matched_df = allele_lookup.reindex(allele_keys)
         allele_matched_df.index = obs.index
-        obs[meta_cols] = allele_matched_df
+        _attach_meta_inplace(obs, allele_matched_df)
         # The assigned columns own their buffers now. Keeping this frame alive
         # retains the original strings after attribution replaces them on obs.
         del allele_matched_df
@@ -2114,7 +2123,7 @@ def _run_curated_sample_attribution(
             },
             index=obs.index,
         )
-        obs[meta_cols] = empty_meta
+        _attach_meta_inplace(obs, empty_meta)
         del empty_meta
 
     # 2b) Tie-break ambiguous (pmid, allele) keys per obs row.
@@ -3025,11 +3034,29 @@ def _run_curated_sample_attribution(
     # stated as not detected ("but not from untreated cells"). Unmapped,
     # disjunctive ("or") and statement-vetoed rows report "" on both columns.
     if obs.empty:
-        obs["supported_condition_ids"] = pd.Series(dtype="object")
-        obs["excluded_condition_ids"] = pd.Series(dtype="object")
+        _attach_meta_inplace(
+            obs,
+            pd.DataFrame(
+                {
+                    "supported_condition_ids": pd.Series(dtype="object", index=obs.index),
+                    "excluded_condition_ids": pd.Series(dtype="object", index=obs.index),
+                },
+                index=obs.index,
+            ),
+        )
     else:
-        obs["supported_condition_ids"] = _fillna_scalar_safe(obs["condition_id"], "").astype(str)
-        obs["excluded_condition_ids"] = ""
+        _attach_meta_inplace(
+            obs,
+            pd.DataFrame(
+                {
+                    "supported_condition_ids": _fillna_scalar_safe(obs["condition_id"], "").astype(
+                        str
+                    ),
+                    "excluded_condition_ids": pd.Series("", index=obs.index, dtype="object"),
+                },
+                index=obs.index,
+            ),
+        )
         if _stmt_maps and "assay_comments" in obs.columns and "condition_id" in obs.columns:
             for _pmid, _smap in _stmt_maps.items():
                 _in_study = (obs["_pmid_int"] == float(_pmid)).fillna(False)
