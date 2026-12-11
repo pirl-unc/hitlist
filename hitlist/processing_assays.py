@@ -3950,6 +3950,368 @@ def parse_morales_2025_hlag_hcmv(zip_path: str | Path) -> pd.DataFrame:
     return _finalize_processing_assays_frame(pd.DataFrame(rows))
 
 
+# ── #1128 Wave C: Expanded non-mammalian vertebrate MHC parsers ──────────────
+
+_HALABI_2021_FILES: tuple[tuple[str, str, str, str], ...] = (
+    # (filename, arm_id, infection_state, source_organism)
+    (
+        "pbio.3001057.s015.xlsx",
+        "m11_b2_2018_rb1b",
+        "RB-1B_MDV_2018",
+        "Gallus gallus;Gallid alphaherpesvirus 2",
+    ),
+    ("pbio.3001057.s016.xlsx", "m11_b2_2019_uninfected", "uninfected_2019", "Gallus gallus"),
+    (
+        "pbio.3001057.s017.xlsx",
+        "m11_b2_2019_rb1b",
+        "RB-1B_MDV_2019",
+        "Gallus gallus;Gallid alphaherpesvirus 2",
+    ),
+    (
+        "pbio.3001057.s018.xlsx",
+        "m11_b2_2019_cvi988",
+        "CVI988_vaccine_2019",
+        "Gallus gallus;Gallid alphaherpesvirus 2",
+    ),
+    (
+        "pbio.3001057.s019.xlsx",
+        "m11_b2_2020_rb1b",
+        "RB-1B_MDV_2020",
+        "Gallus gallus;Gallid alphaherpesvirus 2",
+    ),
+    (
+        "pbio.3001057.s020.xlsx",
+        "m11_b2_2020_cvi988",
+        "CVI988_vaccine_2020",
+        "Gallus gallus;Gallid alphaherpesvirus 2",
+    ),
+)
+
+_PARENS_MOD_RE = re.compile(r"\([^)]*\)")
+
+
+def parse_halabi_2021_chicken_blb2(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Halabi & Kaufman 2021 (PMID 33901176) chicken MHC-II BLB2/BLB1 elutions (#1128).
+
+    Ingests S1-S6 Data workbooks (``pbio.3001057.s015.xlsx`` through ``s020.xlsx``) from
+    M11 (B2/B2) chicken bursal B cells (2G11 mAb IP, ``Gaga-BLB1*02:01;Gaga-BLB2*02:01``)
+    across uninfected, virulent RB-1B MDV, and CVI988 vaccine arms. Lowercase ``m``
+    denoting oxidized methionine is normalized to uppercase ``M`` with
+    ``peptide_modifications_raw='Met_ox'``.
+    """
+    import openpyxl
+
+    src = Path(source_dir)
+    reg = load_processing_assays_registry().get("halabi_2021_chicken_blb2", {})
+    pmid = int(reg.get("pmid", 33901176))
+    doi = str(reg.get("doi") or "10.1371/journal.pbio.3001057")
+    study_label = str(
+        reg.get("study_label")
+        or "Halabi & Kaufman 2021 — Chicken MHC class II (Gaga-BLB2*02:01 / BLB1*02:01) immunopeptidome"
+    )
+
+    rows: list[dict[str, Any]] = []
+    for filename, arm_id, infection_state, src_org in _HALABI_2021_FILES:
+        fpath = src / filename
+        if not fpath.is_file():
+            continue
+        wb = openpyxl.load_workbook(fpath, read_only=True, data_only=True)
+        try:
+            ws = wb.active
+            if ws is None:
+                continue
+            header_idx: int | None = None
+            col_map: dict[str, int] = {}
+            for row_idx, r in enumerate(ws.iter_rows(min_row=1, values_only=True), start=1):
+                if header_idx is None:
+                    norm_cells = [str(c or "").strip().lower() for c in r]
+                    if "sequence" in norm_cells:
+                        header_idx = row_idx
+                        for idx, name in enumerate(norm_cells):
+                            if name:
+                                col_map[name] = idx
+                    continue
+                seq_i = col_map.get("sequence", 1)
+                if seq_i >= len(r) or not r[seq_i]:
+                    continue
+                raw_seq = str(r[seq_i]).strip()
+                has_met_ox = "m" in raw_seq
+                pep = raw_seq.upper()
+                if not _CANONICAL_AA_RE.fullmatch(pep):
+                    continue
+                gene_i = col_map.get("gene")
+                acc_i = col_map.get("protein group accessions")
+                motif_i = col_map.get("blb motif")
+                gene_val = (
+                    str(r[gene_i] or "").strip() if gene_i is not None and gene_i < len(r) else ""
+                )
+                acc_val = (
+                    str(r[acc_i] or "").strip() if acc_i is not None and acc_i < len(r) else ""
+                )
+                motif_val = (
+                    str(r[motif_i] or "").strip()
+                    if motif_i is not None and motif_i < len(r)
+                    else ""
+                )
+                uniprot_primary = acc_val.split(";")[0].strip() if acc_val else ""
+                rows.append(
+                    {
+                        "assay_record_id": _deterministic_assay_record_id(
+                            "halabi_2021_chicken_blb2", (arm_id, row_idx, raw_seq)
+                        ),
+                        "dataset_id": "halabi_2021_chicken_blb2",
+                        "pmid": pmid,
+                        "doi": doi,
+                        "study_label": study_label,
+                        "source_accession": "PXD023954",
+                        "source_file": filename,
+                        "source_locator": (
+                            f"{filename}:r{row_idx}:arm={arm_id}"
+                            + (f":motif={motif_val}" if motif_val and motif_val != "-" else "")
+                        ),
+                        "processing_pathway": "endogenous_whole_cell",
+                        "active_machinery": "BLB1;BLB2;DMA;DMB",
+                        "absent_machinery": "",
+                        "mhc_construct": "native_endogenous",
+                        "extraction_method": "whole_cell_ip",
+                        "organism_name": "Gallus gallus",
+                        "source_organism": src_org,
+                        "mhc_species": "Gallus gallus",
+                        "mhc_groove_species": "Gallus gallus",
+                        "mhc_stalk_species": "Gallus gallus",
+                        "mhc_stalk_allele": "",
+                        "b2m_species": "",
+                        "effector_species": "",
+                        "effector_receptor_family": "",
+                        "cell_line_name": "M11_B2_bursal_B_cells",
+                        "source_tissue": "bursa of Fabricius",
+                        "mhc_class": "II",
+                        "mhc_allele_set": "Gaga-BLB1*02:01;Gaga-BLB2*02:01",
+                        "contrast_group_id": "halabi_2021_m11_b2_bursal_b",
+                        "arm_id": arm_id,
+                        "control_arm_id": ""
+                        if arm_id == "m11_b2_2019_uninfected"
+                        else "m11_b2_2019_uninfected",
+                        "perturbation_target": infection_state,
+                        "perturbation_mode": "none" if "uninfected" in arm_id else "other",
+                        "peptide": pep,
+                        "peptide_modifications_raw": "Met_ox" if has_met_ox else "",
+                        "substrate_uniprot": uniprot_primary,
+                        "substrate_id": gene_val,
+                        "endpoint": "mhc_capture_detection",
+                        "assay_method": "mhc_ii_2g11_ip_lc_msms",
+                        "quant_value": 1.0,
+                        "quant_raw": "detected",
+                        "quant_unit": "binary_detection",
+                        "qualifier": "=",
+                        "value_status": "observed",
+                        "instrument": "Orbitrap Fusion Lumos",
+                        "acquisition_mode": "DDA",
+                        "ms1_resolution_tier": "high_res",
+                        "prep_protocol": "2g11_anti_chicken_mhc_ii_ip",
+                        "ip_antibody": "2G11",
+                        "search_engine": "Proteome Discoverer",
+                        "ms_id_evidence": "msms",
+                        "eligibility_status": "admitted",
+                    }
+                )
+        finally:
+            wb.close()
+
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
+def parse_harrison_2026_chicken_bf2_2101(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse Harrison, Chappell, Kaufman & Ternette 2026 (PMID 42970346) chicken BF2*21:01 elutions (#1128).
+
+    Ingests Figure 17-source data 1 (``elife-111098-fig17-data1-v1.xlsx``): immunopeptidomics
+    of promiscuous chicken MHC Class I ``Gaga-BF2*21:01`` from AVOL-1 (B21) cells with
+    PEAKS ``-10lgP`` scores and UniProt protein accessions.
+    """
+    import openpyxl
+
+    path = Path(xlsx_path)
+    reg = load_processing_assays_registry().get("harrison_2026_chicken_bf2_2101", {})
+    pmid = int(reg.get("pmid", 42970346))
+    doi = str(reg.get("doi") or "10.7554/eLife.111098")
+    study_label = str(
+        reg.get("study_label")
+        or "Harrison & Kaufman 2026 — Promiscuous chicken MHC class I (Gaga-BF2*21:01) immunopeptidome"
+    )
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    rows: list[dict[str, Any]] = []
+    try:
+        ws = wb["Immunopeptidomics"] if "Immunopeptidomics" in wb.sheetnames else wb.active
+        if ws is not None:
+            for row_idx, r in enumerate(ws.iter_rows(min_row=4, values_only=True), start=4):
+                if not r or not r[0]:
+                    continue
+                raw_pep = str(r[0]).strip()
+                mods = ";".join(_PARENS_MOD_RE.findall(raw_pep))
+                pep = _PARENS_MOD_RE.sub("", raw_pep).strip().upper()
+                if not pep or not _CANONICAL_AA_RE.fullmatch(pep):
+                    continue
+                score = r[1] if len(r) > 1 else None
+                score_f = float(score) if isinstance(score, (int, float)) else np.nan
+                inst = str(r[7] or "").strip() if len(r) > 7 else ""
+                acc = str(r[9] or "").strip() if len(r) > 9 else ""
+                uniprot_primary = acc.split(":")[0].split("|")[0].strip() if acc else ""
+                rows.append(
+                    {
+                        "assay_record_id": _deterministic_assay_record_id(
+                            "harrison_2026_chicken_bf2_2101", (row_idx, raw_pep)
+                        ),
+                        "dataset_id": "harrison_2026_chicken_bf2_2101",
+                        "pmid": pmid,
+                        "doi": doi,
+                        "study_label": study_label,
+                        "source_accession": "PMC13727077",
+                        "source_file": path.name,
+                        "source_locator": f"{path.name}!Immunopeptidomics:r{row_idx}",
+                        "processing_pathway": "endogenous_whole_cell",
+                        "active_machinery": "B2M;BF2;TAP1;TAP2;TAPBP;proteasome",
+                        "absent_machinery": "",
+                        "mhc_construct": "native_endogenous",
+                        "extraction_method": "whole_cell_ip",
+                        "organism_name": "Gallus gallus",
+                        "source_organism": "Gallus gallus",
+                        "mhc_species": "Gallus gallus",
+                        "mhc_groove_species": "Gallus gallus",
+                        "mhc_stalk_species": "Gallus gallus",
+                        "mhc_stalk_allele": "",
+                        "b2m_species": "Gallus gallus",
+                        "effector_species": "",
+                        "effector_receptor_family": "",
+                        "cell_line_name": "AVOL-1",
+                        "source_tissue": "",
+                        "mhc_class": "I",
+                        "mhc_allele_set": "Gaga-BF2*21:01",
+                        "contrast_group_id": "harrison_2026_avol1_bf2_2101",
+                        "arm_id": "avol1_b21_class1_elution",
+                        "control_arm_id": "",
+                        "perturbation_target": "",
+                        "perturbation_mode": "none",
+                        "peptide": pep,
+                        "peptide_modifications_raw": mods,
+                        "substrate_uniprot": uniprot_primary,
+                        "endpoint": "mhc_capture_detection",
+                        "assay_method": "chicken_mhc_i_f21_2_ip_lc_msms",
+                        "quant_value": score_f if not math.isnan(score_f) else 1.0,
+                        "quant_raw": str(score) if score is not None else "detected",
+                        "quant_unit": "peaks_minus10lgp",
+                        "qualifier": "=",
+                        "value_status": "observed",
+                        "instrument": "TripleTOF 5600 / Q Exactive" if inst else "LC-MS/MS",
+                        "acquisition_mode": "DDA",
+                        "ms1_resolution_tier": "high_res",
+                        "prep_protocol": "f21_2_anti_chicken_mhc_i_ip",
+                        "ip_antibody": "F21-2",
+                        "search_engine": "PEAKS",
+                        "ms_id_evidence": "msms",
+                        "eligibility_status": "admitted",
+                    }
+                )
+    finally:
+        wb.close()
+
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
+def parse_cagi_2026_cyhv2_mhcii(zip_path: str | Path) -> pd.DataFrame:
+    """Parse 2026 J Virol (PMID 41459947 / PXD066128) Carassius gibelio MHC-II CyHV-2 peptides (#1128).
+
+    Ingests Table S1 (``jvi.01870-25-s0004.xlsx``) from the EuropePMC supplementary archive
+    (``PMC12911862``): naturally presented Cyprinid herpesvirus 2 (CyHV-2) peptides bound
+    to teleost gibel carp (*Carassius gibelio*) MHC Class II (``Cagi-DDA;Cagi-DFA``).
+    """
+    import openpyxl
+
+    path = Path(zip_path)
+    reg = load_processing_assays_registry().get("cagi_2026_cyhv2_mhcii", {})
+    pmid = int(reg.get("pmid", 41459947))
+    doi = str(reg.get("doi") or "10.1128/jvi.01870-25")
+    study_label = str(
+        reg.get("study_label")
+        or "J Virol 2026 — Teleost Carassius gibelio MHC class II (Cagi-DDA/DFA) CyHV-2 immunopeptidome"
+    )
+
+    rows: list[dict[str, Any]] = []
+    with zipfile.ZipFile(path) as zf:
+        if "jvi.01870-25-s0004.xlsx" in zf.namelist():
+            wb = openpyxl.load_workbook(
+                io.BytesIO(zf.read("jvi.01870-25-s0004.xlsx")), read_only=True, data_only=True
+            )
+            try:
+                ws = wb.active
+                if ws is not None:
+                    for row_idx, r in enumerate(ws.iter_rows(min_row=3, values_only=True), start=3):
+                        if not r or not r[0]:
+                            continue
+                        pep = str(r[0]).strip().upper()
+                        if not _CANONICAL_AA_RE.fullmatch(pep):
+                            continue
+                        score = r[1] if len(r) > 1 else None
+                        score_f = float(score) if isinstance(score, (int, float)) else np.nan
+                        prot = str(r[2] or "").strip() if len(r) > 2 else ""
+                        rows.append(
+                            {
+                                "assay_record_id": _deterministic_assay_record_id(
+                                    "cagi_2026_cyhv2_mhcii", (row_idx, pep, prot)
+                                ),
+                                "dataset_id": "cagi_2026_cyhv2_mhcii",
+                                "pmid": pmid,
+                                "doi": doi,
+                                "study_label": study_label,
+                                "source_accession": "PXD066128",
+                                "source_file": path.name,
+                                "source_locator": f"jvi.01870-25-s0004.xlsx:r{row_idx}:{prot}",
+                                "processing_pathway": "endogenous_whole_cell",
+                                "active_machinery": "Cagi-DDA;Cagi-DFA",
+                                "absent_machinery": "",
+                                "mhc_construct": "native_endogenous",
+                                "extraction_method": "whole_cell_ip",
+                                "organism_name": "Carassius gibelio",
+                                "source_organism": "Cyprinid herpesvirus 2",
+                                "mhc_species": "Carassius gibelio",
+                                "mhc_groove_species": "Carassius gibelio",
+                                "mhc_stalk_species": "Carassius gibelio",
+                                "mhc_stalk_allele": "",
+                                "b2m_species": "",
+                                "effector_species": "",
+                                "effector_receptor_family": "",
+                                "cell_line_name": "Carassius_gibelio_primary_tissue",
+                                "source_tissue": "kidney/spleen",
+                                "mhc_class": "II",
+                                "mhc_allele_set": "Cagi-DDA;Cagi-DFA",
+                                "contrast_group_id": "cagi_2026_cyhv2_mhcii",
+                                "arm_id": "cagi_cyhv2_infected_mhcii_ip",
+                                "control_arm_id": "",
+                                "perturbation_target": "CyHV-2_infection",
+                                "perturbation_mode": "other",
+                                "peptide": pep,
+                                "substrate_id": prot,
+                                "endpoint": "mhc_capture_detection",
+                                "assay_method": "anti_cagi_dda_dfa_ip_lc_msms",
+                                "quant_value": score_f if not math.isnan(score_f) else 1.0,
+                                "quant_raw": str(score) if score is not None else "detected",
+                                "quant_unit": "psm_score",
+                                "qualifier": "=",
+                                "value_status": "observed",
+                                "acquisition_mode": "DDA",
+                                "ms1_resolution_tier": "high_res",
+                                "prep_protocol": "anti_cagi_dda_dfa_pab_ip",
+                                "ip_antibody": "anti-Cagi-DDA/DFA pAb",
+                                "ms_id_evidence": "msms",
+                                "eligibility_status": "admitted",
+                            }
+                        )
+            finally:
+                wb.close()
+
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
 def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered partial-pathway dataset from verified source files."""
     registry = load_processing_assays_registry()
@@ -4022,6 +4384,18 @@ def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> 
         if not target.is_file():
             raise FileNotFoundError(f"Morales 2025 HLA-G archive not found: {target}")
         return parse_morales_2025_hlag_hcmv(target)
+    if dataset_id == "halabi_2021_chicken_blb2":
+        return parse_halabi_2021_chicken_blb2(src)
+    if dataset_id == "harrison_2026_chicken_bf2_2101":
+        target = src / "elife-111098-fig17-data1-v1.xlsx"
+        if not target.is_file():
+            raise FileNotFoundError(f"Harrison 2026 chicken BF2*21:01 workbook not found: {target}")
+        return parse_harrison_2026_chicken_bf2_2101(target)
+    if dataset_id == "cagi_2026_cyhv2_mhcii":
+        target = src / "PMC12911862_supplementaryFiles.zip"
+        if not target.is_file():
+            raise FileNotFoundError(f"Carassius gibelio MHC-II archive not found: {target}")
+        return parse_cagi_2026_cyhv2_mhcii(target)
     status = str(registry[dataset_id].get("ingestion_status") or "")
     raise ValueError(
         f"No processing assay ingestion adapter registered for dataset_id={dataset_id!r} "

@@ -882,6 +882,22 @@ SPECIES_PROTEOMES: dict[str, dict[str, str | int]] = {
         "proteome_id": "UP000515129",
         "expected_taxon_id": 7957,
     },
+    # Teleost fish reference proteomes live-verified against rest.uniprot.org (#1128).
+    "Salmo salar": {
+        "kind": "uniprot",
+        "proteome_id": "UP001652741",
+        "expected_taxon_id": 8030,
+    },
+    "Danio rerio": {
+        "kind": "uniprot",
+        "proteome_id": "UP000000437",
+        "expected_taxon_id": 7955,
+    },
+    "Gadus morhua": {
+        "kind": "uniprot",
+        "proteome_id": "UP000694546",
+        "expected_taxon_id": 8049,
+    },
     # Carassius gibelio (gibel carp, OX=101364) is intentionally NOT mapped to
     # UP000515129: UniProt Proteomes has 0 reference proteomes for taxid 101364
     # (live-checked 2026-12-09); sister Carassius auratus (OX=7957) is registered above (#980).
