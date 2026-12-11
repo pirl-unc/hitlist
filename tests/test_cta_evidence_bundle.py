@@ -843,11 +843,17 @@ def test_cta_evidence_cli_accepts_cta_policy_flag(
 def test_live_installed_oncoref_cta_selection_policy_if_available():
     """Smoke-test real oncoref.cta_selection when installed (e.g. CI oncoref>=1.27)."""
     import importlib
+    import warnings
 
-    try:
-        importlib.import_module("oncoref.cta_selection")
-    except ImportError:
-        pytest.skip("Installed oncoref predates oncoref.cta_selection")
+    with warnings.catch_warnings():
+        # Expected legacy-shim deprecation in oncoref>=1.66.2 (#1131).
+        warnings.filterwarnings(
+            "ignore", message=r".*oncoref\.cta_selection.*", category=DeprecationWarning
+        )
+        try:
+            importlib.import_module("oncoref.cta_selection")
+        except ImportError:
+            pytest.skip("Installed oncoref predates oncoref.cta_selection")
 
     from hitlist.cta_expression import _resolve_cta_policy
 

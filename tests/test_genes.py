@@ -136,12 +136,18 @@ def test_resolve_gene_query_empty():
 
 
 def test_cta_provider_matches_real_oncoref_default_panel():
-    from oncoref import cta
+    import warnings
 
-    expected = cta.cta_gene_names()
+    with warnings.catch_warnings():
+        # Expected legacy-shim deprecation in oncoref>=1.66.2 (#1131).
+        warnings.filterwarnings("ignore", message=r".*oncoref\.cta.*", category=DeprecationWarning)
+        from oncoref import cta
+
+        expected = cta.cta_gene_names()
+        warning_names = cta.cta_warning_gene_names()
     assert expected
     assert load_gene_set("CTA") == sorted(expected)
-    assert not set(load_gene_set("CTA")) & cta.cta_warning_gene_names()
+    assert not set(load_gene_set("CTA")) & warning_names
 
 
 class _FakeResponse:

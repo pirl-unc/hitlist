@@ -176,15 +176,22 @@ def _genes_from_provider(provider: str, *, set_name: str) -> list[str]:
     a broken install raises a clear, actionable error.
     """
     if provider == "oncoref":
-        try:
-            from oncoref import cta
-        except ImportError as e:
-            raise RuntimeError(
-                f"gene set {set_name!r} is sourced from the 'oncoref' package, "
-                f"which could not be imported. Repair the install with:\n"
-                f'    pip install --upgrade "hitlist"'
-            ) from e
-        return sorted(cta.cta_gene_names())
+        import warnings
+
+        # Scoped suppression until oncoref.antigens migration (#1131).
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore", message=r".*oncoref\.cta.*", category=DeprecationWarning
+            )
+            try:
+                from oncoref import cta
+            except ImportError as e:
+                raise RuntimeError(
+                    f"gene set {set_name!r} is sourced from the 'oncoref' package, "
+                    f"which could not be imported. Repair the install with:\n"
+                    f'    pip install --upgrade "hitlist"'
+                ) from e
+            return sorted(cta.cta_gene_names())
     raise RuntimeError(f"gene set {set_name!r} has unknown provider {provider!r}")
 
 
