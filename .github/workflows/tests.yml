@@ -28,7 +28,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.13"
           cache: "pip"
 
       - name: Install dependencies
@@ -93,16 +93,19 @@ jobs:
         run: python scripts/check_dev_install.py
 
       - name: Run unit tests (with coverage)
-        if: matrix.python-version == '3.11' && matrix.pandas == '>=3'
+        if: matrix.python-version == '3.13' && matrix.pandas == '>=3'
+        env:
+          # PEP 669 sys.monitoring avoids ~2x sys.settrace overhead on Python 3.12+.
+          COVERAGE_CORE: sysmon
         run: |
-          # Coverage is measured once, on 3.11, and combined with the
-          # integration job's half in the `coverage` job below.  Record
+          # Coverage is measured once, on 3.13 with sys.monitoring, and combined
+          # with the integration job's half in the `coverage` job below. Record
           # resource usage so #566's memory trend stays visible.
           /usr/bin/time -v pytest tests/ -m "not integration" -n auto --cov=hitlist
           mv .coverage .coverage.unit
 
       - name: Upload unit coverage data
-        if: matrix.python-version == '3.11' && matrix.pandas == '>=3'
+        if: matrix.python-version == '3.13' && matrix.pandas == '>=3'
         uses: actions/upload-artifact@v7
         with:
           name: coverage-unit
@@ -112,7 +115,7 @@ jobs:
           retention-days: 1
 
       - name: Run unit tests (no coverage)
-        if: matrix.python-version != '3.11' || matrix.pandas != '>=3'
+        if: matrix.python-version != '3.13' || matrix.pandas != '>=3'
         run: |
           # Same marker filter as the 3.11 leg above. These legs have no
           # corpus, so an integration test that forgot to guard for one
@@ -145,10 +148,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up Python 3.11
+      - name: Set up Python 3.13
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.13"
           cache: "pip"
 
       - name: Install dependencies
@@ -205,6 +208,9 @@ jobs:
           key: hitlist-corpus-${{ env.CORPUS_VERSION }}-${{ env.CORPUS_MANIFEST_SHA256 }}
 
       - name: Run integration tests (with coverage)
+        env:
+          # PEP 669 sys.monitoring avoids ~2x sys.settrace overhead on Python 3.12+.
+          COVERAGE_CORE: sysmon
         run: |
           # The v2 corpus repeatedly lost its hosted runner with two corpus
           # workers, and still did with one (#566). The serial fixture also
@@ -251,7 +257,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.13"
           cache: "pip"
 
       - name: Install coverage

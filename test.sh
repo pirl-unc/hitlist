@@ -52,6 +52,9 @@
 #                                      memory probe fails (default: 0)
 #   TEST_SH_PROFILE                   report elapsed time and peak RSS per phase
 #                                      using /usr/bin/time (default: 1)
+#   TEST_SH_NO_COV                    set to 1 to omit --cov flags (default: 0;
+#                                      used by release-build.yml since coverage is
+#                                      already measured by Tests/coverage)
 #
 # --retry-memory retries a refused memory preflight once per phase, before
 # pytest starts. A passed phase is never replayed and test failures are not retried.
@@ -67,6 +70,7 @@ TEST_SH_CPU_RESERVE="${TEST_SH_CPU_RESERVE:-}"
 TEST_SH_MEMORY_RETRY_DELAY_SECONDS="${TEST_SH_MEMORY_RETRY_DELAY_SECONDS:-120}"
 TEST_SH_ALLOW_UNKNOWN_MEMORY="${TEST_SH_ALLOW_UNKNOWN_MEMORY:-0}"
 TEST_SH_PROFILE="${TEST_SH_PROFILE:-1}"
+TEST_SH_NO_COV="${TEST_SH_NO_COV:-0}"
 
 log() { printf '[test.sh] %s\n' "$*" >&2; }
 
@@ -335,6 +339,15 @@ run_pytest() {
     fi
 }
 
+light_cov_args=(--cov=hitlist/)
+integration_cov_args=(--cov=hitlist/ --cov-append --cov-report=term-missing)
+default_cov_args=(--cov=hitlist/ --cov-report=term-missing)
+if [[ "$TEST_SH_NO_COV" == "1" ]]; then
+    light_cov_args=()
+    integration_cov_args=()
+    default_cov_args=()
+fi
+
 if (( run_all )); then
     # Two processes, not one (#483): the integration pass starts with a
     # clean interpreter instead of inheriting whatever ~1500 preceding
@@ -345,12 +358,12 @@ if (( run_all )); then
         # tests (pytest exit 5 = no tests collected). Allow exit 5 in one phase
         # when the other phase exits 0; propagate 5 if neither collects tests.
         light_rc=0
-        run_pytest "$PER_WORKER_GB" "not integration" --cov=hitlist/ || light_rc=$?
+        run_pytest "$PER_WORKER_GB" "not integration" ${light_cov_args[@]+"${light_cov_args[@]}"} || light_rc=$?
         if (( light_rc != 0 && light_rc != 5 )); then
             exit "$light_rc"
         fi
         integration_rc=0
-        run_pytest "$INTEGRATION_PER_WORKER_GB" "integration" --cov=hitlist/ --cov-append --cov-report=term-missing || integration_rc=$?
+        run_pytest "$INTEGRATION_PER_WORKER_GB" "integration" ${integration_cov_args[@]+"${integration_cov_args[@]}"} || integration_rc=$?
         if (( integration_rc != 0 && integration_rc != 5 )); then
             exit "$integration_rc"
         fi
@@ -358,9 +371,9 @@ if (( run_all )); then
             exit 5
         fi
     else
-        run_pytest "$PER_WORKER_GB" "not integration" --cov=hitlist/
-        run_pytest "$INTEGRATION_PER_WORKER_GB" "integration" --cov=hitlist/ --cov-append --cov-report=term-missing
+        run_pytest "$PER_WORKER_GB" "not integration" ${light_cov_args[@]+"${light_cov_args[@]}"}
+        run_pytest "$INTEGRATION_PER_WORKER_GB" "integration" ${integration_cov_args[@]+"${integration_cov_args[@]}"}
     fi
 else
-    run_pytest "$PER_WORKER_GB" "not integration" --cov=hitlist/ --cov-report=term-missing
+    run_pytest "$PER_WORKER_GB" "not integration" ${default_cov_args[@]+"${default_cov_args[@]}"}
 fi

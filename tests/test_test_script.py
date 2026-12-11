@@ -36,6 +36,7 @@ def _stub_env(
         "TEST_SH_UNIT_MAX",
         "TEST_SH_INTEGRATION_MAX",
         "TEST_SH_CPU_RESERVE",
+        "TEST_SH_NO_COV",
         "CI",
         "GITHUB_ACTIONS",
     ):
@@ -531,3 +532,31 @@ def test_phase_specific_worker_caps_and_cpu_reserve(tmp_path):
     light_ci, integration_ci = _split_invocations(result_ci.stdout.splitlines())
     assert light_ci[:4] == ["-m", "pytest", "-n", "4"]
     assert integration_ci[:4] == ["-m", "pytest", "-n", "1"]
+
+
+def test_no_cov_omits_coverage_flags_in_all_and_default_modes(tmp_path):
+    """TEST_SH_NO_COV=1 omits --cov flags in both --all and default modes so
+    release-build.yml does not pay redundant tracing overhead when Tests/coverage
+    already measures coverage."""
+    env = _stub_env(
+        tmp_path,
+        1_000_000,
+        0,
+        probe_fails=False,
+        worker_min=1,
+        worker_max=2,
+        TEST_SH_NO_COV="1",
+    )
+    res_all = subprocess.run(
+        ["bash", str(SCRIPT), "--all"], env=env, capture_output=True, text=True
+    )
+    assert res_all.returncode == 0, res_all.stderr
+    light, integration = _split_invocations(res_all.stdout.splitlines())
+    assert not any(a.startswith("--cov") for a in light), light
+    assert not any(a.startswith("--cov") for a in integration), integration
+    assert "-vv" in integration
+
+    res_def = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, text=True)
+    assert res_def.returncode == 0, res_def.stderr
+    (single,) = _split_invocations(res_def.stdout.splitlines())
+    assert not any(a.startswith("--cov") for a in single), single
