@@ -92,6 +92,9 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Pan troglodytes
+  mhc_groove_species: Pan troglodytes
+  mhc_stalk_species: Pan troglodytes
+  b2m_species: Homo sapiens
   supported_foreign_species: ''
   reviewed_candidate_species: Bos taurus;Homo sapiens
   species_context_note: Human source peptides on Patr-AL are explained by the human transfectant. Bovine
@@ -174,6 +177,9 @@ records:
   in_vivo_host_species: Mus musculus
   lineage_host_species: ''
   introduced_mhc_species: Homo sapiens
+  mhc_groove_species: Homo sapiens
+  mhc_stalk_species: Homo sapiens
+  b2m_species: ''
   supported_foreign_species: ''
   reviewed_candidate_species: Homo sapiens;Mus musculus
   species_context_note: Mouse-source ligands on human HLA-DR1 are supported by the transgenic system.
@@ -192,6 +198,9 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Homo sapiens
+  mhc_groove_species: Homo sapiens
+  mhc_stalk_species: Homo sapiens
+  b2m_species: Homo sapiens
   supported_foreign_species: ''
   reviewed_candidate_species: Homo sapiens
   species_context_note: The presenting line is human C1R. Macaca mulatta is the origin of the comparison
@@ -209,6 +218,9 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Macaca mulatta
+  mhc_groove_species: Macaca mulatta
+  mhc_stalk_species: Macaca mulatta
+  b2m_species: Homo sapiens
   supported_foreign_species: ''
   reviewed_candidate_species: Homo sapiens
   species_context_note: Human-source peptides on macaque MHC are expected in this explicitly transfected
@@ -250,6 +262,9 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Canis lupus familiaris
+  mhc_groove_species: Canis lupus familiaris
+  mhc_stalk_species: Canis lupus familiaris
+  b2m_species: Homo sapiens
   supported_foreign_species: ''
   reviewed_candidate_species: Canis lupus familiaris;Homo sapiens
   species_context_note: Human-source ligands on canine MHC are supported by the transfectant. The cells
@@ -268,6 +283,9 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Canis lupus familiaris
+  mhc_groove_species: Canis lupus familiaris
+  mhc_stalk_species: Canis lupus familiaris
+  b2m_species: Homo sapiens
   supported_foreign_species: ''
   reviewed_candidate_species: Canis lupus familiaris;Homo sapiens
   species_context_note: Human-source ligands on canine MHC are supported by the transfectant. The cells
@@ -287,6 +305,9 @@ records:
   in_vivo_host_species: Rattus norvegicus
   lineage_host_species: ''
   introduced_mhc_species: Homo sapiens
+  mhc_groove_species: Homo sapiens
+  mhc_stalk_species: Homo sapiens
+  b2m_species: Homo sapiens
   supported_foreign_species: ''
   reviewed_candidate_species: Homo sapiens;Rattus norvegicus
   species_context_note: Rat-source peptides on human HLA-B27 are supported. The MS search used the rat
@@ -304,6 +325,9 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Equus caballus
+  mhc_groove_species: Equus caballus
+  mhc_stalk_species: Equus caballus
+  b2m_species: Mus musculus
   supported_foreign_species: ''
   reviewed_candidate_species: Mus musculus
   species_context_note: Mouse-source ligands on equine MHC are explained by the P815 transfectant. The
@@ -337,6 +361,9 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Homo sapiens
+  mhc_groove_species: Homo sapiens
+  mhc_stalk_species: Homo sapiens
+  b2m_species: Homo sapiens
   supported_foreign_species: ''
   reviewed_candidate_species: Homo sapiens
   species_context_note: These are cultured human transfectants and must be kept distinct from the transgenic-rat
@@ -353,6 +380,9 @@ records:
   in_vivo_host_species: Rattus norvegicus
   lineage_host_species: ''
   introduced_mhc_species: Homo sapiens
+  mhc_groove_species: Homo sapiens
+  mhc_stalk_species: Homo sapiens
+  b2m_species: Homo sapiens
   supported_foreign_species: ''
   reviewed_candidate_species: Homo sapiens;Rattus norvegicus
   species_context_note: Rat-source peptides on human HLA-B27 are supported. The paper does not make a
@@ -369,6 +399,9 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Mus musculus
+  mhc_groove_species: Mus musculus
+  mhc_stalk_species: Mus musculus
+  b2m_species: Homo sapiens
   supported_foreign_species: ''
   reviewed_candidate_species: Homo sapiens
   species_context_note: Human-source ligands on mouse H-2q are supported for the transfected human-cell
@@ -562,6 +595,9 @@ records:
   presenting_species: Homo sapiens
   in_vivo_host_species: ''
   introduced_mhc_species: Canis lupus familiaris
+  mhc_groove_species: Canis lupus familiaris
+  mhc_stalk_species: Canis lupus familiaris
+  b2m_species: Homo sapiens
   species_context_note: Human peptide-source cells express introduced canine MHC; this is not native canine
     protein translation. DLA-88*501:01 construct is reported with AA21 P > L.
 - pmid: 42199926
@@ -596,6 +632,9 @@ records:
   in_vivo_host_species: Mus musculus
   lineage_host_species: ''
   introduced_mhc_species: Homo sapiens
+  mhc_groove_species: Homo sapiens
+  mhc_stalk_species: ''
+  b2m_species: Homo sapiens
   effector_species: ''
   mhc_donor_individual: ''
   supported_foreign_species: ''
@@ -617,6 +656,9 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Homo sapiens
+  mhc_groove_species: Homo sapiens
+  mhc_stalk_species: Homo sapiens
+  b2m_species: ''
   effector_species: ''
   mhc_donor_individual: ''
   supported_foreign_species: ''
@@ -658,6 +700,9 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Homo sapiens
+  mhc_groove_species: Homo sapiens
+  mhc_stalk_species: Homo sapiens
+  b2m_species: ''
   effector_species: ''
   mhc_donor_individual: ''
   supported_foreign_species: ''
@@ -679,6 +724,9 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Mus musculus
+  mhc_groove_species: Mus musculus
+  mhc_stalk_species: Mus musculus
+  b2m_species: Homo sapiens
   effector_species: ''
   mhc_donor_individual: ''
   supported_foreign_species: ''
@@ -762,6 +810,9 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Mus musculus
+  mhc_groove_species: Mus musculus
+  mhc_stalk_species: Mus musculus
+  b2m_species: Homo sapiens
   effector_species: ''
   mhc_donor_individual: ''
   supported_foreign_species: ''
@@ -783,6 +834,10 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Mus musculus
+  mhc_groove_species: Mus musculus
+  mhc_stalk_species: Mus musculus
+  mhc_stalk_allele: H2-Db
+  b2m_species: Homo sapiens
   effector_species: ''
   mhc_donor_individual: ''
   supported_foreign_species: ''
@@ -990,6 +1045,9 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Mus musculus
+  mhc_groove_species: Mus musculus
+  mhc_stalk_species: Mus musculus
+  b2m_species: Homo sapiens
   effector_species: ''
   mhc_donor_individual: ''
   supported_foreign_species: ''
@@ -1196,6 +1254,9 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Bos taurus
+  mhc_groove_species: Bos taurus
+  mhc_stalk_species: Bos taurus
+  b2m_species: ''
   effector_species: ''
   mhc_donor_individual: ''
   supported_foreign_species: Bos taurus
@@ -1350,7 +1411,11 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: ''
+  mhc_groove_species: Mus musculus
+  mhc_stalk_species: Mus musculus
+  b2m_species: Mus musculus
   effector_species: Mus musculus
+  effector_receptor_family: tcr_cd8
   mhc_donor_individual: ''
   supported_foreign_species: ''
   reviewed_candidate_species: Mus musculus
@@ -1369,7 +1434,11 @@ records:
   in_vivo_host_species: ''
   lineage_host_species: ''
   introduced_mhc_species: Mus musculus
+  mhc_groove_species: Mus musculus
+  mhc_stalk_species: Mus musculus
+  b2m_species: Homo sapiens
   effector_species: Mus musculus
+  effector_receptor_family: tcr_cd8
   mhc_donor_individual: ''
   supported_foreign_species: ''
   reviewed_candidate_species: Homo sapiens;Mus musculus
@@ -1425,7 +1494,9 @@ records:
   in_vivo_host_species: Mus musculus
   lineage_host_species: ''
   introduced_mhc_species: Homo sapiens
+  mhc_groove_species: Homo sapiens
   effector_species: Mus musculus
+  effector_receptor_family: tcr_cd8
   mhc_donor_individual: ''
   supported_foreign_species: ''
   reviewed_candidate_species: Homo sapiens;Mus musculus
