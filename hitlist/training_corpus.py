@@ -207,7 +207,11 @@ def derive_sample_processing_stages(
     ]
     # Deduplicate while preserving biological stage order
     seen: set[str] = set()
-    included_list = [s for s in ordered_inc if not (s in seen or seen.add(s))]
+    included_list: list[str] = []
+    for stage in ordered_inc:
+        if stage not in seen:
+            seen.add(stage)
+            included_list.append(stage)
     excluded_list = sorted(excluded_set)
     absent = ";".join(sorted(set(ko_genes)))
     return pathway, ";".join(included_list), ";".join(excluded_list), "", absent
@@ -397,23 +401,32 @@ def _assign_joint_splits(
         if ra != rb:
             parent[rb] = ra
 
+    pmids_list: list[Any] = assigned["pmid"].tolist()
+    eids_list: list[str] = [str(x) for x in assigned["evidence_row_id"].tolist()]
+    cids_list: list[str] = [str(x or "").strip() for x in assigned["condition_id"].tolist()]
+    weights_list: list[int] = [int(x) for x in units_df["weight"].tolist()]
+    comp_ids_list: list[str] = (
+        [str(x or "").strip() for x in assigned["lineage_component_id"].tolist()]
+        if "lineage_component_id" in assigned.columns
+        else [""] * n_u
+    )
+
     by_key: dict[tuple[str, str], int] = {}
     for idx in range(n_u):
-        p_val = assigned.at[idx, "pmid"]
+        p_val = pmids_list[idx]
         if pd.notna(p_val):
             k = ("pmid", str(int(p_val)))
             if k in by_key:
                 _union(by_key[k], idx)
             else:
                 by_key[k] = idx
-        if "lineage_component_id" in assigned.columns:
-            comp_id = str(assigned.at[idx, "lineage_component_id"] or "").strip()
-            if comp_id and comp_id not in {"[]", "nan", "None", "<NA>"}:
-                k = ("component", comp_id)
-                if k in by_key:
-                    _union(by_key[k], idx)
-                else:
-                    by_key[k] = idx
+        comp_id = comp_ids_list[idx]
+        if comp_id and comp_id not in {"[]", "nan", "None", "<NA>"}:
+            k = ("component", comp_id)
+            if k in by_key:
+                _union(by_key[k], idx)
+            else:
+                by_key[k] = idx
 
     # Deterministically assign each merged component to train/val/test via
     # weight-balanced greedy assignment seeded by component key + seed.
@@ -421,15 +434,15 @@ def _assign_joint_splits(
     for idx in range(n_u):
         comp_members.setdefault(_find(idx), []).append(idx)
 
-    total_weight = sum(int(units_df.at[i, "weight"]) for i in range(n_u))
+    total_weight = sum(weights_list)
     active_parts = [p for p, frac in fractions.items() if frac > 0]
     target_weights = {p: fractions[p] * total_weight for p in active_parts}
     assigned_weights = dict.fromkeys(active_parts, 0.0)
 
     comp_order: list[tuple[int, str, int]] = []
     for root, members in comp_members.items():
-        w = sum(int(units_df.at[i, "weight"]) for i in members)
-        rep = min(str(assigned.at[i, "evidence_row_id"]) for i in members)
+        w = sum(weights_list[i] for i in members)
+        rep = min(eids_list[i] for i in members)
         h = hashlib.sha256(f"{seed}:{rep}".encode()).hexdigest()
         comp_order.append((w, h, root))
     # Place largest components first for tight weight balance; break ties by hash.
@@ -467,9 +480,9 @@ def _assign_joint_splits(
     group_map: dict[str, str] = {}
     for idx in range(n_u):
         part = final_parts[idx]
-        eid = str(assigned.at[idx, "evidence_row_id"])
-        p_val = assigned.at[idx, "pmid"]
-        cid = str(assigned.at[idx, "condition_id"] or "").strip()
+        eid = eids_list[idx]
+        p_val = pmids_list[idx]
+        cid = cids_list[idx]
         if pd.notna(p_val):
             p = int(p_val)
             pair_map[(p, cid)] = part
