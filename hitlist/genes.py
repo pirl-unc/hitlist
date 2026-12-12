@@ -176,9 +176,59 @@ def _genes_from_provider(provider: str, *, set_name: str) -> list[str]:
     a broken install raises a clear, actionable error.
     """
     if provider == "oncoref":
+        try:
+            import oncoref
+        except ImportError as e:
+            raise RuntimeError(
+                f"gene set {set_name!r} is sourced from the 'oncoref' package, "
+                f"which could not be imported. Repair the install with:\n"
+                f'    pip install --upgrade "hitlist"'
+            ) from e
+
+        antigens = getattr(oncoref, "antigens", None)
+        if antigens is None and hasattr(oncoref, "__path__"):
+            try:
+                from oncoref import antigens as _antigens
+
+                antigens = _antigens
+            except ImportError:
+                antigens = None
+
+        if antigens is not None and (hasattr(antigens, "gene_ids") or hasattr(antigens, "table")):
+            from oncoref.gene_ids import canonical_gene_symbol
+
+            raw_ids: list[str] = []
+            if hasattr(antigens, "gene_ids"):
+                raw_ids = sorted(
+                    str(v).strip()
+                    for v in antigens.gene_ids(set_name, species="human")
+                    if str(v).strip()
+                )
+            else:
+                table = antigens.table(set_name, species="human")
+                for cell in table.get("member_gene_ids", []):
+                    if isinstance(cell, str):
+                        text = cell.strip()
+                        parsed = json.loads(text) if text.startswith("[") else [text]
+                    elif isinstance(cell, (list, tuple, set)):
+                        parsed = list(cell)
+                    else:
+                        parsed = []
+                    raw_ids.extend(str(v).strip() for v in parsed if str(v).strip())
+
+            symbols: set[str] = set()
+            for item in raw_ids:
+                if _is_ensembl_gene_id(item):
+                    sym = canonical_gene_symbol(item)
+                    if sym:
+                        symbols.add(sym)
+                else:
+                    symbols.add(item)
+            return sorted(symbols)
+
+        # Compatibility fallback for older oncoref<1.66 installs without oncoref.antigens (#1131).
         import warnings
 
-        # Scoped suppression until oncoref.antigens migration (#1131).
         with warnings.catch_warnings():
             warnings.filterwarnings(
                 "ignore", message=r".*oncoref\.cta.*", category=DeprecationWarning

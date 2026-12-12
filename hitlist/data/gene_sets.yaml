@@ -9,11 +9,9 @@
 gene_sets:
   # Cancer-testis antigens — germline/reproductive-restricted genes re-expressed
   # in cancer.  NOT hand-maintained here: sourced from the `oncoref` package,
-  # which holds the authoritative candidate list (published resources and
-  # supplementary nominations) and applies the HPA reproductive/thymus tissue-restriction filter
-  # (protein + RNA modalities, with confidence tiers).  load_gene_set("CTA") ->
-  # oncoref.cta.cta_gene_names() = the restriction-PASSING, expressed panel
-  # OncoRef is an optional dependency (install hitlist[cta]).
+  # which holds the authoritative candidate list and normal-tissue restriction
+  # screen.  load_gene_set("CTA") -> oncoref.antigens.gene_ids("CTA", species="human")
+  # resolved to HGNC symbols (falling back to legacy oncoref.cta on older oncoref).
   #
   # To change the filtering (candidates, restriction thresholds, manual
   # overrides), edit `oncoref`, not this file — that's where the
@@ -21,7 +19,7 @@ gene_sets:
   CTA:
     description: >
       Cancer-testis antigens — germline-restricted genes re-expressed in cancer.
-      Sourced from oncoref (CTpedia + daSilva2017 candidates, HPA
-      reproductive/thymus restriction filter).
-    source: "oncoref.cta.cta_gene_names()"
+      Sourced from oncoref.antigens (falling back to legacy oncoref.cta on older
+      oncoref installs).
+    source: "oncoref.antigens.gene_ids('CTA', species='human')"
     provider: oncoref
