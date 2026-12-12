@@ -1,5 +1,12 @@
 # Active Hitlist Tasks
 
+## Wave 6: OncoRef Migration (`#1131`), Engineered Yeast-Display MHC (`#1126`) & `ci-corpus-v9` (`#678`) (`v2.120.0`–`v2.122.0`)
+
+- [x] **`v2.119.1` (`#1133`, merged `#1136`)**: Guarded empty `changed` mask on `mhc_allele_set_size` assignment in `hitlist/observations.py:_load_peptide_index` under pandas 3 Arrow string dtype.
+- [x] **`v2.120.0` (`#1131` `oncoref.antigens` migration)**: Added explicit `cta_policy="antigens"` selector (`_load_antigens_policy()` in `hitlist/cta_expression.py` + `--cta-policy antigens` in `hitlist/cli_evidence.py`) backed by `oncoref.antigens.table("all", species="human")` and `oncoref.antigens.summary(species="human")` with zero `DeprecationWarning` while preserving `#852` pinned historical policy contracts; migrated `hitlist/genes.py` (`load_gene_set("CTA")`) and `hitlist/data/gene_sets.yaml` to prefer `oncoref.antigens.gene_ids("CTA", species="human")` with compatibility fallback to legacy `oncoref.cta` on `oncoref<1.66`.
+- [ ] **`v2.121.0` (`#1126` Engineered Single-Chain MHC-II/I & Decoupled Peptide Display)**: Add `SCHEMA_VERSION = 4` construct architecture contract (`mhc_construct_architecture`, `grooves_on_same_chain`, `peptide_covalently_tethered`, `display_enrichment_score`, `enrichment_round`) and ingest Rappazzo 2020, Huisman 2022, Huisman 2023 JBC, and Holec 2025.
+- [ ] **`v2.122.0` (`#678` `ci-corpus-v9` + `training_corpus/v9`)**: Rebuild `processing_assays.parquet` and frozen corpus/training export materializing `v2.115.0`–`v2.121.0` LoD/LLOQ bounds, chimeric stalk/receptor metadata, Wave B/C (+74.6K rows), and `#1126` Birnbaum yeast-display (+842.9K rows), and switch CI/release workflows to `ci-corpus-v9`.
+
 ## Wave 2–5: Curation Completion, `ci-corpus-v8`, LoD/LLOQ, CI Speedup & `#1128` (`v2.106.0`–`v2.119.0`)
 
 - [x] **`v2.116.0` (CI & Release-Build Speedup + `#1131` OncoRef 1.66.2 compat)**: Added `TEST_SH_NO_COV=1` to `test.sh` and enabled it in `.github/workflows/release-build.yml` (skipping redundant `--cov` tracing during release builds while `Tests/coverage` still measures coverage on every PR & push to `main`), moved `Tests` coverage collection from Python 3.11 (`sys.settrace`) to Python 3.13 with `COVERAGE_CORE=sysmon` (PEP 669 `sys.monitoring`), and scoped legacy `oncoref.cta`/`oncoref.cta_selection` deprecation warnings introduced in `oncoref==1.66.2` (filed tracking issue `#1131`).
