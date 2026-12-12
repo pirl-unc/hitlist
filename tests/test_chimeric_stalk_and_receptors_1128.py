@@ -345,7 +345,7 @@ def test_tcell_immunogenicity_bundle_emits_chimeric_stalk_and_receptor_columns(t
 
 
 def test_processing_assays_schema_v3_domain_and_receptor_validation():
-    assert PROCESSING_ASSAYS_SCHEMA_VERSION == 3
+    assert PROCESSING_ASSAYS_SCHEMA_VERSION >= 3
     for col in (
         "mhc_groove_species",
         "mhc_stalk_species",
@@ -365,6 +365,7 @@ def test_processing_assays_schema_v3_domain_and_receptor_validation():
     df.loc[0, "included_processing_stages"] = "mhc_binding"
     df.loc[0, "excluded_processing_stages"] = "proteasome"
     df.loc[0, "mhc_construct"] = "soluble_recombinant"
+    df.loc[0, "mhc_construct_architecture"] = "native_class1_heavy_b2m"
     df.loc[0, "extraction_method"] = "purified_in_vitro"
     df.loc[0, "perturbation_mode"] = "none"
     df.loc[0, "splice_type"] = "none"

@@ -1346,3 +1346,295 @@ studies:
       PMC7002201) and structural comparison (PMID 34194421 / PMC8236899) characterize
       ancient nurse shark MHC Class I lineages (Gici-UAA); no public machine-readable
       elution or quantitative binding table is currently deposited.
+
+  # ---------------------------------------------------------------------------
+  # Engineered single-chain MHC-II/I yeast-display & decoupled peptide display (#1126)
+  # ---------------------------------------------------------------------------
+
+  - dataset_id: rappazzo_2020_scmhc2_yeast
+    pmid: 32887877
+    doi: "10.1038/s41467-020-18204-2"
+    study_label: "Rappazzo, Huisman & Birnbaum 2020 — Single-chain MHC-II yeast display (HLA-DRB1*04:01 ± HLA-DM, *04:02) + IC50 validation"
+    stage: "engineered_yeast_display_mhc"
+    processing_pathway: "purified_mhc_binding"
+    active_machinery:
+      - HLA-DRA*01:01
+      - HLA-DRB1*04:01
+      - HLA-DRB1*04:02
+      - HLA-DM
+    absent_machinery: []
+    mhc_construct: "yeast_display_single_chain"
+    mhc_construct_architecture: "engineered_single_chain_class2"
+    grooves_on_same_chain: true
+    peptide_covalently_tethered: true
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "yeast_display_scmhc2_3c_cleavage_hla_dm_exchange"
+    organism_name: "Homo sapiens"
+    source_organism: "synthetic_library"
+    mhc_species: "Homo sapiens"
+    mhc_class: "II"
+    endpoints:
+      - yeast_display_mhc_binding
+      - mhc_binding_ic50
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "41467_2020_18204_MOESM4_ESM.xlsx"
+        url: "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-020-18204-2/MediaObjects/41467_2020_18204_MOESM4_ESM.xlsx"
+        sha256: "23ba9636984bd55f53e55c30692aabc0da138c74ec3a24d74a1270fa148613c2"
+        description: "Supplementary Data 1 (PMC7473865): multi-round (R0-R5) yeast-displayed single-chain MHC-II libraries for HLA-DRB1*04:01 9-mer (+/- HLA-DM), 13-mer, and HLA-DRB1*04:02 9-mer"
+      - filename: "41467_2020_18204_MOESM6_ESM.xlsx"
+        url: "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-020-18204-2/MediaObjects/41467_2020_18204_MOESM6_ESM.xlsx"
+        sha256: "4e4a49a0c61f82d3321ae53aa4a46b52d7de6c2c60aa58db1e59b88e858e0ef2"
+        description: "Source Data (PMC7473865): soluble HLA-DRB1*04:01 competitive binding IC50 (nM) validation tables (Fig3B, Fig5F, SuppFig6C, SuppFig10)"
+    notes: >
+      Repertoire-scale yeast-displayed single-chain MHC-II libraries (Nature
+      Communications 2020, PMID 32887877, PMC7473865). Ingests all Round 4-5
+      multi-round enriched 15-mer peptides (enrichment_round in {4, 5}) across
+      HLA-DRB1*04:01 9-mer (+HLA-DM vs -HLA-DM paired editing contrast),
+      HLA-DRB1*04:01 13-mer (+HLA-DM), and HLA-DRB1*04:02 9-mer (+HLA-DM), plus
+      soluble free-peptide IC50 validation rows from Source Data MOESM6.
+
+  - dataset_id: huisman_2022_pathogen_scmhc2
+    pmid: 35781135
+    doi: "10.7554/eLife.78589"
+    study_label: "Huisman, Dai, Gifford & Birnbaum 2022 — Single-chain MHC-II yeast display of SARS-CoV-2, SARS-CoV, Dengue 1-4 & Zika proteomes"
+    stage: "engineered_yeast_display_mhc"
+    processing_pathway: "purified_mhc_binding"
+    active_machinery:
+      - HLA-DRA*01:01
+      - HLA-DRB1*04:01
+      - HLA-DRB1*04:02
+      - HLA-DRB1*04:04
+      - HLA-DM
+    absent_machinery: []
+    mhc_construct: "yeast_display_single_chain"
+    mhc_construct_architecture: "engineered_single_chain_class2"
+    grooves_on_same_chain: true
+    peptide_covalently_tethered: true
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "yeast_display_scmhc2_pathogen_tiled_library"
+    organism_name: "Homo sapiens"
+    source_organism: "Severe acute respiratory syndrome coronavirus 2"
+    mhc_species: "Homo sapiens"
+    mhc_class: "II"
+    endpoints:
+      - yeast_display_mhc_binding
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "elife-78589-supp1-v2.xlsx"
+        url: "https://cdn.elifesciences.org/articles/78589/elife-78589-supp1-v2.xlsx"
+        sha256: "f748d9f1bd061873901274ad5b5241de389100067fc15f629da7f33160b8e4a8"
+        description: "eLife 78589 Supplementary File 1 (PMC9292997): tiled SARS-CoV-2+SARS-CoV (1A) and Dengue 1-4 + Zika + control (1C) 15-mer libraries with R0-R4 doped and undoped positive/negative sort-gate NGS read counts"
+    notes: >
+      Defined pathogen-proteome single-chain MHC-II yeast-display libraries
+      (eLife 2022, PMID 35781135, PMC9292997). Ingests all designed viral and
+      benchmark 15-mer peptides (excluding random doped background) across
+      HLA-DRB1*04:01, *04:02, and *04:04 with explicit undoped positive vs.
+      negative sort-gate log2 enrichment scores (display_enrichment_score) and
+      doped R4/R0 counts, capturing both binders and explicit non-binders.
+
+  - dataset_id: huisman_2023_peptide_display_mhc2
+    pmid: 36649909
+    doi: "10.1016/j.jbc.2023.102913"
+    study_label: "Huisman, Balivada & Birnbaum 2023 — Decoupled yeast linear peptide display across HLA-DR, HLA-DP, and HLA-DQ"
+    stage: "engineered_yeast_display_mhc"
+    processing_pathway: "purified_mhc_binding"
+    active_machinery:
+      - HLA-DRA*01:01
+      - HLA-DRB1*04:01
+      - HLA-DRB1*15:01
+      - HLA-DPA1*01:03
+      - HLA-DPB1*04:01
+      - HLA-DQA1*01:02
+      - HLA-DQB1*06:02
+      - HLA-DQB1*06:03
+    absent_machinery: []
+    mhc_construct: "yeast_display_decoupled_peptide"
+    mhc_construct_architecture: "native_class2_heterodimer"
+    grooves_on_same_chain: false
+    peptide_covalently_tethered: false
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "yeast_display_linear_peptide_soluble_mhc2_tetramer"
+    organism_name: "Homo sapiens"
+    source_organism: "synthetic_library"
+    mhc_species: "Homo sapiens"
+    mhc_class: "II"
+    endpoints:
+      - yeast_display_mhc_binding
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "PMC9971316_supplementaryFiles.zip"
+        url: "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC9971316/supplementaryFiles"
+        sha256: "69b9197a42aad610e228aec1a29458cdaf886fcc01a889e49afc31017cd8525c"
+        description: "EuropePMC CC-BY archive for JBC 2023 (PMC9971316) containing mmc1.xlsx (Round 3 enriched reads + register clusters across 6 HLA-DR/DP/DQ arms and Round 0 unselected library)"
+    notes: >
+      Decoupled yeast linear peptide display probed with soluble native MHC-II
+      heterodimers (JBC 2023, PMID 36649909, PMC9971316; grooves_on_same_chain=False,
+      peptide_covalently_tethered=False). Spans HLA-DRB1*04:01 (tetramer and monomer),
+      HLA-DRB1*15:01, HLA-DPA1*01:03/DPB1*04:01, HLA-DQA1*01:02/DQB1*06:02, and
+      HLA-DQA1*01:02/DQB1*06:03 with Round 3 read counts and R3/R0 log2 enrichment.
+
+  - dataset_id: holec_2025_sct_class1_yeast
+    pmid: 41264236
+    doi: "10.1073/pnas.2514741122"
+    study_label: "Holec et al. 2025 (Birnbaum Lab) — Engineered single-chain Class I MHC yeast display across 12 HLA-A/B/C alleles"
+    stage: "engineered_yeast_display_mhc"
+    processing_pathway: "purified_mhc_binding"
+    active_machinery:
+      - B2M
+    absent_machinery: []
+    mhc_construct: "yeast_display_single_chain"
+    mhc_construct_architecture: "engineered_single_chain_trimer_class1"
+    grooves_on_same_chain: true
+    peptide_covalently_tethered: true
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "yeast_display_single_chain_trimer_class1_defined_library"
+    organism_name: "Homo sapiens"
+    source_organism: "synthetic_library"
+    mhc_species: "Homo sapiens"
+    mhc_class: "I"
+    endpoints:
+      - yeast_display_mhc_binding
+    ingestion_status: "ingestible"
+    license_status: "github_public_companion_data"
+    source_assets:
+      - filename: "twist_ladder_complete.csv"
+        url: "https://raw.githubusercontent.com/birnbaumlab/Holec-et-al-2025/e64e59b513b8dba4ef196325f10b77ae7045d9f0/datasets/twist_ladder_complete.csv"
+        sha256: "0c91f52b82b3eaa8a87e984887f46f804e5422e722380db5788a3be1771b70b2"
+        description: "birnbaumlab/Holec-et-al-2025 pinned commit e64e59b5 defined Twist ladder library across 12 HLA-A/B/C alleles (PNAS 2025, PMID 41264236, PMC12663924)"
+    notes: >
+      High-throughput Class I single-chain trimer yeast surface display across
+      12 HLA-A/B/C alleles (HLA-A*02:01, A*24:02, A*68:01, B*35:02, B*35:03,
+      B*52:01, B*55:02, B*57:01, C*01:02, C*04:01, C*06:02, C*12:02; PNAS 2025,
+      PMID 41264236, PMC12663924). Computes exact author-defined log2(after/before)
+      enrichment scores across IEDB, NetMHC, and explicit Neg control peptides.
+
+  - dataset_id: birnbaum_2014_scmhc2_tcr
+    pmid: 24855945
+    doi: "10.1016/j.cell.2014.03.047"
+    study_label: "Birnbaum et al. 2014 — Single-chain MHC-II yeast display (I-Ek, HLA-DR15) TCR specificity"
+    stage: "engineered_yeast_display_mhc"
+    processing_pathway: "purified_mhc_binding"
+    active_machinery:
+      - H2-IEk
+      - HLA-DRB1*15:01
+    absent_machinery: []
+    mhc_construct: "yeast_display_single_chain"
+    mhc_construct_architecture: "engineered_single_chain_class2"
+    grooves_on_same_chain: true
+    peptide_covalently_tethered: true
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    organism_name: "Mus musculus"
+    mhc_species: "Mus musculus"
+    mhc_class: "II"
+    endpoints:
+      - yeast_display_mhc_binding
+    ingestion_status: "access_gated_or_manual_download"
+    license_status: "cell_press_open_archive"
+    notes: >
+      Primary-source audit (#1126): Cell 2014 (verified PMID 24855945, PMC4071348)
+      screened yeast-displayed single-chain I-Ek and HLA-DR15 libraries against
+      autoreactive and model TCRs; EuropePMC supplementaryFiles endpoint returns
+      HTTP 500 and publisher supplementary files require browser session.
+
+  - dataset_id: starwalt_2003_scmhc2_yeast
+    pmid: 12676983
+    doi: "10.1093/proeng/gzg018"
+    study_label: "Starwalt et al. 2003 — Directed evolution of single-chain MHC-II (I-Ag7) by yeast display"
+    stage: "engineered_yeast_display_mhc"
+    processing_pathway: "purified_mhc_binding"
+    active_machinery:
+      - H2-IAg7
+    absent_machinery: []
+    mhc_construct: "yeast_display_single_chain"
+    mhc_construct_architecture: "engineered_single_chain_class2"
+    grooves_on_same_chain: true
+    peptide_covalently_tethered: true
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    organism_name: "Mus musculus"
+    mhc_species: "Mus musculus"
+    mhc_class: "II"
+    endpoints:
+      - yeast_display_mhc_binding
+    ingestion_status: "no_public_machine_readable_table"
+    license_status: "oxford_academic_subscription"
+    notes: >
+      Primary-source audit (#1126): Protein Engineering 2003 (verified PMID 12676983)
+      engineered the foundational single-chain I-Ag7 yeast-display platform; no
+      machine-readable peptide-binding library table is deposited.
+
+  - dataset_id: wen_2008_2011_scmhc2_yeast
+    pmid: 18448115
+    doi: "10.1016/j.jim.2008.03.008"
+    study_label: "Wen et al. 2008 / 2011 — Single-chain HLA-DR yeast display for CD4+ epitope discovery"
+    stage: "engineered_yeast_display_mhc"
+    processing_pathway: "purified_mhc_binding"
+    active_machinery:
+      - HLA-DRA*01:01
+      - HLA-DRB1*01:01
+    absent_machinery: []
+    mhc_construct: "yeast_display_single_chain"
+    mhc_construct_architecture: "engineered_single_chain_class2"
+    grooves_on_same_chain: true
+    peptide_covalently_tethered: true
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    organism_name: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    mhc_class: "II"
+    endpoints:
+      - yeast_display_mhc_binding
+    ingestion_status: "no_public_machine_readable_table"
+    license_status: "pmc_open_access"
+    notes: >
+      Primary-source audit (#1126): Wen et al. J Immunol Methods 2008 (verified
+      PMID 18448115; note #1126 cited 18534621 which is a pediatric norovirus paper)
+      and PEDS 2011 (verified PMID 21752831, PMC3160208) describe yeast-displayed
+      single-chain HLA-DR constructs with small clone-level figures only.
+
+  - dataset_id: chimeric_groove_and_pocket_mutants_survey
+    pmid: 28636952
+    doi: "10.1016/j.immuni.2017.06.002"
+    study_label: "Dulberger 2017 HLA-F R62W/W62R open-groove mutants & disulfide-empty Class I literature audit"
+    stage: "engineered_yeast_display_mhc"
+    processing_pathway: "purified_mhc_binding"
+    active_machinery:
+      - B2M
+      - HLA-F
+    absent_machinery: []
+    mhc_construct: "disulfide_empty_recombinant"
+    mhc_construct_architecture: "engineered_disulfide_empty_class1"
+    grooves_on_same_chain: true
+    peptide_covalently_tethered: false
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    organism_name: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    mhc_class: "I"
+    endpoints:
+      - other
+    ingestion_status: "access_gated_or_manual_download"
+    license_status: "elsevier_cell_press_open_archive"
+    notes: >
+      Primary-source audit (#1126): Dulberger et al. Immunity 2017 (verified PMID
+      28636952, PMC5523829; note #1126 cited 28636951 which is a CCR5 structure
+      paper) characterizes open-groove HLA-F R62W/W62R pocket mutants; see also
+      dulberger_2017_hlaf_elution (Wave B) and mcshan_morozov_2021_tapbpr for
+      disulfide/TAPBPR-stabilized empty Class I constructs.

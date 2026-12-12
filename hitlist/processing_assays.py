@@ -33,6 +33,7 @@ import json
 import math
 import re
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 from collections.abc import Iterable
 from functools import lru_cache
@@ -53,7 +54,7 @@ from .downloads import data_dir
 from .parquet_io import atomic_write_parquet
 from .species_contexts import EFFECTOR_RECEPTOR_FAMILY_VALUES
 
-SCHEMA_VERSION: int = 3
+SCHEMA_VERSION: int = 4
 
 #: Allowed processing pathway / assay scope values (#1091, #1097).
 PROCESSING_PATHWAY_VALUES: frozenset[str] = frozenset(
@@ -298,7 +299,7 @@ _CLASS_II_WHOLE_CELL_STAGES: tuple[tuple[str, ...], tuple[str, ...]] = (
     ("tap_transport", "erap_trimming", "plc_tapasin_editing", "tapbpr_editing"),
 )
 
-#: Allowed MHC construct provenance values (#1091, #1097).
+#: Allowed MHC construct provenance values (#1091, #1097, #1126).
 MHC_CONSTRUCT_VALUES: frozenset[str] = frozenset(
     {
         "native_endogenous",
@@ -309,8 +310,22 @@ MHC_CONSTRUCT_VALUES: frozenset[str] = frozenset(
         "tapbpr_assisted_recombinant",
         "uv_exchange_recombinant",
         "yeast_display_single_chain",
+        "yeast_display_decoupled_peptide",
         "cell_surface_pulsed",
         "none",
+        "unknown",
+    }
+)
+
+#: Allowed MHC construct architecture classes (#1126).
+MHC_CONSTRUCT_ARCHITECTURE_VALUES: frozenset[str] = frozenset(
+    {
+        "native_class1_heavy_b2m",
+        "native_class2_heterodimer",
+        "engineered_single_chain_class2",
+        "engineered_single_chain_trimer_class1",
+        "engineered_disulfide_empty_class1",
+        "chimeric_groove_swap",
         "unknown",
     }
 )
@@ -378,6 +393,8 @@ ENDPOINT_FAMILY_VALUES: frozenset[str] = frozenset(
         "kir_binding",
         "nk_degranulation_ifng",
         "mhc_surface_stabilization",
+        "yeast_display_mhc_binding",
+        "mhc_binding_ic50",
         "small_molecule_reporter",
         "other",
     }
@@ -444,6 +461,9 @@ PROCESSING_ASSAY_COLUMNS: tuple[str, ...] = (
     "active_machinery",
     "absent_machinery",
     "mhc_construct",
+    "mhc_construct_architecture",
+    "grooves_on_same_chain",
+    "peptide_covalently_tethered",
     "extraction_method",
     "tapbpr_present",
     # Species, cell, tissue, MHC domain & effector-receptor identity (#1091, #1128)
@@ -508,6 +528,8 @@ PROCESSING_ASSAY_COLUMNS: tuple[str, ...] = (
     "upper_bound_value",
     "lod_basis",
     "log2_fc_vs_control",
+    "display_enrichment_score",
+    "enrichment_round",
     "adj_pvalue",
     "replicate_id",
     "eligibility_status",
@@ -525,12 +547,20 @@ _FLOAT_COLUMNS: frozenset[str] = frozenset(
         "lloq_value",
         "upper_bound_value",
         "log2_fc_vs_control",
+        "display_enrichment_score",
         "adj_pvalue",
     }
 )
-_INT_COLUMNS: frozenset[str] = frozenset({"pmid", "start_pos", "end_pos"})
+_INT_COLUMNS: frozenset[str] = frozenset({"pmid", "start_pos", "end_pos", "enrichment_round"})
 _BOOL_COLUMNS: frozenset[str] = frozenset(
-    {"tapbpr_present", "is_substrate_n_term", "is_substrate_c_term", "is_spliced"}
+    {
+        "tapbpr_present",
+        "grooves_on_same_chain",
+        "peptide_covalently_tethered",
+        "is_substrate_n_term",
+        "is_substrate_c_term",
+        "is_spliced",
+    }
 )
 
 
@@ -560,8 +590,78 @@ def split_machinery_tokens(value: object) -> frozenset[str]:
     return frozenset(normalized.split(";"))
 
 
+def derive_mhc_construct_architecture(mhc_construct: str, mhc_class: str = "") -> str:
+    """Derive canonical :data:`MHC_CONSTRUCT_ARCHITECTURE_VALUES` from construct + MHC class (#1126)."""
+    con = str(mhc_construct or "").strip()
+    cls = str(mhc_class or "").strip().upper()
+    if con == "yeast_display_single_chain":
+        if cls == "II":
+            return "engineered_single_chain_class2"
+        if cls == "I":
+            return "engineered_single_chain_trimer_class1"
+        return "unknown"
+    if con == "yeast_display_decoupled_peptide":
+        if cls == "II":
+            return "native_class2_heterodimer"
+        if cls == "I":
+            return "native_class1_heavy_b2m"
+        return "unknown"
+    if con == "disulfide_empty_recombinant":
+        return "engineered_disulfide_empty_class1"
+    if con in {
+        "native_endogenous",
+        "mhc_transfectant",
+        "mhc_transgenic",
+        "soluble_recombinant",
+        "tapbpr_assisted_recombinant",
+        "uv_exchange_recombinant",
+        "cell_surface_pulsed",
+    }:
+        if cls == "I":
+            return "native_class1_heavy_b2m"
+        if cls == "II":
+            return "native_class2_heterodimer"
+    return "unknown"
+
+
+def derive_grooves_on_same_chain(architecture: str) -> bool | None:
+    """Derive ``grooves_on_same_chain`` boolean from construct architecture (#1126)."""
+    arch = str(architecture or "").strip()
+    if arch in {
+        "native_class1_heavy_b2m",
+        "engineered_single_chain_class2",
+        "engineered_single_chain_trimer_class1",
+        "engineered_disulfide_empty_class1",
+    }:
+        return True
+    if arch == "native_class2_heterodimer":
+        return False
+    return None
+
+
+def derive_peptide_covalently_tethered(mhc_construct: str) -> bool | None:
+    """Derive ``peptide_covalently_tethered`` boolean from MHC construct (#1126)."""
+    con = str(mhc_construct or "").strip()
+    if con == "yeast_display_single_chain":
+        return True
+    if con in {
+        "yeast_display_decoupled_peptide",
+        "native_endogenous",
+        "mhc_transfectant",
+        "mhc_transgenic",
+        "soluble_recombinant",
+        "disulfide_empty_recombinant",
+        "tapbpr_assisted_recombinant",
+        "uv_exchange_recombinant",
+        "cell_surface_pulsed",
+    }:
+        return False
+    return None
+
+
 def validate_machinery_disjoint(active_series: pd.Series, absent_series: pd.Series) -> None:
     """Assert that no row lists the same machinery component in both active and absent sets."""
+    seen: set[tuple[str, str]] = set()
     for idx, (act_raw, abs_raw) in enumerate(
         zip(
             active_series.astype("string").fillna(""),
@@ -570,6 +670,10 @@ def validate_machinery_disjoint(active_series: pd.Series, absent_series: pd.Seri
     ):
         if not act_raw or not abs_raw:
             continue
+        pair = (act_raw, abs_raw)
+        if pair in seen:
+            continue
+        seen.add(pair)
         overlap = split_machinery_tokens(act_raw) & split_machinery_tokens(abs_raw)
         if overlap:
             raise ValueError(
@@ -580,12 +684,17 @@ def validate_machinery_disjoint(active_series: pd.Series, absent_series: pd.Seri
 
 def validate_processing_stages(included_series: pd.Series, excluded_series: pd.Series) -> None:
     """Validate stage tokens against :data:`PROCESSING_STAGE_VALUES` and enforce disjointness."""
+    seen: set[tuple[str, str]] = set()
     for idx, (inc_raw, exc_raw) in enumerate(
         zip(
             included_series.astype("string").fillna(""),
             excluded_series.astype("string").fillna(""),
         )
     ):
+        pair = (inc_raw, exc_raw)
+        if pair in seen:
+            continue
+        seen.add(pair)
         inc = split_machinery_tokens(inc_raw)
         exc = split_machinery_tokens(exc_raw)
         bad_inc = inc - PROCESSING_STAGE_VALUES
@@ -872,6 +981,7 @@ def validate_processing_assays_frame(df: pd.DataFrame) -> None:
     enum_checks = (
         ("processing_pathway", PROCESSING_PATHWAY_VALUES),
         ("mhc_construct", MHC_CONSTRUCT_VALUES),
+        ("mhc_construct_architecture", MHC_CONSTRUCT_ARCHITECTURE_VALUES),
         ("extraction_method", EXTRACTION_METHOD_VALUES),
         ("perturbation_mode", PERTURBATION_MODE_VALUES),
         ("splice_type", SPLICE_TYPE_VALUES),
@@ -941,6 +1051,23 @@ def validate_processing_assays_frame(df: pd.DataFrame) -> None:
             f"{int(bad_padj.sum())} row(s) have out-of-range adj_pvalue outside [0, 1]"
         )
 
+    rnd_s = pd.to_numeric(df["enrichment_round"], errors="coerce")
+    bad_rnd = rnd_s.notna() & (rnd_s < 0)
+    if bad_rnd.any():
+        raise ValueError(f"{int(bad_rnd.sum())} row(s) have negative enrichment_round")
+
+    # Invariant (#1126): single-chain architectures must not set grooves_on_same_chain=False.
+    arch_s = df["mhc_construct_architecture"].astype("string").fillna("")
+    same_s = df["grooves_on_same_chain"].astype("boolean")
+    bad_sc = arch_s.isin(
+        {"engineered_single_chain_class2", "engineered_single_chain_trimer_class1"}
+    ) & (~same_s).fillna(False)
+    if bad_sc.any():
+        raise ValueError(
+            f"{int(bad_sc.sum())} row(s) have single-chain MHC architecture with "
+            "grooves_on_same_chain=False"
+        )
+
     validate_lod_bounds_frame(df, allow_upper_bound=True)
 
 
@@ -962,6 +1089,9 @@ def _apply_processing_assay_defaults(out: pd.DataFrame) -> None:
     act_vals = out["active_machinery"].tolist()
     abs_vals = out["absent_machinery"].tolist()
     con_vals = out["mhc_construct"].tolist()
+    arch_vals = out["mhc_construct_architecture"].tolist()
+    same_chain_vals = out["grooves_on_same_chain"].tolist()
+    tether_vals = out["peptide_covalently_tethered"].tolist()
     org_vals = out["organism_name"].tolist()
     src_org_vals = out["source_organism"].tolist()
     mhc_sp_vals = out["mhc_species"].tolist()
@@ -996,6 +1126,28 @@ def _apply_processing_assay_defaults(out: pd.DataFrame) -> None:
             src_org_vals[i] = str(entry.get("source_organism") or org_vals[i] or "")
         if not mhc_sp_vals[i] and con_vals[i] != "none":
             mhc_sp_vals[i] = str(entry.get("mhc_species") or org_vals[i] or "")
+
+        # Construct architecture & topology defaults (#1126): row > YAML > derived
+        if not arch_vals[i] or arch_vals[i] == "unknown":
+            derived_arch = derive_mhc_construct_architecture(con_vals[i], cls_vals[i])
+            if derived_arch != "unknown":
+                arch_vals[i] = derived_arch
+            elif entry.get("mhc_construct_architecture"):
+                arch_vals[i] = str(entry["mhc_construct_architecture"])
+            else:
+                arch_vals[i] = "unknown"
+        if pd.isna(same_chain_vals[i]):
+            derived_same = derive_grooves_on_same_chain(arch_vals[i])
+            if derived_same is not None:
+                same_chain_vals[i] = derived_same
+            elif entry.get("grooves_on_same_chain") is not None:
+                same_chain_vals[i] = bool(entry["grooves_on_same_chain"])
+        if pd.isna(tether_vals[i]):
+            derived_tether = derive_peptide_covalently_tethered(con_vals[i])
+            if derived_tether is not None:
+                tether_vals[i] = derived_tether
+            elif entry.get("peptide_covalently_tethered") is not None:
+                tether_vals[i] = bool(entry["peptide_covalently_tethered"])
 
         # Cell & tissue
         if not cell_vals[i] and entry.get("cell_line_name"):
@@ -1056,6 +1208,9 @@ def _apply_processing_assay_defaults(out: pd.DataFrame) -> None:
 
     out["source_url"] = pd.Series(url_vals, index=out.index, dtype="string")
     out["source_sha256"] = pd.Series(sha_vals, index=out.index, dtype="string")
+    out["mhc_construct_architecture"] = pd.Series(arch_vals, index=out.index, dtype="string")
+    out["grooves_on_same_chain"] = pd.Series(same_chain_vals, index=out.index, dtype="boolean")
+    out["peptide_covalently_tethered"] = pd.Series(tether_vals, index=out.index, dtype="boolean")
     out["included_processing_stages"] = pd.Series(inc_vals, index=out.index, dtype="string")
     out["excluded_processing_stages"] = pd.Series(exc_vals, index=out.index, dtype="string")
     out["source_organism"] = pd.Series(src_org_vals, index=out.index, dtype="string")
@@ -1176,28 +1331,29 @@ def _apply_processing_assay_lod_defaults(out: pd.DataFrame) -> None:
 def _finalize_processing_assays_frame(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return empty_processing_assays_frame()
-    out = pd.DataFrame(index=df.index)
+    cols: dict[str, pd.Series] = {}
     for col in PROCESSING_ASSAY_COLUMNS:
         if col in _FLOAT_COLUMNS:
             if col in df.columns:
-                out[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
+                cols[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
             else:
-                out[col] = pd.Series(np.nan, index=df.index, dtype="float64")
+                cols[col] = pd.Series(np.nan, index=df.index, dtype="float64")
         elif col in _INT_COLUMNS:
             if col in df.columns:
-                out[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
+                cols[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
             else:
-                out[col] = pd.Series(pd.NA, index=df.index, dtype="Int64")
+                cols[col] = pd.Series(pd.NA, index=df.index, dtype="Int64")
         elif col in _BOOL_COLUMNS:
             if col in df.columns:
-                out[col] = df[col].astype("boolean")
+                cols[col] = df[col].astype("boolean")
             else:
-                out[col] = pd.Series(pd.NA, index=df.index, dtype="boolean")
+                cols[col] = pd.Series(pd.NA, index=df.index, dtype="boolean")
         else:
             if col in df.columns:
-                out[col] = df[col].astype("string").fillna("")
+                cols[col] = df[col].astype("string").fillna("")
             else:
-                out[col] = pd.Series("", index=df.index, dtype="string")
+                cols[col] = pd.Series("", index=df.index, dtype="string")
+    out = pd.DataFrame(cols, index=df.index)
 
     # Canonicalize sorted machinery token strings and default required enum sentinels.
     out["active_machinery"] = (
@@ -4312,6 +4468,1044 @@ def parse_cagi_2026_cyhv2_mhcii(zip_path: str | Path) -> pd.DataFrame:
     return _finalize_processing_assays_frame(pd.DataFrame(rows))
 
 
+_XLSX_COL_REF_RE = re.compile(r"^([A-Z]+)")
+
+
+def _xlsx_col_index(cell_ref: str) -> int:
+    m = _XLSX_COL_REF_RE.match(cell_ref)
+    if not m:
+        return -1
+    idx = 0
+    for ch in m.group(1):
+        idx = idx * 26 + (ord(ch) - 64)
+    return idx - 1
+
+
+def _resolve_xlsx_sheet_target(zf: zipfile.ZipFile, sheet_name: str) -> str:
+    """Resolve an Excel worksheet name to its internal ``xl/...xml`` zip member path."""
+    rel_map: dict[str, str] = {}
+    rels_path = "xl/_rels/workbook.xml.rels"
+    if rels_path in zf.namelist():
+        rels_root = ET.fromstring(zf.read(rels_path))
+        for elem in rels_root:
+            if elem.tag.endswith("}Relationship"):
+                rid = elem.attrib.get("Id", "")
+                target = elem.attrib.get("Target", "")
+                if rid and target:
+                    rel_map[rid] = target
+    wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
+    for elem in wb_root.iter():
+        if elem.tag.endswith("}sheet") and elem.attrib.get("name") == sheet_name:
+            rid = ""
+            for k, v in elem.attrib.items():
+                if k.endswith("}id") or k == "r:id":
+                    rid = v
+                    break
+            target = rel_map.get(rid, "")
+            if target:
+                cleaned = target.lstrip("/")
+                return cleaned if cleaned.startswith("xl/") else f"xl/{cleaned}"
+    raise KeyError(f"Worksheet {sheet_name!r} not found in workbook")
+
+
+def _load_xlsx_shared_strings(zf: zipfile.ZipFile) -> list[str]:
+    if "xl/sharedStrings.xml" not in zf.namelist():
+        return []
+    strings: list[str] = []
+    with zf.open("xl/sharedStrings.xml") as handle:
+        for _ev, elem in ET.iterparse(handle, events=("end",)):
+            if elem.tag.endswith("}si"):
+                strings.append("".join(t.text or "" for t in elem.iter() if t.tag.endswith("}t")))
+                elem.clear()
+    return strings
+
+
+def _iter_xlsx_sheet_rows_xml(
+    zf: zipfile.ZipFile,
+    sheet_name: str,
+    shared_strings: list[str],
+    *,
+    max_col: int | None = None,
+) -> Iterable[tuple[int, dict[int, str]]]:
+    """Stream sparse ``(1-based row_num, {0-based col_idx: str_val})`` from an XLSX sheet."""
+    target = _resolve_xlsx_sheet_target(zf, sheet_name)
+    with zf.open(target) as handle:
+        row_num = 0
+        for _ev, elem in ET.iterparse(handle, events=("end",)):
+            if elem.tag.endswith("}row"):
+                r_attr = elem.attrib.get("r")
+                row_num = int(r_attr) if r_attr and r_attr.isdigit() else row_num + 1
+                row_vals: dict[int, str] = {}
+                for cell in elem:
+                    if not cell.tag.endswith("}c"):
+                        continue
+                    ci = _xlsx_col_index(cell.attrib.get("r", ""))
+                    if ci < 0 or (max_col is not None and ci >= max_col):
+                        continue
+                    ctype = cell.attrib.get("t", "")
+                    val: str | None = None
+                    for child in cell:
+                        if child.tag.endswith("}v") and child.text is not None:
+                            if ctype == "s":
+                                val = shared_strings[int(child.text)]
+                            else:
+                                val = child.text
+                        elif child.tag.endswith("}is"):
+                            val = "".join(
+                                x.text or "" for x in child.iter() if x.tag.endswith("}t")
+                            )
+                    if val is not None and val != "":
+                        row_vals[ci] = val
+                elem.clear()
+                if row_vals:
+                    yield row_num, row_vals
+
+
+def _parse_ic50_cell(raw: object) -> tuple[str, float]:
+    """Parse a measured/estimated IC50 string such as ``'< 10'`` or ``'75.95'``."""
+    if raw is None:
+        return "", float("nan")
+    if isinstance(raw, (int, float)):
+        v = float(raw)
+        return ("=", v) if not math.isnan(v) else ("", float("nan"))
+    s = str(raw).strip()
+    if not s or s.lower() in {"na", "nan", "nd", "none", "-"}:
+        return "", float("nan")
+    qual = "="
+    for prefix in ("<=", ">=", "<", ">"):
+        if s.startswith(prefix):
+            qual = prefix
+            s = s[len(prefix) :].strip()
+            break
+    try:
+        return qual, float(s.replace(",", ""))
+    except ValueError:
+        return "", float("nan")
+
+
+def parse_rappazzo_2020_scmhc2_yeast(
+    source_dir: str | Path,
+    *,
+    min_round: int = 4,
+) -> pd.DataFrame:
+    """Parse Rappazzo, Huisman & Birnbaum 2020 single-chain MHC-II yeast display & IC50 validation (#1126).
+
+    Reads ``41467_2020_18204_MOESM4_ESM.xlsx`` (multi-round R0-R5 scMHC-II yeast libraries across
+    ``HLA-DRB1*04:01`` 9-mer ± HLA-DM, ``HLA-DRB1*04:01`` 13-mer + HLA-DM, and ``HLA-DRB1*04:02``
+    9-mer + HLA-DM, emitting all canonical 20-AA peptides surviving to ``enrichment_round >= min_round``)
+    plus optional ``41467_2020_18204_MOESM6_ESM.xlsx`` soluble free-peptide IC50 validation tables.
+    """
+    src = Path(source_dir)
+    moesm4 = src / "41467_2020_18204_MOESM4_ESM.xlsx"
+    if not moesm4.is_file():
+        raise FileNotFoundError(f"Rappazzo 2020 MOESM4 workbook not found: {moesm4}")
+
+    entry = load_processing_assays_registry().get("rappazzo_2020_scmhc2_yeast", {})
+    pmid = int(entry.get("pmid", 32887877))
+    doi = str(entry.get("doi", "10.1038/s41467-020-18204-2"))
+    study_label = str(entry.get("study_label", "Rappazzo 2020"))
+
+    arm_specs: tuple[dict[str, str], ...] = (
+        {
+            "arm_id": "dr401_9mer_plus_dm",
+            "control_arm_id": "dr401_9mer_minus_dm",
+            "contrast_group_id": "rappazzo2020_dr401_9mer_hla_dm",
+            "allele": "HLA-DRB1*04:01",
+            "active": "HLA-DM;HLA-DRA*01:01;HLA-DRB1*04:01",
+            "absent": "",
+            "pert_target": "HLA-DM",
+            "pert_mode": "absent_vs_present",
+            "lib_label": "9mer_plus_DM",
+        },
+        {
+            "arm_id": "dr401_9mer_minus_dm",
+            "control_arm_id": "",
+            "contrast_group_id": "rappazzo2020_dr401_9mer_hla_dm",
+            "allele": "HLA-DRB1*04:01",
+            "active": "HLA-DRA*01:01;HLA-DRB1*04:01",
+            "absent": "HLA-DM",
+            "pert_target": "HLA-DM",
+            "pert_mode": "absent_vs_present",
+            "lib_label": "9mer_minus_DM",
+        },
+        {
+            "arm_id": "dr401_13mer_plus_dm",
+            "control_arm_id": "",
+            "contrast_group_id": "rappazzo2020_dr401_13mer",
+            "allele": "HLA-DRB1*04:01",
+            "active": "HLA-DM;HLA-DRA*01:01;HLA-DRB1*04:01",
+            "absent": "",
+            "pert_target": "",
+            "pert_mode": "none",
+            "lib_label": "13mer_plus_DM",
+        },
+        {
+            "arm_id": "dr402_9mer_plus_dm",
+            "control_arm_id": "",
+            "contrast_group_id": "rappazzo2020_dr402_9mer",
+            "allele": "HLA-DRB1*04:02",
+            "active": "HLA-DM;HLA-DRA*01:01;HLA-DRB1*04:02",
+            "absent": "",
+            "pert_target": "HLA-DRB1*04:02",
+            "pert_mode": "allotype_variant",
+            "lib_label": "9mer_plus_DM",
+        },
+    )
+
+    arm_max_round: list[dict[str, int]] = [{}, {}, {}, {}]
+    with zipfile.ZipFile(moesm4) as zf:
+        ss = _load_xlsx_shared_strings(zf)
+        for row_num, row_vals in _iter_xlsx_sheet_rows_xml(zf, "Sheet1", ss, max_col=24):
+            if row_num < 3:
+                continue
+            for ci, raw_val in row_vals.items():
+                pep = raw_val.strip().upper()
+                if not pep or not _CANONICAL_AA_RE.match(pep):
+                    continue
+                arm_i = ci // 6
+                rnd = ci % 6
+                bucket = arm_max_round[arm_i]
+                prev = bucket.get(pep, -1)
+                if rnd > prev:
+                    bucket[pep] = rnd
+
+    cols: dict[str, list[Any]] = {
+        "assay_record_id": [],
+        "dataset_id": [],
+        "pmid": [],
+        "doi": [],
+        "study_label": [],
+        "source_accession": [],
+        "source_file": [],
+        "source_locator": [],
+        "processing_pathway": [],
+        "active_machinery": [],
+        "absent_machinery": [],
+        "mhc_construct": [],
+        "mhc_construct_architecture": [],
+        "grooves_on_same_chain": [],
+        "peptide_covalently_tethered": [],
+        "extraction_method": [],
+        "organism_name": [],
+        "source_organism": [],
+        "mhc_species": [],
+        "mhc_groove_species": [],
+        "mhc_stalk_species": [],
+        "cell_line_name": [],
+        "mhc_class": [],
+        "mhc_allele_set": [],
+        "contrast_group_id": [],
+        "arm_id": [],
+        "control_arm_id": [],
+        "perturbation_target": [],
+        "perturbation_mode": [],
+        "peptide": [],
+        "endpoint": [],
+        "assay_method": [],
+        "quant_value": [],
+        "quant_raw": [],
+        "quant_unit": [],
+        "qualifier": [],
+        "value_status": [],
+        "display_enrichment_score": [],
+        "enrichment_round": [],
+        "acquisition_mode": [],
+        "ms1_resolution_tier": [],
+        "prep_protocol": [],
+        "ms_id_evidence": [],
+        "eligibility_status": [],
+    }
+
+    for spec, bucket in zip(arm_specs, arm_max_round):
+        arm_id = spec["arm_id"]
+        for pep, max_r in sorted(bucket.items()):
+            if max_r < min_round:
+                continue
+            cols["assay_record_id"].append(
+                _deterministic_assay_record_id("rappazzo_2020_scmhc2_yeast", (arm_id, pep))
+            )
+            cols["dataset_id"].append("rappazzo_2020_scmhc2_yeast")
+            cols["pmid"].append(pmid)
+            cols["doi"].append(doi)
+            cols["study_label"].append(study_label)
+            cols["source_accession"].append("PMC7473865")
+            cols["source_file"].append(moesm4.name)
+            cols["source_locator"].append(f"Sheet1:{spec['lib_label']}:max_R{max_r}")
+            cols["processing_pathway"].append("purified_mhc_binding")
+            cols["active_machinery"].append(spec["active"])
+            cols["absent_machinery"].append(spec["absent"])
+            cols["mhc_construct"].append("yeast_display_single_chain")
+            cols["mhc_construct_architecture"].append("engineered_single_chain_class2")
+            cols["grooves_on_same_chain"].append(True)
+            cols["peptide_covalently_tethered"].append(True)
+            cols["extraction_method"].append("purified_in_vitro")
+            cols["organism_name"].append("Homo sapiens")
+            cols["source_organism"].append("synthetic_library")
+            cols["mhc_species"].append("Homo sapiens")
+            cols["mhc_groove_species"].append("Homo sapiens")
+            cols["mhc_stalk_species"].append("Homo sapiens")
+            cols["cell_line_name"].append("Saccharomyces_cerevisiae_EBY100")
+            cols["mhc_class"].append("II")
+            cols["mhc_allele_set"].append(spec["allele"])
+            cols["contrast_group_id"].append(spec["contrast_group_id"])
+            cols["arm_id"].append(arm_id)
+            cols["control_arm_id"].append(spec["control_arm_id"])
+            cols["perturbation_target"].append(spec["pert_target"])
+            cols["perturbation_mode"].append(spec["pert_mode"])
+            cols["peptide"].append(pep)
+            cols["endpoint"].append("yeast_display_mhc_binding")
+            cols["assay_method"].append("yeast_display_scmhc2_3c_cleavage_selection")
+            cols["quant_value"].append(float(max_r))
+            cols["quant_raw"].append(f"Round {max_r}")
+            cols["quant_unit"].append("selection_round")
+            cols["qualifier"].append("=")
+            cols["value_status"].append("observed")
+            cols["display_enrichment_score"].append(float("nan"))
+            cols["enrichment_round"].append(max_r)
+            cols["acquisition_mode"].append("non_ms")
+            cols["ms1_resolution_tier"].append("non_ms")
+            cols["prep_protocol"].append("yeast_display_scmhc2_3c_cleavage_hla_dm_exchange")
+            cols["ms_id_evidence"].append("unreported")
+            cols["eligibility_status"].append("admitted")
+
+    # Optional MOESM6 soluble competitive-binding IC50 validation tables.
+    moesm6 = src / "41467_2020_18204_MOESM6_ESM.xlsx"
+    if moesm6.is_file():
+        import openpyxl
+
+        wb = openpyxl.load_workbook(moesm6, read_only=True, data_only=True)
+        try:
+            ic50_sheets = (
+                ("Fig3B", "Measured IC50 (nM)"),
+                ("Fig5F", "Estimated IC50 (nM)"),
+                ("SuppFig6C", "Measured IC50 (nM)"),
+                ("SuppFig10", "Measured IC50 (nM)"),
+            )
+            seen_ic50: set[tuple[str, str]] = set()
+            for sheet_name, target_hdr in ic50_sheets:
+                if sheet_name not in wb.sheetnames:
+                    continue
+                ws = wb[sheet_name]
+                rows_iter = ws.iter_rows(values_only=True)
+                hdr = next(rows_iter, None)
+                if not hdr:
+                    continue
+                hdr_norm = [str(h or "").strip() for h in hdr]
+                pep_col = next((i for i, h in enumerate(hdr_norm) if h.lower() == "peptide"), None)
+                val_col = next(
+                    (i for i, h in enumerate(hdr_norm) if h.lower() == target_hdr.lower()),
+                    None,
+                )
+                if pep_col is None or val_col is None:
+                    continue
+                for r_idx, row in enumerate(rows_iter, start=2):
+                    if pep_col >= len(row) or val_col >= len(row):
+                        continue
+                    raw_pep = str(row[pep_col] or "").strip()
+                    pep_token = raw_pep.split("(")[0].strip().upper()
+                    if not pep_token or not _CANONICAL_AA_RE.match(pep_token):
+                        continue
+                    qual, val_nm = _parse_ic50_cell(row[val_col])
+                    if not qual or math.isnan(val_nm):
+                        continue
+                    key = (sheet_name, pep_token)
+                    if key in seen_ic50:
+                        continue
+                    seen_ic50.add(key)
+                    cols["assay_record_id"].append(
+                        _deterministic_assay_record_id(
+                            "rappazzo_2020_scmhc2_yeast", ("ic50", sheet_name, pep_token)
+                        )
+                    )
+                    cols["dataset_id"].append("rappazzo_2020_scmhc2_yeast")
+                    cols["pmid"].append(pmid)
+                    cols["doi"].append(doi)
+                    cols["study_label"].append(study_label)
+                    cols["source_accession"].append("PMC7473865")
+                    cols["source_file"].append(moesm6.name)
+                    cols["source_locator"].append(f"{sheet_name}:r{r_idx}")
+                    cols["processing_pathway"].append("purified_mhc_binding")
+                    cols["active_machinery"].append("HLA-DRA*01:01;HLA-DRB1*04:01")
+                    cols["absent_machinery"].append("HLA-DM")
+                    cols["mhc_construct"].append("soluble_recombinant")
+                    cols["mhc_construct_architecture"].append("native_class2_heterodimer")
+                    cols["grooves_on_same_chain"].append(False)
+                    cols["peptide_covalently_tethered"].append(False)
+                    cols["extraction_method"].append("purified_in_vitro")
+                    cols["organism_name"].append("Homo sapiens")
+                    cols["source_organism"].append("synthetic_library")
+                    cols["mhc_species"].append("Homo sapiens")
+                    cols["mhc_groove_species"].append("Homo sapiens")
+                    cols["mhc_stalk_species"].append("Homo sapiens")
+                    cols["cell_line_name"].append("cell_free_recombinant")
+                    cols["mhc_class"].append("II")
+                    cols["mhc_allele_set"].append("HLA-DRB1*04:01")
+                    cols["contrast_group_id"].append(f"rappazzo2020_ic50_{sheet_name.lower()}")
+                    cols["arm_id"].append(f"dr401_soluble_ic50_{sheet_name.lower()}")
+                    cols["control_arm_id"].append("")
+                    cols["perturbation_target"].append("")
+                    cols["perturbation_mode"].append("none")
+                    cols["peptide"].append(pep_token)
+                    cols["endpoint"].append("mhc_binding_ic50")
+                    cols["assay_method"].append("fluorescence_polarization_competition_ic50")
+                    cols["quant_value"].append(val_nm)
+                    cols["quant_raw"].append(str(row[val_col]))
+                    cols["quant_unit"].append("nM")
+                    cols["qualifier"].append(qual)
+                    cols["value_status"].append("observed")
+                    cols["display_enrichment_score"].append(float("nan"))
+                    cols["enrichment_round"].append(pd.NA)
+                    cols["acquisition_mode"].append("non_ms")
+                    cols["ms1_resolution_tier"].append("non_ms")
+                    cols["prep_protocol"].append("soluble_mhc2_fp_competition")
+                    cols["ms_id_evidence"].append("unreported")
+                    cols["eligibility_status"].append("admitted")
+        finally:
+            wb.close()
+
+    return _finalize_processing_assays_frame(pd.DataFrame(cols))
+
+
+def parse_huisman_2022_pathogen_scmhc2(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse Huisman et al. 2022 eLife pathogen-proteome single-chain MHC-II yeast display (#1126).
+
+    Reads ``1A-SARS-CoV-2+SARS-CoV`` (designed viral 15-mers where ``doped_match == 0`` across
+    ``HLA-DRB1*04:01``, ``*04:02``, ``*04:04``) and ``1C-Dengue`` (designed Dengue 1-4, Zika, and
+    control 15-mers where ``name != 0`` across ``HLA-DRB1*04:01`` and ``*04:02``), aggregating
+    read counts per unique canonical 20-AA peptide and computing log2 positive-vs-negative sort-gate
+    enrichment scores (preserving both binders and explicit non-binders).
+    """
+    path = Path(xlsx_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Huisman 2022 eLife workbook not found: {path}")
+
+    entry = load_processing_assays_registry().get("huisman_2022_pathogen_scmhc2", {})
+    pmid = int(entry.get("pmid", 35781135))
+    doi = str(entry.get("doi", "10.7554/eLife.78589"))
+    study_label = str(entry.get("study_label", "Huisman 2022"))
+
+    def _to_int(raw: str | None) -> int:
+        if not raw:
+            return 0
+        try:
+            return int(float(raw))
+        except ValueError:
+            return 0
+
+    def _infer_dengue_organism(name_str: str) -> str:
+        low = name_str.lower()
+        if "zika" in low:
+            return "Zika virus"
+        if "dengue" in low:
+            return "Dengue virus"
+        return "synthetic_library"
+
+    # Per-(sheet_tag, allele, peptide): [undoped_r0, undoped_r3_pos, undoped_r3_neg, doped_r0, doped_r4]
+    agg: dict[tuple[str, str, str], list[int]] = {}
+    org_map: dict[tuple[str, str, str], str] = {}
+
+    with zipfile.ZipFile(path) as zf:
+        ss = _load_xlsx_shared_strings(zf)
+
+        # Sheet 1A: SARS-CoV-2 + SARS-CoV (3 alleles)
+        sars_alleles = (
+            ("HLA-DRB1*04:01", 4, 16, 19, 34, 37),
+            ("HLA-DRB1*04:02", 5, 17, 20, 35, 38),
+            ("HLA-DRB1*04:04", 6, 18, 21, 36, 39),
+        )
+        for row_num, row_vals in _iter_xlsx_sheet_rows_xml(
+            zf, "1A-SARS-CoV-2+SARS-CoV", ss, max_col=40
+        ):
+            if row_num < 2:
+                continue
+            if str(row_vals.get(2, "")).strip() != "0":
+                continue
+            pep = str(row_vals.get(3, "")).strip().upper()
+            if not pep or not _CANONICAL_AA_RE.match(pep):
+                continue
+            for allele, c_dr0, c_dr4, c_ur0, c_up3, c_un3 in sars_alleles:
+                key = ("sars_cov", allele, pep)
+                rec = agg.get(key)
+                if rec is None:
+                    rec = [0, 0, 0, 0, 0]
+                    agg[key] = rec
+                    org_map[key] = "Severe acute respiratory syndrome coronavirus 2"
+                rec[0] += _to_int(row_vals.get(c_ur0))
+                rec[1] += _to_int(row_vals.get(c_up3))
+                rec[2] += _to_int(row_vals.get(c_un3))
+                rec[3] += _to_int(row_vals.get(c_dr0))
+                rec[4] += _to_int(row_vals.get(c_dr4))
+
+        # Sheet 1C: Dengue 1-4 + Zika + controls (2 alleles)
+        dengue_alleles = (
+            ("HLA-DRB1*04:01", 3, 7, 13, 23, 25),
+            ("HLA-DRB1*04:02", 8, 12, 14, 24, 26),
+        )
+        for row_num, row_vals in _iter_xlsx_sheet_rows_xml(zf, "1C-Dengue", ss, max_col=27):
+            if row_num < 2:
+                continue
+            name_val = str(row_vals.get(1, "")).strip()
+            if not name_val or name_val == "0":
+                continue
+            pep = str(row_vals.get(2, "")).strip().upper()
+            if not pep or not _CANONICAL_AA_RE.match(pep):
+                continue
+            src_org = _infer_dengue_organism(name_val)
+            for allele, c_dr0, c_dr4, c_ur0, c_up3, c_un3 in dengue_alleles:
+                key = ("dengue_zika", allele, pep)
+                rec = agg.get(key)
+                if rec is None:
+                    rec = [0, 0, 0, 0, 0]
+                    agg[key] = rec
+                    org_map[key] = src_org
+                rec[0] += _to_int(row_vals.get(c_ur0))
+                rec[1] += _to_int(row_vals.get(c_up3))
+                rec[2] += _to_int(row_vals.get(c_un3))
+                rec[3] += _to_int(row_vals.get(c_dr0))
+                rec[4] += _to_int(row_vals.get(c_dr4))
+
+    cols: dict[str, list[Any]] = {
+        "assay_record_id": [],
+        "dataset_id": [],
+        "pmid": [],
+        "doi": [],
+        "study_label": [],
+        "source_accession": [],
+        "source_file": [],
+        "source_locator": [],
+        "processing_pathway": [],
+        "active_machinery": [],
+        "absent_machinery": [],
+        "mhc_construct": [],
+        "mhc_construct_architecture": [],
+        "grooves_on_same_chain": [],
+        "peptide_covalently_tethered": [],
+        "extraction_method": [],
+        "organism_name": [],
+        "source_organism": [],
+        "mhc_species": [],
+        "mhc_groove_species": [],
+        "mhc_stalk_species": [],
+        "cell_line_name": [],
+        "mhc_class": [],
+        "mhc_allele_set": [],
+        "contrast_group_id": [],
+        "arm_id": [],
+        "control_arm_id": [],
+        "perturbation_target": [],
+        "perturbation_mode": [],
+        "peptide": [],
+        "endpoint": [],
+        "assay_method": [],
+        "quant_value": [],
+        "quant_raw": [],
+        "quant_unit": [],
+        "qualifier": [],
+        "value_status": [],
+        "display_enrichment_score": [],
+        "enrichment_round": [],
+        "acquisition_mode": [],
+        "ms1_resolution_tier": [],
+        "prep_protocol": [],
+        "ms_id_evidence": [],
+        "eligibility_status": [],
+    }
+
+    for (sheet_tag, allele, pep), rec in sorted(agg.items()):
+        src_org = org_map[(sheet_tag, allele, pep)]
+        ur0, up3, un3, dr0, dr4 = rec
+        if (ur0 + up3 + un3 + dr0 + dr4) == 0:
+            continue
+        if (up3 + un3) > 0:
+            enr = math.log2((up3 + 1.0) / (un3 + 1.0))
+            val_status = "observed"
+            q_val = enr
+            rnd = 3
+        elif (dr4 + dr0) > 0:
+            enr = math.log2((dr4 + 1.0) / (dr0 + 1.0))
+            val_status = "observed"
+            q_val = enr
+            rnd = 4
+        else:
+            enr = float("nan")
+            val_status = "below_lod"
+            q_val = float("nan")
+            rnd = 3
+        allele_slug = allele.replace("HLA-", "").replace("*", "").replace(":", "").lower()
+        arm_id = f"{sheet_tag}_{allele_slug}"
+        cols["assay_record_id"].append(
+            _deterministic_assay_record_id("huisman_2022_pathogen_scmhc2", (sheet_tag, allele, pep))
+        )
+        cols["dataset_id"].append("huisman_2022_pathogen_scmhc2")
+        cols["pmid"].append(pmid)
+        cols["doi"].append(doi)
+        cols["study_label"].append(study_label)
+        cols["source_accession"].append("PMC9292997")
+        cols["source_file"].append(path.name)
+        cols["source_locator"].append(
+            "1A-SARS-CoV-2+SARS-CoV" if sheet_tag == "sars_cov" else "1C-Dengue"
+        )
+        cols["processing_pathway"].append("purified_mhc_binding")
+        cols["active_machinery"].append(f"HLA-DM;HLA-DRA*01:01;{allele}")
+        cols["absent_machinery"].append("")
+        cols["mhc_construct"].append("yeast_display_single_chain")
+        cols["mhc_construct_architecture"].append("engineered_single_chain_class2")
+        cols["grooves_on_same_chain"].append(True)
+        cols["peptide_covalently_tethered"].append(True)
+        cols["extraction_method"].append("purified_in_vitro")
+        cols["organism_name"].append("Homo sapiens")
+        cols["source_organism"].append(src_org)
+        cols["mhc_species"].append("Homo sapiens")
+        cols["mhc_groove_species"].append("Homo sapiens")
+        cols["mhc_stalk_species"].append("Homo sapiens")
+        cols["cell_line_name"].append("Saccharomyces_cerevisiae_EBY100")
+        cols["mhc_class"].append("II")
+        cols["mhc_allele_set"].append(allele)
+        cols["contrast_group_id"].append(f"huisman2022_{sheet_tag}")
+        cols["arm_id"].append(arm_id)
+        cols["control_arm_id"].append("")
+        cols["perturbation_target"].append(allele)
+        cols["perturbation_mode"].append("allotype_variant")
+        cols["peptide"].append(pep)
+        cols["endpoint"].append("yeast_display_mhc_binding")
+        cols["assay_method"].append("yeast_display_scmhc2_pathogen_tiled_sort")
+        cols["quant_value"].append(q_val)
+        cols["quant_raw"].append(f"uR0={ur0};uR3pos={up3};uR3neg={un3};dR0={dr0};dR4={dr4}")
+        cols["quant_unit"].append("log2_enrichment")
+        cols["qualifier"].append("=" if val_status == "observed" else "")
+        cols["value_status"].append(val_status)
+        cols["display_enrichment_score"].append(enr)
+        cols["enrichment_round"].append(rnd)
+        cols["acquisition_mode"].append("non_ms")
+        cols["ms1_resolution_tier"].append("non_ms")
+        cols["prep_protocol"].append("yeast_display_scmhc2_pathogen_tiled_library")
+        cols["ms_id_evidence"].append("unreported")
+        cols["eligibility_status"].append("admitted")
+
+    return _finalize_processing_assays_frame(pd.DataFrame(cols))
+
+
+def parse_huisman_2023_peptide_display_mhc2(source_path: str | Path) -> pd.DataFrame:
+    """Parse Huisman, Balivada & Birnbaum 2023 JBC decoupled linear peptide display (#1126).
+
+    Accepts either the EuropePMC archive ``PMC9971316_supplementaryFiles.zip`` (containing
+    ``mmc1.xlsx``) or ``mmc1.xlsx`` directly. Ingests all 6 decoupled MHC-II arms
+    (``HLA-DRB1*04:01`` tetramer & monomer, ``HLA-DRB1*15:01``, ``HLA-DPA1*01:03/DPB1*04:01``,
+    ``HLA-DQA1*01:02/DQB1*06:02``, ``HLA-DQA1*01:02/DQB1*06:03``) normalized against the
+    ``Unselected`` Round 0 baseline library.
+    """
+    path = Path(source_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Huisman 2023 JBC source not found: {path}")
+
+    entry = load_processing_assays_registry().get("huisman_2023_peptide_display_mhc2", {})
+    pmid = int(entry.get("pmid", 36649909))
+    doi = str(entry.get("doi", "10.1016/j.jbc.2023.102913"))
+    study_label = str(entry.get("study_label", "Huisman 2023 JBC"))
+
+    if path.suffix.lower() == ".zip":
+        with zipfile.ZipFile(path) as outer:
+            xlsx_bytes = outer.read("mmc1.xlsx")
+        xlsx_ctx: zipfile.ZipFile = zipfile.ZipFile(io.BytesIO(xlsx_bytes))
+    else:
+        xlsx_ctx = zipfile.ZipFile(path)
+
+    arm_specs: tuple[dict[str, Any], ...] = (
+        {
+            "col": 0,
+            "arm_id": "dr401_tetramer_r3",
+            "control_arm_id": "",
+            "contrast_group_id": "huisman2023_jbc_dr401_valency",
+            "allele": "HLA-DRB1*04:01",
+            "active": "HLA-DRA*01:01;HLA-DRB1*04:01",
+            "pert_target": "",
+            "pert_mode": "none",
+        },
+        {
+            "col": 4,
+            "arm_id": "dr15_tetramer_r3",
+            "control_arm_id": "",
+            "contrast_group_id": "huisman2023_jbc_mhc2_panel",
+            "allele": "HLA-DRB1*15:01",
+            "active": "HLA-DRA*01:01;HLA-DRB1*15:01",
+            "pert_target": "HLA-DRB1*15:01",
+            "pert_mode": "allotype_variant",
+        },
+        {
+            "col": 8,
+            "arm_id": "dp401_tetramer_r3",
+            "control_arm_id": "",
+            "contrast_group_id": "huisman2023_jbc_mhc2_panel",
+            "allele": "HLA-DPA1*01:03/DPB1*04:01",
+            "active": "HLA-DPA1*01:03;HLA-DPB1*04:01",
+            "pert_target": "HLA-DPB1*04:01",
+            "pert_mode": "allotype_variant",
+        },
+        {
+            "col": 12,
+            "arm_id": "dq0602_tetramer_r3",
+            "control_arm_id": "",
+            "contrast_group_id": "huisman2023_jbc_mhc2_panel",
+            "allele": "HLA-DQA1*01:02/DQB1*06:02",
+            "active": "HLA-DQA1*01:02;HLA-DQB1*06:02",
+            "pert_target": "HLA-DQB1*06:02",
+            "pert_mode": "allotype_variant",
+        },
+        {
+            "col": 16,
+            "arm_id": "dq0603_tetramer_r3",
+            "control_arm_id": "",
+            "contrast_group_id": "huisman2023_jbc_mhc2_panel",
+            "allele": "HLA-DQA1*01:02/DQB1*06:03",
+            "active": "HLA-DQA1*01:02;HLA-DQB1*06:03",
+            "pert_target": "HLA-DQB1*06:03",
+            "pert_mode": "allotype_variant",
+        },
+        {
+            "col": 20,
+            "arm_id": "dr401_monomer_r3",
+            "control_arm_id": "dr401_tetramer_r3",
+            "contrast_group_id": "huisman2023_jbc_dr401_valency",
+            "allele": "HLA-DRB1*04:01",
+            "active": "HLA-DRA*01:01;HLA-DRB1*04:01",
+            "pert_target": "multimer_valency",
+            "pert_mode": "other",
+        },
+    )
+
+    r0_counts: dict[str, int] = {}
+    r0_total = 0
+    arm_entries: list[list[tuple[str, int, str]]] = [[] for _ in arm_specs]
+    arm_totals: list[int] = [0 for _ in arm_specs]
+
+    with xlsx_ctx as zf:
+        ss = _load_xlsx_shared_strings(zf)
+        # Round 0 unselected baseline
+        try:
+            for row_num, row_vals in _iter_xlsx_sheet_rows_xml(zf, "Unselected", ss, max_col=2):
+                if row_num < 2:
+                    continue
+                pep = str(row_vals.get(0, "")).strip().upper()
+                if not pep or not _CANONICAL_AA_RE.match(pep):
+                    continue
+                try:
+                    cnt = int(float(row_vals.get(1, "0")))
+                except ValueError:
+                    cnt = 0
+                if cnt > 0:
+                    r0_counts[pep] = r0_counts.get(pep, 0) + cnt
+                    r0_total += cnt
+        except KeyError:
+            pass
+
+        # Round 3 enriched arms
+        for row_num, row_vals in _iter_xlsx_sheet_rows_xml(zf, "Enriched", ss, max_col=23):
+            if row_num < 2:
+                continue
+            for idx, spec in enumerate(arm_specs):
+                c0 = int(spec["col"])
+                raw_pep = row_vals.get(c0)
+                if not raw_pep:
+                    continue
+                pep = raw_pep.strip().upper()
+                if not pep or not _CANONICAL_AA_RE.match(pep):
+                    continue
+                try:
+                    cnt = int(float(row_vals.get(c0 + 1, "1")))
+                except ValueError:
+                    cnt = 1
+                reg = str(row_vals.get(c0 + 2, "")).strip()
+                arm_entries[idx].append((pep, cnt, reg))
+                arm_totals[idx] += max(cnt, 0)
+
+    cols: dict[str, list[Any]] = {
+        "assay_record_id": [],
+        "dataset_id": [],
+        "pmid": [],
+        "doi": [],
+        "study_label": [],
+        "source_accession": [],
+        "source_file": [],
+        "source_locator": [],
+        "processing_pathway": [],
+        "active_machinery": [],
+        "absent_machinery": [],
+        "mhc_construct": [],
+        "mhc_construct_architecture": [],
+        "grooves_on_same_chain": [],
+        "peptide_covalently_tethered": [],
+        "extraction_method": [],
+        "organism_name": [],
+        "source_organism": [],
+        "mhc_species": [],
+        "mhc_groove_species": [],
+        "mhc_stalk_species": [],
+        "cell_line_name": [],
+        "mhc_class": [],
+        "mhc_allele_set": [],
+        "contrast_group_id": [],
+        "arm_id": [],
+        "control_arm_id": [],
+        "perturbation_target": [],
+        "perturbation_mode": [],
+        "peptide": [],
+        "endpoint": [],
+        "assay_method": [],
+        "quant_value": [],
+        "quant_raw": [],
+        "quant_unit": [],
+        "qualifier": [],
+        "value_status": [],
+        "display_enrichment_score": [],
+        "enrichment_round": [],
+        "acquisition_mode": [],
+        "ms1_resolution_tier": [],
+        "prep_protocol": [],
+        "ms_id_evidence": [],
+        "eligibility_status": [],
+    }
+
+    for spec, items, arm_tot in zip(arm_specs, arm_entries, arm_totals):
+        arm_id = str(spec["arm_id"])
+        seen_pep: set[str] = set()
+        for pep, cnt, reg in items:
+            if pep in seen_pep:
+                continue
+            seen_pep.add(pep)
+            if r0_total > 0 and arm_tot > 0:
+                r0_c = r0_counts.get(pep, 0)
+                enr = math.log2(((cnt + 0.5) / (arm_tot + 0.5)) / ((r0_c + 0.5) / (r0_total + 0.5)))
+            else:
+                r0_c = 0
+                enr = float("nan")
+            cols["assay_record_id"].append(
+                _deterministic_assay_record_id("huisman_2023_peptide_display_mhc2", (arm_id, pep))
+            )
+            cols["dataset_id"].append("huisman_2023_peptide_display_mhc2")
+            cols["pmid"].append(pmid)
+            cols["doi"].append(doi)
+            cols["study_label"].append(study_label)
+            cols["source_accession"].append("PMC9971316")
+            cols["source_file"].append(path.name)
+            cols["source_locator"].append(
+                f"mmc1.xlsx:Enriched:{arm_id}:reg={reg}" if reg else f"mmc1.xlsx:Enriched:{arm_id}"
+            )
+            cols["processing_pathway"].append("purified_mhc_binding")
+            cols["active_machinery"].append(str(spec["active"]))
+            cols["absent_machinery"].append("HLA-DM")
+            cols["mhc_construct"].append("yeast_display_decoupled_peptide")
+            cols["mhc_construct_architecture"].append("native_class2_heterodimer")
+            cols["grooves_on_same_chain"].append(False)
+            cols["peptide_covalently_tethered"].append(False)
+            cols["extraction_method"].append("purified_in_vitro")
+            cols["organism_name"].append("Homo sapiens")
+            cols["source_organism"].append("synthetic_library")
+            cols["mhc_species"].append("Homo sapiens")
+            cols["mhc_groove_species"].append("Homo sapiens")
+            cols["mhc_stalk_species"].append("Homo sapiens")
+            cols["cell_line_name"].append("Saccharomyces_cerevisiae_EBY100")
+            cols["mhc_class"].append("II")
+            cols["mhc_allele_set"].append(str(spec["allele"]))
+            cols["contrast_group_id"].append(str(spec["contrast_group_id"]))
+            cols["arm_id"].append(arm_id)
+            cols["control_arm_id"].append(str(spec["control_arm_id"]))
+            cols["perturbation_target"].append(str(spec["pert_target"]))
+            cols["perturbation_mode"].append(str(spec["pert_mode"]))
+            cols["peptide"].append(pep)
+            cols["endpoint"].append("yeast_display_mhc_binding")
+            cols["assay_method"].append("yeast_display_decoupled_linear_peptide_mhc2_binding")
+            cols["quant_value"].append(float(cnt))
+            cols["quant_raw"].append(f"R3={cnt};R0={r0_c};reg={reg}")
+            cols["quant_unit"].append("read_count")
+            cols["qualifier"].append("=")
+            cols["value_status"].append("observed")
+            cols["display_enrichment_score"].append(enr)
+            cols["enrichment_round"].append(3)
+            cols["acquisition_mode"].append("non_ms")
+            cols["ms1_resolution_tier"].append("non_ms")
+            cols["prep_protocol"].append("yeast_display_linear_peptide_soluble_mhc2_tetramer")
+            cols["ms_id_evidence"].append("unreported")
+            cols["eligibility_status"].append("admitted")
+
+    return _finalize_processing_assays_frame(pd.DataFrame(cols))
+
+
+_HOLEC_2025_ALLELE_SPECS: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], ...] = (
+    ("HLA-A*02:01", "A0201", ("49",), ("51", "52")),
+    ("HLA-A*24:02", "A2402", ("53",), ("55", "56")),
+    ("HLA-A*68:01", "A6801", ("57",), ("59", "60")),
+    ("HLA-B*35:02", "B3502", ("61",), ("63", "64")),
+    ("HLA-B*35:03", "B3503", ("65",), ("67", "68")),
+    ("HLA-C*04:01", "C0401", ("69",), ("71", "72")),
+    ("HLA-B*52:01", "B5201", ("73",), ("75", "76")),
+    ("HLA-B*55:02", "B5502", ("77",), ("79", "80")),
+    ("HLA-B*57:01", "B5701", ("81",), ("83", "84")),
+    ("HLA-C*01:02", "C0102", ("85",), ("87", "88")),
+    ("HLA-C*06:02", "C0602", ("89",), ("91", "92")),
+    ("HLA-C*12:02", "C1202", ("93",), ("95", "96")),
+)
+
+
+def parse_holec_2025_sct_class1_yeast(csv_path: str | Path) -> pd.DataFrame:
+    """Parse Holec et al. 2025 PNAS Class I single-chain trimer yeast display across 12 HLA-I alleles (#1126)."""
+    path = Path(csv_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Holec 2025 twist_ladder_complete.csv not found: {path}")
+
+    entry = load_processing_assays_registry().get("holec_2025_sct_class1_yeast", {})
+    pmid = int(entry.get("pmid", 41264236))
+    doi = str(entry.get("doi", "10.1073/pnas.2514741122"))
+    study_label = str(entry.get("study_label", "Holec 2025"))
+
+    df = pd.read_csv(path)
+    pep_col = "pmhc" if "pmhc" in df.columns else "Unnamed: 0"
+    if pep_col not in df.columns:
+        raise ValueError(f"Expected peptide column 'pmhc' or 'Unnamed: 0' in {path}")
+
+    peps = df[pep_col].astype("string").fillna("").str.strip().str.upper()
+    valid_mask = peps.str.match(r"^[ACDEFGHIKLMNPQRSTVWY]{8,15}$")
+    df = df.loc[valid_mask].copy().reset_index(drop=True)
+    peps = peps.loc[valid_mask].reset_index(drop=True)
+    psets = (
+        df["pset"].astype("string").fillna("unknown").str.strip()
+        if "pset" in df.columns
+        else pd.Series("unknown", index=df.index, dtype="string")
+    )
+
+    cols: dict[str, list[Any]] = {
+        "assay_record_id": [],
+        "dataset_id": [],
+        "pmid": [],
+        "doi": [],
+        "study_label": [],
+        "source_accession": [],
+        "source_file": [],
+        "source_locator": [],
+        "processing_pathway": [],
+        "active_machinery": [],
+        "absent_machinery": [],
+        "mhc_construct": [],
+        "mhc_construct_architecture": [],
+        "grooves_on_same_chain": [],
+        "peptide_covalently_tethered": [],
+        "extraction_method": [],
+        "organism_name": [],
+        "source_organism": [],
+        "mhc_species": [],
+        "mhc_groove_species": [],
+        "mhc_stalk_species": [],
+        "b2m_species": [],
+        "cell_line_name": [],
+        "mhc_class": [],
+        "mhc_allele_set": [],
+        "contrast_group_id": [],
+        "arm_id": [],
+        "control_arm_id": [],
+        "perturbation_target": [],
+        "perturbation_mode": [],
+        "peptide": [],
+        "endpoint": [],
+        "assay_method": [],
+        "quant_value": [],
+        "quant_raw": [],
+        "quant_unit": [],
+        "qualifier": [],
+        "value_status": [],
+        "display_enrichment_score": [],
+        "enrichment_round": [],
+        "acquisition_mode": [],
+        "ms1_resolution_tier": [],
+        "prep_protocol": [],
+        "ms_id_evidence": [],
+        "eligibility_status": [],
+    }
+
+    for allele, short_code, after_cols, before_cols in _HOLEC_2025_ALLELE_SPECS:
+        if any(c not in df.columns for c in (*after_cols, *before_cols)):
+            continue
+        after_arr = pd.Series(0.0, index=df.index, dtype="float64")
+        for c in after_cols:
+            after_arr = after_arr + pd.to_numeric(df[c], errors="coerce").fillna(0.0)
+        before_arr = pd.Series(0.0, index=df.index, dtype="float64")
+        for c in before_cols:
+            before_arr = before_arr + pd.to_numeric(df[c], errors="coerce").fillna(0.0)
+        arm_id = f"sct_{short_code.lower()}_twist_ladder"
+        seen_pep: set[str] = set()
+        for pep, pset, a_val, b_val in zip(
+            peps.tolist(),
+            psets.tolist(),
+            after_arr.tolist(),
+            before_arr.tolist(),
+        ):
+            if pep in seen_pep or (a_val <= 0.0 and b_val <= 0.0):
+                continue
+            seen_pep.add(pep)
+            if a_val > 0.0 and b_val > 0.0:
+                enr = math.log2(a_val / b_val)
+                q_val = enr
+                v_status = "observed"
+                qual = "="
+            elif a_val == 0.0 and b_val > 0.0:
+                enr = float("nan")
+                q_val = float("nan")
+                v_status = "below_lod"
+                qual = ""
+            else:
+                enr = float("nan")
+                q_val = float("nan")
+                v_status = "missing"
+                qual = ""
+            cols["assay_record_id"].append(
+                _deterministic_assay_record_id("holec_2025_sct_class1_yeast", (short_code, pep))
+            )
+            cols["dataset_id"].append("holec_2025_sct_class1_yeast")
+            cols["pmid"].append(pmid)
+            cols["doi"].append(doi)
+            cols["study_label"].append(study_label)
+            cols["source_accession"].append("PMC12663924")
+            cols["source_file"].append(path.name)
+            cols["source_locator"].append(f"twist_ladder:{short_code}:pset={pset}")
+            cols["processing_pathway"].append("purified_mhc_binding")
+            cols["active_machinery"].append(f"B2M;{allele}")
+            cols["absent_machinery"].append("")
+            cols["mhc_construct"].append("yeast_display_single_chain")
+            cols["mhc_construct_architecture"].append("engineered_single_chain_trimer_class1")
+            cols["grooves_on_same_chain"].append(True)
+            cols["peptide_covalently_tethered"].append(True)
+            cols["extraction_method"].append("purified_in_vitro")
+            cols["organism_name"].append("Homo sapiens")
+            cols["source_organism"].append("synthetic_library")
+            cols["mhc_species"].append("Homo sapiens")
+            cols["mhc_groove_species"].append("Homo sapiens")
+            cols["mhc_stalk_species"].append("Homo sapiens")
+            cols["b2m_species"].append("Homo sapiens")
+            cols["cell_line_name"].append("Saccharomyces_cerevisiae_EBY100")
+            cols["mhc_class"].append("I")
+            cols["mhc_allele_set"].append(allele)
+            cols["contrast_group_id"].append("holec2025_sct_class1_12_alleles")
+            cols["arm_id"].append(arm_id)
+            cols["control_arm_id"].append("")
+            cols["perturbation_target"].append(allele)
+            cols["perturbation_mode"].append("allotype_variant")
+            cols["peptide"].append(pep)
+            cols["endpoint"].append("yeast_display_mhc_binding")
+            cols["assay_method"].append("yeast_display_sct_class1_enrichment")
+            cols["quant_value"].append(q_val)
+            cols["quant_raw"].append(f"after={a_val:.6g};before={b_val:.6g};pset={pset}")
+            cols["quant_unit"].append("log2_enrichment")
+            cols["qualifier"].append(qual)
+            cols["value_status"].append(v_status)
+            cols["display_enrichment_score"].append(enr)
+            cols["enrichment_round"].append(1)
+            cols["acquisition_mode"].append("non_ms")
+            cols["ms1_resolution_tier"].append("non_ms")
+            cols["prep_protocol"].append("yeast_display_single_chain_trimer_class1_defined_library")
+            cols["ms_id_evidence"].append("unreported")
+            cols["eligibility_status"].append("admitted")
+
+    return _finalize_processing_assays_frame(pd.DataFrame(cols))
+
+
 def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered partial-pathway dataset from verified source files."""
     registry = load_processing_assays_registry()
@@ -4396,6 +5590,23 @@ def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> 
         if not target.is_file():
             raise FileNotFoundError(f"Carassius gibelio MHC-II archive not found: {target}")
         return parse_cagi_2026_cyhv2_mhcii(target)
+    if dataset_id == "rappazzo_2020_scmhc2_yeast":
+        return parse_rappazzo_2020_scmhc2_yeast(src)
+    if dataset_id == "huisman_2022_pathogen_scmhc2":
+        target = src / "elife-78589-supp1-v2.xlsx"
+        if not target.is_file():
+            raise FileNotFoundError(f"Huisman 2022 eLife workbook not found: {target}")
+        return parse_huisman_2022_pathogen_scmhc2(target)
+    if dataset_id == "huisman_2023_peptide_display_mhc2":
+        target = src / "PMC9971316_supplementaryFiles.zip"
+        if not target.is_file():
+            raise FileNotFoundError(f"Huisman 2023 JBC archive not found: {target}")
+        return parse_huisman_2023_peptide_display_mhc2(target)
+    if dataset_id == "holec_2025_sct_class1_yeast":
+        target = src / "twist_ladder_complete.csv"
+        if not target.is_file():
+            raise FileNotFoundError(f"Holec 2025 Twist ladder CSV not found: {target}")
+        return parse_holec_2025_sct_class1_yeast(target)
     status = str(registry[dataset_id].get("ingestion_status") or "")
     raise ValueError(
         f"No processing assay ingestion adapter registered for dataset_id={dataset_id!r} "
