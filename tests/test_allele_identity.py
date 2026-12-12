@@ -301,3 +301,30 @@ def test_retired_and_current_designations_join_via_allele_exact(
     assert out["mhc_restriction"].tolist() == [obs_allele]
     assert out["sample_mhc"].tolist() == [sample_allele]
     assert out["sample_attribution"].tolist() == ["allele_exact"]
+
+
+def test_load_observations_categorical_unused_retired_allele_does_not_fail_pandas3(
+    tmp_path, monkeypatch
+):
+    """Unused categorical mhc_allele_set entries in identity_map yield an all-False
+    changed mask; assigning an empty mapped string Series into int64 mhc_allele_set_size
+    raised TypeError under pandas 3 (#1133)."""
+    path = tmp_path / "observations.parquet"
+    allele_cat = pd.Categorical(
+        ["HLA-A*02:01"],
+        categories=["HLA-A*02:01", "HLA-B*44:01"],
+    )
+    pd.DataFrame(
+        {
+            "peptide": ["GILGFVFTL"],
+            "mhc_allele_set": allele_cat,
+            "mhc_allele_set_size": pd.Series([1], dtype="int64"),
+            "assay_method": ["mass spectrometry"],
+            "qualitative_measurement": ["Positive"],
+        }
+    ).to_parquet(path, index=False)
+    monkeypatch.setattr("hitlist.observations.observations_path", lambda: path)
+    result = load_observations()
+    assert list(result["mhc_allele_set"]) == ["HLA-A*02:01"]
+    assert list(result["mhc_allele_set_size"]) == [1]
+    assert result["mhc_allele_set_size"].dtype == "int64"
