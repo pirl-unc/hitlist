@@ -260,6 +260,30 @@ def test_alias_duplicates_collapse_without_increasing_genotype(tmp_path, monkeyp
         assert set(result.columns) == set(columns)
 
 
+def test_unused_retired_categorical_allele_set_does_not_fail_pandas3_int64_assign(
+    tmp_path, monkeypatch
+):
+    """Regression test for #1133: unused retired category leaves changed mask all-False."""
+    path = tmp_path / "index.parquet"
+    allele_cat = pd.Categorical(
+        ["HLA-A*02:01"],
+        categories=["HLA-A*02:01", "HLA-B*44:01;HLA-B*44:02"],
+    )
+    pd.DataFrame(
+        {
+            "peptide": ["GILGFVFTL"],
+            "mhc_allele_set": allele_cat,
+            "mhc_allele_set_size": pd.Series([1], dtype="int64"),
+            "assay_method": ["mass spectrometry"],
+            "qualitative_measurement": ["Positive"],
+        }
+    ).to_parquet(path, index=False)
+    monkeypatch.setattr("hitlist.observations.observations_path", lambda: path)
+    result = load_observations()
+    assert list(result.mhc_allele_set) == ["HLA-A*02:01"]
+    assert list(result.mhc_allele_set_size) == [1]
+
+
 @pytest.mark.parametrize("obs_allele", ["HLA-B*44:01", "HLA-B*44:02"])
 @pytest.mark.parametrize("sample_allele", ["HLA-B*44:01", "HLA-B*44:02"])
 def test_retired_and_current_designations_join_via_allele_exact(
