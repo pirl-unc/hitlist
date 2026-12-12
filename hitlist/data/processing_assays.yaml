@@ -1097,3 +1097,252 @@ studies:
       riboflavin/purine metabolites and glycolipids to coreceptor-independent MAIT/iNKT
       (tcr_dn) cells rather than linear peptide sequences; tracked explicitly here rather
       than fabricating peptide rows.
+
+  # ── #1128 Wave C: Expanded non-mammalian vertebrate MHC datasets ──
+
+  - dataset_id: halabi_2021_chicken_blb2
+    pmid: 33901176
+    doi: "10.1371/journal.pbio.3001057"
+    study_label: "Halabi & Kaufman 2021 — Chicken MHC class II (Gaga-BLB2*02:01 / BLB1*02:01) immunopeptidome"
+    stage: "non_mammalian_vertebrate_mhc"
+    processing_pathway: "endogenous_whole_cell"
+    active_machinery:
+      - BLB1
+      - BLB2
+      - DMA
+      - DMB
+    absent_machinery: []
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "2g11_anti_chicken_mhc_ii_ip"
+    organism_name: "Gallus gallus"
+    source_organism: "Gallus gallus;Gallid alphaherpesvirus 2"
+    mhc_species: "Gallus gallus"
+    mhc_class: "II"
+    endpoints:
+      - mhc_capture_detection
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "pbio.3001057.s015.xlsx"
+        role: "halabi_2021_s1_m11_2018_rb1b"
+        url: "https://journals.plos.org/plosbiology/article/file?id=10.1371/journal.pbio.3001057.s015&type=supplementary"
+        sha256: "07cf3a8b2d5eaceed7f53bf57e5d523ec0999e7675ece2da5a4d60f57b5caf50"
+        size_bytes: 494748
+      - filename: "pbio.3001057.s016.xlsx"
+        role: "halabi_2021_s2_m11_2019_uninfected"
+        url: "https://journals.plos.org/plosbiology/article/file?id=10.1371/journal.pbio.3001057.s016&type=supplementary"
+        sha256: "b719b1fb053de996578be6e860ba9fb2b924601773a880c364adefb03dbe405f"
+        size_bytes: 337574
+      - filename: "pbio.3001057.s017.xlsx"
+        role: "halabi_2021_s3_m11_2019_rb1b"
+        url: "https://journals.plos.org/plosbiology/article/file?id=10.1371/journal.pbio.3001057.s017&type=supplementary"
+        sha256: "a5ed2dde74945feaaaf0be42021aadaf603293bea9fb7aa98edfc8db7638a21c"
+        size_bytes: 523989
+      - filename: "pbio.3001057.s018.xlsx"
+        role: "halabi_2021_s4_m11_2019_cvi988"
+        url: "https://journals.plos.org/plosbiology/article/file?id=10.1371/journal.pbio.3001057.s018&type=supplementary"
+        sha256: "16aedba89f57f99d0d19c40c1313991a9a2290e44c8111fb6297121acb6533cb"
+        size_bytes: 630606
+      - filename: "pbio.3001057.s019.xlsx"
+        role: "halabi_2021_s5_m11_2020_rb1b"
+        url: "https://journals.plos.org/plosbiology/article/file?id=10.1371/journal.pbio.3001057.s019&type=supplementary"
+        sha256: "afbb33a0061080d7e3009d117e9da00c27af59684145f2941732fcd1a2e53d5f"
+        size_bytes: 593518
+      - filename: "pbio.3001057.s020.xlsx"
+        role: "halabi_2021_s6_m11_2020_cvi988"
+        url: "https://journals.plos.org/plosbiology/article/file?id=10.1371/journal.pbio.3001057.s020&type=supplementary"
+        sha256: "8b7ee524b0cc4b140903caafdf35d10ef3e3dfa688f9e297f6c1d3a2ed97b932"
+        size_bytes: 581834
+    notes: >
+      PLOS Biology 2021 (PMID 33901176 / PMC8101999 / PRIDE PXD023954): ~18,400 eluted
+      chicken MHC Class II (Gaga-BLB1*02:01;Gaga-BLB2*02:01) ligands from M11 (B2/B2)
+      bursal B cells across uninfected, virulent RB-1B Marek's disease virus, and CVI988
+      vaccine arms (2G11 mAb IP) (#1128; see pirl-unc/mhcgnomes#370 for BL2* shorthand).
+
+  - dataset_id: harrison_2026_chicken_bf2_2101
+    pmid: 42970346
+    doi: "10.7554/eLife.111098"
+    study_label: "Harrison & Kaufman 2026 — Promiscuous chicken MHC class I (Gaga-BF2*21:01) immunopeptidome"
+    stage: "non_mammalian_vertebrate_mhc"
+    processing_pathway: "endogenous_whole_cell"
+    active_machinery:
+      - B2M
+      - BF2
+      - TAP1
+      - TAP2
+      - TAPBP
+      - proteasome
+    absent_machinery: []
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "f21_2_anti_chicken_mhc_i_ip"
+    organism_name: "Gallus gallus"
+    source_organism: "Gallus gallus"
+    mhc_species: "Gallus gallus"
+    mhc_class: "I"
+    endpoints:
+      - mhc_capture_detection
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "elife-111098-fig17-data1-v1.xlsx"
+        role: "harrison_2026_bf2_2101_avol1_immunopeptidomics"
+        url: "https://cdn.elifesciences.org/articles/111098/elife-111098-fig17-data1-v1.xlsx"
+        sha256: "4c2f5489c69df7f94c16a1e34efca1e5317fb5c4816c7e21fae19dc102a40eee"
+        size_bytes: 2068546
+    notes: >
+      eLife 2026 (PMID 42970346 / PMC13727077): ~3,818 eluted chicken MHC Class I
+      (Gaga-BF2*21:01) ligands from AVOL-1 (B21) cells capturing the highly promiscuous
+      binding motif of BF2*21:01 (#1128).
+
+  - dataset_id: cagi_2026_cyhv2_mhcii
+    pmid: 41459947
+    doi: "10.1128/jvi.01870-25"
+    study_label: "J Virol 2026 — Teleost Carassius gibelio MHC class II (Cagi-DDA/DFA) CyHV-2 immunopeptidome"
+    stage: "non_mammalian_vertebrate_mhc"
+    processing_pathway: "endogenous_whole_cell"
+    active_machinery:
+      - Cagi-DDA
+      - Cagi-DFA
+    absent_machinery: []
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "anti_cagi_dda_dfa_pab_ip"
+    organism_name: "Carassius gibelio"
+    source_organism: "Cyprinid herpesvirus 2"
+    mhc_species: "Carassius gibelio"
+    mhc_class: "II"
+    endpoints:
+      - mhc_capture_detection
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "PMC12911862_supplementaryFiles.zip"
+        role: "cagi_2026_europepmc_supplementary_zip"
+        url: "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12911862/supplementaryFiles"
+        sha256: "a98a930e3a08db728c0f332c4e10c2a22e7f4b04adabb16ac2701ff2d1f5ae1b"
+        size_bytes: 1230984
+    notes: >
+      Journal of Virology 2026 (PMID 41459947 / PMC12911862 / PRIDE PXD066128): 276
+      naturally presented CyHV-2 viral peptides eluted from teleost gibel carp
+      (Carassius gibelio) MHC Class II (Cagi-DDA/Cagi-DFA) (#1128; filed
+      pirl-unc/mhcgnomes#370 for Cagi-DDA/DFA gene support).
+
+  - dataset_id: dieseth_2008_salmon_sasa_uba
+    pmid: 18206244
+    doi: "10.1016/j.molimm.2007.10.014"
+    study_label: "Dieseth 2008 — Atlantic salmon (Salmo salar) Sasa-UBA*03:01 phage-display motif"
+    stage: "non_mammalian_vertebrate_mhc"
+    processing_pathway: "purified_mhc_binding"
+    active_machinery:
+      - B2M
+      - Sasa-UBA
+    absent_machinery: []
+    mhc_construct: "soluble_recombinant"
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    organism_name: "Salmo salar"
+    mhc_species: "Salmo salar"
+    mhc_class: "I"
+    endpoints:
+      - other
+    ingestion_status: "no_public_machine_readable_table"
+    license_status: "elsevier_subscription"
+    notes: >
+      Primary-source audit (#1128): Molecular Immunology 2008 (verified PMID 18206244)
+      defines the Sasa-UBA*03:01 phage-display motif (P2-Pro, C-terminal L/M/V/I); no
+      public machine-readable peptide table is deposited. Salmo salar reference proteome
+      UP001652741 (OX=8030) is registered in SPECIES_PROTEOMES.
+
+  - dataset_id: star_2011_cod_mhc_loss
+    pmid: 21832995
+    doi: "10.1038/nature10342"
+    study_label: "Star 2011 / Sci Rep 2024 (PMID 39455705) — Atlantic cod (Gadus morhua) MHC-II loss & MHC-I U/Z/S/L/P"
+    stage: "non_mammalian_vertebrate_mhc"
+    processing_pathway: "endogenous_whole_cell"
+    active_machinery:
+      - B2M
+    absent_machinery:
+      - CD74
+      - HLA-DM
+      - HLA-DOA
+      - HLA-DOB
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_lysate"
+    acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    organism_name: "Gadus morhua"
+    mhc_species: "Gadus morhua"
+    mhc_class: "I"
+    endpoints:
+      - other
+    ingestion_status: "no_public_machine_readable_table"
+    license_status: "pmc_open_access"
+    notes: >
+      Primary-source audit (#1128): Atlantic cod lacks classical MHC Class II, CD4, and
+      invariant chain CD74 (Star 2011 PMID 21832995) and relies on expanded MHC-I lineages
+      (U/Z/S/L/P) trafficking to endolysosomal compartments (PMID 36760361, PMID 39455705);
+      no MHC-I eluted ligand table is currently deposited. Gadus morhua reference proteome
+      UP000694546 (OX=8049) is registered in SPECIES_PROTEOMES (see pirl-unc/mhcgnomes#370).
+
+  - dataset_id: dijkstra_2015_zebrafish_mhc_lineages
+    pmid: 24291825
+    doi: "10.1007/s00251-013-0749-y"
+    study_label: "McConnell & Dijkstra 2014/2015 — Zebrafish (Danio rerio) divergent MHC-I U haplotypes"
+    stage: "non_mammalian_vertebrate_mhc"
+    processing_pathway: "endogenous_whole_cell"
+    active_machinery:
+      - B2M
+      - Dare-UAA
+    absent_machinery: []
+    mhc_construct: "native_endogenous"
+    extraction_method: "unknown"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    organism_name: "Danio rerio"
+    mhc_species: "Danio rerio"
+    mhc_class: "I"
+    endpoints:
+      - other
+    ingestion_status: "no_public_machine_readable_table"
+    license_status: "pmc_open_access"
+    notes: >
+      Primary-source audit (#1128): Immunogenetics 2014 (PMID 24291825) & 2015
+      (PMID 26254596) characterize divergent zebrafish MHC-I U-lineage haplotypes; no MS
+      elution or binding affinity table is deposited. Danio rerio reference proteome
+      UP000000437 (OX=7955) is registered in SPECIES_PROTEOMES.
+
+  - dataset_id: wu_2021_shark_mhc_class1
+    pmid: 31932500
+    doi: "10.4049/jimmunol.1901025"
+    study_label: "Almeida 2020 / Wu 2021 — Cartilaginous fish (Ginglymostoma cirratum) shark MHC-I lineages"
+    stage: "non_mammalian_vertebrate_mhc"
+    processing_pathway: "purified_mhc_binding"
+    active_machinery:
+      - B2M
+      - Gici-UAA
+    absent_machinery: []
+    mhc_construct: "soluble_recombinant"
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    organism_name: "Ginglymostoma cirratum"
+    mhc_species: "Ginglymostoma cirratum"
+    mhc_class: "I"
+    endpoints:
+      - other
+    ingestion_status: "no_public_machine_readable_table"
+    license_status: "pmc_open_access"
+    notes: >
+      Primary-source audit (#1128): Almeida et al. J Immunol 2020 (PMID 31932500 /
+      PMC7002201) and structural comparison (PMID 34194421 / PMC8236899) characterize
+      ancient nurse shark MHC Class I lineages (Gici-UAA); no public machine-readable
+      elution or quantitative binding table is currently deposited.
