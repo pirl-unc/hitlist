@@ -32,6 +32,8 @@ import io
 import json
 import math
 import re
+import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
@@ -1764,13 +1766,28 @@ def _download_verified_asset(
         print(f"Fetching {dest.name} from {url} ...")
     tmp = dest.with_name(f".{dest.name}.part")
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "hitlist-processing-assays/1.0"})
-        with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as out:
-            while True:
-                chunk = resp.read(1 << 20)
-                if not chunk:
-                    break
-                out.write(chunk)
+        last_err: Exception | None = None
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(
+                    url, headers={"User-Agent": "hitlist-processing-assays/1.0"}
+                )
+                with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as out:
+                    while True:
+                        chunk = resp.read(1 << 20)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                last_err = None
+                break
+            except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
+                if isinstance(exc, urllib.error.HTTPError) and exc.code < 500:
+                    raise
+                last_err = exc
+                if attempt < 2:
+                    time.sleep(2.0 * (attempt + 1))
+        if last_err is not None:
+            raise last_err
         if expected_size is not None and not allow_unverified_checksum:
             actual_size = tmp.stat().st_size
             if actual_size != expected_size:
@@ -3941,48 +3958,146 @@ def parse_morales_2025_hlag_hcmv(zip_path: str | Path) -> pd.DataFrame:
 
     rows: list[dict[str, Any]] = []
     name_to_seq: dict[str, str] = {}
-    with zipfile.ZipFile(path) as zf:
-        if "TAN-105-e70089-s002.xlsx" in zf.namelist():
-            wb = openpyxl.load_workbook(
-                io.BytesIO(zf.read("TAN-105-e70089-s002.xlsx")), read_only=True, data_only=True
-            )
-            try:
-                ws = wb.active
-                if ws is not None:
-                    for row_idx, r in enumerate(ws.iter_rows(min_row=4, values_only=True), start=4):
-                        if len(r) < 7 or not r[1]:
+    s002_bytes: bytes | None = None
+    s007_bytes: bytes | None = None
+    s002_source_file = path.name
+    s007_source_file = path.name
+    if path.is_dir():
+        f2 = path / "TAN-105-e70089-s002.xlsx"
+        f7 = path / "TAN-105-e70089-s007.xlsx"
+        if f2.is_file():
+            s002_bytes = f2.read_bytes()
+            s002_source_file = f2.name
+        if f7.is_file():
+            s007_bytes = f7.read_bytes()
+            s007_source_file = f7.name
+    else:
+        with zipfile.ZipFile(path) as zf:
+            if "TAN-105-e70089-s002.xlsx" in zf.namelist():
+                s002_bytes = zf.read("TAN-105-e70089-s002.xlsx")
+            if "TAN-105-e70089-s007.xlsx" in zf.namelist():
+                s007_bytes = zf.read("TAN-105-e70089-s007.xlsx")
+
+    if s002_bytes is not None:
+        wb = openpyxl.load_workbook(io.BytesIO(s002_bytes), read_only=True, data_only=True)
+        try:
+            ws = wb.active
+            if ws is not None:
+                for row_idx, r in enumerate(ws.iter_rows(min_row=4, values_only=True), start=4):
+                    if len(r) < 7 or not r[1]:
+                        continue
+                    pep_name = str(r[0] or "").strip()
+                    pep = str(r[1]).strip().upper()
+                    if not _CANONICAL_AA_RE.fullmatch(pep):
+                        continue
+                    if pep_name:
+                        name_to_seq[pep_name] = pep
+                    pos_raw = str(r[5] or "").strip()
+                    start_p, end_p = pd.NA, pd.NA
+                    if "-" in pos_raw:
+                        parts = pos_raw.split("-", 1)
+                        if parts[0].strip().isdigit() and parts[1].strip().isdigit():
+                            start_p, end_p = int(parts[0].strip()), int(parts[1].strip())
+                    uniprot = str(r[6] or "").strip()
+                    rows.append(
+                        {
+                            "assay_record_id": _deterministic_assay_record_id(
+                                "morales_2025_hlag_hcmv", ("table_s3_ms", pep_name, pep)
+                            ),
+                            "dataset_id": "morales_2025_hlag_hcmv",
+                            "pmid": pmid,
+                            "doi": doi,
+                            "study_label": study_label,
+                            "source_accession": "PMC12065092",
+                            "source_file": s002_source_file,
+                            "source_locator": f"TAN-105-e70089-s002.xlsx:r{row_idx}:{pep_name}",
+                            "processing_pathway": "endogenous_whole_cell",
+                            "active_machinery": "B2M;ERAP1;HLA-G;TAP1;TAP2;TAPBP;proteasome",
+                            "absent_machinery": "",
+                            "mhc_construct": "mhc_transfectant",
+                            "extraction_method": "whole_cell_ip",
+                            "organism_name": "Homo sapiens",
+                            "source_organism": "Human cytomegalovirus",
+                            "mhc_species": "Homo sapiens",
+                            "mhc_groove_species": "Homo sapiens",
+                            "mhc_stalk_species": "Homo sapiens",
+                            "mhc_stalk_allele": "",
+                            "b2m_species": "Homo sapiens",
+                            "effector_species": "",
+                            "effector_receptor_family": "",
+                            "cell_line_name": "MSR3-HLA-G1m",
+                            "source_tissue": "",
+                            "mhc_class": "non-classical",
+                            "mhc_allele_set": "HLA-G*01:01",
+                            "contrast_group_id": "morales_2025_hlag_hcmv_elution",
+                            "arm_id": "msr3_hla_g1m_hcmv_ab8_infected",
+                            "control_arm_id": "",
+                            "perturbation_target": "",
+                            "perturbation_mode": "none",
+                            "peptide": pep,
+                            "substrate_uniprot": uniprot,
+                            "substrate_id": str(r[4] or "").strip(),
+                            "start_pos": start_p,
+                            "end_pos": end_p,
+                            "endpoint": "mhc_capture_detection",
+                            "assay_method": "hla_g_immunopeptidomics_lc_msms",
+                            "quant_value": 1.0,
+                            "quant_raw": "detected",
+                            "quant_unit": "binary_detection",
+                            "qualifier": "=",
+                            "value_status": "observed",
+                            "acquisition_mode": "DDA",
+                            "ms1_resolution_tier": "high_res",
+                            "prep_protocol": "hla_g_ip_elution",
+                            "ip_antibody": "MEM-G/9",
+                            "ms_id_evidence": "msms",
+                            "eligibility_status": "admitted",
+                        }
+                    )
+        finally:
+            wb.close()
+
+    if s007_bytes is not None:
+        wb = openpyxl.load_workbook(io.BytesIO(s007_bytes), read_only=True, data_only=True)
+        try:
+            ws = wb.active
+            if ws is not None:
+                for row_idx, r in enumerate(ws.iter_rows(min_row=5, values_only=True), start=5):
+                    if len(r) < 4 or not r[0]:
+                        continue
+                    pep_name = str(r[0]).strip()
+                    pep = name_to_seq.get(pep_name, "")
+                    if not pep:
+                        continue
+                    for col_idx, allele, arm_id in (
+                        (2, "HLA-G*01:01", "rma_s_hla_g1m_stabilization"),
+                        (3, "HLA-E*01:03", "rma_s_hla_e_stabilization"),
+                    ):
+                        raw_rating = str(r[col_idx] or "").strip()
+                        if raw_rating not in _STAR_RATING_SCORE:
                             continue
-                        pep_name = str(r[0] or "").strip()
-                        pep = str(r[1]).strip().upper()
-                        if not _CANONICAL_AA_RE.fullmatch(pep):
-                            continue
-                        if pep_name:
-                            name_to_seq[pep_name] = pep
-                        pos_raw = str(r[5] or "").strip()
-                        start_p, end_p = pd.NA, pd.NA
-                        if "-" in pos_raw:
-                            parts = pos_raw.split("-", 1)
-                            if parts[0].strip().isdigit() and parts[1].strip().isdigit():
-                                start_p, end_p = int(parts[0].strip()), int(parts[1].strip())
-                        uniprot = str(r[6] or "").strip()
+                        score = _STAR_RATING_SCORE[raw_rating]
                         rows.append(
                             {
                                 "assay_record_id": _deterministic_assay_record_id(
-                                    "morales_2025_hlag_hcmv", ("table_s3_ms", pep_name, pep)
+                                    "morales_2025_hlag_hcmv",
+                                    ("table_s6_stab", pep_name, allele),
                                 ),
                                 "dataset_id": "morales_2025_hlag_hcmv",
                                 "pmid": pmid,
                                 "doi": doi,
                                 "study_label": study_label,
                                 "source_accession": "PMC12065092",
-                                "source_file": path.name,
-                                "source_locator": f"TAN-105-e70089-s002.xlsx:r{row_idx}:{pep_name}",
-                                "processing_pathway": "endogenous_whole_cell",
-                                "active_machinery": "B2M;ERAP1;HLA-G;TAP1;TAP2;TAPBP;proteasome",
-                                "absent_machinery": "",
-                                "mhc_construct": "mhc_transfectant",
-                                "extraction_method": "whole_cell_ip",
-                                "organism_name": "Homo sapiens",
+                                "source_file": s007_source_file,
+                                "source_locator": (
+                                    f"TAN-105-e70089-s007.xlsx:r{row_idx}:{pep_name}:{allele}"
+                                ),
+                                "processing_pathway": "purified_mhc_binding",
+                                "active_machinery": f"B2M;{allele.split('*')[0]}",
+                                "absent_machinery": "TAP1;TAP2",
+                                "mhc_construct": "cell_surface_pulsed",
+                                "extraction_method": "synthetic_pool",
+                                "organism_name": "Mus musculus",
                                 "source_organism": "Human cytomegalovirus",
                                 "mhc_species": "Homo sapiens",
                                 "mhc_groove_species": "Homo sapiens",
@@ -3991,117 +4106,34 @@ def parse_morales_2025_hlag_hcmv(zip_path: str | Path) -> pd.DataFrame:
                                 "b2m_species": "Homo sapiens",
                                 "effector_species": "",
                                 "effector_receptor_family": "",
-                                "cell_line_name": "MSR3-HLA-G1m",
+                                "cell_line_name": (
+                                    "RMA-S/HLA-G1m" if "HLA-G" in allele else "RMA-S/HLA-E"
+                                ),
                                 "source_tissue": "",
                                 "mhc_class": "non-classical",
-                                "mhc_allele_set": "HLA-G*01:01",
-                                "contrast_group_id": "morales_2025_hlag_hcmv_elution",
-                                "arm_id": "msr3_hla_g1m_hcmv_ab8_infected",
+                                "mhc_allele_set": allele,
+                                "contrast_group_id": f"morales_2025_stab_{pep_name}",
+                                "arm_id": arm_id,
                                 "control_arm_id": "",
                                 "perturbation_target": "",
                                 "perturbation_mode": "none",
                                 "peptide": pep,
-                                "substrate_uniprot": uniprot,
-                                "substrate_id": str(r[4] or "").strip(),
-                                "start_pos": start_p,
-                                "end_pos": end_p,
-                                "endpoint": "mhc_capture_detection",
-                                "assay_method": "hla_g_immunopeptidomics_lc_msms",
-                                "quant_value": 1.0,
-                                "quant_raw": "detected",
-                                "quant_unit": "binary_detection",
+                                "endpoint": "mhc_surface_stabilization",
+                                "assay_method": "rma_s_surface_stabilization_flow_cytometry",
+                                "quant_value": score,
+                                "quant_raw": raw_rating,
+                                "quant_unit": "ordinal_stabilization_tier_0_to_3",
                                 "qualifier": "=",
                                 "value_status": "observed",
-                                "acquisition_mode": "DDA",
-                                "ms1_resolution_tier": "high_res",
-                                "prep_protocol": "hla_g_ip_elution",
-                                "ip_antibody": "MEM-G/9",
-                                "ms_id_evidence": "msms",
+                                "acquisition_mode": "non_ms",
+                                "ms1_resolution_tier": "non_ms",
+                                "prep_protocol": "rma_s_peptide_pulsing",
+                                "ms_id_evidence": "unreported",
                                 "eligibility_status": "admitted",
                             }
                         )
-            finally:
-                wb.close()
-
-        if "TAN-105-e70089-s007.xlsx" in zf.namelist():
-            wb = openpyxl.load_workbook(
-                io.BytesIO(zf.read("TAN-105-e70089-s007.xlsx")), read_only=True, data_only=True
-            )
-            try:
-                ws = wb.active
-                if ws is not None:
-                    for row_idx, r in enumerate(ws.iter_rows(min_row=5, values_only=True), start=5):
-                        if len(r) < 4 or not r[0]:
-                            continue
-                        pep_name = str(r[0]).strip()
-                        pep = name_to_seq.get(pep_name, "")
-                        if not pep:
-                            continue
-                        for col_idx, allele, arm_id in (
-                            (2, "HLA-G*01:01", "rma_s_hla_g1m_stabilization"),
-                            (3, "HLA-E*01:03", "rma_s_hla_e_stabilization"),
-                        ):
-                            raw_rating = str(r[col_idx] or "").strip()
-                            if raw_rating not in _STAR_RATING_SCORE:
-                                continue
-                            score = _STAR_RATING_SCORE[raw_rating]
-                            rows.append(
-                                {
-                                    "assay_record_id": _deterministic_assay_record_id(
-                                        "morales_2025_hlag_hcmv",
-                                        ("table_s6_stab", pep_name, allele),
-                                    ),
-                                    "dataset_id": "morales_2025_hlag_hcmv",
-                                    "pmid": pmid,
-                                    "doi": doi,
-                                    "study_label": study_label,
-                                    "source_accession": "PMC12065092",
-                                    "source_file": path.name,
-                                    "source_locator": (
-                                        f"TAN-105-e70089-s007.xlsx:r{row_idx}:{pep_name}:{allele}"
-                                    ),
-                                    "processing_pathway": "purified_mhc_binding",
-                                    "active_machinery": f"B2M;{allele.split('*')[0]}",
-                                    "absent_machinery": "TAP1;TAP2",
-                                    "mhc_construct": "cell_surface_pulsed",
-                                    "extraction_method": "synthetic_pool",
-                                    "organism_name": "Mus musculus",
-                                    "source_organism": "Human cytomegalovirus",
-                                    "mhc_species": "Homo sapiens",
-                                    "mhc_groove_species": "Homo sapiens",
-                                    "mhc_stalk_species": "Homo sapiens",
-                                    "mhc_stalk_allele": "",
-                                    "b2m_species": "Homo sapiens",
-                                    "effector_species": "",
-                                    "effector_receptor_family": "",
-                                    "cell_line_name": (
-                                        "RMA-S/HLA-G1m" if "HLA-G" in allele else "RMA-S/HLA-E"
-                                    ),
-                                    "source_tissue": "",
-                                    "mhc_class": "non-classical",
-                                    "mhc_allele_set": allele,
-                                    "contrast_group_id": f"morales_2025_stab_{pep_name}",
-                                    "arm_id": arm_id,
-                                    "control_arm_id": "",
-                                    "perturbation_target": "",
-                                    "perturbation_mode": "none",
-                                    "peptide": pep,
-                                    "endpoint": "mhc_surface_stabilization",
-                                    "assay_method": "rma_s_surface_stabilization_flow_cytometry",
-                                    "quant_value": score,
-                                    "quant_raw": raw_rating,
-                                    "quant_unit": "ordinal_stabilization_tier_0_to_3",
-                                    "qualifier": "=",
-                                    "value_status": "observed",
-                                    "acquisition_mode": "non_ms",
-                                    "ms1_resolution_tier": "non_ms",
-                                    "prep_protocol": "rma_s_peptide_pulsing",
-                                    "ms_id_evidence": "unreported",
-                                    "eligibility_status": "admitted",
-                                }
-                            )
-            finally:
-                wb.close()
+        finally:
+            wb.close()
 
     return _finalize_processing_assays_frame(pd.DataFrame(rows))
 
@@ -4393,77 +4425,82 @@ def parse_cagi_2026_cyhv2_mhcii(zip_path: str | Path) -> pd.DataFrame:
     )
 
     rows: list[dict[str, Any]] = []
-    with zipfile.ZipFile(path) as zf:
-        if "jvi.01870-25-s0004.xlsx" in zf.namelist():
-            wb = openpyxl.load_workbook(
-                io.BytesIO(zf.read("jvi.01870-25-s0004.xlsx")), read_only=True, data_only=True
-            )
-            try:
-                ws = wb.active
-                if ws is not None:
-                    for row_idx, r in enumerate(ws.iter_rows(min_row=3, values_only=True), start=3):
-                        if not r or not r[0]:
-                            continue
-                        pep = str(r[0]).strip().upper()
-                        if not _CANONICAL_AA_RE.fullmatch(pep):
-                            continue
-                        score = r[1] if len(r) > 1 else None
-                        score_f = float(score) if isinstance(score, (int, float)) else np.nan
-                        prot = str(r[2] or "").strip() if len(r) > 2 else ""
-                        rows.append(
-                            {
-                                "assay_record_id": _deterministic_assay_record_id(
-                                    "cagi_2026_cyhv2_mhcii", (row_idx, pep, prot)
-                                ),
-                                "dataset_id": "cagi_2026_cyhv2_mhcii",
-                                "pmid": pmid,
-                                "doi": doi,
-                                "study_label": study_label,
-                                "source_accession": "PXD066128",
-                                "source_file": path.name,
-                                "source_locator": f"jvi.01870-25-s0004.xlsx:r{row_idx}:{prot}",
-                                "processing_pathway": "endogenous_whole_cell",
-                                "active_machinery": "Cagi-DDA;Cagi-DFA",
-                                "absent_machinery": "",
-                                "mhc_construct": "native_endogenous",
-                                "extraction_method": "whole_cell_ip",
-                                "organism_name": "Carassius gibelio",
-                                "source_organism": "Cyprinid herpesvirus 2",
-                                "mhc_species": "Carassius gibelio",
-                                "mhc_groove_species": "Carassius gibelio",
-                                "mhc_stalk_species": "Carassius gibelio",
-                                "mhc_stalk_allele": "",
-                                "b2m_species": "",
-                                "effector_species": "",
-                                "effector_receptor_family": "",
-                                "cell_line_name": "Carassius_gibelio_primary_tissue",
-                                "source_tissue": "kidney/spleen",
-                                "mhc_class": "II",
-                                "mhc_allele_set": "Cagi-DDA;Cagi-DFA",
-                                "contrast_group_id": "cagi_2026_cyhv2_mhcii",
-                                "arm_id": "cagi_cyhv2_infected_mhcii_ip",
-                                "control_arm_id": "",
-                                "perturbation_target": "CyHV-2_infection",
-                                "perturbation_mode": "other",
-                                "peptide": pep,
-                                "substrate_id": prot,
-                                "endpoint": "mhc_capture_detection",
-                                "assay_method": "anti_cagi_dda_dfa_ip_lc_msms",
-                                "quant_value": score_f if not math.isnan(score_f) else 1.0,
-                                "quant_raw": str(score) if score is not None else "detected",
-                                "quant_unit": "psm_score",
-                                "qualifier": "=",
-                                "value_status": "observed",
-                                "acquisition_mode": "DDA",
-                                "ms1_resolution_tier": "high_res",
-                                "prep_protocol": "anti_cagi_dda_dfa_pab_ip",
-                                "ip_antibody": "anti-Cagi-DDA/DFA pAb",
-                                "ms_id_evidence": "msms",
-                                "eligibility_status": "admitted",
-                            }
-                        )
-            finally:
-                wb.close()
+    xlsx_bytes: bytes | None = None
+    if path.suffix.lower() == ".zip":
+        with zipfile.ZipFile(path) as zf:
+            if "jvi.01870-25-s0004.xlsx" in zf.namelist():
+                xlsx_bytes = zf.read("jvi.01870-25-s0004.xlsx")
+    else:
+        xlsx_bytes = path.read_bytes()
+
+    if xlsx_bytes is not None:
+        wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes), read_only=True, data_only=True)
+        try:
+            ws = wb.active
+            if ws is not None:
+                for row_idx, r in enumerate(ws.iter_rows(min_row=3, values_only=True), start=3):
+                    if not r or not r[0]:
+                        continue
+                    pep = str(r[0]).strip().upper()
+                    if not _CANONICAL_AA_RE.fullmatch(pep):
+                        continue
+                    score = r[1] if len(r) > 1 else None
+                    score_f = float(score) if isinstance(score, (int, float)) else np.nan
+                    prot = str(r[2] or "").strip() if len(r) > 2 else ""
+                    rows.append(
+                        {
+                            "assay_record_id": _deterministic_assay_record_id(
+                                "cagi_2026_cyhv2_mhcii", (row_idx, pep, prot)
+                            ),
+                            "dataset_id": "cagi_2026_cyhv2_mhcii",
+                            "pmid": pmid,
+                            "doi": doi,
+                            "study_label": study_label,
+                            "source_accession": "PXD066128",
+                            "source_file": path.name,
+                            "source_locator": f"jvi.01870-25-s0004.xlsx:r{row_idx}:{prot}",
+                            "processing_pathway": "endogenous_whole_cell",
+                            "active_machinery": "Cagi-DDA;Cagi-DFA",
+                            "absent_machinery": "",
+                            "mhc_construct": "native_endogenous",
+                            "extraction_method": "whole_cell_ip",
+                            "organism_name": "Carassius gibelio",
+                            "source_organism": "Cyprinid herpesvirus 2",
+                            "mhc_species": "Carassius gibelio",
+                            "mhc_groove_species": "Carassius gibelio",
+                            "mhc_stalk_species": "Carassius gibelio",
+                            "mhc_stalk_allele": "",
+                            "b2m_species": "",
+                            "effector_species": "",
+                            "effector_receptor_family": "",
+                            "cell_line_name": "Carassius_gibelio_primary_tissue",
+                            "source_tissue": "kidney/spleen",
+                            "mhc_class": "II",
+                            "mhc_allele_set": "Cagi-DDA;Cagi-DFA",
+                            "contrast_group_id": "cagi_2026_cyhv2_mhcii",
+                            "arm_id": "cagi_cyhv2_infected_mhcii_ip",
+                            "control_arm_id": "",
+                            "perturbation_target": "CyHV-2_infection",
+                            "perturbation_mode": "other",
+                            "peptide": pep,
+                            "substrate_id": prot,
+                            "endpoint": "mhc_capture_detection",
+                            "assay_method": "anti_cagi_dda_dfa_ip_lc_msms",
+                            "quant_value": score_f if not math.isnan(score_f) else 1.0,
+                            "quant_raw": str(score) if score is not None else "detected",
+                            "quant_unit": "psm_score",
+                            "qualifier": "=",
+                            "value_status": "observed",
+                            "acquisition_mode": "DDA",
+                            "ms1_resolution_tier": "high_res",
+                            "prep_protocol": "anti_cagi_dda_dfa_pab_ip",
+                            "ip_antibody": "anti-Cagi-DDA/DFA pAb",
+                            "ms_id_evidence": "msms",
+                            "eligibility_status": "admitted",
+                        }
+                    )
+        finally:
+            wb.close()
 
     return _finalize_processing_assays_frame(pd.DataFrame(rows))
 
@@ -5574,10 +5611,14 @@ def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> 
             raise FileNotFoundError(f"Sim 2021 KIR2DL2/3 source workbook not found: {target}")
         return parse_sim_2021_kir2dl2_3_hlac(target)
     if dataset_id == "morales_2025_hlag_hcmv":
-        target = src / "PMC12065092_supplementaryFiles.zip"
-        if not target.is_file():
-            raise FileNotFoundError(f"Morales 2025 HLA-G archive not found: {target}")
-        return parse_morales_2025_hlag_hcmv(target)
+        legacy_zip = src / "PMC12065092_supplementaryFiles.zip"
+        if (src / "TAN-105-e70089-s002.xlsx").is_file() or (
+            src / "TAN-105-e70089-s007.xlsx"
+        ).is_file():
+            return parse_morales_2025_hlag_hcmv(src)
+        if legacy_zip.is_file():
+            return parse_morales_2025_hlag_hcmv(legacy_zip)
+        raise FileNotFoundError(f"Morales 2025 HLA-G source files not found in: {src}")
     if dataset_id == "halabi_2021_chicken_blb2":
         return parse_halabi_2021_chicken_blb2(src)
     if dataset_id == "harrison_2026_chicken_bf2_2101":
@@ -5586,10 +5627,13 @@ def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> 
             raise FileNotFoundError(f"Harrison 2026 chicken BF2*21:01 workbook not found: {target}")
         return parse_harrison_2026_chicken_bf2_2101(target)
     if dataset_id == "cagi_2026_cyhv2_mhcii":
-        target = src / "PMC12911862_supplementaryFiles.zip"
-        if not target.is_file():
-            raise FileNotFoundError(f"Carassius gibelio MHC-II archive not found: {target}")
-        return parse_cagi_2026_cyhv2_mhcii(target)
+        xlsx_target = src / "jvi.01870-25-s0004.xlsx"
+        zip_target = src / "PMC12911862_supplementaryFiles.zip"
+        if xlsx_target.is_file():
+            return parse_cagi_2026_cyhv2_mhcii(xlsx_target)
+        if zip_target.is_file():
+            return parse_cagi_2026_cyhv2_mhcii(zip_target)
+        raise FileNotFoundError(f"Carassius gibelio MHC-II source not found in: {src}")
     if dataset_id == "rappazzo_2020_scmhc2_yeast":
         return parse_rappazzo_2020_scmhc2_yeast(src)
     if dataset_id == "huisman_2022_pathogen_scmhc2":
@@ -5598,10 +5642,13 @@ def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> 
             raise FileNotFoundError(f"Huisman 2022 eLife workbook not found: {target}")
         return parse_huisman_2022_pathogen_scmhc2(target)
     if dataset_id == "huisman_2023_peptide_display_mhc2":
-        target = src / "PMC9971316_supplementaryFiles.zip"
-        if not target.is_file():
-            raise FileNotFoundError(f"Huisman 2023 JBC archive not found: {target}")
-        return parse_huisman_2023_peptide_display_mhc2(target)
+        xlsx_target = src / "mmc1.xlsx"
+        zip_target = src / "PMC9971316_supplementaryFiles.zip"
+        if xlsx_target.is_file():
+            return parse_huisman_2023_peptide_display_mhc2(xlsx_target)
+        if zip_target.is_file():
+            return parse_huisman_2023_peptide_display_mhc2(zip_target)
+        raise FileNotFoundError(f"Huisman 2023 JBC source not found in: {src}")
     if dataset_id == "holec_2025_sct_class1_yeast":
         target = src / "twist_ladder_complete.csv"
         if not target.is_file():
