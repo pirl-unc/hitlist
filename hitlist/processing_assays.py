@@ -5423,8 +5423,12 @@ def parse_holec_2025_sct_class1_yeast(csv_path: str | Path) -> pd.DataFrame:
     for allele, short_code, after_cols, before_cols in _HOLEC_2025_ALLELE_SPECS:
         if any(c not in df.columns for c in (*after_cols, *before_cols)):
             continue
-        after_arr = sum(pd.to_numeric(df[c], errors="coerce").fillna(0.0) for c in after_cols)
-        before_arr = sum(pd.to_numeric(df[c], errors="coerce").fillna(0.0) for c in before_cols)
+        after_arr = pd.Series(0.0, index=df.index, dtype="float64")
+        for c in after_cols:
+            after_arr = after_arr + pd.to_numeric(df[c], errors="coerce").fillna(0.0)
+        before_arr = pd.Series(0.0, index=df.index, dtype="float64")
+        for c in before_cols:
+            before_arr = before_arr + pd.to_numeric(df[c], errors="coerce").fillna(0.0)
         arm_id = f"sct_{short_code.lower()}_twist_ladder"
         seen_pep: set[str] = set()
         for pep, pset, a_val, b_val in zip(
