@@ -1,5 +1,7 @@
 # Active Hitlist Tasks
 
+- [x] Scope cached lookups to the data directory (#1145) and test Parquet values and dtypes after a round trip (#1146).
+
 ## Wave 7: Export/Sample-Identity Cleanup (`#1140`, `#1141`), Half-Life Unit QC (`#1142`) & MEROPS/ProteomeTools/Soh2024 (`#1143`) (`v2.123.0`–`v2.125.0`)
 
 - [x] **`v2.123.0` (`#1140`, `#1141`)**: Removed unused `_tiebreak_score` in `hitlist/export.py`, renamed `_candidate_obs_overlap` -> `_candidate_sample_view(sample_label, sample_perturbation)` (dropping 4 unused placeholder params), replaced the two stale sample-count comment blocks in `hitlist/pmhc_query.py` with concise references to `hitlist.sample_identity`, reused `SAMPLE_IDENTITY_COLUMNS` in `pmhc_query.py`'s column projection, and added projected-column parity test in `tests/test_sample_identity.py`.

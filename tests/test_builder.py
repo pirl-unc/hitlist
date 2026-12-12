@@ -1383,3 +1383,14 @@ def test_cross_source_consistency_audit_and_backfill():
     assert df.loc[0, "pdb_id"] == "1EEZ"
     # Genuine conflicts on assay/200 are reported per column.
     assert conflicts == {"mhc_restriction_evidence_code": 1, "n_subjects_tested": 1}
+
+
+def test_categorical_columns_round_trip_through_parquet(tmp_path):
+    frame = _full_obs_fixture(4)
+    expected = frame["mhc_class"].tolist()
+    _compress_categoricals(frame)
+    path = tmp_path / "labels.parquet"
+    frame.to_parquet(path, index=False)
+    restored = pd.read_parquet(path)
+    assert isinstance(restored["mhc_class"].dtype, pd.CategoricalDtype)
+    assert restored["mhc_class"].tolist() == expected
