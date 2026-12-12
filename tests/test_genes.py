@@ -135,19 +135,62 @@ def test_resolve_gene_query_empty():
     assert resolve_gene_query("  ") == {"names": set(), "ids": set()}
 
 
+def test_load_gene_set_cta_prefers_oncoref_antigens_without_deprecation(monkeypatch):
+    """#1131: oncoref>=1.66 exposes oncoref.antigens; load_gene_set('CTA') resolves
+    symbols from antigens.gene_ids without importing deprecated oncoref.cta."""
+    package = types.ModuleType("oncoref")
+    antigens = types.ModuleType("oncoref.antigens")
+    antigens.gene_ids = lambda group, *, species="human": frozenset(
+        {"ENSG00000185686", "ENSG00000147381", "CTAG1B"}
+    )
+    gene_ids_mod = types.ModuleType("oncoref.gene_ids")
+    gene_ids_mod.canonical_gene_symbol = lambda gid: {
+        "ENSG00000185686": "PRAME",
+        "ENSG00000147381": "MAGEA4",
+    }.get(gid)
+    package.antigens = antigens
+    package.gene_ids = gene_ids_mod
+    monkeypatch.setitem(sys.modules, "oncoref", package)
+    monkeypatch.setitem(sys.modules, "oncoref.antigens", antigens)
+    monkeypatch.setitem(sys.modules, "oncoref.gene_ids", gene_ids_mod)
+
+    assert load_gene_set("CTA") == ["CTAG1B", "MAGEA4", "PRAME"]
+
+
 def test_cta_provider_matches_real_oncoref_default_panel():
     import warnings
 
-    with warnings.catch_warnings():
-        # Expected legacy-shim deprecation in oncoref>=1.66.2 (#1131).
-        warnings.filterwarnings("ignore", message=r".*oncoref\.cta.*", category=DeprecationWarning)
-        from oncoref import cta
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", DeprecationWarning)
+        actual = load_gene_set("CTA")
+    oncoref_deprecations = [w for w in caught if "oncoref" in str(w.message)]
+    assert not oncoref_deprecations
 
-        expected = cta.cta_gene_names()
-        warning_names = cta.cta_warning_gene_names()
+    try:
+        from oncoref import antigens
+        from oncoref.gene_ids import canonical_gene_symbol
+    except ImportError:
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore", message=r".*oncoref\.cta.*", category=DeprecationWarning
+            )
+            from oncoref import cta
+
+            expected = sorted(cta.cta_gene_names())
+        assert expected
+        assert actual == expected
+        return
+
+    expected = sorted(
+        {
+            sym
+            for gid in antigens.gene_ids("CTA", species="human")
+            if (sym := canonical_gene_symbol(gid))
+        }
+    )
     assert expected
-    assert load_gene_set("CTA") == sorted(expected)
-    assert not set(load_gene_set("CTA")) & warning_names
+    assert actual == expected
+    assert {"PRAME", "MAGEA4", "CTAG1B"} <= set(actual)
 
 
 class _FakeResponse:

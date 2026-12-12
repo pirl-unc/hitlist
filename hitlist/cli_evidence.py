@@ -27,7 +27,7 @@ def add_evidence_parsers(sub, export_sub):
     cta.add_argument("--cta-definition", choices=["strict", "extended"], default="strict")
     cta.add_argument(
         "--cta-policy",
-        choices=["legacy", "target_sets", "cta_selection", "target_selection"],
+        choices=["legacy", "target_sets", "cta_selection", "target_selection", "antigens"],
         default="legacy",
         help=(
             "Explicit OncoRef CTA policy selector (default: legacy historical oncoref.cta; "

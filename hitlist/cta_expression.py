@@ -18,7 +18,7 @@ import pandas as pd
 from .expression_inputs import expression_input_path, infer_expression_columns
 from .provenance import file_digest
 
-CTA_POLICY_SELECTORS = ("legacy", "target_sets", "cta_selection", "target_selection")
+CTA_POLICY_SELECTORS = ("legacy", "target_sets", "cta_selection", "target_selection", "antigens")
 
 # Exact-protein/gene precedence when multiple records resolve to one gene ID (#852):
 # Unsafe > Other / Neither / Unassessed / partial-set > CTA.
@@ -331,6 +331,102 @@ def _load_target_selection_policy():
     return frame, cta_ids, receipt
 
 
+def _load_antigens_policy():
+    try:
+        from oncoref import antigens
+    except ImportError as error:
+        raise ImportError(
+            "cta_policy='antigens' requires oncoref>=1.66.0 (oncoref.antigens); "
+            "upgrade oncoref or use cta_policy='target_selection' / 'legacy'"
+        ) from error
+
+    base = antigens.table("all", species="human").copy()
+    summary_counts: dict[str, int] = {}
+    if hasattr(antigens, "summary"):
+        summary_df = antigens.summary(species="human")
+        if isinstance(summary_df, pd.DataFrame) and not summary_df.empty:
+            first_row = summary_df.iloc[0].to_dict()
+            for key in ("CTA", "Unsafe", "Other", "CA_only", "RA_only", "proteins"):
+                val = first_row.get(key)
+                if val is not None and not pd.isna(val):
+                    summary_counts[key] = int(val)
+
+    policy_col = (
+        base["target_policy_id"]
+        if "target_policy_id" in base.columns
+        else base.get("policy", pd.Series(dtype=str))
+    )
+    non_null_policies = sorted({str(v).strip() for v in policy_col.dropna() if str(v).strip()})
+    policy_id = str(
+        (non_null_policies[0] if non_null_policies else "")
+        or getattr(antigens, "POLICY_ID", "oncoref.antigens")
+    )
+    non_null_refs = sorted(
+        {
+            str(v).strip()
+            for v in base.get("reference_id", pd.Series(dtype=str)).dropna()
+            if str(v).strip()
+        }
+    )
+    reference_id = non_null_refs[0] if non_null_refs else ""
+    snapshots = sorted(
+        {
+            str(v).strip()
+            for v in base.get("source_snapshot_id", pd.Series(dtype=str)).dropna()
+            if str(v).strip()
+        }
+    )
+
+    exploded_rows = []
+    for row in base.to_dict(orient="records"):
+        gene_ids = _parse_gene_id_list(row.get("member_gene_ids") or row.get("gene_ids"))
+        raw_cat = row.get("category")
+        policy_category = (
+            "Unassessed" if pd.isna(raw_cat) or not str(raw_cat).strip() else str(raw_cat).strip()
+        )
+        raw_cls = row.get("classification")
+        raw_sub = row.get("subtype")
+        subtype = "" if pd.isna(raw_sub) else str(raw_sub).strip()
+        if raw_cls is not None and not pd.isna(raw_cls) and str(raw_cls).strip():
+            policy_classification = str(raw_cls).strip()
+        elif policy_category == "Other" and subtype:
+            policy_classification = f"{policy_category}:{subtype}"
+        else:
+            policy_classification = policy_category
+        for gene_id in gene_ids:
+            record = dict(row)
+            record["Ensembl_Gene_ID"] = gene_id
+            record["Symbol"] = str(row.get("protein_group_label") or row.get("label") or "")
+            record["policy_category"] = policy_category
+            record["policy_classification"] = policy_classification
+            record["policy_id"] = policy_id
+            record["reference_id"] = reference_id
+            exploded_rows.append(record)
+
+    frame = _deduplicate_policy_genes(_serialize_parquet_frame(pd.DataFrame(exploded_rows)))
+    cta_ids = set(frame.loc[frame["policy_category"].eq("CTA"), "Ensembl_Gene_ID"])
+    unsafe_ids = set(frame.loc[frame["policy_category"].eq("Unsafe"), "Ensembl_Gene_ID"])
+    counts = frame["policy_category"].value_counts().to_dict()
+    receipt = {
+        "selector": "antigens",
+        "provider": "oncoref.antigens",
+        "policy_id": policy_id,
+        "reference_id": reference_id,
+        "source_snapshot_id": ";".join(snapshots),
+        "oncoref_version": version("oncoref"),
+        "counts": {str(k): int(v) for k, v in counts.items()},
+        "entity_counts": summary_counts,
+        "n_cta_genes": len(cta_ids),
+        "n_unsafe_genes": len(unsafe_ids),
+        "unsafe_gene_ids": sorted(unsafe_ids),
+        "unsafe_only_forbidden": True,
+        "other_is_not_forbidden": True,
+        "observed_peptide_blacklist_independent": True,
+        "implicit_upgrade": False,
+    }
+    return frame, cta_ids, receipt
+
+
 def _resolve_cta_policy(cta_policy: str, definition: str):
     if cta_policy not in CTA_POLICY_SELECTORS:
         raise ValueError(
@@ -361,6 +457,8 @@ def _resolve_cta_policy(cta_policy: str, definition: str):
         return _load_target_sets_policy()
     if cta_policy == "cta_selection":
         return _load_cta_selection_policy()
+    if cta_policy == "antigens":
+        return _load_antigens_policy()
     return _load_target_selection_policy()
 
 
