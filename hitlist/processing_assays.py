@@ -71,6 +71,8 @@ PROCESSING_PATHWAY_VALUES: frozenset[str] = frozenset(
         "allele_chaperone_dependence",
         "purified_mhc_binding",
         "purified_mhc_stability",
+        "innate_receptor_binding",
+        "innate_receptor_activation",
         "synthetic_ms_library",
         "bulk_proteome",
         "unknown",
@@ -225,6 +227,36 @@ DEFAULT_PATHWAY_STAGES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "ms_detection",
         ),
     ),
+    "innate_receptor_binding": (
+        ("mhc_binding",),
+        (
+            "proteasome",
+            "cytosolic_peptidases",
+            "tap_transport",
+            "erap_trimming",
+            "plc_tapasin_editing",
+            "tapbpr_editing",
+            "endolysosomal_proteolysis",
+            "cd74_clip",
+            "hla_dm_do_editing",
+            "ms_detection",
+        ),
+    ),
+    "innate_receptor_activation": (
+        ("mhc_binding",),
+        (
+            "proteasome",
+            "cytosolic_peptidases",
+            "tap_transport",
+            "erap_trimming",
+            "plc_tapasin_editing",
+            "tapbpr_editing",
+            "endolysosomal_proteolysis",
+            "cd74_clip",
+            "hla_dm_do_editing",
+            "ms_detection",
+        ),
+    ),
     "synthetic_ms_library": (
         ("ms_detection",),
         (
@@ -276,6 +308,8 @@ MHC_CONSTRUCT_VALUES: frozenset[str] = frozenset(
         "disulfide_empty_recombinant",
         "tapbpr_assisted_recombinant",
         "uv_exchange_recombinant",
+        "yeast_display_single_chain",
+        "cell_surface_pulsed",
         "none",
         "unknown",
     }
@@ -339,6 +373,11 @@ ENDPOINT_FAMILY_VALUES: frozenset[str] = frozenset(
         "endolysosomal_cleavage",
         "class2_cell_free_detection",
         "tapasin_independence_score",
+        "nkg2_cd94_binding",
+        "nkg2_cd94_activation",
+        "kir_binding",
+        "nk_degranulation_ifng",
+        "mhc_surface_stabilization",
         "small_molecule_reporter",
         "other",
     }
@@ -3129,6 +3168,788 @@ def parse_merops_endolysosomal_proteases(substrate_search_txt: str | Path) -> pd
     return _finalize_processing_assays_frame(pd.DataFrame(rows))
 
 
+# ── #1128 Wave B: Non-classical MHC & innate-receptor assay parsers ─────────
+
+_HUISMAN_2023_ROUND_SPECS: tuple[tuple[str, int, int, str, str, str], ...] = (
+    # (sheet, seq_col_idx, cnt_col_idx, arm_id, receptor_family, selection_label)
+    ("9mer peptides", 15, 16, "9mer_nkg2a_r3", "nkg2a_cd94", "CD94/NKG2A_round3"),
+    ("9mer peptides", 18, 19, "9mer_nkg2c_r3", "nkg2c_cd94", "CD94/NKG2C_round3"),
+    ("9mer peptides", 21, 22, "9mer_nkg2a_to_nkg2a_r4", "nkg2a_cd94", "CD94/NKG2A_to_NKG2A_round4"),
+    ("9mer peptides", 24, 25, "9mer_nkg2a_to_nkg2c_r4", "nkg2c_cd94", "CD94/NKG2A_to_NKG2C_round4"),
+    ("9mer peptides", 27, 28, "9mer_nkg2c_to_nkg2a_r4", "nkg2a_cd94", "CD94/NKG2C_to_NKG2A_round4"),
+    ("9mer peptides", 30, 31, "9mer_nkg2c_to_nkg2c_r4", "nkg2c_cd94", "CD94/NKG2C_to_NKG2C_round4"),
+    ("10mer peptides", 9, 10, "10mer_nkg2c_r3", "nkg2c_cd94", "CD94/NKG2C_10mer_round3"),
+)
+
+_CANONICAL_AA_RE = re.compile(r"^[ACDEFGHIKLMNPQRSTVWY]+$")
+
+
+def parse_huisman_2023_hlae_nkg2x(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse Huisman et al. 2023 (PMID 37558657) HLA-E*01:03 CD94/NKG2A & NKG2C library (#1128).
+
+    Ingests enriched selection rounds (9-mer A3, C3, AA4, AC4, CA4, CC4 and 10-mer C3)
+    from Supplementary Data 1 (``41467_2023_40220_MOESM3_ESM.xlsx``), explicitly separating
+    ``nkg2a_cd94`` vs ``nkg2c_cd94`` receptor selection arms without mixing unselected
+    random R0 background reads.
+    """
+    import openpyxl
+
+    path = Path(xlsx_path)
+    reg = load_processing_assays_registry().get("huisman_2023_hlae_nkg2x", {})
+    pmid = int(reg.get("pmid", 37558657))
+    doi = str(reg.get("doi") or "10.1038/s41467-023-40220-1")
+    study_label = str(
+        reg.get("study_label")
+        or "Huisman 2023 — HLA-E*01:03 yeast-display CD94/NKG2A & CD94/NKG2C peptide library"
+    )
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    rows: list[dict[str, Any]] = []
+    try:
+        by_sheet: dict[str, list[tuple[int, int, str, str, str]]] = {}
+        for sheet, scol, ccol, arm_id, rec_fam, sel_lbl in _HUISMAN_2023_ROUND_SPECS:
+            by_sheet.setdefault(sheet, []).append((scol, ccol, arm_id, rec_fam, sel_lbl))
+        for sheet, specs in by_sheet.items():
+            if sheet not in wb.sheetnames:
+                continue
+            ws = wb[sheet]
+            for row_idx, raw_row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                n_cols = len(raw_row)
+                for scol, ccol, arm_id, rec_fam, sel_lbl in specs:
+                    if ccol >= n_cols:
+                        continue
+                    seq_val = raw_row[scol]
+                    cnt_val = raw_row[ccol]
+                    if seq_val is None or cnt_val is None:
+                        continue
+                    pep = str(seq_val).strip().upper()
+                    if not pep or not _CANONICAL_AA_RE.fullmatch(pep):
+                        continue
+                    try:
+                        cnt = float(cnt_val)
+                    except (TypeError, ValueError):
+                        continue
+                    rows.append(
+                        {
+                            "assay_record_id": _deterministic_assay_record_id(
+                                "huisman_2023_hlae_nkg2x", (arm_id, pep)
+                            ),
+                            "dataset_id": "huisman_2023_hlae_nkg2x",
+                            "pmid": pmid,
+                            "doi": doi,
+                            "study_label": study_label,
+                            "source_accession": "PMC10412585",
+                            "source_file": path.name,
+                            "source_locator": f"{path.name}!{sheet}:r{row_idx}:{sel_lbl}",
+                            "processing_pathway": "innate_receptor_binding",
+                            "active_machinery": "B2M;HLA-E;KLRD1;"
+                            + ("KLRC1" if rec_fam == "nkg2a_cd94" else "KLRC2"),
+                            "absent_machinery": "ERAP1;ERAP2;TAP1;TAP2;TAPBP;proteasome",
+                            "mhc_construct": "yeast_display_single_chain",
+                            "extraction_method": "synthetic_pool",
+                            "organism_name": "Homo sapiens",
+                            "source_organism": "synthetic",
+                            "mhc_species": "Homo sapiens",
+                            "mhc_groove_species": "Homo sapiens",
+                            "mhc_stalk_species": "Homo sapiens",
+                            "mhc_stalk_allele": "",
+                            "b2m_species": "Homo sapiens",
+                            "effector_species": "Homo sapiens",
+                            "effector_receptor_family": rec_fam,
+                            "cell_line_name": "Saccharomyces cerevisiae EBY100 yeast display",
+                            "source_tissue": "",
+                            "mhc_class": "non-classical",
+                            "mhc_allele_set": "HLA-E*01:03",
+                            "contrast_group_id": f"huisman_2023_{sheet.split()[0]}_nkg2x",
+                            "arm_id": arm_id,
+                            "control_arm_id": "",
+                            "perturbation_target": rec_fam,
+                            "perturbation_mode": "none",
+                            "peptide": pep,
+                            "endpoint": "nkg2_cd94_binding",
+                            "assay_method": "yeast_display_nkg2x_tetramer_selection_ngs",
+                            "quant_value": cnt,
+                            "quant_raw": str(int(cnt)) if cnt.is_integer() else str(cnt),
+                            "quant_unit": "ngs_read_count",
+                            "qualifier": "=",
+                            "value_status": "observed",
+                            "acquisition_mode": "non_ms",
+                            "ms1_resolution_tier": "non_ms",
+                            "prep_protocol": "yeast_display_single_chain_trimer",
+                            "ms_id_evidence": "unreported",
+                            "eligibility_status": "admitted",
+                        }
+                    )
+    finally:
+        wb.close()
+
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
+# Verified 9-mer signal peptides from Lin et al. 2023 Table 1 (PMID 37264229 / PMC10690437).
+_LIN_2023_SP_PEPTIDES: dict[str, str] = {
+    "1A/3A/4A/2C": "VMAPRTLLL",
+    "1A": "VMAPRTLLL",
+    "3A": "VMAPRTLLL",
+    "4A": "VMAPRTLLL",
+    "2C": "VMAPRTLLL",
+    "2A": "VMAPRTLVL",
+    "5A": "VMPPRTLLL",
+    "1B/4B": "VTAPRTLLL",
+    "1B": "VTAPRTLLL",
+    "4B": "VTAPRTLLL",
+    "2B/3B/5B": "VTAPRTVLL",
+    "2B": "VTAPRTVLL",
+    "3B": "VTAPRTVLL",
+    "5B": "VTAPRTVLL",
+    "6B/7B": "VMAPRTVLL",
+    "6B": "VMAPRTVLL",
+    "7B": "VMAPRTVLL",
+    "1C": "VMAPRTLIL",
+    "3C": "VMAPRALLL",
+    "4C": "VMAPQALLL",
+    "G": "VMAPRTLFL",
+}
+
+
+def parse_lin_2023_hlae_sp_nkg2(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse Lin et al. 2023 (PMID 37264229) HLA-I signal peptide CD94/NKG2A & NKG2C activation (#1128).
+
+    Ingests Figure 2b (synthetic peptide-pulsed HLA-E*01:03 vs Jurkat-NKG2A/NKG2C) and
+    Figure 2c (endogenous signal-peptide transfected HLA-E*01:01 & HLA-E*01:03 vs
+    Jurkat-NKG2A/NKG2C %CD69+ activation) from ``41590_2023_1523_MOESM8_ESM.xlsx``.
+    """
+    import openpyxl
+
+    path = Path(xlsx_path)
+    reg = load_processing_assays_registry().get("lin_2023_hlae_sp_nkg2", {})
+    pmid = int(reg.get("pmid", 37264229))
+    doi = str(reg.get("doi") or "10.1038/s41590-023-01523-z")
+    study_label = str(
+        reg.get("study_label")
+        or "Lin 2023 — HLA-I signal peptide polymorphism & CD94/NKG2A vs NKG2C HLA-E activation"
+    )
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    rows: list[dict[str, Any]] = []
+    try:
+        # Sheet 'b': synthetic VL9 peptide pulsing on RMA-S/HLA-E*01:03 -> Jurkat-NKG2A vs Jurkat-NKG2C
+        if "b" in wb.sheetnames:
+            ws = wb["b"]
+            b_blocks = (
+                (1, 4, "nkg2a_cd94", "jurkat_nkg2a_pulsed_e0103", "KLRC1"),
+                (5, 8, "nkg2c_cd94", "jurkat_nkg2c_pulsed_e0103", "KLRC2"),
+            )
+            for row_idx, r in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                sp_label = str(r[0] or "").strip()
+                pep = _LIN_2023_SP_PEPTIDES.get(sp_label, "")
+                if not pep:
+                    continue
+                for start_col, p_col, rec_fam, arm_id, rec_gene in b_blocks:
+                    pval = r[p_col] if p_col < len(r) else None
+                    pval_f = float(pval) if isinstance(pval, (int, float)) else np.nan
+                    for rep_idx, col_idx in enumerate(range(start_col, start_col + 3), start=1):
+                        val = r[col_idx] if col_idx < len(r) else None
+                        if not isinstance(val, (int, float)):
+                            continue
+                        rows.append(
+                            {
+                                "assay_record_id": _deterministic_assay_record_id(
+                                    "lin_2023_hlae_sp_nkg2", ("fig2b", sp_label, arm_id, rep_idx)
+                                ),
+                                "dataset_id": "lin_2023_hlae_sp_nkg2",
+                                "pmid": pmid,
+                                "doi": doi,
+                                "study_label": study_label,
+                                "source_accession": "PMC10690437",
+                                "source_file": path.name,
+                                "source_locator": f"{path.name}!b:r{row_idx}:sp={sp_label}:rep={rep_idx}",
+                                "processing_pathway": "innate_receptor_activation",
+                                "active_machinery": f"B2M;HLA-E;{rec_gene};KLRD1",
+                                "absent_machinery": "TAP1;TAP2",
+                                "mhc_construct": "cell_surface_pulsed",
+                                "extraction_method": "synthetic_pool",
+                                "organism_name": "Homo sapiens",
+                                "source_organism": "Homo sapiens",
+                                "mhc_species": "Homo sapiens",
+                                "mhc_groove_species": "Homo sapiens",
+                                "mhc_stalk_species": "Homo sapiens",
+                                "mhc_stalk_allele": "",
+                                "b2m_species": "Homo sapiens",
+                                "effector_species": "Homo sapiens",
+                                "effector_receptor_family": rec_fam,
+                                "cell_line_name": "Jurkat-NKG2x_vs_K562-HLA-E*01:03",
+                                "source_tissue": "",
+                                "mhc_class": "non-classical",
+                                "mhc_allele_set": "HLA-E*01:03",
+                                "contrast_group_id": f"lin_2023_fig2b_{sp_label}",
+                                "arm_id": arm_id,
+                                "control_arm_id": "dmso_vehicle",
+                                "perturbation_target": f"signal_peptide_{sp_label}",
+                                "perturbation_mode": "allotype_variant",
+                                "peptide": pep,
+                                "endpoint": "nkg2_cd94_activation",
+                                "assay_method": "jurkat_cd94_nkg2x_cd69_flow_cytometry",
+                                "quant_value": float(val),
+                                "quant_raw": str(val),
+                                "quant_unit": "percent_cd69_positive",
+                                "qualifier": "=",
+                                "value_status": "observed",
+                                "adj_pvalue": pval_f,
+                                "replicate_id": f"rep{rep_idx}",
+                                "acquisition_mode": "non_ms",
+                                "ms1_resolution_tier": "non_ms",
+                                "prep_protocol": "synthetic_peptide_pulsing",
+                                "ms_id_evidence": "unreported",
+                                "eligibility_status": "admitted",
+                            }
+                        )
+
+        # Sheet 'c': endogenous HLA-I signal peptide constructs on HLA-E*01:01 vs HLA-E*01:03
+        if "c" in wb.sheetnames:
+            ws = wb["c"]
+            c_blocks = (
+                (1, 4, "nkg2a_cd94", "HLA-E*01:01", "jurkat_nkg2a_endog_e0101", "KLRC1"),
+                (6, 9, "nkg2a_cd94", "HLA-E*01:03", "jurkat_nkg2a_endog_e0103", "KLRC1"),
+                (11, 14, "nkg2c_cd94", "HLA-E*01:01", "jurkat_nkg2c_endog_e0101", "KLRC2"),
+                (16, 19, "nkg2c_cd94", "HLA-E*01:03", "jurkat_nkg2c_endog_e0103", "KLRC2"),
+            )
+            for row_idx, r in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                sp_label = str(r[0] or "").strip()
+                pep = _LIN_2023_SP_PEPTIDES.get(sp_label, "")
+                if not pep:
+                    continue
+                for start_col, p_col, rec_fam, allele, arm_id, rec_gene in c_blocks:
+                    pval = r[p_col] if p_col < len(r) else None
+                    pval_f = float(pval) if isinstance(pval, (int, float)) else np.nan
+                    for rep_idx, col_idx in enumerate(range(start_col, start_col + 3), start=1):
+                        val = r[col_idx] if col_idx < len(r) else None
+                        if not isinstance(val, (int, float)):
+                            continue
+                        rows.append(
+                            {
+                                "assay_record_id": _deterministic_assay_record_id(
+                                    "lin_2023_hlae_sp_nkg2", ("fig2c", sp_label, arm_id, rep_idx)
+                                ),
+                                "dataset_id": "lin_2023_hlae_sp_nkg2",
+                                "pmid": pmid,
+                                "doi": doi,
+                                "study_label": study_label,
+                                "source_accession": "PMC10690437",
+                                "source_file": path.name,
+                                "source_locator": f"{path.name}!c:r{row_idx}:sp={sp_label}:rep={rep_idx}",
+                                "processing_pathway": "innate_receptor_activation",
+                                "active_machinery": f"B2M;HLA-E;{rec_gene};KLRD1;SPP",
+                                "absent_machinery": "",
+                                "mhc_construct": "mhc_transfectant",
+                                "extraction_method": "whole_cell_lysate",
+                                "organism_name": "Homo sapiens",
+                                "source_organism": "Homo sapiens",
+                                "mhc_species": "Homo sapiens",
+                                "mhc_groove_species": "Homo sapiens",
+                                "mhc_stalk_species": "Homo sapiens",
+                                "mhc_stalk_allele": "",
+                                "b2m_species": "Homo sapiens",
+                                "effector_species": "Homo sapiens",
+                                "effector_receptor_family": rec_fam,
+                                "cell_line_name": f"Jurkat-NKG2x_vs_221-{allele}",
+                                "source_tissue": "",
+                                "mhc_class": "non-classical",
+                                "mhc_allele_set": allele,
+                                "contrast_group_id": f"lin_2023_fig2c_{sp_label}_{allele}",
+                                "arm_id": arm_id,
+                                "control_arm_id": "vector_ctrl",
+                                "perturbation_target": f"signal_peptide_{sp_label}",
+                                "perturbation_mode": "allotype_variant",
+                                "peptide": pep,
+                                "endpoint": "nkg2_cd94_activation",
+                                "assay_method": "jurkat_cd94_nkg2x_cd69_flow_cytometry",
+                                "quant_value": float(val),
+                                "quant_raw": str(val),
+                                "quant_unit": "percent_cd69_positive",
+                                "qualifier": "=",
+                                "value_status": "observed",
+                                "adj_pvalue": pval_f,
+                                "replicate_id": f"rep{rep_idx}",
+                                "acquisition_mode": "non_ms",
+                                "ms1_resolution_tier": "non_ms",
+                                "prep_protocol": "endogenous_signal_peptide_transfection",
+                                "ms_id_evidence": "unreported",
+                                "eligibility_status": "admitted",
+                            }
+                        )
+    finally:
+        wb.close()
+
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
+def parse_murakoshi_2025_kir2dl2_hlac12(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse Murakoshi et al. 2025 (PMID 41198628) KIR2DL2/KIR3DL3/KIR2DS2 HLA-C*12:02 data (#1128).
+
+    Ingests Fig. 4a SPR binding RU curves (``HLA-C*12:02`` presenting HIV PolIY10
+    ``ILKEPVHGVY`` vs PolIY11 ``ILKEPVHGVYY``) and Table S3 primary human NK cell
+    CD107a/IFN-gamma degranulation across 12 KIR-typed donor panels against
+    RMA-S-HLA-C*12:02 pulsed with PolIY10 vs escape mutant PolIY10-9A (``ILKEPVHGAY``).
+    """
+    import openpyxl
+
+    path = Path(xlsx_path)
+    reg = load_processing_assays_registry().get("murakoshi_2025_kir2dl2_hlac12", {})
+    pmid = int(reg.get("pmid", 41198628))
+    doi = str(reg.get("doi") or "10.1038/s41467-025-64768-2")
+    study_label = str(
+        reg.get("study_label")
+        or "Murakoshi 2025 — KIR2DL2/KIR2DL3/KIR2DS2 recognition of HLA-C*12:02 HIV-1 Pol peptides"
+    )
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    rows: list[dict[str, Any]] = []
+    try:
+        # Fig4: SPR binding response units for KIR2DL2, KIR3DL3, KIR2DS2 vs PolIY10 & PolIY11
+        if "Fig4" in wb.sheetnames:
+            ws = wb["Fig4"]
+            cur_pep = ""
+            cur_label = ""
+            receptors = ((2, "KIR2DL2"), (3, "KIR3DL3"), (4, "KIR2DS2"))
+            for row_idx, r in enumerate(ws.iter_rows(min_row=1, values_only=True), start=1):
+                col1 = str(r[1] or "").strip() if len(r) > 1 else ""
+                if "PolIY10" in col1:
+                    cur_pep, cur_label = "ILKEPVHGVY", "PolIY10"
+                    continue
+                if "PolIY11" in col1:
+                    cur_pep, cur_label = "ILKEPVHGVYY", "PolIY11"
+                    continue
+                if "Fig.4" in str(r[0] or "") and "4a" not in str(r[0] or ""):
+                    break
+                if not cur_pep or len(r) < 5 or not isinstance(r[1], (int, float)):
+                    continue
+                conc_um = float(r[1])
+                for col_idx, kir_name in receptors:
+                    ru = r[col_idx]
+                    if not isinstance(ru, (int, float)):
+                        continue
+                    rows.append(
+                        {
+                            "assay_record_id": _deterministic_assay_record_id(
+                                "murakoshi_2025_kir2dl2_hlac12",
+                                ("fig4a_spr", cur_label, kir_name, conc_um),
+                            ),
+                            "dataset_id": "murakoshi_2025_kir2dl2_hlac12",
+                            "pmid": pmid,
+                            "doi": doi,
+                            "study_label": study_label,
+                            "source_accession": "PMC12592487",
+                            "source_file": path.name,
+                            "source_locator": f"{path.name}!Fig4:r{row_idx}:{cur_label}:{kir_name}",
+                            "processing_pathway": "innate_receptor_binding",
+                            "active_machinery": f"B2M;HLA-C;{kir_name}",
+                            "absent_machinery": "ERAP1;ERAP2;TAP1;TAP2;TAPBP;proteasome",
+                            "mhc_construct": "soluble_recombinant",
+                            "extraction_method": "purified_in_vitro",
+                            "organism_name": "Homo sapiens",
+                            "source_organism": "Human immunodeficiency virus 1",
+                            "mhc_species": "Homo sapiens",
+                            "mhc_groove_species": "Homo sapiens",
+                            "mhc_stalk_species": "Homo sapiens",
+                            "mhc_stalk_allele": "",
+                            "b2m_species": "Homo sapiens",
+                            "effector_species": "Homo sapiens",
+                            "effector_receptor_family": "kir",
+                            "cell_line_name": "",
+                            "source_tissue": "",
+                            "mhc_class": "I",
+                            "mhc_allele_set": "HLA-C*12:02",
+                            "contrast_group_id": f"murakoshi_2025_spr_{kir_name}",
+                            "arm_id": f"spr_{kir_name.lower()}_{cur_label.lower()}_{conc_um:g}um",
+                            "control_arm_id": "",
+                            "perturbation_target": kir_name,
+                            "perturbation_mode": "none",
+                            "inhibitor_concentration_um": conc_um,
+                            "peptide": cur_pep,
+                            "endpoint": "kir_binding",
+                            "assay_method": "surface_plasmon_resonance",
+                            "quant_value": float(ru),
+                            "quant_raw": str(ru),
+                            "quant_unit": "response_units_ru",
+                            "qualifier": "=",
+                            "value_status": "observed",
+                            "acquisition_mode": "non_ms",
+                            "ms1_resolution_tier": "non_ms",
+                            "prep_protocol": "recombinant_refolded_pmhc_spr",
+                            "ms_id_evidence": "unreported",
+                            "eligibility_status": "admitted",
+                        }
+                    )
+
+        # Table S3: Donor NK cell CD107a/IFNg on RMA-S-HLA-C*12:02 pulsed with PolIY10 vs PolIY10-9A
+        if "Table S3" in wb.sheetnames:
+            ws = wb["Table S3"]
+            pep_blocks = (
+                (6, "ILKEPVHGVY", "PolIY10", "none"),
+                (9, "ILKEPVHGAY", "PolIY10_9A", "allotype_variant"),
+            )
+            for row_idx, r in enumerate(ws.iter_rows(min_row=4, values_only=True), start=4):
+                if len(r) < 12 or not r[1] or not r[2]:
+                    continue
+                donor_id = str(r[1]).strip()
+                kir_pheno = str(r[2]).strip()
+                for start_col, pep, pep_label, pert_mode in pep_blocks:
+                    for rep_idx, col_idx in enumerate(range(start_col, start_col + 3), start=1):
+                        val = r[col_idx]
+                        if not isinstance(val, (int, float)):
+                            continue
+                        rows.append(
+                            {
+                                "assay_record_id": _deterministic_assay_record_id(
+                                    "murakoshi_2025_kir2dl2_hlac12",
+                                    ("table_s3", donor_id, kir_pheno, pep_label, rep_idx),
+                                ),
+                                "dataset_id": "murakoshi_2025_kir2dl2_hlac12",
+                                "pmid": pmid,
+                                "doi": doi,
+                                "study_label": study_label,
+                                "source_accession": "PMC12592487",
+                                "source_file": path.name,
+                                "source_locator": (
+                                    f"{path.name}!Table S3:r{row_idx}:{donor_id}:{kir_pheno}:{pep_label}"
+                                ),
+                                "processing_pathway": "innate_receptor_activation",
+                                "active_machinery": "B2M;HLA-C;KIR2DL2;KIR2DL3;KIR2DS2",
+                                "absent_machinery": "TAP1;TAP2",
+                                "mhc_construct": "cell_surface_pulsed",
+                                "extraction_method": "synthetic_pool",
+                                "organism_name": "Mus musculus",
+                                "source_organism": "Human immunodeficiency virus 1",
+                                "mhc_species": "Homo sapiens",
+                                "mhc_groove_species": "Homo sapiens",
+                                "mhc_stalk_species": "Homo sapiens",
+                                "mhc_stalk_allele": "",
+                                "b2m_species": "Homo sapiens",
+                                "effector_species": "Homo sapiens",
+                                "effector_receptor_family": "kir",
+                                "cell_line_name": "RMA-S-HLA-C*12:02",
+                                "source_tissue": "PBMC",
+                                "mhc_class": "I",
+                                "mhc_allele_set": "HLA-C*12:02",
+                                "contrast_group_id": f"murakoshi_2025_nk_{donor_id}_{kir_pheno}",
+                                "arm_id": f"{donor_id}_{kir_pheno}_{pep_label}",
+                                "control_arm_id": f"{donor_id}_{kir_pheno}_no_peptide",
+                                "perturbation_target": kir_pheno,
+                                "perturbation_mode": pert_mode,
+                                "peptide": pep,
+                                "endpoint": "nk_degranulation_ifng",
+                                "assay_method": "primary_nk_cd107a_ifng_flow_cytometry",
+                                "quant_value": float(val),
+                                "quant_raw": str(val),
+                                "quant_unit": "percent_cd107a_or_ifng_positive",
+                                "qualifier": "=",
+                                "value_status": "observed",
+                                "replicate_id": f"rep{rep_idx}",
+                                "acquisition_mode": "non_ms",
+                                "ms1_resolution_tier": "non_ms",
+                                "prep_protocol": "rma_s_peptide_pulsing",
+                                "ms_id_evidence": "unreported",
+                                "eligibility_status": "admitted",
+                            }
+                        )
+    finally:
+        wb.close()
+
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
+def parse_sim_2021_kir2dl2_3_hlac(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse Sim et al. 2021 (PMID 33846289) KIR2DL2 & KIR2DL3 HLA-C binding mutagenesis (#1128).
+
+    Ingests Fig. 3B (``HLA-C*07:02``-``RYRPGTVAL`` RL9) and Fig. 3C
+    (``HLA-C*03:04``-``GAVDPLLAL`` GL9) normalized KIR2DL2 vs KIR2DL3 binding across
+    WT and alanine-substituted KIR mutants from ``41467_2021_22359_MOESM4_ESM.xlsx``.
+    """
+    import openpyxl
+
+    path = Path(xlsx_path)
+    reg = load_processing_assays_registry().get("sim_2021_kir2dl2_3_hlac", {})
+    pmid = int(reg.get("pmid", 33846289))
+    doi = str(reg.get("doi") or "10.1038/s41467-021-22359-x")
+    study_label = str(
+        reg.get("study_label")
+        or "Sim 2021 — KIR2DL2 vs KIR2DL3 peptide-HLA-C*07:02 / HLA-C*03:04 docking & binding"
+    )
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    rows: list[dict[str, Any]] = []
+    sheet_specs = (
+        ("Fig3B", "HLA-C*07:02", "RYRPGTVAL", "RL9", (1, 5), (6, 9)),
+        ("Fig3C", "HLA-C*03:04", "GAVDPLLAL", "GL9", (1, 5), (6, 9)),
+    )
+    try:
+        for sheet, allele, pep, pep_lbl, l2_range, l3_range in sheet_specs:
+            if sheet not in wb.sheetnames:
+                continue
+            ws = wb[sheet]
+            for row_idx, r in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                mut = str(r[0] or "").strip()
+                if not mut:
+                    continue
+                for kir_name, (c0, c1) in (("KIR2DL2", l2_range), ("KIR2DL3", l3_range)):
+                    for rep_idx, col_idx in enumerate(range(c0, c1 + 1), start=1):
+                        if col_idx >= len(r):
+                            continue
+                        val = r[col_idx]
+                        if not isinstance(val, (int, float)):
+                            continue
+                        rows.append(
+                            {
+                                "assay_record_id": _deterministic_assay_record_id(
+                                    "sim_2021_kir2dl2_3_hlac",
+                                    (sheet, kir_name, mut, rep_idx),
+                                ),
+                                "dataset_id": "sim_2021_kir2dl2_3_hlac",
+                                "pmid": pmid,
+                                "doi": doi,
+                                "study_label": study_label,
+                                "source_accession": "PMC8041999",
+                                "source_file": path.name,
+                                "source_locator": f"{path.name}!{sheet}:r{row_idx}:{kir_name}:{mut}",
+                                "processing_pathway": "innate_receptor_binding",
+                                "active_machinery": f"B2M;HLA-C;{kir_name}",
+                                "absent_machinery": "ERAP1;ERAP2;TAP1;TAP2;TAPBP;proteasome",
+                                "mhc_construct": "soluble_recombinant",
+                                "extraction_method": "purified_in_vitro",
+                                "organism_name": "Homo sapiens",
+                                "source_organism": "Homo sapiens",
+                                "mhc_species": "Homo sapiens",
+                                "mhc_groove_species": "Homo sapiens",
+                                "mhc_stalk_species": "Homo sapiens",
+                                "mhc_stalk_allele": "",
+                                "b2m_species": "Homo sapiens",
+                                "effector_species": "Homo sapiens",
+                                "effector_receptor_family": "kir",
+                                "cell_line_name": "HEK293T",
+                                "source_tissue": "",
+                                "mhc_class": "I",
+                                "mhc_allele_set": allele,
+                                "contrast_group_id": f"sim_2021_{allele}_{pep_lbl}_{kir_name}",
+                                "arm_id": f"{kir_name.lower()}_{mut.lower()}_{pep_lbl.lower()}",
+                                "control_arm_id": (
+                                    ""
+                                    if mut == "WT"
+                                    else f"{kir_name.lower()}_wt_{pep_lbl.lower()}"
+                                ),
+                                "perturbation_target": f"{kir_name}_{mut}",
+                                "perturbation_mode": "none" if mut == "WT" else "allotype_variant",
+                                "peptide": pep,
+                                "endpoint": "kir_binding",
+                                "assay_method": "pmhc_tetramer_kir_transfectant_binding",
+                                "quant_value": float(val),
+                                "quant_raw": str(val),
+                                "quant_unit": "normalized_binding_vs_wt",
+                                "qualifier": "=",
+                                "value_status": "observed",
+                                "replicate_id": f"rep{rep_idx}",
+                                "acquisition_mode": "non_ms",
+                                "ms1_resolution_tier": "non_ms",
+                                "prep_protocol": "recombinant_pmhc_tetramer_staining",
+                                "ms_id_evidence": "unreported",
+                                "eligibility_status": "admitted",
+                            }
+                        )
+    finally:
+        wb.close()
+
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
+_STAR_RATING_SCORE: dict[str, float] = {"-": 0.0, "*": 1.0, "**": 2.0, "***": 3.0}
+
+
+def parse_morales_2025_hlag_hcmv(zip_path: str | Path) -> pd.DataFrame:
+    """Parse Morales et al. 2025 (PMID 40347012) HLA-G HCMV eluted peptides & RMA-S binding (#1128).
+
+    Ingests Table S3 (``TAN-105-e70089-s002.xlsx``: naturally eluted HCMV peptides from
+    infected human MSR3-HLA-G1m cells) and Table S6 (``TAN-105-e70089-s007.xlsx``:
+    paired RMA-S/HLA-G1m and RMA-S/HLA-E peptide stabilization ratings) from the
+    EuropePMC supplementary archive (``PMC12065092``).
+    """
+    import openpyxl
+
+    path = Path(zip_path)
+    reg = load_processing_assays_registry().get("morales_2025_hlag_hcmv", {})
+    pmid = int(reg.get("pmid", 40347012))
+    doi = str(reg.get("doi") or "10.1111/tan.70089")
+    study_label = str(
+        reg.get("study_label")
+        or "Morales 2025 — HLA-G*01:01 HCMV immunopeptidome & RMA-S/HLA-G vs HLA-E stabilization"
+    )
+
+    rows: list[dict[str, Any]] = []
+    name_to_seq: dict[str, str] = {}
+    with zipfile.ZipFile(path) as zf:
+        if "TAN-105-e70089-s002.xlsx" in zf.namelist():
+            wb = openpyxl.load_workbook(
+                io.BytesIO(zf.read("TAN-105-e70089-s002.xlsx")), read_only=True, data_only=True
+            )
+            try:
+                ws = wb.active
+                if ws is not None:
+                    for row_idx, r in enumerate(ws.iter_rows(min_row=4, values_only=True), start=4):
+                        if len(r) < 7 or not r[1]:
+                            continue
+                        pep_name = str(r[0] or "").strip()
+                        pep = str(r[1]).strip().upper()
+                        if not _CANONICAL_AA_RE.fullmatch(pep):
+                            continue
+                        if pep_name:
+                            name_to_seq[pep_name] = pep
+                        pos_raw = str(r[5] or "").strip()
+                        start_p, end_p = pd.NA, pd.NA
+                        if "-" in pos_raw:
+                            parts = pos_raw.split("-", 1)
+                            if parts[0].strip().isdigit() and parts[1].strip().isdigit():
+                                start_p, end_p = int(parts[0].strip()), int(parts[1].strip())
+                        uniprot = str(r[6] or "").strip()
+                        rows.append(
+                            {
+                                "assay_record_id": _deterministic_assay_record_id(
+                                    "morales_2025_hlag_hcmv", ("table_s3_ms", pep_name, pep)
+                                ),
+                                "dataset_id": "morales_2025_hlag_hcmv",
+                                "pmid": pmid,
+                                "doi": doi,
+                                "study_label": study_label,
+                                "source_accession": "PMC12065092",
+                                "source_file": path.name,
+                                "source_locator": f"TAN-105-e70089-s002.xlsx:r{row_idx}:{pep_name}",
+                                "processing_pathway": "endogenous_whole_cell",
+                                "active_machinery": "B2M;ERAP1;HLA-G;TAP1;TAP2;TAPBP;proteasome",
+                                "absent_machinery": "",
+                                "mhc_construct": "mhc_transfectant",
+                                "extraction_method": "whole_cell_ip",
+                                "organism_name": "Homo sapiens",
+                                "source_organism": "Human cytomegalovirus",
+                                "mhc_species": "Homo sapiens",
+                                "mhc_groove_species": "Homo sapiens",
+                                "mhc_stalk_species": "Homo sapiens",
+                                "mhc_stalk_allele": "",
+                                "b2m_species": "Homo sapiens",
+                                "effector_species": "",
+                                "effector_receptor_family": "",
+                                "cell_line_name": "MSR3-HLA-G1m",
+                                "source_tissue": "",
+                                "mhc_class": "non-classical",
+                                "mhc_allele_set": "HLA-G*01:01",
+                                "contrast_group_id": "morales_2025_hlag_hcmv_elution",
+                                "arm_id": "msr3_hla_g1m_hcmv_ab8_infected",
+                                "control_arm_id": "",
+                                "perturbation_target": "",
+                                "perturbation_mode": "none",
+                                "peptide": pep,
+                                "substrate_uniprot": uniprot,
+                                "substrate_id": str(r[4] or "").strip(),
+                                "start_pos": start_p,
+                                "end_pos": end_p,
+                                "endpoint": "mhc_capture_detection",
+                                "assay_method": "hla_g_immunopeptidomics_lc_msms",
+                                "quant_value": 1.0,
+                                "quant_raw": "detected",
+                                "quant_unit": "binary_detection",
+                                "qualifier": "=",
+                                "value_status": "observed",
+                                "acquisition_mode": "DDA",
+                                "ms1_resolution_tier": "high_res",
+                                "prep_protocol": "hla_g_ip_elution",
+                                "ip_antibody": "MEM-G/9",
+                                "ms_id_evidence": "msms",
+                                "eligibility_status": "admitted",
+                            }
+                        )
+            finally:
+                wb.close()
+
+        if "TAN-105-e70089-s007.xlsx" in zf.namelist():
+            wb = openpyxl.load_workbook(
+                io.BytesIO(zf.read("TAN-105-e70089-s007.xlsx")), read_only=True, data_only=True
+            )
+            try:
+                ws = wb.active
+                if ws is not None:
+                    for row_idx, r in enumerate(ws.iter_rows(min_row=5, values_only=True), start=5):
+                        if len(r) < 4 or not r[0]:
+                            continue
+                        pep_name = str(r[0]).strip()
+                        pep = name_to_seq.get(pep_name, "")
+                        if not pep:
+                            continue
+                        for col_idx, allele, arm_id in (
+                            (2, "HLA-G*01:01", "rma_s_hla_g1m_stabilization"),
+                            (3, "HLA-E*01:03", "rma_s_hla_e_stabilization"),
+                        ):
+                            raw_rating = str(r[col_idx] or "").strip()
+                            if raw_rating not in _STAR_RATING_SCORE:
+                                continue
+                            score = _STAR_RATING_SCORE[raw_rating]
+                            rows.append(
+                                {
+                                    "assay_record_id": _deterministic_assay_record_id(
+                                        "morales_2025_hlag_hcmv",
+                                        ("table_s6_stab", pep_name, allele),
+                                    ),
+                                    "dataset_id": "morales_2025_hlag_hcmv",
+                                    "pmid": pmid,
+                                    "doi": doi,
+                                    "study_label": study_label,
+                                    "source_accession": "PMC12065092",
+                                    "source_file": path.name,
+                                    "source_locator": (
+                                        f"TAN-105-e70089-s007.xlsx:r{row_idx}:{pep_name}:{allele}"
+                                    ),
+                                    "processing_pathway": "purified_mhc_binding",
+                                    "active_machinery": f"B2M;{allele.split('*')[0]}",
+                                    "absent_machinery": "TAP1;TAP2",
+                                    "mhc_construct": "cell_surface_pulsed",
+                                    "extraction_method": "synthetic_pool",
+                                    "organism_name": "Mus musculus",
+                                    "source_organism": "Human cytomegalovirus",
+                                    "mhc_species": "Homo sapiens",
+                                    "mhc_groove_species": "Homo sapiens",
+                                    "mhc_stalk_species": "Homo sapiens",
+                                    "mhc_stalk_allele": "",
+                                    "b2m_species": "Homo sapiens",
+                                    "effector_species": "",
+                                    "effector_receptor_family": "",
+                                    "cell_line_name": (
+                                        "RMA-S/HLA-G1m" if "HLA-G" in allele else "RMA-S/HLA-E"
+                                    ),
+                                    "source_tissue": "",
+                                    "mhc_class": "non-classical",
+                                    "mhc_allele_set": allele,
+                                    "contrast_group_id": f"morales_2025_stab_{pep_name}",
+                                    "arm_id": arm_id,
+                                    "control_arm_id": "",
+                                    "perturbation_target": "",
+                                    "perturbation_mode": "none",
+                                    "peptide": pep,
+                                    "endpoint": "mhc_surface_stabilization",
+                                    "assay_method": "rma_s_surface_stabilization_flow_cytometry",
+                                    "quant_value": score,
+                                    "quant_raw": raw_rating,
+                                    "quant_unit": "ordinal_stabilization_tier_0_to_3",
+                                    "qualifier": "=",
+                                    "value_status": "observed",
+                                    "acquisition_mode": "non_ms",
+                                    "ms1_resolution_tier": "non_ms",
+                                    "prep_protocol": "rma_s_peptide_pulsing",
+                                    "ms_id_evidence": "unreported",
+                                    "eligibility_status": "admitted",
+                                }
+                            )
+            finally:
+                wb.close()
+
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
 def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered partial-pathway dataset from verified source files."""
     registry = load_processing_assays_registry()
@@ -3176,6 +3997,31 @@ def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> 
         if not target.is_file():
             raise FileNotFoundError(f"McShan/Morozov 2021 source workbook not found: {target}")
         return parse_mcshan_morozov_2021_tapbpr_workbook(target)
+    if dataset_id == "huisman_2023_hlae_nkg2x":
+        target = src / "41467_2023_40220_MOESM3_ESM.xlsx"
+        if not target.is_file():
+            raise FileNotFoundError(f"Huisman 2023 HLA-E NKG2x workbook not found: {target}")
+        return parse_huisman_2023_hlae_nkg2x(target)
+    if dataset_id == "lin_2023_hlae_sp_nkg2":
+        target = src / "41590_2023_1523_MOESM8_ESM.xlsx"
+        if not target.is_file():
+            raise FileNotFoundError(f"Lin 2023 HLA-E signal peptide workbook not found: {target}")
+        return parse_lin_2023_hlae_sp_nkg2(target)
+    if dataset_id == "murakoshi_2025_kir2dl2_hlac12":
+        target = src / "41467_2025_64768_MOESM4_ESM.xlsx"
+        if not target.is_file():
+            raise FileNotFoundError(f"Murakoshi 2025 KIR2DL2 source workbook not found: {target}")
+        return parse_murakoshi_2025_kir2dl2_hlac12(target)
+    if dataset_id == "sim_2021_kir2dl2_3_hlac":
+        target = src / "41467_2021_22359_MOESM4_ESM.xlsx"
+        if not target.is_file():
+            raise FileNotFoundError(f"Sim 2021 KIR2DL2/3 source workbook not found: {target}")
+        return parse_sim_2021_kir2dl2_3_hlac(target)
+    if dataset_id == "morales_2025_hlag_hcmv":
+        target = src / "PMC12065092_supplementaryFiles.zip"
+        if not target.is_file():
+            raise FileNotFoundError(f"Morales 2025 HLA-G archive not found: {target}")
+        return parse_morales_2025_hlag_hcmv(target)
     status = str(registry[dataset_id].get("ingestion_status") or "")
     raise ValueError(
         f"No processing assay ingestion adapter registered for dataset_id={dataset_id!r} "

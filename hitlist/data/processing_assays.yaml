@@ -748,3 +748,352 @@ studies:
       (c_flank_15), substrate UniProt, and P1 coordinate. Theoretical predictions (195 rows)
       are tagged eligibility_status='theoretical_prediction_excluded' and synthetic substrates
       (136 rows) are tagged 'synthetic_substrate' (#1096).
+
+  # ── #1128 Wave B: Non-classical MHC & innate / unconventional receptor datasets ──
+
+  - dataset_id: huisman_2023_hlae_nkg2x
+    pmid: 37558657
+    doi: "10.1038/s41467-023-40220-1"
+    study_label: "Huisman 2023 — HLA-E*01:03 yeast-display CD94/NKG2A & CD94/NKG2C peptide library"
+    stage: "innate_receptor_nonclassical_mhc"
+    processing_pathway: "innate_receptor_binding"
+    active_machinery:
+      - B2M
+      - HLA-E
+      - KLRC1
+      - KLRC2
+      - KLRD1
+    absent_machinery:
+      - ERAP1
+      - ERAP2
+      - TAP1
+      - TAP2
+      - TAPBP
+      - proteasome
+    mhc_construct: "yeast_display_single_chain"
+    extraction_method: "synthetic_pool"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "yeast_display_single_chain_trimer"
+    organism_name: "Homo sapiens"
+    source_organism: "synthetic"
+    mhc_species: "Homo sapiens"
+    mhc_class: "non-classical"
+    endpoints:
+      - nkg2_cd94_binding
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "41467_2023_40220_MOESM3_ESM.xlsx"
+        role: "huisman_2023_hlae_nkg2x_library_counts"
+        url: "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-023-40220-1/MediaObjects/41467_2023_40220_MOESM3_ESM.xlsx"
+        sha256: "07ffaf8b3d0e404cda25e52ee520a357a51dd9e16756a7637243f0040b2d47dd"
+        size_bytes: 30062350
+    notes: >
+      High-throughput yeast-display single-chain HLA-E*01:03 peptide selection screen
+      (Nature Communications 2023, PMID 37558657 / PMC10412585). Ingests 51,471 enriched
+      rows across 9-mer round 3/4 CD94/NKG2A (A3, AA4, CA4) and CD94/NKG2C (C3, AC4, CC4)
+      plus 10-mer CD94/NKG2C (C3) arms with explicit effector_receptor_family separation
+      (nkg2a_cd94 vs nkg2c_cd94) (#1128).
+
+  - dataset_id: lin_2023_hlae_sp_nkg2
+    pmid: 37264229
+    doi: "10.1038/s41590-023-01523-z"
+    study_label: "Lin 2023 — HLA-I signal peptide polymorphism & CD94/NKG2A vs NKG2C HLA-E activation"
+    stage: "innate_receptor_nonclassical_mhc"
+    processing_pathway: "innate_receptor_activation"
+    active_machinery:
+      - B2M
+      - HLA-E
+      - KLRC1
+      - KLRC2
+      - KLRD1
+    absent_machinery: []
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "synthetic_pool"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "synthetic_peptide_pulsing_or_endogenous_sp"
+    organism_name: "Homo sapiens"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    mhc_class: "non-classical"
+    endpoints:
+      - nkg2_cd94_activation
+    ingestion_status: "ingestible"
+    license_status: "springer_nature_source_data"
+    source_assets:
+      - filename: "41590_2023_1523_MOESM8_ESM.xlsx"
+        role: "lin_2023_fig2bc_jurkat_nkg2a_nkg2c_source_data"
+        url: "https://static-content.springer.com/esm/art%3A10.1038%2Fs41590-023-01523-z/MediaObjects/41590_2023_1523_MOESM8_ESM.xlsx"
+        sha256: "2a91de10b2a99676efd0753b0a92f3c8c343c0dcc50bf1d145e5717bdc3ddc59"
+        size_bytes: 16521
+    notes: >
+      Nature Immunology 2023 (PMID 37264229 / PMC10690437) Figure 2b/2c Source Data
+      quantifying Jurkat-CD94/NKG2A (nkg2a_cd94) vs Jurkat-CD94/NKG2C (nkg2c_cd94)
+      %CD69+ activation across all polymorphic human HLA-A/B/C/G signal 9-mer peptides
+      (Table 1) presented by both HLA-E*01:01 and HLA-E*01:03 (#1128).
+
+  - dataset_id: murakoshi_2025_kir2dl2_hlac12
+    pmid: 41198628
+    doi: "10.1038/s41467-025-64768-2"
+    study_label: "Murakoshi 2025 — KIR2DL2/KIR2DL3/KIR2DS2 recognition of HLA-C*12:02 HIV-1 Pol peptides"
+    stage: "innate_receptor_nonclassical_mhc"
+    processing_pathway: "innate_receptor_binding"
+    active_machinery:
+      - B2M
+      - HLA-C
+      - KIR2DL2
+      - KIR2DL3
+      - KIR2DS2
+      - KIR3DL3
+    absent_machinery:
+      - TAP1
+      - TAP2
+    mhc_construct: "soluble_recombinant"
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "recombinant_pmhc_spr_and_rma_s_nk"
+    organism_name: "Homo sapiens"
+    source_organism: "Human immunodeficiency virus 1"
+    mhc_species: "Homo sapiens"
+    mhc_class: "I"
+    endpoints:
+      - kir_binding
+      - nk_degranulation_ifng
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "41467_2025_64768_MOESM4_ESM.xlsx"
+        role: "murakoshi_2025_kir_spr_and_nk_source_data"
+        url: "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-025-64768-2/MediaObjects/41467_2025_64768_MOESM4_ESM.xlsx"
+        sha256: "7458c3c6b5039f0b3b7127160931e5bfcd1911a63c813e07e64ed9d91b045848"
+        size_bytes: 28729
+    notes: >
+      Nature Communications 2025 (PMID 41198628 / PMC12592487) Source Data: SPR binding
+      RU curves for KIR2DL2, KIR3DL3, and KIR2DS2 on HLA-C*12:02-PolIY10 (ILKEPVHGVY) vs
+      PolIY11 (ILKEPVHGVYY) (Fig. 4a), plus Table S3 primary human NK cell CD107a/IFN-gamma
+      responses across 12 KIR-typed donor panels on RMA-S-HLA-C*12:02 pulsed with PolIY10 vs
+      V9A escape mutant PolIY10-9A (ILKEPVHGAY) (#1128).
+
+  - dataset_id: sim_2021_kir2dl2_3_hlac
+    pmid: 33846289
+    doi: "10.1038/s41467-021-22359-x"
+    study_label: "Sim 2021 — KIR2DL2 vs KIR2DL3 peptide-HLA-C*07:02 / HLA-C*03:04 docking & binding"
+    stage: "innate_receptor_nonclassical_mhc"
+    processing_pathway: "innate_receptor_binding"
+    active_machinery:
+      - B2M
+      - HLA-C
+      - KIR2DL2
+      - KIR2DL3
+    absent_machinery:
+      - ERAP1
+      - ERAP2
+      - TAP1
+      - TAP2
+      - TAPBP
+      - proteasome
+    mhc_construct: "soluble_recombinant"
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "recombinant_pmhc_tetramer_staining"
+    organism_name: "Homo sapiens"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    mhc_class: "I"
+    endpoints:
+      - kir_binding
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "41467_2021_22359_MOESM4_ESM.xlsx"
+        role: "sim_2021_kir2dl2_3_binding_source_data"
+        url: "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-021-22359-x/MediaObjects/41467_2021_22359_MOESM4_ESM.xlsx"
+        sha256: "dcebb1ed9a819ec4fdf315b10a8dccdd2b967e7ad24bd14a510005bb4c26abb2"
+        size_bytes: 30325
+    notes: >
+      Nature Communications 2021 (PMID 33846289 / PMC8041999) Source Data (Fig. 3B/3C):
+      normalized binding of KIR2DL2 and KIR2DL3 WT and alanine-scan mutants to soluble
+      HLA-C*07:02-RL9 (RYRPGTVAL) and HLA-C*03:04-GL9 (GAVDPLLAL) (#1128).
+
+  - dataset_id: morales_2025_hlag_hcmv
+    pmid: 40347012
+    doi: "10.1111/tan.70089"
+    study_label: "Morales 2025 — HLA-G*01:01 HCMV immunopeptidome & RMA-S/HLA-G vs HLA-E stabilization"
+    stage: "innate_receptor_nonclassical_mhc"
+    processing_pathway: "endogenous_whole_cell"
+    active_machinery:
+      - B2M
+      - HLA-E
+      - HLA-G
+    absent_machinery: []
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "whole_cell_ip"
+    acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "hla_g_ip_elution"
+    organism_name: "Homo sapiens"
+    source_organism: "Human cytomegalovirus"
+    mhc_species: "Homo sapiens"
+    mhc_class: "non-classical"
+    endpoints:
+      - mhc_capture_detection
+      - mhc_surface_stabilization
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "PMC12065092_supplementaryFiles.zip"
+        role: "morales_2025_europepmc_supplementary_zip"
+        url: "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12065092/supplementaryFiles"
+        sha256: "d3c1bbb12294d009e403f10322ced17cd6d249f63ac44a15b4ed186c65588523"
+        size_bytes: 2188792
+    notes: >
+      HLA 2025 (PMID 40347012 / PMC12065092): naturally eluted HCMV peptides from infected
+      MSR3-HLA-G1m cells (Table S3, MEM-G/9 IP) paired with TAP-deficient RMA-S/HLA-G1m vs
+      RMA-S/HLA-E peptide surface stabilization ratings (Table S6) (#1128).
+
+  - dataset_id: dulberger_2017_hlaf_elution
+    pmid: 28636952
+    doi: "10.1016/j.immuni.2017.06.002"
+    study_label: "Dulberger 2017 — HLA-F WT & W62R eluted peptides and KIR3DS1/LILRB1 regulation"
+    stage: "innate_receptor_nonclassical_mhc"
+    processing_pathway: "endogenous_whole_cell"
+    active_machinery:
+      - B2M
+      - HLA-F
+      - KIR3DS1
+      - LILRB1
+    absent_machinery: []
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "whole_cell_ip"
+    acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    organism_name: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    mhc_class: "non-classical"
+    endpoints:
+      - mhc_capture_detection
+    ingestion_status: "access_gated_or_manual_download"
+    license_status: "publisher_nihms_gated"
+    notes: >
+      Primary-source audit (#1128): Immunity 2017 (verified PMID 28636952, PMC5523829)
+      Table S3 (NIHMS882457-supplement-3.xlsx) lists peptides eluted from WT and W62R
+      HLA-F in HEK293T cells, but direct automated download is gated behind PMC's browser
+      challenge and Cell Press PII S1074761317302297 returns HTTP 404 on ars.els-cdn.com.
+
+  - dataset_id: garcia_beltran_2016_hlaf_kir3ds1
+    pmid: 27455421
+    doi: "10.1038/ni.3513"
+    study_label: "Garcia-Beltran 2016 — Open conformers of HLA-F as high-affinity KIR3DS1 ligands"
+    stage: "innate_receptor_nonclassical_mhc"
+    processing_pathway: "innate_receptor_binding"
+    active_machinery:
+      - HLA-F
+      - KIR3DS1
+    absent_machinery:
+      - B2M
+    mhc_construct: "soluble_recombinant"
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    organism_name: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    mhc_class: "non-classical"
+    endpoints:
+      - kir_binding
+    ingestion_status: "no_public_machine_readable_table"
+    license_status: "nihms_author_manuscript"
+    notes: >
+      Primary-source audit (#1128): Nature Immunology 2016 (PMID 27455421 / PMC4992421)
+      establishes peptide- and B2M-free HLA-F open conformer recognition by KIR3DS1;
+      supplementary files contain figures/methods only without machine-readable peptide tables.
+
+  - dataset_id: sim_2023_kir_hlac_specificity
+    pmid: 37683038
+    doi: "10.1126/sciimmunol.adh1781"
+    study_label: "Sim 2023 — High-specificity KIR2DL2/2DL3/2DS1/2DL1 screens on HLA-C*05:01"
+    stage: "innate_receptor_nonclassical_mhc"
+    processing_pathway: "innate_receptor_binding"
+    active_machinery:
+      - B2M
+      - HLA-C
+      - KIR2DL1
+      - KIR2DL2
+      - KIR2DL3
+      - KIR2DS1
+    absent_machinery: []
+    mhc_construct: "cell_surface_pulsed"
+    extraction_method: "synthetic_pool"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    organism_name: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    mhc_class: "I"
+    endpoints:
+      - kir_binding
+    ingestion_status: "access_gated_or_manual_download"
+    license_status: "aaas_subscription_paywall"
+    notes: >
+      Primary-source audit (#1128): Science Immunology 2023 (verified PMID 37683038)
+      systematically profiles KIR2DL1/2DL2/2DL3/2DS1 peptide selectivity on HLA-C*05:01;
+      no open-access PMC deposit exists and AAAS supplementary spreadsheets are paywalled.
+
+  - dataset_id: hammer_2018_ul40_nkg2c
+    pmid: 29632329
+    doi: "10.1038/s41590-018-0082-6"
+    study_label: "Hammer 2018 — HCMV UL40 peptide variants controlling adaptive NKG2C+ NK cells"
+    stage: "innate_receptor_nonclassical_mhc"
+    processing_pathway: "innate_receptor_activation"
+    active_machinery:
+      - B2M
+      - HLA-E
+      - KLRC2
+      - KLRD1
+    absent_machinery: []
+    mhc_construct: "cell_surface_pulsed"
+    extraction_method: "synthetic_pool"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    organism_name: "Homo sapiens"
+    source_organism: "Human cytomegalovirus"
+    mhc_species: "Homo sapiens"
+    mhc_class: "non-classical"
+    endpoints:
+      - nkg2_cd94_activation
+    ingestion_status: "no_public_machine_readable_table"
+    license_status: "springer_nature_esm"
+    notes: >
+      Primary-source audit (#1128): Nature Immunology 2018 (PMID 29632329) supplementary
+      workbooks (MOESM3/MOESM4) contain HCMV GenBank UL40 strain sequences and patient
+      cohort metadata rather than per-peptide functional titration tables.
+
+  - dataset_id: mr1_cd1d_nonpeptidic_ligands
+    pmid: 30006464
+    doi: "10.1126/sciimmunol.aao2556"
+    study_label: "Harriff 2018 / JBC 2026 (PMID 42586424) — MR1 & CD1d non-peptidic metabolome/lipidome"
+    stage: "innate_receptor_nonclassical_mhc"
+    processing_pathway: "endogenous_whole_cell"
+    active_machinery:
+      - B2M
+      - MR1
+    absent_machinery: []
+    mhc_construct: "soluble_recombinant"
+    extraction_method: "whole_cell_ip"
+    acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    organism_name: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    mhc_class: "non-classical"
+    endpoints:
+      - mhc_capture_detection
+    ingestion_status: "non_peptidic_small_molecule_ligandome"
+    license_status: "pmc_open_access"
+    notes: >
+      Primary-source audit (#1128): MR1 (Harriff 2018 PMID 30006464 / PMC7085347;
+      JBC 2026 PMID 42586424 / PMC13597202) and CD1d present non-peptidic microbial
+      riboflavin/purine metabolites and glycolipids to coreceptor-independent MAIT/iNKT
+      (tcr_dn) cells rather than linear peptide sequences; tracked explicitly here rather
+      than fabricating peptide rows.
