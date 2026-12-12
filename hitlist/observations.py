@@ -1528,12 +1528,13 @@ def _load_peptide_index(
             candidate_sets = aset_s.astype("string").fillna("")
             changed = candidate_sets.isin(identity_map)
             df["mhc_allele_set"] = candidate_sets
-            df.loc[changed, "mhc_allele_set"] = candidate_sets[changed].map(identity_map)
-            if "mhc_allele_set_size" in df.columns:
-                sizes = {s: len(s.split(";")) if s else 0 for s in identity_map.values()}
-                df.loc[changed, "mhc_allele_set_size"] = df.loc[changed, "mhc_allele_set"].map(
-                    sizes
-                )
+            if changed.any():
+                df.loc[changed, "mhc_allele_set"] = candidate_sets[changed].map(identity_map)
+                if "mhc_allele_set_size" in df.columns:
+                    sizes = {s: len(s.split(";")) if s else 0 for s in identity_map.values()}
+                    df.loc[changed, "mhc_allele_set_size"] = df.loc[changed, "mhc_allele_set"].map(
+                        sizes
+                    )
     if "mhc_restriction" in df.columns and any(
         c in df.columns for c in ("serotype", "serotypes", "serotype_source")
     ):
