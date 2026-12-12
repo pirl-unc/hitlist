@@ -864,3 +864,132 @@ def test_live_installed_oncoref_cta_selection_policy_if_available():
     assert receipt["n_unsafe_genes"] > 0
     assert set(cta_ids).isdisjoint(set(receipt["unsafe_gene_ids"]))
     assert {"Ensembl_Gene_ID", "policy_category", "policy_id", "reference_id"} <= set(ref.columns)
+
+
+def test_explicit_oncoref_antigens_policy_roundtrip_and_non_unsafe_categories(
+    mapped_index, reference, atlas_dir, tmp_path, monkeypatch
+):
+    """#1131: explicit cta_policy='antigens' uses oncoref.antigens with zero deprecation
+    warnings and keeps Other/CA-only/RA-only outside Unsafe."""
+    import sys
+    import types
+
+    import oncoref
+
+    from hitlist import cta_expression
+
+    fake_antigens = types.ModuleType("oncoref.antigens")
+    fake_antigens.table = lambda group="all", *, species="human": pd.DataFrame(
+        [
+            {
+                "entity_id": "prot:PRAME",
+                "protein_group_label": "PRAME",
+                "member_gene_ids": json.dumps(["G1"]),
+                "category": "CTA",
+                "subtype": "",
+                "classification": "CTA",
+                "target_policy_id": "oncoref.target-selection.2026-12-08.2",
+            },
+            {
+                "entity_id": "prot:ACTB",
+                "protein_group_label": "ACTB",
+                "member_gene_ids": json.dumps(["G4"]),
+                "category": "Unsafe",
+                "subtype": "",
+                "classification": "Unsafe",
+                "target_policy_id": "oncoref.target-selection.2026-12-08.2",
+            },
+            {
+                "entity_id": "prot:CA_ONLY",
+                "protein_group_label": "CA_ONLY",
+                "member_gene_ids": json.dumps(["G5"]),
+                "category": "Cancer Antigen only",
+                "subtype": "",
+                "classification": "Cancer Antigen only",
+                "target_policy_id": "oncoref.target-selection.2026-12-08.2",
+            },
+            {
+                "entity_id": "prot:OTHER1",
+                "protein_group_label": "OTHER1",
+                "member_gene_ids": json.dumps(["G6"]),
+                "category": "Other",
+                "subtype": "Review",
+                "classification": "Other:Review",
+                "target_policy_id": "oncoref.target-selection.2026-12-08.2",
+            },
+        ]
+    )
+    fake_antigens.summary = lambda *, species="human": pd.DataFrame(
+        [
+            {
+                "species": species,
+                "proteins": 4,
+                "CTA": 1,
+                "Unsafe": 1,
+                "Other": 1,
+                "CA_only": 1,
+                "RA_only": 0,
+            }
+        ]
+    )
+    monkeypatch.setitem(sys.modules, "oncoref.antigens", fake_antigens)
+    monkeypatch.setattr(oncoref, "antigens", fake_antigens, raising=False)
+    monkeypatch.setattr(
+        cta_expression,
+        "_gene_identity",
+        lambda name: {
+            "PRAME": ("G1", "PRAME"),
+            "ACTB": ("G4", "ACTB"),
+            "CA_ONLY": ("G5", "CA_ONLY"),
+            "OTHER1": ("G6", "OTHER1"),
+        }.get(name, ("", "")),
+    )
+
+    expression = tmp_path / "expression.tsv"
+    expression.write_text("gene\ttpm\nPRAME\t10\nCA_ONLY\t15\nOTHER1\t12\nACTB\t50\n")
+    target = tmp_path / "antigens-bundle"
+    write_cta_evidence_bundle(
+        target,
+        expression,
+        atlas_dir=atlas_dir,
+        id_column="gene",
+        tpm_column="tpm",
+        cta_policy="antigens",
+    )
+    manifest = verify_evidence_bundle(target)
+    policy = manifest["expression"]["cta_policy"]
+    assert policy["selector"] == "antigens"
+    assert policy["provider"] == "oncoref.antigens"
+    assert policy["policy_id"] == "oncoref.target-selection.2026-12-08.2"
+    assert policy["n_cta_genes"] == 1
+    assert policy["n_unsafe_genes"] == 1
+    assert policy["unsafe_gene_ids"] == ["G4"]
+    assert policy["entity_counts"]["CTA"] == 1
+    assert policy["entity_counts"]["CA_only"] == 1
+    assert policy["implicit_upgrade"] is False
+
+
+def test_live_installed_oncoref_antigens_policy_emits_no_deprecation_if_available():
+    """#1131: live oncoref.antigens policy runs cleanly with zero DeprecationWarning."""
+    import importlib
+    import warnings
+
+    try:
+        importlib.import_module("oncoref.antigens")
+    except ImportError:
+        pytest.skip("Installed oncoref predates oncoref.antigens")
+
+    from hitlist.cta_expression import _resolve_cta_policy
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", DeprecationWarning)
+        ref, cta_ids, receipt = _resolve_cta_policy("antigens", "strict")
+    oncoref_deprecations = [w for w in caught if "oncoref" in str(w.message)]
+    assert not oncoref_deprecations
+    assert receipt["selector"] == "antigens"
+    assert receipt["provider"] == "oncoref.antigens"
+    assert receipt["policy_id"]
+    assert receipt["n_cta_genes"] == len(cta_ids) > 0
+    assert receipt["n_unsafe_genes"] > 0
+    assert set(cta_ids).isdisjoint(set(receipt["unsafe_gene_ids"]))
+    assert {"Ensembl_Gene_ID", "policy_category", "policy_id", "reference_id"} <= set(ref.columns)
