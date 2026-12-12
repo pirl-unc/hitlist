@@ -945,11 +945,16 @@ studies:
     ingestion_status: "ingestible"
     license_status: "cc_by_4_0"
     source_assets:
-      - filename: "PMC12065092_supplementaryFiles.zip"
-        role: "morales_2025_europepmc_supplementary_zip"
-        url: "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12065092/supplementaryFiles"
-        sha256: "d3c1bbb12294d009e403f10322ced17cd6d249f63ac44a15b4ed186c65588523"
-        size_bytes: 2188792
+      - filename: "TAN-105-e70089-s002.xlsx"
+        role: "morales_2025_table_s3_eluted_peptides"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC12065092.1/TAN-105-e70089-s002.xlsx"
+        sha256: "793e936ab6b5c8c7f9b59d435f0db7b5e4456ab965ff8808de30e1be6c87e2fc"
+        size_bytes: 11601
+      - filename: "TAN-105-e70089-s007.xlsx"
+        role: "morales_2025_table_s6_rma_s_stabilization"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC12065092.1/TAN-105-e70089-s007.xlsx"
+        sha256: "8b3960b05402b89125280df764c736d4c35ff8fc3903a0378010ce4ad74ab565"
+        size_bytes: 13518
     notes: >
       HLA 2025 (PMID 40347012 / PMC12065092): naturally eluted HCMV peptides from infected
       MSR3-HLA-G1m cells (Table S3, MEM-G/9 IP) paired with TAP-deficient RMA-S/HLA-G1m vs
@@ -1130,32 +1135,32 @@ studies:
         role: "halabi_2021_s1_m11_2018_rb1b"
         url: "https://journals.plos.org/plosbiology/article/file?id=10.1371/journal.pbio.3001057.s015&type=supplementary"
         sha256: "07cf3a8b2d5eaceed7f53bf57e5d523ec0999e7675ece2da5a4d60f57b5caf50"
-        size_bytes: 494748
+        size_bytes: 495014
       - filename: "pbio.3001057.s016.xlsx"
         role: "halabi_2021_s2_m11_2019_uninfected"
         url: "https://journals.plos.org/plosbiology/article/file?id=10.1371/journal.pbio.3001057.s016&type=supplementary"
         sha256: "b719b1fb053de996578be6e860ba9fb2b924601773a880c364adefb03dbe405f"
-        size_bytes: 337574
+        size_bytes: 337680
       - filename: "pbio.3001057.s017.xlsx"
         role: "halabi_2021_s3_m11_2019_rb1b"
         url: "https://journals.plos.org/plosbiology/article/file?id=10.1371/journal.pbio.3001057.s017&type=supplementary"
         sha256: "a5ed2dde74945feaaaf0be42021aadaf603293bea9fb7aa98edfc8db7638a21c"
-        size_bytes: 523989
+        size_bytes: 524398
       - filename: "pbio.3001057.s018.xlsx"
         role: "halabi_2021_s4_m11_2019_cvi988"
         url: "https://journals.plos.org/plosbiology/article/file?id=10.1371/journal.pbio.3001057.s018&type=supplementary"
         sha256: "16aedba89f57f99d0d19c40c1313991a9a2290e44c8111fb6297121acb6533cb"
-        size_bytes: 630606
+        size_bytes: 630588
       - filename: "pbio.3001057.s019.xlsx"
         role: "halabi_2021_s5_m11_2020_rb1b"
         url: "https://journals.plos.org/plosbiology/article/file?id=10.1371/journal.pbio.3001057.s019&type=supplementary"
         sha256: "afbb33a0061080d7e3009d117e9da00c27af59684145f2941732fcd1a2e53d5f"
-        size_bytes: 593518
+        size_bytes: 593440
       - filename: "pbio.3001057.s020.xlsx"
         role: "halabi_2021_s6_m11_2020_cvi988"
         url: "https://journals.plos.org/plosbiology/article/file?id=10.1371/journal.pbio.3001057.s020&type=supplementary"
         sha256: "8b7ee524b0cc4b140903caafdf35d10ef3e3dfa688f9e297f6c1d3a2ed97b932"
-        size_bytes: 581834
+        size_bytes: 582063
     notes: >
       PLOS Biology 2021 (PMID 33901176 / PMC8101999 / PRIDE PXD023954): ~18,400 eluted
       chicken MHC Class II (Gaga-BLB1*02:01;Gaga-BLB2*02:01) ligands from M11 (B2/B2)
@@ -1194,7 +1199,7 @@ studies:
         role: "harrison_2026_bf2_2101_avol1_immunopeptidomics"
         url: "https://cdn.elifesciences.org/articles/111098/elife-111098-fig17-data1-v1.xlsx"
         sha256: "4c2f5489c69df7f94c16a1e34efca1e5317fb5c4816c7e21fae19dc102a40eee"
-        size_bytes: 2068546
+        size_bytes: 2045013
     notes: >
       eLife 2026 (PMID 42970346 / PMC13727077): ~3,818 eluted chicken MHC Class I
       (Gaga-BF2*21:01) ligands from AVOL-1 (B21) cells capturing the highly promiscuous
@@ -1224,11 +1229,11 @@ studies:
     ingestion_status: "ingestible"
     license_status: "cc_by_4_0"
     source_assets:
-      - filename: "PMC12911862_supplementaryFiles.zip"
-        role: "cagi_2026_europepmc_supplementary_zip"
-        url: "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12911862/supplementaryFiles"
-        sha256: "a98a930e3a08db728c0f332c4e10c2a22e7f4b04adabb16ac2701ff2d1f5ae1b"
-        size_bytes: 1230984
+      - filename: "jvi.01870-25-s0004.xlsx"
+        role: "cagi_2026_table_s1_cyhv2_peptides"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC12911862.1/jvi.01870-25-s0004.xlsx"
+        sha256: "3b87d520850da66f4c3dd1be8c53458bafbb425ce4e091fec800dc2e52614051"
+        size_bytes: 19209
     notes: >
       Journal of Virology 2026 (PMID 41459947 / PMC12911862 / PRIDE PXD066128): 276
       naturally presented CyHV-2 viral peptides eluted from teleost gibel carp
@@ -1472,10 +1477,11 @@ studies:
     ingestion_status: "ingestible"
     license_status: "cc_by_4_0"
     source_assets:
-      - filename: "PMC9971316_supplementaryFiles.zip"
-        url: "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC9971316/supplementaryFiles"
-        sha256: "69b9197a42aad610e228aec1a29458cdaf886fcc01a889e49afc31017cd8525c"
-        description: "EuropePMC CC-BY archive for JBC 2023 (PMC9971316) containing mmc1.xlsx (Round 3 enriched reads + register clusters across 6 HLA-DR/DP/DQ arms and Round 0 unselected library)"
+      - filename: "mmc1.xlsx"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC9971316.1/mmc1.xlsx"
+        sha256: "85d88d0a964910d72abaaaf96eab14aec5551195e976a2ee2f286b0522cbb09a"
+        size_bytes: 11156410
+        description: "PMC OA OpenData CC-BY workbook for JBC 2023 (PMC9971316): mmc1.xlsx (Round 3 enriched reads + register clusters across 6 HLA-DR/DP/DQ arms and Round 0 unselected library)"
     notes: >
       Decoupled yeast linear peptide display probed with soluble native MHC-II
       heterodimers (JBC 2023, PMID 36649909, PMC9971316; grooves_on_same_chain=False,
