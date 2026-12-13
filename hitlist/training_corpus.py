@@ -625,6 +625,7 @@ def _render_readme(manifest: dict[str, Any]) -> str:
             "- `(samples.line_key / quantitative_ms.line_key, gene_id)` → `line_expression.(line_key, gene_id)` (baseline RNA TPM).",
             "- `(samples.cell_line_name / quantitative_ms.cell_line_name, gene_name)` → `bulk_proteomics.(cell_line_name, gene_symbol)` (baseline shotgun protein/peptide abundance).",
             "- Every fact table (`ms_presentation`, `binding_affinity`, `pmhc_stability`, `processing_assays`, `quantitative_ms`) carries unified `processing_pathway`, `included_processing_stages`, `excluded_processing_stages`, `active_machinery`, `absent_machinery`, and cross-modality zero-leakage `split_partition`.",
+            "- `binding_affinity.parquet` and `pmhc_stability.parquet` carry guaranteed non-empty canonical `study_id` (`pmid:<int>` or `iedb_ref:<id>` fallback when `pmid` is null) and explicit `unit_qc_flag` / `unit_review_status` annotations (`unit_suspect_hours_as_minutes` on IEDB direct submissions `reference/1014192` and `reference/1014194`, preserved verbatim without conversion; `#1142`).",
             "",
         ]
     )
@@ -792,8 +793,8 @@ def export_training_corpus(
     extra_pmids: set[int] = set()
     extra_groups: set[str] = set()
     for frame, fb_col in (
-        (aff_df, "reference_iri"),
-        (stab_df, "reference_iri"),
+        (aff_df, "study_id"),
+        (stab_df, "study_id"),
         (pa_df, "dataset_id"),
         (qms_df, "dataset_id"),
     ):
@@ -834,14 +835,14 @@ def export_training_corpus(
         pair_map=pair_map,
         pmid_map=pmid_map,
         group_map=group_map,
-        fallback_group_col="reference_iri",
+        fallback_group_col="study_id",
     )
     stab_df["split_partition"] = _map_split_for_frame(
         stab_df,
         pair_map=pair_map,
         pmid_map=pmid_map,
         group_map=group_map,
-        fallback_group_col="reference_iri",
+        fallback_group_col="study_id",
     )
     if not pa_df.empty:
         pa_df["split_partition"] = _map_split_for_frame(
