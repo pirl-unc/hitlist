@@ -354,12 +354,19 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
 
     n_rows = len(result)
     if n_rows == 0:
+        from .binding_assay_context import UNIT_REVIEW_COLUMNS
+
         result["binding_endpoint_family"] = pd.Series(dtype="string")
         result["standardized_value"] = pd.Series(dtype="float64")
         result["standardized_unit"] = pd.Series(dtype="string")
         result["unit_conversion_status"] = pd.Series(dtype="string")
         result["censoring_status"] = pd.Series(dtype="string")
         result["normalized_inequality"] = pd.Series(dtype="string")
+        if "study_id" not in result.columns:
+            result["study_id"] = pd.Series(dtype="string")
+        for col in UNIT_REVIEW_COLUMNS:
+            if col not in result.columns:
+                result[col] = pd.Series(dtype="string")
         return result
 
     empty_str = pd.Series("", index=result.index, dtype="string")
@@ -524,6 +531,22 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
         from .binding_assay_context import review_binding_censoring
 
         result = review_binding_censoring(result)
+    if "unit_qc_flag" not in result.columns:
+        from .binding_assay_context import review_binding_units
+
+        result = review_binding_units(result)
+    from .binding_assay_context import canonical_binding_study_id
+
+    if "study_id" not in result.columns:
+        result["study_id"] = canonical_binding_study_id(result)
+    else:
+        existing_study = result["study_id"].astype("string").fillna("").str.strip()
+        blank_study = existing_study.eq("")
+        if blank_study.any():
+            fallback_study = canonical_binding_study_id(result.loc[blank_study])
+            existing_study = existing_study.copy()
+            existing_study.loc[blank_study] = fallback_study
+        result["study_id"] = existing_study
     return result
 
 
@@ -543,6 +566,7 @@ def _prepare_quantitative_binding_task(
     min_peptide_length: int,
     max_peptide_length: int,
     require_positive_values: bool,
+    exclude_unit_suspect: bool = False,
 ) -> TrainingTableSelection:
     if blank_inequality_policy not in {"treat_as_exact", "exclude"}:
         raise ValueError("blank_inequality_policy must be 'treat_as_exact' or 'exclude'")
@@ -561,7 +585,11 @@ def _prepare_quantitative_binding_task(
     )
     allowed_endpoint_set = set(allowed_endpoints)
 
-    from .binding_assay_context import CENSOR_REVIEW_COLUMNS, METHOD_REVIEW_COLUMNS
+    from .binding_assay_context import (
+        CENSOR_REVIEW_COLUMNS,
+        METHOD_REVIEW_COLUMNS,
+        UNIT_REVIEW_COLUMNS,
+    )
     from .netmhcstabpan import NETMHCSTABPAN_PROVENANCE_COLUMNS
 
     optional_source_cols = [
@@ -569,6 +597,7 @@ def _prepare_quantitative_binding_task(
         for c in (
             *METHOD_REVIEW_COLUMNS,
             *CENSOR_REVIEW_COLUMNS,
+            *UNIT_REVIEW_COLUMNS,
             *NETMHCSTABPAN_PROVENANCE_COLUMNS,
         )
         if c in qualified.columns
@@ -578,6 +607,7 @@ def _prepare_quantitative_binding_task(
         "evidence_source_id",
         "provenance_id",
         "provenance_status",
+        "study_id",
         "allele",
         "mhc_restriction",
         "reported_mhc_restriction",
@@ -609,6 +639,7 @@ def _prepare_quantitative_binding_task(
         "evidence_row_id",
         "evidence_source_id",
         "provenance_id",
+        "study_id",
         "peptide",
         "mhc_restriction",
         "mhc_class",
@@ -620,6 +651,7 @@ def _prepare_quantitative_binding_task(
         "measurement_units",
         "measurement_inequality",
         "pmid",
+        "reference_iri",
         "exclusion_reason",
         *[c for c in optional_source_cols if c not in {"mhc_restriction", "mhc_class"}],
     ]
@@ -634,8 +666,10 @@ def _prepare_quantitative_binding_task(
             "n_unique_peptides": 0,
             "n_unique_alleles": 0,
             "n_unique_pmids": 0,
+            "n_unique_studies": 0,
             "by_endpoint_family": {},
             "by_censoring_status": {},
+            "by_unit_qc_flag": {},
             "by_assay_preparation": {},
             "by_exclusion_reason": {},
         }
@@ -678,6 +712,11 @@ def _prepare_quantitative_binding_task(
     )
     families = qualified["binding_endpoint_family"].to_numpy(dtype=object)
     unit_statuses = qualified["unit_conversion_status"].to_numpy(dtype=object)
+    unit_qc_flags = (
+        qualified["unit_qc_flag"].astype("string").fillna("").to_numpy(dtype=object)
+        if "unit_qc_flag" in qualified.columns
+        else np.full(len(qualified), "", dtype=object)
+    )
     censor_statuses = qualified["censoring_status"].to_numpy(dtype=object)
     norm_ineqs = qualified["normalized_inequality"].to_numpy(dtype=object)
     std_vals = qualified["standardized_value"].to_numpy(dtype="float64")
@@ -724,6 +763,13 @@ def _prepare_quantitative_binding_task(
         ustatus = unit_statuses[idx]
         if ustatus not in {"canonical_unit", "linear_converted"}:
             reasons.append(ustatus)
+            resolved_alleles.append("")
+            completeness_vals.append("")
+            resolved_classes.append("")
+            resolved_species.append("")
+            continue
+        if exclude_unit_suspect and unit_qc_flags[idx]:
+            reasons.append(f"unit_qc_flagged:{unit_qc_flags[idx]}")
             resolved_alleles.append("")
             completeness_vals.append("")
             resolved_classes.append("")
@@ -898,6 +944,18 @@ def _prepare_quantitative_binding_task(
         if len(accepted)
         else 0
     )
+    study_count = int(accepted["study_id"].nunique()) if len(accepted) else 0
+    unit_qc_counts = (
+        dict(
+            sorted(
+                Counter(
+                    val for val in accepted["unit_qc_flag"].astype("string").fillna("") if val
+                ).items()
+            )
+        )
+        if "unit_qc_flag" in accepted.columns
+        else {}
+    )
     summary = {
         "task": task_name,
         "source_bundle": bundle_info,
@@ -907,8 +965,10 @@ def _prepare_quantitative_binding_task(
         "n_unique_peptides": int(accepted["peptide"].nunique()),
         "n_unique_alleles": int(accepted["allele"].nunique()),
         "n_unique_pmids": pmid_count,
+        "n_unique_studies": study_count,
         "by_endpoint_family": dict(sorted(Counter(accepted["measurement_kind"]).items())),
         "by_censoring_status": dict(sorted(Counter(accepted["censoring_status"]).items())),
+        "by_unit_qc_flag": unit_qc_counts,
         "by_assay_preparation": dict(
             sorted(Counter(accepted["assay_preparation"].astype("string")).items())
         ),
@@ -931,6 +991,7 @@ def prepare_affinity_training_data(
     allow_modified_peptides: bool = False,
     min_peptide_length: int = 5,
     max_peptide_length: int = 45,
+    exclude_unit_suspect: bool = False,
 ) -> TrainingTableSelection:
     """Prepare molar binding-affinity rows (in ``nM``) for MHCflurry or Presto.
 
@@ -987,6 +1048,7 @@ def prepare_affinity_training_data(
         min_peptide_length=min_peptide_length,
         max_peptide_length=max_peptide_length,
         require_positive_values=True,
+        exclude_unit_suspect=exclude_unit_suspect,
     )
 
 
@@ -1004,6 +1066,7 @@ def prepare_stability_training_data(
     allow_modified_peptides: bool = False,
     min_peptide_length: int = 5,
     max_peptide_length: int = 45,
+    exclude_unit_suspect: bool = False,
 ) -> TrainingTableSelection:
     """Prepare pMHC stability rows (half-life in ``min``, Tm in ``celsius``) for Presto.
 
@@ -1035,6 +1098,7 @@ def prepare_stability_training_data(
         min_peptide_length=min_peptide_length,
         max_peptide_length=max_peptide_length,
         require_positive_values=False,
+        exclude_unit_suspect=exclude_unit_suspect,
     )
     from .stability_context import STABILITY_COVARIATE_COLUMNS, extract_biophysical_covariates
 

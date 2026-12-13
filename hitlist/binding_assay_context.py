@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import tempfile
 import xml.etree.ElementTree as ET
 from collections import Counter
+from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
 
@@ -17,6 +19,7 @@ import pyarrow as pa
 import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 
+from .curation_yaml import load_curation_yaml
 from .evidence_snapshot import snapshot_file
 from .external_evidence import _safe_relative
 from .external_successor import verify_external_successor
@@ -992,3 +995,243 @@ def summarize_binding_censoring_reviews(df: pd.DataFrame) -> dict:
         "by_censor_review_status": dict(sorted(Counter(statuses).items())),
         "by_limit_applicability_status": dict(sorted(Counter(limits).items())),
     }
+
+
+UNIT_REVIEW_REVISION = "binding_unit_reviews_v1"
+UNIT_REVIEW_YAML_SOURCE = files("hitlist").joinpath("data/binding_unit_reviews.yaml")
+UNIT_QC_FLAGS: frozenset[str] = frozenset(
+    {
+        "",
+        "unit_suspect_hours_as_minutes",
+        "upstream_unit_changed_requires_rereview",
+    }
+)
+UNIT_REVIEW_STATUSES: frozenset[str] = frozenset(
+    {
+        "not_unit_reviewed",
+        "unit_suspect_hours_as_minutes",
+        "upstream_unit_changed_requires_rereview",
+    }
+)
+UNIT_REVIEW_COLUMNS: tuple[str, ...] = (
+    "unit_qc_flag",
+    "unit_review_status",
+    "unit_review_id",
+    "unit_review_note",
+)
+
+_IEDB_REF_ID_RE = re.compile(r"^https?://(?:www\.)?iedb\.org/reference/(\d+)/?$", re.IGNORECASE)
+_PUBMED_URL_ID_RE = re.compile(r"^https?://pubmed\.ncbi\.nlm\.nih\.gov/(\d+)/?$", re.IGNORECASE)
+
+
+def _load_and_validate_unit_reviews(path=UNIT_REVIEW_YAML_SOURCE) -> dict:
+    doc = load_curation_yaml(path)
+    if not isinstance(doc, dict):
+        raise ValueError("Binding unit review YAML must be a mapping")
+    if doc.get("schema_version") != 1 or doc.get("revision") != UNIT_REVIEW_REVISION:
+        raise ValueError("Unsupported binding unit review revision")
+    reviews = doc.get("reviews")
+    if not isinstance(reviews, list) or not reviews:
+        raise ValueError("Binding unit review YAML missing reviews list")
+    seen_ids: set[str] = set()
+    for review in reviews:
+        if not isinstance(review, dict):
+            raise ValueError("Each binding unit review entry must be a mapping")
+        review_id = str(review.get("review_id") or "").strip()
+        if not review_id or review_id in seen_ids:
+            raise ValueError(f"Duplicate or missing unit review_id: {review_id!r}")
+        seen_ids.add(review_id)
+        flag = str(review.get("unit_qc_flag") or "").strip()
+        if not flag or flag not in UNIT_QC_FLAGS:
+            raise ValueError(f"Unknown unit_qc_flag {flag!r} in {review_id!r}")
+        status = str(review.get("unit_review_status") or "").strip()
+        if status not in UNIT_REVIEW_STATUSES:
+            raise ValueError(f"Unknown unit_review_status {status!r} in {review_id!r}")
+        if not str(review.get("reference_iri") or "").strip():
+            raise ValueError(f"Unit review {review_id!r} missing reference_iri")
+        if not str(review.get("expected_measurement_unit") or "").strip():
+            raise ValueError(f"Unit review {review_id!r} missing expected_measurement_unit")
+    return doc
+
+
+@lru_cache(maxsize=1)
+def _cached_default_unit_reviews() -> dict:
+    return _load_and_validate_unit_reviews(UNIT_REVIEW_YAML_SOURCE)
+
+
+def binding_unit_review_registry(path=None) -> dict:
+    """Load and validate the declarative binding/stability unit-QC review registry (#1142)."""
+    if path is None:
+        return _cached_default_unit_reviews()
+    return _load_and_validate_unit_reviews(path)
+
+
+def review_binding_units(df: pd.DataFrame, *, registry: dict | None = None) -> pd.DataFrame:
+    """Attach unit-QC review flags without mutating raw values or reported units (#1142).
+
+    Matches reviewed references (e.g., IEDB direct submissions ``reference/1014192``
+    and ``reference/1014194`` where hours-scale iTopia EDS half-lives are tagged as
+    ``min``) strictly on the reviewed endpoint so other endpoints in the same
+    submission (such as ``IC50`` in ``nM``) remain unflagged. If upstream IEDB later
+    changes the reported unit away from the reviewed string, rows are tagged
+    ``upstream_unit_changed_requires_rereview``.
+    """
+    if not isinstance(df, pd.DataFrame):
+        raise TypeError("df must be a pandas DataFrame")
+    doc = binding_unit_review_registry() if registry is None else registry
+    result = df.copy()
+    if len(result) == 0:
+        for col in UNIT_REVIEW_COLUMNS:
+            result[col] = pd.Series(dtype="string")
+        return result
+
+    refs = _pick_series(result, ("reference_iri",))
+    subs = _pick_series(result, ("submission_id",))
+    responses = _pick_series(result, ("response_measured",)).str.casefold()
+    kinds = _pick_series(result, ("binding_endpoint_family", "measurement_kind")).str.casefold()
+    units = _pick_series(
+        result,
+        ("raw_measurement_unit", "raw_measurement_units", "measurement_units", "measurement_unit"),
+    ).str.casefold()
+    has_comments_col = "assay_comments" in result.columns
+    comments = _pick_series(result, ("assay_comments",)) if has_comments_col else None
+
+    qc_flag = pd.Series("", index=result.index, dtype="string")
+    review_status = pd.Series("not_unit_reviewed", index=result.index, dtype="string")
+    review_id_col = pd.Series("", index=result.index, dtype="string")
+    review_note = pd.Series("", index=result.index, dtype="string")
+
+    for review in doc["reviews"]:
+        ref_iri = str(review["reference_iri"]).strip()
+        sub_id = str(review.get("submission_id") or "").strip()
+        in_ref = refs.eq(ref_iri)
+        if sub_id:
+            in_ref = in_ref | (refs.eq("") & subs.eq(sub_id))
+        if not in_ref.any():
+            continue
+
+        exp_resp = str(review.get("expected_response_measured") or "").strip().casefold()
+        exp_kind = str(review.get("expected_measurement_kind") or "").strip().casefold()
+        endpoint_match = pd.Series(False, index=result.index, dtype=bool)
+        if exp_resp:
+            endpoint_match = endpoint_match | responses.eq(exp_resp)
+        if exp_kind:
+            endpoint_match = endpoint_match | kinds.eq(exp_kind)
+        if not exp_resp and not exp_kind:
+            endpoint_match = pd.Series(True, index=result.index, dtype=bool)
+
+        in_scope = in_ref & endpoint_match
+        if not in_scope.any():
+            continue
+
+        exp_unit = str(review["expected_measurement_unit"]).strip().casefold()
+        unit_matches = units.eq(exp_unit)
+        comment_ok = pd.Series(True, index=result.index, dtype=bool)
+        exp_substr = str(review.get("expected_comment_substring") or "").strip()
+        if comments is not None and exp_substr:
+            non_empty_comment = comments.ne("")
+            comment_ok = ~(
+                non_empty_comment & ~comments.str.contains(exp_substr, case=False, regex=False)
+            )
+
+        exact_mask = in_scope & unit_matches & comment_ok
+        drift_mask = in_scope & (~unit_matches) & units.ne("")
+        note_text = " ".join(str(review.get("rationale") or "").split())
+
+        if exact_mask.any():
+            qc_flag.loc[exact_mask] = str(review["unit_qc_flag"])
+            review_status.loc[exact_mask] = str(review["unit_review_status"])
+            review_id_col.loc[exact_mask] = str(review["review_id"])
+            review_note.loc[exact_mask] = note_text
+
+        if drift_mask.any():
+            qc_flag.loc[drift_mask] = "upstream_unit_changed_requires_rereview"
+            review_status.loc[drift_mask] = "upstream_unit_changed_requires_rereview"
+            review_id_col.loc[drift_mask] = str(review["review_id"])
+            review_note.loc[drift_mask] = (
+                f"Upstream unit drifted away from reviewed {exp_unit!r}; re-verify primary source."
+            )
+
+    result["unit_qc_flag"] = qc_flag
+    result["unit_review_status"] = review_status
+    result["unit_review_id"] = review_id_col
+    result["unit_review_note"] = review_note
+    return result
+
+
+def summarize_binding_unit_reviews(df: pd.DataFrame) -> dict:
+    """Summarize unit-QC review counts across a binding/stability DataFrame (#1142)."""
+    reviewed = df if "unit_qc_flag" in df.columns else review_binding_units(df)
+    flags = reviewed["unit_qc_flag"].astype("string").fillna("")
+    statuses = reviewed["unit_review_status"].astype("string").fillna("")
+    return {
+        "review_revision": UNIT_REVIEW_REVISION,
+        "n_rows": len(reviewed),
+        "n_flagged_rows": int(flags.ne("").sum()),
+        "by_unit_qc_flag": dict(sorted(Counter(val for val in flags if val).items())),
+        "by_unit_review_status": dict(sorted(Counter(statuses).items())),
+    }
+
+
+def _canonical_study_id_from_ref(ref_iri: str) -> str:
+    m = _IEDB_REF_ID_RE.match(ref_iri)
+    if m:
+        return f"iedb_ref:{m.group(1)}"
+    m = _PUBMED_URL_ID_RE.match(ref_iri)
+    if m:
+        return f"pmid:{int(m.group(1))}"
+    return f"ref:{ref_iri}"
+
+
+def canonical_binding_study_id(df: pd.DataFrame) -> pd.Series:
+    """Derive a guaranteed non-empty canonical ``study_id`` for every binding/stability row (#1142).
+
+    Priority order:
+    1. Valid integer ``pmid`` (or ``source_pmid``) -> ``"pmid:<int>"``.
+    2. Non-empty ``reference_iri`` -> ``"iedb_ref:<id>"`` for IEDB reference URLs,
+       ``"pmid:<int>"`` for PubMed URLs, or ``"ref:<iri>"`` otherwise.
+    3. Non-empty ``submission_id`` -> ``"iedb_submission:<id>"``.
+    4. Non-empty ``source`` / ``source_dataset`` -> ``"source:<name>"``.
+    5. Fallback -> ``"unknown_study"``.
+
+    Guarantees distinct null-PMID IEDB direct submissions (such as ``reference/1014192``
+    and ``reference/1014194``) never collapse into a single study bucket.
+    """
+    if len(df) == 0:
+        return pd.Series(dtype="string")
+
+    pmid_num = _pick_numeric_series(df, ("pmid", "source_pmid"))
+    refs = _pick_series(df, ("reference_iri",))
+    subs = _pick_series(df, ("submission_id",))
+    sources = _pick_series(df, ("source", "source_dataset"))
+
+    out = pd.Series("", index=df.index, dtype="string")
+    valid_pmid = pmid_num.notna() & np.isfinite(pmid_num) & (pmid_num > 0)
+    if valid_pmid.any():
+        out.loc[valid_pmid] = "pmid:" + pmid_num.loc[valid_pmid].astype("int64").astype("string")
+
+    need = out.eq("")
+    if need.any():
+        has_ref = need & refs.ne("")
+        if has_ref.any():
+            uniq_refs = refs.loc[has_ref].unique().tolist()
+            ref_map = {r: _canonical_study_id_from_ref(str(r)) for r in uniq_refs}
+            out.loc[has_ref] = refs.loc[has_ref].map(ref_map).astype("string")
+
+    need = out.eq("")
+    if need.any():
+        has_sub = need & subs.ne("")
+        if has_sub.any():
+            out.loc[has_sub] = "iedb_submission:" + subs.loc[has_sub]
+
+    need = out.eq("")
+    if need.any():
+        has_src = need & sources.ne("")
+        if has_src.any():
+            out.loc[has_src] = "source:" + sources.loc[has_src]
+
+    need = out.eq("")
+    if need.any():
+        out.loc[need] = "unknown_study"
+
+    return out

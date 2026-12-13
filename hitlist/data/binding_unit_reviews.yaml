@@ -1,0 +1,65 @@
+schema_version: 1
+revision: binding_unit_reviews_v1
+issue: "pirl-unc/hitlist#1142"
+policy_note: >
+  Primary-source unit-QC reviews for binding and stability measurements. Raw values
+  and upstream units are preserved verbatim without silent dropping or unverified
+  rescaling; flagged rows carry explicit unit_qc_flag / unit_review_status metadata
+  so downstream trainers can filter or run sensitivity analyses explicitly.
+
+reviews:
+  - review_id: "iedb:itopia_eds_ebola_1014192:half_life_hours_as_min:v1"
+    unit_qc_flag: "unit_suspect_hours_as_minutes"
+    unit_review_status: "unit_suspect_hours_as_minutes"
+    expected_source: "iedb"
+    expected_response_measured: "half life"
+    expected_measurement_kind: "half_life"
+    expected_measurement_unit: "min"
+    expected_assay_method: "purified MHC/direct/fluorescence"
+    expected_comment_substring: "iTopia EDS"
+    suspected_true_unit: "h"
+    suspected_scale_offset_factor: 60.0
+    conversion_policy: "preserve_raw_do_not_convert"
+    reference_iri: "http://www.iedb.org/reference/1014192"
+    submission_id: "1000426"
+    reference_title: "Identification of CD8+ T Cell Epitopes in Ebola virus"
+    reference_authors: "Kent J. Weinhold, Georgia D. Tomaras, Yongting Cai, Kelly Plonk, Scott Pruitt, Smita K.Nair"
+    reference_year: 2009
+    ci_corpus_v9_n_rows: 1962
+    ci_corpus_v9_n_numeric: 1961
+    ci_corpus_v9_median: 0.8
+    ci_corpus_v9_max: 33.9
+    rationale: >
+      IEDB direct submission 1000426 (Beckman Coulter iTopia EDS, Ebola virus, pmid=None)
+      reports 1,961 numeric half-life values tagged as 'min' with median 0.8 and max 33.9,
+      matching hours-scale iTopia EDS / NetMHCstabpan t1/2 (median 0.8 h) and offset ~60x
+      from other iTopia EDS IEDB records that converted hours to minutes (median 360-840 min
+      across PMIDs 24790791, 25576336, and 23147993). Preserved verbatim without conversion
+      and flagged for downstream QC (#1142).
+
+  - review_id: "iedb:itopia_eds_poxvirus_1014194:half_life_hours_as_min:v1"
+    unit_qc_flag: "unit_suspect_hours_as_minutes"
+    unit_review_status: "unit_suspect_hours_as_minutes"
+    expected_source: "iedb"
+    expected_response_measured: "half life"
+    expected_measurement_kind: "half_life"
+    expected_measurement_unit: "min"
+    expected_assay_method: "purified MHC/direct/fluorescence"
+    expected_comment_substring: "iTopia EDS"
+    suspected_true_unit: "h"
+    suspected_scale_offset_factor: 60.0
+    conversion_policy: "preserve_raw_do_not_convert"
+    reference_iri: "http://www.iedb.org/reference/1014194"
+    submission_id: "1000427"
+    reference_title: "Identification of CD8+ T Cell Epitopes for Poxvirus"
+    reference_authors: "Kent J. Weinhold, Georgia D. Tomaras, Yongting Cai, Kelly Plonk, Scott Pruitt, Smita K.Nair"
+    reference_year: 2009
+    ci_corpus_v9_n_rows: 931
+    ci_corpus_v9_n_numeric: 931
+    ci_corpus_v9_median: 0.7
+    ci_corpus_v9_max: 9.3
+    rationale: >
+      IEDB direct submission 1000427 (Beckman Coulter iTopia EDS, Poxvirus, pmid=None)
+      reports 931 numeric half-life values tagged as 'min' with median 0.7 and max 9.3,
+      matching hours-scale iTopia EDS t1/2 (~60x offset vs. converted iTopia submissions).
+      Preserved verbatim without conversion and flagged for downstream QC (#1142).
