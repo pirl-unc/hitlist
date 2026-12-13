@@ -1644,3 +1644,999 @@ studies:
       paper) characterizes open-groove HLA-F R62W/W62R pocket mutants; see also
       dulberger_2017_hlaf_elution (Wave B) and mcshan_morozov_2021_tapbpr for
       disulfide/TAPBPR-stabilized empty Class I constructs.
+
+  # ── #1143: Soh 2024 20S proteasome kinetics & ProteomeTools nontryptic MS1 ──
+
+  - dataset_id: soh2024_digestion
+    pmid: 38326304
+    doi: "10.1038/s41467-024-45339-3"
+    study_label: "Soh et al. 2024 — Human 20S proteasome time-course digests of 15 recombinant substrates (aSPIRE)"
+    stage: "stage_1_proteasome"
+    processing_pathway: "cell_free_proteasome_digest"
+    active_machinery:
+      - PSMB5
+      - PSMB6
+      - PSMB7
+    absent_machinery:
+      - ERAP1
+      - ERAP2
+      - MHC
+      - PSMB8
+      - PSMB9
+      - PSMB10
+      - TAP1
+      - TAP2
+      - TAPBP
+      - TAPBPL
+    mhc_construct: "none"
+    extraction_method: "purified_in_vitro"
+    instrument: "Q Exactive HF-X;Orbitrap Fusion"
+    acquisition_mode: "dda_lfq"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "purified_human_hela_20s_proteasome_timecourse_aspire"
+    search_engine: "Mascot+inSPIRE1.5+aSPIRE"
+    organism_name: "Homo sapiens"
+    source_organism: "Homo sapiens;Escherichia coli"
+    mhc_species: ""
+    mhc_class: "I"
+    endpoints:
+      - proteasome_cleavage
+    source_accessions:
+      - MSV000092631
+      - PXD044463
+      - PMC10850103
+    ingestion_status: "ingestible"
+    license_status: "massive_cc0_1_0"
+    source_assets:
+      - filename: "Identifier.xlsx"
+        role: "run_instrument_metadata"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/metadata/Identifier.xlsx"
+        sha256: "2e6ea54198bf53417fa33afb3fee0da9b6e54a03726d3d9b6fd51e6560466913"
+        size_bytes: 28339
+      - filename: "aSPIRE_outputs_zip.zip"
+        role: "aspire_kinetics_archive"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/other/aSPIRE_outputs_zip.zip"
+        sha256: "939a87fc73f8321d177011ad68380aec0b3ea84020bf07f88e221cee2103e0ff"
+        size_bytes: 963763954
+      - filename: "substrate-fastas/AnnexinA1.fasta"
+        role: "substrate_fasta"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/sequence/AA_Sequences/AnnexinA1.fasta"
+        sha256: "4249baee930de34317911abc904a77d56451e2d8f443a4e3eaf66b0b20153dd2"
+        size_bytes: 429
+      - filename: "substrate-fastas/CaM.fasta"
+        role: "substrate_fasta"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/sequence/AA_Sequences/CaM.fasta"
+        sha256: "bd1aa276b87bfe392893238f683f14886e367bfc3e5a008c15f1f831004f046a"
+        size_bytes: 153
+      - filename: "substrate-fastas/Ffh.fasta"
+        role: "substrate_fasta"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/sequence/AA_Sequences/Ffh.fasta"
+        sha256: "320a65df322b0e275c2d72545c0e5f9ac69939f497a8a28060eb004eeaa09c50"
+        size_bytes: 458
+      - filename: "substrate-fastas/H2A.fasta"
+        role: "substrate_fasta"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/sequence/AA_Sequences/H2A.fasta"
+        sha256: "f471dce8d0dbff4c774c4fea1bea6d512bbc16c39bd2501b5762bdb31ee487d4"
+        size_bytes: 137
+      - filename: "substrate-fastas/H2B.fasta"
+        role: "substrate_fasta"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/sequence/AA_Sequences/H2B.fasta"
+        sha256: "5e324e69c151d34073b40945e02f6098d9782261d19caff80afedd89eb0dec5b"
+        size_bytes: 128
+      - filename: "substrate-fastas/H3.fasta"
+        role: "substrate_fasta"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/sequence/AA_Sequences/H3.fasta"
+        sha256: "aadd289762e57a181b9c970d8822495dec4f80136af7a12e67bcd9683e8b8b8d"
+        size_bytes: 142
+      - filename: "substrate-fastas/H4.fasta"
+        role: "substrate_fasta"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/sequence/AA_Sequences/H4.fasta"
+        sha256: "3e70621a4cee38355bf8a3a6fda8e05dabb20a811c8b9404468737b437eba0d8"
+        size_bytes: 108
+      - filename: "substrate-fastas/IF2.fasta"
+        role: "substrate_fasta"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/sequence/AA_Sequences/IF2.fasta"
+        sha256: "04db15344695cbb30a753080eea4f95e1ecf31e2b7b48d94bb033d44c67e5037"
+        size_bytes: 895
+      - filename: "substrate-fastas/IL37b.fasta"
+        role: "substrate_fasta"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/sequence/AA_Sequences/IL37b.fasta"
+        sha256: "8cab74e95fb99da131804fa2fec252897b087956f0cbef6b51ebed3918d43c85"
+        size_bytes: 264
+      - filename: "substrate-fastas/LEDGF.fasta"
+        role: "substrate_fasta"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/sequence/AA_Sequences/LEDGF.fasta"
+        sha256: "b29c2e299f499e9c5f9c6aeae00a941142e12e123f48764749f29f1d67eb651e"
+        size_bytes: 542
+      - filename: "substrate-fastas/RF1.fasta"
+        role: "substrate_fasta"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/sequence/AA_Sequences/RF1.fasta"
+        sha256: "a0228624a8cf4214297baa9982aadcf4a2ebf8d55b206b7809cb977c582692d1"
+        size_bytes: 366
+      - filename: "substrate-fastas/Ube2K.fasta"
+        role: "substrate_fasta"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/sequence/AA_Sequences/Ube2K.fasta"
+        sha256: "f8ab26ba14baf61fa02168d6f3df7bb91dd7f77199c1d373c94fc54500a52bbb"
+        size_bytes: 207
+      - filename: "substrate-fastas/Ube2S.fasta"
+        role: "substrate_fasta"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/sequence/AA_Sequences/Ube2S.fasta"
+        sha256: "58aad03219692d4fd25e1e9575ef97b1d4dc48f4d264463267255c29f70e9959"
+        size_bytes: 229
+      - filename: "substrate-fastas/aSynuclein.fasta"
+        role: "substrate_fasta"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/sequence/AA_Sequences/aSynuclein.fasta"
+        sha256: "1dfd9520bc124f51d027d4ad1f3f6986389622dde903370149bf6a93ecf4fc3e"
+        size_bytes: 220
+      - filename: "substrate-fastas/tau.fasta"
+        role: "substrate_fasta"
+        url: "ftp://massive-ftp.ucsd.edu/v06/MSV000092631/sequence/AA_Sequences/tau.fasta"
+        sha256: "26f276968b717a429ed3000baefd04fbea0c6bfcbc0a60468a88e7e88d765930"
+        size_bytes: 548
+    notes: >
+      Soh et al., Nature Communications 2024 (verified PMID 38326304, PMC10850103,
+      MassIVE MSV000092631 / PXD044463, CC0-1.0). Purified human HeLa 20S standard
+      proteasome time-course digests (0-24h, 37C, pH 7.2) of 15 full-length recombinant
+      protein substrates across 17 enzyme-substrate ratio contexts (53,144 kinetic vectors,
+      280,664 time-point MS1 peak-area measurements). Pure-Python ingestion reads
+      *_finalKinetics.csv directly from aSPIRE_outputs_zip.zip without R, restores exact
+      native I/L from substrateSeq on 100% of PCP products (46,256/46,256) with 15-aa flanks,
+      tags spliced PSP products explicitly, and preserves postprocessing_forced_zero,
+      postprocessing_missing, and RF1 b1 time-conflict caveats (#1143).
+
+  - dataset_id: proteometools_ms1
+    pmid: 34099720
+    doi: "10.1038/s41467-021-23713-9"
+    study_label: "Wilhelm / Zolg et al. 2021 — ProteomeTools nontryptic synthetic HLA-I/II MS1 panel (PXD021013)"
+    stage: "stage_ms_detectability"
+    processing_pathway: "synthetic_ms_library"
+    active_machinery: []
+    absent_machinery:
+      - ERAP1
+      - ERAP2
+      - HLA-DM
+      - HLA-DOA
+      - HLA-DOB
+      - MHC
+      - PSMB5
+      - PSMB6
+      - PSMB7
+      - PSMB8
+      - PSMB9
+      - PSMB10
+      - TAP1
+      - TAP2
+      - TAPBP
+      - TAPBPL
+    mhc_construct: "none"
+    extraction_method: "synthetic_pool"
+    instrument: "Orbitrap Fusion Lumos"
+    acquisition_mode: "dda_lfq"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "synthetic_peptide_pool_crude_200_or_500fmol_lcms1"
+    search_engine: "MaxQuant"
+    organism_name: "Homo sapiens"
+    source_organism: "synthetic_library"
+    mhc_species: ""
+    mhc_class: ""
+    endpoints:
+      - synthetic_ms1_response
+    source_accessions:
+      - PXD021013
+      - PMC8184761
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0_and_pride_open"
+    source_assets:
+      - filename: "41467_2021_23713_MOESM4_ESM.xlsx"
+        role: "planned_synthetic_peptides_workbook"
+        url: "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-021-23713-9/MediaObjects/41467_2021_23713_MOESM4_ESM.xlsx"
+        sha256: "14987fc732f84b827120103dda7a9f9fc1f82995b861fea2b8b0f8195ac7ca77"
+        size_bytes: 63188883
+      - filename: "TUM_HLA_90_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_90"
+        library_origin: "HLA Class I"
+        c_term_aa: "A"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_90_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 19381516
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_90/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "42d0a52ad568e97c37d6c7c4a66c263a3627fbf85de813b2d4eb0a5c2d5afbb9"
+            size_bytes: 388532
+          - filename: "pools/TUM_HLA_90/peptides.txt"
+            member: "peptides.txt"
+            sha256: "904915cd5660f61980d60e872ec847c7030929b5adcc398ff0b6b0ab642d9f8f"
+            size_bytes: 425981
+          - filename: "pools/TUM_HLA_90/summary.txt"
+            member: "summary.txt"
+            sha256: "b7790b6653ba52aece6d8a64c621b6bdf952935d0d52a297439ea20215024b05"
+            size_bytes: 1725
+      - filename: "TUM_HLA_135_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_135"
+        library_origin: "HLA Class I"
+        c_term_aa: "C"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_135_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 13804458
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_135/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "17787d70e923d6d54ccec93d370bcfc237e70c66a70d5dc113bbff394b310f50"
+            size_bytes: 164436
+          - filename: "pools/TUM_HLA_135/peptides.txt"
+            member: "peptides.txt"
+            sha256: "f674a5b49d0041d9efb89dc29644afe9d11e978530f00c426e4d8d98c4bcbac8"
+            size_bytes: 179986
+          - filename: "pools/TUM_HLA_135/summary.txt"
+            member: "summary.txt"
+            sha256: "416049bd538f23ce7db09dcb84bc67040a21ff507658cafef901fa8a9a2aa1d5"
+            size_bytes: 1721
+      - filename: "TUM_HLA_109_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_109"
+        library_origin: "HLA Class I"
+        c_term_aa: "D"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_109_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 24450162
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_109/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "ac8f5fddc857478ea9c0f1f406c135d5bb95fd69076863b520af8a5379d49fcb"
+            size_bytes: 475037
+          - filename: "pools/TUM_HLA_109/peptides.txt"
+            member: "peptides.txt"
+            sha256: "2b37d96e681e7b386b614d537c59665f2c193530f001136e090730279ce929e6"
+            size_bytes: 521939
+          - filename: "pools/TUM_HLA_109/summary.txt"
+            member: "summary.txt"
+            sha256: "cbfb653d393853855f78c09751c6b473685ac474de27914eee5ed8b71b10050b"
+            size_bytes: 1731
+      - filename: "TUM_HLA_136_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_136"
+        library_origin: "HLA Class I"
+        c_term_aa: "E"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_136_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 25723557
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_136/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "3242c9029e06d9808c115b9ebcb4a98c27b7fcdf785deb6787ef6d45c984e94c"
+            size_bytes: 530421
+          - filename: "pools/TUM_HLA_136/peptides.txt"
+            member: "peptides.txt"
+            sha256: "76d7fdb5e3c2b39a1df2a3063d14823629c9c198eff35cfc764350850f7ca807"
+            size_bytes: 580310
+          - filename: "pools/TUM_HLA_136/summary.txt"
+            member: "summary.txt"
+            sha256: "81378f73ec7f0f3a175ba534930f6d2531911097291977b9a9c601d9991368cb"
+            size_bytes: 1732
+      - filename: "TUM_HLA_137_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_137"
+        library_origin: "HLA Class I"
+        c_term_aa: "F"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_137_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 23942034
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_137/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "c8e038747840bce73f0a613de55a2de576a32135daad6f2dfbd669518eac1c15"
+            size_bytes: 427084
+          - filename: "pools/TUM_HLA_137/peptides.txt"
+            member: "peptides.txt"
+            sha256: "599f6370921f610b088208f44ca2152216e4098f25fed9e077ad0da3808c2d4a"
+            size_bytes: 468889
+          - filename: "pools/TUM_HLA_137/summary.txt"
+            member: "summary.txt"
+            sha256: "d28f996e92fe8c4b8589d08d74f2fcc6a30c12ba2fca4b044eaafc1e563450fe"
+            size_bytes: 1726
+      - filename: "TUM_HLA_104_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_104"
+        library_origin: "HLA Class I"
+        c_term_aa: "G"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_104_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 24696778
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_104/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "970bef9050a7468921216075e29f34bb73ebef76527ff2bc9c65c61a390a253a"
+            size_bytes: 493379
+          - filename: "pools/TUM_HLA_104/peptides.txt"
+            member: "peptides.txt"
+            sha256: "9f963b7f11882d77f3ff44c05a3823069692fbd9d14745e6f665b5b0c816996d"
+            size_bytes: 538130
+          - filename: "pools/TUM_HLA_104/summary.txt"
+            member: "summary.txt"
+            sha256: "ecd91a3e194ab7f3ca2ecccba1494ee20470c620cf3c594baaeb6b17c94a5352"
+            size_bytes: 1728
+      - filename: "TUM_HLA_173_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_173"
+        library_origin: "HLA Class I"
+        c_term_aa: "H"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_173_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 25962422
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_173/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "c5e522a4426f1a009452421a54e077c398bc6d31e6b8132dd45569068a4f0ff5"
+            size_bytes: 556601
+          - filename: "pools/TUM_HLA_173/peptides.txt"
+            member: "peptides.txt"
+            sha256: "a339d169c582ff5797dc1e78abbf6ed549b6d305694ac1ca3640dc899b9a8ceb"
+            size_bytes: 595270
+          - filename: "pools/TUM_HLA_173/summary.txt"
+            member: "summary.txt"
+            sha256: "1b66b98b690ef1751c89e93fc7cb2e534a5196ec3540a8e565e67106e5f3b5a1"
+            size_bytes: 1734
+      - filename: "TUM_HLA_1_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_1"
+        library_origin: "HLA Class I"
+        c_term_aa: "I"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_1_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 21615641
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_1/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "5deb011bc0862a923137e804b415276a3f46609e7ec4ed2cfa2ee76987fafe56"
+            size_bytes: 418845
+          - filename: "pools/TUM_HLA_1/peptides.txt"
+            member: "peptides.txt"
+            sha256: "cd33b86e7ee8f1fc65bab44d3d94c1615c1f660ac4c0fc94f77b723215ff9c96"
+            size_bytes: 462285
+          - filename: "pools/TUM_HLA_1/summary.txt"
+            member: "summary.txt"
+            sha256: "b68e4a79ffb7503070c68a419a4041476f747e7be323b4926b878b1c6cb77bb7"
+            size_bytes: 1723
+      - filename: "TUM_HLA_25_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_25"
+        library_origin: "HLA Class I"
+        c_term_aa: "K"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_25_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 23235483
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_25/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "53626b2a5d921e1655c7b1d34c3fb72ee2fd664a139776bc274c6585765d9710"
+            size_bytes: 403422
+          - filename: "pools/TUM_HLA_25/peptides.txt"
+            member: "peptides.txt"
+            sha256: "0faee97ce92492011a2f0b4be86e86e6a30ab679cfa6398d5187a99e85e651a0"
+            size_bytes: 430990
+          - filename: "pools/TUM_HLA_25/summary.txt"
+            member: "summary.txt"
+            sha256: "932add12310790b431079f978bfc87ce94834a9780a358bc243c577813998e43"
+            size_bytes: 1728
+      - filename: "TUM_HLA_43_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_43"
+        library_origin: "HLA Class I"
+        c_term_aa: "L"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_43_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 22142953
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_43/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "fc0e87f8ec632cb0c8bbf25e6d4f59dcf34b6e2d0f62228788145a14725a4f0d"
+            size_bytes: 357059
+          - filename: "pools/TUM_HLA_43/peptides.txt"
+            member: "peptides.txt"
+            sha256: "dd2941a25707d95b990c7865ae4d997544786e32771dc1ee2def2203d7a345ca"
+            size_bytes: 376915
+          - filename: "pools/TUM_HLA_43/summary.txt"
+            member: "summary.txt"
+            sha256: "a0526947360b5fbbae9af6d5e535bb95343daba35f69928b4437f0ac354cef74"
+            size_bytes: 1728
+      - filename: "TUM_HLA_168_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_168"
+        library_origin: "HLA Class I"
+        c_term_aa: "M"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_168_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 32429057
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_168/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "1b945072087fc211e68ee4ab8f20520849f4772f90f619cdbdaef5f53ec11b55"
+            size_bytes: 764465
+          - filename: "pools/TUM_HLA_168/peptides.txt"
+            member: "peptides.txt"
+            sha256: "fe269b435a7b0366efadc40f3d47ce9f14c0789620c74807e078d8629465178f"
+            size_bytes: 571689
+          - filename: "pools/TUM_HLA_168/summary.txt"
+            member: "summary.txt"
+            sha256: "1f12dfac82de4b7e80423175fd70fb83c12356515903c4b6f2b03d510755cd95"
+            size_bytes: 1737
+      - filename: "TUM_HLA_106_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_106"
+        library_origin: "HLA Class I"
+        c_term_aa: "N"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_106_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 22391128
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_106/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "e58c253631155533fd74c60b14fd6b1792f831717b55d006dbd6984e4542da85"
+            size_bytes: 408872
+          - filename: "pools/TUM_HLA_106/peptides.txt"
+            member: "peptides.txt"
+            sha256: "ce0837227a73a87bc37150e33b11e7868ea5e0ea13dc459a52fa62d7b4ca6a01"
+            size_bytes: 446710
+          - filename: "pools/TUM_HLA_106/summary.txt"
+            member: "summary.txt"
+            sha256: "9172aa28aba71e7e3e0a3231631cc1dfcf1d6c4396b0a81c9d63d90c0a195968"
+            size_bytes: 1734
+      - filename: "TUM_HLA_175_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_175"
+        library_origin: "HLA Class I"
+        c_term_aa: "P"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_175_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 14600666
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_175/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "235d4c5ecdd5f25309dc7e2af31f408cf42feb980b11df34b7f5336f7310849e"
+            size_bytes: 175774
+          - filename: "pools/TUM_HLA_175/peptides.txt"
+            member: "peptides.txt"
+            sha256: "818d95c5238e7e15e004bade2f8ef9a3d37b1d408c8537511332b55252ff253d"
+            size_bytes: 192765
+          - filename: "pools/TUM_HLA_175/summary.txt"
+            member: "summary.txt"
+            sha256: "ba28920c237201fe0cf101b3caf8c85152ea2f8ec0fef989e081b442318b7f02"
+            size_bytes: 1719
+      - filename: "TUM_HLA_177_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_177"
+        library_origin: "HLA Class I"
+        c_term_aa: "Q"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_177_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 30216964
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_177/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "e702bf0c65732e30576fe5becd77ea2ff1d8a582702f6ef92dd84f0c93be4f18"
+            size_bytes: 539354
+          - filename: "pools/TUM_HLA_177/peptides.txt"
+            member: "peptides.txt"
+            sha256: "12b2a63c446b54e7c8c1c1861ada540bd7f2afd2a59fbc718689325f759d3bee"
+            size_bytes: 570337
+          - filename: "pools/TUM_HLA_177/summary.txt"
+            member: "summary.txt"
+            sha256: "933874517cbd07b87b08115fd9819c8105e0d6ad4ee7ad4086e0393f62f89505"
+            size_bytes: 1734
+      - filename: "TUM_HLA_155_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_155"
+        library_origin: "HLA Class I"
+        c_term_aa: "R"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_155_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 27404387
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_155/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "affe85fccecf0570739df0bec5d3b31dee4147bd8856a33efcafa26182846ad7"
+            size_bytes: 522900
+          - filename: "pools/TUM_HLA_155/peptides.txt"
+            member: "peptides.txt"
+            sha256: "e0c8830ad5afd296561274993d8efe81304af2d402ce9266458cd1d94a0ce68b"
+            size_bytes: 565038
+          - filename: "pools/TUM_HLA_155/summary.txt"
+            member: "summary.txt"
+            sha256: "64362271684197c4f42d95ca138407ddce64dbd072fc30144ef86cf683e8bb26"
+            size_bytes: 1738
+      - filename: "TUM_HLA_110_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_110"
+        library_origin: "HLA Class I"
+        c_term_aa: "S"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_110_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 29455357
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_110/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "01eb9b49270a7f2253d37e7ddc7c270f5f7b15742aa0fb5742ba6a2c4f75cdf8"
+            size_bytes: 481365
+          - filename: "pools/TUM_HLA_110/peptides.txt"
+            member: "peptides.txt"
+            sha256: "06e7519d7feeaef8bb6a9b09d42492b56e52698da8fc4eaf6e15aa54a72c0e43"
+            size_bytes: 503950
+          - filename: "pools/TUM_HLA_110/summary.txt"
+            member: "summary.txt"
+            sha256: "af4c6fdc38e5ad8e7b074f594d04dd6a4b91672c806931c502a1a65abdebcc5d"
+            size_bytes: 1736
+      - filename: "TUM_HLA_107_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_107"
+        library_origin: "HLA Class I"
+        c_term_aa: "T"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_107_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 27304733
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_107/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "fbd4c04ab03f50b2988fa407a2a9738aab7cee496653ade92947d04defba2a18"
+            size_bytes: 478414
+          - filename: "pools/TUM_HLA_107/peptides.txt"
+            member: "peptides.txt"
+            sha256: "86bb4eee12695752903231fb290dfe6004ebda0e3b1ef9101d3deddabc324493"
+            size_bytes: 495837
+          - filename: "pools/TUM_HLA_107/summary.txt"
+            member: "summary.txt"
+            sha256: "5f058b25260714835022aaaf6190a360aaee37ec7c5dc44115d2706a0d1b8e49"
+            size_bytes: 1735
+      - filename: "TUM_HLA_11_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_11"
+        library_origin: "HLA Class I"
+        c_term_aa: "V"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_11_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 24495718
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_11/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "a8d19ea1631d40617dd541ec0ed580742f3df7c1f4c7375986b4ea74fb63c501"
+            size_bytes: 476730
+          - filename: "pools/TUM_HLA_11/peptides.txt"
+            member: "peptides.txt"
+            sha256: "5ad231e89521890242fd106862c6d0dd76990eef6e715c85cb65f5d705fc59d9"
+            size_bytes: 508300
+          - filename: "pools/TUM_HLA_11/summary.txt"
+            member: "summary.txt"
+            sha256: "2f3ffb41e61516445f218572d51295da61e8e7d6305caf44411f0b57034338c8"
+            size_bytes: 1723
+      - filename: "TUM_HLA_100_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_100"
+        library_origin: "HLA Class I"
+        c_term_aa: "W"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_100_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 29515477
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_100/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "9667b9f89d922b99036464ee7ab8356893999e3131057b21b2d1da9a03c4f448"
+            size_bytes: 673703
+          - filename: "pools/TUM_HLA_100/peptides.txt"
+            member: "peptides.txt"
+            sha256: "57e34368ed806196fac439e49fcc7b2045b67297eb525411d89729ad685c24f8"
+            size_bytes: 710486
+          - filename: "pools/TUM_HLA_100/summary.txt"
+            member: "summary.txt"
+            sha256: "874a0d9ab7cb5277578b71750c1c2336bb813042819fe3fe833fe7f98aac6131"
+            size_bytes: 1735
+      - filename: "TUM_HLA_112_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA_112"
+        library_origin: "HLA Class I"
+        c_term_aa: "Y"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA_112_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 26649019
+        remote_zip_members:
+          - filename: "pools/TUM_HLA_112/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "b2d993a2e76722645c0b37f5eae7ea0c6c776840c2ede3560fe4801381abb35e"
+            size_bytes: 453977
+          - filename: "pools/TUM_HLA_112/peptides.txt"
+            member: "peptides.txt"
+            sha256: "e4ee565d161115366ce0e1910cf74ff0bb960efa25ea14679cf8c6c3b21f8f30"
+            size_bytes: 477145
+          - filename: "pools/TUM_HLA_112/summary.txt"
+            member: "summary.txt"
+            sha256: "a0db34dbb82b8e451ec699fda30b8c5adb62851800ecd0bd8f3fb1c1b219e558"
+            size_bytes: 1732
+      - filename: "TUM_HLA2_60_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_60"
+        library_origin: "HLA Class II"
+        c_term_aa: "A"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_60_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 21668785
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_60/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "e709bb9fffdd61445eb3b3075bafaa837cbc1471a8a9c47e970137d6f363236f"
+            size_bytes: 327039
+          - filename: "pools/TUM_HLA2_60/peptides.txt"
+            member: "peptides.txt"
+            sha256: "f9c661b56e887178c80652a2d01911bd36efa85a7c717368c3a873c2914202f0"
+            size_bytes: 355879
+          - filename: "pools/TUM_HLA2_60/summary.txt"
+            member: "summary.txt"
+            sha256: "98f5268f7d7dbdb5d5ceec8a57d0034fb4ae68400cd598bd40f89c17336b51fb"
+            size_bytes: 1727
+      - filename: "TUM_HLA2_158_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_158"
+        library_origin: "HLA Class II"
+        c_term_aa: "C"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_158_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 21586635
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_158/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "fa2bb526c9e28187c8caeecc76819216a539e24c7b576f3e9f04c2330ae01fdc"
+            size_bytes: 278306
+          - filename: "pools/TUM_HLA2_158/peptides.txt"
+            member: "peptides.txt"
+            sha256: "3bd5fbe8dc899758a2df141daa035cdaf899e7f531aea1d2089ba80fcce6471e"
+            size_bytes: 293922
+          - filename: "pools/TUM_HLA2_158/summary.txt"
+            member: "summary.txt"
+            sha256: "b0ed38caef14286b62025728f31b6e5dfea3567e4c14190d140b855fb77c7603"
+            size_bytes: 1731
+      - filename: "TUM_HLA2_51_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_51"
+        library_origin: "HLA Class II"
+        c_term_aa: "D"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_51_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 21391522
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_51/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "740debeaf10e8448da798c870ed232ce8d1bd92ce7f9ba4ab7424ad7a4ca14c4"
+            size_bytes: 299558
+          - filename: "pools/TUM_HLA2_51/peptides.txt"
+            member: "peptides.txt"
+            sha256: "5d3909aa77c7304786604985a3011914577ec7071cdbb29045e523259eaa74ae"
+            size_bytes: 326933
+          - filename: "pools/TUM_HLA2_51/summary.txt"
+            member: "summary.txt"
+            sha256: "e14c9626e3af07aa391b90d74cb6d0ee55e28482e3437b12fefd74fa6cf0e643"
+            size_bytes: 1726
+      - filename: "TUM_HLA2_105_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_105"
+        library_origin: "HLA Class II"
+        c_term_aa: "E"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_105_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 30591563
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_105/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "af945870dd0e43fabd91ab2417e111f0ef52bf50c7c41d2779ecf592ded55035"
+            size_bytes: 478850
+          - filename: "pools/TUM_HLA2_105/peptides.txt"
+            member: "peptides.txt"
+            sha256: "afab60eb7b57f0ba552e7118a40ca3663a949fc8938ba69ac9f5791e700db590"
+            size_bytes: 515450
+          - filename: "pools/TUM_HLA2_105/summary.txt"
+            member: "summary.txt"
+            sha256: "bd3848905823e8a059aa9cd498123c85958ae73ea3d01e3a1b5e7a6c39bb9196"
+            size_bytes: 1739
+      - filename: "TUM_HLA2_89_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_89"
+        library_origin: "HLA Class II"
+        c_term_aa: "F"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_89_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 27577102
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_89/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "243af3e3dc94b88bd6be3e85a4a4012347d52c7baf6cbd9f7479a1e46a43a535"
+            size_bytes: 422162
+          - filename: "pools/TUM_HLA2_89/peptides.txt"
+            member: "peptides.txt"
+            sha256: "a658f621dd7112eac1f939e57112080b4c83ef0019f6c9852d6d159b79dd6644"
+            size_bytes: 455155
+          - filename: "pools/TUM_HLA2_89/summary.txt"
+            member: "summary.txt"
+            sha256: "0d1c6b6871c6d1f1d9ae2744d064cf81651190dd056c6623759bda8f8bcb69d2"
+            size_bytes: 1736
+      - filename: "TUM_HLA2_33_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_33"
+        library_origin: "HLA Class II"
+        c_term_aa: "G"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_33_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 20849330
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_33/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "6529c234afd5487d18465ab6d775ed4fc2143a70a6109594c357695fdfd8258c"
+            size_bytes: 293407
+          - filename: "pools/TUM_HLA2_33/peptides.txt"
+            member: "peptides.txt"
+            sha256: "c2ac666822665a0fd82bb71cd4203e9a9eafdee5645c878da5fe153c16b51cf2"
+            size_bytes: 320909
+          - filename: "pools/TUM_HLA2_33/summary.txt"
+            member: "summary.txt"
+            sha256: "d80309f54456a8138c3e019a401f1c3784a50463e4343c171d7ec9791834ebdf"
+            size_bytes: 1728
+      - filename: "TUM_HLA2_46_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_46"
+        library_origin: "HLA Class II"
+        c_term_aa: "H"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_46_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 37225144
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_46/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "9d9599ec89649df81631222fdf4d891ebfefcb21ac0224442dbb7a0a907d0534"
+            size_bytes: 658618
+          - filename: "pools/TUM_HLA2_46/peptides.txt"
+            member: "peptides.txt"
+            sha256: "ce828277bfdd67f72c7d9da9fe929d35f7f5943668418ae531815e21c3925351"
+            size_bytes: 664662
+          - filename: "pools/TUM_HLA2_46/summary.txt"
+            member: "summary.txt"
+            sha256: "ec3f70f170eb63a00ca07e7148ad38aa5e0096198a16ddd49501d68686ff8014"
+            size_bytes: 1735
+      - filename: "TUM_HLA2_115_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_115"
+        library_origin: "HLA Class II"
+        c_term_aa: "I"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_115_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 24608133
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_115/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "cf5ea133223a23e1e6ad1e7ad24dd6333d73d49d0a7964780b697110b9638d75"
+            size_bytes: 382535
+          - filename: "pools/TUM_HLA2_115/peptides.txt"
+            member: "peptides.txt"
+            sha256: "8769f37daf5fc2bed2f2bfd4508522a9636222396b5da114089364cd42a58a79"
+            size_bytes: 418341
+          - filename: "pools/TUM_HLA2_115/summary.txt"
+            member: "summary.txt"
+            sha256: "fbfd111d3c36f903e510ddbd0b15e63f66fe6e55d912b3f50c9d9d6791b93f20"
+            size_bytes: 1735
+      - filename: "TUM_HLA2_139_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_139"
+        library_origin: "HLA Class II"
+        c_term_aa: "K"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_139_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 24935455
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_139/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "1f78096429d82935b81eefc80c133602b478a54b516e9832ce54c8a44d7bd087"
+            size_bytes: 324283
+          - filename: "pools/TUM_HLA2_139/peptides.txt"
+            member: "peptides.txt"
+            sha256: "ba29246b77f0bca08cce232e9a174fe68ab1e7bf6c380e5700b6d7f1da8a6aa8"
+            size_bytes: 345421
+          - filename: "pools/TUM_HLA2_139/summary.txt"
+            member: "summary.txt"
+            sha256: "7fb647144e22792d6de8af74a85d6fae9d7ac0db283db6bc50700f8757b6c694"
+            size_bytes: 1731
+      - filename: "TUM_HLA2_10_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_10"
+        library_origin: "HLA Class II"
+        c_term_aa: "L"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_10_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 22536803
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_10/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "4e686d659ecdeab352dada0c78e3f7167c2fbf35955471b77036722b7e846061"
+            size_bytes: 364704
+          - filename: "pools/TUM_HLA2_10/peptides.txt"
+            member: "peptides.txt"
+            sha256: "c2ecb41fa2859467d603c1b34d34fe7c014a4e1a55c48cbaa64fa0362e64b9e5"
+            size_bytes: 393648
+          - filename: "pools/TUM_HLA2_10/summary.txt"
+            member: "summary.txt"
+            sha256: "61982eff92a25cfb4086e98a4bed7f73129629728f1adcbda822e1f62069612e"
+            size_bytes: 1727
+      - filename: "TUM_HLA2_155_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_155"
+        library_origin: "HLA Class II"
+        c_term_aa: "M"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_155_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 33109518
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_155/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "8dddc073e90d928f52bc403f19929eeceabf099a86c919bfea075ff854983c44"
+            size_bytes: 617125
+          - filename: "pools/TUM_HLA2_155/peptides.txt"
+            member: "peptides.txt"
+            sha256: "e4bfde686d631f30dd13a444bfc89d21dbeeb2fdbc93c9a25cb8a92409517a1d"
+            size_bytes: 464097
+          - filename: "pools/TUM_HLA2_155/summary.txt"
+            member: "summary.txt"
+            sha256: "04c398edf4804a29a715b4a92060217cbac93cc709d2f4f9da995f39e2a12121"
+            size_bytes: 1736
+      - filename: "TUM_HLA2_150_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_150"
+        library_origin: "HLA Class II"
+        c_term_aa: "N"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_150_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 33060450
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_150/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "0869b65402ac43af14cd46bf215809477fe396ada8a8a103c5463faf0d4690bd"
+            size_bytes: 472049
+          - filename: "pools/TUM_HLA2_150/peptides.txt"
+            member: "peptides.txt"
+            sha256: "c7ce4ab680454886179ce5d19524f343dbacaf27f854be790271aa22ef4e2e12"
+            size_bytes: 497304
+          - filename: "pools/TUM_HLA2_150/summary.txt"
+            member: "summary.txt"
+            sha256: "7b0f65c9692a46b483d8075936d5cddf74a18f2b497166277e678cb86fe29152"
+            size_bytes: 1735
+      - filename: "TUM_HLA2_84_01_01_DDA-1h-R2-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_84"
+        library_origin: "HLA Class II"
+        c_term_aa: "P"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_84_01_01_DDA-1h-R2-unspecific.zip"
+        zip_size_bytes: 26808969
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_84/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "8489111596d44ea221128efc475003e2cbe3d5cbdb41d8d2c0ae65cff5171e6f"
+            size_bytes: 593690
+          - filename: "pools/TUM_HLA2_84/peptides.txt"
+            member: "peptides.txt"
+            sha256: "d65389041dd5565e04688d7c8e4456addc281330f845efd0c2819dd53d26666e"
+            size_bytes: 646479
+          - filename: "pools/TUM_HLA2_84/summary.txt"
+            member: "summary.txt"
+            sha256: "9ad67cafff97fd83bbd504ccf32e28923c732d91a9ccb7837634a19c7e0a4186"
+            size_bytes: 1736
+      - filename: "TUM_HLA2_1_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_1"
+        library_origin: "HLA Class II"
+        c_term_aa: "Q"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_1_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 30881033
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_1/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "96feca281b42056f94d710794032442656e51518ce7ad7b85d372bf803a0a593"
+            size_bytes: 435327
+          - filename: "pools/TUM_HLA2_1/peptides.txt"
+            member: "peptides.txt"
+            sha256: "9baac221a863232748d1036fe609c7a09d45a90df875d8dc3196502d6541df1c"
+            size_bytes: 457208
+          - filename: "pools/TUM_HLA2_1/summary.txt"
+            member: "summary.txt"
+            sha256: "99e183da9aeb10d43cd3f43c9b0a265741fc08153b189e4ee901ef4cabd2471b"
+            size_bytes: 1732
+      - filename: "TUM_HLA2_124_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_124"
+        library_origin: "HLA Class II"
+        c_term_aa: "R"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_124_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 33396085
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_124/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "e1c5808b59067c3643ea9814cea98f95604d7469bd379214904e1be179529406"
+            size_bytes: 522562
+          - filename: "pools/TUM_HLA2_124/peptides.txt"
+            member: "peptides.txt"
+            sha256: "479ee83af929282c6db35ba798d56dae606200a330a798554742ffe5d741d5ff"
+            size_bytes: 545613
+          - filename: "pools/TUM_HLA2_124/summary.txt"
+            member: "summary.txt"
+            sha256: "cbba81d525f162c647aa7075fec5955f1284bacc6b23860dba8bc78b005a41fc"
+            size_bytes: 1736
+      - filename: "TUM_HLA2_100_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_100"
+        library_origin: "HLA Class II"
+        c_term_aa: "S"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_100_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 33166488
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_100/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "2972eec72590bd57ebfcf2c240f0c8e9273846407f11281c097150e5fd313680"
+            size_bytes: 682833
+          - filename: "pools/TUM_HLA2_100/peptides.txt"
+            member: "peptides.txt"
+            sha256: "4d970e2a1d22b80da34b019fb69dec2beef29d71f518d3934fd86df74e457627"
+            size_bytes: 717363
+          - filename: "pools/TUM_HLA2_100/summary.txt"
+            member: "summary.txt"
+            sha256: "86cf267051c8b8e9fd7c7f2d067eeedb684aaf7a04f433b7ef8151ba8a831829"
+            size_bytes: 1737
+      - filename: "TUM_HLA2_25_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_25"
+        library_origin: "HLA Class II"
+        c_term_aa: "T"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_25_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 28083374
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_25/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "dc514bc8258b8dc74293fad455aa91738e122634676bc1e56b21b80664f09c4b"
+            size_bytes: 432684
+          - filename: "pools/TUM_HLA2_25/peptides.txt"
+            member: "peptides.txt"
+            sha256: "c9b9e4f0a50f98105a182995ca3fed9bb4275044f15cb942c9747fca2f91a754"
+            size_bytes: 455993
+          - filename: "pools/TUM_HLA2_25/summary.txt"
+            member: "summary.txt"
+            sha256: "bc79116f33339b0d3a39534b4a5b17c8687cd968c3961a91405b24a4e7e5f605"
+            size_bytes: 1736
+      - filename: "TUM_HLA2_74_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_74"
+        library_origin: "HLA Class II"
+        c_term_aa: "V"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_74_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 26114919
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_74/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "fdbb5f695f92cd9acabde77f0ecd531aee48647bda8ec3c63a62f612d0f79640"
+            size_bytes: 421713
+          - filename: "pools/TUM_HLA2_74/peptides.txt"
+            member: "peptides.txt"
+            sha256: "48b5aece21ad526a26e4cb92c62e2a56254e0309dead121fd320292bc8a150af"
+            size_bytes: 443631
+          - filename: "pools/TUM_HLA2_74/summary.txt"
+            member: "summary.txt"
+            sha256: "912d153843ac595f80a710f1580408d4f1b0b90d8402e78adb096a026f5b48b5"
+            size_bytes: 1735
+      - filename: "TUM_HLA2_137_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_137"
+        library_origin: "HLA Class II"
+        c_term_aa: "W"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_137_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 32578361
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_137/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "14774d62308bcd101831156e2990603ef9f488391697aa5fd23bfe0561dcfb48"
+            size_bytes: 483808
+          - filename: "pools/TUM_HLA2_137/peptides.txt"
+            member: "peptides.txt"
+            sha256: "fb45785828dc531f1967035feb3c9c55d20ea16e997837970e5202dbc2b5f06b"
+            size_bytes: 501504
+          - filename: "pools/TUM_HLA2_137/summary.txt"
+            member: "summary.txt"
+            sha256: "434a0b4826a514cfdf643ed12e9d65be21fc8e33db5dd26979715b11911c1e08"
+            size_bytes: 1737
+      - filename: "TUM_HLA2_120_01_01_DDA-1h-R1-unspecific.zip"
+        role: "maxquant_search_pool_range"
+        pool_name: "TUM_HLA2_120"
+        library_origin: "HLA Class II"
+        c_term_aa: "Y"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/04/PXD021013/TUM_HLA2_120_01_01_DDA-1h-R1-unspecific.zip"
+        zip_size_bytes: 31618178
+        remote_zip_members:
+          - filename: "pools/TUM_HLA2_120/modificationSpecificPeptides.txt"
+            member: "modificationSpecificPeptides.txt"
+            sha256: "b6913b5f19b1804f759c5c60681efa93347dd59e54d63d7673ccdaf176d8a81f"
+            size_bytes: 417362
+          - filename: "pools/TUM_HLA2_120/peptides.txt"
+            member: "peptides.txt"
+            sha256: "ccf9dd10a2c3eb4a1c6e7ffc39ebdcac45f97dd2254490e5a4aeb37d093921d4"
+            size_bytes: 431939
+          - filename: "pools/TUM_HLA2_120/summary.txt"
+            member: "summary.txt"
+            sha256: "d13f8a5e7b386c1152fdd6d2e5a81a6f9e060dfba78f323a1705fd49197479b1"
+            size_bytes: 1734
+    notes: >
+      Wilhelm / Zolg et al., Nature Communications 2021 (verified PMID 34099720, PMC8184761,
+      PRIDE PXD021013). C-terminal-balanced 40-pool synthetic DDA panel (20 HLA Class I pools
+      + 20 HLA Class II pools covering all 20 canonical C-terminal amino acids A..Y), fetched
+      via SHA-256-verified HTTP-Range extraction of peptides.txt, modificationSpecificPeptides.txt,
+      and summary.txt and cross-referenced against the 305,331-peptide planned synthesis workbook.
+      Preserves crude-synthesis / 200-vs-500-fmol load / pool-C-term caveats explicitly and never
+      fabricates pure detector zeros for planned-but-unobserved peptides (#1143).

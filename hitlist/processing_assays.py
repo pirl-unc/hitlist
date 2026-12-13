@@ -27,6 +27,8 @@ aligned with :mod:`hitlist.curation` and :file:`hitlist/data/ms_acquisition.yaml
 
 from __future__ import annotations
 
+import contextlib
+import ftplib
 import hashlib
 import io
 import json
@@ -34,10 +36,11 @@ import math
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -397,6 +400,7 @@ ENDPOINT_FAMILY_VALUES: frozenset[str] = frozenset(
         "mhc_surface_stabilization",
         "yeast_display_mhc_binding",
         "mhc_binding_ic50",
+        "synthetic_ms1_response",
         "small_molecule_reporter",
         "other",
     }
@@ -794,12 +798,20 @@ def index_source_assets(entry: dict[str, Any]) -> dict[str, dict[str, str]]:
     """Map ``filename -> {url, sha256}`` for pinned assets declared on a YAML study entry."""
     out: dict[str, dict[str, str]] = {}
     for asset in entry.get("source_assets") or ():
+        parent_url = str(asset.get("url") or "")
         fname = str(asset.get("filename") or "").strip()
         if fname:
             out[fname] = {
-                "url": str(asset.get("url") or ""),
+                "url": parent_url,
                 "sha256": str(asset.get("sha256") or ""),
             }
+        for member in asset.get("remote_zip_members") or ():
+            mfname = str(member.get("filename") or "").strip()
+            if mfname:
+                out[mfname] = {
+                    "url": parent_url,
+                    "sha256": str(member.get("sha256") or ""),
+                }
     return out
 
 
@@ -1744,6 +1756,41 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def _download_ftp_to_file(url: str, dest: Path, *, timeout: float = 120.0) -> None:
+    """Download an ``ftp://`` or ``ftps://`` asset using explicit TLS (FTPS) when supported."""
+    parsed = urllib.parse.urlparse(url)
+    host = parsed.hostname
+    if not host:
+        raise ValueError(f"FTP URL missing hostname: {url!r}")
+    port = parsed.port or 21
+    remote_path = urllib.parse.unquote(parsed.path)
+    ftp: ftplib.FTP | None = None
+    try:
+        ftp_tls = ftplib.FTP_TLS()
+        ftp_tls.connect(host, port, timeout=timeout)
+        try:
+            ftp_tls.login()
+            ftp_tls.prot_p()
+            ftp = ftp_tls
+        except ftplib.error_perm:
+            with contextlib.suppress(Exception):
+                ftp_tls.quit()
+            ftp_plain = ftplib.FTP()
+            ftp_plain.connect(host, port, timeout=timeout)
+            ftp_plain.login()
+            ftp = ftp_plain
+        ftp.voidcmd("TYPE I")
+        with dest.open("wb") as out:
+            ftp.retrbinary(f"RETR {remote_path}", out.write, blocksize=1 << 20)
+    finally:
+        if ftp is not None:
+            try:
+                ftp.quit()
+            except Exception:
+                with contextlib.suppress(Exception):
+                    ftp.close()
+
+
 def _download_verified_asset(
     url: str,
     dest: Path,
@@ -1765,22 +1812,31 @@ def _download_verified_asset(
     if verbose:
         print(f"Fetching {dest.name} from {url} ...")
     tmp = dest.with_name(f".{dest.name}.part")
+    is_ftp = url.lower().startswith(("ftp://", "ftps://"))
     try:
         last_err: Exception | None = None
         for attempt in range(3):
             try:
-                req = urllib.request.Request(
-                    url, headers={"User-Agent": "hitlist-processing-assays/1.0"}
-                )
-                with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as out:
-                    while True:
-                        chunk = resp.read(1 << 20)
-                        if not chunk:
-                            break
-                        out.write(chunk)
+                if is_ftp:
+                    _download_ftp_to_file(url, tmp, timeout=180.0)
+                else:
+                    req = urllib.request.Request(
+                        url, headers={"User-Agent": "hitlist-processing-assays/1.0"}
+                    )
+                    with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as out:
+                        while True:
+                            chunk = resp.read(1 << 20)
+                            if not chunk:
+                                break
+                            out.write(chunk)
                 last_err = None
                 break
-            except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
+            except (
+                urllib.error.HTTPError,
+                urllib.error.URLError,
+                TimeoutError,
+                *ftplib.all_errors,
+            ) as exc:
                 if isinstance(exc, urllib.error.HTTPError) and exc.code < 500:
                     raise
                 last_err = exc
@@ -1807,6 +1863,80 @@ def _download_verified_asset(
     return dest
 
 
+def _download_verified_remote_zip_members(
+    url: str,
+    zip_size_bytes: int,
+    dest_dir: Path,
+    members: list[dict[str, Any]],
+    *,
+    force: bool = False,
+    allow_unverified_checksum: bool = False,
+    verbose: bool = True,
+) -> list[Path]:
+    """Fetch and SHA-256-verify selected members from a remote HTTP-Range ZIP archive."""
+    from .study_qualifications import _extract_remote_zip_members
+
+    needed: dict[str, str] = {}
+    spec_by_target: dict[str, dict[str, Any]] = {}
+    outputs: list[Path] = []
+    for spec in members:
+        rel_out = str(spec["filename"])
+        member_suffix = str(spec.get("member") or Path(rel_out).name)
+        target_path = dest_dir / rel_out
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        outputs.append(target_path)
+        exp_sha = spec.get("sha256")
+        exp_size = spec.get("size_bytes")
+        if not force and target_path.is_file():
+            if exp_sha and not allow_unverified_checksum:
+                if _sha256_file(target_path) == exp_sha:
+                    continue
+            elif exp_size is None or target_path.stat().st_size == int(exp_size):
+                continue
+        needed[rel_out] = member_suffix
+        spec_by_target[rel_out] = spec
+
+    if not needed:
+        return outputs
+
+    if verbose:
+        print(f"HTTP-Range extracting {len(needed)} member(s) from {url} ...")
+    last_err: Exception | None = None
+    extracted: dict[str, bytes] = {}
+    for attempt in range(3):
+        try:
+            extracted = _extract_remote_zip_members(url, int(zip_size_bytes), needed)
+            last_err = None
+            break
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
+            if isinstance(exc, urllib.error.HTTPError) and exc.code < 500:
+                raise
+            last_err = exc
+            if attempt < 2:
+                time.sleep(2.0 * (attempt + 1))
+    if last_err is not None:
+        raise last_err
+
+    for rel_out, payload in extracted.items():
+        spec = spec_by_target[rel_out]
+        exp_size = spec.get("size_bytes")
+        exp_sha = spec.get("sha256")
+        if exp_size is not None and not allow_unverified_checksum and len(payload) != int(exp_size):
+            raise ValueError(
+                f"Size mismatch for {rel_out}: expected {exp_size}, got {len(payload)}"
+            )
+        actual_sha = hashlib.sha256(payload).hexdigest()
+        if exp_sha and not allow_unverified_checksum and actual_sha != str(exp_sha):
+            raise ValueError(
+                f"SHA-256 mismatch for {rel_out}: expected {exp_sha}, got {actual_sha}"
+            )
+        target_path = dest_dir / rel_out
+        tmp = target_path.with_name(f".{target_path.name}.part")
+        tmp.write_bytes(payload)
+        tmp.replace(target_path)
+    return outputs
+
+
 def fetch_processing_assay_sources(
     datasets: list[str] | None = None,
     *,
@@ -1826,15 +1956,26 @@ def fetch_processing_assay_sources(
         ds_dir = root / ds_id
         ds_dir.mkdir(parents=True, exist_ok=True)
         for spec in registry[ds_id].get("source_assets") or ():
-            _download_verified_asset(
-                spec["url"],
-                ds_dir / spec["filename"],
-                expected_sha256=spec.get("sha256"),
-                expected_size=spec.get("size_bytes"),
-                force=force,
-                allow_unverified_checksum=allow_unverified_checksum,
-                verbose=verbose,
-            )
+            if spec.get("remote_zip_members"):
+                _download_verified_remote_zip_members(
+                    spec["url"],
+                    int(spec["zip_size_bytes"]),
+                    ds_dir,
+                    list(spec["remote_zip_members"]),
+                    force=force,
+                    allow_unverified_checksum=allow_unverified_checksum,
+                    verbose=verbose,
+                )
+            else:
+                _download_verified_asset(
+                    spec["url"],
+                    ds_dir / spec["filename"],
+                    expected_sha256=spec.get("sha256"),
+                    expected_size=spec.get("size_bytes"),
+                    force=force,
+                    allow_unverified_checksum=allow_unverified_checksum,
+                    verbose=verbose,
+                )
         resolved[ds_id] = ds_dir
     return resolved
 
@@ -3204,15 +3345,101 @@ def _normalize_merops_organism(raw_org: str) -> str:
     return text
 
 
-def parse_merops_endolysosomal_proteases(substrate_search_txt: str | Path) -> pd.DataFrame:
-    """Parse EMBL-EBI MEROPS Substrate_search.txt for Stage 5 endolysosomal proteases (#1096).
+def _fetch_uniprot_sequences(
+    accessions: Iterable[str],
+    *,
+    cache_path: Path | None = None,
+    batch_size: int = 200,
+    timeout: float = 60.0,
+) -> dict[str, str]:
+    """Fetch canonical protein sequences from UniProtKB REST in batches, with local JSON caching (#1143)."""
+    cached: dict[str, str] = {}
+    if cache_path is not None and cache_path.is_file():
+        try:
+            loaded = json.loads(cache_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                cached = {str(k).strip(): str(v).strip() for k, v in loaded.items() if k}
+        except (OSError, ValueError):
+            cached = {}
+
+    wanted = sorted({str(a).strip() for a in accessions if str(a or "").strip()})
+    missing = [acc for acc in wanted if acc not in cached]
+    if missing:
+        fetched_any = False
+        for idx in range(0, len(missing), batch_size):
+            batch = missing[idx : idx + batch_size]
+            url = (
+                "https://rest.uniprot.org/uniprotkb/accessions?accessions="
+                + urllib.parse.quote(",".join(batch))
+                + "&format=fasta"
+            )
+            last_err: Exception | None = None
+            text = ""
+            for attempt in range(3):
+                try:
+                    req = urllib.request.Request(
+                        url, headers={"User-Agent": "hitlist-processing-assays/1.0"}
+                    )
+                    with urllib.request.urlopen(req, timeout=timeout) as resp:
+                        text = resp.read().decode("utf-8", errors="replace")
+                    last_err = None
+                    break
+                except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
+                    if isinstance(exc, urllib.error.HTTPError) and exc.code < 500:
+                        last_err = None
+                        text = ""
+                        break
+                    last_err = exc
+                    if attempt < 2:
+                        time.sleep(2.0 * (attempt + 1))
+            if last_err is not None:
+                raise last_err
+            cur_acc: str | None = None
+            cur_parts: list[str] = []
+            for line in text.splitlines():
+                if line.startswith(">"):
+                    if cur_acc is not None:
+                        cached[cur_acc] = "".join(cur_parts)
+                        fetched_any = True
+                    toks = line[1:].split("|")
+                    cur_acc = toks[1].strip() if len(toks) >= 2 else line[1:].split()[0].strip()
+                    cur_parts = []
+                elif line.strip():
+                    cur_parts.append(line.strip())
+            if cur_acc is not None:
+                cached[cur_acc] = "".join(cur_parts)
+                fetched_any = True
+        # Mark unresolved accessions as empty string in cache so repeated builds don't re-query.
+        for acc in missing:
+            if acc not in cached:
+                cached[acc] = ""
+                fetched_any = True
+        if cache_path is not None and fetched_any:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = cache_path.with_name(f".{cache_path.name}.part")
+            tmp.write_text(json.dumps(cached, sort_keys=True), encoding="utf-8")
+            tmp.replace(cache_path)
+
+    return {acc: seq for acc, seq in cached.items() if seq}
+
+
+def parse_merops_endolysosomal_proteases(
+    substrate_search_txt: str | Path,
+    *,
+    substrate_sequences: Mapping[str, str] | None = None,
+    fetch_uniprot: bool = False,
+    uniprot_cache_path: str | Path | None = None,
+) -> pd.DataFrame:
+    """Parse EMBL-EBI MEROPS Substrate_search.txt for Stage 5 endolysosomal proteases (#1096, #1143).
 
     Extracts all cleavage sites for the 11 canonical MHC-II endolysosomal proteases
-    (CTSS, CTSL, LGMN/AEP, CTSK, CTSV, CTSE, CTSD, CTSB, CTSG, CTSH, CTSC), mapping
-    P4..P1 -> ``n_flank_15``, P1'..P4' -> ``c_flank_15``, and ``n_flank_15 + c_flank_15``
-    -> ``peptide`` (up to 8-mer cleavage motif). Theoretical predictions and synthetic
-    substrates are explicitly tagged via ``eligibility_status`` so downstream trainers
-    can filter cleanly without silent mixing.
+    (CTSS, CTSL, LGMN/AEP, CTSK, CTSV, CTSE, CTSD, CTSB, CTSG, CTSH, CTSC). When
+    ``substrate_sequences`` are supplied (or ``fetch_uniprot=True`` resolves them via
+    UniProtKB REST with local caching), each cleavage site's ``P4..P1 | P1'..P4'`` motif
+    is verified at 1-based ``start_pos`` (P1); exact matches populate ``substrate_sequence``,
+    true up-to-15-aa ``n_flank_15`` (P15..P1) and ``c_flank_15`` (P1'..P15'), and exact
+    ``is_substrate_n_term`` / ``is_substrate_c_term`` flags. Unresolved or coordinate-mismatched
+    rows preserve MEROPS's original P4..P1 / P1'..P4' flanks verbatim without fabrication.
     """
     path = Path(substrate_search_txt)
     reg = load_processing_assays_registry().get("merops_2022_endolysosomal_proteases", {})
@@ -3229,8 +3456,9 @@ def parse_merops_endolysosomal_proteases(substrate_search_txt: str | Path) -> pd
             s = s[1:-1]
         return "" if s.upper() == "NULL" else s.strip()
 
-    rows: list[dict[str, Any]] = []
     raw_text = path.read_bytes().decode("latin-1")
+    parsed_lines: list[tuple[str, str, list[str], str, str, str, int, str, str, str]] = []
+    uniprot_ids: set[str] = set()
     for line in raw_text.splitlines():
         parts = line.split("\t")
         if len(parts) < 23:
@@ -3238,20 +3466,12 @@ def parse_merops_endolysosomal_proteases(substrate_search_txt: str | Path) -> pd
         m_code = _unquote(parts[1])
         if m_code not in _MEROPS_STAGE5_PROTEASES:
             continue
-        gene_sym, _prot_label = _MEROPS_STAGE5_PROTEASES[m_code]
         cle_id = _unquote(parts[0])
         p_raw = [_unquote(parts[i]) for i in range(4, 12)]
-        p4, p3, p2, p1, p1p, p2p, p3p, p4p = p_raw
-        p1_aa = _AA3_TO_1.get(p1, "")
-        p1p_aa = _AA3_TO_1.get(p1p, "")
-        has_canon_scissile = bool(p1_aa and p1p_aa)
-
-        n_flank = "".join(_AA3_TO_1.get(tok, "") for tok in (p4, p3, p2, p1))
-        c_flank = "".join(_AA3_TO_1.get(tok, "") for tok in (p1p, p2p, p3p, p4p))
-        window = n_flank + c_flank
-        if not window:
+        n_flank = "".join(_AA3_TO_1.get(tok, "") for tok in p_raw[:4])
+        c_flank = "".join(_AA3_TO_1.get(tok, "") for tok in p_raw[4:])
+        if not (n_flank + c_flank):
             continue
-
         citation = _unquote(parts[12])
         uniprot = _unquote(parts[13])
         p1_pos_raw = _unquote(parts[14])
@@ -3259,6 +3479,57 @@ def parse_merops_endolysosomal_proteases(substrate_search_txt: str | Path) -> pd
         src_org = _normalize_merops_organism(_unquote(parts[15]))
         method = _unquote(parts[20])
         cleavage_type = _unquote(parts[22]).lower()
+        if uniprot:
+            uniprot_ids.add(uniprot)
+        parsed_lines.append(
+            (
+                m_code,
+                cle_id,
+                p_raw,
+                n_flank,
+                c_flank,
+                citation,
+                p1_pos,
+                uniprot,
+                src_org,
+                f"{method}\t{cleavage_type}",
+            )
+        )
+
+    seq_map: dict[str, str] = {}
+    if substrate_sequences is not None:
+        seq_map = {
+            str(k).strip(): str(v).strip().upper()
+            for k, v in substrate_sequences.items()
+            if k and v
+        }
+    elif fetch_uniprot and uniprot_ids:
+        cache_p = (
+            Path(uniprot_cache_path)
+            if uniprot_cache_path is not None
+            else path.parent / "merops_uniprot_substrates.json"
+        )
+        seq_map = _fetch_uniprot_sequences(uniprot_ids, cache_path=cache_p)
+
+    rows: list[dict[str, Any]] = []
+    for (
+        m_code,
+        cle_id,
+        p_raw,
+        n_flank,
+        c_flank,
+        citation,
+        p1_pos,
+        uniprot,
+        src_org,
+        meta_pair,
+    ) in parsed_lines:
+        method, cleavage_type = meta_pair.split("\t", 1)
+        gene_sym, _prot_label = _MEROPS_STAGE5_PROTEASES[m_code]
+        p1_aa = _AA3_TO_1.get(p_raw[3], "")
+        p1p_aa = _AA3_TO_1.get(p_raw[4], "")
+        has_canon_scissile = bool(p1_aa and p1p_aa)
+        window = n_flank + c_flank
 
         if cleavage_type == "theoretical":
             elig = "theoretical_prediction_excluded"
@@ -3268,6 +3539,23 @@ def parse_merops_endolysosomal_proteases(substrate_search_txt: str | Path) -> pd
             elig = "synthetic_substrate"
         else:
             elig = "admitted"
+
+        substrate_seq = ""
+        n_flank_out = n_flank
+        c_flank_out = c_flank
+        is_n_term = p1_pos == 1
+        is_c_term = False
+        if seq_map and uniprot and p1_pos > 0:
+            candidate_seq = seq_map.get(uniprot) or seq_map.get(uniprot.split("-")[0], "")
+            if candidate_seq and p1_pos <= len(candidate_seq):
+                got_n = candidate_seq[max(0, p1_pos - len(n_flank)) : p1_pos]
+                got_c = candidate_seq[p1_pos : p1_pos + len(c_flank)]
+                if got_n == n_flank and got_c == c_flank:
+                    substrate_seq = candidate_seq
+                    n_flank_out = candidate_seq[max(0, p1_pos - 15) : p1_pos]
+                    c_flank_out = candidate_seq[p1_pos : p1_pos + 15]
+                    is_n_term = p1_pos == 1
+                    is_c_term = p1_pos == len(candidate_seq)
 
         is_ms = method == "MS"
         rows.append(
@@ -3307,13 +3595,13 @@ def parse_merops_endolysosomal_proteases(substrate_search_txt: str | Path) -> pd
                     )
                 ),
                 "substrate_uniprot": uniprot,
-                "substrate_sequence": "",
+                "substrate_sequence": substrate_seq,
                 "start_pos": p1_pos,
                 "end_pos": p1_pos,
-                "n_flank_15": n_flank,
-                "c_flank_15": c_flank,
-                "is_substrate_n_term": p1_pos == 1,
-                "is_substrate_c_term": False,
+                "n_flank_15": n_flank_out,
+                "c_flank_15": c_flank_out,
+                "is_substrate_n_term": is_n_term,
+                "is_substrate_c_term": is_c_term,
                 "is_spliced": False,
                 "splice_type": "none",
                 "enzyme_isoform": gene_sym,
@@ -5543,6 +5831,707 @@ def parse_holec_2025_sct_class1_yeast(csv_path: str | Path) -> pd.DataFrame:
     return _finalize_processing_assays_frame(pd.DataFrame(cols))
 
 
+# ── #1143: Soh 2024 20S proteasome kinetics & ProteomeTools nontryptic MS1 ──
+
+_SOH2024_SUBSTRATE_META: dict[str, tuple[str, str, str, float]] = {
+    # context_key -> (source_organism, substrate_uniprot, default_instrument, substrate_conc_um)
+    "aSPIRE_AnnexinA1": ("Homo sapiens", "P04083", "Q Exactive HF-X", 5.0),
+    "aSPIRE_CaM": ("Homo sapiens", "", "Orbitrap Fusion", 5.0),
+    "aSPIRE_FFH_12p5": ("Escherichia coli", "", "Q Exactive HF-X", 5.0),
+    "aSPIRE_FFH_25": ("Escherichia coli", "", "Q Exactive HF-X", 5.0),
+    "aSPIRE_FFH_6p25": ("Escherichia coli", "", "Q Exactive HF-X", 5.0),
+    "aSPIRE_H2A": ("Homo sapiens", "", "Orbitrap Fusion", 5.0),
+    "aSPIRE_H2B": ("Homo sapiens", "", "Orbitrap Fusion", 5.0),
+    "aSPIRE_H3": ("Homo sapiens", "", "Q Exactive HF-X", 5.0),
+    "aSPIRE_H4": ("Homo sapiens", "", "Q Exactive HF-X", 5.0),
+    "aSPIRE_IF2": ("Escherichia coli", "", "Q Exactive HF-X", 5.0),
+    "aSPIRE_IL37b": ("Homo sapiens", "Q9NZH6", "Q Exactive HF-X", 5.0),
+    "aSPIRE_LEDGF": ("Homo sapiens", "", "Q Exactive HF-X", 5.0),
+    "aSPIRE_RF1": ("Escherichia coli", "", "Q Exactive HF-X", 5.0),
+    "aSPIRE_UBE2K": ("Homo sapiens", "", "Q Exactive HF-X", 5.0),
+    "aSPIRE_UBE2S": ("Homo sapiens", "", "Q Exactive HF-X", 5.0),
+    "aSPIRE_aSyn": ("Homo sapiens", "P37840", "Q Exactive HF-X", 7.0),
+    "aSPIRE_hTau": ("Homo sapiens", "P10636-8", "Q Exactive HF-X", 5.0),
+}
+
+
+def _classify_soh2024_splice_type(product_type: str, splice_raw: str) -> tuple[bool, str]:
+    pt = product_type.strip().upper()
+    if pt == "PCP":
+        return False, "none"
+    if pt != "PSP":
+        return False, "unknown"
+    tokens = {tok.strip().lower() for tok in splice_raw.split(";") if tok.strip()}
+    has_cis = bool(tokens & {"cis", "revcis"})
+    has_trans = "trans" in tokens
+    if has_cis and not has_trans:
+        return True, "cis"
+    if has_trans and not has_cis:
+        return True, "trans"
+    return True, "unknown"
+
+
+def _parse_soh2024_kinetics_csv(
+    fh: io.TextIOBase,
+    *,
+    context_key: str,
+    source_file: str,
+    member_name: str,
+    pmid: int,
+    doi: str,
+    study_label: str,
+    instrument: str,
+    source_organism: str,
+    substrate_uniprot: str,
+    cols: dict[str, list[Any]],
+) -> None:
+    import csv as _csv
+
+    reader = _csv.DictReader(fh)
+    is_rf1 = context_key == "aSPIRE_RF1"
+    for row_idx, r in enumerate(reader, start=2):
+        bio_rep = str(r.get("biological_replicate") or "").strip()
+        times_raw = str(r.get("digestTimes") or "").strip()
+        ints_raw = str(r.get("intensities") or "").strip()
+        if not bio_rep or bio_rep == "NA" or not times_raw or times_raw == "NA":
+            continue
+        raw_pep = str(r.get("pepSeq") or "").strip().upper()
+        if not raw_pep:
+            continue
+        sub_id = str(r.get("substrateID") or "").strip() or context_key.removeprefix("aSPIRE_")
+        sub_seq = str(r.get("substrateSeq") or "").strip().upper()
+        prod_type = str(r.get("productType") or "").strip()
+        splice_raw = str(r.get("spliceType") or "").strip()
+        positions_raw = str(r.get("positions") or "").strip()
+        is_spliced, splice_type = _classify_soh2024_splice_type(prod_type, splice_raw)
+
+        pep_out = raw_pep
+        start_pos = -1
+        end_pos = -1
+        n_flank_15 = ""
+        c_flank_15 = ""
+        is_n_term: bool | Any = pd.NA
+        is_c_term: bool | Any = pd.NA
+        if not is_spliced and sub_seq and positions_raw and positions_raw != "NA":
+            first_pos = positions_raw.split(";")[0]
+            pos_parts = first_pos.split("_")
+            if len(pos_parts) == 2 and pos_parts[0].isdigit() and pos_parts[1].isdigit():
+                s_idx, e_idx = int(pos_parts[0]), int(pos_parts[1])
+                if 1 <= s_idx <= e_idx <= len(sub_seq):
+                    native_slice = sub_seq[s_idx - 1 : e_idx]
+                    if native_slice.replace("I", "L") == raw_pep.replace("I", "L"):
+                        pep_out = native_slice
+                        start_pos = s_idx
+                        end_pos = e_idx
+                        n_flank_15 = sub_seq[max(0, s_idx - 16) : s_idx - 1]
+                        c_flank_15 = sub_seq[e_idx : e_idx + 15]
+                        is_n_term = s_idx == 1
+                        is_c_term = e_idx == len(sub_seq)
+
+        # Parse minimum q-value if available
+        min_qval = float("nan")
+        qvals_raw = str(r.get("qValues") or "").strip()
+        if qvals_raw and qvals_raw != "NA":
+            parsed_q = []
+            for qtok in qvals_raw.split(";"):
+                try:
+                    qv = float(qtok.strip())
+                    if math.isfinite(qv):
+                        parsed_q.append(qv)
+                except ValueError:
+                    pass
+            if parsed_q:
+                min_qval = min(parsed_q)
+
+        # Modifications summary (unique modified forms if any contain '[')
+        mods_raw = str(r.get("modifications") or "").strip()
+        mod_forms = sorted({m.strip() for m in mods_raw.split(";") if m.strip() and "[" in m})
+        mod_str = ";".join(mod_forms[:5])
+
+        time_toks = [t.strip() for t in times_raw.split(";")]
+        int_toks = [v.strip() for v in ints_raw.split(";")]
+        if len(time_toks) != len(int_toks):
+            continue
+        has_dup_times = len(time_toks) != len(set(time_toks))
+
+        for slot_idx, (t_tok, v_tok) in enumerate(zip(time_toks, int_toks)):
+            try:
+                t_hours = float(t_tok)
+            except ValueError:
+                continue
+            if not math.isfinite(t_hours) or t_hours < 0.0:
+                continue
+            t_min = t_hours * 60.0
+
+            q_val = float("nan")
+            v_status = "missing"
+            qual = ""
+            elig = "admitted"
+            conflict_note = ""
+            if v_tok in ("", "NA", "#N/A", "NaN", "nan"):
+                v_status = "missing"
+                elig = "postprocessing_missing"
+            else:
+                try:
+                    num = float(v_tok)
+                except ValueError:
+                    v_status = "non_numeric"
+                    elig = "non_numeric_value"
+                else:
+                    if not math.isfinite(num):
+                        v_status = "non_numeric"
+                        elig = "non_numeric_value"
+                    elif t_hours == 0.0 and num == 0.0:
+                        q_val = 0.0
+                        v_status = "zero_reported"
+                        qual = "="
+                        elig = "postprocessing_forced_zero"
+                    elif num > 0.0:
+                        q_val = num
+                        v_status = "observed"
+                        qual = "="
+                    else:
+                        q_val = num
+                        v_status = "zero_reported" if num == 0.0 else "failed_qc"
+                        qual = "=" if num == 0.0 else ""
+
+            if is_rf1 and bio_rep == "b1":
+                elig = "rf1_b1_time_conflict"
+                conflict_note = "RF1_b1_0h_raw_quantity_labeled_1h_in_source"
+            elif has_dup_times:
+                conflict_note = "repeated_source_time_slots"
+
+            arm_id = f"{context_key}_{bio_rep}_t{t_tok}h"
+            ctrl_arm_id = "" if t_hours == 0.0 else f"{context_key}_{bio_rep}_t0h"
+            cols["assay_record_id"].append(
+                _deterministic_assay_record_id(
+                    "soh2024_digestion",
+                    (context_key, bio_rep, pep_out, str(slot_idx), t_tok),
+                )
+            )
+            cols["dataset_id"].append("soh2024_digestion")
+            cols["pmid"].append(pmid)
+            cols["doi"].append(doi)
+            cols["study_label"].append(study_label)
+            cols["source_accession"].append("MSV000092631;PXD044463")
+            cols["source_file"].append(source_file)
+            cols["source_locator"].append(f"{member_name}:row={row_idx}:slot={slot_idx}:t={t_tok}h")
+            cols["processing_pathway"].append("cell_free_proteasome_digest")
+            cols["active_machinery"].append("PSMB5;PSMB6;PSMB7")
+            cols["absent_machinery"].append(
+                "ERAP1;ERAP2;MHC;PSMB8;PSMB9;PSMB10;TAP1;TAP2;TAPBP;TAPBPL"
+            )
+            cols["mhc_construct"].append("none")
+            cols["extraction_method"].append("purified_in_vitro")
+            cols["organism_name"].append("Homo sapiens")
+            cols["source_organism"].append(source_organism)
+            cols["mhc_species"].append("")
+            cols["mhc_class"].append("I")
+            cols["mhc_allele_set"].append("")
+            cols["contrast_group_id"].append(f"soh2024_{context_key}")
+            cols["arm_id"].append(arm_id)
+            cols["control_arm_id"].append(ctrl_arm_id)
+            cols["perturbation_target"].append("")
+            cols["perturbation_mode"].append("none")
+            cols["enzyme_isoform"].append("c20S")
+            cols["peptide"].append(pep_out)
+            cols["peptide_modifications_raw"].append(mod_str)
+            cols["substrate_sequence"].append(sub_seq)
+            cols["substrate_uniprot"].append(substrate_uniprot)
+            cols["substrate_id"].append(sub_id)
+            cols["start_pos"].append(start_pos)
+            cols["end_pos"].append(end_pos)
+            cols["n_flank_15"].append(n_flank_15)
+            cols["c_flank_15"].append(c_flank_15)
+            cols["is_substrate_n_term"].append(is_n_term)
+            cols["is_substrate_c_term"].append(is_c_term)
+            cols["is_spliced"].append(is_spliced)
+            cols["splice_type"].append(splice_type)
+            cols["temperature_c"].append(37.0)
+            cols["ph"].append(7.2)
+            cols["incubation_time_min"].append(t_min)
+            cols["instrument"].append(instrument)
+            cols["acquisition_mode"].append("dda_lfq")
+            cols["ms1_resolution_tier"].append("high_res")
+            cols["prep_protocol"].append("purified_human_hela_20s_proteasome_timecourse_aspire")
+            cols["search_engine"].append("Mascot+inSPIRE1.5+aSPIRE")
+            cols["ms_id_evidence"].append("msms")
+            cols["endpoint"].append("proteasome_cleavage")
+            cols["assay_method"].append("cell_free_20s_proteasome_aspire_kinetics")
+            cols["quant_value"].append(q_val)
+            cols["quant_raw"].append(v_tok)
+            cols["quant_unit"].append("peak_area")
+            cols["qualifier"].append(qual)
+            cols["value_status"].append(v_status)
+            cols["adj_pvalue"].append(min_qval)
+            cols["replicate_id"].append(bio_rep)
+            cols["eligibility_status"].append(elig)
+            cols["source_conflict_note"].append(conflict_note)
+
+
+def parse_soh2024_digestion(source_path: str | Path) -> pd.DataFrame:
+    """Parse Soh et al. 2024 (PMID 38326304, MSV000092631) purified 20S proteasome kinetics (#1143).
+
+    Accepts either ``aSPIRE_outputs_zip.zip`` directly or a directory containing
+    ``aSPIRE_outputs_zip.zip`` (or unpacked ``*_finalKinetics.csv`` files for tests).
+    Reads all ``*_finalKinetics.csv`` tables in pure Python without invoking R, restores
+    exact native ``I``/``L`` residues from ``substrateSeq`` on 100% of PCP products,
+    slices true 15-aa flanks, tags spliced PSP products explicitly, and preserves
+    ``postprocessing_forced_zero``, ``postprocessing_missing``, and RF1 ``b1`` time-conflict
+    caveats transparently.
+    """
+    path = Path(source_path)
+    reg = load_processing_assays_registry().get("soh2024_digestion", {})
+    pmid = int(reg.get("pmid", 38326304))
+    doi = str(reg.get("doi") or "10.1038/s41467-024-45339-3")
+    study_label = str(
+        reg.get("study_label")
+        or "Soh et al. 2024 — Human 20S proteasome time-course digests of 15 recombinant substrates (aSPIRE)"
+    )
+
+    cols: dict[str, list[Any]] = {
+        k: []
+        for k in (
+            "assay_record_id",
+            "dataset_id",
+            "pmid",
+            "doi",
+            "study_label",
+            "source_accession",
+            "source_file",
+            "source_locator",
+            "processing_pathway",
+            "active_machinery",
+            "absent_machinery",
+            "mhc_construct",
+            "extraction_method",
+            "organism_name",
+            "source_organism",
+            "mhc_species",
+            "mhc_class",
+            "mhc_allele_set",
+            "contrast_group_id",
+            "arm_id",
+            "control_arm_id",
+            "perturbation_target",
+            "perturbation_mode",
+            "enzyme_isoform",
+            "peptide",
+            "peptide_modifications_raw",
+            "substrate_sequence",
+            "substrate_uniprot",
+            "substrate_id",
+            "start_pos",
+            "end_pos",
+            "n_flank_15",
+            "c_flank_15",
+            "is_substrate_n_term",
+            "is_substrate_c_term",
+            "is_spliced",
+            "splice_type",
+            "temperature_c",
+            "ph",
+            "incubation_time_min",
+            "instrument",
+            "acquisition_mode",
+            "ms1_resolution_tier",
+            "prep_protocol",
+            "search_engine",
+            "ms_id_evidence",
+            "endpoint",
+            "assay_method",
+            "quant_value",
+            "quant_raw",
+            "quant_unit",
+            "qualifier",
+            "value_status",
+            "adj_pvalue",
+            "replicate_id",
+            "eligibility_status",
+            "source_conflict_note",
+        )
+    }
+
+    zip_file = path / "aSPIRE_outputs_zip.zip" if path.is_dir() else path
+    if zip_file.is_file() and zipfile.is_zipfile(zip_file):
+        with zipfile.ZipFile(zip_file) as outer:
+            inner_zips = sorted(
+                n for n in outer.namelist() if n.endswith(".zip") and not n.startswith("__MACOSX")
+            )
+            for iz in inner_zips:
+                ctx_key = Path(iz).stem
+                src_org, sub_up, inst, _ = _SOH2024_SUBSTRATE_META.get(
+                    ctx_key, ("Homo sapiens", "", "Q Exactive HF-X", 5.0)
+                )
+                with zipfile.ZipFile(io.BytesIO(outer.read(iz))) as inner:
+                    for fk in sorted(inner.namelist()):
+                        if not fk.endswith("finalKinetics.csv") or fk.startswith("__MACOSX"):
+                            continue
+                        with inner.open(fk) as raw_fh:
+                            _parse_soh2024_kinetics_csv(
+                                io.TextIOWrapper(raw_fh, encoding="utf-8-sig"),
+                                context_key=ctx_key,
+                                source_file=zip_file.name,
+                                member_name=f"{Path(iz).name}:{fk}",
+                                pmid=pmid,
+                                doi=doi,
+                                study_label=study_label,
+                                instrument=inst,
+                                source_organism=src_org,
+                                substrate_uniprot=sub_up,
+                                cols=cols,
+                            )
+    elif path.is_dir():
+        for csv_path in sorted(path.rglob("*finalKinetics.csv")):
+            ctx_key = csv_path.parent.name
+            if ctx_key not in _SOH2024_SUBSTRATE_META:
+                stem = csv_path.stem.replace("_finalKinetics", "")
+                ctx_key = f"aSPIRE_{stem}"
+            src_org, sub_up, inst, _ = _SOH2024_SUBSTRATE_META.get(
+                ctx_key, ("Homo sapiens", "", "Q Exactive HF-X", 5.0)
+            )
+            with csv_path.open("r", encoding="utf-8-sig") as fh:
+                _parse_soh2024_kinetics_csv(
+                    fh,
+                    context_key=ctx_key,
+                    source_file=csv_path.name,
+                    member_name=csv_path.name,
+                    pmid=pmid,
+                    doi=doi,
+                    study_label=study_label,
+                    instrument=inst,
+                    source_organism=src_org,
+                    substrate_uniprot=sub_up,
+                    cols=cols,
+                )
+    else:
+        raise FileNotFoundError(f"Soh 2024 aSPIRE_outputs_zip.zip not found: {source_path}")
+
+    return _finalize_processing_assays_frame(pd.DataFrame(cols))
+
+
+_PROTEOMETOOLS_MAPPING_SHEETS: dict[str, tuple[int, str]] = {
+    "HLA Class I": (168689, "I"),
+    "HLA Class II": (73465, "II"),
+    "AspN": (31745, ""),
+    "LysN": (31436, ""),
+}
+
+
+def parse_proteometools_ms1(source_dir: str | Path) -> pd.DataFrame:
+    """Parse ProteomeTools nontryptic synthetic HLA-I/II MS1 panel (PMID 34099720, PXD021013) (#1143).
+
+    Reads staged pool directories under ``<source_dir>/pools/<pool_name>/`` containing
+    MaxQuant ``peptides.txt`` (plus optional ``modificationSpecificPeptides.txt`` and
+    ``summary.txt``) and cross-references ``41467_2021_23713_MOESM4_ESM.xlsx`` when present
+    to label intended unmodified ``PEP < 0.01`` synthetic peptides (``admitted``),
+    modified/high-PEP intended peptides (``intended_modified_or_high_pep``), off-planned
+    identifications (``off_planned_identification``), and planned-but-unobserved peptides
+    (``planned_unobserved_synthesis_or_ms``, ``value_status='missing'`` — never fabricating
+    detector zeros).
+    """
+    import csv as _csv
+
+    root = Path(source_dir)
+    reg = load_processing_assays_registry().get("proteometools_ms1", {})
+    pmid = int(reg.get("pmid", 34099720))
+    doi = str(reg.get("doi") or "10.1038/s41467-021-23713-9")
+    study_label = str(
+        reg.get("study_label")
+        or "Wilhelm / Zolg et al. 2021 — ProteomeTools nontryptic synthetic HLA-I/II MS1 panel (PXD021013)"
+    )
+
+    pools_root = root / "pools"
+    if not pools_root.is_dir():
+        raise FileNotFoundError(f"ProteomeTools staged pools directory not found: {pools_root}")
+    pool_dirs = sorted(
+        p for p in pools_root.iterdir() if p.is_dir() and (p / "peptides.txt").is_file()
+    )
+    if not pool_dirs:
+        raise FileNotFoundError(f"No pool peptides.txt files found under: {pools_root}")
+    staged_pool_names = {p.name for p in pool_dirs}
+
+    # Build pool -> library_origin from registry metadata and/or planned-peptides workbook.
+    pool_meta: dict[str, tuple[str, str]] = {}
+    for spec in reg.get("source_assets") or ():
+        pname = str(spec.get("pool_name") or "").strip()
+        if pname:
+            pool_meta[pname] = (
+                str(spec.get("library_origin") or "").strip(),
+                str(spec.get("c_term_aa") or "").strip(),
+            )
+
+    planned_by_pool: dict[str, set[str]] = {}
+    planned_xlsx = root / "41467_2021_23713_MOESM4_ESM.xlsx"
+    if planned_xlsx.is_file():
+        import openpyxl
+
+        wb = openpyxl.load_workbook(planned_xlsx, read_only=True, data_only=True)
+        try:
+            for sname, (max_r, _cls) in _PROTEOMETOOLS_MAPPING_SHEETS.items():
+                if sname not in wb.sheetnames:
+                    continue
+                ws = wb[sname]
+                it = ws.iter_rows(
+                    max_row=min(ws.max_row or max_r, max_r), max_col=2, values_only=True
+                )
+                next(it, None)
+                for pool_val, seq_val in it:
+                    if not pool_val or not seq_val:
+                        continue
+                    p_str = str(pool_val).strip()
+                    if p_str not in staged_pool_names:
+                        continue
+                    s_str = str(seq_val).strip().upper()
+                    if s_str:
+                        planned_by_pool.setdefault(p_str, set()).add(s_str)
+                        if p_str not in pool_meta:
+                            pool_meta[p_str] = (sname, s_str[-1])
+        finally:
+            wb.close()
+
+    caveat_note = (
+        "crude_synthesis_unresolved_200_vs_500fmol_load_and_single_cterm_per_pool;"
+        "unobserved_planned_confounds_synthesis_handling_and_ms"
+    )
+    cols: dict[str, list[Any]] = {
+        k: []
+        for k in (
+            "assay_record_id",
+            "dataset_id",
+            "pmid",
+            "doi",
+            "study_label",
+            "source_accession",
+            "source_file",
+            "source_locator",
+            "processing_pathway",
+            "active_machinery",
+            "absent_machinery",
+            "mhc_construct",
+            "extraction_method",
+            "organism_name",
+            "source_organism",
+            "mhc_species",
+            "mhc_class",
+            "mhc_allele_set",
+            "contrast_group_id",
+            "arm_id",
+            "control_arm_id",
+            "perturbation_target",
+            "perturbation_mode",
+            "peptide",
+            "peptide_modifications_raw",
+            "instrument",
+            "acquisition_mode",
+            "ms1_resolution_tier",
+            "prep_protocol",
+            "search_engine",
+            "ms_id_evidence",
+            "endpoint",
+            "assay_method",
+            "quant_value",
+            "quant_raw",
+            "quant_unit",
+            "qualifier",
+            "value_status",
+            "adj_pvalue",
+            "replicate_id",
+            "eligibility_status",
+            "source_conflict_note",
+        )
+    }
+
+    for pdir in pool_dirs:
+        pool_name = pdir.name
+        lib_origin, cterm_aa = pool_meta.get(pool_name, ("", ""))
+        if not lib_origin:
+            if pool_name.startswith("TUM_HLA2_"):
+                lib_origin = "HLA Class II"
+            elif pool_name.startswith("TUM_HLA_"):
+                lib_origin = "HLA Class I"
+            elif pool_name.startswith("TUM_aspn_"):
+                lib_origin = "AspN"
+            elif pool_name.startswith("TUM_lysn_"):
+                lib_origin = "LysN"
+            else:
+                lib_origin = "unknown"
+        mhc_cls = _PROTEOMETOOLS_MAPPING_SHEETS.get(lib_origin, (0, ""))[1]
+        lib_slug = re.sub(r"[^a-z0-9]+", "_", lib_origin.lower()).strip("_") or "unknown"
+        planned_set = planned_by_pool.get(pool_name, set())
+        has_planned = bool(planned_set)
+
+        # Read modificationSpecificPeptides.txt for unmodified-form gating when available.
+        mods_by_pep: dict[str, set[str]] = {}
+        msp_path = pdir / "modificationSpecificPeptides.txt"
+        if msp_path.is_file():
+            with msp_path.open("r", encoding="utf-8-sig", newline="") as mfh:
+                for mr in _csv.DictReader(mfh, delimiter="\t"):
+                    if mr.get("Reverse") == "+" or mr.get("Potential contaminant") == "+":
+                        continue
+                    mseq = str(mr.get("Sequence") or "").strip().upper()
+                    mmod = str(mr.get("Modifications") or "").strip()
+                    if mseq:
+                        mods_by_pep.setdefault(mseq, set()).add(mmod or "Unmodified")
+
+        src_rel = f"pools/{pool_name}/peptides.txt"
+        seen_observed: set[str] = set()
+        with (pdir / "peptides.txt").open("r", encoding="utf-8-sig", newline="") as pfh:
+            for row_idx, pr in enumerate(_csv.DictReader(pfh, delimiter="\t"), start=2):
+                if pr.get("Reverse") == "+" or pr.get("Potential contaminant") == "+":
+                    continue
+                pep = str(pr.get("Sequence") or "").strip().upper()
+                if not pep or pep in seen_observed:
+                    continue
+                seen_observed.add(pep)
+
+                raw_int = str(pr.get("Intensity") or "").strip()
+                raw_pep_score = str(pr.get("PEP") or "").strip()
+                q_val = float("nan")
+                v_status = "missing"
+                qual = ""
+                if raw_int:
+                    try:
+                        num = float(raw_int)
+                    except ValueError:
+                        v_status = "non_numeric"
+                    else:
+                        if math.isfinite(num):
+                            q_val = num
+                            v_status = "observed" if num > 0.0 else "zero_reported"
+                            qual = "="
+                pep_score = float("nan")
+                if raw_pep_score:
+                    try:
+                        ps = float(raw_pep_score)
+                        if math.isfinite(ps):
+                            pep_score = ps
+                    except ValueError:
+                        pass
+
+                mod_set = mods_by_pep.get(pep, set())
+                is_unmod_only = (not mod_set) or (mod_set == {"Unmodified"})
+                mod_str = ";".join(sorted(m for m in mod_set if m != "Unmodified"))
+                in_planned = (not has_planned) or (pep in planned_set)
+                if not in_planned:
+                    elig = "off_planned_identification"
+                elif (
+                    v_status == "observed"
+                    and math.isfinite(pep_score)
+                    and 0.0 <= pep_score < 0.01
+                    and is_unmod_only
+                ):
+                    elig = "admitted"
+                else:
+                    elig = "intended_modified_or_high_pep"
+
+                cols["assay_record_id"].append(
+                    _deterministic_assay_record_id("proteometools_ms1", (pool_name, pep))
+                )
+                cols["dataset_id"].append("proteometools_ms1")
+                cols["pmid"].append(pmid)
+                cols["doi"].append(doi)
+                cols["study_label"].append(study_label)
+                cols["source_accession"].append("PXD021013;PMC8184761")
+                cols["source_file"].append(src_rel)
+                cols["source_locator"].append(
+                    f"{pool_name}:peptides.txt:row={row_idx}:lib={lib_slug}"
+                    + (f":cterm={cterm_aa}" if cterm_aa else "")
+                )
+                cols["processing_pathway"].append("synthetic_ms_library")
+                cols["active_machinery"].append("")
+                cols["absent_machinery"].append(
+                    "ERAP1;ERAP2;HLA-DM;HLA-DOA;HLA-DOB;MHC;PSMB5;PSMB6;PSMB7;"
+                    "PSMB8;PSMB9;PSMB10;TAP1;TAP2;TAPBP;TAPBPL"
+                )
+                cols["mhc_construct"].append("none")
+                cols["extraction_method"].append("synthetic_pool")
+                cols["organism_name"].append("Homo sapiens")
+                cols["source_organism"].append("synthetic_library")
+                cols["mhc_species"].append("")
+                cols["mhc_class"].append(mhc_cls)
+                cols["mhc_allele_set"].append("")
+                cols["contrast_group_id"].append(f"pxd021013_{lib_slug}")
+                cols["arm_id"].append(pool_name)
+                cols["control_arm_id"].append("")
+                cols["perturbation_target"].append("")
+                cols["perturbation_mode"].append("none")
+                cols["peptide"].append(pep)
+                cols["peptide_modifications_raw"].append(mod_str)
+                cols["instrument"].append("Orbitrap Fusion Lumos")
+                cols["acquisition_mode"].append("dda_lfq")
+                cols["ms1_resolution_tier"].append("high_res")
+                cols["prep_protocol"].append("synthetic_peptide_pool_crude_200_or_500fmol_lcms1")
+                cols["search_engine"].append("MaxQuant")
+                cols["ms_id_evidence"].append("msms")
+                cols["endpoint"].append("synthetic_ms1_response")
+                cols["assay_method"].append("synthetic_peptide_pool_dda_ms1")
+                cols["quant_value"].append(q_val)
+                cols["quant_raw"].append(raw_int)
+                cols["quant_unit"].append("peak_intensity")
+                cols["qualifier"].append(qual)
+                cols["value_status"].append(v_status)
+                cols["adj_pvalue"].append(pep_score)
+                cols["replicate_id"].append("R1")
+                cols["eligibility_status"].append(elig)
+                cols["source_conflict_note"].append(caveat_note)
+
+        # Record planned-but-unobserved intended peptides honestly (value_status='missing', never 0).
+        for missing_pep in sorted(planned_set - seen_observed):
+            cols["assay_record_id"].append(
+                _deterministic_assay_record_id("proteometools_ms1", (pool_name, missing_pep))
+            )
+            cols["dataset_id"].append("proteometools_ms1")
+            cols["pmid"].append(pmid)
+            cols["doi"].append(doi)
+            cols["study_label"].append(study_label)
+            cols["source_accession"].append("PXD021013;PMC8184761")
+            cols["source_file"].append("41467_2021_23713_MOESM4_ESM.xlsx")
+            cols["source_locator"].append(
+                f"{pool_name}:planned_unobserved:lib={lib_slug}"
+                + (f":cterm={cterm_aa}" if cterm_aa else "")
+            )
+            cols["processing_pathway"].append("synthetic_ms_library")
+            cols["active_machinery"].append("")
+            cols["absent_machinery"].append(
+                "ERAP1;ERAP2;HLA-DM;HLA-DOA;HLA-DOB;MHC;PSMB5;PSMB6;PSMB7;"
+                "PSMB8;PSMB9;PSMB10;TAP1;TAP2;TAPBP;TAPBPL"
+            )
+            cols["mhc_construct"].append("none")
+            cols["extraction_method"].append("synthetic_pool")
+            cols["organism_name"].append("Homo sapiens")
+            cols["source_organism"].append("synthetic_library")
+            cols["mhc_species"].append("")
+            cols["mhc_class"].append(mhc_cls)
+            cols["mhc_allele_set"].append("")
+            cols["contrast_group_id"].append(f"pxd021013_{lib_slug}")
+            cols["arm_id"].append(pool_name)
+            cols["control_arm_id"].append("")
+            cols["perturbation_target"].append("")
+            cols["perturbation_mode"].append("none")
+            cols["peptide"].append(missing_pep)
+            cols["peptide_modifications_raw"].append("")
+            cols["instrument"].append("Orbitrap Fusion Lumos")
+            cols["acquisition_mode"].append("dda_lfq")
+            cols["ms1_resolution_tier"].append("high_res")
+            cols["prep_protocol"].append("synthetic_peptide_pool_crude_200_or_500fmol_lcms1")
+            cols["search_engine"].append("MaxQuant")
+            cols["ms_id_evidence"].append("unreported")
+            cols["endpoint"].append("synthetic_ms1_response")
+            cols["assay_method"].append("synthetic_peptide_pool_dda_ms1")
+            cols["quant_value"].append(float("nan"))
+            cols["quant_raw"].append("")
+            cols["quant_unit"].append("peak_intensity")
+            cols["qualifier"].append("")
+            cols["value_status"].append("missing")
+            cols["adj_pvalue"].append(float("nan"))
+            cols["replicate_id"].append("R1")
+            cols["eligibility_status"].append("planned_unobserved_synthesis_or_ms")
+            cols["source_conflict_note"].append(caveat_note)
+
+    return _finalize_processing_assays_frame(pd.DataFrame(cols))
+
+
 def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered partial-pathway dataset from verified source files."""
     registry = load_processing_assays_registry()
@@ -5564,7 +6553,10 @@ def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> 
         target = src / "Substrate_search.txt"
         if not target.is_file():
             raise FileNotFoundError(f"MEROPS Substrate_search.txt not found: {target}")
-        return parse_merops_endolysosomal_proteases(target)
+        cache_p = src / "merops_uniprot_substrates.json"
+        return parse_merops_endolysosomal_proteases(
+            target, fetch_uniprot=True, uniprot_cache_path=cache_p
+        )
     if dataset_id == "maben_2021_erap1_kinetics":
         target = src / "41467_2021_25564_MOESM3_ESM.zip"
         if not target.is_file():
@@ -5654,6 +6646,10 @@ def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> 
         if not target.is_file():
             raise FileNotFoundError(f"Holec 2025 Twist ladder CSV not found: {target}")
         return parse_holec_2025_sct_class1_yeast(target)
+    if dataset_id == "soh2024_digestion":
+        return parse_soh2024_digestion(src)
+    if dataset_id == "proteometools_ms1":
+        return parse_proteometools_ms1(src)
     status = str(registry[dataset_id].get("ingestion_status") or "")
     raise ValueError(
         f"No processing assay ingestion adapter registered for dataset_id={dataset_id!r} "
