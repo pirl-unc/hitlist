@@ -251,50 +251,28 @@ def query(
     # ``mhc_restriction`` at query time, and ``species`` lets us flag
     # chimeric rows (HLA-transgenic mouse etc., where the source
     # organism differs from the MHC system).
-    # #259: n_samples and --min-samples need a per-row distinct-sample
-    # identifier.  We load three columns to compose it (#260 audit):
-    #
-    #   attributed_sample_label   1.2%, 11 distinct  per-donor patient ID
-    #   cell_name                98.5%, 192 distinct IEDB's catch-all
-    #                                                "Cell Name" field
-    #                                                (covers both cell
-    #                                                lines AND cell types
-    #                                                — strict superset of
-    #                                                cell_line_name, with
-    #                                                100% agreement when
-    #                                                both populated.  Two
-    #                                                different cell types
-    #                                                in one study ARE
-    #                                                different samples
-    #                                                — different MS runs,
-    #                                                different sample
-    #                                                preps — so cell_name
-    #                                                belongs in the
-    #                                                composite even when
-    #                                                the values are
-    #                                                cell-type categories
-    #                                                like "B cell".)
-    #   monoallelic_host         21.4%,  7 distinct  engineering host platform
-    #                                                (C1R, 721.221, K562, ...)
+    # Include ``SAMPLE_IDENTITY_COLUMNS`` in the column projection so
+    # :func:`hitlist.sample_identity.add_sample_identity_columns` has every
+    # input field it needs to compute cell-line and donor sample counts.
     load_kwargs: dict = {
-        "columns": [
-            "peptide",
-            "pmid",
-            "mhc_class",
-            "mhc_restriction",
-            "mhc_species",
-            "species",
-            "source_species",
-            "attributed_sample_label",
-            "cell_name",
-            "cell_line_name",
-            "cell_type",
-            "src_cell_line",
-            "monoallelic_host",
-            "gene_names",
-            "gene_ids",
-            "n_source_genes",
-        ],
+        "columns": list(
+            dict.fromkeys(
+                [
+                    "peptide",
+                    "pmid",
+                    "mhc_class",
+                    "mhc_restriction",
+                    "mhc_species",
+                    "species",
+                    "source_species",
+                    *SAMPLE_IDENTITY_COLUMNS,
+                    "cell_type",
+                    "gene_names",
+                    "gene_ids",
+                    "n_source_genes",
+                ]
+            )
+        ),
     }
     if species is not None:
         # MHC-species pushdown (load_observations normalizes "human" etc.).
@@ -536,31 +514,11 @@ def query(
     #    dependent on mhc_restriction (one species per allele string)
     #    so it doesn't change cardinality but flows through aggregation
     #    without an extra merge.
-    # ── Sample-identity decomposition (#260 review) ──────────────────
-    #
-    # n_samples splits into two orthogonal sample categories that
-    # shouldn't be conflated:
-    #
-    #   n_cell_lines        = distinct cell lines profiled
-    #                         (src_cell_line=True rows; identified by
-    #                          cell_line_name + monoallelic_host)
-    #
-    #   n_donor_cell_types  = distinct (donor, cell-type) combos for
-    #                         primary-cell / tissue rows
-    #                         (src_cell_line=False rows; identified by
-    #                          donor_id + cell_name where donor_id =
-    #                          attributed_sample_label or fallback to
-    #                          pmid when curation didn't record the donor)
-    #
-    #   n_donors            = distinct donors (always ≤ n_donor_cell_types
-    #                         because one donor can yield multiple
-    #                         tissue / cell-type profiles)
-    #
-    #   n_samples           = n_cell_lines + n_donor_cell_types
-    #
-    # We carry three internal semicolon-joined ID columns through the
-    # groupby so _collapse_rows_sharing_narrowed_allele can union them; the final
-    # counts are derived from them after consolidation.
+    # Attach canonical sample-identity IDs (see :mod:`hitlist.sample_identity`).
+    # We carry the three semicolon-joined ID columns through the groupby so
+    # :func:`_collapse_rows_sharing_narrowed_allele` can union them before
+    # deriving final ``n_cell_lines``, ``n_donors``, ``n_donor_cell_types``,
+    # and ``n_samples`` counts.
     df = add_sample_identity_columns(df)
 
     def _join_distinct_nonempty(s: pd.Series) -> str:

@@ -1,5 +1,11 @@
 # Active Hitlist Tasks
 
+## Wave 7: Export/Sample-Identity Cleanup (`#1140`, `#1141`), Half-Life Unit QC (`#1142`) & MEROPS/ProteomeTools/Soh2024 (`#1143`) (`v2.123.0`–`v2.125.0`)
+
+- [x] **`v2.123.0` (`#1140`, `#1141`)**: Removed unused `_tiebreak_score` in `hitlist/export.py`, renamed `_candidate_obs_overlap` -> `_candidate_sample_view(sample_label, sample_perturbation)` (dropping 4 unused placeholder params), replaced the two stale sample-count comment blocks in `hitlist/pmhc_query.py` with concise references to `hitlist.sample_identity`, reused `SAMPLE_IDENTITY_COLUMNS` in `pmhc_query.py`'s column projection, and added projected-column parity test in `tests/test_sample_identity.py`.
+- [ ] **`v2.124.0` (`#1142`)**: Flag unit-corrupted half-life rows (`reference/1014192`, `reference/1014194`) via declarative YAML + populate canonical non-empty `study_id` fallback from `reference_iri` when `pmid` is null across `binding.parquet` and `training_corpus.py`.
+- [ ] **`v2.125.0` (`#1143`)**: Backfill `substrate_sequence` and true 15-aa `n_flank_15`/`c_flank_15` on `merops_2022_endolysosomal_proteases` and ingest `proteometools_ms1` (`PXD021013`) & `soh2024_digestion` into shared modality tables under `#986` guardrails.
+
 ## Wave 6: OncoRef Migration (`#1131`), Engineered Yeast-Display MHC (`#1126`) & `ci-corpus-v9` (`#678`) (`v2.120.0`–`v2.122.0`)
 
 - [x] **`v2.119.1` (`#1133`, merged `#1136`)**: Guarded empty `changed` mask on `mhc_allele_set_size` assignment in `hitlist/observations.py:_load_peptide_index` under pandas 3 Arrow string dtype.

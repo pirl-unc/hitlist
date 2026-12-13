@@ -160,3 +160,61 @@ def test_no_module_counts_samples_off_the_raw_label():
         "count samples via hitlist.sample_identity, not nunique() on the raw "
         "label (blank on 96.7% of rows):\n" + "\n".join(offenders)
     )
+
+
+def test_projected_sample_identity_columns_preserve_counts():
+    """Projecting an observation table to SAMPLE_IDENTITY_COLUMNS yields
+    identical IDs and sample counts as the full frame (#1141)."""
+    from hitlist.sample_identity import (
+        SAMPLE_IDENTITY_COLUMNS,
+        SAMPLE_IDENTITY_ID_COLUMNS,
+        add_sample_identity_columns,
+        count_samples,
+    )
+
+    full = _sample_frame(
+        [
+            {
+                "pmid": 101,
+                "src_cell_line": True,
+                "cell_line_name": "THP-1",
+                "monoallelic_host": "",
+                "cell_name": "THP-1",
+            },
+            {
+                "pmid": 101,
+                "src_cell_line": True,
+                "cell_line_name": "",
+                "monoallelic_host": "C1R",
+                "cell_name": "C1R",
+            },
+            {
+                "pmid": 202,
+                "src_cell_line": False,
+                "attributed_sample_label": "donor_1",
+                "cell_name": "PBMC",
+            },
+            {
+                "pmid": 202,
+                "src_cell_line": False,
+                "attributed_sample_label": "donor_1",
+                "cell_name": "tumor",
+            },
+            {
+                "pmid": 303,
+                "src_cell_line": False,
+                "attributed_sample_label": "",
+                "cell_name": "spleen",
+            },
+        ]
+    )
+    full["peptide"] = ["SIINFEKL"] * len(full)
+    full["mhc_restriction"] = ["HLA-A*02:01"] * len(full)
+    full["cell_type"] = ["B cell"] * len(full)
+
+    projected = full[list(SAMPLE_IDENTITY_COLUMNS)].copy()
+
+    assert count_samples(projected) == count_samples(full) == 5
+    full_ids = add_sample_identity_columns(full)[list(SAMPLE_IDENTITY_ID_COLUMNS)]
+    proj_ids = add_sample_identity_columns(projected)[list(SAMPLE_IDENTITY_ID_COLUMNS)]
+    pd.testing.assert_frame_equal(proj_ids, full_ids)

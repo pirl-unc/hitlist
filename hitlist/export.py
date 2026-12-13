@@ -5557,13 +5557,9 @@ def _label_tokens(s: str, min_len: int = 3) -> set[str]:
     return {t for t in _TIEBREAK_TOKEN_RE.split(s.lower()) if len(t) >= min_len}
 
 
-def _candidate_obs_overlap(
+def _candidate_sample_view(
     sample_label: str,
     sample_perturbation: str,
-    cell_name: str,
-    source_tissue: str,
-    antigen_processing_comments: str,
-    assay_comments: str,
 ) -> tuple[set[str], str]:
     """Build the (token_set, joined_text) view of a candidate sample for
     use by :func:`_select_best_candidate`.
@@ -5624,8 +5620,7 @@ def _select_best_candidate(
 
     # Per-candidate token sets and concatenated lowercase text.
     cand_views: list[tuple[set[str], str]] = [
-        _candidate_obs_overlap(slabel, sperturb, "", "", "", "")
-        for slabel, sperturb, _ in candidates
+        _candidate_sample_view(slabel, sperturb) for slabel, sperturb, _ in candidates
     ]
     n_cands = len(candidates)
     all_scores: list[tuple] = []
@@ -5748,40 +5743,6 @@ def _select_best_candidate(
         if len(arms) > 1:
             return None
     return candidates[best_idx][2]
-
-
-def _tiebreak_score(
-    sample_label: str,
-    sample_perturbation: str,
-    cell_name: str,
-    source_tissue: str,
-    antigen_processing_comments: str,
-    assay_comments: str,
-) -> int:
-    """Rough single-candidate score; kept for tests/diagnostics.
-
-    Returns the longest common token-prefix length between the sample's
-    label/perturbation and the obs row's metadata, with word-boundary
-    substring bonuses for hyphenated cell-line names. The actual
-    resolver uses :func:`_select_best_candidate`, which compares all
-    candidates jointly with rarity weighting.
-    """
-    cand_tokens, _ = _candidate_obs_overlap(sample_label, sample_perturbation, "", "", "", "")
-    obs_text = " ".join(
-        s for s in (cell_name, source_tissue, antigen_processing_comments, assay_comments) if s
-    ).lower()
-    obs_tokens = _label_tokens(obs_text)
-    if not cand_tokens or not obs_tokens:
-        return 0
-    best = 0
-    for ct in cand_tokens:
-        for ot in obs_tokens:
-            common = 0
-            while common < len(ct) and common < len(ot) and ct[common] == ot[common]:
-                common += 1
-            if common >= 3 and common > best:
-                best = common
-    return best
 
 
 def _join_unique_text(values) -> str:
