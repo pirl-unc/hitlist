@@ -897,7 +897,11 @@ def test_registry_homogeneity_for_presto_and_mhcflurry():
         ), ds_id
         for asset in entry.get("source_assets") or ():
             assert "media.springernature.com" not in str(asset.get("url") or ""), ds_id
-            assert asset.get("sha256"), ds_id
+            if asset.get("remote_zip_members"):
+                for member in asset["remote_zip_members"]:
+                    assert member.get("sha256"), (ds_id, member.get("filename"))
+            else:
+                assert asset.get("sha256"), ds_id
 
     qms_reg = load_quantitative_ms_registry()
     for ds_id in ingestible_quantitative_ms_datasets():
@@ -908,4 +912,8 @@ def test_registry_homogeneity_for_presto_and_mhcflurry():
         assert entry.get("instrument"), ds_id
         for asset in entry.get("source_assets") or ():
             assert "media.springernature.com" not in str(asset.get("url") or ""), ds_id
-            assert asset.get("sha256"), ds_id
+            if asset.get("remote_zip_members"):
+                for member in asset["remote_zip_members"]:
+                    assert member.get("sha256"), (ds_id, member.get("filename"))
+            else:
+                assert asset.get("sha256"), ds_id
