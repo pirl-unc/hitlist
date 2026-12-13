@@ -34,7 +34,9 @@ def _manifest_worker(data_dir: str, worker: int) -> None:
 def _gene_worker(data_dir: str, worker: int) -> None:
     downloads.set_data_dir(data_dir)
     for i in range(N_KEYS_PER_WORKER):
-        genes._record_resolution(f"w{worker}-q{i}", {"symbols": [f"S{worker}_{i}"]})
+        genes._record_resolution(
+            genes._cache_path(), f"w{worker}-q{i}", {"symbols": [f"S{worker}_{i}"]}
+        )
 
 
 def _run_in_processes(target, data_dir) -> None:
@@ -69,7 +71,7 @@ def test_manifest_transaction_does_not_save_on_exception(tmp_path):
 def test_concurrent_gene_cache_writes_do_not_lose_updates(tmp_path):
     downloads.set_data_dir(tmp_path)
     _run_in_processes(_gene_worker, tmp_path)
-    cache = genes._load_cache()
+    cache = genes._load_cache(genes._cache_path())
     expected = {f"w{w}-q{i}" for w in range(N_WORKERS) for i in range(N_KEYS_PER_WORKER)}
     assert set(cache) == expected
     assert not list(genes._cache_path().parent.glob(".hgnc-*.tmp"))

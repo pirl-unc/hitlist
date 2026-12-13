@@ -47,12 +47,10 @@ def _cache_path() -> Path:
     from .downloads import data_dir
 
     d = data_dir() / "gene_cache"
-    d.mkdir(parents=True, exist_ok=True)
-    return d / "hgnc_lookups.json"
+    return (d / "hgnc_lookups.json").resolve()
 
 
-def _load_cache() -> dict:
-    p = _cache_path()
+def _load_cache(p: Path) -> dict:
     if p.exists():
         try:
             return json.loads(p.read_text())
@@ -61,7 +59,7 @@ def _load_cache() -> dict:
     return {}
 
 
-def _record_resolution(query: str, entry: dict) -> None:
+def _record_resolution(p: Path, query: str, entry: dict) -> None:
     """Add one entry to the on-disk gene cache (locked, atomic read-modify-write).
 
     Same scheme as ``downloads.manifest_transaction`` (#883): an exclusive
@@ -69,9 +67,9 @@ def _record_resolution(query: str, entry: dict) -> None:
     not lost, and ``os.replace`` of a temp file means readers never see a
     half-written cache.
     """
-    p = _cache_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
     with FileLock(str(p.with_name("." + p.name + ".lock"))):
-        cache = _load_cache()
+        cache = _load_cache(p)
         cache[query] = entry
         fd, tmp = tempfile.mkstemp(dir=str(p.parent), prefix=".hgnc-", suffix=".tmp")
         try:
@@ -121,17 +119,17 @@ def resolve_hgnc_symbol(query: str) -> tuple[str, ...]:
     if not query:
         return ()
     try:
-        return _resolve_hgnc_symbol_cached(query)
+        return _resolve_hgnc_symbol_cached(_cache_path(), query)
     except HGNCLookupError as exc:
         warnings.warn(f"{exc}; not caching, treating as no synonyms", RuntimeWarning, stacklevel=2)
         return ()
 
 
 @lru_cache(maxsize=1024)
-def _resolve_hgnc_symbol_cached(query: str) -> tuple[str, ...]:
+def _resolve_hgnc_symbol_cached(path: Path, query: str) -> tuple[str, ...]:
     # Raises on lookup failure; lru_cache does not memoize exceptions, so failures
     # are retried on the next call rather than remembered.
-    cache = _load_cache()
+    cache = _load_cache(path)
     cached = cache.get(query)
     if cached is not None:
         return tuple(cached.get("symbols", []))
@@ -139,6 +137,7 @@ def _resolve_hgnc_symbol_cached(query: str) -> tuple[str, ...]:
     docs = _fetch_hgnc(query)
     symbols = tuple(d["symbol"] for d in docs if d.get("symbol"))
     _record_resolution(
+        path,
         query,
         {
             "symbols": list(symbols),

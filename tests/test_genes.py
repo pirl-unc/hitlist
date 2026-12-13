@@ -123,8 +123,8 @@ def test_resolve_gene_query_uses_hgnc_synonyms(monkeypatch):
         return [{"symbol": "MLANA"}] if query == "MART-1" else []
 
     monkeypatch.setattr(genes, "_fetch_hgnc", fake_fetch)
-    monkeypatch.setattr(genes, "_load_cache", lambda: {})
-    monkeypatch.setattr(genes, "_record_resolution", lambda q, e: None)
+    monkeypatch.setattr(genes, "_load_cache", lambda path: {})
+    monkeypatch.setattr(genes, "_record_resolution", lambda path, q, e: None)
 
     spec = resolve_gene_query("MART-1")
     assert "MLANA" in spec["names"]
@@ -213,9 +213,9 @@ def _isolated_cache(monkeypatch):
     genes._resolve_hgnc_symbol_cached.cache_clear()
     store: dict = {}
     saves: list = []
-    monkeypatch.setattr(genes, "_load_cache", lambda: dict(store))
+    monkeypatch.setattr(genes, "_load_cache", lambda path: dict(store))
 
-    def record(query, entry):
+    def record(path, query, entry):
         saves.append({query: entry})
         store[query] = entry
 
@@ -263,3 +263,20 @@ def test_hgnc_true_empty_result_is_cached(monkeypatch):
     )
     assert genes.resolve_hgnc_symbol("NOSUCHGENE") == ()
     assert store["NOSUCHGENE"]["symbols"] == []
+
+
+@pytest.mark.parametrize("use_env", [False, True])
+def test_hgnc_lookup_is_scoped_to_data_dir(tmp_path, monkeypatch, use_env):
+    from hitlist import downloads, genes
+
+    monkeypatch.setattr(downloads, "_override_data_dir", None)
+    monkeypatch.setattr(genes, "_fetch_hgnc", pytest.fail)
+    for root, symbols in [("a", ["FIRST"]), ("b", [])]:
+        path = tmp_path / root / "gene_cache" / "hgnc_lookups.json"
+        genes._record_resolution(path, "alias", {"symbols": symbols})
+    for root, expected in [("a", ("FIRST",)), ("b", ()), ("a", ("FIRST",))]:
+        if use_env:
+            monkeypatch.setenv("HITLIST_DATA_DIR", str(tmp_path / root))
+        else:
+            downloads.set_data_dir(tmp_path / root)
+        assert genes.resolve_hgnc_symbol("alias") == expected
