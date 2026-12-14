@@ -6011,6 +6011,10 @@ def fetch_quantitative_ms_sources(
     root = Path(source_root) if source_root is not None else data_dir() / "quantitative_ms_sources"
     resolved: dict[str, Path] = {}
     for ds_id in ds_ids:
+        entry = load_quantitative_ms_registry().get(ds_id) or {}
+        if entry.get("packaged_supplementary_dir"):
+            resolved[ds_id] = Path(__file__).parent / "data" / "supplementary"
+            continue
         ds_dir = root / ds_id
         ds_dir.mkdir(parents=True, exist_ok=True)
         if ds_id == "sanz_bravo_2018b_erap2_oe":
@@ -6263,6 +6267,482 @@ def parse_hap1_supplement_tables(source_dir: str | Path) -> pd.DataFrame:
     return _finalize_quantitative_frame(pd.DataFrame(rows))
 
 
+_MEURER_2021_CONTROLS: dict[str, str] = {
+    "dp10_dm_a": "dp10_a",
+    "dp10_dm_b": "dp10_b",
+    "dp402_dm_a": "dp402_a",
+    "dp402_dm_b": "dp402_b",
+}
+
+_NIELSEN_2018_CONDITION_BY_LABEL: dict[str, str] = {
+    "641_A18_Tpm (BoLA-I A18)": "bola_641_a18_tpm",
+    "1011_A10_Tpm (BoLA-I A10)": "bola_1011_a10_tpm",
+    "500004_A10 (BoLA-I A10)": "bola_500004_a10_cona",
+    "104003_A14 (BoLA-I A14)": "bola_104003_a14_cona",
+    "2229_A14_Tpm (BoLA-I A14)": "bola_2229_a14_tpm",
+}
+
+_MOTZ_2022_CONDITION_BY_LABEL: dict[str, str] = {
+    "PAM mock-infected (SLA-I Lr-Hp 35.0/24.0 mod)": "motz_2022_pam_mock",
+    "PAM PRRSV-1 AUT15-33-infected (SLA-I Lr-Hp 35.0/24.0 mod)": "motz_2022_pam_prrsv_aut1533",
+}
+
+_GOMEZ_2024_ALLELES_BY_CELL: dict[str, str] = {
+    "JY": "HLA-A*02:01;HLA-B*07:02;HLA-C*07:02",
+    "HeLa": "HLA-A*68:02;HLA-B*15:03;HLA-C*12:03",
+    "SK-MEL-37": "HLA-A*02:01;HLA-A*11:01;HLA-B*15:01;HLA-B*56:01;HLA-C*01:02",
+    "Raji": "HLA-A*03:01;HLA-B*15:10;HLA-C*03:04;HLA-C*04:01",
+    "Plasma": "",
+}
+
+_GOMEZ_2024_TISSUE_BY_CELL: dict[str, str] = {
+    "JY": "Blood",
+    "HeLa": "Cervix",
+    "SK-MEL-37": "Skin",
+    "Raji": "Blood",
+    "Plasma": "Blood",
+}
+
+_GOMEZ_2024_ORGANISM_MAP: dict[str, str] = {
+    "HUMAN": "Homo sapiens",
+    "SARS2": "Severe acute respiratory syndrome coronavirus 2",
+    "EBVG": "Human gammaherpesvirus 4",
+    "AEQVI": "Aequorea victoria",
+}
+
+
+_GOMEZ_2024_USECOLS: frozenset[str] = frozenset(
+    {
+        "Condition",
+        "ConditionGenotype",
+        "Cell.Line",
+        "Genotype",
+        "TIMS_ramp",
+        "Polygon",
+        "BioReplicate",
+        "TechReplicate",
+        "Sample",
+        "Accession",
+        "OrganismFirst",
+        "Precursor_Id",
+        "Sequence",
+        "PTM",
+        "Charge",
+        "RT",
+        "invk0",
+        "Source_File_ID",
+        "mokapot_q_value",
+        "Area",
+    }
+)
+
+
+def parse_meurer_2021_dp_dm_supplements(source_dir: str | Path) -> pd.DataFrame:
+    """Parse packaged Meurer 2021 HLA-DP (±HLA-DM) PSM-count supplements (#895, #1155)."""
+    root = Path(source_dir)
+    files = sorted(root.glob("meurer_2021_dp_dm_dp*.csv.gz"))
+    if not files:
+        raise FileNotFoundError(f"No meurer_2021_dp_dm_dp*.csv.gz files found in {root}")
+
+    reg = load_quantitative_ms_registry().get("meurer_2021_dp_dm", {})
+    pmid = int(reg.get("pmid", 33025005))
+    study_label = str(reg.get("study_label") or "Meurer 2021 — HeLa HLA-DP (±HLA-DM)")
+    parts: list[pd.DataFrame] = []
+    for path in files:
+        df = pd.read_csv(path)
+        if df.empty:
+            continue
+        peps = df["peptide"].astype("string").fillna("").str.strip().str.upper()
+        labels = df["attributed_sample_label"].astype("string").fillna("").str.strip()
+        conds = labels.str.lower()
+        ctrls = conds.map(lambda c: _MEURER_2021_CONTROLS.get(str(c), ""))
+        bioreps = labels.str.rsplit("_", n=1).str[-1]
+        psms = pd.to_numeric(df["n_supporting_psms"], errors="coerce").astype("Int64")
+        vals = psms.astype("float64")
+        qvals = (
+            pd.to_numeric(df["native_target_fpr_high"], errors="coerce").astype("float64")
+            if "native_target_fpr_high" in df.columns
+            else pd.Series(np.nan, index=df.index, dtype="float64")
+        )
+        acqs = (
+            df["source_acquisitions"].astype("string").fillna("")
+            if "source_acquisitions" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        prots = (
+            df["native_protein_annotations"].astype("string").fillna("")
+            if "native_protein_annotations" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        mods = (
+            df["peptide_modifications"].astype("string").fillna("")
+            if "peptide_modifications" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        alleles = df["mhc_restriction"].astype("string").fillna("").str.strip()
+        row_idx = pd.Series(np.arange(1, len(df) + 1), index=df.index).astype("string")
+        parts.append(
+            pd.DataFrame(
+                {
+                    "measurement_id": "qms:meurer_2021_dp_dm:" + conds + ":" + peps + ":" + row_idx,
+                    "dataset_id": "meurer_2021_dp_dm",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": "PXD017154",
+                    "source_record_id": path.name + ":" + row_idx,
+                    "source_file": path.name,
+                    "source_locator": "row=" + row_idx + ";acqs=" + acqs,
+                    "sample_id": "meurer_2021:" + conds,
+                    "sample_label": labels,
+                    "condition_id": conds,
+                    "control_condition_id": ctrls,
+                    "biological_replicate": bioreps,
+                    "technical_replicate": "",
+                    "run_id": acqs,
+                    "organism_name": "Homo sapiens",
+                    "mhc_class": "II",
+                    "mhc_allele_set": alleles,
+                    "measured_pool": "hla_class_ii_elution",
+                    "quantification_method": "DDA_ProteomeDiscoverer_PSM_count",
+                    "peptide": peps,
+                    "peptide_modifications_raw": mods,
+                    "parent_protein_raw": prots,
+                    "precursor_charge": "",
+                    "quantity_kind": "psm_count",
+                    "quantitative_value": vals,
+                    "quantitative_raw": psms.astype("string").fillna(""),
+                    "value_status": np.where(
+                        vals.isna(), "missing", np.where(vals.eq(0), "zero_reported", "observed")
+                    ),
+                    "measurement_unit": "psm_count",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "eligibility_status": "admitted",
+                    "source_conflict_note": "",
+                    "quantification_level": "peptide",
+                    "is_imputed": pd.Series(False, index=df.index, dtype="boolean"),
+                    "is_match_between_runs": pd.Series(False, index=df.index, dtype="boolean"),
+                    "n_supporting_psms": psms,
+                    "identification_qvalue": qvals,
+                }
+            )
+        )
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
+def parse_nielsen_2018_bola_supplement(source_dir: str | Path) -> pd.DataFrame:
+    """Parse packaged Nielsen 2018 bovine BoLA-I PSM-count supplement (#980, #1155)."""
+    path = Path(source_dir) / "nielsen_2018_bola_class1.csv.gz"
+    if not path.is_file():
+        raise FileNotFoundError(f"Nielsen 2018 BoLA supplement not found: {path}")
+    df = pd.read_csv(path)
+    if df.empty:
+        return empty_quantitative_ms_frame()
+    reg = load_quantitative_ms_registry().get("nielsen_2018_bola_class1", {})
+    pmid = int(reg.get("pmid", 29115832))
+    study_label = str(reg.get("study_label") or "Nielsen 2018 — Bovine BoLA class I PSM counts")
+    peps = df["peptide"].astype("string").fillna("").str.strip().str.upper()
+    labels = df["attributed_sample_label"].astype("string").fillna("").str.strip()
+    conds = labels.map(
+        lambda s: _NIELSEN_2018_CONDITION_BY_LABEL.get(str(s), str(s).lower().replace(" ", "_"))
+    )
+    alleles = df["host_mhc_types"].astype("string").fillna("").str.strip()
+    src_files = df["source_file"].astype("string").fillna("").str.strip()
+    psms = pd.to_numeric(df["n_supporting_psms"], errors="coerce").astype("Int64")
+    vals = psms.astype("float64")
+    scores = df["max_peaks_score"].astype("string").fillna("")
+    row_idx = pd.Series(np.arange(1, len(df) + 1), index=df.index).astype("string")
+    out = pd.DataFrame(
+        {
+            "measurement_id": "qms:nielsen_2018_bola_class1:" + conds + ":" + peps + ":" + row_idx,
+            "dataset_id": "nielsen_2018_bola_class1",
+            "pmid": pmid,
+            "study_label": study_label,
+            "source_accession": "PXD008151",
+            "source_record_id": path.name + ":" + row_idx,
+            "source_file": src_files,
+            "source_locator": "row=" + row_idx + ";max_peaks_score=" + scores,
+            "sample_id": "nielsen_2018:" + conds,
+            "sample_label": labels,
+            "condition_id": conds,
+            "control_condition_id": "",
+            "biological_replicate": "",
+            "technical_replicate": "",
+            "run_id": src_files,
+            "organism_name": "Bos taurus",
+            "mhc_class": "I",
+            "mhc_allele_set": alleles,
+            "measured_pool": "hla_class_i_elution",
+            "quantification_method": "DDA_PEAKS_PSM_count",
+            "peptide": peps,
+            "peptide_modifications_raw": "",
+            "parent_protein_raw": "",
+            "precursor_charge": "",
+            "quantity_kind": "psm_count",
+            "quantitative_value": vals,
+            "quantitative_raw": psms.astype("string").fillna(""),
+            "value_status": np.where(
+                vals.isna(), "missing", np.where(vals.eq(0), "zero_reported", "observed")
+            ),
+            "measurement_unit": "psm_count",
+            "quantity_scale": "raw",
+            "normalization_method": "",
+            "eligibility_status": "admitted",
+            "source_conflict_note": "",
+            "quantification_level": "peptide",
+            "is_imputed": pd.Series(False, index=df.index, dtype="boolean"),
+            "is_match_between_runs": pd.Series(False, index=df.index, dtype="boolean"),
+            "n_supporting_psms": psms,
+        }
+    )
+    return _finalize_quantitative_frame(out)
+
+
+def parse_motz_2022_pig_sla_supplement(source_dir: str | Path) -> pd.DataFrame:
+    """Parse packaged Mötz 2022 porcine SLA-I PSM-count supplement (#980, #1155)."""
+    path = Path(source_dir) / "motz_2022_pig_sla_class1.csv.gz"
+    if not path.is_file():
+        raise FileNotFoundError(f"Mötz 2022 pig SLA supplement not found: {path}")
+    df = pd.read_csv(path)
+    if df.empty:
+        return empty_quantitative_ms_frame()
+    reg = load_quantitative_ms_registry().get("motz_2022_pig_sla_class1", {})
+    pmid = int(reg.get("pmid", 36146698))
+    study_label = str(reg.get("study_label") or "Mötz 2022 — Porcine SLA-I PSM counts")
+    peps = df["peptide"].astype("string").fillna("").str.strip().str.upper()
+    labels = df["attributed_sample_label"].astype("string").fillna("").str.strip()
+    conds = labels.map(
+        lambda s: _MOTZ_2022_CONDITION_BY_LABEL.get(str(s), str(s).lower().replace(" ", "_"))
+    )
+    ctrls = np.where(conds.eq("motz_2022_pam_prrsv_aut1533"), "motz_2022_pam_mock", "")
+    src_orgs = df["source_organism"].astype("string").fillna("Sus scrofa").str.strip()
+    src_files = df["source_file"].astype("string").fillna("").str.strip()
+    runs = df["replicate_runs"].astype("string").fillna("").str.strip()
+    mods = df["peptide_modifications"].astype("string").fillna("").str.strip()
+    prots = df["protein_accessions"].astype("string").fillna("").str.strip()
+    psms = pd.to_numeric(df["n_supporting_psms"], errors="coerce").astype("Int64")
+    vals = psms.astype("float64")
+    scores = df["max_peptideshaker_score"].astype("string").fillna("")
+    row_idx = pd.Series(np.arange(1, len(df) + 1), index=df.index).astype("string")
+    out = pd.DataFrame(
+        {
+            "measurement_id": "qms:motz_2022_pig_sla_class1:" + conds + ":" + peps + ":" + row_idx,
+            "dataset_id": "motz_2022_pig_sla_class1",
+            "pmid": pmid,
+            "study_label": study_label,
+            "source_accession": "PXD035499",
+            "source_record_id": path.name + ":" + row_idx,
+            "source_file": src_files,
+            "source_locator": "row=" + row_idx + ";replicates=" + runs + ";score=" + scores,
+            "sample_id": "motz_2022:" + conds,
+            "sample_label": labels,
+            "condition_id": conds,
+            "control_condition_id": ctrls,
+            "biological_replicate": runs,
+            "technical_replicate": "",
+            "run_id": runs,
+            "organism_name": "Sus scrofa",
+            "source_organism": src_orgs,
+            "mhc_species": "Sus scrofa",
+            "mhc_class": "I",
+            "mhc_allele_set": "SLA class I",
+            "measured_pool": "hla_class_i_elution",
+            "quantification_method": "DDA_PeptideShaker_PSM_count",
+            "peptide": peps,
+            "peptide_modifications_raw": mods,
+            "parent_protein_raw": prots,
+            "precursor_charge": "",
+            "quantity_kind": "psm_count",
+            "quantitative_value": vals,
+            "quantitative_raw": psms.astype("string").fillna(""),
+            "value_status": np.where(
+                vals.isna(), "missing", np.where(vals.eq(0), "zero_reported", "observed")
+            ),
+            "measurement_unit": "psm_count",
+            "quantity_scale": "raw",
+            "normalization_method": "",
+            "eligibility_status": "admitted",
+            "source_conflict_note": "",
+            "quantification_level": "peptidoform",
+            "is_imputed": pd.Series(False, index=df.index, dtype="boolean"),
+            "is_match_between_runs": pd.Series(False, index=df.index, dtype="boolean"),
+            "n_supporting_psms": psms,
+        }
+    )
+    return _finalize_quantitative_frame(out)
+
+
+def parse_gomez_zepeda_2024_pasef_zips(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Gomez-Zepeda 2024 Nature Comms S4 (MOESM7) + S6 (MOESM9) DDA-PASEF precursor areas (#1155)."""
+    import zipfile
+
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("gomez_zepeda_2024_pasef", {})
+    pmid = int(reg.get("pmid", 38480730))
+    study_label = str(
+        reg.get("study_label") or "Gomez-Zepeda 2024 — Thunder-DDA-PASEF HLA-I precursor peak areas"
+    )
+
+    specs = (
+        ("41467_2024_46380_MOESM7_ESM.zip", "S4_pep_all_06154.csv", "s4"),
+        ("41467_2024_46380_MOESM9_ESM.zip", "S6_pep_all_06133b.csv", "s6"),
+    )
+    parts: list[pd.DataFrame] = []
+    for zip_name, member_name, tag in specs:
+        zpath = root / zip_name
+        if not zpath.is_file():
+            continue
+        with zipfile.ZipFile(zpath) as zf, zf.open(member_name) as fh:
+            raw = pd.read_csv(
+                fh,
+                usecols=lambda c: c in _GOMEZ_2024_USECOLS,
+                low_memory=False,
+            )
+        if raw.empty:
+            continue
+
+        peps = (
+            raw["Sequence"]
+            .astype("string")
+            .fillna("")
+            .str.strip()
+            .str.upper()
+            .str.replace(r"[^A-Z]", "", regex=True)
+        )
+        valid = peps.str.len() >= 5
+        raw = raw.loc[valid].reset_index(drop=True)
+        peps = peps.loc[valid].reset_index(drop=True)
+        if raw.empty:
+            continue
+
+        cell = raw["Cell.Line"].astype("string").fillna("").str.strip()
+        cell_clean = cell.where(cell.ne("Plasma"), "")
+        tissues = cell.map(lambda c: _GOMEZ_2024_TISSUE_BY_CELL.get(str(c), ""))
+        alleles = cell.map(lambda c: _GOMEZ_2024_ALLELES_BY_CELL.get(str(c), ""))
+        org_first = raw["OrganismFirst"].astype("string").fillna("").str.strip().str.upper()
+        src_org = org_first.map(lambda o: _GOMEZ_2024_ORGANISM_MAP.get(str(o), "Homo sapiens"))
+
+        if tag == "s6" and "ConditionGenotype" in raw.columns:
+            cond_raw = raw["ConditionGenotype"].astype("string").fillna("").str.strip()
+            cond_id = ("gomez_2024_" + cond_raw.str.lower()).astype("string")
+            geno = raw["Genotype"].astype("string").fillna("").str.strip()
+            ctrl_cond = np.where(
+                geno.eq("WT"),
+                "",
+                "gomez_2024_" + cell.str.lower() + "_wt",
+            )
+            cg_id = "gomez_2024_s6_" + cell.str.lower() + "_spike"
+            ptarget = "SARS-CoV-2 Spike"
+            pmode = np.where(geno.eq("WT"), "none", "overexpression")
+        else:
+            cond_raw = raw["Condition"].astype("string").fillna("").str.strip()
+            cond_id = (
+                "gomez_2024_" + cond_raw.str.lower().str.replace("-", "_", regex=False)
+            ).astype("string")
+            poly = raw["Polygon"].astype("string").fillna("None").str.strip()
+            ramp = raw["TIMS_ramp"].astype("string").fillna("").str.strip().str.lower()
+            ctrl_cond = np.where(
+                poly.eq("Thunder"),
+                "gomez_2024_"
+                + ramp
+                + "_"
+                + cell.str.lower().str.replace("-", "_", regex=False)
+                + "_none",
+                "",
+            )
+            cg_id = (
+                "gomez_2024_s4_" + ramp + "_" + cell.str.lower().str.replace("-", "_", regex=False)
+            )
+            ptarget = ""
+            pmode = "none"
+
+        sample_raw = raw["Sample"].astype("string").fillna("").str.strip()
+        biorep = raw["BioReplicate"].astype("string").fillna("").str.strip()
+        techrep = raw["TechReplicate"].astype("string").fillna("").str.strip()
+        run_id = raw["Source_File_ID"].astype("string").fillna("").str.strip()
+        charge = (
+            pd.to_numeric(raw["Charge"], errors="coerce")
+            .astype("Int64")
+            .astype("string")
+            .fillna("")
+        )
+        mods = raw["PTM"].astype("string").fillna("").str.strip()
+        prots = raw["Accession"].astype("string").fillna("").str.strip()
+        prec_id = raw["Precursor_Id"].astype("string").fillna("").str.strip()
+        rt_min = pd.to_numeric(raw["RT"], errors="coerce").astype("float64")
+        invk0 = pd.to_numeric(raw["invk0"], errors="coerce").astype("float64")
+        invk0 = invk0.where(invk0 > 0.0, np.nan)
+        qval = (
+            pd.to_numeric(raw["mokapot_q_value"], errors="coerce").astype("float64")
+            if "mokapot_q_value" in raw.columns
+            else pd.Series(np.nan, index=raw.index, dtype="float64")
+        )
+        area = pd.to_numeric(raw["Area"], errors="coerce").astype("float64")
+        val_status = pd.Series("observed", index=raw.index, dtype="string")
+        val_status = val_status.where(area.notna(), "missing")
+        val_status = val_status.where(~area.eq(0.0), "zero_reported")
+        row_idx = pd.Series(np.arange(1, len(raw) + 1), index=raw.index).astype("string")
+
+        parts.append(
+            pd.DataFrame(
+                {
+                    "measurement_id": "qms:gomez_zepeda_2024_pasef:" + tag + ":" + row_idx,
+                    "dataset_id": "gomez_zepeda_2024_pasef",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": "PXD040385",
+                    "source_record_id": f"{tag}:" + prec_id + ":" + row_idx,
+                    "source_file": zip_name,
+                    "source_locator": f"member={member_name};row=" + row_idx,
+                    "sample_id": "gomez_2024:" + tag + ":" + sample_raw,
+                    "sample_label": sample_raw,
+                    "condition_id": cond_id,
+                    "control_condition_id": ctrl_cond,
+                    "biological_replicate": biorep,
+                    "technical_replicate": techrep,
+                    "run_id": run_id,
+                    "organism_name": "Homo sapiens",
+                    "source_organism": src_org,
+                    "mhc_species": "Homo sapiens",
+                    "cell_line_name": cell_clean,
+                    "source_tissue": tissues,
+                    "mhc_class": "I",
+                    "mhc_allele_set": alleles,
+                    "measured_pool": "hla_class_i_elution",
+                    "quantification_method": "DDA_PASEF_PEAKS_MS1_area",
+                    "peptide": peps,
+                    "peptide_modifications_raw": mods,
+                    "parent_protein_raw": prots,
+                    "precursor_charge": charge,
+                    "quantity_kind": "area",
+                    "quantitative_value": area,
+                    "quantitative_raw": raw["Area"].astype("string").fillna(""),
+                    "value_status": val_status,
+                    "measurement_unit": "peak_area",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "eligibility_status": "admitted",
+                    "source_conflict_note": "",
+                    "contrast_group_id": cg_id,
+                    "perturbation_target": ptarget,
+                    "perturbation_mode": pmode,
+                    "quantification_level": "precursor",
+                    "is_imputed": pd.Series(False, index=raw.index, dtype="boolean"),
+                    "is_match_between_runs": pd.Series(False, index=raw.index, dtype="boolean"),
+                    "identification_qvalue": qval,
+                    "retention_time_min": rt_min,
+                    "ion_mobility_inv_k0": invk0,
+                }
+            )
+        )
+
+    if not parts:
+        raise FileNotFoundError(f"Neither Gomez-Zepeda 2024 MOESM7 nor MOESM9 zip found in {root}")
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
 def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered quantitative MS study from verified source files."""
     src = Path(source_dir)
@@ -6425,6 +6905,18 @@ def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> p
                 f"Wolf-Levy 2018 controlled MAPP peptides.txt not found: {peptides}"
             )
         return parse_wolf_levy_2018_controlled_mapp_table(peptides, dataset_id=dataset_id)
+
+    if dataset_id == "meurer_2021_dp_dm":
+        return parse_meurer_2021_dp_dm_supplements(src)
+
+    if dataset_id == "nielsen_2018_bola_class1":
+        return parse_nielsen_2018_bola_supplement(src)
+
+    if dataset_id == "motz_2022_pig_sla_class1":
+        return parse_motz_2022_pig_sla_supplement(src)
+
+    if dataset_id == "gomez_zepeda_2024_pasef":
+        return parse_gomez_zepeda_2024_pasef_zips(src)
 
     raise ValueError(
         f"No quantitative MS ingestion adapter registered for dataset_id={dataset_id!r}"

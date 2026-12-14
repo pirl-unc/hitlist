@@ -2202,3 +2202,528 @@ studies:
       Welsh, Song, Sadegh-Nasseri). Direct ex vivo C57BL/6 splenic B-cell H2-I-Ab
       (H2-AA*b/AB*b) quantitative PSM-count comparison of H2-O (murine HLA-DO) wild-type
       vs knockout mice across 157 peptide core families (#1096).
+
+  # ── Shotgun MS Intensity & PSM Wave 1 (#1155) ────────────────────────────
+  - dataset_id: meurer_2021_dp_dm
+    pmid: 33025005
+    study_label: "Meurer 2021 — HeLa HLA-DP (±HLA-DM) native PSM counts (PXD017154)"
+    source_adapter: meurer_2021_dp_dm
+    ingestion_status: "ingestible"
+    packaged_supplementary_dir: true
+    quantification_level: "peptide"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "HeLa"
+    source_tissue: "Cervix"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Fusion Lumos"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "B7/21 (anti-HLA-DP)"
+    search_engine: "Proteome Discoverer;Sequest"
+    arm_metadata:
+      dp10_a:
+        contrast_group_id: "meurer_2021_dp10_dm"
+        perturbation_target: "HLA-DM"
+        perturbation_mode: "none"
+        active_machinery: ["HLA-DPA1*02:01/HLA-DPB1*10:01"]
+        absent_machinery: ["HLA-DM"]
+      dp10_b:
+        contrast_group_id: "meurer_2021_dp10_dm"
+        perturbation_target: "HLA-DM"
+        perturbation_mode: "none"
+        active_machinery: ["HLA-DPA1*02:01/HLA-DPB1*10:01"]
+        absent_machinery: ["HLA-DM"]
+      dp10_dm_a:
+        contrast_group_id: "meurer_2021_dp10_dm"
+        perturbation_target: "HLA-DM"
+        perturbation_mode: "overexpression"
+        active_machinery: ["HLA-DM", "HLA-DPA1*02:01/HLA-DPB1*10:01"]
+        absent_machinery: []
+      dp10_dm_b:
+        contrast_group_id: "meurer_2021_dp10_dm"
+        perturbation_target: "HLA-DM"
+        perturbation_mode: "overexpression"
+        active_machinery: ["HLA-DM", "HLA-DPA1*02:01/HLA-DPB1*10:01"]
+        absent_machinery: []
+      dp401_dm_a:
+        contrast_group_id: "meurer_2021_dp401_dm"
+        perturbation_target: "HLA-DM"
+        perturbation_mode: "overexpression"
+        active_machinery: ["HLA-DM", "HLA-DPA1*01:03/HLA-DPB1*04:01"]
+        absent_machinery: []
+      dp401_dm_b:
+        contrast_group_id: "meurer_2021_dp401_dm"
+        perturbation_target: "HLA-DM"
+        perturbation_mode: "overexpression"
+        active_machinery: ["HLA-DM", "HLA-DPA1*01:03/HLA-DPB1*04:01"]
+        absent_machinery: []
+      dp402_a:
+        contrast_group_id: "meurer_2021_dp402_dm"
+        perturbation_target: "HLA-DM"
+        perturbation_mode: "none"
+        active_machinery: ["HLA-DPA1*01:03/HLA-DPB1*04:02"]
+        absent_machinery: ["HLA-DM"]
+      dp402_b:
+        contrast_group_id: "meurer_2021_dp402_dm"
+        perturbation_target: "HLA-DM"
+        perturbation_mode: "none"
+        active_machinery: ["HLA-DPA1*01:03/HLA-DPB1*04:02"]
+        absent_machinery: ["HLA-DM"]
+      dp402_dm_a:
+        contrast_group_id: "meurer_2021_dp402_dm"
+        perturbation_target: "HLA-DM"
+        perturbation_mode: "overexpression"
+        active_machinery: ["HLA-DM", "HLA-DPA1*01:03/HLA-DPB1*04:02"]
+        absent_machinery: []
+      dp402_dm_b:
+        contrast_group_id: "meurer_2021_dp402_dm"
+        perturbation_target: "HLA-DM"
+        perturbation_mode: "overexpression"
+        active_machinery: ["HLA-DM", "HLA-DPA1*01:03/HLA-DPB1*04:02"]
+        absent_machinery: []
+    source_accessions:
+      - PXD017154
+    organism_name: "Homo sapiens"
+    mhc_class: "II"
+    quantification_method: "DDA_ProteomeDiscoverer_PSM_count"
+    measured_pools:
+      - hla_class_ii_elution
+    quantity_kinds:
+      - psm_count
+    measurement_units:
+      - psm_count
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "public_pride_msf_derived"
+    source_assets: []
+    notes: >
+      Blood 2021 (PMID 33025005, PXD017154; Meurer et al.). 21,547 native high-confidence
+      (1% target FPR) unmodified peptide PSM-count observations across 10 HeLa HLA-DP
+      ± HLA-DM biological samples (DP10/DP401/DP402), sourced directly from SHA-256-verified
+      packaged hitlist/data/supplementary/meurer_2021_dp_dm_*.csv.gz (#895, #1155).
+
+  - dataset_id: nielsen_2018_bola_class1
+    pmid: 29115832
+    study_label: "Nielsen 2018 — Bovine BoLA class I PSM counts (A18/A10/A14, PXD008151)"
+    source_adapter: nielsen_2018_bola_class1
+    ingestion_status: "ingestible"
+    packaged_supplementary_dir: true
+    quantification_level: "peptide"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "Lymphoblast"
+    source_tissue: "Blood"
+    source_organism: "Bos taurus"
+    mhc_species: "Bos taurus"
+    instrument: "Q Exactive"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "ILA88 (anti-BoLA class I)"
+    search_engine: "PEAKS"
+    source_accessions:
+      - PXD008151
+    organism_name: "Bos taurus"
+    mhc_class: "I"
+    quantification_method: "DDA_PEAKS_PSM_count"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - psm_count
+    measurement_units:
+      - psm_count
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "public_pride_mzid_derived"
+    source_assets: []
+    notes: >
+      J Proteome Res 2018 (PMID 29115832, PXD008151; Nielsen et al.). 36,943 peptide-sample
+      PSM-count observations across 5 bovine lymphoblast cell lines spanning BoLA-I haplotypes
+      A18 (monoallelic BoLA-6*013:01), A10, and A14, sourced directly from SHA-256-verified
+      packaged hitlist/data/supplementary/nielsen_2018_bola_class1.csv.gz (#980, #1155).
+
+  - dataset_id: motz_2022_pig_sla_class1
+    pmid: 36146698
+    study_label: "Mötz 2022 — Porcine alveolar macrophage SLA-I PSM counts (PXD035499)"
+    source_adapter: motz_2022_pig_sla_class1
+    ingestion_status: "ingestible"
+    packaged_supplementary_dir: true
+    quantification_level: "peptidoform"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "Alveolar macrophage"
+    source_tissue: "Lung"
+    source_organism: "Sus scrofa"
+    mhc_species: "Sus scrofa"
+    instrument: "Orbitrap"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "PT85A (anti-SLA class I)"
+    search_engine: "PeptideShaker"
+    arm_metadata:
+      motz_2022_pam_mock:
+        contrast_group_id: "motz_2022_pam_prrsv"
+        perturbation_target: "PRRSV-1"
+        perturbation_mode: "none"
+      motz_2022_pam_prrsv_aut1533:
+        contrast_group_id: "motz_2022_pam_prrsv"
+        perturbation_target: "PRRSV-1"
+        perturbation_mode: "other"
+    source_accessions:
+      - PXD035499
+      - PMC9502253
+    organism_name: "Sus scrofa"
+    mhc_class: "I"
+    quantification_method: "DDA_PeptideShaker_PSM_count"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - psm_count
+    measurement_units:
+      - psm_count
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets: []
+    notes: >
+      Vaccines 2022 (PMID 36146698, PMC9502253, PXD035499; Mötz et al., CC-BY 4.0). 362
+      arm-level peptidoform PSM-count rows (355 Sus scrofa self mock-infected + 7 PRRSV-1
+      AUT15-33 infected primary PAMs), sourced directly from SHA-256-verified packaged
+      hitlist/data/supplementary/motz_2022_pig_sla_class1.csv.gz (#980, #1155).
+
+  - dataset_id: gomez_zepeda_2024_pasef
+    pmid: 38480730
+    study_label: "Gomez-Zepeda 2024 — Thunder-DDA-PASEF HLA-I precursor peak areas (S4 + S6)"
+    source_adapter: gomez_zepeda_2024_pasef
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: ""
+    source_tissue: ""
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "timsTOF Pro 2"
+    acquisition_mode: "DDA-PASEF"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "PEAKS DB;MS2Rescore"
+    ms_id_evidence: "ms2_fdr_1pct"
+    source_accessions:
+      - PXD040385
+      - JPST002044
+      - PMC10937930
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_PASEF_PEAKS_MS1_area"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - area
+    measurement_units:
+      - peak_area
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "41467_2024_46380_MOESM7_ESM.zip"
+        role: "gomez_zepeda_2024_s4_method_comparison"
+        url: "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-024-46380-y/MediaObjects/41467_2024_46380_MOESM7_ESM.zip"
+        sha256: "ab6db7e77d04881b8ee191b4d6b2025e117870a995089836d34be02ef2ca04af"
+        size_bytes: 11399069
+      - filename: "41467_2024_46380_MOESM9_ESM.zip"
+        role: "gomez_zepeda_2024_s6_deep_profiling"
+        url: "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-024-46380-y/MediaObjects/41467_2024_46380_MOESM9_ESM.zip"
+        sha256: "00ceccb43126c8e10ec97a540df1bdf3b7738dc76fed83256b19d27ebe2a047c"
+        size_bytes: 16117475
+    notes: >
+      Nature Communications 2024 (PMID 38480730, PMC10937930, DOI 10.1038/s41467-024-46380-y,
+      PXD040385 / JPST002044; Gomez-Zepeda et al., CC-BY 4.0). 594,916 precursor-level
+      timsTOF Pro 2 DDA-PASEF MS1 peak area observations across method comparison (S4: JY,
+      HeLa, SK-MEL-37, Plasma; 100ms/300ms TIMS ramp x None/Thunder polygon) and deep
+      profiling (S6: JY and Raji WT vs SARS-CoV-2 Spike S1/S2; with mokapot_q_value < 0.01),
+      retaining exact retention_time_min (RT), ion_mobility_inv_k0 (1/K0), precursor_charge,
+      and Area == 0 as honest zero_reported (#1154, #1155).
+
+  # ── Wave 2 PRIDE/MassIVE Baseline Atlas Availability Audit (#1155) ───────
+  - dataset_id: psoriatic_arthritis_2026_pasef
+    pmid: 42653321
+    study_label: "Psoriatic arthritis HLA-I DDA-PASEF (PXD062985 — Wave 2 audit)"
+    ingestion_status: "wave2_audited_ready"
+    quantification_level: "peptide"
+    is_imputed: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    acquisition_mode: "DDA-PASEF"
+    search_engine: "FragPipe;IonQuant"
+    source_accessions:
+      - PXD062985
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_PASEF_FragPipe_IonQuant"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+      - lfq_intensity
+      - psm_count
+    measurement_units:
+      - arbitrary_intensity
+      - psm_count
+    quantity_scales:
+      - raw
+      - normalized
+    notes: >
+      Wave 2 primary-source PRIDE audit (2026-12-14, #1155): PXD062985 hosts single FragPipe
+      combined_peptides.tsv (23.3 MB, http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/09/PXD062985/combined_peptides.tsv)
+      carrying per-sample Spectral Count, Intensity, MaxLFQ Intensity, and Match Type
+      (MS/MS vs MBR vs unmatched). Ready for Wave 2 ingestion.
+
+  - dataset_id: pxd051490_slp_dia_dda
+    pmid: 39827205
+    study_label: "Kessler 2025 — SLP-pulsed HLA-I DDA+DIA (PXD051490 — Wave 2 audit)"
+    ingestion_status: "wave2_audited_ready"
+    quantification_level: "precursor"
+    is_imputed: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    acquisition_mode: "DIA;DDA"
+    search_engine: "PEAKS"
+    source_accessions:
+      - PXD051490
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "PEAKS_DIA_DDA_MS1_area"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - area
+      - intensity
+    measurement_units:
+      - peak_area
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    notes: >
+      Wave 2 primary-source PRIDE audit (2026-12-14, #1155): PXD051490 hosts PEAKS search
+      CSVs Combined_2296_2368_dia_db.psms.csv (12.3 MB) and
+      Recombined_2296_2322_2368_incl_MetOx_db.psms.csv (49.3 MB) with Area, Intensity, RT,
+      charge, PTM, -10LgP, plus Donor_Translation_Key_Updated_June26_for_upload_PRIDE.xlsx
+      and PXD051490_community_annotated.sdrf.tsv. Ready for Wave 2 ingestion.
+
+  - dataset_id: chong_2018_ht_immunopeptidomics
+    pmid: 29242379
+    study_label: "Chong 2018 — High-throughput HLA-I/II platform (PXD006939 — Wave 2 audit)"
+    ingestion_status: "wave2_audited_ready"
+    quantification_level: "peptide"
+    is_imputed: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    acquisition_mode: "DDA"
+    search_engine: "MaxQuant"
+    source_accessions:
+      - PXD006939
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_MaxQuant_intensity"
+    measured_pools:
+      - hla_class_i_elution
+      - hla_class_ii_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    notes: >
+      Wave 2 primary-source PRIDE audit (2026-12-14, #1155): PXD006939 hosts
+      Alloutputtables.zip (10.5 MB) and MaxQuant search.zip (626.7 MB) at
+      http://ftp.pride.ebi.ac.uk/pride/data/archive/2017/12/PXD006939/. Ready for Wave 2.
+
+  - dataset_id: de_beijer_2022_hbv_hepatocytes
+    pmid: 36185575
+    study_label: "de Beijer 2022 — Hepatocyte HBV HLA-I (PXD023143 — Wave 2 audit)"
+    ingestion_status: "wave2_audited_ready"
+    quantification_level: "peptide"
+    is_imputed: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    acquisition_mode: "DDA"
+    source_accessions:
+      - PXD023143
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_MS1_intensity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    notes: >
+      Wave 2 primary-source PRIDE audit (2026-12-14, #1155): PXD023143 hosts
+      Peptide_overview_and_donor_key.xlsx (29.1 MB) at
+      http://ftp.pride.ebi.ac.uk/pride/data/archive/2022/09/PXD023143/. Ready for Wave 2.
+
+  - dataset_id: sarkizova_2020_monoallelic_hla1
+    pmid: 31844290
+    study_label: "Sarkizova 2020 — 95 mono-allelic HLA-I B721.221 (MSV000084172 — Wave 2 audit)"
+    ingestion_status: "wave2_massive_ftps_ready"
+    quantification_level: "psm"
+    is_imputed: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "721.221"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    acquisition_mode: "DDA"
+    search_engine: "Spectrum Mill"
+    source_accessions:
+      - MSV000084172
+      - MSV000080527
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_SpectrumMill_MS1_intensity"
+    measured_pools:
+      - hla_class_i_elution
+      - matched_bulk_proteomics
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    notes: >
+      Wave 2 primary-source MassIVE FTPS audit (2026-12-14, #1155): massive-ftp.ucsd.edu
+      /v02/MSV000084172/search/PSMresultsExport_B721221_alleles hosts Spectrum Mill PSM
+      exports (Alleles_ABCG_IAA, Alleles_BC_noIAA, Blanks_IAA, Blanks_noIAA, plus
+      README_PSMcolumnHeaderDescription.xlsx) and matched FullProteome_searchResults.
+
+  - dataset_id: strazar_2023_monoallelic_hla2
+    pmid: 37301199
+    study_label: "Stražar 2023 — 42 mono-allelic HLA-II Expi293F (MSV000089225 — Wave 2 audit)"
+    ingestion_status: "wave2_massive_ftps_ready"
+    quantification_level: "psm"
+    is_imputed: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "Expi293F"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    acquisition_mode: "DDA"
+    search_engine: "Spectrum Mill"
+    source_accessions:
+      - MSV000089225
+    organism_name: "Homo sapiens"
+    mhc_class: "II"
+    quantification_method: "DDA_SpectrumMill_MS1_intensity"
+    measured_pools:
+      - hla_class_ii_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    notes: >
+      Wave 2 primary-source MassIVE FTPS audit (2026-12-14, #1155): massive-ftp.ucsd.edu
+      /v04/MSV000089225/search/PSMreports hosts Expi293_monoallelic_HLA2_psmReports and
+      DCFeeding_psmReports.
+
+  - dataset_id: marcu_2021_hla_ligand_atlas
+    pmid: 33858848
+    study_label: "Marcu 2021 — HLA Ligand Atlas benign tissues (PXD019643/PXD020186 — Wave 2 audit)"
+    ingestion_status: "wave2_pride_mzid_psm_only"
+    quantification_level: "peptide"
+    is_imputed: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    acquisition_mode: "DDA"
+    source_accessions:
+      - PXD019643
+      - PXD020186
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_mzIdentML_PSM_count"
+    measured_pools:
+      - hla_class_i_elution
+      - hla_class_ii_elution
+    quantity_kinds:
+      - psm_count
+    measurement_units:
+      - psm_count
+    quantity_scales:
+      - raw
+    notes: >
+      Wave 2 primary-source PRIDE audit (2026-12-14, #1155): PXD019643 and PXD020186 host
+      per-donor x tissue Percolator-filtered .mzid.gz RESULT files (PSM-level identifications
+      without a consolidated MS1 LFQ intensity matrix). Requires streaming .mzid.gz PSM
+      aggregation coordinated with #705 SDRF QC inclusion.
+
+  - dataset_id: chong_2022_uorf_cancer_atlas
+    pmid: 35239002
+    study_label: "Chong 2022 — uORF cancer immunopeptidome atlas (PXD025716 — Wave 2 audit)"
+    ingestion_status: "wave2_pride_msf_only"
+    quantification_level: "peptide"
+    is_imputed: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    acquisition_mode: "DDA"
+    search_engine: "Proteome Discoverer"
+    source_accessions:
+      - PXD025716
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_ProteomeDiscoverer_MSF"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    notes: >
+      Wave 2 primary-source PRIDE audit (2026-12-14, #1155): PXD025716 hosts 15 Proteome
+      Discoverer .msf SQLite databases (0.7–1.3 GB each) plus RAW files; no flat peptide
+      intensity table is published directly.
