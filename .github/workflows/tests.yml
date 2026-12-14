@@ -162,6 +162,11 @@ jobs:
       - name: Check the editable install matches this checkout (#553)
         run: python scripts/check_dev_install.py
 
+      - name: Install and verify pinned mhcseqs catalog (#1147)
+        run: |
+          mhcseqs data install catalog
+          mhcseqs data verify
+
       - name: Provision memory for the full corpus
         run: |
           # The full export transiently approaches the runner's 16 GB RAM

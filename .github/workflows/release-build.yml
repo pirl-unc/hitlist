@@ -175,6 +175,11 @@ jobs:
             --cache-dir "$RUNNER_TEMP/hitlist-ci-corpus")
           echo "HITLIST_DATA_DIR=$corpus_dir" >> "$GITHUB_ENV"
 
+      - name: Install and verify pinned mhcseqs catalog (#1147)
+        run: |
+          mhcseqs data install catalog
+          mhcseqs data verify
+
       - name: Provision memory for the full corpus
         run: |
           # Match the integration CI job's 8 GiB of bounded disk-backed

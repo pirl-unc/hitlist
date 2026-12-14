@@ -1862,10 +1862,14 @@ def allele_accession_audit(
     bundle: str | Path | None = None,
     root: str | Path | None = None,
     include_curated_yaml: bool = True,
+    require_catalog: bool = False,
 ) -> pd.DataFrame:
-    """Audit ``alleles.parquet`` and curated YAML for invalid mutants or nonexistent classical HLA (#1076, #1077).
+    """Audit ``alleles.parquet`` and curated YAML for invalid mutants or nonexistent classical HLA (#1076, #1077, #1147).
 
-    Flags two hard data-integrity errors:
+    Flags three hard data-integrity errors:
+    - ``catalog_unavailable``: ``mhcseqs`` ``AlleleCatalog`` is missing, unreadable,
+      corrupt, or empty — an unavailable check never reports success (raises
+      :class:`hitlist.bundle_tables.CatalogUnavailableError` when ``require_catalog=True``).
     - ``invalid_mutation``: ``mhcseqs.load_catalog().get()`` raised ``ValueError``
       (e.g., wild-type residue mismatch like ``HLA-DRB1*03:01 Q74R mutant``).
     - ``unaccessioned_classical_hla``: a 4-digit classical human HLA allele
@@ -1874,9 +1878,29 @@ def allele_accession_audit(
     """
     from importlib.resources import files
 
+    from .bundle_tables import CatalogUnavailableError, mhcseqs_catalog_status
     from .curation_yaml import load_curation_yaml
     from .dataset import bundle_path, dataset_path
     from .downloads import data_dir
+
+    catalog, catalog_err = mhcseqs_catalog_status()
+    if catalog is None:
+        if require_catalog:
+            raise CatalogUnavailableError(
+                f"Cannot run allele_accession_audit without mhcseqs AlleleCatalog: {catalog_err}"
+            )
+        return pd.DataFrame(
+            [
+                {
+                    "source": "mhcseqs_catalog",
+                    "allele": "",
+                    "chain": "",
+                    "status": "catalog_unavailable",
+                    "detail": f"mhcseqs AlleleCatalog unavailable: {catalog_err}",
+                    "severity": "error",
+                }
+            ]
+        )
 
     findings: list[dict[str, object]] = []
     seen: set[tuple[str, str, str, str]] = set()
@@ -2876,6 +2900,7 @@ def presto_readiness_audit(
     )
     n_invalid_mhc_mutations = 0
     n_unaccessioned_classical_hla = 0
+    n_catalog_unavailable = 0
     if alleles_p.exists():
         acc_audit = allele_accession_audit(
             bundle=base_dir if bundle is not None else None,
@@ -2883,6 +2908,7 @@ def presto_readiness_audit(
             include_curated_yaml=False,
         )
         if not acc_audit.empty:
+            n_catalog_unavailable = int((acc_audit["status"] == "catalog_unavailable").sum())
             n_invalid_mhc_mutations = int((acc_audit["status"] == "invalid_mutation").sum())
             n_unaccessioned_classical_hla = int(
                 (acc_audit["status"] == "unaccessioned_classical_hla").sum()
@@ -2909,6 +2935,7 @@ def presto_readiness_audit(
         ),
         "zero_collapsed_predicted_restrictions": n_collapsed_predicted_restrictions == 0,
         "valid_iedb_metadata_ranges": n_invalid_metadata_values == 0,
+        "mhcseqs_catalog_available": n_catalog_unavailable == 0,
         "zero_invalid_mhc_mutations": n_invalid_mhc_mutations == 0,
         "zero_unaccessioned_classical_hla": n_unaccessioned_classical_hla == 0,
     }

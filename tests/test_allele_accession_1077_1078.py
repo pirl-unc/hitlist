@@ -514,14 +514,84 @@ def test_allele_accession_audit_catches_invalid_mutants_and_nonexistent_hla(
     assert readiness["invariants"]["all_passed"] is False
 
 
-def test_curated_yaml_has_zero_nonexistent_classical_hla_or_invalid_mutants(tmp_path):
-    """#1076/#1077: all curated YAML alleles (including PMID 33968037 fix) pass mhcseqs audit."""
-    audit = qc.allele_accession_audit(bundle=tmp_path, include_curated_yaml=True)
-    assert audit.empty, f"Curated YAML allele accession defects:\n{audit.to_string()}"
+def test_allele_accession_audit_fails_explicitly_when_catalog_missing_or_corrupt(
+    tmp_path, monkeypatch
+):
+    """#1147: missing, empty, or corrupt mhcseqs catalogs must never report a passing audit."""
+    # 1. Missing catalog (empty MHCSEQS_DATA directory)
+    missing_dir = tmp_path / "empty_mhcseqs"
+    missing_dir.mkdir()
+    monkeypatch.setenv("MHCSEQS_DATA", str(missing_dir))
+    bundle_tables.clear_mhcseqs_catalog_caches()
 
-    # Verify PMID 33968037 (MDA-MB-231, CVCL_0062) Class II alleles no longer contain
-    # mistyped HLA-DPA1*02:01 or non-existent HLA-DQA1*02:02.
-    goncalves = curation.load_pmid_overrides()[33968037]
+    try:
+        cat, reason = bundle_tables.mhcseqs_catalog_status()
+        assert cat is None
+        assert reason
+
+        is_acc, err = bundle_tables.inspect_allele_accession("HLA-A*02:01")
+        assert is_acc is False
+        assert err.startswith("catalog_unavailable:")
+
+        with pytest.raises(bundle_tables.CatalogUnavailableError):
+            bundle_tables.inspect_allele_accession("HLA-A*02:01", require_catalog=True)
+
+        audit = qc.allele_accession_audit(bundle=tmp_path, include_curated_yaml=True)
+        assert len(audit) == 1
+        assert audit.iloc[0]["status"] == "catalog_unavailable"
+        assert audit.iloc[0]["severity"] == "error"
+
+        with pytest.raises(bundle_tables.CatalogUnavailableError):
+            qc.allele_accession_audit(
+                bundle=tmp_path, include_curated_yaml=True, require_catalog=True
+            )
+
+        # presto_readiness_audit must fail mhcseqs_catalog_available when alleles.parquet exists
+        pd.DataFrame({"allele": ["HLA-A*02:01"]}).to_parquet(
+            tmp_path / "alleles.parquet", index=False
+        )
+        pd.DataFrame(
+            {
+                "peptide": ["GILGFVFTL"],
+                "pmid": [1001],
+                "source": ["iedb"],
+                "mhc_class": ["I"],
+                "mhc_species": ["Homo sapiens"],
+                "mhc_allele_set": ["HLA-A*02:01"],
+                "mhc_restriction": ["HLA-A*02:01"],
+                "mhc_allele_provenance": ["exact"],
+                "mhc_allele_set_size": [1],
+                "is_monoallelic": [True],
+                "sample_id": ["s1"],
+            }
+        ).to_parquet(tmp_path / "observations.parquet", index=False)
+        readiness = qc.presto_readiness_audit(bundle=tmp_path)
+        assert readiness["invariants"]["checks"]["mhcseqs_catalog_available"] is False
+        assert readiness["invariants"]["all_passed"] is False
+
+        # 2. Corrupt catalog CSV (unparseable/header-only or malformed file)
+        corrupt_dir = tmp_path / "corrupt_mhcseqs"
+        corrupt_dir.mkdir()
+        (corrupt_dir / "mhc-full-seqs.csv").write_text("not_a_valid_header\n", encoding="utf-8")
+        monkeypatch.setenv("MHCSEQS_DATA", str(corrupt_dir))
+        bundle_tables.clear_mhcseqs_catalog_caches()
+
+        corrupt_audit = qc.allele_accession_audit(bundle=tmp_path, include_curated_yaml=False)
+        assert len(corrupt_audit) == 1
+        assert corrupt_audit.iloc[0]["status"] == "catalog_unavailable"
+        with pytest.raises(bundle_tables.CatalogUnavailableError):
+            qc.allele_accession_audit(
+                bundle=tmp_path, include_curated_yaml=False, require_catalog=True
+            )
+    finally:
+        monkeypatch.delenv("MHCSEQS_DATA", raising=False)
+        bundle_tables.clear_mhcseqs_catalog_caches()
+
+
+def test_curated_yaml_known_allele_fixes_deterministic():
+    """#1076/#1147: deterministic YAML assertions for PMID 33968037 and PMID 12750860."""
+    overrides = curation.load_pmid_overrides()
+    goncalves = overrides[33968037]
     assert set(goncalves["hla_alleles"]["class_ii"]) == {
         "HLA-DRB1*07:01",
         "HLA-DRB1*13:05",
@@ -530,6 +600,19 @@ def test_curated_yaml_has_zero_nonexistent_classical_hla_or_invalid_mutants(tmp_
         "HLA-DQB1*02:02",
         "HLA-DQB1*03:01",
     }
+    buchsbaum = overrides[12750860]
+    sample_mhcs = [s["mhc"] for s in buchsbaum["ms_samples"]]
+    assert sample_mhcs == ["HLA-C*04:01", "HLA-C*04:01"]
+
+
+@pytest.mark.integration
+def test_curated_yaml_has_zero_nonexistent_classical_hla_or_invalid_mutants(tmp_path):
+    """#1076/#1077/#1147: all curated YAML alleles pass audit against a real verified mhcseqs catalog."""
+    bundle_tables.clear_mhcseqs_catalog_caches()
+    audit = qc.allele_accession_audit(
+        bundle=tmp_path, include_curated_yaml=True, require_catalog=True
+    )
+    assert audit.empty, f"Curated YAML allele accession defects:\n{audit.to_string()}"
 
 
 def test_scanner_applies_pmid_mhc_restriction_rewrites_end_to_end(tmp_path):
