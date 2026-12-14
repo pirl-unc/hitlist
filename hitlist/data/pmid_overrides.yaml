@@ -25916,34 +25916,34 @@
         mhc: "HLA-A*02:01;HLA-B*15:11;HLA-C*03:03"
 
   - pmid: 12750860
-    study_label: "Buchsbaum 2003 — Soluble HLA-C*04:02 from MDA-MB-231 and UCI-107"
+    study_label: "Buchsbaum 2003 — Soluble HLA-C*04:01 (reported Cw*0402) from MDA-MB-231 and UCI-107"
     title: "Large-scale analysis of HLA peptides presented by HLA-Cw4"
     species: "Homo sapiens"
     override: cell_line
     arm_resolution: resolved
     arm_resolution_note: "MDA-MB-231 (50 rows, pleural effusion) and UCI-107 (33 rows, ovary) separate cleanly via cell_name and source_tissue."
-    note: "Soluble secreted HLA-C*04:02 (paper explicitly specifies Cw*0402) from MDA-MB-231 breast and UCI-107 ovarian carcinoma lines (Buchsbaum et al., J Biol Chem 2003, doi:10.1074/jbc.M301060200). #33."
+    note: "Soluble secreted HLA-Cw4 from MDA-MB-231 breast and UCI-107 ovarian carcinoma lines (Buchsbaum et al., J Biol Chem 2003, doi:10.1074/jbc.M301060200). Paper cites historical designation Cw*0402, which IPD-IMGT/HLA deleted on 1999-06-08 as sequence-identical to C*04:01:01:01 (HLA-C*04:01). #33, #1147."
     ms_samples:
-      - sample_label: "MDA-MB-231 breast carcinoma (soluble HLA-C*04:02)"
-        condition: "MDA-MB-231 cells secreting soluble HLA-C*04:02"
+      - sample_label: "MDA-MB-231 breast carcinoma (soluble HLA-C*04:01)"
+        condition: "MDA-MB-231 cells secreting soluble HLA-C*04:01 (reported Cw*0402)"
         condition_id: pmid_12750860_mdamb231_sc0402
         condition_status: annotated
         condition_evidence: primary_source
-        condition_reference: "PMID 12750860 Abstract (Cw*0402 sHLA)"
+        condition_reference: "PMID 12750860 Abstract (Cw*0402 sHLA -> IPD-IMGT/HLA HLA-C*04:01)"
         condition_mhc_context: soluble_mhc
         condition_material: cultured
         mhc_class: I
-        mhc: "HLA-C*04:02"
-      - sample_label: "UCI-107 ovarian carcinoma (soluble HLA-C*04:02)"
-        condition: "UCI-107 cells secreting soluble HLA-C*04:02"
+        mhc: "HLA-C*04:01"
+      - sample_label: "UCI-107 ovarian carcinoma (soluble HLA-C*04:01)"
+        condition: "UCI-107 cells secreting soluble HLA-C*04:01 (reported Cw*0402)"
         condition_id: pmid_12750860_uci107_sc0402
         condition_status: annotated
         condition_evidence: primary_source
-        condition_reference: "PMID 12750860 Abstract (Cw*0402 sHLA)"
+        condition_reference: "PMID 12750860 Abstract (Cw*0402 sHLA -> IPD-IMGT/HLA HLA-C*04:01)"
         condition_mhc_context: soluble_mhc
         condition_material: cultured
         mhc_class: I
-        mhc: "HLA-C*04:02"
+        mhc: "HLA-C*04:01"
 
   - pmid: 31560392
     study_label: "de Wit 2020 — Healthy donor PBMCs infected with Mumps virus genotype G"

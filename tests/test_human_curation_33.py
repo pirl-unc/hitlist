@@ -14,7 +14,7 @@ HUMAN_WAVE_33_PMIDS = (
     31276466,  # Lorente 2019 — HOM-2 & JY rVACV-CHIKV
     21467215,  # van Haren 2011 — moDC FVIII
     30001391,  # Nyambura 2018 — THP-1 L. donovani
-    12750860,  # Buchsbaum 2003 — soluble HLA-C*04:02
+    12750860,  # Buchsbaum 2003 — soluble HLA-C*04:01 (published Cw*0402; IPD-IMGT/HLA deleted alias)
     31560392,  # de Wit 2020 — PBMC Mumps virus
     27058226,  # Kowalewski 2016 — U266B1 & MM.1S carfilzomib
     15944288,  # Sesma 2005 — 721.220 B*27:05 mTpn vs hTpn
@@ -97,11 +97,11 @@ def test_human_wave_33_key_processing_and_typing_annotations():
     assert overrides[34093574]["override"] == "cell_line"
     assert any(s.get("condition_drugs") == "abacavir" for s in overrides[34093574]["ms_samples"])
 
-    # Soluble MHC-I annotations + 4-digit C*04:02 upgrade
+    # Soluble MHC-I annotations + canonical HLA-C*04:01 (retired Cw*0402 alias, #1147)
     assert all(
         s.get("condition_mhc_context") == "soluble_mhc" for s in overrides[12750860]["ms_samples"]
     )
-    assert overrides[12750860]["ms_samples"][0]["mhc"] == "HLA-C*04:02"
+    assert overrides[12750860]["ms_samples"][0]["mhc"] == "HLA-C*04:01"
     assert all(
         s.get("condition_mhc_context") == "soluble_mhc" for s in overrides[20220067]["ms_samples"]
     )

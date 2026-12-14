@@ -31,6 +31,7 @@ Provides:
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from functools import lru_cache
@@ -1234,39 +1235,90 @@ def build_samples_table(
     return result.reset_index(drop=True)
 
 
-@lru_cache(maxsize=1)
-def _mhcseqs_catalog():
-    """Return the cached ``mhcseqs`` ``AlleleCatalog``, or None if unavailable (#1078)."""
+class CatalogUnavailableError(RuntimeError):
+    """Raised when ``mhcseqs`` AlleleCatalog verification is required but unavailable (#1147)."""
+
+
+@lru_cache(maxsize=8)
+def _load_mhcseqs_catalog_state(mhcseqs_data_env: str) -> tuple[object | None, str]:
+    """Load the ``mhcseqs`` ``AlleleCatalog`` for ``mhcseqs_data_env``, recording any failure (#1147)."""
+    _ = mhcseqs_data_env  # explicit cache-key discriminator across MHCSEQS_DATA changes
     try:
         import mhcseqs
 
-        return mhcseqs.load_catalog()
-    except Exception:
-        return None
+        catalog = mhcseqs.load_catalog()
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {exc}"
+    if catalog is None:
+        return None, "mhcseqs.load_catalog() returned None"
+    if hasattr(catalog, "__len__") and len(catalog) == 0:
+        return None, "mhcseqs AlleleCatalog is empty (0 alleles)"
+    return catalog, ""
 
 
-def _inspect_chain_accession(obj, catalog) -> tuple[bool, str]:
-    """Return ``(is_accessioned, mutation_error)`` for a parsed allele or pair (#1077, #1078).
+def _mhcseqs_catalog():
+    """Return the cached ``mhcseqs`` ``AlleleCatalog``, or None if unavailable (#1078, #1147)."""
+    return _load_mhcseqs_catalog_state(os.environ.get("MHCSEQS_DATA", ""))[0]
+
+
+def mhcseqs_catalog_status() -> tuple[object | None, str]:
+    """Return ``(catalog, unavailable_reason)`` with explicit failure reporting (#1147).
+
+    Never silently treats a missing, unreadable, corrupt, or empty ``mhcseqs``
+    catalog as verified. Respects test monkeypatches on :func:`_mhcseqs_catalog`.
+    """
+    catalog = _mhcseqs_catalog()
+    if catalog is not None:
+        if hasattr(catalog, "__len__") and len(catalog) == 0:
+            return None, "mhcseqs AlleleCatalog is empty (0 alleles)"
+        return catalog, ""
+    _, err = _load_mhcseqs_catalog_state(os.environ.get("MHCSEQS_DATA", ""))
+    return None, err or "mhcseqs AlleleCatalog is unavailable"
+
+
+def clear_mhcseqs_catalog_caches() -> None:
+    """Clear cached ``mhcseqs`` catalog state and allele lookup caches (#1147)."""
+    _load_mhcseqs_catalog_state.cache_clear()
+    inspect_allele_accession.cache_clear()
+    _parse_allele_metadata.cache_clear()
+
+
+def _inspect_chain_accession(
+    obj,
+    catalog,
+    *,
+    allow_unverified_fallback: bool = False,
+) -> tuple[bool, str]:
+    """Return ``(is_accessioned, mutation_error)`` for a parsed allele or pair (#1077, #1078, #1147).
 
     Distinguishes ``mhcseqs`` mutation ``ValueError`` (wild-type residue mismatch
     or out-of-range coordinate) from missing-allele lookup misses (``None``) so
     upstream mutant defects surface loudly in QC rather than silently turning
     into ``is_accessioned=False``.
+
+    When ``catalog is None``, raises :class:`CatalogUnavailableError` unless
+    ``allow_unverified_fallback=True`` (used only for offline bundle metadata).
     """
     import mhcgnomes
 
     from .curation import classify_allele_resolution
 
     if isinstance(obj, mhcgnomes.Pair):
-        ok_a, err_a = _inspect_chain_accession(obj.alpha, catalog)
-        ok_b, err_b = _inspect_chain_accession(obj.beta, catalog)
+        ok_a, err_a = _inspect_chain_accession(
+            obj.alpha, catalog, allow_unverified_fallback=allow_unverified_fallback
+        )
+        ok_b, err_b = _inspect_chain_accession(
+            obj.beta, catalog, allow_unverified_fallback=allow_unverified_fallback
+        )
         errs = [e for e in (err_a, err_b) if e]
         return (ok_a and ok_b), "; ".join(errs)
     if not isinstance(obj, mhcgnomes.Allele):
         return False, ""
     s = obj.to_string()
     if catalog is None:
-        return classify_allele_resolution(s) == "four_digit", ""
+        if allow_unverified_fallback:
+            return classify_allele_resolution(s) == "four_digit", ""
+        raise CatalogUnavailableError("mhcseqs AlleleCatalog is unavailable")
     try:
         rec = catalog.get(s)
     except ValueError as exc:
@@ -1275,14 +1327,24 @@ def _inspect_chain_accession(obj, catalog) -> tuple[bool, str]:
 
 
 @lru_cache(maxsize=8192)
-def inspect_allele_accession(token: str) -> tuple[bool, str]:
-    """Check whether ``token`` is accessioned in ``mhcseqs`` and report any mutation error."""
+def inspect_allele_accession(token: str, *, require_catalog: bool = False) -> tuple[bool, str]:
+    """Check whether ``token`` is accessioned in ``mhcseqs`` and report any mutation error (#1147).
+
+    Never silently treats an unavailable catalog as accessioned: raises
+    :class:`CatalogUnavailableError` when ``require_catalog=True`` or returns
+    ``(False, "catalog_unavailable: ...")`` when ``require_catalog=False``.
+    """
     import mhcgnomes
 
+    catalog, catalog_err = mhcseqs_catalog_status()
+    if catalog is None:
+        if require_catalog:
+            raise CatalogUnavailableError(catalog_err)
+        return False, f"catalog_unavailable: {catalog_err}"
     parsed = mhcgnomes.parse(token, raise_on_error=False)
     if parsed is None:
         return False, ""
-    return _inspect_chain_accession(parsed, _mhcseqs_catalog())
+    return _inspect_chain_accession(parsed, catalog, allow_unverified_fallback=False)
 
 
 @lru_cache(maxsize=8192)
@@ -1327,7 +1389,9 @@ def _parse_allele_metadata(token: str) -> dict[str, object]:
 
     catalog = _mhcseqs_catalog()
     is_acc, mutation_err = (
-        _inspect_chain_accession(parsed, catalog) if parsed is not None else (False, "")
+        _inspect_chain_accession(parsed, catalog, allow_unverified_fallback=True)
+        if parsed is not None
+        else (False, "")
     )
     return {
         "allele": canonical,
