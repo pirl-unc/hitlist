@@ -4944,8 +4944,8 @@ entities:
   reported_id: breast adenocarcinoma cell line + IFN-gamma
   evidence_reference: PMID 34087483 (Komov et al., Mol Cell Proteomics 2021, PMC8724922, doi:10.1016/j.mcpro.2021.100105);
     PRIDE PXD022633
-  evidence_note: Primary-source experimental origin for breast adenocarcinoma cell line + IFN-gamma in PMID
-    34087483 (Komov 2021). Physical donor, specimen, and raw acquisition identities remain unresolved
+  evidence_note: Primary-source experimental origin for breast adenocarcinoma cell line + IFN-gamma in
+    PMID 34087483 (Komov 2021). Physical donor, specimen, and raw acquisition identities remain unresolved
     unless separately evidenced.
 - identity_id: origin:PXD022633:breast_adenocarcinoma_cell_line_ifn_beta
   kind: experimental_origin
@@ -4953,8 +4953,8 @@ entities:
   reported_id: breast adenocarcinoma cell line + IFN-beta
   evidence_reference: PMID 34087483 (Komov et al., Mol Cell Proteomics 2021, PMC8724922, doi:10.1016/j.mcpro.2021.100105);
     PRIDE PXD022633
-  evidence_note: Primary-source experimental origin for breast adenocarcinoma cell line + IFN-beta in PMID
-    34087483 (Komov 2021). Physical donor, specimen, and raw acquisition identities remain unresolved
+  evidence_note: Primary-source experimental origin for breast adenocarcinoma cell line + IFN-beta in
+    PMID 34087483 (Komov 2021). Physical donor, specimen, and raw acquisition identities remain unresolved
     unless separately evidenced.
 - identity_id: origin:PXD012437_PXD012498_PXD012771:monocytic_leukemia_cell_line_likely_thp_1
   kind: experimental_origin
@@ -6405,6 +6405,504 @@ entities:
   evidence_note: Primary-source experimental-origin arm (ebv_lcls_from_mhc_identical_siblings) in PMID
     24714562 (Granados et al., Nat Commun 2014, PMC3996541, doi:10.1038/ncomms4600). Donor, physical specimen,
     and raw acquisition IDs remain unknown where not reported per-arm (#680 Wave 6).
+- identity_id: origin:pmid:35453564:khilji_2022_ins1e_control
+  kind: experimental_origin
+  namespace: PMID:35453564
+  reported_id: Rat INS-1E control / mock KO (RT1-A1*a)
+  evidence_reference: PMID 35453564 (Khilji et al., Biomedicines 2022, PMC9024965, doi:10.3390/biomedicines10040814)
+  evidence_note: 'Primary-source profiled MS arm (Rat INS-1E control / mock KO (RT1-A1*a)) from PMID 35453564
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:pmid:35453564:khilji_2022_ins1e_grp94_cytokine
+  kind: experimental_origin
+  namespace: PMID:35453564
+  reported_id: Rat INS-1E GRP94 KO / PU-WS13 / cytokine stressed (RT1-A1*a)
+  evidence_reference: PMID 35453564 (Khilji et al., Biomedicines 2022, PMC9024965, doi:10.3390/biomedicines10040814)
+  evidence_note: 'Primary-source profiled MS arm (Rat INS-1E GRP94 KO / PU-WS13 / cytokine stressed (RT1-A1*a))
+    from PMID 35453564 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen,
+    and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD058478:croce_2025_jurkat_j76_a0201
+  kind: experimental_origin
+  namespace: PRIDE:PXD058478
+  reported_id: Jurkat J76 TCR-KO CD8αβ + HLA-A*02:01 + NY-ESO-1 TCR (HLA class I)
+  evidence_reference: PMID 40498839 (Croce et al., Sci Adv 2025, PMC12225687, PRIDE PXD058478)
+  evidence_note: 'Primary-source profiled MS arm (Jurkat J76 TCR-KO CD8αβ + HLA-A*02:01 + NY-ESO-1 TCR
+    (HLA class I)) from PMID 40498839 (Wave 7 #680). Identifies experimental origin only; individual donor,
+    specimen, and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD026573:crc_tumor_tissue
+  kind: experimental_origin
+  namespace: PRIDE:PXD026573
+  reported_id: CRC tumor tissue
+  evidence_reference: PMID 34185709 (Hirama et al., JCI Insight 2021, PMC8410045, PRIDE PXD026573)
+  evidence_note: 'Primary-source profiled MS arm (CRC tumor tissue) from PMID 34185709 (Wave 7 #680).
+    Identifies experimental origin only; individual donor, specimen, and raw acquisition IDs remain unknown
+    unless separately curated.'
+- identity_id: origin:PXD026573:matched_normal_colon
+  kind: experimental_origin
+  namespace: PRIDE:PXD026573
+  reported_id: matched normal colon
+  evidence_reference: PMID 34185709 (Hirama et al., JCI Insight 2021, PMC8410045, PRIDE PXD026573)
+  evidence_note: 'Primary-source profiled MS arm (matched normal colon) from PMID 34185709 (Wave 7 #680).
+    Identifies experimental origin only; individual donor, specimen, and raw acquisition IDs remain unknown
+    unless separately curated.'
+- identity_id: origin:PXD021177:jy_ebv_lcl_whole_cell_ev_fraction
+  kind: experimental_origin
+  namespace: PRIDE:PXD021177
+  reported_id: JY EBV-LCL (whole cell + EV fraction)
+  evidence_reference: PMID 34211107 (Bauzá-Martinez et al., Commun Biol 2021, PMC8249458, PRIDE PXD021177)
+  evidence_note: 'Primary-source profiled MS arm (JY EBV-LCL (whole cell + EV fraction)) from PMID 34211107
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:pmid:42970346:harrison_2026_avol1_b21
+  kind: experimental_origin
+  namespace: PMID:42970346
+  reported_id: AVOL-1 (B21/B21, BF2*21:01/BF1*21:01)
+  evidence_reference: PMID 42970346 (Harrison et al., Elife 2026, PMC13727077, doi:10.7554/eLife.111098)
+  evidence_note: 'Primary-source profiled MS arm (AVOL-1 (B21/B21, BF2*21:01/BF1*21:01)) from PMID 42970346
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:pmid:35820727:fessenden_2022_b16f10
+  kind: experimental_origin
+  namespace: PMID:35820727
+  reported_id: B16-F10 melanoma cell line (C57BL/6, H2-K*b/H2-D*b)
+  evidence_reference: PMID 35820727 (Fessenden et al., J Immunother Cancer 2022, PMC9277371, doi:10.1136/jitc-2021-004159)
+  evidence_note: 'Primary-source profiled MS arm (B16-F10 melanoma cell line (C57BL/6, H2-K*b/H2-D*b))
+    from PMID 35820727 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen,
+    and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:pmid:35820727:fessenden_2022_bmdc_cross_presentation
+  kind: experimental_origin
+  namespace: PMID:35820727
+  reported_id: C57BL/6 BMDCs cross-presenting B16-F10 tumor antigens
+  evidence_reference: PMID 35820727 (Fessenden et al., J Immunother Cancer 2022, PMC9277371, doi:10.1136/jitc-2021-004159)
+  evidence_note: 'Primary-source profiled MS arm (C57BL/6 BMDCs cross-presenting B16-F10 tumor antigens)
+    from PMID 35820727 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen,
+    and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD015726:wan_2020_nod_pln
+  kind: experimental_origin
+  namespace: PRIDE:PXD015726
+  reported_id: NOD pLN lymph nodes (H2-AA*d/AB*g7)
+  evidence_reference: PMID 32152506 (Wan et al., Nat Immunol 2020, PMC7117798, PRIDE PXD015726)
+  evidence_note: 'Primary-source profiled MS arm (NOD pLN lymph nodes (H2-AA*d/AB*g7)) from PMID 32152506
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD015726:wan_2020_nod_islets
+  kind: experimental_origin
+  namespace: PRIDE:PXD015726
+  reported_id: NOD pancreatic islets (H2-AA*d/AB*g7)
+  evidence_reference: PMID 32152506 (Wan et al., Nat Immunol 2020, PMC7117798, PRIDE PXD015726)
+  evidence_note: 'Primary-source profiled MS arm (NOD pancreatic islets (H2-AA*d/AB*g7)) from PMID 32152506
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD015726:wan_2020_nod_spleen
+  kind: experimental_origin
+  namespace: PRIDE:PXD015726
+  reported_id: NOD and NOD.uMT spleen (H2-AA*d/AB*g7)
+  evidence_reference: PMID 32152506 (Wan et al., Nat Immunol 2020, PMC7117798, PRIDE PXD015726)
+  evidence_note: 'Primary-source profiled MS arm (NOD and NOD.uMT spleen (H2-AA*d/AB*g7)) from PMID 32152506
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD004964:cell_line_expressing_mamu_b_008_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD004964
+  reported_id: cell line expressing Mamu-B*008:01
+  evidence_reference: PMID 26811146 (Marcilla et al., J Proteome Res 2016, PRIDE PXD004964)
+  evidence_note: 'Primary-source profiled MS arm (cell line expressing Mamu-B*008:01) from PMID 26811146
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD004964:cell_line_expressing_hla_b_27_05
+  kind: experimental_origin
+  namespace: PRIDE:PXD004964
+  reported_id: cell line expressing HLA-B*27:05
+  evidence_reference: PMID 26811146 (Marcilla et al., J Proteome Res 2016, PRIDE PXD004964)
+  evidence_note: 'Primary-source profiled MS arm (cell line expressing HLA-B*27:05) from PMID 26811146
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:pmid:28063628:6370_erap1_hap2_erap2_positive
+  kind: experimental_origin
+  namespace: PMID:28063628
+  reported_id: 6370 lymphoblastoid cells
+  evidence_reference: PMID 28063628 (Martín-Esteban et al., J Autoimmun 2017, doi:10.1016/j.jaut.2016.12.008)
+  evidence_note: 'Primary-source profiled MS arm (6370 lymphoblastoid cells) from PMID 28063628 (Wave
+    7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition IDs
+    remain unknown unless separately curated.'
+- identity_id: origin:pmid:28063628:15510_erap1_hap1_erap2_negative
+  kind: experimental_origin
+  namespace: PMID:28063628
+  reported_id: 15510 lymphoblastoid cells
+  evidence_reference: PMID 28063628 (Martín-Esteban et al., J Autoimmun 2017, doi:10.1016/j.jaut.2016.12.008)
+  evidence_note: 'Primary-source profiled MS arm (15510 lymphoblastoid cells) from PMID 28063628 (Wave
+    7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition IDs
+    remain unknown unless separately curated.'
+- identity_id: origin:pmid:28063628:10151_erap1_hap2_erap2_negative
+  kind: experimental_origin
+  namespace: PMID:28063628
+  reported_id: 10151 lymphoblastoid cells
+  evidence_reference: PMID 28063628 (Martín-Esteban et al., J Autoimmun 2017, doi:10.1016/j.jaut.2016.12.008)
+  evidence_note: 'Primary-source profiled MS arm (10151 lymphoblastoid cells) from PMID 28063628 (Wave
+    7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition IDs
+    remain unknown unless separately curated.'
+- identity_id: origin:pmid:28063628:p50_erap1_hap10_erap2_positive
+  kind: experimental_origin
+  namespace: PMID:28063628
+  reported_id: P50 lymphoblastoid cells
+  evidence_reference: PMID 28063628 (Martín-Esteban et al., J Autoimmun 2017, doi:10.1016/j.jaut.2016.12.008)
+  evidence_note: 'Primary-source profiled MS arm (P50 lymphoblastoid cells) from PMID 28063628 (Wave 7
+    #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition IDs remain
+    unknown unless separately curated.'
+- identity_id: origin:pmid:42402043:liang_2026_hla_a2_tg_mouse_spleen_tgondii
+  kind: experimental_origin
+  namespace: PMID:42402043
+  reported_id: HLA-A*02:01/DRB1*01:01 transgenic mouse splenocytes (T. gondii infected, MAE)
+  evidence_reference: PMID 42402043 (Liang et al., Virulence 2026, PMC13348963, doi:10.1080/21505594.2026.2697091)
+  evidence_note: 'Primary-source profiled MS arm (HLA-A*02:01/DRB1*01:01 transgenic mouse splenocytes
+    (T. gondii infected, MAE)) from PMID 42402043 (Wave 7 #680). Identifies experimental origin only;
+    individual donor, specimen, and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:MSV000102625:yari_2026_thp1_pma_ifng_bp_tohama
+  kind: experimental_origin
+  namespace: MassIVE:MSV000102625
+  reported_id: THP-1 macrophages (PMA + IFN-gamma + B. pertussis Tohama I lysate, HLA-DR)
+  evidence_reference: PMID 42797554 (Yari et al., Vaccines (Basel) 2026, PMC13611410, MassIVE MSV000102625)
+  evidence_note: 'Primary-source profiled MS arm (THP-1 macrophages (PMA + IFN-gamma + B. pertussis Tohama
+    I lysate, HLA-DR)) from PMID 42797554 (Wave 7 #680). Identifies experimental origin only; individual
+    donor, specimen, and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:MSV000102625:yari_2026_thp1_pma_ifng_bp_d420
+  kind: experimental_origin
+  namespace: MassIVE:MSV000102625
+  reported_id: THP-1 macrophages (PMA + IFN-gamma + B. pertussis D420 lysate, HLA-DR)
+  evidence_reference: PMID 42797554 (Yari et al., Vaccines (Basel) 2026, PMC13611410, MassIVE MSV000102625)
+  evidence_note: 'Primary-source profiled MS arm (THP-1 macrophages (PMA + IFN-gamma + B. pertussis D420
+    lysate, HLA-DR)) from PMID 42797554 (Wave 7 #680). Identifies experimental origin only; individual
+    donor, specimen, and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD015249:thymus_tissue
+  kind: experimental_origin
+  namespace: PRIDE:PXD015249
+  reported_id: thymus tissue
+  evidence_reference: PMID 33091337 (Wang et al., Cell 2020, PMC7707104, PRIDE PXD015249)
+  evidence_note: 'Primary-source profiled MS arm (thymus tissue) from PMID 33091337 (Wave 7 #680). Identifies
+    experimental origin only; individual donor, specimen, and raw acquisition IDs remain unknown unless
+    separately curated.'
+- identity_id: origin:PXD015249:primary_b_cells
+  kind: experimental_origin
+  namespace: PRIDE:PXD015249
+  reported_id: primary B cells
+  evidence_reference: PMID 33091337 (Wang et al., Cell 2020, PMC7707104, PRIDE PXD015249)
+  evidence_note: 'Primary-source profiled MS arm (primary B cells) from PMID 33091337 (Wave 7 #680). Identifies
+    experimental origin only; individual donor, specimen, and raw acquisition IDs remain unknown unless
+    separately curated.'
+- identity_id: origin:PXD015249:primary_monocytes
+  kind: experimental_origin
+  namespace: PRIDE:PXD015249
+  reported_id: primary monocytes (mononuclear)
+  evidence_reference: PMID 33091337 (Wang et al., Cell 2020, PMC7707104, PRIDE PXD015249)
+  evidence_note: 'Primary-source profiled MS arm (primary monocytes (mononuclear)) from PMID 33091337
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD015249:ms_brain_tissue
+  kind: experimental_origin
+  namespace: PRIDE:PXD015249
+  reported_id: MS brain tissue
+  evidence_reference: PMID 33091337 (Wang et al., Cell 2020, PMC7707104, PRIDE PXD015249)
+  evidence_note: 'Primary-source profiled MS arm (MS brain tissue) from PMID 33091337 (Wave 7 #680). Identifies
+    experimental origin only; individual donor, specimen, and raw acquisition IDs remain unknown unless
+    separately curated.'
+- identity_id: origin:pmid:36581221:bcr_patient_blcl_sag_hla_a29
+  kind: experimental_origin
+  namespace: PMID:36581221
+  reported_id: Birdshot chorioretinitis patient B-LCL (SAG-engineered, HLA-A29)
+  evidence_reference: PMID 36581221 (Venema et al., Clin Immunol 2023, doi:10.1016/j.clim.2022.109219)
+  evidence_note: 'Primary-source profiled MS arm (Birdshot chorioretinitis patient B-LCL (SAG-engineered,
+    HLA-A29)) from PMID 36581221 (Wave 7 #680). Identifies experimental origin only; individual donor,
+    specimen, and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD006406:breast_cancer_cell_lines_bcc_panel
+  kind: experimental_origin
+  namespace: PRIDE:PXD006406
+  reported_id: breast cancer cell lines (BCC panel)
+  evidence_reference: PMID 29331515 (Rozanov et al., J Proteomics 2018, PMC5999401, PRIDE PXD006406)
+  evidence_note: 'Primary-source profiled MS arm (breast cancer cell lines (BCC panel)) from PMID 29331515
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:pmid:30192525:hct116_colon_cancer
+  kind: experimental_origin
+  namespace: PMID:30192525
+  reported_id: HCT116 colon cancer
+  evidence_reference: PMID 30192525 (Chen et al., Anal Chem 2018, doi:10.1021/acs.analchem.8b02420)
+  evidence_note: 'Primary-source profiled MS arm (HCT116 colon cancer) from PMID 30192525 (Wave 7 #680).
+    Identifies experimental origin only; individual donor, specimen, and raw acquisition IDs remain unknown
+    unless separately curated.'
+- identity_id: origin:PXD011766:a375_melanoma_untreated
+  kind: experimental_origin
+  namespace: PRIDE:PXD011766
+  reported_id: A375 melanoma (untreated)
+  evidence_reference: PMID 31222486 (Koumantou et al., Cancer Immunol Immunother 2019, PMC6684451, PRIDE
+    PXD011766)
+  evidence_note: 'Primary-source profiled MS arm (A375 melanoma (untreated)) from PMID 31222486 (Wave
+    7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition IDs
+    remain unknown unless separately curated.'
+- identity_id: origin:PXD011766:a375_erap1_inhibitor
+  kind: experimental_origin
+  namespace: PRIDE:PXD011766
+  reported_id: A375 + ERAP1 inhibitor (DG013A)
+  evidence_reference: PMID 31222486 (Koumantou et al., Cancer Immunol Immunother 2019, PMC6684451, PRIDE
+    PXD011766)
+  evidence_note: 'Primary-source profiled MS arm (A375 + ERAP1 inhibitor (DG013A)) from PMID 31222486
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:pmid:26740625:dcs_from_lymph_nodes_hla_dr1_transgenic_mouse
+  kind: experimental_origin
+  namespace: PMID:26740625
+  reported_id: DCs from lymph nodes (HLA-DR1 transgenic mouse)
+  evidence_reference: PMID 26740625 (Clement et al., J Biol Chem 2016, PMC4786700, doi:10.1074/jbc.M115.655738)
+  evidence_note: 'Primary-source profiled MS arm (DCs from lymph nodes (HLA-DR1 transgenic mouse)) from
+    PMID 26740625 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and
+    raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:pmid:30484775:helam_tapbpr_ko_ifng_tapbpr_wt
+  kind: experimental_origin
+  namespace: PMID:30484775
+  reported_id: HeLaM-TAPBPR-KO + IFN-gamma (TAPBPR WT rescue)
+  evidence_reference: PMID 30484775 (Ilca et al., Elife 2018, PMC6307860, doi:10.7554/eLife.40126)
+  evidence_note: 'Primary-source profiled MS arm (HeLaM-TAPBPR-KO + IFN-gamma (TAPBPR WT rescue)) from
+    PMID 30484775 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and
+    raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:pmid:30484775:helam_tapbpr_ko_ifng_tapbpr_oloop
+  kind: experimental_origin
+  namespace: PMID:30484775
+  reported_id: HeLaM-TAPBPR-KO + IFN-gamma (TAPBPR oloop)
+  evidence_reference: PMID 30484775 (Ilca et al., Elife 2018, PMC6307860, doi:10.7554/eLife.40126)
+  evidence_note: 'Primary-source profiled MS arm (HeLaM-TAPBPR-KO + IFN-gamma (TAPBPR oloop)) from PMID
+    30484775 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:pmid:30484775:helam_tapbpr_ko_ifng_tapbpr_og30l
+  kind: experimental_origin
+  namespace: PMID:30484775
+  reported_id: HeLaM-TAPBPR-KO + IFN-gamma (TAPBPR oG30L)
+  evidence_reference: PMID 30484775 (Ilca et al., Elife 2018, PMC6307860, doi:10.7554/eLife.40126)
+  evidence_note: 'Primary-source profiled MS arm (HeLaM-TAPBPR-KO + IFN-gamma (TAPBPR oG30L)) from PMID
+    30484775 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:pmid:30484775:helam_tapbpr_ko_ifng_tapbpr_m29
+  kind: experimental_origin
+  namespace: PMID:30484775
+  reported_id: HeLaM-TAPBPR-KO + IFN-gamma (TAPBPR M29)
+  evidence_reference: PMID 30484775 (Ilca et al., Elife 2018, PMC6307860, doi:10.7554/eLife.40126)
+  evidence_note: 'Primary-source profiled MS arm (HeLaM-TAPBPR-KO + IFN-gamma (TAPBPR M29)) from PMID
+    30484775 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:pmid:28855257:c1r_hla_c_06_02
+  kind: experimental_origin
+  namespace: PMID:28855257
+  reported_id: C1R HLA-C*06:02
+  evidence_reference: PMID 28855257 (Mobbs et al., J Biol Chem 2017, PMC5655500, doi:10.1074/jbc.M117.806976)
+  evidence_note: 'Primary-source profiled MS arm (C1R HLA-C*06:02) from PMID 28855257 (Wave 7 #680). Identifies
+    experimental origin only; individual donor, specimen, and raw acquisition IDs remain unknown unless
+    separately curated.'
+- identity_id: origin:PXD012797:jy_pbmcs_cll_bladder_cancer_method_validation
+  kind: experimental_origin
+  namespace: PRIDE:PXD012797
+  reported_id: JY, PBMCs, CLL, bladder cancer (method validation)
+  evidence_reference: PMID 31937595 (Ghosh et al., Mol Cell Proteomics 2020, PMC7050110, PRIDE PXD012797)
+  evidence_note: 'Primary-source profiled MS arm (JY, PBMCs, CLL, bladder cancer (method validation))
+    from PMID 31937595 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen,
+    and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:MSV000087031:nanaware_2021_c57bl6_thymus
+  kind: experimental_origin
+  namespace: MassIVE:MSV000087031
+  reported_id: C57BL/6 healthy thymus (H2-AA*b/AB*b)
+  evidence_reference: PMID 33995376 (Nanaware et al., Front Immunol 2021, PMC8116589, MassIVE MSV000087031)
+  evidence_note: 'Primary-source profiled MS arm (C57BL/6 healthy thymus (H2-AA*b/AB*b)) from PMID 33995376
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:MSV000087031:nanaware_2021_c57bl6_splenic_dc
+  kind: experimental_origin
+  namespace: MassIVE:MSV000087031
+  reported_id: C57BL/6 healthy splenic dendritic cells (H2-AA*b/AB*b)
+  evidence_reference: PMID 33995376 (Nanaware et al., Front Immunol 2021, PMC8116589, MassIVE MSV000087031)
+  evidence_note: 'Primary-source profiled MS arm (C57BL/6 healthy splenic dendritic cells (H2-AA*b/AB*b))
+    from PMID 33995376 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen,
+    and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:MSV000087031:nanaware_2021_c57bl6_splenic_bcell
+  kind: experimental_origin
+  namespace: MassIVE:MSV000087031
+  reported_id: C57BL/6 healthy splenic B cells (H2-AA*b/AB*b)
+  evidence_reference: PMID 33995376 (Nanaware et al., Front Immunol 2021, PMC8116589, MassIVE MSV000087031)
+  evidence_note: 'Primary-source profiled MS arm (C57BL/6 healthy splenic B cells (H2-AA*b/AB*b)) from
+    PMID 33995376 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and
+    raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD004451:karunakaran_2017_bmdc_salmonella_class1
+  kind: experimental_origin
+  namespace: PRIDE:PXD004451
+  reported_id: Salmonella SL1344-infected C57BL/6 BMDCs (H2-K*b)
+  evidence_reference: PMID 27802388 (Karunakaran et al., J Proteome Res 2017, PMC6375678, PRIDE PXD004451)
+  evidence_note: 'Primary-source profiled MS arm (Salmonella SL1344-infected C57BL/6 BMDCs (H2-K*b)) from
+    PMID 27802388 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and
+    raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD004451:karunakaran_2017_bmdc_salmonella_class2
+  kind: experimental_origin
+  namespace: PRIDE:PXD004451
+  reported_id: Salmonella SL1344-infected C57BL/6 BMDCs (H2-AA*b/AB*b)
+  evidence_reference: PMID 27802388 (Karunakaran et al., J Proteome Res 2017, PMC6375678, PRIDE PXD004451)
+  evidence_note: 'Primary-source profiled MS arm (Salmonella SL1344-infected C57BL/6 BMDCs (H2-AA*b/AB*b))
+    from PMID 27802388 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen,
+    and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD012348:721_221_b_51_01_wildtype
+  kind: experimental_origin
+  namespace: PRIDE:PXD012348
+  reported_id: 721.221-B*51:01 wildtype
+  evidence_reference: PMID 31092671 (Guasp et al., Mol Cell Proteomics 2019, PMC6682995, PRIDE PXD012348)
+  evidence_note: 'Primary-source profiled MS arm (721.221-B*51:01 wildtype) from PMID 31092671 (Wave 7
+    #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition IDs remain
+    unknown unless separately curated.'
+- identity_id: origin:PXD012348:721_221_b_51_01_erap1_ko
+  kind: experimental_origin
+  namespace: PRIDE:PXD012348
+  reported_id: 721.221-B*51:01 ERAP1 KO
+  evidence_reference: PMID 31092671 (Guasp et al., Mol Cell Proteomics 2019, PMC6682995, PRIDE PXD012348)
+  evidence_note: 'Primary-source profiled MS arm (721.221-B*51:01 ERAP1 KO) from PMID 31092671 (Wave 7
+    #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition IDs remain
+    unknown unless separately curated.'
+- identity_id: origin:PXD012348:721_221_b_51_01_erap2_ko
+  kind: experimental_origin
+  namespace: PRIDE:PXD012348
+  reported_id: 721.221-B*51:01 ERAP2 KO
+  evidence_reference: PMID 31092671 (Guasp et al., Mol Cell Proteomics 2019, PMC6682995, PRIDE PXD012348)
+  evidence_note: 'Primary-source profiled MS arm (721.221-B*51:01 ERAP2 KO) from PMID 31092671 (Wave 7
+    #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition IDs remain
+    unknown unless separately curated.'
+- identity_id: origin:PXD012348:721_221_b_51_01_erap1_erap2_double_ko_clone_1
+  kind: experimental_origin
+  namespace: PRIDE:PXD012348
+  reported_id: 721.221-B*51:01 ERAP1+ERAP2 double KO (clone 1)
+  evidence_reference: PMID 31092671 (Guasp et al., Mol Cell Proteomics 2019, PMC6682995, PRIDE PXD012348)
+  evidence_note: 'Primary-source profiled MS arm (721.221-B*51:01 ERAP1+ERAP2 double KO (clone 1)) from
+    PMID 31092671 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and
+    raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD012348:721_221_b_51_01_erap1_erap2_double_ko_clone_19
+  kind: experimental_origin
+  namespace: PRIDE:PXD012348
+  reported_id: 721.221-B*51:01 ERAP1+ERAP2 double KO (clone 19)
+  evidence_reference: PMID 31092671 (Guasp et al., Mol Cell Proteomics 2019, PMC6682995, PRIDE PXD012348)
+  evidence_note: 'Primary-source profiled MS arm (721.221-B*51:01 ERAP1+ERAP2 double KO (clone 19)) from
+    PMID 31092671 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and
+    raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:pmid:29317506:hla_dr_immunopeptidome_citrullinated_peptides
+  kind: experimental_origin
+  namespace: PMID:29317506
+  reported_id: HLA-DR immunopeptidome (citrullinated peptides)
+  evidence_reference: PMID 29317506 (Ting et al., J Biol Chem 2018, PMC5836122, doi:10.1074/jbc.RA117.001013)
+  evidence_note: 'Primary-source profiled MS arm (HLA-DR immunopeptidome (citrullinated peptides)) from
+    PMID 29317506 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and
+    raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD003051:ra_lyme_clinical_hla_dr
+  kind: experimental_origin
+  namespace: PRIDE:PXD003051
+  reported_id: RA / Lyme arthritis synovial tissue, SFMC, and PBMC (HLA-DR)
+  evidence_reference: PMID 27726376 (Wang et al., J Proteome Res 2017, PMC5766322, PRIDE PXD003051)
+  evidence_note: 'Primary-source profiled MS arm (RA / Lyme arthritis synovial tissue, SFMC, and PBMC
+    (HLA-DR)) from PMID 27726376 (Wave 7 #680). Identifies experimental origin only; individual donor,
+    specimen, and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD001898:ebv_lcls
+  kind: experimental_origin
+  namespace: PRIDE:PXD001898
+  reported_id: EBV-LCLs
+  evidence_reference: PMID 26728094 (Laumont et al., Nat Commun 2016, PMC4728431, PRIDE PXD001898)
+  evidence_note: 'Primary-source profiled MS arm (EBV-LCLs) from PMID 26728094 (Wave 7 #680). Identifies
+    experimental origin only; individual donor, specimen, and raw acquisition IDs remain unknown unless
+    separately curated.'
+- identity_id: origin:pmid:33633747:cells_untreated
+  kind: experimental_origin
+  namespace: PMID:33633747
+  reported_id: B721-5701 cells (untreated)
+  evidence_reference: PMID 33633747 (Puig et al., Front Immunol 2020, PMC7900192, doi:10.3389/fimmu.2020.629399)
+  evidence_note: 'Primary-source profiled MS arm (B721-5701 cells (untreated)) from PMID 33633747 (Wave
+    7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition IDs
+    remain unknown unless separately curated.'
+- identity_id: origin:pmid:33633747:cells_flucloxacillin
+  kind: experimental_origin
+  namespace: PMID:33633747
+  reported_id: B721-5701 cells + flucloxacillin
+  evidence_reference: PMID 33633747 (Puig et al., Front Immunol 2020, PMC7900192, doi:10.3389/fimmu.2020.629399)
+  evidence_note: 'Primary-source profiled MS arm (B721-5701 cells + flucloxacillin) from PMID 33633747
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD066752:nikopaschou_2026_a375_erap1_allotype2
+  kind: experimental_origin
+  namespace: PRIDE:PXD066752
+  reported_id: A-375 ERAP1-KO + ERAP1 allotype 2 (+ IFN-gamma 24 h, HLA-I)
+  evidence_reference: PMID 41130749 (Nikopaschou et al., Immunology 2026, PMC12779449, PRIDE PXD066752)
+  evidence_note: 'Primary-source profiled MS arm (A-375 ERAP1-KO + ERAP1 allotype 2 (+ IFN-gamma 24 h,
+    HLA-I)) from PMID 41130749 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen,
+    and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD066752:nikopaschou_2026_a375_erap1_allotype10
+  kind: experimental_origin
+  namespace: PRIDE:PXD066752
+  reported_id: A-375 ERAP1-KO + ERAP1 allotype 10 (+ IFN-gamma 24 h, HLA-I)
+  evidence_reference: PMID 41130749 (Nikopaschou et al., Immunology 2026, PMC12779449, PRIDE PXD066752)
+  evidence_note: 'Primary-source profiled MS arm (A-375 ERAP1-KO + ERAP1 allotype 10 (+ IFN-gamma 24 h,
+    HLA-I)) from PMID 41130749 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen,
+    and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD006455:721_221_transfectant_hla_c_05_01
+  kind: experimental_origin
+  namespace: PRIDE:PXD006455
+  reported_id: 721.221 transfectant (HLA-C*05:01)
+  evidence_reference: PMID 28649982 (Kaur et al., Nat Commun 2017, PMC5490200, PRIDE PXD006455)
+  evidence_note: 'Primary-source profiled MS arm (721.221 transfectant (HLA-C*05:01)) from PMID 28649982
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD006455:721_221_transfectant_hla_c_07_02
+  kind: experimental_origin
+  namespace: PRIDE:PXD006455
+  reported_id: 721.221 transfectant (HLA-C*07:02)
+  evidence_reference: PMID 28649982 (Kaur et al., Nat Commun 2017, PMC5490200, PRIDE PXD006455)
+  evidence_note: 'Primary-source profiled MS arm (721.221 transfectant (HLA-C*07:02)) from PMID 28649982
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:pmid:33537174:hct_15_2m_colorectal_carcinoma
+  kind: experimental_origin
+  namespace: PMID:33537174
+  reported_id: HCT-15/β2m (colorectal carcinoma)
+  evidence_reference: PMID 33537174 (Shinkawa et al., Oncoimmunology 2021, PMC7833734, doi:10.1080/2162402X.2020.1870062)
+  evidence_note: 'Primary-source profiled MS arm (HCT-15/β2m (colorectal carcinoma)) from PMID 33537174
+    (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and raw acquisition
+    IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD000450:c1r_hla_b_40_02
+  kind: experimental_origin
+  namespace: PRIDE:PXD000450
+  reported_id: C1R-HLA-B*40:02
+  evidence_reference: PMID 24366607 (Marcilla et al., Mol Cell Proteomics 2014, PMC3916647, PRIDE PXD000450)
+  evidence_note: 'Primary-source profiled MS arm (C1R-HLA-B*40:02) from PMID 24366607 (Wave 7 #680). Identifies
+    experimental origin only; individual donor, specimen, and raw acquisition IDs remain unknown unless
+    separately curated.'
+- identity_id: origin:PXD038140:kobayashi_2023_rcc_tumor
+  kind: experimental_origin
+  namespace: PRIDE:PXD038140
+  reported_id: Clear cell RCC patient tumor tissue (HLA-A*24:02 / W6/32)
+  evidence_reference: PMID 37606040 (Kobayashi et al., JCI Insight 2023, PMC10543709, PRIDE PXD038140)
+  evidence_note: 'Primary-source profiled MS arm (Clear cell RCC patient tumor tissue (HLA-A*24:02 / W6/32))
+    from PMID 37606040 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen,
+    and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD038140:kobayashi_2023_rcc_adjacent_normal
+  kind: experimental_origin
+  namespace: PRIDE:PXD038140
+  reported_id: Clear cell RCC matched adjacent normal kidney tissue (HLA-A*24:02)
+  evidence_reference: PMID 37606040 (Kobayashi et al., JCI Insight 2023, PMC10543709, PRIDE PXD038140)
+  evidence_note: 'Primary-source profiled MS arm (Clear cell RCC matched adjacent normal kidney tissue
+    (HLA-A*24:02)) from PMID 37606040 (Wave 7 #680). Identifies experimental origin only; individual donor,
+    specimen, and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD018783:clement_2022_liver_dc_control
+  kind: experimental_origin
+  namespace: PRIDE:PXD018783
+  reported_id: C57BL/6 control-diet hepatic DCs (H2-AA*b/AB*b)
+  evidence_reference: PMID 35984892 (Clement et al., Sci Immunol 2022, PMC9762167, PRIDE PXD018783)
+  evidence_note: 'Primary-source profiled MS arm (C57BL/6 control-diet hepatic DCs (H2-AA*b/AB*b)) from
+    PMID 35984892 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen, and
+    raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:PXD018783:clement_2022_liver_dc_hfhf
+  kind: experimental_origin
+  namespace: PRIDE:PXD018783
+  reported_id: C57BL/6 high-fat/high-fructose-diet hepatic DCs (H2-AA*b/AB*b)
+  evidence_reference: PMID 35984892 (Clement et al., Sci Immunol 2022, PMC9762167, PRIDE PXD018783)
+  evidence_note: 'Primary-source profiled MS arm (C57BL/6 high-fat/high-fructose-diet hepatic DCs (H2-AA*b/AB*b))
+    from PMID 35984892 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen,
+    and raw acquisition IDs remain unknown unless separately curated.'
 aliases: []
 contexts:
 - pmid: 28228285
@@ -12570,3 +13068,439 @@ contexts:
     status: resolved
     ids:
     - origin:pmid:24714562:ebv_lcls_from_mhc_identical_siblings
+- pmid: 35453564
+  condition_id: khilji_2022_ins1e_control
+  evidence_reference: PMID 35453564 (Khilji et al., Biomedicines 2022, PMC9024965, doi:10.3390/biomedicines10040814)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:35453564:khilji_2022_ins1e_control
+- pmid: 35453564
+  condition_id: khilji_2022_ins1e_grp94_cytokine
+  evidence_reference: PMID 35453564 (Khilji et al., Biomedicines 2022, PMC9024965, doi:10.3390/biomedicines10040814)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:35453564:khilji_2022_ins1e_grp94_cytokine
+- pmid: 40498839
+  condition_id: croce_2025_jurkat_j76_a0201
+  evidence_reference: PMID 40498839 (Croce et al., Sci Adv 2025, PMC12225687, PRIDE PXD058478)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD058478:croce_2025_jurkat_j76_a0201
+- pmid: 34185709
+  condition_id: crc_tumor_tissue
+  evidence_reference: PMID 34185709 (Hirama et al., JCI Insight 2021, PMC8410045, PRIDE PXD026573)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD026573:crc_tumor_tissue
+- pmid: 34185709
+  condition_id: matched_normal_colon
+  evidence_reference: PMID 34185709 (Hirama et al., JCI Insight 2021, PMC8410045, PRIDE PXD026573)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD026573:matched_normal_colon
+- pmid: 34211107
+  condition_id: jy_ebv_lcl_whole_cell_ev_fraction
+  evidence_reference: PMID 34211107 (Bauzá-Martinez et al., Commun Biol 2021, PMC8249458, PRIDE PXD021177)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD021177:jy_ebv_lcl_whole_cell_ev_fraction
+- pmid: 42970346
+  condition_id: harrison_2026_avol1_b21
+  evidence_reference: PMID 42970346 (Harrison et al., Elife 2026, PMC13727077, doi:10.7554/eLife.111098)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:42970346:harrison_2026_avol1_b21
+- pmid: 35820727
+  condition_id: fessenden_2022_b16f10
+  evidence_reference: PMID 35820727 (Fessenden et al., J Immunother Cancer 2022, PMC9277371, doi:10.1136/jitc-2021-004159)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:35820727:fessenden_2022_b16f10
+- pmid: 35820727
+  condition_id: fessenden_2022_bmdc_cross_presentation
+  evidence_reference: PMID 35820727 (Fessenden et al., J Immunother Cancer 2022, PMC9277371, doi:10.1136/jitc-2021-004159)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:35820727:fessenden_2022_bmdc_cross_presentation
+- pmid: 32152506
+  condition_id: wan_2020_nod_pln
+  evidence_reference: PMID 32152506 (Wan et al., Nat Immunol 2020, PMC7117798, PRIDE PXD015726)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD015726:wan_2020_nod_pln
+- pmid: 32152506
+  condition_id: wan_2020_nod_islets
+  evidence_reference: PMID 32152506 (Wan et al., Nat Immunol 2020, PMC7117798, PRIDE PXD015726)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD015726:wan_2020_nod_islets
+- pmid: 32152506
+  condition_id: wan_2020_nod_spleen
+  evidence_reference: PMID 32152506 (Wan et al., Nat Immunol 2020, PMC7117798, PRIDE PXD015726)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD015726:wan_2020_nod_spleen
+- pmid: 26811146
+  condition_id: cell_line_expressing_mamu_b_008_01
+  evidence_reference: PMID 26811146 (Marcilla et al., J Proteome Res 2016, PRIDE PXD004964)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004964:cell_line_expressing_mamu_b_008_01
+- pmid: 26811146
+  condition_id: cell_line_expressing_hla_b_27_05
+  evidence_reference: PMID 26811146 (Marcilla et al., J Proteome Res 2016, PRIDE PXD004964)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004964:cell_line_expressing_hla_b_27_05
+- pmid: 28063628
+  condition_id: 6370_erap1_hap2_erap2_positive
+  evidence_reference: PMID 28063628 (Martín-Esteban et al., J Autoimmun 2017, doi:10.1016/j.jaut.2016.12.008)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:28063628:6370_erap1_hap2_erap2_positive
+- pmid: 28063628
+  condition_id: 15510_erap1_hap1_erap2_negative
+  evidence_reference: PMID 28063628 (Martín-Esteban et al., J Autoimmun 2017, doi:10.1016/j.jaut.2016.12.008)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:28063628:15510_erap1_hap1_erap2_negative
+- pmid: 28063628
+  condition_id: 10151_erap1_hap2_erap2_negative
+  evidence_reference: PMID 28063628 (Martín-Esteban et al., J Autoimmun 2017, doi:10.1016/j.jaut.2016.12.008)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:28063628:10151_erap1_hap2_erap2_negative
+- pmid: 28063628
+  condition_id: p50_erap1_hap10_erap2_positive
+  evidence_reference: PMID 28063628 (Martín-Esteban et al., J Autoimmun 2017, doi:10.1016/j.jaut.2016.12.008)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:28063628:p50_erap1_hap10_erap2_positive
+- pmid: 42402043
+  condition_id: liang_2026_hla_a2_tg_mouse_spleen_tgondii
+  evidence_reference: PMID 42402043 (Liang et al., Virulence 2026, PMC13348963, doi:10.1080/21505594.2026.2697091)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:42402043:liang_2026_hla_a2_tg_mouse_spleen_tgondii
+- pmid: 42797554
+  condition_id: yari_2026_thp1_pma_ifng_bp_tohama
+  evidence_reference: PMID 42797554 (Yari et al., Vaccines (Basel) 2026, PMC13611410, MassIVE MSV000102625)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:MSV000102625:yari_2026_thp1_pma_ifng_bp_tohama
+- pmid: 42797554
+  condition_id: yari_2026_thp1_pma_ifng_bp_d420
+  evidence_reference: PMID 42797554 (Yari et al., Vaccines (Basel) 2026, PMC13611410, MassIVE MSV000102625)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:MSV000102625:yari_2026_thp1_pma_ifng_bp_d420
+- pmid: 33091337
+  condition_id: thymus_tissue
+  evidence_reference: PMID 33091337 (Wang et al., Cell 2020, PMC7707104, PRIDE PXD015249)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD015249:thymus_tissue
+- pmid: 33091337
+  condition_id: primary_b_cells
+  evidence_reference: PMID 33091337 (Wang et al., Cell 2020, PMC7707104, PRIDE PXD015249)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD015249:primary_b_cells
+- pmid: 33091337
+  condition_id: primary_monocytes
+  evidence_reference: PMID 33091337 (Wang et al., Cell 2020, PMC7707104, PRIDE PXD015249)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD015249:primary_monocytes
+- pmid: 33091337
+  condition_id: ms_brain_tissue
+  evidence_reference: PMID 33091337 (Wang et al., Cell 2020, PMC7707104, PRIDE PXD015249)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD015249:ms_brain_tissue
+- pmid: 36581221
+  condition_id: bcr_patient_blcl_sag_hla_a29
+  evidence_reference: PMID 36581221 (Venema et al., Clin Immunol 2023, doi:10.1016/j.clim.2022.109219)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:36581221:bcr_patient_blcl_sag_hla_a29
+- pmid: 29331515
+  condition_id: breast_cancer_cell_lines_bcc_panel
+  evidence_reference: PMID 29331515 (Rozanov et al., J Proteomics 2018, PMC5999401, PRIDE PXD006406)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD006406:breast_cancer_cell_lines_bcc_panel
+- pmid: 30192525
+  condition_id: hct116_colon_cancer
+  evidence_reference: PMID 30192525 (Chen et al., Anal Chem 2018, doi:10.1021/acs.analchem.8b02420)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:30192525:hct116_colon_cancer
+- pmid: 31222486
+  condition_id: a375_melanoma_untreated
+  evidence_reference: PMID 31222486 (Koumantou et al., Cancer Immunol Immunother 2019, PMC6684451, PRIDE
+    PXD011766)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD011766:a375_melanoma_untreated
+- pmid: 31222486
+  condition_id: a375_erap1_inhibitor
+  evidence_reference: PMID 31222486 (Koumantou et al., Cancer Immunol Immunother 2019, PMC6684451, PRIDE
+    PXD011766)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD011766:a375_erap1_inhibitor
+- pmid: 26740625
+  condition_id: dcs_from_lymph_nodes_hla_dr1_transgenic_mouse
+  evidence_reference: PMID 26740625 (Clement et al., J Biol Chem 2016, PMC4786700, doi:10.1074/jbc.M115.655738)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:26740625:dcs_from_lymph_nodes_hla_dr1_transgenic_mouse
+- pmid: 30484775
+  condition_id: helam_tapbpr_ko_ifng_tapbpr_wt
+  evidence_reference: PMID 30484775 (Ilca et al., Elife 2018, PMC6307860, doi:10.7554/eLife.40126)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:30484775:helam_tapbpr_ko_ifng_tapbpr_wt
+- pmid: 30484775
+  condition_id: helam_tapbpr_ko_ifng_tapbpr_oloop
+  evidence_reference: PMID 30484775 (Ilca et al., Elife 2018, PMC6307860, doi:10.7554/eLife.40126)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:30484775:helam_tapbpr_ko_ifng_tapbpr_oloop
+- pmid: 30484775
+  condition_id: helam_tapbpr_ko_ifng_tapbpr_og30l
+  evidence_reference: PMID 30484775 (Ilca et al., Elife 2018, PMC6307860, doi:10.7554/eLife.40126)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:30484775:helam_tapbpr_ko_ifng_tapbpr_og30l
+- pmid: 30484775
+  condition_id: helam_tapbpr_ko_ifng_tapbpr_m29
+  evidence_reference: PMID 30484775 (Ilca et al., Elife 2018, PMC6307860, doi:10.7554/eLife.40126)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:30484775:helam_tapbpr_ko_ifng_tapbpr_m29
+- pmid: 28855257
+  condition_id: c1r_hla_c_06_02
+  evidence_reference: PMID 28855257 (Mobbs et al., J Biol Chem 2017, PMC5655500, doi:10.1074/jbc.M117.806976)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:28855257:c1r_hla_c_06_02
+- pmid: 31937595
+  condition_id: jy_pbmcs_cll_bladder_cancer_method_validation
+  evidence_reference: PMID 31937595 (Ghosh et al., Mol Cell Proteomics 2020, PMC7050110, PRIDE PXD012797)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD012797:jy_pbmcs_cll_bladder_cancer_method_validation
+- pmid: 33995376
+  condition_id: nanaware_2021_c57bl6_thymus
+  evidence_reference: PMID 33995376 (Nanaware et al., Front Immunol 2021, PMC8116589, MassIVE MSV000087031)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:MSV000087031:nanaware_2021_c57bl6_thymus
+- pmid: 33995376
+  condition_id: nanaware_2021_c57bl6_splenic_dc
+  evidence_reference: PMID 33995376 (Nanaware et al., Front Immunol 2021, PMC8116589, MassIVE MSV000087031)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:MSV000087031:nanaware_2021_c57bl6_splenic_dc
+- pmid: 33995376
+  condition_id: nanaware_2021_c57bl6_splenic_bcell
+  evidence_reference: PMID 33995376 (Nanaware et al., Front Immunol 2021, PMC8116589, MassIVE MSV000087031)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:MSV000087031:nanaware_2021_c57bl6_splenic_bcell
+- pmid: 27802388
+  condition_id: karunakaran_2017_bmdc_salmonella_class1
+  evidence_reference: PMID 27802388 (Karunakaran et al., J Proteome Res 2017, PMC6375678, PRIDE PXD004451)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004451:karunakaran_2017_bmdc_salmonella_class1
+- pmid: 27802388
+  condition_id: karunakaran_2017_bmdc_salmonella_class2
+  evidence_reference: PMID 27802388 (Karunakaran et al., J Proteome Res 2017, PMC6375678, PRIDE PXD004451)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004451:karunakaran_2017_bmdc_salmonella_class2
+- pmid: 31092671
+  condition_id: 721_221_b_51_01_wildtype
+  evidence_reference: PMID 31092671 (Guasp et al., Mol Cell Proteomics 2019, PMC6682995, PRIDE PXD012348)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD012348:721_221_b_51_01_wildtype
+- pmid: 31092671
+  condition_id: 721_221_b_51_01_erap1_ko
+  evidence_reference: PMID 31092671 (Guasp et al., Mol Cell Proteomics 2019, PMC6682995, PRIDE PXD012348)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD012348:721_221_b_51_01_erap1_ko
+- pmid: 31092671
+  condition_id: 721_221_b_51_01_erap2_ko
+  evidence_reference: PMID 31092671 (Guasp et al., Mol Cell Proteomics 2019, PMC6682995, PRIDE PXD012348)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD012348:721_221_b_51_01_erap2_ko
+- pmid: 31092671
+  condition_id: 721_221_b_51_01_erap1_erap2_double_ko_clone_1
+  evidence_reference: PMID 31092671 (Guasp et al., Mol Cell Proteomics 2019, PMC6682995, PRIDE PXD012348)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD012348:721_221_b_51_01_erap1_erap2_double_ko_clone_1
+- pmid: 31092671
+  condition_id: 721_221_b_51_01_erap1_erap2_double_ko_clone_19
+  evidence_reference: PMID 31092671 (Guasp et al., Mol Cell Proteomics 2019, PMC6682995, PRIDE PXD012348)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD012348:721_221_b_51_01_erap1_erap2_double_ko_clone_19
+- pmid: 29317506
+  condition_id: hla_dr_immunopeptidome_citrullinated_peptides
+  evidence_reference: PMID 29317506 (Ting et al., J Biol Chem 2018, PMC5836122, doi:10.1074/jbc.RA117.001013)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:29317506:hla_dr_immunopeptidome_citrullinated_peptides
+- pmid: 27726376
+  condition_id: ra_lyme_clinical_hla_dr
+  evidence_reference: PMID 27726376 (Wang et al., J Proteome Res 2017, PMC5766322, PRIDE PXD003051)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD003051:ra_lyme_clinical_hla_dr
+- pmid: 26728094
+  condition_id: ebv_lcls
+  evidence_reference: PMID 26728094 (Laumont et al., Nat Commun 2016, PMC4728431, PRIDE PXD001898)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD001898:ebv_lcls
+- pmid: 33633747
+  condition_id: cells_untreated
+  evidence_reference: PMID 33633747 (Puig et al., Front Immunol 2020, PMC7900192, doi:10.3389/fimmu.2020.629399)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:33633747:cells_untreated
+- pmid: 33633747
+  condition_id: cells_flucloxacillin
+  evidence_reference: PMID 33633747 (Puig et al., Front Immunol 2020, PMC7900192, doi:10.3389/fimmu.2020.629399)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:33633747:cells_flucloxacillin
+- pmid: 41130749
+  condition_id: nikopaschou_2026_a375_erap1_allotype2
+  evidence_reference: PMID 41130749 (Nikopaschou et al., Immunology 2026, PMC12779449, PRIDE PXD066752)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD066752:nikopaschou_2026_a375_erap1_allotype2
+- pmid: 41130749
+  condition_id: nikopaschou_2026_a375_erap1_allotype10
+  evidence_reference: PMID 41130749 (Nikopaschou et al., Immunology 2026, PMC12779449, PRIDE PXD066752)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD066752:nikopaschou_2026_a375_erap1_allotype10
+- pmid: 28649982
+  condition_id: 721_221_transfectant_hla_c_05_01
+  evidence_reference: PMID 28649982 (Kaur et al., Nat Commun 2017, PMC5490200, PRIDE PXD006455)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD006455:721_221_transfectant_hla_c_05_01
+- pmid: 28649982
+  condition_id: 721_221_transfectant_hla_c_07_02
+  evidence_reference: PMID 28649982 (Kaur et al., Nat Commun 2017, PMC5490200, PRIDE PXD006455)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD006455:721_221_transfectant_hla_c_07_02
+- pmid: 33537174
+  condition_id: hct_15_2m_colorectal_carcinoma
+  evidence_reference: PMID 33537174 (Shinkawa et al., Oncoimmunology 2021, PMC7833734, doi:10.1080/2162402X.2020.1870062)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:33537174:hct_15_2m_colorectal_carcinoma
+- pmid: 24366607
+  condition_id: c1r_hla_b_40_02
+  evidence_reference: PMID 24366607 (Marcilla et al., Mol Cell Proteomics 2014, PMC3916647, PRIDE PXD000450)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD000450:c1r_hla_b_40_02
+- pmid: 37606040
+  condition_id: kobayashi_2023_rcc_tumor
+  evidence_reference: PMID 37606040 (Kobayashi et al., JCI Insight 2023, PMC10543709, PRIDE PXD038140)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD038140:kobayashi_2023_rcc_tumor
+- pmid: 37606040
+  condition_id: kobayashi_2023_rcc_adjacent_normal
+  evidence_reference: PMID 37606040 (Kobayashi et al., JCI Insight 2023, PMC10543709, PRIDE PXD038140)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD038140:kobayashi_2023_rcc_adjacent_normal
+- pmid: 35984892
+  condition_id: clement_2022_liver_dc_control
+  evidence_reference: PMID 35984892 (Clement et al., Sci Immunol 2022, PMC9762167, PRIDE PXD018783)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD018783:clement_2022_liver_dc_control
+- pmid: 35984892
+  condition_id: clement_2022_liver_dc_hfhf
+  evidence_reference: PMID 35984892 (Clement et al., Sci Immunol 2022, PMC9762167, PRIDE PXD018783)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD018783:clement_2022_liver_dc_hfhf
