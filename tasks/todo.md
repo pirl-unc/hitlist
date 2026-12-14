@@ -1,5 +1,9 @@
 # Active Hitlist Tasks
 
+## Wave 10: Shotgun MS Wave 2, Metadata/Expression Enrichment & `ci-corpus-v11` (`#1155`, `#56`, `#678`, `v2.133.0`+)
+
+- [x] **`v2.133.0` (`#1155` Wave 2A — 4 PRIDE HTTP Shotgun MS Intensity Atlases)**: Promoted all 4 audited PRIDE HTTP datasets to `ingestible` with full SHA-256-pinned URLs and live-verified `+1,409,212` quantitative MS rows across `psoriatic_arthritis_2026_pasef` (`PXD062985`, `272,994` rows / `58,058` peptides, FragPipe/IonQuant Intensity + MaxLFQ with exact MS/MS vs MBR), `pxd051490_slp_dia_dda` (`PXD051490`, `248,578` rows / `50,980` peptides, Kessler 2025 paired DIA+DDA PEAKS areas + SDRF 4-digit HLA-I), `chong_2018_ht_immunopeptidomics` (`PXD006939`, `688,939` log2-intensity rows / `122,094` peptides across HLA-I, HLA-II, 5-point CD165 sensitivity titration, and UWB1.289 ±IFNγ HLA-I + `48,016` matched bulk proteome LFQ), and `de_beijer_2022_hbv_hepatocytes` (`PXD023143`, `198,701` PEAKS areas / `79,793` peptides including 10 HBV ligands).
+
 ## Wave 9: Shotgun MS Intensity Schema & Curation (`#1154`–`#1155`, `v2.129.0`–`v2.130.0`)
 
 - [x] **`v2.129.0` (`#1154` Shotgun MS intensity schema & `samples.parquet` linkage)**: Upgraded `quantitative_ms.parquet` to `SCHEMA_VERSION = 4` with 8 new shotgun MS columns (`ms_sample_id`, `quantification_level`, `is_imputed`, `is_match_between_runs`, `n_supporting_psms`, `identification_qvalue`, `retention_time_min`, `ion_mobility_inv_k0`), strict validators, v3 backward compatibility in `load_quantitative_ms(..., quantification_level=..., exclude_imputed=...)`, YAML study-level defaults across all 23 ingestible cohorts, deterministic 1-to-1 `resolve_quantitative_ms_sample_links()` (`1,843,045` rows / `26` canonical `samples.sample_id`s linked live with 100% referential integrity), and `verify_training_corpus()` FK verification.
