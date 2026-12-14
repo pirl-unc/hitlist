@@ -1,5 +1,10 @@
 # Active Hitlist Tasks
 
+## Wave 9: Shotgun MS Intensity Schema & Curation (`#1154`–`#1155`, `v2.129.0`–`v2.130.0`)
+
+- [x] **`v2.129.0` (`#1154` Shotgun MS intensity schema & `samples.parquet` linkage)**: Upgraded `quantitative_ms.parquet` to `SCHEMA_VERSION = 4` with 8 new shotgun MS columns (`ms_sample_id`, `quantification_level`, `is_imputed`, `is_match_between_runs`, `n_supporting_psms`, `identification_qvalue`, `retention_time_min`, `ion_mobility_inv_k0`), strict validators, v3 backward compatibility in `load_quantitative_ms(..., quantification_level=..., exclude_imputed=...)`, YAML study-level defaults across all 23 ingestible cohorts, deterministic 1-to-1 `resolve_quantitative_ms_sample_links()` (`1,843,045` rows / `26` canonical `samples.sample_id`s linked live with 100% referential integrity), and `verify_training_corpus()` FK verification.
+- [ ] **`v2.130.0` (`#1155` Wave 1 ingestion + Wave 2 PRIDE/MassIVE availability audit)**: Ingest Wave 1 shotgun supplements (`Meurer 2021`, `Nielsen 2018`, `Mötz 2022`, `Gomez-Zepeda 2024`) into `quantitative_ms.parquet` and audit Wave 2 top baseline PRIDE/MassIVE atlases.
+
 ## Wave 8: Training Corpus Harmonization (`v2.126.0`), `#1147` Catalog Audit Fix (`v2.127.0`) & `ci-corpus-v10` (`#678`, `v2.128.0`)
 
 - [x] **`v2.126.0` (Training corpus schema v2 harmonization)**: Unified `UNIFIED_FACT_COLUMNS` (`study_id`, `pmid`, `peptide`, `mhc_class`, `mhc_species`, `mhc_allele_set`, stage columns, `split_partition`) across all 5 fact tables and `UNIFIED_QUANTITATIVE_COLUMNS` (`measurement_value`, `measurement_unit`, `measurement_kind`, `measurement_raw`, `measurement_inequality`, `value_status`, `lod_basis`) across all 4 quantitative fact tables; harmonized dimension join keys (`peptide_mappings.proteome_id`, `bulk_proteomics.gene_name`) with full verification in `verify_training_corpus()`.

@@ -484,6 +484,41 @@ def test_export_and_verify_training_corpus_roundtrip(tmp_path: Path) -> None:
     assert ms_40113210_parts == qms_40113210_parts
     assert qms.iloc[0]["line_key"] in {"A375", "skin"}
     assert qms.iloc[0]["lod_basis"] == "unreported_not_detected"
+    # #1154 shotgun MS intensity & ms_sample_id linkage checks
+    for col in (
+        "ms_sample_id",
+        "quantification_level",
+        "is_imputed",
+        "is_match_between_runs",
+        "n_supporting_psms",
+        "identification_qvalue",
+        "retention_time_min",
+        "ion_mobility_inv_k0",
+    ):
+        assert col in qms.columns
+    assert qms.iloc[0]["quantification_level"] == "peptide"
+    assert bool(qms.iloc[0]["is_imputed"]) is False
+    # Verify verify_training_corpus catches an orphan ms_sample_id
+    bad_qms = qms.copy()
+    bad_qms.loc[0, "ms_sample_id"] = "pmid99999999:nonexistent"
+    bad_qms.to_parquet(out_dir / "quantitative_ms.parquet", index=False)
+    # Refresh manifest digest for quantitative_ms.parquet so FK check runs
+    mf_path = out_dir / "manifest.json"
+    mf_data = json.loads(mf_path.read_text())
+    import hashlib
+
+    raw_bytes = (out_dir / "quantitative_ms.parquet").read_bytes()
+    mf_data["files"]["quantitative_ms.parquet"]["sha256"] = hashlib.sha256(raw_bytes).hexdigest()
+    mf_data["files"]["quantitative_ms.parquet"]["size_bytes"] = len(raw_bytes)
+    mf_path.write_text(json.dumps(mf_data, indent=2) + "\n")
+    with pytest.raises(ValueError, match="orphan ms_sample_id"):
+        verify_training_corpus(out_dir)
+    # Restore valid quantitative_ms.parquet before tampering check
+    qms.to_parquet(out_dir / "quantitative_ms.parquet", index=False)
+    orig_bytes = (out_dir / "quantitative_ms.parquet").read_bytes()
+    mf_data["files"]["quantitative_ms.parquet"]["sha256"] = hashlib.sha256(orig_bytes).hexdigest()
+    mf_data["files"]["quantitative_ms.parquet"]["size_bytes"] = len(orig_bytes)
+    mf_path.write_text(json.dumps(mf_data, indent=2) + "\n")
 
     # Tampering must be detected by verify_training_corpus
     (out_dir / "README.md").write_text("tampered\n")

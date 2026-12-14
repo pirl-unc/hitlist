@@ -11,7 +11,9 @@ import pandas as pd
 import pytest
 
 from hitlist.quantitative_ms import (
+    QUANTIFICATION_LEVEL_VALUES,
     QUANTITATIVE_MS_COLUMNS,
+    SCHEMA_VERSION,
     build_quantitative_ms,
     empty_quantitative_ms_frame,
     ingest_quantitative_ms_dataset,
@@ -41,6 +43,7 @@ from hitlist.quantitative_ms import (
     parse_wu_2019_lc_mrm_table,
     quantitative_ms_meta_path,
     quantitative_ms_path,
+    resolve_quantitative_ms_sample_links,
     summarize_quantitative_ms,
     validate_quantitative_ms_frame,
     write_quantitative_ms_parquet,
@@ -882,7 +885,7 @@ def test_quantitative_ms_partial_pathway_filters_and_validation(tmp_path: Path):
 
     out_pq = tmp_path / "qms_v2.parquet"
     meta = write_quantitative_ms_parquet(norm, out_path=out_pq)
-    assert meta["schema_version"] == 3
+    assert meta["schema_version"] == SCHEMA_VERSION
     assert meta["n_contrast_groups"] == 1
     assert meta["counts_by_pathway"] == {"endogenous_whole_cell": 2}
 
@@ -1965,3 +1968,225 @@ def test_nanaware_and_hap1_pool_and_b2m_control_semantics_817_726(tmp_path: Path
     assert hap1_df.loc["hap1_wildtype", "mhc_allele_set"] == "HLA-A*02:01;HLA-B*40:01;HLA-C*03:04"
     assert hap1_df.loc["hap1_b2m_ko", "mhc_allele_set"] == ""
     assert hap1_df.loc["hap1_b2m_ko", "mhc_construct"] == "none"
+
+
+def test_shotgun_ms_schema_v4_columns_roundtrip_and_validators(tmp_path: Path):
+    assert SCHEMA_VERSION == 4
+    shotgun_cols = {
+        "ms_sample_id",
+        "quantification_level",
+        "is_imputed",
+        "is_match_between_runs",
+        "n_supporting_psms",
+        "identification_qvalue",
+        "retention_time_min",
+        "ion_mobility_inv_k0",
+    }
+    assert shotgun_cols <= set(QUANTITATIVE_MS_COLUMNS)
+
+    empty = empty_quantitative_ms_frame()
+    assert str(empty["is_imputed"].dtype) == "boolean"
+    assert str(empty["is_match_between_runs"].dtype) == "boolean"
+    assert str(empty["n_supporting_psms"].dtype) == "Int64"
+    assert str(empty["identification_qvalue"].dtype) == "float64"
+
+    raw = pd.DataFrame(
+        [
+            {
+                "sample_id": "jy_rep1",
+                "sample_label": "JY_WT_1",
+                "condition_id": "jy_wt",
+                "peptide": "GILGFVFTL",
+                "value": 125000.0,
+                "quantification_level": "precursor",
+                "is_imputed": False,
+                "is_match_between_runs": True,
+                "n_supporting_psms": 7,
+                "identification_qvalue": 0.004,
+                "retention_time_min": 42.3,
+                "ion_mobility_inv_k0": 0.89,
+            },
+            {
+                "sample_id": "jy_rep1",
+                "sample_label": "JY_WT_1",
+                "condition_id": "jy_wt",
+                "peptide": "NLVPMVATV",
+                "value": 12.5,
+                "quantification_level": "peptide",
+                "is_imputed": True,
+                "is_match_between_runs": pd.NA,
+                "n_supporting_psms": pd.NA,
+                "identification_qvalue": float("nan"),
+                "retention_time_min": float("nan"),
+                "ion_mobility_inv_k0": float("nan"),
+            },
+        ]
+    )
+    frame = normalize_quantitative_table(
+        raw,
+        dataset_id="synthetic_pasef",
+        pmid=38480730,
+        mhc_class="I",
+        quantification_method="DDA_PASEF_MS1",
+        quantity_kind="intensity",
+        measurement_unit="arbitrary_intensity",
+        quantity_scale="raw",
+        value_col="value",
+        sample_id_col="sample_id",
+        sample_label_col="sample_label",
+        condition_id_col="condition_id",
+    )
+    # Assign explicit #1154 columns and verify Parquet roundtrip + filtering.
+    frame["quantification_level"] = pd.Series(["precursor", "peptide"], dtype="string")
+    frame["is_imputed"] = pd.Series([False, True], dtype="boolean")
+    frame["is_match_between_runs"] = pd.Series([True, pd.NA], dtype="boolean")
+    frame["n_supporting_psms"] = pd.Series([7, pd.NA], dtype="Int64")
+    frame["identification_qvalue"] = pd.Series([0.004, float("nan")], dtype="float64")
+    frame["retention_time_min"] = pd.Series([42.3, float("nan")], dtype="float64")
+    frame["ion_mobility_inv_k0"] = pd.Series([0.89, float("nan")], dtype="float64")
+    frame["ms_sample_id"] = pd.Series(
+        ["pmid38480730:abc123", "pmid38480730:abc123"], dtype="string"
+    )
+    validate_quantitative_ms_frame(frame)
+
+    out_pq = tmp_path / "qms_v4.parquet"
+    meta = write_quantitative_ms_parquet(frame, out_pq)
+    assert meta["schema_version"] == 4
+    assert meta["n_imputed_rows"] == 1
+    assert meta["n_mbr_rows"] == 1
+    assert meta["n_linked_ms_sample_rows"] == 2
+    assert meta["counts_by_quantification_level"] == {"peptide": 1, "precursor": 1}
+
+    loaded = load_quantitative_ms(out_pq)
+    assert len(loaded) == 2
+    assert bool(loaded.loc[loaded["peptide"] == "GILGFVFTL", "is_imputed"].iloc[0]) is False
+    assert bool(loaded.loc[loaded["peptide"] == "NLVPMVATV", "is_imputed"].iloc[0]) is True
+    assert pd.isna(loaded.loc[loaded["peptide"] == "NLVPMVATV", "is_match_between_runs"].iloc[0])
+    assert int(loaded.loc[loaded["peptide"] == "GILGFVFTL", "n_supporting_psms"].iloc[0]) == 7
+
+    no_imp = load_quantitative_ms(out_pq, exclude_imputed=True)
+    assert list(no_imp["peptide"]) == ["GILGFVFTL"]
+    prec_only = load_quantitative_ms(out_pq, quantification_level="precursor")
+    assert list(prec_only["peptide"]) == ["GILGFVFTL"]
+
+    # Legacy v3 Parquet without #1154 columns loads cleanly with safe nullable defaults.
+    v3_pq = tmp_path / "qms_v3_legacy.parquet"
+    loaded.drop(columns=sorted(shotgun_cols)).to_parquet(v3_pq, index=False)
+    from_v3 = load_quantitative_ms(v3_pq, verify_sha256=False)
+    assert shotgun_cols <= set(from_v3.columns)
+    assert (from_v3["quantification_level"] == "unknown").all()
+    assert from_v3["is_imputed"].isna().all()
+    assert from_v3["is_match_between_runs"].isna().all()
+
+    # Validator rejections
+    bad_ql = loaded.copy()
+    bad_ql.loc[0, "quantification_level"] = "invalid_level"
+    with pytest.raises(ValueError, match="quantification_level"):
+        validate_quantitative_ms_frame(bad_ql)
+
+    bad_psm = loaded.copy()
+    bad_psm.loc[0, "n_supporting_psms"] = -1
+    with pytest.raises(ValueError, match="n_supporting_psms"):
+        validate_quantitative_ms_frame(bad_psm)
+
+    bad_qval = loaded.copy()
+    bad_qval.loc[0, "identification_qvalue"] = 1.2
+    with pytest.raises(ValueError, match="identification_qvalue"):
+        validate_quantitative_ms_frame(bad_qval)
+
+    bad_rt = loaded.copy()
+    bad_rt.loc[0, "retention_time_min"] = -0.5
+    with pytest.raises(ValueError, match="retention_time_min"):
+        validate_quantitative_ms_frame(bad_rt)
+
+    bad_im = loaded.copy()
+    bad_im.loc[0, "ion_mobility_inv_k0"] = 0.0
+    with pytest.raises(ValueError, match="ion_mobility_inv_k0"):
+        validate_quantitative_ms_frame(bad_im)
+
+    bad_imp = loaded.copy()
+    bad_imp.loc[1, "value_status"] = "missing"
+    bad_imp.loc[1, "quantitative_value"] = float("nan")
+    bad_imp.loc[1, "is_imputed"] = True
+    with pytest.raises(ValueError, match="is_imputed=True"):
+        validate_quantitative_ms_frame(bad_imp)
+
+    assert "protein_group" in QUANTIFICATION_LEVEL_VALUES
+
+
+def test_resolve_quantitative_ms_sample_links_unique_only_and_skips_bulk():
+    samples = pd.DataFrame(
+        [
+            {
+                "sample_id": "pmid40113210:wt",
+                "pmid": 40113210,
+                "mhc_class": "I",
+                "condition_id": "hap1_wildtype",
+                "attributed_sample_label": "",
+                "sample_label": "HAP1 wildtype",
+            },
+            {
+                "sample_id": "pmid33025005:dp10a",
+                "pmid": 33025005,
+                "mhc_class": "II",
+                "condition_id": "dp10_a",
+                "attributed_sample_label": "DP10_A",
+                "sample_label": "DP10_A",
+            },
+            # Ambiguous condition (two samples share same pmid+class+condition_id)
+            {
+                "sample_id": "pmid25502872:s1",
+                "pmid": 25502872,
+                "mhc_class": "II",
+                "condition_id": "ebv_pool",
+                "attributed_sample_label": "",
+                "sample_label": "EBV pool",
+            },
+            {
+                "sample_id": "pmid25502872:s2",
+                "pmid": 25502872,
+                "mhc_class": "II",
+                "condition_id": "ebv_pool",
+                "attributed_sample_label": "",
+                "sample_label": "EBV pool",
+            },
+        ]
+    )
+    qms = pd.DataFrame(
+        [
+            # 1. Exact condition_id match -> linked
+            {
+                "pmid": 40113210,
+                "mhc_class": "I",
+                "measured_pool": "hla_class_i_elution",
+                "condition_id": "hap1_wildtype",
+                "sample_label": "WT_1",
+            },
+            # 2. Bulk proteomics -> never linked
+            {
+                "pmid": 40113210,
+                "mhc_class": "",
+                "measured_pool": "matched_bulk_proteomics",
+                "condition_id": "hap1_wildtype",
+                "sample_label": "WT_bulk",
+            },
+            # 3. Exact attributed_sample_label match (case-insensitive) -> linked
+            {
+                "pmid": 33025005,
+                "mhc_class": "II",
+                "measured_pool": "hla_class_ii_elution",
+                "condition_id": "",
+                "sample_label": "dp10_a",
+            },
+            # 4. Ambiguous condition_id -> stays unlinked ("")
+            {
+                "pmid": 25502872,
+                "mhc_class": "II",
+                "measured_pool": "hla_class_ii_elution",
+                "condition_id": "ebv_pool",
+                "sample_label": "EBV pool",
+            },
+        ]
+    )
+    links = resolve_quantitative_ms_sample_links(qms, samples).tolist()
+    assert links == ["pmid40113210:wt", "", "pmid33025005:dp10a", ""]

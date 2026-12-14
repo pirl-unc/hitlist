@@ -70,7 +70,20 @@ from .processing_assays import (
     LOD_BASIS_VALUES as LOD_BASIS_VALUES,
 )
 
-SCHEMA_VERSION: int = 3
+SCHEMA_VERSION: int = 4
+
+#: Allowed quantification granularities for unified quantitative MS records (#1154).
+QUANTIFICATION_LEVEL_VALUES: frozenset[str] = frozenset(
+    {
+        "peptide",
+        "peptidoform",
+        "precursor",
+        "ion",
+        "psm",
+        "protein_group",
+        "unknown",
+    }
+)
 
 #: Allowed measurement kinds for unified quantitative MS records.
 QUANTITY_KIND_VALUES: frozenset[str] = frozenset(
@@ -199,6 +212,15 @@ QUANTITATIVE_MS_COLUMNS: tuple[str, ...] = (
     "ip_antibody",
     "search_engine",
     "ms_id_evidence",
+    # Shotgun MS intensity granularity, transfer provenance & samples.parquet linkage (#1154)
+    "ms_sample_id",
+    "quantification_level",
+    "is_imputed",
+    "is_match_between_runs",
+    "n_supporting_psms",
+    "identification_qvalue",
+    "retention_time_min",
+    "ion_mobility_inv_k0",
 )
 
 _FLOAT_COLUMNS: frozenset[str] = frozenset(
@@ -209,9 +231,13 @@ _FLOAT_COLUMNS: frozenset[str] = frozenset(
         "inhibitor_concentration_um",
         "log2_fc_vs_control",
         "adj_pvalue",
+        "identification_qvalue",
+        "retention_time_min",
+        "ion_mobility_inv_k0",
     }
 )
-_INT_COLUMNS: frozenset[str] = frozenset({"pmid"})
+_INT_COLUMNS: frozenset[str] = frozenset({"pmid", "n_supporting_psms"})
+_BOOL_COLUMNS: frozenset[str] = frozenset({"is_imputed", "is_match_between_runs"})
 
 _BOUND_RE = re.compile(
     r"^\s*(?:<|<=|below\s+l?lo[dq]\s*[:=]?\s*)\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)\s*$",
@@ -271,6 +297,18 @@ def load_quantitative_ms_registry(path: str | Path | None = None) -> dict[str, d
         extraction = str(entry.get("extraction_method") or "unknown").strip()
         if extraction not in EXTRACTION_METHOD_VALUES:
             raise ValueError(f"Dataset {ds_id!r} declares unknown extraction_method {extraction!r}")
+        qlevel = str(entry.get("quantification_level") or "").strip()
+        if qlevel and qlevel not in QUANTIFICATION_LEVEL_VALUES:
+            raise ValueError(f"Dataset {ds_id!r} declares unknown quantification_level {qlevel!r}")
+        for bool_field in ("is_imputed", "is_match_between_runs"):
+            if (
+                bool_field in entry
+                and entry[bool_field] is not None
+                and not isinstance(entry[bool_field], bool)
+            ):
+                raise ValueError(
+                    f"Dataset {ds_id!r} field {bool_field!r} must be a boolean or null"
+                )
         declared_units = set(entry.get("measurement_units") or ())
         for idx, rule in enumerate(entry.get("lod_bounds") or ()):
             unit = str(rule.get("measurement_unit") or "").strip()
@@ -465,6 +503,31 @@ def _deterministic_measurement_id(dataset_id: str, parts: tuple[object, ...]) ->
     return f"qms:{dataset_id}:{digest}"
 
 
+def _coerce_nullable_bool_series(series: pd.Series) -> pd.Series:
+    """Coerce a Series to pandas nullable ``boolean`` dtype without turning NA into False."""
+    if str(series.dtype) == "boolean":
+        return series
+    out: list[Any] = []
+    for v in series.tolist():
+        if v is None or v is pd.NA:
+            out.append(pd.NA)
+        elif isinstance(v, (bool, np.bool_)):
+            out.append(bool(v))
+        elif isinstance(v, (float, np.floating)) and math.isnan(float(v)):
+            out.append(pd.NA)
+        else:
+            text = str(v).strip().lower()
+            if text in {"true", "1", "yes"}:
+                out.append(True)
+            elif text in {"false", "0", "no"}:
+                out.append(False)
+            elif text in {"", "na", "nan", "none", "null", "<na>"}:
+                out.append(pd.NA)
+            else:
+                raise ValueError(f"Invalid boolean value {v!r} in quantitative_ms frame")
+    return pd.Series(out, index=series.index, dtype="boolean")
+
+
 def empty_quantitative_ms_frame() -> pd.DataFrame:
     """Return an empty DataFrame matching :data:`QUANTITATIVE_MS_COLUMNS`."""
     data: dict[str, pd.Series] = {}
@@ -473,6 +536,8 @@ def empty_quantitative_ms_frame() -> pd.DataFrame:
             data[col] = pd.Series(dtype="float64")
         elif col in _INT_COLUMNS:
             data[col] = pd.Series(dtype="Int64")
+        elif col in _BOOL_COLUMNS:
+            data[col] = pd.Series(dtype="boolean")
         else:
             data[col] = pd.Series(dtype="string")
     return pd.DataFrame(data)
@@ -565,6 +630,43 @@ def validate_quantitative_ms_frame(df: pd.DataFrame) -> None:
         )
 
     validate_lod_bounds_frame(df, allow_upper_bound=False)
+
+    # #1154 shotgun MS intensity granularity, support & chromatography invariants
+    invalid_qlevels = (
+        set(df["quantification_level"].astype("string").fillna("").unique())
+        - QUANTIFICATION_LEVEL_VALUES
+    )
+    if invalid_qlevels:
+        raise ValueError(f"Invalid quantification_level value(s): {sorted(invalid_qlevels)}")
+
+    psms_s = pd.to_numeric(df["n_supporting_psms"], errors="coerce")
+    bad_psms = psms_s.notna() & (psms_s < 0)
+    if bad_psms.any():
+        raise ValueError(f"{int(bad_psms.sum())} row(s) have negative n_supporting_psms")
+
+    qval_s = pd.to_numeric(df["identification_qvalue"], errors="coerce")
+    bad_qval = qval_s.notna() & ((qval_s < 0.0) | (qval_s > 1.0))
+    if bad_qval.any():
+        raise ValueError(
+            f"{int(bad_qval.sum())} row(s) have out-of-range identification_qvalue outside [0, 1]"
+        )
+
+    rt_s = pd.to_numeric(df["retention_time_min"], errors="coerce")
+    bad_rt = rt_s.notna() & (rt_s < 0.0)
+    if bad_rt.any():
+        raise ValueError(f"{int(bad_rt.sum())} row(s) have negative retention_time_min")
+
+    im_s = pd.to_numeric(df["ion_mobility_inv_k0"], errors="coerce")
+    bad_im = im_s.notna() & (im_s <= 0.0)
+    if bad_im.any():
+        raise ValueError(f"{int(bad_im.sum())} row(s) have non-positive ion_mobility_inv_k0")
+
+    imp_s = _coerce_nullable_bool_series(df["is_imputed"])
+    bad_imp_missing = imp_s.fillna(False) & status_s.eq("missing")
+    if bad_imp_missing.any():
+        raise ValueError(
+            f"{int(bad_imp_missing.sum())} row(s) mark is_imputed=True while value_status='missing'"
+        )
 
 
 def _apply_partial_pathway_defaults(out: pd.DataFrame) -> None:
@@ -945,6 +1047,224 @@ def _apply_quantitative_ms_lod_defaults(out: pd.DataFrame) -> None:
         out.loc[clear_bounds, "lloq_value"] = np.nan
 
 
+def _apply_shotgun_metadata_defaults(out: pd.DataFrame) -> None:
+    """Populate deterministic #1154 quantification granularity & transfer provenance defaults."""
+    if out.empty:
+        return
+    registry = load_quantitative_ms_registry()
+
+    qlevel = out["quantification_level"].astype("string").fillna("").str.strip()
+    blank_ql = qlevel.eq("")
+    if blank_ql.any():
+        pool_s = out["measured_pool"].astype("string").fillna("")
+        pep_s = out["peptide"].astype("string").fillna("").str.strip()
+        pg_mask = blank_ql & pool_s.eq("matched_bulk_proteomics") & pep_s.eq("")
+        if pg_mask.any():
+            qlevel.loc[pg_mask] = "protein_group"
+
+        for ds_id in out.loc[qlevel.eq(""), "dataset_id"].dropna().unique():
+            reg_ql = str((registry.get(str(ds_id)) or {}).get("quantification_level") or "").strip()
+            if reg_ql:
+                ds_mask = qlevel.eq("") & out["dataset_id"].eq(ds_id)
+                if ds_mask.any():
+                    qlevel.loc[ds_mask] = reg_ql
+
+        rem = qlevel.eq("")
+        if rem.any():
+            kind_s = out["quantity_kind"].astype("string").fillna("")
+            charge_s = out["precursor_charge"].astype("string").fillna("").str.strip()
+            psm_mask = rem & kind_s.eq("psm_count")
+            if psm_mask.any():
+                qlevel.loc[psm_mask] = "peptide"
+            prec_mask = qlevel.eq("") & charge_s.ne("")
+            if prec_mask.any():
+                qlevel.loc[prec_mask] = "precursor"
+            qlevel.loc[qlevel.eq("")] = "unknown"
+    out["quantification_level"] = qlevel
+
+    # Populate nullable boolean study defaults only where explicitly declared in YAML.
+    for bool_col in ("is_imputed", "is_match_between_runs"):
+        ser = _coerce_nullable_bool_series(out[bool_col])
+        na_mask = ser.isna()
+        if na_mask.any():
+            for ds_id in out.loc[na_mask, "dataset_id"].dropna().unique():
+                reg_val = (registry.get(str(ds_id)) or {}).get(bool_col)
+                if isinstance(reg_val, bool):
+                    fill_mask = ser.isna() & out["dataset_id"].eq(ds_id)
+                    if fill_mask.any():
+                        ser.loc[fill_mask] = reg_val
+        out[bool_col] = ser
+
+    # Backfill n_supporting_psms on psm_count rows where exact non-negative integer count is known.
+    psm_na = out["n_supporting_psms"].isna()
+    if psm_na.any():
+        is_psm = (
+            psm_na
+            & out["quantity_kind"].astype("string").eq("psm_count")
+            & out["value_status"].astype("string").isin({"observed", "zero_reported"})
+            & out["quantitative_value"].notna()
+        )
+        if is_psm.any():
+            vals = out.loc[is_psm, "quantitative_value"].to_numpy(dtype="float64")
+            exact_nonneg = np.isfinite(vals) & (vals >= 0.0) & (vals == np.floor(vals))
+            if exact_nonneg.any():
+                fill_idx = out.index[is_psm][exact_nonneg]
+                out.loc[fill_idx, "n_supporting_psms"] = pd.Series(
+                    vals[exact_nonneg].astype("int64"), index=fill_idx, dtype="Int64"
+                )
+
+
+_NON_LINKABLE_POOLS: frozenset[str] = frozenset(
+    {
+        "matched_bulk_proteomics",
+        "mapp_capture_control",
+        "proteasome_associated_peptides",
+        "native_extracellular_lymph_peptides",
+        "iso18_direct_spike_calibration",
+        "iso18_hipmhc_calibration",
+        "surequant_internal_standard_transition",
+        "hla_class_i_elution_differential_contrast",
+        "hla_class_ii_elution_differential_contrast",
+    }
+)
+
+
+def resolve_quantitative_ms_sample_links(
+    qms_df: pd.DataFrame,
+    samples_df: pd.DataFrame,
+) -> pd.Series:
+    """Deterministically map MHC-eluted quantitative MS arms to canonical ``samples.sample_id`` (#1154).
+
+    Never fabricates or arbitrarily picks among ambiguous sample candidates: a link is emitted
+    only when an MHC-eluted row matches **exactly one** row in ``samples_df`` by:
+      1. ``(pmid, mhc_class, condition_id)``
+      2. ``(pmid, mhc_class, attributed_sample_label.lower())`` vs ``sample_label.lower()``
+      3. ``(pmid, mhc_class, sample_label.lower())`` vs ``sample_label.lower()``
+
+    Pre-populated non-empty ``ms_sample_id`` values on ``qms_df`` are preserved verbatim so
+    downstream referential-integrity audits catch stale or orphan explicit IDs.
+    """
+    if qms_df.empty:
+        return pd.Series(dtype="string")
+
+    existing = (
+        qms_df["ms_sample_id"].astype("string").fillna("").str.strip()
+        if "ms_sample_id" in qms_df.columns
+        else pd.Series("", index=qms_df.index, dtype="string")
+    )
+    if (
+        samples_df.empty
+        or "sample_id" not in samples_df.columns
+        or "pmid" not in samples_df.columns
+    ):
+        return existing
+
+    # Build strict 1-to-1 lookup indices on samples_df.
+    cond_candidates: dict[tuple[int, str, str], set[str]] = {}
+    attr_candidates: dict[tuple[int, str, str], set[str]] = {}
+    label_candidates: dict[tuple[int, str, str], set[str]] = {}
+
+    s_pmids = pd.to_numeric(samples_df["pmid"], errors="coerce")
+    s_ids = samples_df["sample_id"].astype("string").fillna("").str.strip()
+    s_cls = (
+        samples_df["mhc_class"].astype("string").fillna("").str.strip()
+        if "mhc_class" in samples_df.columns
+        else pd.Series("", index=samples_df.index, dtype="string")
+    )
+    s_cond = (
+        samples_df["condition_id"].astype("string").fillna("").str.strip()
+        if "condition_id" in samples_df.columns
+        else pd.Series("", index=samples_df.index, dtype="string")
+    )
+    s_attr = (
+        samples_df["attributed_sample_label"].astype("string").fillna("").str.strip().str.lower()
+        if "attributed_sample_label" in samples_df.columns
+        else pd.Series("", index=samples_df.index, dtype="string")
+    )
+    s_lbl = (
+        samples_df["sample_label"].astype("string").fillna("").str.strip().str.lower()
+        if "sample_label" in samples_df.columns
+        else pd.Series("", index=samples_df.index, dtype="string")
+    )
+
+    for p_val, sid, cls, cond, attr, lbl in zip(
+        s_pmids.tolist(),
+        s_ids.tolist(),
+        s_cls.tolist(),
+        s_cond.tolist(),
+        s_attr.tolist(),
+        s_lbl.tolist(),
+        strict=False,
+    ):
+        if pd.isna(p_val) or not sid or not cls:
+            continue
+        p = int(p_val)
+        if cond:
+            cond_candidates.setdefault((p, cls, cond), set()).add(sid)
+        if attr:
+            attr_candidates.setdefault((p, cls, attr), set()).add(sid)
+        if lbl:
+            label_candidates.setdefault((p, cls, lbl), set()).add(sid)
+
+    unique_cond = {k: next(iter(v)) for k, v in cond_candidates.items() if len(v) == 1}
+    unique_attr = {k: next(iter(v)) for k, v in attr_candidates.items() if len(v) == 1}
+    unique_label = {k: next(iter(v)) for k, v in label_candidates.items() if len(v) == 1}
+
+    q_pmids = (
+        pd.to_numeric(qms_df["pmid"], errors="coerce")
+        if "pmid" in qms_df.columns
+        else pd.Series(pd.NA, index=qms_df.index)
+    )
+    q_cls = (
+        qms_df["mhc_class"].astype("string").fillna("").str.strip()
+        if "mhc_class" in qms_df.columns
+        else pd.Series("", index=qms_df.index, dtype="string")
+    )
+    q_pool = (
+        qms_df["measured_pool"].astype("string").fillna("").str.strip()
+        if "measured_pool" in qms_df.columns
+        else pd.Series("", index=qms_df.index, dtype="string")
+    )
+    q_cond = (
+        qms_df["condition_id"].astype("string").fillna("").str.strip()
+        if "condition_id" in qms_df.columns
+        else pd.Series("", index=qms_df.index, dtype="string")
+    )
+    q_lbl = (
+        qms_df["sample_label"].astype("string").fillna("").str.strip().str.lower()
+        if "sample_label" in qms_df.columns
+        else pd.Series("", index=qms_df.index, dtype="string")
+    )
+
+    resolved: list[str] = []
+    for cur, p_val, cls, pool, cond, lbl in zip(
+        existing.tolist(),
+        q_pmids.tolist(),
+        q_cls.tolist(),
+        q_pool.tolist(),
+        q_cond.tolist(),
+        q_lbl.tolist(),
+        strict=False,
+    ):
+        if cur:
+            resolved.append(cur)
+            continue
+        if pd.isna(p_val) or cls not in {"I", "II", "non-classical"} or pool in _NON_LINKABLE_POOLS:
+            resolved.append("")
+            continue
+        p = int(p_val)
+        matched = ""
+        if cond and (p, cls, cond) in unique_cond:
+            matched = unique_cond[(p, cls, cond)]
+        elif lbl and (p, cls, lbl) in unique_attr:
+            matched = unique_attr[(p, cls, lbl)]
+        elif lbl and (p, cls, lbl) in unique_label:
+            matched = unique_label[(p, cls, lbl)]
+        resolved.append(matched)
+
+    return pd.Series(resolved, index=qms_df.index, dtype="string")
+
+
 def _finalize_quantitative_frame(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return empty_quantitative_ms_frame()
@@ -960,6 +1280,11 @@ def _finalize_quantitative_frame(df: pd.DataFrame) -> pd.DataFrame:
                 out[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
             else:
                 out[col] = pd.Series(pd.NA, index=df.index, dtype="Int64")
+        elif col in _BOOL_COLUMNS:
+            if col in df.columns:
+                out[col] = _coerce_nullable_bool_series(df[col])
+            else:
+                out[col] = pd.Series(pd.NA, index=df.index, dtype="boolean")
         else:
             if col in df.columns:
                 out[col] = df[col].astype("string").fillna("")
@@ -967,6 +1292,7 @@ def _finalize_quantitative_frame(df: pd.DataFrame) -> pd.DataFrame:
                 out[col] = pd.Series("", index=df.index, dtype="string")
     out = out.reset_index(drop=True)
     _apply_partial_pathway_defaults(out)
+    _apply_shotgun_metadata_defaults(out)
     _apply_quantitative_ms_lod_defaults(out)
     validate_quantitative_ms_frame(out)
     return out
@@ -1438,6 +1764,8 @@ def load_quantitative_ms(
     perturbation_mode: str | list[str] | None = None,
     included_stage: str | None = None,
     excluded_stage: str | None = None,
+    quantification_level: str | list[str] | None = None,
+    exclude_imputed: bool = False,
     observed_only: bool = False,
     verify_sha256: bool = True,
 ) -> pd.DataFrame:
@@ -1459,6 +1787,19 @@ def load_quantitative_ms(
                     )
 
     df = pd.read_parquet(target)
+    # Backward compatibility with pre-v4 Parquet files lacking #1154 shotgun columns.
+    for col in QUANTITATIVE_MS_COLUMNS:
+        if col not in df.columns:
+            if col in _FLOAT_COLUMNS:
+                df[col] = pd.Series(np.nan, index=df.index, dtype="float64")
+            elif col in _INT_COLUMNS:
+                df[col] = pd.Series(pd.NA, index=df.index, dtype="Int64")
+            elif col in _BOOL_COLUMNS:
+                df[col] = pd.Series(pd.NA, index=df.index, dtype="boolean")
+            elif col == "quantification_level":
+                df[col] = pd.Series("unknown", index=df.index, dtype="string")
+            else:
+                df[col] = pd.Series("", index=df.index, dtype="string")
     if dataset_id is not None:
         ds_set = {dataset_id} if isinstance(dataset_id, str) else set(dataset_id)
         df = df[df["dataset_id"].isin(ds_set)]
@@ -1507,6 +1848,15 @@ def load_quantitative_ms(
                 lambda v: excluded_stage in split_machinery_tokens(v)
             )
         ]
+    if quantification_level is not None and "quantification_level" in df.columns:
+        ql_set = (
+            {quantification_level}
+            if isinstance(quantification_level, str)
+            else set(quantification_level)
+        )
+        df = df[df["quantification_level"].isin(ql_set)]
+    if exclude_imputed and "is_imputed" in df.columns:
+        df = df[~_coerce_nullable_bool_series(df["is_imputed"]).fillna(False)]
     if observed_only:
         df = df[df["value_status"].isin({"observed", "zero_reported"})]
     return df.reset_index(drop=True)
@@ -1527,8 +1877,12 @@ def summarize_quantitative_ms(df: pd.DataFrame) -> dict[str, Any]:
             "counts_by_pool": {},
             "counts_by_pathway": {},
             "counts_by_lod_basis": {},
+            "counts_by_quantification_level": {},
             "n_rows_with_lod_value": 0,
             "n_rows_with_lloq_value": 0,
+            "n_imputed_rows": 0,
+            "n_mbr_rows": 0,
+            "n_linked_ms_sample_rows": 0,
             "by_dataset": [],
         }
     has_pw = "processing_pathway" in df.columns
@@ -1589,11 +1943,29 @@ def summarize_quantitative_ms(df: pd.DataFrame) -> dict[str, Any]:
         "counts_by_lod_basis": {str(k): int(v) for k, v in df["lod_basis"].value_counts().items()}
         if "lod_basis" in df.columns
         else {},
+        "counts_by_quantification_level": {
+            str(k): int(v) for k, v in df["quantification_level"].value_counts().items()
+        }
+        if "quantification_level" in df.columns
+        else {},
         "n_rows_with_lod_value": int(df["lod_value"].notna().sum())
         if "lod_value" in df.columns
         else 0,
         "n_rows_with_lloq_value": int(df["lloq_value"].notna().sum())
         if "lloq_value" in df.columns
+        else 0,
+        "n_imputed_rows": int(_coerce_nullable_bool_series(df["is_imputed"]).fillna(False).sum())
+        if "is_imputed" in df.columns
+        else 0,
+        "n_mbr_rows": int(
+            _coerce_nullable_bool_series(df["is_match_between_runs"]).fillna(False).sum()
+        )
+        if "is_match_between_runs" in df.columns
+        else 0,
+        "n_linked_ms_sample_rows": int(
+            df["ms_sample_id"].astype("string").fillna("").str.strip().ne("").sum()
+        )
+        if "ms_sample_id" in df.columns
         else 0,
         "by_dataset": by_dataset,
     }
