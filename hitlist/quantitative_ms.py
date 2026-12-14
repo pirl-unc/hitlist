@@ -6359,7 +6359,11 @@ def parse_meurer_2021_dp_dm_supplements(source_dir: str | Path) -> pd.DataFrame:
         bioreps = labels.str.rsplit("_", n=1).str[-1]
         psms = pd.to_numeric(df["n_supporting_psms"], errors="coerce").astype("Int64")
         vals = psms.astype("float64")
-        qvals = pd.to_numeric(df.get("native_target_fpr_high"), errors="coerce").astype("float64")
+        qvals = (
+            pd.to_numeric(df["native_target_fpr_high"], errors="coerce").astype("float64")
+            if "native_target_fpr_high" in df.columns
+            else pd.Series(np.nan, index=df.index, dtype="float64")
+        )
         acqs = (
             df["source_acquisitions"].astype("string").fillna("")
             if "source_acquisitions" in df.columns
