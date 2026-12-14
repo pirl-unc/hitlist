@@ -31,7 +31,11 @@ from hitlist.quantitative_ms import (
     parse_bergseng_2015_dq_workbook,
     parse_chen_2020_b51_erap1_workbook,
     parse_goldberg_2025_mapp_zip,
+    parse_gomez_zepeda_2024_pasef_zips,
     parse_hap1_supplement_tables,
+    parse_meurer_2021_dp_dm_supplements,
+    parse_motz_2022_pig_sla_supplement,
+    parse_nielsen_2018_bola_supplement,
     parse_olsson_2022_dodm_ratio_workbook,
     parse_pollock_2021_tomahaq_tables,
     parse_quantitative_cell,
@@ -383,6 +387,10 @@ def test_ingestible_registry_lists_public_studies():
         "wolf_levy_2018_mapp_epoxomicin",
         "wolf_levy_2018_mapp_cytokine_timecourse",
         "welsh_2020_h2o_ko",
+        "meurer_2021_dp_dm",
+        "nielsen_2018_bola_class1",
+        "motz_2022_pig_sla_class1",
+        "gomez_zepeda_2024_pasef",
     }
     reg = load_quantitative_ms_registry()
     assert reg["wu_2019_lc_mrm"]["organism_name"] == "Mus musculus"
@@ -2190,3 +2198,169 @@ def test_resolve_quantitative_ms_sample_links_unique_only_and_skips_bulk():
     )
     links = resolve_quantitative_ms_sample_links(qms, samples).tolist()
     assert links == ["pmid40113210:wt", "", "pmid33025005:dp10a", ""]
+
+
+def test_wave1_shotgun_ms_supplements_and_wave2_audit_registry(tmp_path: Path):
+    import zipfile
+
+    registry = load_quantitative_ms_registry()
+    for ds_id in (
+        "meurer_2021_dp_dm",
+        "nielsen_2018_bola_class1",
+        "motz_2022_pig_sla_class1",
+        "gomez_zepeda_2024_pasef",
+    ):
+        assert ds_id in registry
+        assert registry[ds_id]["ingestion_status"] == "ingestible"
+    for ds_id, expected_status in (
+        ("psoriatic_arthritis_2026_pasef", "wave2_audited_ready"),
+        ("pxd051490_slp_dia_dda", "wave2_audited_ready"),
+        ("chong_2018_ht_immunopeptidomics", "wave2_audited_ready"),
+        ("de_beijer_2022_hbv_hepatocytes", "wave2_audited_ready"),
+        ("sarkizova_2020_monoallelic_hla1", "wave2_massive_ftps_ready"),
+        ("strazar_2023_monoallelic_hla2", "wave2_massive_ftps_ready"),
+        ("marcu_2021_hla_ligand_atlas", "wave2_pride_mzid_psm_only"),
+        ("chong_2022_uorf_cancer_atlas", "wave2_pride_msf_only"),
+    ):
+        assert registry[ds_id]["ingestion_status"] == expected_status
+
+    # Synthetic hermetic Wave 1 supplement fixtures (full reference data lives in integration).
+    sup_dir = tmp_path / "sup"
+    sup_dir.mkdir()
+    pd.DataFrame(
+        [
+            {
+                "peptide": "AAAKASSPPGTLPKGA",
+                "mhc_class": "II",
+                "mhc_restriction": "HLA-DPA1*02:01/HLA-DPB1*10:01",
+                "peptide_modifications": "",
+                "attributed_sample_label": "DP10_A",
+                "native_target_fpr_high": 0.01,
+                "n_supporting_psms": 2,
+                "source_acquisitions": '["OEI21959"]',
+                "native_protein_annotations": '[{"ProteinID":1}]',
+            }
+        ]
+    ).to_csv(sup_dir / "meurer_2021_dp_dm_dp10_a.csv.gz", index=False, compression="gzip")
+    pd.DataFrame(
+        [
+            {
+                "peptide": "AAEKNSTIVFPLPI",
+                "mhc_class": "II",
+                "mhc_restriction": "HLA-DPA1*02:01/HLA-DPB1*10:01",
+                "peptide_modifications": "",
+                "attributed_sample_label": "DP10_DM_A",
+                "native_target_fpr_high": 0.01,
+                "n_supporting_psms": 5,
+                "source_acquisitions": '["OEI21920"]',
+                "native_protein_annotations": '[{"ProteinID":2}]',
+            }
+        ]
+    ).to_csv(sup_dir / "meurer_2021_dp_dm_dp10_dm_a.csv.gz", index=False, compression="gzip")
+
+    meurer = parse_meurer_2021_dp_dm_supplements(sup_dir)
+    assert len(meurer) == 2
+    assert (meurer["quantity_kind"] == "psm_count").all()
+    assert (meurer["quantification_level"] == "peptide").all()
+    assert meurer["n_supporting_psms"].tolist() == [2, 5]
+    assert meurer["identification_qvalue"].tolist() == pytest.approx([0.01, 0.01])
+    assert set(meurer["condition_id"]) == {"dp10_a", "dp10_dm_a"}
+    assert (meurer.loc[meurer["condition_id"] == "dp10_a", "absent_machinery"] == "HLA-DM").all()
+    assert (
+        meurer.loc[meurer["condition_id"] == "dp10_dm_a", "control_condition_id"] == "dp10_a"
+    ).all()
+
+    pd.DataFrame(
+        [
+            {
+                "peptide": "AAFKRWHFETL",
+                "mhc_class": "I",
+                "mhc_restriction": "BoLA-6*013:01",
+                "host_mhc_types": "BoLA-6*013:01",
+                "attributed_sample_label": "641_A18_Tpm (BoLA-I A18)",
+                "source_accession": "PXD008151",
+                "source_file": "641_A18_Tpm.mzid",
+                "max_peaks_score": 42.5,
+                "n_supporting_psms": 3,
+                "is_potential_contaminant": False,
+            }
+        ]
+    ).to_csv(sup_dir / "nielsen_2018_bola_class1.csv.gz", index=False, compression="gzip")
+    nielsen = parse_nielsen_2018_bola_supplement(sup_dir)
+    assert len(nielsen) == 1
+    assert nielsen.loc[0, "mhc_species"] == "Bos taurus"
+    assert nielsen.loc[0, "condition_id"] == "bola_641_a18_tpm"
+    assert int(nielsen.loc[0, "n_supporting_psms"]) == 3
+
+    pd.DataFrame(
+        [
+            {
+                "peptide": "ALPFTLPNYR",
+                "mhc_class": "I",
+                "mhc_restriction": "SLA class I",
+                "attributed_sample_label": "PAM PRRSV-1 AUT15-33-infected (SLA-I Lr-Hp 35.0/24.0 mod)",
+                "source_organism": "Betaarterivirus suid 1",
+                "peptide_modifications": "",
+                "source_file": "2022_MSresults_AUT1533.mzid.gz",
+                "replicate_runs": "B06;B08",
+                "max_peptideshaker_score": 11.06,
+                "n_supporting_psms": 2,
+                "protein_accessions": "QNH67644.1",
+            },
+            {
+                "peptide": "GLLHILIFL",
+                "mhc_class": "I",
+                "mhc_restriction": "SLA class I",
+                "attributed_sample_label": "PAM mock-infected (SLA-I Lr-Hp 35.0/24.0 mod)",
+                "source_organism": "Sus scrofa",
+                "peptide_modifications": "Oxidation",
+                "source_file": "2022_MSresults_mock.mzid.gz",
+                "replicate_runs": "B01",
+                "max_peptideshaker_score": 14.56,
+                "n_supporting_psms": 4,
+                "protein_accessions": "P12345",
+            },
+        ]
+    ).to_csv(sup_dir / "motz_2022_pig_sla_class1.csv.gz", index=False, compression="gzip")
+    motz = parse_motz_2022_pig_sla_supplement(sup_dir)
+    assert len(motz) == 2
+    assert (motz["mhc_species"] == "Sus scrofa").all()
+    assert (motz["quantification_level"] == "peptidoform").all()
+    assert set(motz["source_organism"]) == {"Sus scrofa", "Betaarterivirus suid 1"}
+    assert (
+        motz.loc[motz["condition_id"] == "motz_2022_pam_prrsv_aut1533", "control_condition_id"]
+        == "motz_2022_pam_mock"
+    ).all()
+
+    # Synthetic Gomez-Zepeda 2024 S4 + S6 DDA-PASEF zips exercise RT, 1/K0, q-value & Area==0.
+    s4_csv = (
+        "Condition,TIMS_ramp,Cell.Line,Polygon,BioReplicate,Sample,Accession,OrganismFirst,"
+        "TechReplicate,Precursor_Id,Sequence,PTM,Charge,RT,invk0,Source_File_ID,Area\n"
+        "300ms_JY_Thunder,300ms,JY,Thunder,JY,300ms_JY_Thunder_1,P01624,HUMAN,1,101,GILGFVFTL,,2,42.5,0.88,run1.d,12500.0\n"
+        "300ms_Plasma_None,300ms,Plasma,,Plasma,300ms_Plasma_None_1,P01624,HUMAN,1,102,NLVPMVATV,,2,55.1,0.91,run2.d,0\n"
+    )
+    s6_csv = (
+        "Condition,ConditionGenotype,Cell.Line,Genotype,BioReplicate,Sample,Accession,OrganismFirst,"
+        "TechReplicate,Precursor_Id,Sequence,PTM,Charge,RT,invk0,Source_File_ID,mokapot_q_value,Area\n"
+        "JY_S,JY_S1,JY,S1,JY_S1_1,JY_S1_1_1,P0DTC2,SARS2,1,201,YLQPRTFLL,,2,61.2,0.95,run3.d,0.002,84200.5\n"
+    )
+    with zipfile.ZipFile(tmp_path / "41467_2024_46380_MOESM7_ESM.zip", "w") as zf:
+        zf.writestr("S4_pep_all_06154.csv", s4_csv)
+    with zipfile.ZipFile(tmp_path / "41467_2024_46380_MOESM9_ESM.zip", "w") as zf:
+        zf.writestr("S6_pep_all_06133b.csv", s6_csv)
+
+    gomez = parse_gomez_zepeda_2024_pasef_zips(tmp_path)
+    assert len(gomez) == 3
+    assert (gomez["quantification_level"] == "precursor").all()
+    assert (gomez["is_imputed"] == False).all()  # noqa: E712
+    assert (gomez["is_match_between_runs"] == False).all()  # noqa: E712
+    assert gomez["retention_time_min"].notna().all()
+    assert gomez["ion_mobility_inv_k0"].notna().all()
+    zero_row = gomez[gomez["peptide"] == "NLVPMVATV"].iloc[0]
+    assert zero_row["value_status"] == "zero_reported"
+    assert zero_row["mhc_allele_set"] == ""
+    sars_row = gomez[gomez["peptide"] == "YLQPRTFLL"].iloc[0]
+    assert sars_row["source_organism"] == "Severe acute respiratory syndrome coronavirus 2"
+    assert sars_row["identification_qvalue"] == pytest.approx(0.002)
+    assert sars_row["control_condition_id"] == "gomez_2024_jy_wt"
+    assert sars_row["mhc_allele_set"] == "HLA-A*02:01;HLA-B*07:02;HLA-C*07:02"
