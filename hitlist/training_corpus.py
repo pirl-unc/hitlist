@@ -739,9 +739,59 @@ def _harmonize_processing_assays_frame(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def _harmonize_quantitative_ms_frame(df: pd.DataFrame) -> pd.DataFrame:
+def _harmonize_quantitative_ms_frame(
+    df: pd.DataFrame,
+    samples_df: pd.DataFrame | None = None,
+) -> pd.DataFrame:
     """Harmonize quantitative_ms onto unified v2 fact & quantitative column names."""
     out = df.copy()
+    # Ensure #1154 shotgun MS intensity & linkage columns exist even on pre-v4 inputs.
+    had_qlevel = "quantification_level" in out.columns
+    for col in ("ms_sample_id", "quantification_level"):
+        if col not in out.columns:
+            out[col] = pd.Series("", index=out.index, dtype="string")
+    for col in ("is_imputed", "is_match_between_runs"):
+        if col not in out.columns:
+            out[col] = pd.Series(pd.NA, index=out.index, dtype="boolean")
+        else:
+            out[col] = quantitative_ms._coerce_nullable_bool_series(out[col])
+    if "n_supporting_psms" not in out.columns:
+        out["n_supporting_psms"] = pd.Series(pd.NA, index=out.index, dtype="Int64")
+    else:
+        out["n_supporting_psms"] = pd.to_numeric(out["n_supporting_psms"], errors="coerce").astype(
+            "Int64"
+        )
+    for col in ("identification_qvalue", "retention_time_min", "ion_mobility_inv_k0"):
+        if col not in out.columns:
+            out[col] = pd.Series(np.nan, index=out.index, dtype="float64")
+        else:
+            out[col] = pd.to_numeric(out[col], errors="coerce").astype("float64")
+    if not had_qlevel and "dataset_id" in out.columns:
+        added_temp_cols: list[str] = []
+        for req_col in (
+            "measured_pool",
+            "peptide",
+            "precursor_charge",
+            "value_status",
+            "quantity_kind",
+        ):
+            if req_col not in out.columns:
+                out[req_col] = pd.Series("", index=out.index, dtype="string")
+                added_temp_cols.append(req_col)
+        if "quantitative_value" not in out.columns:
+            out["quantitative_value"] = pd.Series(np.nan, index=out.index, dtype="float64")
+            added_temp_cols.append("quantitative_value")
+        quantitative_ms._apply_shotgun_metadata_defaults(out)
+        if added_temp_cols:
+            out = out.drop(columns=added_temp_cols)
+    else:
+        ql = out["quantification_level"].astype("string").fillna("").str.strip()
+        ql = ql.where(ql.ne(""), "unknown")
+        out["quantification_level"] = ql
+
+    if samples_df is not None and not samples_df.empty:
+        out["ms_sample_id"] = quantitative_ms.resolve_quantitative_ms_sample_links(out, samples_df)
+
     rename_map = {
         "quantitative_value": "measurement_value",
         "quantity_kind": "measurement_kind",
@@ -803,6 +853,7 @@ def _render_readme(manifest: dict[str, Any]) -> str:
             "## Join Keys",
             "",
             "- `ms_presentation.sample_id` → `samples.sample_id` (conditions, MS instrument/antibody/FDR, species context, RNA anchor).",
+            "- `quantitative_ms.ms_sample_id` → `samples.sample_id` (canonical 1-to-1 MHC elution arm link when a quantitative cohort overlaps `ms_presentation.parquet`; empty for bulk proteomics / MAPP / unmatched arms; `#1154`).",
             "- `(ms_presentation.peptide, samples.proteome_id)` → `peptide_mappings.(peptide, proteome_id)` (full multi-mapping protein/gene/flank lookup).",
             "- `(samples.line_key / quantitative_ms.line_key, gene_id)` → `line_expression.(line_key, gene_id)` (baseline RNA TPM).",
             "- `(samples.cell_line_name / quantitative_ms.cell_line_name, gene_name)` → `bulk_proteomics.(cell_line_name, gene_name)` (baseline shotgun protein/peptide abundance).",
@@ -961,7 +1012,7 @@ def export_training_corpus(
         if target_class:
             qms_df = qms_df[qms_df["mhc_class"].astype(str).isin([target_class, ""])].copy()
         qms_df = _enrich_quantitative_ms_expression_anchors(qms_df)
-        qms_df = _harmonize_quantitative_ms_frame(qms_df)
+        qms_df = _harmonize_quantitative_ms_frame(qms_df, samples_df=samples_df)
     else:
         qms_df = pd.DataFrame()
 
@@ -1393,6 +1444,28 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
         raise ValueError(
             f"ms_presentation.parquet has {len(orphan_sids)} orphan sample_id values not in samples.parquet"
         )
+
+    # Verify quantitative_ms.ms_sample_id FK completeness against samples (#1154)
+    if "quantitative_ms.parquet" in manifest["files"]:
+        qms_cols = set(manifest["files"]["quantitative_ms.parquet"]["columns"])
+        if "ms_sample_id" in qms_cols:
+            qms_sids = {
+                s
+                for s in pd.read_parquet(
+                    root / "quantitative_ms.parquet", columns=["ms_sample_id"]
+                )["ms_sample_id"]
+                .dropna()
+                .astype(str)
+                .str.strip()
+                .unique()
+                if s
+            }
+            orphan_qms_sids = qms_sids - samp_sids
+            if orphan_qms_sids:
+                raise ValueError(
+                    f"quantitative_ms.parquet has {len(orphan_qms_sids)} orphan ms_sample_id "
+                    f"values not in samples.parquet: {sorted(orphan_qms_sids)[:5]}"
+                )
 
     # Verify alleles.parquet remains reference-only (no duplicated sequence columns)
     if "alleles.parquet" in manifest["files"]:

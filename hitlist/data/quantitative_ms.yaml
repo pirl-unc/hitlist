@@ -14,6 +14,8 @@ studies:
     study_label: "Shapiro 2025 — HAP1 HLA-I antigen processing KO quantitative panel"
     source_adapter: hap1_quantitative
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
@@ -158,6 +160,8 @@ studies:
     study_label: "Nanaware 2024 — Human native lymph & mouse DC MHC-II quantities"
     source_adapter: nanaware_lymph
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
@@ -242,6 +246,9 @@ studies:
     study_label: "Stopfer 2020 — hipMHC+TMT perturbation & absolute fmol quantification"
     source_adapter: stopfer_2020_hipmhc
     ingestion_status: "ingestible"
+    quantification_level: "peptidoform"
+    is_imputed: false
+    is_match_between_runs: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
@@ -421,6 +428,9 @@ studies:
     study_label: "Stopfer 2021 — SureQuant-IsoMHC targeted & discovery HLA-I quantification"
     source_adapter: stopfer_2021_surequant
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
+    is_match_between_runs: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
@@ -540,6 +550,9 @@ studies:
     study_label: "Pollock 2021 — TOMAHAQ & untargeted TMT neoepitope quantification (MC38)"
     source_adapter: pollock_2021_tomahaq
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
+    is_match_between_runs: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
@@ -646,6 +659,9 @@ studies:
     study_label: "Wu 2019 — LC-MRM absolute copies-per-cell influenza MHC-I quantification"
     source_adapter: wu_2019_lc_mrm
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
+    is_match_between_runs: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
@@ -750,6 +766,8 @@ studies:
     study_label: "Temponeras 2022 — MOLT-4 selective ERAP2 inhibitor (DG011A) immunopeptidome"
     source_adapter: temponeras_2022_erap2i
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
@@ -816,6 +834,8 @@ studies:
     study_label: "A-375 2025 — ERAP1 KO & allosteric inhibitor (compound 3) DIA immunopeptidome"
     source_adapter: a375_2025_erap1_ko_inh
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
@@ -913,6 +933,9 @@ studies:
     study_label: "Tsao 2024 — HLA-E VL9 AQUA absolute fmol across ERAP1/ERAP2/double KO"
     source_adapter: tsao_2024_erap_hlae
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
+    is_match_between_runs: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
@@ -975,6 +998,8 @@ studies:
     study_label: "Chen 2020 — Monoallelic HeLa HLA-B*51:01 ERAP1 knockdown immunopeptidome"
     source_adapter: chen_2020_b51_erap1_kd
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "mhc_transfectant"
     extraction_method: "whole_cell_ip"
@@ -1031,6 +1056,8 @@ studies:
     study_label: "Sanz-Bravo 2018b — HLA-A*29:02 PF-GFP vs PF-ERAP2 overexpression (PXD007679)"
     source_adapter: sanz_bravo_2018b_erap2_oe
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
@@ -1122,6 +1149,9 @@ studies:
     study_label: "Kaur 2023 — 721.221 HLA-B*44:02 vs HLA-B*44:05 (+/- tapasin KO) immunopeptidome"
     source_adapter: kaur_2023_b44_tapasin
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
+    is_match_between_runs: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "mhc_transfectant"
     extraction_method: "whole_cell_ip"
@@ -1191,6 +1221,9 @@ studies:
     study_label: "PXD054743 — 721.220 HLA-B*44:02+tsn vs B*44:05+tsn vs B*44:05-W147A (tapasin-null)"
     source_adapter: pxd054743_b44_tapasin_focusing
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
+    is_match_between_runs: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "mhc_transfectant"
     extraction_method: "whole_cell_ip"
@@ -1250,6 +1283,8 @@ studies:
     study_label: "Aflalo 2025 — HeLaM HLA-B*44:02 & B*44:05 TAPBPR WT vs KD immunopeptidome"
     source_adapter: aflalo_2025_b44_tapbpr
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "mhc_transfectant"
     extraction_method: "whole_cell_ip"
@@ -1319,6 +1354,8 @@ studies:
     study_label: "Altenburg 2026 — Mouse B16 & MC-38 H-2Kb/H-2Db TAPBPR WT vs KD/KO immunopeptidome"
     source_adapter: altenburg_2026_mouse_tapbpr
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
@@ -1429,6 +1466,8 @@ studies:
     study_label: "Alvaro-Benito 2018 — T2.DR3 HLA-DM high vs low vs DM-null (PLAtEAU)"
     source_adapter: alvaro_benito_2018_hla_dm
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "mhc_transfectant"
     extraction_method: "whole_cell_ip"
@@ -1587,6 +1626,8 @@ studies:
     study_label: "Olsson 2022 — T2.DR4 HLA-DM & 4-level HLA-DO:DM titration + CRISPR DO-KO"
     source_adapter: olsson_2022_dodm_ratio
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "mhc_transfectant"
     extraction_method: "whole_cell_ip"
@@ -1676,6 +1717,8 @@ studies:
     study_label: "Bergseng 2015 — HLA-DQ2.5 / DQ2.2 / DQ7.5 B-LCL quantitative MS1 ion volumes"
     source_adapter: bergseng_2015_dq
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
@@ -1725,6 +1768,8 @@ studies:
     study_label: "Wolf-Levy 2018 — HEK293 MAPP intracellular proteasome degradome (UT vs TNFa+IFNg)"
     source_adapter: wolf_levy_2018_mapp
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
     processing_pathway: "intracellular_proteasome_mapp"
     mhc_construct: "none"
     extraction_method: "proteasome_mapp_ip"
@@ -1789,6 +1834,8 @@ studies:
     study_label: "Goldberg 2025 — A549 MAPP intracellular proteasome degradome (Ctrl vs Salmonella 1h/4h)"
     source_adapter: goldberg_2025_mapp
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
     processing_pathway: "intracellular_proteasome_mapp"
     mhc_construct: "none"
     extraction_method: "proteasome_mapp_ip"
@@ -1865,6 +1912,8 @@ studies:
     study_label: "Wolf-Levy 2018 — HEK293 MAPP proteasome inhibition (epoxomicin 1 uM, 4h vs UT)"
     source_adapter: wolf_levy_2018_mapp_epoxomicin
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
     processing_pathway: "intracellular_proteasome_mapp"
     mhc_construct: "none"
     extraction_method: "proteasome_mapp_ip"
@@ -1959,6 +2008,8 @@ studies:
     study_label: "Wolf-Levy 2018 — HEK293 MAPP cytokine stimulation time course (0h, 1h, 2h, 6h)"
     source_adapter: wolf_levy_2018_mapp_cytokine_timecourse
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
     processing_pathway: "intracellular_proteasome_mapp"
     mhc_construct: "none"
     extraction_method: "proteasome_mapp_ip"
@@ -2079,6 +2130,9 @@ studies:
     study_label: "Welsh 2020 — C57BL/6 splenic B-cell H2-O (HLA-DO) WT vs KO (I-Ab)"
     source_adapter: welsh_2020_h2o_ko
     ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
+    is_match_between_runs: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
