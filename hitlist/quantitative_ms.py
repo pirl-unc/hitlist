@@ -6893,7 +6893,7 @@ def parse_psoriatic_arthritis_2026_pasef(source_dir: str | Path) -> pd.DataFrame
     sdrf_path = root / "PXD062985_community_annotated.sdrf.tsv"
     if sdrf_path.is_file():
         sdrf_df = pd.read_csv(sdrf_path, sep="\t", dtype="string").fillna("")
-        for _, srow in sdrf_df.iterrows():
+        for srow in sdrf_df.to_dict(orient="records"):
             indiv = str(srow.get("characteristics[individual]", "")).strip()
             src_name = str(srow.get("source name", "")).strip()
             disease = str(srow.get("characteristics[disease]", "")).strip().lower()
@@ -7169,7 +7169,7 @@ def parse_pxd051490_slp_dia_dda(source_dir: str | Path) -> pd.DataFrame:
     sdrf_path = root / "PXD051490_community_annotated.sdrf.tsv"
     if sdrf_path.is_file():
         sdrf_df = pd.read_csv(sdrf_path, sep="\t", dtype="string").fillna("")
-        for _, srow in sdrf_df.iterrows():
+        for srow in sdrf_df.to_dict(orient="records"):
             indiv = str(srow.get("characteristics[individual]", "")).strip()
             typing = str(srow.get("characteristics[mhc typing]", "")).strip()
             if indiv and typing and typing.lower() != "not available":
@@ -7179,7 +7179,7 @@ def parse_pxd051490_slp_dia_dda(source_dir: str | Path) -> pd.DataFrame:
     key_path = root / "Donor_Translation_Key_Updated_June26_for_upload_PRIDE.xlsx"
     if key_path.is_file():
         kdf = pd.read_excel(key_path)
-        for _, krow in kdf.iterrows():
+        for krow in kdf.to_dict(orient="records"):
             m_name = str(krow.get("Manuscript name", "") or "").strip()
             donor_num = krow.get("Manuscript donor nr.")
             donor = f"D{int(donor_num)}" if pd.notna(donor_num) else ""
@@ -7244,10 +7244,8 @@ def parse_pxd051490_slp_dia_dda(source_dir: str | Path) -> pd.DataFrame:
             if "PTM" in raw.columns
             else pd.Series("", index=raw.index, dtype="string")
         )
-        mods = ptm_col.where(
-            mod_inline.eq(""),
-            np.where(ptm_col.eq(""), mod_inline, ptm_col + " | " + mod_inline),
-        )
+        combined_mods = mod_inline.where(ptm_col.eq(""), ptm_col + " | " + mod_inline)
+        mods = ptm_col.where(mod_inline.eq(""), combined_mods)
         prots = (
             raw["Accession"].astype("string").fillna("").str.strip()
             if "Accession" in raw.columns
@@ -7782,10 +7780,8 @@ def parse_de_beijer_2022_hbv_hepatocytes_workbook(source_dir: str | Path) -> pd.
     )
 
     ptm_col = raw_df["ptm"].astype("string").fillna("").str.strip()
-    mods = ptm_col.where(
-        mod_inline.eq(""),
-        np.where(ptm_col.eq(""), mod_inline, ptm_col + " | " + mod_inline),
-    )
+    combined_mods = mod_inline.where(ptm_col.eq(""), ptm_col + " | " + mod_inline)
+    mods = ptm_col.where(mod_inline.eq(""), combined_mods)
     prots = raw_df["accession"].astype("string").fillna("").str.strip()
     charge = (
         pd.to_numeric(raw_df["charge"], errors="coerce").astype("Int64").astype("string").fillna("")
