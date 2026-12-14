@@ -2640,3 +2640,129 @@ studies:
       and summary.txt and cross-referenced against the 305,331-peptide planned synthesis workbook.
       Preserves crude-synthesis / 200-vs-500-fmol load / pool-C-term caveats explicitly and never
       fabricates pure detector zeros for planned-but-unobserved peptides (#1143).
+
+  # ── Non-Model Vertebrate Purified MHC-I RPLD-MS (#980 Wave 8) ────────────
+  - dataset_id: wang_2024_bat_mhci_rpld
+    pmid: 38755285
+    doi: "10.1038/s42003-024-06292-5"
+    study_label: "Wang 2024 — Bat MHC-I (Ptal-N*01:01, Mylu-B*67:01 WT & ΔMQQPW) in-vitro RPLD-MS"
+    stage: "non_model_vertebrates"
+    processing_pathway: "purified_mhc_binding"
+    active_machinery:
+      - B2M
+    absent_machinery:
+      - ERAP1
+      - ERAP2
+      - TAP1
+      - TAP2
+      - TAPBP
+      - proteasome
+    mhc_construct: "soluble_recombinant"
+    mhc_construct_architecture: "native_class1_heavy_b2m"
+    extraction_method: "purified_in_vitro"
+    instrument: "Orbitrap"
+    acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "in_vitro_refolding_random_peptide_library_acid_elution"
+    search_engine: "PEAKS De Novo"
+    ms_id_evidence: "msms"
+    organism_name: "Pteropus alecto;Myotis lucifugus"
+    source_organism: "synthetic_random_library"
+    mhc_species: "Pteropus alecto"
+    mhc_class: "I"
+    endpoints:
+      - mhc_capture_intensity
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_accessions:
+      - PXD046952
+      - PXD047090
+      - PXD047017
+    source_assets:
+      - filename: "Ptal-N-0101.csv"
+        role: "bat_ptal_n0101_rpld"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2024/05/PXD046952/Ptal-N-0101.csv"
+        sha256: "ed9890a1e2040bf10287df1af712487a567b766a36cf48ee9717cd3bb502632a"
+        size_bytes: 3827426
+      - filename: "Mylu-B-67.csv"
+        role: "bat_mylu_b6701_wt_rpld"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2024/05/PXD047090/Mylu-B-67.csv"
+        sha256: "085a385f8f40eccbb46aba83ec22344507bcb8fe15bf4c3d71f186efc30546cb"
+        size_bytes: 1449326
+      - filename: "Mylu-B-67-MQQPW.csv"
+        role: "bat_mylu_b6701_dmqqpw_rpld"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2024/05/PXD047017/Mylu-B-67-MQQPW.csv"
+        sha256: "da9f1d85fc957b17eb505bc7775b9e28fb48da06c7f20cf1103d48d9a05d99e4"
+        size_bytes: 1682908
+    notes: >
+      Communications Biology 2024 (verified PMID 38755285, DOI 10.1038/s42003-024-06292-5,
+      CC-BY 4.0; Wang, Zheng, Wei, Qu, Du, Wang, Zhang). In-vitro refolded random peptide
+      library + LC-MS/MS (RPLD-MS) de novo peptidomes for black flying fox Ptal-N*01:01
+      (PXD046952, 8,527 rows ALC >= 50%), little brown bat MyotisLucifugus-B*67:01 WT
+      (PXD047090, 9,646 rows ALC >= 50%), and its causal 5-aa bat-insertion deletion mutant
+      MyotisLucifugus-B*67:01 ΔMQQPW (PXD047017, 4,705 rows ALC >= 50%). Isolated cleanly
+      in processing_assays.parquet (purified_mhc_binding, never mixed into cellular MS);
+      CID de novo MS cannot resolve isobaric Ile/Leu residues (#980).
+
+  - dataset_id: wei_2021_swine_sla1_rpld
+    pmid: 33717070
+    doi: "10.3389/fimmu.2021.592447"
+    study_label: "Wei 2021 — Swine SLA-1*04:01 / SLA-1*13:01 WT & pocket-mutant (R156A, F99Y) RPLD-MS"
+    stage: "non_model_vertebrates"
+    processing_pathway: "purified_mhc_binding"
+    active_machinery:
+      - B2M
+    absent_machinery:
+      - ERAP1
+      - ERAP2
+      - TAP1
+      - TAP2
+      - TAPBP
+      - proteasome
+    mhc_construct: "soluble_recombinant"
+    mhc_construct_architecture: "native_class1_heavy_b2m"
+    extraction_method: "purified_in_vitro"
+    instrument: "Orbitrap"
+    acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "in_vitro_refolding_random_peptide_library_acid_elution"
+    search_engine: "PEAKS De Novo"
+    ms_id_evidence: "msms"
+    organism_name: "Sus scrofa"
+    source_organism: "synthetic_random_library"
+    mhc_species: "Sus scrofa"
+    mhc_class: "I"
+    endpoints:
+      - mhc_capture_detection
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_accessions:
+      - PXD019523
+    source_assets:
+      - filename: "SLA-1-0401.xlsx"
+        role: "swine_sla1_0401_wt_rpld"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2021/09/PXD019523/SLA-1-0401.xlsx"
+        sha256: "04b11ba971b3e3d385e03b5c74240f920cb1ab47fabd9fea707cba34b8e9c8f1"
+        size_bytes: 353069
+      - filename: "SLA-1-0401R156A.xlsx"
+        role: "swine_sla1_0401_r156a_rpld"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2021/09/PXD019523/SLA-1-0401R156A.xlsx"
+        sha256: "b227062696452c86b68f8728eb948a4a9ea312f2eda6ab1db1e19e9fe8cf99df"
+        size_bytes: 464294
+      - filename: "SLA-1-1301.xlsx"
+        role: "swine_sla1_1301_wt_rpld"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2021/09/PXD019523/SLA-1-1301.xlsx"
+        sha256: "ed2ab93c4511e9840868ac0bcdf0b011c595d82acd17c86c185e5279e86d99a9"
+        size_bytes: 119561
+      - filename: "SLA-1-1301F99Y.xlsx"
+        role: "swine_sla1_1301_f99y_rpld"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2021/09/PXD019523/SLA-1-1301F99Y.xlsx"
+        sha256: "5e49d3175fb6e88d232b0b77b265299ff3c9e17c83912497f0844afce8dd9c8a"
+        size_bytes: 483015
+    notes: >
+      Frontiers in Immunology 2021 (verified PMID 33717070, DOI 10.3389/fimmu.2021.592447,
+      CC-BY 4.0, PRIDE PXD019523; Wei, Wang, Li, Qu, Wang, Zou, Liang, Xia, Zhang). In-vitro
+      refolded random peptide library + HCD de novo LC-MS/MS (RPLD-MS) binding profiles for
+      swine SLA-1*04:01 WT (3,534 rows), SLA-1*04:01 R156A pocket mutant (4,715 rows),
+      SLA-1*13:01 WT (1,140 rows), and SLA-1*13:01 F99Y pocket mutant (4,799 rows) — 14,188
+      purified MHC-I rows total. HCD de novo MS cannot resolve isobaric Ile/Leu residues (#980).

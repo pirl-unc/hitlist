@@ -6532,6 +6532,320 @@ def parse_proteometools_ms1(source_dir: str | Path) -> pd.DataFrame:
     return _finalize_processing_assays_frame(pd.DataFrame(cols))
 
 
+_RPLD_MOD_RE = re.compile(r"\([^)]*\)")
+_RPLD_NON_AA_RE = re.compile(r"[^A-Z]")
+
+
+def parse_wang_2024_bat_mhci_rpld(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Wang et al. 2024 (PMID 38755285) Bat MHC-I in-vitro RPLD-MS CSVs (#980)."""
+    root = Path(source_dir)
+    reg = load_processing_assays_registry().get("wang_2024_bat_mhci_rpld", {})
+    pmid = int(reg.get("pmid", 38755285))
+    doi = str(reg.get("doi") or "10.1038/s42003-024-06292-5")
+    study_label = str(
+        reg.get("study_label")
+        or "Wang 2024 — Bat MHC-I (Ptal-N*01:01, Mylu-B*67:01 WT & ΔMQQPW) in-vitro RPLD-MS"
+    )
+    specs = (
+        (
+            "Ptal-N-0101.csv",
+            "PXD046952",
+            "Pteropus alecto",
+            "Ptal-N*01:01",
+            "wang_2024_bat_rpld_ptal",
+            "ptal_n0101_wt",
+            "",
+            "",
+            "none",
+        ),
+        (
+            "Mylu-B-67.csv",
+            "PXD047090",
+            "Myotis lucifugus",
+            "MyotisLucifugus-B*67:01",
+            "wang_2024_bat_rpld_mylu_mqqpw",
+            "mylu_b67_01_wt",
+            "",
+            "Mylu-B*67:01_MQQPW_insertion",
+            "none",
+        ),
+        (
+            "Mylu-B-67-MQQPW.csv",
+            "PXD047017",
+            "Myotis lucifugus",
+            "MyotisLucifugus-B*67:01",
+            "wang_2024_bat_rpld_mylu_mqqpw",
+            "mylu_b67_01_dmqqpw",
+            "mylu_b67_01_wt",
+            "Mylu-B*67:01_MQQPW_insertion",
+            "loss_of_function",
+        ),
+    )
+
+    parts: list[pd.DataFrame] = []
+    for fname, acc, species, allele, cg_id, arm_id, ctrl_arm, ptarget, pmode in specs:
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        raw = pd.read_csv(fpath)
+        if raw.empty:
+            continue
+        alc = pd.to_numeric(raw["ALC (%)"], errors="coerce")
+        keep = alc.notna() & (alc >= 50.0)
+        raw = raw.loc[keep].reset_index(drop=True)
+        alc = alc.loc[keep].reset_index(drop=True)
+        if raw.empty:
+            continue
+
+        pep_raw = raw["Peptide"].astype("string").fillna("").str.strip()
+        peps = (
+            pep_raw.str.replace(_RPLD_MOD_RE, "", regex=True)
+            .str.upper()
+            .str.replace(_RPLD_NON_AA_RE, "", regex=True)
+        )
+        valid = peps.str.len() >= 5
+        raw = raw.loc[valid].reset_index(drop=True)
+        alc = alc.loc[valid].reset_index(drop=True)
+        peps = peps.loc[valid].reset_index(drop=True)
+        if raw.empty:
+            continue
+
+        area = pd.to_numeric(raw["Area"], errors="coerce").astype("float64")
+        val_status = pd.Series("observed", index=raw.index, dtype="string")
+        val_status = val_status.where(area.notna(), "missing")
+        val_status = val_status.where(~area.eq(0.0), "zero_reported")
+        ptms = raw["PTM"].astype("string").fillna("").str.strip()
+        scans = raw["Scan"].astype("string").fillna("").str.strip()
+        rt_s = raw["RT"].astype("string").fillna("").str.strip()
+        z_s = raw["z"].astype("string").fillna("").str.strip()
+        row_idx = pd.Series(np.arange(1, len(raw) + 1), index=raw.index).astype("string")
+        conflict_note = (
+            "CID de novo MS cannot resolve isobaric Ile/Leu residues; ΔMQQPW arm deletes "
+            "bat-specific 5-aa alpha-1 insertion relative to WT MyotisLucifugus-B*67:01."
+            if arm_id == "mylu_b67_01_dmqqpw"
+            else "CID de novo MS cannot resolve isobaric Ile/Leu residues; ALC >= 50% filter applied."
+        )
+        parts.append(
+            pd.DataFrame(
+                {
+                    "assay_record_id": f"pa:wang_2024_bat_mhci_rpld:{arm_id}:" + row_idx,
+                    "dataset_id": "wang_2024_bat_mhci_rpld",
+                    "pmid": pmid,
+                    "doi": doi,
+                    "study_label": study_label,
+                    "source_accession": acc,
+                    "source_file": fname,
+                    "source_locator": "row="
+                    + row_idx
+                    + ";scan="
+                    + scans
+                    + ";alc="
+                    + alc.astype("string")
+                    + ";rt="
+                    + rt_s
+                    + ";z="
+                    + z_s,
+                    "processing_pathway": "purified_mhc_binding",
+                    "active_machinery": f"B2M;{allele}",
+                    "absent_machinery": "ERAP1;ERAP2;TAP1;TAP2;TAPBP;proteasome",
+                    "mhc_construct": "soluble_recombinant",
+                    "mhc_construct_architecture": "native_class1_heavy_b2m",
+                    "extraction_method": "purified_in_vitro",
+                    "organism_name": species,
+                    "source_organism": "synthetic_random_library",
+                    "mhc_species": species,
+                    "mhc_groove_species": species,
+                    "mhc_stalk_species": species,
+                    "b2m_species": species,
+                    "mhc_class": "I",
+                    "mhc_allele_set": allele,
+                    "contrast_group_id": cg_id,
+                    "arm_id": arm_id,
+                    "control_arm_id": ctrl_arm,
+                    "perturbation_target": ptarget,
+                    "perturbation_mode": pmode,
+                    "peptide": peps,
+                    "peptide_modifications_raw": ptms,
+                    "instrument": "Orbitrap",
+                    "acquisition_mode": "DDA",
+                    "ms1_resolution_tier": "high_res",
+                    "prep_protocol": "in_vitro_refolding_random_peptide_library_acid_elution",
+                    "search_engine": "PEAKS De Novo",
+                    "ms_id_evidence": "msms",
+                    "endpoint": "mhc_capture_intensity",
+                    "assay_method": "rpld_ms_de_novo",
+                    "quant_value": area,
+                    "quant_raw": raw["Area"].astype("string").fillna(""),
+                    "quant_unit": "peak_area",
+                    "qualifier": np.where(area.notna(), "=", ""),
+                    "value_status": val_status,
+                    "eligibility_status": "admitted",
+                    "source_conflict_note": conflict_note,
+                }
+            )
+        )
+
+    if not parts:
+        raise FileNotFoundError(f"No Wang 2024 bat RPLD-MS CSVs found in {root}")
+    return _finalize_processing_assays_frame(pd.concat(parts, ignore_index=True))
+
+
+def parse_wei_2021_swine_sla1_rpld(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Wei et al. 2021 (PMID 33717070, PXD019523) Swine SLA-I RPLD-MS workbooks (#980)."""
+    import openpyxl
+
+    root = Path(source_dir)
+    reg = load_processing_assays_registry().get("wei_2021_swine_sla1_rpld", {})
+    pmid = int(reg.get("pmid", 33717070))
+    doi = str(reg.get("doi") or "10.3389/fimmu.2021.592447")
+    study_label = str(
+        reg.get("study_label")
+        or "Wei 2021 — Swine SLA-1*04:01 / SLA-1*13:01 WT & pocket-mutant (R156A, F99Y) RPLD-MS"
+    )
+    specs = (
+        (
+            "SLA-1-0401.xlsx",
+            "SLA-1*04:01",
+            "wei_2021_sla1_0401_r156a",
+            "sla_1_04_01_wt",
+            "",
+            "SLA-1*04:01_R156A",
+            "none",
+        ),
+        (
+            "SLA-1-0401R156A.xlsx",
+            "SLA-1*04:01 R156A mutant",
+            "wei_2021_sla1_0401_r156a",
+            "sla_1_04_01_r156a",
+            "sla_1_04_01_wt",
+            "SLA-1*04:01_R156A",
+            "allotype_variant",
+        ),
+        (
+            "SLA-1-1301.xlsx",
+            "SLA-1*13:01",
+            "wei_2021_sla1_1301_f99y",
+            "sla_1_13_01_wt",
+            "",
+            "SLA-1*13:01_F99Y",
+            "none",
+        ),
+        (
+            "SLA-1-1301F99Y.xlsx",
+            "SLA-1*13:01 F99Y mutant",
+            "wei_2021_sla1_1301_f99y",
+            "sla_1_13_01_f99y",
+            "sla_1_13_01_wt",
+            "SLA-1*13:01_F99Y",
+            "allotype_variant",
+        ),
+    )
+
+    parts: list[pd.DataFrame] = []
+    for fname, allele, cg_id, arm_id, ctrl_arm, ptarget, pmode in specs:
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        wb = openpyxl.load_workbook(fpath, read_only=True)
+        try:
+            sheet_name = wb.sheetnames[0]
+        finally:
+            wb.close()
+        raw = pd.read_excel(fpath, sheet_name=sheet_name)
+        if raw.empty:
+            continue
+
+        scores = pd.to_numeric(raw["Denovo Score"], errors="coerce").astype("float64")
+        keep = scores.notna() & (scores >= 50.0)
+        raw = raw.loc[keep].reset_index(drop=True)
+        scores = scores.loc[keep].reset_index(drop=True)
+        if raw.empty:
+            continue
+
+        pep_raw = raw["Peptide"].astype("string").fillna("").str.strip()
+        peps = (
+            pep_raw.str.replace(_RPLD_MOD_RE, "", regex=True)
+            .str.upper()
+            .str.replace(_RPLD_NON_AA_RE, "", regex=True)
+        )
+        valid = peps.str.len() >= 5
+        raw = raw.loc[valid].reset_index(drop=True)
+        scores = scores.loc[valid].reset_index(drop=True)
+        peps = peps.loc[valid].reset_index(drop=True)
+        if raw.empty:
+            continue
+
+        ptms = raw["PTM"].astype("string").fillna("").str.strip()
+        scans = raw["Scan"].astype("string").fillna("").str.strip()
+        rt_s = raw["RT"].astype("string").fillna("").str.strip()
+        z_s = raw["z"].astype("string").fillna("").str.strip()
+        row_idx = pd.Series(np.arange(1, len(raw) + 1), index=raw.index).astype("string")
+        parts.append(
+            pd.DataFrame(
+                {
+                    "assay_record_id": f"pa:wei_2021_swine_sla1_rpld:{arm_id}:" + row_idx,
+                    "dataset_id": "wei_2021_swine_sla1_rpld",
+                    "pmid": pmid,
+                    "doi": doi,
+                    "study_label": study_label,
+                    "source_accession": "PXD019523",
+                    "source_file": fname,
+                    "source_locator": f"{sheet_name}:row="
+                    + row_idx
+                    + ";scan="
+                    + scans
+                    + ";rt="
+                    + rt_s
+                    + ";z="
+                    + z_s,
+                    "processing_pathway": "purified_mhc_binding",
+                    "active_machinery": "B2M;SLA-1",
+                    "absent_machinery": "ERAP1;ERAP2;TAP1;TAP2;TAPBP;proteasome",
+                    "mhc_construct": "soluble_recombinant",
+                    "mhc_construct_architecture": "native_class1_heavy_b2m",
+                    "extraction_method": "purified_in_vitro",
+                    "organism_name": "Sus scrofa",
+                    "source_organism": "synthetic_random_library",
+                    "mhc_species": "Sus scrofa",
+                    "mhc_groove_species": "Sus scrofa",
+                    "mhc_stalk_species": "Sus scrofa",
+                    "b2m_species": "Sus scrofa",
+                    "mhc_class": "I",
+                    "mhc_allele_set": allele,
+                    "contrast_group_id": cg_id,
+                    "arm_id": arm_id,
+                    "control_arm_id": ctrl_arm,
+                    "perturbation_target": ptarget,
+                    "perturbation_mode": pmode,
+                    "peptide": peps,
+                    "peptide_modifications_raw": ptms,
+                    "instrument": "Orbitrap",
+                    "acquisition_mode": "DDA",
+                    "ms1_resolution_tier": "high_res",
+                    "prep_protocol": "in_vitro_refolding_random_peptide_library_acid_elution",
+                    "search_engine": "PEAKS De Novo",
+                    "ms_id_evidence": "msms",
+                    "endpoint": "mhc_capture_detection",
+                    "assay_method": "rpld_ms_de_novo",
+                    "quant_value": scores,
+                    "quant_raw": raw["Denovo Score"].astype("string").fillna(""),
+                    "quant_unit": "percent",
+                    "qualifier": "=",
+                    "value_status": "observed",
+                    "eligibility_status": "admitted",
+                    "source_conflict_note": (
+                        "HCD de novo MS cannot resolve isobaric Ile/Leu residues; "
+                        "Denovo Score >= 50% filter applied."
+                    ),
+                }
+            )
+        )
+
+    if not parts:
+        raise FileNotFoundError(f"No Wei 2021 swine SLA-I RPLD-MS workbooks found in {root}")
+    return _finalize_processing_assays_frame(pd.concat(parts, ignore_index=True))
+
+
 def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered partial-pathway dataset from verified source files."""
     registry = load_processing_assays_registry()
@@ -6650,6 +6964,10 @@ def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> 
         return parse_soh2024_digestion(src)
     if dataset_id == "proteometools_ms1":
         return parse_proteometools_ms1(src)
+    if dataset_id == "wang_2024_bat_mhci_rpld":
+        return parse_wang_2024_bat_mhci_rpld(src)
+    if dataset_id == "wei_2021_swine_sla1_rpld":
+        return parse_wei_2021_swine_sla1_rpld(src)
     status = str(registry[dataset_id].get("ingestion_status") or "")
     raise ValueError(
         f"No processing assay ingestion adapter registered for dataset_id={dataset_id!r} "
