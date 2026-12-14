@@ -1,0 +1,802 @@
+{
+  "schema_version": 1,
+  "dataset_id": "strazar_2023_monoallelic_hla2",
+  "pmid": 37301199,
+  "source_accession": "MSV000089225",
+  "n_assets": 132,
+  "total_size_bytes": 798654226,
+  "assets": [
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0101_DPA0201_1hr.PSMexport.2.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0101_DPA0201_1hr.PSMexport.2.ssv",
+      "sha256": "335ef937585e8d754c59d9399dec646e049c69980fc0521b65402978f253ffca",
+      "size_bytes": 6226527
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0101_DPA0201_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0101_DPA0201_3hr.PSMexport.1.ssv",
+      "sha256": "e0a185b68550a5d475a1a94dcdfb960edd29dac8867e5aab4023508baa0f8ad3",
+      "size_bytes": 5799947
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0101_DPA0201_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0101_DPA0201_overnight.PSMexport.1.ssv",
+      "sha256": "b5d8bb18df7eee262f2c5bdf644fca20eb491e9a066a867c4aa1f721f8c38458",
+      "size_bytes": 16182242
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0201_DPA0202_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0201_DPA0202_1hr.PSMexport.1.ssv",
+      "sha256": "6c64c2033d819793a54a5a1a613a1dd5a74980b6562cc2f2485133178985db59",
+      "size_bytes": 2721310
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0201_DPA0202_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0201_DPA0202_3hr.PSMexport.1.ssv",
+      "sha256": "fb1bf6c1ad2417a8fdcee317f82e7473d4ff39f0e62c54499e71b735b1268aad",
+      "size_bytes": 2482481
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0201_DPA0202_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0201_DPA0202_overnight.PSMexport.1.ssv",
+      "sha256": "4f511ca36c1c32e94baa3a8c6fa59b3066cc2932c5239447c83ffa1ae088fe1a",
+      "size_bytes": 2857134
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0202_DPA0202_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0202_DPA0202_1hr.PSMexport.1.ssv",
+      "sha256": "f27fe51e4e28959f665deea30fc2e0cadbc3afd3d65cf05eb507b6613a6d16ef",
+      "size_bytes": 1767013
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0202_DPA0202_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0202_DPA0202_3hr.PSMexport.1.ssv",
+      "sha256": "7208659a040ee6ad7ce9cba628bf05d396bbce919918e4300145a9b9930fdc4f",
+      "size_bytes": 2763043
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0202_DPA0202_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0202_DPA0202_overnight.PSMexport.1.ssv",
+      "sha256": "47dbc5fcf20112fc56dd8c1583abd94c9f622a7cb9bde32dc66dec3335e94db2",
+      "size_bytes": 3101495
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0301_DPA0202_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0301_DPA0202_1hr.PSMexport.1.ssv",
+      "sha256": "db3089ff2a09db63c14afb535a426c13b0926d7450089d220137d9309ee8bcba",
+      "size_bytes": 5299210
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0301_DPA0202_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0301_DPA0202_3hr.PSMexport.1.ssv",
+      "sha256": "d9db0f34a5e0e1e0df504dbcee796b6bf45e5a85a20a02880a8def4b3ca2ea8b",
+      "size_bytes": 4714994
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0301_DPA0202_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0301_DPA0202_overnight.PSMexport.1.ssv",
+      "sha256": "6792a6bef3e1b0083cddbc0ffd125d6206750cd8121e4868edb4145a4475db0e",
+      "size_bytes": 10086920
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0501_DPA0201_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0501_DPA0201_1hr.PSMexport.1.ssv",
+      "sha256": "deec83a50877255f90696502f46037b24d52039932ed19bf5a572479c04327da",
+      "size_bytes": 7050545
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0501_DPA0201_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0501_DPA0201_3hr.PSMexport.1.ssv",
+      "sha256": "b8a20462dfc8a53da3a27c3bd8656fa79ddcbd6b21ee435b82e8e6240492f395",
+      "size_bytes": 6198400
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0501_DPA0201_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0501_DPA0201_overnight.PSMexport.1.ssv",
+      "sha256": "f35145679b2f152727a668c9139a044876f3aabff995d8601078c0cfa4354030",
+      "size_bytes": 13214660
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0501_DPA0202_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0501_DPA0202_1hr.PSMexport.1.ssv",
+      "sha256": "d75d7b77952f9eb6e2890aac445c2dc352fd699b9fe6771445f3da3b74c6acd8",
+      "size_bytes": 5264826
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0501_DPA0202_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0501_DPA0202_3hr.PSMexport.1.ssv",
+      "sha256": "fc87ecee0eeed8eef0a145294c1fcfdd7e110a56a12c88ea1c10e2369f62445b",
+      "size_bytes": 4448444
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0501_DPA0202_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0501_DPA0202_overnight.PSMexport.1.ssv",
+      "sha256": "a038d95aa419ca983dc6e1c236f46bd325fe3d93adb5a8be9674a2df25a0e299",
+      "size_bytes": 10914478
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0901_DPA0201_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0901_DPA0201_1hr.PSMexport.1.ssv",
+      "sha256": "f8c6bf23ec8422db35e08f9b728c4168adf58f7e1ea5a8250fe8d615304853ff",
+      "size_bytes": 4577693
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0901_DPA0201_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0901_DPA0201_3hr.PSMexport.1.ssv",
+      "sha256": "4591ef4972217e36d27203cbb68a58a910c8f0e5bb7f60720814395e064913d6",
+      "size_bytes": 4552634
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB0901_DPA0201_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB0901_DPA0201_overnight.PSMexport.1.ssv",
+      "sha256": "e631eb9cf8d8e34b5814eec0d1c06e235396aaca629524475c15f2b707dbeada",
+      "size_bytes": 8785531
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1001_DPA0201_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1001_DPA0201_1hr.PSMexport.1.ssv",
+      "sha256": "1a52b2968578879718e903e9464e860defe9587e4abcf329d140e7f28ccb9307",
+      "size_bytes": 5101787
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1001_DPA0201_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1001_DPA0201_3hr.PSMexport.1.ssv",
+      "sha256": "60288ae27f42ec1a768e7dc12bdc56564a39765f6636abfcf33b1928d2937929",
+      "size_bytes": 5256152
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1001_DPA0201_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1001_DPA0201_overnight.PSMexport.1.ssv",
+      "sha256": "0b9785464c6afe3525db5b62872ba0b05e4fdebc15ffd2135c675960fe2b6d93",
+      "size_bytes": 9804924
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1101_DPA0201_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1101_DPA0201_1hr.PSMexport.1.ssv",
+      "sha256": "f0c851ee36d7de7520289d444ba0521282d5159489d7db08061118119eed7c5e",
+      "size_bytes": 4284325
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1101_DPA0201_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1101_DPA0201_3hr.PSMexport.1.ssv",
+      "sha256": "bdfd6e6cafd120b39082fae65a8077e82fbc3f2d57bb932840ca6572da6f485f",
+      "size_bytes": 3964344
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1101_DPA0201_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1101_DPA0201_overnight.PSMexport.1.ssv",
+      "sha256": "a0f998a61cf2e7d61134c9215132cdd433d3d65721c1d7fc730c01ea4211f835",
+      "size_bytes": 10908424
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1301_DPA0201_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1301_DPA0201_1hr.PSMexport.1.ssv",
+      "sha256": "806291c727e2ad07ff54ac18fccaf1f445f4b719421c71494b3efc605ea02c86",
+      "size_bytes": 4777998
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1301_DPA0201_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1301_DPA0201_3hr.PSMexport.1.ssv",
+      "sha256": "c86414aaedb1d63748c48b60b18bc3d59b8ee003402e6b2b257273e71741198a",
+      "size_bytes": 4380613
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1301_DPA0201_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1301_DPA0201_overnight.PSMexport.1.ssv",
+      "sha256": "e37d7fd0da167206f9e8d26b9da3684a03a5de49121dfa42749eeda6966bcf47",
+      "size_bytes": 9013476
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1401_DPA0201_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1401_DPA0201_1hr.PSMexport.1.ssv",
+      "sha256": "b132dd4b76a5fa2b536a0aa240873e79ffda97fc631598e24ff2089adc008067",
+      "size_bytes": 4206958
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1401_DPA0201_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1401_DPA0201_3hr.PSMexport.1.ssv",
+      "sha256": "4bde6297ee7f925aae0ed8f9fef6944f26713bc3ef6e1bde64374107e7785883",
+      "size_bytes": 4672494
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1401_DPA0201_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1401_DPA0201_overnight.PSMexport.1.ssv",
+      "sha256": "9e22b28b3520aab6b9f2ebf43dfd80a39de1762a6f121bcdcfb2268bedfd9af0",
+      "size_bytes": 8992345
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1401_DPA0202_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1401_DPA0202_1hr.PSMexport.1.ssv",
+      "sha256": "021e9d581538f8111883db9b97ed81666c5a1c03a44e2b300698e20342685839",
+      "size_bytes": 4313363
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1401_DPA0202_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1401_DPA0202_3hr.PSMexport.1.ssv",
+      "sha256": "d375f67fb7d3efb60b56b836e9b02f7ae6ec71e8189b4b388b4198947feb45b9",
+      "size_bytes": 3929124
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1401_DPA0202_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1401_DPA0202_overnight.PSMexport.1.ssv",
+      "sha256": "b7c94933dbb474667cba5c92a95c34d98358e2577fc5a8321aab3ae6bb52cc32",
+      "size_bytes": 27090574
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1701_DPA0201_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1701_DPA0201_1hr.PSMexport.1.ssv",
+      "sha256": "2e65815611bf176e4c03f3754be0e76b76ad8ad3c0d97a51bac82732b38e2963",
+      "size_bytes": 4261072
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1701_DPA0201_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1701_DPA0201_3hr.PSMexport.1.ssv",
+      "sha256": "249bf22bf6994cac0e2cda2b7f87e5ecd955c8fdb4ab0bc3e40ec3f0afc48685",
+      "size_bytes": 4902458
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DPB1701_DPA0201_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DPB1701_DPA0201_overnight.PSMexport.1.ssv",
+      "sha256": "90cde8cd8f3e79814a39032a34ac911db05b131ffc6a08b92a406764603408b4",
+      "size_bytes": 6192637
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0201_DQA0201_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0201_DQA0201_1hr.PSMexport.1.ssv",
+      "sha256": "b262d7afb6cda3bf2aa65ea1428b2eaf0a0531bb52d8dc2f13df957d77478041",
+      "size_bytes": 5362676
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0201_DQA0201_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0201_DQA0201_3hr.PSMexport.1.ssv",
+      "sha256": "866d272a7c0932a699675b57737fc66f740afb86b04eb2cb9f67e2cdacaade85",
+      "size_bytes": 5411242
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0201_DQA0201_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0201_DQA0201_overnight.PSMexport.1.ssv",
+      "sha256": "379dd22e9a0ab2941a2b191d26477638c22ee92ecd4dd71fa3f3e18af3218434",
+      "size_bytes": 13696997
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0201_DQA0501_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0201_DQA0501_1hr.PSMexport.1.ssv",
+      "sha256": "331da220cd12413b42b81c1223e9ed4ed53f89271298104fe853a42f19f5d7b4",
+      "size_bytes": 1699321
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0201_DQA0501_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0201_DQA0501_3hr.PSMexport.1.ssv",
+      "sha256": "a5fe5ebb65d867a2ba6bff1afab711fcf2ae47d966e70b8dad57880c62d361e6",
+      "size_bytes": 1575464
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0201_DQA0501_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0201_DQA0501_overnight.PSMexport.1.ssv",
+      "sha256": "7995e3bf8c6fcbdc37a9030a96b5d4b9a48435d838cd4803e813528ccd97d15a",
+      "size_bytes": 5303789
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0202_DQA0201_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0202_DQA0201_1hr.PSMexport.1.ssv",
+      "sha256": "f360d1bc821f317aa57ba0838b0da0154e67f2feae57bd98553b215fc06eb8c0",
+      "size_bytes": 5025291
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0202_DQA0201_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0202_DQA0201_3hr.PSMexport.1.ssv",
+      "sha256": "e0f7e7e777fa6d08d2a728f3aefbaaaa6969ef00ac6f8d93df54f9e8e0710be4",
+      "size_bytes": 3484807
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0202_DQA0201_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0202_DQA0201_overnight.PSMexport.1.ssv",
+      "sha256": "2c5a703a9c94b605c1b1386f28a96a6dd81e11f7889bc4ecfda91f8cd52a0186",
+      "size_bytes": 12987967
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0303_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0303_1hr.PSMexport.1.ssv",
+      "sha256": "8443b343940c5e49f237235e04c743b41587314b41f6e226fdf07b61c7108d27",
+      "size_bytes": 1163021
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0303_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0303_3hr.PSMexport.1.ssv",
+      "sha256": "320d4ad9194fccb5e4afded054757d0b1892b03d792dce0d94bd175550ad73a2",
+      "size_bytes": 420882
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0303_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0303_overnight.PSMexport.1.ssv",
+      "sha256": "2667d4c762ddef174b014c7753be69016696e3958a387255633d82b5a1900972",
+      "size_bytes": 3925356
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0501_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0501_1hr.PSMexport.1.ssv",
+      "sha256": "08b281d807be4c61436300fe0b0c5872ffd58e70e128a7504ae84662c5f9abbd",
+      "size_bytes": 1448389
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0501_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0501_3hr.PSMexport.1.ssv",
+      "sha256": "2ad41d16eac11bb70105292d56af9804863bf7f87e1d36ebd1d3ab498251ea8e",
+      "size_bytes": 741733
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0501_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0501_overnight.PSMexport.1.ssv",
+      "sha256": "a586d4511041ee4d2120592a01fb54b0a4c105f5eeec2a0b0ecc0d58a7f1c0c2",
+      "size_bytes": 5519093
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0505_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0505_1hr.PSMexport.1.ssv",
+      "sha256": "f010d5fe9a327653c0aa1560797599c343b1e532714d21de485fec64335515eb",
+      "size_bytes": 1108171
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0505_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0505_3hr.PSMexport.1.ssv",
+      "sha256": "ef7e86af3c296f3f4922a7a894a27d80ea2bddf6dde5216b26c854a71e856e4b",
+      "size_bytes": 831886
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0505_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0505_overnight.PSMexport.1.ssv",
+      "sha256": "e3a58bf62636cc597811f35b0e6a70b28fc8ca452013af46fac5e8fc3e03b99a",
+      "size_bytes": 2261917
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0601_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0601_1hr.PSMexport.1.ssv",
+      "sha256": "f31212e58706bfbea074ab9432ef1e08f7671f9372c0497461cd2fde977d0576",
+      "size_bytes": 1264081
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0601_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0601_3hr.PSMexport.1.ssv",
+      "sha256": "732d3891139b8e85582c40c246690adeb4f90a8eeb1ed287ae3585f6943bd158",
+      "size_bytes": 1249308
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0601_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0301_DQA0601_overnight.PSMexport.1.ssv",
+      "sha256": "16f412a72bd7a0f4c8e38e1b7270c6eb92d7c34fd3f34c9eae086ab629db1efe",
+      "size_bytes": 2029458
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0302_DQA0102_1hr_WT.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0302_DQA0102_1hr_WT.PSMexport.1.ssv",
+      "sha256": "7e47fcd5d801660ac4496dbf1e33de3296bb1cb85d31370866e8bd34b2407916",
+      "size_bytes": 1532140
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0302_DQA0102_3hr_WT.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0302_DQA0102_3hr_WT.PSMexport.1.ssv",
+      "sha256": "273af309e29bc34a8fdbef8c1c68861389af69be61558e1eba415317703bf1b3",
+      "size_bytes": 606304
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0302_DQA0301_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0302_DQA0301_1hr.PSMexport.1.ssv",
+      "sha256": "58c368097964e54a7dc30676f3c5c06d08e31925ba7a4ee13755ecad1077b3ee",
+      "size_bytes": 1713187
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0302_DQA0301_30min.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0302_DQA0301_30min.PSMexport.1.ssv",
+      "sha256": "a5da593782cff450ba3279bef46bd9ba7fdb1a3e49ba678daec605e064273f56",
+      "size_bytes": 2763810
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0302_DQA0301_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0302_DQA0301_3hr.PSMexport.1.ssv",
+      "sha256": "675b8593722b1133a51d216dd531d01532aca5e835eb8ef6e02cf4e618ece930",
+      "size_bytes": 1526869
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0302_DQA0301_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0302_DQA0301_overnight.PSMexport.1.ssv",
+      "sha256": "1fdfaf06db67c075fd42d3f8d9ede55f7b30644b7945280b200026411085bb24",
+      "size_bytes": 2611639
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0302_DQA0301_rep2_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0302_DQA0301_rep2_1hr.PSMexport.1.ssv",
+      "sha256": "2312f5f4cf5d7df4ab417f4e2d4b71c4397dd08ce5de958f63666e0e437d2f75",
+      "size_bytes": 2408549
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0302_DQAKO_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0302_DQAKO_1hr.PSMexport.1.ssv",
+      "sha256": "be2c05545803e6bada412179941e07dbbfac337e7c055968461008600ccc0371",
+      "size_bytes": 975568
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0302_DQAKO_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0302_DQAKO_3hr.PSMexport.1.ssv",
+      "sha256": "94a70e437cfd6521edb30915156bfd30f9bb5351ac4fc61fa332a1d9a59b8998",
+      "size_bytes": 1792377
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0302_noalphacontrol_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0302_noalphacontrol_1hr.PSMexport.1.ssv",
+      "sha256": "8e4979e74268b85bc4abbbb771fc16eb1f92757a7e0fbb9e7e276e61f04c25eb",
+      "size_bytes": 1076238
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0302_noalphacontrol_30min.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0302_noalphacontrol_30min.PSMexport.1.ssv",
+      "sha256": "9dbe55779d1a08558bfadbb1cc85746e78f4bcb0bb5f44858f539b4b508b4c2a",
+      "size_bytes": 1156903
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0303_DQA0201_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0303_DQA0201_1hr.PSMexport.1.ssv",
+      "sha256": "b256b3fdcc0e35d0c197f4d4abe2d2d8cae985c863a4fcce80ee2a99016d476a",
+      "size_bytes": 3508032
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0303_DQA0201_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0303_DQA0201_3hr.PSMexport.1.ssv",
+      "sha256": "4d510dfd0b4455a9049d28955a1f595834128c088c1b4f9740c3a96dbf980f51",
+      "size_bytes": 4262277
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0303_DQA0201_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0303_DQA0201_overnight.PSMexport.1.ssv",
+      "sha256": "63879df856c581e02b452ee99108c92e7ddb96b22f82b7304a6e1dd73c1903fc",
+      "size_bytes": 8647776
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0303_DQA0301_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0303_DQA0301_1hr.PSMexport.1.ssv",
+      "sha256": "87f753e3c8bf430f8fbfe65b0d8ee058ae6edec31f734cb3975c15b919dfb293",
+      "size_bytes": 1790157
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0303_DQA0301_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0303_DQA0301_3hr.PSMexport.1.ssv",
+      "sha256": "1e0df3ab5cfc82c8491c7bbc60501fda0bb2db6f1230818df6e3e0a9d25d7523",
+      "size_bytes": 1629966
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0303_DQA0301_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0303_DQA0301_overnight.PSMexport.1.ssv",
+      "sha256": "2f257f14db11781a75a638f58a13baa5911575bf967106d9ee2b77160f151b7f",
+      "size_bytes": 3136799
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0401_DQA0301_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0401_DQA0301_1hr.PSMexport.1.ssv",
+      "sha256": "6644ecfe09e4edc656f96ebca5d9bda065e490c8031e2b00d043756a431ecc7d",
+      "size_bytes": 2437829
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0401_DQA0301_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0401_DQA0301_3hr.PSMexport.1.ssv",
+      "sha256": "1808fd09c5e29b994bc0b1194de4c190ad261b9f9fe15bf69c7de26e98484164",
+      "size_bytes": 2456750
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0401_DQA0301_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0401_DQA0301_overnight.PSMexport.1.ssv",
+      "sha256": "195cf2dc465f9d05767e559deaa3f6f892f4b1172b8e7db3fd7f0cc3b3cbfb42",
+      "size_bytes": 5113823
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0402_DQA0401_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0402_DQA0401_1hr.PSMexport.1.ssv",
+      "sha256": "b5bca0bf0500a934a32f34fe101a2a47560639d534125aa52c516139f1469fa6",
+      "size_bytes": 1991877
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0402_DQA0401_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0402_DQA0401_3hr.PSMexport.1.ssv",
+      "sha256": "08e08f8c07ab3ab372f11c63a70aa92f827b71b20c43077f9078543efeba07e9",
+      "size_bytes": 1824467
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0402_DQA0401_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0402_DQA0401_overnight.PSMexport.1.ssv",
+      "sha256": "60a7b82dde9a5f77bca0cc4da32b8f4346abfe4ef473fe93de5cf3a0b86806f1",
+      "size_bytes": 7184362
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0501_DQA0101_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0501_DQA0101_1hr.PSMexport.1.ssv",
+      "sha256": "9f13cf44a91a849f4699b9c415a8073f3fa21a79a315b0868d1778e019b165c5",
+      "size_bytes": 1159192
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0501_DQA0101_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0501_DQA0101_3hr.PSMexport.1.ssv",
+      "sha256": "1af0bd338667d47fa326f807140360d93efe964defedd9736ab410185d8fb23f",
+      "size_bytes": 1217277
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0501_DQA0101_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0501_DQA0101_overnight.PSMexport.1.ssv",
+      "sha256": "6bc3351f213782281a74b3e677f05ec28642d0ae4fd2255dc94badbde1b435a7",
+      "size_bytes": 5471164
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0502_DQA0101_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0502_DQA0101_1hr.PSMexport.1.ssv",
+      "sha256": "576c7460cb66eefe9d8111914885ced520a4065f42bd04dc3cd6214fb221ecb7",
+      "size_bytes": 1256686
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0502_DQA0101_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0502_DQA0101_3hr.PSMexport.1.ssv",
+      "sha256": "af64429ed8374645e5dec07243663c6ca64a22e5d85a31608e636006c6815d52",
+      "size_bytes": 1617575
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0502_DQA0101_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0502_DQA0101_overnight.PSMexport.1.ssv",
+      "sha256": "4d47aa19a120bef4a90cbec94171b081f2a53bbfc4f30a7d1ff6571c55dfa2bb",
+      "size_bytes": 1124741
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0502_DQA0102_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0502_DQA0102_1hr.PSMexport.1.ssv",
+      "sha256": "68db4611f0bf960856c6e999421935ec1b9b494c1a217ca7d8cd54bafe93c30e",
+      "size_bytes": 4355852
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0502_DQA0102_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0502_DQA0102_3hr.PSMexport.1.ssv",
+      "sha256": "59079ee6e1792e4ae4ce8d2c110aaf0824494b3a22b5647942558447b0450732",
+      "size_bytes": 4938030
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0502_DQA0102_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0502_DQA0102_overnight.PSMexport.1.ssv",
+      "sha256": "0ea48d2bed053ef76a109a3091178591426ae3a6de1aad3d046b7dc3bebf05fa",
+      "size_bytes": 6526680
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0503_DQA0104_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0503_DQA0104_1hr.PSMexport.1.ssv",
+      "sha256": "a0c2d17b0e7e626da6fc9345eedcab99461b79aa511263b9ea2ff94652bb01a0",
+      "size_bytes": 1358663
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0503_DQA0104_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0503_DQA0104_3hr.PSMexport.1.ssv",
+      "sha256": "3dc4fe8f437acf43b99df30cfc01cb1f6fdc8261640c5d8efb688289192b3c49",
+      "size_bytes": 1783609
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0503_DQA0104_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0503_DQA0104_overnight.PSMexport.1.ssv",
+      "sha256": "b255e9e82a521560737886a1ee89f92491f7e4a6fe101c65e69726b7f81718e9",
+      "size_bytes": 4625317
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0601_DQA0102_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0601_DQA0102_1hr.PSMexport.1.ssv",
+      "sha256": "24e50490bcdd8688519570fff39e4e2587286c8bb2dad4183bbf581a47e55e5e",
+      "size_bytes": 4350583
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0601_DQA0102_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0601_DQA0102_3hr.PSMexport.1.ssv",
+      "sha256": "0eb2eb79407204b751d8d78714460dff570eed33e96745a4b013c23e894b6517",
+      "size_bytes": 3023598
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0601_DQA0102_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0601_DQA0102_overnight.PSMexport.1.ssv",
+      "sha256": "30d8a5d05b65c954c2cf923ab4cade8ee08349b6696989ff44b3b6c0489d942a",
+      "size_bytes": 4481807
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0601_DQA0103_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0601_DQA0103_1hr.PSMexport.1.ssv",
+      "sha256": "0729dadcd418c914fbe09d30f9191e4fe426e70eed56fa8d20bb41a29fdf43d1",
+      "size_bytes": 2093198
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0601_DQA0103_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0601_DQA0103_3hr.PSMexport.1.ssv",
+      "sha256": "554025b36f50f7b97feb412a662ac9bec45c2041ae3a1ae13c06093cda7e4f1c",
+      "size_bytes": 2578061
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0601_DQA0103_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0601_DQA0103_overnight.PSMexport.1.ssv",
+      "sha256": "f667fdd51bfcf6f1db654f0fbdf1c97033560370b833280312b8a281fcd00005",
+      "size_bytes": 7630860
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0603_DQA0103_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0603_DQA0103_1hr.PSMexport.1.ssv",
+      "sha256": "e9377bc3462e84664596bc43ed717d0589694c7d6e0e07b4b2340a889d875ef9",
+      "size_bytes": 5265358
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0603_DQA0103_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0603_DQA0103_3hr.PSMexport.1.ssv",
+      "sha256": "d9239256e13907cbe7d6fca1f25acef40834ac57b7c7b246540fffc9c9f06b33",
+      "size_bytes": 5143473
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DQB0603_DQA0103_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DQB0603_DQA0103_overnight.PSMexport.1.ssv",
+      "sha256": "3f16dd889bfe5d0e125afe15018cd8857a0e63688fb9df2755d5e00306711a10",
+      "size_bytes": 14105444
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB0406_DRA0101_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB0406_DRA0101_1hr.PSMexport.1.ssv",
+      "sha256": "e4b46e4d41d63b8126bfb7ba9cf6910dff7c5aaa2a4535c3508520a7d823612d",
+      "size_bytes": 6163119
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB0406_DRA0101_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB0406_DRA0101_3hr.PSMexport.1.ssv",
+      "sha256": "e9dee66a273033f4734079e510518e36c0b34b25ce8cf30c25f0e1f91d722982",
+      "size_bytes": 3348834
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB0406_DRA0101_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB0406_DRA0101_overnight.PSMexport.1.ssv",
+      "sha256": "0cc38f21d588faedc2367cfbce38f7aef8595283cd64a888ffc0f136a5fb4f96",
+      "size_bytes": 11687839
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB0411_DRA0101_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB0411_DRA0101_1hr.PSMexport.1.ssv",
+      "sha256": "ac2e200b21fba23ea4cd9da342056b525f9e867d6cd7349d412a734cadfeee20",
+      "size_bytes": 9924697
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB0411_DRA0101_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB0411_DRA0101_3hr.PSMexport.1.ssv",
+      "sha256": "cdb830e4967c09aa4b6bbe5cef85f34e02fce7a7d41e5b40ab52f3545aae9b62",
+      "size_bytes": 10286550
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB0411_DRA0101_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB0411_DRA0101_overnight.PSMexport.1.ssv",
+      "sha256": "f53dbac90f8d8d3973dcac6c50abf671afa086f39d70c702048a1f6f9c19d7b6",
+      "size_bytes": 19097277
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1101_DRA0101_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1101_DRA0101_1hr.PSMexport.1.ssv",
+      "sha256": "219e5425349e3990e730d269d47e1ae9065985e474f15a2f05817ed568c9704a",
+      "size_bytes": 27486822
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1101_DRA0101_1hr_PBSstarvation.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1101_DRA0101_1hr_PBSstarvation.PSMexport.1.ssv",
+      "sha256": "e88ac4e9ff0467297f9066b54a3b5b2b86cc20d5af1f9dfcbcef5979d9bf5b08",
+      "size_bytes": 17269041
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1101_DRA0101_1hr_TorinTreated.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1101_DRA0101_1hr_TorinTreated.PSMexport.1.ssv",
+      "sha256": "95a9e7fdc13feea25e1411eb2ebe809f8b05ac506ed11801efc367bc6f95c85b",
+      "size_bytes": 16574887
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1101_DRA0101_1hr_TorinTreated_2xDNA.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1101_DRA0101_1hr_TorinTreated_2xDNA.PSMexport.1.ssv",
+      "sha256": "e5f054cadae2d0f672a47130a31d43eda23d975f7b69c90e45f3ae30e62ffa07",
+      "size_bytes": 16068110
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1304_DRA0101_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1304_DRA0101_1hr.PSMexport.1.ssv",
+      "sha256": "353c929538c4ad0a20b2bba4ff7f24c1834a94bc95546eb466df0f7db1251c78",
+      "size_bytes": 10611510
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1304_DRA0101_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1304_DRA0101_3hr.PSMexport.1.ssv",
+      "sha256": "26c7d037cd2459b10200d7598e3e80139c8d631b348b3277645aa213de3c9d8b",
+      "size_bytes": 8685979
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1304_DRA0101_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1304_DRA0101_overnight.PSMexport.1.ssv",
+      "sha256": "7df81e424b4931f183d75bfa5cd915b500de93ff62c34a5434c599caae838c29",
+      "size_bytes": 16892661
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1402_DRA0101_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1402_DRA0101_1hr.PSMexport.1.ssv",
+      "sha256": "b4d99f548e7453420241a40d6dc81b189f46382fd8d30911bceb6dff0255f3b1",
+      "size_bytes": 9446576
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1402_DRA0101_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1402_DRA0101_3hr.PSMexport.1.ssv",
+      "sha256": "f8079e87941f97b80e1e6df7f753ad22ad914a9b518f7817273645e665271e76",
+      "size_bytes": 9459938
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1402_DRA0101_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1402_DRA0101_overnight.PSMexport.1.ssv",
+      "sha256": "c49f264c66d1102cba55b8f7e3cc59600333ee6c4ecbaf677efebebac8b19f9b",
+      "size_bytes": 19161728
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1404_DRA0101_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1404_DRA0101_1hr.PSMexport.1.ssv",
+      "sha256": "a49b1366e44e79d2c01189414055e08c8b239e67d80f67f3b59eb0e852caa6c8",
+      "size_bytes": 4507651
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1404_DRA0101_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1404_DRA0101_3hr.PSMexport.1.ssv",
+      "sha256": "bc89fcc7fdfd92b5d5168dbcc3a2226bb481936b287fd59dda177af94312de05",
+      "size_bytes": 4843003
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1404_DRA0101_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1404_DRA0101_overnight.PSMexport.1.ssv",
+      "sha256": "4c51a35247cc487fea902e242cbd9ca78265b4df3cb5dffb57ffabafefebb1de",
+      "size_bytes": 10460233
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1405_DRA0101_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1405_DRA0101_1hr.PSMexport.1.ssv",
+      "sha256": "aa8dde9bad76de008b0df449c93352680a22ce4578da3e1a69b9a3c77b80be13",
+      "size_bytes": 6632450
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1405_DRA0101_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1405_DRA0101_3hr.PSMexport.1.ssv",
+      "sha256": "8bed2a25c0fe75e5ee9b9685a153a3387eaa47244892642e932a8e80d6a35d0e",
+      "size_bytes": 5182587
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1405_DRA0101_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1405_DRA0101_overnight.PSMexport.1.ssv",
+      "sha256": "1e4f153ff82ad25c6afe5a4d4c6962294fb4c9de39a9fb9d50ccc11cabac03c0",
+      "size_bytes": 7281070
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1406_DRA0101_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1406_DRA0101_1hr.PSMexport.1.ssv",
+      "sha256": "13ab2c046d9e7284ef0f84c3d2f3ebeabb672f788090610d72088e5712191c4d",
+      "size_bytes": 10294744
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1406_DRA0101_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1406_DRA0101_3hr.PSMexport.1.ssv",
+      "sha256": "504338b40eb2acd402d803faf6d7d1681879cb922f63d15e9f79b6f74bd444e3",
+      "size_bytes": 10036546
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1406_DRA0101_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1406_DRA0101_overnight.PSMexport.1.ssv",
+      "sha256": "c05413d8a69c8f03807bb6e4862337d839f7152db94a1e5d97b65de1d33937fe",
+      "size_bytes": 25850943
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1602_DRA0101_1hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1602_DRA0101_1hr.PSMexport.1.ssv",
+      "sha256": "dfd049e2be42c59ee711766db446a65e7d13dca785ae4cfba950f02cfaaafd65",
+      "size_bytes": 6834273
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1602_DRA0101_3hr.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1602_DRA0101_3hr.PSMexport.1.ssv",
+      "sha256": "823b719c2249151504c5fe22a3c682d0a4ba5e9ce3a3f494adb3477da8d9e93e",
+      "size_bytes": 6234020
+    },
+    {
+      "filename": "Expi293_monoallelic_HLA2_psmReports/DRB1602_DRA0101_overnight.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v04/MSV000089225/search/PSMreports/Expi293_monoallelic_HLA2_psmReports/DRB1602_DRA0101_overnight.PSMexport.1.ssv",
+      "sha256": "5b8586e8e5baa56ef0d88294ecbe14fe4261fe9a59fef6bea351629957aa9a4a",
+      "size_bytes": 10502827
+    }
+  ]
+}
