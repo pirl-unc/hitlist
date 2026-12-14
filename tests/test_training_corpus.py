@@ -11,7 +11,11 @@ import pytest
 from hitlist.cli import main as cli_main
 from hitlist.line_expression import resolve_sample_expression_anchor
 from hitlist.training_corpus import (
+    FACT_TABLES,
     LOD_BASIS_VALUES,
+    QUANTITATIVE_FACT_TABLES,
+    UNIFIED_FACT_COLUMNS,
+    UNIFIED_QUANTITATIVE_COLUMNS,
     UNIFIED_STAGE_COLUMNS,
     derive_lod_basis,
     derive_sample_processing_stages,
@@ -266,7 +270,7 @@ def _write_synthetic_bundle(root: Path) -> tuple[Path, Path, Path]:
         [
             {
                 "peptide": "SIINFEKLA",
-                "proteome_id": "homo_sapiens",
+                "proteome": "homo_sapiens",
                 "protein_id": "P12345",
                 "gene_id": "ENSG000001",
                 "gene_name": "GENE1",
@@ -277,6 +281,17 @@ def _write_synthetic_bundle(root: Path) -> tuple[Path, Path, Path]:
         ]
     )
     mappings.to_parquet(bundle / "peptide_mappings.parquet", index=False)
+
+    bulk = pd.DataFrame(
+        [
+            {
+                "cell_line_name": "HAP1",
+                "gene_symbol": "GENE1",
+                "log2_intensity": 20.5,
+            }
+        ]
+    )
+    bulk.to_parquet(bundle / "bulk_proteomics.parquet", index=False)
 
     alleles = pd.DataFrame(
         [
@@ -417,7 +432,7 @@ def test_export_and_verify_training_corpus_roundtrip(tmp_path: Path) -> None:
         processing_assays_file=pa_path,
         quantitative_ms_file=qms_path,
     )
-    assert manifest["schema_version"] == 1
+    assert manifest["schema_version"] == 2
     assert manifest["sequence_authority"] == "mhcseqs"
 
     receipt = verify_training_corpus(out_dir)
@@ -428,6 +443,26 @@ def test_export_and_verify_training_corpus_roundtrip(tmp_path: Path) -> None:
     assert receipt["n_processing_assay_rows"] == 1
     assert receipt["n_quantitative_ms_rows"] == 1
     assert receipt["n_cross_partition_reuse"] == 0
+
+    # Cross-table v2 schema harmonization checks across all 5 fact tables
+    for fact_name in FACT_TABLES:
+        fdf = pd.read_parquet(out_dir / fact_name)
+        assert set(UNIFIED_FACT_COLUMNS).issubset(fdf.columns), fact_name
+        assert (fdf["study_id"].astype(str).str.strip() != "").all(), fact_name
+        if fact_name in QUANTITATIVE_FACT_TABLES:
+            assert set(UNIFIED_QUANTITATIVE_COLUMNS).issubset(fdf.columns), fact_name
+
+    pa_out = pd.read_parquet(out_dir / "processing_assays.parquet")
+    assert pa_out.iloc[0]["measurement_value"] == 50.0
+    assert pa_out.iloc[0]["measurement_kind"] == "tap_ic50"
+    assert pa_out.iloc[0]["study_id"] == "pmid:12902473"
+
+    pm_out = pd.read_parquet(out_dir / "peptide_mappings.parquet")
+    assert "proteome_id" in pm_out.columns
+    assert "proteome" not in pm_out.columns
+    bp_out = pd.read_parquet(out_dir / "bulk_proteomics.parquet")
+    assert "gene_name" in bp_out.columns
+    assert "gene_symbol" not in bp_out.columns
 
     ms = pd.read_parquet(out_dir / "ms_presentation.parquet")
     assert set(UNIFIED_STAGE_COLUMNS).issubset(ms.columns)
