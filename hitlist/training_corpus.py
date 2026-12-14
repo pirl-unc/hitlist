@@ -50,13 +50,15 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
 from . import dataset, lineage, model_training, processing_assays, quantitative_ms, split_audit
+from .binding_assay_context import canonical_binding_study_id
 from .curation import normalize_mhc_class_token, normalize_species
 from .line_expression import resolve_sample_expression_anchor
-from .parquet_io import atomic_write_parquet
+from .parquet_io import atomic_write_parquet, standardize_arrow_table
 from .processing_assays import (
     DEFAULT_PATHWAY_STAGES,
     LOD_BASIS_VALUES,
@@ -64,10 +66,17 @@ from .processing_assays import (
     PROCESSING_STAGE_VALUES,
 )
 
-SCHEMA_VERSION: int = 1
+SCHEMA_VERSION: int = 2
 
 FACT_TABLES: tuple[str, ...] = (
     "ms_presentation.parquet",
+    "binding_affinity.parquet",
+    "pmhc_stability.parquet",
+    "processing_assays.parquet",
+    "quantitative_ms.parquet",
+)
+
+QUANTITATIVE_FACT_TABLES: tuple[str, ...] = (
     "binding_affinity.parquet",
     "pmhc_stability.parquet",
     "processing_assays.parquet",
@@ -80,6 +89,27 @@ UNIFIED_STAGE_COLUMNS: tuple[str, ...] = (
     "excluded_processing_stages",
     "active_machinery",
     "absent_machinery",
+)
+
+UNIFIED_FACT_COLUMNS: tuple[str, ...] = (
+    "study_id",
+    "pmid",
+    "peptide",
+    "mhc_class",
+    "mhc_species",
+    "mhc_allele_set",
+    *UNIFIED_STAGE_COLUMNS,
+    "split_partition",
+)
+
+UNIFIED_QUANTITATIVE_COLUMNS: tuple[str, ...] = (
+    "measurement_value",
+    "measurement_unit",
+    "measurement_kind",
+    "measurement_raw",
+    "measurement_inequality",
+    "value_status",
+    "lod_basis",
 )
 
 _CLASS_I_DEFAULT_INCLUDED: tuple[str, ...] = (
@@ -244,9 +274,13 @@ def derive_lod_basis(df: pd.DataFrame) -> pd.Series:
 
 def _primary_flank_summary(mappings_path: Path) -> pd.DataFrame:
     """Collapse ``peptide_mappings.parquet`` to one primary flank/gene row per ``(peptide, proteome_id)``."""
+    avail = set(pq.read_schema(mappings_path).names)
+    prot_col = (
+        "proteome_id" if "proteome_id" in avail else ("proteome" if "proteome" in avail else None)
+    )
     cols = [
         "peptide",
-        "proteome_id",
+        *([] if prot_col is None else [prot_col]),
         "protein_id",
         "gene_id",
         "gene_name",
@@ -254,9 +288,10 @@ def _primary_flank_summary(mappings_path: Path) -> pd.DataFrame:
         "n_flank",
         "c_flank",
     ]
-    avail = set(pq.read_schema(mappings_path).names)
     use_cols = [c for c in cols if c in avail]
     mp = pd.read_parquet(mappings_path, columns=use_cols)
+    if prot_col == "proteome" and "proteome_id" not in mp.columns:
+        mp = mp.rename(columns={"proteome": "proteome_id"})
     if mp.empty:
         return pd.DataFrame(
             columns=[
@@ -592,6 +627,153 @@ def _enrich_quantitative_ms_expression_anchors(df: pd.DataFrame) -> pd.DataFrame
     return out
 
 
+def _canonical_fact_study_id(df: pd.DataFrame) -> pd.Series:
+    """Derive a guaranteed non-empty canonical ``study_id`` across any fact modality."""
+    if len(df) == 0:
+        return pd.Series(dtype="string")
+    base = canonical_binding_study_id(df)
+    if "dataset_id" in df.columns:
+        ds = df["dataset_id"].astype("string").fillna("").str.strip()
+        # Use dataset:<id> when pmid/reference_iri fell back to source:* or unknown_study.
+        fallback = base.eq("unknown_study") | base.str.startswith("source:")
+        has_ds = fallback & ds.ne("")
+        if has_ds.any():
+            base = base.copy()
+            base.loc[has_ds] = "dataset:" + ds.loc[has_ds]
+    return base.astype("string")
+
+
+def _harmonize_binding_like_frame(frame: pd.DataFrame, pathway: str) -> pd.DataFrame:
+    """Harmonize binding_affinity / pmhc_stability onto unified v2 fact columns."""
+    out = frame.copy()
+    inc, exc = DEFAULT_PATHWAY_STAGES[pathway]
+    out["processing_pathway"] = pathway
+    out["included_processing_stages"] = ";".join(inc)
+    out["excluded_processing_stages"] = ";".join(exc)
+    out["active_machinery"] = ""
+    out["absent_machinery"] = ""
+    if "mhc_allele_set" not in out.columns:
+        if "allele" in out.columns:
+            out["mhc_allele_set"] = out["allele"].astype("string").fillna("")
+        elif "mhc_restriction" in out.columns:
+            out["mhc_allele_set"] = out["mhc_restriction"].astype("string").fillna("")
+        else:
+            out["mhc_allele_set"] = pd.Series("", index=out.index, dtype="string")
+    if "study_id" not in out.columns:
+        out["study_id"] = _canonical_fact_study_id(out)
+    else:
+        existing = out["study_id"].astype("string").fillna("").str.strip()
+        blank = existing.eq("")
+        if blank.any():
+            existing = existing.copy()
+            existing.loc[blank] = _canonical_fact_study_id(out.loc[blank])
+        out["study_id"] = existing
+
+    vals = (
+        pd.to_numeric(out["measurement_value"], errors="coerce")
+        if "measurement_value" in out.columns
+        else pd.Series(np.nan, index=out.index, dtype="float64")
+    )
+    ineq = (
+        out["measurement_inequality"].astype("string").fillna("").str.strip()
+        if "measurement_inequality" in out.columns
+        else pd.Series("", index=out.index, dtype="string")
+    )
+    if "measurement_raw" not in out.columns:
+        if "raw_measurement_value" in out.columns:
+            raw_v = out["raw_measurement_value"]
+            out["measurement_raw"] = raw_v.astype("string").fillna("")
+        else:
+            out["measurement_raw"] = vals.astype("string").fillna("")
+
+    if "value_status" not in out.columns:
+        finite = vals.notna() & np.isfinite(vals.to_numpy(dtype="float64", na_value=np.nan))
+        vs = pd.Series("missing", index=out.index, dtype="string")
+        vs.loc[finite & vals.gt(0.0)] = "observed"
+        vs.loc[finite & vals.eq(0.0)] = "zero_reported"
+        vs.loc[finite & ineq.isin({"<", "<="})] = "below_lod"
+        out["value_status"] = vs
+
+    if "lod_basis" not in out.columns:
+        finite = vals.notna() & np.isfinite(vals.to_numpy(dtype="float64", na_value=np.nan))
+        lb = pd.Series("not_applicable", index=out.index, dtype="string")
+        lb.loc[~finite] = "unreported_not_detected"
+        lb.loc[finite & ineq.isin({"<", "<="})] = "reported_lod"
+        out["lod_basis"] = lb
+
+    for col in ("measurement_unit", "measurement_kind", "measurement_inequality"):
+        if col not in out.columns:
+            out[col] = pd.Series("", index=out.index, dtype="string")
+    return out
+
+
+def _harmonize_processing_assays_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """Harmonize processing_assays onto unified v2 fact & quantitative column names."""
+    out = df.copy()
+    rename_map = {
+        "quant_value": "measurement_value",
+        "quant_unit": "measurement_unit",
+        "endpoint": "measurement_kind",
+        "quant_raw": "measurement_raw",
+        "qualifier": "measurement_inequality",
+    }
+    actual_renames = {
+        old: new for old, new in rename_map.items() if old in out.columns and new not in out.columns
+    }
+    if actual_renames:
+        out = out.rename(columns=actual_renames)
+    out["study_id"] = _canonical_fact_study_id(out)
+    for col, dtype in (
+        ("mhc_allele_set", "string"),
+        ("measurement_unit", "string"),
+        ("measurement_kind", "string"),
+        ("measurement_raw", "string"),
+        ("measurement_inequality", "string"),
+        ("value_status", "string"),
+    ):
+        if col not in out.columns:
+            out[col] = pd.Series("", index=out.index, dtype=dtype)
+    if "measurement_value" not in out.columns:
+        out["measurement_value"] = pd.Series(np.nan, index=out.index, dtype="float64")
+    out["lod_basis"] = derive_lod_basis(out)
+    return out
+
+
+def _harmonize_quantitative_ms_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """Harmonize quantitative_ms onto unified v2 fact & quantitative column names."""
+    out = df.copy()
+    rename_map = {
+        "quantitative_value": "measurement_value",
+        "quantity_kind": "measurement_kind",
+        "quantitative_raw": "measurement_raw",
+    }
+    actual_renames = {
+        old: new for old, new in rename_map.items() if old in out.columns and new not in out.columns
+    }
+    if actual_renames:
+        out = out.rename(columns=actual_renames)
+    out["study_id"] = _canonical_fact_study_id(out)
+    for col in (
+        "mhc_allele_set",
+        "measurement_unit",
+        "measurement_kind",
+        "measurement_raw",
+        "value_status",
+    ):
+        if col not in out.columns:
+            out[col] = pd.Series("", index=out.index, dtype="string")
+    if "measurement_value" not in out.columns:
+        out["measurement_value"] = pd.Series(np.nan, index=out.index, dtype="float64")
+    if "measurement_inequality" not in out.columns:
+        vs = out["value_status"].astype("string").fillna("")
+        ineq = pd.Series("", index=out.index, dtype="string")
+        ineq.loc[vs.isin({"observed", "zero_reported"})] = "="
+        ineq.loc[vs.isin({"below_lod", "below_lloq"})] = "<"
+        out["measurement_inequality"] = ineq
+    out["lod_basis"] = derive_lod_basis(out)
+    return out
+
+
 def _render_readme(manifest: dict[str, Any]) -> str:
     lines = [
         "# Hitlist Multi-Modality Training Corpus",
@@ -623,8 +805,9 @@ def _render_readme(manifest: dict[str, Any]) -> str:
             "- `ms_presentation.sample_id` → `samples.sample_id` (conditions, MS instrument/antibody/FDR, species context, RNA anchor).",
             "- `(ms_presentation.peptide, samples.proteome_id)` → `peptide_mappings.(peptide, proteome_id)` (full multi-mapping protein/gene/flank lookup).",
             "- `(samples.line_key / quantitative_ms.line_key, gene_id)` → `line_expression.(line_key, gene_id)` (baseline RNA TPM).",
-            "- `(samples.cell_line_name / quantitative_ms.cell_line_name, gene_name)` → `bulk_proteomics.(cell_line_name, gene_symbol)` (baseline shotgun protein/peptide abundance).",
-            "- Every fact table (`ms_presentation`, `binding_affinity`, `pmhc_stability`, `processing_assays`, `quantitative_ms`) carries unified `processing_pathway`, `included_processing_stages`, `excluded_processing_stages`, `active_machinery`, `absent_machinery`, and cross-modality zero-leakage `split_partition`.",
+            "- `(samples.cell_line_name / quantitative_ms.cell_line_name, gene_name)` → `bulk_proteomics.(cell_line_name, gene_name)` (baseline shotgun protein/peptide abundance).",
+            "- Every fact table (`ms_presentation`, `binding_affinity`, `pmhc_stability`, `processing_assays`, `quantitative_ms`) carries unified `study_id`, `pmid`, `peptide`, `mhc_class`, `mhc_species`, `mhc_allele_set`, `processing_pathway`, `included_processing_stages`, `excluded_processing_stages`, `active_machinery`, `absent_machinery`, and cross-modality zero-leakage `split_partition`.",
+            "- Every quantitative fact table (`binding_affinity`, `pmhc_stability`, `processing_assays`, `quantitative_ms`) carries unified `measurement_value`, `measurement_unit`, `measurement_kind`, `measurement_raw`, `measurement_inequality`, `value_status`, and `lod_basis`.",
             "- `binding_affinity.parquet` and `pmhc_stability.parquet` carry guaranteed non-empty canonical `study_id` (`pmid:<int>` or `iedb_ref:<id>` fallback when `pmid` is null) and explicit `unit_qc_flag` / `unit_review_status` annotations (`unit_suspect_hours_as_minutes` on IEDB direct submissions `reference/1014192` and `reference/1014194`, preserved verbatim without conversion; `#1142`).",
             "",
         ]
@@ -736,15 +919,8 @@ def export_training_corpus(
         allow_unpaired_class_ii_chains=allow_unpaired_class_ii_chains,
         allow_modified_peptides=allow_modified_peptides,
     )
-    aff_df = aff_sel.accepted.copy()
-    stab_df = stab_sel.accepted.copy()
-    for frame, pway in ((aff_df, "purified_mhc_binding"), (stab_df, "purified_mhc_stability")):
-        inc, exc = DEFAULT_PATHWAY_STAGES[pway]
-        frame["processing_pathway"] = pway
-        frame["included_processing_stages"] = ";".join(inc)
-        frame["excluded_processing_stages"] = ";".join(exc)
-        frame["active_machinery"] = ""
-        frame["absent_machinery"] = ""
+    aff_df = _harmonize_binding_like_frame(aff_sel.accepted, "purified_mhc_binding")
+    stab_df = _harmonize_binding_like_frame(stab_sel.accepted, "purified_mhc_stability")
 
     # 3. Load optional processing_assays & quantitative_ms
     pa_path = (
@@ -766,7 +942,7 @@ def export_training_corpus(
             if "organism_name" in pa_df.columns
             else pd.Series("", index=pa_df.index, dtype="string")
         )
-        pa_df["lod_basis"] = derive_lod_basis(pa_df)
+        pa_df = _harmonize_processing_assays_frame(pa_df)
     else:
         pa_df = pd.DataFrame()
 
@@ -785,7 +961,7 @@ def export_training_corpus(
         if target_class:
             qms_df = qms_df[qms_df["mhc_class"].astype(str).isin([target_class, ""])].copy()
         qms_df = _enrich_quantitative_ms_expression_anchors(qms_df)
-        qms_df["lod_basis"] = derive_lod_basis(qms_df)
+        qms_df = _harmonize_quantitative_ms_frame(qms_df)
     else:
         qms_df = pd.DataFrame()
 
@@ -967,7 +1143,15 @@ def export_training_corpus(
         ms_df["n_protein_mappings"] = ms_df["n_protein_mappings"].fillna(0).astype("int32")
         ms_df["flank_status"] = ms_df["flank_status"].astype("string").fillna("unmapped")
 
-    # 6. Write all Parquet tables & copy/filter dimension sidecars
+    ms_df["study_id"] = _canonical_fact_study_id(ms_df)
+    if "mhc_allele_set" not in ms_df.columns:
+        ms_df["mhc_allele_set"] = (
+            ms_df["mhc_restriction"].astype("string").fillna("")
+            if "mhc_restriction" in ms_df.columns
+            else pd.Series("", index=ms_df.index, dtype="string")
+        )
+
+    # 6. Write all Parquet tables & copy/harmonize dimension sidecars
     files_manifest: dict[str, dict[str, Any]] = {}
 
     def _write_table(filename: str, frame: pd.DataFrame, role: str) -> None:
@@ -982,9 +1166,35 @@ def export_training_corpus(
             **digest,
         }
 
-    def _copy_parquet(filename: str, src: Path, role: str) -> None:
+    def _copy_parquet(
+        filename: str,
+        src: Path,
+        role: str,
+        *,
+        column_renames: dict[str, str] | None = None,
+    ) -> None:
         dest = out_path / filename
-        shutil.copy2(src, dest)
+        src_names = pq.read_schema(src).names
+        needs_rename = bool(
+            column_renames
+            and any(
+                old in src_names and new not in src_names for old, new in column_renames.items()
+            )
+        )
+        if needs_rename and column_renames:
+            tbl = pq.read_table(src)
+            new_names = [
+                column_renames[c]
+                if c in column_renames and column_renames[c] not in src_names
+                else c
+                for c in tbl.column_names
+            ]
+            tbl = standardize_arrow_table(tbl.rename_columns(new_names))
+            partial = dest.with_suffix(dest.suffix + ".partial")
+            pq.write_table(tbl, partial)
+            partial.replace(dest)
+        else:
+            shutil.copy2(src, dest)
         pf = pq.ParquetFile(dest)
         digest = _file_digest(dest)
         files_manifest[filename] = {
@@ -1008,12 +1218,20 @@ def export_training_corpus(
         _copy_parquet("alleles.parquet", alleles_file, "dimension:reference_alleles_mhcseqs_key")
     if include_mappings and mappings_file.exists():
         _copy_parquet(
-            "peptide_mappings.parquet", mappings_file, "dimension:peptide_protein_flank_mappings"
+            "peptide_mappings.parquet",
+            mappings_file,
+            "dimension:peptide_protein_flank_mappings",
+            column_renames={"proteome": "proteome_id"},
         )
     if include_expression and expr_file.exists():
         _copy_parquet("line_expression.parquet", expr_file, "dimension:baseline_rna_expression_tpm")
     if include_bulk_proteomics and bulk_file.exists():
-        _copy_parquet("bulk_proteomics.parquet", bulk_file, "dimension:baseline_bulk_proteomics")
+        _copy_parquet(
+            "bulk_proteomics.parquet",
+            bulk_file,
+            "dimension:baseline_bulk_proteomics",
+            column_renames={"gene_symbol": "gene_name"},
+        )
 
     # 7. Write split_audit.json, exclusion_summary.json, manifest.json, README.md
     split_audit_payload["n_rows_by_modality_and_partition"] = {
@@ -1120,25 +1338,42 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
             if list(pf.schema_arrow.names) != info["columns"]:
                 raise ValueError(f"Column schema mismatch for {filename}")
 
-    # Verify unified stage columns + split_partition on every present fact table
+    # Verify unified fact columns, quantitative columns, non-empty study_id, and stage vocabulary
     for fact in FACT_TABLES:
         if fact not in manifest["files"]:
             continue
         cols = set(manifest["files"][fact]["columns"])
-        missing = [c for c in (*UNIFIED_STAGE_COLUMNS, "split_partition") if c not in cols]
+        missing = [c for c in UNIFIED_FACT_COLUMNS if c not in cols]
         if missing:
             raise ValueError(f"{fact} missing unified training columns: {missing}")
-        pathways = set(
-            pd.read_parquet(root / fact, columns=["processing_pathway"])["processing_pathway"]
-            .dropna()
-            .astype(str)
-            .unique()
-        )
+        if fact in QUANTITATIVE_FACT_TABLES:
+            q_missing = [c for c in UNIFIED_QUANTITATIVE_COLUMNS if c not in cols]
+            if q_missing:
+                raise ValueError(f"{fact} missing unified quantitative columns: {q_missing}")
+        fact_check = pd.read_parquet(root / fact, columns=["study_id", "processing_pathway"])
+        blank_study = fact_check["study_id"].isna() | fact_check["study_id"].astype(
+            str
+        ).str.strip().eq("")
+        if blank_study.any():
+            raise ValueError(f"{fact} has {int(blank_study.sum())} blank/null study_id row(s)")
+        pathways = set(fact_check["processing_pathway"].dropna().astype(str).unique())
         invalid_pways = pathways - PROCESSING_PATHWAY_VALUES - {""}
         if invalid_pways:
             raise ValueError(
                 f"{fact} has invalid processing_pathway values: {sorted(invalid_pways)}"
             )
+
+    # Verify harmonized dimension join keys
+    if "peptide_mappings.parquet" in manifest["files"]:
+        pm_cols = set(manifest["files"]["peptide_mappings.parquet"]["columns"])
+        if "proteome_id" not in pm_cols:
+            raise ValueError(
+                "peptide_mappings.parquet missing harmonized 'proteome_id' join column"
+            )
+    if "bulk_proteomics.parquet" in manifest["files"]:
+        bp_cols = set(manifest["files"]["bulk_proteomics.parquet"]["columns"])
+        if "gene_name" not in bp_cols:
+            raise ValueError("bulk_proteomics.parquet missing harmonized 'gene_name' join column")
 
     # Verify sample_id FK completeness between ms_presentation and samples
     ms_sids = set(

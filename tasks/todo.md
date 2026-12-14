@@ -1,5 +1,11 @@
 # Active Hitlist Tasks
 
+## Wave 8: Training Corpus Harmonization (`v2.126.0`), `#1147` Catalog Audit Fix (`v2.127.0`) & `ci-corpus-v10` (`#678`, `v2.128.0`)
+
+- [x] **`v2.126.0` (Training corpus schema v2 harmonization)**: Unified `UNIFIED_FACT_COLUMNS` (`study_id`, `pmid`, `peptide`, `mhc_class`, `mhc_species`, `mhc_allele_set`, stage columns, `split_partition`) across all 5 fact tables and `UNIFIED_QUANTITATIVE_COLUMNS` (`measurement_value`, `measurement_unit`, `measurement_kind`, `measurement_raw`, `measurement_inequality`, `value_status`, `lod_basis`) across all 4 quantitative fact tables; harmonized dimension join keys (`peptide_mappings.proteome_id`, `bulk_proteomics.gene_name`) with full verification in `verify_training_corpus()`.
+- [ ] **`v2.127.0` (`#1147`)**: Make unavailable MHCseqs catalog verification explicit in `hitlist/bundle_tables.py`, separate deterministic unit test from release catalog check, and audit the two PMID `12750860` records against primary source.
+- [ ] **`v2.128.0` (`#678` `ci-corpus-v10`)**: Re-export harmonized `/Users/iskander/.hitlist/training_corpus/v10`, publish `ci-corpus-v10` GitHub Release with updated `processing_assays.parquet` (`1.33M` rows across 24 datasets), and switch CI/release workflows to `ci-corpus-v10`.
+
 - [x] Scope cached lookups to the data directory (#1145) and test Parquet values and dtypes after a round trip (#1146).
 
 ## Wave 7: Export/Sample-Identity Cleanup (`#1140`, `#1141`), Half-Life Unit QC (`#1142`) & MEROPS/ProteomeTools/Soh2024 (`#1143`) (`v2.123.0`–`v2.125.0`)
