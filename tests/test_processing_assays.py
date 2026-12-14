@@ -917,3 +917,128 @@ def test_registry_homogeneity_for_presto_and_mhcflurry():
                     assert member.get("sha256"), (ds_id, member.get("filename"))
             else:
                 assert asset.get("sha256"), ds_id
+
+
+def test_wang_2024_bat_and_wei_2021_swine_rpld_parsers(tmp_path: Path):
+    from hitlist.processing_assays import (
+        parse_wang_2024_bat_mhci_rpld,
+        parse_wei_2021_swine_sla1_rpld,
+    )
+
+    bat_dir = tmp_path / "bat"
+    bat_dir.mkdir()
+    pd.DataFrame(
+        [
+            {
+                "Fraction": 8,
+                "Source File": "0101b.raw",
+                "Peptide": "YVDDTQFVRF",
+                "Scan": 18969,
+                "Denovo Score": 99,
+                "ALC (%)": 99,
+                "z": 2,
+                "RT": 42.78,
+                "Area": 1.06e9,
+                "PTM": "",
+            },
+            {
+                "Fraction": 8,
+                "Source File": "0101b.raw",
+                "Peptide": "LOWSCOREAA",
+                "Scan": 19000,
+                "Denovo Score": 35,
+                "ALC (%)": 35,
+                "z": 2,
+                "RT": 12.0,
+                "Area": 100.0,
+                "PTM": "",
+            },
+        ]
+    ).to_csv(bat_dir / "Ptal-N-0101.csv", index=False)
+    pd.DataFrame(
+        [
+            {
+                "Fraction": 1,
+                "Source File": "mylu_wt.raw",
+                "Peptide": "M(+15.99)VDDTQFVRF",
+                "Scan": 100,
+                "Denovo Score": 92,
+                "ALC (%)": 92,
+                "z": 2,
+                "RT": 30.1,
+                "Area": 5.5e7,
+                "PTM": "Oxidation (M)",
+            }
+        ]
+    ).to_csv(bat_dir / "Mylu-B-67.csv", index=False)
+    pd.DataFrame(
+        [
+            {
+                "Fraction": 1,
+                "Source File": "mylu_del.raw",
+                "Peptide": "ALSDTQFVRF",
+                "Scan": 200,
+                "Denovo Score": 85,
+                "ALC (%)": 85,
+                "z": 2,
+                "RT": 31.2,
+                "Area": 0.0,
+                "PTM": "",
+            }
+        ]
+    ).to_csv(bat_dir / "Mylu-B-67-MQQPW.csv", index=False)
+
+    bat = parse_wang_2024_bat_mhci_rpld(bat_dir)
+    assert len(bat) == 3  # ALC < 50 row filtered out
+    assert set(bat["mhc_species"]) == {"Pteropus alecto", "Myotis lucifugus"}
+    assert set(bat["mhc_allele_set"]) == {"Ptal-N*01:01", "MyotisLucifugus-B*67:01"}
+    assert (bat["processing_pathway"] == "purified_mhc_binding").all()
+    assert (bat["mhc_construct"] == "soluble_recombinant").all()
+    del_row = bat[bat["arm_id"] == "mylu_b67_01_dmqqpw"].iloc[0]
+    assert del_row["control_arm_id"] == "mylu_b67_01_wt"
+    assert del_row["perturbation_mode"] == "loss_of_function"
+    assert del_row["value_status"] == "zero_reported"
+    wt_row = bat[bat["arm_id"] == "mylu_b67_01_wt"].iloc[0]
+    assert wt_row["peptide"] == "MVDDTQFVRF"
+
+    swine_dir = tmp_path / "swine"
+    swine_dir.mkdir()
+    for fname, pep, score in (
+        ("SLA-1-0401.xlsx", "LTDLRHYGY", 99),
+        ("SLA-1-0401R156A.xlsx", "LTVVALGHF", 98),
+        ("SLA-1-1301.xlsx", "TPPAAVLLK", 97),
+        ("SLA-1-1301F99Y.xlsx", "VN(+.98)N(+.98)TQFVRF", 99),
+    ):
+        pd.DataFrame(
+            [
+                {
+                    "Scan": 1000,
+                    "Source File": fname,
+                    "Peptide": pep,
+                    "Denovo Score": score,
+                    "Tag Length": 9,
+                    "m/z": 500.0,
+                    "z": 2,
+                    "RT": 35.0,
+                    "Mass": 998.0,
+                    "ppm": 0.5,
+                    "PTM": "Deamidation (NQ)" if "+" in pep else "",
+                    "local confidence (%)": "99 99 99 99 99 99 99 99 99",
+                    "mode": "HCD",
+                }
+            ]
+        ).to_excel(swine_dir / fname, index=False)
+
+    swine = parse_wei_2021_swine_sla1_rpld(swine_dir)
+    assert len(swine) == 4
+    assert (swine["mhc_species"] == "Sus scrofa").all()
+    assert set(swine["mhc_allele_set"]) == {
+        "SLA-1*04:01",
+        "SLA-1*04:01 R156A mutant",
+        "SLA-1*13:01",
+        "SLA-1*13:01 F99Y mutant",
+    }
+    f99y = swine[swine["arm_id"] == "sla_1_13_01_f99y"].iloc[0]
+    assert f99y["peptide"] == "VNNTQFVRF"
+    assert f99y["control_arm_id"] == "sla_1_13_01_wt"
+    assert f99y["perturbation_mode"] == "allotype_variant"
