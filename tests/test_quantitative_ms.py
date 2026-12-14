@@ -391,6 +391,10 @@ def test_ingestible_registry_lists_public_studies():
         "nielsen_2018_bola_class1",
         "motz_2022_pig_sla_class1",
         "gomez_zepeda_2024_pasef",
+        "psoriatic_arthritis_2026_pasef",
+        "pxd051490_slp_dia_dda",
+        "chong_2018_ht_immunopeptidomics",
+        "de_beijer_2022_hbv_hepatocytes",
     }
     reg = load_quantitative_ms_registry()
     assert reg["wu_2019_lc_mrm"]["organism_name"] == "Mus musculus"
@@ -2209,14 +2213,14 @@ def test_wave1_shotgun_ms_supplements_and_wave2_audit_registry(tmp_path: Path):
         "nielsen_2018_bola_class1",
         "motz_2022_pig_sla_class1",
         "gomez_zepeda_2024_pasef",
+        "psoriatic_arthritis_2026_pasef",
+        "pxd051490_slp_dia_dda",
+        "chong_2018_ht_immunopeptidomics",
+        "de_beijer_2022_hbv_hepatocytes",
     ):
         assert ds_id in registry
         assert registry[ds_id]["ingestion_status"] == "ingestible"
     for ds_id, expected_status in (
-        ("psoriatic_arthritis_2026_pasef", "wave2_audited_ready"),
-        ("pxd051490_slp_dia_dda", "wave2_audited_ready"),
-        ("chong_2018_ht_immunopeptidomics", "wave2_audited_ready"),
-        ("de_beijer_2022_hbv_hepatocytes", "wave2_audited_ready"),
         ("sarkizova_2020_monoallelic_hla1", "wave2_massive_ftps_ready"),
         ("strazar_2023_monoallelic_hla2", "wave2_massive_ftps_ready"),
         ("marcu_2021_hla_ligand_atlas", "wave2_pride_mzid_psm_only"),
@@ -2364,3 +2368,317 @@ def test_wave1_shotgun_ms_supplements_and_wave2_audit_registry(tmp_path: Path):
     assert sars_row["identification_qvalue"] == pytest.approx(0.002)
     assert sars_row["control_condition_id"] == "gomez_2024_jy_wt"
     assert sars_row["mhc_allele_set"] == "HLA-A*02:01;HLA-B*07:02;HLA-C*07:02"
+
+
+def test_wave2a_pride_shotgun_ms_adapters(tmp_path: Path):
+    import zipfile
+
+    # 1. PXD062985 FragPipe/IonQuant combined_peptides.tsv + SDRF
+    psa_dir = tmp_path / "psa"
+    psa_dir.mkdir()
+    pd.DataFrame(
+        [
+            {
+                "Peptide Sequence": "GILGFVFTL",
+                "Protein ID": "P12345",
+                "Gene": "M1",
+                "Charges": "2",
+                "4330_PsA Spectral Count": 4,
+                "4330_PsA Intensity": 120000.0,
+                "4330_PsA MaxLFQ Intensity": 115000.0,
+                "4330_PsA Match Type": "MS/MS",
+                "5320_HC Spectral Count": 0,
+                "5320_HC Intensity": 0.0,
+                "5320_HC MaxLFQ Intensity": 0.0,
+                "5320_HC Match Type": "unmatched",
+            },
+            {
+                "Peptide Sequence": "NLVPMVATV",
+                "Protein ID": "P54321",
+                "Gene": "PP65",
+                "Charges": "2",
+                "4330_PsA Spectral Count": 0,
+                "4330_PsA Intensity": 54000.0,
+                "4330_PsA MaxLFQ Intensity": 0.0,
+                "4330_PsA Match Type": "MBR",
+                "5320_HC Spectral Count": 2,
+                "5320_HC Intensity": 98000.0,
+                "5320_HC MaxLFQ Intensity": 95000.0,
+                "5320_HC Match Type": "MS/MS",
+            },
+        ]
+    ).to_csv(psa_dir / "combined_peptides.tsv", sep="\t", index=False)
+    pd.DataFrame(
+        [
+            {
+                "source name": "PsA_4330",
+                "characteristics[individual]": "4330",
+                "characteristics[disease]": "psoriatic arthritis",
+                "comment[data file]": "run_4330.d",
+                "comment[sample preparation batch]": "2024-17",
+            },
+            {
+                "source name": "HC_5320",
+                "characteristics[individual]": "5320",
+                "characteristics[disease]": "normal",
+                "comment[data file]": "run_5320.d",
+                "comment[sample preparation batch]": "2024-17",
+            },
+        ]
+    ).to_csv(psa_dir / "PXD062985_community_annotated.sdrf.tsv", sep="\t", index=False)
+
+    psa = ingest_quantitative_ms_dataset("psoriatic_arthritis_2026_pasef", psa_dir)
+    # 3 matched (peptide, donor) pairs x 2 metrics (Intensity + MaxLFQ) = 6 rows (unmatched omitted)
+    assert len(psa) == 6
+    assert set(psa["quantity_kind"]) == {"intensity", "lfq_intensity"}
+    assert set(psa["quantity_scale"]) == {"raw", "normalized"}
+    mbr_rows = psa[psa["is_match_between_runs"] == True]  # noqa: E712
+    assert len(mbr_rows) == 2
+    assert (mbr_rows["ms_id_evidence"] == "match_between_runs").all()
+    assert (mbr_rows["value_status"] == "zero_reported").sum() == 1
+    assert set(psa["run_id"]) == {"run_4330.d", "run_5320.d"}
+
+    # 2. PXD051490 Kessler 2025 DIA + DDA PEAKS PSM areas + donor key + SDRF
+    k_dir = tmp_path / "pxd051490"
+    k_dir.mkdir()
+    pd.DataFrame(
+        [
+            {
+                "Peptide": "NLVPM(+15.99)VATV",
+                "-10LgP": 35.2,
+                "z": 2,
+                "RT": 44.1,
+                "Scan": 1001,
+                "Area": 71000.0,
+                "Source File": "2296_E_AmyKessler_17april23_DIA_Amplivant_KK03_DC1.raw",
+                "Accession": "P06725",
+                "PTM": "Oxidation (M)",
+            },
+            {
+                "Peptide": "GILGFVFTL",
+                "-10LgP": 22.0,
+                "z": 2,
+                "RT": 51.0,
+                "Scan": 1002,
+                "Area": float("nan"),
+                "Source File": "2296_E_AmyKessler_17april23_DIA_polyLC_KK03_DC1.raw",
+                "Accession": "P03485",
+                "PTM": "",
+            },
+        ]
+    ).to_csv(k_dir / "Combined_2296_2368_dia_db.psms.csv", index=False)
+    pd.DataFrame(
+        [
+            {
+                "Peptide": "YLQPRTFLL",
+                "-10LgP": 40.5,
+                "z": 2,
+                "RT": 58.3,
+                "Scan": 2001,
+                "Area": 125000.0,
+                "Source File": "2296_E_RachidBouzid_7april21_4.raw",
+                "Accession": "P0DTC2",
+                "PTM": "",
+            }
+        ]
+    ).to_csv(k_dir / "Recombined_2296_2322_2368_incl_MetOx_db.psms.csv", index=False)
+    pd.DataFrame(
+        [
+            {
+                "Source file 1": "2296_E_AmyKessler_17april23_DIA_Amplivant_KK03_DC1.raw",
+                "Source file  2": None,
+                "Cell type": "moDC",
+                "Adjuvant": "moDC",
+                "Manuscript donor nr.": 1,
+                "Manuscript name": "D1 AV",
+                "Acquisition type": "DIA",
+            },
+            {
+                "Source file 1": "2296_E_AmyKessler_17april23_DIA_polyLC_KK03_DC1.raw",
+                "Source file  2": None,
+                "Cell type": "moDC",
+                "Adjuvant": "moDC",
+                "Manuscript donor nr.": 1,
+                "Manuscript name": "D1 PIC",
+                "Acquisition type": "DIA",
+            },
+            {
+                "Source file 1": "2296_E_RachidBouzid_7april21_4.raw",
+                "Source file  2": None,
+                "Cell type": "moDC",
+                "Adjuvant": "AV",
+                "Manuscript donor nr.": 1,
+                "Manuscript name": "D1 AV",
+                "Acquisition type": "DDA",
+            },
+        ]
+    ).to_excel(k_dir / "Donor_Translation_Key_Updated_June26_for_upload_PRIDE.xlsx", index=False)
+    pd.DataFrame(
+        [
+            {
+                "characteristics[individual]": "D1",
+                "characteristics[mhc typing]": "HLA-A*02:01;HLA-A*11:01;HLA-B*07:02;HLA-B*55:01;HLA-C*03:03;HLA-C*07:02",
+            }
+        ]
+    ).to_csv(k_dir / "PXD051490_community_annotated.sdrf.tsv", sep="\t", index=False)
+
+    k51 = ingest_quantitative_ms_dataset("pxd051490_slp_dia_dda", k_dir)
+    assert len(k51) == 3
+    assert set(k51["acquisition_mode"]) == {"DIA", "DDA"}
+    assert (k51["mhc_allele_set"].str.contains("HLA-A\\*02:01")).all()
+    mod_row = k51[k51["peptide"] == "NLVPMVATV"].iloc[0]
+    assert "NLVPM(+15.99)VATV" in mod_row["peptide_modifications_raw"]
+    assert mod_row["control_condition_id"] == "pxd051490_d1_pic_dia"
+    miss_row = k51[k51["peptide"] == "GILGFVFTL"].iloc[0]
+    assert miss_row["value_status"] == "missing"
+
+    # 3. PXD006939 Chong 2018 Alloutputtables.zip (log2 intensities + CM647->CM467 + UWB1.289 IFNg + bulk PG)
+    ch_dir = tmp_path / "chong"
+    ch_dir.mkdir()
+    plate1_tsv = (
+        "Sequence\tLeading razor protein\tGene names\tIntensity HLApI_CM647_1\tIntensity HLApII_JY_1\tIntensity\n"
+        "GILGFVFTL\tP03485\tM1\t25.5\t\t25.5\n"
+        "PKYVKQNTLKLAT\tP03452\tHA\t\t24.1\t24.1\n"
+    )
+    ifng_pep_tsv = (
+        "Sequence\tLeading razor protein\tGene names\tIntensity UWB1289_ctrl_1\tIntensity UWB1289_IFNg_1\n"
+        "KLIETYFSK\tP04439\tHLA-A\t23.2\t26.8\n"
+        "SLLQHLIGL\tP43355\tMAGEA1\t\t22.4\n"
+    )
+    ifng_pg_tsv = (
+        "Majority protein IDs\tGene names\tQ-value\tLFQ intensity Ctrl_1\tLFQ intensity IFNg_1\n"
+        "P28062\tPSMB8\t0.001\t24.0\t28.5\n"
+    )
+    with zipfile.ZipFile(ch_dir / "Alloutputtables.zip", "w") as zf:
+        zf.writestr("All output tables/Peptide output table Experiment Plate Nr 1.txt", plate1_tsv)
+        zf.writestr("All output tables/Peptide output table IFN\u03b3 Experiment.txt", ifng_pep_tsv)
+        zf.writestr(
+            "All output tables/Proteingroups output table IFN\u03b3 Experiment.txt", ifng_pg_tsv
+        )
+
+    chong = ingest_quantitative_ms_dataset("chong_2018_ht_immunopeptidomics", ch_dir)
+    # Plate 1: 2 observed; IFNg pep: 2x2=4 (preserving 1 missing); IFNg PG: 1x2=2 -> 8 rows
+    assert len(chong) == 8
+    assert (chong["quantity_scale"] == "log2").all()
+    cm_row = chong[chong["peptide"] == "GILGFVFTL"].iloc[0]
+    assert cm_row["cell_line_name"] == "CM467"
+    assert "HLA-B*13:02" in cm_row["mhc_allele_set"]
+    jy2_row = chong[chong["peptide"] == "PKYVKQNTLKLAT"].iloc[0]
+    assert jy2_row["mhc_class"] == "II"
+    assert jy2_row["measured_pool"] == "hla_class_ii_elution"
+    uwb_miss = chong[
+        (chong["peptide"] == "SLLQHLIGL") & (chong["condition_id"] == "chong_2018_uwb1289_ctrl")
+    ].iloc[0]
+    assert uwb_miss["value_status"] == "missing"
+    assert (
+        uwb_miss["mhc_allele_set"] == "HLA-A*03:01;HLA-A*68:01;HLA-B*07:02;HLA-C*03:32;HLA-C*07:02"
+    )
+    pg_rows = chong[chong["measured_pool"] == "matched_bulk_proteomics"]
+    assert len(pg_rows) == 2
+    assert (pg_rows["quantification_level"] == "protein_group").all()
+    assert (pg_rows["processing_pathway"] == "bulk_proteome").all()
+
+    # 4. PXD023143 de Beijer 2022 hepatocyte HBV/HCC PEAKS workbook
+    db_dir = tmp_path / "debeijer"
+    db_dir.mkdir()
+    wb_db = openpyxl.Workbook()
+    ws_inc = wb_db.active
+    assert ws_inc is not None
+    ws_inc.title = "All DB search included pep"
+    ws_inc.append(
+        [
+            "Donor",
+            "Tissue",
+            "Combined",
+            "Peptide",
+            "-10lgP",
+            "Mass",
+            "Length",
+            "ppm",
+            "m/z",
+            "Z",
+            "RT",
+            "Area",
+            "Fraction",
+            "Id",
+            "Scan",
+            "from Chimera",
+            "Source File",
+            "Accession",
+            "Organism",
+            "PTM",
+            "AScore",
+            "Found By",
+        ]
+    )
+    ws_inc.append(
+        [
+            "MdB024",
+            "No tumor present",
+            "MdB024No tumor present",
+            "FLPSDFFPSV",
+            32.5,
+            1182.5,
+            10,
+            0.1,
+            592.3,
+            2,
+            72.4,
+            850000.0,
+            1,
+            1,
+            "F1:100",
+            "No",
+            "2047_MdB024.raw",
+            "P03146|HBV",
+            "HBV",
+            None,
+            None,
+            "PEAKS DB",
+        ]
+    )
+    ws_inc.append(
+        [
+            "MdB033 - 100",
+            "HCC",
+            "MdB033 - 100HCC",
+            "LPSDVPLHM(+15.99)",
+            25.1,
+            1020.5,
+            9,
+            0.0,
+            511.2,
+            2,
+            61.0,
+            None,
+            1,
+            2,
+            "F1:101",
+            "No",
+            "2047_MdB033.raw",
+            "P12345|HUMAN",
+            "Human",
+            "Oxidation (M)",
+            None,
+            "PEAKS DB",
+        ]
+    )
+    ws_exc = wb_db.create_sheet("Excluded peptides")
+    ws_exc.append(["Reason of exclusion:"])
+    ws_exc.append(["S. Aureus derived"])
+    ws_dk = wb_db.create_sheet("Donor key")
+    ws_dk.append(["Donor", "Raw data code"])
+    ws_dk.append([2, "MdB024"])
+    ws_dk.append([19, "MdB033"])
+    wb_db.save(db_dir / "Peptide_overview_and_donor_key.xlsx")
+
+    db_df = ingest_quantitative_ms_dataset("de_beijer_2022_hbv_hepatocytes", db_dir)
+    assert len(db_df) == 2
+    hbv_row = db_df[db_df["peptide"] == "FLPSDFFPSV"].iloc[0]
+    assert hbv_row["source_organism"] == "Hepatitis B virus"
+    assert hbv_row["mhc_species"] == "Homo sapiens"
+    assert "Donor 2" in hbv_row["sample_label"]
+    hum_row = db_df[db_df["peptide"] == "LPSDVPLHM"].iloc[0]
+    assert hum_row["value_status"] == "missing"
+    assert "LPSDVPLHM(+15.99)" in hum_row["peptide_modifications_raw"]
+    assert hum_row["biological_replicate"] == "MdB033"

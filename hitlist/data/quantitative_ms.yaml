@@ -2425,7 +2425,7 @@ studies:
     prep_protocol: "acid_elution_ip"
     ip_antibody: "W6/32"
     search_engine: "PEAKS DB;MS2Rescore"
-    ms_id_evidence: "ms2_fdr_1pct"
+    ms_id_evidence: "msms"
     source_accessions:
       - PXD040385
       - JPST002044
@@ -2463,22 +2463,31 @@ studies:
       retaining exact retention_time_min (RT), ion_mobility_inv_k0 (1/K0), precursor_charge,
       and Area == 0 as honest zero_reported (#1154, #1155).
 
-  # ── Wave 2 PRIDE/MassIVE Baseline Atlas Availability Audit (#1155) ───────
+  # ── Wave 2 PRIDE/MassIVE Baseline Atlas Ingestion & Audit (#1155) ────────
   - dataset_id: psoriatic_arthritis_2026_pasef
     pmid: 42653321
-    study_label: "Psoriatic arthritis HLA-I DDA-PASEF (PXD062985 — Wave 2 audit)"
-    ingestion_status: "wave2_audited_ready"
+    study_label: "Psoriatic arthritis PBMC HLA-I DDA-PASEF (PXD062985 — FragPipe/IonQuant)"
+    source_adapter: psoriatic_arthritis_2026_pasef
+    ingestion_status: "ingestible"
     quantification_level: "peptide"
     is_imputed: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
+    cell_line_name: ""
+    source_tissue: "Blood"
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
+    instrument: "timsTOF fleX"
     acquisition_mode: "DDA-PASEF"
-    search_engine: "FragPipe;IonQuant"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32;HB-95"
+    search_engine: "FragPipe;MSFragger;IonQuant"
+    ms_id_evidence: "msms"
     source_accessions:
       - PXD062985
+      - PMC13513872
     organism_name: "Homo sapiens"
     mhc_class: "I"
     quantification_method: "DDA_PASEF_FragPipe_IonQuant"
@@ -2487,34 +2496,60 @@ studies:
     quantity_kinds:
       - intensity
       - lfq_intensity
-      - psm_count
     measurement_units:
       - arbitrary_intensity
-      - psm_count
     quantity_scales:
       - raw
       - normalized
+    censoring_policy: "observed_detections_only"
+    license_status: "public_pride_deposit"
+    source_conflict_note: >
+      Cross-donor cohort (10 psoriatic arthritis + 6 healthy control PBMC donors with distinct
+      HLA-I genotypes); unmatched cells across genetically distinct donors are not emitted as
+      within-sample missingness. Each MS/MS or MBR matched (peptide, donor) emits both raw MS1
+      Intensity and IonQuant MaxLFQ Intensity with explicit is_match_between_runs=(Match Type ==
+      'MBR') and n_supporting_psms=Spectral Count (#1155).
+    source_assets:
+      - filename: "combined_peptides.tsv"
+        role: "fragpipe_ionquant_combined_peptides"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/09/PXD062985/combined_peptides.tsv"
+        sha256: "502a3e24bce2f85e75a54895ccec235ac7b32807a563ee9040d32301b0dc8978"
+        size_bytes: 23319816
+      - filename: "PXD062985_community_annotated.sdrf.tsv"
+        role: "pride_sdrf_sample_metadata"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/09/PXD062985/PXD062985_community_annotated.sdrf.tsv"
+        sha256: "0168288741ba7d923d5b5976d2e1dd35719673c5862689b541edb5d5c9fc29bb"
+        size_bytes: 13492
     notes: >
-      Wave 2 primary-source PRIDE audit (2026-12-14, #1155): PXD062985 hosts single FragPipe
-      combined_peptides.tsv (23.3 MB, http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/09/PXD062985/combined_peptides.tsv)
-      carrying per-sample Spectral Count, Intensity, MaxLFQ Intensity, and Match Type
-      (MS/MS vs MBR vs unmatched). Ready for Wave 2 ingestion.
+      PMID 42653321 (PMC13513872, PXD062985). FragPipe/IonQuant combined_peptides.tsv across
+      16 PBMC donors (10 PsA, 6 HC; 58,058 unique peptides; 136,290 MS/MS + 207 MBR matched
+      peptide-donor pairs) with paired PXD062985_community_annotated.sdrf.tsv (#1155).
 
   - dataset_id: pxd051490_slp_dia_dda
     pmid: 39827205
-    study_label: "Kessler 2025 — SLP-pulsed HLA-I DDA+DIA (PXD051490 — Wave 2 audit)"
-    ingestion_status: "wave2_audited_ready"
+    study_label: "Kessler 2025 — SLP-pulsed moDC/primary DC HLA-I DDA+DIA (PXD051490)"
+    source_adapter: pxd051490_slp_dia_dda
+    ingestion_status: "ingestible"
     quantification_level: "precursor"
     is_imputed: false
+    is_match_between_runs: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
+    cell_line_name: ""
+    source_tissue: "Blood"
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Eclipse"
     acquisition_mode: "DIA;DDA"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32;HB-95"
     search_engine: "PEAKS"
+    ms_id_evidence: "msms"
     source_accessions:
       - PXD051490
+      - PMC11742953
     organism_name: "Homo sapiens"
     mhc_class: "I"
     quantification_method: "PEAKS_DIA_DDA_MS1_area"
@@ -2522,80 +2557,178 @@ studies:
       - hla_class_i_elution
     quantity_kinds:
       - area
-      - intensity
     measurement_units:
       - peak_area
-      - arbitrary_intensity
     quantity_scales:
       - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "public_pride_deposit"
+    source_conflict_note: >
+      PEAKS PSM-level Area tables across paired DIA (Combined_2296_2368_dia_db.psms.csv, 17 runs)
+      and DDA (Recombined_2296_2322_2368_incl_MetOx_db.psms.csv, 48 runs) acquisitions of
+      SLP-pulsed human moDCs (D1-D6, SDRF 4-digit HLA-I genotypes) and primary DCs (D7-D9).
+      Modified PEAKS sequences are stripped to canonical amino acids while preserving exact raw
+      PTM notation in peptide_modifications_raw; missing Area remains value_status='missing' (#1155).
+    source_assets:
+      - filename: "Combined_2296_2368_dia_db.psms.csv"
+        role: "peaks_dia_psm_areas"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/01/PXD051490/Combined_2296_2368_dia_db.psms.csv"
+        sha256: "ec0703e4fc67311bbc3beac680cc9871fbc43c202c3f13e740ed83d6e3f19069"
+        size_bytes: 12304388
+      - filename: "Recombined_2296_2322_2368_incl_MetOx_db.psms.csv"
+        role: "peaks_dda_psm_areas"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/01/PXD051490/Recombined_2296_2322_2368_incl_MetOx_db.psms.csv"
+        sha256: "6f935bb4bfd775eb0ea00310fd9cf195d2633af0e6ef33143f9d8f68620fa8cb"
+        size_bytes: 49260528
+      - filename: "Donor_Translation_Key_Updated_June26_for_upload_PRIDE.xlsx"
+        role: "donor_translation_key"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/01/PXD051490/Donor_Translation_Key_Updated_June26_for_upload_PRIDE.xlsx"
+        sha256: "854df50f7a602e0cb14538698ad9b406099f4bca192993653a15742cb86d9ebe"
+        size_bytes: 11690
+      - filename: "PXD051490_community_annotated.sdrf.tsv"
+        role: "pride_sdrf_hla_metadata"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/01/PXD051490/PXD051490_community_annotated.sdrf.tsv"
+        sha256: "6d7b8033613816547d3a07220a027870d97155ab0899a6e1c74962ba09ccf959"
+        size_bytes: 12311
     notes: >
-      Wave 2 primary-source PRIDE audit (2026-12-14, #1155): PXD051490 hosts PEAKS search
-      CSVs Combined_2296_2368_dia_db.psms.csv (12.3 MB) and
-      Recombined_2296_2322_2368_incl_MetOx_db.psms.csv (49.3 MB) with Area, Intensity, RT,
-      charge, PTM, -10LgP, plus Donor_Translation_Key_Updated_June26_for_upload_PRIDE.xlsx
-      and PXD051490_community_annotated.sdrf.tsv. Ready for Wave 2 ingestion.
+      Kessler et al. 2025 (PMID 39827205, PMC11742953, PXD051490). Paired DIA + DDA PEAKS
+      immunopeptidomics of Amplivant (TLR2) vs Poly(I:C) (TLR3) adjuvanted SLP-pulsed human DCs
+      carrying Area, RT, charge, PTM, -10LgP, donor key, and SDRF 4-digit HLA-I genotypes (#1155).
 
   - dataset_id: chong_2018_ht_immunopeptidomics
     pmid: 29242379
-    study_label: "Chong 2018 — High-throughput HLA-I/II platform (PXD006939 — Wave 2 audit)"
-    ingestion_status: "wave2_audited_ready"
+    study_label: "Chong 2018 — High-throughput HLA-I/II platform & UWB1.289 ±IFNg (PXD006939)"
+    source_adapter: chong_2018_ht_immunopeptidomics
+    ingestion_status: "ingestible"
     quantification_level: "peptide"
     is_imputed: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
+    cell_line_name: ""
+    source_tissue: ""
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
+    instrument: "Q Exactive HF;Q Exactive"
     acquisition_mode: "DDA"
-    search_engine: "MaxQuant"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32;HB-95;HB-145;L243"
+    search_engine: "MaxQuant 1.5.5.1 (Andromeda)"
+    ms_id_evidence: "unreported"
+    arm_metadata:
+      chong_2018_uwb1289_ctrl:
+        contrast_group_id: "chong_2018_uwb1289_ifng"
+        perturbation_target: "IFNG"
+        perturbation_mode: "none"
+        active_machinery: ["c20S", "proteasome", "TAP1", "TAP2", "TAPBP", "ERAP1", "ERAP2"]
+      chong_2018_uwb1289_ifng:
+        contrast_group_id: "chong_2018_uwb1289_ifng"
+        perturbation_target: "IFNG"
+        perturbation_mode: "cytokine"
+        active_machinery: ["c20S", "i20S", "proteasome", "TAP1", "TAP2", "TAPBP", "ERAP1", "ERAP2"]
+      chong_2018_uwb1289_proteome_ctrl:
+        contrast_group_id: "chong_2018_uwb1289_ifng_proteome"
+        perturbation_target: "IFNG"
+        perturbation_mode: "none"
+      chong_2018_uwb1289_proteome_ifng:
+        contrast_group_id: "chong_2018_uwb1289_ifng_proteome"
+        perturbation_target: "IFNG"
+        perturbation_mode: "cytokine"
     source_accessions:
       - PXD006939
+      - PMC5836376
     organism_name: "Homo sapiens"
     mhc_class: "I"
-    quantification_method: "DDA_MaxQuant_intensity"
+    quantification_method: "DDA_MaxQuant_log2_intensity"
     measured_pools:
       - hla_class_i_elution
       - hla_class_ii_elution
+      - matched_bulk_proteomics
     quantity_kinds:
       - intensity
+      - lfq_intensity
     measurement_units:
       - arbitrary_intensity
     quantity_scales:
-      - raw
+      - log2
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "public_pride_deposit"
+    source_conflict_note: >
+      All 7 MaxQuant summary tables in Alloutputtables.zip report log2-transformed intensities
+      (values ~18-33, quantity_scale='log2'). Multi-line Plate 1/2, CD165 cell-count titration,
+      and JY interplate tables emit observed cells only so unrelated HLA genotypes are not
+      inflated with cross-donor missingness; paired UWB1.289 ±IFNg immunopeptidome (4x4 reps)
+      and matched UWB1.289 ±IFNg bulk proteome (4x4 reps) preserve honest within-contrast
+      missingness. MaxQuant Plate 1 column typo 'CM647' is normalized to canonical B-LCL 'CM467'
+      with raw header preserved in source_locator (#1155).
+    source_assets:
+      - filename: "Alloutputtables.zip"
+        role: "maxquant_log2_intensity_tables"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2017/12/PXD006939/Alloutputtables.zip"
+        sha256: "1bb728b25b49c70cf6f5cacdf776bacf4d910748ef6197ad46810b3d22842e2a"
+        size_bytes: 10523036
     notes: >
-      Wave 2 primary-source PRIDE audit (2026-12-14, #1155): PXD006939 hosts
-      Alloutputtables.zip (10.5 MB) and MaxQuant search.zip (626.7 MB) at
-      http://ftp.pride.ebi.ac.uk/pride/data/archive/2017/12/PXD006939/. Ready for Wave 2.
+      Chong et al., Mol Cell Proteomics 2018 (PMID 29242379, PMC5836376, PXD006939). Seven
+      MaxQuant log2-intensity tables covering 5 B-LCLs (CD165, CM467, JY, PD42, RA957), 2 TILs
+      (TIL1, TIL3), 4 primary meningiomas (3830-NJF, 3849-BR, 3865-DM, 3912-BAM) across HLA-I
+      & HLA-II, 5-point CD165 cell-count sensitivity titration (1e7-1e8), JY interplate QC, and
+      UWB1.289 ovarian cancer ±IFNg HLA-I + matched bulk proteome LFQ (#1155).
 
   - dataset_id: de_beijer_2022_hbv_hepatocytes
     pmid: 36185575
-    study_label: "de Beijer 2022 — Hepatocyte HBV HLA-I (PXD023143 — Wave 2 audit)"
-    ingestion_status: "wave2_audited_ready"
-    quantification_level: "peptide"
+    study_label: "de Beijer 2022 — Primary hepatocyte HBV & HCC HLA-I (PXD023143)"
+    source_adapter: de_beijer_2022_hbv_hepatocytes
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
     is_imputed: false
+    is_match_between_runs: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
-    source_organism: "Homo sapiens"
+    cell_line_name: ""
+    source_tissue: "Liver"
+    source_organism: "Homo sapiens;Hepatitis B virus"
     mhc_species: "Homo sapiens"
+    instrument: "LTQ-FT;Orbitrap Fusion Lumos"
     acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "PEAKS DB"
+    ms_id_evidence: "msms"
     source_accessions:
       - PXD023143
+      - PMC9523389
     organism_name: "Homo sapiens"
     mhc_class: "I"
-    quantification_method: "DDA_MS1_intensity"
+    quantification_method: "DDA_PEAKS_MS1_area"
     measured_pools:
       - hla_class_i_elution
     quantity_kinds:
-      - intensity
+      - area
     measurement_units:
-      - arbitrary_intensity
+      - peak_area
     quantity_scales:
       - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    source_conflict_note: >
+      Ingests sheet 'All DB search included pep' (198,701 rows: 198,691 human + 10 HBV ligands
+      across 22 donors and HCC / tumor-free / non-diseased liver tissues) and 'Donor key' from
+      PXD023143 Peptide_overview_and_donor_key.xlsx; explicitly excludes sheet 'Excluded peptides'
+      (S. aureus, mouse, and unmapped contaminants). Missing Area remains value_status='missing'
+      (#1155).
+    source_assets:
+      - filename: "Peptide_overview_and_donor_key.xlsx"
+        role: "peaks_hepatocyte_hbv_hcc_areas"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2022/09/PXD023143/Peptide_overview_and_donor_key.xlsx"
+        sha256: "a7c41bd03ed624bc37c9e70c8f89801b4bf8af5c298bb3214403888c0256ad76"
+        size_bytes: 29126458
     notes: >
-      Wave 2 primary-source PRIDE audit (2026-12-14, #1155): PXD023143 hosts
-      Peptide_overview_and_donor_key.xlsx (29.1 MB) at
-      http://ftp.pride.ebi.ac.uk/pride/data/archive/2022/09/PXD023143/. Ready for Wave 2.
+      de Beijer et al., Hepatol Commun 2022 (PMID 36185575, PMC9523389, PXD023143). Primary
+      human hepatocyte HLA-I immunopeptidomics across 22 HBV/HCC liver donors carrying precursor
+      MS1 peak Area, RT, charge, PTM, -10lgP, donor/tissue scope, and human vs HBV origin (#1155).
 
   - dataset_id: sarkizova_2020_monoallelic_hla1
     pmid: 31844290
