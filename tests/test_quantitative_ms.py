@@ -1898,7 +1898,7 @@ def test_nanaware_and_hap1_pool_and_b2m_control_semantics_817_726(tmp_path: Path
     dc = nana_df.loc["nanaware2024:dc_cervical"]
     assert dc["extraction_method"] == "whole_cell_ip"
     assert dc["mhc_class"] == "II"
-    assert dc["mhc_allele_set"] == "H2-IAb"
+    assert dc["mhc_allele_set"] == "H2-AA*b/AB*b"
     assert dc["source_organism"] == "Mus musculus"
     assert dc["perturbation_target"] == "FLT3LG"
 
@@ -2843,3 +2843,79 @@ def test_build_quantitative_ms_no_fetch_resolves_packaged_supplementary(
         seen["motz_2022_pig_sla_class1"] == Path(qms_mod.__file__).parent / "data" / "supplementary"
     )
     assert seen["wu_2019_lc_mrm"] == tmp_path / "empty_sources" / "wu_2019_lc_mrm"
+
+
+def test_allele_canonicalization_and_stopfer_nan_recovery(tmp_path: Path):
+    """Ensure mhc_allele_set canonicalizes via mhcgnomes and rejects literal 'nan'."""
+    from hitlist.curation import canonicalize_mhc_allele_set, canonicalize_mhc_allele_set_series
+    from hitlist.quantitative_ms import (
+        normalize_perturbation_quantities_package,
+        validate_quantitative_ms_frame,
+    )
+
+    assert canonicalize_mhc_allele_set("H2-IAb") == "H2-AA*b/AB*b"
+    assert (
+        canonicalize_mhc_allele_set("HLA-DPA1*01:03/HLA-DPB1*04:01") == "HLA-DPA1*01:03/DPB1*04:01"
+    )
+    assert (
+        canonicalize_mhc_allele_set("Cagi-DDA;Cagi-DFA")
+        == "CarassiusGibelio-DDA;CarassiusGibelio-DFA"
+    )
+    assert canonicalize_mhc_allele_set("nan") == ""
+    assert canonicalize_mhc_allele_set("HLA-A*02:01;nan;None") == "HLA-A*02:01"
+
+    ser = canonicalize_mhc_allele_set_series(
+        pd.Series(["H2-IAb", "nan", "HLA-DPA1*01:03/HLA-DPB1*04:01", None])
+    )
+    assert ser.tolist() == ["H2-AA*b/AB*b", "", "HLA-DPA1*01:03/DPB1*04:01", ""]
+
+    # Stopfer 2020 regression: cellular_mhc_genotype=NaN must fall back to candidate_mhc_set
+    pkg_dir = tmp_path / "stopfer_pkg"
+    pkg_dir.mkdir()
+    pd.DataFrame(
+        [{"form_id": "f1", "peptide_sequence": "GILGFVFTL", "modified_sequence_raw": ""}]
+    ).to_parquet(pkg_dir / "forms.parquet", index=False)
+    pd.DataFrame(
+        [{"sample_id": "s1", "condition_id": "stopfer2020:ctrl", "replicate_id": "rep1"}]
+    ).to_parquet(pkg_dir / "samples.parquet", index=False)
+    pd.DataFrame([{"plex_id": "p1", "plex_label": "TMT6plex"}]).to_parquet(
+        pkg_dir / "plexes.parquet", index=False
+    )
+    pd.DataFrame(
+        [
+            {
+                "condition_id": "stopfer2020:ctrl",
+                "cell_line_name": "MDA-MB-231",
+                "mhc_class": "I",
+                "organism_name": "Homo sapiens",
+                "cellular_mhc_genotype": float("nan"),
+                "candidate_mhc_set": "HLA-A*02:01;HLA-B*40:02;HLA-C*02:02",
+                "control_condition_id": "",
+                "perturbation_target": "none",
+            }
+        ]
+    ).to_parquet(pkg_dir / "conditions.parquet", index=False)
+    pd.DataFrame(
+        [
+            {
+                "measurement_id": "m1",
+                "form_id": "f1",
+                "sample_id": "s1",
+                "plex_id": "p1",
+                "quantity_kind": "raw_reporter",
+                "numeric_value": 100.0,
+                "raw_value": "100.0",
+                "value_status": "reported_finite",
+            }
+        ]
+    ).to_parquet(pkg_dir / "measurements.parquet", index=False)
+
+    norm_df = normalize_perturbation_quantities_package(pkg_dir)
+    assert norm_df.iloc[0]["mhc_allele_set"] == "HLA-A*02:01;HLA-B*40:02;HLA-C*02:02"
+    validate_quantitative_ms_frame(norm_df)
+
+    # Validation must fail loudly if a stringified-null leaks into mhc_allele_set
+    bad_df = norm_df.copy()
+    bad_df.loc[0, "mhc_allele_set"] = "nan"
+    with pytest.raises(ValueError, match="Stringified null"):
+        validate_quantitative_ms_frame(bad_df)

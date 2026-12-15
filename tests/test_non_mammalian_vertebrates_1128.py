@@ -118,7 +118,7 @@ def test_parse_harrison_2026_chicken_bf2_2101(tmp_path: Path):
     df = parse_harrison_2026_chicken_bf2_2101(fpath)
     validate_processing_assays_frame(df)
     assert len(df) == 2
-    assert set(df["mhc_allele_set"]) == {"Gaga-BF2*21:01"}
+    assert set(df["mhc_allele_set"]) == {"Gaga-BF2*021:01"}
     assert set(df["b2m_species"]) == {"Gallus gallus"}
     assert set(df["peptide"]) == {"GVAEEYGASTL", "KMDTLRVL"}
     by_pep = df.set_index("peptide")
@@ -146,5 +146,5 @@ def test_parse_cagi_2026_cyhv2_mhcii(tmp_path: Path):
     assert len(df) == 2
     assert set(df["mhc_species"]) == {"Carassius gibelio"}
     assert set(df["source_organism"]) == {"Cyprinid herpesvirus 2"}
-    assert set(df["mhc_allele_set"]) == {"Cagi-DDA;Cagi-DFA"}
+    assert set(df["mhc_allele_set"]) == {"CarassiusGibelio-DDA;CarassiusGibelio-DFA"}
     assert len(ingest_processing_assay_dataset("cagi_2026_cyhv2_mhcii", tmp_path)) == 2

@@ -72,13 +72,17 @@ dependencies = [
     # 3.91.0 adds alpha/beta Pair ordering, WHO XX-code allele groups, exact
     # RT1-Dn/Du/Dl class II pairs, ELA-A1 class I haplotype rosters, and
     # expanded non-model vertebrate allele/haplotype resolution (#980).
-    "mhcgnomes>=3.91.0",
+    # 3.106.0 adds Carassius gibelio (CaraGibe-DDA/DFA), H2-Ab shorthand,
+    # prefix provenance, and combined SLA Class I + Class II haplotypes (Hp/Lr-X.Y).
+    "mhcgnomes>=3.106.0",
     # Non-model vertebrate MHC groove sequences and allele/accession
-    # normalization across 223 vertebrate species (#980); imported lazily.
+    # normalization across 223+ vertebrate species (#980); imported lazily.
     # >=2.49.0 (pirl-unc/mhcseqs#245-#256) adds RT1-A*a, H2-EB*u, H2-EA*r/EB*r,
     # rat longest-sequence selection, O(1) AlleleCatalog.get() alias/genus
     # resolution, and strict wild-type residue validation on mutations (#1077, #1078).
-    "mhcseqs>=2.49.0",
+    # >=2.56.3 adds Saha-I, Carassius gibelio II/B2M, shifted Class II alpha
+    # recovery, and 288-species B2M coverage.
+    "mhcseqs>=2.56.3",
     # Canonical bundled CTA panel; imported only when a gene set is queried.
     "oncoref>=1.8.207",
 ]

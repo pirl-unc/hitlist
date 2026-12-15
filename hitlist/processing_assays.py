@@ -1014,6 +1014,20 @@ def validate_processing_assays_frame(df: pd.DataFrame) -> None:
     validate_machinery_disjoint(df["active_machinery"], df["absent_machinery"])
     validate_processing_stages(df["included_processing_stages"], df["excluded_processing_stages"])
 
+    from .curation import STRINGIFIED_NULL_ALLELE_TOKENS
+
+    raw_allele_vals = df["mhc_allele_set"].astype("string").fillna("").unique().tolist()
+    bad_null_alleles = [
+        tok
+        for cell in raw_allele_vals
+        for tok in str(cell).replace(",", ";").split(";")
+        if tok.strip().casefold() in STRINGIFIED_NULL_ALLELE_TOKENS
+    ]
+    if bad_null_alleles:
+        raise ValueError(
+            f"Stringified null token(s) in processing_assays.mhc_allele_set: {sorted(set(bad_null_alleles))}"
+        )
+
     # Invariant: missing rows must have NaN quant_value (never coerced to 0.0).
     status_s = df["value_status"].astype("string").fillna("")
     vals = pd.to_numeric(df["quant_value"], errors="coerce")
@@ -1382,7 +1396,10 @@ def _finalize_processing_assays_frame(df: pd.DataFrame) -> pd.DataFrame:
     out["endpoint"] = out["endpoint"].replace("", "other").astype("string")
     out["value_status"] = out["value_status"].replace("", "missing").astype("string")
 
+    from .curation import canonicalize_mhc_allele_set_series
+
     out = out.reset_index(drop=True)
+    out["mhc_allele_set"] = canonicalize_mhc_allele_set_series(out["mhc_allele_set"])
     _apply_processing_assay_defaults(out)
     _apply_processing_assay_lod_defaults(out)
     validate_processing_assays_frame(out)
@@ -4662,7 +4679,7 @@ def parse_harrison_2026_chicken_bf2_2101(xlsx_path: str | Path) -> pd.DataFrame:
                         "cell_line_name": "AVOL-1",
                         "source_tissue": "",
                         "mhc_class": "I",
-                        "mhc_allele_set": "Gaga-BF2*21:01",
+                        "mhc_allele_set": "Gaga-BF2*021:01",
                         "contrast_group_id": "harrison_2026_avol1_bf2_2101",
                         "arm_id": "avol1_b21_class1_elution",
                         "control_arm_id": "",
@@ -4764,7 +4781,7 @@ def parse_cagi_2026_cyhv2_mhcii(zip_path: str | Path) -> pd.DataFrame:
                             "cell_line_name": "Carassius_gibelio_primary_tissue",
                             "source_tissue": "kidney/spleen",
                             "mhc_class": "II",
-                            "mhc_allele_set": "Cagi-DDA;Cagi-DFA",
+                            "mhc_allele_set": "CarassiusGibelio-DDA;CarassiusGibelio-DFA",
                             "contrast_group_id": "cagi_2026_cyhv2_mhcii",
                             "arm_id": "cagi_cyhv2_infected_mhcii_ip",
                             "control_arm_id": "",
