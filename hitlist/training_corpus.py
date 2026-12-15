@@ -145,6 +145,10 @@ _CLASS_II_DEFAULT_EXCLUDED: tuple[str, ...] = (
 
 
 def _pkg_version(name: str) -> str:
+    if name == "hitlist":
+        from .version import __version__
+
+        return __version__
     try:
         return version(name)
     except PackageNotFoundError:
