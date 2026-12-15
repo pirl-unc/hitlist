@@ -2732,70 +2732,111 @@ studies:
 
   - dataset_id: sarkizova_2020_monoallelic_hla1
     pmid: 31844290
-    study_label: "Sarkizova 2020 — 95 mono-allelic HLA-I B721.221 (MSV000084172 — Wave 2 audit)"
-    ingestion_status: "wave2_massive_ftps_ready"
-    quantification_level: "psm"
+    study_label: "Sarkizova 2020 — 79 mono-allelic HLA-I/G B721.221 MS1 areas (MSV000084172)"
+    source_adapter: sarkizova_2020_monoallelic_hla1
+    ingestion_status: "ingestible"
+    assets_manifest_ref: "data/evidence_revisions/sarkizova_2020_msv000084172_assets.json"
+    quantification_level: "peptide"
     is_imputed: false
+    is_match_between_runs: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "mhc_transfectant"
     extraction_method: "whole_cell_ip"
     cell_line_name: "721.221"
+    source_tissue: "EBV-LCL"
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Fusion Lumos;Q Exactive HF;Q Exactive Plus"
     acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
     search_engine: "Spectrum Mill"
+    ms_id_evidence: "msms"
     source_accessions:
       - MSV000084172
       - MSV000080527
+      - PMC7008090
     organism_name: "Homo sapiens"
     mhc_class: "I"
-    quantification_method: "DDA_SpectrumMill_MS1_intensity"
+    quantification_method: "DDA_SpectrumMill_MS1_area"
     measured_pools:
       - hla_class_i_elution
-      - matched_bulk_proteomics
     quantity_kinds:
-      - intensity
+      - area
     measurement_units:
-      - arbitrary_intensity
+      - peak_area
     quantity_scales:
       - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "public_massive_deposit"
+    source_conflict_note: >
+      Aggregated from 84 Spectrum Mill PSM export .ssv files in MSV000084172 (72 IAA-alkylated
+      HLA-A/B/C/G + 7 non-IAA HLA-B/C mono-allelic 721.221 lines + 5 BlankBeads/BlankIP
+      background controls). Per README_PSMcolumnHeaderDescription.xlsx, totalIntensity is the
+      precursor chromatographic peak area; PSMs with deltaForwardReverseScore <= 0 and pure
+      laboratory/IP-bead/iRT contaminants (STRSG, Biognosys-iRT, STRAV, BOVIN, RABIT) are
+      excluded. Within each LC-MS run, precursor peak area takes max(totalIntensity) per
+      (run, peptide, raw_sequence, charge) before summing across charge states/peptidoforms to
+      avoid double-counting repeated MS2 triggers on the same elution peak (#1155).
     notes: >
-      Wave 2 primary-source MassIVE FTPS audit (2026-12-14, #1155): massive-ftp.ucsd.edu
-      /v02/MSV000084172/search/PSMresultsExport_B721221_alleles hosts Spectrum Mill PSM
-      exports (Alleles_ABCG_IAA, Alleles_BC_noIAA, Blanks_IAA, Blanks_noIAA, plus
-      README_PSMcolumnHeaderDescription.xlsx) and matched FullProteome_searchResults.
+      Nature Biotechnology 2020 (PMID 31844290, PMC7008090, MSV000084172). 79 mono-allelic
+      HLA-A/B/C/G 721.221 transfectants + 5 negative blank-IP/bead controls with run-level
+      MS1 chromatographic peak area, n_supporting_psms, median retentionTimeMin, and 1:1
+      ms_sample_id linkage to samples.parquet (#1155).
 
   - dataset_id: strazar_2023_monoallelic_hla2
     pmid: 37301199
-    study_label: "Stražar 2023 — 42 mono-allelic HLA-II Expi293F (MSV000089225 — Wave 2 audit)"
-    ingestion_status: "wave2_massive_ftps_ready"
-    quantification_level: "psm"
+    study_label: "Stražar 2023 — 42 mono-allelic HLA-II Expi293F MS1 areas (MSV000089225)"
+    source_adapter: strazar_2023_monoallelic_hla2
+    ingestion_status: "ingestible"
+    assets_manifest_ref: "data/evidence_revisions/strazar_2023_msv000089225_assets.json"
+    quantification_level: "peptide"
     is_imputed: false
+    is_match_between_runs: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "mhc_transfectant"
     extraction_method: "whole_cell_ip"
     cell_line_name: "Expi293F"
+    source_tissue: "Embryonic Kidney"
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Exploris 480;Q Exactive"
     acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "Strep-Tactin (StrepII-tagged HLA-II)"
     search_engine: "Spectrum Mill"
+    ms_id_evidence: "msms"
     source_accessions:
       - MSV000089225
+      - PMC10519123
     organism_name: "Homo sapiens"
     mhc_class: "II"
-    quantification_method: "DDA_SpectrumMill_MS1_intensity"
+    quantification_method: "DDA_SpectrumMill_MS1_area"
     measured_pools:
       - hla_class_ii_elution
     quantity_kinds:
-      - intensity
+      - area
     measurement_units:
-      - arbitrary_intensity
+      - peak_area
     quantity_scales:
       - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "public_massive_deposit"
+    source_conflict_note: >
+      Aggregated from 132 Spectrum Mill PSM report .ssv files in MSV000089225 spanning 42
+      mono-allelic StrepII-tagged HLA-DP/DQ/DR heterodimers across 1hr/3hr/overnight capture
+      time points, DRB1*11:01 autophagy perturbations (PBS starvation, Torin-1 ± 2xDNA), and
+      4 negative controls (DQB0302 DQAKO & no-alpha controls tagged background_control).
+      PSMs with deltaForwardReverseScore <= 0 and pure lab/iRT/bead contaminants are excluded;
+      per-(run, peptide) MS1 area deduplicates repeated MS2 scans per (raw_sequence, charge)
+      before summing across charge states (#1155).
     notes: >
-      Wave 2 primary-source MassIVE FTPS audit (2026-12-14, #1155): massive-ftp.ucsd.edu
-      /v04/MSV000089225/search/PSMreports hosts Expi293_monoallelic_HLA2_psmReports and
-      DCFeeding_psmReports.
+      Immunity 2023 (PMID 37301199, PMC10519123, MSV000089225). 42 mono-allelic HLA-II
+      Expi293F heterodimers + DRB1*11:01 autophagy contrasts + 4 alpha-KO/no-alpha controls
+      with run-level MS1 peak area, n_supporting_psms, median RT, and 1:1 ms_sample_id linkage
+      (#1155).
 
   - dataset_id: marcu_2021_hla_ligand_atlas
     pmid: 33858848

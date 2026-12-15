@@ -1,0 +1,514 @@
+{
+  "schema_version": 1,
+  "dataset_id": "sarkizova_2020_monoallelic_hla1",
+  "pmid": 31844290,
+  "source_accession": "MSV000084172",
+  "n_assets": 84,
+  "total_size_bytes": 447712551,
+  "assets": [
+    {
+      "filename": "Alleles_ABCG_IAA/A0202_20180428.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A0202_20180428.PSMexport.1.ssv",
+      "sha256": "c905d5cbca0c6e95c9393133241352c33ec3b5d7ea30d08c6bd39dc0dab9da70",
+      "size_bytes": 8222212
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A0205_20180519.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A0205_20180519.PSMexport.1.ssv",
+      "sha256": "22fdc2b6a2a0ff72c270a06fdd85de8f738e4acfb52b3e5bf4a73e61b5b66648",
+      "size_bytes": 7713971
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A0206_20180724.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A0206_20180724.PSMexport.1.ssv",
+      "sha256": "5fd06b0bace6bd1ae9ec484a696e12492880d88cc0777bf59923006c38e9cc93",
+      "size_bytes": 4652030
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A0211_20180514.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A0211_20180514.PSMexport.1.ssv",
+      "sha256": "19aef8497426e22ee973689ded35b69c04bad40ede3e620da1e567ba129a656f",
+      "size_bytes": 5655754
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A1101_2017.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A1101_2017.PSMexport.1.ssv",
+      "sha256": "afff2baba4fa5b0736d23ca1842b65dcfc98ac84027b9e8f38553e35a156b713",
+      "size_bytes": 15261452
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A1102_20180507.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A1102_20180507.PSMexport.1.ssv",
+      "sha256": "aebad3e7334724ead4b0256a7bcba19eca209a260e05a9ba70c753cf7b4f372e",
+      "size_bytes": 9803271
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A2301_20170504.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A2301_20170504.PSMexport.1.ssv",
+      "sha256": "459dcfa164796a5c2149d027ddf4ba5630eff679a82fd2fab20cc7c00475dff4",
+      "size_bytes": 4033805
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A2407_20180531.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A2407_20180531.PSMexport.1.ssv",
+      "sha256": "ae0979a2bcf7a5186ec28fd3b21a13eb35de12fbed8d6f36794d790db51fb5d6",
+      "size_bytes": 3372959
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A2501_20180504.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A2501_20180504.PSMexport.1.ssv",
+      "sha256": "0e1c2fc25116d852e868bca0ae35957777509b702a3d67ce564b07c2c8242695",
+      "size_bytes": 2985557
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A2601_20180511.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A2601_20180511.PSMexport.1.ssv",
+      "sha256": "2ba9d12f96d00059b03f7707e692541748d24f130d5a2be5777f1180ab1cb868",
+      "size_bytes": 4174661
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A3001_20170704.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A3001_20170704.PSMexport.1.ssv",
+      "sha256": "58448afa6257a331e98e45b927ad93fd4f48e88781fb0d2a46f9405807aa032c",
+      "size_bytes": 4185046
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A3002_20170720.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A3002_20170720.PSMexport.1.ssv",
+      "sha256": "e94045afc24842cd372d4a397d72b95c3370fd86e7a0e06edcf773f4e3791749",
+      "size_bytes": 8550507
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A3201_20180428.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A3201_20180428.PSMexport.1.ssv",
+      "sha256": "04844c1b3a09947417d3600702c979b175bf34925e0316dd9250a2335d4b46c3",
+      "size_bytes": 6072676
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A3301_20180512.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A3301_20180512.PSMexport.1.ssv",
+      "sha256": "b74a349d32512fe0b38d229485fa04f731459fdbeb4a0beb1a3f03055e88a7d6",
+      "size_bytes": 5327253
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A3303_20170629.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A3303_20170629.PSMexport.1.ssv",
+      "sha256": "fec04ba6f6d5f94ca6497804cdfeb4bcaef88640ad7313700c3195a27b8d7747",
+      "size_bytes": 7569568
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A3401_20171013.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A3401_20171013.PSMexport.1.ssv",
+      "sha256": "ed8fe5d3fea7e400a92013c8646255f7500500302f254e8d77286ea02700e45d",
+      "size_bytes": 5128378
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A3402_20180517.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A3402_20180517.PSMexport.1.ssv",
+      "sha256": "f8f07bb473c6385cc74edc8ace383676043ec5f8eeff6f642453f7f6fffef398",
+      "size_bytes": 8600615
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A3601_20180517.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A3601_20180517.PSMexport.1.ssv",
+      "sha256": "bc69a5e2edea2ddae09c2ff17be1f8bc56c66f281ec5d110d800233e95bb0ea4",
+      "size_bytes": 6802272
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A6601_20180430.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A6601_20180430.PSMexport.1.ssv",
+      "sha256": "a79df0d8713218e5450018df6f8c1caf16a676143ca4970a59fdb4aeda3ce637",
+      "size_bytes": 6806183
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A6801_20180503.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A6801_20180503.PSMexport.1.ssv",
+      "sha256": "c964f0dcbfdfdd2bf651b22c7a012d9898342424411fb215827331a3f32b1933",
+      "size_bytes": 5909358
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/A7401_20170720.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/A7401_20170720.PSMexport.1.ssv",
+      "sha256": "f3622dbd01cf1d02a238bf47312073cbe47dc3ee25b114ad44964c16935f822d",
+      "size_bytes": 7865006
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B0702_20170504.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B0702_20170504.PSMexport.1.ssv",
+      "sha256": "a5879d94d251c421160fe35a70b04cfa90d3e001b7dfbbfe5f5e01c97ee8b1df",
+      "size_bytes": 2119639
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B0704_20171012.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B0704_20171012.PSMexport.1.ssv",
+      "sha256": "bd981e62eae2f2a18263201343ff80dde5ec2a12ab6a9a436ebef032e396bd11",
+      "size_bytes": 3105923
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B0801_20170303_15ppm.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B0801_20170303_15ppm.PSMexport.1.ssv",
+      "sha256": "e75b142da6d87cd40b689d1df92d72da096a943c9ecfaeed3e82c51ff9ba80ee",
+      "size_bytes": 1974020
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B1301_20171012.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B1301_20171012.PSMexport.1.ssv",
+      "sha256": "9251a7a884cfe251bcbedfb8e44021bb6eca12394782354ee57176bd28f52e3a",
+      "size_bytes": 8295678
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B1302_20171016.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B1302_20171016.PSMexport.1.ssv",
+      "sha256": "3d3e7ede8c8b66ed4128190f6e25bb9ef6a89e08c8759773a263af9129d4cc06",
+      "size_bytes": 4946450
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B1402_20171013.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B1402_20171013.PSMexport.1.ssv",
+      "sha256": "4b17460621ff9fe8c9bc790264b5ba182eec9a2611cf6782bdaaa492f3ab2238",
+      "size_bytes": 3289805
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B1501_2017.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B1501_2017.PSMexport.1.ssv",
+      "sha256": "f7e8c3baa923f59a8c15871a5437282614e7b510f0023cc6dd2ada98473e8d76",
+      "size_bytes": 12338521
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B1502_20171019.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B1502_20171019.PSMexport.1.ssv",
+      "sha256": "c2462ae17c5e41bf419afc149e2ee547b564b03c9b73ea89a9955da4d0028aa7",
+      "size_bytes": 3403722
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B1503_2017.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B1503_2017.PSMexport.1.ssv",
+      "sha256": "651dcb056eddaa341be024d1536e381c65706c7dd783f776634d7ef70b27e2c3",
+      "size_bytes": 6698270
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B1510_20180830.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B1510_20180830.PSMexport.1.ssv",
+      "sha256": "dda02874a0f5c1605aa8077bcf3ffc4d948dc7c0bf3aa0620cf6c4736794c5ad",
+      "size_bytes": 4805906
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B1517_20180726.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B1517_20180726.PSMexport.1.ssv",
+      "sha256": "4c1efb31221ab6c01620443beb236808309787bd0daa6e71cd5b8a9c8d465fed",
+      "size_bytes": 4296220
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B1801_20170720.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B1801_20170720.PSMexport.1.ssv",
+      "sha256": "642be8393a8bfa918ed3188e99d8c1959738c02eaccaeb7c418c410a2d2da342",
+      "size_bytes": 6197308
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B3503_20180504.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B3503_20180504.PSMexport.1.ssv",
+      "sha256": "230539651081e8853e4b20104446829fd7dac0b8b1fbdd5f37e165ae27afe9b2",
+      "size_bytes": 6665155
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B3507_20171016.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B3507_20171016.PSMexport.1.ssv",
+      "sha256": "1cbf2bd022968b8698028ac351223e52fe7173c5b3b7691ac420a3eb8d48cf3f",
+      "size_bytes": 6518399
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B3701_20171019.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B3701_20171019.PSMexport.1.ssv",
+      "sha256": "91c3b76a4e97e0edb90cfda5930f4d8ba2784fb2901b65df71780531aa0e95bb",
+      "size_bytes": 4086777
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B3801_20171021.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B3801_20171021.PSMexport.1.ssv",
+      "sha256": "b347928034d27f41c71376a86fb2a93f6efbf6922eb5fd85d139485f863c747d",
+      "size_bytes": 6865377
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B3802_20180519.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B3802_20180519.PSMexport.1.ssv",
+      "sha256": "8b62cbfc3d161d30635bb3c91a131ee65618b9e0fecf58c86f275838a0d02afd",
+      "size_bytes": 7956238
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B4001_20180507.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B4001_20180507.PSMexport.1.ssv",
+      "sha256": "13eb103251e38ce3b6775bd39e3c06836424991b51443492eddb63ae2f955d34",
+      "size_bytes": 9475525
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B4002_2017.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B4002_2017.PSMexport.1.ssv",
+      "sha256": "ec85bc2a39ce6fe7b2c32aa3e063ca15ccaf2e5f78802482e8b680da717321aa",
+      "size_bytes": 10242550
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B4006_20171016.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B4006_20171016.PSMexport.1.ssv",
+      "sha256": "4c5b2a1f03d8142cc064cf0b5b1d257f9b860e414e6dcce0fa069748220bf91b",
+      "size_bytes": 5192026
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B4201_2017.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B4201_2017.PSMexport.1.ssv",
+      "sha256": "95980f1cdf9efba53682a9849ff27b9d7ce61263fd2d4559b9285bbb05ee73f1",
+      "size_bytes": 6580126
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B4501_20180724.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B4501_20180724.PSMexport.1.ssv",
+      "sha256": "49ba13e1c764c8f448fb05ac2b81e500ae59d1081b3258769a6f4bf2f46d8e3b",
+      "size_bytes": 3800059
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B4601_20170704.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B4601_20170704.PSMexport.1.ssv",
+      "sha256": "8b0f7d13a84cb142dc63f8d0ec7800162165e135f4876d18b44662a1541288b1",
+      "size_bytes": 3285323
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B4901_20171021.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B4901_20171021.PSMexport.1.ssv",
+      "sha256": "ea5d2b0ba6f595ac3aebd66127eb53befa838529ff12ed55e09c73b362a74e80",
+      "size_bytes": 8806885
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B5001_20170303_15ppm.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B5001_20170303_15ppm.PSMexport.1.ssv",
+      "sha256": "8ec5f58e158c8f54a944dfa1c92bc2eaaa960c32ff5711da6ccf3a4f8c1d0a52",
+      "size_bytes": 2087152
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B5201_20171013.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B5201_20171013.PSMexport.1.ssv",
+      "sha256": "94d9d24b62ca018be9e88a7656e2beb3b117c4e63ec96edcec24217baa095992",
+      "size_bytes": 4184241
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B5301_20170721.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B5301_20170721.PSMexport.1.ssv",
+      "sha256": "80bb4c83b5af5bc87b1c89e4664de699c93631cfec528f343cb7934a3a75152f",
+      "size_bytes": 8239524
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B5501_20170720.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B5501_20170720.PSMexport.1.ssv",
+      "sha256": "0f131639ea83b5942a01a2bc6adb21213c2ae201d7c1b065449755c933cd6d4a",
+      "size_bytes": 4556916
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B5502_20171017.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B5502_20171017.PSMexport.1.ssv",
+      "sha256": "c182f69a2922e898ff84e48f1c730ac5435e55164499cf37b6244a909162bcca",
+      "size_bytes": 3918269
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B5601_2017.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B5601_2017.PSMexport.1.ssv",
+      "sha256": "843fdcc1e6462370ae7a37789cfa8ca21dd56aa529364cb22a632b6d41e58c06",
+      "size_bytes": 7348832
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B5703_20180828.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B5703_20180828.PSMexport.1.ssv",
+      "sha256": "a65d2f482ed6db46355c2c7a3be096aa6cb0a4b068eabbd00e556bd6c7d124f9",
+      "size_bytes": 5737995
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B5801_20180519.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B5801_20180519.PSMexport.1.ssv",
+      "sha256": "e49ed3925d997fe68cb1d50bf15d3f320a06210fcb31afe890fe249adf9e2043",
+      "size_bytes": 5395990
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/B5802_20180531.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/B5802_20180531.PSMexport.1.ssv",
+      "sha256": "a5350fe466900f93bf21245339e23ef3110a94000be2e4bc78067d9a7d648abb",
+      "size_bytes": 2505074
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/C0102_20170601.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/C0102_20170601.PSMexport.1.ssv",
+      "sha256": "e5bb677ea3fc839a8fc3675f57ea57e391417101ea3466e5b5ae39d38d6e0da5",
+      "size_bytes": 3374313
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/C0202_20170602.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/C0202_20170602.PSMexport.1.ssv",
+      "sha256": "6cedc46e7e8276a45d96dccd4d57350a2e56db16ae8fccceecf6d3044cd77413",
+      "size_bytes": 2621415
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/C0303_20170301.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/C0303_20170301.PSMexport.1.ssv",
+      "sha256": "4ad5625b2e2c1edfb5bee5543a9f507e7f20926780e025c606dae5f9e31cbb0b",
+      "size_bytes": 6614941
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/C0401_20170112.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/C0401_20170112.PSMexport.1.ssv",
+      "sha256": "d08af83b86468f37768cef3390b56c868bc59516ce20f5fb2de4ec82b792b1f6",
+      "size_bytes": 7126721
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/C0403_20170301.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/C0403_20170301.PSMexport.1.ssv",
+      "sha256": "81d32fa79f869270e3fc2d30aa4868aa4068ca821c84326e71301939448de841",
+      "size_bytes": 3809037
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/C0501_20170602.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/C0501_20170602.PSMexport.1.ssv",
+      "sha256": "922b4166c258160f03b0248b7b3fb0aa33c5923744c4a5902cf050592fba3241",
+      "size_bytes": 2901466
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/C0701_2017.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/C0701_2017.PSMexport.1.ssv",
+      "sha256": "a360fec813ec57205ec8d33c546019f6bb6daf5d8937607e68659c401a27146a",
+      "size_bytes": 2682788
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/C0702_20170619.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/C0702_20170619.PSMexport.1.ssv",
+      "sha256": "f3fd62f08504012d20d9d8a2f412f7931efb7b632e3b4be10ddb8fc7c79d7ed2",
+      "size_bytes": 1950761
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/C0704_2017.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/C0704_2017.PSMexport.1.ssv",
+      "sha256": "20339c576194369dc5f4f0a2f6f1961a61fd4f740597968f22dbcea6ff9d69fe",
+      "size_bytes": 3162751
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/C0801_2017.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/C0801_2017.PSMexport.1.ssv",
+      "sha256": "5c36e5ab557579769fe2f208aca4f945b0f76256c97051eff371a6f0c598e812",
+      "size_bytes": 5242285
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/C0802_2017.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/C0802_2017.PSMexport.1.ssv",
+      "sha256": "6605cd72086dbc72b7f3d91914f765c4bff87b4ab8e92d75c2be86be2a657c34",
+      "size_bytes": 10873942
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/C1202_20170627.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/C1202_20170627.PSMexport.1.ssv",
+      "sha256": "cf7a2936afa3163fc392ca978a38d706244310136513dbb943f9855b2a464987",
+      "size_bytes": 3718151
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/C1203_20170112.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/C1203_20170112.PSMexport.1.ssv",
+      "sha256": "39c88ef281fa48e92ed88f2a4d733a536694ea87a815f82fe37e8549fd6ecd62",
+      "size_bytes": 5658610
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/C1403_20170112.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/C1403_20170112.PSMexport.1.ssv",
+      "sha256": "39ea0077da5344e8373bdc8cce44fe615642cc27c6969e4737e9158c33fcb290",
+      "size_bytes": 8971897
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/C1701_2017.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/C1701_2017.PSMexport.1.ssv",
+      "sha256": "0935a647675c81fb8e4d7be29c5a4b6f093f95d3422f229de2a4f6650e9f5e9f",
+      "size_bytes": 3076078
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/G0101_20170722.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/G0101_20170722.PSMexport.1.ssv",
+      "sha256": "3285bf71d1b5338ba9a49584931564e3d1ce1b5163f2edeb1d40c7cd58ccebe2",
+      "size_bytes": 3577237
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/G0103_20170722.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/G0103_20170722.PSMexport.1.ssv",
+      "sha256": "6db2cd53038b0fdfb408c8073fac73a14fc4617564852b231041e417bea80415",
+      "size_bytes": 2724798
+    },
+    {
+      "filename": "Alleles_ABCG_IAA/G0104_20171011.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_ABCG_IAA/G0104_20171011.PSMexport.1.ssv",
+      "sha256": "6c896e196a18f4ab07898ff3fb6dddb4ed8f29aa65921cc007659edd009609ce",
+      "size_bytes": 2214336
+    },
+    {
+      "filename": "Alleles_BC_noIAA/B2705_20160410.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_BC_noIAA/B2705_20160410.PSMexport.1.ssv",
+      "sha256": "970be126415b7907949f1a37932a4a10780724a0ff949ff9c995eb1def598876",
+      "size_bytes": 4208739
+    },
+    {
+      "filename": "Alleles_BC_noIAA/C0302_20161104.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_BC_noIAA/C0302_20161104.PSMexport.1.ssv",
+      "sha256": "2588ddc577be818570cbab7a13ca30aafb440ab28a88fbf27ec8ee3b5c295350",
+      "size_bytes": 3818603
+    },
+    {
+      "filename": "Alleles_BC_noIAA/C0304_20161104.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_BC_noIAA/C0304_20161104.PSMexport.1.ssv",
+      "sha256": "c06073f91b3f6918540eb194a011fb10c08b73877574832c89627129bffb6728",
+      "size_bytes": 7073455
+    },
+    {
+      "filename": "Alleles_BC_noIAA/C0602_20161008.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_BC_noIAA/C0602_20161008.PSMexport.1.ssv",
+      "sha256": "9c4aecce32590e7cf57c2803b18d780c98e753a7c6d712761c93e8382dde5056",
+      "size_bytes": 5797870
+    },
+    {
+      "filename": "Alleles_BC_noIAA/C1402_20161104.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_BC_noIAA/C1402_20161104.PSMexport.1.ssv",
+      "sha256": "149ec8f81ef1b8679c520aa86390885ae4f2367c696849520c1ca750b3aceeb3",
+      "size_bytes": 5191705
+    },
+    {
+      "filename": "Alleles_BC_noIAA/C1502_20161010.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_BC_noIAA/C1502_20161010.PSMexport.1.ssv",
+      "sha256": "399342aa4130b771ef410271ce1fb343a4572ae5e5141224a95865faa495dad2",
+      "size_bytes": 8196737
+    },
+    {
+      "filename": "Alleles_BC_noIAA/C1601_20161010.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Alleles_BC_noIAA/C1601_20161010.PSMexport.1.ssv",
+      "sha256": "13c72a2b4744cd637afe81300be47c1896fe4190837bbf2396a61e5fc7b60b75",
+      "size_bytes": 8416688
+    },
+    {
+      "filename": "Blanks_IAA/BlankBeads_20170223.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Blanks_IAA/BlankBeads_20170223.PSMexport.1.ssv",
+      "sha256": "dd59a21ca2e247c281391edb3c0c2c92c8b05d98501cba6e2e3fd8ddc71f19e3",
+      "size_bytes": 719507
+    },
+    {
+      "filename": "Blanks_IAA/BlankIP_B721221_20170307.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Blanks_IAA/BlankIP_B721221_20170307.PSMexport.1.ssv",
+      "sha256": "edf180916f39feb90b70aea96e274c5cefa547ea44d9fb1b3749877bf1ce2b2c",
+      "size_bytes": 21679
+    },
+    {
+      "filename": "Blanks_IAA/BlankIP_B721221_20180412.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Blanks_IAA/BlankIP_B721221_20180412.PSMexport.1.ssv",
+      "sha256": "a6e933aebc86dafab30bdf5f011afd2c47c50097aeb483ebd2e87b6af42c753a",
+      "size_bytes": 89782
+    },
+    {
+      "filename": "Blanks_noIAA/BlankBeads_20141004.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Blanks_noIAA/BlankBeads_20141004.PSMexport.1.ssv",
+      "sha256": "30ac8277ed333552b35bf094dadd7d991ef83419273c99f0378145adb116ab65",
+      "size_bytes": 121570
+    },
+    {
+      "filename": "Blanks_noIAA/BlankIP_B721221_20150716.PSMexport.1.ssv",
+      "url": "ftps://massive-ftp.ucsd.edu/v02/MSV000084172/search/PSMresultsExport_B721221_alleles/Blanks_noIAA/BlankIP_B721221_20150716.PSMexport.1.ssv",
+      "sha256": "dfe6f11cfe898078a377aca4e8a7ec7be7c283ca5b8b2a2387a8bed42b6c8106",
+      "size_bytes": 142260
+    }
+  ]
+}

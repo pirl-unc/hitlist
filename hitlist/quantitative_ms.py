@@ -5975,6 +5975,21 @@ def _resolve_dataset_assets(dataset_id: str) -> list[dict[str, Any]]:
                 }
             )
 
+    manifest_ref = entry.get("assets_manifest_ref")
+    if manifest_ref:
+        manifest_payload = json.loads(
+            _package_data_path(str(manifest_ref)).read_text(encoding="utf-8")
+        )
+        for a in manifest_payload.get("assets") or ():
+            assets.append(
+                {
+                    "filename": a["filename"],
+                    "url": a["url"],
+                    "sha256": a["sha256"],
+                    "size_bytes": a.get("size_bytes"),
+                }
+            )
+
     for a in entry.get("source_assets") or ():
         assets.append(
             {
@@ -6038,28 +6053,49 @@ def fetch_quantitative_ms_sources(
             )
             resolved[ds_id] = ds_dir
             continue
-        for spec in _resolve_dataset_assets(ds_id):
-            if spec.get("archive_member"):
-                _fetch_remote_tar_gz_member_verified(
-                    spec["url"],
-                    str(spec["archive_member"]),
-                    ds_dir / spec["filename"],
-                    expected_sha256=spec.get("sha256"),
-                    expected_size=spec.get("size_bytes"),
-                    force=force,
-                    allow_unverified_checksum=allow_unverified_checksum,
-                    verbose=verbose,
-                )
-            else:
-                _download_verified_asset(
-                    spec["url"],
-                    ds_dir / spec["filename"],
-                    expected_sha256=spec.get("sha256"),
-                    expected_size=spec.get("size_bytes"),
-                    force=force,
-                    allow_unverified_checksum=allow_unverified_checksum,
-                    verbose=verbose,
-                )
+        ftps_conns: dict[str, Any] = {}
+        try:
+            for spec in _resolve_dataset_assets(ds_id):
+                dest = ds_dir / spec["filename"]
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                url_str = str(spec["url"])
+                if spec.get("archive_member"):
+                    _fetch_remote_tar_gz_member_verified(
+                        url_str,
+                        str(spec["archive_member"]),
+                        dest,
+                        expected_sha256=spec.get("sha256"),
+                        expected_size=spec.get("size_bytes"),
+                        force=force,
+                        allow_unverified_checksum=allow_unverified_checksum,
+                        verbose=verbose,
+                    )
+                elif url_str.startswith("ftps://"):
+                    _download_verified_ftps_asset(
+                        url_str,
+                        dest,
+                        expected_sha256=spec.get("sha256"),
+                        expected_size=spec.get("size_bytes"),
+                        force=force,
+                        allow_unverified_checksum=allow_unverified_checksum,
+                        conn_cache=ftps_conns,
+                    )
+                else:
+                    _download_verified_asset(
+                        url_str,
+                        dest,
+                        expected_sha256=spec.get("sha256"),
+                        expected_size=spec.get("size_bytes"),
+                        force=force,
+                        allow_unverified_checksum=allow_unverified_checksum,
+                        verbose=verbose,
+                    )
+        finally:
+            import contextlib
+
+            for conn in ftps_conns.values():
+                with contextlib.suppress(Exception):
+                    conn.quit()
         resolved[ds_id] = ds_dir
     return resolved
 
@@ -7852,6 +7888,508 @@ def parse_de_beijer_2022_hbv_hepatocytes_workbook(source_dir: str | Path) -> pd.
     return _finalize_quantitative_frame(out)
 
 
+# ── Wave 2B MassIVE Mono-Allelic Spectrum Mill Parsers (#1155) ──────────────
+
+_SPECTRUM_MILL_USECOLS: frozenset[str] = frozenset(
+    {
+        "filename",
+        "parent_charge",
+        "deltaForwardReverseScore",
+        "totalIntensity",
+        "sequence",
+        "modifications",
+        "retentionTimeMin",
+        "species",
+        "accession_number",
+        "geneSymbol",
+    }
+)
+
+_SPECTRUM_MILL_LAB_CONTAMINANT_SPECIES: frozenset[str] = frozenset(
+    {
+        "STRSG",
+        "BIOGNOSYS-IRT",
+        "STRAV",
+        "STRVL",
+        "BOVIN",
+        "RABIT",
+        "PIG",
+        "SHEEP",
+        "CHICK",
+        "ECOLI",
+        "YEAST",
+        "TRYPSIN",
+    }
+)
+
+_SARKIZOVA_ALLELE_RE = re.compile(r"^([ABCG])(\d{2})(\d{2})_")
+_STRAZAR_ALLELE_RE = re.compile(
+    r"^(DPB|DQB|DRB)(\d?)(\d{2})(\d{2})_(DPA|DQA|DRA)(\d{2})(\d{2})_(.*)$"
+)
+
+
+def _download_verified_ftps_asset(
+    url: str,
+    dest: Path,
+    *,
+    expected_sha256: str | None = None,
+    expected_size: int | None = None,
+    force: bool = False,
+    allow_unverified_checksum: bool = False,
+    conn_cache: dict[str, Any] | None = None,
+) -> Path:
+    """Download one SHA-256-verified asset over explicit TLS FTP (e.g. MassIVE FTPS)."""
+    import ftplib
+    from urllib.parse import urlparse
+
+    if not force and dest.is_file():
+        if expected_sha256:
+            actual = _sha256_file(dest)
+            if actual.lower() == expected_sha256.lower():
+                return dest
+        elif expected_size is not None and dest.stat().st_size == expected_size:
+            return dest
+
+    parsed = urlparse(url)
+    host = parsed.hostname or ""
+    remote_path = parsed.path
+    if not host or not remote_path:
+        raise ValueError(f"Invalid FTPS URL: {url!r}")
+
+    def _get_conn() -> ftplib.FTP_TLS:
+        if conn_cache is not None and host in conn_cache:
+            return conn_cache[host]
+        ftp = ftplib.FTP_TLS(host, timeout=60)
+        ftp.login()
+        ftp.prot_p()
+        if conn_cache is not None:
+            conn_cache[host] = ftp
+        return ftp
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = dest.with_suffix(dest.suffix + ".part")
+    last_exc: Exception | None = None
+    for _ in range(4):
+        try:
+            ftp = _get_conn()
+            with tmp_path.open("wb") as fh:
+                ftp.retrbinary(f"RETR {remote_path}", fh.write)
+            last_exc = None
+            break
+        except Exception as exc:
+            import contextlib
+
+            last_exc = exc
+            if conn_cache is not None and host in conn_cache:
+                with contextlib.suppress(Exception):
+                    conn_cache[host].close()
+                conn_cache.pop(host, None)
+    if last_exc is not None:
+        tmp_path.unlink(missing_ok=True)
+        raise last_exc
+
+    actual_sha = _sha256_file(tmp_path)
+    if (
+        expected_sha256
+        and actual_sha.lower() != expected_sha256.lower()
+        and not allow_unverified_checksum
+    ):
+        tmp_path.unlink(missing_ok=True)
+        raise ValueError(
+            f"SHA-256 mismatch for {url}: expected {expected_sha256}, got {actual_sha}"
+        )
+    if (
+        expected_size is not None
+        and tmp_path.stat().st_size != expected_size
+        and not allow_unverified_checksum
+    ):
+        tmp_path.unlink(missing_ok=True)
+        raise ValueError(
+            f"Size mismatch for {url}: expected {expected_size}, got {tmp_path.stat().st_size}"
+        )
+    tmp_path.replace(dest)
+    return dest
+
+
+def _is_pure_lab_contaminant_species(sp_val: str) -> bool:
+    """Return True only when every pipe-delimited species token is a lab/bead/iRT contaminant."""
+    text = sp_val.strip().upper()
+    if not text:
+        return False
+    tokens = [t.strip() for t in text.split("|") if t.strip()]
+    if not tokens:
+        return False
+    return all(t in _SPECTRUM_MILL_LAB_CONTAMINANT_SPECIES for t in tokens)
+
+
+def _parse_spectrum_mill_ssv_file(ssv_path: Path) -> pd.DataFrame:
+    """Aggregate one Spectrum Mill PSM ``.ssv`` export to run-level peptide MS1 peak areas.
+
+    Filters out ``deltaForwardReverseScore <= 0`` (per Spectrum Mill README) and pure
+    laboratory/IP-bead/iRT contaminant species. Deduplicates repeated MS2 scans of the same
+    ``(run_id, peptide, raw_sequence, parent_charge)`` by taking ``max(totalIntensity)``
+    before summing across charge states / peptidoforms per ``(run_id, peptide)``.
+    """
+    raw = pd.read_csv(
+        ssv_path,
+        sep=";",
+        usecols=lambda c: c in _SPECTRUM_MILL_USECOLS,
+        low_memory=False,
+    )
+    if raw.empty or "sequence" not in raw.columns or "totalIntensity" not in raw.columns:
+        return pd.DataFrame()
+
+    if "deltaForwardReverseScore" in raw.columns:
+        dfr = pd.to_numeric(raw["deltaForwardReverseScore"], errors="coerce")
+        raw = raw.loc[dfr > 0.0].copy()
+        if raw.empty:
+            return pd.DataFrame()
+
+    if "species" in raw.columns:
+        sp_s = raw["species"].astype("string").fillna("")
+        uniq_sp = sp_s.unique().tolist()
+        contam_map = {str(v): _is_pure_lab_contaminant_species(str(v)) for v in uniq_sp}
+        is_contam = sp_s.map(contam_map).fillna(False).astype(bool)
+        raw = raw.loc[~is_contam].copy()
+        if raw.empty:
+            return pd.DataFrame()
+
+    raw_seq = raw["sequence"].astype("string").fillna("").str.strip()
+    pep = raw_seq.str.upper().str.replace(_NON_AA_RE, "", regex=True)
+    area = pd.to_numeric(raw["totalIntensity"], errors="coerce").astype("float64")
+    valid = pep.str.len().ge(5) & area.notna() & area.ge(0.0)
+    raw = raw.loc[valid].reset_index(drop=True)
+    raw_seq = raw_seq.loc[valid].reset_index(drop=True)
+    pep = pep.loc[valid].reset_index(drop=True)
+    area = area.loc[valid].reset_index(drop=True)
+    if raw.empty:
+        return pd.DataFrame()
+
+    fname = (
+        raw["filename"].astype("string").fillna("").str.strip()
+        if "filename" in raw.columns
+        else pd.Series(ssv_path.stem, index=raw.index, dtype="string")
+    )
+    run_id = fname.str.rsplit(".", n=3).str[0].astype("string")
+    charge = (
+        pd.to_numeric(raw["parent_charge"], errors="coerce")
+        .astype("Int64")
+        .astype("string")
+        .fillna("")
+        if "parent_charge" in raw.columns
+        else pd.Series("", index=raw.index, dtype="string")
+    )
+    rt_min = (
+        pd.to_numeric(raw["retentionTimeMin"], errors="coerce").astype("float64")
+        if "retentionTimeMin" in raw.columns
+        else pd.Series(np.nan, index=raw.index, dtype="float64")
+    )
+    mod_col = (
+        raw["modifications"].astype("string").fillna("").str.strip()
+        if "modifications" in raw.columns
+        else pd.Series("", index=raw.index, dtype="string")
+    )
+    has_lower = raw_seq.ne(pep)
+    mod_with_seq = raw_seq.where(mod_col.eq(""), mod_col + " | " + raw_seq)
+    mods = mod_col.where(~has_lower, mod_with_seq)
+    acc = (
+        raw["accession_number"].astype("string").fillna("").str.strip()
+        if "accession_number" in raw.columns
+        else pd.Series("", index=raw.index, dtype="string")
+    )
+    gene = (
+        raw["geneSymbol"].astype("string").fillna("").str.strip()
+        if "geneSymbol" in raw.columns
+        else pd.Series("", index=raw.index, dtype="string")
+    )
+    parent = acc.where(gene.eq(""), acc + " (" + gene + ")")
+
+    work = pd.DataFrame(
+        {
+            "run_id": run_id,
+            "peptide": pep,
+            "raw_seq": raw_seq,
+            "charge": charge,
+            "area": area,
+            "rt_min": rt_min,
+            "mods": mods,
+            "parent": parent,
+        }
+    )
+    # Step 1: deduplicate repeated MS2 scans of the same precursor (run, pep, raw_seq, charge).
+    prec = work.groupby(["run_id", "peptide", "raw_seq", "charge"], sort=False, as_index=False).agg(
+        prec_area=("area", "max"),
+        n_psms=("area", "size"),
+        rt_med=("rt_min", "median"),
+        mods=("mods", "first"),
+        parent=("parent", "first"),
+    )
+    # Step 2: sum precursor MS1 areas across charge states / peptidoforms per (run, peptide).
+    agg = prec.groupby(["run_id", "peptide"], sort=False, as_index=False).agg(
+        area=("prec_area", "sum"),
+        n_supporting_psms=("n_psms", "sum"),
+        retention_time_min=("rt_med", "median"),
+        peptide_modifications_raw=("mods", "first"),
+        parent_protein_raw=("parent", "first"),
+        precursor_charge=("charge", "first"),
+    )
+    return agg
+
+
+def parse_sarkizova_2020_monoallelic_ssv(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Sarkizova 2020 (MSV000084172) mono-allelic HLA-I/G Spectrum Mill .ssv exports (#1155)."""
+    root = Path(source_dir)
+    ssv_files = sorted(root.rglob("*.ssv"))
+    if not ssv_files:
+        raise FileNotFoundError(f"No Sarkizova 2020 Spectrum Mill .ssv files found under {root}")
+
+    reg = load_quantitative_ms_registry().get("sarkizova_2020_monoallelic_hla1", {})
+    pmid = int(reg.get("pmid", 31844290))
+    study_label = str(
+        reg.get("study_label")
+        or "Sarkizova 2020 — 79 mono-allelic HLA-I/G B721.221 MS1 areas (MSV000084172)"
+    )
+
+    parts: list[pd.DataFrame] = []
+    for ssv_path in ssv_files:
+        rel = ssv_path.relative_to(root).as_posix()
+        fn = ssv_path.name
+        is_blank = rel.startswith("Blanks_") or fn.lower().startswith("blank")
+        alkylation = "noIAA" if "noiaa" in rel.lower() else "IAA"
+
+        if is_blank:
+            allele_str = ""
+            mhc_class = "I"
+            mhc_construct = "none"
+            elig = "background_control"
+            stem_slug = re.sub(r"[^a-z0-9]+", "_", fn.split(".")[0].lower()).strip("_")
+            cond_id = f"sarkizova_2020_blank_{alkylation.lower()}_{stem_slug}"
+            sample_lbl = f"721.221 {fn.split('.')[0]} ({alkylation})"
+        else:
+            m = _SARKIZOVA_ALLELE_RE.match(fn)
+            if not m:
+                continue
+            loc, f1, f2 = m.groups()
+            allele_str = f"HLA-{loc}*{f1}:{f2}"
+            mhc_class = "non-classical" if loc == "G" else "I"
+            mhc_construct = "mhc_transfectant"
+            elig = "admitted"
+            cond_id = f"721_221_hla_{loc.lower()}_{f1}_{f2}"
+            sample_lbl = f"721.221-{allele_str}"
+
+        agg = _parse_spectrum_mill_ssv_file(ssv_path)
+        if agg.empty:
+            continue
+
+        row_idx = pd.Series(np.arange(1, len(agg) + 1), index=agg.index).astype("string")
+        area = agg["area"].astype("float64")
+        val_status = pd.Series("observed", index=agg.index, dtype="string")
+        val_status = val_status.where(area.notna(), "missing")
+        val_status = val_status.where(~area.eq(0.0), "zero_reported")
+        file_slug = re.sub(r"[^a-z0-9]+", "_", fn.split(".")[0].lower()).strip("_")
+
+        parts.append(
+            pd.DataFrame(
+                {
+                    "measurement_id": f"qms:sarkizova_2020:{file_slug}:" + row_idx,
+                    "dataset_id": "sarkizova_2020_monoallelic_hla1",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": "MSV000084172",
+                    "source_record_id": f"{rel}:" + row_idx,
+                    "source_file": rel,
+                    "source_locator": f"file={rel};alkylation={alkylation};run=" + agg["run_id"],
+                    "sample_id": f"sarkizova_2020:{cond_id}:" + agg["run_id"],
+                    "sample_label": sample_lbl,
+                    "condition_id": cond_id,
+                    "control_condition_id": "",
+                    "biological_replicate": "",
+                    "technical_replicate": "",
+                    "run_id": agg["run_id"],
+                    "organism_name": "Homo sapiens",
+                    "source_organism": "Homo sapiens",
+                    "mhc_species": "Homo sapiens",
+                    "cell_line_name": "721.221",
+                    "source_tissue": "EBV-LCL",
+                    "mhc_class": mhc_class,
+                    "mhc_allele_set": allele_str,
+                    "mhc_construct": mhc_construct,
+                    "measured_pool": "hla_class_i_elution",
+                    "quantification_method": "DDA_SpectrumMill_MS1_area",
+                    "peptide": agg["peptide"],
+                    "peptide_modifications_raw": agg["peptide_modifications_raw"],
+                    "parent_protein_raw": agg["parent_protein_raw"],
+                    "precursor_charge": agg["precursor_charge"],
+                    "quantity_kind": "area",
+                    "quantitative_value": area,
+                    "quantitative_raw": area.astype("string").fillna(""),
+                    "value_status": val_status,
+                    "measurement_unit": "peak_area",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "eligibility_status": elig,
+                    "source_conflict_note": "",
+                    "quantification_level": "peptide",
+                    "is_imputed": pd.Series(False, index=agg.index, dtype="boolean"),
+                    "is_match_between_runs": pd.Series(False, index=agg.index, dtype="boolean"),
+                    "n_supporting_psms": agg["n_supporting_psms"].astype("Int64"),
+                    "retention_time_min": agg["retention_time_min"].astype("float64"),
+                }
+            )
+        )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
+def parse_strazar_2023_monoallelic_ssv(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Stražar 2023 (MSV000089225) mono-allelic HLA-II Spectrum Mill .ssv exports (#1155)."""
+    root = Path(source_dir)
+    ssv_files = sorted(root.rglob("*.ssv"))
+    if not ssv_files:
+        raise FileNotFoundError(f"No Stražar 2023 Spectrum Mill .ssv files found under {root}")
+
+    reg = load_quantitative_ms_registry().get("strazar_2023_monoallelic_hla2", {})
+    pmid = int(reg.get("pmid", 37301199))
+    study_label = str(
+        reg.get("study_label")
+        or "Stražar 2023 — 42 mono-allelic HLA-II Expi293F MS1 areas (MSV000089225)"
+    )
+
+    parts: list[pd.DataFrame] = []
+    for ssv_path in ssv_files:
+        rel = ssv_path.relative_to(root).as_posix()
+        fn = ssv_path.name
+        stem = fn.split(".")[0]
+        low = fn.lower()
+        is_ctrl = "noalphacontrol" in low or "dqako" in low or "blank" in low or "control" in low
+
+        contrast_group = ""
+        ctrl_cond = ""
+        ptarget = ""
+        pmode = "none"
+
+        if is_ctrl:
+            allele_str = ""
+            mhc_construct = "none"
+            elig = "background_control"
+            stem_slug = re.sub(r"[^a-z0-9]+", "_", stem.lower()).strip("_")
+            cond_id = f"strazar_2023_ctrl_{stem_slug}"
+            sample_lbl = f"Expi293F {stem}"
+            capture_note = stem
+        else:
+            m = _STRAZAR_ALLELE_RE.match(stem)
+            if not m:
+                continue
+            bl, bg, bf1, bf2, al, af1, af2, rest = m.groups()
+            b_gene = f"{bl}1" if bl in ("DPB", "DQB") else (f"DRB{bg}" if bg else "DRB1")
+            a_gene = "DRA" if al == "DRA" else f"{al}1"
+            if al == "DRA":
+                allele_str = f"HLA-DRA*{af1}:{af2}/{b_gene}*{bf1}:{bf2}"
+                base_label = f"StrepII-HLA-{b_gene}*{bf1}:{bf2}"
+                base_cond = f"strepii_hla_{b_gene.lower()}_{bf1}_{bf2}"
+            else:
+                allele_str = f"HLA-{a_gene}*{af1}:{af2}/{b_gene}*{bf1}:{bf2}"
+                base_label = f"StrepII-{allele_str}"
+                base_cond = f"strepii_hla_{a_gene.lower()}_{af1}_{af2}_{b_gene.lower()}_{bf1}_{bf2}"
+
+            mhc_construct = "mhc_transfectant"
+            elig = "admitted"
+            rest_low = rest.lower()
+            capture_note = rest
+            if "pbsstarvation" in rest_low:
+                cond_id = f"{base_cond}_pbs_starvation"
+                sample_lbl = f"{base_label} (PBS starvation)"
+                contrast_group = f"strazar_2023_{base_cond}_autophagy"
+                ctrl_cond = f"{base_cond}_1hr"
+                ptarget = "autophagy_starvation"
+                pmode = "other"
+            elif "torintreated" in rest_low:
+                suffix = "torin_2xdna" if "2xdna" in rest_low else "torin"
+                cond_id = f"{base_cond}_{suffix}"
+                sample_lbl = f"{base_label} ({rest})"
+                contrast_group = f"strazar_2023_{base_cond}_autophagy"
+                ctrl_cond = f"{base_cond}_1hr"
+                ptarget = "mTOR_Torin1"
+                pmode = "inhibitor"
+            else:
+                rest_slug = re.sub(r"[^a-z0-9]+", "_", rest_low).strip("_")
+                cond_id = f"{base_cond}_{rest_slug}" if rest_slug else base_cond
+                # Preserve exact StrepII baseline sample_label for 1:1 samples.parquet linkage.
+                sample_lbl = base_label
+                if base_cond == "strepii_hla_drb1_11_01" and rest_slug == "1hr":
+                    contrast_group = f"strazar_2023_{base_cond}_autophagy"
+
+        agg = _parse_spectrum_mill_ssv_file(ssv_path)
+        if agg.empty:
+            continue
+
+        row_idx = pd.Series(np.arange(1, len(agg) + 1), index=agg.index).astype("string")
+        area = agg["area"].astype("float64")
+        val_status = pd.Series("observed", index=agg.index, dtype="string")
+        val_status = val_status.where(area.notna(), "missing")
+        val_status = val_status.where(~area.eq(0.0), "zero_reported")
+        file_slug = re.sub(r"[^a-z0-9]+", "_", stem.lower()).strip("_")
+
+        parts.append(
+            pd.DataFrame(
+                {
+                    "measurement_id": f"qms:strazar_2023:{file_slug}:" + row_idx,
+                    "dataset_id": "strazar_2023_monoallelic_hla2",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": "MSV000089225",
+                    "source_record_id": f"{rel}:" + row_idx,
+                    "source_file": rel,
+                    "source_locator": f"file={rel};capture={capture_note};run=" + agg["run_id"],
+                    "sample_id": f"strazar_2023:{cond_id}:" + agg["run_id"],
+                    "sample_label": sample_lbl,
+                    "condition_id": cond_id,
+                    "control_condition_id": ctrl_cond,
+                    "biological_replicate": "",
+                    "technical_replicate": "",
+                    "run_id": agg["run_id"],
+                    "organism_name": "Homo sapiens",
+                    "source_organism": "Homo sapiens",
+                    "mhc_species": "Homo sapiens",
+                    "cell_line_name": "Expi293F",
+                    "source_tissue": "Embryonic Kidney",
+                    "mhc_class": "II",
+                    "mhc_allele_set": allele_str,
+                    "mhc_construct": mhc_construct,
+                    "measured_pool": "hla_class_ii_elution",
+                    "quantification_method": "DDA_SpectrumMill_MS1_area",
+                    "peptide": agg["peptide"],
+                    "peptide_modifications_raw": agg["peptide_modifications_raw"],
+                    "parent_protein_raw": agg["parent_protein_raw"],
+                    "precursor_charge": agg["precursor_charge"],
+                    "quantity_kind": "area",
+                    "quantitative_value": area,
+                    "quantitative_raw": area.astype("string").fillna(""),
+                    "value_status": val_status,
+                    "measurement_unit": "peak_area",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "eligibility_status": elig,
+                    "source_conflict_note": "",
+                    "contrast_group_id": contrast_group,
+                    "perturbation_target": ptarget,
+                    "perturbation_mode": pmode,
+                    "quantification_level": "peptide",
+                    "is_imputed": pd.Series(False, index=agg.index, dtype="boolean"),
+                    "is_match_between_runs": pd.Series(False, index=agg.index, dtype="boolean"),
+                    "n_supporting_psms": agg["n_supporting_psms"].astype("Int64"),
+                    "retention_time_min": agg["retention_time_min"].astype("float64"),
+                }
+            )
+        )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
 def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered quantitative MS study from verified source files."""
     src = Path(source_dir)
@@ -8038,6 +8576,12 @@ def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> p
 
     if dataset_id == "de_beijer_2022_hbv_hepatocytes":
         return parse_de_beijer_2022_hbv_hepatocytes_workbook(src)
+
+    if dataset_id == "sarkizova_2020_monoallelic_hla1":
+        return parse_sarkizova_2020_monoallelic_ssv(src)
+
+    if dataset_id == "strazar_2023_monoallelic_hla2":
+        return parse_strazar_2023_monoallelic_ssv(src)
 
     raise ValueError(
         f"No quantitative MS ingestion adapter registered for dataset_id={dataset_id!r}"

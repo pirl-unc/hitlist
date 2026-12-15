@@ -395,6 +395,8 @@ def test_ingestible_registry_lists_public_studies():
         "pxd051490_slp_dia_dda",
         "chong_2018_ht_immunopeptidomics",
         "de_beijer_2022_hbv_hepatocytes",
+        "sarkizova_2020_monoallelic_hla1",
+        "strazar_2023_monoallelic_hla2",
     }
     reg = load_quantitative_ms_registry()
     assert reg["wu_2019_lc_mrm"]["organism_name"] == "Mus musculus"
@@ -2217,12 +2219,12 @@ def test_wave1_shotgun_ms_supplements_and_wave2_audit_registry(tmp_path: Path):
         "pxd051490_slp_dia_dda",
         "chong_2018_ht_immunopeptidomics",
         "de_beijer_2022_hbv_hepatocytes",
+        "sarkizova_2020_monoallelic_hla1",
+        "strazar_2023_monoallelic_hla2",
     ):
         assert ds_id in registry
         assert registry[ds_id]["ingestion_status"] == "ingestible"
     for ds_id, expected_status in (
-        ("sarkizova_2020_monoallelic_hla1", "wave2_massive_ftps_ready"),
-        ("strazar_2023_monoallelic_hla2", "wave2_massive_ftps_ready"),
         ("marcu_2021_hla_ligand_atlas", "wave2_pride_mzid_psm_only"),
         ("chong_2022_uorf_cancer_atlas", "wave2_pride_msf_only"),
     ):
@@ -2682,3 +2684,135 @@ def test_wave2a_pride_shotgun_ms_adapters(tmp_path: Path):
     assert hum_row["value_status"] == "missing"
     assert "LPSDVPLHM(+15.99)" in hum_row["peptide_modifications_raw"]
     assert hum_row["biological_replicate"] == "MdB033"
+
+
+def test_wave2b_massive_monoallelic_spectrum_mill_adapters(tmp_path: Path):
+    from hitlist.quantitative_ms import _resolve_dataset_assets
+
+    # Verify SHA-256-pinned MassIVE asset manifests resolve cleanly.
+    sark_assets = _resolve_dataset_assets("sarkizova_2020_monoallelic_hla1")
+    strz_assets = _resolve_dataset_assets("strazar_2023_monoallelic_hla2")
+    assert len(sark_assets) == 84
+    assert len(strz_assets) == 132
+    assert all(
+        a["sha256"] and a["url"].startswith("ftps://massive-ftp.ucsd.edu/") for a in sark_assets
+    )
+    assert all(
+        a["sha256"] and a["url"].startswith("ftps://massive-ftp.ucsd.edu/") for a in strz_assets
+    )
+
+    # 1. Sarkizova 2020 synthetic Spectrum Mill .ssv (A*23:01, G*01:01 non-classical, BlankIP)
+    s_dir = tmp_path / "sark"
+    (s_dir / "Alleles_ABCG_IAA").mkdir(parents=True)
+    (s_dir / "Blanks_IAA").mkdir(parents=True)
+    hdr = (
+        "filename;parent_charge;deltaForwardReverseScore;totalIntensity;"
+        "sequence;modifications;retentionTimeMin;species;accession_number;geneSymbol\n"
+    )
+    # Same (run, pep, charge=2) triggered twice (same elution peak -> max=1000, NOT 2000!)
+    # plus charge=3 (+500 -> summed peptide MS1 area = 1500, n_supporting_psms = 3),
+    # plus decoy (deltaForwardReverseScore <= 0 -> filtered),
+    # plus Protein G contaminant (STRSG -> filtered).
+    (s_dir / "Alleles_ABCG_IAA" / "A2301_20170504.PSMexport.1.ssv").write_text(
+        hdr
+        + "RUN1.100.100.2;2;12.5;1000.0;RYLKDQQLL;;41.0;UNREADABLE;P04439;HLA-A\n"
+        + "RUN1.105.105.2;2;11.0;1000.0;RYLKDQQLL;;41.2;UNREADABLE;P04439;HLA-A\n"
+        + "RUN1.108.108.3;3;9.5;500.0;RYLKDQQLL;;41.4;UNREADABLE;P04439;HLA-A\n"
+        + "RUN1.120.120.2;2;-0.5;9999.0;DECOYPEPT;;20.0;UNREADABLE;P00001;DEC\n"
+        + "RUN1.130.130.2;2;10.0;8888.0;TFTVTEKPEVID;;36.1;STRSG;P19909;spg\n",
+        encoding="utf-8",
+    )
+    (s_dir / "Alleles_ABCG_IAA" / "G0101_20170722.PSMexport.1.ssv").write_text(
+        hdr + "RUNG.200.200.2;2;14.0;2500.0;RIIPRHLQL;;45.0;UNREADABLE;P12345;HIST1\n",
+        encoding="utf-8",
+    )
+    (s_dir / "Blanks_IAA" / "BlankIP_B721221_20170307.PSMexport.1.ssv").write_text(
+        hdr + "RUNB.300.300.2;2;8.0;750.0;KLLQLLQKL;;30.0;UNREADABLE;P99999;BG\n",
+        encoding="utf-8",
+    )
+
+    sark = ingest_quantitative_ms_dataset("sarkizova_2020_monoallelic_hla1", s_dir)
+    assert len(sark) == 3
+    a23 = sark[sark["mhc_allele_set"] == "HLA-A*23:01"].iloc[0]
+    assert a23["quantitative_value"] == pytest.approx(1500.0)
+    assert int(a23["n_supporting_psms"]) == 3
+    assert a23["retention_time_min"] == pytest.approx(41.25)
+    assert a23["sample_label"] == "721.221-HLA-A*23:01"
+    assert a23["condition_id"] == "721_221_hla_a_23_01"
+    assert a23["source_sha256"] != ""
+    g01 = sark[sark["mhc_allele_set"] == "HLA-G*01:01"].iloc[0]
+    assert g01["mhc_class"] == "non-classical"
+    blk = sark[sark["eligibility_status"] == "background_control"].iloc[0]
+    assert blk["mhc_construct"] == "none"
+    assert blk["mhc_allele_set"] == ""
+
+    # 2. Strazar 2023 synthetic Spectrum Mill .ssv (DQ heterodimer, DR autophagy contrast, DQA-KO ctrl)
+    t_dir = tmp_path / "strz"
+    (t_dir / "Expi293_monoallelic_HLA2_psmReports").mkdir(parents=True)
+    (
+        t_dir / "Expi293_monoallelic_HLA2_psmReports" / "DQB0501_DQA0101_1hr.PSMexport.1.ssv"
+    ).write_text(
+        hdr
+        + "RUNQ.10.10.2;2;10.2;4200.0;AAmKLLVSVLLK;M:Oxidation;50.5;Human;P11111;ACTB\n"
+        + "RUNQ.15.15.2;2;9.1;1000.0;LGGNEQVTR;;22.0;Biognosys-iRT;IRT1;IRT\n",
+        encoding="utf-8",
+    )
+    (
+        t_dir
+        / "Expi293_monoallelic_HLA2_psmReports"
+        / "DRB1101_DRA0101_1hr_TorinTreated.PSMexport.1.ssv"
+    ).write_text(
+        hdr + "RUNR.20.20.3;3;15.0;6300.0;PKYVKQNTLKLAT;;52.0;Human|nuORFdb_human;P22222;LAMP1\n",
+        encoding="utf-8",
+    )
+    (
+        t_dir / "Expi293_monoallelic_HLA2_psmReports" / "DQB0302_DQAKO_3hr.PSMexport.1.ssv"
+    ).write_text(
+        hdr + "RUNC.30.30.2;2;7.5;900.0;VLTGKTITLEV;;35.0;Human;P62987;UBA52\n",
+        encoding="utf-8",
+    )
+
+    strz = ingest_quantitative_ms_dataset("strazar_2023_monoallelic_hla2", t_dir)
+    assert len(strz) == 3  # iRT spike-in filtered out
+    dq = strz[strz["mhc_allele_set"] == "HLA-DQA1*01:01/DQB1*05:01"].iloc[0]
+    assert dq["peptide"] == "AAMKLLVSVLLK"
+    assert "AAmKLLVSVLLK" in dq["peptide_modifications_raw"]
+    assert dq["sample_label"] == "StrepII-HLA-DQA1*01:01/DQB1*05:01"
+    torin = strz[strz["mhc_allele_set"] == "HLA-DRA*01:01/DRB1*11:01"].iloc[0]
+    assert torin["perturbation_mode"] == "inhibitor"
+    assert torin["control_condition_id"] == "strepii_hla_drb1_11_01_1hr"
+    assert torin["contrast_group_id"] == "strazar_2023_strepii_hla_drb1_11_01_autophagy"
+    ctrl = strz[strz["eligibility_status"] == "background_control"].iloc[0]
+    assert ctrl["mhc_construct"] == "none"
+
+    # Verify deterministic 1:1 ms_sample_id linkage on both Sarkizova and Strazar
+    samples_fixture = pd.DataFrame(
+        [
+            {
+                "sample_id": "pmid31844290:a2301",
+                "pmid": 31844290,
+                "mhc_class": "I",
+                "condition_id": "721_221_hla_a_23_01",
+                "attributed_sample_label": "",
+                "sample_label": "721.221-HLA-A*23:01",
+            },
+            {
+                "sample_id": "pmid37301199:dq0501",
+                "pmid": 37301199,
+                "mhc_class": "II",
+                "condition_id": "strepii_hla_dqa1_01_01_dqb1_05_01",
+                "attributed_sample_label": "",
+                "sample_label": "StrepII-HLA-DQA1*01:01/DQB1*05:01",
+            },
+        ]
+    )
+    assert resolve_quantitative_ms_sample_links(sark, samples_fixture).tolist() == [
+        "pmid31844290:a2301",
+        "",
+        "",
+    ]
+    assert resolve_quantitative_ms_sample_links(strz, samples_fixture).tolist() == [
+        "",
+        "pmid37301199:dq0501",
+        "",
+    ]
