@@ -42,6 +42,7 @@ immunopeptidomics model training:
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import json
 import shutil
@@ -52,6 +53,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 from . import dataset, lineage, model_training, processing_assays, quantitative_ms, split_audit
@@ -311,6 +313,7 @@ def _primary_flank_summary(mappings_path: Path) -> pd.DataFrame:
                 "flank_status",
             ]
         )
+    n_rows = len(mp)
     for col in (
         "peptide",
         "proteome_id",
@@ -322,28 +325,75 @@ def _primary_flank_summary(mappings_path: Path) -> pd.DataFrame:
         "c_flank",
     ):
         if col not in mp.columns:
-            mp[col] = ""
+            mp[col] = pd.Series("", index=mp.index, dtype="string")
         else:
             mp[col] = mp[col].astype("string").fillna("")
 
-    mp["_flank_pair"] = mp["n_flank"] + "|" + mp["c_flank"]
-    grouped = mp.groupby(["peptide", "proteome_id"], sort=False, observed=True)
-    first = grouped.agg(
-        protein_id=("protein_id", "first"),
-        gene_id=("gene_id", "first"),
-        gene_name=("gene_name", "first"),
-        transcript_id=("transcript_id", "first"),
-        n_flank=("n_flank", "first"),
-        c_flank=("c_flank", "first"),
-        n_protein_mappings=("protein_id", "nunique"),
-        _n_flank_pairs=("_flank_pair", "nunique"),
-    ).reset_index()
+    pep_codes, pep_uniq = pd.factorize(mp["peptide"], sort=False)
+    prot_codes, prot_uniq = pd.factorize(mp["proteome_id"], sort=False)
+    grp_keys = (prot_codes.astype(np.uint64) << np.uint64(32)) | pep_codes.astype(np.uint64)
+    grp_codes_raw, uniq_grp_keys = pd.factorize(grp_keys, sort=False)
+    grp_codes = grp_codes_raw.astype(np.int64, copy=False)
+    n_groups = len(uniq_grp_keys)
 
-    has_flank = first["n_flank"].ne("") | first["c_flank"].ne("")
-    first["flank_status"] = "mapped_no_flank"
-    first.loc[has_flank & first["_n_flank_pairs"].eq(1), "flank_status"] = "unique_flank_pair"
-    first.loc[has_flank & first["_n_flank_pairs"].gt(1), "flank_status"] = "ambiguous_flank_pair"
-    first = first.drop(columns=["_n_flank_pairs"])
+    first_pos = np.empty(n_groups, dtype=np.int64)
+    first_pos[grp_codes[::-1]] = np.arange(n_rows - 1, -1, -1, dtype=np.int64)
+
+    # Distinct protein_id count per (peptide, proteome_id) via uint64 packing (#63).
+    pid_codes, _ = pd.factorize(mp["protein_id"], sort=False)
+    gp_keys = (grp_codes.astype(np.uint64) << np.uint64(32)) | pid_codes.astype(np.uint64)
+    uniq_gp = np.unique(gp_keys)
+    n_protein_mappings = np.bincount(
+        (uniq_gp >> np.uint64(32)).astype(np.int64), minlength=n_groups
+    ).astype(np.int64)
+
+    # Check if any row in a group has a different (n_flank, c_flank) from first_pos (#63).
+    nf_codes, nf_uniq = pd.factorize(mp["n_flank"], sort=False)
+    cf_codes, cf_uniq = pd.factorize(mp["c_flank"], sort=False)
+    first_nf = nf_codes[first_pos]
+    first_cf = cf_codes[first_pos]
+    flank_diff = (nf_codes != first_nf[grp_codes]) | (cf_codes != first_cf[grp_codes])
+    has_ambig_flank = (
+        np.bincount(grp_codes, weights=flank_diff.astype(np.int8), minlength=n_groups) > 0
+    )
+
+    first_nf_str = nf_uniq[first_nf]
+    first_cf_str = cf_uniq[first_cf]
+    has_flank = np.array(
+        [bool(a) or bool(b) for a, b in zip(first_nf_str, first_cf_str, strict=False)], dtype=bool
+    )
+    flank_status = np.where(
+        ~has_flank,
+        "mapped_no_flank",
+        np.where(has_ambig_flank, "ambiguous_flank_pair", "unique_flank_pair"),
+    )
+
+    first = pd.DataFrame(
+        {
+            "peptide": pep_uniq[pep_codes[first_pos]],
+            "proteome_id": prot_uniq[prot_codes[first_pos]],
+            "protein_id": mp["protein_id"].iloc[first_pos].to_numpy(),
+            "gene_id": mp["gene_id"].iloc[first_pos].to_numpy(),
+            "gene_name": mp["gene_name"].iloc[first_pos].to_numpy(),
+            "transcript_id": mp["transcript_id"].iloc[first_pos].to_numpy(),
+            "n_flank": first_nf_str,
+            "c_flank": first_cf_str,
+            "n_protein_mappings": n_protein_mappings,
+            "flank_status": flank_status,
+        }
+    )
+    for col in (
+        "peptide",
+        "proteome_id",
+        "protein_id",
+        "gene_id",
+        "gene_name",
+        "transcript_id",
+        "n_flank",
+        "c_flank",
+        "flank_status",
+    ):
+        first[col] = first[col].astype("string")
     return first
 
 
@@ -557,77 +607,119 @@ def _map_split_for_frame(
 ) -> pd.Series:
     if df.empty:
         return pd.Series([], dtype="string")
-    pmids = (
-        pd.to_numeric(df["pmid"], errors="coerce")
-        if "pmid" in df.columns
-        else pd.Series(pd.NA, index=df.index)
-    )
-    cids = (
-        df["condition_id"].astype("string").fillna("").str.strip()
-        if "condition_id" in df.columns
-        else pd.Series("", index=df.index, dtype="string")
-    )
-    fallback = (
-        df[fallback_group_col].astype("string").fillna("").str.strip()
-        if fallback_group_col and fallback_group_col in df.columns
-        else pd.Series("", index=df.index, dtype="string")
-    )
-    out: list[str] = []
-    for p_val, cid, fb in zip(pmids.tolist(), cids.tolist(), fallback.tolist(), strict=False):
-        if pd.notna(p_val):
-            p = int(p_val)
-            out.append(pair_map.get((p, cid)) or pmid_map.get(p) or default_partition)
+    n_rows = len(df)
+    if "pmid" in df.columns:
+        pmid_arr = pd.to_numeric(df["pmid"], errors="coerce").to_numpy(
+            dtype=np.float64, na_value=np.nan
+        )
+        valid_p = np.isfinite(pmid_arr)
+        pmid_int = np.where(valid_p, pmid_arr, -1).astype(np.int64)
+        p_codes_raw, p_uniq = pd.factorize(pmid_int, sort=False)
+        p_codes = p_codes_raw.astype(np.int32, copy=False)
+    else:
+        p_codes = np.zeros(n_rows, dtype=np.int32)
+        p_uniq = np.array([-1], dtype=np.int64)
+
+    if "condition_id" in df.columns:
+        c_codes_raw, c_uniq = pd.factorize(
+            df["condition_id"].astype("string").fillna("").str.strip(), sort=False
+        )
+        c_codes = c_codes_raw.astype(np.int32, copy=False)
+        c_uniq_arr = np.asarray(c_uniq, dtype=object)
+    else:
+        c_codes = np.zeros(n_rows, dtype=np.int32)
+        c_uniq_arr = np.array([""], dtype=object)
+
+    if fallback_group_col and fallback_group_col in df.columns:
+        f_codes_raw, f_uniq = pd.factorize(
+            df[fallback_group_col].astype("string").fillna("").str.strip(), sort=False
+        )
+        f_codes = f_codes_raw.astype(np.int32, copy=False)
+        f_uniq_arr = np.asarray(f_uniq, dtype=object)
+    else:
+        f_codes = np.zeros(n_rows, dtype=np.int32)
+        f_uniq_arr = np.array([""], dtype=object)
+
+    mat = np.ascontiguousarray(np.column_stack((p_codes, c_codes, f_codes)))
+    view = mat.view(np.dtype((np.void, 12))).ravel()
+    t_codes, uniq_view = pd.factorize(view, sort=False)
+    n_uniq = len(uniq_view)
+    first_pos = np.empty(n_uniq, dtype=np.int64)
+    first_pos[t_codes[::-1]] = np.arange(n_rows - 1, -1, -1, dtype=np.int64)
+
+    u_p = p_uniq[p_codes[first_pos]].tolist()
+    u_c = c_uniq_arr[c_codes[first_pos]].tolist()
+    u_f = f_uniq_arr[f_codes[first_pos]].tolist()
+    part_lookup = np.empty(n_uniq, dtype=object)
+    for i, (p_val, cid, fb) in enumerate(zip(u_p, u_c, u_f, strict=False)):
+        if p_val >= 0:
+            part_lookup[i] = pair_map.get((p_val, cid)) or pmid_map.get(p_val) or default_partition
         elif fb and fb in group_map:
-            out.append(group_map[fb])
+            part_lookup[i] = group_map[fb]
         else:
-            out.append(default_partition)
-    return pd.Series(out, index=df.index, dtype="string")
+            part_lookup[i] = default_partition
+    return pd.Series(part_lookup[t_codes], index=df.index, dtype="string")
 
 
 def _enrich_quantitative_ms_expression_anchors(df: pd.DataFrame) -> pd.DataFrame:
     """Attach ``line_key``, ``expression_match_tier``, ``expression_backend`` to quantitative MS."""
     if df.empty:
-        df["line_key"] = pd.Series([], dtype="string")
-        df["expression_match_tier"] = pd.Series([], dtype="Int64")
-        df["expression_backend"] = pd.Series([], dtype="string")
-        return df
+        out = df.copy(deep=False)
+        out["line_key"] = pd.Series([], dtype="string")
+        out["expression_match_tier"] = pd.Series([], dtype="Int64")
+        out["expression_backend"] = pd.Series([], dtype="string")
+        return out
 
-    cells = (
-        df["cell_line_name"].astype("string").fillna("").str.strip()
-        if "cell_line_name" in df.columns
-        else pd.Series("", index=df.index, dtype="string")
-    )
-    pmids = (
-        pd.to_numeric(df["pmid"], errors="coerce")
-        if "pmid" in df.columns
-        else pd.Series(pd.NA, index=df.index)
-    )
-    cache: dict[tuple[str, int | None], tuple[str, int, str]] = {}
-    keys: list[str] = []
-    tiers: list[int] = []
-    backends: list[str] = []
-    for cl, p_val in zip(cells.tolist(), pmids.tolist(), strict=False):
-        p = int(p_val) if pd.notna(p_val) else None
-        ck = (cl, p)
-        if ck not in cache:
-            if not cl:
-                cache[ck] = ("", 6, "none")
-            else:
-                anc = resolve_sample_expression_anchor(cl, pmid=p)
-                cache[ck] = (
-                    str(anc.expression_key or ""),
-                    int(anc.expression_match_tier),
-                    str(anc.expression_backend or "none"),
-                )
-        lk, tier, backend = cache[ck]
-        keys.append(lk)
-        tiers.append(tier)
-        backends.append(backend)
+    n_rows = len(df)
+    if "cell_line_name" in df.columns:
+        c_codes_raw, c_uniq = pd.factorize(
+            df["cell_line_name"].astype("string").fillna("").str.strip(), sort=False
+        )
+        c_codes = c_codes_raw.astype(np.int32, copy=False)
+        c_uniq_arr = np.asarray(c_uniq, dtype=object)
+    else:
+        c_codes = np.zeros(n_rows, dtype=np.int32)
+        c_uniq_arr = np.array([""], dtype=object)
 
-    out = df.copy()
-    out["line_key"] = pd.Series(keys, index=out.index, dtype="string")
-    out["expression_match_tier"] = pd.Series(tiers, index=out.index, dtype="Int64")
-    out["expression_backend"] = pd.Series(backends, index=out.index, dtype="string")
+    if "pmid" in df.columns:
+        pmid_arr = pd.to_numeric(df["pmid"], errors="coerce").to_numpy(
+            dtype=np.float64, na_value=np.nan
+        )
+        pmid_int = np.where(np.isfinite(pmid_arr), pmid_arr, -1).astype(np.int64)
+        p_codes_raw, p_uniq = pd.factorize(pmid_int, sort=False)
+        p_codes = p_codes_raw.astype(np.int32, copy=False)
+    else:
+        p_codes = np.zeros(n_rows, dtype=np.int32)
+        p_uniq = np.array([-1], dtype=np.int64)
+
+    pair_keys = (c_codes.astype(np.uint64) << np.uint64(32)) | p_codes.astype(np.uint64)
+    u_codes, uniq_pairs_raw = pd.factorize(pair_keys, sort=False)
+    uniq_pairs = np.asarray(uniq_pairs_raw, dtype=np.uint64)
+    n_uniq = len(uniq_pairs)
+    u_c_idx = (uniq_pairs >> np.uint64(32)).astype(np.int32)
+    u_p_idx = (uniq_pairs & np.uint64(0xFFFFFFFF)).astype(np.int32)
+
+    lk_lookup = np.empty(n_uniq, dtype=object)
+    tier_lookup = np.empty(n_uniq, dtype=np.int64)
+    be_lookup = np.empty(n_uniq, dtype=object)
+    for i, (ci, pi) in enumerate(zip(u_c_idx.tolist(), u_p_idx.tolist(), strict=False)):
+        cl = str(c_uniq_arr[ci])
+        p_val = int(p_uniq[pi])
+        p_arg = p_val if p_val >= 0 else None
+        if not cl:
+            lk_lookup[i] = ""
+            tier_lookup[i] = 6
+            be_lookup[i] = "none"
+        else:
+            anc = resolve_sample_expression_anchor(cl, pmid=p_arg)
+            lk_lookup[i] = str(anc.expression_key or "")
+            tier_lookup[i] = int(anc.expression_match_tier)
+            be_lookup[i] = str(anc.expression_backend or "none")
+
+    out = df.copy(deep=False)
+    out["line_key"] = pd.Series(lk_lookup[u_codes], index=out.index, dtype="string")
+    out["expression_match_tier"] = pd.Series(tier_lookup[u_codes], index=out.index, dtype="Int64")
+    out["expression_backend"] = pd.Series(be_lookup[u_codes], index=out.index, dtype="string")
     return out
 
 
@@ -713,7 +805,7 @@ def _harmonize_binding_like_frame(frame: pd.DataFrame, pathway: str) -> pd.DataF
 
 def _harmonize_processing_assays_frame(df: pd.DataFrame) -> pd.DataFrame:
     """Harmonize processing_assays onto unified v2 fact & quantitative column names."""
-    out = df.copy()
+    out = df.copy(deep=False)
     rename_map = {
         "quant_value": "measurement_value",
         "quant_unit": "measurement_unit",
@@ -748,7 +840,7 @@ def _harmonize_quantitative_ms_frame(
     samples_df: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Harmonize quantitative_ms onto unified v2 fact & quantitative column names."""
-    out = df.copy()
+    out = df.copy(deep=False)
     # Ensure #1154 shotgun MS intensity & linkage columns exist even on pre-v4 inputs.
     had_qlevel = "quantification_level" in out.columns
     for col in ("ms_sample_id", "quantification_level"):
@@ -820,10 +912,12 @@ def _harmonize_quantitative_ms_frame(
         out["measurement_value"] = pd.Series(np.nan, index=out.index, dtype="float64")
     if "measurement_inequality" not in out.columns:
         vs = out["value_status"].astype("string").fillna("")
-        ineq = pd.Series("", index=out.index, dtype="string")
-        ineq.loc[vs.isin({"observed", "zero_reported"})] = "="
-        ineq.loc[vs.isin({"below_lod", "below_lloq"})] = "<"
-        out["measurement_inequality"] = ineq
+        ineq_arr = np.where(
+            vs.isin({"observed", "zero_reported"}).to_numpy(dtype=bool),
+            "=",
+            np.where(vs.isin({"below_lod", "below_lloq"}).to_numpy(dtype=bool), "<", ""),
+        )
+        out["measurement_inequality"] = pd.Series(ineq_arr, index=out.index, dtype="string")
     out["lod_basis"] = derive_lod_basis(out)
     return out
 
@@ -957,93 +1051,137 @@ def export_training_corpus(
         )
     samples_df = lineage.attach_lineage(samples_df, copy=True)
 
-    # 2. Load & qualify binding_affinity and pmhc_stability
+    # 2. Load & qualify binding_affinity and pmhc_stability (single shared qualification pass, #63)
     binding_raw = pd.read_parquet(binding_file)
+    binding_loaded, binding_bundle_info = model_training._load_source_frame(
+        binding_raw, default_evidence_kind="binding"
+    )
+    del binding_raw
+    binding_only = binding_loaded[
+        binding_loaded["evidence_kind"].astype("string").eq("binding")
+    ].reset_index(drop=True)
+    del binding_loaded
+    qualified_binding = model_training.qualify_binding_measurements(binding_only)
+    del binding_only
+
     aff_sel = model_training.prepare_affinity_training_data(
-        binding_raw,
+        qualified_binding,
         species=species,
         mhc_class=mhc_class,
         allow_unpaired_class_ii_chains=allow_unpaired_class_ii_chains,
         allow_modified_peptides=allow_modified_peptides,
+        prequalified=qualified_binding,
+        prequalified_bundle_info=binding_bundle_info,
+        include_excluded=False,
     )
     stab_sel = model_training.prepare_stability_training_data(
-        binding_raw,
+        qualified_binding,
         endpoints=model_training.KINETIC_STABILITY_ENDPOINTS,
         species=species,
         mhc_class=mhc_class,
         allow_unpaired_class_ii_chains=allow_unpaired_class_ii_chains,
         allow_modified_peptides=allow_modified_peptides,
+        prequalified=qualified_binding,
+        prequalified_bundle_info=binding_bundle_info,
+        include_excluded=False,
     )
+    del qualified_binding
     aff_df = _harmonize_binding_like_frame(aff_sel.accepted, "purified_mhc_binding")
     stab_df = _harmonize_binding_like_frame(stab_sel.accepted, "purified_mhc_stability")
 
-    # 3. Load optional processing_assays & quantitative_ms
+    # 3. Scan split keys from optional processing_assays & quantitative_ms (streaming, #63)
     pa_path = (
         Path(processing_assays_file)
         if processing_assays_file is not None
         else processing_assays.processing_assays_path()
     )
-    if include_processing_assays and pa_path.exists():
-        pa_df = pd.read_parquet(pa_path)
-        if target_species:
-            mask = pa_df["mhc_species"].astype(str).eq(target_species) | pa_df[
-                "organism_name"
-            ].astype(str).eq(target_species)
-            pa_df = pa_df[mask].copy()
-        if target_class:
-            pa_df = pa_df[pa_df["mhc_class"].astype(str).isin([target_class, ""])].copy()
-        pa_df["processing_species"] = (
-            pa_df["organism_name"].astype("string").fillna("").str.strip()
-            if "organism_name" in pa_df.columns
-            else pd.Series("", index=pa_df.index, dtype="string")
-        )
-        pa_df = _harmonize_processing_assays_frame(pa_df)
-    else:
-        pa_df = pd.DataFrame()
-
+    has_pa = bool(include_processing_assays and pa_path.exists())
     qms_path = (
         Path(quantitative_ms_file)
         if quantitative_ms_file is not None
         else quantitative_ms.quantitative_ms_path()
     )
-    if include_quantitative_ms and qms_path.exists():
-        qms_df = pd.read_parquet(qms_path)
-        if target_species:
-            mask = qms_df["mhc_species"].astype(str).eq(target_species) | qms_df[
-                "organism_name"
-            ].astype(str).str.contains(target_species, na=False)
-            qms_df = qms_df[mask].copy()
-        if target_class:
-            qms_df = qms_df[qms_df["mhc_class"].astype(str).isin([target_class, ""])].copy()
-        qms_df = _enrich_quantitative_ms_expression_anchors(qms_df)
-        qms_df = _harmonize_quantitative_ms_frame(qms_df, samples_df=samples_df)
-    else:
-        qms_df = pd.DataFrame()
+    has_qms = bool(include_quantitative_ms and qms_path.exists())
 
-    # 4. Joint cross-modality lineage-grouped holdout split assignment
-    extra_pmids: set[int] = set()
-    extra_groups: set[str] = set()
-    for frame, fb_col in (
-        (aff_df, "study_id"),
-        (stab_df, "study_id"),
-        (pa_df, "dataset_id"),
-        (qms_df, "dataset_id"),
-    ):
+    def _collect_split_keys(
+        frame: pd.DataFrame,
+        fb_col: str,
+        pmids_out: set[int],
+        groups_out: set[str],
+    ) -> None:
         if frame.empty:
-            continue
+            return
         if "pmid" in frame.columns:
             p_ser = pd.to_numeric(frame["pmid"], errors="coerce")
-            extra_pmids.update(int(x) for x in p_ser.dropna().unique())
+            pmids_out.update(int(x) for x in p_ser.dropna().unique())
             if fb_col in frame.columns:
-                extra_groups.update(
+                groups_out.update(
                     str(x).strip()
                     for x in frame.loc[p_ser.isna(), fb_col].dropna().unique()
                     if str(x).strip()
                 )
         elif fb_col in frame.columns:
-            extra_groups.update(
+            groups_out.update(
                 str(x).strip() for x in frame[fb_col].dropna().unique() if str(x).strip()
             )
+
+    def _filter_pa_mask(frame: pd.DataFrame) -> pd.Series | None:
+        mask: pd.Series | None = None
+        if target_species:
+            m = frame["mhc_species"].astype(str).eq(target_species) | frame["organism_name"].astype(
+                str
+            ).eq(target_species)
+            mask = m if mask is None else (mask & m)
+        if target_class:
+            m = frame["mhc_class"].astype(str).isin([target_class, ""])
+            mask = m if mask is None else (mask & m)
+        return mask
+
+    def _filter_qms_mask(frame: pd.DataFrame) -> pd.Series | None:
+        mask: pd.Series | None = None
+        if target_species:
+            m = frame["mhc_species"].astype(str).eq(target_species) | frame["organism_name"].astype(
+                str
+            ).str.contains(target_species, na=False)
+            mask = m if mask is None else (mask & m)
+        if target_class:
+            m = frame["mhc_class"].astype(str).isin([target_class, ""])
+            mask = m if mask is None else (mask & m)
+        return mask
+
+    # 4. Joint cross-modality lineage-grouped holdout split assignment
+    extra_pmids: set[int] = set()
+    extra_groups: set[str] = set()
+    _collect_split_keys(aff_df, "study_id", extra_pmids, extra_groups)
+    _collect_split_keys(stab_df, "study_id", extra_pmids, extra_groups)
+
+    if has_pa:
+        pa_avail = set(pq.read_schema(pa_path).names)
+        pa_key_cols = [
+            c
+            for c in ("pmid", "dataset_id", "mhc_species", "organism_name", "mhc_class")
+            if c in pa_avail
+        ]
+        pa_keys_df = pd.read_parquet(pa_path, columns=pa_key_cols)
+        pa_m = _filter_pa_mask(pa_keys_df)
+        if pa_m is not None:
+            pa_keys_df = pa_keys_df.loc[pa_m]
+        _collect_split_keys(pa_keys_df, "dataset_id", extra_pmids, extra_groups)
+        del pa_keys_df
+
+    if has_qms:
+        qms_avail = set(pq.read_schema(qms_path).names)
+        qms_key_cols = [
+            c
+            for c in ("pmid", "dataset_id", "mhc_species", "organism_name", "mhc_class")
+            if c in qms_avail
+        ]
+        qms_keys_df = pd.read_parquet(qms_path, columns=qms_key_cols)
+        qms_m = _filter_qms_mask(qms_keys_df)
+        if qms_m is not None:
+            qms_keys_df = qms_keys_df.loc[qms_m]
+        _collect_split_keys(qms_keys_df, "dataset_id", extra_pmids, extra_groups)
+        del qms_keys_df
 
     fractions = {
         "train": float(split_fractions[0]),
@@ -1061,157 +1199,41 @@ def export_training_corpus(
     samples_df["split_partition"] = _map_split_for_frame(
         samples_df, pair_map=pair_map, pmid_map=pmid_map, group_map=group_map
     )
-    aff_df["split_partition"] = _map_split_for_frame(
-        aff_df,
-        pair_map=pair_map,
-        pmid_map=pmid_map,
-        group_map=group_map,
-        fallback_group_col="study_id",
-    )
-    stab_df["split_partition"] = _map_split_for_frame(
-        stab_df,
-        pair_map=pair_map,
-        pmid_map=pmid_map,
-        group_map=group_map,
-        fallback_group_col="study_id",
-    )
-    if not pa_df.empty:
-        pa_df["split_partition"] = _map_split_for_frame(
-            pa_df,
-            pair_map=pair_map,
-            pmid_map=pmid_map,
-            group_map=group_map,
-            fallback_group_col="dataset_id",
-        )
-    if not qms_df.empty:
-        qms_df["split_partition"] = _map_split_for_frame(
-            qms_df,
-            pair_map=pair_map,
-            pmid_map=pmid_map,
-            group_map=group_map,
-            fallback_group_col="dataset_id",
-        )
 
-    # 5. Build lean, complete ms_presentation.parquet from canonical MS observations + samples FK
-    ms_keep_cols = [
-        "provenance_id",
-        "sample_id",
-        "pmid",
-        "source",
-        "assay_iri",
-        "reference_iri",
-        "peptide",
-        "peptide_modifications",
-        "has_ptm",
-        "ptm_category",
-        "mhc_restriction",
-        "mhc_allele_set",
-        "mhc_allele_provenance",
-        "mhc_allele_set_size",
-        "mhc_typing_resolution",
-        "mhc_allele_set_completeness",
-        "allele_pairing_status",
-        "mhc_class",
-        "mhc_species",
-        "source_organism",
-        "is_monoallelic",
-        "is_predicted_restriction",
-        "restriction_evidence",
-        "ms_confidence_tier",
-        "ms_id_evidence",
-        "is_potential_contaminant",
-        "contaminant_basis",
-        "is_non_peptide_ligand",
-    ]
-    obs_avail = set(pq.read_schema(obs_file).names)
-    obs_df = pd.read_parquet(obs_file, columns=[c for c in ms_keep_cols if c in obs_avail])
-    n_ms_input = len(obs_df)
-    ms_exclusion_counts: Counter[str] = Counter()
-
-    keep_mask = pd.Series(True, index=obs_df.index)
-    if "is_non_peptide_ligand" in obs_df.columns:
-        bad = obs_df["is_non_peptide_ligand"].fillna(False).astype(bool)
-        ms_exclusion_counts["non_peptide_ligand"] += int((keep_mask & bad).sum())
-        keep_mask &= ~bad
-    if exclude_potential_contaminants and "is_potential_contaminant" in obs_df.columns:
-        bad = obs_df["is_potential_contaminant"].fillna(False).astype(bool)
-        ms_exclusion_counts["potential_contaminant"] += int((keep_mask & bad).sum())
-        keep_mask &= ~bad
-    if not allow_modified_peptides and "has_ptm" in obs_df.columns:
-        bad = obs_df["has_ptm"].fillna(False).astype(bool)
-        ms_exclusion_counts["modified_peptide_excluded"] += int((keep_mask & bad).sum())
-        keep_mask &= ~bad
-    if target_species and "mhc_species" in obs_df.columns:
-        bad = ~obs_df["mhc_species"].astype(str).eq(target_species)
-        ms_exclusion_counts["species_filtered"] += int((keep_mask & bad).sum())
-        keep_mask &= ~bad
-    if target_class and "mhc_class" in obs_df.columns:
-        bad = ~obs_df["mhc_class"].astype(str).eq(target_class)
-        ms_exclusion_counts["mhc_class_filtered"] += int((keep_mask & bad).sum())
-        keep_mask &= ~bad
-
-    ms_df = (
-        obs_df.loc[keep_mask]
-        .drop(columns=[c for c in ("is_non_peptide_ligand",) if c in obs_df.columns])
-        .copy()
-    )
-    del obs_df
-
-    # Join tiny sample-level metadata (condition_id, sample_attribution, host_species,
-    # is_chimeric_mhc_host, proteome_id, stage columns, split_partition) via sample_id FK.
-    sample_join_cols = [
-        c
-        for c in (
-            "sample_id",
-            "condition_id",
-            "sample_attribution",
-            "host_species",
-            "is_chimeric_mhc_host",
-            "proteome_id",
-            *UNIFIED_STAGE_COLUMNS,
-            "split_partition",
-        )
-        if c in samples_df.columns
-    ]
-    sample_lookup = (
-        samples_df[sample_join_cols].drop_duplicates(subset=["sample_id"]).set_index("sample_id")
-    )
-    sid_series = ms_df["sample_id"].astype("string")
-    for col in sample_lookup.columns:
-        mapped = sid_series.map(sample_lookup[col])
-        if col == "split_partition":
-            mapped = mapped.fillna("train")
-        elif col == "is_chimeric_mhc_host":
-            mapped = mapped.fillna(False).astype(bool)
-        else:
-            mapped = mapped.astype("string").fillna("")
-        ms_df[col] = mapped
-
-    # Attach primary flank/gene summary from peptide_mappings.parquet if available
-    if mappings_file.exists():
-        flank_summary = _primary_flank_summary(mappings_file)
-        ms_df["peptide"] = ms_df["peptide"].astype("string")
-        ms_df["proteome_id"] = ms_df["proteome_id"].astype("string").fillna("")
-        ms_df = ms_df.merge(flank_summary, on=["peptide", "proteome_id"], how="left")
-        for col in ("protein_id", "gene_id", "gene_name", "transcript_id", "n_flank", "c_flank"):
-            ms_df[col] = ms_df[col].astype("string").fillna("")
-        ms_df["n_protein_mappings"] = ms_df["n_protein_mappings"].fillna(0).astype("int32")
-        ms_df["flank_status"] = ms_df["flank_status"].astype("string").fillna("unmapped")
-
-    ms_df["study_id"] = _canonical_fact_study_id(ms_df)
-    if "mhc_allele_set" not in ms_df.columns:
-        ms_df["mhc_allele_set"] = (
-            ms_df["mhc_restriction"].astype("string").fillna("")
-            if "mhc_restriction" in ms_df.columns
-            else pd.Series("", index=ms_df.index, dtype="string")
-        )
-
-    # 6. Write all Parquet tables & copy/harmonize dimension sidecars
+    # 5. Stream-write fact tables & dimension sidecars one modality at a time (#63)
     files_manifest: dict[str, dict[str, Any]] = {}
+    _NO_DICT_COLUMNS = frozenset(
+        {
+            "measurement_id",
+            "provenance_id",
+            "evidence_row_id",
+            "source_record_id",
+            "source_locator",
+            "assay_iri",
+            "peptide",
+            "parent_protein_raw",
+            "measurement_raw",
+            "substrate_sequence",
+        }
+    )
+
+    def _partition_counts(frame: pd.DataFrame) -> dict[str, int]:
+        if frame.empty:
+            return {}
+        vc = frame["split_partition"].value_counts()
+        return {p: int(vc.get(p, 0)) for p in fractions}
 
     def _write_table(filename: str, frame: pd.DataFrame, role: str) -> None:
         dest = out_path / filename
-        atomic_write_parquet(frame, dest)
+        dict_cols = [c for c in frame.columns if c not in _NO_DICT_COLUMNS]
+        atomic_write_parquet(
+            frame,
+            dest,
+            row_group_size=250_000,
+            compression="zstd",
+            compression_level=1,
+            use_dictionary=dict_cols,
+        )
         digest = _file_digest(dest)
         files_manifest[filename] = {
             "role": role,
@@ -1246,7 +1268,13 @@ def export_training_corpus(
             ]
             tbl = standardize_arrow_table(tbl.rename_columns(new_names))
             partial = dest.with_suffix(dest.suffix + ".partial")
-            pq.write_table(tbl, partial)
+            pq.write_table(
+                tbl,
+                partial,
+                row_group_size=250_000,
+                compression="zstd",
+                compression_level=1,
+            )
             partial.replace(dest)
         else:
             shutil.copy2(src, dest)
@@ -1260,13 +1288,407 @@ def export_training_corpus(
             **digest,
         }
 
-    _write_table("ms_presentation.parquet", ms_df, "fact:ms_elution_presentation")
+    def _stream_write_parquet(
+        filename: str,
+        src_path: Path,
+        role: str,
+        transform_fn,
+        *,
+        read_cols: list[str] | None = None,
+    ) -> tuple[int, dict[str, int]]:
+        dest = out_path / filename
+        partial = dest.with_suffix(dest.suffix + ".partial")
+        pf_in = pq.ParquetFile(src_path)
+        writer: pq.ParquetWriter | None = None
+        writer_schema: pa.Schema | None = None
+        total_rows = 0
+        out_cols: list[str] = []
+        part_counts: Counter[str] = Counter()
+        try:
+            for rg in range(pf_in.num_row_groups):
+                batch_df = pf_in.read_row_group(rg, columns=read_cols).to_pandas()
+                batch_df = transform_fn(batch_df)
+                if batch_df is None or batch_df.empty:
+                    del batch_df
+                    continue
+                total_rows += len(batch_df)
+                if "split_partition" in batch_df.columns:
+                    for p_key, cnt in batch_df["split_partition"].value_counts().items():
+                        part_counts[str(p_key)] += int(cnt)
+                tbl = standardize_arrow_table(pa.Table.from_pandas(batch_df, preserve_index=False))
+                del batch_df
+                if writer is None:
+                    # Make every field nullable so later batches with nulls cast cleanly.
+                    writer_schema = pa.schema(
+                        [pa.field(f.name, f.type, nullable=True) for f in tbl.schema],
+                        metadata=tbl.schema.metadata,
+                    )
+                    if tbl.schema != writer_schema:
+                        tbl = tbl.cast(writer_schema)
+                    out_cols = list(writer_schema.names)
+                    dict_cols = [c for c in out_cols if c not in _NO_DICT_COLUMNS]
+                    writer = pq.ParquetWriter(
+                        partial,
+                        writer_schema,
+                        compression="zstd",
+                        compression_level=1,
+                        use_dictionary=dict_cols,
+                    )
+                elif writer_schema is not None and tbl.schema != writer_schema:
+                    tbl = tbl.select(writer_schema.names).cast(writer_schema)
+                writer.write_table(tbl)
+                del tbl
+        finally:
+            if writer is not None:
+                writer.close()
+        if total_rows > 0:
+            partial.replace(dest)
+            digest = _file_digest(dest)
+            files_manifest[filename] = {
+                "role": role,
+                "n_rows": total_rows,
+                "n_columns": len(out_cols),
+                "columns": out_cols,
+                **digest,
+            }
+            p_dict = {p: int(part_counts.get(p, 0)) for p in fractions}
+        else:
+            partial.unlink(missing_ok=True)
+            p_dict = {}
+        gc.collect()
+        pa.default_memory_pool().release_unused()
+        return total_rows, p_dict
+
+    modality_partition_counts: dict[str, dict[str, int]] = {}
+
+    aff_df["split_partition"] = _map_split_for_frame(
+        aff_df,
+        pair_map=pair_map,
+        pmid_map=pmid_map,
+        group_map=group_map,
+        fallback_group_col="study_id",
+    )
+    modality_partition_counts["binding_affinity"] = _partition_counts(aff_df)
     _write_table("binding_affinity.parquet", aff_df, "fact:molar_binding_affinity_nm")
+    del aff_df
+
+    stab_df["split_partition"] = _map_split_for_frame(
+        stab_df,
+        pair_map=pair_map,
+        pmid_map=pmid_map,
+        group_map=group_map,
+        fallback_group_col="study_id",
+    )
+    modality_partition_counts["pmhc_stability"] = _partition_counts(stab_df)
     _write_table("pmhc_stability.parquet", stab_df, "fact:pmhc_stability_and_kinetics")
-    if not pa_df.empty:
-        _write_table("processing_assays.parquet", pa_df, "fact:partial_pathway_processing_assays")
-    if not qms_df.empty:
-        _write_table("quantitative_ms.parquet", qms_df, "fact:quantitative_perturbation_ms")
+    del stab_df
+    gc.collect()
+    pa.default_memory_pool().release_unused()
+
+    if has_pa:
+
+        def _transform_pa_chunk(chunk_df: pd.DataFrame) -> pd.DataFrame:
+            pa_m = _filter_pa_mask(chunk_df)
+            if pa_m is not None:
+                chunk_df = chunk_df.loc[pa_m].copy()
+            if chunk_df.empty:
+                return chunk_df
+            chunk_df["processing_species"] = (
+                chunk_df["organism_name"].astype("string").fillna("").str.strip()
+                if "organism_name" in chunk_df.columns
+                else pd.Series("", index=chunk_df.index, dtype="string")
+            )
+            chunk_df = _harmonize_processing_assays_frame(chunk_df)
+            chunk_df["split_partition"] = _map_split_for_frame(
+                chunk_df,
+                pair_map=pair_map,
+                pmid_map=pmid_map,
+                group_map=group_map,
+                fallback_group_col="dataset_id",
+            )
+            return chunk_df
+
+        _, modality_partition_counts["processing_assays"] = _stream_write_parquet(
+            "processing_assays.parquet",
+            pa_path,
+            "fact:partial_pathway_processing_assays",
+            _transform_pa_chunk,
+        )
+    else:
+        modality_partition_counts["processing_assays"] = {}
+
+    if has_qms:
+
+        def _transform_qms_chunk(chunk_df: pd.DataFrame) -> pd.DataFrame:
+            qms_m = _filter_qms_mask(chunk_df)
+            if qms_m is not None:
+                chunk_df = chunk_df.loc[qms_m].copy()
+            if chunk_df.empty:
+                return chunk_df
+            chunk_df = _enrich_quantitative_ms_expression_anchors(chunk_df)
+            chunk_df = _harmonize_quantitative_ms_frame(chunk_df, samples_df=samples_df)
+            chunk_df["split_partition"] = _map_split_for_frame(
+                chunk_df,
+                pair_map=pair_map,
+                pmid_map=pmid_map,
+                group_map=group_map,
+                fallback_group_col="dataset_id",
+            )
+            return chunk_df
+
+        _, modality_partition_counts["quantitative_ms"] = _stream_write_parquet(
+            "quantitative_ms.parquet",
+            qms_path,
+            "fact:quantitative_perturbation_ms",
+            _transform_qms_chunk,
+        )
+    else:
+        modality_partition_counts["quantitative_ms"] = {}
+
+    # 6. Stream-build & write lean ms_presentation.parquet from canonical MS observations + samples FK
+    ms_keep_cols = [
+        "provenance_id",
+        "sample_id",
+        "pmid",
+        "source",
+        "assay_iri",
+        "reference_iri",
+        "peptide",
+        "peptide_modifications",
+        "has_ptm",
+        "ptm_category",
+        "mhc_restriction",
+        "mhc_allele_set",
+        "mhc_allele_provenance",
+        "mhc_allele_set_size",
+        "mhc_typing_resolution",
+        "mhc_allele_set_completeness",
+        "allele_pairing_status",
+        "mhc_class",
+        "mhc_species",
+        "source_organism",
+        "is_monoallelic",
+        "is_predicted_restriction",
+        "restriction_evidence",
+        "ms_confidence_tier",
+        "ms_id_evidence",
+        "is_potential_contaminant",
+        "contaminant_basis",
+        "is_non_peptide_ligand",
+    ]
+    obs_avail = set(pq.read_schema(obs_file).names)
+    obs_read_cols = [c for c in ms_keep_cols if c in obs_avail]
+    n_ms_input = 0
+    ms_exclusion_counts: Counter[str] = Counter()
+
+    # Pre-build tiny sample lookup + flank lookup indices once across all row groups (#63).
+    sample_join_cols = [
+        c
+        for c in (
+            "sample_id",
+            "condition_id",
+            "sample_attribution",
+            "host_species",
+            "is_chimeric_mhc_host",
+            "proteome_id",
+            *UNIFIED_STAGE_COLUMNS,
+            "split_partition",
+        )
+        if c in samples_df.columns
+    ]
+    sample_lookup = (
+        samples_df[sample_join_cols].drop_duplicates(subset=["sample_id"]).set_index("sample_id")
+    )
+    sid_idx = pd.Index(sample_lookup.index.astype("string"), dtype="string")
+    sample_lookup_arrays: dict[str, np.ndarray] = {}
+    for col in sample_lookup.columns:
+        if col == "is_chimeric_mhc_host":
+            sample_lookup_arrays[col] = sample_lookup[col].fillna(False).to_numpy(dtype=bool)
+        elif col == "split_partition":
+            sample_lookup_arrays[col] = (
+                sample_lookup[col].astype("string").fillna("train").to_numpy(dtype=object)
+            )
+        else:
+            sample_lookup_arrays[col] = (
+                sample_lookup[col].astype("string").fillna("").to_numpy(dtype=object)
+            )
+
+    flank_lookup_ready = False
+    flank_has_rows = False
+    pep_idx_fs: pd.Index | None = None
+    prot_idx_fs: pd.Index | None = None
+    fs_keys_sorted: np.ndarray | None = None
+    fs_order: np.ndarray | None = None
+    fs_str_arrays: dict[str, np.ndarray] = {}
+    fs_npm_vals: np.ndarray | None = None
+    fs_fstat_vals: np.ndarray | None = None
+    if mappings_file.exists():
+        flank_lookup_ready = True
+        flank_summary = _primary_flank_summary(mappings_file)
+        if not flank_summary.empty:
+            flank_has_rows = True
+            fs_peps = flank_summary["peptide"].astype("string").fillna("")
+            fs_prots = flank_summary["proteome_id"].astype("string").fillna("")
+            pep_idx_fs = pd.Index(fs_peps.unique(), dtype="string")
+            prot_idx_fs = pd.Index(fs_prots.unique(), dtype="string")
+            fs_pep_c = pep_idx_fs.get_indexer(pd.Index(fs_peps))
+            fs_prot_c = prot_idx_fs.get_indexer(pd.Index(fs_prots))
+            fs_keys = (fs_prot_c.astype(np.uint64) << np.uint64(32)) | fs_pep_c.astype(np.uint64)
+            fs_order = np.argsort(fs_keys)
+            fs_keys_sorted = fs_keys[fs_order]
+            for col in (
+                "protein_id",
+                "gene_id",
+                "gene_name",
+                "transcript_id",
+                "n_flank",
+                "c_flank",
+            ):
+                fs_str_arrays[col] = (
+                    flank_summary[col].astype("string").fillna("").to_numpy(dtype=object)
+                )
+            fs_npm_vals = flank_summary["n_protein_mappings"].fillna(0).to_numpy(dtype=np.int32)
+            fs_fstat_vals = (
+                flank_summary["flank_status"]
+                .astype("string")
+                .fillna("unmapped")
+                .to_numpy(dtype=object)
+            )
+        del flank_summary
+
+    def _transform_ms_chunk(chunk_df: pd.DataFrame) -> pd.DataFrame:
+        nonlocal n_ms_input
+        n_ms_input += len(chunk_df)
+        keep_mask = pd.Series(True, index=chunk_df.index)
+        if "is_non_peptide_ligand" in chunk_df.columns:
+            bad = chunk_df["is_non_peptide_ligand"].fillna(False).astype(bool)
+            ms_exclusion_counts["non_peptide_ligand"] += int((keep_mask & bad).sum())
+            keep_mask &= ~bad
+        if exclude_potential_contaminants and "is_potential_contaminant" in chunk_df.columns:
+            bad = chunk_df["is_potential_contaminant"].fillna(False).astype(bool)
+            ms_exclusion_counts["potential_contaminant"] += int((keep_mask & bad).sum())
+            keep_mask &= ~bad
+        if not allow_modified_peptides and "has_ptm" in chunk_df.columns:
+            bad = chunk_df["has_ptm"].fillna(False).astype(bool)
+            ms_exclusion_counts["modified_peptide_excluded"] += int((keep_mask & bad).sum())
+            keep_mask &= ~bad
+        if target_species and "mhc_species" in chunk_df.columns:
+            bad = ~chunk_df["mhc_species"].astype(str).eq(target_species)
+            ms_exclusion_counts["species_filtered"] += int((keep_mask & bad).sum())
+            keep_mask &= ~bad
+        if target_class and "mhc_class" in chunk_df.columns:
+            bad = ~chunk_df["mhc_class"].astype(str).eq(target_class)
+            ms_exclusion_counts["mhc_class_filtered"] += int((keep_mask & bad).sum())
+            keep_mask &= ~bad
+
+        keep_cols_out = [c for c in chunk_df.columns if c != "is_non_peptide_ligand"]
+        ms_chunk = chunk_df.loc[keep_mask, keep_cols_out].copy()
+        if ms_chunk.empty:
+            return ms_chunk
+
+        s_pos = sid_idx.get_indexer(pd.Index(ms_chunk["sample_id"].astype("string")))
+        s_found = s_pos >= 0
+        s_safe = np.where(s_found, s_pos, 0)
+        for col, col_arr in sample_lookup_arrays.items():
+            if col == "split_partition":
+                ms_chunk[col] = pd.Series(
+                    np.where(s_found, col_arr[s_safe], "train"),
+                    index=ms_chunk.index,
+                    dtype="string",
+                )
+            elif col == "is_chimeric_mhc_host":
+                ms_chunk[col] = pd.Series(
+                    np.where(s_found, col_arr[s_safe], False),
+                    index=ms_chunk.index,
+                    dtype=bool,
+                )
+            else:
+                ms_chunk[col] = pd.Series(
+                    np.where(s_found, col_arr[s_safe], ""),
+                    index=ms_chunk.index,
+                    dtype="string",
+                )
+
+        if flank_lookup_ready:
+            ms_chunk["peptide"] = ms_chunk["peptide"].astype("string")
+            ms_chunk["proteome_id"] = ms_chunk["proteome_id"].astype("string").fillna("")
+            if not flank_has_rows:
+                for col in (
+                    "protein_id",
+                    "gene_id",
+                    "gene_name",
+                    "transcript_id",
+                    "n_flank",
+                    "c_flank",
+                ):
+                    ms_chunk[col] = pd.Series("", index=ms_chunk.index, dtype="string")
+                ms_chunk["n_protein_mappings"] = pd.Series(0, index=ms_chunk.index, dtype="int32")
+                ms_chunk["flank_status"] = pd.Series(
+                    "unmapped", index=ms_chunk.index, dtype="string"
+                )
+            else:
+                assert pep_idx_fs is not None and prot_idx_fs is not None
+                assert fs_keys_sorted is not None and fs_order is not None
+                assert fs_npm_vals is not None and fs_fstat_vals is not None
+                ms_pep_c = pep_idx_fs.get_indexer(pd.Index(ms_chunk["peptide"]))
+                ms_prot_c = prot_idx_fs.get_indexer(pd.Index(ms_chunk["proteome_id"]))
+                both_known = (ms_pep_c >= 0) & (ms_prot_c >= 0)
+                ms_keys = np.where(
+                    both_known,
+                    (np.maximum(ms_prot_c, 0).astype(np.uint64) << np.uint64(32))
+                    | np.maximum(ms_pep_c, 0).astype(np.uint64),
+                    np.uint64(0),
+                )
+                pos_in_fs = np.searchsorted(fs_keys_sorted, ms_keys)
+                in_bounds = both_known & (pos_in_fs < len(fs_keys_sorted))
+                safe_pos = np.where(in_bounds, pos_in_fs, 0)
+                matched = in_bounds & (fs_keys_sorted[safe_pos] == ms_keys)
+                src_row = fs_order[safe_pos]
+                for col, cvals in fs_str_arrays.items():
+                    ms_chunk[col] = pd.Series(
+                        np.where(matched, cvals[src_row], ""),
+                        index=ms_chunk.index,
+                        dtype="string",
+                    )
+                ms_chunk["n_protein_mappings"] = pd.Series(
+                    np.where(matched, fs_npm_vals[src_row], np.int32(0)),
+                    index=ms_chunk.index,
+                    dtype="int32",
+                )
+                ms_chunk["flank_status"] = pd.Series(
+                    np.where(matched, fs_fstat_vals[src_row], "unmapped"),
+                    index=ms_chunk.index,
+                    dtype="string",
+                )
+
+        ms_chunk["study_id"] = _canonical_fact_study_id(ms_chunk)
+        if "mhc_allele_set" not in ms_chunk.columns:
+            ms_chunk["mhc_allele_set"] = (
+                ms_chunk["mhc_restriction"].astype("string").fillna("")
+                if "mhc_restriction" in ms_chunk.columns
+                else pd.Series("", index=ms_chunk.index, dtype="string")
+            )
+        return ms_chunk
+
+    n_ms_accepted, modality_partition_counts["ms_presentation"] = _stream_write_parquet(
+        "ms_presentation.parquet",
+        obs_file,
+        "fact:ms_elution_presentation",
+        _transform_ms_chunk,
+        read_cols=obs_read_cols,
+    )
+    if n_ms_accepted == 0:
+        empty_ms = _transform_ms_chunk(pd.read_parquet(obs_file, columns=obs_read_cols).iloc[:0])
+        _write_table("ms_presentation.parquet", empty_ms, "fact:ms_elution_presentation")
+        modality_partition_counts["ms_presentation"] = dict.fromkeys(fractions, 0)
+    fs_str_arrays.clear()
+    fs_keys_sorted = None
+    fs_order = None
+    fs_npm_vals = None
+    fs_fstat_vals = None
+    gc.collect()
+    pa.default_memory_pool().release_unused()
+
     _write_table("samples.parquet", samples_df, "dimension:ms_samples_and_conditions")
 
     if alleles_file.exists():
@@ -1290,19 +1712,11 @@ def export_training_corpus(
 
     # 7. Write split_audit.json, exclusion_summary.json, manifest.json, README.md
     split_audit_payload["n_rows_by_modality_and_partition"] = {
-        "ms_presentation": {p: int(ms_df["split_partition"].eq(p).sum()) for p in fractions},
-        "binding_affinity": {p: int(aff_df["split_partition"].eq(p).sum()) for p in fractions},
-        "pmhc_stability": {p: int(stab_df["split_partition"].eq(p).sum()) for p in fractions},
-        "processing_assays": (
-            {p: int(pa_df["split_partition"].eq(p).sum()) for p in fractions}
-            if not pa_df.empty
-            else {}
-        ),
-        "quantitative_ms": (
-            {p: int(qms_df["split_partition"].eq(p).sum()) for p in fractions}
-            if not qms_df.empty
-            else {}
-        ),
+        "ms_presentation": modality_partition_counts["ms_presentation"],
+        "binding_affinity": modality_partition_counts["binding_affinity"],
+        "pmhc_stability": modality_partition_counts["pmhc_stability"],
+        "processing_assays": modality_partition_counts["processing_assays"],
+        "quantitative_ms": modality_partition_counts["quantitative_ms"],
     }
 
     split_path = out_path / "split_audit.json"
@@ -1315,8 +1729,8 @@ def export_training_corpus(
     excl_payload = {
         "ms_presentation": {
             "n_input_rows": n_ms_input,
-            "n_accepted_rows": len(ms_df),
-            "n_excluded_rows": n_ms_input - len(ms_df),
+            "n_accepted_rows": n_ms_accepted,
+            "n_excluded_rows": n_ms_input - n_ms_accepted,
             "exclusion_reasons": dict(sorted(ms_exclusion_counts.items())),
         },
         "binding_affinity": aff_sel.summary,

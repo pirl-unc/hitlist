@@ -484,34 +484,113 @@ def _clean_species_column(df: pd.DataFrame, col: str) -> pd.Series:
     return cand.mask(cand.str.lower().isin(_UNKNOWN_ORGANISM_TOKENS), "")
 
 
-def _resolve_row_proteome_species(df: pd.DataFrame) -> pd.Series:
-    """Resolve canonical host/source ``proteome_id`` per row without mutating ``df``.
+def _encode_str_codes(
+    s: pd.Series | None,
+    n_rows: int,
+    *,
+    blank_unknown_tokens: bool = False,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Encode a string/categorical Series to dense int32 codes + stripped unique array (#63)."""
+    if s is None:
+        return np.zeros(n_rows, dtype=np.int32), np.array([""], dtype=object)
 
-    Uses ``normalize_species`` followed by ``lookup_proteome`` canonical species
-    mapping so subspecies like ``Canis lupus familiaris`` match the exact
-    ``proteome`` label (``Canis lupus``) written into ``peptide_mappings.parquet``.
-    When ``source_organism`` is an unregistered strain string (e.g.
-    ``ZIKV/H.sapiens/Brazil/KU365771/2015``), falls back to species-rank
-    ``species`` (e.g. ``Zika virus``) so registered proteomes still resolve (#1000).
-    Never falls back to ``mhc_species`` when an explicit source organism/species
-    is present.
-    """
+    def _clean_values(idx: pd.Index) -> np.ndarray:
+        vals = idx.astype("string").fillna("").str.strip()
+        arr = np.asarray(vals, dtype=object)
+        if blank_unknown_tokens:
+            arr = np.where(vals.str.lower().isin(_UNKNOWN_ORGANISM_TOKENS), "", arr)
+        return arr
+
+    if isinstance(s.dtype, pd.CategoricalDtype):
+        raw_cats = s.cat.categories
+        if len(raw_cats) == 0:
+            return np.zeros(len(s), dtype=np.int32), np.array([""], dtype=object)
+        clean_cats = _clean_values(raw_cats)
+        cat_codes, uniq = pd.factorize(pd.Index(clean_cats, dtype=object), sort=False)
+        uniq_arr = np.asarray(uniq, dtype=object)
+        raw_codes = s.cat.codes.to_numpy()
+        if (raw_codes < 0).any():
+            empty_hits = np.flatnonzero(uniq_arr == "")
+            if empty_hits.size > 0:
+                empty_code = int(empty_hits[0])
+            else:
+                empty_code = len(uniq_arr)
+                uniq_arr = np.append(uniq_arr, "")
+            codes = np.where(
+                raw_codes >= 0,
+                cat_codes[np.maximum(raw_codes, 0)],
+                empty_code,
+            ).astype(np.int32, copy=False)
+        else:
+            codes = cat_codes[raw_codes].astype(np.int32, copy=False)
+        return codes, uniq_arr
+
+    cleaned = s.astype("string").fillna("").str.strip()
+    if blank_unknown_tokens:
+        cleaned = cleaned.mask(cleaned.str.lower().isin(_UNKNOWN_ORGANISM_TOKENS), "")
+    codes, uniq = pd.factorize(cleaned, sort=False)
+    return codes.astype(np.int32, copy=False), np.asarray(uniq, dtype=object)
+
+
+def _first_non_empty_by_code(
+    group_codes: np.ndarray,
+    n_groups: int,
+    series_codes: np.ndarray,
+    series_uniq: np.ndarray,
+) -> np.ndarray:
+    """Return the first non-empty string per group code in O(n_rows) integer ops (#63)."""
+    out = np.full(n_groups, "", dtype=object)
+    if len(group_codes) == 0 or len(series_uniq) == 0:
+        return out
+    non_empty_u = np.array([bool(v) for v in series_uniq], dtype=bool)
+    if not non_empty_u.any():
+        return out
+    nz_pos = np.flatnonzero(non_empty_u[series_codes])
+    if nz_pos.size == 0:
+        return out
+    first_nz = np.full(n_groups, -1, dtype=np.int64)
+    rev = nz_pos[::-1]
+    first_nz[group_codes[rev]] = rev
+    has_val = first_nz >= 0
+    if has_val.any():
+        out[has_val] = series_uniq[series_codes[first_nz[has_val]]]
+    return out
+
+
+def _resolve_row_proteome_species_codes(df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """Return ``(codes, unique_proteome_ids)`` for canonical host/source ``proteome_id`` (#63)."""
     from .curation import normalize_species
     from .downloads import lookup_proteome
 
-    if len(df) == 0:
-        return pd.Series(dtype="string", index=df.index)
+    n_rows = len(df)
+    if n_rows == 0:
+        return np.empty(0, dtype=np.int32), np.array([""], dtype=object)
 
     cols = ("source_species", "source_organism", "species", "mhc_species")
     present = [col for col in cols if col in df.columns]
     if not present:
-        return pd.Series("", index=df.index, dtype="string")
+        return np.zeros(n_rows, dtype=np.int32), np.array([""], dtype=object)
 
-    cleaned = pd.DataFrame(
-        {col: _clean_species_column(df, col) for col in present},
-        index=df.index,
-    )
-    unique_df = cleaned.drop_duplicates()
+    col_codes: list[np.ndarray] = []
+    col_uniqs: list[np.ndarray] = []
+    for col in present:
+        c, u = _encode_str_codes(df[col], n_rows, blank_unknown_tokens=True)
+        col_codes.append(c)
+        col_uniqs.append(u)
+
+    if len(col_codes) == 1:
+        grp_codes = col_codes[0]
+        n_groups = len(col_uniqs[0])
+        first_pos = np.empty(n_groups, dtype=np.int64)
+        first_pos[grp_codes[::-1]] = np.arange(n_rows - 1, -1, -1, dtype=np.int64)
+    else:
+        mat = np.ascontiguousarray(np.column_stack(col_codes))
+        view = mat.view(np.dtype((np.void, mat.shape[1] * 4))).ravel()
+        grp_codes_raw, uniq_void = pd.factorize(view, sort=False)
+        grp_codes = grp_codes_raw.astype(np.int32, copy=False)
+        n_groups = len(uniq_void)
+        first_pos = np.empty(n_groups, dtype=np.int64)
+        first_pos[grp_codes[::-1]] = np.arange(n_rows - 1, -1, -1, dtype=np.int64)
 
     token_cache: dict[str, tuple[str, str | None]] = {}
 
@@ -548,20 +627,52 @@ def _resolve_row_proteome_species(df: pd.DataFrame) -> pd.Series:
             return registered or norm
         return ""
 
-    resolved_values = [
-        _resolve_tuple(
-            row.get("source_species", ""),
-            row.get("source_organism", ""),
-            row.get("species", ""),
-            row.get("mhc_species", ""),
-        )
-        for row in unique_df.to_dict(orient="records")
-    ]
-    lookup = unique_df.assign(
-        _proteome_id=pd.Series(resolved_values, index=unique_df.index, dtype="string")
+    col_idx = {col: i for i, col in enumerate(present)}
+    u_src_sp = (
+        col_uniqs[col_idx["source_species"]][col_codes[col_idx["source_species"]][first_pos]]
+        if "source_species" in col_idx
+        else np.full(n_groups, "", dtype=object)
     )
-    merged = cleaned.merge(lookup, on=present, how="left", sort=False)
-    return pd.Series(merged["_proteome_id"].to_numpy(), index=df.index, dtype="string").fillna("")
+    u_src_org = (
+        col_uniqs[col_idx["source_organism"]][col_codes[col_idx["source_organism"]][first_pos]]
+        if "source_organism" in col_idx
+        else np.full(n_groups, "", dtype=object)
+    )
+    u_sp = (
+        col_uniqs[col_idx["species"]][col_codes[col_idx["species"]][first_pos]]
+        if "species" in col_idx
+        else np.full(n_groups, "", dtype=object)
+    )
+    u_mhc_sp = (
+        col_uniqs[col_idx["mhc_species"]][col_codes[col_idx["mhc_species"]][first_pos]]
+        if "mhc_species" in col_idx
+        else np.full(n_groups, "", dtype=object)
+    )
+
+    resolved_per_group = [
+        _resolve_tuple(str(a), str(b), str(c), str(d))
+        for a, b, c, d in zip(u_src_sp, u_src_org, u_sp, u_mhc_sp, strict=False)
+    ]
+    res_codes_g, res_uniq = pd.factorize(pd.Index(resolved_per_group, dtype=object), sort=False)
+    return res_codes_g[grp_codes].astype(np.int32, copy=False), np.asarray(res_uniq, dtype=object)
+
+
+def _resolve_row_proteome_species(df: pd.DataFrame) -> pd.Series:
+    """Resolve canonical host/source ``proteome_id`` per row without mutating ``df``.
+
+    Uses ``normalize_species`` followed by ``lookup_proteome`` canonical species
+    mapping so subspecies like ``Canis lupus familiaris`` match the exact
+    ``proteome`` label (``Canis lupus``) written into ``peptide_mappings.parquet``.
+    When ``source_organism`` is an unregistered strain string (e.g.
+    ``ZIKV/H.sapiens/Brazil/KU365771/2015``), falls back to species-rank
+    ``species`` (e.g. ``Zika virus``) so registered proteomes still resolve (#1000).
+    Never falls back to ``mhc_species`` when an explicit source organism/species
+    is present.
+    """
+    if len(df) == 0:
+        return pd.Series(dtype="string", index=df.index)
+    codes, uniq = _resolve_row_proteome_species_codes(df)
+    return pd.Series(uniq[codes], index=df.index, dtype="string")
 
 
 def _normalize_line_token(value: object) -> str:
@@ -590,33 +701,41 @@ def _is_chimeric_mhc_host(host_species: str, mhc_species: str) -> bool:
     return not (sp_h.is_ancestor_of(sp_m) or sp_m.is_ancestor_of(sp_h))
 
 
-def _resolve_row_host_species(df: pd.DataFrame) -> pd.Series:
-    """Normalize per-row host species from ``host`` / ``host_organism`` without mutating ``df``."""
+def _resolve_row_host_species_codes(df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """Return ``(codes, unique_host_species)`` normalized from ``host`` / ``host_organism`` (#63)."""
     from .curation import normalize_species
     from .mhc_genotypes import infer_host_species
 
+    n_rows = len(df)
     col = (
         "host"
         if "host" in df.columns
         else ("host_organism" if "host_organism" in df.columns else None)
     )
-    if col is None or df.empty:
-        return pd.Series("", index=df.index, dtype="string")
-    raw = _str_series(df, col)
-    unique_vals = pd.unique(raw)
-    mapping: dict[str, str] = {}
-    for val in unique_vals:
+    if col is None or n_rows == 0:
+        return np.zeros(n_rows, dtype=np.int32), np.array([""], dtype=object)
+    raw_codes, raw_uniq = _encode_str_codes(df[col], n_rows)
+    resolved_uniq = np.empty(len(raw_uniq), dtype=object)
+    for idx, val in enumerate(raw_uniq):
         text = str(val or "").strip()
         if not text or text.lower() in _UNKNOWN_ORGANISM_TOKENS:
-            mapping[text] = ""
+            resolved_uniq[idx] = ""
             continue
         inferred = infer_host_species(text)
         if inferred:
-            mapping[text] = inferred
+            resolved_uniq[idx] = inferred
             continue
         norm = normalize_species(text)
-        mapping[text] = "" if not norm or norm.lower() in _UNKNOWN_ORGANISM_TOKENS else norm
-    return raw.astype("string").map(mapping).fillna("")
+        resolved_uniq[idx] = "" if not norm or norm.lower() in _UNKNOWN_ORGANISM_TOKENS else norm
+    return raw_codes, resolved_uniq
+
+
+def _resolve_row_host_species(df: pd.DataFrame) -> pd.Series:
+    """Normalize per-row host species from ``host`` / ``host_organism`` without mutating ``df``."""
+    if df.empty:
+        return pd.Series("", index=df.index, dtype="string")
+    codes, uniq = _resolve_row_host_species_codes(df)
+    return pd.Series(uniq[codes], index=df.index, dtype="string")
 
 
 def _bulk_proteomics_lookup(
@@ -833,175 +952,283 @@ def build_samples_table(
             include_curated_conditions=include_curated_conditions,
         )
 
-    work = pd.DataFrame(index=obs.index)
+    n_rows = len(obs)
     if "pmid" in obs.columns:
-        work["pmid"] = pd.to_numeric(obs["pmid"], errors="coerce").astype("Int64")
+        pmid_series = pd.to_numeric(obs["pmid"], errors="coerce").astype("Int64")
     else:
-        work["pmid"] = pd.Series(pd.NA, index=obs.index, dtype="Int64")
-    work["_pmid_key"] = work["pmid"].astype("string").fillna("")
+        pmid_series = pd.Series(pd.NA, index=obs.index, dtype="Int64")
 
+    sid_codes_raw, sid_uniq = pd.factorize(sample_ids.astype("string"), sort=False)
+    sid_codes = sid_codes_raw.astype(np.int32, copy=False)
+    n_samples = len(sid_uniq)
+    first_pos = np.empty(n_samples, dtype=np.int64)
+    first_pos[sid_codes[::-1]] = np.arange(n_rows - 1, -1, -1, dtype=np.int64)
+
+    cond_codes, cond_uniq = _encode_str_codes(cond_series, n_rows)
+    grouped_data: dict[str, object] = {
+        "_pmid_key": pmid_series.iloc[first_pos].astype("string").fillna("").to_numpy(dtype=object),
+        "sample_id": np.asarray(sid_uniq, dtype=object),
+        "pmid": pmid_series.iloc[first_pos].to_numpy(),
+        "_condition_id": cond_uniq[cond_codes[first_pos]],
+    }
+    key_col_codes: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     for col in SAMPLE_KEY_COLUMNS[1:]:
-        work[col] = _str_series(obs, col)
-    work["_condition_id"] = cond_series.astype("string").fillna("").str.strip()
-    work["sample_id"] = sample_ids.astype("string")
-    work["antigen_expression_mode"] = (
-        _str_series(obs, "antigen_expression_mode").astype("string").replace("", "unknown")
+        c_codes, c_uniq = _encode_str_codes(obs[col] if col in obs.columns else None, n_rows)
+        key_col_codes[col] = (c_codes, c_uniq)
+        grouped_data[col] = c_uniq[c_codes[first_pos]]
+
+    mode_codes, mode_uniq = _encode_str_codes(
+        obs["antigen_expression_mode"] if "antigen_expression_mode" in obs.columns else None,
+        n_rows,
     )
-    work["reference_title"] = _str_series(obs, "reference_title")
-    work["is_monoallelic"] = _bool_series(obs, "is_monoallelic")
-    work["peptide"] = _str_series(obs, "peptide")
-    work["proteome_id"] = _resolve_row_proteome_species(obs)
-    work["_host_species"] = _resolve_row_host_species(obs)
-    work["_ref_title_non_empty"] = work["reference_title"].mask(
-        work["reference_title"].eq(""), pd.NA
+    mode_uniq_filled = np.where(mode_uniq == "", "unknown", mode_uniq)
+    mode_first_code = mode_codes[first_pos]
+    mode_disagree = (
+        np.bincount(
+            sid_codes,
+            weights=(mode_codes != mode_first_code[sid_codes]).astype(np.int8),
+            minlength=n_samples,
+        )
+        > 0
     )
-    work["_proteome_id_non_empty"] = work["proteome_id"].mask(work["proteome_id"].eq(""), pd.NA)
-    work["_host_species_non_empty"] = work["_host_species"].mask(
-        work["_host_species"].eq(""), pd.NA
+    mode_out = mode_uniq_filled[mode_first_code].copy()
+    mode_out[mode_disagree] = "unknown"
+    grouped_data["antigen_expression_mode"] = mode_out
+
+    ref_codes, ref_uniq = _encode_str_codes(
+        obs["reference_title"] if "reference_title" in obs.columns else None, n_rows
     )
-    work["_mhc_allele_provenance"] = _str_series(obs, "mhc_allele_provenance")
-    work["_mhc_prov_non_empty"] = work["_mhc_allele_provenance"].mask(
-        work["_mhc_allele_provenance"].eq(""), pd.NA
+    grouped_data["reference_title"] = _first_non_empty_by_code(
+        sid_codes, n_samples, ref_codes, ref_uniq
     )
-    work["_mhc_locus_set"] = _str_series(obs, "mhc_locus_set")
-    work["_mhc_locus_non_empty"] = work["_mhc_locus_set"].mask(work["_mhc_locus_set"].eq(""), pd.NA)
-    work["_mhc_rest_non_empty"] = _str_series(obs, "mhc_restriction").mask(
-        _str_series(obs, "mhc_restriction").eq(""), pd.NA
+
+    prot_codes, prot_uniq = _resolve_row_proteome_species_codes(obs)
+    grouped_data["proteome_id"] = _first_non_empty_by_code(
+        sid_codes, n_samples, prot_codes, prot_uniq
     )
-    work["_serotypes_non_empty"] = _str_series(obs, "serotypes").mask(
-        _str_series(obs, "serotypes").eq(""), pd.NA
+    host_codes, host_uniq = _resolve_row_host_species_codes(obs)
+    grouped_data["host_species"] = _first_non_empty_by_code(
+        sid_codes, n_samples, host_codes, host_uniq
     )
+
+    for out_col, src_col in (
+        ("_sample_mhc_prov", "mhc_allele_provenance"),
+        ("_sample_mhc_rest", "mhc_restriction"),
+        ("_sample_serotypes", "serotypes"),
+        ("mhc_locus_set", "mhc_locus_set"),
+    ):
+        c_codes, c_uniq = _encode_str_codes(
+            obs[src_col] if src_col in obs.columns else None, n_rows
+        )
+        grouped_data[out_col] = _first_non_empty_by_code(sid_codes, n_samples, c_codes, c_uniq)
+
     if (
         include_curated_conditions
         and not patterns_df.empty
-        and len(pattern_codes) == len(obs)
+        and len(pattern_codes) == n_rows
         and "mhc_basis" in patterns_df.columns
     ):
         bvals = (
             patterns_df["mhc_basis"].astype("string").fillna("").str.strip().to_numpy(dtype=object)
         )
-        mhc_basis_series = pd.Series(bvals[pattern_codes], index=obs.index, dtype="string")
+        grouped_data["_sample_mhc_basis"] = _first_non_empty_by_code(
+            sid_codes, n_samples, pattern_codes.astype(np.int32, copy=False), bvals
+        )
     else:
-        mhc_basis_series = _str_series(obs, "mhc_basis")
-    work["_mhc_basis_non_empty"] = mhc_basis_series.mask(mhc_basis_series.eq(""), pd.NA)
-    if "is_predicted_restriction" in obs.columns:
-        work["_is_predicted_restriction"] = _bool_series(obs, "is_predicted_restriction")
-    elif "restriction_evidence" in obs.columns:
-        ev_low = _str_series(obs, "restriction_evidence").astype("string").str.lower()
-        work["_is_predicted_restriction"] = (
-            ev_low.eq("predicted") | ev_low.str.contains("prediction", regex=False, na=False)
-        ).astype(bool)
-    else:
-        work["_is_predicted_restriction"] = pd.Series(False, index=obs.index, dtype=bool)
+        b_codes, b_uniq = _encode_str_codes(
+            obs["mhc_basis"] if "mhc_basis" in obs.columns else None, n_rows
+        )
+        grouped_data["_sample_mhc_basis"] = _first_non_empty_by_code(
+            sid_codes, n_samples, b_codes, b_uniq
+        )
 
-    clean_mask = (
-        work["peptide"].str.match(_CANONICAL_PEPTIDE_RE, na=False)
-        & ~_bool_series(obs, "has_ptm")
-        & ~_bool_series(obs, "is_non_peptide_ligand")
-        & ~_bool_series(obs, "is_potential_contaminant")
+    is_mono_arr = _bool_series(obs, "is_monoallelic").to_numpy(dtype=bool)
+    grouped_data["is_monoallelic"] = (
+        np.bincount(sid_codes, weights=is_mono_arr.astype(np.int8), minlength=n_samples) > 0
     )
-    work["_clean_peptide"] = work["peptide"].where(clean_mask, pd.NA)
+    for flag in SRC_FLAG_COLUMNS:
+        flag_arr = _bool_series(obs, flag).to_numpy(dtype=bool)
+        grouped_data[flag] = (
+            np.bincount(sid_codes, weights=flag_arr.astype(np.int8), minlength=n_samples) > 0
+        )
+
+    if "is_predicted_restriction" in obs.columns:
+        pred_arr = _bool_series(obs, "is_predicted_restriction").to_numpy(dtype=bool)
+    elif "restriction_evidence" in obs.columns:
+        ev_codes, ev_uniq = _encode_str_codes(obs["restriction_evidence"], n_rows)
+        ev_pred_u = np.array(
+            [(low := str(v).lower()) == "predicted" or "prediction" in low for v in ev_uniq],
+            dtype=bool,
+        )
+        pred_arr = ev_pred_u[ev_codes]
+    else:
+        pred_arr = np.zeros(n_rows, dtype=bool)
+    grouped_data["has_predicted_restriction"] = (
+        np.bincount(sid_codes, weights=pred_arr.astype(np.int8), minlength=n_samples) > 0
+    )
+
+    pep_codes, pep_uniq = _encode_str_codes(
+        obs["peptide"] if "peptide" in obs.columns else None, n_rows
+    )
+    pep_uniq_s = pd.Series(pep_uniq, dtype="string")
+    pep_canon_u = pep_uniq_s.str.match(_CANONICAL_PEPTIDE_RE, na=False).to_numpy(dtype=bool)
+    clean_mask_arr = (
+        pep_canon_u[pep_codes]
+        & ~_bool_series(obs, "has_ptm").to_numpy(dtype=bool)
+        & ~_bool_series(obs, "is_non_peptide_ligand").to_numpy(dtype=bool)
+        & ~_bool_series(obs, "is_potential_contaminant").to_numpy(dtype=bool)
+    )
 
     # Length-vs-class implausibility flag matching hitlist.observations (#182, #201):
     # Class I <=7 or >=18 aa; Class II <=4 or >=45 aa (bare peptide length).
-    bare_len = work["peptide"].astype("string").str.split(" + ", n=1, regex=False).str[0].str.len()
-    cls_str = work["mhc_class"].astype("string").fillna("")
-    work["_is_class_label_implausible"] = (
-        (
-            ((cls_str == "I") & ((bare_len >= 18) | (bare_len <= 7)))
-            | ((cls_str == "II") & ((bare_len >= 45) | (bare_len <= 4)))
-        )
-        .fillna(False)
-        .astype("int64")
+    bare_len_u = (
+        pep_uniq_s.str.split(" + ", n=1, regex=False)
+        .str[0]
+        .str.len()
+        .fillna(0)
+        .to_numpy(dtype=np.int32)
     )
+    bare_len = bare_len_u[pep_codes]
+    cls_codes, cls_uniq = key_col_codes["mhc_class"]
+    cls_is_i = np.array([v == "I" for v in cls_uniq], dtype=bool)[cls_codes]
+    cls_is_ii = np.array([v == "II" for v in cls_uniq], dtype=bool)[cls_codes]
+    implausible_arr = (cls_is_i & ((bare_len >= 18) | (bare_len <= 7))) | (
+        cls_is_ii & ((bare_len >= 45) | (bare_len <= 4))
+    )
+    grouped_data["n_class_label_implausible_rows"] = np.bincount(
+        sid_codes, weights=implausible_arr.astype(np.int64), minlength=n_samples
+    ).astype(np.int64)
+
     if "ptm_category" in obs.columns:
-        ptm_cat_s = _str_series(obs, "ptm_category").astype("string")
-        work["_is_ptm_row"] = (~ptm_cat_s.isin(["", "none", "unknown"])).astype("int64")
-        work["_is_ptm_unknown_row"] = ptm_cat_s.eq("unknown").astype("int64")
+        ptm_codes, ptm_uniq = _encode_str_codes(obs["ptm_category"], n_rows)
+        is_ptm_u = np.array([v not in {"", "none", "unknown"} for v in ptm_uniq], dtype=bool)
+        is_unk_u = np.array([v == "unknown" for v in ptm_uniq], dtype=bool)
+        is_ptm_arr = is_ptm_u[ptm_codes]
+        is_ptm_unk_arr = is_unk_u[ptm_codes]
     elif "has_ptm" in obs.columns:
         hp = obs["has_ptm"].astype("boolean")
-        work["_is_ptm_row"] = hp.fillna(False).astype("int64")
-        work["_is_ptm_unknown_row"] = hp.isna().astype("int64")
+        is_ptm_arr = hp.fillna(False).to_numpy(dtype=bool)
+        is_ptm_unk_arr = hp.isna().to_numpy(dtype=bool)
     else:
-        work["_is_ptm_row"] = pd.Series(0, index=obs.index, dtype="int64")
-        work["_is_ptm_unknown_row"] = pd.Series(0, index=obs.index, dtype="int64")
-    work["_is_contaminant_flagged_row"] = _bool_series(obs, "is_potential_contaminant").astype(
-        "int64"
-    )
+        is_ptm_arr = np.zeros(n_rows, dtype=bool)
+        is_ptm_unk_arr = np.zeros(n_rows, dtype=bool)
 
-    for flag in SRC_FLAG_COLUMNS:
-        work[flag] = _bool_series(obs, flag)
+    grouped_data["n_ptm_rows"] = np.bincount(
+        sid_codes, weights=is_ptm_arr.astype(np.int64), minlength=n_samples
+    ).astype(np.int64)
+    grouped_data["n_ptm_unknown_rows"] = np.bincount(
+        sid_codes, weights=is_ptm_unk_arr.astype(np.int64), minlength=n_samples
+    ).astype(np.int64)
+    contam_arr = _bool_series(obs, "is_potential_contaminant").to_numpy(dtype=bool)
+    grouped_data["n_contaminant_flagged_rows"] = np.bincount(
+        sid_codes, weights=contam_arr.astype(np.int64), minlength=n_samples
+    ).astype(np.int64)
+    grouped_data["n_rows"] = np.bincount(sid_codes, minlength=n_samples).astype(np.int64)
+
+    # Deduplicate (sample_code, peptide_code) ONCE via uint64 packing for all peptide counts (#63).
+    pair_keys = (sid_codes.astype(np.uint64) << np.uint64(32)) | pep_codes.astype(np.uint64)
+    pair_codes_raw, uniq_pair_keys_raw = pd.factorize(pair_keys, sort=False)
+    uniq_pair_keys = np.asarray(uniq_pair_keys_raw, dtype=np.uint64)
+    pair_codes = pair_codes_raw.astype(np.int64, copy=False)
+    n_pairs = len(uniq_pair_keys)
+    pair_sid = (uniq_pair_keys >> np.uint64(32)).astype(np.int32)
+    grouped_data["n_unique_peptides"] = np.bincount(pair_sid, minlength=n_samples).astype(np.int64)
+
+    clean_pair = (
+        np.bincount(pair_codes, weights=clean_mask_arr.astype(np.int8), minlength=n_pairs) > 0
+    )
+    grouped_data["n_clean_peptides"] = np.bincount(
+        pair_sid[clean_pair], minlength=n_samples
+    ).astype(np.int64)
 
     has_flanks = primary_flanks is not None and not primary_flanks.empty
     if has_flanks:
-        pf = primary_flanks.copy()
-        prot_col = "proteome_id" if "proteome_id" in pf.columns else "proteome"
-        pf_keys = pd.DataFrame(
-            {
-                "peptide": pf["peptide"].astype("string").fillna("").str.strip(),
-                "proteome_id": pf[prot_col].astype("string").fillna("").str.strip(),
-                "_has_flank": (
-                    pf.get("n_flank", pd.Series("", index=pf.index))
-                    .astype("string")
-                    .fillna("")
-                    .str.strip()
-                    .ne("")
-                    | pf.get("c_flank", pd.Series("", index=pf.index))
-                    .astype("string")
-                    .fillna("")
-                    .str.strip()
-                    .ne("")
-                ),
-            }
-        ).drop_duplicates(subset=["peptide", "proteome_id"], keep="first")
-        pf_keys["_is_mapped"] = True
-        merged = work[["peptide", "proteome_id"]].merge(
-            pf_keys, on=["peptide", "proteome_id"], how="left"
+        prot_col = "proteome_id" if "proteome_id" in primary_flanks.columns else "proteome"
+        pf_peps = primary_flanks["peptide"].astype("string").fillna("").str.strip()
+        pf_prots = primary_flanks[prot_col].astype("string").fillna("").str.strip()
+        pf_has_flank = (
+            primary_flanks.get("n_flank", pd.Series("", index=primary_flanks.index))
+            .astype("string")
+            .fillna("")
+            .str.strip()
+            .ne("")
+            | primary_flanks.get("c_flank", pd.Series("", index=primary_flanks.index))
+            .astype("string")
+            .fillna("")
+            .str.strip()
+            .ne("")
+        ).to_numpy(dtype=bool)
+        pep_index = pd.Index(pep_uniq, dtype=object)
+        prot_index = pd.Index(prot_uniq, dtype=object)
+        pf_pep_idx = pep_index.get_indexer(pd.Index(pf_peps.to_numpy(dtype=object), dtype=object))
+        pf_prot_idx = prot_index.get_indexer(
+            pd.Index(pf_prots.to_numpy(dtype=object), dtype=object)
         )
-        work["_mapped_peptide"] = work["peptide"].where(
-            merged["_is_mapped"].fillna(False).to_numpy(dtype=bool), pd.NA
-        )
-        work["_flanked_peptide"] = work["peptide"].where(
-            merged["_has_flank"].fillna(False).to_numpy(dtype=bool), pd.NA
-        )
+        pf_valid = (pf_pep_idx >= 0) & (pf_prot_idx >= 0)
+        if pf_valid.any():
+            pf_pp = (pf_prot_idx[pf_valid].astype(np.uint64) << np.uint64(32)) | pf_pep_idx[
+                pf_valid
+            ].astype(np.uint64)
+            pf_hf = pf_has_flank[pf_valid]
+            # Preserve drop_duplicates(keep="first") semantics via stable mergesort.
+            order = np.argsort(pf_pp, kind="mergesort")
+            pf_pp_sorted = pf_pp[order]
+            pf_hf_sorted = pf_hf[order]
+            keep_first = np.empty(len(pf_pp_sorted), dtype=bool)
+            keep_first[0] = True
+            if len(pf_pp_sorted) > 1:
+                keep_first[1:] = pf_pp_sorted[1:] != pf_pp_sorted[:-1]
+            pf_pp_uniq = pf_pp_sorted[keep_first]
+            pf_hf_uniq = pf_hf_sorted[keep_first]
 
-    group_cols = ["_pmid_key", *SAMPLE_KEY_COLUMNS[1:], "_condition_id"]
-    agg_spec: dict[str, tuple[str, object]] = {
-        "sample_id": ("sample_id", "first"),
-        "antigen_expression_mode": ("antigen_expression_mode", "first"),
-        "_n_modes": ("antigen_expression_mode", "nunique"),
-        "pmid": ("pmid", "first"),
-        "reference_title": ("_ref_title_non_empty", "first"),
-        "is_monoallelic": ("is_monoallelic", "any"),
-        **{flag: (flag, "any") for flag in SRC_FLAG_COLUMNS},
-        "proteome_id": ("_proteome_id_non_empty", "first"),
-        "host_species": ("_host_species_non_empty", "first"),
-        "_sample_mhc_prov": ("_mhc_prov_non_empty", "first"),
-        "_sample_mhc_rest": ("_mhc_rest_non_empty", "first"),
-        "_sample_serotypes": ("_serotypes_non_empty", "first"),
-        "_sample_mhc_basis": ("_mhc_basis_non_empty", "first"),
-        "mhc_locus_set": ("_mhc_locus_non_empty", "first"),
-        "has_predicted_restriction": ("_is_predicted_restriction", "any"),
-        "n_class_label_implausible_rows": ("_is_class_label_implausible", "sum"),
-        "n_ptm_rows": ("_is_ptm_row", "sum"),
-        "n_ptm_unknown_rows": ("_is_ptm_unknown_row", "sum"),
-        "n_contaminant_flagged_rows": ("_is_contaminant_flagged_row", "sum"),
-        "n_rows": ("peptide", "size"),
-        "n_unique_peptides": ("peptide", "nunique"),
-        "n_clean_peptides": ("_clean_peptide", "nunique"),
-    }
-    if has_flanks:
-        agg_spec["n_mapped_peptides"] = ("_mapped_peptide", "nunique")
-        agg_spec["n_flanked_peptides"] = ("_flanked_peptide", "nunique")
+            row_pp = (prot_codes.astype(np.uint64) << np.uint64(32)) | pep_codes.astype(np.uint64)
+            pp_codes_raw, uniq_row_pp = pd.factorize(row_pp, sort=False)
+            pos_in_pf = np.searchsorted(pf_pp_uniq, uniq_row_pp)
+            in_bounds = pos_in_pf < len(pf_pp_uniq)
+            safe_pos = np.where(in_bounds, pos_in_pf, 0)
+            uniq_is_mapped = in_bounds & (pf_pp_uniq[safe_pos] == uniq_row_pp)
+            uniq_is_flanked = uniq_is_mapped & pf_hf_uniq[safe_pos]
+            row_mapped = uniq_is_mapped[pp_codes_raw]
+            row_flanked = uniq_is_flanked[pp_codes_raw]
+            mapped_pair = (
+                np.bincount(pair_codes, weights=row_mapped.astype(np.int8), minlength=n_pairs) > 0
+            )
+            flanked_pair = (
+                np.bincount(pair_codes, weights=row_flanked.astype(np.int8), minlength=n_pairs) > 0
+            )
+            grouped_data["n_mapped_peptides"] = np.bincount(
+                pair_sid[mapped_pair], minlength=n_samples
+            ).astype(np.int64)
+            grouped_data["n_flanked_peptides"] = np.bincount(
+                pair_sid[flanked_pair], minlength=n_samples
+            ).astype(np.int64)
+        else:
+            grouped_data["n_mapped_peptides"] = np.zeros(n_samples, dtype=np.int64)
+            grouped_data["n_flanked_peptides"] = np.zeros(n_samples, dtype=np.int64)
+    else:
+        grouped_data["n_mapped_peptides"] = np.zeros(n_samples, dtype=np.int64)
+        grouped_data["n_flanked_peptides"] = np.zeros(n_samples, dtype=np.int64)
 
-    grouped = work.groupby(group_cols, sort=False, observed=True).agg(**agg_spec).reset_index()
-    grouped.loc[grouped.pop("_n_modes").gt(1), "antigen_expression_mode"] = "unknown"
-    grouped["reference_title"] = grouped["reference_title"].astype("string").fillna("")
-    grouped["proteome_id"] = grouped["proteome_id"].astype("string").fillna("")
-    grouped["host_species"] = grouped["host_species"].astype("string").fillna("")
+    grouped = pd.DataFrame(grouped_data)
+    grouped["pmid"] = pd.to_numeric(grouped["pmid"], errors="coerce").astype("Int64")
+    for str_col in (
+        "_pmid_key",
+        "sample_id",
+        "_condition_id",
+        *SAMPLE_KEY_COLUMNS[1:],
+        "antigen_expression_mode",
+        "reference_title",
+        "proteome_id",
+        "host_species",
+        "_sample_mhc_prov",
+        "_sample_mhc_rest",
+        "_sample_serotypes",
+        "_sample_mhc_basis",
+        "mhc_locus_set",
+    ):
+        grouped[str_col] = grouped[str_col].astype("string").fillna("")
+
     if not has_flanks:
-        grouped["n_mapped_peptides"] = np.int64(0)
-        grouped["n_flanked_peptides"] = np.int64(0)
         grouped["flank_coverage"] = np.nan
     else:
         denom = grouped["n_unique_peptides"].to_numpy(dtype=np.float64)
@@ -1009,21 +1236,21 @@ def build_samples_table(
         grouped["flank_coverage"] = np.where(denom > 0, numer / denom, np.nan)
 
     # Attach curated condition/perturbation/APM/species-context columns via compact pattern map.
-    if include_curated_conditions and not patterns_df.empty and len(pattern_codes) == len(obs):
-        sid_to_pats: dict[str, list[int]] = {}
-        pair_df = pd.DataFrame(
-            {
-                "sample_id": work["sample_id"].to_numpy(),
-                "_pat": pattern_codes,
-            }
-        ).drop_duplicates()
-        for sid_val, pat_idx in pair_df.itertuples(index=False, name=None):
-            sid_to_pats.setdefault(str(sid_val), []).append(int(pat_idx))
+    if include_curated_conditions and not patterns_df.empty and len(pattern_codes) == n_rows:
+        sid_to_pats: dict[int, list[int]] = {}
+        sp_keys = (sid_codes.astype(np.uint64) << np.uint64(32)) | pattern_codes.astype(
+            np.uint32
+        ).astype(np.uint64)
+        uniq_sp = np.unique(sp_keys)
+        sp_sids = (uniq_sp >> np.uint64(32)).astype(np.int32)
+        sp_pats = (uniq_sp & np.uint64(0xFFFFFFFF)).astype(np.int32)
+        for sid_idx, pat_idx in zip(sp_sids.tolist(), sp_pats.tolist(), strict=False):
+            sid_to_pats.setdefault(sid_idx, []).append(pat_idx)
         pat_cols = [c for c in SAMPLE_CONDITION_COLUMNS if c in patterns_df.columns]
         pat_records = patterns_df[pat_cols].to_dict(orient="records")
         cond_records = [
-            _consensus_condition_record([pat_records[i] for i in sid_to_pats.get(str(sid), ())])
-            for sid in grouped["sample_id"].tolist()
+            _consensus_condition_record([pat_records[i] for i in sid_to_pats.get(sid_idx, ())])
+            for sid_idx in range(n_samples)
         ]
         cond_frame = pd.DataFrame(cond_records, index=grouped.index)
         for col in SAMPLE_CONDITION_COLUMNS:
@@ -1409,71 +1636,128 @@ def _collect_allele_stats(
     frame: pd.DataFrame | None,
     *,
     mode: str,
-    peptides_by_allele: dict[str, set[str]],
-    mono_peptides_by_allele: dict[str, set[str]],
-    multi_peptides_by_allele: dict[str, set[str]],
+    peptides_by_allele: dict[str, list[np.ndarray]],
+    mono_peptides_by_allele: dict[str, list[np.ndarray]],
+    multi_peptides_by_allele: dict[str, list[np.ndarray]],
     studies_by_allele: dict[str, set[int]],
 ) -> None:
-    """Accumulate per-allele peptide and study counts from one modality frame."""
+    """Accumulate per-allele peptide-code chunks and study counts from one modality (#63)."""
     if frame is None or frame.empty or "peptide" not in frame.columns:
         return
 
-    peptides = _str_series(frame, "peptide")
-    allele_set = _str_series(frame, "mhc_allele_set")
-    restriction = _str_series(frame, "mhc_restriction")
-    raw_pool = allele_set.where(allele_set.ne(""), restriction)
-    pmids = (
-        pd.to_numeric(frame["pmid"], errors="coerce").astype("Int64")
-        if "pmid" in frame.columns
-        else pd.Series(pd.NA, index=frame.index, dtype="Int64")
+    n_rows = len(frame)
+    pep_codes, pep_uniq = _encode_str_codes(frame["peptide"], n_rows)
+    aset_codes, aset_uniq = _encode_str_codes(
+        frame["mhc_allele_set"] if "mhc_allele_set" in frame.columns else None, n_rows
     )
-    is_mono = _bool_series(frame, "is_monoallelic") if mode == "ms" else None
+    rest_codes, rest_uniq = _encode_str_codes(
+        frame["mhc_restriction"] if "mhc_restriction" in frame.columns else None, n_rows
+    )
 
-    valid = peptides.ne("") & raw_pool.ne("")
+    aset_nonempty = np.array([bool(v) for v in aset_uniq], dtype=bool)[aset_codes]
+    rest_nonempty = np.array([bool(v) for v in rest_uniq], dtype=bool)[rest_codes]
+    pep_nonempty = np.array([bool(v) for v in pep_uniq], dtype=bool)[pep_codes]
+
+    valid = pep_nonempty & (aset_nonempty | rest_nonempty)
     if not valid.any():
         return
 
-    sub = pd.DataFrame({"pool": raw_pool[valid], "peptide": peptides[valid]})
-    if mode == "ms" and is_mono is not None:
-        sub["is_mono"] = is_mono[valid].to_numpy(dtype=bool)
-        for (pool_str, mono_flag), grp in sub.groupby(["pool", "is_mono"], sort=False):
-            tokens = parse_allele_set(pool_str)
-            if not tokens:
-                continue
-            unique_peps = set(grp["peptide"].unique())
-            for tok in tokens:
-                meta = _parse_allele_metadata(tok)
-                canon = str(meta["allele"])
-                is_specific_allele = meta["allele_resolution"] in {"four_digit", "two_digit"}
-                is_mono_entry = (
-                    len(tokens) == 1
-                    and is_specific_allele
-                    and (bool(mono_flag) or meta["allele_resolution"] == "four_digit")
-                )
-                if is_mono_entry:
-                    mono_peptides_by_allele.setdefault(canon, set()).update(unique_peps)
-                else:
-                    multi_peptides_by_allele.setdefault(canon, set()).update(unique_peps)
-    else:
-        for pool_str, grp in sub.groupby("pool", sort=False):
-            tokens = parse_allele_set(pool_str)
-            if not tokens:
-                continue
-            unique_peps = set(grp["peptide"].unique())
-            for tok in tokens:
-                canon = str(_parse_allele_metadata(tok)["allele"])
-                peptides_by_allele.setdefault(canon, set()).update(unique_peps)
+    v_pos = np.flatnonzero(valid)
+    v_pep = pep_codes[v_pos]
+    # Encode combined pool code cleanly: 0..len(aset_uniq)-1 for aset, shifted for fallback rest.
+    n_aset = len(aset_uniq)
+    v_aset_ok = aset_nonempty[v_pos]
+    v_pool_raw = np.where(v_aset_ok, aset_codes[v_pos], rest_codes[v_pos] + n_aset)
+    pool_codes_raw, pool_uniq_idx = pd.factorize(v_pool_raw, sort=False)
+    pool_codes = pool_codes_raw.astype(np.int32, copy=False)
+    pool_strings = [
+        str(aset_uniq[idx]) if idx < n_aset else str(rest_uniq[idx - n_aset])
+        for idx in pool_uniq_idx.tolist()
+    ]
 
-    pmid_sub = pd.DataFrame({"pool": raw_pool[valid], "pmid": pmids[valid]}).dropna(subset=["pmid"])
-    if not pmid_sub.empty:
-        for pool_str, grp in pmid_sub.groupby("pool", sort=False):
-            tokens = parse_allele_set(pool_str)
-            if not tokens:
+    # Pre-parse each distinct pool string once.
+    pool_parsed: list[list[tuple[str, bool, str]]] = []
+    for pool_str in pool_strings:
+        tokens = parse_allele_set(pool_str)
+        parsed_toks: list[tuple[str, bool, str]] = []
+        is_single = len(tokens) == 1
+        for tok in tokens:
+            meta = _parse_allele_metadata(tok)
+            parsed_toks.append((str(meta["allele"]), is_single, str(meta["allele_resolution"])))
+        pool_parsed.append(parsed_toks)
+
+    if mode == "ms":
+        v_mono = _bool_series(frame, "is_monoallelic").to_numpy(dtype=bool)[v_pos]
+        pm_key = (pool_codes.astype(np.uint64) << np.uint64(1)) | v_mono.astype(np.uint64)
+        packed = (pm_key << np.uint64(32)) | v_pep.astype(np.uint64)
+        uniq_packed = np.unique(packed)
+        u_pm = uniq_packed >> np.uint64(32)
+        u_pep = (uniq_packed & np.uint64(0xFFFFFFFF)).astype(np.int32)
+        splits = np.flatnonzero(np.diff(u_pm)) + 1
+        starts = np.concatenate(([0], splits))
+        ends = np.concatenate((splits, [len(u_pm)]))
+        for s_idx, e_idx in zip(starts.tolist(), ends.tolist(), strict=False):
+            pm_val = int(u_pm[s_idx])
+            p_idx = pm_val >> 1
+            mono_flag = bool(pm_val & 1)
+            toks = pool_parsed[p_idx]
+            if not toks:
                 continue
-            unique_pmids = {int(v) for v in grp["pmid"].unique()}
-            for tok in tokens:
-                canon = str(_parse_allele_metadata(tok)["allele"])
-                studies_by_allele.setdefault(canon, set()).update(unique_pmids)
+            chunk = u_pep[s_idx:e_idx]
+            for canon, is_single, res in toks:
+                is_specific = res in {"four_digit", "two_digit"}
+                is_mono_entry = is_single and is_specific and (mono_flag or res == "four_digit")
+                target = mono_peptides_by_allele if is_mono_entry else multi_peptides_by_allele
+                target.setdefault(canon, []).append(chunk)
+    else:
+        packed = (pool_codes.astype(np.uint64) << np.uint64(32)) | v_pep.astype(np.uint64)
+        uniq_packed = np.unique(packed)
+        u_pool = (uniq_packed >> np.uint64(32)).astype(np.int32)
+        u_pep = (uniq_packed & np.uint64(0xFFFFFFFF)).astype(np.int32)
+        splits = np.flatnonzero(np.diff(u_pool)) + 1
+        starts = np.concatenate(([0], splits))
+        ends = np.concatenate((splits, [len(u_pool)]))
+        for s_idx, e_idx in zip(starts.tolist(), ends.tolist(), strict=False):
+            toks = pool_parsed[int(u_pool[s_idx])]
+            if not toks:
+                continue
+            chunk = u_pep[s_idx:e_idx]
+            for canon, _, _ in toks:
+                peptides_by_allele.setdefault(canon, []).append(chunk)
+
+    if "pmid" in frame.columns:
+        pmids_num = pd.to_numeric(frame["pmid"], errors="coerce").to_numpy(
+            dtype=np.float64, na_value=np.nan
+        )[v_pos]
+        has_pmid = np.isfinite(pmids_num)
+        if has_pmid.any():
+            p_pool = pool_codes[has_pmid]
+            p_pmid = pmids_num[has_pmid].astype(np.int64)
+            pmid_codes_raw, pmid_uniq = pd.factorize(p_pmid, sort=False)
+            sp_packed = (p_pool.astype(np.uint64) << np.uint64(32)) | pmid_codes_raw.astype(
+                np.uint64
+            )
+            uniq_sp = np.unique(sp_packed)
+            sp_pool = (uniq_sp >> np.uint64(32)).astype(np.int32)
+            sp_pmid = pmid_uniq[(uniq_sp & np.uint64(0xFFFFFFFF)).astype(np.int64)]
+            splits = np.flatnonzero(np.diff(sp_pool)) + 1
+            starts = np.concatenate(([0], splits))
+            ends = np.concatenate((splits, [len(sp_pool)]))
+            for s_idx, e_idx in zip(starts.tolist(), ends.tolist(), strict=False):
+                toks = pool_parsed[int(sp_pool[s_idx])]
+                if not toks:
+                    continue
+                unique_pmids = {int(v) for v in sp_pmid[s_idx:e_idx].tolist()}
+                for canon, _, _ in toks:
+                    studies_by_allele.setdefault(canon, set()).update(unique_pmids)
+
+
+def _count_unique_int_chunks(chunks: list[np.ndarray] | None) -> int:
+    if not chunks:
+        return 0
+    if len(chunks) == 1:
+        return len(chunks[0])
+    return len(np.unique(np.concatenate(chunks)))
 
 
 def build_alleles_table(
@@ -1500,10 +1784,10 @@ def build_alleles_table(
         "n_other_assay_peptides",
         "n_studies",
     ]
-    ms_mono: dict[str, set[str]] = {}
-    ms_multi: dict[str, set[str]] = {}
-    bd_peps: dict[str, set[str]] = {}
-    other_peps: dict[str, set[str]] = {}
+    ms_mono: dict[str, list[np.ndarray]] = {}
+    ms_multi: dict[str, list[np.ndarray]] = {}
+    bd_peps: dict[str, list[np.ndarray]] = {}
+    other_peps: dict[str, list[np.ndarray]] = {}
     studies: dict[str, set[int]] = {}
 
     _collect_allele_stats(
@@ -1547,10 +1831,10 @@ def build_alleles_table(
         rows.append(
             {
                 **{k: v for k, v in meta.items() if k != "mutation_error"},
-                "n_ms_monoallelic_peptides": len(ms_mono.get(canon, ())),
-                "n_ms_multiallelic_peptides": len(ms_multi.get(canon, ())),
-                "n_binding_peptides": len(bd_peps.get(canon, ())),
-                "n_other_assay_peptides": len(other_peps.get(canon, ())),
+                "n_ms_monoallelic_peptides": _count_unique_int_chunks(ms_mono.get(canon)),
+                "n_ms_multiallelic_peptides": _count_unique_int_chunks(ms_multi.get(canon)),
+                "n_binding_peptides": _count_unique_int_chunks(bd_peps.get(canon)),
+                "n_other_assay_peptides": _count_unique_int_chunks(other_peps.get(canon)),
                 "n_studies": len(studies.get(canon, ())),
             }
         )
