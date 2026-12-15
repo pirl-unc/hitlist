@@ -237,6 +237,26 @@ lines:
     source_ids: []
     notes: "Donor EBV-LCL. No public RNA-seq located — tier-3 class anchor."
 
+  - name: "CM467"
+    aliases: ["cm467 ebv-lcl", "cm467 (ebv-lcl)", "cm467 b-lcl", "cm467", "cm647"]
+    parent_line: null
+    line_family: ebv_lcl
+    lineage_tissue: "blood, b lymphocyte"
+    cancer_type: null
+    expression_backend: none
+    source_ids: []
+    notes: "Donor EBV-LCL from Chong 2018 (PMID 29242379; MaxQuant header typo CM647). Resolves via tier-3 GM12878 (#56)."
+
+  - name: "PD42"
+    aliases: ["pd42 ebv-lcl", "pd42 (ebv-lcl)", "pd42 b-lcl", "pd42"]
+    parent_line: null
+    line_family: ebv_lcl
+    lineage_tissue: "blood, b lymphocyte"
+    cancer_type: null
+    expression_backend: none
+    source_ids: []
+    notes: "Donor EBV-LCL from Chong 2018 (PMID 29242379). Resolves via tier-3 GM12878 (#56)."
+
   - name: "GM12878"
     aliases: ["gm12878", "gm-12878"]
     parent_line: null
@@ -255,10 +275,20 @@ lines:
     line_family: normal_immortalized
     lineage_tissue: "kidney"
     cancer_type: null
-    expression_backend: depmap_rna
+    expression_backend: packaged_rnaseq
     expression_key: "HEK293"
-    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
-    notes: "Immortalized embryonic kidney. Parent for HEK293T / 293F derivatives; aliases above fold those together since DepMap TPM differences are modest."
+    source_ids: ["HPA_v24_HEK293_gene"]
+    notes: "Immortalized embryonic kidney (absent from cancer-only DepMap 24Q4; packaged HPA v24 gene TPM ships in hitlist). Parent for HEK293T / Expi293F derivatives (#56)."
+
+  - name: "Expi293F"
+    aliases: ["expi293f", "expi-293f", "expi 293f", "expi293", "expi-293"]
+    parent_line: "HEK293"
+    line_family: normal_immortalized
+    lineage_tissue: "kidney"
+    cancer_type: null
+    expression_backend: none
+    source_ids: []
+    notes: "Suspension-adapted HEK293F derivative used for Stražar 2023 mono-allelic HLA-II profiling (PMID 37301199). Resolves to packaged HEK293 RNA at tier 2 (#56)."
 
   - name: "HEK293T-ACE2-TMPRSS2"
     aliases: ["hek293t-ace2-tmprss2", "hek293-ace2-tmprss2", "hek 293t ace2 tmprss2"]

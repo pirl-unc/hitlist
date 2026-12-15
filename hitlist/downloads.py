@@ -678,6 +678,16 @@ FETCHABLE_DATASETS: dict[str, dict[str, Any]] = {
         "expected_size": 6_952_331,
         "expected_sha256": "ee7201ff2f280b0de5657d4b08e9a240362d9757efed7f7bd5dba35a5f8617b8",
     },
+    "hpa_v24_tissue_rna": {
+        "url": "https://www.proteinatlas.org/download/tsv/rna_tissue_hpa.tsv.zip",
+        "filename": "rna_tissue_hpa.tsv.zip",
+        "description": "Human Protein Atlas (HPA v24) RNA-seq gene TPM across 40 normal human tissues",
+        "usage": "Normal-tissue RNA-seq expression context (lymph node, thymus, bone marrow, tongue, gallbladder) in line_expression.parquet (#56).",
+        "terms": "https://www.proteinatlas.org/about/licence",
+        "min_size_bytes": 6_653_963,
+        "expected_size": 6_653_963,
+        "expected_sha256": "275225cf5f2425ce71c574cd1b3f3debea1a5d4069728d8fef0c320e40138832",
+    },
 }
 
 # Immutable files from doi:10.25452/figshare.plus.27993248.v1 (CC BY 4.0).

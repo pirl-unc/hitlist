@@ -502,3 +502,77 @@ sources:
   notes: GTEx_Analysis_2017-06-05_v8_RNASeQCv1.1.9_gene_median_tpm.gct.gz (56,200 GENCODE v26 genes across
     54 non-diseased human tissues). Values are median raw TPM across donors; log2_tpm is computed as log2(TPM
     + 1). Used for normal-tissue expression context and Tier-5 tissue surrogate resolution (#56).
+- source_id: HPA_v24_HEK293_gene
+  pmid: 25613900
+  reference: PMID:25613900 / Human Protein Atlas rna_celline.tsv.zip (HEK293)
+  study_label: Human Protein Atlas HEK293 gene TPM (20,162 Ensembl genes)
+  backend: packaged_rnaseq
+  granularity: gene
+  normalization: tpm
+  quantifier: kallisto
+  species: Homo sapiens
+  build_status: packaged
+  file: hek293_hpa_gene_tpm.csv.gz
+  cell_lines_covered:
+  - HEK293
+  license: CC BY-SA 3.0 (Human Protein Atlas)
+  notes: 'Complete 20,162-gene HEK293 expression profile extracted from SHA-256-verified Human Protein
+    Atlas rna_celline.tsv.zip (e5b11779308c2720...). Because HEK293 is an immortalized non-tumor line
+    absent from DepMap 24Q4, this packaged profile supplies Tier-1 RNA for HEK293 (e.g. Wolf-Levy 2018
+    MAPP) and Tier-2 parental RNA for HEK293T / Expi293F derivatives (e.g. Strazar 2023 HLA-II) (#56).'
+- source_id: HPA_v24_tissue_gene
+  pmid: 25613900
+  reference: PMID:25613900 / Human Protein Atlas rna_tissue_hpa.tsv.zip
+  study_label: Human Protein Atlas gene TPM across 40 normal human tissues
+  backend: hpa_tissue
+  granularity: gene
+  normalization: tpm
+  quantifier: kallisto
+  species: Homo sapiens
+  build_status: downloadable
+  download_key: hpa_v24_tissue_rna
+  cell_lines_covered:
+  - HPA:adipose tissue
+  - HPA:adrenal gland
+  - HPA:appendix
+  - HPA:bone marrow
+  - HPA:breast
+  - HPA:cerebral cortex
+  - HPA:cervix
+  - HPA:choroid plexus
+  - HPA:colon
+  - HPA:duodenum
+  - HPA:endometrium
+  - HPA:epididymis
+  - HPA:esophagus
+  - HPA:fallopian tube
+  - HPA:gallbladder
+  - HPA:heart muscle
+  - HPA:kidney
+  - HPA:liver
+  - HPA:lung
+  - HPA:lymph node
+  - HPA:ovary
+  - HPA:pancreas
+  - HPA:parathyroid gland
+  - HPA:placenta
+  - HPA:prostate
+  - HPA:rectum
+  - HPA:salivary gland
+  - HPA:seminal vesicle
+  - HPA:skeletal muscle
+  - HPA:skin
+  - HPA:small intestine
+  - HPA:smooth muscle
+  - HPA:spleen
+  - HPA:stomach
+  - HPA:testis
+  - HPA:thymus
+  - HPA:thyroid gland
+  - HPA:tongue
+  - HPA:tonsil
+  - HPA:urinary bladder
+  license: CC BY-SA 3.0 (Human Protein Atlas)
+  notes: rna_tissue_hpa.tsv.zip (20,162 Ensembl genes x 40 normal human tissues, SHA-256 275225cf5f2425ce...).
+    Supplies Tier-5 normal-tissue TPM for key immunological/epithelial organs absent from GTEx v8
+    (lymph node, thymus, bone marrow, tongue, gallbladder, tonsil, appendix, placenta) (#56).
