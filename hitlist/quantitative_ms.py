@@ -1210,59 +1210,91 @@ def resolve_quantitative_ms_sample_links(
     unique_attr = {k: next(iter(v)) for k, v in attr_candidates.items() if len(v) == 1}
     unique_label = {k: next(iter(v)) for k, v in label_candidates.items() if len(v) == 1}
 
-    q_pmids = (
-        pd.to_numeric(qms_df["pmid"], errors="coerce")
-        if "pmid" in qms_df.columns
-        else pd.Series(pd.NA, index=qms_df.index)
-    )
-    q_cls = (
-        qms_df["mhc_class"].astype("string").fillna("").str.strip()
-        if "mhc_class" in qms_df.columns
-        else pd.Series("", index=qms_df.index, dtype="string")
-    )
-    q_pool = (
-        qms_df["measured_pool"].astype("string").fillna("").str.strip()
-        if "measured_pool" in qms_df.columns
-        else pd.Series("", index=qms_df.index, dtype="string")
-    )
-    q_cond = (
-        qms_df["condition_id"].astype("string").fillna("").str.strip()
-        if "condition_id" in qms_df.columns
-        else pd.Series("", index=qms_df.index, dtype="string")
-    )
-    q_lbl = (
-        qms_df["sample_label"].astype("string").fillna("").str.strip().str.lower()
-        if "sample_label" in qms_df.columns
-        else pd.Series("", index=qms_df.index, dtype="string")
-    )
+    n_rows = len(qms_df)
 
-    resolved: list[str] = []
-    for cur, p_val, cls, pool, cond, lbl in zip(
-        existing.tolist(),
-        q_pmids.tolist(),
-        q_cls.tolist(),
-        q_pool.tolist(),
-        q_cond.tolist(),
-        q_lbl.tolist(),
-        strict=False,
+    def _factorize_str(col: str, *, lower: bool = False) -> tuple[np.ndarray, np.ndarray]:
+        if col not in qms_df.columns:
+            return np.zeros(n_rows, dtype=np.int32), np.array([""], dtype=object)
+        s = qms_df[col]
+        if isinstance(s.dtype, pd.CategoricalDtype) and len(s.cat.categories) > 0:
+            cats = s.cat.categories.astype("string").fillna("").str.strip()
+            if lower:
+                cats = cats.str.lower()
+            c_arr = np.asarray(cats, dtype=object)
+            c_codes, uniq = pd.factorize(pd.Index(c_arr, dtype=object), sort=False)
+            uniq_arr = np.asarray(uniq, dtype=object)
+            raw_c = s.cat.codes.to_numpy()
+            if (raw_c < 0).any():
+                empty_hits = np.flatnonzero(uniq_arr == "")
+                empty_c = int(empty_hits[0]) if empty_hits.size > 0 else len(uniq_arr)
+                if empty_hits.size == 0:
+                    uniq_arr = np.append(uniq_arr, "")
+                codes = np.where(raw_c >= 0, c_codes[np.maximum(raw_c, 0)], empty_c).astype(
+                    np.int32, copy=False
+                )
+            else:
+                codes = c_codes[raw_c].astype(np.int32, copy=False)
+            return codes, uniq_arr
+        cleaned = s.astype("string").fillna("").str.strip()
+        if lower:
+            cleaned = cleaned.str.lower()
+        codes, uniq = pd.factorize(cleaned, sort=False)
+        return codes.astype(np.int32, copy=False), np.asarray(uniq, dtype=object)
+
+    e_codes, e_uniq = _factorize_str("ms_sample_id")
+    cls_codes, cls_uniq = _factorize_str("mhc_class")
+    pool_codes, pool_uniq = _factorize_str("measured_pool")
+    cond_codes, cond_uniq = _factorize_str("condition_id")
+    lbl_codes, lbl_uniq = _factorize_str("sample_label", lower=True)
+
+    if "pmid" in qms_df.columns:
+        p_arr = pd.to_numeric(qms_df["pmid"], errors="coerce").to_numpy(
+            dtype=np.float64, na_value=np.nan
+        )
+        p_int = np.where(np.isfinite(p_arr), p_arr, -1).astype(np.int64)
+        p_codes_raw, p_uniq = pd.factorize(p_int, sort=False)
+        p_codes = p_codes_raw.astype(np.int32, copy=False)
+    else:
+        p_codes = np.zeros(n_rows, dtype=np.int32)
+        p_uniq = np.array([-1], dtype=np.int64)
+
+    mat = np.ascontiguousarray(
+        np.column_stack((e_codes, p_codes, cls_codes, pool_codes, cond_codes, lbl_codes))
+    )
+    view = mat.view(np.dtype((np.void, 24))).ravel()
+    t_codes, uniq_view = pd.factorize(view, sort=False)
+    n_uniq = len(uniq_view)
+    first_pos = np.empty(n_uniq, dtype=np.int64)
+    first_pos[t_codes[::-1]] = np.arange(n_rows - 1, -1, -1, dtype=np.int64)
+
+    resolved_uniq = np.empty(n_uniq, dtype=object)
+    for i, (cur, p_val, cls, pool, cond, lbl) in enumerate(
+        zip(
+            e_uniq[e_codes[first_pos]].tolist(),
+            p_uniq[p_codes[first_pos]].tolist(),
+            cls_uniq[cls_codes[first_pos]].tolist(),
+            pool_uniq[pool_codes[first_pos]].tolist(),
+            cond_uniq[cond_codes[first_pos]].tolist(),
+            lbl_uniq[lbl_codes[first_pos]].tolist(),
+            strict=False,
+        )
     ):
         if cur:
-            resolved.append(cur)
+            resolved_uniq[i] = cur
             continue
-        if pd.isna(p_val) or cls not in {"I", "II", "non-classical"} or pool in _NON_LINKABLE_POOLS:
-            resolved.append("")
+        if p_val < 0 or cls not in {"I", "II", "non-classical"} or pool in _NON_LINKABLE_POOLS:
+            resolved_uniq[i] = ""
             continue
-        p = int(p_val)
         matched = ""
-        if cond and (p, cls, cond) in unique_cond:
-            matched = unique_cond[(p, cls, cond)]
-        elif lbl and (p, cls, lbl) in unique_attr:
-            matched = unique_attr[(p, cls, lbl)]
-        elif lbl and (p, cls, lbl) in unique_label:
-            matched = unique_label[(p, cls, lbl)]
-        resolved.append(matched)
+        if cond and (p_val, cls, cond) in unique_cond:
+            matched = unique_cond[(p_val, cls, cond)]
+        elif lbl and (p_val, cls, lbl) in unique_attr:
+            matched = unique_attr[(p_val, cls, lbl)]
+        elif lbl and (p_val, cls, lbl) in unique_label:
+            matched = unique_label[(p_val, cls, lbl)]
+        resolved_uniq[i] = matched
 
-    return pd.Series(resolved, index=qms_df.index, dtype="string")
+    return pd.Series(resolved_uniq[t_codes], index=qms_df.index, dtype="string")
 
 
 def _finalize_quantitative_frame(df: pd.DataFrame) -> pd.DataFrame:

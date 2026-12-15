@@ -567,6 +567,9 @@ def _prepare_quantitative_binding_task(
     max_peptide_length: int,
     require_positive_values: bool,
     exclude_unit_suspect: bool = False,
+    prequalified: pd.DataFrame | None = None,
+    prequalified_bundle_info: dict[str, object] | None = None,
+    include_excluded: bool = True,
 ) -> TrainingTableSelection:
     if blank_inequality_policy not in {"treat_as_exact", "exclude"}:
         raise ValueError("blank_inequality_policy must be 'treat_as_exact' or 'exclude'")
@@ -575,9 +578,13 @@ def _prepare_quantitative_binding_task(
     if not allowed_endpoints:
         raise ValueError("endpoints must be nonempty")
 
-    df, bundle_info = _load_source_frame(source, default_evidence_kind="binding")
-    binding_df = df[df["evidence_kind"].astype("string").eq("binding")].reset_index(drop=True)
-    qualified = qualify_binding_measurements(binding_df)
+    if prequalified is not None:
+        qualified = prequalified
+        bundle_info = prequalified_bundle_info
+    else:
+        df, bundle_info = _load_source_frame(source, default_evidence_kind="binding")
+        binding_df = df[df["evidence_kind"].astype("string").eq("binding")].reset_index(drop=True)
+        qualified = qualify_binding_measurements(binding_df)
 
     target_class = normalize_mhc_class_token(mhc_class) if mhc_class else ""
     target_species = (
@@ -728,7 +735,7 @@ def _prepare_quantitative_binding_task(
     resolved_classes: list[str] = []
     resolved_species: list[str] = []
 
-    for idx, (raw_rest, pep) in enumerate(zip(restrictions, peptides)):
+    for idx, (raw_rest, pep) in enumerate(zip(restrictions.tolist(), peptides.tolist())):
         fam = families[idx]
         if non_pep[idx]:
             reasons.append("non_peptide_ligand")
@@ -860,14 +867,28 @@ def _prepare_quantitative_binding_task(
 
     reason_series = pd.Series(reasons, index=qualified.index, dtype="string")
     ok_mask = reason_series.eq("")
+    ok_arr = ok_mask.to_numpy(dtype=bool)
+    ok_positions = np.flatnonzero(ok_arr)
 
-    acc_src = qualified.loc[ok_mask].copy()
-    ok_positions = np.flatnonzero(ok_mask.to_numpy(dtype=bool))
+    acc_source_cols = [
+        c
+        for c in dict.fromkeys(
+            [
+                *accepted_columns,
+                "binding_endpoint_family",
+                "quantitative_value",
+                "measurement_units",
+                "measurement_inequality",
+            ]
+        )
+        if c in qualified.columns
+    ]
+    acc_src = qualified.iloc[ok_positions][acc_source_cols].copy()
     acc_src["allele"] = pd.Series(
         [resolved_alleles[i] for i in ok_positions], index=acc_src.index, dtype="string"
     )
     acc_src["mhc_restriction"] = acc_src["allele"]
-    acc_src["reported_mhc_restriction"] = restrictions.loc[ok_mask]
+    acc_src["reported_mhc_restriction"] = restrictions.iloc[ok_positions]
     acc_src["allele_completeness"] = pd.Series(
         [completeness_vals[i] for i in ok_positions], index=acc_src.index, dtype="string"
     )
@@ -877,7 +898,7 @@ def _prepare_quantitative_binding_task(
     acc_src["mhc_species"] = pd.Series(
         [resolved_species[i] for i in ok_positions], index=acc_src.index, dtype="string"
     )
-    acc_src["peptide"] = peptides.loc[ok_mask].str.strip().str.upper()
+    acc_src["peptide"] = peptides.iloc[ok_positions].str.strip().str.upper()
     acc_src["measurement_value"] = pd.Series(
         std_vals[ok_positions], index=acc_src.index, dtype="float64"
     )
@@ -913,7 +934,7 @@ def _prepare_quantitative_binding_task(
     acc_src["raw_measurement_unit"] = raw_units_series
     acc_src["raw_measurement_units"] = raw_units_series
     acc_src["raw_measurement_inequality"] = (
-        qualified.loc[ok_mask, "measurement_inequality"].astype("string").fillna("")
+        qualified["measurement_inequality"].iloc[ok_positions].astype("string").fillna("")
         if "measurement_inequality" in qualified.columns
         else ""
     )
@@ -922,22 +943,38 @@ def _prepare_quantitative_binding_task(
             acc_src[col] = ""
     accepted = acc_src[accepted_columns].reset_index(drop=True)
 
-    excl_src = qualified.loc[~ok_mask].copy()
-    excl_src["exclusion_reason"] = reason_series.loc[~ok_mask]
-    excl_src["measurement_value"] = (
-        pd.to_numeric(excl_src["quantitative_value"], errors="coerce")
-        if "quantitative_value" in excl_src.columns
-        else np.nan
-    )
-    excl_src["measurement_unit"] = (
-        excl_src["measurement_units"].astype("string").fillna("")
-        if "measurement_units" in excl_src.columns
-        else ""
-    )
-    for col in excluded_columns:
-        if col not in excl_src.columns:
-            excl_src[col] = np.nan if col in {"quantitative_value", "measurement_value"} else ""
-    excluded = excl_src[excluded_columns].reset_index(drop=True)
+    excl_positions = np.flatnonzero(~ok_arr)
+    excl_reason_counts = dict(sorted(Counter(reasons[i] for i in excl_positions).items()))
+    if include_excluded:
+        excl_source_cols = [
+            c
+            for c in dict.fromkeys(
+                [
+                    *excluded_columns,
+                    "quantitative_value",
+                    "measurement_units",
+                ]
+            )
+            if c in qualified.columns
+        ]
+        excl_src = qualified.iloc[excl_positions][excl_source_cols].copy()
+        excl_src["exclusion_reason"] = reason_series.iloc[excl_positions]
+        excl_src["measurement_value"] = (
+            pd.to_numeric(excl_src["quantitative_value"], errors="coerce")
+            if "quantitative_value" in excl_src.columns
+            else np.nan
+        )
+        excl_src["measurement_unit"] = (
+            excl_src["measurement_units"].astype("string").fillna("")
+            if "measurement_units" in excl_src.columns
+            else ""
+        )
+        for col in excluded_columns:
+            if col not in excl_src.columns:
+                excl_src[col] = np.nan if col in {"quantitative_value", "measurement_value"} else ""
+        excluded = excl_src[excluded_columns].reset_index(drop=True)
+    else:
+        excluded = pd.DataFrame(columns=excluded_columns)
 
     pmid_count = (
         int(pd.to_numeric(accepted["pmid"], errors="coerce").dropna().nunique())
@@ -961,7 +998,7 @@ def _prepare_quantitative_binding_task(
         "source_bundle": bundle_info,
         "n_input_candidate_rows": len(qualified),
         "n_accepted_rows": len(accepted),
-        "n_excluded_rows": len(excluded),
+        "n_excluded_rows": len(excl_positions),
         "n_unique_peptides": int(accepted["peptide"].nunique()),
         "n_unique_alleles": int(accepted["allele"].nunique()),
         "n_unique_pmids": pmid_count,
@@ -972,7 +1009,7 @@ def _prepare_quantitative_binding_task(
         "by_assay_preparation": dict(
             sorted(Counter(accepted["assay_preparation"].astype("string")).items())
         ),
-        "by_exclusion_reason": dict(sorted(Counter(excluded["exclusion_reason"]).items())),
+        "by_exclusion_reason": excl_reason_counts,
     }
     return TrainingTableSelection(accepted=accepted, excluded=excluded, summary=summary)
 
@@ -992,6 +1029,9 @@ def prepare_affinity_training_data(
     min_peptide_length: int = 5,
     max_peptide_length: int = 45,
     exclude_unit_suspect: bool = False,
+    prequalified: pd.DataFrame | None = None,
+    prequalified_bundle_info: dict[str, object] | None = None,
+    include_excluded: bool = True,
 ) -> TrainingTableSelection:
     """Prepare molar binding-affinity rows (in ``nM``) for MHCflurry or Presto.
 
@@ -1049,6 +1089,9 @@ def prepare_affinity_training_data(
         max_peptide_length=max_peptide_length,
         require_positive_values=True,
         exclude_unit_suspect=exclude_unit_suspect,
+        prequalified=prequalified,
+        prequalified_bundle_info=prequalified_bundle_info,
+        include_excluded=include_excluded,
     )
 
 
@@ -1067,6 +1110,9 @@ def prepare_stability_training_data(
     min_peptide_length: int = 5,
     max_peptide_length: int = 45,
     exclude_unit_suspect: bool = False,
+    prequalified: pd.DataFrame | None = None,
+    prequalified_bundle_info: dict[str, object] | None = None,
+    include_excluded: bool = True,
 ) -> TrainingTableSelection:
     """Prepare pMHC stability rows (half-life in ``min``, Tm in ``celsius``) for Presto.
 
@@ -1082,7 +1128,15 @@ def prepare_stability_training_data(
             f"Unsupported stability endpoints {sorted(invalid)}; "
             f"choose from {KINETIC_STABILITY_ENDPOINTS}"
         )
-    raw_df, _ = _load_source_frame(source, default_evidence_kind="binding")
+    if prequalified is not None:
+        raw_df = prequalified
+        bundle_info = prequalified_bundle_info
+    else:
+        raw_df, bundle_info = _load_source_frame(source, default_evidence_kind="binding")
+        binding_df = raw_df[raw_df["evidence_kind"].astype("string").eq("binding")].reset_index(
+            drop=True
+        )
+        prequalified = qualify_binding_measurements(binding_df)
     selection = _prepare_quantitative_binding_task(
         raw_df,
         task_name="mhc_stability",
@@ -1099,6 +1153,9 @@ def prepare_stability_training_data(
         max_peptide_length=max_peptide_length,
         require_positive_values=False,
         exclude_unit_suspect=exclude_unit_suspect,
+        prequalified=prequalified,
+        prequalified_bundle_info=bundle_info,
+        include_excluded=include_excluded,
     )
     from .stability_context import STABILITY_COVARIATE_COLUMNS, extract_biophysical_covariates
 
@@ -1110,22 +1167,27 @@ def prepare_stability_training_data(
             )
     else:
         raw_lookup: dict[str, tuple[str, str]] = {}
-        if "evidence_row_id" in raw_df.columns:
-            c_col = (
-                raw_df["assay_comments"].astype("string").fillna("").tolist()
-                if "assay_comments" in raw_df.columns
-                else [""] * len(raw_df)
-            )
-            s_col = (
-                raw_df["source"].astype("string").fillna("").tolist()
-                if "source" in raw_df.columns
-                else [""] * len(raw_df)
-            )
-            for rid, cm, sc in zip(
-                raw_df["evidence_row_id"].astype("string").fillna("").tolist(), c_col, s_col
-            ):
-                if rid and rid not in raw_lookup:
-                    raw_lookup[rid] = (cm, sc)
+        if "evidence_row_id" in raw_df.columns and "evidence_row_id" in acc.columns:
+            wanted_ids = set(acc["evidence_row_id"].astype("string").fillna("").tolist()) - {""}
+            raw_ids_s = raw_df["evidence_row_id"].astype("string").fillna("")
+            hit_mask = raw_ids_s.isin(wanted_ids)
+            if hit_mask.any():
+                raw_sub = raw_df.loc[hit_mask]
+                c_col = (
+                    raw_sub["assay_comments"].astype("string").fillna("").tolist()
+                    if "assay_comments" in raw_sub.columns
+                    else [""] * len(raw_sub)
+                )
+                s_col = (
+                    raw_sub["source"].astype("string").fillna("").tolist()
+                    if "source" in raw_sub.columns
+                    else [""] * len(raw_sub)
+                )
+                for rid, cm, sc in zip(
+                    raw_ids_s.loc[hit_mask].tolist(), c_col, s_col, strict=False
+                ):
+                    if rid and rid not in raw_lookup:
+                        raw_lookup[rid] = (cm, sc)
 
         methods = (
             acc["assay_method"].astype("string").fillna("").tolist()

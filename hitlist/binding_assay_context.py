@@ -1200,38 +1200,58 @@ def canonical_binding_study_id(df: pd.DataFrame) -> pd.Series:
     if len(df) == 0:
         return pd.Series(dtype="string")
 
+    n_rows = len(df)
     pmid_num = _pick_numeric_series(df, ("pmid", "source_pmid"))
-    refs = _pick_series(df, ("reference_iri",))
-    subs = _pick_series(df, ("submission_id",))
-    sources = _pick_series(df, ("source", "source_dataset"))
+    pmid_arr = pmid_num.to_numpy(dtype=np.float64, na_value=np.nan)
+    valid_pmid = np.isfinite(pmid_arr) & (pmid_arr > 0)
 
-    out = pd.Series("", index=df.index, dtype="string")
-    valid_pmid = pmid_num.notna() & np.isfinite(pmid_num) & (pmid_num > 0)
+    out_arr = np.full(n_rows, "", dtype=object)
     if valid_pmid.any():
-        out.loc[valid_pmid] = "pmid:" + pmid_num.loc[valid_pmid].astype("int64").astype("string")
+        p_ints = pmid_arr[valid_pmid].astype(np.int64)
+        p_codes, p_uniq = pd.factorize(p_ints, sort=False)
+        p_labels = np.array([f"pmid:{int(v)}" for v in p_uniq.tolist()], dtype=object)
+        out_arr[valid_pmid] = p_labels[p_codes]
 
-    need = out.eq("")
-    if need.any():
-        has_ref = need & refs.ne("")
+    need_mask = ~valid_pmid
+    if need_mask.any():
+        refs = _pick_series(df, ("reference_iri",))
+        need_pos = np.flatnonzero(need_mask)
+        sub_refs = refs.iloc[need_pos]
+        has_ref = sub_refs.ne("").to_numpy(dtype=bool)
         if has_ref.any():
-            uniq_refs = refs.loc[has_ref].unique().tolist()
-            ref_map = {r: _canonical_study_id_from_ref(str(r)) for r in uniq_refs}
-            out.loc[has_ref] = refs.loc[has_ref].map(ref_map).astype("string")
+            ref_pos = need_pos[has_ref]
+            r_codes, r_uniq = pd.factorize(sub_refs.iloc[np.flatnonzero(has_ref)], sort=False)
+            r_labels = np.array(
+                [_canonical_study_id_from_ref(str(r)) for r in r_uniq.tolist()], dtype=object
+            )
+            out_arr[ref_pos] = r_labels[r_codes]
+            need_mask[ref_pos] = out_arr[ref_pos] == ""
 
-    need = out.eq("")
-    if need.any():
-        has_sub = need & subs.ne("")
+    if need_mask.any():
+        subs = _pick_series(df, ("submission_id",))
+        need_pos = np.flatnonzero(need_mask)
+        sub_vals = subs.iloc[need_pos]
+        has_sub = sub_vals.ne("").to_numpy(dtype=bool)
         if has_sub.any():
-            out.loc[has_sub] = "iedb_submission:" + subs.loc[has_sub]
+            sub_pos = need_pos[has_sub]
+            s_codes, s_uniq = pd.factorize(sub_vals.iloc[np.flatnonzero(has_sub)], sort=False)
+            s_labels = np.array([f"iedb_submission:{s}" for s in s_uniq.tolist()], dtype=object)
+            out_arr[sub_pos] = s_labels[s_codes]
+            need_mask[sub_pos] = False
 
-    need = out.eq("")
-    if need.any():
-        has_src = need & sources.ne("")
+    if need_mask.any():
+        sources = _pick_series(df, ("source", "source_dataset"))
+        need_pos = np.flatnonzero(need_mask)
+        src_vals = sources.iloc[need_pos]
+        has_src = src_vals.ne("").to_numpy(dtype=bool)
         if has_src.any():
-            out.loc[has_src] = "source:" + sources.loc[has_src]
+            src_pos = need_pos[has_src]
+            sc_codes, sc_uniq = pd.factorize(src_vals.iloc[np.flatnonzero(has_src)], sort=False)
+            sc_labels = np.array([f"source:{s}" for s in sc_uniq.tolist()], dtype=object)
+            out_arr[src_pos] = sc_labels[sc_codes]
+            need_mask[src_pos] = False
 
-    need = out.eq("")
-    if need.any():
-        out.loc[need] = "unknown_study"
+    if need_mask.any():
+        out_arr[need_mask] = "unknown_study"
 
-    return out
+    return pd.Series(out_arr, index=df.index, dtype="string")

@@ -159,6 +159,9 @@ def atomic_write_parquet(
     row_group_size: int | None = None,
     column_types: Mapping[str, object] | None = None,
     standardize_types: bool = True,
+    compression: str | None = None,
+    compression_level: int | None = None,
+    use_dictionary: bool | Sequence[str] | None = None,
 ) -> Path:
     """Write ``df`` to a sibling ``.partial`` file, then rename over ``path``.
 
@@ -194,7 +197,15 @@ def atomic_write_parquet(
     if metadata:
         table = table.replace_schema_metadata({**(table.schema.metadata or {}), **metadata})
     partial = path.with_suffix(path.suffix + ".partial")
-    write_kwargs = {"row_group_size": row_group_size} if row_group_size else {}
+    write_kwargs: dict[str, object] = {}
+    if row_group_size:
+        write_kwargs["row_group_size"] = row_group_size
+    if compression is not None:
+        write_kwargs["compression"] = compression
+    if compression_level is not None:
+        write_kwargs["compression_level"] = compression_level
+    if use_dictionary is not None:
+        write_kwargs["use_dictionary"] = use_dictionary
     pq.write_table(table, partial, **write_kwargs)
     partial.replace(path)
     return path

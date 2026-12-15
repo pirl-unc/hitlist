@@ -648,3 +648,86 @@ def test_real_corpus_binding_qualification_conserves_all_rows():
     hl_accepted = stab.accepted[stab.accepted["measurement_kind"] == "half_life"]
     assert (hl_accepted["measurement_value"] > 0).all()
     assert not stab.accepted["allele_completeness"].str.startswith("mutant_").any()
+
+
+def test_prequalified_and_skip_excluded_matches_direct_path():
+    """Shared prequalified binding frame + include_excluded=False preserves exact parity (#63)."""
+    from hitlist.model_training import _load_source_frame
+
+    df = pd.DataFrame(
+        [
+            {
+                "evidence_row_id": "r1",
+                "evidence_source_id": "iedb",
+                "provenance_id": "obs:1",
+                "peptide": "SIINFEKL",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "response_measured": "half maximal inhibitory concentration (IC50)",
+                "quantitative_value": 12.5,
+                "measurement_units": "nM",
+                "measurement_inequality": "=",
+                "assay_method": "purified MHC/competitive/radioactivity",
+                "pmid": 12345678,
+            },
+            {
+                "evidence_row_id": "r2",
+                "evidence_source_id": "iedb",
+                "provenance_id": "obs:2",
+                "peptide": "GILGFVFTL",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "response_measured": "dissociation constant KD",
+                "quantitative_value": -5.0,
+                "measurement_units": "nM",
+                "measurement_inequality": "=",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "pmid": 12345678,
+            },
+            {
+                "evidence_row_id": "r3",
+                "evidence_source_id": "iedb",
+                "provenance_id": "obs:3",
+                "peptide": "NLVPMVATV",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "response_measured": "half life",
+                "quantitative_value": 45.0,
+                "measurement_units": "min",
+                "measurement_inequality": "=",
+                "assay_method": "purified MHC/direct/radioactivity",
+                "assay_comments": "37 C",
+                "source": "iedb",
+                "pmid": 12345678,
+            },
+        ]
+    )
+    loaded, binfo = _load_source_frame(df, default_evidence_kind="binding")
+    preq = qualify_binding_measurements(loaded)
+
+    aff_direct = prepare_affinity_training_data(df, species="all")
+    aff_fast = prepare_affinity_training_data(
+        preq,
+        species="all",
+        prequalified=preq,
+        prequalified_bundle_info=binfo,
+        include_excluded=False,
+    )
+    assert aff_fast.accepted.equals(aff_direct.accepted)
+    assert aff_fast.summary == aff_direct.summary
+    assert aff_fast.excluded.empty
+
+    stab_direct = prepare_stability_training_data(df, species="all")
+    stab_fast = prepare_stability_training_data(
+        preq,
+        species="all",
+        prequalified=preq,
+        prequalified_bundle_info=binfo,
+        include_excluded=False,
+    )
+    assert stab_fast.accepted.equals(stab_direct.accepted)
+    assert stab_fast.summary == stab_direct.summary
+    assert stab_fast.excluded.empty
