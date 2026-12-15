@@ -575,6 +575,20 @@ def validate_quantitative_ms_frame(df: pd.DataFrame) -> None:
     if invalid_scales:
         raise ValueError(f"Invalid quantity_scale value(s): {sorted(invalid_scales)}")
 
+    from .curation import STRINGIFIED_NULL_ALLELE_TOKENS
+
+    raw_allele_vals = df["mhc_allele_set"].astype("string").fillna("").unique().tolist()
+    bad_null_alleles = [
+        tok
+        for cell in raw_allele_vals
+        for tok in str(cell).replace(",", ";").split(";")
+        if tok.strip().casefold() in STRINGIFIED_NULL_ALLELE_TOKENS
+    ]
+    if bad_null_alleles:
+        raise ValueError(
+            f"Stringified null token(s) in quantitative_ms.mhc_allele_set: {sorted(set(bad_null_alleles))}"
+        )
+
     # Invariant: copies_per_cell quantity_kind cannot carry arbitrary_intensity or peak_area unit.
     kind_s = df["quantity_kind"].astype("string").fillna("")
     unit_s = df["measurement_unit"].astype("string").fillna("")
@@ -1322,7 +1336,10 @@ def _finalize_quantitative_frame(df: pd.DataFrame) -> pd.DataFrame:
                 out[col] = df[col].astype("string").fillna("")
             else:
                 out[col] = pd.Series("", index=df.index, dtype="string")
+    from .curation import canonicalize_mhc_allele_set_series
+
     out = out.reset_index(drop=True)
+    out["mhc_allele_set"] = canonicalize_mhc_allele_set_series(out["mhc_allele_set"])
     _apply_partial_pathway_defaults(out)
     _apply_shotgun_metadata_defaults(out)
     _apply_quantitative_ms_lod_defaults(out)
@@ -1695,7 +1712,9 @@ def normalize_nanaware_lymph_package(package_dir: str | Path) -> pd.DataFrame:
             nana_allele_set = ""
         else:
             nana_mhc_class = str(c_info.get("mhc_class") or "II")
-            nana_allele_set = "H2-IAb" if raw_mhc.startswith("H-2-IAb_capture_context") else raw_mhc
+            nana_allele_set = (
+                "H2-AA*b/AB*b" if raw_mhc.startswith("H-2-IAb_capture_context") else raw_mhc
+            )
 
         rows.append(
             {
@@ -2193,12 +2212,14 @@ def normalize_perturbation_quantities_package(package_dir: str | Path) -> pd.Dat
         )
         locator = str(rec.get("source_locator") or "")
         src_file = locator.split("#", 1)[0] if "#" in locator else ""
-        allele_set = str(
-            c_info.get("cellular_mhc_genotype")
-            or c_info.get("candidate_mhc_set")
-            or c_info.get("reported_mhc")
-            or ""
-        )
+        allele_set = ""
+        for cand_key in ("cellular_mhc_genotype", "candidate_mhc_set", "reported_mhc"):
+            cand_val = c_info.get(cand_key)
+            if cand_val is not None and pd.notna(cand_val):
+                cand_text = str(cand_val).strip()
+                if cand_text and cand_text.casefold() not in {"nan", "none", "null", "na"}:
+                    allele_set = ";".join(cand_text.split()) if ";" not in cand_text else cand_text
+                    break
         mod_raw = str(f_info.get("modified_sequence_raw") or "")
         mods_text = mod_raw if mod_raw and mod_raw != pep else ""
         parent_raw = str(f_info.get("protein_label_raw") or f_info.get("gene_symbol_raw") or "")
@@ -6615,7 +6636,7 @@ def parse_motz_2022_pig_sla_supplement(source_dir: str | Path) -> pd.DataFrame:
             "source_organism": src_orgs,
             "mhc_species": "Sus scrofa",
             "mhc_class": "I",
-            "mhc_allele_set": "SLA class I",
+            "mhc_allele_set": "SLA-1*07;SLA-1*08;SLA-1*12;SLA-1*13;SLA-2*06;SLA-2*10;SLA-3*04;SLA-3*05",
             "measured_pool": "hla_class_i_elution",
             "quantification_method": "DDA_PeptideShaker_PSM_count",
             "peptide": peps,

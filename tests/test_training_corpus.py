@@ -562,3 +562,65 @@ def test_pkg_version_hitlist_uses_module_version():
     from hitlist.training_corpus import _pkg_version
 
     assert _pkg_version("hitlist") == hitlist.__version__
+
+
+def test_training_corpus_5mod_alleles_and_canonicalization(tmp_path: Path) -> None:
+    """alleles.parquet covers all 5 fact tables with canonical mhcgnomes tokens and catches orphans."""
+    import hashlib
+
+    bundle, pa_path, qms_path = _write_synthetic_bundle(tmp_path)
+
+    # Add alleles that ONLY exist in processing_assays (chicken BF2) and quantitative_ms (non-canonical DP pair + H2-IAb)
+    pa_df = pd.read_parquet(pa_path)
+    pa_df["mhc_allele_set"] = ["Gaga-BF2*21:01"]
+    pa_df.to_parquet(pa_path, index=False)
+
+    qms_df = pd.read_parquet(qms_path)
+    qms_df["mhc_allele_set"] = ["HLA-DPA1*01:03/HLA-DPB1*04:01;H2-IAb;nan"]
+    qms_df.to_parquet(qms_path, index=False)
+
+    out_dir = tmp_path / "exported_5mod"
+    export_training_corpus(
+        out_dir,
+        split_fractions=(0.5, 0.25, 0.25),
+        bundle_dir=bundle,
+        processing_assays_file=pa_path,
+        quantitative_ms_file=qms_path,
+    )
+    receipt = verify_training_corpus(out_dir)
+    assert receipt["verified"] is True
+
+    # Confirm canonicalization in exported processing_assays & quantitative_ms
+    pa_out = pd.read_parquet(out_dir / "processing_assays.parquet")
+    assert pa_out.iloc[0]["mhc_allele_set"] == "Gaga-BF2*021:01"
+    qms_out = pd.read_parquet(out_dir / "quantitative_ms.parquet")
+    assert qms_out.iloc[0]["mhc_allele_set"] == "HLA-DPA1*01:03/DPB1*04:01;H2-AA*b/AB*b"
+
+    # Confirm alleles.parquet covers every allele across all 5 fact tables + new count columns
+    alleles_out = pd.read_parquet(out_dir / "alleles.parquet").set_index("allele")
+    assert "n_processing_assay_peptides" in alleles_out.columns
+    assert "n_quantitative_ms_peptides" in alleles_out.columns
+    for expected in (
+        "HLA-A*02:01",
+        "HLA-B*40:01",
+        "H2-AA*b/AB*b",
+        "Gaga-BF2*021:01",
+        "HLA-DPA1*01:03/DPB1*04:01",
+    ):
+        assert expected in alleles_out.index
+    assert int(alleles_out.loc["Gaga-BF2*021:01", "n_processing_assay_peptides"]) == 1
+    assert int(alleles_out.loc["HLA-DPA1*01:03/DPB1*04:01", "n_quantitative_ms_peptides"]) == 1
+    assert receipt["n_alleles"] == len(alleles_out)
+
+    # Confirm verify_training_corpus catches an orphan allele missing from alleles.parquet
+    trimmed = alleles_out.drop(index=["Gaga-BF2*021:01"]).reset_index()
+    trimmed.to_parquet(out_dir / "alleles.parquet", index=False)
+    mf_path = out_dir / "manifest.json"
+    mf_data = json.loads(mf_path.read_text())
+    raw = (out_dir / "alleles.parquet").read_bytes()
+    mf_data["files"]["alleles.parquet"]["sha256"] = hashlib.sha256(raw).hexdigest()
+    mf_data["files"]["alleles.parquet"]["size_bytes"] = len(raw)
+    mf_data["files"]["alleles.parquet"]["n_rows"] = len(trimmed)
+    mf_path.write_text(json.dumps(mf_data, indent=2) + "\n")
+    with pytest.raises(ValueError, match="orphan allele"):
+        verify_training_corpus(out_dir)

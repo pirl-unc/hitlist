@@ -1863,6 +1863,333 @@ def build_alleles_table(
     ).reset_index(drop=True)
 
 
+class AlleleStatsAccumulator:
+    """Streaming per-allele peptide & study counter across all 5 hitlist modalities.
+
+    Accumulates deduplicated 64-bit peptide hashes per canonical ``mhcgnomes``
+    allele across chunked/streamed fact tables (MS presentation, binding/stability,
+    processing assays, quantitative MS, and optional other assays) so memory
+    stays bounded while ``alleles.parquet`` covers 100% of canonical allele tokens.
+    """
+
+    COLUMNS: tuple[str, ...] = (
+        "allele",
+        "mhc_species",
+        "species_taxon_id",
+        "mhc_class",
+        "gene",
+        "allele_resolution",
+        "is_accessioned",
+        "n_ms_monoallelic_peptides",
+        "n_ms_multiallelic_peptides",
+        "n_binding_peptides",
+        "n_other_assay_peptides",
+        "n_processing_assay_peptides",
+        "n_quantitative_ms_peptides",
+        "n_studies",
+    )
+
+    def __init__(self) -> None:
+        self._ms_mono: dict[str, list[np.ndarray]] = {}
+        self._ms_multi: dict[str, list[np.ndarray]] = {}
+        self._binding: dict[str, list[np.ndarray]] = {}
+        self._other: dict[str, list[np.ndarray]] = {}
+        self._processing_assays: dict[str, list[np.ndarray]] = {}
+        self._quantitative_ms: dict[str, list[np.ndarray]] = {}
+        self._studies: dict[str, set[str]] = {}
+
+    def update(self, frame: pd.DataFrame | None, *, mode: str) -> None:
+        """Accumulate per-allele stats from a single fact-table chunk."""
+        if frame is None or frame.empty or "peptide" not in frame.columns:
+            return
+        from .curation import STRINGIFIED_NULL_ALLELE_TOKENS
+
+        n_rows = len(frame)
+        pep_ser = frame["peptide"].astype("string").fillna("").str.strip()
+        pep_nonempty = pep_ser.ne("").to_numpy(dtype=bool)
+        aset_codes, aset_uniq = _encode_str_codes(
+            frame["mhc_allele_set"] if "mhc_allele_set" in frame.columns else None, n_rows
+        )
+        rest_codes, rest_uniq = _encode_str_codes(
+            frame["mhc_restriction"] if "mhc_restriction" in frame.columns else None, n_rows
+        )
+        aset_nonempty = np.array([bool(v) for v in aset_uniq], dtype=bool)[aset_codes]
+        rest_nonempty = np.array([bool(v) for v in rest_uniq], dtype=bool)[rest_codes]
+        valid = pep_nonempty & (aset_nonempty | rest_nonempty)
+        if not valid.any():
+            return
+
+        v_pos = np.flatnonzero(valid)
+        pep_local_raw, pep_local_uniq_raw = pd.factorize(pep_ser.iloc[v_pos], sort=False)
+        pep_local = pep_local_raw.astype(np.int32, copy=False)
+        pep_local_uniq_str = np.asarray(pep_local_uniq_raw, dtype=object)
+        pep_local_uniq = np.fromiter(
+            (
+                int.from_bytes(
+                    hashlib.blake2b(str(p).encode("utf-8"), digest_size=8).digest(), "little"
+                )
+                for p in pep_local_uniq_str.tolist()
+            ),
+            dtype=np.uint64,
+            count=len(pep_local_uniq_str),
+        )
+
+        n_aset = len(aset_uniq)
+        v_aset_ok = aset_nonempty[v_pos]
+        v_pool_raw = np.where(v_aset_ok, aset_codes[v_pos], rest_codes[v_pos] + n_aset)
+        pool_codes_raw, pool_uniq_idx = pd.factorize(v_pool_raw, sort=False)
+        pool_codes = pool_codes_raw.astype(np.int32, copy=False)
+        pool_strings = [
+            str(aset_uniq[idx]) if idx < n_aset else str(rest_uniq[idx - n_aset])
+            for idx in pool_uniq_idx.tolist()
+        ]
+
+        pool_parsed: list[list[tuple[str, bool, str]]] = []
+        for pool_str in pool_strings:
+            tokens = [
+                tok
+                for tok in parse_allele_set(pool_str)
+                if tok.casefold() not in STRINGIFIED_NULL_ALLELE_TOKENS
+            ]
+            parsed_toks: list[tuple[str, bool, str]] = []
+            is_single = len(tokens) == 1
+            for tok in tokens:
+                meta = _parse_allele_metadata(tok)
+                canon = str(meta["allele"])
+                if canon and canon.casefold() not in STRINGIFIED_NULL_ALLELE_TOKENS:
+                    parsed_toks.append((canon, is_single, str(meta["allele_resolution"])))
+            pool_parsed.append(parsed_toks)
+
+        if mode == "ms":
+            v_mono = _bool_series(frame, "is_monoallelic").to_numpy(dtype=bool)[v_pos]
+            pm_key = (pool_codes.astype(np.uint64) << np.uint64(1)) | v_mono.astype(np.uint64)
+            packed = (pm_key << np.uint64(32)) | pep_local.astype(np.uint64)
+            uniq_packed = np.unique(packed)
+            u_pm = uniq_packed >> np.uint64(32)
+            u_pep_idx = (uniq_packed & np.uint64(0xFFFFFFFF)).astype(np.int32)
+            splits = np.flatnonzero(np.diff(u_pm)) + 1
+            starts = np.concatenate(([0], splits))
+            ends = np.concatenate((splits, [len(u_pm)]))
+            for s_idx, e_idx in zip(starts.tolist(), ends.tolist(), strict=False):
+                pm_val = int(u_pm[s_idx])
+                p_idx = pm_val >> 1
+                mono_flag = bool(pm_val & 1)
+                toks = pool_parsed[p_idx]
+                if not toks:
+                    continue
+                chunk = pep_local_uniq[u_pep_idx[s_idx:e_idx]]
+                for canon, is_single, res in toks:
+                    is_specific = res in {"four_digit", "two_digit"}
+                    is_mono_entry = is_single and is_specific and (mono_flag or res == "four_digit")
+                    target = self._ms_mono if is_mono_entry else self._ms_multi
+                    target.setdefault(canon, []).append(chunk)
+        else:
+            mode_targets = {
+                "binding": self._binding,
+                "stability": self._binding,
+                "other": self._other,
+                "processing_assays": self._processing_assays,
+                "quantitative_ms": self._quantitative_ms,
+            }
+            if mode not in mode_targets:
+                raise ValueError(f"Unsupported allele stats mode: {mode!r}")
+            target = mode_targets[mode]
+            packed = (pool_codes.astype(np.uint64) << np.uint64(32)) | pep_local.astype(np.uint64)
+            uniq_packed = np.unique(packed)
+            u_pool = (uniq_packed >> np.uint64(32)).astype(np.int32)
+            u_pep_idx = (uniq_packed & np.uint64(0xFFFFFFFF)).astype(np.int32)
+            splits = np.flatnonzero(np.diff(u_pool)) + 1
+            starts = np.concatenate(([0], splits))
+            ends = np.concatenate((splits, [len(u_pool)]))
+            for s_idx, e_idx in zip(starts.tolist(), ends.tolist(), strict=False):
+                toks = pool_parsed[int(u_pool[s_idx])]
+                if not toks:
+                    continue
+                chunk = pep_local_uniq[u_pep_idx[s_idx:e_idx]]
+                for canon, _, _ in toks:
+                    target.setdefault(canon, []).append(chunk)
+
+        if "study_id" in frame.columns:
+            st_ser = frame["study_id"].iloc[v_pos].astype("string").fillna("").str.strip()
+            has_st = st_ser.ne("").to_numpy(dtype=bool)
+            if has_st.any():
+                s_pool = pool_codes[has_st]
+                s_codes_raw, s_uniq = pd.factorize(
+                    st_ser.to_numpy(dtype=object)[has_st], sort=False
+                )
+                s_uniq_arr = np.asarray(s_uniq, dtype=object)
+                sp_packed = (s_pool.astype(np.uint64) << np.uint64(32)) | s_codes_raw.astype(
+                    np.uint64
+                )
+                uniq_sp = np.unique(sp_packed)
+                sp_pool = (uniq_sp >> np.uint64(32)).astype(np.int32)
+                sp_st = s_uniq_arr[(uniq_sp & np.uint64(0xFFFFFFFF)).astype(np.int64)]
+                splits = np.flatnonzero(np.diff(sp_pool)) + 1
+                starts = np.concatenate(([0], splits))
+                ends = np.concatenate((splits, [len(sp_pool)]))
+                for s_idx, e_idx in zip(starts.tolist(), ends.tolist(), strict=False):
+                    toks = pool_parsed[int(sp_pool[s_idx])]
+                    if not toks:
+                        continue
+                    unique_studies = {str(v) for v in sp_st[s_idx:e_idx].tolist() if v}
+                    for canon, _, _ in toks:
+                        self._studies.setdefault(canon, set()).update(unique_studies)
+        elif "pmid" in frame.columns:
+            pmids_num = pd.to_numeric(frame["pmid"], errors="coerce").to_numpy(
+                dtype=np.float64, na_value=np.nan
+            )[v_pos]
+            has_pmid = np.isfinite(pmids_num)
+            if has_pmid.any():
+                p_pool = pool_codes[has_pmid]
+                p_pmid = pmids_num[has_pmid].astype(np.int64)
+                pmid_codes_raw, pmid_uniq = pd.factorize(p_pmid, sort=False)
+                sp_packed = (p_pool.astype(np.uint64) << np.uint64(32)) | pmid_codes_raw.astype(
+                    np.uint64
+                )
+                uniq_sp = np.unique(sp_packed)
+                sp_pool = (uniq_sp >> np.uint64(32)).astype(np.int32)
+                sp_pmid = pmid_uniq[(uniq_sp & np.uint64(0xFFFFFFFF)).astype(np.int64)]
+                splits = np.flatnonzero(np.diff(sp_pool)) + 1
+                starts = np.concatenate(([0], splits))
+                ends = np.concatenate((splits, [len(sp_pool)]))
+                for s_idx, e_idx in zip(starts.tolist(), ends.tolist(), strict=False):
+                    toks = pool_parsed[int(sp_pool[s_idx])]
+                    if not toks:
+                        continue
+                    unique_studies = {f"pmid:{int(v)}" for v in sp_pmid[s_idx:e_idx].tolist()}
+                    for canon, _, _ in toks:
+                        self._studies.setdefault(canon, set()).update(unique_studies)
+
+    def to_dataframe(
+        self,
+        base_alleles: pd.DataFrame | None = None,
+        *,
+        preserve_unseen_base: bool = False,
+    ) -> pd.DataFrame:
+        """Finalize the unified 5-modality ``alleles.parquet`` dimension table."""
+        base_other_peps: dict[str, int] = {}
+        base_n_studies: dict[str, int] = {}
+        base_canons: set[str] = set()
+        if base_alleles is not None and not base_alleles.empty and "allele" in base_alleles.columns:
+            other_vals = (
+                pd.to_numeric(base_alleles["n_other_assay_peptides"], errors="coerce")
+                .fillna(0)
+                .astype(int)
+                .tolist()
+                if "n_other_assay_peptides" in base_alleles.columns
+                else [0] * len(base_alleles)
+            )
+            study_vals = (
+                pd.to_numeric(base_alleles["n_studies"], errors="coerce")
+                .fillna(0)
+                .astype(int)
+                .tolist()
+                if "n_studies" in base_alleles.columns
+                else [0] * len(base_alleles)
+            )
+            for raw_a, n_oth, n_st in zip(
+                base_alleles["allele"].astype("string").fillna("").tolist(),
+                other_vals,
+                study_vals,
+                strict=False,
+            ):
+                tok = str(raw_a).strip()
+                if not tok:
+                    continue
+                canon = str(_parse_allele_metadata(tok)["allele"])
+                base_canons.add(canon)
+                base_other_peps[canon] = max(base_other_peps.get(canon, 0), int(n_oth))
+                base_n_studies[canon] = max(base_n_studies.get(canon, 0), int(n_st))
+
+        all_alleles = set(
+            set(self._ms_mono)
+            | set(self._ms_multi)
+            | set(self._binding)
+            | set(self._other)
+            | set(self._processing_assays)
+            | set(self._quantitative_ms)
+            | set(self._studies)
+        )
+        if preserve_unseen_base:
+            all_alleles |= base_canons
+
+        sorted_alleles = sorted(all_alleles)
+        if not sorted_alleles:
+            df_empty = pd.DataFrame(columns=list(self.COLUMNS))
+            for col in (
+                "n_ms_monoallelic_peptides",
+                "n_ms_multiallelic_peptides",
+                "n_binding_peptides",
+                "n_other_assay_peptides",
+                "n_processing_assay_peptides",
+                "n_quantitative_ms_peptides",
+                "n_studies",
+            ):
+                df_empty[col] = df_empty[col].astype("int64")
+            df_empty["species_taxon_id"] = df_empty["species_taxon_id"].astype("Int64")
+            df_empty["is_accessioned"] = df_empty["is_accessioned"].astype(bool)
+            return df_empty
+
+        rows: list[dict[str, object]] = []
+        mutation_errors: list[str] = []
+        for canon in sorted_alleles:
+            meta = _parse_allele_metadata(canon)
+            mut_err = str(meta.get("mutation_error") or "")
+            if mut_err:
+                mutation_errors.append(f"{canon} ({mut_err})")
+            n_other = _count_unique_int_chunks(self._other.get(canon))
+            if n_other == 0 and canon in base_other_peps:
+                n_other = base_other_peps[canon]
+            n_st = len(self._studies.get(canon, ()))
+            if preserve_unseen_base and canon in base_n_studies:
+                n_st = max(n_st, base_n_studies[canon])
+            rows.append(
+                {
+                    **{k: v for k, v in meta.items() if k != "mutation_error"},
+                    "n_ms_monoallelic_peptides": _count_unique_int_chunks(self._ms_mono.get(canon)),
+                    "n_ms_multiallelic_peptides": _count_unique_int_chunks(
+                        self._ms_multi.get(canon)
+                    ),
+                    "n_binding_peptides": _count_unique_int_chunks(self._binding.get(canon)),
+                    "n_other_assay_peptides": n_other,
+                    "n_processing_assay_peptides": _count_unique_int_chunks(
+                        self._processing_assays.get(canon)
+                    ),
+                    "n_quantitative_ms_peptides": _count_unique_int_chunks(
+                        self._quantitative_ms.get(canon)
+                    ),
+                    "n_studies": n_st,
+                }
+            )
+        if mutation_errors:
+            import warnings
+
+            warnings.warn(
+                "Invalid MHC mutation(s) rejected by mhcseqs while building alleles.parquet: "
+                + "; ".join(mutation_errors),
+                UserWarning,
+                stacklevel=2,
+            )
+        df = pd.DataFrame(rows, columns=list(self.COLUMNS))
+        for col in (
+            "n_ms_monoallelic_peptides",
+            "n_ms_multiallelic_peptides",
+            "n_binding_peptides",
+            "n_other_assay_peptides",
+            "n_processing_assay_peptides",
+            "n_quantitative_ms_peptides",
+            "n_studies",
+        ):
+            df[col] = df[col].astype("int64")
+        df["species_taxon_id"] = pd.to_numeric(df["species_taxon_id"], errors="coerce").astype(
+            "Int64"
+        )
+        df["is_accessioned"] = df["is_accessioned"].astype(bool)
+        return df.sort_values(
+            ["mhc_class", "mhc_species", "allele"], kind="mergesort", na_position="last"
+        ).reset_index(drop=True)
+
+
 def samples_index_path(*, root=None, bundle: str | Path | None = None) -> Path:
     """Path to ``samples.parquet`` in the active or specified bundle."""
     if bundle is not None:

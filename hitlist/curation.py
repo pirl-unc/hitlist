@@ -54,6 +54,8 @@ from os.path import basename, dirname, join
 from types import MappingProxyType
 from typing import Any, cast
 
+import mhcgnomes
+import numpy as np
 import pandas as pd
 from mhcgnomes import Allele, Class2Locus, Gene, Haplotype, MhcClass, Pair, Serotype, Species
 
@@ -2455,6 +2457,57 @@ def resolve_allele_identity(raw: str, species_context: str = "") -> str:
     if type(molecule).__name__ in _MHC_MOLECULE_TYPES:
         return _resolve_allele_candidate(molecule).to_string()
     return normalize_allele(raw, species_context)
+
+
+STRINGIFIED_NULL_ALLELE_TOKENS: frozenset[str] = frozenset(
+    {"nan", "none", "null", "na", "n/a", "<na>"}
+)
+
+
+def canonicalize_mhc_allele_set(raw: object, species_context: str = "") -> str:
+    """Canonicalize a ``;``-delimited ``mhc_allele_set`` string via ``mhcgnomes``.
+
+    Strips stringified-null sentinel leaks (e.g. ``"nan"``, ``"None"``), resolves
+    each allele/pair token through :func:`resolve_allele_identity`, and
+    deduplicates preserving order.
+    """
+    if raw is None or (isinstance(raw, float) and pd.isna(raw)):
+        return ""
+    text = str(raw).strip()
+    if not text or text.casefold() in STRINGIFIED_NULL_ALLELE_TOKENS:
+        return ""
+    sep = ";" if ";" in text else ("," if "," in text else ";")
+    resolved: list[str] = []
+    seen: set[str] = set()
+    for part in text.split(sep):
+        tok = part.strip()
+        if not tok or tok.casefold() in STRINGIFIED_NULL_ALLELE_TOKENS:
+            continue
+        canon = resolve_allele_identity(tok, species_context) or tok
+        parsed = mhcgnomes.parse(canon, raise_on_error=False)
+        if parsed is not None:
+            canon = parsed.to_string()
+        if canon and canon.casefold() not in STRINGIFIED_NULL_ALLELE_TOKENS and canon not in seen:
+            seen.add(canon)
+            resolved.append(canon)
+    return ";".join(resolved)
+
+
+def canonicalize_mhc_allele_set_series(
+    series: pd.Series,
+    species_context: str = "",
+) -> pd.Series:
+    """Vectorized factorization wrapper around :func:`canonicalize_mhc_allele_set`."""
+    if len(series) == 0:
+        return pd.Series([], index=series.index, dtype="string")
+    cleaned = series.astype("string").fillna("").str.strip()
+    codes, uniq = pd.factorize(cleaned, sort=False)
+    uniq_arr = np.asarray(uniq, dtype=object)
+    mapped = np.array(
+        [canonicalize_mhc_allele_set(val, species_context=species_context) for val in uniq_arr],
+        dtype=object,
+    )
+    return pd.Series(mapped[codes], index=series.index, dtype="string")
 
 
 # ── MHC class (mhcgnomes-derived) ──────────────────────────────────────────

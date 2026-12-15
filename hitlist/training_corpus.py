@@ -58,7 +58,13 @@ import pyarrow.parquet as pq
 
 from . import dataset, lineage, model_training, processing_assays, quantitative_ms, split_audit
 from .binding_assay_context import canonical_binding_study_id
-from .curation import normalize_mhc_class_token, normalize_species
+from .bundle_tables import AlleleStatsAccumulator, parse_allele_set
+from .curation import (
+    STRINGIFIED_NULL_ALLELE_TOKENS,
+    canonicalize_mhc_allele_set_series,
+    normalize_mhc_class_token,
+    normalize_species,
+)
 from .line_expression import resolve_sample_expression_anchor
 from .parquet_io import atomic_write_parquet, standardize_arrow_table
 from .processing_assays import (
@@ -755,6 +761,7 @@ def _harmonize_binding_like_frame(frame: pd.DataFrame, pathway: str) -> pd.DataF
             out["mhc_allele_set"] = out["mhc_restriction"].astype("string").fillna("")
         else:
             out["mhc_allele_set"] = pd.Series("", index=out.index, dtype="string")
+    out["mhc_allele_set"] = canonicalize_mhc_allele_set_series(out["mhc_allele_set"])
     if "study_id" not in out.columns:
         out["study_id"] = _canonical_fact_study_id(out)
     else:
@@ -831,6 +838,7 @@ def _harmonize_processing_assays_frame(df: pd.DataFrame) -> pd.DataFrame:
             out[col] = pd.Series("", index=out.index, dtype=dtype)
     if "measurement_value" not in out.columns:
         out["measurement_value"] = pd.Series(np.nan, index=out.index, dtype="float64")
+    out["mhc_allele_set"] = canonicalize_mhc_allele_set_series(out["mhc_allele_set"])
     out["lod_basis"] = derive_lod_basis(out)
     return out
 
@@ -918,6 +926,7 @@ def _harmonize_quantitative_ms_frame(
             np.where(vs.isin({"below_lod", "below_lloq"}).to_numpy(dtype=bool), "<", ""),
         )
         out["measurement_inequality"] = pd.Series(ineq_arr, index=out.index, dtype="string")
+    out["mhc_allele_set"] = canonicalize_mhc_allele_set_series(out["mhc_allele_set"])
     out["lod_basis"] = derive_lod_basis(out)
     return out
 
@@ -1360,6 +1369,7 @@ def export_training_corpus(
         return total_rows, p_dict
 
     modality_partition_counts: dict[str, dict[str, int]] = {}
+    allele_stats = AlleleStatsAccumulator()
 
     aff_df["split_partition"] = _map_split_for_frame(
         aff_df,
@@ -1368,6 +1378,7 @@ def export_training_corpus(
         group_map=group_map,
         fallback_group_col="study_id",
     )
+    allele_stats.update(aff_df, mode="binding")
     modality_partition_counts["binding_affinity"] = _partition_counts(aff_df)
     _write_table("binding_affinity.parquet", aff_df, "fact:molar_binding_affinity_nm")
     del aff_df
@@ -1379,6 +1390,7 @@ def export_training_corpus(
         group_map=group_map,
         fallback_group_col="study_id",
     )
+    allele_stats.update(stab_df, mode="stability")
     modality_partition_counts["pmhc_stability"] = _partition_counts(stab_df)
     _write_table("pmhc_stability.parquet", stab_df, "fact:pmhc_stability_and_kinetics")
     del stab_df
@@ -1406,6 +1418,7 @@ def export_training_corpus(
                 group_map=group_map,
                 fallback_group_col="dataset_id",
             )
+            allele_stats.update(chunk_df, mode="processing_assays")
             return chunk_df
 
         _, modality_partition_counts["processing_assays"] = _stream_write_parquet(
@@ -1434,6 +1447,7 @@ def export_training_corpus(
                 group_map=group_map,
                 fallback_group_col="dataset_id",
             )
+            allele_stats.update(chunk_df, mode="quantitative_ms")
             return chunk_df
 
         _, modality_partition_counts["quantitative_ms"] = _stream_write_parquet(
@@ -1668,6 +1682,8 @@ def export_training_corpus(
                 if "mhc_restriction" in ms_chunk.columns
                 else pd.Series("", index=ms_chunk.index, dtype="string")
             )
+        ms_chunk["mhc_allele_set"] = canonicalize_mhc_allele_set_series(ms_chunk["mhc_allele_set"])
+        allele_stats.update(ms_chunk, mode="ms")
         return ms_chunk
 
     n_ms_accepted, modality_partition_counts["ms_presentation"] = _stream_write_parquet(
@@ -1691,8 +1707,13 @@ def export_training_corpus(
 
     _write_table("samples.parquet", samples_df, "dimension:ms_samples_and_conditions")
 
-    if alleles_file.exists():
-        _copy_parquet("alleles.parquet", alleles_file, "dimension:reference_alleles_mhcseqs_key")
+    base_alleles_df = pd.read_parquet(alleles_file) if alleles_file.exists() else None
+    alleles_df = allele_stats.to_dataframe(
+        base_alleles=base_alleles_df,
+        preserve_unseen_base=not (target_species or target_class),
+    )
+    _write_table("alleles.parquet", alleles_df, "dimension:reference_alleles_mhcseqs_key")
+    del base_alleles_df, alleles_df
     if include_mappings and mappings_file.exists():
         _copy_parquet(
             "peptide_mappings.parquet",
@@ -1807,7 +1828,9 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
             if list(pf.schema_arrow.names) != info["columns"]:
                 raise ValueError(f"Column schema mismatch for {filename}")
 
-    # Verify unified fact columns, quantitative columns, non-empty study_id, and stage vocabulary
+    # Verify unified fact columns, quantitative columns, non-empty study_id, stage vocabulary,
+    # and clean canonical mhc_allele_set tokens across all 5 fact tables.
+    fact_allele_tokens_by_table: dict[str, set[str]] = {}
     for fact in FACT_TABLES:
         if fact not in manifest["files"]:
             continue
@@ -1819,7 +1842,9 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
             q_missing = [c for c in UNIFIED_QUANTITATIVE_COLUMNS if c not in cols]
             if q_missing:
                 raise ValueError(f"{fact} missing unified quantitative columns: {q_missing}")
-        fact_check = pd.read_parquet(root / fact, columns=["study_id", "processing_pathway"])
+        fact_check = pd.read_parquet(
+            root / fact, columns=["study_id", "processing_pathway", "mhc_allele_set"]
+        )
         blank_study = fact_check["study_id"].isna() | fact_check["study_id"].astype(
             str
         ).str.strip().eq("")
@@ -1831,6 +1856,20 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
             raise ValueError(
                 f"{fact} has invalid processing_pathway values: {sorted(invalid_pways)}"
             )
+        tokens: set[str] = set()
+        bad_null_tokens: set[str] = set()
+        for raw_aset in fact_check["mhc_allele_set"].dropna().astype(str).unique():
+            for tok in parse_allele_set(raw_aset):
+                if tok.casefold() in STRINGIFIED_NULL_ALLELE_TOKENS:
+                    bad_null_tokens.add(tok)
+                else:
+                    tokens.add(tok)
+        if bad_null_tokens:
+            raise ValueError(
+                f"{fact} has stringified-null allele token(s) in mhc_allele_set: "
+                f"{sorted(bad_null_tokens)}"
+            )
+        fact_allele_tokens_by_table[fact] = tokens
 
     # Verify harmonized dimension join keys
     if "peptide_mappings.parquet" in manifest["files"]:
@@ -1886,6 +1925,7 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
                 )
 
     # Verify alleles.parquet remains reference-only (no duplicated sequence columns)
+    # and covers 100% of non-empty canonical allele tokens across all 5 fact tables.
     if "alleles.parquet" in manifest["files"]:
         allele_cols = set(manifest["files"]["alleles.parquet"]["columns"])
         seq_cols = allele_cols & {"sequence", "mature_sequence", "groove1", "groove2", "groove_seq"}
@@ -1893,6 +1933,22 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
             raise ValueError(
                 f"alleles.parquet should defer sequences to mhcseqs, found: {sorted(seq_cols)}"
             )
+        known_alleles = {
+            s
+            for s in pd.read_parquet(root / "alleles.parquet", columns=["allele"])["allele"]
+            .dropna()
+            .astype(str)
+            .str.strip()
+            .unique()
+            if s
+        }
+        for fact, fact_tokens in fact_allele_tokens_by_table.items():
+            orphan_alleles = fact_tokens - known_alleles
+            if orphan_alleles:
+                raise ValueError(
+                    f"{fact} has {len(orphan_alleles)} orphan allele token(s) missing from "
+                    f"alleles.parquet: {sorted(orphan_alleles)[:10]}"
+                )
 
     # Verify zero cross-partition reuse in split_audit.json
     split_audit_data = json.loads((root / "split_audit.json").read_text())
@@ -1914,5 +1970,6 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
         .get("quantitative_ms.parquet", {})
         .get("n_rows", 0),
         "n_samples": manifest["files"]["samples.parquet"]["n_rows"],
+        "n_alleles": manifest["files"].get("alleles.parquet", {}).get("n_rows", 0),
         "n_cross_partition_reuse": len(reuse),
     }
