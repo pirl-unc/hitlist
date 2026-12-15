@@ -85,11 +85,11 @@ _OBSERVATIONS_ARTIFACT_VERSION = 11
 
 
 def _source_paths() -> dict[str, Path]:
-    """Resolve registered IEDB, CEDAR, and NetMHCstabpan paths."""
+    """Resolve registered IEDB, CEDAR, NetMHCstabpan, and Kim 2014 paths."""
     from .downloads import get_path
 
     sources: dict[str, Path] = {}
-    for name in ("iedb", "cedar", "netmhcstabpan"):
+    for name in ("iedb", "cedar", "netmhcstabpan", "kim2014"):
         with contextlib.suppress(KeyError, FileNotFoundError):
             p = get_path(name)
             if p.exists():
@@ -98,6 +98,7 @@ def _source_paths() -> dict[str, Path]:
 
 
 _VERIFY_PINNED_NETMHCSTABPAN: bool = True
+_VERIFY_PINNED_KIM2014: bool = True
 
 
 def _scan_netmhcstabpan(path: Path, provenance) -> pd.DataFrame:
@@ -108,6 +109,18 @@ def _scan_netmhcstabpan(path: Path, provenance) -> pd.DataFrame:
         path,
         provenance=provenance,
         verify_pinned_digest=_VERIFY_PINNED_NETMHCSTABPAN,
+        classify_source=True,
+    )
+
+
+def _scan_kim2014(path: Path, provenance) -> pd.DataFrame:
+    from .kim2014 import scan_kim2014_binding
+
+    print(f"Scanning kim2014 ({path.name})...")
+    return scan_kim2014_binding(
+        path,
+        provenance=provenance,
+        verify_pinned_digest=_VERIFY_PINNED_KIM2014,
         classify_source=True,
     )
 
@@ -1138,7 +1151,19 @@ def _build_observations(
                 .copy()
             )
 
-    if not ms_tables and not binding_tables and not other_tables and stab_df.empty:
+    kim_df = pd.DataFrame()
+    if "kim2014" in paths:
+        kim_df = _scan_kim2014(paths["kim2014"], provenance)
+        if empty_schema.empty and not len(empty_schema.columns) and not kim_df.empty:
+            from .kim2014 import KIM2014_PROVENANCE_COLUMNS
+
+            empty_schema = (
+                kim_df.drop(columns=[c for c in KIM2014_PROVENANCE_COLUMNS if c in kim_df.columns])
+                .iloc[:0]
+                .copy()
+            )
+
+    if not ms_tables and not binding_tables and not other_tables and stab_df.empty and kim_df.empty:
         raise RuntimeError("No data scanned.")
 
     # ``pa.concat_tables`` is zero-copy when schemas match (which they do,
@@ -1186,6 +1211,24 @@ def _build_observations(
         print(f"  {len(retained_stab):,} rows from netmhcstabpan (binding stability)")
         binding = pd.concat([binding, retained_stab], ignore_index=True)
         del retained_stab
+        _compress_categoricals(binding)
+
+    if not kim_df.empty:
+        from .kim2014 import deduplicate_kim2014_against_binding
+
+        retained_kim, kim_summary = deduplicate_kim2014_against_binding(
+            kim_df, binding, provenance=provenance
+        )
+        del kim_df
+        n_kim_dups = kim_summary["n_dropped_verified_duplicates"]
+        if n_kim_dups:
+            print(
+                f"  Deduplicated {n_kim_dups:,} kim2014 rows "
+                "(verified exact/rounded IEDB nM overlap)"
+            )
+        print(f"  {len(retained_kim):,} rows from kim2014 (public class I binding benchmark)")
+        binding = pd.concat([binding, retained_kim], ignore_index=True)
+        del retained_kim
         _compress_categoricals(binding)
 
     if other_tables:
