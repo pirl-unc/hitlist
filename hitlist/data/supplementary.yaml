@@ -764,3 +764,29 @@
     source_tissue: ""
     process_type: No immunization
     disease: healthy
+- pmid: 27869121
+  file: bassani_sternberg_2016_melanoma.csv.gz
+  sha256: bce90b1dbed68d58d797d1528324106e7f75226e49ef963b140f0a9bb6259014
+  size_bytes: 3996896
+  study_label: "Bassani-Sternberg 2016 — 25 melanoma patients HLA-I & HLA-II immunopeptidomes (PMC5121339)"
+  source: "Nature Communications 2016 Supplementary Data 2 (ncomms13404-s3.xlsx / MOESM1318_ESM.xlsx; PMC5121339; PXD004894; CC BY 4.0; SHA-256 ea40af6e865fe9f501e826a5ba4080b8ad507f75a4659b8986f3135dab877f16)"
+  note: >
+    173,626 patient x HLA-class positive observations (148,990 HLA-I across 25 snap-frozen
+    melanoma resections + 24,636 sequential HLA-II across 21 resections) from Supplementary
+    Data 2 (#1169). Preserves per-patient attributed_sample_label, verbatim MaxQuant
+    Modifications (distinguishing unmodified vs PTM forms), PEP, log2 intensity, 1-based Excel
+    source_row/source_column locators, and an explicit in_class_ii_pulldown flag so MHCflurry's
+    historical 44,150-row / 35,969-peptide Mel-8/12/15/16 class-II overlap filter stays 100%
+    reproducible without discarding valid source observations. Retains verified Supplementary
+    Table 2 NGS 4-digit typing for Mel-8, Mel-12, Mel-15, and Mel-16, 2-digit HLAminer typing
+    for Mel-5 (HLA-A*01;HLA-A*25;HLA-B*08;HLA-B*18), and leaves untyped patients and HLA-II
+    pulldowns honestly untyped (never collapsing multiallelic samples to a single allele).
+  defaults:
+    host: Homo sapiens (human)
+    species: Homo sapiens
+    source_organism: Homo sapiens
+    culture_condition: Direct Ex Vivo
+    cell_name: cell found in tissue
+    source_tissue: Skin
+    process_type: No immunization
+    disease: Melanoma

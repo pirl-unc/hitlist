@@ -1897,15 +1897,20 @@ class AlleleStatsAccumulator:
         self._processing_assays: dict[str, list[np.ndarray]] = {}
         self._quantitative_ms: dict[str, list[np.ndarray]] = {}
         self._studies: dict[str, set[str]] = {}
+        self._seen_alleles: set[str] = set()
 
     def update(self, frame: pd.DataFrame | None, *, mode: str) -> None:
         """Accumulate per-allele stats from a single fact-table chunk."""
-        if frame is None or frame.empty or "peptide" not in frame.columns:
+        if frame is None or frame.empty:
             return
         from .curation import STRINGIFIED_NULL_ALLELE_TOKENS
 
         n_rows = len(frame)
-        pep_ser = frame["peptide"].astype("string").fillna("").str.strip()
+        pep_ser = (
+            frame["peptide"].astype("string").fillna("").str.strip()
+            if "peptide" in frame.columns
+            else pd.Series("", index=frame.index, dtype="string")
+        )
         pep_nonempty = pep_ser.ne("").to_numpy(dtype=bool)
         aset_codes, aset_uniq = _encode_str_codes(
             frame["mhc_allele_set"] if "mhc_allele_set" in frame.columns else None, n_rows
@@ -1915,25 +1920,11 @@ class AlleleStatsAccumulator:
         )
         aset_nonempty = np.array([bool(v) for v in aset_uniq], dtype=bool)[aset_codes]
         rest_nonempty = np.array([bool(v) for v in rest_uniq], dtype=bool)[rest_codes]
-        valid = pep_nonempty & (aset_nonempty | rest_nonempty)
+        valid = aset_nonempty | rest_nonempty
         if not valid.any():
             return
 
         v_pos = np.flatnonzero(valid)
-        pep_local_raw, pep_local_uniq_raw = pd.factorize(pep_ser.iloc[v_pos], sort=False)
-        pep_local = pep_local_raw.astype(np.int32, copy=False)
-        pep_local_uniq_str = np.asarray(pep_local_uniq_raw, dtype=object)
-        pep_local_uniq = np.fromiter(
-            (
-                int.from_bytes(
-                    hashlib.blake2b(str(p).encode("utf-8"), digest_size=8).digest(), "little"
-                )
-                for p in pep_local_uniq_str.tolist()
-            ),
-            dtype=np.uint64,
-            count=len(pep_local_uniq_str),
-        )
-
         n_aset = len(aset_uniq)
         v_aset_ok = aset_nonempty[v_pos]
         v_pool_raw = np.where(v_aset_ok, aset_codes[v_pos], rest_codes[v_pos] + n_aset)
@@ -1957,57 +1948,78 @@ class AlleleStatsAccumulator:
                 meta = _parse_allele_metadata(tok)
                 canon = str(meta["allele"])
                 if canon and canon.casefold() not in STRINGIFIED_NULL_ALLELE_TOKENS:
+                    self._seen_alleles.add(canon)
                     parsed_toks.append((canon, is_single, str(meta["allele_resolution"])))
             pool_parsed.append(parsed_toks)
 
-        if mode == "ms":
-            v_mono = _bool_series(frame, "is_monoallelic").to_numpy(dtype=bool)[v_pos]
-            pm_key = (pool_codes.astype(np.uint64) << np.uint64(1)) | v_mono.astype(np.uint64)
-            packed = (pm_key << np.uint64(32)) | pep_local.astype(np.uint64)
-            uniq_packed = np.unique(packed)
-            u_pm = uniq_packed >> np.uint64(32)
-            u_pep_idx = (uniq_packed & np.uint64(0xFFFFFFFF)).astype(np.int32)
-            splits = np.flatnonzero(np.diff(u_pm)) + 1
-            starts = np.concatenate(([0], splits))
-            ends = np.concatenate((splits, [len(u_pm)]))
-            for s_idx, e_idx in zip(starts.tolist(), ends.tolist(), strict=False):
-                pm_val = int(u_pm[s_idx])
-                p_idx = pm_val >> 1
-                mono_flag = bool(pm_val & 1)
-                toks = pool_parsed[p_idx]
-                if not toks:
-                    continue
-                chunk = pep_local_uniq[u_pep_idx[s_idx:e_idx]]
-                for canon, is_single, res in toks:
-                    is_specific = res in {"four_digit", "two_digit"}
-                    is_mono_entry = is_single and is_specific and (mono_flag or res == "four_digit")
-                    target = self._ms_mono if is_mono_entry else self._ms_multi
-                    target.setdefault(canon, []).append(chunk)
-        else:
-            mode_targets = {
-                "binding": self._binding,
-                "stability": self._binding,
-                "other": self._other,
-                "processing_assays": self._processing_assays,
-                "quantitative_ms": self._quantitative_ms,
-            }
-            if mode not in mode_targets:
-                raise ValueError(f"Unsupported allele stats mode: {mode!r}")
-            target = mode_targets[mode]
-            packed = (pool_codes.astype(np.uint64) << np.uint64(32)) | pep_local.astype(np.uint64)
-            uniq_packed = np.unique(packed)
-            u_pool = (uniq_packed >> np.uint64(32)).astype(np.int32)
-            u_pep_idx = (uniq_packed & np.uint64(0xFFFFFFFF)).astype(np.int32)
-            splits = np.flatnonzero(np.diff(u_pool)) + 1
-            starts = np.concatenate(([0], splits))
-            ends = np.concatenate((splits, [len(u_pool)]))
-            for s_idx, e_idx in zip(starts.tolist(), ends.tolist(), strict=False):
-                toks = pool_parsed[int(u_pool[s_idx])]
-                if not toks:
-                    continue
-                chunk = pep_local_uniq[u_pep_idx[s_idx:e_idx]]
-                for canon, _, _ in toks:
-                    target.setdefault(canon, []).append(chunk)
+        v_has_pep = pep_nonempty[v_pos]
+        if v_has_pep.any():
+            vp_idx = np.flatnonzero(v_has_pep)
+            vp_frame_pos = v_pos[vp_idx]
+            vp_pool = pool_codes[vp_idx]
+            pep_local_raw, pep_local_uniq_raw = pd.factorize(pep_ser.iloc[vp_frame_pos], sort=False)
+            pep_local = pep_local_raw.astype(np.int32, copy=False)
+            pep_local_uniq_str = np.asarray(pep_local_uniq_raw, dtype=object)
+            pep_local_uniq = np.fromiter(
+                (
+                    int.from_bytes(
+                        hashlib.blake2b(str(p).encode("utf-8"), digest_size=8).digest(), "little"
+                    )
+                    for p in pep_local_uniq_str.tolist()
+                ),
+                dtype=np.uint64,
+                count=len(pep_local_uniq_str),
+            )
+            if mode == "ms":
+                v_mono = _bool_series(frame, "is_monoallelic").to_numpy(dtype=bool)[vp_frame_pos]
+                pm_key = (vp_pool.astype(np.uint64) << np.uint64(1)) | v_mono.astype(np.uint64)
+                packed = (pm_key << np.uint64(32)) | pep_local.astype(np.uint64)
+                uniq_packed = np.unique(packed)
+                u_pm = uniq_packed >> np.uint64(32)
+                u_pep_idx = (uniq_packed & np.uint64(0xFFFFFFFF)).astype(np.int32)
+                splits = np.flatnonzero(np.diff(u_pm)) + 1
+                starts = np.concatenate(([0], splits))
+                ends = np.concatenate((splits, [len(u_pm)]))
+                for s_idx, e_idx in zip(starts.tolist(), ends.tolist(), strict=False):
+                    pm_val = int(u_pm[s_idx])
+                    p_idx = pm_val >> 1
+                    mono_flag = bool(pm_val & 1)
+                    toks = pool_parsed[p_idx]
+                    if not toks:
+                        continue
+                    chunk = pep_local_uniq[u_pep_idx[s_idx:e_idx]]
+                    for canon, is_single, res in toks:
+                        is_specific = res in {"four_digit", "two_digit"}
+                        is_mono_entry = (
+                            is_single and is_specific and (mono_flag or res == "four_digit")
+                        )
+                        target = self._ms_mono if is_mono_entry else self._ms_multi
+                        target.setdefault(canon, []).append(chunk)
+            else:
+                mode_targets = {
+                    "binding": self._binding,
+                    "stability": self._binding,
+                    "other": self._other,
+                    "processing_assays": self._processing_assays,
+                    "quantitative_ms": self._quantitative_ms,
+                }
+                if mode not in mode_targets:
+                    raise ValueError(f"Unsupported allele stats mode: {mode!r}")
+                target = mode_targets[mode]
+                packed = (vp_pool.astype(np.uint64) << np.uint64(32)) | pep_local.astype(np.uint64)
+                uniq_packed = np.unique(packed)
+                u_pool = (uniq_packed >> np.uint64(32)).astype(np.int32)
+                u_pep_idx = (uniq_packed & np.uint64(0xFFFFFFFF)).astype(np.int32)
+                splits = np.flatnonzero(np.diff(u_pool)) + 1
+                starts = np.concatenate(([0], splits))
+                ends = np.concatenate((splits, [len(u_pool)]))
+                for s_idx, e_idx in zip(starts.tolist(), ends.tolist(), strict=False):
+                    toks = pool_parsed[int(u_pool[s_idx])]
+                    if not toks:
+                        continue
+                    chunk = pep_local_uniq[u_pep_idx[s_idx:e_idx]]
+                    for canon, _, _ in toks:
+                        target.setdefault(canon, []).append(chunk)
 
         if "study_id" in frame.columns:
             st_ser = frame["study_id"].iloc[v_pos].astype("string").fillna("").str.strip()
@@ -2102,7 +2114,8 @@ class AlleleStatsAccumulator:
                 base_n_studies[canon] = max(base_n_studies.get(canon, 0), int(n_st))
 
         all_alleles = set(
-            set(self._ms_mono)
+            set(self._seen_alleles)
+            | set(self._ms_mono)
             | set(self._ms_multi)
             | set(self._binding)
             | set(self._other)

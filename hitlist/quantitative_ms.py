@@ -1174,9 +1174,18 @@ def resolve_quantitative_ms_sample_links(
         return existing
 
     # Build strict 1-to-1 lookup indices on samples_df.
+    from .bundle_tables import format_allele_set, parse_allele_set
+    from .curation import canonicalize_mhc_allele_set
+
+    def _norm_aset(raw_val: object) -> str:
+        s = canonicalize_mhc_allele_set(raw_val)
+        return format_allele_set(parse_allele_set(s)) if s else ""
+
     cond_candidates: dict[tuple[int, str, str], set[str]] = {}
     attr_candidates: dict[tuple[int, str, str], set[str]] = {}
     label_candidates: dict[tuple[int, str, str], set[str]] = {}
+    aset_candidates: dict[tuple[int, str, str], set[str]] = {}
+    unperturbed_sids: set[str] = set()
 
     s_pmids = pd.to_numeric(samples_df["pmid"], errors="coerce")
     s_ids = samples_df["sample_id"].astype("string").fillna("").str.strip()
@@ -1200,29 +1209,74 @@ def resolve_quantitative_ms_sample_links(
         if "sample_label" in samples_df.columns
         else pd.Series("", index=samples_df.index, dtype="string")
     )
+    s_aset_raw = (
+        samples_df["mhc_allele_set"].astype("string").fillna("").str.strip()
+        if "mhc_allele_set" in samples_df.columns
+        else pd.Series("", index=samples_df.index, dtype="string")
+    )
+    s_aset_map = {val: _norm_aset(val) for val in s_aset_raw.unique().tolist()}
+    s_aset = s_aset_raw.map(s_aset_map)
 
-    for p_val, sid, cls, cond, attr, lbl in zip(
+    def _s_blank_or_none(col: str) -> list[bool]:
+        if col not in samples_df.columns:
+            return [True] * len(samples_df)
+        vals = samples_df[col].astype("string").fillna("").str.strip().str.lower()
+        return vals.isin({"", "none"}).tolist()
+
+    def _s_bool_false(col: str) -> list[bool]:
+        if col not in samples_df.columns:
+            return [True] * len(samples_df)
+        ser = samples_df[col]
+        if pd.api.types.is_bool_dtype(ser):
+            return (~ser.fillna(False).astype(bool)).tolist()
+        vals = ser.astype("string").fillna("").str.strip().str.lower()
+        return vals.isin({"", "false", "0", "none", "no"}).tolist()
+
+    s_unpert = [
+        a and b and c and d and e
+        for a, b, c, d, e in zip(
+            _s_blank_or_none("condition_knockout_genes"),
+            _s_blank_or_none("condition_drugs"),
+            _s_blank_or_none("perturbation"),
+            _s_bool_false("apm_perturbed"),
+            _s_bool_false("study_apm_perturbed"),
+            strict=False,
+        )
+    ]
+
+    for p_val, sid, cls, cond, attr, lbl, aset, is_unp in zip(
         s_pmids.tolist(),
         s_ids.tolist(),
         s_cls.tolist(),
         s_cond.tolist(),
         s_attr.tolist(),
         s_lbl.tolist(),
+        s_aset.tolist(),
+        s_unpert,
         strict=False,
     ):
         if pd.isna(p_val) or not sid or not cls:
             continue
         p = int(p_val)
+        if is_unp:
+            unperturbed_sids.add(sid)
         if cond:
             cond_candidates.setdefault((p, cls, cond), set()).add(sid)
         if attr:
             attr_candidates.setdefault((p, cls, attr), set()).add(sid)
         if lbl:
             label_candidates.setdefault((p, cls, lbl), set()).add(sid)
+        if aset:
+            aset_candidates.setdefault((p, cls, aset), set()).add(sid)
 
     unique_cond = {k: next(iter(v)) for k, v in cond_candidates.items() if len(v) == 1}
     unique_attr = {k: next(iter(v)) for k, v in attr_candidates.items() if len(v) == 1}
     unique_label = {k: next(iter(v)) for k, v in label_candidates.items() if len(v) == 1}
+    unique_baseline_aset = {
+        k: next(iter(v))
+        for k, v in aset_candidates.items()
+        if len(v) == 1 and next(iter(v)) in unperturbed_sids
+    }
 
     n_rows = len(qms_df)
 
@@ -1260,6 +1314,11 @@ def resolve_quantitative_ms_sample_links(
     pool_codes, pool_uniq = _factorize_str("measured_pool")
     cond_codes, cond_uniq = _factorize_str("condition_id")
     lbl_codes, lbl_uniq = _factorize_str("sample_label", lower=True)
+    aset_codes, aset_uniq = _factorize_str("mhc_allele_set")
+    ptgt_codes, ptgt_uniq = _factorize_str("perturbation_target", lower=True)
+    pmode_codes, pmode_uniq = _factorize_str("perturbation_mode", lower=True)
+
+    aset_uniq_norm = np.array([_norm_aset(v) for v in aset_uniq.tolist()], dtype=object)
 
     if "pmid" in qms_df.columns:
         p_arr = pd.to_numeric(qms_df["pmid"], errors="coerce").to_numpy(
@@ -1273,16 +1332,28 @@ def resolve_quantitative_ms_sample_links(
         p_uniq = np.array([-1], dtype=np.int64)
 
     mat = np.ascontiguousarray(
-        np.column_stack((e_codes, p_codes, cls_codes, pool_codes, cond_codes, lbl_codes))
+        np.column_stack(
+            (
+                e_codes,
+                p_codes,
+                cls_codes,
+                pool_codes,
+                cond_codes,
+                lbl_codes,
+                aset_codes,
+                ptgt_codes,
+                pmode_codes,
+            )
+        )
     )
-    view = mat.view(np.dtype((np.void, 24))).ravel()
+    view = mat.view(np.dtype((np.void, 36))).ravel()
     t_codes, uniq_view = pd.factorize(view, sort=False)
     n_uniq = len(uniq_view)
     first_pos = np.empty(n_uniq, dtype=np.int64)
     first_pos[t_codes[::-1]] = np.arange(n_rows - 1, -1, -1, dtype=np.int64)
 
     resolved_uniq = np.empty(n_uniq, dtype=object)
-    for i, (cur, p_val, cls, pool, cond, lbl) in enumerate(
+    for i, (cur, p_val, cls, pool, cond, lbl, aset_n, ptgt, pmode) in enumerate(
         zip(
             e_uniq[e_codes[first_pos]].tolist(),
             p_uniq[p_codes[first_pos]].tolist(),
@@ -1290,6 +1361,9 @@ def resolve_quantitative_ms_sample_links(
             pool_uniq[pool_codes[first_pos]].tolist(),
             cond_uniq[cond_codes[first_pos]].tolist(),
             lbl_uniq[lbl_codes[first_pos]].tolist(),
+            aset_uniq_norm[aset_codes[first_pos]].tolist(),
+            ptgt_uniq[ptgt_codes[first_pos]].tolist(),
+            pmode_uniq[pmode_codes[first_pos]].tolist(),
             strict=False,
         )
     ):
@@ -1306,6 +1380,13 @@ def resolve_quantitative_ms_sample_links(
             matched = unique_attr[(p_val, cls, lbl)]
         elif lbl and (p_val, cls, lbl) in unique_label:
             matched = unique_label[(p_val, cls, lbl)]
+        elif (
+            aset_n
+            and ptgt in {"", "none"}
+            and pmode in {"", "none"}
+            and (p_val, cls, aset_n) in unique_baseline_aset
+        ):
+            matched = unique_baseline_aset[(p_val, cls, aset_n)]
         resolved_uniq[i] = matched
 
     return pd.Series(resolved_uniq[t_codes], index=qms_df.index, dtype="string")
@@ -8443,6 +8524,176 @@ def parse_strazar_2023_monoallelic_ssv(source_dir: str | Path) -> pd.DataFrame:
     return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
 
 
+# Verified primary-source HLA-I genotypes from Bassani-Sternberg et al. 2016
+# (Nat Commun 2016, PMID 27869121 / PMC5121339) Supplementary Table 2.
+# Mel-5 was typed at 2-digit resolution by HLAminer; Mel-8, Mel-12, Mel-15, and
+# Mel-16 were typed at 4-digit resolution by NGS. All other 20 patients and all
+# HLA-II pulldowns had no reported allele typing and remain empty.
+BASSANI_STERNBERG_2016_PATIENT_HLA_I: dict[str, str] = {
+    "Mel-5": "HLA-A*01;HLA-A*25;HLA-B*08;HLA-B*18",
+    "Mel-8": "HLA-A*01:01;HLA-A*03:01;HLA-B*07:02;HLA-B*08:01;HLA-C*07:01;HLA-C*07:02",
+    "Mel-12": "HLA-A*01:01;HLA-B*08:01;HLA-C*07:01",
+    "Mel-15": "HLA-A*03:01;HLA-A*68:01;HLA-B*27:05;HLA-B*35:03;HLA-C*02:02;HLA-C*04:01",
+    "Mel-16": "HLA-A*01:01;HLA-A*24:02;HLA-B*07:02;HLA-B*08:01;HLA-C*07:01;HLA-C*07:02",
+}
+
+
+def parse_bassani_sternberg_2016_melanoma_workbook(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Bassani-Sternberg 2016 melanoma HLA-I/II intensities (PMID 27869121; #1169, #1155).
+
+    Reads Nature Communications 2016 Supplementary Data 2 (``ncomms13404-s3.xlsx``)
+    across all 25 melanoma HLA-I columns and 21 sequential HLA-II columns,
+    preserving per-patient sample labels, verbatim MaxQuant modifications, PEP
+    (``identification_qvalue``), verified Supplementary Table 2 genotypes, and
+    1-based Excel row locators without emitting missing cells as zeros.
+    """
+    src = Path(source_dir)
+    wb_path = src if src.is_file() else src / "ncomms13404-s3.xlsx"
+    if not wb_path.is_file():
+        raise FileNotFoundError(
+            f"Bassani-Sternberg 2016 Supplementary Data 2 workbook not found: {wb_path}"
+        )
+
+    reg = load_quantitative_ms_registry().get("bassani_sternberg_2016_melanoma", {})
+    pmid = int(reg.get("pmid") or 27869121)
+    study_label = str(
+        reg.get("study_label")
+        or "Bassani-Sternberg 2016 — 25 melanoma biopsies HLA-I & HLA-II log2 intensities (PXD004894)"
+    )
+
+    df = pd.read_excel(wb_path, skiprows=1)
+    if df.empty or "Sequence" not in df.columns:
+        return empty_quantitative_ms_frame()
+
+    int_cols = [
+        c
+        for c in df.columns
+        if isinstance(c, str)
+        and c.startswith("Intensity ")
+        and (c.endswith("_HLA-I (arbitrary units)") or c.endswith("_HLA-II (arbitrary units)"))
+    ]
+    if not int_cols:
+        raise ValueError(f"No patient HLA-I/HLA-II intensity columns found in {wb_path}")
+
+    seqs = df["Sequence"].astype("string").fillna("").str.strip().str.upper()
+    valid_seq = seqs.ne("")
+    mods_raw = (
+        df["Modifications"].astype("string").fillna("").str.strip()
+        if "Modifications" in df.columns
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    mods_clean = mods_raw.mask(mods_raw.str.lower().isin({"unmodified", "none"}), "")
+    genes = (
+        df["Gene Names"].astype("string").fillna("").str.strip()
+        if "Gene Names" in df.columns
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    prots = (
+        df["Proteins"].astype("string").fillna("").str.strip()
+        if "Proteins" in df.columns
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    parent_prot = genes.where(genes.ne(""), prots)
+    peps_prob = (
+        pd.to_numeric(df["Posterior error probability, PEP"], errors="coerce")
+        if "Posterior error probability, PEP" in df.columns
+        else pd.Series(np.nan, index=df.index, dtype="float64")
+    )
+    excel_rows = pd.Series(np.arange(3, len(df) + 3, dtype=np.int64), index=df.index)
+
+    parts: list[pd.DataFrame] = []
+    for col in int_cols:
+        core = col[len("Intensity ") : col.index(" (arbitrary units)")]
+        patient, cls_tok = core.split("_HLA-", 1)
+        mhc_class = cls_tok.strip()
+        pool = "hla_class_i_elution" if mhc_class == "I" else "hla_class_ii_elution"
+        ip_ab = "W6/32" if mhc_class == "I" else "HB-145"
+        allele_str = (
+            BASSANI_STERNBERG_2016_PATIENT_HLA_I.get(patient, "") if mhc_class == "I" else ""
+        )
+        pat_slug = patient.lower().replace("-", "")
+        cls_slug = "hla_i" if mhc_class == "I" else "hla_ii"
+        cond_id = f"bassani_sternberg_2016_{pat_slug}_{cls_slug}"
+        sample_lbl = f"{patient} HLA-{mhc_class}"
+
+        vals = pd.to_numeric(df[col], errors="coerce")
+        keep = valid_seq & vals.notna() & vals.gt(0.0)
+        if not keep.any():
+            continue
+
+        k_idx = np.flatnonzero(keep.to_numpy(dtype=bool))
+        k_vals = vals.iloc[k_idx].to_numpy(dtype=np.float64)
+        k_rows = excel_rows.iloc[k_idx].astype("string").to_numpy(dtype=object)
+        k_peps = seqs.iloc[k_idx].to_numpy(dtype=object)
+        k_mods = mods_clean.iloc[k_idx].to_numpy(dtype=object)
+        k_parent = parent_prot.iloc[k_idx].to_numpy(dtype=object)
+        k_pep_prob = peps_prob.iloc[k_idx].to_numpy(dtype=np.float64)
+        n_k = len(k_idx)
+
+        parts.append(
+            pd.DataFrame(
+                {
+                    "measurement_id": [
+                        f"qms:bs2016:{pat_slug}_{cls_slug}:row{r}" for r in k_rows.tolist()
+                    ],
+                    "dataset_id": "bassani_sternberg_2016_melanoma",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": "PXD004894",
+                    "source_record_id": [
+                        f"ncomms13404-s3.xlsx:{col}:row{r}" for r in k_rows.tolist()
+                    ],
+                    "source_file": wb_path.name,
+                    "source_locator": [
+                        f"sheet=Supplementary data 2;col={col};row={r}" for r in k_rows.tolist()
+                    ],
+                    "sample_id": f"bs2016:{pat_slug}_{cls_slug}",
+                    "sample_label": sample_lbl,
+                    "condition_id": cond_id,
+                    "control_condition_id": "",
+                    "biological_replicate": patient,
+                    "technical_replicate": "",
+                    "run_id": f"{patient}_HLA-{mhc_class}",
+                    "organism_name": "Homo sapiens",
+                    "source_organism": "Homo sapiens",
+                    "mhc_species": "Homo sapiens",
+                    "cell_line_name": "",
+                    "source_tissue": "Skin",
+                    "mhc_class": mhc_class,
+                    "mhc_allele_set": allele_str,
+                    "mhc_construct": "native_endogenous",
+                    "ip_antibody": ip_ab,
+                    "measured_pool": pool,
+                    "quantification_method": "DDA_MaxQuant_log2_intensity",
+                    "peptide": k_peps,
+                    "peptide_modifications_raw": k_mods,
+                    "parent_protein_raw": k_parent,
+                    "precursor_charge": pd.Series([pd.NA] * n_k, dtype="Int64"),
+                    "quantity_kind": "intensity",
+                    "quantitative_value": k_vals,
+                    "quantitative_raw": [f"{v:.6g}" for v in k_vals.tolist()],
+                    "value_status": "observed",
+                    "measurement_unit": "arbitrary_intensity",
+                    "quantity_scale": "log2",
+                    "normalization_method": "",
+                    "eligibility_status": "admitted",
+                    "source_conflict_note": "",
+                    "contrast_group_id": "",
+                    "perturbation_target": "",
+                    "perturbation_mode": "none",
+                    "quantification_level": "peptidoform",
+                    "is_imputed": pd.Series([False] * n_k, dtype="boolean"),
+                    "is_match_between_runs": pd.Series([pd.NA] * n_k, dtype="boolean"),
+                    "identification_qvalue": k_pep_prob,
+                }
+            )
+        )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
 def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered quantitative MS study from verified source files."""
     src = Path(source_dir)
@@ -8635,6 +8886,9 @@ def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> p
 
     if dataset_id == "strazar_2023_monoallelic_hla2":
         return parse_strazar_2023_monoallelic_ssv(src)
+
+    if dataset_id == "bassani_sternberg_2016_melanoma":
+        return parse_bassani_sternberg_2016_melanoma_workbook(src)
 
     raise ValueError(
         f"No quantitative MS ingestion adapter registered for dataset_id={dataset_id!r}"
