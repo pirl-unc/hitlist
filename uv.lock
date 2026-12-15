@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -773,8 +773,8 @@ dev = [
 requires-dist = [
     { name = "datacache", specifier = ">=1.27.1" },
     { name = "filelock", specifier = ">=3.13" },
-    { name = "mhcgnomes", specifier = ">=3.91.0" },
-    { name = "mhcseqs", specifier = ">=2.49.0" },
+    { name = "mhcgnomes", specifier = ">=3.106.0" },
+    { name = "mhcseqs", specifier = ">=2.56.3" },
     { name = "numpy", specifier = ">=1.22" },
     { name = "oncoref", specifier = ">=1.8.207" },
     { name = "openpyxl", marker = "extra == 'curation'", specifier = ">=3.1.5" },
@@ -1037,21 +1037,21 @@ sdist = { url = "https://files.pythonhosted.org/packages/70/db/23f8b5d86c9385299
 
 [[package]]
 name = "mhcgnomes"
-version = "3.103.3"
+version = "3.106.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "argcomplete" },
     { name = "pandas" },
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3d/9b/460b507ce815f4be447669d19c5e1c5e864fb460dce9ba694357e331fc2c/mhcgnomes-3.103.3.tar.gz", hash = "sha256:b6ea4e3f653a2fe604fbf3991f6a82adb27dbf26d33083e80371373731202d0b", size = 320802, upload-time = "2026-12-04T18:16:52.825Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a4/c7/f32af68bdb5ff6953c478b89d7f5d8a963e1998d0d3fe3b016f63a1c1756/mhcgnomes-3.106.0.tar.gz", hash = "sha256:3c6a70ea01cdf2c8a2bc5b4e886b547e951add0a3101bda867959d644e6b755a", size = 327091, upload-time = "2026-12-14T21:30:53.365Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/af/96/a3c539e78e35ca3db547a114a07c821702d8f62872d17b3a33ac817397b7/mhcgnomes-3.103.3-py3-none-any.whl", hash = "sha256:436f2c654ad2ec79ae7bfa34cb0661609dc2c04f3b5408e6ae5980fbfdcbad97", size = 348855, upload-time = "2026-12-04T18:16:51.415Z" },
+    { url = "https://files.pythonhosted.org/packages/eb/25/23e4b3b3eec385e427dcaa7fe61d740a50da38c9cc0b6e30f118e21d7586/mhcgnomes-3.106.0-py3-none-any.whl", hash = "sha256:ff5f64231926f9b0b41dc85b08eb1293f27a3aa9b3ed64e70bb14708f93e1c61", size = 354960, upload-time = "2026-12-14T21:30:51.9Z" },
 ]
 
 [[package]]
 name = "mhcseqs"
-version = "2.49.0"
+version = "2.56.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "argcomplete" },
@@ -1061,9 +1061,9 @@ dependencies = [
     { name = "mhcgnomes" },
     { name = "pandas" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1d/e6/9470fa8c7e48397918da8bd45a579ac3e8af4d2d5bd17fccadae7f01dc5b/mhcseqs-2.49.0.tar.gz", hash = "sha256:cd546fae6ed715a4127bd0b8efb7640fc8c846422fd75814b0446c5151b59e3f", size = 2479069, upload-time = "2026-12-06T16:43:02.856Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2e/a5/9957085a741c3b3d9be94a6c4dada5b47f2c662aa8ac6d4dc5a6c6fd0cbf/mhcseqs-2.56.3.tar.gz", hash = "sha256:c3d2e570aaf46f5a2f2c5aa32a415d56211058beefb17d199e4afafb6e5ff974", size = 2632859, upload-time = "2026-12-15T17:13:29.383Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fb/af/301104a091b099ed378fc816f5ed680710fb5e258a0a8762595538989160/mhcseqs-2.49.0-py3-none-any.whl", hash = "sha256:9daf2a74b8d5ed9250313206a66557b54a2ed75d01c667fc9fe16c07e4f76311", size = 2350692, upload-time = "2026-12-06T16:43:01.424Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/20/3d79fa99e23f100e50df6c4e77124a21ff8f293f9bc4bc985b7480a6b645/mhcseqs-2.56.3-py3-none-any.whl", hash = "sha256:54d71788cbf7076e1b4910ba11b0b39c0bceb3927710c78c22d087fa5efd431b", size = 2485186, upload-time = "2026-12-15T17:13:28.15Z" },
 ]
 
 [[package]]
