@@ -1531,8 +1531,8 @@ def export_training_corpus(
             fs_prots = flank_summary["proteome_id"].astype("string").fillna("")
             pep_idx_fs = pd.Index(fs_peps.unique(), dtype="string")
             prot_idx_fs = pd.Index(fs_prots.unique(), dtype="string")
-            fs_pep_c = pep_idx_fs.get_indexer(fs_peps)
-            fs_prot_c = prot_idx_fs.get_indexer(fs_prots)
+            fs_pep_c = pep_idx_fs.get_indexer(pd.Index(fs_peps))
+            fs_prot_c = prot_idx_fs.get_indexer(pd.Index(fs_prots))
             fs_keys = (fs_prot_c.astype(np.uint64) << np.uint64(32)) | fs_pep_c.astype(np.uint64)
             fs_order = np.argsort(fs_keys)
             fs_keys_sorted = fs_keys[fs_order]
@@ -1586,7 +1586,7 @@ def export_training_corpus(
         if ms_chunk.empty:
             return ms_chunk
 
-        s_pos = sid_idx.get_indexer(ms_chunk["sample_id"].astype("string"))
+        s_pos = sid_idx.get_indexer(pd.Index(ms_chunk["sample_id"].astype("string")))
         s_found = s_pos >= 0
         s_safe = np.where(s_found, s_pos, 0)
         for col, col_arr in sample_lookup_arrays.items():
@@ -1630,8 +1630,8 @@ def export_training_corpus(
                 assert pep_idx_fs is not None and prot_idx_fs is not None
                 assert fs_keys_sorted is not None and fs_order is not None
                 assert fs_npm_vals is not None and fs_fstat_vals is not None
-                ms_pep_c = pep_idx_fs.get_indexer(ms_chunk["peptide"])
-                ms_prot_c = prot_idx_fs.get_indexer(ms_chunk["proteome_id"])
+                ms_pep_c = pep_idx_fs.get_indexer(pd.Index(ms_chunk["peptide"]))
+                ms_prot_c = prot_idx_fs.get_indexer(pd.Index(ms_chunk["proteome_id"]))
                 both_known = (ms_pep_c >= 0) & (ms_prot_c >= 0)
                 ms_keys = np.where(
                     both_known,

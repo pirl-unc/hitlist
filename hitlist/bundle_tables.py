@@ -1160,8 +1160,10 @@ def build_samples_table(
         ).to_numpy(dtype=bool)
         pep_index = pd.Index(pep_uniq, dtype=object)
         prot_index = pd.Index(prot_uniq, dtype=object)
-        pf_pep_idx = pep_index.get_indexer(pf_peps.to_numpy(dtype=object))
-        pf_prot_idx = prot_index.get_indexer(pf_prots.to_numpy(dtype=object))
+        pf_pep_idx = pep_index.get_indexer(pd.Index(pf_peps.to_numpy(dtype=object), dtype=object))
+        pf_prot_idx = prot_index.get_indexer(
+            pd.Index(pf_prots.to_numpy(dtype=object), dtype=object)
+        )
         pf_valid = (pf_pep_idx >= 0) & (pf_prot_idx >= 0)
         if pf_valid.any():
             pf_pp = (pf_prot_idx[pf_valid].astype(np.uint64) << np.uint64(32)) | pf_pep_idx[
@@ -1208,7 +1210,7 @@ def build_samples_table(
         grouped_data["n_flanked_peptides"] = np.zeros(n_samples, dtype=np.int64)
 
     grouped = pd.DataFrame(grouped_data)
-    grouped["pmid"] = pd.array(grouped["pmid"], dtype="Int64")
+    grouped["pmid"] = pd.to_numeric(grouped["pmid"], errors="coerce").astype("Int64")
     for str_col in (
         "_pmid_key",
         "sample_id",
