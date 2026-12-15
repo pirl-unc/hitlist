@@ -190,6 +190,7 @@ GTEX_V8_TISSUE_ALIASES: dict[str, str] = {
     "muscle": "GTEx:Muscle - Skeletal",
     "skeletal muscle": "GTEx:Muscle - Skeletal",
     "nerve": "GTEx:Nerve - Tibial",
+    "peripheral nervous system": "GTEx:Nerve - Tibial",
     "ovary": "GTEx:Ovary",
     "pancreas": "GTEx:Pancreas",
     "pituitary": "GTEx:Pituitary",
@@ -197,14 +198,60 @@ GTEX_V8_TISSUE_ALIASES: dict[str, str] = {
     "salivary gland": "GTEx:Minor Salivary Gland",
     "skin": "GTEx:Skin - Not Sun Exposed (Suprapubic)",
     "small intestine": "GTEx:Small Intestine - Terminal Ileum",
+    "spinal cord": "GTEx:Brain - Spinal cord (cervical c-1)",
     "spleen": "GTEx:Spleen",
     "stomach": "GTEx:Stomach",
     "testis": "GTEx:Testis",
     "thyroid": "GTEx:Thyroid",
     "thyroid gland": "GTEx:Thyroid",
+    "umbilical cord blood": "GTEx:Whole Blood",
     "uterus": "GTEx:Uterus",
     "vagina": "GTEx:Vagina",
 }
+
+#: Source ID for the Human Protein Atlas v24 40-tissue gene TPM matrix (#56).
+HPA_V24_TISSUE_SOURCE_ID = "HPA_v24_tissue_gene"
+
+#: Casefolded canonical tissue / lineage names → HPA v24 ``line_key`` (``HPA:<tissue>``).
+HPA_V24_TISSUE_ALIASES: dict[str, str] = {
+    "appendix": "HPA:appendix",
+    "bone marrow": "HPA:bone marrow",
+    "choroid plexus": "HPA:choroid plexus",
+    "duodenum": "HPA:duodenum",
+    "epididymis": "HPA:epididymis",
+    "gallbladder": "HPA:gallbladder",
+    "lymph node": "HPA:lymph node",
+    "lymphoid": "HPA:lymph node",
+    "parathyroid": "HPA:parathyroid gland",
+    "parathyroid gland": "HPA:parathyroid gland",
+    "placenta": "HPA:placenta",
+    "rectum": "HPA:rectum",
+    "seminal vesicle": "HPA:seminal vesicle",
+    "smooth muscle": "HPA:smooth muscle",
+    "thymus": "HPA:thymus",
+    "tongue": "HPA:tongue",
+    "tonsil": "HPA:tonsil",
+}
+
+
+def resolve_hpa_tissue_key(tissue_label: str | None) -> str | None:
+    """Map a tissue/lineage label to a canonical HPA v24 ``line_key`` (``HPA:<tissue>``) (#56)."""
+    raw = str(tissue_label or "").strip()
+    if not raw:
+        return None
+    if raw.startswith("HPA:"):
+        return raw
+    low = raw.casefold()
+    if low in HPA_V24_TISSUE_ALIASES:
+        return HPA_V24_TISSUE_ALIASES[low]
+    for src in _load_sources_yaml():
+        if src.get("source_id") == HPA_V24_TISSUE_SOURCE_ID:
+            for cov in src.get("cell_lines_covered") or []:
+                cov_str = str(cov)
+                bare = cov_str[4:] if cov_str.startswith("HPA:") else cov_str
+                if bare.casefold() == low:
+                    return cov_str
+    return None
 
 
 def resolve_gtex_tissue_key(tissue_label: str | None) -> str | None:
@@ -642,6 +689,10 @@ def resolve_sample_expression_anchor(
     joined_label = " ".join(label_parts)
 
     match = _find_anchor_by_label(joined_label)
+    if match is None and cell_name:
+        exact_cell = _anchor_by_name(str(cell_name).strip())
+        if exact_cell is not None:
+            match = (exact_cell, str(exact_cell.get("name") or "").lower())
 
     if match is not None:
         entry, matched_alias = match
@@ -737,10 +788,11 @@ def resolve_sample_expression_anchor(
                 matched_alias=match[1] if match else None,
             )
 
-    # Tier 5 — broad tissue / lineage surrogate (GTEx v8 when indexed, else HPA).
+    # Tier 5 — broad tissue / lineage surrogate (GTEx v8 -> HPA v24 when indexed, else fallback).
     if lineage_tissue:
+        available_sources = _available_expression_sources()
         gtex_key = resolve_gtex_tissue_key(lineage_tissue)
-        if gtex_key and (gtex_key, GTEX_V8_SOURCE_ID) in _available_expression_sources():
+        if gtex_key and (gtex_key, GTEX_V8_SOURCE_ID) in available_sources:
             return SampleExpressionAnchor(
                 expression_backend="gtex_rnaseq",
                 expression_key=gtex_key,
@@ -748,6 +800,17 @@ def resolve_sample_expression_anchor(
                 expression_parent_key=None,
                 source_ids=(GTEX_V8_SOURCE_ID,),
                 reason=f"GTEx v8 tissue surrogate via '{lineage_tissue}' → '{gtex_key}'",
+                matched_alias=match[1] if match else None,
+            )
+        hpa_key = resolve_hpa_tissue_key(lineage_tissue)
+        if hpa_key and (hpa_key, HPA_V24_TISSUE_SOURCE_ID) in available_sources:
+            return SampleExpressionAnchor(
+                expression_backend="hpa_tissue",
+                expression_key=hpa_key,
+                expression_match_tier=5,
+                expression_parent_key=None,
+                source_ids=(HPA_V24_TISSUE_SOURCE_ID,),
+                reason=f"HPA v24 tissue surrogate via '{lineage_tissue}' → '{hpa_key}'",
                 matched_alias=match[1] if match else None,
             )
         return SampleExpressionAnchor(
@@ -1121,7 +1184,7 @@ def _registered_pairs() -> frozenset[tuple[str, str]]:
         for source_id in entry.get("source_ids") or []
     }
     for src in _load_sources_yaml():
-        if src.get("backend") == "gtex_rnaseq" and src.get("source_id"):
+        if src.get("backend") in {"gtex_rnaseq", "hpa_tissue"} and src.get("source_id"):
             sid = str(src["source_id"])
             for cov in src.get("cell_lines_covered") or []:
                 pairs.add((str(cov), sid))

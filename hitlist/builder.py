@@ -177,6 +177,7 @@ def _source_fingerprints(paths: dict[str, Path], *, fetch_missing_assets: bool =
         "depmap_rna_transcript",
         "depmap_models",
         "gtex_v8_tissue_median_tpm",
+        "hpa_v24_tissue_rna",
     ):
         entry = registered.get(key)
         if not entry:
@@ -2194,6 +2195,53 @@ def _read_gtex_median_tpm_gct(path: Path) -> pd.DataFrame:
     return long.reset_index(drop=True)
 
 
+def _read_hpa_tissue_tpm_zip(path: Path) -> pd.DataFrame:
+    """Parse a Human Protein Atlas ``rna_tissue_hpa.tsv.zip`` (or plain TSV) into long form (#56)."""
+    import zipfile
+
+    import numpy as np
+
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as zf:
+            tsv_members = [n for n in zf.namelist() if n.endswith(".tsv")]
+            if not tsv_members:
+                return pd.DataFrame()
+            with zf.open(tsv_members[0]) as fh:
+                df = pd.read_csv(fh, sep="\t", low_memory=False)
+    else:
+        df = pd.read_csv(path, sep="\t", low_memory=False)
+
+    if (
+        df.empty
+        or "Gene" not in df.columns
+        or "Tissue" not in df.columns
+        or "TPM" not in df.columns
+    ):
+        return pd.DataFrame()
+
+    out = pd.DataFrame(
+        {
+            "gene_id": df["Gene"].astype("string").fillna("").str.split(".").str[0].str.strip(),
+            "gene_name": (
+                df["Gene name"].astype("string").fillna("").str.strip()
+                if "Gene name" in df.columns
+                else pd.Series("", index=df.index, dtype="string")
+            ),
+            "line_key": "HPA:" + df["Tissue"].astype("string").fillna("").str.strip(),
+            "tpm": pd.to_numeric(df["TPM"], errors="coerce"),
+        }
+    )
+    out = out.dropna(subset=["tpm"])
+    if out.empty:
+        return pd.DataFrame()
+    out["log2_tpm"] = np.log2(np.maximum(out["tpm"].to_numpy(dtype=np.float64), 0.0) + 1.0)
+    out["granularity"] = "gene"
+    out["transcript_id"] = ""
+    out["profile_id"] = ""
+    out = out[out["gene_id"].astype(bool) | out["gene_name"].astype(bool)]
+    return out.reset_index(drop=True)
+
+
 def build_line_expression(
     verbose: bool = False,
     *,
@@ -2232,6 +2280,7 @@ def build_line_expression(
     """
     from .line_expression import (
         GTEX_V8_SOURCE_ID,
+        HPA_V24_TISSUE_SOURCE_ID,
         LINE_EXPRESSION_COLUMNS,
         _alias_to_expression_key,
         _load_packaged_union,
@@ -2330,6 +2379,16 @@ def build_line_expression(
         if not gtex_long.empty:
             gtex_long["source_id"] = GTEX_V8_SOURCE_ID
             frames.append(gtex_long)
+
+    # --- Optional Human Protein Atlas v24 40-tissue gene TPM matrix (#56) ---
+    hpa_path = _registered_path("hpa_v24_tissue_rna")
+    if hpa_path is not None:
+        if verbose:
+            print(f"  Reading hpa_v24_tissue_rna from {hpa_path}")
+        hpa_long = _read_hpa_tissue_tpm_zip(hpa_path)
+        if not hpa_long.empty:
+            hpa_long["source_id"] = HPA_V24_TISSUE_SOURCE_ID
+            frames.append(hpa_long)
 
     df = concat_non_empty(frames, LINE_EXPRESSION_COLUMNS, sort=False)
     if df.empty:

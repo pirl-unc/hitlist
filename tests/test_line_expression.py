@@ -161,14 +161,21 @@ def test_tier2_infected_shla_arms_do_not_claim_parental_hela_rna(
     assert a.expression_parent_key == "HeLa"
 
 
-def test_hek293t_ace2_falls_back_when_parent_rna_is_unavailable(tmp_path, monkeypatch):
+def test_hek293t_ace2_resolves_to_packaged_hek293_parent(tmp_path, monkeypatch):
     from hitlist import downloads
 
     monkeypatch.setattr(downloads, "_override_data_dir", tmp_path)
+    # HEK293 now ships packaged HPA v24 gene TPM, so HEK293T derivatives resolve at tier 2.
     a = resolve_sample_expression_anchor("HEK293T-ACE2-TMPRSS2 (SARS-CoV-2-infected)")
-    assert a.expression_match_tier == 5
-    assert a.expression_key == "kidney"
-    assert a.expression_parent_key is None
+    assert a.expression_match_tier == 2
+    assert a.expression_backend == "packaged_rnaseq"
+    assert a.expression_key == "HEK293"
+    assert a.expression_parent_key == "HEK293"
+    # Non-packaged DepMap derivative (HeLa.ABC-KO) still falls back to tier 5 when DepMap is absent.
+    b = resolve_sample_expression_anchor("HeLa.ABC-KO cells")
+    assert b.expression_match_tier == 5
+    assert b.expression_key == "cervix, uterine"
+    assert b.expression_parent_key is None
 
 
 # ── Resolver: tier 3 (class anchor) ────────────────────────────────────────
@@ -549,13 +556,13 @@ def test_longest_alias_wins_over_shorter_substring(tmp_path, monkeypatch):
     assert a.matched_alias == "hap1 tap1 ko"
 
 
-def test_hek293t_derivative_keeps_alias_match_without_parent_rna(tmp_path, monkeypatch):
+def test_derivative_keeps_alias_match_without_parent_rna(tmp_path, monkeypatch):
     from hitlist import downloads
 
     monkeypatch.setattr(downloads, "_override_data_dir", tmp_path)
-    a = resolve_sample_expression_anchor("HEK293T-ACE2-TMPRSS2 (SARS-CoV-2-infected)")
+    a = resolve_sample_expression_anchor("HeLa.ABC-KO cells")
     assert a.expression_match_tier == 5
-    assert a.matched_alias == "hek293t-ace2-tmprss2"
+    assert a.matched_alias == "hela.abc-ko"
 
 
 # ── resolve_line_key (builder harmonization) ───────────────────────────────
@@ -1963,3 +1970,77 @@ def test_build_line_expression_with_gtex_v8_and_include_all_depmap_lines(tmp_pat
     # Opt-in include_all_depmap_lines=True retains every DepMap model.
     df_all = build_line_expression(verbose=False, include_all_depmap_lines=True)
     assert "UNRELATED_EXTRA" in set(df_all[df_all["source_id"] == "DepMap_24Q4_gene"]["line_key"])
+
+
+def test_hpa_v24_tissue_packaged_hek293_and_anchors(tmp_path, monkeypatch):
+    import zipfile
+
+    from hitlist import downloads
+    from hitlist.builder import _read_hpa_tissue_tpm_zip, build_line_expression
+    from hitlist.line_expression import (
+        HPA_V24_TISSUE_SOURCE_ID,
+        resolve_gtex_tissue_key,
+        resolve_hpa_tissue_key,
+    )
+
+    monkeypatch.setattr(downloads, "_override_data_dir", tmp_path)
+
+    # New GTEx v8 aliases + HPA tissue key resolution
+    assert resolve_gtex_tissue_key("spinal cord") == "GTEx:Brain - Spinal cord (cervical c-1)"
+    assert resolve_gtex_tissue_key("Peripheral Nervous System") == "GTEx:Nerve - Tibial"
+    assert resolve_gtex_tissue_key("umbilical cord blood") == "GTEx:Whole Blood"
+    assert resolve_hpa_tissue_key("lymph node") == "HPA:lymph node"
+    assert resolve_hpa_tissue_key("lymphoid") == "HPA:lymph node"
+    assert resolve_hpa_tissue_key("thymus") == "HPA:thymus"
+    assert resolve_hpa_tissue_key("bone marrow") == "HPA:bone marrow"
+    assert resolve_hpa_tissue_key("nonexistent organ xyz") is None
+
+    # Packaged HEK293 -> Tier 1; Expi293F -> Tier 2 via HEK293; CM467/PD42 -> Tier 3 GM12878
+    hek = resolve_sample_expression_anchor("HEK293 MAPP")
+    assert hek.expression_match_tier == 1
+    assert hek.expression_backend == "packaged_rnaseq"
+    assert hek.expression_key == "HEK293"
+    assert hek.source_ids == ("HPA_v24_HEK293_gene",)
+
+    expi = resolve_sample_expression_anchor("Expi293F HLA-DRB1*11:01")
+    assert expi.expression_match_tier == 2
+    assert expi.expression_backend == "packaged_rnaseq"
+    assert expi.expression_key == "HEK293"
+    assert expi.expression_parent_key == "HEK293"
+
+    for lcl in ("CM467", "CM647", "PD42"):
+        a = resolve_sample_expression_anchor(lcl)
+        assert a.expression_match_tier == 3
+        assert a.expression_key == "GM12878"
+
+    # Build HPA v24 tissue RNA-seq zip into line_expression.parquet
+    hpa_zip = tmp_path / "rna_tissue_hpa.tsv.zip"
+    tsv_body = (
+        "Gene\tGene name\tTissue\tTPM\tpTPM\tnTPM\n"
+        "ENSG00000141510\tTP53\tlymph node\t24.5\t26.0\t22.1\n"
+        "ENSG00000141510\tTP53\tthymus\t41.0\t43.0\t39.2\n"
+        "ENSG00000141510\tTP53\tbone marrow\t18.2\t19.0\t17.5\n"
+    )
+    with zipfile.ZipFile(hpa_zip, "w") as zf:
+        zf.writestr("rna_tissue_hpa.tsv", tsv_body)
+
+    parsed = _read_hpa_tissue_tpm_zip(hpa_zip)
+    assert set(parsed["line_key"]) == {"HPA:lymph node", "HPA:thymus", "HPA:bone marrow"}
+    downloads.register("hpa_v24_tissue_rna", hpa_zip)
+
+    df = build_line_expression(verbose=False)
+    hpa_rows = df[df["source_id"] == HPA_V24_TISSUE_SOURCE_ID]
+    assert set(hpa_rows["line_key"]) == {"HPA:lymph node", "HPA:thymus", "HPA:bone marrow"}
+    assert set(hpa_rows["backend"]) == {"hpa_tissue"}
+    assert "HEK293" in set(df[df["source_id"] == "HPA_v24_HEK293_gene"]["line_key"])
+
+    # Tier-5 resolution hits indexed HPA v24 for GTEx-absent lymphoid/thymus/bone marrow tissues
+    ln = resolve_sample_expression_anchor("Primary biopsy", lineage_tissue="lymph node")
+    assert ln.expression_match_tier == 5
+    assert ln.expression_backend == "hpa_tissue"
+    assert ln.expression_key == "HPA:lymph node"
+    assert ln.source_ids == (HPA_V24_TISSUE_SOURCE_ID,)
+
+    lym = resolve_sample_expression_anchor("Primary biopsy", lineage_tissue="lymphoid")
+    assert lym.expression_key == "HPA:lymph node"
+    assert lym.source_ids == (HPA_V24_TISSUE_SOURCE_ID,)
