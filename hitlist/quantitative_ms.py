@@ -7218,7 +7218,7 @@ def parse_pxd051490_slp_dia_dda(source_dir: str | Path) -> pd.DataFrame:
         for krow in kdf.to_dict(orient="records"):
             m_name = str(krow.get("Manuscript name", "") or "").strip()
             donor_num = krow.get("Manuscript donor nr.")
-            donor = f"D{int(donor_num)}" if pd.notna(donor_num) else ""
+            donor = f"D{int(donor_num)}" if donor_num is not None and pd.notna(donor_num) else ""
             cell_type = str(krow.get("Cell type", "") or "moDC").strip()
             acq = str(krow.get("Acquisition type", "") or "").strip().upper()
             raw_adj = str(krow.get("Adjuvant", "") or "").strip()
@@ -8610,7 +8610,15 @@ def build_quantitative_ms(
             verbose=verbose,
         )
     else:
-        source_dirs = {ds_id: root / ds_id for ds_id in ds_ids}
+        registry = load_quantitative_ms_registry()
+        source_dirs = {
+            ds_id: (
+                Path(__file__).parent / "data" / "supplementary"
+                if (registry.get(ds_id) or {}).get("packaged_supplementary_dir")
+                else root / ds_id
+            )
+            for ds_id in ds_ids
+        }
 
     frames: list[pd.DataFrame] = []
     for ds_id in ds_ids:

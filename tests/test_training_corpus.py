@@ -555,3 +555,10 @@ def test_cli_export_training_corpus_help_and_invocation(tmp_path: Path, monkeypa
     cli_main()
     assert (out_dir / "manifest.json").exists()
     assert (out_dir / "ms_presentation.parquet").exists()
+
+
+def test_pkg_version_hitlist_uses_module_version():
+    import hitlist
+    from hitlist.training_corpus import _pkg_version
+
+    assert _pkg_version("hitlist") == hitlist.__version__

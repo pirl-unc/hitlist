@@ -2816,3 +2816,30 @@ def test_wave2b_massive_monoallelic_spectrum_mill_adapters(tmp_path: Path):
         "pmid37301199:dq0501",
         "",
     ]
+
+
+def test_build_quantitative_ms_no_fetch_resolves_packaged_supplementary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """build_quantitative_ms(fetch=False) resolves packaged_supplementary_dir datasets (#1155)."""
+    import hitlist.quantitative_ms as qms_mod
+
+    seen: dict[str, Path] = {}
+
+    def _capture(ds_id: str, src_dir: Path) -> pd.DataFrame:
+        seen[ds_id] = Path(src_dir)
+        return pd.DataFrame()
+
+    monkeypatch.setattr(qms_mod, "ingest_quantitative_ms_dataset", _capture)
+    out_pq = tmp_path / "qms.parquet"
+    build_quantitative_ms(
+        datasets=["motz_2022_pig_sla_class1", "wu_2019_lc_mrm"],
+        source_root=tmp_path / "empty_sources",
+        out_path=out_pq,
+        fetch=False,
+        verbose=False,
+    )
+    assert (
+        seen["motz_2022_pig_sla_class1"] == Path(qms_mod.__file__).parent / "data" / "supplementary"
+    )
+    assert seen["wu_2019_lc_mrm"] == tmp_path / "empty_sources" / "wu_2019_lc_mrm"
