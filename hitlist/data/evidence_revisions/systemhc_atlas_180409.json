@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "revision": "systemhc_atlas_180409_v1",
+  "source": {
+    "dataset": "systemhc_atlas",
+    "build_tag": "180409_master_final",
+    "filename": "systemhc-atlas-180409.tar.bz2",
+    "member_filename": "data.csv.bz2",
+    "source_url": "https://github.com/openvax/mhcflurry/releases/download/pan-dev1/data_systemhcatlas.20190506.tar.bz2",
+    "sha256": "3db7aaa297f03ff201f46d06e6a2702ce07038aef89593d15604feb315d4164a",
+    "size_bytes": 15703955,
+    "atlas_pmid": 28985418,
+    "atlas_doi": "10.1093/nar/gkx936",
+    "atlas_citation": "Shao W, Pedrioli PGA, Wolski W, et al. The SysteMHC Atlas project. Nucleic Acids Res. 2018;46(D1):D1237-D1247.",
+    "license": "CC-BY-4.0 / public ProteomeXchange MS reanalyses archived in openvax/mhcflurry pan-dev1",
+    "rights_note": "Publicly redistributable SysteMHC Atlas 180409_master_final reanalysis snapshot; top_allele and annotation_score are computationally inferred (NetMHC/NetMHCpan) and must never be converted into measured binding affinities."
+  },
+  "expected_summary": {
+    "n_raw_rows": 1043679,
+    "n_datasets": 23,
+    "n_prob_ge_099": 712317,
+    "n_legacy_single_allele_pairs": 85476
+  },
+  "datasets": {
+    "SYSMHC00001": {
+      "study_label": "SysteMHC Atlas consortium multi-lab pilot (Caron / Kowalewski / Marcilla / Purcell / Ternette / Mtb)",
+      "original_pmid": null,
+      "original_accession": "PXD001872",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00002": {
+      "study_label": "Caron 2015 — THP-1 digital immunopeptidome maps",
+      "original_pmid": 26154972,
+      "original_accession": "PXD001872",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00003": {
+      "study_label": "Kowalewski 2015 — primary CLL and healthy donor PBMC/B-cell HLA-I",
+      "original_pmid": 25548167,
+      "original_accession": "PXD001872",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00004": {
+      "study_label": "Bassani-Sternberg 2015 — JY and fibroblast HLA-I ligandome",
+      "original_pmid": 25576301,
+      "original_accession": "PXD000394",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00005": {
+      "study_label": "Bassani-Sternberg 2015 — HCC1937, fibroblast, and cancer cell lines HLA-I ligandome",
+      "original_pmid": 25576301,
+      "original_accession": "PXD000394",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00006": {
+      "study_label": "Hassan 2013 — JY EBV-LCL SCX/IEF HLA-I ligandome",
+      "original_pmid": 23481700,
+      "original_accession": "PXD000394",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00007": {
+      "study_label": "Shraibman 2016 — U87 glioblastoma +/- decitabine HLA-I ligandome",
+      "original_pmid": 27412690,
+      "original_accession": "PXD003790",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00008": {
+      "study_label": "Laumont 2016 — EBV-LCL cryptic MHC-I associated peptides",
+      "original_pmid": 26728094,
+      "original_accession": "PXD001898",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00009": {
+      "study_label": "Granados 2014 — EBV-LCL minor histocompatibility antigens",
+      "original_pmid": 24714562,
+      "original_accession": "PXD000612",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00010": {
+      "study_label": "Pearson 2016 — 18 EBV-LCL donors HLA-I ligandome (PXD004023 reanalysis)",
+      "original_pmid": 27841757,
+      "original_accession": "PXD004023",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": "origin:PXD004023:ebv_lcls_multiple_donors"
+    },
+    "SYSMHC00011": {
+      "study_label": "Ternette 2015 — Jurkat MVA.HIVconsv HLA-I peptidome kinetics",
+      "original_pmid": 25810538,
+      "original_accession": "PXD001592",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00012": {
+      "study_label": "Marcilla 2014 — C1R-HLA-B*40:02 HLA-I ligandome",
+      "original_pmid": 24366607,
+      "original_accession": "PXD000253",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00013": {
+      "study_label": "Marcilla 2016 — C1R-HLA-B*27 HLA-I ligandome",
+      "original_pmid": 26811146,
+      "original_accession": "PXD004191",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00014": {
+      "study_label": "Mommen 2014 / Marino 2017 — GR EBV-LCL EThcD/HCD/CID-FT HLA-I ligandome",
+      "original_pmid": 24616531,
+      "original_accession": "PXD000394",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": "origin:pmid:24616531:gr_ebv_lcl"
+    },
+    "SYSMHC00015": {
+      "study_label": "Mommen 2016 — human monocyte-derived DC HLA-DR Class II ligandome",
+      "original_pmid": 26764012,
+      "original_accession": "PXD002951",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00016": {
+      "study_label": "Heyder 2016 — sarcoidosis BAL and B-cell HLA-DR Class II ligandome",
+      "original_pmid": 27452731,
+      "original_accession": "PXD004746",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00017": {
+      "study_label": "Bergseng 2015 — celiac EBV-LCL HLA-DQ2.5/2.2/7.5 Class II ligandome",
+      "original_pmid": 25502872,
+      "original_accession": "PXD001205",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00018": {
+      "study_label": "Schuster 2018 — C57BL/6 19-organ healthy tissue and 4-tumor H2-Db/Kb atlas",
+      "original_pmid": 30084848,
+      "original_accession": "PXD008733",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00019": {
+      "study_label": "Wang 2017 — rheumatoid and Lyme arthritis synovial HLA-DR Class II ligandome",
+      "original_pmid": 27726376,
+      "original_accession": "PXD005169",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00020": {
+      "study_label": "SysteMHC synthetic peptide library — Mtb HLA-THP1 synpep reference",
+      "original_pmid": 28985418,
+      "original_accession": "SYSMHC00020",
+      "is_synthetic_library": true,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00021": {
+      "study_label": "SysteMHC synthetic peptide library — EBV/Mtb Ottenhoff synpep reference",
+      "original_pmid": 28985418,
+      "original_accession": "SYSMHC00021",
+      "is_synthetic_library": true,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00022": {
+      "study_label": "SysteMHC synthetic peptide library — Rammensee HLA-I synpep reference",
+      "original_pmid": 28985418,
+      "original_accession": "SYSMHC00022",
+      "is_synthetic_library": true,
+      "shared_lineage_origin": ""
+    },
+    "SYSMHC00023": {
+      "study_label": "Bassani-Sternberg 2016 — 25 melanoma biopsies HLA-I & HLA-II ligandome (PXD004894 reanalysis)",
+      "original_pmid": 27869121,
+      "original_accession": "PXD004894",
+      "is_synthetic_library": false,
+      "shared_lineage_origin": ""
+    }
+  }
+}
