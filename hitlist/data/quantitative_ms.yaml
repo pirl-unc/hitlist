@@ -2901,3 +2901,60 @@ studies:
       Wave 2 primary-source PRIDE audit (2026-12-14, #1155): PXD025716 hosts 15 Proteome
       Discoverer .msf SQLite databases (0.7–1.3 GB each) plus RAW files; no flat peptide
       intensity table is published directly.
+
+  - dataset_id: bassani_sternberg_2016_melanoma
+    pmid: 27869121
+    study_label: "Bassani-Sternberg 2016 — 25 melanoma biopsies HLA-I & HLA-II log2 intensities (PXD004894)"
+    source_adapter: bassani_sternberg_2016_melanoma
+    ingestion_status: "ingestible"
+    quantification_level: "peptidoform"
+    is_imputed: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: ""
+    source_tissue: "Skin"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Q Exactive;Q Exactive HF"
+    acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32;HB-145"
+    search_engine: "MaxQuant"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD004894
+      - PMC5121339
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_MaxQuant_log2_intensity"
+    measured_pools:
+      - hla_class_i_elution
+      - hla_class_ii_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - log2
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_conflict_note: >
+      Ingests all 173,626 positive patient x HLA-class log2 intensity entries (148,990 HLA-I
+      across 25 snap-frozen melanoma resections + 24,636 sequential HLA-II across 21 resections)
+      from Nature Communications 2016 Supplementary Data 2 (ncomms13404-s3.xlsx / MOESM1318_ESM.xlsx,
+      99,355 peptidoform rows x 46 patient-class intensity columns; #1169). Preserves verified
+      Supplementary Table 2 NGS 4-digit genotypes for Mel-8/12/15/16, 2-digit HLAminer typing for
+      Mel-5, and empty mhc_allele_set for untyped patients and HLA-II pulldowns. Retains PEP
+      (identification_qvalue), MaxQuant Modifications, Andromeda score, and 1-based Excel row
+      locators; missing intensity cells are not emitted as zeros.
+    source_assets:
+      - filename: "ncomms13404-s3.xlsx"
+        role: "maxquant_melanoma_hla1_hla2_log2_intensities"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC5121339.1/ncomms13404-s3.xlsx"
+        sha256: "ea40af6e865fe9f501e826a5ba4080b8ad507f75a4659b8986f3135dab877f16"
+        size_bytes: 19647654
+    notes: >
+      Nature Communications 2016 (PMID 27869121, PMC5121339, PXD004894). Clinical melanoma biopsy
+      HLA-I (W6/32) and sequential HLA-II (HB-145) immunopeptidomics across 25 patients (#1169, #1155).

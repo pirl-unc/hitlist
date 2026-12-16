@@ -570,9 +570,17 @@ def test_training_corpus_5mod_alleles_and_canonicalization(tmp_path: Path) -> No
 
     bundle, pa_path, qms_path = _write_synthetic_bundle(tmp_path)
 
-    # Add alleles that ONLY exist in processing_assays (chicken BF2) and quantitative_ms (non-canonical DP pair + H2-IAb)
+    # Add alleles that ONLY exist in processing_assays (chicken BF2 + peptide-less allele property like Bashirova 2020)
+    # and quantitative_ms (non-canonical DP pair + H2-IAb)
     pa_df = pd.read_parquet(pa_path)
     pa_df["mhc_allele_set"] = ["Gaga-BF2*21:01"]
+    bashirova_row = pa_df.iloc[[0]].copy()
+    bashirova_row["assay_record_id"] = "pa:2"
+    bashirova_row["dataset_id"] = "bashirova_2020_tapasin_dependence"
+    bashirova_row["pmid"] = 33097667
+    bashirova_row["peptide"] = ""
+    bashirova_row["mhc_allele_set"] = "HLA-C*18:02"
+    pa_df = pd.concat([pa_df, bashirova_row], ignore_index=True)
     pa_df.to_parquet(pa_path, index=False)
 
     qms_df = pd.read_parquet(qms_path)
@@ -605,10 +613,13 @@ def test_training_corpus_5mod_alleles_and_canonicalization(tmp_path: Path) -> No
         "HLA-B*40:01",
         "H2-AA*b/AB*b",
         "Gaga-BF2*021:01",
+        "HLA-C*18:02",
         "HLA-DPA1*01:03/DPB1*04:01",
     ):
         assert expected in alleles_out.index
     assert int(alleles_out.loc["Gaga-BF2*021:01", "n_processing_assay_peptides"]) == 1
+    assert int(alleles_out.loc["HLA-C*18:02", "n_processing_assay_peptides"]) == 0
+    assert int(alleles_out.loc["HLA-C*18:02", "n_studies"]) == 1
     assert int(alleles_out.loc["HLA-DPA1*01:03/DPB1*04:01", "n_quantitative_ms_peptides"]) == 1
     assert receipt["n_alleles"] == len(alleles_out)
 

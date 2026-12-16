@@ -5156,6 +5156,11 @@
       Some patients received ipilimumab (anti-CTLA-4).
     donors: 25
     hla_alleles:
+      Mel-5:
+        - "HLA-A*01"
+        - "HLA-A*25"
+        - "HLA-B*08"
+        - "HLA-B*18"
       Mel-8:
         - "HLA-A*01:01"
         - "HLA-A*03:01"
