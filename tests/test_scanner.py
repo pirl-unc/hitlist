@@ -1626,3 +1626,168 @@ def test_scanner_extracts_expanded_iedb_metadata_and_catches_inferred_restrictio
     assert int(r3["n_subjects_tested"]) == 5
     assert pd.isna(r3["n_subjects_responded"])
     assert pd.isna(r3["response_frequency_pct"])
+
+
+def test_assay_seen_tracker_dedups_standard_cross_host_high_id_and_custom():
+    """#1222: compact bitset tracker matches raw-IRI set semantics across all IRI shapes."""
+    from hitlist.scanner import _AssaySeenTracker
+
+    tracker = _AssaySeenTracker()
+    assert tracker.seen_or_add("http://www.iedb.org/assay/42") is False
+    assert tracker.seen_or_add("http://www.iedb.org/assay/42") is True
+    # Different origin with same numeric assay ID stays distinct (matches raw IRI set)
+    assert tracker.seen_or_add("https://cedar.iedb.org/assay/42") is False
+    assert tracker.seen_or_add("https://cedar.iedb.org/assay/42") is True
+    # Out-of-bitset-range ID (>= 2**25) falls back cleanly
+    high_iri = "http://www.iedb.org/assay/50000000"
+    assert tracker.seen_or_add(high_iri) is False
+    assert tracker.seen_or_add(high_iri) is True
+    # Non-standard custom IRI falls back cleanly
+    assert tracker.seen_or_add("custom:alpha") is False
+    assert tracker.seen_or_add("custom:alpha") is True
+
+
+def test_scan_partitioned_tables_matches_scan_across_multiple_chunks(tmp_path):
+    """#1222: multi-chunk streaming Arrow partitioning matches scan() 100% identically."""
+    from hitlist.builder import _SCAN_DICTIONARY_COLUMNS
+    from hitlist.scanner import scan_partitioned_tables
+
+    source = tmp_path / "iedb.csv"
+    rows = []
+    # 5 MS rows, 3 binding rows, 2 other rows -> forces multi-chunk flushes with chunk_size=2
+    specs = [
+        (
+            "http://www.iedb.org/assay/1",
+            "111",
+            "SLYNTVATL",
+            "Positive",
+            "",
+            "mass spectrometry",
+            "ligand presentation",
+        ),
+        (
+            "http://www.iedb.org/assay/2",
+            "111",
+            "GILGFVFTL",
+            "Positive",
+            "",
+            "mass spectrometry",
+            "ligand presentation",
+        ),
+        (
+            "http://www.iedb.org/assay/3",
+            "",
+            "NLVPMVATV",
+            "Positive",
+            "",
+            "mass spectrometry",
+            "ligand presentation",
+        ),
+        (
+            "http://www.iedb.org/assay/4",
+            "222",
+            "SIINFEKL",
+            "Positive",
+            "",
+            "mass spectrometry",
+            "ligand presentation",
+        ),
+        (
+            "http://www.iedb.org/assay/5",
+            "222",
+            "ELAGIGILTV",
+            "Positive",
+            "",
+            "mass spectrometry",
+            "ligand presentation",
+        ),
+        (
+            "http://www.iedb.org/assay/6",
+            "333",
+            "AAAWYLWEV",
+            "Positive",
+            "",
+            "purified MHC/competitive/fluorescence",
+            "half maximal inhibitory concentration (IC50)",
+        ),
+        (
+            "http://www.iedb.org/assay/7",
+            "333",
+            "LLFGYPVYV",
+            "Positive",
+            "",
+            "purified MHC/competitive/fluorescence",
+            "half maximal inhibitory concentration (IC50)",
+        ),
+        (
+            "http://www.iedb.org/assay/8",
+            "333",
+            "YLEPGPVTA",
+            "Positive",
+            "",
+            "purified MHC/competitive/fluorescence",
+            "half maximal inhibitory concentration (IC50)",
+        ),
+        (
+            "http://www.iedb.org/assay/9",
+            "444",
+            "KLVVVGAVGV",
+            "Negative",
+            "",
+            "mass spectrometry",
+            "ligand presentation",
+        ),
+        (
+            "http://www.iedb.org/assay/10",
+            "444",
+            "FMYSDFHFI",
+            "Positive",
+            "",
+            "x-ray crystallography",
+            "3D structure",
+        ),
+    ]
+    for iri, pmid, pep, qual, comments, method, resp in specs:
+        row = [""] * 27
+        row[0], row[2], row[5] = iri, pmid, pep
+        row[19], row[20] = "HLA-A*02:01", "I"
+        row[14], row[15], row[22], row[23] = qual, comments, method, resp
+        rows.append(row)
+    _write_tiny_iedb_csv(source, rows)
+
+    ms_t, bind_t, other_t, empty_s, counts = scan_partitioned_tables(
+        "iedb", source, dictionary_columns=_SCAN_DICTIONARY_COLUMNS, chunk_size=2
+    )
+    assert counts == (5, 3, 2)
+    assert empty_s.empty
+    assert "source" in empty_s.columns
+
+    expected = scan(peptides=None, iedb_path=source, mhc_species=None, classify_source=True)
+    expected["source"] = "iedb"
+    expected["pmid"] = pd.to_numeric(expected["pmid"], errors="coerce").astype("Int64")
+    exp_parts = (
+        expected[expected["is_ms_observation"]].reset_index(drop=True),
+        expected[expected["is_binding_assay"]].reset_index(drop=True),
+        expected[~(expected["is_ms_observation"] | expected["is_binding_assay"])].reset_index(
+            drop=True
+        ),
+    )
+    for tbl, exp in zip((ms_t, bind_t, other_t), exp_parts, strict=True):
+        got = tbl.to_pandas()
+        assert list(got.columns) == list(exp.columns)
+        assert str(got["pmid"].dtype) == "Int64"
+        assert isinstance(got["source"].dtype, pd.CategoricalDtype)
+        for col in got.columns:
+            g = (
+                got[col].astype("string").fillna("")
+                if isinstance(got[col].dtype, pd.CategoricalDtype)
+                or pd.api.types.is_string_dtype(got[col])
+                else got[col]
+            )
+            e = (
+                exp[col].astype("string").fillna("")
+                if isinstance(exp[col].dtype, pd.CategoricalDtype)
+                or pd.api.types.is_string_dtype(exp[col])
+                else exp[col]
+            )
+            pd.testing.assert_series_equal(g, e, check_dtype=False)

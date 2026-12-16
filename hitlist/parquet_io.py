@@ -20,6 +20,7 @@ import cycle.
 from __future__ import annotations
 
 import contextlib
+import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -58,6 +59,36 @@ def _column_buffer_bytes(column) -> int:
     return total
 
 
+def _sync_pandas_schema_metadata(
+    raw_metadata: Mapping[bytes, bytes] | None,
+    cast_to_string_cols: set[str],
+) -> dict[bytes, bytes] | None:
+    """Keep pandas Parquet metadata consistent when dictionary columns are cast to string (#1222)."""
+    if not raw_metadata or not cast_to_string_cols or b"pandas" not in raw_metadata:
+        return dict(raw_metadata) if raw_metadata is not None else None
+    meta = dict(raw_metadata)
+    try:
+        pandas_meta = json.loads(meta[b"pandas"].decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return meta
+    columns = pandas_meta.get("columns")
+    if isinstance(columns, list):
+        updated = False
+        for col_meta in columns:
+            if (
+                isinstance(col_meta, dict)
+                and col_meta.get("name") in cast_to_string_cols
+                and col_meta.get("pandas_type") == "categorical"
+            ):
+                col_meta["pandas_type"] = "unicode"
+                col_meta["numpy_type"] = "str"
+                col_meta["metadata"] = None
+                updated = True
+        if updated:
+            meta[b"pandas"] = json.dumps(pandas_meta).encode("utf-8")
+    return meta
+
+
 def standardize_arrow_table(
     table,
     *,
@@ -76,6 +107,7 @@ def standardize_arrow_table(
     overrides = column_types or {}
     new_fields = []
     new_columns = []
+    cast_to_string_cols: set[str] = set()
     changed = False
 
     for i, field in enumerate(table.schema):
@@ -95,6 +127,10 @@ def standardize_arrow_table(
                 )
 
         if target_type is not None and target_type != ftype:
+            if pa.types.is_dictionary(ftype) and (
+                pa.types.is_string(target_type) or pa.types.is_large_string(target_type)
+            ):
+                cast_to_string_cols.add(field.name)
             col = col.cast(target_type)
             field = pa.field(field.name, target_type, nullable=field.nullable)
             changed = True
@@ -104,18 +140,17 @@ def standardize_arrow_table(
 
     if not changed:
         return table
-    return pa.Table.from_arrays(
-        new_columns, schema=pa.schema(new_fields, metadata=table.schema.metadata)
-    )
+    schema_meta = _sync_pandas_schema_metadata(table.schema.metadata, cast_to_string_cols)
+    return pa.Table.from_arrays(new_columns, schema=pa.schema(new_fields, metadata=schema_meta))
 
 
-def _sort_frame_for_parquet(df: pd.DataFrame, sort_by: Sequence[str]) -> pd.DataFrame:
-    """Sort ``df`` lexicographically on ``sort_by`` without changing column dtypes (#990)."""
+def _compute_sort_order(df: pd.DataFrame, sort_by: Sequence[str]):
+    """Compute lexicographic row permutation on ``sort_by`` without copying ``df`` (#990, #1222)."""
     import numpy as np
 
     present = [c for c in sort_by if c in df.columns]
     if not present or len(df) <= 1:
-        return df
+        return None
     keys: dict[str, object] = {}
     for col in present:
         s = df[col]
@@ -146,8 +181,43 @@ def _sort_frame_for_parquet(df: pd.DataFrame, sort_by: Sequence[str]) -> pd.Data
         .index.to_numpy()
     )
     if np.all(order_pos[:-1] <= order_pos[1:]):
+        return None
+    return order_pos
+
+
+def _sort_frame_for_parquet(df: pd.DataFrame, sort_by: Sequence[str]) -> pd.DataFrame:
+    """Sort ``df`` lexicographically on ``sort_by`` without changing column dtypes (#990)."""
+    order_pos = _compute_sort_order(df, sort_by)
+    if order_pos is None:
         return df
     return df.take(order_pos)
+
+
+def _infer_non_null_column_type(series: pd.Series, name: str, pa):
+    """Resolve concrete Arrow type when the first streamed batch has all-NA values (#1222)."""
+    if isinstance(series.dtype, pd.CategoricalDtype):
+        return pa.dictionary(pa.int32(), pa.string(), ordered=bool(series.cat.ordered))
+    non_null = series.dropna()
+    if non_null.empty:
+        return _infer_concrete_type_for_null_column(name, pa)
+    sample = pa.array(non_null.iloc[:1].tolist())
+    stype = sample.type
+    if pa.types.is_large_string(stype):
+        return pa.string()
+    return stype
+
+
+def _cast_batch_to_schema(batch_table, target_schema, pa):
+    """Align one streamed Arrow batch to ``target_schema`` without copying matching columns."""
+    if batch_table.schema.equals(target_schema, check_metadata=False):
+        return batch_table.replace_schema_metadata(target_schema.metadata)
+    cols = []
+    for i, target_field in enumerate(target_schema):
+        col = batch_table.column(i)
+        if col.type != target_field.type:
+            col = col.cast(target_field.type)
+        cols.append(col)
+    return pa.Table.from_arrays(cols, schema=target_schema)
 
 
 def atomic_write_parquet(
@@ -175,6 +245,8 @@ def atomic_write_parquet(
 
     ``sort_by`` orders rows lexicographically before writing so Parquet
     row-group min/max statistics support fast predicate pushdown (#990).
+    For multi-row-group frames, streams sorted batches through
+    ``ParquetWriter`` so sorting and writing never copy the whole frame (#1222).
     ``standardize_types=True`` eliminates Arrow ``null``-typed columns and
     normalizes ``large_string`` to ``string`` across bundle tables (#990).
     """
@@ -189,6 +261,64 @@ def atomic_write_parquet(
     # binding, bulk_proteomics, line_expression, peptide_mappings — is written
     # through here, so there is one place to get this right.
     path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(path.suffix + ".partial")
+    write_kwargs: dict[str, object] = {}
+    if compression is not None:
+        write_kwargs["compression"] = compression
+    if compression_level is not None:
+        write_kwargs["compression_level"] = compression_level
+    if use_dictionary is not None:
+        write_kwargs["use_dictionary"] = use_dictionary
+
+    batch_rows = int(row_group_size) if row_group_size else 262_144
+    n_rows = len(df)
+    if n_rows > batch_rows:
+        order_pos = _compute_sort_order(df, sort_by) if sort_by else None
+        first_slice = (
+            df.iloc[order_pos[:batch_rows]] if order_pos is not None else df.iloc[:batch_rows]
+        )
+        first_table = pa.Table.from_pandas(first_slice, preserve_index=False)
+        del first_slice
+
+        resolved_overrides: dict[str, object] = dict(column_types or {})
+        if standardize_types:
+            for field in first_table.schema:
+                if field.name not in resolved_overrides and pa.types.is_null(field.type):
+                    resolved_overrides[field.name] = _infer_non_null_column_type(
+                        df[field.name], field.name, pa
+                    )
+        if standardize_types or resolved_overrides:
+            first_table = standardize_arrow_table(first_table, column_types=resolved_overrides)
+        if metadata:
+            first_table = first_table.replace_schema_metadata(
+                {**(first_table.schema.metadata or {}), **metadata}
+            )
+        target_schema = first_table.schema
+        try:
+            with pq.ParquetWriter(partial, target_schema, **write_kwargs) as writer:
+                writer.write_table(first_table, row_group_size=row_group_size)
+                del first_table
+                for start in range(batch_rows, n_rows, batch_rows):
+                    end = min(start + batch_rows, n_rows)
+                    chunk_df = (
+                        df.iloc[order_pos[start:end]]
+                        if order_pos is not None
+                        else df.iloc[start:end]
+                    )
+                    chunk_table = pa.Table.from_pandas(chunk_df, preserve_index=False)
+                    del chunk_df
+                    chunk_table = _cast_batch_to_schema(chunk_table, target_schema, pa)
+                    writer.write_table(chunk_table, row_group_size=row_group_size)
+                    del chunk_table
+                    if (start // batch_rows) % 8 == 0:
+                        pa.default_memory_pool().release_unused()
+        except BaseException:
+            partial.unlink(missing_ok=True)
+            raise
+        pa.default_memory_pool().release_unused()
+        partial.replace(path)
+        return path
+
     if sort_by:
         df = _sort_frame_for_parquet(df, sort_by)
     table = pa.Table.from_pandas(df, preserve_index=False)
@@ -196,17 +326,13 @@ def atomic_write_parquet(
         table = standardize_arrow_table(table, column_types=column_types)
     if metadata:
         table = table.replace_schema_metadata({**(table.schema.metadata or {}), **metadata})
-    partial = path.with_suffix(path.suffix + ".partial")
-    write_kwargs: dict[str, object] = {}
     if row_group_size:
         write_kwargs["row_group_size"] = row_group_size
-    if compression is not None:
-        write_kwargs["compression"] = compression
-    if compression_level is not None:
-        write_kwargs["compression_level"] = compression_level
-    if use_dictionary is not None:
-        write_kwargs["use_dictionary"] = use_dictionary
-    pq.write_table(table, partial, **write_kwargs)
+    try:
+        pq.write_table(table, partial, **write_kwargs)
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
     partial.replace(path)
     return path
 

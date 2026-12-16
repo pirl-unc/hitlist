@@ -2923,3 +2923,23 @@ def test_allele_canonicalization_and_stopfer_nan_recovery(tmp_path: Path):
     bad_df.loc[0, "mhc_allele_set"] = "nan"
     with pytest.raises(ValueError, match="Stringified null"):
         validate_quantitative_ms_frame(bad_df)
+
+
+def test_resolve_dataset_assets_skips_archival_hap1_manifest():
+    """#1187: shapiro_2025_hap1 uses pinned S3 source_assets, not archival hap1_assets.json."""
+    from hitlist.quantitative_ms import _resolve_dataset_assets
+
+    hap1_assets = _resolve_dataset_assets("shapiro_2025_hap1")
+    assert [a["filename"] for a in hap1_assets] == [
+        "mmc5.xlsx",
+        "mmc6.csv",
+        "mmc7.csv",
+        "mmc8.csv",
+    ]
+    assert all("pmc-oa-opendata.s3.amazonaws.com" in a["url"] for a in hap1_assets)
+
+    # Wave 2B MassIVE datasets still resolve via assets_manifest_ref
+    sark_assets = _resolve_dataset_assets("sarkizova_2020_monoallelic_hla1")
+    assert len(sark_assets) == 84
+    strazar_assets = _resolve_dataset_assets("strazar_2023_monoallelic_hla2")
+    assert len(strazar_assets) == 132

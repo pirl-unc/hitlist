@@ -91,6 +91,10 @@ _KNOWN_INVALID_MHC_TOKENS: dict[str, str] = {
     "HLA-DR7A": "IEDB token is not a valid HLA gene, allele, serotype, or class designation",
     "HLA-DR3A": "IEDB token is not a valid HLA gene, allele, serotype, or class designation",
     "HLA-DR1B": "IEDB token is not a valid HLA gene, allele, serotype, or class designation",
+    "HLA-A3/11": (
+        "Kim 2014 ambiguous cross-reactive HLA-A3/HLA-A11 label; cannot be attributed "
+        "to a single allele or serotype (#1219)"
+    ),
 }
 
 # A valid historical HLA-C serotype spelling that mhcgnomes does not yet
@@ -102,7 +106,16 @@ _KNOWN_MHC_PARSER_GAPS: dict[str, str] = {
 
 _MHC_TOKEN_SENTINELS = frozenset({"", "unknown", "mutant", "not typed", "n/a", "na"})
 _MHC_DESIGNATION_TYPES = frozenset(
-    {"Allele", "Gene", "Pair", "Serotype", "Class2Locus", "MhcClass", "Haplotype"}
+    {
+        "Allele",
+        "AlleleWithoutGene",
+        "Gene",
+        "Pair",
+        "Serotype",
+        "Class2Locus",
+        "MhcClass",
+        "Haplotype",
+    }
 )
 
 

@@ -77,6 +77,15 @@ def _relationship_json(flags):
 
 def _parse_standard_assay_id(iri: str) -> int:
     """Return integer assay ID for ``http(s)://<host>/assay/<digits>``, else -1."""
+    if iri.startswith("http://www.iedb.org/assay/"):
+        tail = iri[26:]
+        return int(tail) if tail.isdigit() else -1
+    if iri.startswith("https://www.iedb.org/assay/"):
+        tail = iri[27:]
+        return int(tail) if tail.isdigit() else -1
+    if iri.startswith("http://www.cedar.org/assay/"):
+        tail = iri[27:]
+        return int(tail) if tail.isdigit() else -1
     pos = iri.find("/assay/")
     if pos < 0:
         return -1
@@ -115,7 +124,7 @@ class ContributorCollector:
     _ROOT_BATCH_SIZE = 16384
     _OUTPUT_BATCH_BYTES = 16 * 1024**2
     _OUTPUT_BATCH_ROWS = 50000
-    _CAPTURE_BATCH_ROWS = 128
+    _CAPTURE_BATCH_ROWS = 512
     _CAPTURE_BATCH_BYTES = 1024**2
     _EDGE_BATCH_ROWS = 8192
     _ASSAY_BATCH_ROWS = 4096

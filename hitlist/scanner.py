@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import csv
 import io
+import json
+import math
 import re
 import warnings
 import zipfile
@@ -47,6 +49,7 @@ from .curation import (
     restriction_evidence_for_row,
 )
 from .peptide_modifications import parse_peptide_modifications
+from .provenance import _parse_standard_assay_id
 
 # Sentinel so we can tell "user didn't pass mhc_species" apart from
 # "user explicitly passed mhc_species=None (disable filter)".
@@ -392,55 +395,291 @@ def _progress(reader, total: int, desc: str, fh=None):
 # ── Public API ──────────────────────────────────────────────────────────────
 
 
-class _ScanRows:
-    """Retain values without keeping a full dictionary for every source row.
+_NULLABLE_INT_COLUMNS: frozenset[str] = frozenset(
+    {
+        "n_subjects_tested",
+        "n_subjects_responded",
+        "reference_year",
+        "epitope_start_pos",
+        "epitope_end_pos",
+        "ms_psm_count",
+    }
+)
+_FLOAT_SCAN_COLUMNS: frozenset[str] = frozenset(
+    {
+        "quantitative_value",
+        "response_frequency_pct",
+        "ms_qvalue",
+        "ms_pep",
+    }
+)
+_INT64_SCAN_COLUMNS: frozenset[str] = frozenset({"mhc_allele_set_size"})
+_BOOL_SCAN_COLUMNS: frozenset[str] = frozenset(
+    {
+        "has_ptm",
+        "mhc_species_context_disagrees",
+        "mhc_class_corrected",
+        "is_binding_assay",
+        "is_ms_observation",
+        "is_non_peptide_ligand",
+        "src_cancer",
+        "src_adjacent_to_tumor",
+        "src_activated_apc",
+        "src_healthy_tissue",
+        "src_healthy_thymus",
+        "src_healthy_reproductive",
+        "src_healthy_reproductive_female",
+        "src_healthy_reproductive_male",
+        "src_cell_line",
+        "src_ebv_lcl",
+        "src_ex_vivo",
+        "is_monoallelic",
+    }
+)
+DEFAULT_SCAN_CHUNK_SIZE: int = 100_000
 
-    The common schema takes the tuple fast path. Preserve DataFrame's first-seen
-    column order and absent-key NaNs if a later row has a different schema.
+
+def _coerce_nullable_int(value: object) -> int | None:
+    if value is None or value == "":
+        return None
+    if type(value) is int:
+        return value
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, float):
+        return None if math.isnan(value) or math.isinf(value) else int(value)
+    try:
+        return int(str(value).strip())
+    except ValueError:
+        try:
+            f = float(str(value).strip())
+        except ValueError:
+            return None
+        return None if math.isnan(f) or math.isinf(f) else int(f)
+
+
+class _AssaySeenTracker:
+    """Compact within-scan Assay IRI deduplicator (#1222).
+
+    Stores standard ``http(s)://<host>/assay/<int>`` IDs in a per-origin 4 MiB
+    bitset (matching ``ContributorCollector._assay_bitset``) and keeps only
+    non-standard or out-of-range IRIs in a fallback set, reducing memory from
+    ~900 MB to ~4-8 MB across a full IEDB scan while preserving exact raw-IRI
+    dedup semantics.
     """
 
-    def __init__(self):
-        self.columns = ()
-        self.values = []
+    _BITSET_BITS = 1 << 25  # 33,554,432 bits = 4 MiB per origin
 
-    def append(self, record):
-        names = tuple(record)
-        if not self.values:
-            self.columns = names
-        if names == self.columns:
-            self.values.append(tuple(record.values()))
-            return
-        added = tuple(name for name in names if name not in self.columns)
+    def __init__(self) -> None:
+        self._bitsets: dict[str, bytearray] = {}
+        self._other: set[str] = set()
+
+    def seen_or_add(self, iri: str) -> bool:
+        aid = _parse_standard_assay_id(iri)
+        if 0 <= aid < self._BITSET_BITS:
+            origin = iri[: iri.find("/assay/")]
+            bitset = self._bitsets.get(origin)
+            if bitset is None:
+                bitset = bytearray(self._BITSET_BITS >> 3)
+                self._bitsets[origin] = bitset
+            byte_idx = aid >> 3
+            mask = 1 << (aid & 7)
+            if bitset[byte_idx] & mask:
+                return True
+            bitset[byte_idx] |= mask
+            return False
+        if iri in self._other:
+            return True
+        self._other.add(iri)
+        return False
+
+
+class _ScanRows:
+    """Chunked row-tuple buffer with C-level transpose on flush (#1222).
+
+    Appends pre-built row tuples in O(1) without per-column Python loops, then
+    transposes each bounded chunk in C via ``zip(*self._rows)`` when flushing
+    to a PyArrow Table. Preserves DataFrame's first-seen column order and
+    absent-key NaNs if a later row introduces new columns.
+    """
+
+    def __init__(self) -> None:
+        self.columns: tuple[str, ...] = ()
+        self._rows: list[tuple] = []
+        self._col_index: dict[str, int] = {}
+        self.n_rows: int = 0
+
+    def append(self, record: dict) -> None:
         missing = float("nan")
+        if self.n_rows == 0 and not self.columns:
+            if record:
+                self.columns = tuple(record)
+                self._col_index = {name: i for i, name in enumerate(self.columns)}
+                self._rows.append(tuple(record.values()))
+            self.n_rows = 1
+            return
+        added = [name for name in record if name not in self._col_index]
         if added:
-            self.columns += added
-            padding = (missing,) * len(added)
-            self.values = [row + padding for row in self.values]
-        self.values.append(tuple(record.get(name, missing) for name in self.columns))
+            start = len(self.columns)
+            self.columns += tuple(added)
+            for offset, name in enumerate(added):
+                self._col_index[name] = start + offset
+            pad = (missing,) * len(added)
+            if self._rows:
+                self._rows = [row + pad for row in self._rows]
+            elif self.n_rows > 0:
+                self._rows = [pad] * self.n_rows
+        if self.columns:
+            self._rows.append(tuple(record.get(name, missing) for name in self.columns))
+        self.n_rows += 1
 
     def append_tuple(self, columns: tuple[str, ...], values: tuple) -> None:
-        if not self.values:
+        if columns is self.columns:
+            self._rows.append(values)
+            self.n_rows += 1
+            return
+        if self.n_rows == 0 and not self.columns:
             self.columns = columns
+            self._col_index = {name: i for i, name in enumerate(columns)}
+            self._rows.append(values)
+            self.n_rows = 1
+            return
         if columns == self.columns:
-            self.values.append(values)
+            self.columns = columns
+            self._rows.append(values)
+            self.n_rows += 1
             return
         self.append(dict(zip(columns, values)))
 
-    def to_frame(self):
-        if not self.values:
-            return pd.DataFrame()
-        df = pd.DataFrame(self.values, columns=self.columns)
-        for col in (
-            "n_subjects_tested",
-            "n_subjects_responded",
-            "reference_year",
-            "epitope_start_pos",
-            "epitope_end_pos",
-            "ms_psm_count",
-        ):
+    def clear(self) -> None:
+        self._rows.clear()
+        self.n_rows = 0
+
+    def to_frame(self) -> pd.DataFrame:
+        if self.n_rows == 0:
+            if not self.columns:
+                return pd.DataFrame()
+            return pd.DataFrame(columns=list(self.columns))
+        if not self.columns:
+            return pd.DataFrame(index=range(self.n_rows), columns=[])
+        df = pd.DataFrame(dict(zip(self.columns, zip(*self._rows))))
+        for col in _NULLABLE_INT_COLUMNS:
             if col in df.columns:
                 df[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
         return df
+
+    def to_arrow_table(
+        self,
+        *,
+        extra_constants: dict[str, str] | None = None,
+        dictionary_columns: frozenset[str] = frozenset(),
+        nullable_int_columns: frozenset[str] = _NULLABLE_INT_COLUMNS,
+    ):
+        """Transpose buffered row tuples in C and build a PyArrow Table (#1222)."""
+        import numpy as np
+        import pyarrow as pa
+
+        n = self.n_rows
+        if n == 0:
+            return None
+
+        arrays = []
+        names: list[str] = []
+        nullable_int_present: list[str] = []
+
+        if self.columns and self._rows:
+            for col, col_vals in zip(self.columns, zip(*self._rows)):
+                names.append(col)
+                if col in nullable_int_columns:
+                    nullable_int_present.append(col)
+                    coerced = [v if type(v) is int else _coerce_nullable_int(v) for v in col_vals]
+                    arrays.append(pa.array(coerced, type=pa.int64()))
+                elif col in _FLOAT_SCAN_COLUMNS:
+                    arrays.append(pa.array(col_vals, type=pa.float64()))
+                elif col in _INT64_SCAN_COLUMNS:
+                    try:
+                        arrays.append(pa.array(col_vals, type=pa.int64()))
+                    except (pa.ArrowTypeError, pa.ArrowInvalid):
+                        coerced = [
+                            v if type(v) is int else _coerce_nullable_int(v) for v in col_vals
+                        ]
+                        arrays.append(pa.array(coerced, type=pa.int64()))
+                elif col in _BOOL_SCAN_COLUMNS:
+                    try:
+                        arrays.append(pa.array(col_vals, type=pa.bool_()))
+                    except (pa.ArrowTypeError, pa.ArrowInvalid):
+                        arrays.append(pa.array(col_vals))
+                else:
+                    try:
+                        arr = pa.array(col_vals, type=pa.string())
+                    except (pa.ArrowTypeError, pa.ArrowInvalid):
+                        cleaned = [
+                            None
+                            if (v is None or (isinstance(v, float) and math.isnan(v)))
+                            else str(v)
+                            for v in col_vals
+                        ]
+                        arr = pa.array(cleaned, type=pa.string())
+                    if col in dictionary_columns:
+                        arr = arr.dictionary_encode()
+                    arrays.append(arr)
+
+        if extra_constants:
+            for col, const_val in extra_constants.items():
+                if col in self._col_index:
+                    continue
+                names.append(col)
+                if col in dictionary_columns:
+                    arr = pa.DictionaryArray.from_arrays(
+                        pa.array(np.zeros(n, dtype=np.int8)),
+                        pa.array([const_val], type=pa.string()),
+                    )
+                else:
+                    arr = pa.array([const_val] * n, type=pa.string())
+                arrays.append(arr)
+
+        table = pa.Table.from_arrays(arrays, names=names)
+        if nullable_int_present:
+            pandas_meta = {
+                "index_columns": [],
+                "column_indexes": [],
+                "columns": [
+                    {
+                        "name": col,
+                        "field_name": col,
+                        "pandas_type": "int64",
+                        "numpy_type": "Int64",
+                        "metadata": None,
+                    }
+                    for col in nullable_int_present
+                ],
+            }
+            table = table.replace_schema_metadata(
+                {b"pandas": json.dumps(pandas_meta).encode("utf-8")}
+            )
+        return table
+
+
+def _empty_schema_from_table(table) -> pd.DataFrame:
+    """Build a zero-row schema DataFrame without retaining Arrow dictionary buffers."""
+    import pyarrow as pa
+
+    nullable_ints = _NULLABLE_INT_COLUMNS | {"pmid"}
+    cols: dict[str, pd.Series] = {}
+    for field in table.schema:
+        name = field.name
+        ftype = field.type
+        if name in nullable_ints:
+            cols[name] = pd.Series(dtype="Int64")
+        elif pa.types.is_integer(ftype):
+            cols[name] = pd.Series(dtype="int64")
+        elif pa.types.is_floating(ftype):
+            cols[name] = pd.Series(dtype="float64")
+        elif pa.types.is_boolean(ftype):
+            cols[name] = pd.Series(dtype="bool")
+        else:
+            cols[name] = pd.Series(dtype="str")
+    return pd.DataFrame(cols)
 
 
 def scan(
@@ -499,6 +738,73 @@ def scan(
         Deduplicated by assay IRI. Includes source classification columns
         when ``classify_source=True``.
     """
+    return _scan_sources_core(
+        peptides=peptides,
+        iedb_path=iedb_path,
+        cedar_path=cedar_path,
+        mhc_species=mhc_species,
+        species_fallback=species_fallback,
+        mhc_class=mhc_class,
+        classify_source=classify_source,
+        min_allele_resolution=min_allele_resolution,
+        human_only=human_only,
+        provenance=provenance,
+        known_assays=known_assays,
+        partitioned=False,
+    )
+
+
+def scan_partitioned_tables(
+    source_name: str,
+    source_path: str | Path,
+    *,
+    provenance=None,
+    known_assays=None,
+    dictionary_columns: frozenset[str] = frozenset(),
+    chunk_size: int = DEFAULT_SCAN_CHUNK_SIZE,
+):
+    """Stream-scan one IEDB/CEDAR source directly into partitioned PyArrow Tables (#1222).
+
+    Flushes every ``chunk_size`` rows per partition (MS, binding, other) directly
+    into compact dictionary-encoded PyArrow arrays and clears the Python buffers
+    so peak scan memory stays bounded to one chunk rather than holding all 6M+
+    rows in Python structures.
+
+    Returns ``(ms_table, binding_table, other_table, empty_schema, (n_ms, n_binding, n_other))``.
+    """
+    return _scan_sources_core(
+        peptides=None,
+        iedb_path=source_path if source_name == "iedb" else None,
+        cedar_path=source_path if source_name == "cedar" else None,
+        mhc_species=None,
+        classify_source=True,
+        provenance=provenance,
+        known_assays=known_assays,
+        partitioned=True,
+        source_name=source_name,
+        dictionary_columns=dictionary_columns,
+        chunk_size=chunk_size,
+    )
+
+
+def _scan_sources_core(
+    *,
+    peptides: set[str] | None = None,
+    iedb_path: str | Path | None = None,
+    cedar_path: str | Path | None = None,
+    mhc_species: str | object | None = _UNSET,
+    species_fallback: bool = True,
+    mhc_class: str | None = None,
+    classify_source: bool = True,
+    min_allele_resolution: str | None = None,
+    human_only: bool | None = None,
+    provenance=None,
+    known_assays=None,
+    partitioned: bool = False,
+    source_name: str | None = None,
+    dictionary_columns: frozenset[str] = frozenset(),
+    chunk_size: int = DEFAULT_SCAN_CHUNK_SIZE,
+):
     # ── Deprecation / migration for human_only ────────────────────────────
     if human_only is not None:
         warnings.warn(
@@ -506,7 +812,7 @@ def scan(
             "use mhc_species='Homo sapiens' (or mhc_species=None to disable "
             "species filtering).",
             DeprecationWarning,
-            stacklevel=2,
+            stacklevel=3,
         )
         if mhc_species is _UNSET:
             mhc_species = "Homo sapiens" if human_only else None
@@ -549,7 +855,35 @@ def scan(
     min_res_rank = allele_resolution_rank(min_allele_resolution) if min_allele_resolution else None
 
     rows = _ScanRows()
-    seen: set[str] = set()
+    part_buffers = (_ScanRows(), _ScanRows(), _ScanRows()) if partitioned else None
+    part_chunks: tuple[list, list, list] | None = ([], [], []) if partitioned else None
+    part_counts = [0, 0, 0]
+    first_flushed_table = None
+    extra_constants = {"source": source_name} if (partitioned and source_name is not None) else None
+    part_nullable_ints = _NULLABLE_INT_COLUMNS | {"pmid"}
+
+    def _flush_partition(bucket_idx: int) -> None:
+        nonlocal first_flushed_table
+        assert part_buffers is not None and part_chunks is not None
+        buf = part_buffers[bucket_idx]
+        if buf.n_rows == 0:
+            return
+        import pyarrow as pa
+
+        tbl = buf.to_arrow_table(
+            extra_constants=extra_constants,
+            dictionary_columns=dictionary_columns,
+            nullable_int_columns=part_nullable_ints,
+        )
+        part_counts[bucket_idx] += buf.n_rows
+        buf.clear()
+        if tbl is not None:
+            if first_flushed_table is None:
+                first_flushed_table = tbl
+            part_chunks[bucket_idx].append(tbl)
+        pa.default_memory_pool().release_unused()
+
+    seen = _AssaySeenTracker()
     scan_id = provenance.begin_scan() if provenance is not None else None
     empty_frozenset: frozenset[str] = frozenset()
     has_provenance = provenance is not None
@@ -692,7 +1026,7 @@ def scan(
         i_start_pos = c.get("epitope_start_pos")
         i_end_pos = c.get("epitope_end_pos")
         record_csv = provenance.csv_record_writer(dataset, c) if provenance is not None else None
-        cache_max = 16384
+        cache_max = 65536
         early_skip_active = (
             known_assays is not None
             and has_provenance
@@ -710,6 +1044,8 @@ def scan(
         expand_cache: dict[tuple, tuple] = {}
         promoted_cache: dict[tuple, dict[str, bool | str]] = {}
         merged_mhc_cache: dict[tuple, tuple] = {}
+        cell_unresolved_cache: dict[str, bool] = {"": True}
+        tissue_unresolved_cache: dict[str, bool] = {"": True}
         assay_keys: tuple[str, ...] = ()
         mhc_keys: tuple[str, ...] = ()
         classify_result: dict = {}
@@ -717,587 +1053,704 @@ def scan(
         classify_extra_vals: tuple = ()
         fast_columns: tuple[str, ...] | None = None
         fast_path_ok = True
-        for row_number, row in enumerate(
-            _progress(reader, source_bytes, f"Scanning {source_path.name}", fh=fh), 1
-        ):
-            row_len = len(row)
-            if peptides is not None:
-                pep_raw = row[i_epitope] if i_epitope < row_len else ""
-                # Match the targeted-peptide filter against either the
-                # raw string (back-compat) or the bare PTM-stripped form
-                # (so callers passing bare AA sequences still match
-                # rows that IEDB has annotated with PTMs).
-                if pep_raw not in peptides:
-                    bare = parse_peptide_modifications(pep_raw)[0]
-                    if bare not in peptides:
-                        continue
-            # Dedup only on a *present* Assay IRI. A blank IRI is not an
-            # identity — deduping on "" would collapse every blank-IRI row
-            # (distinct observations) into one.
-            if row_len > max_column:
-                iri = row[i_iri]
-                raw_pmid = row[i_pmid]
-                mhc_res_raw = row[i_mhc_res]
-                reported_mhc_class = row[i_mhc_class]
-                src_org = row[i_src_org]
-                species = row[i_species]
-                host = row[i_host]
-                process_type = row[i_proc_type]
-                disease = row[i_disease]
-                culture_condition = row[i_culture]
-                source_tissue = row[i_tissue]
-                cell_name = row[i_cell_name]
-                epitope_name = row[i_epitope]
-                qual_meas = row[i_qual]
-                assay_comments = row[i_assay_comments]
-                assay_method = row[i_method]
-                response_measured = row[i_resp]
-                ref_iri = row[i_ref_iri]
-                submission_id = row[i_sub_id]
-                ref_title = row[i_ref_title]
-                host_age = row[i_host_age]
-                host_mhc_types = row[i_host_mhc]
-                disease_stage = row[i_disease_stage]
-                ag_comments = row[i_ag_comments]
-                meas_units = row[i_units]
-                meas_ineq = row[i_ineq]
-                quant_meas = row[i_quant]
-            else:
-                iri = _safe_col(row, i_iri)
-                raw_pmid = _safe_col(row, i_pmid)
-                mhc_res_raw = _safe_col(row, i_mhc_res)
-                reported_mhc_class = _safe_col(row, i_mhc_class)
-                src_org = _safe_col(row, i_src_org)
-                species = _safe_col(row, i_species)
-                host = _safe_col(row, i_host)
-                process_type = _safe_col(row, i_proc_type)
-                disease = _safe_col(row, i_disease)
-                culture_condition = _safe_col(row, i_culture)
-                source_tissue = _safe_col(row, i_tissue)
-                cell_name = _safe_col(row, i_cell_name)
-                epitope_name = _safe_col(row, i_epitope)
-                qual_meas = _safe_col(row, i_qual)
-                assay_comments = _safe_col(row, i_assay_comments)
-                assay_method = _safe_col(row, i_method)
-                response_measured = _safe_col(row, i_resp)
-                ref_iri = _safe_col(row, i_ref_iri)
-                submission_id = _safe_col(row, i_sub_id)
-                ref_title = _safe_col(row, i_ref_title)
-                host_age = _safe_col(row, i_host_age)
-                host_mhc_types = _safe_col(row, i_host_mhc)
-                disease_stage = _safe_col(row, i_disease_stage)
-                ag_comments = _safe_col(row, i_ag_comments)
-                meas_units = _safe_col(row, i_units)
-                meas_ineq = _safe_col(row, i_ineq)
-                quant_meas = _safe_col(row, i_quant)
-
-            mhc_ev_code = (
-                row[i_mhc_ev_code].strip()
-                if i_mhc_ev_code is not None and i_mhc_ev_code < row_len
-                else ""
+        raw_buf = getattr(fh, "buffer", None)
+        tell = getattr(raw_buf, "tell", None)
+        pbar = (
+            _tqdm(
+                total=source_bytes,
+                unit="B",
+                unit_scale=True,
+                desc=f"Scanning {source_path.name}",
+                leave=False,
             )
-            host_sex = (
-                normalize_host_sex(row[i_host_sex])
-                if i_host_sex is not None and i_host_sex < row_len and row[i_host_sex]
-                else ""
-            )
-            host_geo = (
-                normalize_host_geolocation(row[i_host_geo])
-                if i_host_geo is not None and i_host_geo < row_len and row[i_host_geo]
-                else ""
-            )
-            raw_n_tested = (
-                row[i_n_tested] if i_n_tested is not None and i_n_tested < row_len else ""
-            )
-            raw_n_resp = row[i_n_resp] if i_n_resp is not None and i_n_resp < row_len else ""
-            raw_resp_freq = (
-                row[i_resp_freq] if i_resp_freq is not None and i_resp_freq < row_len else ""
-            )
-            if raw_n_tested or raw_n_resp or raw_resp_freq:
-                n_subj_tested, n_subj_resp, resp_freq_pct = parse_subject_counts(
-                    raw_n_tested, raw_n_resp, raw_resp_freq
-                )
-            else:
-                n_subj_tested, n_subj_resp, resp_freq_pct = None, None, float("nan")
-            assay_loc = (
-                row[i_assay_loc].strip()
-                if i_assay_loc is not None and i_assay_loc < row_len
-                else ""
-            )
-            iedb_mod_res = (
-                row[i_iedb_mod_res].strip()
-                if i_iedb_mod_res is not None and i_iedb_mod_res < row_len
-                else ""
-            )
-            iedb_mods = (
-                row[i_iedb_mods].strip()
-                if i_iedb_mods is not None and i_iedb_mods < row_len
-                else ""
-            )
-            pdb_id = (
-                normalize_pdb_id(row[i_pdb_id])
-                if i_pdb_id is not None and i_pdb_id < row_len and row[i_pdb_id]
-                else ""
-            )
-            ref_authors = (
-                row[i_ref_authors].strip()
-                if i_ref_authors is not None and i_ref_authors < row_len
-                else ""
-            )
-            ref_journal = (
-                row[i_ref_journal].strip()
-                if i_ref_journal is not None and i_ref_journal < row_len
-                else ""
-            )
-            ref_year = (
-                parse_reference_year(row[i_ref_date])
-                if i_ref_date is not None and i_ref_date < row_len and row[i_ref_date]
-                else None
-            )
-            src_mol = (
-                row[i_src_mol].strip() if i_src_mol is not None and i_src_mol < row_len else ""
-            )
-            src_mol_iri = (
-                row[i_src_mol_iri].strip()
-                if i_src_mol_iri is not None and i_src_mol_iri < row_len
-                else ""
-            )
-            mol_parent = (
-                row[i_mol_parent].strip()
-                if i_mol_parent is not None and i_mol_parent < row_len
-                else ""
-            )
-            mol_parent_iri = (
-                row[i_mol_parent_iri].strip()
-                if i_mol_parent_iri is not None and i_mol_parent_iri < row_len
-                else ""
-            )
-            raw_start_pos = (
-                row[i_start_pos] if i_start_pos is not None and i_start_pos < row_len else ""
-            )
-            raw_end_pos = row[i_end_pos] if i_end_pos is not None and i_end_pos < row_len else ""
-            if raw_start_pos or raw_end_pos:
-                ep_start_pos, ep_end_pos = parse_epitope_positions(raw_start_pos, raw_end_pos)
-            else:
-                ep_start_pos, ep_end_pos = None, None
-
-            record_id = ""
-            if provenance is not None and record_csv is not None:
-                record_id = record_csv(row_number, row)
-            if iri:
-                if provenance is not None:
-                    if provenance.duplicate_assay(scan_id, iri, record_id):
-                        continue
+            if _tqdm is not None
+            else None
+        )
+        last_bytes = 0
+        next_update = 4096
+        try:
+            for row_number, row in enumerate(reader, 1):
+                if pbar is not None and tell is not None and row_number >= next_update:
+                    next_update = row_number + 4096
+                    now = tell()
+                    if now > last_bytes:
+                        pbar.update(now - last_bytes)
+                        last_bytes = now
+                row_len = len(row)
+                if peptides is not None:
+                    pep_raw = row[i_epitope] if i_epitope < row_len else ""
+                    # Match the targeted-peptide filter against either the
+                    # raw string (back-compat) or the bare PTM-stripped form
+                    # (so callers passing bare AA sequences still match
+                    # rows that IEDB has annotated with PTMs).
+                    if pep_raw not in peptides:
+                        bare = parse_peptide_modifications(pep_raw)[0]
+                        if bare not in peptides:
+                            continue
+                # Dedup only on a *present* Assay IRI. A blank IRI is not an
+                # identity — deduping on "" would collapse every blank-IRI row
+                # (distinct observations) into one.
+                if row_len > max_column:
+                    iri = row[i_iri]
+                    raw_pmid = row[i_pmid]
+                    mhc_res_raw = row[i_mhc_res]
+                    reported_mhc_class = row[i_mhc_class]
+                    src_org = row[i_src_org]
+                    species = row[i_species]
+                    host = row[i_host]
+                    process_type = row[i_proc_type]
+                    disease = row[i_disease]
+                    culture_condition = row[i_culture]
+                    source_tissue = row[i_tissue]
+                    cell_name = row[i_cell_name]
+                    epitope_name = row[i_epitope]
+                    qual_meas = row[i_qual]
+                    assay_comments = row[i_assay_comments]
+                    assay_method = row[i_method]
+                    response_measured = row[i_resp]
+                    ref_iri = row[i_ref_iri]
+                    submission_id = row[i_sub_id]
+                    ref_title = row[i_ref_title]
+                    host_age = row[i_host_age]
+                    host_mhc_types = row[i_host_mhc]
+                    disease_stage = row[i_disease_stage]
+                    ag_comments = row[i_ag_comments]
+                    meas_units = row[i_units]
+                    meas_ineq = row[i_ineq]
+                    quant_meas = row[i_quant]
                 else:
-                    if iri in seen:
-                        continue
-                    seen.add(iri)
+                    iri = _safe_col(row, i_iri)
+                    raw_pmid = _safe_col(row, i_pmid)
+                    mhc_res_raw = _safe_col(row, i_mhc_res)
+                    reported_mhc_class = _safe_col(row, i_mhc_class)
+                    src_org = _safe_col(row, i_src_org)
+                    species = _safe_col(row, i_species)
+                    host = _safe_col(row, i_host)
+                    process_type = _safe_col(row, i_proc_type)
+                    disease = _safe_col(row, i_disease)
+                    culture_condition = _safe_col(row, i_culture)
+                    source_tissue = _safe_col(row, i_tissue)
+                    cell_name = _safe_col(row, i_cell_name)
+                    epitope_name = _safe_col(row, i_epitope)
+                    qual_meas = _safe_col(row, i_qual)
+                    assay_comments = _safe_col(row, i_assay_comments)
+                    assay_method = _safe_col(row, i_method)
+                    response_measured = _safe_col(row, i_resp)
+                    ref_iri = _safe_col(row, i_ref_iri)
+                    submission_id = _safe_col(row, i_sub_id)
+                    ref_title = _safe_col(row, i_ref_title)
+                    host_age = _safe_col(row, i_host_age)
+                    host_mhc_types = _safe_col(row, i_host_mhc)
+                    disease_stage = _safe_col(row, i_disease_stage)
+                    ag_comments = _safe_col(row, i_ag_comments)
+                    meas_units = _safe_col(row, i_units)
+                    meas_ineq = _safe_col(row, i_ineq)
+                    quant_meas = _safe_col(row, i_quant)
 
-            pmid_entry = pmid_cache.get(raw_pmid)
-            if pmid_entry is None:
-                stripped_pmid = raw_pmid.strip()
-                if stripped_pmid:
-                    try:
-                        pmid: str | int = int(stripped_pmid)
-                    except ValueError:
-                        pmid = stripped_pmid
+                record_id = ""
+                if provenance is not None and record_csv is not None:
+                    record_id = record_csv(row_number, row)
+                if iri:
+                    if provenance is not None:
+                        if provenance.duplicate_assay(scan_id, iri, record_id):
+                            continue
+                    else:
+                        if seen.seen_or_add(iri):
+                            continue
+
+                pmid_entry = pmid_cache.get(raw_pmid)
+                if pmid_entry is None:
+                    stripped_pmid = raw_pmid.strip()
+                    if stripped_pmid:
+                        try:
+                            pmid: str | int = int(stripped_pmid)
+                        except ValueError:
+                            pmid = stripped_pmid
+                    else:
+                        pmid = ""
+                    mhc_species_context = pmid_mhc_species_context(pmid)
+                    if len(pmid_cache) >= cache_max:
+                        pmid_cache.clear()
+                    pmid_cache[raw_pmid] = (pmid, mhc_species_context)
                 else:
-                    pmid = ""
-                mhc_species_context = pmid_mhc_species_context(pmid)
-                if len(pmid_cache) >= cache_max:
-                    pmid_cache.clear()
-                pmid_cache[raw_pmid] = (pmid, mhc_species_context)
-            else:
-                pmid, mhc_species_context = pmid_entry
+                    pmid, mhc_species_context = pmid_entry
 
-            assay_fields = (
-                qual_meas,
-                assay_comments,
-                assay_method,
-                response_measured,
-            )
-            assay_entry = assay_cache.get(assay_fields)
-            if assay_entry is None:
-                assay_record = assay_annotations(*assay_fields)
-                new_assay_keys = tuple(assay_record)
-                assay_vals = tuple(assay_record.values())
-                is_binding_flag = bool(assay_record["is_binding_assay"])
-                assay_bucket = (
-                    0 if assay_record["is_ms_observation"] else (1 if is_binding_flag else 2)
-                )
-                if len(assay_cache) >= cache_max:
-                    assay_cache.clear()
-                assay_cache[assay_fields] = (
-                    assay_record,
-                    new_assay_keys,
-                    assay_vals,
-                    is_binding_flag,
-                    assay_bucket,
-                )
-            else:
-                (
-                    assay_record,
-                    new_assay_keys,
-                    assay_vals,
-                    is_binding_flag,
-                    assay_bucket,
-                ) = assay_entry
-
-            attr_key = (pmid, mhc_res_raw)
-            attr_applies = attr_cache.get(attr_key)
-            if attr_applies is None:
-                attr_applies = peptide_attribution_applies_to_row(pmid, mhc_res_raw)
-                if len(attr_cache) >= cache_max:
-                    attr_cache.clear()
-                attr_cache[attr_key] = attr_applies
-
-            mutation = _safe_col(row, mutation_col) if mutation_col is not None else ""
-            parent = (
-                _safe_col(row, c["cedar_parent_raw"])
-                if mutation and "cedar_parent_raw" in c
-                else ""
-            )
-            molecule = (
-                _safe_col(row, c["cedar_source_molecule_raw"])
-                if mutation and "cedar_source_molecule_raw" in c
-                else ""
-            )
-            # Claim-bearing duplicates must reach the cross-source merge.
-            if (
-                early_skip_active
-                and provenance is not None
-                and iri
-                and not attr_applies
-                and not mutation
-            ):
-                known_target = known_assays.lookup(iri, assay_bucket)
-                if known_target is not None:
-                    provenance.redirect(record_id, known_target, "database_copy")
-                    continue
-
-            if new_assay_keys != assay_keys:
-                assay_keys = new_assay_keys
-                fast_columns = None
-
-            mhc_res_effective = apply_pmid_mhc_restriction_rewrite(pmid, mhc_res_raw)
-            mhc_key = (mhc_res_effective, reported_mhc_class, mhc_species_context)
-            mhc_entry = mhc_cache.get(mhc_key)
-            if mhc_entry is None:
-                mhc_annotation = resolve_mhc_annotation(
-                    mhc_res_effective,
-                    reported_mhc_class,
-                    mhc_species_context,
-                )
-                mhc_fields = mhc_annotation.as_record_fields()
-                mhc_non_pep = is_non_peptide_ligand(mhc_annotation.restriction)
-                new_mhc_keys = tuple(mhc_fields)
-                if len(mhc_cache) >= cache_max:
-                    mhc_cache.clear()
-                mhc_cache[mhc_key] = (mhc_annotation, mhc_fields, mhc_non_pep, new_mhc_keys)
-            else:
-                mhc_annotation, mhc_fields, mhc_non_pep, new_mhc_keys = mhc_entry
-            if new_mhc_keys != mhc_keys:
-                mhc_keys = new_mhc_keys
-                fast_columns = None
-            mhc_res = mhc_annotation.restriction
-
-            # Species filtering: use MHC allele name (via mhcgnomes) as the
-            # authoritative species source; when species_fallback=True and
-            # mhcgnomes can't parse, fall back to host/species text columns.
-            mhc_sp = mhc_annotation.mhc_species
-
-            if mhc_species is not None:
-                if mhc_sp:
-                    if mhc_sp != mhc_species:
-                        continue
-                elif species_fallback:
-                    if mhc_species not in (
-                        normalize_species(host),
-                        normalize_species(species),
-                    ):
-                        continue
-                else:
-                    # Strict mode: unparseable MHC restriction → drop.
-                    continue
-            if mhc_class is not None and mhc_annotation.mhc_class != mhc_class:
-                continue
-            if min_res_rank is not None:
-                res = classify_allele_resolution(mhc_res)
-                if allele_resolution_rank(res) > min_res_rank:
-                    continue
-
-            # Per-PMID source-organism curation (#307): fill the source proteome
-            # for self-peptidome datasets IEDB left blank / "unidentified".  Only
-            # fills genuinely-unresolved rows, and only for PMIDs explicitly
-            # curated in pmid_overrides.yaml (NOT a blanket source=host rule).
-            if not src_org or src_org.strip().lower() == "unidentified":
-                curated_src, curated_spc = pmid_source_organism(pmid)
-                if curated_src:
-                    src_org = curated_src
-                    if not species or species.strip().lower() == "unidentified":
-                        species = curated_spc
-
-            # Per-PMID provenance curation (#314): fill blank source_tissue /
-            # cell_name / disease / culture_condition for epitope-ID papers IEDB
-            # left unlabeled, from the PMID's pmid_overrides entry.  Fills before
-            # classification so a curated cell line classifies correctly.  Only
-            # fills unresolved values.  IEDB's "Other"/"unidentified" sentinels
-            # (for source_tissue or cell_name) count as unresolved, so curating
-            # the real value replaces them (#36 / "Other"-tissue papers).
-            _cell_unresolved = cell_name.strip().lower() in _UNINFORMATIVE_CELL_NAMES
-            _tissue_unresolved = source_tissue.strip().lower() in _UNRESOLVED_TISSUE
-            if not (
-                not _tissue_unresolved and not _cell_unresolved and disease and culture_condition
-            ):
-                _prov = pmid_provenance(pmid)
-                if _prov:
-                    if _tissue_unresolved and _prov.get("source_tissue"):
-                        source_tissue = _prov["source_tissue"]
-                    if _cell_unresolved and _prov.get("cell_name"):
-                        cell_name = _prov["cell_name"]
-                    disease = disease or _prov.get("disease", "")
-                    culture_condition = culture_condition or _prov.get("culture_condition", "")
-
-            # IEDB embeds PTMs inline in the Epitope|Name column
-            # (e.g. "LQPFPQPQLPY + DEAM(Q8)"). Pull them into structured
-            # columns so length filters, AA validation, and model
-            # training inputs see clean sequences while PTM information
-            # is preserved alongside (#194).
-            (
-                bare_peptide,
-                peptide_modifications_str,
-                has_ptm,
-                peptide_extended,
-            ) = parse_peptide_modifications(epitope_name)
-
-            classify_key = None
-            is_monoallelic_flag = False
-            if classify_source:
-                classify_key = (
-                    process_type,
-                    disease,
-                    culture_condition,
-                    source_tissue,
-                    cell_name,
-                    pmid,
-                    mhc_res,
-                    mhc_species_context,
-                    submission_id,
+                assay_fields = (
+                    qual_meas,
                     assay_comments,
+                    assay_method,
+                    response_measured,
                 )
-                classify_entry = classify_cache.get(classify_key)
-                if classify_entry is None:
-                    classify_result = classify_ms_row(
+                assay_entry = assay_cache.get(assay_fields)
+                if assay_entry is None:
+                    assay_record = assay_annotations(*assay_fields)
+                    new_assay_keys = tuple(assay_record)
+                    assay_vals = tuple(assay_record.values())
+                    is_binding_flag = bool(assay_record["is_binding_assay"])
+                    assay_bucket = (
+                        0 if assay_record["is_ms_observation"] else (1 if is_binding_flag else 2)
+                    )
+                    if len(assay_cache) >= cache_max:
+                        assay_cache.clear()
+                    assay_cache[assay_fields] = (
+                        assay_record,
+                        new_assay_keys,
+                        assay_vals,
+                        is_binding_flag,
+                        assay_bucket,
+                    )
+                else:
+                    (
+                        assay_record,
+                        new_assay_keys,
+                        assay_vals,
+                        is_binding_flag,
+                        assay_bucket,
+                    ) = assay_entry
+
+                attr_key = (pmid, mhc_res_raw)
+                attr_applies = attr_cache.get(attr_key)
+                if attr_applies is None:
+                    attr_applies = peptide_attribution_applies_to_row(pmid, mhc_res_raw)
+                    if len(attr_cache) >= cache_max:
+                        attr_cache.clear()
+                    attr_cache[attr_key] = attr_applies
+
+                mutation = _safe_col(row, mutation_col) if mutation_col is not None else ""
+                parent = (
+                    _safe_col(row, c["cedar_parent_raw"])
+                    if mutation and "cedar_parent_raw" in c
+                    else ""
+                )
+                molecule = (
+                    _safe_col(row, c["cedar_source_molecule_raw"])
+                    if mutation and "cedar_source_molecule_raw" in c
+                    else ""
+                )
+                # Claim-bearing duplicates must reach the cross-source merge.
+                if (
+                    early_skip_active
+                    and provenance is not None
+                    and iri
+                    and not attr_applies
+                    and not mutation
+                ):
+                    known_target = known_assays.lookup(iri, assay_bucket)
+                    if known_target is not None:
+                        provenance.redirect(record_id, known_target, "database_copy")
+                        continue
+
+                if new_assay_keys != assay_keys:
+                    assay_keys = new_assay_keys
+                    fast_columns = None
+
+                mhc_res_effective = apply_pmid_mhc_restriction_rewrite(pmid, mhc_res_raw)
+                mhc_key = (mhc_res_effective, reported_mhc_class, mhc_species_context)
+                mhc_entry = mhc_cache.get(mhc_key)
+                if mhc_entry is None:
+                    mhc_annotation = resolve_mhc_annotation(
+                        mhc_res_effective,
+                        reported_mhc_class,
+                        mhc_species_context,
+                    )
+                    mhc_fields = mhc_annotation.as_record_fields()
+                    mhc_non_pep = is_non_peptide_ligand(mhc_annotation.restriction)
+                    new_mhc_keys = tuple(mhc_fields)
+                    if len(mhc_cache) >= cache_max:
+                        mhc_cache.clear()
+                    mhc_cache[mhc_key] = (mhc_annotation, mhc_fields, mhc_non_pep, new_mhc_keys)
+                else:
+                    mhc_annotation, mhc_fields, mhc_non_pep, new_mhc_keys = mhc_entry
+                if new_mhc_keys != mhc_keys:
+                    mhc_keys = new_mhc_keys
+                    fast_columns = None
+                mhc_res = mhc_annotation.restriction
+
+                # Species filtering: use MHC allele name (via mhcgnomes) as the
+                # authoritative species source; when species_fallback=True and
+                # mhcgnomes can't parse, fall back to host/species text columns.
+                mhc_sp = mhc_annotation.mhc_species
+
+                if mhc_species is not None:
+                    if mhc_sp:
+                        if mhc_sp != mhc_species:
+                            continue
+                    elif species_fallback:
+                        if mhc_species not in (
+                            normalize_species(host),
+                            normalize_species(species),
+                        ):
+                            continue
+                    else:
+                        # Strict mode: unparseable MHC restriction → drop.
+                        continue
+                if mhc_class is not None and mhc_annotation.mhc_class != mhc_class:
+                    continue
+                if min_res_rank is not None:
+                    res = classify_allele_resolution(mhc_res)
+                    if allele_resolution_rank(res) > min_res_rank:
+                        continue
+
+                # Defer optional-column normalization until after duplicate,
+                # cross-source early-skip, species, class, and resolution filters.
+                mhc_ev_code = (
+                    row[i_mhc_ev_code].strip()
+                    if i_mhc_ev_code is not None and i_mhc_ev_code < row_len and row[i_mhc_ev_code]
+                    else ""
+                )
+                host_sex = (
+                    normalize_host_sex(row[i_host_sex])
+                    if i_host_sex is not None and i_host_sex < row_len and row[i_host_sex]
+                    else ""
+                )
+                host_geo = (
+                    normalize_host_geolocation(row[i_host_geo])
+                    if i_host_geo is not None and i_host_geo < row_len and row[i_host_geo]
+                    else ""
+                )
+                raw_n_tested = (
+                    row[i_n_tested] if i_n_tested is not None and i_n_tested < row_len else ""
+                )
+                raw_n_resp = row[i_n_resp] if i_n_resp is not None and i_n_resp < row_len else ""
+                raw_resp_freq = (
+                    row[i_resp_freq] if i_resp_freq is not None and i_resp_freq < row_len else ""
+                )
+                if raw_n_tested or raw_n_resp or raw_resp_freq:
+                    n_subj_tested, n_subj_resp, resp_freq_pct = parse_subject_counts(
+                        raw_n_tested, raw_n_resp, raw_resp_freq
+                    )
+                else:
+                    n_subj_tested, n_subj_resp, resp_freq_pct = None, None, float("nan")
+                assay_loc = (
+                    row[i_assay_loc].strip()
+                    if i_assay_loc is not None and i_assay_loc < row_len and row[i_assay_loc]
+                    else ""
+                )
+                iedb_mod_res = (
+                    row[i_iedb_mod_res].strip()
+                    if i_iedb_mod_res is not None
+                    and i_iedb_mod_res < row_len
+                    and row[i_iedb_mod_res]
+                    else ""
+                )
+                iedb_mods = (
+                    row[i_iedb_mods].strip()
+                    if i_iedb_mods is not None and i_iedb_mods < row_len and row[i_iedb_mods]
+                    else ""
+                )
+                pdb_id = (
+                    normalize_pdb_id(row[i_pdb_id])
+                    if i_pdb_id is not None and i_pdb_id < row_len and row[i_pdb_id]
+                    else ""
+                )
+                ref_authors = (
+                    row[i_ref_authors].strip()
+                    if i_ref_authors is not None and i_ref_authors < row_len and row[i_ref_authors]
+                    else ""
+                )
+                ref_journal = (
+                    row[i_ref_journal].strip()
+                    if i_ref_journal is not None and i_ref_journal < row_len and row[i_ref_journal]
+                    else ""
+                )
+                ref_year = (
+                    parse_reference_year(row[i_ref_date])
+                    if i_ref_date is not None and i_ref_date < row_len and row[i_ref_date]
+                    else None
+                )
+                src_mol = (
+                    row[i_src_mol].strip()
+                    if i_src_mol is not None and i_src_mol < row_len and row[i_src_mol]
+                    else ""
+                )
+                src_mol_iri = (
+                    row[i_src_mol_iri].strip()
+                    if i_src_mol_iri is not None and i_src_mol_iri < row_len and row[i_src_mol_iri]
+                    else ""
+                )
+                mol_parent = (
+                    row[i_mol_parent].strip()
+                    if i_mol_parent is not None and i_mol_parent < row_len and row[i_mol_parent]
+                    else ""
+                )
+                mol_parent_iri = (
+                    row[i_mol_parent_iri].strip()
+                    if i_mol_parent_iri is not None
+                    and i_mol_parent_iri < row_len
+                    and row[i_mol_parent_iri]
+                    else ""
+                )
+                raw_start_pos = (
+                    row[i_start_pos] if i_start_pos is not None and i_start_pos < row_len else ""
+                )
+                raw_end_pos = (
+                    row[i_end_pos] if i_end_pos is not None and i_end_pos < row_len else ""
+                )
+                if raw_start_pos or raw_end_pos:
+                    ep_start_pos, ep_end_pos = parse_epitope_positions(raw_start_pos, raw_end_pos)
+                else:
+                    ep_start_pos, ep_end_pos = None, None
+
+                # Per-PMID source-organism curation (#307): fill the source proteome
+                # for self-peptidome datasets IEDB left blank / "unidentified".  Only
+                # fills genuinely-unresolved rows, and only for PMIDs explicitly
+                # curated in pmid_overrides.yaml (NOT a blanket source=host rule).
+                if not src_org or src_org.strip().lower() == "unidentified":
+                    curated_src, curated_spc = pmid_source_organism(pmid)
+                    if curated_src:
+                        src_org = curated_src
+                        if not species or species.strip().lower() == "unidentified":
+                            species = curated_spc
+
+                # Per-PMID provenance curation (#314): fill blank source_tissue /
+                # cell_name / disease / culture_condition for epitope-ID papers IEDB
+                # left unlabeled, from the PMID's pmid_overrides entry.  Fills before
+                # classification so a curated cell line classifies correctly.  Only
+                # fills unresolved values.  IEDB's "Other"/"unidentified" sentinels
+                # (for source_tissue or cell_name) count as unresolved, so curating
+                # the real value replaces them (#36 / "Other"-tissue papers).
+                _cell_unresolved = cell_unresolved_cache.get(cell_name)
+                if _cell_unresolved is None:
+                    _cell_unresolved = cell_name.strip().lower() in _UNINFORMATIVE_CELL_NAMES
+                    if len(cell_unresolved_cache) >= cache_max:
+                        cell_unresolved_cache.clear()
+                        cell_unresolved_cache[""] = True
+                    cell_unresolved_cache[cell_name] = _cell_unresolved
+                _tissue_unresolved = tissue_unresolved_cache.get(source_tissue)
+                if _tissue_unresolved is None:
+                    _tissue_unresolved = source_tissue.strip().lower() in _UNRESOLVED_TISSUE
+                    if len(tissue_unresolved_cache) >= cache_max:
+                        tissue_unresolved_cache.clear()
+                        tissue_unresolved_cache[""] = True
+                    tissue_unresolved_cache[source_tissue] = _tissue_unresolved
+                if not (
+                    not _tissue_unresolved
+                    and not _cell_unresolved
+                    and disease
+                    and culture_condition
+                ):
+                    _prov = pmid_provenance(pmid)
+                    if _prov:
+                        if _tissue_unresolved and _prov.get("source_tissue"):
+                            source_tissue = _prov["source_tissue"]
+                        if _cell_unresolved and _prov.get("cell_name"):
+                            cell_name = _prov["cell_name"]
+                        disease = disease or _prov.get("disease", "")
+                        culture_condition = culture_condition or _prov.get("culture_condition", "")
+
+                # IEDB embeds PTMs inline in the Epitope|Name column
+                # (e.g. "LQPFPQPQLPY + DEAM(Q8)"). Pull them into structured
+                # columns so length filters, AA validation, and model
+                # training inputs see clean sequences while PTM information
+                # is preserved alongside (#194).
+                if "+" not in epitope_name:
+                    bare_peptide = epitope_name.strip() if epitope_name else ""
+                    peptide_modifications_str = ""
+                    has_ptm = False
+                    peptide_extended = bare_peptide
+                else:
+                    (
+                        bare_peptide,
+                        peptide_modifications_str,
+                        has_ptm,
+                        peptide_extended,
+                    ) = parse_peptide_modifications(epitope_name)
+
+                classify_key = None
+                is_monoallelic_flag = False
+                if classify_source:
+                    classify_key = (
                         process_type,
                         disease,
                         culture_condition,
                         source_tissue,
                         cell_name,
                         pmid,
-                        mhc_restriction=mhc_res,
-                        mhc_species_context=mhc_species_context,
-                        submission_id=submission_id,
-                        assay_comments=assay_comments,
+                        mhc_res,
+                        mhc_species_context,
+                        submission_id,
+                        assay_comments,
                     )
-                    if not classify_extra_keys:
-                        classify_extra_keys = tuple(
-                            k for k in classify_result if k not in mhc_fields
+                    classify_entry = classify_cache.get(classify_key)
+                    if classify_entry is None:
+                        classify_result = classify_ms_row(
+                            process_type,
+                            disease,
+                            culture_condition,
+                            source_tissue,
+                            cell_name,
+                            pmid,
+                            mhc_restriction=mhc_res,
+                            mhc_species_context=mhc_species_context,
+                            submission_id=submission_id,
+                            assay_comments=assay_comments,
                         )
-                        fast_columns = None
-                        if set(classify_result) & _RESERVED_COLS:
-                            fast_path_ok = False
-                    classify_extra_vals = tuple(
-                        map(classify_result.__getitem__, classify_extra_keys)
-                    )
-                    is_monoallelic_flag = bool(classify_result.get("is_monoallelic", False))
-                    if len(classify_cache) >= cache_max:
-                        classify_cache.clear()
-                    classify_cache[classify_key] = (
-                        classify_result,
-                        classify_extra_vals,
-                        is_monoallelic_flag,
-                    )
-                else:
-                    classify_result, classify_extra_vals, is_monoallelic_flag = classify_entry
+                        if not classify_extra_keys:
+                            classify_extra_keys = tuple(
+                                k for k in classify_result if k not in mhc_fields
+                            )
+                            fast_columns = None
+                            if set(classify_result) & _RESERVED_COLS:
+                                fast_path_ok = False
+                        classify_extra_vals = tuple(
+                            map(classify_result.__getitem__, classify_extra_keys)
+                        )
+                        is_monoallelic_flag = bool(classify_result.get("is_monoallelic", False))
+                        if len(classify_cache) >= cache_max:
+                            classify_cache.clear()
+                        classify_cache[classify_key] = (
+                            classify_result,
+                            classify_extra_vals,
+                            is_monoallelic_flag,
+                        )
+                    else:
+                        classify_result, classify_extra_vals, is_monoallelic_flag = classify_entry
 
-            restrict_key = (
-                mhc_res,
-                pmid,
-                submission_id,
-                is_binding_flag,
-                is_monoallelic_flag,
-                process_type,
-                disease,
-                culture_condition,
-                source_tissue,
-                cell_name,
-                assay_comments,
-                assay_method,
-                response_measured,
-                qual_meas,
-                mhc_ev_code,
-            )
-            restrict_result = restrict_cache.get(restrict_key)
-            if restrict_result is None:
-                restrict_result = restriction_evidence_for_row(
+                restrict_key = (
                     mhc_res,
-                    pmid=pmid,
-                    submission_id=submission_id,
-                    is_binding_assay=is_binding_flag,
-                    is_monoallelic=is_monoallelic_flag,
-                    process_type=process_type,
-                    disease=disease,
-                    culture_condition=culture_condition,
-                    source_tissue=source_tissue,
-                    cell_name=cell_name,
-                    assay_comments=assay_comments,
-                    assay_method=assay_method,
-                    response_measured=response_measured,
-                    qualitative_measurement=qual_meas,
-                    mhc_restriction_evidence_code=mhc_ev_code,
+                    pmid,
+                    submission_id,
+                    is_binding_flag,
+                    is_monoallelic_flag,
+                    process_type,
+                    disease,
+                    culture_condition,
+                    source_tissue,
+                    cell_name,
+                    assay_comments,
+                    assay_method,
+                    response_measured,
+                    qual_meas,
+                    mhc_ev_code,
                 )
-                if len(restrict_cache) >= cache_max:
-                    restrict_cache.clear()
-                restrict_cache[restrict_key] = restrict_result
-
-            row_mhc_class = str(
-                classify_result.get("mhc_class", mhc_fields.get("mhc_class", ""))
-                if classify_source
-                else mhc_fields.get("mhc_class", "")
-            )
-            per_sample_typings: tuple[tuple[str, frozenset[str]], ...] = ()
-            if bare_peptide and attr_applies:
-                if _attr_accepts_scope:
-                    per_sample_typings = attribute_peptide_to_per_sample_typings(
-                        pmid,
-                        bare_peptide,
-                        mhc_class=row_mhc_class,
-                        source_tissue=source_tissue,
+                restrict_result = restrict_cache.get(restrict_key)
+                if restrict_result is None:
+                    restrict_result = restriction_evidence_for_row(
+                        mhc_res,
+                        pmid=pmid,
+                        submission_id=submission_id,
+                        is_binding_assay=is_binding_flag,
+                        is_monoallelic=is_monoallelic_flag,
+                        process_type=process_type,
                         disease=disease,
+                        culture_condition=culture_condition,
+                        source_tissue=source_tissue,
+                        cell_name=cell_name,
+                        assay_comments=assay_comments,
+                        assay_method=assay_method,
+                        response_measured=response_measured,
+                        qualitative_measurement=qual_meas,
+                        mhc_restriction_evidence_code=mhc_ev_code,
                     )
-                else:
-                    per_sample_typings = attribute_peptide_to_per_sample_typings(pmid, bare_peptide)
-            is_predicted_row = restrict_result == "predicted" and not is_monoallelic_flag
-            quant_val = _parse_float(quant_meas) if quant_meas else float("nan")
+                    if len(restrict_cache) >= cache_max:
+                        restrict_cache.clear()
+                    restrict_cache[restrict_key] = restrict_result
 
-            if per_sample_typings or not fast_path_ok:
-                record: dict = {
-                    "peptide": bare_peptide,
-                    "peptide_modifications": peptide_modifications_str,
-                    "has_ptm": has_ptm,
-                    "peptide_extended": peptide_extended,
-                    **mhc_fields,
-                    "epitope_mutation_raw": mutation,
-                    "cedar_parent_raw": parent,
-                    "cedar_source_molecule_raw": molecule,
-                    "assay_iri": iri,
-                    "reference_iri": ref_iri,
-                    "pmid": pmid,
-                    "submission_id": submission_id,
-                    "reference_title": ref_title,
-                    "reference_authors": ref_authors,
-                    "reference_journal": ref_journal,
-                    "reference_year": ref_year,
-                    "source_molecule": src_mol,
-                    "source_molecule_iri": src_mol_iri,
-                    "molecule_parent": mol_parent,
-                    "molecule_parent_iri": mol_parent_iri,
-                    "epitope_start_pos": ep_start_pos,
-                    "epitope_end_pos": ep_end_pos,
-                    "iedb_modified_residues": iedb_mod_res,
-                    "iedb_modifications": iedb_mods,
-                    "source_organism": src_org,
-                    "species": species,
-                    "host": host,
-                    "host_sex": host_sex,
-                    "host_age": host_age,
-                    "host_geolocation": host_geo,
-                    "host_mhc_types": host_mhc_types,
-                    "process_type": process_type,
-                    "disease": disease,
-                    "disease_stage": disease_stage,
-                    "source_tissue": source_tissue,
-                    "cell_name": cell_name,
-                    "culture_condition": culture_condition,
-                    "antigen_processing_comments": ag_comments,
-                    "assay_location_in_reference": assay_loc,
-                    "assay_comments": assay_comments,
-                    "qualitative_measurement": qual_meas,
-                    "assay_method": assay_method,
-                    "response_measured": response_measured,
-                    "measurement_units": meas_units,
-                    "measurement_inequality": meas_ineq,
-                    "quantitative_measurement": quant_meas,
-                    "quantitative_value": quant_val,
-                    "n_subjects_tested": n_subj_tested,
-                    "n_subjects_responded": n_subj_resp,
-                    "response_frequency_pct": resp_freq_pct,
-                    "pdb_id": pdb_id,
-                    "mhc_restriction_evidence_code": mhc_ev_code,
-                    **assay_record,
-                    "is_non_peptide_ligand": mhc_non_pep,
-                }
-                if classify_source:
-                    record.update(classify_result)
-                record["restriction_evidence"] = restrict_result
+                row_mhc_class = str(
+                    classify_result.get("mhc_class", mhc_fields.get("mhc_class", ""))
+                    if classify_source
+                    else mhc_fields.get("mhc_class", "")
+                )
+                per_sample_typings: tuple[tuple[str, frozenset[str]], ...] = ()
+                if bare_peptide and attr_applies:
+                    if _attr_accepts_scope:
+                        per_sample_typings = attribute_peptide_to_per_sample_typings(
+                            pmid,
+                            bare_peptide,
+                            mhc_class=row_mhc_class,
+                            source_tissue=source_tissue,
+                            disease=disease,
+                        )
+                    else:
+                        per_sample_typings = attribute_peptide_to_per_sample_typings(
+                            pmid, bare_peptide
+                        )
+                is_predicted_row = restrict_result == "predicted" and not is_monoallelic_flag
+                quant_val = _parse_float(quant_meas) if quant_meas else float("nan")
 
-                if per_sample_typings:
-                    # Multi-donor split: one emitted record per matched donor.
-                    for sample_label, donor_alleles in per_sample_typings:
-                        donor_allele_set, donor_prov, donor_size = expand_allele_set(
+                if per_sample_typings or not fast_path_ok:
+                    record: dict = {
+                        "peptide": bare_peptide,
+                        "peptide_modifications": peptide_modifications_str,
+                        "has_ptm": has_ptm,
+                        "peptide_extended": peptide_extended,
+                        **mhc_fields,
+                        "epitope_mutation_raw": mutation,
+                        "cedar_parent_raw": parent,
+                        "cedar_source_molecule_raw": molecule,
+                        "assay_iri": iri,
+                        "reference_iri": ref_iri,
+                        "pmid": pmid,
+                        "submission_id": submission_id,
+                        "reference_title": ref_title,
+                        "reference_authors": ref_authors,
+                        "reference_journal": ref_journal,
+                        "reference_year": ref_year,
+                        "source_molecule": src_mol,
+                        "source_molecule_iri": src_mol_iri,
+                        "molecule_parent": mol_parent,
+                        "molecule_parent_iri": mol_parent_iri,
+                        "epitope_start_pos": ep_start_pos,
+                        "epitope_end_pos": ep_end_pos,
+                        "iedb_modified_residues": iedb_mod_res,
+                        "iedb_modifications": iedb_mods,
+                        "source_organism": src_org,
+                        "species": species,
+                        "host": host,
+                        "host_sex": host_sex,
+                        "host_age": host_age,
+                        "host_geolocation": host_geo,
+                        "host_mhc_types": host_mhc_types,
+                        "process_type": process_type,
+                        "disease": disease,
+                        "disease_stage": disease_stage,
+                        "source_tissue": source_tissue,
+                        "cell_name": cell_name,
+                        "culture_condition": culture_condition,
+                        "antigen_processing_comments": ag_comments,
+                        "assay_location_in_reference": assay_loc,
+                        "assay_comments": assay_comments,
+                        "qualitative_measurement": qual_meas,
+                        "assay_method": assay_method,
+                        "response_measured": response_measured,
+                        "measurement_units": meas_units,
+                        "measurement_inequality": meas_ineq,
+                        "quantitative_measurement": quant_meas,
+                        "quantitative_value": quant_val,
+                        "n_subjects_tested": n_subj_tested,
+                        "n_subjects_responded": n_subj_resp,
+                        "response_frequency_pct": resp_freq_pct,
+                        "pdb_id": pdb_id,
+                        "mhc_restriction_evidence_code": mhc_ev_code,
+                        **assay_record,
+                        "is_non_peptide_ligand": mhc_non_pep,
+                    }
+                    if classify_source:
+                        record.update(classify_result)
+                    record["restriction_evidence"] = restrict_result
+
+                    if per_sample_typings:
+                        # Multi-donor split: one emitted record per matched donor.
+                        for sample_label, donor_alleles in per_sample_typings:
+                            donor_allele_set, donor_prov, donor_size = expand_allele_set(
+                                mhc_res,
+                                host_mhc_types,
+                                pmid,
+                                row_mhc_class,
+                                donor_alleles,
+                                species_context=mhc_species_context,
+                                predicted_restriction=is_predicted_row,
+                            )
+                            donor_record = dict(record)
+                            donor_record["mhc_allele_set"] = donor_allele_set
+                            donor_record["mhc_allele_provenance"] = donor_prov
+                            donor_record["mhc_allele_set_size"] = donor_size
+                            donor_record["attributed_sample_label"] = sample_label
+                            ms_conf = peptide_ms_confidence_for_sample(
+                                pmid, bare_peptide, sample_label
+                            )
+                            if ms_conf is not None:
+                                donor_record["ms_confidence_tier"] = ms_conf["ms_confidence_tier"]
+                                donor_record["ms_id_evidence"] = ms_conf["ms_id_evidence"]
+                                donor_record["ms_psm_count"] = ms_conf["ms_psm_count"]
+                                donor_record["ms_qvalue"] = ms_conf["ms_qvalue"]
+                                donor_record["ms_pep"] = ms_conf["ms_pep"]
+                                donor_record["ms_confidence_source"] = ms_conf[
+                                    "ms_confidence_source"
+                                ]
+                            else:
+                                donor_record["ms_confidence_tier"] = "unreported"
+                                donor_record["ms_id_evidence"] = "unreported"
+                                donor_record["ms_psm_count"] = None
+                                donor_record["ms_qvalue"] = float("nan")
+                                donor_record["ms_pep"] = float("nan")
+                                donor_record["ms_confidence_source"] = ""
+                            if classify_source:
+                                sample_mode = _arm_antigen_mode(
+                                    load_pmid_overrides().get(pmid, {}), sample_label
+                                )
+                                if sample_mode != "unknown":
+                                    donor_record["antigen_expression_mode"] = sample_mode
+                            if provenance is not None:
+                                donor_record["provenance_id"] = provenance.observe(
+                                    record_id, sample_label
+                                )
+                            # Promote a narrowed class-only set to ``mhc_restriction``
+                            # (#45).  An exact or predicted source restriction remains
+                            # unchanged (#414, #1067).
+                            if (
+                                not is_predicted_row
+                                and donor_size > 0
+                                and donor_prov in CLASS_ONLY_CANDIDATE_PROVENANCES
+                            ):
+                                donor_annotation = resolve_mhc_annotation(
+                                    donor_allele_set,
+                                    reported_mhc_class,
+                                    mhc_species_context,
+                                )
+                                donor_record.update(donor_annotation.as_record_fields())
+                            if part_buffers is not None:
+                                target_buf = part_buffers[assay_bucket]
+                                target_buf.append(donor_record)
+                                if target_buf.n_rows >= chunk_size:
+                                    _flush_partition(assay_bucket)
+                            else:
+                                rows.append(donor_record)
+                        continue
+
+                    expand_key = (
+                        mhc_res,
+                        host_mhc_types,
+                        pmid,
+                        row_mhc_class,
+                        mhc_species_context,
+                        is_predicted_row,
+                    )
+                    expand_result = expand_cache.get(expand_key)
+                    if expand_result is None:
+                        expand_result = expand_allele_set(
                             mhc_res,
                             host_mhc_types,
                             pmid,
                             row_mhc_class,
-                            donor_alleles,
+                            empty_frozenset,
                             species_context=mhc_species_context,
                             predicted_restriction=is_predicted_row,
                         )
-                        donor_record = dict(record)
-                        donor_record["mhc_allele_set"] = donor_allele_set
-                        donor_record["mhc_allele_provenance"] = donor_prov
-                        donor_record["mhc_allele_set_size"] = donor_size
-                        donor_record["attributed_sample_label"] = sample_label
-                        ms_conf = peptide_ms_confidence_for_sample(pmid, bare_peptide, sample_label)
-                        if ms_conf is not None:
-                            donor_record["ms_confidence_tier"] = ms_conf["ms_confidence_tier"]
-                            donor_record["ms_id_evidence"] = ms_conf["ms_id_evidence"]
-                            donor_record["ms_psm_count"] = ms_conf["ms_psm_count"]
-                            donor_record["ms_qvalue"] = ms_conf["ms_qvalue"]
-                            donor_record["ms_pep"] = ms_conf["ms_pep"]
-                            donor_record["ms_confidence_source"] = ms_conf["ms_confidence_source"]
-                        else:
-                            donor_record["ms_confidence_tier"] = "unreported"
-                            donor_record["ms_id_evidence"] = "unreported"
-                            donor_record["ms_psm_count"] = None
-                            donor_record["ms_qvalue"] = float("nan")
-                            donor_record["ms_pep"] = float("nan")
-                            donor_record["ms_confidence_source"] = ""
-                        if classify_source:
-                            sample_mode = _arm_antigen_mode(
-                                load_pmid_overrides().get(pmid, {}), sample_label
-                            )
-                            if sample_mode != "unknown":
-                                donor_record["antigen_expression_mode"] = sample_mode
-                        if provenance is not None:
-                            donor_record["provenance_id"] = provenance.observe(
-                                record_id, sample_label
-                            )
-                        # Promote a narrowed class-only set to ``mhc_restriction``
-                        # (#45).  An exact or predicted source restriction remains
-                        # unchanged (#414, #1067).
-                        if (
-                            not is_predicted_row
-                            and donor_size > 0
-                            and donor_prov in CLASS_ONLY_CANDIDATE_PROVENANCES
-                        ):
-                            donor_annotation = resolve_mhc_annotation(
-                                donor_allele_set,
-                                reported_mhc_class,
-                                mhc_species_context,
-                            )
-                            donor_record.update(donor_annotation.as_record_fields())
-                        rows.append(donor_record)
+                        if len(expand_cache) >= cache_max:
+                            expand_cache.clear()
+                        expand_cache[expand_key] = expand_result
+                    allele_set, set_provenance, set_size = expand_result
+                    record["mhc_allele_set"] = allele_set
+                    record["mhc_allele_provenance"] = set_provenance
+                    record["mhc_allele_set_size"] = set_size
+                    record["attributed_sample_label"] = ""
+                    record["ms_confidence_tier"] = "unreported"
+                    record["ms_id_evidence"] = "unreported"
+                    record["ms_psm_count"] = None
+                    record["ms_qvalue"] = float("nan")
+                    record["ms_pep"] = float("nan")
+                    record["ms_confidence_source"] = ""
+                    if provenance is not None:
+                        record["provenance_id"] = provenance.observe(record_id)
+                    if (
+                        not is_predicted_row
+                        and set_size > 0
+                        and set_provenance in CLASS_ONLY_CANDIDATE_PROVENANCES
+                    ):
+                        promoted_annotation = resolve_mhc_annotation(
+                            allele_set,
+                            reported_mhc_class,
+                            mhc_species_context,
+                        )
+                        record.update(promoted_annotation.as_record_fields())
+                    if part_buffers is not None:
+                        target_buf = part_buffers[assay_bucket]
+                        target_buf.append(record)
+                        if target_buf.n_rows >= chunk_size:
+                            _flush_partition(assay_bucket)
+                    else:
+                        rows.append(record)
                     continue
 
                 expand_key = (
@@ -1323,260 +1776,249 @@ def scan(
                         expand_cache.clear()
                     expand_cache[expand_key] = expand_result
                 allele_set, set_provenance, set_size = expand_result
-                record["mhc_allele_set"] = allele_set
-                record["mhc_allele_provenance"] = set_provenance
-                record["mhc_allele_set_size"] = set_size
-                record["attributed_sample_label"] = ""
-                record["ms_confidence_tier"] = "unreported"
-                record["ms_id_evidence"] = "unreported"
-                record["ms_psm_count"] = None
-                record["ms_qvalue"] = float("nan")
-                record["ms_pep"] = float("nan")
-                record["ms_confidence_source"] = ""
-                if provenance is not None:
-                    record["provenance_id"] = provenance.observe(record_id)
-                if (
+
+                # Retain historical class-only promotion (#45). New gene/locus
+                # inference remains a separate candidate set even for a singleton;
+                # predicted single-allele rows preserve mhc_restriction (#1067).
+                use_promoted = (
                     not is_predicted_row
                     and set_size > 0
                     and set_provenance in CLASS_ONLY_CANDIDATE_PROVENANCES
-                ):
-                    promoted_annotation = resolve_mhc_annotation(
-                        allele_set,
-                        reported_mhc_class,
-                        mhc_species_context,
-                    )
-                    record.update(promoted_annotation.as_record_fields())
-                rows.append(record)
-                continue
-
-            expand_key = (
-                mhc_res,
-                host_mhc_types,
-                pmid,
-                row_mhc_class,
-                mhc_species_context,
-                is_predicted_row,
-            )
-            expand_result = expand_cache.get(expand_key)
-            if expand_result is None:
-                expand_result = expand_allele_set(
-                    mhc_res,
-                    host_mhc_types,
-                    pmid,
-                    row_mhc_class,
-                    empty_frozenset,
-                    species_context=mhc_species_context,
-                    predicted_restriction=is_predicted_row,
                 )
-                if len(expand_cache) >= cache_max:
-                    expand_cache.clear()
-                expand_cache[expand_key] = expand_result
-            allele_set, set_provenance, set_size = expand_result
-
-            # Retain historical class-only promotion (#45). New gene/locus
-            # inference remains a separate candidate set even for a singleton;
-            # predicted single-allele rows preserve mhc_restriction (#1067).
-            use_promoted = (
-                not is_predicted_row
-                and set_size > 0
-                and set_provenance in CLASS_ONLY_CANDIDATE_PROVENANCES
-            )
-            if use_promoted:
-                promoted_key = (allele_set, reported_mhc_class, mhc_species_context)
-                promoted_fields = promoted_cache.get(promoted_key)
-                if promoted_fields is None:
-                    promoted_fields = resolve_mhc_annotation(
-                        allele_set,
-                        reported_mhc_class,
-                        mhc_species_context,
-                    ).as_record_fields()
-                    if len(promoted_cache) >= cache_max:
-                        promoted_cache.clear()
-                    promoted_cache[promoted_key] = promoted_fields
-            else:
-                promoted_key = None
-                promoted_fields = None
-
-            merged_mhc_state = (mhc_key, classify_key, promoted_key)
-            effective_mhc_vals = merged_mhc_cache.get(merged_mhc_state)
-            if effective_mhc_vals is None:
-                if use_promoted and promoted_fields is not None:
-                    merged_mhc = (
-                        {**mhc_fields, **classify_result, **promoted_fields}
-                        if classify_source
-                        else {**mhc_fields, **promoted_fields}
-                    )
-                    effective_mhc_vals = tuple(map(merged_mhc.__getitem__, mhc_keys))
-                elif classify_source:
-                    merged_mhc = {**mhc_fields, **classify_result}
-                    effective_mhc_vals = tuple(map(merged_mhc.__getitem__, mhc_keys))
+                if use_promoted:
+                    promoted_key = (allele_set, reported_mhc_class, mhc_species_context)
+                    promoted_fields = promoted_cache.get(promoted_key)
+                    if promoted_fields is None:
+                        promoted_fields = resolve_mhc_annotation(
+                            allele_set,
+                            reported_mhc_class,
+                            mhc_species_context,
+                        ).as_record_fields()
+                        if len(promoted_cache) >= cache_max:
+                            promoted_cache.clear()
+                        promoted_cache[promoted_key] = promoted_fields
                 else:
-                    effective_mhc_vals = tuple(mhc_fields.values())
-                if len(merged_mhc_cache) >= cache_max:
-                    merged_mhc_cache.clear()
-                merged_mhc_cache[merged_mhc_state] = effective_mhc_vals
+                    promoted_key = None
+                    promoted_fields = None
 
-            if fast_columns is None:
-                fast_columns = (
-                    _PREFIX_COLS
-                    + mhc_keys
-                    + _MIDDLE_COLS
-                    + assay_keys
-                    + ("is_non_peptide_ligand",)
-                    + classify_extra_keys
-                    + _SUFFIX_COLS
-                )
+                merged_mhc_state = (mhc_key, classify_key, promoted_key)
+                effective_mhc_vals = merged_mhc_cache.get(merged_mhc_state)
+                if effective_mhc_vals is None:
+                    if use_promoted and promoted_fields is not None:
+                        merged_mhc = (
+                            {**mhc_fields, **classify_result, **promoted_fields}
+                            if classify_source
+                            else {**mhc_fields, **promoted_fields}
+                        )
+                        effective_mhc_vals = tuple(map(merged_mhc.__getitem__, mhc_keys))
+                    elif classify_source:
+                        merged_mhc = {**mhc_fields, **classify_result}
+                        effective_mhc_vals = tuple(map(merged_mhc.__getitem__, mhc_keys))
+                    else:
+                        effective_mhc_vals = tuple(mhc_fields.values())
+                    if len(merged_mhc_cache) >= cache_max:
+                        merged_mhc_cache.clear()
+                    merged_mhc_cache[merged_mhc_state] = effective_mhc_vals
 
-            if has_provenance:
-                prov_id = provenance.observe(record_id)
-                rows.append_tuple(
-                    fast_columns,
-                    (
-                        bare_peptide,
-                        peptide_modifications_str,
-                        has_ptm,
-                        peptide_extended,
-                        *effective_mhc_vals,
-                        mutation,
-                        parent,
-                        molecule,
-                        iri,
-                        ref_iri,
-                        pmid,
-                        submission_id,
-                        ref_title,
-                        ref_authors,
-                        ref_journal,
-                        ref_year,
-                        src_mol,
-                        src_mol_iri,
-                        mol_parent,
-                        mol_parent_iri,
-                        ep_start_pos,
-                        ep_end_pos,
-                        iedb_mod_res,
-                        iedb_mods,
-                        src_org,
-                        species,
-                        host,
-                        host_sex,
-                        host_age,
-                        host_geo,
-                        host_mhc_types,
-                        process_type,
-                        disease,
-                        disease_stage,
-                        source_tissue,
-                        cell_name,
-                        culture_condition,
-                        ag_comments,
-                        assay_loc,
-                        assay_comments,
-                        qual_meas,
-                        assay_method,
-                        response_measured,
-                        meas_units,
-                        meas_ineq,
-                        quant_meas,
-                        quant_val,
-                        n_subj_tested,
-                        n_subj_resp,
-                        resp_freq_pct,
-                        pdb_id,
-                        mhc_ev_code,
-                        *assay_vals,
-                        mhc_non_pep,
-                        *classify_extra_vals,
-                        restrict_result,
-                        allele_set,
-                        set_provenance,
-                        set_size,
-                        "",
-                        "unreported",
-                        "unreported",
-                        None,
-                        float("nan"),
-                        float("nan"),
-                        "",
-                        prov_id,
-                    ),
-                )
+                if fast_columns is None:
+                    fast_columns = (
+                        _PREFIX_COLS
+                        + mhc_keys
+                        + _MIDDLE_COLS
+                        + assay_keys
+                        + ("is_non_peptide_ligand",)
+                        + classify_extra_keys
+                        + _SUFFIX_COLS
+                    )
+
+                target_buf = part_buffers[assay_bucket] if part_buffers is not None else rows
+                if has_provenance:
+                    prov_id = provenance.observe(record_id)
+                    target_buf.append_tuple(
+                        fast_columns,
+                        (
+                            bare_peptide,
+                            peptide_modifications_str,
+                            has_ptm,
+                            peptide_extended,
+                            *effective_mhc_vals,
+                            mutation,
+                            parent,
+                            molecule,
+                            iri,
+                            ref_iri,
+                            pmid,
+                            submission_id,
+                            ref_title,
+                            ref_authors,
+                            ref_journal,
+                            ref_year,
+                            src_mol,
+                            src_mol_iri,
+                            mol_parent,
+                            mol_parent_iri,
+                            ep_start_pos,
+                            ep_end_pos,
+                            iedb_mod_res,
+                            iedb_mods,
+                            src_org,
+                            species,
+                            host,
+                            host_sex,
+                            host_age,
+                            host_geo,
+                            host_mhc_types,
+                            process_type,
+                            disease,
+                            disease_stage,
+                            source_tissue,
+                            cell_name,
+                            culture_condition,
+                            ag_comments,
+                            assay_loc,
+                            assay_comments,
+                            qual_meas,
+                            assay_method,
+                            response_measured,
+                            meas_units,
+                            meas_ineq,
+                            quant_meas,
+                            quant_val,
+                            n_subj_tested,
+                            n_subj_resp,
+                            resp_freq_pct,
+                            pdb_id,
+                            mhc_ev_code,
+                            *assay_vals,
+                            mhc_non_pep,
+                            *classify_extra_vals,
+                            restrict_result,
+                            allele_set,
+                            set_provenance,
+                            set_size,
+                            "",
+                            "unreported",
+                            "unreported",
+                            None,
+                            float("nan"),
+                            float("nan"),
+                            "",
+                            prov_id,
+                        ),
+                    )
+                else:
+                    target_buf.append_tuple(
+                        fast_columns,
+                        (
+                            bare_peptide,
+                            peptide_modifications_str,
+                            has_ptm,
+                            peptide_extended,
+                            *effective_mhc_vals,
+                            mutation,
+                            parent,
+                            molecule,
+                            iri,
+                            ref_iri,
+                            pmid,
+                            submission_id,
+                            ref_title,
+                            ref_authors,
+                            ref_journal,
+                            ref_year,
+                            src_mol,
+                            src_mol_iri,
+                            mol_parent,
+                            mol_parent_iri,
+                            ep_start_pos,
+                            ep_end_pos,
+                            iedb_mod_res,
+                            iedb_mods,
+                            src_org,
+                            species,
+                            host,
+                            host_sex,
+                            host_age,
+                            host_geo,
+                            host_mhc_types,
+                            process_type,
+                            disease,
+                            disease_stage,
+                            source_tissue,
+                            cell_name,
+                            culture_condition,
+                            ag_comments,
+                            assay_loc,
+                            assay_comments,
+                            qual_meas,
+                            assay_method,
+                            response_measured,
+                            meas_units,
+                            meas_ineq,
+                            quant_meas,
+                            quant_val,
+                            n_subj_tested,
+                            n_subj_resp,
+                            resp_freq_pct,
+                            pdb_id,
+                            mhc_ev_code,
+                            *assay_vals,
+                            mhc_non_pep,
+                            *classify_extra_vals,
+                            restrict_result,
+                            allele_set,
+                            set_provenance,
+                            set_size,
+                            "",
+                            "unreported",
+                            "unreported",
+                            None,
+                            float("nan"),
+                            float("nan"),
+                            "",
+                        ),
+                    )
+                if part_buffers is not None and target_buf.n_rows >= chunk_size:
+                    _flush_partition(assay_bucket)
+        finally:
+            if pbar is not None:
+                if tell is not None and source_bytes > last_bytes:
+                    pbar.update(source_bytes - last_bytes)
+                pbar.close()
+            # Close the wrapped file handle explicitly — relying on garbage
+            # collection produced ResourceWarnings under pytest's strict-
+            # warning filters (the noqa: SIM115 in _open_csv signals the
+            # close lives at the call site).
+            fh.close()
+
+    if partitioned:
+        import pyarrow as pa
+
+        assert part_chunks is not None
+        for bucket_idx in range(3):
+            _flush_partition(bucket_idx)
+        tables = []
+        for bucket_idx in range(3):
+            chunks = part_chunks[bucket_idx]
+            if not chunks:
+                tables.append(None)
+            elif len(chunks) == 1:
+                tables.append(chunks[0])
             else:
-                rows.append_tuple(
-                    fast_columns,
-                    (
-                        bare_peptide,
-                        peptide_modifications_str,
-                        has_ptm,
-                        peptide_extended,
-                        *effective_mhc_vals,
-                        mutation,
-                        parent,
-                        molecule,
-                        iri,
-                        ref_iri,
-                        pmid,
-                        submission_id,
-                        ref_title,
-                        ref_authors,
-                        ref_journal,
-                        ref_year,
-                        src_mol,
-                        src_mol_iri,
-                        mol_parent,
-                        mol_parent_iri,
-                        ep_start_pos,
-                        ep_end_pos,
-                        iedb_mod_res,
-                        iedb_mods,
-                        src_org,
-                        species,
-                        host,
-                        host_sex,
-                        host_age,
-                        host_geo,
-                        host_mhc_types,
-                        process_type,
-                        disease,
-                        disease_stage,
-                        source_tissue,
-                        cell_name,
-                        culture_condition,
-                        ag_comments,
-                        assay_loc,
-                        assay_comments,
-                        qual_meas,
-                        assay_method,
-                        response_measured,
-                        meas_units,
-                        meas_ineq,
-                        quant_meas,
-                        quant_val,
-                        n_subj_tested,
-                        n_subj_resp,
-                        resp_freq_pct,
-                        pdb_id,
-                        mhc_ev_code,
-                        *assay_vals,
-                        mhc_non_pep,
-                        *classify_extra_vals,
-                        restrict_result,
-                        allele_set,
-                        set_provenance,
-                        set_size,
-                        "",
-                        "unreported",
-                        "unreported",
-                        None,
-                        float("nan"),
-                        float("nan"),
-                        "",
-                    ),
-                )
-        # Close the wrapped file handle explicitly — relying on garbage
-        # collection produced ResourceWarnings under pytest's strict-
-        # warning filters (the noqa: SIM115 in _open_csv signals the
-        # close lives at the call site).
-        fh.close()
+                tables.append(pa.concat_tables(chunks, promote_options="permissive"))
+            chunks.clear()
+        pa.default_memory_pool().release_unused()
+        empty_schema = (
+            _empty_schema_from_table(first_flushed_table)
+            if first_flushed_table is not None
+            else pd.DataFrame()
+        )
+        return (
+            tables[0],
+            tables[1],
+            tables[2],
+            empty_schema,
+            (part_counts[0], part_counts[1], part_counts[2]),
+        )
 
     return rows.to_frame()
