@@ -19034,8 +19034,14 @@
       PRIDE PXD008733, SysteMHC SYSMHC00018) spanning 19 healthy C57BL/6 organs (spleen,
       liver, small intestine, lung, thymus, colon, kidney, uterus, bone marrow, skin,
       testis, bladder, adrenal gland, heart, brain, stomach, ovary, pancreas, spinal cord)
-      plus 4 murine tumor lines (EL4, B16F10, GL261, LLC1; Schuster et al., Sci Data 2018).
-      #13.
+      plus 4 murine tumor lines (EL4, B16F10, GL261, LLC1; Schuster et al., Sci Data 2018,
+      PMC6080492). Experimental allele-specific IP used mAb B22-249.R1 (H2-D*b, 19,354 rows)
+      and mAb Y-3 (H2-K*b, 15,144 rows), followed in the paper by SYFPEITHI/NetMHCpan-3.0
+      filtering. The April 2020 IEDB snapshot had inverted H2-Db/H2-Kb labels on pooled
+      Gastrointestinal Tract (all 1,330 corpus-wide / 2,056 study-level conflicts); IEDB
+      subsequently replaced all 33,043 legacy assay IDs with 34,498 mAb-annotated rows
+      splitting colon and small intestine (#13, #1174; see
+      schuster_2018_restriction_reconciliation.json).
     ms_samples:
       - sample_label: "C57BL/6 healthy tissue atlas (19 normal organs, H2-K*b/H2-D*b)"
         n_samples: 19

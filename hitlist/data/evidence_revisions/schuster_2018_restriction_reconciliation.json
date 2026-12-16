@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "revision": "schuster_2018_restriction_reconciliation_v1",
+  "pmid": 30084848,
+  "iedb_reference_id": 1033621,
+  "pmc_id": "PMC6080492",
+  "pride_accession": "PXD008733",
+  "systemhc_accession": "SYSMHC00018",
+  "study_label": "Schuster 2018 — C57BL/6 19-organ healthy tissue & 4-tumor MHC-I atlas",
+  "sources": {
+    "iedb_2020_04_27": {
+      "filename": "data_iedb.20200427.tar.bz2",
+      "url": "https://github.com/openvax/mhcflurry/releases/download/pre-1.7.0/data_iedb.20200427.tar.bz2",
+      "sha256": "a2a54ad84dd3dac6c93ab0ea6e9fbbc773967f0c3c5573b121a32b1a5ed25cbf",
+      "size_bytes": 65870551,
+      "n_rows": 33043,
+      "n_h2_db_rows": 18450,
+      "n_h2_kb_rows": 14593,
+      "evidence_code": "Allele specific purification"
+    },
+    "iedb_2023_10_19": {
+      "filename": "data_iedb.20231019.tar.bz2",
+      "url": "https://github.com/openvax/mhcflurry/releases/download/pre-2.1/data_iedb.20231019.tar.bz2",
+      "sha256": "d3d4575053ea06a1288c5f2582bd731c56117f36b4b5780338b19ed177694882",
+      "size_bytes": 184104290,
+      "n_rows": 34498,
+      "n_h2_db_rows": 19354,
+      "n_h2_kb_rows": 15144,
+      "evidence_codes": {
+        "H2-D*b": "Elution with MHC specific antibody - B22-249.R1",
+        "H2-K*b": "Elution with MHC specific antibody - Y-3"
+      }
+    },
+    "mhcflurry_2020_bundle": {
+      "filename": "models_class1_presentation.20200611.tar.bz2",
+      "url": "https://github.com/openvax/mhcflurry/releases/download/pre-2.0/models_class1_presentation.20200611.tar.bz2",
+      "sha256": "6193efee43e768c605b1869b1a7da2b8b89a31140f49cf45449fae17b5b7102e",
+      "size_bytes": 135359558,
+      "n_caron_rows": 6425
+    },
+    "systemhc_atlas_180409": {
+      "filename": "systemhc-atlas-180409.tar.bz2",
+      "sha256": "3db7aaa297f03ff201f46d06e6a2702ce07038aef89593d15604feb315d4164a",
+      "n_sysmhc00018_rows": 0,
+      "note": "The archived 2018-04-09 SysteMHC Atlas snapshot predates Schuster et al. (Sci Data, Aug 2018), so SYSMHC00018 is absent from 180409_master_final."
+    }
+  },
+  "version_transition": {
+    "n_shared_assay_ids_2020_vs_live": 0,
+    "n_shared_assay_ids_2023_vs_live": 34498,
+    "n_distinct_pairs_2023_minus_live": 0,
+    "summary": "Between April 2020 and October 2023, IEDB replaced all 33,043 legacy assay IDs (generic 'Allele specific purification', pooled 'Gastrointestinal Tract') with 34,498 re-curated assay IDs explicitly annotated with the allele-specific immunoprecipitation antibodies B22-249.R1 (anti-H2-D*b) and Y-3 (anti-H2-K*b) and split 'Gastrointestinal Tract' into 'colon' and 'small intestine'."
+  },
+  "conflict_accounting": {
+    "disposition": "superseded_iedb_gastrointestinal_tract_allele_swap",
+    "do_not_append_legacy_2020_rows": true,
+    "n_total_2020_iedb_only_pairs": 2056,
+    "n_total_2020_db_to_live_kb": 1087,
+    "n_total_2020_kb_to_live_db": 969,
+    "n_caron_2020_unmatched_within_pmid_30084848": 2017,
+    "n_caron_2020_db_to_live_kb_within_pmid": 1082,
+    "n_caron_2020_kb_to_live_db_within_pmid": 935,
+    "n_mhcflurry_2020_unmatched_corpus_wide": 1330,
+    "n_mhcflurry_2020_db_to_live_kb_corpus_wide": 802,
+    "n_mhcflurry_2020_kb_to_live_db_corpus_wide": 528,
+    "n_conflicts_from_2020_gastrointestinal_tract_only": 2056,
+    "fraction_from_2020_gastrointestinal_tract_only": 1.0,
+    "n_unresolved_conflicts": 0,
+    "live_colon_rows": {"H2-D*b": 1119, "H2-K*b": 1089},
+    "live_small_intestine_rows": {"H2-D*b": 1436, "H2-K*b": 1258},
+    "legacy_2020_gastrointestinal_tract_rows": {"H2-D*b": 2381, "H2-K*b": 2279}
+  },
+  "independent_motif_validation": {
+    "canonical_db_motif": "9-mer with P5=N",
+    "canonical_kb_motif": "8-mer with P5 in {F, Y}",
+    "legacy_2020_kb_to_live_db": {
+      "n_db_motif": 545,
+      "n_kb_motif": 0
+    },
+    "legacy_2020_db_to_live_kb": {
+      "n_kb_motif": 707,
+      "n_db_motif": 2
+    },
+    "conclusion": "Canonical H2-D*b (9-mer P5=N) and H2-K*b (8-mer P5=F/Y) anchor motifs independently prove that the April 2020 IEDB Gastrointestinal Tract deposit had H2-Db and H2-Kb labels inverted (545:0 and 707:2 in favor of live antibody-annotated IEDB). Appending the 1,330 legacy 2020 rows would inject inverted mouse MHC-I motifs."
+  },
+  "evidence_separation": {
+    "experimental_restriction_evidence": "Allele-specific immunoaffinity elution using anti-H2-D*b mAb B22-249.R1 (19,354 rows) and anti-H2-K*b mAb Y-3 (15,144 rows).",
+    "computational_filtering_note": "Schuster et al. (PMC6080492) additionally applied SYFPEITHI / NetMHCpan-3.0 prediction-based filtering when curating final allele lists; this computational post-filtering is documented separately from the physical antibody IP evidence.",
+    "lineage_registry_file": "hitlist/data/specimen_lineage.yaml",
+    "experimental_origins": [
+      "origin:PXD008733:schuster_2018_c57bl6_healthy_tissues",
+      "origin:PXD008733:schuster_2018_c57bl6_cancer_lines"
+    ]
+  },
+  "exemplars": {
+    "legacy_2020_db_to_live_kb": [
+      {
+        "peptide": "AAFRYTLL",
+        "iedb_2020_assay_id": "4517564",
+        "iedb_2020_allele": "H2-D*b",
+        "iedb_2020_tissue": "Gastrointestinal Tract",
+        "live_allele": "H2-K*b",
+        "live_assay_ids": ["8218656", "8218657"],
+        "live_tissues": ["colon", "small intestine"],
+        "live_antibody": "Y-3"
+      },
+      {
+        "peptide": "AAFVFRKL",
+        "iedb_2020_assay_id": "4517578",
+        "iedb_2020_allele": "H2-D*b",
+        "iedb_2020_tissue": "Gastrointestinal Tract",
+        "live_allele": "H2-K*b",
+        "live_assay_ids": ["8218661", "8218666"],
+        "live_tissues": ["colon", "small intestine"],
+        "live_antibody": "Y-3"
+      },
+      {
+        "peptide": "AALIYGKL",
+        "iedb_2020_assay_id": "4517894",
+        "iedb_2020_allele": "H2-D*b",
+        "iedb_2020_tissue": "Gastrointestinal Tract",
+        "live_allele": "H2-K*b",
+        "live_assay_ids": ["8218978", "8218983"],
+        "live_tissues": ["colon", "small intestine"],
+        "live_antibody": "Y-3"
+      }
+    ],
+    "legacy_2020_kb_to_live_db": [
+      {
+        "peptide": "AAAINIISI",
+        "iedb_2020_assay_id": "4517536",
+        "iedb_2020_allele": "H2-K*b",
+        "iedb_2020_tissue": "Gastrointestinal Tract",
+        "live_allele": "H2-D*b",
+        "live_assay_ids": ["8218625", "8218626"],
+        "live_tissues": ["colon", "small intestine"],
+        "live_antibody": "B22-249.R1"
+      },
+      {
+        "peptide": "AAAKNGTSL",
+        "iedb_2020_assay_id": "4517540",
+        "iedb_2020_allele": "H2-K*b",
+        "iedb_2020_tissue": "Gastrointestinal Tract",
+        "live_allele": "H2-D*b",
+        "live_assay_ids": ["8218629"],
+        "live_tissues": ["small intestine"],
+        "live_antibody": "B22-249.R1"
+      },
+      {
+        "peptide": "AAGINRDSL",
+        "iedb_2020_assay_id": "4517587",
+        "iedb_2020_allele": "H2-K*b",
+        "iedb_2020_tissue": "Gastrointestinal Tract",
+        "live_allele": "H2-D*b",
+        "live_assay_ids": ["8218676"],
+        "live_tissues": ["small intestine"],
+        "live_antibody": "B22-249.R1"
+      }
+    ]
+  }
+}

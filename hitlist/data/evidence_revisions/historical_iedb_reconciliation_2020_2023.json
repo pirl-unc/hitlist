@@ -1,0 +1,263 @@
+{
+  "schema_version": 1,
+  "revision": "historical_iedb_reconciliation_2020_2023_v1",
+  "archives": {
+    "iedb_2020_04_27": {
+      "filename": "data_iedb.20200427.tar.bz2",
+      "url": "https://github.com/openvax/mhcflurry/releases/download/pre-1.7.0/data_iedb.20200427.tar.bz2",
+      "sha256": "a2a54ad84dd3dac6c93ab0ea6e9fbbc773967f0c3c5573b121a32b1a5ed25cbf",
+      "size_bytes": 65870551
+    },
+    "iedb_2023_10_19": {
+      "filename": "data_iedb.20231019.tar.bz2",
+      "url": "https://github.com/openvax/mhcflurry/releases/download/pre-2.1/data_iedb.20231019.tar.bz2",
+      "sha256": "d3d4575053ea06a1288c5f2582bd731c56117f36b4b5780338b19ed177694882",
+      "size_bytes": 184104290
+    },
+    "mhcflurry_2020_bundle": {
+      "filename": "models_class1_presentation.20200611.tar.bz2",
+      "url": "https://github.com/openvax/mhcflurry/releases/download/pre-2.0/models_class1_presentation.20200611.tar.bz2",
+      "sha256": "6193efee43e768c605b1869b1a7da2b8b89a31140f49cf45449fae17b5b7102e",
+      "size_bytes": 135359558
+    },
+    "mhcflurry_2_3_0_bundle": {
+      "filename": "models_class1_presentation.20260928.tar.bz2",
+      "url": "https://github.com/openvax/mhcflurry/releases/download/2.3.0/models_class1_presentation.20260928.tar.bz2",
+      "sha256": "768e360832b3d45dfe9d5e8cde4ffcb90abdb87773ca65f3a86ba7cc20f614db",
+      "size_bytes": 160356140
+    }
+  },
+  "quantitative_binding_audit": {
+    "fit_2020": {
+      "n_quantitative_rows": 136922,
+      "n_no_matching_nm_pmhc": 1,
+      "n_rel_err_ge_1e4_or_op_mismatch": 5672,
+      "breakdown": {
+        "withdrawn_by_iedb_no_nm_pair": 1,
+        "same_value_inequality_operator_change_lt_to_eq": 506,
+        "post_2020_iedb_value_revisions_or_recurations": 5165
+      }
+    },
+    "fit_2_3_0": {
+      "n_quantitative_rows": 144796,
+      "n_no_matching_nm_pmhc": 0,
+      "n_rel_err_ge_1e4_or_op_mismatch": 7,
+      "n_unresolved": 0,
+      "summary": "All 7 remaining numeric discrepancies in 2.3.0 stem from IEDB post-2023 consolidation/retirement of duplicate Sette competitive radioactivity assays within the same reference; every peptide-allele pair remains present with its canonical retained/consolidated measurement."
+    }
+  },
+  "residual_2020_binding_rows": [
+    {
+      "peptide": "YTAQFHPEIF",
+      "allele": "SLA-2*05:02",
+      "measurement_type": "quantitative",
+      "value_nm": 555.0,
+      "iedb_2020_assay_ids": ["3794524"],
+      "iedb_reference_id": 1032559,
+      "pmid": 28589207,
+      "disposition": "withdrawn_in_iedb_recuration",
+      "reason": "IEDB re-curated ref 1032559 (Larsen 2017) between 2020 and 2023, replacing 3793xxx with 827xxxx assay IDs and withdrawing all SLA-2*05:02 records while retaining SLA-1*04:01, SLA-1*07:02, and SLA-2*04:01."
+    },
+    {
+      "peptide": "FTWYQLASY",
+      "allele": "SLA-2*05:02",
+      "measurement_type": "qualitative",
+      "iedb_2020_assay_ids": ["3794521", "3794522"],
+      "iedb_reference_id": 1032559,
+      "pmid": 28589207,
+      "disposition": "withdrawn_in_iedb_recuration",
+      "reason": "Withdrawn SLA-2*05:02 negative binding record during IEDB ref 1032559 re-curation; SLA-1*04:01, SLA-1*07:02, and SLA-2*04:01 remain in live binding.parquet."
+    },
+    {
+      "peptide": "FVLSWLTPW",
+      "allele": "SLA-2*05:02",
+      "measurement_type": "qualitative",
+      "iedb_2020_assay_ids": ["3794525", "3794526"],
+      "iedb_reference_id": 1032559,
+      "pmid": 28589207,
+      "disposition": "withdrawn_in_iedb_recuration",
+      "reason": "Withdrawn SLA-2*05:02 negative binding record during IEDB ref 1032559 re-curation; SLA-1*04:01 and SLA-2*04:01 remain in live binding.parquet."
+    },
+    {
+      "peptide": "LSFSYTAQF",
+      "allele": "SLA-2*05:02",
+      "measurement_type": "qualitative",
+      "iedb_2020_assay_ids": ["3794519", "3794520"],
+      "iedb_reference_id": 1032559,
+      "pmid": 28589207,
+      "disposition": "withdrawn_in_iedb_recuration",
+      "reason": "Withdrawn SLA-2*05:02 negative binding record during IEDB ref 1032559 re-curation; SLA-2*04:01 remains in live binding.parquet."
+    },
+    {
+      "peptide": "YSFPGPPFF",
+      "allele": "SLA-2*05:02",
+      "measurement_type": "qualitative",
+      "iedb_2020_assay_ids": ["3794517", "3794518"],
+      "iedb_reference_id": 1032559,
+      "pmid": 28589207,
+      "disposition": "withdrawn_in_iedb_recuration",
+      "reason": "Withdrawn SLA-2*05:02 record during IEDB ref 1032559 re-curation; SLA-1*04:01, SLA-1*07:02, and SLA-2*04:01 remain in live binding.parquet."
+    },
+    {
+      "peptide": "FLLGLLFFV",
+      "allele": "HLA-A*02:01",
+      "measurement_type": "qualitative",
+      "iedb_2020_assay_ids": ["1651123"],
+      "iedb_reference_id": 1014917,
+      "pmid": 19436760,
+      "disposition": "withdrawn_by_iedb",
+      "reason": "Ottenhoff 2009 qualitative fluorescence record withdrawn from IEDB prior to October 2023."
+    },
+    {
+      "peptide": "FLYELIWNV",
+      "allele": "HLA-A*02:01",
+      "measurement_type": "qualitative",
+      "iedb_2020_assay_ids": ["1651136"],
+      "iedb_reference_id": 1014917,
+      "pmid": 19436760,
+      "disposition": "withdrawn_by_iedb",
+      "reason": "Ottenhoff 2009 qualitative fluorescence record withdrawn from IEDB prior to October 2023."
+    },
+    {
+      "peptide": "GILTVSVAV",
+      "allele": "HLA-A*02:01",
+      "measurement_type": "qualitative",
+      "iedb_2020_assay_ids": ["1651164"],
+      "iedb_reference_id": 1014917,
+      "pmid": 19436760,
+      "disposition": "withdrawn_by_iedb",
+      "reason": "Ottenhoff 2009 qualitative fluorescence record withdrawn from IEDB prior to October 2023."
+    }
+  ],
+  "residual_2_3_0_sette_discrepancies": [
+    {
+      "peptide": "FPVRPQVPL",
+      "allele": "HLA-B*07:02",
+      "iedb_reference_id": 200059,
+      "pmid": 8871647,
+      "retired_2023_assay_id": "202879",
+      "retired_2023_value_nm": 13.0,
+      "retained_live_assay_id": "22755958",
+      "retained_live_value_nm": 7.1,
+      "disposition": "superseded_iedb_duplicate_consolidated"
+    },
+    {
+      "peptide": "FPVRPQVPL",
+      "allele": "HLA-B*35:01",
+      "iedb_reference_id": 200059,
+      "pmid": 8871647,
+      "retired_2023_assay_id": "202882",
+      "retired_2023_value_nm": 37.0,
+      "retained_live_assay_id": "22755959",
+      "retained_live_value_nm": 22.0,
+      "disposition": "superseded_iedb_duplicate_consolidated"
+    },
+    {
+      "peptide": "FPVRPQVPL",
+      "allele": "HLA-B*53:01",
+      "iedb_reference_id": 200059,
+      "pmid": 8871647,
+      "retired_2023_assay_id": "202888",
+      "retired_2023_value_nm": 481.0,
+      "retained_live_assay_id": "22755961",
+      "retained_live_value_nm": 192.0,
+      "disposition": "superseded_iedb_duplicate_consolidated"
+    },
+    {
+      "peptide": "FPVRPQVPL",
+      "allele": "HLA-B*54:01",
+      "iedb_reference_id": 200059,
+      "pmid": 8871647,
+      "retired_2023_assay_id": "202891",
+      "retired_2023_value_nm": 68.0,
+      "retained_live_assay_id": "22755962",
+      "retained_live_value_nm": 44.0,
+      "disposition": "superseded_iedb_duplicate_consolidated"
+    },
+    {
+      "peptide": "KAVYNLATC",
+      "allele": "H2-D*b",
+      "iedb_reference_id": 1013508,
+      "pmid": null,
+      "retired_2023_assay_id": "1560440",
+      "retired_2023_value_nm": 43200.0,
+      "retained_live_assay_id": "22789582",
+      "retained_live_value_nm": 4060.0,
+      "disposition": "superseded_iedb_duplicate_consolidated"
+    },
+    {
+      "peptide": "SGAENPGGYCL",
+      "allele": "H2-D*b",
+      "iedb_reference_id": 1013508,
+      "pmid": null,
+      "retired_2023_assay_id": "1560478",
+      "retired_2023_value_nm": 53000.0,
+      "retained_live_assay_id": "22789579",
+      "retained_live_value_nm": 11400.0,
+      "disposition": "superseded_iedb_duplicate_consolidated"
+    },
+    {
+      "peptide": "MMCYFLTATL",
+      "allele": "HLA-A*02:01",
+      "iedb_reference_id": 1013512,
+      "pmid": null,
+      "retired_2023_assay_id": "1580978",
+      "retired_2023_value_nm": 17.6,
+      "retained_live_assay_id": "1580001",
+      "retained_live_value_nm": 15.4,
+      "disposition": "superseded_iedb_duplicate_retired"
+    }
+  ],
+  "qualitative_affinity_audit_2_3_0": {
+    "n_qualitative_rows": 41450,
+    "n_matched_non_classical_binding": 143,
+    "n_matched_other_assays": 247,
+    "n_truly_missing": 0,
+    "other_assays_methods": {
+      "Edman degradation": 206,
+      "T cell recognition": 25,
+      "coelution": 17,
+      "x-ray crystallography": 3
+    },
+    "policy": "Preserve original assay methods in other_assays.parquet rather than fabricating proxy nM binding affinities."
+  },
+  "unmatched_ms_audit_2_3_0": {
+    "n_negative_ms_quarantined_in_other_assays": 2116,
+    "policy_negative_ms": "Negative MS outcomes remain quarantined in other_assays.parquet and are never admitted as positive MS observations.",
+    "xia_yan_2008_secreted_mhc_rows": [
+      {
+        "peptide": "KILTIYSTV",
+        "allele": "Gaga-BF2*021:01",
+        "iedb_2023_assay_id": "1618412",
+        "iedb_reference_id": 1013740,
+        "pmid": 18687473,
+        "assay_method": "secreted MHC/mass spectrometry",
+        "live_binding_assay_id": "1639950",
+        "disposition": "excluded_non_cellular_in_vitro_refolding",
+        "reason": "Yan/Xia 2008 (PMID 18687473, exclude_from_ms: true) refolded synthetic avian influenza HA nonamers onto recombinant E. coli single-chain BF2-beta2m in vitro rather than eluting endogenous cellular ligands; preserved in binding.parquet (assay 1639950)."
+      },
+      {
+        "peptide": "TIGECPKYV",
+        "allele": "Gaga-BF2*021:01",
+        "iedb_2023_assay_id": "1618399",
+        "iedb_reference_id": 1013740,
+        "pmid": 18687473,
+        "assay_method": "secreted MHC/mass spectrometry",
+        "live_binding_assay_id": "1637560",
+        "disposition": "excluded_non_cellular_in_vitro_refolding",
+        "reason": "Yan/Xia 2008 (PMID 18687473, exclude_from_ms: true) refolded synthetic avian influenza HA nonamers onto recombinant E. coli single-chain BF2-beta2m in vitro rather than eluting endogenous cellular ligands; preserved in binding.parquet (assay 1637560)."
+      }
+    ]
+  },
+  "equine_allele_parity": {
+    "n_binding_rows_2_3_0": 758,
+    "n_binding_rows_live": 758,
+    "n_ms_rows_2_3_0": 104,
+    "n_ms_rows_live": 104,
+    "alleles": {
+      "Eqca-1*001:01": {"n_binding": 678, "n_ms": 24},
+      "Eqca-1*002:01": {"n_binding": 40, "n_ms": 40},
+      "Eqca-16*001:01": {"n_binding": 40, "n_ms": 40}
+    }
+  }
+}
