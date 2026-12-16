@@ -88,10 +88,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Backward-compatible alias: the canonical CTA panel is installed by default.
-cta = []
-# Backward-compatible alias: allele parsing is now installed by default.
-alleles = []
 curation = ["openpyxl>=3.1.5"]
 dev = [
     "openpyxl>=3.1.5",
