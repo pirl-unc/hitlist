@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "revision": "sarkizova_2020_reconciliation_v1",
+  "pmid": 31844290,
+  "doi": "10.1038/s41587-019-0322-9",
+  "study_label": "Sarkizova 2020 — 95 monoallelic HLA-A/B/C/G lines (MOESM3) & 12-patient tumor cohort (MOESM4)",
+  "sources": {
+    "moesm3_monoallelic": {
+      "filename": "41587_2019_322_MOESM3_ESM.xlsx",
+      "url": "https://static-content.springer.com/esm/art%3A10.1038%2Fs41587-019-0322-9/MediaObjects/41587_2019_322_MOESM3_ESM.xlsx",
+      "sha256": "e024a954d15042689c934d9b72322e5ee0e4210f203418f7891da0362781f250",
+      "size_bytes": 67262054,
+      "n_allele_sheets": 95,
+      "n_distinct_allele_peptide_pairs": 207894
+    },
+    "moesm4_patient_cohort": {
+      "filename": "41587_2019_322_MOESM4_ESM.xlsx",
+      "url": "https://static-content.springer.com/esm/art%3A10.1038%2Fs41587-019-0322-9/MediaObjects/41587_2019_322_MOESM4_ESM.xlsx",
+      "sha256": "46bf469653a4e252825f185e1d2946a717aace0d9e894cb0c0e81903100bbfca",
+      "size_bytes": 16968916,
+      "tumor_sheets": ["CLL", "OV", "MEL", "GBM", "RCC"],
+      "n_patients": 12
+    },
+    "massive_quantitative_ms": {
+      "dataset_id": "sarkizova_2020_monoallelic_hla1",
+      "accession": "MSV000084172",
+      "n_quantitative_rows": 494110,
+      "n_distinct_allele_peptide_pairs": 173782,
+      "reconciliation_note": "Ingested separately in quantitative_ms.parquet (#1155 Wave 2B) with 1-to-1 ms_sample_id links; never duplicated as positive MS observations."
+    }
+  },
+  "class_i_and_non_classical_coverage": {
+    "n_live_monoallelic_ms_rows_total": 219893,
+    "n_live_monoallelic_class_i_rows": 217243,
+    "n_live_monoallelic_non_classical_rows": 2650,
+    "non_classical_allele": "HLA-G*01:01",
+    "n_moesm3_valid_20aa_pairs": 207889,
+    "n_moesm3_matched_in_observations": 207889,
+    "n_moesm3_unmatched_ambiguous_aa": 5,
+    "legacy_2_3_0_101_class_i_only_misses_breakdown": {
+      "present_under_non_classical_hla_g": 99,
+      "ambiguous_iupac_non_20aa_excluded": 2
+    }
+  },
+  "unmatched_moesm3_dispositions": [
+    {
+      "sheet": "A1101",
+      "allele": "HLA-A*11:01",
+      "peptide": "GRBXLER",
+      "source_row": 1711,
+      "filename": "YE_20180517_SK_HLA_A1101_3IPs_a50mio_R1_01.8321.8321.2",
+      "in_quantitative_ms": true,
+      "disposition": "excluded_non_standard_amino_acid",
+      "reason": "Contains ambiguous IUPAC amino acid symbols B (Asx) and X (unknown residue); rightfully excluded from standard 20-AA MS observations."
+    },
+    {
+      "sheet": "A1101",
+      "allele": "HLA-A*11:01",
+      "peptide": "XXXPPFSAWVMSGPNSRHHQLAWYKSPVRPKP",
+      "source_row": 5497,
+      "filename": "AC20171011_Broad_HLA_A1101_R1_Rep01.33474.33474.3",
+      "in_quantitative_ms": false,
+      "disposition": "excluded_non_standard_amino_acid_and_low_score",
+      "reason": "32-mer containing ambiguous XXX prefix with negative deltaForwardReverseScore (-0.66, reverseScore 6.83 > score 6.17); excluded from MS observations."
+    },
+    {
+      "sheet": "A3601",
+      "allele": "HLA-A*36:01",
+      "peptide": "AESYHFSXAKMTA",
+      "source_row": 32,
+      "filename": "YE_20180517_SK_HLA_A3601_3IPs_a50mio_R1_01.12694.12694.3",
+      "in_quantitative_ms": true,
+      "disposition": "excluded_non_standard_amino_acid",
+      "reason": "Contains ambiguous IUPAC amino acid symbol X; rightfully excluded from standard 20-AA MS observations."
+    },
+    {
+      "sheet": "A3601",
+      "allele": "HLA-A*36:01",
+      "peptide": "GRBXLER",
+      "source_row": 577,
+      "filename": "YE_20180517_SK_HLA_A3601_3IPs_a50mio_R1_01.7537.7537.2",
+      "in_quantitative_ms": true,
+      "disposition": "excluded_non_standard_amino_acid",
+      "reason": "Contains ambiguous IUPAC amino acid symbols B (Asx) and X; rightfully excluded from standard 20-AA MS observations."
+    },
+    {
+      "sheet": "B4002",
+      "allele": "HLA-B*40:02",
+      "peptide": "EVIGVTXLM",
+      "source_row": 886,
+      "filename": "GN20170630_SK_HLA_B4002_R1_01.20918.20918.2",
+      "in_quantitative_ms": true,
+      "disposition": "excluded_non_standard_amino_acid",
+      "reason": "Contains ambiguous IUPAC amino acid symbol X; rightfully excluded from standard 20-AA MS observations."
+    }
+  ],
+  "reused_abelin_2017_lineage": {
+    "accession": "MSV000080527",
+    "n_reused_monoallelic_lines": 16,
+    "lineage_registry_file": "hitlist/data/specimen_lineage.yaml",
+    "note": "All 16 Abelin 2017 (PMID 28228285, MSV000080527) 721.221 monoallelic lines reused in Sarkizova 2020 are linked via shared origin:MSV000080527:721_221_* experimental_origin identities so holdout splits never leak across studies (#680)."
+  },
+  "moesm4_patient_cohort_audit": {
+    "attribution_file": "hitlist/data/peptide_attributions/sarkizova_2020_patient_cohort.csv.gz",
+    "n_attributed_peptides": 29357,
+    "n_typed_attributed_peptides": 28031,
+    "n_single_patient_peptides": 22565,
+    "n_multi_patient_shared_peptides": 6792,
+    "n_live_multiallelic_rows": 57322,
+    "n_live_single_patient_5_or_6_allele_rows": 54708,
+    "n_live_untyped_ccrcc_pat9_rows": 1334,
+    "n_live_multi_patient_union_rows": 1280,
+    "note": "Single-patient peptides receive only that patient's 5-6 HLA alleles (never a disease-wide union); ccRCC Pat9 (HLA typing 'n.d.' in MOESM4) remains honestly untyped (empty allele set)."
+  }
+}

@@ -355,15 +355,54 @@ def scan_supplementary(
                     if "host_mhc_types" in df.columns
                     else defaults.get("host_mhc_types", "")
                 ),
-                "process_type": process_type,
-                "disease": disease,
+                "process_type": (
+                    df["process_type"]
+                    .str.strip()
+                    .where(df["process_type"].str.strip() != "", process_type)
+                    .to_numpy()
+                    if "process_type" in df.columns
+                    else process_type
+                ),
+                "disease": (
+                    df["disease"]
+                    .str.strip()
+                    .where(df["disease"].str.strip() != "", disease)
+                    .to_numpy()
+                    if "disease" in df.columns
+                    else disease
+                ),
                 "disease_stage": "",
-                "source_tissue": source_tissue,
-                "cell_name": cell_name,
-                "culture_condition": culture_condition,
+                "source_tissue": (
+                    df["source_tissue"]
+                    .str.strip()
+                    .where(df["source_tissue"].str.strip() != "", source_tissue)
+                    .to_numpy()
+                    if "source_tissue" in df.columns
+                    else source_tissue
+                ),
+                "cell_name": (
+                    df["cell_name"]
+                    .str.strip()
+                    .where(df["cell_name"].str.strip() != "", cell_name)
+                    .to_numpy()
+                    if "cell_name" in df.columns
+                    else cell_name
+                ),
+                "culture_condition": (
+                    df["culture_condition"]
+                    .str.strip()
+                    .where(df["culture_condition"].str.strip() != "", culture_condition)
+                    .to_numpy()
+                    if "culture_condition" in df.columns
+                    else culture_condition
+                ),
                 "antigen_processing_comments": "",
                 "assay_location_in_reference": "",
-                "assay_comments": "",
+                "assay_comments": (
+                    df["assay_comments"].str.strip().to_numpy()
+                    if "assay_comments" in df.columns
+                    else ""
+                ),
                 "qualitative_measurement": "",
                 # Supplementary rows are MS-only (is_binding_assay=False)
                 # and don't carry quantitative-binding-assay values, but
@@ -416,15 +455,23 @@ def scan_supplementary(
         if "attributed_sample_label" in df.columns:
             record["attributed_sample_label"] = df["attributed_sample_label"].to_numpy()
 
-        # Within a single supplementary entry the non-allele inputs are
-        # constant (from manifest defaults), so classify_ms_row varies
-        # by mhc_restriction and set expansion varies by
-        # (mhc_restriction, host_mhc_types).
-        unique_keys = list(
-            record[["mhc_restriction", "host_mhc_types"]]
-            .drop_duplicates()
-            .itertuples(index=False, name=None)
-        )
+        # Within a single supplementary entry, classify_ms_row varies by
+        # mhc_restriction plus any per-row sample metadata columns present in
+        # the CSV (falling back to manifest defaults), and set expansion varies
+        # by (mhc_restriction, host_mhc_types).
+        cls_meta_cols = [
+            col
+            for col in (
+                "process_type",
+                "disease",
+                "culture_condition",
+                "source_tissue",
+                "cell_name",
+            )
+            if col in df.columns
+        ]
+        key_cols = ["mhc_restriction", "host_mhc_types", *cls_meta_cols]
+        unique_keys = list(record[key_cols].drop_duplicates().itertuples(index=False, name=None))
 
         allele_to_class: dict[str, str] = {}
         if "mhc_class" in record.columns:
@@ -454,21 +501,21 @@ def scan_supplementary(
 
         def _classification_for(
             allele: str,
-            _process_type=process_type,
-            _disease=disease,
-            _culture_condition=culture_condition,
-            _source_tissue=source_tissue,
-            _cell_name=cell_name,
+            row_process_type: str = process_type,
+            row_disease: str = disease,
+            row_culture_condition: str = culture_condition,
+            row_source_tissue: str = source_tissue,
+            row_cell_name: str = cell_name,
             _pmid=pmid,
             _mhc_species_context=mhc_species_context,
         ) -> dict:
             classification = dict(
                 classify_ms_row(
-                    _process_type,
-                    _disease,
-                    _culture_condition,
-                    _source_tissue,
-                    _cell_name,
+                    row_process_type,
+                    row_disease,
+                    row_culture_condition,
+                    row_source_tissue,
+                    row_cell_name,
                     _pmid,
                     mhc_restriction=allele,
                     mhc_species_context=_mhc_species_context,
@@ -482,43 +529,55 @@ def scan_supplementary(
                 allele,
                 pmid=_pmid,
                 is_monoallelic=bool(classification.get("is_monoallelic", False)),
-                process_type=_process_type,
-                disease=_disease,
-                culture_condition=_culture_condition,
-                source_tissue=_source_tissue,
-                cell_name=_cell_name,
+                process_type=row_process_type,
+                disease=row_disease,
+                culture_condition=row_culture_condition,
+                source_tissue=row_source_tissue,
+                cell_name=row_cell_name,
             )
             return classification
 
+        set_cache = {(k[0], k[1]): _set_for(k[0], k[1]) for k in unique_keys}
         if classify_source:
-            classification_cache = {a: _classification_for(a) for a in {k[0] for k in unique_keys}}
-            flag_rows = [
-                {
-                    "mhc_restriction": a,
-                    "host_mhc_types": h,
-                    **classification_cache[a],
-                    **_set_for(a, h),
-                }
-                for a, h in unique_keys
-            ]
+            flag_rows = []
+            cls_cache: dict[tuple[str, ...], dict] = {}
+            for key in unique_keys:
+                a, h = key[0], key[1]
+                meta_overrides = dict(zip(cls_meta_cols, key[2:]))
+                cls_key = (
+                    a,
+                    meta_overrides.get("process_type", process_type),
+                    meta_overrides.get("disease", disease),
+                    meta_overrides.get("culture_condition", culture_condition),
+                    meta_overrides.get("source_tissue", source_tissue),
+                    meta_overrides.get("cell_name", cell_name),
+                )
+                if cls_key not in cls_cache:
+                    cls_cache[cls_key] = _classification_for(*cls_key)
+                flag_rows.append(
+                    {
+                        **dict(zip(key_cols, key)),
+                        **cls_cache[cls_key],
+                        **set_cache[(a, h)],
+                    }
+                )
         else:
             flag_rows = [
                 {
-                    "mhc_restriction": a,
-                    "host_mhc_types": h,
-                    "restriction_evidence": restriction_evidence_for_row(a, pmid=pmid),
-                    **_set_for(a, h),
+                    **dict(zip(key_cols, key)),
+                    "restriction_evidence": restriction_evidence_for_row(key[0], pmid=pmid),
+                    **set_cache[(key[0], key[1])],
                 }
-                for a, h in unique_keys
+                for key in unique_keys
             ]
         if len(flag_rows) == 1:
             sole_flags = flag_rows[0]
             for col, val in sole_flags.items():
-                if col not in ("mhc_restriction", "host_mhc_types"):
+                if col not in key_cols:
                     record[col] = val
         else:
             flags = pd.DataFrame(flag_rows)
-            record = record.merge(flags, on=["mhc_restriction", "host_mhc_types"], how="left")
+            record = record.merge(flags, on=key_cols, how="left")
 
         # A file tied to one named, typed MS sample can supply candidate presenters
         # for a class-labelled detection. Keep the original peptide restriction blank.
