@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "revision": "proteogenomics_noncanonical_and_canine_audit_v1",
+  "non_canonical_orf_supplements": {
+    "chong_2020_noncanonical": {
+      "pmid": 32157095,
+      "pmc_id": "PMC7064602",
+      "doi": "10.1038/s41467-020-14968-9",
+      "license": "CC-BY-4.0",
+      "supplement_file": "hitlist/data/supplementary/chong_2020_noncanonical.csv.gz",
+      "supplement_sha256": "922c863cd42afe333deaaf391a585f9f99239fa93539a67ce700807ad6073d76",
+      "supplement_size_bytes": 18455,
+      "sources": {
+        "moesm3_samples": {
+          "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC7064602.1/41467_2020_14968_MOESM3_ESM.xlsx",
+          "sha256": "c195486d6e180926d3c770abd19763ab451a2b474e67d39d8bb100213953ac5b",
+          "size_bytes": 19455
+        },
+        "moesm5_noncanonical_psms": {
+          "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC7064602.1/41467_2020_14968_MOESM5_ESM.xlsx",
+          "sha256": "9594abe26345ed103ff40bc22067b10e89d3cefcb5214bcc80ccaf1684636d26",
+          "size_bytes": 398044
+        },
+        "moesm7_ambiguous_psms": {
+          "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC7064602.1/41467_2020_14968_MOESM7_ESM.xlsx",
+          "sha256": "fca3a44afab90b113768322b53a218152c02fc56da30855df81691cecda5831c",
+          "size_bytes": 12261
+        },
+        "moesm8_prm_validation": {
+          "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC7064602.1/41467_2020_14968_MOESM8_ESM.xlsx",
+          "sha256": "a11288e89b4a75ecba57652156fd83902136e3d9b46084fb126a3d9be7c3f614",
+          "size_bytes": 21128
+        }
+      },
+      "n_rows": 575,
+      "n_unique_peptides": 511,
+      "n_newly_recovered_peptides_vs_iedb": 50,
+      "n_decoys_excluded": 1,
+      "categories": ["lncRNA", "TE", "ribo"],
+      "orf_subcategories": ["novel", "uORF", "overl_uORF", "dORF", "N_extension", "overl_dORF"]
+    },
+    "nelde_2022_uorf_ligands": {
+      "pmid": 35239002,
+      "pmc_id": "PMC8894207",
+      "doi": "10.1007/s00018-022-04145-0",
+      "license": "CC-BY-4.0",
+      "supplement_file": "hitlist/data/supplementary/nelde_2022_uorf_ligands.csv.gz",
+      "supplement_sha256": "0b68160a026673d74613494cd6d04e363619f840b99fa63dfc4b474c21c668d2",
+      "supplement_size_bytes": 6919,
+      "sources": {
+        "moesm2_uorf_ligands": {
+          "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC8894207.2/18_2022_4145_MOESM2_ESM.xlsx",
+          "sha256": "9630d22ec4a5520d67b23d545ab56603a2c8f7a44f4dc27c09f90454aebdedd2",
+          "size_bytes": 30190
+        }
+      },
+      "n_rows": 204,
+      "n_unique_peptides": 125,
+      "n_newly_recovered_peptides_vs_iedb": 42,
+      "cohorts": {
+        "acute myeloid leukemia": 50,
+        "chronic lymphocytic leukemia": 31,
+        "melanoma": 60,
+        "ovarian carcinoma": 20,
+        "healthy": 43
+      }
+    }
+  },
+  "somatic_neoantigen_coverage": {
+    "module": "hitlist/mutant_ligands.py",
+    "note": "Somatic single-substitution cancer neoantigens are resolved uniformly across all observations via hitlist.mutant_ligands (combining CEDAR epitope_mutation_raw / cedar_parent_raw with host reference proteome single-substitution matching, preserving is_isobaric_il, wt_n_healthy_vital_organ_observations, and donor allele sets; #41)."
+  },
+  "canine_normal_tissue_dla_audit": {
+    "audit_date": "2026-12-15",
+    "issue_refs": [666, 674],
+    "pfizer_bulk_upstream_owner": "openvax/orfdata#23, openvax/orfdata#24",
+    "normal_heart_brain_lung_dla_coverage_status": "missing",
+    "n_qualifying_dogs_heart_brain_lung": 0,
+    "summary": "Dated 2026-12-15 literature and deposit audit confirms that 2025-2026 canine MS immunopeptidomics remains limited to splenic/lymphoid DLA-DR (#676) and engineered DLA-88 cell-line atlases (#677); no primary nonmalignant heart, brain, or lung DLA elution study with >=2 independently resolved dogs has been published. Coverage remains explicitly missing (never inferred from bulk proteomics, scRNA-seq, or predictions)."
+  }
+}
