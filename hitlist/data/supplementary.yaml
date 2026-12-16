@@ -880,3 +880,46 @@
     source_tissue: Skin
     process_type: No immunization
     disease: Melanoma
+- pmid: 32157095
+  file: chong_2020_noncanonical.csv.gz
+  sha256: 922c863cd42afe333deaaf391a585f9f99239fa93539a67ce700807ad6073d76
+  size_bytes: 18455
+  study_label: "Chong 2020 — proteogenomic non-canonical HLA ligands (lncRNA, TE, ribo-seq ORFs; PMC7064602)"
+  source: "Nat Commun 2020 Supplementary Data 3/5/6 (PMC7064602.1/41467_2020_14968_MOESM5_ESM.xlsx, MOESM7, MOESM8; CC BY 4.0; MOESM5 SHA-256 9594abe26345ed103ff40bc22067b10e89d3cefcb5214bcc80ccaf1684636d26)"
+  note: >
+    575 sample-resolved non-canonical HLA ligand observations (511 unique peptides, recovering
+    50 absent from IEDB PMID 32157095; 1 decoy excluded) across 7 melanoma lines and 2 lung
+    tumor/matched-normal patients (lncRNA, transposable elements, and ribo-seq uORF/dORF/
+    N-extension/novel ORFs), preserving exact 4-digit sample HLA-A/B/C genotypes, DAC vs
+    untreated/normal conditions, PRM validation status (MOESM8), and deamidation ambiguity
+    flags (MOESM7) (#42).
+  defaults:
+    host: Homo sapiens (human)
+    species: Homo sapiens
+    source_organism: Homo sapiens
+    culture_condition: Cell Line / Clone
+    cell_name: ""
+    source_tissue: ""
+    process_type: No immunization
+    disease: ""
+- pmid: 35239002
+  file: nelde_2022_uorf_ligands.csv.gz
+  sha256: 0b68160a026673d74613494cd6d04e363619f840b99fa63dfc4b474c21c668d2
+  size_bytes: 6919
+  study_label: "Nelde 2022 — uORF-derived HLA class I ligands across AML, CLL, melanoma, OvCa, and benign cohorts (PMC8894207)"
+  source: "Cell Mol Life Sci 2022 Supplementary Table 2 (PMC8894207.2/18_2022_4145_MOESM2_ESM.xlsx; CC BY 4.0; SHA-256 9630d22ec4a5520d67b23d545ab56603a2c8f7a44f4dc27c09f90454aebdedd2)"
+  note: >
+    204 cohort-resolved uORF-derived HLA-I ligand observations (125 unique uORF peptides,
+    recovering 42 absent from IEDB PMID 35239002) across AML (n=15), CLL (n=15), melanoma
+    (n=5), ovarian carcinoma (n=10), and benign (n=45) cohorts, preserving source uORF gene,
+    RefSeq transcript, start codon (AUG/CUG/UUG), tumor-specificity group, and honest 2-digit
+    or class-level HLA restrictions (#42).
+  defaults:
+    host: Homo sapiens (human)
+    species: Homo sapiens
+    source_organism: Homo sapiens
+    culture_condition: Direct Ex Vivo
+    cell_name: ""
+    source_tissue: Blood
+    process_type: No immunization
+    disease: ""

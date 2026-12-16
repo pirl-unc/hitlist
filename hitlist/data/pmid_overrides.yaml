@@ -20021,20 +20021,24 @@
           Disease:
             - "acute myeloid leukemia"
             - "chronic lymphocytic leukemia"
+            - "melanoma"
+            - "ovarian carcinoma"
         override: cancer_patient
-        reason: "Primary AML (n=15) and CLL (n=15) patient leukemia PBMCs"
+        reason: "Primary AML (n=15), CLL (n=15), melanoma (n=5), and ovarian carcinoma (n=10) patient tumor cohorts"
       - condition:
           Disease: "healthy"
         override: healthy
         reason: "Healthy volunteer PBMCs (n=30) and hematopoietic progenitor cells (n=5)"
     arm_resolution: resolved
     arm_resolution_note: >
-      Mapped disease_condition_ids across all 3 deposited PBMC/HPC cohorts ('acute myeloid
-      leukemia' 104,332; 'chronic lymphocytic leukemia' 99,306; 'healthy' 100,884), resolving
-      all 304,522 MS rows cleanly (0 ambiguous rows).
+      Mapped disease_condition_ids across all 5 deposited clinical cohorts ('acute myeloid
+      leukemia', 'chronic lymphocytic leukemia', 'melanoma', 'ovarian carcinoma', and
+      'healthy'), resolving all IEDB and MOESM2 uORF supplement rows cleanly (0 ambiguous rows).
     disease_condition_ids:
       "acute myeloid leukemia": nelde_2022_aml_pbmc
       "chronic lymphocytic leukemia": nelde_2022_cll_pbmc
+      "melanoma": nelde_2022_melanoma
+      "ovarian carcinoma": nelde_2022_ovca
       "healthy": nelde_2022_healthy_pbmc_hpc
     note: >
       Large primary hematologic malignancy vs benign HLA class I immunopeptidome (157,756
@@ -20487,7 +20491,27 @@
         condition_status: annotated
         condition_evidence: curated_text
         condition_control: untreated
-        condition_control_for: "nelde_2022_aml_pbmc;nelde_2022_cll_pbmc"
+        condition_control_for: "nelde_2022_aml_pbmc;nelde_2022_cll_pbmc;nelde_2022_melanoma;nelde_2022_ovca"
+        mhc_class: I
+        mhc: "HLA class I"
+      - sample_label: "Primary human melanoma tumors (n=5, HLA class I)"
+        n_samples: 5
+        source: "Primary melanoma tumor biopsies (MOESM2 uORF immunopeptidome cohort)"
+        condition: "melanoma"
+        condition_id: nelde_2022_melanoma
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC8894207 Supplementary Table 2 (18_2022_4145_MOESM2_ESM.xlsx)"
+        mhc_class: I
+        mhc: "HLA class I"
+      - sample_label: "Primary human ovarian carcinoma tumors (n=10, HLA class I)"
+        n_samples: 10
+        source: "Primary ovarian carcinoma biopsies (MOESM2 uORF immunopeptidome cohort)"
+        condition: "ovarian carcinoma"
+        condition_id: nelde_2022_ovca
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC8894207 Supplementary Table 2 (18_2022_4145_MOESM2_ESM.xlsx)"
         mhc_class: I
         mhc: "HLA class I"
 
