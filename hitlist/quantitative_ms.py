@@ -8694,6 +8694,575 @@ def parse_bassani_sternberg_2016_melanoma_workbook(source_dir: str | Path) -> pd
     return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
 
 
+# Verified 4-digit donor HLA-A/B (and HLA-C where typed) from Pearson 2016 Table S1
+# (JCI88590.sdt1-6.xlsx) and Bassani-Sternberg 2017 Table S1A / S1 PDF p. 10 (#1170).
+# Ten donors without HLA-C typing explicitly retain HLA-A/B-only sets.
+PEARSON_2016_DONOR_HLA_I: dict[str, str] = {
+    "pat_AC2": "HLA-A*03:01;HLA-A*32:01;HLA-B*27:05;HLA-B*45:01",
+    "pat_C": "HLA-A*02:01;HLA-A*03:01;HLA-B*07:02;HLA-C*07:02",
+    "pat_CELG": "HLA-A*02:01;HLA-A*24:02;HLA-B*15:01;HLA-B*73:01;HLA-C*03:03;HLA-C*15:05",
+    "pat_CP2": "HLA-A*11:01;HLA-B*14:02;HLA-B*44:02",
+    "pat_FL": "HLA-A*03:01;HLA-A*11:01;HLA-B*44:03;HLA-B*50:01",
+    "pat_J": "HLA-A*02:01;HLA-A*03:01;HLA-B*07:02;HLA-C*07:02",
+    "pat_JPB3": "HLA-A*02:01;HLA-A*11:01;HLA-B*27:05;HLA-B*56:01",
+    "pat_JT2": "HLA-A*11:01;HLA-B*18:03;HLA-B*35:01",
+    "pat_M": "HLA-A*03:01;HLA-A*29:02;HLA-B*08:01;HLA-B*44:03;HLA-C*07:01;HLA-C*16:01",
+    "pat_MA": "HLA-A*02:01;HLA-A*29:02;HLA-B*44:03;HLA-B*57:01;HLA-C*07:01;HLA-C*16:01",
+    "pat_ML": "HLA-A*02:01;HLA-A*11:01;HLA-B*40:01;HLA-B*44:03",
+    "pat_NS2": "HLA-A*02:01;HLA-B*13:02;HLA-B*41:01",
+    "pat_NT": "HLA-A*01:01;HLA-A*32:01;HLA-B*08:01",
+    "pat_PF1": "HLA-A*01:01;HLA-A*02:01;HLA-B*07:02;HLA-B*44:03;HLA-C*07:02;HLA-C*16:01",
+    "pat_R": "HLA-A*03:01;HLA-A*29:02;HLA-B*08:01;HLA-B*44:03;HLA-C*07:01;HLA-C*16:01",
+    "pat_RT": "HLA-A*01:01;HLA-A*02:01;HLA-B*18:01;HLA-B*39:24;HLA-C*05:01;HLA-C*07:01",
+    "pat_SR": "HLA-A*02:01;HLA-A*23:01;HLA-B*18:01;HLA-B*44:03",
+    "pat_ST": "HLA-A*03:01;HLA-A*24:02;HLA-B*07:02;HLA-B*27:05",
+}
+
+# Verified sample metadata for Bassani-Sternberg 2017 S1 Dataset (PMID 28832583, PXD005231).
+BASSANI_STERNBERG_2017_S1_SAMPLE_META: dict[str, tuple[str, str, str, str, str]] = {
+    "Apher1": (
+        "Apher1 (healthy donor leukapheresis)",
+        "apher1_healthy_donor_leukapheresis",
+        "",
+        "Blood",
+        "HLA-A*03:01;HLA-A*29:02;HLA-B*44:02;HLA-B*44:03;HLA-C*12:03;HLA-C*16:01",
+    ),
+    "Apher6": (
+        "Apher6 (healthy donor leukapheresis)",
+        "apher6_healthy_donor_leukapheresis",
+        "",
+        "Blood",
+        "HLA-A*02:01;HLA-A*03:01;HLA-B*07:02;HLA-C*07:02",
+    ),
+    "CD165": (
+        "CD165 (EBV-LCL)",
+        "cd165_ebv_lcl",
+        "CD165",
+        "Blood",
+        "HLA-A*02:05;HLA-A*24:02;HLA-B*15:01;HLA-B*50:01;HLA-C*03:03;HLA-C*06:02",
+    ),
+    "CM467": (
+        "CM467 (EBV-LCL)",
+        "cm467_ebv_lcl",
+        "CM467",
+        "Blood",
+        "HLA-A*01:01;HLA-A*24:02;HLA-B*13:02;HLA-B*39:06;HLA-C*06:02;HLA-C*12:03",
+    ),
+    "GD149": (
+        "GD149 (EBV-LCL)",
+        "gd149_ebv_lcl",
+        "GD149",
+        "Blood",
+        "HLA-A*01:01;HLA-A*24:02;HLA-B*38:01;HLA-B*44:03;HLA-C*06:02;HLA-C*12:03",
+    ),
+    "MD155": (
+        "MD155 (EBV-LCL)",
+        "md155_ebv_lcl",
+        "MD155",
+        "Blood",
+        "HLA-A*02:01;HLA-A*24:02;HLA-B*15:01;HLA-B*18:01;HLA-C*03:03;HLA-C*07:01",
+    ),
+    "PD42": (
+        "PD42 (EBV-LCL)",
+        "pd42_ebv_lcl",
+        "PD42",
+        "Blood",
+        "HLA-A*02:06;HLA-A*24:02;HLA-B*07:02;HLA-B*55:01;HLA-C*01:02;HLA-C*07:02",
+    ),
+    "RA957": (
+        "RA957 (EBV-LCL)",
+        "ra957_ebv_lcl",
+        "RA957",
+        "Blood",
+        "HLA-A*02:20;HLA-A*68:01;HLA-B*35:03;HLA-B*39:01;HLA-C*04:01;HLA-C*07:02",
+    ),
+    "TIL1": (
+        "TIL1 (melanoma TIL, expanded)",
+        "til1_melanoma_til_expanded",
+        "",
+        "Skin",
+        "HLA-A*02:01;HLA-B*18:01;HLA-B*38:01;HLA-C*05:01",
+    ),
+    "TIL3": (
+        "TIL3 (melanoma TIL, expanded)",
+        "til3_melanoma_til_expanded",
+        "",
+        "Skin",
+        "HLA-A*01:01;HLA-A*23:01;HLA-B*07:02;HLA-B*15:01;HLA-C*12:03;HLA-C*14:02",
+    ),
+}
+
+MOMMEN_2014_FRAGMENTATION_SHEETS: tuple[str, ...] = (
+    "CID-FT",
+    "HCD",
+    "ETD-FT",
+    "Sequential CIDHCD",
+    "EThcD",
+    "SCX sequential CIDHCD",
+    "SCX EThcD",
+)
+
+MOMMEN_2014_GR_HLA_2DIGIT = "HLA-A*01;HLA-A*03;HLA-B*07;HLA-B*27;HLA-C*02;HLA-C*07"
+
+
+def _read_bs2017_table(
+    source_dir: str | Path, *, zip_name: str, member_name: str
+) -> tuple[pd.DataFrame, str]:
+    import zipfile
+
+    src = Path(source_dir)
+    if src.is_file():
+        if src.suffix.lower() == ".zip":
+            with zipfile.ZipFile(src) as zf, zf.open(member_name) as fh:
+                return pd.read_csv(fh, sep="\t", low_memory=False), src.name
+        return pd.read_csv(src, sep="\t", low_memory=False), src.name
+    zip_path = src / zip_name
+    if zip_path.is_file():
+        with zipfile.ZipFile(zip_path) as zf, zf.open(member_name) as fh:
+            return pd.read_csv(fh, sep="\t", low_memory=False), zip_path.name
+    direct = src / Path(member_name).name
+    if direct.is_file():
+        return pd.read_csv(direct, sep="\t", low_memory=False), direct.name
+    raise FileNotFoundError(f"Bassani-Sternberg 2017 archive not found: {zip_path} (or {direct})")
+
+
+def parse_pearson_2016_bs2017_s2_zip(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Pearson 2016 18-donor B-LCL MaxQuant reanalysis (Bassani-Sternberg 2017 S2; #1170).
+
+    Reads ``Dataset2/Dataset2.txt`` from ``pcbi.1005725.s003.zip`` (linear raw intensities;
+    zero cells are non-detections and omitted). Preserves original PMID 27841757 and PRIDE
+    PXD004023 provenance alongside reanalysis metadata (PMID 28832583) and verified donor
+    genotypes (keeping missing HLA-C fields explicit).
+    """
+    df, src_name = _read_bs2017_table(
+        source_dir, zip_name="pcbi.1005725.s003.zip", member_name="Dataset2/Dataset2.txt"
+    )
+    if df.empty or "Sequence" not in df.columns:
+        return empty_quantitative_ms_frame()
+
+    reg = load_quantitative_ms_registry().get("pearson_2016_bs2017_s2", {})
+    pmid = int(reg.get("pmid") or 27841757)
+    study_label = str(
+        reg.get("study_label")
+        or "Pearson 2016 — 18 B-LCL donors MaxQuant reanalysis intensities (Bassani-Sternberg 2017 S2; PXD004023)"
+    )
+
+    int_cols = [c for c in df.columns if isinstance(c, str) and c.startswith("Intensity ")]
+    if not int_cols:
+        raise ValueError(f"No Intensity columns found in {src_name}")
+
+    seqs = df["Sequence"].astype("string").fillna("").str.strip().str.upper()
+    valid_seq = seqs.ne("")
+    genes = (
+        df["Gene names"].astype("string").fillna("").str.strip()
+        if "Gene names" in df.columns
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    prots = (
+        df["Proteins"].astype("string").fillna("").str.strip()
+        if "Proteins" in df.columns
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    parent_prot = genes.where(genes.ne(""), prots)
+    peps_prob = (
+        pd.to_numeric(df["PEP"], errors="coerce")
+        if "PEP" in df.columns
+        else pd.Series(np.nan, index=df.index, dtype="float64")
+    )
+    charges = (
+        pd.to_numeric(
+            df["Charges"].astype("string").fillna("").str.split(";").str[0], errors="coerce"
+        ).astype("Int64")
+        if "Charges" in df.columns
+        else pd.Series([pd.NA] * len(df), index=df.index, dtype="Int64")
+    )
+    row_nums = pd.Series(np.arange(2, len(df) + 2, dtype=np.int64), index=df.index)
+
+    parts: list[pd.DataFrame] = []
+    for col in int_cols:
+        donor = col[len("Intensity ") :].strip()
+        slug = donor.lower()
+        allele_str = PEARSON_2016_DONOR_HLA_I.get(donor, "")
+        cond_id = f"{slug}_pearson_2016_b_lcl"
+        sample_lbl = f"{donor} (Pearson 2016 B-LCL)"
+
+        vals = pd.to_numeric(df[col], errors="coerce")
+        keep = valid_seq & vals.notna() & vals.gt(0.0)
+        if not keep.any():
+            continue
+
+        k_idx = np.flatnonzero(keep.to_numpy(dtype=bool))
+        k_vals = vals.iloc[k_idx].to_numpy(dtype=np.float64)
+        k_rows = row_nums.iloc[k_idx].astype("string").to_numpy(dtype=object)
+        k_peps = seqs.iloc[k_idx].to_numpy(dtype=object)
+        k_parent = parent_prot.iloc[k_idx].to_numpy(dtype=object)
+        k_pep_prob = peps_prob.iloc[k_idx].to_numpy(dtype=np.float64)
+        k_chg = charges.iloc[k_idx].reset_index(drop=True)
+        n_k = len(k_idx)
+
+        parts.append(
+            pd.DataFrame(
+                {
+                    "measurement_id": [
+                        f"qms:pearson2016_s2:{slug}:row{r}" for r in k_rows.tolist()
+                    ],
+                    "dataset_id": "pearson_2016_bs2017_s2",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": "PXD004023",
+                    "source_record_id": [f"Dataset2.txt:{col}:row{r}" for r in k_rows.tolist()],
+                    "source_file": src_name,
+                    "source_locator": [
+                        f"member=Dataset2/Dataset2.txt;reanalysis_pmid=28832583;col={col};row={r}"
+                        for r in k_rows.tolist()
+                    ],
+                    "sample_id": f"pearson2016:{slug}",
+                    "sample_label": sample_lbl,
+                    "condition_id": cond_id,
+                    "control_condition_id": "",
+                    "biological_replicate": donor,
+                    "technical_replicate": "",
+                    "run_id": f"{donor}_MaxQuant_S2",
+                    "organism_name": "Homo sapiens",
+                    "source_organism": "Homo sapiens",
+                    "mhc_species": "Homo sapiens",
+                    "cell_line_name": "B-LCL",
+                    "source_tissue": "Blood",
+                    "mhc_class": "I",
+                    "mhc_allele_set": allele_str,
+                    "mhc_construct": "native_endogenous",
+                    "ip_antibody": "W6/32",
+                    "measured_pool": "hla_class_i_elution",
+                    "quantification_method": "DDA_MaxQuant_intensity",
+                    "peptide": k_peps,
+                    "peptide_modifications_raw": "",
+                    "parent_protein_raw": k_parent,
+                    "precursor_charge": k_chg,
+                    "quantity_kind": "intensity",
+                    "quantitative_value": k_vals,
+                    "quantitative_raw": [f"{v:.6g}" for v in k_vals.tolist()],
+                    "value_status": "observed",
+                    "measurement_unit": "arbitrary_intensity",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "eligibility_status": "admitted",
+                    "source_conflict_note": "",
+                    "contrast_group_id": "",
+                    "perturbation_target": "",
+                    "perturbation_mode": "none",
+                    "quantification_level": "peptide",
+                    "is_imputed": pd.Series([False] * n_k, dtype="boolean"),
+                    "is_match_between_runs": pd.Series([pd.NA] * n_k, dtype="boolean"),
+                    "identification_qvalue": k_pep_prob,
+                }
+            )
+        )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
+def parse_bassani_sternberg_2017_s1_zip(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Bassani-Sternberg 2017 S1 10-sample HLA-I log2 intensities (PMID 28832583; #1170).
+
+    Reads ``Dataset1/Dataset1.txt`` from ``pcbi.1005725.s002.zip`` (PXD005231; log2
+    intensities with ``NaN`` for non-detections), strictly separate from S2 (PXD004023).
+    """
+    df, src_name = _read_bs2017_table(
+        source_dir, zip_name="pcbi.1005725.s002.zip", member_name="Dataset1/Dataset1.txt"
+    )
+    if df.empty or "Sequence" not in df.columns:
+        return empty_quantitative_ms_frame()
+
+    reg = load_quantitative_ms_registry().get("bassani_sternberg_2017_s1", {})
+    pmid = int(reg.get("pmid") or 28832583)
+    study_label = str(
+        reg.get("study_label")
+        or "Bassani-Sternberg 2017 — 10 new HLA-I immunopeptidomes log2 intensities (S1 Dataset; PXD005231)"
+    )
+
+    int_cols = [c for c in df.columns if isinstance(c, str) and c.startswith("Intensity ")]
+    if not int_cols:
+        raise ValueError(f"No Intensity columns found in {src_name}")
+
+    seqs = df["Sequence"].astype("string").fillna("").str.strip().str.upper()
+    valid_seq = seqs.ne("")
+    genes = (
+        df["Gene names"].astype("string").fillna("").str.strip()
+        if "Gene names" in df.columns
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    prots = (
+        df["Proteins"].astype("string").fillna("").str.strip()
+        if "Proteins" in df.columns
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    parent_prot = genes.where(genes.ne(""), prots)
+    peps_prob = (
+        pd.to_numeric(df["PEP"], errors="coerce")
+        if "PEP" in df.columns
+        else pd.Series(np.nan, index=df.index, dtype="float64")
+    )
+    row_nums = pd.Series(np.arange(2, len(df) + 2, dtype=np.int64), index=df.index)
+
+    parts: list[pd.DataFrame] = []
+    for col in int_cols:
+        tok = col[len("Intensity ") :].strip()
+        if tok not in BASSANI_STERNBERG_2017_S1_SAMPLE_META:
+            continue
+        sample_lbl, cond_id, cell_line, tissue, allele_str = BASSANI_STERNBERG_2017_S1_SAMPLE_META[
+            tok
+        ]
+        slug = tok.lower()
+
+        vals = pd.to_numeric(df[col], errors="coerce")
+        keep = valid_seq & vals.notna() & vals.gt(0.0)
+        if not keep.any():
+            continue
+
+        k_idx = np.flatnonzero(keep.to_numpy(dtype=bool))
+        k_vals = vals.iloc[k_idx].to_numpy(dtype=np.float64)
+        k_rows = row_nums.iloc[k_idx].astype("string").to_numpy(dtype=object)
+        k_peps = seqs.iloc[k_idx].to_numpy(dtype=object)
+        k_parent = parent_prot.iloc[k_idx].to_numpy(dtype=object)
+        k_pep_prob = peps_prob.iloc[k_idx].to_numpy(dtype=np.float64)
+        n_k = len(k_idx)
+
+        parts.append(
+            pd.DataFrame(
+                {
+                    "measurement_id": [f"qms:bs2017_s1:{slug}:row{r}" for r in k_rows.tolist()],
+                    "dataset_id": "bassani_sternberg_2017_s1",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": "PXD005231",
+                    "source_record_id": [f"Dataset1.txt:{col}:row{r}" for r in k_rows.tolist()],
+                    "source_file": src_name,
+                    "source_locator": [
+                        f"member=Dataset1/Dataset1.txt;col={col};row={r}" for r in k_rows.tolist()
+                    ],
+                    "sample_id": f"bs2017_s1:{slug}",
+                    "sample_label": sample_lbl,
+                    "condition_id": cond_id,
+                    "control_condition_id": "",
+                    "biological_replicate": tok,
+                    "technical_replicate": "",
+                    "run_id": f"{tok}_MaxQuant_S1",
+                    "organism_name": "Homo sapiens",
+                    "source_organism": "Homo sapiens",
+                    "mhc_species": "Homo sapiens",
+                    "cell_line_name": cell_line,
+                    "source_tissue": tissue,
+                    "mhc_class": "I",
+                    "mhc_allele_set": allele_str,
+                    "mhc_construct": "native_endogenous",
+                    "ip_antibody": "W6/32",
+                    "measured_pool": "hla_class_i_elution",
+                    "quantification_method": "DDA_MaxQuant_log2_intensity",
+                    "peptide": k_peps,
+                    "peptide_modifications_raw": "",
+                    "parent_protein_raw": k_parent,
+                    "precursor_charge": pd.Series([pd.NA] * n_k, dtype="Int64"),
+                    "quantity_kind": "intensity",
+                    "quantitative_value": k_vals,
+                    "quantitative_raw": [f"{v:.6g}" for v in k_vals.tolist()],
+                    "value_status": "observed",
+                    "measurement_unit": "arbitrary_intensity",
+                    "quantity_scale": "log2",
+                    "normalization_method": "",
+                    "eligibility_status": "admitted",
+                    "source_conflict_note": "",
+                    "contrast_group_id": "",
+                    "perturbation_target": "",
+                    "perturbation_mode": "none",
+                    "quantification_level": "peptide",
+                    "is_imputed": pd.Series([False] * n_k, dtype="boolean"),
+                    "is_match_between_runs": pd.Series([pd.NA] * n_k, dtype="boolean"),
+                    "identification_qvalue": k_pep_prob,
+                }
+            )
+        )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
+def parse_mommen_2014_gr_ethcd_workbook(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Mommen 2014 GR EBV-LCL HLA-I Precursor Areas across 7 fragmentation sheets (#1171).
+
+    Accepts either a direct ``sd01.xlsx`` workbook or the archived
+    ``data_published.20200501.tar.bz2`` tarball (extracting ``ms/24616531/sd01.xlsx``
+    in memory). All 7 sheets belong to the single ``GR (EBV-LCL)`` specimen with
+    fragmentation method preserved in ``technical_replicate``/``run_id`` and exact
+    2-digit HLA genotype (``HLA-A*01;HLA-A*03;HLA-B*07;HLA-B*27;HLA-C*02;HLA-C*07``).
+    """
+    import io
+    import tarfile
+
+    src = Path(source_dir)
+    wb_input: Path | io.BytesIO
+    src_file = "sd01.xlsx"
+    if src.is_file() and src.suffix.lower() == ".xlsx":
+        wb_input = src
+        src_file = src.name
+    elif src.is_dir() and (src / "sd01.xlsx").is_file():
+        wb_input = src / "sd01.xlsx"
+    else:
+        tar_path = src if src.is_file() else src / "data_published.20200501.tar.bz2"
+        if not tar_path.is_file():
+            raise FileNotFoundError(
+                f"Mommen 2014 sd01.xlsx or archived tarball not found under {src}"
+            )
+        raw_bytes: bytes | None = None
+        with tarfile.open(tar_path, "r:bz2") as tf:
+            for member in tf.getmembers():
+                if member.isfile() and member.name.endswith("24616531/sd01.xlsx"):
+                    extracted = tf.extractfile(member)
+                    if extracted is not None:
+                        raw_bytes = extracted.read()
+                    break
+        if raw_bytes is None:
+            raise FileNotFoundError(f"Member ms/24616531/sd01.xlsx not found inside {tar_path}")
+        wb_input = io.BytesIO(raw_bytes)
+        src_file = f"{tar_path.name}:ms/24616531/sd01.xlsx"
+
+    reg = load_quantitative_ms_registry().get("mommen_2014_gr_ethcd", {})
+    pmid = int(reg.get("pmid") or 24616531)
+    study_label = str(
+        reg.get("study_label")
+        or "Mommen 2014 — GR EBV-LCL HLA-I Precursor Area across EThcD & 6 fragmentation methods"
+    )
+
+    xl = pd.ExcelFile(wb_input)
+    sheets = [s for s in MOMMEN_2014_FRAGMENTATION_SHEETS if s in xl.sheet_names]
+    if not sheets:
+        raise ValueError(f"No Mommen 2014 acquisition sheets found in {src_file}")
+
+    parts: list[pd.DataFrame] = []
+    for sheet in sheets:
+        df = pd.read_excel(xl, sheet_name=sheet)
+        if df.empty or "Sequence" not in df.columns:
+            continue
+        seqs = df["Sequence"].astype("string").fillna("").str.strip().str.upper()
+        valid = seqs.str.match(r"^[A-Z]+$", na=False)
+        if not valid.any():
+            continue
+
+        idx = np.flatnonzero(valid.to_numpy(dtype=bool))
+        n_k = len(idx)
+        sub = df.iloc[idx]
+        k_peps = seqs.iloc[idx].to_numpy(dtype=object)
+        k_rows = (idx + 2).tolist()
+        sheet_slug = re.sub(r"[^a-z0-9]+", "_", sheet.lower()).strip("_")
+
+        mods = (
+            sub["Modifications"].astype("string").fillna("").str.strip().to_numpy(dtype=object)
+            if "Modifications" in sub.columns
+            else [""] * n_k
+        )
+        prots = (
+            sub["Protein Group Accessions"]
+            .astype("string")
+            .fillna("")
+            .str.strip()
+            .to_numpy(dtype=object)
+            if "Protein Group Accessions" in sub.columns
+            else [""] * n_k
+        )
+        areas = (
+            pd.to_numeric(sub["Precursor Area"], errors="coerce").to_numpy(dtype=np.float64)
+            if "Precursor Area" in sub.columns
+            else np.full(n_k, np.nan, dtype=np.float64)
+        )
+        obs_mask = np.isfinite(areas) & (areas > 0.0)
+        qvals = (
+            pd.to_numeric(sub["q-Value"], errors="coerce").to_numpy(dtype=np.float64)
+            if "q-Value" in sub.columns
+            else np.full(n_k, np.nan, dtype=np.float64)
+        )
+        rts = (
+            pd.to_numeric(sub["RT [min]"], errors="coerce").to_numpy(dtype=np.float64)
+            if "RT [min]" in sub.columns
+            else np.full(n_k, np.nan, dtype=np.float64)
+        )
+        charges = (
+            pd.to_numeric(sub["Charge"], errors="coerce").astype("Int64").reset_index(drop=True)
+            if "Charge" in sub.columns
+            else pd.Series([pd.NA] * n_k, dtype="Int64")
+        )
+        spec_files = (
+            sub["Spectrum File"].astype("string").fillna("").str.strip().tolist()
+            if "Spectrum File" in sub.columns
+            else [""] * n_k
+        )
+
+        parts.append(
+            pd.DataFrame(
+                {
+                    "measurement_id": [f"qms:mommen2014:{sheet_slug}:row{r}" for r in k_rows],
+                    "dataset_id": "mommen_2014_gr_ethcd",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": "PMC3970485",
+                    "source_record_id": [f"{sheet}:row{r}" for r in k_rows],
+                    "source_file": src_file,
+                    "source_locator": [
+                        f"sheet={sheet};row={r};spectrum_file={sf}"
+                        for r, sf in zip(k_rows, spec_files, strict=True)
+                    ],
+                    "sample_id": "mommen2014:gr_ebv_lcl",
+                    "sample_label": "GR (EBV-LCL)",
+                    "condition_id": "gr_ebv_lcl",
+                    "control_condition_id": "",
+                    "biological_replicate": "GR",
+                    "technical_replicate": sheet,
+                    "run_id": [f"{sheet_slug}:{sf}" if sf else sheet_slug for sf in spec_files],
+                    "organism_name": "Homo sapiens",
+                    "source_organism": "Homo sapiens",
+                    "mhc_species": "Homo sapiens",
+                    "cell_line_name": "GR",
+                    "source_tissue": "Blood",
+                    "mhc_class": "I",
+                    "mhc_allele_set": MOMMEN_2014_GR_HLA_2DIGIT,
+                    "mhc_construct": "native_endogenous",
+                    "ip_antibody": "W6/32",
+                    "measured_pool": "hla_class_i_elution",
+                    "quantification_method": "DDA_PD_precursor_area",
+                    "peptide": k_peps,
+                    "peptide_modifications_raw": mods,
+                    "parent_protein_raw": prots,
+                    "precursor_charge": charges,
+                    "quantity_kind": "area",
+                    "quantitative_value": np.where(obs_mask, areas, np.nan),
+                    "quantitative_raw": [
+                        f"{v:.6g}" if ok else ""
+                        for v, ok in zip(areas.tolist(), obs_mask.tolist(), strict=True)
+                    ],
+                    "value_status": ["observed" if ok else "missing" for ok in obs_mask.tolist()],
+                    "measurement_unit": "peak_area",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "eligibility_status": "admitted",
+                    "source_conflict_note": "",
+                    "contrast_group_id": "",
+                    "perturbation_target": "",
+                    "perturbation_mode": "none",
+                    "quantification_level": "peptidoform",
+                    "is_imputed": pd.Series([False] * n_k, dtype="boolean"),
+                    "is_match_between_runs": pd.Series([False] * n_k, dtype="boolean"),
+                    "identification_qvalue": qvals,
+                    "retention_time_min": rts,
+                }
+            )
+        )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
 def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered quantitative MS study from verified source files."""
     src = Path(source_dir)
@@ -8889,6 +9458,15 @@ def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> p
 
     if dataset_id == "bassani_sternberg_2016_melanoma":
         return parse_bassani_sternberg_2016_melanoma_workbook(src)
+
+    if dataset_id == "pearson_2016_bs2017_s2":
+        return parse_pearson_2016_bs2017_s2_zip(src)
+
+    if dataset_id == "bassani_sternberg_2017_s1":
+        return parse_bassani_sternberg_2017_s1_zip(src)
+
+    if dataset_id == "mommen_2014_gr_ethcd":
+        return parse_mommen_2014_gr_ethcd_workbook(src)
 
     raise ValueError(
         f"No quantitative MS ingestion adapter registered for dataset_id={dataset_id!r}"

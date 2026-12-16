@@ -6903,6 +6903,158 @@ entities:
   evidence_note: 'Primary-source profiled MS arm (C57BL/6 high-fat/high-fructose-diet hepatic DCs (H2-AA*b/AB*b))
     from PMID 35984892 (Wave 7 #680). Identifies experimental origin only; individual donor, specimen,
     and raw acquisition IDs remain unknown unless separately curated.'
+- identity_id: origin:pmid:24616531:gr_ebv_lcl
+  kind: experimental_origin
+  namespace: PMID:24616531
+  reported_id: gr_ebv_lcl
+  evidence_reference: PMID 24616531 (Mommen et al., Proc Natl Acad Sci USA 2014, PMC3970485, doi:10.1073/pnas.1321458111)
+  evidence_note: 'Single GR EBV-LCL HLA-I elution (9 billion cells; W6/32 IP) profiled across 7 fragmentation/SCX
+    methods in Dataset S1 (sd01.xlsx; #1171). All 7 fragmentation sheets share this single experimental
+    origin.'
+- identity_id: donor:PXD004023:pat_ac2
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_AC2
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_AC2 from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_c
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_C
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_C from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_celg
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_CELG
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_CELG from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_cp2
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_CP2
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_CP2 from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_fl
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_FL
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_FL from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_j
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_J
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_J from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_jpb3
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_JPB3
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_JPB3 from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_jt2
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_JT2
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_JT2 from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_m
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_M
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_M from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_ma
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_MA
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_MA from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_ml
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_ML
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_ML from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_ns2
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_NS2
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_NS2 from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_nt
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_NT
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_NT from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_pf1
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_PF1
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_PF1 from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_r
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_R
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_R from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_rt
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_RT
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_RT from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_sr
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_SR
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_SR from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:PXD004023:pat_st
+  kind: donor
+  namespace: PRIDE:PXD004023
+  reported_id: pat_ST
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  evidence_note: 'Named EBV-LCL donor pat_ST from Pearson 2016 (PXD004023; reanalyzed without affinity
+    filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
 aliases: []
 contexts:
 - pmid: 28228285
@@ -13504,3 +13656,226 @@ contexts:
     status: resolved
     ids:
     - origin:PXD018783:clement_2022_liver_dc_hfhf
+- pmid: 24616531
+  condition_id: gr_ebv_lcl
+  evidence_reference: PMID 24616531 (Mommen et al., Proc Natl Acad Sci USA 2014, PMC3970485, doi:10.1073/pnas.1321458111)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:pmid:24616531:gr_ebv_lcl
+- pmid: 27841757
+  condition_id: pat_ac2_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_ac2
+- pmid: 27841757
+  condition_id: pat_c_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_c
+- pmid: 27841757
+  condition_id: pat_celg_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_celg
+- pmid: 27841757
+  condition_id: pat_cp2_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_cp2
+- pmid: 27841757
+  condition_id: pat_fl_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_fl
+- pmid: 27841757
+  condition_id: pat_j_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_j
+- pmid: 27841757
+  condition_id: pat_jpb3_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_jpb3
+- pmid: 27841757
+  condition_id: pat_jt2_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_jt2
+- pmid: 27841757
+  condition_id: pat_m_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_m
+- pmid: 27841757
+  condition_id: pat_ma_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_ma
+- pmid: 27841757
+  condition_id: pat_ml_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_ml
+- pmid: 27841757
+  condition_id: pat_ns2_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_ns2
+- pmid: 27841757
+  condition_id: pat_nt_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_nt
+- pmid: 27841757
+  condition_id: pat_pf1_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_pf1
+- pmid: 27841757
+  condition_id: pat_r_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_r
+- pmid: 27841757
+  condition_id: pat_rt_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_rt
+- pmid: 27841757
+  condition_id: pat_sr_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_sr
+- pmid: 27841757
+  condition_id: pat_st_pearson_2016_b_lcl
+  evidence_reference: PMID 27841757 (Pearson et al., J Clin Invest 2016, PMC5127664, doi:10.1172/JCI88590);
+    PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD004023:ebv_lcls_multiple_donors
+  donor:
+    status: resolved
+    ids:
+    - donor:PXD004023:pat_st

@@ -2958,3 +2958,168 @@ studies:
     notes: >
       Nature Communications 2016 (PMID 27869121, PMC5121339, PXD004894). Clinical melanoma biopsy
       HLA-I (W6/32) and sequential HLA-II (HB-145) immunopeptidomics across 25 patients (#1169, #1155).
+
+  - dataset_id: pearson_2016_bs2017_s2
+    pmid: 27841757
+    study_label: "Pearson 2016 — 18 B-LCL donors MaxQuant reanalysis intensities (Bassani-Sternberg 2017 S2; PXD004023)"
+    source_adapter: pearson_2016_bs2017_s2
+    ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "B-LCL"
+    source_tissue: "Blood"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Q Exactive;LTQ Orbitrap Elite"
+    acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "MaxQuant"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD004023
+      - PMC5584980
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_MaxQuant_intensity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_conflict_note: >
+      Reanalysis of Pearson et al. 2016 (PMID 27841757, PRIDE PXD004023) raw MS files published
+      as Bassani-Sternberg et al. 2017 S2 Dataset (PMID 28832583, PMC5584980,
+      pcbi.1005725.s003.zip Dataset2/Dataset2.txt; MaxQuant 1.5.3.2 without affinity-prediction
+      filtering; #1170). Emits 47,050 positive linear raw intensity entries across all 18 donors
+      (pat_AC2..pat_ST); zero cells are omitted as non-detections. Kept strictly separate from
+      Bassani-Sternberg 2017 S1 Dataset (PXD005231 / PMID 28832583). Ten donors without HLA-C
+      typing retain explicit HLA-A/B-only allele sets.
+    source_assets:
+      - filename: "pcbi.1005725.s003.zip"
+        role: "maxquant_pearson2016_s2_reanalysis_intensities"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC5584980.1/pcbi.1005725.s003.zip"
+        sha256: "718ae55af60b6d472d3aa94f2d7f96cdcc71c818e28de7ffaa0e9ae1a96b69c8"
+        size_bytes: 1501887
+    notes: >
+      Pearson 2016 (PMID 27841757, PXD004023) reanalyzed by Bassani-Sternberg 2017 S2
+      (PMID 28832583, PMC5584980). 18 healthy-donor EBV-LCL HLA-I immunopeptidomes (#1170).
+
+  - dataset_id: bassani_sternberg_2017_s1
+    pmid: 28832583
+    study_label: "Bassani-Sternberg 2017 — 10 new HLA-I immunopeptidomes log2 intensities (S1 Dataset; PXD005231)"
+    source_adapter: bassani_sternberg_2017_s1
+    ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: ""
+    source_tissue: "Blood;Skin"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Q Exactive HF;Orbitrap Fusion"
+    acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "MaxQuant"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD005231
+      - PMC5584980
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_MaxQuant_log2_intensity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - log2
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_conflict_note: >
+      Ten newly generated HLA-I immunopeptidomes from Bassani-Sternberg et al. 2017 S1 Dataset
+      (PMID 28832583, PRIDE PXD005231, PMC5584980.1/pcbi.1005725.s002.zip Dataset1/Dataset1.txt;
+      63,000 log2-intensity entries across 6 EBV-LCLs CD165/CM467/GD149/MD155/PD42/RA957,
+      2 healthy leukapheresis donors Apher1/Apher6, and 2 melanoma TIL cultures TIL1/TIL3;
+      #1170). Kept strictly separate from S2 Dataset (PXD004023 / PMID 27841757).
+    source_assets:
+      - filename: "pcbi.1005725.s002.zip"
+        role: "maxquant_bs2017_s1_log2_intensities"
+        url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC5584980.1/pcbi.1005725.s002.zip"
+        sha256: "40a275a9acece095d35cd61d7032aac763e6b2496117f4923ad8305908d14a68"
+        size_bytes: 2754943
+    notes: >
+      Bassani-Sternberg 2017 S1 Dataset (PMID 28832583, PXD005231, PMC5584980). Strictly
+      distinct from S2 Dataset (Pearson 2016 PXD004023 reanalysis; #1170, #1155).
+
+  - dataset_id: mommen_2014_gr_ethcd
+    pmid: 24616531
+    study_label: "Mommen 2014 — GR EBV-LCL HLA-I Precursor Area across EThcD & 6 fragmentation methods"
+    source_adapter: mommen_2014_gr_ethcd
+    ingestion_status: "ingestible"
+    quantification_level: "peptidoform"
+    is_imputed: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "GR"
+    source_tissue: "Blood"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "LTQ Orbitrap Elite"
+    acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "Proteome Discoverer"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PMC3970485
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_PD_precursor_area"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - area
+    measurement_units:
+      - peak_area
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "published_supplement_archived"
+    source_conflict_note: >
+      Ingests all 7 fragmentation/fractionation acquisition sheets (CID-FT, HCD, ETD-FT,
+      Sequential CIDHCD, EThcD, SCX sequential CIDHCD, SCX EThcD; 33,768 PSM rows) from
+      Mommen et al. PNAS 2014 Dataset S1 (sd01.xlsx; SHA-256
+      fcea3b02eb78425245eb246d2b506233207592eb0abc94db913d5f96f34b88e6; archived in
+      openvax/mhcflurry pre-1.7.0 data_published.20200501.tar.bz2; #1171). All 7 sheets
+      come from the single GR EBV-LCL specimen (biological_replicate=GR); fragmentation
+      method is recorded in technical_replicate/run_id and never treated as independent
+      biological specimens. Retains verbatim 2-digit HLA genotype
+      (HLA-A*01;HLA-A*03;HLA-B*07;HLA-B*27;HLA-C*02;HLA-C*07) and honest missing Precursor
+      Area rows (value_status=missing).
+    source_assets:
+      - filename: "data_published.20200501.tar.bz2"
+        role: "mhcflurry_archived_mommen_sd01_xlsx"
+        url: "https://github.com/openvax/mhcflurry/releases/download/pre-1.7.0/data_published.20200501.tar.bz2"
+        sha256: "3668769b87d9b162079d034e963218e6c852d3cc9ef4b29af7ee0255b5cc4357"
+        size_bytes: 257046105
+    notes: >
+      Mommen 2014 (PMID 24616531, PMC3970485). Single GR EBV-LCL HLA-I elution profiled across
+      EThcD and 6 paired fragmentation/SCX methods with Precursor Area, RT, Charge, and q-Value (#1171).

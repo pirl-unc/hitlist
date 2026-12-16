@@ -790,3 +790,54 @@
     source_tissue: Skin
     process_type: No immunization
     disease: Melanoma
+- pmid: 27841757
+  file: pearson_2016_bs2017_s2.csv.gz
+  sha256: f6f248a85f088a2d17289e0c9620d027edeac56ae252d8cb841d4f7577b61c72
+  size_bytes: 1287964
+  study_label: "Pearson 2016 — 18 B-LCL donors unfiltered MaxQuant reanalysis (Bassani-Sternberg 2017 S2; PXD004023)"
+  source: "PLoS Comput Biol 2017 S2 Dataset (PMC5584980.1/pcbi.1005725.s003.zip Dataset2/Dataset2.txt; CC BY 4.0; SHA-256 718ae55af60b6d472d3aa94f2d7f96cdcc71c818e28de7ffaa0e9ae1a96b69c8) reanalyzing Pearson 2016 PXD004023 (PMID 27841757)"
+  note: >
+    47,050 donor x peptide positive observations (22,302 distinct peptides) across all 18
+    Pearson 2016 EBV-LCL donors (pat_AC2..pat_ST) from Bassani-Sternberg et al. 2017 S2
+    Dataset (PMID 28832583), which reprocessed PRIDE PXD004023 raw MS files with MaxQuant
+    1.5.3.2 without affinity-prediction filtering (#1170). Preserves original PMID 27841757
+    and PXD004023 provenance alongside reanalysis_pmid=28832583, linear raw intensity, PEP,
+    Andromeda score, and 1-based row/column locators. Retains verified 4-digit donor HLA-A/B
+    (and HLA-C where typed in Pearson 2016 Table S1 / Bassani-Sternberg 2017 Table S1A),
+    explicitly omitting HLA-C for the 10 donors without HLA-C typing and never collapsing
+    multiallelic donors to single-allele restrictions. Kept strictly separate from S1
+    Dataset (PXD005231 / PMID 28832583).
+  defaults:
+    host: Homo sapiens (human)
+    species: Homo sapiens
+    source_organism: Homo sapiens
+    culture_condition: Cell Line / Clone
+    cell_name: B-LCL
+    source_tissue: Blood
+    process_type: No immunization
+    disease: healthy
+- pmid: 24616531
+  file: mommen_2014_gr_ethcd.csv.gz
+  sha256: a5d9d982002905373fb4f9b5b698357fbdfc92382399e78d9b2102f628db2e28
+  size_bytes: 344708
+  study_label: "Mommen 2014 — GR EBV-LCL HLA-I ligands across EThcD & 6 paired fragmentation methods (PMC3970485)"
+  source: "PNAS 2014 Dataset S1 (sd01.xlsx; PMC3970485; SHA-256 fcea3b02eb78425245eb246d2b506233207592eb0abc94db913d5f96f34b88e6; archived in openvax/mhcflurry pre-1.7.0 data_published.20200501.tar.bz2)"
+  note: >
+    13,074 unique (peptide, peptide_modifications) observations (12,202 distinct sequences,
+    including 100% of the 3,306 legacy EThcD-sheet sequences flagged via in_ethcd_sheet=true)
+    aggregated across all 7 fragmentation/fractionation acquisition sheets (CID-FT, HCD,
+    ETD-FT, Sequential CIDHCD, EThcD, SCX sequential CIDHCD, SCX EThcD; 33,768 total PSMs)
+    from the single GR EBV-LCL specimen (#1171). Repeated detections across fragmentation
+    methods are collapsed per peptidoform on GR (EBV-LCL) with fragmentation_methods and
+    n_psm_detections preserved so methods are never treated as independent specimens.
+    Preserves the paper's reported low-resolution 2-digit HLA genotype verbatim
+    (HLA-A*01;HLA-A*03;HLA-B*07;HLA-B*27;HLA-C*02;HLA-C*07) without guessing 4-digit alleles.
+  defaults:
+    host: Homo sapiens (human)
+    species: Homo sapiens
+    source_organism: Homo sapiens
+    culture_condition: Cell Line / Clone
+    cell_name: GR
+    source_tissue: Blood
+    process_type: No immunization
+    disease: healthy
