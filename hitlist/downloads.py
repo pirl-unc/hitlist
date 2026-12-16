@@ -678,6 +678,16 @@ FETCHABLE_DATASETS: dict[str, dict[str, Any]] = {
         "expected_size": 8_307_562,
         "expected_sha256": "772d4aab7a1ecfea15e908348f4c11d4214a8888c304af46dda9e13882081d0e",
     },
+    "systemhc_atlas": {
+        "url": "https://github.com/openvax/mhcflurry/releases/download/pan-dev1/data_systemhcatlas.20190506.tar.bz2",
+        "filename": "systemhc-atlas-180409.tar.bz2",
+        "description": "Historical SysteMHC Atlas 180409_master_final ligand reanalysis archive (PMID 28985418)",
+        "usage": "Source-qualified SysteMHC Atlas MS ligand evidence with inferred top_allele provenance (#1168).",
+        "terms": "https://pubmed.ncbi.nlm.nih.gov/28985418/",
+        "min_size_bytes": 15_703_955,
+        "expected_size": 15_703_955,
+        "expected_sha256": "3db7aaa297f03ff201f46d06e6a2702ce07038aef89593d15604feb315d4164a",
+    },
     "gtex_v8_tissue_median_tpm": {
         "url": "https://storage.googleapis.com/adult-gtex/bulk-gex/v8/rna-seq/GTEx_Analysis_2017-06-05_v8_RNASeQCv1.1.9_gene_median_tpm.gct.gz",
         "filename": "GTEx_Analysis_2017-06-05_v8_RNASeQCv1.1.9_gene_median_tpm.gct.gz",
@@ -3173,6 +3183,7 @@ _PERTURBATION_NAMES = frozenset(
         "pxd013455-sources",
         "netmhcstabpan",
         "kim2014",
+        "systemhc_atlas",
     }
 )
 

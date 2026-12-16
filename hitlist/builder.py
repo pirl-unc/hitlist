@@ -85,11 +85,11 @@ _OBSERVATIONS_ARTIFACT_VERSION = 11
 
 
 def _source_paths() -> dict[str, Path]:
-    """Resolve registered IEDB, CEDAR, NetMHCstabpan, and Kim 2014 paths."""
+    """Resolve registered IEDB, CEDAR, NetMHCstabpan, Kim 2014, and SysteMHC Atlas paths."""
     from .downloads import get_path
 
     sources: dict[str, Path] = {}
-    for name in ("iedb", "cedar", "netmhcstabpan", "kim2014"):
+    for name in ("iedb", "cedar", "netmhcstabpan", "kim2014", "systemhc_atlas"):
         with contextlib.suppress(KeyError, FileNotFoundError):
             p = get_path(name)
             if p.exists():
@@ -99,6 +99,7 @@ def _source_paths() -> dict[str, Path]:
 
 _VERIFY_PINNED_NETMHCSTABPAN: bool = True
 _VERIFY_PINNED_KIM2014: bool = True
+_VERIFY_PINNED_SYSTEMHC_ATLAS: bool = True
 
 
 def _scan_netmhcstabpan(path: Path, provenance) -> pd.DataFrame:
@@ -122,6 +123,17 @@ def _scan_kim2014(path: Path, provenance) -> pd.DataFrame:
         provenance=provenance,
         verify_pinned_digest=_VERIFY_PINNED_KIM2014,
         classify_source=True,
+    )
+
+
+def _scan_systemhc_atlas(path: Path, provenance) -> pd.DataFrame:
+    from .systemhc_atlas import scan_systemhc_atlas
+
+    print(f"Scanning systemhc_atlas ({path.name})...")
+    return scan_systemhc_atlas(
+        path,
+        provenance=provenance,
+        verify_pinned_digest=_VERIFY_PINNED_SYSTEMHC_ATLAS,
     )
 
 
@@ -1163,7 +1175,28 @@ def _build_observations(
                 .copy()
             )
 
-    if not ms_tables and not binding_tables and not other_tables and stab_df.empty and kim_df.empty:
+    sysmhc_df = pd.DataFrame()
+    if "systemhc_atlas" in paths:
+        sysmhc_df = _scan_systemhc_atlas(paths["systemhc_atlas"], provenance)
+        if empty_schema.empty and not len(empty_schema.columns) and not sysmhc_df.empty:
+            from .systemhc_atlas import SYSTEMHC_PROVENANCE_COLUMNS
+
+            empty_schema = (
+                sysmhc_df.drop(
+                    columns=[c for c in SYSTEMHC_PROVENANCE_COLUMNS if c in sysmhc_df.columns]
+                )
+                .iloc[:0]
+                .copy()
+            )
+
+    if (
+        not ms_tables
+        and not binding_tables
+        and not other_tables
+        and stab_df.empty
+        and kim_df.empty
+        and sysmhc_df.empty
+    ):
         raise RuntimeError("No data scanned.")
 
     # ``pa.concat_tables`` is zero-copy when schemas match (which they do,
@@ -1265,6 +1298,35 @@ def _build_observations(
         del supp
         _compress_categoricals(obs)
         print(f"  {n_supp_added:,} rows from supplementary data (MS)")
+
+    if not sysmhc_df.empty:
+        from .systemhc_atlas import (
+            SYSTEMHC_PROVENANCE_COLUMNS,
+            reconcile_systemhc_against_observations,
+        )
+
+        retained_sys, sys_summary = reconcile_systemhc_against_observations(
+            sysmhc_df, obs, min_probability=0.99, provenance=provenance
+        )
+        del sysmhc_df
+        n_sys_dups = sys_summary["n_matched_same_study"]
+        if n_sys_dups:
+            print(
+                f"  Deduplicated {n_sys_dups:,} systemhc_atlas rows "
+                "(already present in IEDB/CEDAR/supplements for same study)"
+            )
+        if not retained_sys.empty:
+            drop_prov = [c for c in SYSTEMHC_PROVENANCE_COLUMNS if c in retained_sys.columns]
+            retained_sys = retained_sys.drop(columns=drop_prov)
+            if not set(ANNOTATION_COLUMNS) <= set(retained_sys):
+                annotate_assays(retained_sys)
+            obs = pd.concat([obs, retained_sys], ignore_index=True)
+            _compress_categoricals(obs)
+        print(
+            f"  {len(retained_sys):,} rows from systemhc_atlas "
+            f"(prob>=0.99, synthetic excluded={sys_summary['n_excluded_synthetic']:,})"
+        )
+        del retained_sys
 
     # Drop short MHC-II rows (#122) — biologically implausible, and
     # overwhelmingly IEDB import errors (e.g. HLA Ligand Atlas 9-mers).

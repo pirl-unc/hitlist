@@ -210,7 +210,9 @@ def register(sub: argparse._SubParsersAction) -> None:
     p_qc_res.add_argument("--class", dest="mhc_class", help="MHC class (I, II, or non-classical)")
     p_qc_res.add_argument("--species", help="Filter by MHC species")
     p_qc_res.add_argument(
-        "--source", choices=["iedb", "cedar", "supplement"], help="Filter by data source"
+        "--source",
+        choices=["iedb", "cedar", "supplement", "systemhc_atlas"],
+        help="Filter by data source",
     )
     p_qc_res.add_argument("--output", "-o", help="Write CSV to file")
 

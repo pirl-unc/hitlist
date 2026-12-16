@@ -903,7 +903,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     _add_export_species_axis_args(p_pep_summary)
     p_pep_summary.add_argument(
         "--source",
-        choices=["iedb", "cedar", "supplement"],
+        choices=["iedb", "cedar", "supplement", "systemhc_atlas"],
         help="Filter by data source",
     )
     p_pep_summary.add_argument(

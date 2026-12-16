@@ -909,7 +909,7 @@ options:
 usage: hitlist export peptide-summary [-h] [--class MHC_CLASS] [--species SPECIES]
                                       [--source-species SOURCE_SPECIES [SOURCE_SPECIES ...]]
                                       [--host-species HOST_SPECIES [HOST_SPECIES ...]]
-                                      [--exclude-chimeric] [--source {iedb,cedar,supplement}]
+                                      [--exclude-chimeric] [--source {iedb,cedar,supplement,systemhc_atlas}]
                                       [--mhc-allele MHC_ALLELE [MHC_ALLELE ...]]
                                       [--serotype SEROTYPE [SEROTYPE ...]]
                                       [--gene GENE [GENE ...]]
@@ -926,7 +926,7 @@ options:
   --host-species HOST_SPECIES [HOST_SPECIES ...]
                         Filter by host-cell species (names or aliases)
   --exclude-chimeric    Exclude observations flagged as chimeric
-  --source {iedb,cedar,supplement}
+  --source {iedb,cedar,supplement,systemhc_atlas}
                         Filter by data source
   --mhc-allele MHC_ALLELE [MHC_ALLELE ...]
                         Exactly one target allele, e.g. HLA-A*24:02.
@@ -1445,13 +1445,13 @@ options:
 
 ===== hitlist qc resolution --help =====
 usage: hitlist qc resolution [-h] [--class MHC_CLASS] [--species SPECIES]
-                             [--source {iedb,cedar,supplement}] [--output OUTPUT]
+                             [--source {iedb,cedar,supplement,systemhc_atlas}] [--output OUTPUT]
 
 options:
   -h, --help            show this help message and exit
   --class MHC_CLASS     MHC class (I, II, or non-classical)
   --species SPECIES     Filter by MHC species
-  --source {iedb,cedar,supplement}
+  --source {iedb,cedar,supplement,systemhc_atlas}
                         Filter by data source
   --output OUTPUT, -o OUTPUT
                         Write CSV to file
