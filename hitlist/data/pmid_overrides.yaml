@@ -1605,9 +1605,13 @@
         reason: Adjacent normal breast tissue from cancer resection
   - pmid: 26992070
     instrument: "Q Exactive"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
     prep_protocol: "acid_elution_ip"
     search_engine: "SEQUEST (Proteome Discoverer 1.4) + MaxQuant 1.4.1.2"
     search_mode: "database_search"
+    fdr: "1%"
+    ip_antibody: "W6/32"
     search_modifications: ["OX:M"]
     study_label: Ritz 2016 — high-sensitivity HLA peptidome
     # Arm-resolution verdict (#451): recorded so this study is not
@@ -2503,6 +2507,7 @@
     prep_protocol: "acid_elution_ip"
     search_engine: "Spectrum Mill 6.1 pre-release"
     search_mode: "database_search"
+    fdr: "1%"
     search_modifications: ["OX:M", "C_CAM", "PYRE:Q", "CYSTL:C"]
     # Arm-resolution verdict (#366).
     arm_resolution: multi_arm_evidence
@@ -4470,6 +4475,13 @@
         mhc_class: I
         mhc: "HLA-A*02:01 HLA-B*40:01 HLA-C*03:04"
   - pmid: 27600516
+    instrument: "Q Exactive"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "Proteome Discoverer 1.4 (SEQUEST HT + Percolator)"
+    search_mode: "database_search"
+    fdr: "1%"
     study_label: Gloger 2016 — melanoma cell line peptidomes
     peptide_attributions: peptide_attributions/gloger_2016_melanoma_lines.csv.gz
     # Arm-resolution verdict (#451): recorded so this study is not
@@ -4579,6 +4591,13 @@
         mhc_class: I
         mhc: "HLA-A*02:01 HLA-A*11:01 HLA-B*07:02 HLA-B*40:01 HLA-C*03:04 HLA-C*07:02"
   - pmid: 23481700
+    instrument: "LTQ Orbitrap Velos"
+    fragmentation: "CID"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "Mascot"
+    search_mode: "database_search"
+    fdr: "1%"
     # Arm-resolution verdict (#366): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
     arm_resolution: no_row_discriminator
@@ -4638,6 +4657,7 @@
           - uniprot: UP000153037
             proteome_label: Epstein-Barr virus
   - pmid: 24616531
+    prep_protocol: "acid_elution_ip"
     study_label: Mommen 2014 — EThcD methods / B-LCL GR
     title: Expanding the detectable HLA peptide repertoire using electron-transfer/higher-energy collision dissociation (EThcD)
     override: ebv_lcl
@@ -4681,6 +4701,13 @@
           - uniprot: UP000153037
             proteome_label: Epstein-Barr virus
   - pmid: 25576301
+    instrument: "Q Exactive"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "MaxQuant 1.3.0.5"
+    search_mode: "database_search"
+    fdr: "1%"
     # Arm-resolution verdict (#366).
     arm_resolution: arm_not_recorded
     arm_resolution_note: >
@@ -5152,6 +5179,14 @@
         override: cancer_patient
         reason: TILs expanded from melanoma metastases (TIL1, TIL3) — explicitly cancer-derived.
   - pmid: 27869121
+    instrument: "Q Exactive / Q Exactive HF"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "MaxQuant 1.5.5.1"
+    search_mode: "database_search"
+    fdr: "1%"
+    ip_antibody: "W6/32 (HLA-I); HB-145 (HLA-II)"
     study_label: Bassani-Sternberg 2016 — melanoma neoepitope discovery
     title: Direct identification of clinically relevant neoepitopes presented on native human melanoma tissue by mass spectrometry
     override: cancer_patient
@@ -8212,6 +8247,7 @@
     search_engine: "MaxQuant + Comet (NewAnce)"
     search_mode: "database_search"
     fdr: "1%"
+    ip_antibody: "W6/32 (HLA-I); HB-145 (HLA-II)"
     search_modifications: ["OX:M", "ACET:Nterm", "PHOS:STY", "CYSTL:C", "DEAM:NQ"]
     study_label: "Chong 2020 — proteogenomic melanoma + lung"
     # Arm-resolution verdict (#451): recorded so this study is not
@@ -11454,6 +11490,14 @@
           - uniprot: UP000153037
             proteome_label: Epstein-Barr virus
   - pmid: 27841757
+    instrument: "Q Exactive / LTQ Orbitrap Elite"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "PEAKS Studio / MaxQuant 1.5.5.1 (BS2017 S2 reanalysis)"
+    search_mode: "database_search"
+    fdr: "1%"
+    ip_antibody: "W6/32"
     study_label: "Pearson 2016 — MHC-I from selective genome regions"
     arm_resolution: no_row_discriminator
     arm_resolution_note: >
@@ -19009,10 +19053,13 @@
   - pmid: 30084848
     instrument: "Orbitrap Fusion Lumos / TripleTOF 5600+"
     ms1_resolution_tier: "medium_res"
+    fragmentation: "HCD / CID"
     acquisition_mode: "DDA"
     prep_protocol: "acid_elution_ip"
     search_engine: "Comet + MS-GF+ + X!Tandem"
     search_mode: "database_search"
+    fdr: "1%"
+    ip_antibody: "B22-249.R1 (H2-D*b); Y-3 (H2-K*b)"
     search_modifications: ["OX:M"]
     study_label: "Schuster 2018 — C57BL/6 19-organ healthy tissue & 4-tumor MHC-I atlas"
     title: "A tissue-based draft map of the murine MHC class I immunopeptidome"
@@ -20011,6 +20058,7 @@
     search_engine: "SEQUEST HT (Proteome Discoverer 1.4) + Percolator 2.04"
     search_mode: "database_search"
     fdr: "5%"
+    ip_antibody: "W6/32"
     search_modifications: ["OX:M"]
     study_label: "Nelde 2022 — uORF-encoded HLA-I immunopeptidome in AML, CLL, and benign PBMCs"
     title: "Upstream open reading frames regulate translation of cancer-associated transcripts and encode HLA-presented immunogenic tumor antigens"

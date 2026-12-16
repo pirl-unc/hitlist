@@ -339,10 +339,20 @@ def observations_cache_is_current() -> bool | None:
         ``None`` when no IEDB/CEDAR source is registered, so validity cannot
         be judged (``build_observations`` would raise rather than answer).
     """
-    from .builder import _cache_is_valid, _source_paths
+    import json
+
+    from .builder import _cache_is_valid, _meta_path, _published_bundle_is_valid, _source_paths
 
     paths = _source_paths()
     if not paths:
+        meta = _meta_path()
+        if meta.exists():
+            try:
+                stored = json.loads(meta.read_text())
+            except json.JSONDecodeError:
+                return False
+            if isinstance(stored, dict) and "ci_corpus_manifest_version" in stored:
+                return _published_bundle_is_valid(fetch_missing_assets=False)
         return None
     return _cache_is_valid(paths, fetch_missing_assets=False)
 

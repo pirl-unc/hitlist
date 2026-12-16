@@ -157,6 +157,71 @@ def _mhcgnomes_version() -> str:
         return "unavailable"
 
 
+def _file_sha256(path: Path) -> str:
+    """Streaming SHA-256 hex digest for small-to-medium packaged metadata/CSVs (#1177)."""
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def _content_fingerprint(path: Path) -> dict:
+    """Stat fingerprint augmented with content SHA-256 for cross-venv validity (#1177)."""
+    return {
+        **_stat_fingerprint(path),
+        "sha256": _file_sha256(path),
+    }
+
+
+def _source_entry_matches(
+    key: str,
+    stored_entry: object,
+    current_entry: object,
+    stored_provenance_sources: dict,
+) -> bool:
+    """Compare one ``sources`` entry, preferring content identity over path/mtime (#1177).
+
+    Packaged curation and supplementary files live inside the installed
+    ``hitlist`` package directory, so their absolute ``path`` and ``mtime``
+    differ across venvs, editable checkouts, and wheel installs even when the
+    bytes are identical. Whenever both sides expose a SHA-256 digest (or a
+    legacy local build recorded the supplementary CSV digest in
+    ``provenance.sources``), compare by ``sha256`` (and ``size`` when present)
+    rather than absolute path or mtime.
+    """
+    if isinstance(stored_entry, dict) and isinstance(current_entry, dict):
+        cur_sha = current_entry.get("sha256")
+        if cur_sha:
+            stored_sha = stored_entry.get("sha256")
+            if not stored_sha and key.startswith("supplementary_csv:"):
+                supp_name = key.removeprefix("supplementary_csv:")
+                prov_rec = stored_provenance_sources.get(f"supplement:{supp_name}")
+                if isinstance(prov_rec, dict):
+                    stored_sha = prov_rec.get("sha256")
+            if stored_sha:
+                if stored_sha != cur_sha:
+                    return False
+                stored_size = stored_entry.get("size")
+                cur_size = current_entry.get("size")
+                return stored_size is None or cur_size is None or stored_size == cur_size
+    return stored_entry == current_entry
+
+
+def _sources_match(
+    stored_sources: object,
+    current_sources: dict,
+    stored_provenance_sources: object = None,
+) -> bool:
+    """Return True iff every source input matches stored build metadata (#1177)."""
+    if not isinstance(stored_sources, dict):
+        return False
+    if set(stored_sources.keys()) != set(current_sources.keys()):
+        return False
+    prov_sources = stored_provenance_sources if isinstance(stored_provenance_sources, dict) else {}
+    return all(
+        _source_entry_matches(key, stored_sources[key], current_sources[key], prov_sources)
+        for key in current_sources
+    )
+
+
 def _source_fingerprints(paths: dict[str, Path], *, fetch_missing_assets: bool = True) -> dict:
     """File identity for cache invalidation.
 
@@ -170,13 +235,13 @@ def _source_fingerprints(paths: dict[str, Path], *, fetch_missing_assets: bool =
 
     mp = manifest_path()
     if mp.exists():
-        fp["supplementary_manifest"] = _stat_fingerprint(mp)
+        fp["supplementary_manifest"] = _content_fingerprint(mp)
         # Also fingerprint each referenced CSV so edits invalidate cache
         supp_dir = mp.parent / "supplementary"
         for entry in load_supplementary_manifest():
             csv_path = supp_dir / entry["file"]
             if csv_path.exists():
-                fp[f"supplementary_csv:{entry['file']}"] = _stat_fingerprint(csv_path)
+                fp[f"supplementary_csv:{entry['file']}"] = _content_fingerprint(csv_path)
 
     # ── Line-expression cache fingerprints (issue #150, #577) ───────────
     # The stamp a built line-expression index carries: a content hash of
@@ -359,12 +424,73 @@ def _cache_is_valid(
         return False
     if not {"contributors", "indexes", "sources"} <= contract.keys():
         return False
-    if stored.get("sources") != _source_fingerprints(
-        paths, fetch_missing_assets=fetch_missing_assets
+    if not _sources_match(
+        stored.get("sources"),
+        _source_fingerprints(paths, fetch_missing_assets=fetch_missing_assets),
+        contract.get("sources"),
     ):
         return False
     stored_parquets = stored.get("parquets")
     return not (stored_parquets is not None and stored_parquets != _parquet_fingerprints())
+
+
+@dataset_cache_check
+def _published_bundle_is_valid(*, fetch_missing_assets: bool = False) -> bool:
+    """Validate a downloaded/published release bundle without local raw IEDB/CEDAR CSVs (#1177).
+
+    Published CI/release bundles carry ``ci_corpus_manifest_version``,
+    ``files`` (filename -> ``{sha256, size_bytes}``), and ``curation_inputs``
+    (curation key -> ``{sha256, size}``) in ``observations_meta.json``.
+    """
+    meta = _meta_path()
+    if not meta.exists():
+        return False
+    try:
+        stored = json.loads(meta.read_text())
+    except json.JSONDecodeError:
+        return False
+    if "ci_corpus_manifest_version" not in stored:
+        return False
+    if stored.get("artifact_version") != _OBSERVATIONS_ARTIFACT_VERSION:
+        return False
+    from .provenance import SCHEMA_VERSION
+
+    contract = stored.get("provenance", {})
+    if contract.get("schema_version") != SCHEMA_VERSION:
+        return False
+    if not {"contributors", "indexes", "sources"} <= contract.keys():
+        return False
+
+    for required in (
+        _observations_path(),
+        _binding_path(),
+        _other_assays_path(),
+        _bulk_proteomics_path(),
+        _line_expression_path(),
+        dataset_path("observation_contributors.parquet", root=data_dir()),
+        *(dataset_path(name, root=data_dir()) for name in SUMMARY_FILES),
+    ):
+        if not required.exists():
+            return False
+
+    files = stored.get("files")
+    if not isinstance(files, dict) or not files:
+        return False
+    for filename, info in files.items():
+        if not isinstance(info, dict):
+            return False
+        target = dataset_path(filename, root=data_dir())
+        if not target.exists():
+            return False
+        expected_size = info.get("size_bytes")
+        if expected_size is not None and target.stat().st_size != expected_size:
+            return False
+
+    stored_curation = stored.get("curation_inputs")
+    if not isinstance(stored_curation, dict):
+        return False
+    current_curation = _curation_fingerprints(fetch_missing_assets=fetch_missing_assets)
+    return _sources_match(stored_curation, current_curation, contract.get("sources"))
 
 
 @dataset_snapshot()

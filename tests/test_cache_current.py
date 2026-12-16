@@ -298,3 +298,121 @@ def test_predicates_are_top_level_api():
 
     assert hitlist.mhc_bundle_is_current is mhc_bundle_is_current
     assert hitlist.mappings_cache_is_current is mappings_cache_is_current
+
+
+# ── #1177 cross-venv / published-bundle cache currency ────────────────────────
+
+
+def test_observations_predicate_true_across_venvs_when_sha256_matches(tmp_path, monkeypatch):
+    """#1177: Different absolute path / mtime across venvs or wheels must not report stale."""
+    _seed_observation_cache(tmp_path, monkeypatch)
+    meta = json.loads(_meta_path().read_text())
+    relocated = 0
+    for key, val in meta["sources"].items():
+        if isinstance(val, dict) and "sha256" in val:
+            val["path"] = f"/other-venv/lib/python3.12/site-packages/hitlist/{key}"
+            val["mtime"] = float(val.get("mtime", 0.0)) + 86_400.0
+            relocated += 1
+    assert relocated >= 5
+    _meta_path().write_text(json.dumps(meta))
+
+    assert observations_cache_is_current() is True
+
+
+def test_observations_predicate_false_when_curation_sha256_differs(tmp_path, monkeypatch):
+    """#1177: Content change (sha256 mismatch) still invalidates even with same size/mtime."""
+    _seed_observation_cache(tmp_path, monkeypatch)
+    meta = json.loads(_meta_path().read_text())
+    meta["sources"]["curation:cell_lines.yaml"]["sha256"] = "0" * 64
+    _meta_path().write_text(json.dumps(meta))
+
+    assert observations_cache_is_current() is False
+
+
+def test_observations_predicate_legacy_supplementary_csv_fallback(tmp_path, monkeypatch):
+    """#1177: Legacy local meta lacking supplementary_csv sha256 falls back to provenance.sources."""
+    _seed_observation_cache(tmp_path, monkeypatch)
+    meta = json.loads(_meta_path().read_text())
+    supp_key = next(k for k in meta["sources"] if k.startswith("supplementary_csv:"))
+    supp_file = supp_key.removeprefix("supplementary_csv:")
+    real_sha = meta["sources"][supp_key].pop("sha256")
+    meta["sources"][supp_key]["path"] = f"/other-venv/hitlist/data/supplementary/{supp_file}"
+    meta["sources"][supp_key]["mtime"] = 0.0
+    meta["provenance"]["sources"][f"supplement:{supp_file}"] = {"sha256": real_sha}
+    _meta_path().write_text(json.dumps(meta))
+
+    assert observations_cache_is_current() is True
+
+
+def test_observations_predicate_validates_published_ci_corpus_bundle(tmp_path, monkeypatch):
+    """#1177: Downloaded release bundle without raw IEDB/CEDAR CSVs validates via curation SHA-256."""
+    _seed_observation_cache(tmp_path, monkeypatch)
+    # Remove registered raw IEDB/CEDAR source paths (as on a consumer/CI wheel install)
+    monkeypatch.setattr(builder, "_source_paths", lambda: {})
+    cur = builder._curation_fingerprints(fetch_missing_assets=False)
+    curation_inputs = {
+        k: {"sha256": v["sha256"], "size": v["size"]}
+        for k, v in cur.items()
+        if isinstance(v, dict) and "sha256" in v
+    }
+    files = {
+        name: {"sha256": "a" * 64, "size_bytes": (tmp_path / name).stat().st_size}
+        for name in (
+            "observations.parquet",
+            "binding.parquet",
+            "other_assays.parquet",
+            "bulk_proteomics.parquet",
+            "line_expression.parquet",
+            "observation_contributors.parquet",
+            "samples.parquet",
+            "alleles.parquet",
+        )
+    }
+    published_meta = {
+        "artifact_version": _OBSERVATIONS_ARTIFACT_VERSION,
+        "ci_corpus_manifest_version": 2,
+        "provenance": {"schema_version": 1, "contributors": {}, "indexes": {}, "sources": {}},
+        "files": files,
+        "curation_inputs": curation_inputs,
+    }
+    _meta_path().write_text(json.dumps(published_meta))
+
+    assert observations_cache_is_current() is True
+
+    # Mutating a curation hash makes the published bundle read as stale
+    published_meta["curation_inputs"]["curation:cell_lines.yaml"]["sha256"] = "f" * 64
+    _meta_path().write_text(json.dumps(published_meta))
+    assert observations_cache_is_current() is False
+
+
+def test_experiment_level_ms_metadata_complete_for_curated_cohorts():
+    """Verify newly ingested & reconciled MS cohorts carry full experiment-level metadata."""
+    from hitlist.curation import load_pmid_overrides
+
+    ov = load_pmid_overrides()
+    required = (
+        "instrument",
+        "fragmentation",
+        "acquisition_mode",
+        "prep_protocol",
+        "search_engine",
+        "fdr",
+        "ip_antibody",
+    )
+    for pmid in (
+        27869121,
+        27841757,
+        28832583,
+        24616531,
+        31844290,
+        25576301,
+        27600516,
+        23481700,
+        26992070,
+        30084848,
+        32157095,
+        35239002,
+    ):
+        entry = ov[pmid]
+        missing = [f for f in required if not entry.get(f)]
+        assert not missing, f"PMID {pmid} missing experiment-level MS metadata: {missing}"
