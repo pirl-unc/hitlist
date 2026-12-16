@@ -793,7 +793,7 @@ requires-dist = [
     { name = "tqdm" },
     { name = "ty", marker = "extra == 'dev'", specifier = ">=1.1,<2" },
 ]
-provides-extras = ["cta", "alleles", "curation", "dev"]
+provides-extras = ["curation", "dev"]
 
 [[package]]
 name = "idna"
