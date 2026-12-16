@@ -398,6 +398,9 @@ def test_ingestible_registry_lists_public_studies():
         "sarkizova_2020_monoallelic_hla1",
         "strazar_2023_monoallelic_hla2",
         "bassani_sternberg_2016_melanoma",
+        "pearson_2016_bs2017_s2",
+        "bassani_sternberg_2017_s1",
+        "mommen_2014_gr_ethcd",
     }
     reg = load_quantitative_ms_registry()
     assert reg["wu_2019_lc_mrm"]["organism_name"] == "Mus musculus"

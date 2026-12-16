@@ -618,7 +618,9 @@ def test_wave3_specimen_lineage_coverage_zero_fabricated_ids_and_reanalysis_grou
     }
     wave3_ctxs = [c for c in registry["contexts"] if int(c["pmid"]) in wave3_pmids]
     assert {int(c["pmid"]) for c in wave3_ctxs} == wave3_pmids
-    assert len(wave3_ctxs) == 113
+    assert (
+        len(wave3_ctxs) == 131
+    )  # 113 original Wave 3 contexts + 18 Pearson 2016 donor contexts (#1170)
 
     for ctx in wave3_ctxs:
         pmid = int(ctx["pmid"])

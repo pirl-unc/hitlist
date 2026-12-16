@@ -4639,10 +4639,15 @@
     study_label: Mommen 2014 — EThcD methods / B-LCL GR
     title: Expanding the detectable HLA peptide repertoire using electron-transfer/higher-energy collision dissociation (EThcD)
     override: ebv_lcl
+    restriction_evidence: predicted
     note: >
-      Primarily a methods paper comparing fragmentation techniques (EThcD vs CID vs HCD vs ETD). Single
-      B-LCL (GR). HLA alleles at 2-digit only. >12,000 unique peptides. Only 23 epitopes curated in IEDB
-      (highlights only).
+      Primarily a methods paper comparing fragmentation techniques (CID-FT, HCD, ETD-FT,
+      Sequential CIDHCD, EThcD, SCX sequential CIDHCD, SCX EThcD) on a single EBV-LCL (GR,
+      9 billion cells; W6/32 pan-HLA-I IP). HLA alleles reported at 2-digit resolution only
+      (HLA-A*01/-03, B*07/-27, C*02/-07); 4-digit alleles are never guessed (#1171). The 23
+      legacy IEDB rows carry single-allele NetMHC-predicted highlights (restriction_evidence:
+      predicted), while the packaged sd01.xlsx supplement recovers all 12,202 distinct
+      multiallelic GR sequences (including all 3,306 EThcD sequences) under GR (EBV-LCL).
     hla_alleles:
       GR:
         - HLA-A*01
@@ -11449,9 +11454,35 @@
     study_label: "Pearson 2016 — MHC-I from selective genome regions"
     title: "MHC class I peptides derived from selective genome regions"
     override: ebv_lcl
+    restriction_evidence: predicted
     note: >
-      EBV-LCLs. Raw data later reanalyzed by Bassani-Sternberg 2017
-      (PMID 28832583) with MaxQuant.
+      18 EBV-LCL donors deposited in PRIDE PXD004023. Primary Pearson 2016 IEDB rows carry
+      NetMHCpan affinity-filtered (<=1,250 nM) single-allele restrictions (marked
+      restriction_evidence: predicted) pooled under EBV-LCLs (multiple donors). The raw
+      PXD004023 acquisitions were reanalyzed without affinity-prediction filtering by
+      Bassani-Sternberg 2017 S2 Dataset (PMID 28832583, pcbi.1005725.s003.zip), providing
+      47,050 donor-level multiallelic observations across all 18 donors (pat_AC2..pat_ST;
+      #1170). Donors lacking HLA-C typing in Pearson 2016 Table S1 and Bassani-Sternberg
+      2017 Table S1A keep HLA-C explicitly omitted.
+    hla_alleles:
+      pat_AC2: ["HLA-A*03:01", "HLA-A*32:01", "HLA-B*27:05", "HLA-B*45:01"]
+      pat_C: ["HLA-A*02:01", "HLA-A*03:01", "HLA-B*07:02", "HLA-C*07:02"]
+      pat_CELG: ["HLA-A*02:01", "HLA-A*24:02", "HLA-B*15:01", "HLA-B*73:01", "HLA-C*03:03", "HLA-C*15:05"]
+      pat_CP2: ["HLA-A*11:01", "HLA-B*14:02", "HLA-B*44:02"]
+      pat_FL: ["HLA-A*03:01", "HLA-A*11:01", "HLA-B*44:03", "HLA-B*50:01"]
+      pat_J: ["HLA-A*02:01", "HLA-A*03:01", "HLA-B*07:02", "HLA-C*07:02"]
+      pat_JPB3: ["HLA-A*02:01", "HLA-A*11:01", "HLA-B*27:05", "HLA-B*56:01"]
+      pat_JT2: ["HLA-A*11:01", "HLA-B*18:03", "HLA-B*35:01"]
+      pat_M: ["HLA-A*03:01", "HLA-A*29:02", "HLA-B*08:01", "HLA-B*44:03", "HLA-C*07:01", "HLA-C*16:01"]
+      pat_MA: ["HLA-A*02:01", "HLA-A*29:02", "HLA-B*44:03", "HLA-B*57:01", "HLA-C*07:01", "HLA-C*16:01"]
+      pat_ML: ["HLA-A*02:01", "HLA-A*11:01", "HLA-B*40:01", "HLA-B*44:03"]
+      pat_NS2: ["HLA-A*02:01", "HLA-B*13:02", "HLA-B*41:01"]
+      pat_NT: ["HLA-A*01:01", "HLA-A*32:01", "HLA-B*08:01"]
+      pat_PF1: ["HLA-A*01:01", "HLA-A*02:01", "HLA-B*07:02", "HLA-B*44:03", "HLA-C*07:02", "HLA-C*16:01"]
+      pat_R: ["HLA-A*03:01", "HLA-A*29:02", "HLA-B*08:01", "HLA-B*44:03", "HLA-C*07:01", "HLA-C*16:01"]
+      pat_RT: ["HLA-A*01:01", "HLA-A*02:01", "HLA-B*18:01", "HLA-B*39:24", "HLA-C*05:01", "HLA-C*07:01"]
+      pat_SR: ["HLA-A*02:01", "HLA-A*23:01", "HLA-B*18:01", "HLA-B*44:03"]
+      pat_ST: ["HLA-A*03:01", "HLA-A*24:02", "HLA-B*07:02", "HLA-B*27:05"]
     ms_samples:
       - sample_label: "EBV-LCLs (multiple donors)"
         condition: "unperturbed"
@@ -11461,7 +11492,204 @@
         condition_control: "untreated"
         mhc_class: "I"
         mhc: "HLA class I"
-
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_AC2 (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_ac2_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*03:01 HLA-A*32:01 HLA-B*27:05 HLA-B*45:01"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_C (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_c_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*02:01 HLA-A*03:01 HLA-B*07:02 HLA-C*07:02"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_CELG (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_celg_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*02:01 HLA-A*24:02 HLA-B*15:01 HLA-B*73:01 HLA-C*03:03 HLA-C*15:05"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_CP2 (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_cp2_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*11:01 HLA-B*14:02 HLA-B*44:02"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_FL (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_fl_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*03:01 HLA-A*11:01 HLA-B*44:03 HLA-B*50:01"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_J (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_j_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*02:01 HLA-A*03:01 HLA-B*07:02 HLA-C*07:02"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_JPB3 (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_jpb3_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*02:01 HLA-A*11:01 HLA-B*27:05 HLA-B*56:01"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_JT2 (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_jt2_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*11:01 HLA-B*18:03 HLA-B*35:01"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_M (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_m_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*03:01 HLA-A*29:02 HLA-B*08:01 HLA-B*44:03 HLA-C*07:01 HLA-C*16:01"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_MA (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_ma_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*02:01 HLA-A*29:02 HLA-B*44:03 HLA-B*57:01 HLA-C*07:01 HLA-C*16:01"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_ML (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_ml_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*02:01 HLA-A*11:01 HLA-B*40:01 HLA-B*44:03"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_NS2 (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_ns2_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*02:01 HLA-B*13:02 HLA-B*41:01"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_NT (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_nt_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*01:01 HLA-A*32:01 HLA-B*08:01"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_PF1 (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_pf1_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*01:01 HLA-A*02:01 HLA-B*07:02 HLA-B*44:03 HLA-C*07:02 HLA-C*16:01"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_R (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_r_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*03:01 HLA-A*29:02 HLA-B*08:01 HLA-B*44:03 HLA-C*07:01 HLA-C*16:01"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_RT (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_rt_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*01:01 HLA-A*02:01 HLA-B*18:01 HLA-B*39:24 HLA-C*05:01 HLA-C*07:01"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_SR (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_sr_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*02:01 HLA-A*23:01 HLA-B*18:01 HLA-B*44:03"
+        reference_proteomes:
+          - uniprot: UP000153037
+            proteome_label: Epstein-Barr virus
+      - sample_label: "pat_ST (Pearson 2016 B-LCL)"
+        condition: "unperturbed"
+        condition_id: "pat_st_pearson_2016_b_lcl"
+        condition_status: "annotated"
+        condition_evidence: "curated_text"
+        condition_control: "untreated"
+        mhc_class: "I"
+        mhc: "HLA-A*03:01 HLA-A*24:02 HLA-B*07:02 HLA-B*27:05"
         reference_proteomes:
           - uniprot: UP000153037
             proteome_label: Epstein-Barr virus
