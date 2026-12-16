@@ -263,3 +263,35 @@ def test_scan_systemhc_atlas_reads_extensionless_staged_archive(tmp_path: Path) 
     assert len(scanned) == 1
     assert scanned.loc[0, "peptide"] == "GILGFVFTL"
     assert scanned.loc[0, "mhc_restriction"] == "HLA-A*02:01"
+
+
+def test_parse_systemhc_top_allele_rejects_deleted_hla_c_03_01(tmp_path: Path) -> None:
+    """#1279: obsolete deleted IMGT/HLA C*03:01 is unresolved rather than emitting unaccessioned HLA."""
+    assert parse_systemhc_top_allele("HLA-C03:01") == ("", "unresolved")
+    assert parse_systemhc_top_allele("HLA-A02:01;HLA-C03:01") == ("", "unresolved")
+    assert parse_systemhc_top_allele("HLA-C03:03") == ("HLA-C*03:03", "single_inferred")
+
+    tar_path = _write_synthetic_systemhc_tar(
+        tmp_path / "deleted_allele.tar.bz2",
+        [
+            {
+                "SysteMHC_ID": "SYSMHC00010",
+                "SampleID": "SYSMHC00010_Subject_06",
+                "protein_id": "sp|P00001|T1_HUMAN",
+                "search_hit": "ALDFEQEMT",
+                "prob": 0.999,
+                "annotation_score": 15.0,
+                "numNeighbors": 1,
+                "spectral_counts": 3,
+                "top_allele": "HLA-C03:01",
+                "MHCClass": "I",
+                "Organism": "Human",
+            }
+        ],
+    )
+    scanned = scan_systemhc_atlas(tar_path, verify_pinned_digest=False)
+    assert scanned.loc[0, "systemhc_top_allele_raw"] == "HLA-C03:01"
+    assert scanned.loc[0, "systemhc_allele_assignment_status"] == "unresolved"
+    assert scanned.loc[0, "mhc_restriction"] == "HLA class I"
+    assert scanned.loc[0, "restriction_evidence"] == "unknown"
+    assert not bool(scanned.loc[0, "is_predicted_restriction"])

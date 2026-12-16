@@ -43,6 +43,7 @@ from .curation import (
     sample_mhc_candidates,
 )
 from .curation_yaml import load_curation_yaml
+from .scanner import normalize_host_geolocation, normalize_host_sex
 from .supplement_peptidoforms import supplementary_peptidoforms
 
 _DATA_DIR = Path(__file__).parent / "data"
@@ -339,12 +340,16 @@ def scan_supplementary(
                 ),
                 "host": defaults.get("host", ""),
                 "host_sex": (
-                    df["host_sex"].str.strip().to_numpy()
+                    df["host_sex"].map(normalize_host_sex).to_numpy()
                     if "host_sex" in df.columns
-                    else defaults.get("host_sex", "")
+                    else normalize_host_sex(defaults.get("host_sex", ""))
                 ),
                 "host_age": "",
-                "host_geolocation": defaults.get("host_geolocation", ""),
+                "host_geolocation": (
+                    df["host_geolocation"].map(normalize_host_geolocation).to_numpy()
+                    if "host_geolocation" in df.columns
+                    else normalize_host_geolocation(defaults.get("host_geolocation", ""))
+                ),
                 # Per-row host_mhc_types (when present in the supplement CSV or
                 # manifest defaults) preserves measured per-animal/haplotype
                 # allele sets for multi-animal non-model studies (#980); when

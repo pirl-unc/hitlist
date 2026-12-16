@@ -2943,3 +2943,97 @@ def test_resolve_dataset_assets_skips_archival_hap1_manifest():
     assert len(sark_assets) == 84
     strazar_assets = _resolve_dataset_assets("strazar_2023_monoallelic_hla2")
     assert len(strazar_assets) == 132
+
+
+def test_quantitative_ms_sample_link_materialization_and_validation(tmp_path):
+    """#1240: materialize and validate ms_sample_id links across empty/missing/nonunique/orphan/mixed cases."""
+    from hitlist.quantitative_ms import (
+        empty_quantitative_ms_frame,
+        validate_quantitative_ms_sample_links,
+        write_quantitative_ms_parquet,
+    )
+
+    def _qms_row(mid, pep, pool, pmid, cond_id, ms_sid=""):
+        row = dict.fromkeys(empty_quantitative_ms_frame().columns, "")
+        row.update(
+            {
+                "measurement_id": mid,
+                "dataset_id": "shapiro_2025_hap1",
+                "pmid": pmid,
+                "sample_id": f"s_{mid}",
+                "condition_id": cond_id,
+                "peptide": pep,
+                "measured_pool": pool,
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "mhc_allele_set": "HLA-A*02:01",
+                "quantitative_value": 100.0,
+                "quantitative_raw": "100.0",
+                "measurement_unit": "arbitrary_intensity",
+                "quantity_kind": "intensity",
+                "quantity_scale": "raw",
+                "value_status": "observed",
+                "source_url": "https://example.org/data.csv",
+                "source_sha256": "a" * 64,
+                "ms_sample_id": ms_sid,
+            }
+        )
+        return row
+
+    samples_ok = pd.DataFrame(
+        [
+            {
+                "sample_id": "pmid40113210:wt_arm",
+                "pmid": 40113210,
+                "mhc_class": "I",
+                "condition_id": "hap1_wt",
+                "sample_label": "HAP1 WT",
+            }
+        ]
+    )
+
+    # 1. Mixed linked + unlinked + non-linkable bulk row materialized into Parquet & meta
+    mixed = pd.DataFrame(
+        [
+            _qms_row("m1", "SIINFEKL", "hla_class_i_elution", 40113210, "hap1_wt"),
+            _qms_row("m2", "GILGFVFTL", "hla_class_i_elution", 40113210, "hap1_unmatched"),
+            _qms_row("m3", "NLVPMVATV", "matched_bulk_proteomics", 40113210, "hap1_wt"),
+        ]
+    )
+    out_pq = tmp_path / "quantitative_ms.parquet"
+    meta = write_quantitative_ms_parquet(mixed, out_path=out_pq, samples_df=samples_ok)
+    assert meta["ms_sample_link_status"] == "resolved_against_samples_parquet"
+    assert meta["n_linkable_ms_rows"] == 2
+    assert meta["n_linked_ms_sample_rows"] == 1
+    assert meta["n_linked_ms_samples"] == 1
+    assert meta["by_dataset"][0]["n_linkable_ms_rows"] == 2
+    assert meta["by_dataset"][0]["n_linked_ms_sample_rows"] == 1
+    written = pd.read_parquet(out_pq)
+    assert written.loc[written["measurement_id"] == "m1", "ms_sample_id"].tolist() == [
+        "pmid40113210:wt_arm"
+    ]
+    assert written.loc[written["measurement_id"] == "m2", "ms_sample_id"].tolist() == [""]
+    assert written.loc[written["measurement_id"] == "m3", "ms_sample_id"].tolist() == [""]
+
+    # 2. All-empty ms_sample_id when no samples_df supplied reports explicit unlinked status
+    out_unlinked = tmp_path / "unlinked.parquet"
+    meta_unlinked = write_quantitative_ms_parquet(mixed, out_path=out_unlinked)
+    assert meta_unlinked["ms_sample_link_status"] == "unlinked_no_samples_table"
+    assert meta_unlinked["n_linkable_ms_rows"] == 2
+    assert meta_unlinked["n_linked_ms_sample_rows"] == 0
+    assert meta_unlinked["n_linked_ms_samples"] == 0
+
+    # 3. Missing sample_id column in samples_df
+    with pytest.raises(ValueError, match="missing required 'sample_id'"):
+        validate_quantitative_ms_sample_links(written, pd.DataFrame([{"pmid": 40113210}]))
+
+    # 4. Non-unique sample_id in samples_df
+    dup_samples = pd.concat([samples_ok, samples_ok], ignore_index=True)
+    with pytest.raises(ValueError, match="non-unique sample_id"):
+        validate_quantitative_ms_sample_links(written, dup_samples)
+
+    # 5. Orphan ms_sample_id not present in samples.sample_id
+    orphan_df = written.copy()
+    orphan_df.loc[orphan_df["measurement_id"] == "m2", "ms_sample_id"] = "pmid99999999:ghost"
+    with pytest.raises(ValueError, match="orphan ms_sample_id"):
+        validate_quantitative_ms_sample_links(orphan_df, samples_ok)
