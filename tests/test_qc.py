@@ -568,6 +568,25 @@ def test_mhc_token_audit_distinguishes_source_errors_parser_gaps_and_unknowns(mo
     assert set(audit["evidence_kind"]) == {"ms", "binding"}
 
 
+def test_mhc_token_audit_accepts_allele_without_gene_and_flags_kim2014_a3_11():
+    """#1219: mhcgnomes AlleleWithoutGene (BoLA-HD6) is valid; HLA-A3/11 is invalid_source."""
+    from hitlist import qc
+
+    evidence = {
+        "binding": pd.DataFrame(
+            {
+                "pmid": [25017736, 25017736, 25017736],
+                "mhc_restriction": ["BoLA-HD6", "HLA-A3/11", "BoLA-nonsense"],
+            }
+        )
+    }
+    audit = qc.mhc_token_audit(evidence_frames=evidence, curated_samples=pd.DataFrame())
+    by_token = audit.set_index("token")
+    assert "BoLA-HD6" not in set(audit["token"])
+    assert by_token.loc["HLA-A3/11", "status"] == "invalid_source"
+    assert by_token.loc["BoLA-nonsense", "status"] == "unrecognized"
+
+
 def test_mhc_token_audit_uses_curated_overrides_when_samples_not_supplied(monkeypatch):
     from hitlist import qc
 

@@ -6109,10 +6109,9 @@ def _resolve_dataset_assets(dataset_id: str) -> list[dict[str, Any]]:
                 }
             )
 
-    manifest_ref = entry.get("assets_manifest_ref")
-    if manifest_ref:
+    elif entry.get("assets_manifest_ref"):
         manifest_payload = json.loads(
-            _package_data_path(str(manifest_ref)).read_text(encoding="utf-8")
+            _package_data_path(str(entry["assets_manifest_ref"])).read_text(encoding="utf-8")
         )
         for a in manifest_payload.get("assets") or ():
             assets.append(

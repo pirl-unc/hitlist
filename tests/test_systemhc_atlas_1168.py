@@ -234,3 +234,32 @@ def test_systemhc_contract_covers_all_23_datasets() -> None:
     assert len(contract["datasets"]) == 23
     syn = {k for k, v in contract["datasets"].items() if v["is_synthetic_library"]}
     assert syn == {"SYSMHC00020", "SYSMHC00021", "SYSMHC00022"}
+
+
+def test_scan_systemhc_atlas_reads_extensionless_staged_archive(tmp_path: Path) -> None:
+    """#1188: datacache.materialize() stages inputs without file extensions."""
+    tar_path = _write_synthetic_systemhc_tar(
+        tmp_path / "data_systemhcatlas.tar.bz2",
+        [
+            {
+                "SysteMHC_ID": "SYSMHC00010",
+                "SampleID": "SYSMHC00010_pat_PF1",
+                "protein_id": "sp|P00001|T1_HUMAN",
+                "search_hit": "GILGFVFTL",
+                "prob": 0.999,
+                "annotation_score": 12.5,
+                "numNeighbors": 1,
+                "spectral_counts": 5,
+                "top_allele": "HLA-A02:01",
+                "MHCClass": "I",
+                "Organism": "Human",
+            }
+        ],
+    )
+    staged_path = tmp_path / "systemhc_atlas"
+    staged_path.write_bytes(tar_path.read_bytes())
+
+    scanned = scan_systemhc_atlas(staged_path, verify_pinned_digest=False)
+    assert len(scanned) == 1
+    assert scanned.loc[0, "peptide"] == "GILGFVFTL"
+    assert scanned.loc[0, "mhc_restriction"] == "HLA-A*02:01"

@@ -547,6 +547,19 @@ _CATEGORICAL_BUILD_COLUMNS: tuple[str, ...] = (
     "source_organism",
 )
 
+# High-repetition read-only metadata columns kept dictionary-encoded in RAM
+# during the build (-2.8 GB live RAM on 6M+ rows) and cast back to plain Arrow
+# string per row-group batch on Parquet write so on-disk schemas stay unchanged (#1222).
+_BUILD_TEMP_DICTIONARY_COLUMNS: tuple[str, ...] = (
+    "reference_authors",
+    "reference_title",
+    "antigen_processing_comments",
+    "assay_location_in_reference",
+)
+_SCAN_DICTIONARY_COLUMNS: frozenset[str] = frozenset(
+    (*_CATEGORICAL_BUILD_COLUMNS, *_BUILD_TEMP_DICTIONARY_COLUMNS)
+)
+
 #: ``promote_options`` for the cross-source ``pa.concat_tables`` calls below.
 #:
 #: Each of the 28 columns above is compressed to a pandas ``category`` — and
@@ -610,6 +623,46 @@ def _compress_categoricals(df: pd.DataFrame, *, strict: bool = False) -> None:
             if "" not in series.cat.categories:
                 series = series.cat.add_categories([""])
             df[col] = series
+        elif isinstance(df[col].dtype, pd.CategoricalDtype) and "" not in df[col].cat.categories:
+            df[col] = df[col].cat.add_categories([""])
+
+
+def _concat_preserving_categoricals(left: pd.DataFrame, right: pd.DataFrame) -> pd.DataFrame:
+    """Concatenate ``right`` onto ``left`` without expanding categorical columns to strings (#1222)."""
+    if right.empty:
+        return left
+    if left.empty:
+        return right.reset_index(drop=True)
+    import numpy as np
+
+    right_aligned = right.copy()
+    for col in left.columns:
+        if not isinstance(left[col].dtype, pd.CategoricalDtype):
+            continue
+        left_cats = left[col].cat.categories
+        if col not in right_aligned.columns:
+            right_aligned[col] = pd.Categorical.from_codes(
+                np.full(len(right_aligned), -1, dtype=np.int32),
+                categories=left_cats,
+            )
+            continue
+        right_col = right_aligned[col]
+        if isinstance(right_col.dtype, pd.CategoricalDtype):
+            if right_col.cat.categories.equals(left_cats):
+                continue
+            r_vals = right_col.astype("string")
+        elif pd.api.types.is_string_dtype(right_col) or right_col.dtype == object:
+            r_vals = right_col.astype("string")
+        else:
+            continue
+        r_non_null = r_vals.dropna().unique().tolist()
+        existing_set = set(left_cats.tolist())
+        extras = [v for v in r_non_null if v not in existing_set]
+        if extras:
+            left[col] = left[col].cat.add_categories(extras)
+            left_cats = left[col].cat.categories
+        right_aligned[col] = pd.Categorical(r_vals, categories=left_cats)
+    return pd.concat([left, right_aligned], ignore_index=True)
 
 
 #: Scheme + host of an IRI.  Stripped before the dedup comparison so the
@@ -788,9 +841,14 @@ def _drop_duplicate_iris(df: pd.DataFrame, label: str, *, provenance=None) -> pd
         )
     # ``Series.duplicated`` is the boolean-mask analog of ``drop_duplicates``;
     # avoids round-tripping through a temporary ``_iri_key`` column.
-    df = df[primary.eq("") | ~key.duplicated(keep="first")].reset_index(drop=True)
+    keep_mask = primary.eq("") | ~key.duplicated(keep="first")
+    if not keep_mask.all():
+        df = df[keep_mask].reset_index(drop=True)
     dropped = before - len(df)
     if dropped:
+        for col in _BUILD_TEMP_DICTIONARY_COLUMNS:
+            if col in df.columns and isinstance(df[col].dtype, pd.CategoricalDtype):
+                df[col] = df[col].cat.remove_unused_categories()
         print(f"  Deduplicated {dropped:,} {label} rows by assay_iri (cross-source overlap)")
     return df
 
@@ -1176,42 +1234,19 @@ def build_mhc_bundle(
 
 
 def _scan_source_tables(name, path, provenance, *, known_assays=None):
-    """Apply the same source scan and partition normalization in either process."""
-    import pyarrow as pa
-
-    from .assays import ANNOTATION_COLUMNS, annotate_assays
-    from .scanner import scan
+    """Stream-scan one source directly into partitioned Arrow Tables (#1222)."""
+    from .scanner import scan_partitioned_tables
 
     print(f"Scanning {name} ({path.name})...")
-    df = scan(
-        peptides=None,
-        iedb_path=path if name == "iedb" else None,
-        cedar_path=path if name == "cedar" else None,
-        mhc_species=None,
-        classify_source=True,
-        provenance=provenance,
-        known_assays=known_assays,
+    ms_table, binding_table, other_table, empty_schema, (n_ms, n_binding, n_other) = (
+        scan_partitioned_tables(
+            name,
+            path,
+            provenance=provenance,
+            known_assays=known_assays,
+            dictionary_columns=_SCAN_DICTIONARY_COLUMNS,
+        )
     )
-    df["source"] = name
-    if not set(ANNOTATION_COLUMNS) <= set(df):
-        annotate_assays(df)
-    empty_schema = df.iloc[:0].copy()
-    frames = (
-        df[df["is_ms_observation"]].copy(),
-        df[df["is_binding_assay"]].copy(),
-        df[~(df["is_ms_observation"] | df["is_binding_assay"])].copy(),
-    )
-    del df
-    n_ms, n_binding, n_other = map(len, frames)
-    tables = []
-    for frame in frames:
-        # Preserve the existing nullable PMID conversion and per-source category
-        # order before Arrow transport; mixed raw PMIDs remain in provenance.
-        if "pmid" in frame:
-            frame["pmid"] = pd.to_numeric(frame["pmid"], errors="coerce").astype("Int64")
-        _compress_categoricals(frame)
-    for frame in frames:
-        tables.append(pa.Table.from_pandas(frame, preserve_index=False) if len(frame) else None)
     skipped = getattr(known_assays, "skipped_count", 0) if known_assays is not None else 0
     if skipped:
         print(
@@ -1220,7 +1255,7 @@ def _scan_source_tables(name, path, provenance, *, known_assays=None):
         )
     else:
         print(f"  {n_ms:,} MS + {n_binding:,} binding + {n_other:,} other assay rows from {name}")
-    return (*tables, empty_schema)
+    return (ms_table, binding_table, other_table, empty_schema)
 
 
 def _build_observations(
@@ -1339,6 +1374,7 @@ def _build_observations(
         # bounded by the post-dedup obs frame size.
         obs = ms_table.to_pandas()
         del ms_table
+        pa.default_memory_pool().release_unused()
         obs = _drop_duplicate_iris(obs, label="MS", provenance=provenance)
         _compress_categoricals(obs, strict=True)
     else:
@@ -1349,6 +1385,7 @@ def _build_observations(
         binding_tables.clear()
         binding = binding_table.to_pandas()
         del binding_table
+        pa.default_memory_pool().release_unused()
         binding = _drop_duplicate_iris(binding, label="binding", provenance=provenance)
         _compress_categoricals(binding, strict=True)
     else:
@@ -1368,7 +1405,7 @@ def _build_observations(
                 "(confirmed DTU IEDB stability submission overlap)"
             )
         print(f"  {len(retained_stab):,} rows from netmhcstabpan (binding stability)")
-        binding = pd.concat([binding, retained_stab], ignore_index=True)
+        binding = _concat_preserving_categoricals(binding, retained_stab)
         del retained_stab
         _compress_categoricals(binding)
 
@@ -1386,7 +1423,7 @@ def _build_observations(
                 "(verified exact/rounded IEDB nM overlap)"
             )
         print(f"  {len(retained_kim):,} rows from kim2014 (public class I binding benchmark)")
-        binding = pd.concat([binding, retained_kim], ignore_index=True)
+        binding = _concat_preserving_categoricals(binding, retained_kim)
         del retained_kim
         _compress_categoricals(binding)
 
@@ -1395,6 +1432,7 @@ def _build_observations(
         other_tables.clear()
         other = other_table.to_pandas()
         del other_table
+        pa.default_memory_pool().release_unused()
         other = _drop_duplicate_iris(other, label="other assays", provenance=provenance)
         _compress_categoricals(other, strict=True)
     else:
@@ -1409,9 +1447,9 @@ def _build_observations(
         if not set(ANNOTATION_COLUMNS) <= set(supp):
             annotate_assays(supp)
         # Keep explicit conflicting/negative supplementary records auditable.
-        binding = pd.concat([binding, supp[supp.is_binding_assay]], ignore_index=True)
-        other = pd.concat(
-            [other, supp[~(supp.is_ms_observation | supp.is_binding_assay)]], ignore_index=True
+        binding = _concat_preserving_categoricals(binding, supp[supp.is_binding_assay])
+        other = _concat_preserving_categoricals(
+            other, supp[~(supp.is_ms_observation | supp.is_binding_assay)]
         )
         supp = supp[supp.is_ms_observation].copy()
         before = len(supp)
@@ -1420,7 +1458,7 @@ def _build_observations(
         if dupes:
             print(f"  Deduplicated {dupes:,} supplementary rows (already in IEDB/CEDAR)")
         n_supp_added = len(supp)
-        obs = pd.concat([obs, supp], ignore_index=True)
+        obs = _concat_preserving_categoricals(obs, supp)
         del supp
         _compress_categoricals(obs)
         print(f"  {n_supp_added:,} rows from supplementary data (MS)")
@@ -1446,7 +1484,7 @@ def _build_observations(
             retained_sys = retained_sys.drop(columns=drop_prov)
             if not set(ANNOTATION_COLUMNS) <= set(retained_sys):
                 annotate_assays(retained_sys)
-            obs = pd.concat([obs, retained_sys], ignore_index=True)
+            obs = _concat_preserving_categoricals(obs, retained_sys)
             _compress_categoricals(obs)
         print(
             f"  {len(retained_sys):,} rows from systemhc_atlas "
@@ -1574,6 +1612,8 @@ def _build_observations(
         include_curated_conditions=True,
         _precomputed_patterns=precomputed_patterns,
     )
+    del precomputed_patterns
+    temp_string_casts = {col: pa.string() for col in _BUILD_TEMP_DICTIONARY_COLUMNS}
     obs_out = narrow_modality_frame(obs, "ms")
     if obs_out is obs:
         obs_out = obs.copy()
@@ -1583,7 +1623,10 @@ def _build_observations(
         out_path,
         sort_by=MODALITY_SORT_COLUMNS,
         row_group_size=MODALITY_ROW_GROUP_SIZE,
+        column_types=temp_string_casts,
     )
+    del obs_out
+    pa.default_memory_pool().release_unused()
     print(f"\nWrote {out_path} ({out_path.stat().st_size / 1e6:.1f} MB)")
     binding_out_df = narrow_modality_frame(binding, "binding")
     atomic_write_parquet(
@@ -1591,7 +1634,10 @@ def _build_observations(
         binding_out,
         sort_by=MODALITY_SORT_COLUMNS,
         row_group_size=MODALITY_ROW_GROUP_SIZE,
+        column_types=temp_string_casts,
     )
+    del binding_out_df
+    pa.default_memory_pool().release_unused()
     print(f"Wrote {binding_out} ({binding_out.stat().st_size / 1e6:.1f} MB)")
     other_out = _other_assays_path()
     atomic_write_parquet(
@@ -1599,7 +1645,9 @@ def _build_observations(
         other_out,
         sort_by=MODALITY_SORT_COLUMNS,
         row_group_size=MODALITY_ROW_GROUP_SIZE,
+        column_types=temp_string_casts,
     )
+    pa.default_memory_pool().release_unused()
     print(f"Wrote {other_out} ({other_out.stat().st_size / 1e6:.1f} MB)")
     primary_flanks_df = None
     if build_mappings:

@@ -1394,3 +1394,94 @@ def test_categorical_columns_round_trip_through_parquet(tmp_path):
     restored = pd.read_parquet(path)
     assert isinstance(restored["mhc_class"].dtype, pd.CategoricalDtype)
     assert restored["mhc_class"].tolist() == expected
+
+
+def test_concat_preserving_categoricals_keeps_categorical_dtypes():
+    """#1222: concatenating supplements onto obs preserves categoricals without string expansion."""
+    from hitlist.builder import _concat_preserving_categoricals
+
+    left = pd.DataFrame(
+        {
+            "peptide": ["P1", "P2"],
+            "reference_authors": pd.Categorical(["Doe J", "Smith A"]),
+            "source": pd.Categorical(["iedb", "iedb"]),
+        }
+    )
+    right = pd.DataFrame(
+        {
+            "peptide": ["P3"],
+            "source": ["supplement"],
+        }
+    )
+    out = _concat_preserving_categoricals(left, right)
+    assert isinstance(out["reference_authors"].dtype, pd.CategoricalDtype)
+    assert isinstance(out["source"].dtype, pd.CategoricalDtype)
+    assert out["source"].tolist() == ["iedb", "iedb", "supplement"]
+    assert pd.isna(out.loc[2, "reference_authors"])
+
+
+def test_atomic_write_parquet_streaming_sorted_matches_single_shot_and_casts_temp_dict(tmp_path):
+    """#1222: streamed sorted ParquetWriter matches single-shot write and casts temp dicts to string."""
+    import pyarrow.parquet as pq
+
+    from hitlist.parquet_io import atomic_write_parquet
+
+    df = pd.DataFrame(
+        {
+            "mhc_class": pd.Categorical(["II", "I", "I", "II", "I", "II", "I", "I", "II", "I"]),
+            "peptide": [
+                "ZZZZ",
+                "AAAA",
+                "BBBB",
+                "CCCC",
+                "DDDD",
+                "EEEE",
+                "FFFF",
+                "GGGG",
+                "HHHH",
+                "IIII",
+            ],
+            "reference_authors": pd.Categorical(["Author B", "Author A"] * 5),
+            "pmid": pd.array([10, pd.NA, 30, 40, 50, 60, 70, 80, 90, 100], dtype="Int64"),
+            "all_null_first_batch": [
+                None,
+                None,
+                None,
+                None,
+                None,
+                "later",
+                "val",
+                None,
+                None,
+                None,
+            ],
+        }
+    )
+    stream_path = tmp_path / "stream.parquet"
+    single_path = tmp_path / "single.parquet"
+    casts = {"reference_authors": pa.string()}
+    atomic_write_parquet(
+        df,
+        stream_path,
+        sort_by=["mhc_class", "peptide"],
+        row_group_size=3,
+        column_types=casts,
+        metadata={b"test_stamp": b"ok"},
+    )
+    atomic_write_parquet(
+        df,
+        single_path,
+        sort_by=["mhc_class", "peptide"],
+        row_group_size=100,
+        column_types=casts,
+        metadata={b"test_stamp": b"ok"},
+    )
+    pf = pq.ParquetFile(stream_path)
+    assert pf.num_row_groups == 4
+    assert pa.types.is_string(pf.schema_arrow.field("reference_authors").type)
+    assert pf.schema_arrow.metadata[b"test_stamp"] == b"ok"
+    got_stream = pd.read_parquet(stream_path)
+    got_single = pd.read_parquet(single_path)
+    pd.testing.assert_frame_equal(got_stream, got_single)
+    assert not isinstance(got_stream["reference_authors"].dtype, pd.CategoricalDtype)
+    assert isinstance(got_stream["mhc_class"].dtype, pd.CategoricalDtype)

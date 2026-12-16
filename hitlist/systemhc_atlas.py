@@ -40,6 +40,7 @@ Qualifies the archived 2019 SysteMHC Atlas ``180409_master_final`` distribution
 from __future__ import annotations
 
 import bz2
+import gzip
 import io
 import json
 import re
@@ -149,11 +150,13 @@ def parse_systemhc_top_allele(raw: Any) -> tuple[str, str]:
 
 
 def _read_systemhc_csv(path: Path) -> pd.DataFrame:
-    """Read ``data.csv.bz2``, plain CSV, or nested ``data.csv.bz2`` inside ``.tar.bz2``."""
-    name_l = path.name.lower()
-    if name_l.endswith(".tar.bz2") or name_l.endswith(".tar.gz") or name_l.endswith(".tar"):
-        mode = "r:bz2" if name_l.endswith(".bz2") else ("r:gz" if name_l.endswith(".gz") else "r:")
-        with tarfile.open(path, mode) as tf:
+    """Read ``data.csv.bz2``, plain CSV, or nested ``data.csv.bz2`` inside ``.tar.bz2``.
+
+    Detects archive/compression formats by file contents (not filename suffix) so
+    extensionless files staged by ``datacache.materialize()`` read cleanly (#1188).
+    """
+    if tarfile.is_tarfile(path):
+        with tarfile.open(path, "r:*") as tf:
             for member in tf.getmembers():
                 if member.isfile() and member.name.endswith("data.csv.bz2"):
                     extracted = tf.extractfile(member)
@@ -167,6 +170,14 @@ def _read_systemhc_csv(path: Path) -> pd.DataFrame:
                         continue
                     return pd.read_csv(extracted, low_memory=False)
         raise FileNotFoundError(f"No data.csv.bz2 or data.csv member found inside {path}")
+    with path.open("rb") as raw_fh:
+        magic = raw_fh.read(3)
+    if magic == b"BZh":
+        with bz2.open(path, "rt", encoding="utf-8") as fh:
+            return pd.read_csv(fh, low_memory=False)
+    if magic[:2] == b"\x1f\x8b":
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            return pd.read_csv(fh, low_memory=False)
     return pd.read_csv(path, low_memory=False)
 
 
