@@ -157,8 +157,9 @@ jobs:
           pip install -e ".[dev,alleles,cta]" build twine
           # --upgrade alone retains an installed PyPI wheel with the same version.
           pip uninstall --yes datacache gtfparse serializable mhcflurry pyensembl mhcgnomes
+          # Temporary datacache v1.42.4 pin until openvax/mhcflurry#656 loosens datacache<2.
           pip install --upgrade \
-            git+https://github.com/openvax/datacache.git@master \
+            git+https://github.com/openvax/datacache.git@b3676b4c3ec3dec2431c9d241aaa98f3635b0d4c \
             git+https://github.com/openvax/gtfparse.git@master \
             git+https://github.com/openvax/serializable.git@master \
             git+https://github.com/openvax/mhcflurry.git@master \

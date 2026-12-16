@@ -29,6 +29,7 @@ from __future__ import annotations
 import json
 import math
 from collections import Counter
+from collections.abc import Iterable
 from pathlib import Path
 from typing import NamedTuple
 
@@ -63,6 +64,7 @@ MOLAR_AFFINITY_ENDPOINTS: tuple[str, ...] = (
     "kd_approx_ec50",
     "kd",
     "ec50",
+    "mixed_molar_affinity",
 )
 
 STABILITY_ENDPOINTS: tuple[str, ...] = (
@@ -95,6 +97,7 @@ _ENDPOINT_MAP: dict[str, str] = {
     "dissociation constant kd (~ec50)": "kd_approx_ec50",
     "dissociation constant kd": "kd",
     "half maximal effective concentration (ec50)": "ec50",
+    "molar binding affinity (mixed ic50/ec50/kd)": "mixed_molar_affinity",
     "association constant ka": "ka",
     "half life": "half_life",
     "half-life": "half_life",
@@ -567,6 +570,7 @@ def _prepare_quantitative_binding_task(
     max_peptide_length: int,
     require_positive_values: bool,
     exclude_unit_suspect: bool = False,
+    exclude_benchmark_partitions: Iterable[str] | None = None,
     prequalified: pd.DataFrame | None = None,
     prequalified_bundle_info: dict[str, object] | None = None,
     include_excluded: bool = True,
@@ -597,15 +601,19 @@ def _prepare_quantitative_binding_task(
         METHOD_REVIEW_COLUMNS,
         UNIT_REVIEW_COLUMNS,
     )
+    from .kim2014 import KIM2014_PROVENANCE_COLUMNS
     from .netmhcstabpan import NETMHCSTABPAN_PROVENANCE_COLUMNS
 
     optional_source_cols = [
         c
-        for c in (
-            *METHOD_REVIEW_COLUMNS,
-            *CENSOR_REVIEW_COLUMNS,
-            *UNIT_REVIEW_COLUMNS,
-            *NETMHCSTABPAN_PROVENANCE_COLUMNS,
+        for c in dict.fromkeys(
+            (
+                *METHOD_REVIEW_COLUMNS,
+                *CENSOR_REVIEW_COLUMNS,
+                *UNIT_REVIEW_COLUMNS,
+                *NETMHCSTABPAN_PROVENANCE_COLUMNS,
+                *KIM2014_PROVENANCE_COLUMNS,
+            )
         )
         if c in qualified.columns
     ]
@@ -724,6 +732,18 @@ def _prepare_quantitative_binding_task(
         if "unit_qc_flag" in qualified.columns
         else np.full(len(qualified), "", dtype=object)
     )
+    excluded_partitions = {
+        str(p).strip() for p in (exclude_benchmark_partitions or ()) if str(p).strip()
+    }
+    benchmark_parts = (
+        qualified["benchmark_partition"]
+        .astype("string")
+        .fillna("")
+        .str.strip()
+        .to_numpy(dtype=object)
+        if excluded_partitions and "benchmark_partition" in qualified.columns
+        else np.full(len(qualified), "", dtype=object)
+    )
     censor_statuses = qualified["censoring_status"].to_numpy(dtype=object)
     norm_ineqs = qualified["normalized_inequality"].to_numpy(dtype=object)
     std_vals = qualified["standardized_value"].to_numpy(dtype="float64")
@@ -777,6 +797,13 @@ def _prepare_quantitative_binding_task(
             continue
         if exclude_unit_suspect and unit_qc_flags[idx]:
             reasons.append(f"unit_qc_flagged:{unit_qc_flags[idx]}")
+            resolved_alleles.append("")
+            completeness_vals.append("")
+            resolved_classes.append("")
+            resolved_species.append("")
+            continue
+        if excluded_partitions and benchmark_parts[idx] in excluded_partitions:
+            reasons.append(f"benchmark_partition_excluded:{benchmark_parts[idx]}")
             resolved_alleles.append("")
             completeness_vals.append("")
             resolved_classes.append("")
@@ -1029,6 +1056,7 @@ def prepare_affinity_training_data(
     min_peptide_length: int = 5,
     max_peptide_length: int = 45,
     exclude_unit_suspect: bool = False,
+    exclude_benchmark_partitions: Iterable[str] | None = None,
     prequalified: pd.DataFrame | None = None,
     prequalified_bundle_info: dict[str, object] | None = None,
     include_excluded: bool = True,
@@ -1089,6 +1117,7 @@ def prepare_affinity_training_data(
         max_peptide_length=max_peptide_length,
         require_positive_values=True,
         exclude_unit_suspect=exclude_unit_suspect,
+        exclude_benchmark_partitions=exclude_benchmark_partitions,
         prequalified=prequalified,
         prequalified_bundle_info=prequalified_bundle_info,
         include_excluded=include_excluded,
@@ -1110,6 +1139,7 @@ def prepare_stability_training_data(
     min_peptide_length: int = 5,
     max_peptide_length: int = 45,
     exclude_unit_suspect: bool = False,
+    exclude_benchmark_partitions: Iterable[str] | None = None,
     prequalified: pd.DataFrame | None = None,
     prequalified_bundle_info: dict[str, object] | None = None,
     include_excluded: bool = True,
