@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "revision": "historical_multiallelic_reconciliation_v1",
+  "archive_source": {
+    "filename": "data_published.20200501.tar.bz2",
+    "url": "https://github.com/openvax/mhcflurry/releases/download/pre-1.7.0/data_published.20200501.tar.bz2",
+    "sha256": "3668769b87d9b162079d034e963218e6c852d3cc9ef4b29af7ee0255b5cc4357",
+    "size_bytes": 257046105
+  },
+  "studies": {
+    "25576301": {
+      "study_label": "Bassani-Sternberg 2015 — protein abundance & HLA presentation",
+      "primary_source": {
+        "filename": "supp_M114.042812_mcp.M114.042812-4.xlsx",
+        "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC4349985.1/supp_M114.042812_mcp.M114.042812-4.xlsx",
+        "sha256": "31e24575ad8c2ba84cc1535ec34af1a07134fdff7f84f1534ea9bb235e810917",
+        "size_bytes": 5726712,
+        "license": "CC-BY-4.0 (PMC4349985)"
+      },
+      "peptide_attribution_file": "hitlist/data/peptide_attributions/bassani_sternberg_2015_cell_lines.csv.gz",
+      "n_attributed_peptides": 22244,
+      "recovered_gap_supplement": "hitlist/data/supplementary/bassani_sternberg_2015_iedb_gap.csv.gz",
+      "recovered_peptides": [
+        {
+          "peptide": "FLDITNPKA",
+          "sample_label": "JY (EBV-LCL)",
+          "n_positive_replicates": 2,
+          "source_row": 5258,
+          "ms_pep": 0.0060448,
+          "disposition": "recovered_confirmed_iedb_omission"
+        },
+        {
+          "peptide": "GSHSMRYFH",
+          "sample_label": "HCT116 (colorectal carcinoma)",
+          "n_positive_replicates": 3,
+          "source_row": 6487,
+          "ms_pep": 0.009672,
+          "disposition": "recovered_confirmed_iedb_omission_hla_self_peptide"
+        },
+        {
+          "peptide": "TWAGSHSMRY",
+          "sample_label": "HCT116 (colorectal carcinoma)",
+          "n_positive_replicates": 3,
+          "source_row": 20413,
+          "ms_pep": 0.020986,
+          "disposition": "recovered_confirmed_iedb_omission_hla_self_peptide"
+        }
+      ],
+      "genotype_notes": "Exact 4-digit genotypes verified across Fib, HCC1143, HCC1937, HCT116, JY; SupB15WT/SupB15RT kept distinct from legacy filter (which dropped SupB15 due to uncertain 4-digit HLA-C*12:02 vs C*12:04 typing). JY here is kept strictly separate from Hassan 2013 JYpp65 in specimen_lineage.yaml (#680)."
+    },
+    "27600516": {
+      "study_label": "Gloger 2016 — melanoma cell line peptidomes",
+      "primary_source": {
+        "filename": "27600516.peptides.csv",
+        "url": "https://github.com/openvax/mhcflurry/releases/download/pan-dev1/27600516.peptides.csv",
+        "sha256": "7e980ba1ccfe5106ef0d3d12e4cef631befe6092dffff5f4b54bbdba9d573e3d",
+        "size_bytes": 166359,
+        "license": "Published supplemental PDF transcription (PMID 27600516, PMC5509013)"
+      },
+      "peptide_attribution_file": "hitlist/data/peptide_attributions/gloger_2016_melanoma_lines.csv.gz",
+      "n_attributed_peptides": 10239,
+      "recovered_gap_supplement": "hitlist/data/supplementary/gloger_2016_iedb_gap.csv.gz",
+      "recovered_peptides": [
+        {
+          "peptide": "VLAPEGSVPNK",
+          "sample_label": "SK-Mel-5 (melanoma)",
+          "source_row": 12022,
+          "disposition": "recovered_confirmed_transcription_gap",
+          "reason": "Confirmed canonical human HLA-A*11:01/A*03:01 ligand present in >50 human MS cohorts; IEDB PMID 27600516 mirror carries single-residue variant VLAPEGSVANK."
+        }
+      ],
+      "genotype_notes": "Scoped to source_tissue=skin so the 79 patient serum sHLA (Blood) rows never inherit melanoma cell-line genotypes. SK-Mel-5 typing preserves Hitlist's ESTDAB 6-allele set (HLA-A*02:01;A*11:01;B*07:02;B*40:01;C*03:04;C*07:02) while documenting MHCflurry's historical 4-allele subset (A*02:01;A*11:01;B*40:01;C*03:03) from Gloger 2016 Table 1."
+    },
+    "23481700": {
+      "study_label": "Hassan 2013 — B-LCL HLA-I ligandome",
+      "primary_source": {
+        "filename": "mcp.M112.024810-2.xls",
+        "archive_member": "ms/23481700/mcp.M112.024810-2.xls",
+        "sha256": "bb2a2879c7fbe7e87602f2ab80f88efe0bd2dcc9d28995b94d98e2546ad63552",
+        "size_bytes": 6044160,
+        "license": "Published MCP supplement (PMID 23481700, PMC3708169)"
+      },
+      "peptide_attribution_file": "hitlist/data/peptide_attributions/hassan_2013_jy_hhc.csv.gz",
+      "n_attributed_peptides": 11511,
+      "n_jy_peptides": 5153,
+      "n_hhc_peptides": 9121,
+      "n_shared_jy_hhc_peptides": 2763,
+      "n_unquantified_nq_both_samples": 2554,
+      "genotype_notes": "Resolves JYpp65 (HLA-A*02:01;B*07:02;C*07:02) vs HHC (HLA-A*02:01;B*07:02;B*44:02;C*05:01;C*07:02) from Int JY and Int HHC intensity columns without forcing the 2,554 'n.q.' unquantified peptides into a sample. JYpp65 (CMV pp65 transduced) is kept strictly distinct from Bassani-Sternberg 2015 JY in specimen_lineage.yaml (#680)."
+    },
+    "26992070": {
+      "study_label": "Ritz 2016 — high-sensitivity HLA peptidome",
+      "primary_source": {
+        "archive_member": "ms/26992070/pmic12297-sup-0001-supinfo.zip",
+        "license": "Published Proteomics supplement (PMID 26992070, PMC5557336)"
+      },
+      "n_live_rows": 34797,
+      "n_live_peptides": 31415,
+      "n_missing_peptides": 0,
+      "genotype_notes": "All 27,175 legacy peptides are 100% present. The 5,006 legacy genotype-set differences stem solely from HEK293 HLA-C typing: Ritz 2016 Fig 3B and IEDB host_mhc_types report HLA-C*07:02, whereas the authors' follow-up paper Ritz 2017 (PMID 28834231) and MHCflurry report HLA-C*07:01. Both reported typings and their uncertainty are preserved explicitly rather than overwriting raw IEDB host_mhc_types."
+    }
+  },
+  "shraibman_holdout_verification": {
+    "27412690": {
+      "study_label": "Shraibman 2016 — GBM + decitabine",
+      "n_live_rows": 36257,
+      "n_live_peptides": 25541,
+      "status": "covered"
+    },
+    "31154438": {
+      "study_label": "Shraibman 2019 — plasma sHLA + GBM cohort",
+      "n_live_rows": 84155,
+      "n_live_peptides": 34275,
+      "attribution_file": "hitlist/data/peptide_attributions/shraibman_2019_pxd008127.csv.gz",
+      "status": "covered_preserved_as_downstream_holdout_with_explicit_lineage_links"
+    }
+  }
+}

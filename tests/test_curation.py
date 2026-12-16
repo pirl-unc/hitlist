@@ -3588,6 +3588,9 @@ def test_registered_pmids_with_peptide_attributions_match_documentation():
         pmid for pmid, entry in load_pmid_overrides().items() if entry.get("peptide_attributions")
     }
     assert with_attributions == {
+        23481700,
+        25576301,
+        27600516,
         28832583,
         29242379,
         31154438,

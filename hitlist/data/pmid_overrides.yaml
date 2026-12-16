@@ -4471,6 +4471,7 @@
         mhc: "HLA-A*02:01 HLA-B*40:01 HLA-C*03:04"
   - pmid: 27600516
     study_label: Gloger 2016 — melanoma cell line peptidomes
+    peptide_attributions: peptide_attributions/gloger_2016_melanoma_lines.csv.gz
     # Arm-resolution verdict (#451): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
     arm_resolution: axis_mismatch
@@ -4584,6 +4585,7 @@
     arm_resolution_note: >
       Measured: all four per-row metadata fields are constant across all rows of the study.
     study_label: Hassan 2013 — B-LCL HLA-I ligandome
+    peptide_attributions: peptide_attributions/hassan_2013_jy_hhc.csv.gz
     title: The human leukocyte antigen-presented ligandome of B lymphocytes
     override: ebv_lcl
     note: >
@@ -4688,6 +4690,7 @@
       imatinib-resistant SupB15RT with no drug discriminator recorded per row in IEDB, so
       both arms are grouped under sample_group 'SupB15' (group_ambiguous).
     study_label: Bassani-Sternberg 2015 — protein abundance & HLA presentation
+    peptide_attributions: peptide_attributions/bassani_sternberg_2015_cell_lines.csv.gz
     title: Mass spectrometry of human leukocyte antigen class I peptidomes reveals strong effects of protein abundance and turnover on antigen presentation
     override:
     note: >

@@ -841,3 +841,42 @@
     source_tissue: Blood
     process_type: No immunization
     disease: healthy
+- pmid: 25576301
+  file: bassani_sternberg_2015_iedb_gap.csv.gz
+  sha256: c3b8ad19a6d1e205069bfaef1a3f1271bea49e943145ea4f54a0cf508c70386a
+  size_bytes: 353
+  study_label: "Bassani-Sternberg 2015 — 3 confirmed replicate-supported IEDB gap peptides (PMC4349985)"
+  source: "Mol Cell Proteomics 2015 Table S4 (PMC4349985.1/supp_M114.042812_mcp.M114.042812-4.xlsx; CC BY 4.0; SHA-256 31e24575ad8c2ba84cc1535ec34af1a07134fdff7f84f1534ea9bb235e810917)"
+  note: >
+    Recovers the 3 replicate-supported (>=2 positive biological replicates) peptides present
+    in Bassani-Sternberg 2015 Table S4 but omitted from the IEDB PMID 25576301 mirror (#1173):
+    FLDITNPKA (JY, 2/3 replicates, row 5258), GSHSMRYFH (HCT116, 3/3 replicates, row 6487),
+    and TWAGSHSMRY (HCT116, 3/3 replicates, row 20413).
+  defaults:
+    host: Homo sapiens (human)
+    species: Homo sapiens
+    source_organism: Homo sapiens
+    culture_condition: Cell Line / Clone
+    cell_name: ""
+    source_tissue: ""
+    process_type: No immunization
+    disease: ""
+- pmid: 27600516
+  file: gloger_2016_iedb_gap.csv.gz
+  sha256: d531136a3b6163749f7e606b8df32235146d211b7190a136f9771f0cc5dd0ec2
+  size_bytes: 296
+  study_label: "Gloger 2016 — SK-Mel-5 confirmed IEDB gap peptide VLAPEGSVPNK (PMC5509013)"
+  source: "Gloger et al., Cancer Immunol Immunother 2016 supplemental list (27600516.peptides.csv; SHA-256 7e980ba1ccfe5106ef0d3d12e4cef631befe6092dffff5f4b54bbdba9d573e3d)"
+  note: >
+    Recovers the single missing SK-Mel-5 peptide VLAPEGSVPNK (line 12022; canonical human
+    HLA-A*11:01/A*03:01 ligand confirmed in >50 human MS cohorts; IEDB PMID 27600516 mirror
+    carries single-letter variant VLAPEGSVANK; #1173).
+  defaults:
+    host: Homo sapiens (human)
+    species: Homo sapiens
+    source_organism: Homo sapiens
+    culture_condition: Cell Line / Clone
+    cell_name: SK-Mel-5
+    source_tissue: Skin
+    process_type: No immunization
+    disease: Melanoma
