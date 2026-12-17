@@ -11499,13 +11499,14 @@
     fdr: "1%"
     ip_antibody: "W6/32"
     study_label: "Pearson 2016 — MHC-I from selective genome regions"
-    arm_resolution: no_row_discriminator
+    arm_resolution: axis_mismatch
     arm_resolution_note: >
-      Measured: all four per-row metadata fields (cell_name='B cell', source_tissue='blood',
-      antigen_processing_comments='', assay_comments='') are constant across all 28,408 IEDB
-      rows of PMID 27841757 without a per-donor discriminator across the 18 EBV-LCL donors.
-      Donor-resolved multiallelic observations are supplied by pearson_2016_bs2017_s2.csv.gz
-      via attributed_sample_label (#1170).
+      Measured on ci-corpus-v12: cell_name and source_tissue vary only by ingestion source
+      ('B cell'/'blood' on all 28,408 pooled IEDB rows vs 'B-LCL'/'Blood' on all 47,050
+      supplement rows from pearson_2016_bs2017_s2.csv.gz and blank on SYSMHC00010), never by
+      donor arm across the 18 EBV-LCL donors. Donor-resolved multiallelic observations are
+      supplied directly via attributed_sample_label in pearson_2016_bs2017_s2.csv.gz (#1170),
+      while the legacy pooled IEDB rows carry no per-donor discriminator.
     title: "MHC class I peptides derived from selective genome regions"
     override: ebv_lcl
     restriction_evidence: predicted
