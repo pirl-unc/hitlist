@@ -9940,6 +9940,14 @@ contexts:
     ids:
     - origin:PXD013649:0d5p_melanoma
 - pmid: 32157095
+  condition_id: 0d5p_melanoma_dac
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013649:0d5p_melanoma
+- pmid: 32157095
   condition_id: 0mm745_melanoma
   evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
     PXD013649
@@ -9948,7 +9956,23 @@ contexts:
     ids:
     - origin:PXD013649:0mm745_melanoma
 - pmid: 32157095
+  condition_id: 0mm745_melanoma_dac
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013649:0mm745_melanoma
+- pmid: 32157095
   condition_id: 0nvc_melanoma
+  evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
+    PXD013649
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:PXD013649:0nvc_melanoma
+- pmid: 32157095
+  condition_id: 0nvc_melanoma_dac
   evidence_reference: PMID 32157095 (Chong et al., Nat Commun 2020, doi:10.1038/s41467-020-14968-9); PRIDE
     PXD013649
   experimental_origin:

@@ -4892,9 +4892,27 @@
     override: cell_line
     arm_resolution: multi_arm_evidence
     arm_resolution_note: >
-      27,189 of 36,257 IEDB rows carry assay_comments stating "The epitope was eluted from
-      untreated cells. The epitope was eluted from Decitabine-treated cells.", positively
-      observing the same peptide in both untreated and decitabine-treated GBM arms.
+      36,257 IEDB rows across three GBM cell lines (U-87 MG, T98G, LNT-229) carry three exact
+      assay_comments values partitioning into 5,828 Decitabine-only, 3,240 untreated-only, and
+      27,189 shared rows positively observed in both untreated and decitabine-treated cells
+      (#1198). 6,164 SysteMHC Atlas (SYSMHC00007) rows lack IEDB assay_comments and remain
+      separate without transferring IEDB assignments.
+    elution_condition_ids:
+      "The epitope was eluted from Decitabine-treated cells.":
+        - u_87_mg_dac_gbm_decitabine
+        - t98g_dac_gbm_decitabine
+        - lnt_229_dac_gbm_decitabine
+      "The epitope was eluted from untreated cells.":
+        - u_87_mg_gbm_untreated
+        - t98g_gbm_untreated
+        - lnt_229_gbm_untreated
+      "The epitope was eluted from untreated cells. The epitope was eluted from Decitabine-treated cells.":
+        - u_87_mg_gbm_untreated
+        - u_87_mg_dac_gbm_decitabine
+        - t98g_gbm_untreated
+        - t98g_dac_gbm_decitabine
+        - lnt_229_gbm_untreated
+        - lnt_229_dac_gbm_decitabine
     note: >
       3 GBM cell lines each profiled ± decitabine (DAC). DAC is a DNMT inhibitor that demethylates promoters
       and induces CTA expression (MAGE, SSX, GAGE families). 3 biological replicates per condition. All
@@ -4916,64 +4934,100 @@
     perturbations:
       - "Decitabine (5-aza-2'-deoxycytidine) 1 uM, 72h — DNMT inhibitor inducing CTA expression"
     ms_samples:
-      - sample_label: "U-87 MG (GBM, untreated)"
+      - sample_label: "U-87MG (GBM, untreated)"
+        source: "U-87MG glioblastoma cell line (untreated)"
+        sample_group: "U-87MG"
         n_samples: 3
         condition: unperturbed — DMEM + 10% FBS
         condition_id: "u_87_mg_gbm_untreated"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC5013317 Experimental Procedures & Table S1"
         condition_control: "untreated"
+        condition_control_for: "u_87_mg_dac_gbm_decitabine"
+        condition_drugs: "none"
         condition_culture: "DMEM"
         mhc_class: I
         mhc: "HLA-A*02:01 HLA-B*44:02 HLA-C*05:01"
-      - sample_label: "U-87 MG + DAC (GBM, decitabine)"
+      - sample_label: "U-87MG + DAC (GBM, decitabine)"
+        source: "U-87MG glioblastoma cell line (decitabine-treated)"
+        sample_group: "U-87MG"
         n_samples: 3
         condition: 1 uM decitabine 72h
         condition_id: "u_87_mg_dac_gbm_decitabine"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC5013317 Experimental Procedures & Table S1"
         condition_combination: "single"
         condition_drugs: "decitabine"
+        condition_dose: "1"
+        condition_dose_unit: "uM"
+        condition_duration_hours: "72"
+        condition_culture: "DMEM"
         mhc_class: I
         mhc: "HLA-A*02:01 HLA-B*44:02 HLA-C*05:01"
       - sample_label: "T98G (GBM, untreated)"
+        source: "T98G glioblastoma cell line (untreated)"
+        sample_group: "T98G"
         n_samples: 3
         condition: unperturbed — DMEM + 10% FBS
         condition_id: "t98g_gbm_untreated"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC5013317 Experimental Procedures & Table S1"
         condition_control: "untreated"
+        condition_control_for: "t98g_dac_gbm_decitabine"
+        condition_drugs: "none"
         condition_culture: "DMEM"
         mhc_class: I
         mhc: "HLA-A*02:01 HLA-B*39:06 HLA-C*07:02"
       - sample_label: "T98G + DAC (GBM, decitabine)"
+        source: "T98G glioblastoma cell line (decitabine-treated)"
+        sample_group: "T98G"
         n_samples: 3
         condition: 1 uM decitabine 72h
         condition_id: "t98g_dac_gbm_decitabine"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC5013317 Experimental Procedures & Table S1"
         condition_combination: "single"
         condition_drugs: "decitabine"
+        condition_dose: "1"
+        condition_dose_unit: "uM"
+        condition_duration_hours: "72"
+        condition_culture: "DMEM"
         mhc_class: I
         mhc: "HLA-A*02:01 HLA-B*39:06 HLA-C*07:02"
       - sample_label: "LNT-229 (GBM, untreated)"
+        source: "LN-229 / LNT-229 glioblastoma cell line (untreated)"
+        sample_group: "LNT-229"
         n_samples: 3
         condition: unperturbed — DMEM + 10% FBS
         condition_id: "lnt_229_gbm_untreated"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC5013317 Experimental Procedures & Table S1"
         condition_control: "untreated"
+        condition_control_for: "lnt_229_dac_gbm_decitabine"
+        condition_drugs: "none"
         condition_culture: "DMEM"
         mhc_class: I
         mhc: "HLA-A*03:01 HLA-B*35:01 HLA-C*04:01"
       - sample_label: "LNT-229 + DAC (GBM, decitabine)"
+        source: "LN-229 / LNT-229 glioblastoma cell line (decitabine-treated)"
+        sample_group: "LNT-229"
         n_samples: 3
         condition: 1 uM decitabine 72h
         condition_id: "lnt_229_dac_gbm_decitabine"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC5013317 Experimental Procedures & Table S1"
         condition_combination: "single"
         condition_drugs: "decitabine"
+        condition_dose: "1"
+        condition_dose_unit: "uM"
+        condition_duration_hours: "72"
+        condition_culture: "DMEM"
         mhc_class: I
         mhc: "HLA-A*03:01 HLA-B*35:01 HLA-C*04:01"
   - pmid: 28832583
@@ -8290,18 +8344,48 @@
     study_label: "Chong 2020 — proteogenomic melanoma + lung"
     # Arm-resolution verdict (#451): recorded so this study is not
     # re-investigated. Describes the deposited evidence, not the curation.
-    arm_resolution: curation_gap
+    arm_resolution: multi_arm_evidence
     arm_resolution_note: >
       Mapped disease_condition_ids across melanoma, lung squamous cell carcinoma, and matched
-      normal lung cohorts; paired with exact multi-allele donor genotype narrowing, the
-      single-donor Class I melanoma and C3N-02289 lung tumor/normal rows resolve cleanly,
-      while pooled multi-donor melanoma rows and 6,381 HLA class II rows (no Class II arms
-      curated yet) remain unattributed.
+      normal lung cohorts, plus paired untreated vs 5-aza-2'-deoxycytidine (decitabine, DAC) arms
+      for the three DAC-profiled melanoma lines (0D5P, 0MM745, 0NVC; #1198). Declarative
+      elution_token_condition_ids partitions chong_2020_noncanonical.csv.gz's 227 rows from
+      those three lines into 62 DAC-only, 103 shared DAC+untreated, and 62 untreated-only
+      observations while leaving IEDB 0D5P/0MM745/0NVC rows (which omit treatment status)
+      honestly group-ambiguous rather than falsely baseline, and keeping all HLA class II rows
+      (including the 4 supplement Class II records) separate from Class I-only arms.
+    perturbations:
+      - "Decitabine (5-aza-2'-deoxycytidine, 0.5 uM) on melanoma lines 0D5P, 0MM745, 0NVC"
+    elution_token_condition_ids:
+      prefix: "condition="
+      suffix: "; prm="
+      separator: ";"
+      tokens:
+        DAC_5aza:
+          - 0d5p_melanoma_dac
+          - 0mm745_melanoma_dac
+          - 0nvc_melanoma_dac
+        untreated:
+          - 0d5p_melanoma
+          - 0mm745_melanoma
+          - 0nvc_melanoma
+          - me275_melanoma
+          - me290_melanoma
+          - t1015a_melanoma
+          - t1185b_melanoma
+          - c3n_02289_lung_tumor_scc
+          - c3n_02671_lung_tumor_adenocarcinoma
+        matched_normal:
+          - c3n_02289_matched_normal_lung
+          - c3n_02671_matched_normal_lung
     disease_condition_ids:
       "melanoma":
         - 0d5p_melanoma
+        - 0d5p_melanoma_dac
         - 0mm745_melanoma
+        - 0mm745_melanoma_dac
         - 0nvc_melanoma
+        - 0nvc_melanoma_dac
         - me275_melanoma
         - me290_melanoma
         - t1015a_melanoma
@@ -8329,41 +8413,102 @@
       C3N-02289: ["HLA-A*03:01", "HLA-A*26:01", "HLA-B*15:02", "HLA-B*18:01", "HLA-C*07:01", "HLA-C*12:03"]
       C3N-02671: ["HLA-A*01:01", "HLA-A*02:01", "HLA-B*08:01", "HLA-B*44:02", "HLA-C*05:01", "HLA-C*07:01"]
     ms_samples:
-      # Per-cell-line melanoma entries (from Supplementary Data 1)
+      # Per-cell-line melanoma entries (from Supplementary Data 1/2/3)
       - sample_label: "0D5P melanoma"
+        sample_group: "0D5P"
         n_samples: 1
         condition: "unperturbed"
         condition_id: "0d5p_melanoma"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC7064602 Methods & Supplementary Data 2/3"
         condition_control: "untreated"
+        condition_control_for: "0d5p_melanoma_dac"
+        condition_drugs: "none"
+        mhc_class: "I"
+        ip_antibody: "W6/32"
+        mhc: "HLA-A*01:01 HLA-A*23:01 HLA-B*07:02 HLA-B*15:01 HLA-C*12:03 HLA-C*14:02"
+        classification: cancer
+      - sample_label: "0D5P melanoma (DAC)"
+        sample_group: "0D5P"
+        n_samples: 1
+        condition: "5-aza-2'-deoxycytidine (decitabine) 0.5 uM"
+        condition_id: "0d5p_melanoma_dac"
+        condition_status: "annotated"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC7064602 Methods & Supplementary Data 2/3"
+        condition_combination: "single"
+        condition_drugs: "decitabine"
+        condition_dose: "0.5"
+        condition_dose_unit: "uM"
         mhc_class: "I"
         ip_antibody: "W6/32"
         mhc: "HLA-A*01:01 HLA-A*23:01 HLA-B*07:02 HLA-B*15:01 HLA-C*12:03 HLA-C*14:02"
         classification: cancer
       - sample_label: "0MM745 melanoma"
+        sample_group: "0MM745"
         n_samples: 1
         condition: "unperturbed"
         condition_id: "0mm745_melanoma"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC7064602 Methods & Supplementary Data 2/3"
         condition_control: "untreated"
+        condition_control_for: "0mm745_melanoma_dac"
+        condition_drugs: "none"
+        mhc_class: "I"
+        ip_antibody: "W6/32"
+        mhc: "HLA-A*01:01 HLA-A*30:02 HLA-B*08:01 HLA-B*18:01 HLA-C*05:01 HLA-C*07:01"
+        classification: cancer
+      - sample_label: "0MM745 melanoma (DAC)"
+        sample_group: "0MM745"
+        n_samples: 1
+        condition: "5-aza-2'-deoxycytidine (decitabine) 0.5 uM"
+        condition_id: "0mm745_melanoma_dac"
+        condition_status: "annotated"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC7064602 Methods & Supplementary Data 2/3"
+        condition_combination: "single"
+        condition_drugs: "decitabine"
+        condition_dose: "0.5"
+        condition_dose_unit: "uM"
         mhc_class: "I"
         ip_antibody: "W6/32"
         mhc: "HLA-A*01:01 HLA-A*30:02 HLA-B*08:01 HLA-B*18:01 HLA-C*05:01 HLA-C*07:01"
         classification: cancer
       - sample_label: "0NVC melanoma"
+        sample_group: "0NVC"
         n_samples: 1
         condition: "unperturbed"
         condition_id: "0nvc_melanoma"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC7064602 Methods & Supplementary Data 2/3"
         condition_control: "untreated"
+        condition_control_for: "0nvc_melanoma_dac"
+        condition_drugs: "none"
+        mhc_class: "I"
+        ip_antibody: "W6/32"
+        mhc: "HLA-A*03:01 HLA-A*26:01 HLA-B*38:01 HLA-B*40:01 HLA-C*03:04 HLA-C*12:03"
+        classification: cancer
+      - sample_label: "0NVC melanoma (DAC)"
+        sample_group: "0NVC"
+        n_samples: 1
+        condition: "5-aza-2'-deoxycytidine (decitabine) 0.5 uM"
+        condition_id: "0nvc_melanoma_dac"
+        condition_status: "annotated"
+        condition_evidence: "primary_source"
+        condition_reference: "PMC7064602 Methods & Supplementary Data 2/3"
+        condition_combination: "single"
+        condition_drugs: "decitabine"
+        condition_dose: "0.5"
+        condition_dose_unit: "uM"
         mhc_class: "I"
         ip_antibody: "W6/32"
         mhc: "HLA-A*03:01 HLA-A*26:01 HLA-B*38:01 HLA-B*40:01 HLA-C*03:04 HLA-C*12:03"
         classification: cancer
       - sample_label: "Me275 melanoma"
+        sample_group: "Me275"
         n_samples: 1
         condition: "unperturbed"
         condition_id: "me275_melanoma"
@@ -8375,6 +8520,7 @@
         mhc: "HLA-A*02:01 HLA-A*23:01 HLA-B*07:02 HLA-C*07:02"
         classification: cancer
       - sample_label: "Me290 melanoma"
+        sample_group: "Me290"
         n_samples: 1
         condition: "unperturbed"
         condition_id: "me290_melanoma"
@@ -8386,6 +8532,7 @@
         mhc: "HLA-A*01:01 HLA-A*02:01 HLA-B*07:02 HLA-B*08:01 HLA-C*07:01 HLA-C*07:02"
         classification: cancer
       - sample_label: "T1015A melanoma"
+        sample_group: "T1015A"
         n_samples: 1
         condition: "unperturbed"
         condition_id: "t1015a_melanoma"
@@ -8397,6 +8544,7 @@
         mhc: "HLA-A*02:09 HLA-A*32:01 HLA-B*35:03 HLA-B*49:01 HLA-C*04:01 HLA-C*07:01"
         classification: cancer
       - sample_label: "T1185B melanoma"
+        sample_group: "T1185B"
         n_samples: 1
         condition: "unperturbed"
         condition_id: "t1185b_melanoma"
@@ -8409,6 +8557,7 @@
         classification: cancer
       # Per-patient lung cancer entries (CPTAC patients)
       - sample_label: "C3N-02289 lung tumor (SCC)"
+        sample_group: "C3N-02289_tumor"
         n_samples: 1
         condition: "unperturbed — snap-frozen"
         condition_id: "c3n_02289_lung_tumor_scc"
@@ -8421,6 +8570,7 @@
         mhc: "HLA-A*03:01 HLA-A*26:01 HLA-B*15:02 HLA-B*18:01 HLA-C*07:01 HLA-C*12:03"
         classification: cancer
       - sample_label: "C3N-02671 lung tumor (adenocarcinoma)"
+        sample_group: "C3N-02671_tumor"
         n_samples: 1
         condition: "unperturbed — snap-frozen"
         condition_id: "c3n_02671_lung_tumor_adenocarcinoma"
@@ -8434,6 +8584,7 @@
         classification: cancer
       # Per-patient matched normal lung (same patients as tumor)
       - sample_label: "C3N-02289 matched normal lung"
+        sample_group: "C3N-02289_normal"
         n_samples: 1
         condition: "unperturbed — snap-frozen"
         condition_id: "c3n_02289_matched_normal_lung"
@@ -8446,6 +8597,7 @@
         mhc: "HLA-A*03:01 HLA-A*26:01 HLA-B*15:02 HLA-B*18:01 HLA-C*07:01 HLA-C*12:03"
         classification: adjacent
       - sample_label: "C3N-02671 matched normal lung"
+        sample_group: "C3N-02671_normal"
         n_samples: 1
         condition: "unperturbed — snap-frozen"
         condition_id: "c3n_02671_matched_normal_lung"
@@ -12390,6 +12542,34 @@
     override: cell_line
     perturbations:
     - ERAP2 CRISPR KO
+    elution_condition_ids:
+      "The HLA-B*40:02 peptidomes from wild-type and ERAP2-KO cells were compared in order to study the effects of ERAP2 depletion. This peptide was identified in the wild-type cells only.":
+        detected_groups:
+          c1r_hla_b_40_02_wt:
+            - c1r_hla_b_40_02_wt
+            - c1r_hla_b_40_02_wt1
+            - c1r_hla_b_40_02_wt2
+        not_detected:
+          - c1r_hla_b_40_02_erap2_ko1
+          - c1r_hla_b_40_02_erap2_ko3
+      "The HLA-B*40:02 peptidomes from wild-type and ERAP2-KO cells were compared in order to study the effects of ERAP2 depletion. This peptide was identified in the ERAP2-KO cells only.":
+        detected_groups:
+          c1r_hla_b_40_02_erap2_ko:
+            - c1r_hla_b_40_02_erap2_ko1
+            - c1r_hla_b_40_02_erap2_ko3
+        not_detected:
+          - c1r_hla_b_40_02_wt
+          - c1r_hla_b_40_02_wt1
+          - c1r_hla_b_40_02_wt2
+      "The HLA-B*40:02 peptidomes from wild-type and ERAP2-KO cells were compared in order to study the effects of ERAP2 depletion. This peptide was identified in both cells.":
+        detected_groups:
+          c1r_hla_b_40_02_wt:
+            - c1r_hla_b_40_02_wt
+            - c1r_hla_b_40_02_wt1
+            - c1r_hla_b_40_02_wt2
+          c1r_hla_b_40_02_erap2_ko:
+            - c1r_hla_b_40_02_erap2_ko1
+            - c1r_hla_b_40_02_erap2_ko3
     ms_samples:
     - sample_label: C1R HLA-B*40:02 (WT, parental polyclonal line)
       condition: unperturbed (parental polyclonal line, WT)
@@ -17566,10 +17746,194 @@
   # synthetic-peptide study (24108701) are deliberately left.
   - pmid: 22872234
     study_label: "Vomund 2013 — NIT-1 pancreatic beta-cell immunopeptidome"
+    title: "Constitutive and inflammatory immunopeptidome of pancreatic beta-cells"
+    species: "Mus musculus"
     cell_name: "Pancreatic beta cell"
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: >
+      17 exact deposited assay_comments values partition all 1,095 NOD-mouse H2-K*d/H2-D*b
+      observations across untreated NIT-1 cells (218 single-arm), IFN-gamma-treated NIT-1 cells
+      (225 single-arm), and 652 multi-arm observations shared across NIT-1 +/- IFN-gamma and
+      primary NOD spleen / thymus tissue controls (keeping cell-line and tissue scopes strictly
+      separate; #1198).
+    perturbations:
+      - "IFN-gamma treatment of NIT-1 pancreatic beta-cell line"
+    elution_condition_ids:
+      "The epitope was elutred from untreated NIT-1 cells, but not from NIT-1 cells treated with IFN-y, or from spleen or thymus cells from NOD mice.":
+        detected:
+          - nit1_untreated
+        not_detected:
+          - nit1_ifng
+          - nod_spleen
+          - nod_thymus
+      "The epitope was elutred from untreated NIT-1 cells, but not from NIT-1 cells treated with IFN-y, or from spleen or thymus cells from NOD mice. The elution was confirmed by multiple reaction monitoring and product ion fragmentation.":
+        detected:
+          - nit1_untreated
+        not_detected:
+          - nit1_ifng
+          - nod_spleen
+          - nod_thymus
+      "The epitope was eluted from NIT-1 cells treated with IFN-y, but not from untreated NIT-1 cells or spleen or thymus cells from NOD mice.":
+        detected:
+          - nit1_ifng
+        not_detected:
+          - nit1_untreated
+          - nod_spleen
+          - nod_thymus
+      "The epitope was eluted from NIT-1 cells treated with IFN-y, but not from untreated NIT-1 cells or spleen or thymus cells from NOD mice. The elution was confirmed by multiple reaction monitoring and product ion fragmentation.":
+        detected:
+          - nit1_ifng
+        not_detected:
+          - nit1_untreated
+          - nod_spleen
+          - nod_thymus
+      "The epitope was eluted from NIT-1 cells treated with IFN-y, but not from untreated NIT-1 cells or spleen or thymus cells from NOD mice. The elution was confirmed by multiple reaction monitoring.":
+        detected:
+          - nit1_ifng
+        not_detected:
+          - nit1_untreated
+          - nod_spleen
+          - nod_thymus
+      "The epitope was eluted from untreated NIT-1 cells and  NIT-1 cells treated with IFN-y. The epitope was not eluted from spleen or thymus cells from NOD mice.":
+        detected:
+          - nit1_untreated
+          - nit1_ifng
+        not_detected:
+          - nod_spleen
+          - nod_thymus
+      "The epitope was eluted from untreated NIT-1 cells and  NIT-1 cells treated with IFN-y. The epitope was not eluted from spleen or thymus cells from NOD mice. The elution was confirmed by multiple reaction monitoring and product ion fragmentation.":
+        detected:
+          - nit1_untreated
+          - nit1_ifng
+        not_detected:
+          - nod_spleen
+          - nod_thymus
+      "The epitope was eluted from untreated NIT-1 cells and  NIT-1 cells treated with IFN-y. The epitope was not eluted from spleen or thymus cells from NOD mice. The elution was confirmed by multiple reaction monitoring.":
+        detected:
+          - nit1_untreated
+          - nit1_ifng
+        not_detected:
+          - nod_spleen
+          - nod_thymus
+      "The epitope was eluted from NIT-1 cells treated with IFN-y, as well as spleen cells from NOD mice. The epitope was not eluted from untreated NIT-1 cells or thymus cells from NOD mice.":
+        detected:
+          - nit1_ifng
+          - nod_spleen
+        not_detected:
+          - nit1_untreated
+          - nod_thymus
+      "The epitope was eluted from NIT-1 cells treated with IFN-y, as well as thymus cells from NOD mice. The epitope was not eluted from untreated NIT-1 cells or spleen cells from NOD mice.":
+        detected:
+          - nit1_ifng
+          - nod_thymus
+        not_detected:
+          - nit1_untreated
+          - nod_spleen
+      "The epitope was eluted from NIT-1 cells treated with IFN-y, as well as spleen and thymus cells from NOD mice. The epitope was not eluted from untreated NIT-1 cells.":
+        detected:
+          - nit1_ifng
+          - nod_spleen
+          - nod_thymus
+        not_detected:
+          - nit1_untreated
+      "The epitope was eluted from NIT-1 cells treated with IFN-y, as well as spleen and thymus cells from NOD mice. The epitope was not eluted from untreated NIT-1 cells. The elution was confirmed by multiple reaction monitoring and product ion fragmentation.":
+        detected:
+          - nit1_ifng
+          - nod_spleen
+          - nod_thymus
+        not_detected:
+          - nit1_untreated
+      "The epitope was eluted from untreated NIT-1 cells and  NIT-1 cells treated with IFN-y, as well as spleen cells from NOD mice. The epitope was not eluted from thymus cells from NOD mice.":
+        detected:
+          - nit1_untreated
+          - nit1_ifng
+          - nod_spleen
+        not_detected:
+          - nod_thymus
+      "The epitope was eluted from untreated NIT-1 cells and  NIT-1 cells treated with IFN-y, as well as thymus cells from NOD mice. The epitope was not eluted from spleen cells from NOD mice.":
+        detected:
+          - nit1_untreated
+          - nit1_ifng
+          - nod_thymus
+        not_detected:
+          - nod_spleen
+      "The epitope was eluted from untreated NIT-1 cells and  NIT-1 cells treated with IFN-y, as well as spleen and thymus cells from NOD mice.":
+        detected:
+          - nit1_untreated
+          - nit1_ifng
+          - nod_spleen
+          - nod_thymus
+      "The epitope was eluted from untreated NIT-1 cells and  NIT-1 cells treated with IFN-y, as well as spleen and thymus cells from NOD mice. The elution was confirmed by multiple reaction monitoring and product ion fragmentation.":
+        detected:
+          - nit1_untreated
+          - nit1_ifng
+          - nod_spleen
+          - nod_thymus
+      "The epitope was eluted from untreated NIT-1 cells and  NIT-1 cells treated with IFN-y, as well as spleen and thymus cells from NOD mice. The elution was confirmed by multiple reaction monitoring.":
+        detected:
+          - nit1_untreated
+          - nit1_ifng
+          - nod_spleen
+          - nod_thymus
+    ms_samples:
+      - sample_label: "NIT-1 pancreatic beta-cell line (untreated)"
+        sample_group: "NIT-1"
+        source: "NIT-1 NOD/Lt pancreatic beta-cell line (untreated)"
+        condition: "unperturbed — untreated NIT-1 cells"
+        condition_id: nit1_untreated
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3478525 Research Design and Methods & Tables S1-S2"
+        condition_control: untreated
+        condition_control_for: nit1_ifng
+        condition_cytokines: none
+        condition_material: cultured
+        mhc_class: I
+        mhc: "H2-K*d H2-D*b"
+      - sample_label: "NIT-1 pancreatic beta-cell line (+ IFN-gamma)"
+        sample_group: "NIT-1"
+        source: "NIT-1 NOD/Lt pancreatic beta-cell line (IFN-gamma treated)"
+        condition: "IFN-gamma stimulation"
+        condition_id: nit1_ifng
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3478525 Research Design and Methods & Tables S1-S2"
+        condition_combination: single
+        condition_cytokines: IFNG
+        condition_material: cultured
+        mhc_class: I
+        mhc: "H2-K*d H2-D*b"
+      - sample_label: "NOD mouse spleen (primary tissue)"
+        sample_group: "NOD_spleen"
+        source: "Primary spleen tissue from NOD mice"
+        condition: "unperturbed — primary NOD spleen tissue"
+        condition_id: nod_spleen
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3478525 Research Design and Methods & Tables S1-S2"
+        condition_control: untreated
+        condition_cytokines: none
+        condition_material: fresh
+        mhc_class: I
+        mhc: "H2-K*d H2-D*b"
+      - sample_label: "NOD mouse thymus (primary tissue)"
+        sample_group: "NOD_thymus"
+        source: "Primary thymus tissue from NOD mice"
+        condition: "unperturbed — primary NOD thymus tissue"
+        condition_id: nod_thymus
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC3478525 Research Design and Methods & Tables S1-S2"
+        condition_control: untreated
+        condition_cytokines: none
+        condition_material: fresh
+        mhc_class: I
+        mhc: "H2-K*d H2-D*b"
     note: >
       H-2 peptidome from NIT-1 (immortalized NOD-mouse pancreatic beta-cell line),
-      ± IFN-gamma.  IEDB cell_name="Other".
+      ± IFN-gamma, compared against primary NOD mouse spleen and thymus tissue.
+      IEDB cell_name="Other" (curated to Pancreatic beta cell). Keep NIT-1 cell-line
+      and primary spleen/thymus tissue scopes distinct (#1198).
   - pmid: 22869377
     study_label: "Kuznetsov 2017 — melanoma HLA peptidome immunogenicity"
     cell_name: "Melanocyte"
@@ -18189,22 +18553,131 @@
         mhc_class: II
         mhc: "HLA class II"
 
+  - pmid: 22617051
+    study_label: "Norcross 2012 — abacavir-induced soluble HLA-B*57:01 self-peptides"
+    title: "Abacavir induces loading of novel self-peptides into HLA-B*57:01: an autoimmune model for HLA-associated drug hypersensitivity"
+    override: ebv_lcl
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: >
+      16 of 29 IEDB rows carry assay_comments establishing elution exclusively from abacavir-treated
+      soluble HLA-B*57:01 721.221 cells and absence before treatment. The remaining 13 rows state
+      "untreated or treated with abacavir" (disjunctive) and are intentionally left unmapped as
+      group_ambiguous rather than asserting shared detection or baseline status (#1198).
+    perturbations:
+      - "Abacavir treatment of soluble HLA-B*57:01 721.221 transfectant"
+    elution_condition_ids:
+      "The epitope was eluted from soluble HLA-B*57:01 expressed in 721.221 cells treated with abacavir. The epitope was not eluted from cells before abacavir treatment.":
+        detected:
+          - s721_221_hla_b_57_01_abacavir
+        not_detected:
+          - s721_221_hla_b_57_01_untreated
+    note: >
+      Soluble HLA-B*57:01 immunopeptidomics in 721.221 cells ± abacavir (Norcross et al., AIDS 2012,
+      PMC4155923). Separates 16 abacavir-exclusive peptides from 13 disjunctive untreated-or-treated
+      peptides (#1198).
+    ms_samples:
+      - sample_label: "721.221 sHLA-B*57:01 (untreated)"
+        sample_group: "721.221_sB5701"
+        n_samples: 1
+        source: "721.221 cells expressing soluble HLA-B*57:01 (untreated)"
+        condition: "unperturbed — untreated control"
+        condition_id: s721_221_hla_b_57_01_untreated
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC4155923 Methods & Table 1"
+        condition_control: untreated
+        condition_control_for: s721_221_hla_b_57_01_abacavir
+        condition_drugs: none
+        condition_mhc_context: soluble_mhc
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*57:01"
+      - sample_label: "721.221 sHLA-B*57:01 (+ abacavir)"
+        sample_group: "721.221_sB5701"
+        n_samples: 1
+        source: "721.221 cells expressing soluble HLA-B*57:01 (abacavir-treated)"
+        condition: "abacavir treatment"
+        condition_id: s721_221_hla_b_57_01_abacavir
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC4155923 Methods & Table 1"
+        condition_combination: single
+        condition_drugs: abacavir
+        condition_mhc_context: soluble_mhc
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*57:01"
+
   - pmid: 22645359
     study_label: "Ostrov 2012 — abacavir-altered HLA-B*57:01 self-peptide repertoire"
     title: "Drug hypersensitivity caused by alteration of the MHC-presented self-peptide repertoire"
     override: ebv_lcl
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: >
+      Exact deposited IEDB assay_comments partition all 934 HLA-B*57:01 721.221 observations into
+      395 untreated-only, 253 abacavir-only (252 with verbatim typo "untreared" + 1 assay 1958183
+      spelled "untreated"), and 286 shared across both untreated and abacavir-treated cells (#1198).
+      Note: arXiv preprint 1205.4759 Supplementary Table S5 (p. 29 row 36) reports 287 shared /
+      252 treated-only / 395 untreated-only (differing solely on assay 1958183); deposited IEDB
+      comment is preserved verbatim pending final publisher supplement reconciliation.
+    perturbations:
+      - "Abacavir treatment of HLA-B*57:01 721.221 single-allele transfectant"
+    elution_condition_ids:
+      "The epitope was eluted from HLA-B*57:01 single allele-transfected 721.221 cells. The epitope was eluted from cells not treated with abacavir.":
+        detected:
+          - blcl_hla_b_57_01_untreated
+        not_detected:
+          - blcl_hla_b_57_01_abacavir
+      "The epitope was eluted from HLA-B*57:01 single allele-transfected 721.221 cells. The epitope was eluted from cells treated with abacavir, but not from untreared cells.":
+        detected:
+          - blcl_hla_b_57_01_abacavir
+        not_detected:
+          - blcl_hla_b_57_01_untreated
+      "The epitope was eluted from HLA-B*57:01 single allele-transfected 721.221 cells. The epitope was eluted from cells treated with abacavir, but not from untreated cells.":
+        detected:
+          - blcl_hla_b_57_01_abacavir
+        not_detected:
+          - blcl_hla_b_57_01_untreated
+      "The epitope was eluted from HLA-B*57:01 single allele-transfected 721.221 cells. The epitope was eluted from cells with or without abacavir treatment.":
+        detected:
+          - blcl_hla_b_57_01_untreated
+          - blcl_hla_b_57_01_abacavir
     note: >
-      HLA-B*57:01 MS immunopeptidomics in EBV-transformed B-LCLs demonstrating
+      HLA-B*57:01 MS immunopeptidomics in 721.221 EBV-transformed B-LCLs demonstrating
       abacavir-induced remodeling of the self-peptide repertoire (Ostrov et al.,
-      PNAS 2012). #36/#33c.
+      PNAS 2012). Assay 1958183 retains its verbatim deposited IEDB comment ("treated with abacavir,
+      but not from untreated cells") while noting the arXiv 1205.4759 S5 p.29 row 36 difference
+      (#36/#33c/#1198).
     ms_samples:
-      - sample_label: "B-LCL (HLA-B*57:01, +/- abacavir)"
+      - sample_label: "B-LCL (HLA-B*57:01, untreated)"
+        sample_group: "721.221_B5701"
         n_samples: 1
-        source: "EBV-transformed B-LCL expressing HLA-B*57:01"
-        condition: "abacavir drug treatment vs untreated control"
+        source: "721.221 EBV-transformed B-LCL expressing HLA-B*57:01 (untreated)"
+        condition: "unperturbed — untreated control"
+        condition_id: blcl_hla_b_57_01_untreated
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 22645359 Methods & Supplementary Table S5"
+        condition_control: untreated
+        condition_control_for: blcl_hla_b_57_01_abacavir
+        condition_drugs: none
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*57:01"
+      - sample_label: "B-LCL (HLA-B*57:01, + abacavir)"
+        sample_group: "721.221_B5701"
+        n_samples: 1
+        source: "721.221 EBV-transformed B-LCL expressing HLA-B*57:01 (abacavir-treated)"
+        condition: "abacavir drug treatment"
         condition_id: blcl_hla_b_57_01_abacavir
         condition_status: annotated
-        condition_evidence: curated_text
+        condition_evidence: primary_source
+        condition_reference: "PMID 22645359 Methods & Supplementary Table S5"
+        condition_combination: single
+        condition_drugs: abacavir
+        condition_mhc_context: mhc_transfectant
+        condition_material: cultured
         mhc_class: I
         mhc: "HLA-B*57:01"
 
@@ -19619,60 +20092,86 @@
     override: activated_apc
     arm_resolution: multi_arm_evidence
     arm_resolution_note: >
-      Valenzano 2025 profiles uninfected and Babesia bovis-pulsed primary bovine blood
-      macrophages across BoLA class I (9,405 rows) and BoLA-DR class II (7,981 rows);
-      IEDB records combined assay_comments ("eluted from uninfected macrophages and
-      B.bovis-infected macrophages") on shared peptides, positively placing them in both
-      arms.
+      Valenzano 2025 profiles primary bovine blood-derived macrophages either unexposed or
+      incubated with Babesia bovis S2P-infected bovine erythrocytes across BoLA class I (9,405
+      rows) and BoLA-DR class II (7,981 rows); note that macrophages are the antigen-presenting
+      cells pulsed with infected RBC material rather than directly infected presenters (#1198).
+      Three exact deposited IEDB assay_comments partition all 17,254 commented rows into 4,841
+      control-only (3,898 unmodified), 3,456 exposed-only (2,594 unmodified), and 8,957 shared
+      (7,819 unmodified) observations without multiplying fact counts; 132 blank-comment Class II
+      rows remain unmapped by elution_condition_ids.
     perturbations:
-      - "Babesia bovis S2P-infected erythrocyte pulsing of bovine macrophages"
+      - "Babesia bovis S2P-infected erythrocyte pulsing of primary bovine macrophages"
+    elution_condition_ids:
+      "The epitope was eluted from uninfected macrophages.":
+        - valenzano_2025_bovine_mac_uninfected_class1
+        - valenzano_2025_bovine_mac_uninfected_class2
+      "The epitope was eluted from B.bovis-infected macrophages.":
+        - valenzano_2025_bovine_mac_babesia_class1
+        - valenzano_2025_bovine_mac_babesia_class2
+      "The epitope was eluted from uninfected macrophages and B.bovis-infected macrophages.":
+        - valenzano_2025_bovine_mac_uninfected_class1
+        - valenzano_2025_bovine_mac_babesia_class1
+        - valenzano_2025_bovine_mac_uninfected_class2
+        - valenzano_2025_bovine_mac_babesia_class2
     note: >
       Primary Hereford-Angus bovine blood-derived macrophage immunopeptidome (17,386 rows /
       16,267 unique peptides in IEDB: 9,405 BoLA class I + 7,981 BoLA-DR class II) comparing
-      uninfected macrophages vs macrophages pulsed with Babesia bovis S2P-infected RBCs
-      (Valenzano et al., Vaccine 2025, doi:10.1016/j.vaccine.2025.127369). Completes
-      curation of all remaining uncurated cattle studies in the corpus. #14, #980.
+      unexposed macrophages vs macrophages incubated with Babesia bovis S2P-infected RBCs
+      (Valenzano et al., Vaccine 2025, doi:10.1016/j.vaccine.2025.127369). Presenter macrophages
+      are exposed to infected erythrocyte material (antigen_exposure), not directly infected.
+      #14, #980, #1198.
     ms_samples:
       - sample_label: "Uninfected bovine macrophages (BoLA class I)"
+        sample_group: "bovine_macrophages"
         n_samples: 1
-        source: "Primary Hereford-Angus bovine blood-derived macrophages (uninfected)"
-        condition: "uninfected control macrophages"
+        source: "Primary Hereford-Angus bovine blood-derived macrophages (unexposed control)"
+        condition: "unexposed control macrophages"
         condition_id: valenzano_2025_bovine_mac_uninfected_class1
         condition_status: annotated
-        condition_evidence: curated_text
+        condition_evidence: primary_source
+        condition_reference: "Vaccine 2025, doi:10.1016/j.vaccine.2025.127369, Introduction & Methods"
         condition_control: untreated
         condition_control_for: valenzano_2025_bovine_mac_babesia_class1
         mhc_class: I
         mhc: "BoLA class I"
       - sample_label: "Babesia bovis-pulsed bovine macrophages (BoLA class I)"
+        sample_group: "bovine_macrophages"
         n_samples: 1
-        source: "Primary Hereford-Angus bovine blood-derived macrophages pulsed with B. bovis S2P RBCs"
-        condition: "Babesia bovis S2P infection / pulsing"
+        source: "Primary Hereford-Angus bovine blood-derived macrophages incubated with B. bovis S2P-infected RBCs"
+        condition: "incubated with Babesia bovis S2P-infected erythrocytes"
         condition_id: valenzano_2025_bovine_mac_babesia_class1
         condition_status: annotated
-        condition_evidence: curated_text
-        condition_infection: "Babesia bovis"
+        condition_evidence: primary_source
+        condition_reference: "Vaccine 2025, doi:10.1016/j.vaccine.2025.127369, Introduction & Methods"
+        condition_combination: single
+        condition_antigen_exposure: cross_presentation
         mhc_class: I
         mhc: "BoLA class I"
       - sample_label: "Uninfected bovine macrophages (BoLA class II)"
+        sample_group: "bovine_macrophages"
         n_samples: 1
-        source: "Primary Hereford-Angus bovine blood-derived macrophages (uninfected)"
-        condition: "uninfected control macrophages"
+        source: "Primary Hereford-Angus bovine blood-derived macrophages (unexposed control)"
+        condition: "unexposed control macrophages"
         condition_id: valenzano_2025_bovine_mac_uninfected_class2
         condition_status: annotated
-        condition_evidence: curated_text
+        condition_evidence: primary_source
+        condition_reference: "Vaccine 2025, doi:10.1016/j.vaccine.2025.127369, Introduction & Methods"
         condition_control: untreated
         condition_control_for: valenzano_2025_bovine_mac_babesia_class2
         mhc_class: II
         mhc: "BoLA class II"
       - sample_label: "Babesia bovis-pulsed bovine macrophages (BoLA class II)"
+        sample_group: "bovine_macrophages"
         n_samples: 1
-        source: "Primary Hereford-Angus bovine blood-derived macrophages pulsed with B. bovis S2P RBCs"
-        condition: "Babesia bovis S2P infection / pulsing"
+        source: "Primary Hereford-Angus bovine blood-derived macrophages incubated with B. bovis S2P-infected RBCs"
+        condition: "incubated with Babesia bovis S2P-infected erythrocytes"
         condition_id: valenzano_2025_bovine_mac_babesia_class2
         condition_status: annotated
-        condition_evidence: curated_text
-        condition_infection: "Babesia bovis"
+        condition_evidence: primary_source
+        condition_reference: "Vaccine 2025, doi:10.1016/j.vaccine.2025.127369, Introduction & Methods"
+        condition_combination: single
+        condition_antigen_exposure: cross_presentation
         mhc_class: II
         mhc: "BoLA class II"
 

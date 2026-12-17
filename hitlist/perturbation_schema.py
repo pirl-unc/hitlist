@@ -537,6 +537,41 @@ def _clean_obs_str_series(df: pd.DataFrame, col: str) -> pd.Series:
     return df[col].astype("string").fillna("").str.strip()
 
 
+@lru_cache(maxsize=8)
+def _extract_elution_group_members_cached(
+    path_str: str,
+    mtime_ns: int,
+    size: int,
+) -> dict[int, dict[str, tuple[str, ...]]]:
+    """Extract ``pmid -> {'group:<name>': (condition_id, ...)}`` from curated YAML (#1198)."""
+    entries = load_curation_yaml(path_str) or []
+    out: dict[int, dict[str, tuple[str, ...]]] = {}
+    for study in entries:
+        elution_map = study.get("elution_condition_ids")
+        if not isinstance(elution_map, dict):
+            continue
+        pmid = int(study["pmid"])
+        for spec in elution_map.values():
+            if isinstance(spec, dict) and isinstance(spec.get("detected_groups"), dict):
+                for grp_name, members in spec["detected_groups"].items():
+                    if isinstance(grp_name, str) and isinstance(members, list):
+                        out.setdefault(pmid, {})[f"group:{grp_name.strip()}"] = tuple(
+                            str(m).strip() for m in members if str(m).strip()
+                        )
+    return out
+
+
+def _resolved_elution_group_members(
+    overrides_path: Path | None,
+) -> dict[int, dict[str, tuple[str, ...]]]:
+    try:
+        resolved = _resolved_overrides_path(overrides_path)
+        st = os.stat(resolved)
+    except OSError:
+        return {}
+    return _extract_elution_group_members_cached(str(resolved), st.st_mtime_ns, st.st_size)
+
+
 def resolve_observation_arm_linkage(
     obs: pd.DataFrame,
     *,
@@ -583,6 +618,7 @@ def resolve_observation_arm_linkage(
         )
     )
     lookup = _build_contrast_lookup(contrasts_df)
+    group_members_by_pmid = _resolved_elution_group_members(overrides_path)
 
     n_rows = len(obs)
     if "pmid" in obs.columns:
@@ -710,17 +746,33 @@ def resolve_observation_arm_linkage(
             u_prof[idx] = prof
             continue
 
-        # 2. Multi-arm (or single-arm) supported_condition_ids membership.
+        # 2. Multi-arm (or group-level / single-arm) supported_condition_ids membership.
         if sup:
-            valid_sup = sorted(
-                {tok.strip() for tok in sup.split(";") if tok.strip() and tok.strip() in arm_meta}
-            )
-            if len(valid_sup) >= 2:
-                member_metas = [arm_meta[aid] for aid in valid_sup]
-                u_sup[idx] = ";".join(valid_sup)
-                u_linkage[idx] = "shared_multi_arm"
+            pmid_groups = group_members_by_pmid.get(pmid_int, {})
+            raw_toks = [tok.strip() for tok in sup.split(";") if tok.strip()]
+            valid_tokens: list[str] = []
+            member_arm_ids: list[str] = []
+            has_group_token = False
+            for tok in sorted(set(raw_toks)):
+                if tok in arm_meta:
+                    valid_tokens.append(tok)
+                    member_arm_ids.append(tok)
+                elif tok in pmid_groups:
+                    grp_arms = [aid for aid in pmid_groups[tok] if aid in arm_meta]
+                    if grp_arms:
+                        has_group_token = True
+                        valid_tokens.append(tok)
+                        member_arm_ids.extend(grp_arms)
+            if len(valid_tokens) >= 2 or (has_group_token and len(valid_tokens) == 1):
+                member_metas = [arm_meta[aid] for aid in dict.fromkeys(member_arm_ids)]
+                u_sup[idx] = ";".join(valid_tokens)
                 itypes_set = {m[0] for m in member_metas if m[0]}
                 u_itype[idx] = next(iter(itypes_set)) if len(itypes_set) == 1 else ""
+                u_linkage[idx] = (
+                    "homogeneous_multi_arm"
+                    if (has_group_token and len(valid_tokens) == 1 and len(itypes_set) == 1)
+                    else "shared_multi_arm"
+                )
                 all_type_tokens: set[str] = set()
                 for m in member_metas:
                     for tok in m[1].split(";"):
@@ -736,8 +788,8 @@ def resolve_observation_arm_linkage(
                 profs = {m[5] for m in member_metas}
                 u_prof[idx] = next(iter(profs)) if len(profs) == 1 else ""
                 continue
-            if len(valid_sup) == 1 and ";" not in sup:
-                aid = valid_sup[0]
+            if len(valid_tokens) == 1 and not has_group_token and ";" not in sup:
+                aid = valid_tokens[0]
                 itype, itypes, is_ctrl, ctrl_role, cstatus, prof = arm_meta[aid]
                 u_arm_id[idx] = aid
                 u_cond_id[idx] = aid
