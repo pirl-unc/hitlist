@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -615,19 +615,18 @@ wheels = [
 
 [[package]]
 name = "datacache"
-version = "1.39.0"
+version = "2.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "argcomplete" },
     { name = "filelock" },
-    { name = "pandas" },
     { name = "platformdirs" },
     { name = "requests" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fa/f7/d1e9e3139830b026e9f1b87ef37e15651dc0e53af5b30af1cb941ff9d095/datacache-1.39.0.tar.gz", hash = "sha256:9a522f6b42c6306b3f5fdb96b533acd99f8d34c2f8af47c4c099dd1778c1e4be", size = 304188, upload-time = "2026-11-25T21:30:25.161Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ad/66/b47085332b48ff36aae317304a76406a7b32a3c4330c511d23a2b089114a/datacache-2.0.0.tar.gz", hash = "sha256:461343120201571b6e80a554b72b0cea986545608967eda7c45a0ba9a336621e", size = 281350, upload-time = "2026-12-15T22:16:43.187Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0a/ed/9af03cb7c505580fb5fc68c84ccb28fe38ab4c38d30291a58097f46f2988/datacache-1.39.0-py3-none-any.whl", hash = "sha256:f2c2f60020392cbc349abe151169aaef305aa6d0c6782811164fa5400161d10b", size = 138755, upload-time = "2026-11-25T21:30:24.109Z" },
+    { url = "https://files.pythonhosted.org/packages/27/7a/0ca2c54b74d378e8233c8a470978c58aafe255d3a6bf68d1dd94cdceee08/datacache-2.0.0-py3-none-any.whl", hash = "sha256:49770837d76198589114051396a7f26c2c95b91b51af67a393134290a32d375a", size = 128098, upload-time = "2026-12-15T22:16:42.204Z" },
 ]
 
 [[package]]
@@ -776,7 +775,7 @@ requires-dist = [
     { name = "mhcgnomes", specifier = ">=3.106.0" },
     { name = "mhcseqs", specifier = ">=2.56.3" },
     { name = "numpy", specifier = ">=1.22" },
-    { name = "oncoref", specifier = ">=1.8.207" },
+    { name = "oncoref", specifier = ">=1.67.15,<2.0.0" },
     { name = "openpyxl", marker = "extra == 'curation'", specifier = ">=3.1.5" },
     { name = "openpyxl", marker = "extra == 'dev'", specifier = ">=3.1.5" },
     { name = "orfdata", specifier = ">=0.40.0" },
@@ -1030,12 +1029,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/e8/f7/47bddf95492f4d1370ed7164d2b16407805e8eeb38231361de65d387a562/matplotlib-venn-1.1.2.tar.gz", hash = "sha256:6f2b07a03e9bb5a62de2f32f965216739e175176f9d654dd19e7af2c22ec36e3", size = 40821, upload-time = "2025-02-25T10:44:24.294Z" }
 
 [[package]]
-name = "memoized-property"
-version = "1.0.3"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/70/db/23f8b5d86c9385299586c2469b58087f658f58eaeb414be0fd64cfd054e1/memoized-property-1.0.3.tar.gz", hash = "sha256:4be4d0209944b9b9b678dae9d7e312249fe2e6fb8bdc9bdaa1da4de324f0fcf5", size = 5011, upload-time = "2016-09-29T06:16:34.77Z" }
-
-[[package]]
 name = "mhcgnomes"
 version = "3.106.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1051,7 +1044,7 @@ wheels = [
 
 [[package]]
 name = "mhcseqs"
-version = "2.56.3"
+version = "2.56.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "argcomplete" },
@@ -1061,9 +1054,9 @@ dependencies = [
     { name = "mhcgnomes" },
     { name = "pandas" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2e/a5/9957085a741c3b3d9be94a6c4dada5b47f2c662aa8ac6d4dc5a6c6fd0cbf/mhcseqs-2.56.3.tar.gz", hash = "sha256:c3d2e570aaf46f5a2f2c5aa32a415d56211058beefb17d199e4afafb6e5ff974", size = 2632859, upload-time = "2026-12-15T17:13:29.383Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6c/b1/f3f0f2bd636ccb112d1a025925c13a77f2cb514588e52fef8175becf6795/mhcseqs-2.56.5.tar.gz", hash = "sha256:33ea5816b3cb2e332963bc5714e08cdd8da8ea40ba45005c7ce5e972d413c389", size = 2634657, upload-time = "2026-12-16T18:06:11.163Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f6/20/3d79fa99e23f100e50df6c4e77124a21ff8f293f9bc4bc985b7480a6b645/mhcseqs-2.56.3-py3-none-any.whl", hash = "sha256:54d71788cbf7076e1b4910ba11b0b39c0bceb3927710c78c22d087fa5efd431b", size = 2485186, upload-time = "2026-12-15T17:13:28.15Z" },
+    { url = "https://files.pythonhosted.org/packages/e8/d7/058460a37c186cd9939102ca755dd2691130bdac756fe56cee9c73815350/mhcseqs-2.56.5-py3-none-any.whl", hash = "sha256:dfbaa576c7f203c6de4f3c5a7c853b405daba48ba10b03531219bd0a905626cd", size = 2485466, upload-time = "2026-12-16T18:06:09.622Z" },
 ]
 
 [[package]]
@@ -1352,10 +1345,11 @@ wheels = [
 
 [[package]]
 name = "oncoref"
-version = "1.8.207"
+version = "1.67.18"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "adjusttext" },
+    { name = "datacache" },
     { name = "filelock" },
     { name = "matplotlib" },
     { name = "matplotlib-venn" },
@@ -1365,10 +1359,11 @@ dependencies = [
     { name = "pandas" },
     { name = "pyarrow" },
     { name = "pyyaml" },
+    { name = "requests" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0f/95/c748a4ef02f78c50bdd43ce795ae6da4ea7ee0c20acf1ff92afc6cbd42c0/oncoref-1.8.207.tar.gz", hash = "sha256:a14a8a41914d96d2ad10d8bcc534a39a9f82ddb30742b39fddb96dad2da9858d", size = 14499539, upload-time = "2026-09-29T15:49:28.514Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/47/83/390d4f9e2c556b6587c77e94fee3bdee325575126e4f746831e6fb7139f3/oncoref-1.67.18.tar.gz", hash = "sha256:30f2127b853ce7107c264e28f39db09b6fd2f2b3de83f569151730cc20fff9d7", size = 49421435, upload-time = "2026-12-17T02:05:19.993Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/09/9a/26929cf6e4428e52063cc3e6306c7c66f4eaac1f36b92b5cbd32fd6de826/oncoref-1.8.207-py3-none-any.whl", hash = "sha256:6b73ed79b981eeda57451b92949bc38784bf1b8aaa40680245949e524d2901d8", size = 14112322, upload-time = "2026-09-29T15:49:22.906Z" },
+    { url = "https://files.pythonhosted.org/packages/a9/bb/e72041f1d86ec0503cbaa5d5971630b631d741c953a29e02a7ee916d76bd/oncoref-1.67.18-py3-none-any.whl", hash = "sha256:650e1e53b6aa95afd2b30e5b893771838b3a62088fdeb9174c1d1198d74fdc1f", size = 21557252, upload-time = "2026-12-17T02:05:06.809Z" },
 ]
 
 [[package]]
@@ -1385,22 +1380,21 @@ wheels = [
 
 [[package]]
 name = "orfdata"
-version = "0.42.0"
+version = "0.66.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "biotite", version = "1.6.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "biotite", version = "2.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "argcomplete" },
     { name = "datacache" },
     { name = "openpyxl" },
     { name = "pandas" },
     { name = "pyahocorasick" },
     { name = "pyarrow" },
     { name = "pyensembl" },
-    { name = "pyyaml" },
+    { name = "requests" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b8/cc/8a13eb30076b53c6843ebe9b29b579333b006a61e9742930ebe7aa1f4667/orfdata-0.42.0.tar.gz", hash = "sha256:4fb3bc3a8fa3c88a062718d75da5789f36a2c78c0db69a9e131c33f88d7a014b", size = 3628107, upload-time = "2026-10-28T17:36:44.898Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/54/30/a37b4239f69be64fa9fe73dbf4adf299a9be8aca39e49147c4605bb8b448/orfdata-0.66.0.tar.gz", hash = "sha256:7cac74768385f9e1f09d6400f38b2abe8d27439b13f9494120d7662871c073c7", size = 3654616, upload-time = "2026-12-17T01:52:19.282Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/52/d9/406ff9bce960a08271c306d0a0b6a65bdeecd04e8c4a5280b9fe46c9faac/orfdata-0.42.0-py3-none-any.whl", hash = "sha256:13147e1837d1af94925b4daaa6ac86b07ef345bffbf68782c0a66b33fd8f4b8d", size = 2282464, upload-time = "2026-10-28T17:36:43.479Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/8f/6e627bf40a5031791e76175d486d409062f4dc93cd47d4470a776e09636f/orfdata-0.66.0-py3-none-any.whl", hash = "sha256:0e2ac3998b3be0d144bc12860738a149a4ea896128ba55aaaf448bc21d417b74", size = 1794565, upload-time = "2026-12-17T01:52:17.075Z" },
 ]
 
 [[package]]
@@ -1685,22 +1679,20 @@ wheels = [
 
 [[package]]
 name = "pyensembl"
-version = "2.32.3"
+version = "2.46.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
+    { name = "argcomplete" },
     { name = "datacache" },
     { name = "filelock" },
     { name = "gtfparse" },
-    { name = "memoized-property" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pandas" },
     { name = "pyfaidx" },
     { name = "serializable" },
-    { name = "tinytimer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/01/cf/24b66d3538149a39af8e9e6e4b4e8b2b181d9b37279af70be26b29e5f8de/pyensembl-2.32.3.tar.gz", hash = "sha256:d663c60936bf3159a231c8f81ce790599a519615d5118ca7e09d60c5bd4d4cff", size = 513435, upload-time = "2026-10-24T22:06:40.453Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7b/b4/8e4a5aeac109f15303fa15b8fc1e53a96a213b0a707f1e90a1f372a99c51/pyensembl-2.46.2.tar.gz", hash = "sha256:b84e0a746377e6bde14a6933518707be802a61bb33a5ce82c65f91315e9c41bf", size = 634838, upload-time = "2026-12-16T23:20:33.15Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a4/43/87282ba75b8a5eef2ea443181951db20f47e190643cb7adc3ac277fcdbc2/pyensembl-2.32.3-py3-none-any.whl", hash = "sha256:f872120f860bd3c504378c415d67ef411beca85953d18f6a184c586b91071021", size = 166961, upload-time = "2026-10-24T22:06:39.21Z" },
+    { url = "https://files.pythonhosted.org/packages/00/c8/537a7ece78a4401f2e4e1d24d73131c33f8740272fb12fb8f4dc680db11c/pyensembl-2.46.2-py3-none-any.whl", hash = "sha256:9695e13effb04adbc6513bb7357dc8d926b120b8daf4806949f6c328ceeff0ae", size = 248980, upload-time = "2026-12-16T23:20:31.006Z" },
 ]
 
 [[package]]
@@ -2058,12 +2050,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/94/e7/b2c673351809dca68
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl", hash = "sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274", size = 11050, upload-time = "2024-12-04T17:35:26.475Z" },
 ]
-
-[[package]]
-name = "tinytimer"
-version = "0.0.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/5c/87/75d3fbe15aabd45d9b70702241787cf1f7f30dd9fabcd9bc89d828c7661d/tinytimer-0.0.0.tar.gz", hash = "sha256:6ad13c8f01ab6094e58081a5367ffc4c5831f2d6b29034d2434d8ae106308fa5", size = 2069, upload-time = "2015-03-20T20:00:55.612Z" }
 
 [[package]]
 name = "tomli"
