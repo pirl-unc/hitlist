@@ -60,6 +60,7 @@ from .curation import (
     normalize_allele,
     normalize_mhc_class_token,
     normalize_species,
+    parse_elution_condition_spec,
     parse_elution_condition_targets,
     parse_fdr_metadata,
     reported_mhc_fields_overlap,
@@ -554,9 +555,11 @@ class StatementMap(NamedTuple):
     #: can ask whether any arm its statement names could have presented it.
     arm_classes: dict[str, frozenset[str]]
     excluded_targets: dict[str, list[str]] | None = None
+    group_targets: dict[str, dict[str, list[str]]] | None = None
     arm_groups: dict[str, str] | None = None
     arm_mhcs: dict[str, str] | None = None
     token_prefix: str | None = None
+    token_suffix: str | None = None
     token_map: dict[str, list[str]] | None = None
     token_separator: str = ","
 
@@ -566,8 +569,20 @@ class StatementMap(NamedTuple):
         exact = self.targets.get(stmt)
         if exact is not None:
             return exact
-        if self.token_prefix and self.token_map and stmt.startswith(self.token_prefix):
-            rest = stmt[len(self.token_prefix) :].strip().rstrip(".").strip()
+        if self.token_prefix and self.token_map:
+            if self.token_suffix:
+                start = stmt.find(self.token_prefix)
+                if start < 0:
+                    return None
+                after = stmt[start + len(self.token_prefix) :]
+                end = after.find(self.token_suffix)
+                if end < 0:
+                    return None
+                rest = after[:end].strip()
+            elif stmt.startswith(self.token_prefix):
+                rest = stmt[len(self.token_prefix) :].strip().rstrip(".").strip()
+            else:
+                return None
             if not rest:
                 return None
             resolved: list[str] = []
@@ -584,6 +599,40 @@ class StatementMap(NamedTuple):
         if not self.excluded_targets:
             return []
         return self.excluded_targets.get(str(assay_comments).strip(), [])
+
+    def supported_tokens(
+        self,
+        assay_comments: str,
+        allowed_arms: list[str],
+        *,
+        mhc_class: str = "",
+        sample_group: str = "",
+        reported_restriction: str = "",
+        check_restriction: bool = True,
+    ) -> list[str]:
+        """Return supported condition or group tokens for a multi-arm/group statement (#1198)."""
+        stmt = str(assay_comments).strip()
+        grp_spec = (self.group_targets or {}).get(stmt)
+        if grp_spec:
+            tokens: list[str] = []
+            for grp_name, member_arms in grp_spec.items():
+                compat = self.compatible_arms(
+                    member_arms,
+                    mhc_class=mhc_class,
+                    sample_group=sample_group,
+                    reported_restriction=reported_restriction,
+                    check_restriction=check_restriction,
+                )
+                if compat:
+                    tokens.append(f"group:{grp_name}")
+            return sorted(set(tokens))
+        return self.compatible_arms(
+            allowed_arms,
+            mhc_class=mhc_class,
+            sample_group=sample_group,
+            reported_restriction=reported_restriction,
+            check_restriction=check_restriction,
+        )
 
     def allows_class(self, allowed: list[str], mhc_class: str) -> bool:
         """Whether any named arm is curated for ``mhc_class``."""
@@ -662,11 +711,14 @@ def _statement_maps(overrides: dict[int, dict], samples: pd.DataFrame) -> dict[i
             continue
         targets: dict[str, list[str]] = {}
         excluded_targets: dict[str, list[str]] = {}
+        group_targets: dict[str, dict[str, list[str]]] = {}
         for stmt, spec in (raw_map or {}).items():
-            det, not_det = parse_elution_condition_targets(spec, pmid=pmid)
+            det, not_det, groups = parse_elution_condition_spec(spec, pmid=pmid)
             targets[stmt] = det
             if not_det:
                 excluded_targets[stmt] = not_det
+            if groups:
+                group_targets[stmt] = groups
         arm_classes: dict[str, frozenset[str]] = {}
         arm_groups: dict[str, str] = {}
         arm_mhcs: dict[str, str] = {}
@@ -677,8 +729,10 @@ def _statement_maps(overrides: dict[int, dict], samples: pd.DataFrame) -> dict[i
             arm_mhcs[cid] = str(row.get("mhc", "") or "")
         token_map_norm: dict[str, list[str]] | None = None
         token_sep = ","
+        token_suffix: str | None = None
         if token_spec:
             token_sep = str(token_spec.get("separator", ","))
+            token_suffix = str(token_spec["suffix"]) if token_spec.get("suffix") else None
             token_map_norm = {
                 str(k): ([v] if isinstance(v, str) else list(v))
                 for k, v in token_spec["tokens"].items()
@@ -687,9 +741,11 @@ def _statement_maps(overrides: dict[int, dict], samples: pd.DataFrame) -> dict[i
             targets=targets,
             arm_classes=arm_classes,
             excluded_targets=excluded_targets,
+            group_targets=group_targets or None,
             arm_groups=arm_groups,
             arm_mhcs=arm_mhcs,
             token_prefix=token_spec["prefix"] if token_spec else None,
+            token_suffix=token_suffix,
             token_map=token_map_norm,
             token_separator=token_sep,
         )
@@ -2934,6 +2990,7 @@ def _run_curated_sample_attribution(
         _obs_label = _obs_label.where(~_obs_label.isin(("nan", "None")), "")
         if _obs_label.ne("").any():
             _label_rows: list[dict] = []
+            _label_classes: dict[tuple[float, str], frozenset[str]] = {}
             for _srow in sample_records:
                 _lbl = str(_srow.get("sample_label", "") or "").strip()
                 if not _lbl:
@@ -2943,7 +3000,10 @@ def _run_curated_sample_attribution(
                     for c in meta_cols
                 }
                 _lmeta["sample_attribution"] = "curated_sample_label"
-                _label_rows.append({"_pmid_int": float(_srow["pmid"]), "_label": _lbl, **_lmeta})
+                _key = (float(_srow["pmid"]), _lbl)
+                if _key not in _label_classes:
+                    _label_classes[_key] = frozenset(_sample_class_tokens(_srow))
+                    _label_rows.append({"_pmid_int": _key[0], "_label": _lbl, **_lmeta})
             if _label_rows:
                 _label_df = pd.DataFrame(_label_rows).drop_duplicates(
                     subset=["_pmid_int", "_label"], keep="first"
@@ -2953,6 +3013,70 @@ def _run_curated_sample_attribution(
                 )
                 _label_matched.index = obs.index
                 _label_hit = _label_matched["sample_label"].notna()
+                # Enforce MHC class compatibility and respect mapped elution statements
+                # so Class-II rows never attach to Class-I-only arms and multi-arm /
+                # treatment-specific statements (e.g. Chong 2020 DAC vs untreated) are
+                # never overwritten onto a single baseline label (#1198).
+                if _label_hit.any():
+                    _hit_pos = obs.index[_label_hit.to_numpy()]
+                    _obs_cls = obs.loc[_hit_pos, "_mhc_class_norm"].astype("string").fillna("")
+                    _obs_stmt = (
+                        obs.loc[_hit_pos, "assay_comments"].astype("string").fillna("")
+                        if "assay_comments" in obs.columns
+                        else pd.Series("", index=_hit_pos, dtype="string")
+                    )
+                    _obs_rest = (
+                        obs.loc[_hit_pos, "mhc_restriction"].astype("string").fillna("")
+                        if "mhc_restriction" in obs.columns
+                        else pd.Series("", index=_hit_pos, dtype="string")
+                    )
+                    _obs_rev = (
+                        obs.loc[_hit_pos, "restriction_evidence"].astype("string").fillna("")
+                        if "restriction_evidence" in obs.columns
+                        else pd.Series("", index=_hit_pos, dtype="string")
+                    )
+                    _cand_cids = (
+                        _label_matched.loc[_hit_pos, "condition_id"].astype("string").fillna("")
+                    )
+                    _cand_grps = (
+                        _label_matched.loc[_hit_pos, "sample_group"].astype("string").fillna("")
+                    )
+                    _pmids_hit = obs.loc[_hit_pos, "_pmid_int"].tolist()
+                    _lbls_hit = _obs_label.loc[_hit_pos].tolist()
+                    _keep_hit: list[bool] = []
+                    for _p, _l, _cls, _stmt, _cid, _grp, _rest, _re in zip(
+                        _pmids_hit,
+                        _lbls_hit,
+                        _obs_cls.tolist(),
+                        _obs_stmt.tolist(),
+                        _cand_cids.tolist(),
+                        _cand_grps.tolist(),
+                        _obs_rest.tolist(),
+                        _obs_rev.tolist(),
+                    ):
+                        _arm_cls = _label_classes.get((float(_p), str(_l)), frozenset())
+                        if _cls and _arm_cls and _cls not in _arm_cls:
+                            _keep_hit.append(False)
+                            continue
+                        _smap = _stmt_maps.get(int(_p)) if pd.notna(_p) else None
+                        if _smap is not None and _stmt:
+                            _allowed = _smap.allowed(_stmt)
+                            if _allowed is not None:
+                                _rep_rest = "" if _re == "predicted" else _rest
+                                _compat = _smap.compatible_arms(
+                                    _allowed,
+                                    mhc_class=_cls,
+                                    sample_group=_grp,
+                                    reported_restriction=_rep_rest,
+                                    check_restriction=True,
+                                )
+                                if (_cid and _cid not in _allowed) or len(_compat) != 1:
+                                    _keep_hit.append(False)
+                                    continue
+                        _keep_hit.append(True)
+                    _hit_arr = _label_hit.to_numpy(dtype=bool, copy=True)
+                    _hit_arr[_hit_arr] = np.asarray(_keep_hit, dtype=bool)
+                    _label_hit = pd.Series(_hit_arr, index=obs.index, dtype=bool)
                 if _label_hit.any():
                     # Column-wise so the bool meta columns keep their
                     # dtype — a bulk .loc assignment pushes object/NaN
@@ -3121,7 +3245,8 @@ def _run_curated_sample_attribution(
                         _rep_rest = "" if _re == "predicted" else _rest
                         _supp_vals.append(
                             ";".join(
-                                _smap.compatible_arms(
+                                _smap.supported_tokens(
+                                    _stmt,
                                     _allowed,
                                     mhc_class=_cls,
                                     sample_group=_grp,

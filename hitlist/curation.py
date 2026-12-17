@@ -975,18 +975,23 @@ def _asset_path(rel_path: str) -> str:
     return str(packaged_or_fetched(_data_path(rel_path), basename(rel_path)))
 
 
-def parse_elution_condition_targets(
+def parse_elution_condition_spec(
     targets: object,
     *,
     pmid: object = None,
     allowed_condition_ids: set[str] | None = None,
-) -> tuple[list[str], list[str]]:
+) -> tuple[list[str], list[str], dict[str, list[str]]]:
     """Validate and normalize one ``elution_condition_ids`` entry value.
 
-    Accepts either ``[condition_id, ...]`` (positive detections only) or
-    ``{"detected": [condition_id, ...], "not_detected": [condition_id, ...]}``
-    where ``detected`` is non-empty, both lists hold distinct profiled
-    ``condition_id`` strings, and ``detected`` is disjoint from ``not_detected``.
+    Accepts:
+    - ``[condition_id, ...]`` (positive detections only)
+    - ``{"detected": [condition_id, ...], "not_detected": [condition_id, ...]}``
+    - ``{"detected_groups": {"<group>": [condition_id, ...], ...}, "not_detected": [...]}``
+      for group-level evidence where clone/sub-arm identity is unreported (#1198).
+
+    Returns ``(candidate_arms, not_detected, detected_groups)`` where
+    ``candidate_arms`` is the deduplicated union of positive candidate condition IDs
+    and ``detected_groups`` maps each group label to its distinct member condition IDs.
     """
 
     def _check_id_list(values: object, *, allow_empty: bool) -> list[str]:
@@ -1004,24 +1009,76 @@ def parse_elution_condition_targets(
         return list(values)
 
     if isinstance(targets, list):
-        return _check_id_list(targets, allow_empty=False), []
+        return _check_id_list(targets, allow_empty=False), [], {}
     if isinstance(targets, dict):
-        if not set(targets) <= {"detected", "not_detected"} or "detected" not in targets:
+        allowed_keys = {"detected", "detected_groups", "not_detected"}
+        has_det = "detected" in targets
+        has_grp = "detected_groups" in targets
+        if not set(targets) <= allowed_keys or (has_det == has_grp):
             raise ValueError(
-                f"PMID {pmid}: elution mapping dict must have 'detected' and optional "
-                "'not_detected' keys"
+                f"PMID {pmid}: elution mapping dict must have exactly one of 'detected' or "
+                "'detected_groups', plus optional 'not_detected'"
             )
-        detected = _check_id_list(targets["detected"], allow_empty=False)
         not_detected = _check_id_list(targets.get("not_detected", []), allow_empty=True)
-        if not set(detected).isdisjoint(not_detected):
+        if has_det:
+            detected = _check_id_list(targets["detected"], allow_empty=False)
+            if not set(detected).isdisjoint(not_detected):
+                raise ValueError(
+                    f"PMID {pmid}: elution detected and not_detected condition IDs must be disjoint"
+                )
+            return detected, not_detected, {}
+        raw_groups = targets["detected_groups"]
+        if not isinstance(raw_groups, dict) or not raw_groups:
             raise ValueError(
-                f"PMID {pmid}: elution detected and not_detected condition IDs must be disjoint"
+                f"PMID {pmid}: elution detected_groups must be a nonempty mapping of "
+                "group name to condition ID list"
             )
-        return detected, not_detected
+        groups: dict[str, list[str]] = {}
+        union_arms: list[str] = []
+        seen_arms: set[str] = set()
+        for grp_name, members in raw_groups.items():
+            if (
+                not isinstance(grp_name, str)
+                or not grp_name.strip()
+                or grp_name != grp_name.strip()
+            ):
+                raise ValueError(
+                    f"PMID {pmid}: elution detected_groups key must be nonempty, stripped text"
+                )
+            checked = _check_id_list(members, allow_empty=False)
+            groups[grp_name] = checked
+            for cid in checked:
+                if cid not in seen_arms:
+                    seen_arms.add(cid)
+                    union_arms.append(cid)
+        if not seen_arms.isdisjoint(not_detected):
+            raise ValueError(
+                f"PMID {pmid}: elution detected_groups and not_detected condition IDs must be disjoint"
+            )
+        return union_arms, not_detected, groups
     raise ValueError(
         f"PMID {pmid}: elution targets must be distinct condition IDs "
         "of profiled samples in this study"
     )
+
+
+def parse_elution_condition_targets(
+    targets: object,
+    *,
+    pmid: object = None,
+    allowed_condition_ids: set[str] | None = None,
+) -> tuple[list[str], list[str]]:
+    """Validate and normalize one ``elution_condition_ids`` entry value.
+
+    Returns ``(detected_or_group_candidates, not_detected)``. See
+    :func:`parse_elution_condition_spec` to also inspect group-level definitions.
+    """
+    detected, not_detected, _ = parse_elution_condition_spec(
+        targets,
+        pmid=pmid,
+        allowed_condition_ids=allowed_condition_ids,
+    )
+    return detected, not_detected
 
 
 def validate_elution_condition_ids(entry: Mapping[str, Any]) -> None:
@@ -1054,15 +1111,16 @@ def validate_elution_condition_ids(entry: Mapping[str, Any]) -> None:
         if (
             not isinstance(token_spec, dict)
             or not {"prefix", "tokens"} <= set(token_spec)
-            or not set(token_spec) <= {"prefix", "tokens", "separator"}
+            or not set(token_spec) <= {"prefix", "tokens", "separator", "suffix"}
         ):
             raise ValueError(
                 f"PMID {pmid}: elution_token_condition_ids must be a mapping with keys "
-                "'prefix', 'tokens', and optional 'separator'"
+                "'prefix', 'tokens', and optional 'separator' / 'suffix'"
             )
         prefix = token_spec["prefix"]
         tokens = token_spec["tokens"]
         separator = token_spec.get("separator", ",")
+        suffix = token_spec.get("suffix")
         if not isinstance(prefix, str) or not prefix.strip() or prefix != prefix.strip():
             raise ValueError(
                 f"PMID {pmid}: elution_token_condition_ids.prefix must be nonempty, stripped text"
@@ -1070,6 +1128,10 @@ def validate_elution_condition_ids(entry: Mapping[str, Any]) -> None:
         if not isinstance(separator, str) or not separator.strip():
             raise ValueError(
                 f"PMID {pmid}: elution_token_condition_ids.separator must be a nonempty string"
+            )
+        if suffix is not None and (not isinstance(suffix, str) or not suffix.strip()):
+            raise ValueError(
+                f"PMID {pmid}: elution_token_condition_ids.suffix must be a nonempty string"
             )
         if not isinstance(tokens, dict) or not tokens:
             raise ValueError(
