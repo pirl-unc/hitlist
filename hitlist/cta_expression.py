@@ -6,8 +6,6 @@ import csv
 import gzip
 import json
 import math
-import warnings
-from contextlib import contextmanager
 from fnmatch import fnmatchcase
 from functools import lru_cache
 from importlib.metadata import version
@@ -16,9 +14,18 @@ from pathlib import Path
 import pandas as pd
 
 from .expression_inputs import expression_input_path, infer_expression_columns
+from .genes import _normalize_oncoref_species
 from .provenance import file_digest
 
-CTA_POLICY_SELECTORS = ("legacy", "target_sets", "cta_selection", "target_selection", "antigens")
+CTA_POLICY_SELECTORS = ("antigens", "target_selection", "target_sets")
+VERIFIABLE_CTA_POLICY_SELECTORS = (
+    "legacy",
+    "target_sets",
+    "cta_selection",
+    "target_selection",
+    "antigens",
+)
+_REMOVED_CTA_POLICY_SELECTORS = frozenset({"legacy", "cta_selection"})
 
 # Exact-protein/gene precedence when multiple records resolve to one gene ID (#852):
 # Unsafe > Other / Neither / Unassessed / partial-set > CTA.
@@ -32,29 +39,6 @@ _CATEGORY_PRECEDENCE = {
     "Reproductive Antigen only": 3,
     "CTA": 4,
 }
-
-
-@contextmanager
-def _suppress_legacy_oncoref_deprecation():
-    """Suppress expected deprecation warnings from pinned legacy OncoRef shims (#1131)."""
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "ignore",
-            message=r".*oncoref\.(cta|cta_selection).*",
-            category=DeprecationWarning,
-        )
-        yield
-
-
-def _cta_reference(definition):
-    with _suppress_legacy_oncoref_deprecation():
-        from oncoref import cta
-
-        if definition == "strict":
-            return cta.cta_df(), set(cta.cta_gene_ids())
-        if definition == "extended":
-            return cta.cta_extended_df(), set(cta.cta_extended_gene_ids())
-    raise ValueError("CTA definition must be strict or extended")
 
 
 def _serialize_parquet_cell(value):
@@ -112,8 +96,8 @@ def _load_target_sets_policy():
         from oncoref import cta_policy, target_sets
     except ImportError as error:
         raise ImportError(
-            "cta_policy='target_sets' requires oncoref>=1.20.0 (oncoref.target_sets and "
-            "oncoref.cta_policy); upgrade oncoref or use cta_policy='legacy'"
+            "cta_policy='target_sets' requires oncoref>=1.67.15 (oncoref.target_sets and "
+            "oncoref.cta_policy); upgrade oncoref or use cta_policy='antigens'"
         ) from error
 
     frame = target_sets.results().copy()
@@ -145,6 +129,7 @@ def _load_target_sets_policy():
     receipt = {
         "selector": "target_sets",
         "provider": "oncoref.target_sets",
+        "species": "human",
         "policy_id": policy_id,
         "reference_id": reference_id,
         "source_snapshot_id": str(manifest.get("source_snapshot_id", "")),
@@ -166,112 +151,13 @@ def _load_target_sets_policy():
     return frame, cta_ids, receipt
 
 
-def _load_cta_selection_policy():
-    with _suppress_legacy_oncoref_deprecation():
-        try:
-            from oncoref import cta_selection
-        except ImportError as error:
-            raise ImportError(
-                "cta_policy='cta_selection' requires oncoref>=1.22.0 (oncoref.cta_selection); "
-                "upgrade oncoref or use cta_policy='legacy'"
-            ) from error
-
-        base = (
-            cta_selection.profiles(species="human").copy()
-            if hasattr(cta_selection, "profiles")
-            else cta_selection.results(species="human").copy()
-        )
-        if hasattr(cta_selection, "sequence_dispositions"):
-            dispositions = cta_selection.sequence_dispositions(species="human")
-            extra_cols = [
-                col for col in dispositions.columns if col == "entity_id" or col not in base.columns
-            ]
-            if "entity_id" in extra_cols and len(extra_cols) > 1:
-                base = base.merge(dispositions[extra_cols], on="entity_id", how="left")
-
-        contract = (
-            cta_selection.contract(species="human") if hasattr(cta_selection, "contract") else {}
-        )
-        coverage = (
-            cta_selection.coverage(species="human") if hasattr(cta_selection, "coverage") else {}
-        )
-    non_null_policies = sorted(
-        {str(v) for v in base.get("policy_id", pd.Series(dtype=str)).dropna() if str(v).strip()}
-    )
-    policy_id = str(
-        contract.get("selection_policy_id")
-        or coverage.get("policy_id")
-        or (non_null_policies[0] if non_null_policies else "oncoref.cta-selection")
-    )
-    non_null_refs = sorted(
-        {str(v) for v in base.get("reference_id", pd.Series(dtype=str)).dropna() if str(v).strip()}
-    )
-    reference_id = str(
-        contract.get("reference_id")
-        or (coverage.get("reference", {}) or {}).get("reference_id", "")
-        or (non_null_refs[0] if non_null_refs else "")
-    )
-    snapshots = sorted(
-        {
-            str(v)
-            for v in base.get("source_snapshot_id", pd.Series(dtype=str)).dropna()
-            if str(v).strip()
-        }
-    )
-
-    exploded_rows = []
-    for row in base.to_dict(orient="records"):
-        gene_ids = _parse_gene_id_list(row.get("gene_ids"))
-        raw_cat = row.get("category")
-        policy_category = (
-            "Unassessed" if pd.isna(raw_cat) or not str(raw_cat).strip() else str(raw_cat)
-        )
-        raw_cls = row.get("classification")
-        policy_classification = (
-            policy_category if pd.isna(raw_cls) or not str(raw_cls).strip() else str(raw_cls)
-        )
-        for gene_id in gene_ids:
-            record = dict(row)
-            record["Ensembl_Gene_ID"] = gene_id
-            record["Symbol"] = str(row.get("label") or "")
-            record["policy_category"] = policy_category
-            record["policy_classification"] = policy_classification
-            record["policy_id"] = policy_id
-            record["reference_id"] = reference_id
-            exploded_rows.append(record)
-
-    frame = _deduplicate_policy_genes(_serialize_parquet_frame(pd.DataFrame(exploded_rows)))
-    cta_ids = set(frame.loc[frame["policy_category"].eq("CTA"), "Ensembl_Gene_ID"])
-    unsafe_ids = set(frame.loc[frame["policy_category"].eq("Unsafe"), "Ensembl_Gene_ID"])
-    counts = frame["policy_category"].value_counts().to_dict()
-    receipt = {
-        "selector": "cta_selection",
-        "provider": "oncoref.cta_selection",
-        "policy_id": policy_id,
-        "reference_id": reference_id,
-        "source_snapshot_id": ";".join(snapshots),
-        "oncoref_version": version("oncoref"),
-        "counts": {str(k): int(v) for k, v in counts.items()},
-        "entity_counts": {str(k): int(v) for k, v in (coverage.get("counts") or {}).items()},
-        "n_cta_genes": len(cta_ids),
-        "n_unsafe_genes": len(unsafe_ids),
-        "unsafe_gene_ids": sorted(unsafe_ids),
-        "unsafe_only_forbidden": True,
-        "other_is_not_forbidden": True,
-        "observed_peptide_blacklist_independent": True,
-        "implicit_upgrade": False,
-        "has_independent_profiles": bool(hasattr(cta_selection, "profiles")),
-    }
-    return frame, cta_ids, receipt
-
-
 def _load_target_selection_policy():
     try:
         from oncoref import target_selection
     except ImportError as error:
         raise ImportError(
-            "cta_policy='target_selection' requires oncoref>=1.37.0 (oncoref.target_selection); "
-            "upgrade oncoref or use cta_policy='cta_selection' / 'legacy'"
+            "cta_policy='target_selection' requires oncoref>=1.67.15 (oncoref.target_selection); "
+            "upgrade oncoref or use cta_policy='antigens'"
         ) from error
 
     base = target_selection.results().copy()
@@ -315,6 +201,7 @@ def _load_target_selection_policy():
     receipt = {
         "selector": "target_selection",
         "provider": "oncoref.target_selection",
+        "species": "human",
         "policy_id": policy_id,
         "reference_id": reference_id,
         "source_snapshot_id": str(meta.get("source_snapshot_id", "")),
@@ -331,19 +218,20 @@ def _load_target_selection_policy():
     return frame, cta_ids, receipt
 
 
-def _load_antigens_policy():
+def _load_antigens_policy(*, species: str = "human"):
     try:
         from oncoref import antigens
     except ImportError as error:
         raise ImportError(
-            "cta_policy='antigens' requires oncoref>=1.66.0 (oncoref.antigens); "
-            "upgrade oncoref or use cta_policy='target_selection' / 'legacy'"
+            "cta_policy='antigens' requires oncoref>=1.67.15 (oncoref.antigens); "
+            "upgrade oncoref or use cta_policy='target_selection'"
         ) from error
 
-    base = antigens.table("all", species="human").copy()
+    resolved_species = _normalize_oncoref_species(species)
+    base = antigens.table("all", species=resolved_species).copy()
     summary_counts: dict[str, int] = {}
     if hasattr(antigens, "summary"):
-        summary_df = antigens.summary(species="human")
+        summary_df = antigens.summary(species=resolved_species)
         if isinstance(summary_df, pd.DataFrame) and not summary_df.empty:
             first_row = summary_df.iloc[0].to_dict()
             for key in ("CTA", "Unsafe", "Other", "CA_only", "RA_only", "proteins"):
@@ -410,6 +298,7 @@ def _load_antigens_policy():
     receipt = {
         "selector": "antigens",
         "provider": "oncoref.antigens",
+        "species": resolved_species,
         "policy_id": policy_id,
         "reference_id": reference_id,
         "source_snapshot_id": ";".join(snapshots),
@@ -427,39 +316,76 @@ def _load_antigens_policy():
     return frame, cta_ids, receipt
 
 
-def _resolve_cta_policy(cta_policy: str, definition: str):
+def _validate_cta_policy_args(cta_policy: str, definition: str, species: str) -> str:
+    if cta_policy in _REMOVED_CTA_POLICY_SELECTORS:
+        raise ValueError(
+            f"cta_policy={cta_policy!r} was removed after oncoref deprecated "
+            f"oncoref.cta / oncoref.cta_selection (#1274); use cta_policy='antigens' "
+            f"(default), 'target_selection', or 'target_sets'"
+        )
     if cta_policy not in CTA_POLICY_SELECTORS:
         raise ValueError(
             f"Unknown cta_policy {cta_policy!r}; expected one of {CTA_POLICY_SELECTORS}"
         )
-    if cta_policy == "legacy":
-        reference, cta_ids = _cta_reference(definition)
-        receipt = {
-            "selector": "legacy",
-            "definition": definition,
-            "provider": "oncoref.cta",
-            "policy_id": f"oncoref.cta.legacy.{definition}",
-            "reference_id": "",
-            "source_snapshot_id": "",
-            "oncoref_version": version("oncoref"),
-            "n_cta_genes": len(cta_ids),
-            "n_unsafe_genes": None,
-            "unsafe_gene_ids": None,
-            "unsafe_only_forbidden": False,
-            "other_is_not_forbidden": True,
-            "observed_peptide_blacklist_independent": True,
-            "implicit_upgrade": False,
-        }
-        return reference, cta_ids, receipt
     if definition != "strict":
-        raise ValueError(f"CTA definition={definition!r} only applies to cta_policy='legacy'")
+        raise ValueError(
+            f"CTA definition={definition!r} is no longer supported; "
+            f"cta_policy={cta_policy!r} uses OncoRef's versioned antigen policy (#1274)"
+        )
+    resolved_species = _normalize_oncoref_species(species)
+    if cta_policy != "antigens" and resolved_species != "human":
+        raise ValueError(
+            f"species={species!r} is only supported with cta_policy='antigens' "
+            f"(got cta_policy={cta_policy!r})"
+        )
+    return resolved_species
+
+
+def _resolve_cta_policy(cta_policy: str, definition: str = "strict", *, species: str = "human"):
+    resolved_species = _validate_cta_policy_args(cta_policy, definition, species)
     if cta_policy == "target_sets":
         return _load_target_sets_policy()
-    if cta_policy == "cta_selection":
-        return _load_cta_selection_policy()
     if cta_policy == "antigens":
-        return _load_antigens_policy()
+        return _load_antigens_policy(species=resolved_species)
     return _load_target_selection_policy()
+
+
+def _build_reference_identity_maps(
+    reference: pd.DataFrame,
+) -> tuple[dict[str, tuple[str, str]], dict[str, tuple[str, str]]]:
+    """Build exact Ensembl-ID and unambiguous symbol lookup maps from a policy table."""
+    id_map: dict[str, tuple[str, str]] = {}
+    symbol_candidates: dict[str, set[tuple[str, str]]] = {}
+    for row in reference[["Ensembl_Gene_ID", "Symbol"]].to_dict(orient="records"):
+        gene_id = str(row.get("Ensembl_Gene_ID") or "").strip()
+        symbol = str(row.get("Symbol") or "").strip()
+        if not gene_id:
+            continue
+        id_map[gene_id] = (gene_id, symbol or gene_id)
+        if symbol:
+            parts = (
+                [p.strip() for p in symbol.split("/") if p.strip()] if "/" in symbol else [symbol]
+            )
+            for part in parts:
+                symbol_candidates.setdefault(part.upper(), set()).add((gene_id, part))
+    symbol_map = {
+        key: next(iter(matches)) for key, matches in symbol_candidates.items() if len(matches) == 1
+    }
+    return id_map, symbol_map
+
+
+def _reference_gene_identity(
+    identifier: str,
+    id_map: dict[str, tuple[str, str]],
+    symbol_map: dict[str, tuple[str, str]],
+) -> tuple[str, str]:
+    raw = str(identifier or "").strip()
+    if not raw:
+        return "", ""
+    base = raw.split(".", 1)[0]
+    if base in id_map:
+        return id_map[base]
+    return symbol_map.get(raw.upper(), ("", ""))
 
 
 def _gene_identity(identifier):
@@ -506,7 +432,8 @@ def resolve_expression_table(
     tpm_column=None,
     level="auto",
     definition="strict",
-    cta_policy="legacy",
+    cta_policy="antigens",
+    species="human",
     min_tpm=2.0,
     ensembl_release=112,
     exclude_gene_patterns=("MAGE*",),
@@ -522,18 +449,12 @@ def resolve_expression_table(
     unambiguous; explicit arguments override inference. Exclusions affect
     eligibility only, not the canonical CTA background.
 
-    ``cta_policy`` defaults to ``"legacy"`` (the historical 624-gene
-    ``oncoref.cta`` provider) so upgrading ``oncoref`` never implicitly switches
-    a consumer's CTA target or exclusion policy (#852). Pass ``"cta_selection"``,
-    ``"target_sets"``, or ``"target_selection"`` to adopt an explicit versioned
-    OncoRef owner policy and record its policy/reference receipt in the bundle.
+    ``cta_policy`` defaults to ``"antigens"`` (``oncoref.antigens``,
+    supporting ``species`` in ``"human"``, ``"dog"``, and ``"mouse"``; #1274).
+    Pass ``"target_selection"`` or ``"target_sets"`` for an alternative
+    versioned OncoRef human owner policy and record its receipt in the bundle.
     """
-    if cta_policy not in CTA_POLICY_SELECTORS:
-        raise ValueError(
-            f"Unknown cta_policy {cta_policy!r}; expected one of {CTA_POLICY_SELECTORS}"
-        )
-    if cta_policy != "legacy" and definition != "strict":
-        raise ValueError(f"CTA definition={definition!r} only applies to cta_policy='legacy'")
+    resolved_species = _validate_cta_policy_args(cta_policy, definition, species)
     if not math.isfinite(min_tpm) or min_tpm < 0:
         raise ValueError("min_tpm must be finite and nonnegative")
     for values in (exclude_gene_patterns, allow_genes):
@@ -560,6 +481,11 @@ def resolve_expression_table(
     frame.insert(0, "input_row", range(1, len(frame) + 1))
     frame["original_identifier"] = frame[f"input:{id_column}"]
     frame["original_tpm"] = frame[f"input:{tpm_column}"]
+    if level == "transcript" and resolved_species != "human":
+        raise ValueError(
+            f"Transcript-level CTA expression resolution currently supports species='human' only "
+            f"(got species={species!r})"
+        )
     transcript_reference = _transcript_reference(ensembl_release) if level == "transcript" else None
     raw_tpm = frame.original_tpm.str.strip()
     measured = ~raw_tpm.str.casefold().isin(["", "na", "nan", "n/a"])
@@ -572,12 +498,16 @@ def resolve_expression_table(
     frame["tpm"] = values
     identifiers = frame.original_identifier.str.strip()
     frame["transcript_id"] = identifiers.str.split(".").str[0] if level == "transcript" else ""
-    identities = [
-        _transcript_identity(name, ensembl_release)
-        if level == "transcript"
-        else _gene_identity(name)
-        for name in (frame.transcript_id if level == "transcript" else identifiers)
-    ]
+    reference, cta_ids, policy_receipt = _resolve_cta_policy(
+        cta_policy, definition, species=resolved_species
+    )
+    if level == "transcript":
+        identities = [_transcript_identity(name, ensembl_release) for name in frame.transcript_id]
+    elif resolved_species == "human":
+        identities = [_gene_identity(name) for name in identifiers]
+    else:
+        id_map, symbol_map = _build_reference_identity_maps(reference)
+        identities = [_reference_gene_identity(name, id_map, symbol_map) for name in identifiers]
     frame["gene_id"] = [identity[0] for identity in identities]
     frame["gene_name"] = [identity[1] for identity in identities]
     key = frame.transcript_id if level == "transcript" else frame.gene_id
@@ -586,12 +516,10 @@ def resolve_expression_table(
         raise ValueError(
             "Duplicate resolved expression identifiers; disambiguate rather than sum aliases"
         )
-    reference, cta_ids, policy_receipt = _resolve_cta_policy(cta_policy, definition)
     reference = reference.copy()
     reference["included_in_definition"] = reference.Ensembl_Gene_ID.isin(cta_ids)
-    if cta_policy != "legacy":
-        cat_map = dict(zip(reference.Ensembl_Gene_ID, reference.policy_category))
-        frame["policy_category"] = frame.gene_id.map(cat_map).fillna("")
+    cat_map = dict(zip(reference.Ensembl_Gene_ID, reference.policy_category))
+    frame["policy_category"] = frame.gene_id.map(cat_map).fillna("")
     exceptions = {name.strip().upper() for name in allow_genes}
     patterns = [name.strip().upper() for name in exclude_gene_patterns]
     excluded = frame.gene_name.map(
@@ -622,6 +550,7 @@ def resolve_expression_table(
         "units": "TPM",
         "min_tpm": min_tpm,
         "definition": definition,
+        "species": resolved_species,
         "cta_policy": policy_receipt,
         "oncoref_version": version("oncoref"),
         "ensembl_release": ensembl_release,

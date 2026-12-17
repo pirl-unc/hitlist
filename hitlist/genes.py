@@ -29,6 +29,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import tempfile
 import urllib.parse
 import urllib.request
@@ -165,14 +166,42 @@ def list_gene_sets() -> list[tuple[str, str]]:
     return sorted((name, (e.get("description") or "").strip()) for name, e in sets.items())
 
 
-def _genes_from_provider(provider: str, *, set_name: str) -> list[str]:
+_ENSEMBL_GENE_ID_RE = re.compile(r"^ENS(?:[A-Z]{3})?G\d+(?:\.\d+)?$")
+_ONCOREF_SPECIES_ALIASES: dict[str, str] = {
+    "human": "human",
+    "homo sapiens": "human",
+    "homo_sapiens": "human",
+    "hsa": "human",
+    "dog": "dog",
+    "canine": "dog",
+    "canis lupus familiaris": "dog",
+    "canis_lupus_familiaris": "dog",
+    "canis familiaris": "dog",
+    "cfa": "dog",
+    "mouse": "mouse",
+    "murine": "mouse",
+    "mus musculus": "mouse",
+    "mus_musculus": "mouse",
+    "mmu": "mouse",
+}
+
+
+def _normalize_oncoref_species(species: str) -> str:
+    raw = str(species or "human").strip()
+    if not raw:
+        return "human"
+    return _ONCOREF_SPECIES_ALIASES.get(raw.lower(), raw)
+
+
+def _genes_from_provider(provider: str, *, set_name: str, species: str = "human") -> list[str]:
     """Resolve a gene set whose membership is COMPUTED by another package rather
     than listed statically — keeps a single source of truth for curated sets.
 
-    ``oncoref`` → the CTA panel: its CTpedia/daSilva2017 candidate list
-    filtered by HPA reproductive/thymus tissue-restriction (protein + RNA
-    modalities). OncoRef is a normal dependency, loaded only for this query;
-    a broken install raises a clear, actionable error.
+    ``oncoref`` → screened multi-species antigen catalogs from
+    ``oncoref.antigens`` (``human``, ``dog``, and ``mouse``; ``CTA`` plus
+    sex/origin subsets, ``CA``, and ``RA``; ``oncoref>=1.67.15``, #1274).
+    OncoRef is a normal dependency, loaded only for this query; a broken
+    install raises a clear, actionable error.
     """
     if provider == "oncoref":
         try:
@@ -190,22 +219,37 @@ def _genes_from_provider(provider: str, *, set_name: str) -> list[str]:
                 from oncoref import antigens as _antigens
 
                 antigens = _antigens
-            except ImportError:
-                antigens = None
+            except ImportError as e:
+                raise RuntimeError(
+                    f"gene set {set_name!r} requires oncoref>=1.67.15 (oncoref.antigens). "
+                    f'Repair the install with:\n    pip install --upgrade "hitlist"'
+                ) from e
 
-        if antigens is not None and (hasattr(antigens, "gene_ids") or hasattr(antigens, "table")):
-            from oncoref.gene_ids import canonical_gene_symbol
+        if antigens is None or not (hasattr(antigens, "gene_ids") or hasattr(antigens, "table")):
+            raise RuntimeError(
+                f"gene set {set_name!r} requires oncoref>=1.67.15 (oncoref.antigens). "
+                f'Repair the install with:\n    pip install --upgrade "hitlist"'
+            )
 
-            raw_ids: list[str] = []
-            if hasattr(antigens, "gene_ids"):
-                raw_ids = sorted(
-                    str(v).strip()
-                    for v in antigens.gene_ids(set_name, species="human")
-                    if str(v).strip()
-                )
-            else:
-                table = antigens.table(set_name, species="human")
-                for cell in table.get("member_gene_ids", []):
+        resolved_species = _normalize_oncoref_species(species)
+
+        # Non-human species (dog, mouse) carry non-HGNC Ensembl IDs (ENSCAFG / ENSMUSG)
+        # that human-only canonical_gene_symbol() does not map; read protein_group_label
+        # / member_gene_ids from antigens.table() when available (#1274).
+        if resolved_species != "human" and hasattr(antigens, "table"):
+            table = antigens.table(set_name, species=resolved_species)
+            items: set[str] = set()
+            if hasattr(table, "to_dict"):
+                for row in table.to_dict(orient="records"):
+                    label = str(row.get("protein_group_label") or "").strip()
+                    if label and label.lower() != "nan":
+                        if "/" in label and not _is_ensembl_gene_id(label):
+                            parts = [p.strip() for p in label.split("/") if p.strip()]
+                            items.update(parts)
+                        else:
+                            items.add(label)
+                        continue
+                    cell = row.get("member_gene_ids")
                     if isinstance(cell, str):
                         text = cell.strip()
                         parsed = json.loads(text) if text.startswith("[") else [text]
@@ -213,44 +257,52 @@ def _genes_from_provider(provider: str, *, set_name: str) -> list[str]:
                         parsed = list(cell)
                     else:
                         parsed = []
-                    raw_ids.extend(str(v).strip() for v in parsed if str(v).strip())
+                    items.update(str(v).strip() for v in parsed if str(v).strip())
+            return sorted(items)
 
-            symbols: set[str] = set()
-            for item in raw_ids:
-                if _is_ensembl_gene_id(item):
-                    sym = canonical_gene_symbol(item)
-                    if sym:
-                        symbols.add(sym)
-                else:
-                    symbols.add(item)
-            return sorted(symbols)
+        from oncoref.gene_ids import canonical_gene_symbol
 
-        # Compatibility fallback for older oncoref<1.66 installs without oncoref.antigens (#1131).
-        import warnings
-
-        with warnings.catch_warnings():
-            warnings.filterwarnings(
-                "ignore", message=r".*oncoref\.cta.*", category=DeprecationWarning
+        raw_ids: list[str] = []
+        if hasattr(antigens, "gene_ids"):
+            raw_ids = sorted(
+                str(v).strip()
+                for v in antigens.gene_ids(set_name, species=resolved_species)
+                if str(v).strip()
             )
-            try:
-                from oncoref import cta
-            except ImportError as e:
-                raise RuntimeError(
-                    f"gene set {set_name!r} is sourced from the 'oncoref' package, "
-                    f"which could not be imported. Repair the install with:\n"
-                    f'    pip install --upgrade "hitlist"'
-                ) from e
-            return sorted(cta.cta_gene_names())
+        else:
+            table = antigens.table(set_name, species=resolved_species)
+            for cell in table.get("member_gene_ids", []):
+                if isinstance(cell, str):
+                    text = cell.strip()
+                    parsed = json.loads(text) if text.startswith("[") else [text]
+                elif isinstance(cell, (list, tuple, set)):
+                    parsed = list(cell)
+                else:
+                    parsed = []
+                raw_ids.extend(str(v).strip() for v in parsed if str(v).strip())
+
+        symbols: set[str] = set()
+        for item in raw_ids:
+            if _is_ensembl_gene_id(item):
+                sym = canonical_gene_symbol(item)
+                if sym:
+                    symbols.add(sym)
+                elif resolved_species != "human":
+                    symbols.add(item)
+            else:
+                symbols.add(item)
+        return sorted(symbols)
     raise RuntimeError(f"gene set {set_name!r} has unknown provider {provider!r}")
 
 
-def load_gene_set(name: str) -> list[str]:
-    """Expand a named gene set (e.g. ``"CTA"``) to its list of HGNC symbols.
+def load_gene_set(name: str, *, species: str = "human") -> list[str]:
+    """Expand a named gene set (e.g. ``"CTA"``) to its list of gene symbols/IDs.
 
     A set either lists ``genes:`` statically or names a ``provider:`` that
-    computes the membership (e.g. ``oncoref`` for the HPA-filtered CTA panel).
-    Case-insensitive on the set name.  Raises ``KeyError`` (with the available
-    names) when the set is unknown, so the CLI can report a clear error.
+    computes membership (e.g. ``oncoref.antigens`` across ``"human"``,
+    ``"dog"``, and ``"mouse"``; #1274). Case-insensitive on the set name.
+    Raises ``KeyError`` (with the available names) when the set is unknown,
+    so the CLI can report a clear error.
     """
     sets = _load_gene_sets()
     by_lower = {k.lower(): k for k in sets}
@@ -260,12 +312,12 @@ def load_gene_set(name: str) -> list[str]:
     entry = sets[key]
     provider = entry.get("provider")
     if provider:
-        return _genes_from_provider(provider, set_name=key)
+        return _genes_from_provider(provider, set_name=key, species=species)
     return list(entry.get("genes", []) or [])
 
 
 def _is_ensembl_gene_id(s: str) -> bool:
-    return s.startswith("ENSG") and s[4:].replace(".", "").isdigit()
+    return bool(_ENSEMBL_GENE_ID_RE.match(s))
 
 
 def resolve_gene_query(

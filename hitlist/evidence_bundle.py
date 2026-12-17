@@ -11,7 +11,7 @@ import pandas as pd
 
 from .assays import MS_POLICY_VERSION, annotate_assays, ms_exclusion_reasons
 from .cta_expression import (
-    CTA_POLICY_SELECTORS,
+    VERIFIABLE_CTA_POLICY_SELECTORS,
     resolve_expression_table,
     summarize_cta_mappings,
 )
@@ -356,6 +356,15 @@ def write_cta_evidence_bundle(
         expression, reference, options = resolve_expression_table(
             expression_path, id_column=id_column, tpm_column=tpm_column, **expression_options
         )
+        if options.get("species", "human") != "human":
+            raise ValueError(
+                f"write_cta_evidence_bundle() currently supports species='human' only "
+                f"(got species={options['species']!r}); HLA Ligand Atlas tissue blacklists "
+                f"and Homo sapiens peptide mappings are human-specific. Use "
+                f"resolve_expression_table(..., species={options['species']!r}) or "
+                f"load_gene_set(..., species={options['species']!r}) for non-human "
+                f"OncoRef screened catalogs."
+            )
         mapping_metadata = _check_indexes(options["ensembl_release"])
         before = _inputs()
         _clear_curation_caches()
@@ -564,7 +573,7 @@ def verify_evidence_bundle(directory):
         if cta_policy is not None:
             selector = cta_policy.get("selector")
             if (
-                selector not in CTA_POLICY_SELECTORS
+                selector not in VERIFIABLE_CTA_POLICY_SELECTORS
                 or not str(cta_policy.get("policy_id") or "").strip()
                 or cta_policy.get("n_cta_genes") != len(manifest_cta_ids)
                 or cta_policy.get("observed_peptide_blacklist_independent") is not True

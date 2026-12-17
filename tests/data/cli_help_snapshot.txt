@@ -909,7 +909,8 @@ options:
 usage: hitlist export peptide-summary [-h] [--class MHC_CLASS] [--species SPECIES]
                                       [--source-species SOURCE_SPECIES [SOURCE_SPECIES ...]]
                                       [--host-species HOST_SPECIES [HOST_SPECIES ...]]
-                                      [--exclude-chimeric] [--source {iedb,cedar,supplement,systemhc_atlas}]
+                                      [--exclude-chimeric]
+                                      [--source {iedb,cedar,supplement,systemhc_atlas}]
                                       [--mhc-allele MHC_ALLELE [MHC_ALLELE ...]]
                                       [--serotype SEROTYPE [SEROTYPE ...]]
                                       [--gene GENE [GENE ...]]
@@ -1127,8 +1128,8 @@ options:
 usage: hitlist export cta-evidence [-h] [--expression EXPRESSION] [--id-column ID_COLUMN]
                                    [--tpm-column TPM_COLUMN]
                                    [--expression-level {auto,gene,transcript}] [--min-tpm MIN_TPM]
-                                   [--cta-definition {strict,extended}]
-                                   [--cta-policy {legacy,target_sets,cta_selection,target_selection,antigens}]
+                                   [--cta-definition {strict}]
+                                   [--cta-policy {antigens,target_selection,target_sets}]
                                    [--ensembl-release ENSEMBL_RELEASE]
                                    [--exclude-gene-pattern EXCLUDE_GENE_PATTERN | --no-gene-exclusions]
                                    [--allow-gene ALLOW_GENE] --atlas-dir ATLAS_DIR --bundle BUNDLE
@@ -1145,10 +1146,11 @@ options:
   --expression-level {auto,gene,transcript}
                         Default: infer from identifier headers, values or quantifier format
   --min-tpm MIN_TPM
-  --cta-definition {strict,extended}
-  --cta-policy {legacy,target_sets,cta_selection,target_selection,antigens}
-                        Explicit OncoRef CTA policy selector (default: legacy historical
-                        oncoref.cta; upgrading oncoref never implicitly switches policies)
+  --cta-definition {strict}
+                        Retained for compatibility; versioned OncoRef policies only use 'strict'
+  --cta-policy {antigens,target_selection,target_sets}
+                        Explicit OncoRef CTA policy selector (default: antigens via
+                        oncoref.antigens)
   --ensembl-release ENSEMBL_RELEASE
   --exclude-gene-pattern EXCLUDE_GENE_PATTERN
                         Replace default MAGE* exclusions with repeatable gene-symbol globs
