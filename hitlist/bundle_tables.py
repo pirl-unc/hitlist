@@ -152,6 +152,8 @@ SAMPLE_CONDITION_COLUMNS: tuple[str, ...] = (
     "ms1_resolution_tier",
     "fragmentation",
     "acquisition_mode",
+    "ion_mobility_mode",
+    "faims_cv_voltages",
     "prep_protocol",
     "ip_antibody",
     "labeling",
@@ -210,6 +212,7 @@ _SAMPLE_CONDITION_UNKNOWN_DEFAULT_COLUMNS: frozenset[str] = frozenset(
         "search_mode",
         "search_engine_family",
         "alkylation_state",
+        "ion_mobility_mode",
         "fdr_tier",
         "fdr_level",
     }

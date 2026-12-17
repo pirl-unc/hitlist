@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import gc
 import hashlib
+import itertools
 import json
 import re
 import shutil
@@ -1084,6 +1085,12 @@ def _harmonize_quantitative_ms_frame(
     if samples_df is not None and not samples_df.empty:
         out["ms_sample_id"] = quantitative_ms.resolve_quantitative_ms_sample_links(out, samples_df)
 
+    # Ensure #1272 MS covariates & #1183 deconvolution columns exist even on pre-v5 inputs.
+    quantitative_ms._apply_v5_ms_covariate_defaults(out)
+    if samples_df is not None and not samples_df.empty:
+        out = quantitative_ms.backfill_quantitative_ms_sample_covariates(out, samples_df)
+    quantitative_ms._apply_deconvolution_metadata_defaults(out)
+
     rename_map = {
         "quantitative_value": "measurement_value",
         "quantity_kind": "measurement_kind",
@@ -1149,6 +1156,7 @@ def _render_readme(manifest: dict[str, Any]) -> str:
             "",
             "- `ms_presentation.sample_id` → `samples.sample_id` (conditions, MS instrument/antibody/FDR, species context, RNA anchor).",
             "- `quantitative_ms.ms_sample_id` → `samples.sample_id` (canonical 1-to-1 MHC elution arm link when a quantitative cohort overlaps `ms_presentation.parquet`; empty for bulk proteomics / MAPP / unmatched arms; `#1154`).",
+            "- `quantitative_ms.(dataset_id, run_id|sample_id, measured_pool, measurement_kind, measurement_unit, quantity_scale, quant_metric)` → `quantitative_ms_runs.(dataset_id, run_key, measured_pool, measurement_kind, measurement_unit, quantity_scale, quant_metric)` (per-run empirical LoD and p01-p99 intensity quantiles for scale-invariant Q3/Q4 deconvolution; `#1183`).",
             "- `(ms_presentation.peptide, samples.proteome_id)` → `peptide_mappings.(peptide, proteome_id)` (full multi-mapping protein/gene/flank lookup).",
             "- `(samples.line_key / quantitative_ms.line_key, gene_id)` → `line_expression.(line_key, gene_id)` (baseline RNA TPM).",
             "- `(samples.cell_line_name / quantitative_ms.cell_line_name, gene_name)` → `bulk_proteomics.(cell_line_name, gene_name)` (baseline shotgun protein/peptide abundance).",
@@ -1626,6 +1634,7 @@ def export_training_corpus(
         modality_partition_counts["processing_assays"] = {}
 
     if has_qms:
+        qms_run_stats = quantitative_ms.QuantitativeMsRunStatsAccumulator()
 
         def _transform_qms_chunk(chunk_df: pd.DataFrame) -> pd.DataFrame:
             qms_m = _filter_qms_mask(chunk_df)
@@ -1643,6 +1652,7 @@ def export_training_corpus(
                 fallback_group_col="dataset_id",
             )
             allele_stats.update(chunk_df, mode="quantitative_ms")
+            qms_run_stats.update(chunk_df)
             return chunk_df
 
         _, modality_partition_counts["quantitative_ms"] = _stream_write_parquet(
@@ -1651,6 +1661,13 @@ def export_training_corpus(
             "fact:quantitative_perturbation_ms",
             _transform_qms_chunk,
         )
+        qms_runs_df = qms_run_stats.to_frame()
+        _write_table(
+            "quantitative_ms_runs.parquet",
+            qms_runs_df,
+            "summary:quantitative_ms_run_lod_quantiles",
+        )
+        del qms_runs_df, qms_run_stats
     else:
         modality_partition_counts["quantitative_ms"] = {}
 
@@ -2174,6 +2191,84 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
                     f"values not in samples.parquet: {sorted(orphan_qms_sids)[:5]}"
                 )
 
+    # Verify quantitative_ms_runs.parquet row-count conservation & quantile monotonicity (#1183)
+    if "quantitative_ms_runs.parquet" in manifest["files"]:
+        req_run_cols = {
+            "dataset_id",
+            "run_key",
+            "n_rows",
+            "n_detected",
+            "empirical_run_min",
+            "p01",
+            "p05",
+            "p10",
+            "p25",
+            "p50",
+            "p75",
+            "p90",
+            "p99",
+            "max_observed",
+            "effective_lod",
+            "effective_lod_basis",
+        }
+        run_cols = set(manifest["files"]["quantitative_ms_runs.parquet"]["columns"])
+        missing_run_cols = sorted(req_run_cols - run_cols)
+        if missing_run_cols:
+            raise ValueError(
+                f"quantitative_ms_runs.parquet missing required columns: {missing_run_cols}"
+            )
+        runs_df = pd.read_parquet(
+            root / "quantitative_ms_runs.parquet",
+            columns=[
+                "n_rows",
+                "n_detected",
+                "empirical_run_min",
+                "p01",
+                "p05",
+                "p10",
+                "p25",
+                "p50",
+                "p75",
+                "p90",
+                "p99",
+                "max_observed",
+            ],
+        )
+        if "quantitative_ms.parquet" in manifest["files"]:
+            qms_total = int(manifest["files"]["quantitative_ms.parquet"]["n_rows"])
+            runs_total = int(runs_df["n_rows"].fillna(0).sum()) if not runs_df.empty else 0
+            if runs_total != qms_total:
+                raise ValueError(
+                    f"quantitative_ms_runs.parquet n_rows sum ({runs_total}) != "
+                    f"quantitative_ms.parquet n_rows ({qms_total})"
+                )
+        if not runs_df.empty:
+            det_runs = runs_df[runs_df["n_detected"].fillna(0) > 0]
+            if not det_runs.empty:
+                q_seq = (
+                    "empirical_run_min",
+                    "p01",
+                    "p05",
+                    "p10",
+                    "p25",
+                    "p50",
+                    "p75",
+                    "p90",
+                    "p99",
+                    "max_observed",
+                )
+                for lo_c, hi_c in itertools.pairwise(q_seq):
+                    bad_mono = (
+                        det_runs[lo_c].notna()
+                        & det_runs[hi_c].notna()
+                        & ((det_runs[lo_c] - det_runs[hi_c]) > 1e-12)
+                    )
+                    if bad_mono.any():
+                        raise ValueError(
+                            f"quantitative_ms_runs.parquet violates quantile monotonicity "
+                            f"({lo_c} > {hi_c}) on {int(bad_mono.sum())} run(s)"
+                        )
+
     # Verify alleles.parquet remains reference-only (no duplicated sequence columns)
     # and covers 100% of non-empty canonical allele tokens across all 5 fact tables.
     if "alleles.parquet" in manifest["files"]:
@@ -2218,6 +2313,9 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
         .get("n_rows", 0),
         "n_quantitative_ms_rows": manifest["files"]
         .get("quantitative_ms.parquet", {})
+        .get("n_rows", 0),
+        "n_quantitative_ms_runs": manifest["files"]
+        .get("quantitative_ms_runs.parquet", {})
         .get("n_rows", 0),
         "n_samples": manifest["files"]["samples.parquet"]["n_rows"],
         "n_alleles": manifest["files"].get("alleles.parquet", {}).get("n_rows", 0),

@@ -49,6 +49,7 @@ from .curation import (
     allele_to_serotype,
     classify_alkylation_state,
     classify_instrument_family,
+    classify_ion_mobility_mode,
     classify_ms1_resolution_tier,
     classify_search_engine_family,
     expand_allele_components,
@@ -88,6 +89,8 @@ _ACQUISITION_FIELDS = (
     "acquisition_mode",
     "instrument",
     "fragmentation",
+    "ion_mobility_mode",
+    "faims_cv_voltages",
     "prep_protocol",
     "search_mode",
     "search_modifications",
@@ -108,6 +111,7 @@ _UNKNOWN_DEFAULT_ACQUISITION_FIELDS: frozenset[str] = frozenset(
         "search_mode",
         "search_engine_family",
         "alkylation_state",
+        "ion_mobility_mode",
         "fdr_tier",
         "fdr_level",
     }
@@ -146,6 +150,8 @@ _CATEGORICAL_EXPORT_METADATA_COLS: tuple[str, ...] = (
     "ms1_resolution_tier",
     "acquisition_mode",
     "fragmentation",
+    "ion_mobility_mode",
+    "faims_cv_voltages",
     "prep_protocol",
     "search_mode",
     "search_modifications",
@@ -343,6 +349,8 @@ _TRAINING_DEFAULTS = {
     "ms1_resolution_tier": "unknown",
     "acquisition_mode": "",
     "fragmentation": "",
+    "ion_mobility_mode": "unknown",
+    "faims_cv_voltages": "",
     "prep_protocol": "unknown",
     "search_mode": "unknown",
     "search_modifications": "",
@@ -1639,6 +1647,17 @@ def generate_ms_samples_table(
             row["ms1_resolution_tier"] = classify_ms1_resolution_tier(
                 row["instrument"], explicit_tier=explicit_tier
             )
+            explicit_im = (
+                sample.get("ion_mobility_mode")
+                or entry.get("ion_mobility_mode")
+                or acq_entry.get("ion_mobility_mode")
+            )
+            row["ion_mobility_mode"] = classify_ion_mobility_mode(
+                row["instrument"],
+                row["acquisition_mode"],
+                explicit_mode=explicit_im,
+                faims_cv_voltages=row["faims_cv_voltages"],
+            )
             row["search_engine_family"] = classify_search_engine_family(row["search_engine"])
             explicit_alk = (
                 sample.get("alkylation_state")
@@ -1779,6 +1798,8 @@ def _run_curated_sample_attribution(
         "ms1_resolution_tier",
         "acquisition_mode",
         "fragmentation",
+        "ion_mobility_mode",
+        "faims_cv_voltages",
         "prep_protocol",
         "search_mode",
         "search_modifications",
@@ -3142,6 +3163,8 @@ def _run_curated_sample_attribution(
             "ms1_resolution_tier",
             "fragmentation",
             "acquisition_mode",
+            "ion_mobility_mode",
+            "faims_cv_voltages",
             "prep_protocol",
             "ip_antibody",
             "labeling",
@@ -3192,6 +3215,14 @@ def _run_curated_sample_attribution(
             fdr_min, fdr_max, fdr_tier, fdr_lvl = parse_fdr_metadata(
                 fdr_raw, explicit_level=explicit_fdr_lvl
             )
+            faims_cv = _pick("faims_cv_voltages")
+            explicit_im = primary.get("ion_mobility_mode") or fallback.get("ion_mobility_mode")
+            im_mode = classify_ion_mobility_mode(
+                inst,
+                _pick("acquisition_mode"),
+                explicit_mode=explicit_im,
+                faims_cv_voltages=faims_cv,
+            )
             rec = {
                 "instrument": inst,
                 "instrument_type": _classify_instrument(inst),
@@ -3199,6 +3230,8 @@ def _run_curated_sample_attribution(
                 "ms1_resolution_tier": tier,
                 "fragmentation": _pick("fragmentation"),
                 "acquisition_mode": _pick("acquisition_mode"),
+                "ion_mobility_mode": im_mode,
+                "faims_cv_voltages": faims_cv,
                 "prep_protocol": _pick("prep_protocol", "unknown"),
                 "ip_antibody": _pick("ip_antibody"),
                 "labeling": _pick("labeling"),

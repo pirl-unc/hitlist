@@ -24,26 +24,31 @@ studies:
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
     instrument: "Q Exactive HF-X"
+    fragmentation: "HCD"
     acquisition_mode: "DIA"
+    alkylation_state: "alkylated"
+    fdr_tier: "strict_le_1pct"
     prep_protocol: "acid_elution_ip"
     ip_antibody: "W6/32"
-    search_engine: "DIA-NN"
+    search_engine: "FragPipe 22.0 (MSFragger + DIA-NN)"
     pool_overrides:
       matched_bulk_proteomics:
         processing_pathway: "bulk_proteome"
         mhc_construct: "none"
         extraction_method: "whole_cell_lysate"
+        acquisition_mode: "DDA"
         prep_protocol: "enzymatic_digest"
         ip_antibody: "none"
-        search_engine: "IonQuant"
+        search_engine: "FragPipe 22.0 (MSFragger + IonQuant)"
         contrast_group_id: "shapiro_2025_hap1_apm_ko_bulk"
       whole_cell_digest_protein_inference:
         processing_pathway: "bulk_proteome"
         mhc_construct: "none"
         extraction_method: "whole_cell_lysate"
+        acquisition_mode: "DDA"
         prep_protocol: "enzymatic_digest"
         ip_antibody: "none"
-        search_engine: "IonQuant"
+        search_engine: "FragPipe 22.0 (MSFragger + IonQuant)"
         contrast_group_id: "shapiro_2025_hap1_apm_ko_bulk"
     arm_metadata:
       hap1_wildtype:
@@ -166,8 +171,10 @@ studies:
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
     instrument: "Q Exactive HF"
+    fragmentation: "HCD"
     acquisition_mode: "DDA"
     prep_protocol: "acid_elution_ip"
+    search_engine: "PEAKS XPRO;PEAKS Online"
     pool_overrides:
       extracellular_lymph_native_peptidome:
         processing_pathway: "bulk_proteome"
@@ -254,11 +261,12 @@ studies:
     extraction_method: "whole_cell_ip"
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
-    instrument: "Orbitrap Exploris 480"
+    instrument: "Q Exactive HF-X"
+    fragmentation: "HCD"
     acquisition_mode: "DDA"
     prep_protocol: "acid_elution_ip"
     ip_antibody: "W6/32"
-    search_engine: "Proteome Discoverer"
+    search_engine: "Mascot 2.4 (Proteome Discoverer 2.2)"
     arm_metadata:
       mda_mb_231_untreated:
         contrast_group_id: "stopfer_2020_mda_mb_231_baseline"
@@ -561,9 +569,16 @@ studies:
     source_organism: "Mus musculus"
     mhc_species: "Mus musculus"
     instrument: "Orbitrap Fusion Lumos"
+    fragmentation: "HCD"
     acquisition_mode: "TOMAHAQ"
     prep_protocol: "acid_elution_ip"
     ip_antibody: "Y-3;28-14-8S"
+    search_engine: "Proteome Discoverer"
+    pool_overrides:
+      hla_class_i_elution_untargeted_tmt:
+        acquisition_mode: "DDA"
+        fragmentation: "HCD"
+        search_engine: "PEAKS Studio 8.5"
     arm_metadata:
       idadpgkg_mc38_ifn_gamma_control:
         contrast_group_id: "pollock_2021_mc38_idadpgkg"
@@ -2222,9 +2237,10 @@ studies:
     mhc_species: "Homo sapiens"
     instrument: "Orbitrap Fusion Lumos"
     acquisition_mode: "DDA"
+    fdr_tier: "strict_le_1pct"
     prep_protocol: "acid_elution_ip"
     ip_antibody: "B7/21 (anti-HLA-DP)"
-    search_engine: "Proteome Discoverer;Sequest"
+    search_engine: "Mascot 2.5.1; Proteome Discoverer 1.4"
     arm_metadata:
       dp10_a:
         contrast_group_id: "meurer_2021_dp10_dm"
@@ -2479,11 +2495,14 @@ studies:
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
     instrument: "timsTOF fleX"
+    fragmentation: "CID"
     acquisition_mode: "DDA-PASEF"
+    ion_mobility_mode: "TIMS"
+    alkylation_state: "open_cysteinylation"
     ms1_resolution_tier: "high_res"
     prep_protocol: "acid_elution_ip"
     ip_antibody: "W6/32;HB-95"
-    search_engine: "FragPipe;MSFragger;IonQuant"
+    search_engine: "FragPipe 22.0 (MSFragger + MSBooster + Percolator + IonQuant)"
     ms_id_evidence: "msms"
     source_accessions:
       - PXD062985
@@ -2802,7 +2821,12 @@ studies:
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
     instrument: "Orbitrap Exploris 480;Q Exactive"
+    fragmentation: "HCD"
     acquisition_mode: "DDA"
+    ion_mobility_mode: "FAIMS"
+    faims_cv_voltages: "-50;-70"
+    alkylation_state: "mixed"
+    fdr_tier: "strict_le_1pct"
     ms1_resolution_tier: "high_res"
     prep_protocol: "acid_elution_ip"
     ip_antibody: "Strep-Tactin (StrepII-tagged HLA-II)"
@@ -3123,3 +3147,186 @@ studies:
     notes: >
       Mommen 2014 (PMID 24616531, PMC3970485). Single GR EBV-LCL HLA-I elution profiled across
       EThcD and 6 paired fragmentation/SCX methods with Precursor Area, RT, Charge, and q-Value (#1171).
+
+  # ── Wave 3 Landmark MS-Paradigm Coverage Audits (#1272, #1183) ───────────
+  - dataset_id: wilhelm_2021_prosit_proteometools
+    pmid: 34099720
+    study_label: "Wilhelm 2021 — Prosit DL rescoring & ProteomeTools synthetic HLA-I/II library (PXD021013)"
+    ingestion_status: "wave3_landmark_ms_paradigm_audit"
+    quantification_level: "peptide"
+    processing_pathway: "synthetic_ms_library"
+    mhc_construct: "none"
+    extraction_method: "synthetic_pool"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Fusion Lumos"
+    fragmentation: "HCD;CID;EThcD"
+    acquisition_mode: "DDA"
+    search_engine: "MaxQuant;Prosit;Percolator"
+    source_accessions:
+      - PXD021013
+      - PMC8184761
+    organism_name: "Homo sapiens"
+    mhc_class: "I;II"
+    quantification_method: "DDA_MaxQuant_Prosit_MS1_intensity"
+    measured_pools:
+      - synthetic_equimolar_hla_library
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "public_pride_deposit"
+    notes: >
+      Wilhelm et al., Nat Commun 2021 (verified PMID 34099720, PMC8184761; note #1272 listed
+      34088898 which resolves to an unrelated dental paper). Landmark Prosit deep-learning
+      fragmentation rescoring & ProteomeTools non-tryptic synthetic HLA peptide library
+      (PXD021013) anchoring MHC-free MS ionization/flyability bias (Presto Q4, #1183, #1272).
+
+  - dataset_id: phulphagar_2023_timstof_pasef
+    pmid: 37142057
+    study_label: "Phulphagar 2023 — timsTOF SCP DDA-PASEF/dia-PASEF HLA-I/II benchmark"
+    ingestion_status: "wave3_landmark_ms_paradigm_audit"
+    quantification_level: "peptide"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "timsTOF SCP"
+    fragmentation: "CID"
+    acquisition_mode: "DDA-PASEF;DIA-PASEF"
+    ion_mobility_mode: "TIMS"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "FragPipe;MSFragger;Spectronaut"
+    source_accessions:
+      - PMC10326702
+    organism_name: "Homo sapiens"
+    mhc_class: "I;II"
+    quantification_method: "PASEF_LFQ"
+    measured_pools:
+      - hla_class_i_elution
+      - hla_class_ii_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    notes: >
+      Phulphagar et al., Mol Cell Proteomics 2023 (verified PMID 37142057, PMC10326702; note
+      #1272 listed 37433772 which resolves to an unrelated glioblastoma correction). High-sensitivity
+      timsTOF SCP DDA-PASEF and dia-PASEF HLA-I/II immunopeptidomics benchmark (#1272, #1183).
+
+  - dataset_id: klaeger_2021_faims_hla
+    pmid: 34391888
+    study_label: "Klaeger 2021 — FAIMS + high-pH RP fractionation HLA-I/II benchmark"
+    ingestion_status: "wave3_landmark_ms_paradigm_audit"
+    quantification_level: "peptide"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Exploris 480"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    ion_mobility_mode: "FAIMS"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "Spectrum Mill"
+    source_accessions:
+      - PMC8724927
+    organism_name: "Homo sapiens"
+    mhc_class: "I;II"
+    quantification_method: "DDA_SpectrumMill_MS1_area"
+    measured_pools:
+      - hla_class_i_elution
+      - hla_class_ii_elution
+    quantity_kinds:
+      - area
+    measurement_units:
+      - peak_area
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    notes: >
+      Klaeger et al., Mol Cell Proteomics 2021 (verified PMID 34391888, PMC8724927; note #1272
+      listed 33963315 which resolves to a Nature Coronapod episode). FAIMS gas-phase and basic-RP
+      liquid-phase fractionation benchmark across primary cells and tissues (#1272).
+
+  - dataset_id: ouspenskaia_2022_nuorf_faims
+    pmid: 34663921
+    study_label: "Ouspenskaia 2022 — nuORF cancer HLA-I immunopeptidome with FAIMS"
+    ingestion_status: "wave3_landmark_ms_paradigm_audit"
+    quantification_level: "peptide"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Exploris 480"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    ion_mobility_mode: "FAIMS"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "Spectrum Mill"
+    source_accessions:
+      - PMC10198624
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DDA_SpectrumMill_MS1_area"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - area
+    measurement_units:
+      - peak_area
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "public_massive_deposit"
+    notes: >
+      Ouspenskaia et al., Nat Biotechnol 2022 (verified PMID 34663921, PMC10198624; note #1272
+      listed 34920892 which resolves to an epilepsy paper). Non-canonical nuORF HLA-I
+      immunopeptidome profiled with FAIMS on Orbitrap Exploris 480 (#1272).
+
+  - dataset_id: wahle_2023_imbas_diapasef
+    pmid: 38043703
+    study_label: "Wahle 2023 — IMBAS-MS dia-PASEF plasma HLA-I/II atlas"
+    ingestion_status: "wave3_landmark_ms_paradigm_audit"
+    quantification_level: "peptide"
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "timsTOF Ultra;timsTOF SCP"
+    fragmentation: "CID"
+    acquisition_mode: "DIA-PASEF"
+    ion_mobility_mode: "TIMS"
+    prep_protocol: "acid_elution_ip"
+    search_engine: "DIA-NN"
+    source_accessions:
+      - PMC10765297
+    organism_name: "Homo sapiens"
+    mhc_class: "I;II"
+    quantification_method: "DIA_PASEF_LFQ"
+    measured_pools:
+      - hla_class_i_elution
+      - hla_class_ii_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    notes: >
+      Wahle et al., Mol Cell Proteomics 2024 / epub Dec 2023 (verified PMID 38043703, PMC10765297).
+      High-sensitivity IMBAS-MS dia-PASEF plasma immunopeptidomics benchmark (#1272, #1183).

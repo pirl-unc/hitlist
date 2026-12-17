@@ -820,7 +820,7 @@ def test_parse_hap1_supplement_tables_separates_pools_and_preserves_missing(tmp_
     assert erap1_row["acquisition_mode"] == "DIA"
     assert erap1_row["ms1_resolution_tier"] == "high_res"
     assert erap1_row["ip_antibody"] == "W6/32"
-    assert erap1_row["search_engine"] == "DIA-NN"
+    assert erap1_row["search_engine"] == "FragPipe 22.0 (MSFragger + DIA-NN)"
     assert erap1_row["source_sha256"].startswith("e017c1acc7d5fd94")
     assert "PMC12090245.1/mmc6.csv" in erap1_row["source_url"]
     assert erap1_row["contrast_group_id"] == "shapiro_2025_hap1_apm_ko"
@@ -841,7 +841,9 @@ def test_parse_hap1_supplement_tables_separates_pools_and_preserves_missing(tmp_
     assert set(prot_rows["mhc_species"]) == {""}
     assert set(prot_rows["extraction_method"]) == {"whole_cell_lysate"}
     assert set(prot_rows["ip_antibody"]) == {"none"}
-    assert set(prot_rows["search_engine"]) == {"IonQuant"}
+    assert set(prot_rows["acquisition_mode"]) == {"DDA"}
+    assert set(prot_rows["quantification_method"]) == {"DDA_MS1_LFQ"}
+    assert set(prot_rows["search_engine"]) == {"FragPipe 22.0 (MSFragger + IonQuant)"}
     assert set(prot_rows["contrast_group_id"]) == {"shapiro_2025_hap1_apm_ko_bulk"}
     assert all("mhc_binding" in s for s in prot_rows["excluded_processing_stages"])
 
@@ -1989,7 +1991,7 @@ def test_nanaware_and_hap1_pool_and_b2m_control_semantics_817_726(tmp_path: Path
 
 
 def test_shotgun_ms_schema_v4_columns_roundtrip_and_validators(tmp_path: Path):
-    assert SCHEMA_VERSION == 4
+    assert SCHEMA_VERSION == 5
     shotgun_cols = {
         "ms_sample_id",
         "quantification_level",
@@ -2069,7 +2071,7 @@ def test_shotgun_ms_schema_v4_columns_roundtrip_and_validators(tmp_path: Path):
 
     out_pq = tmp_path / "qms_v4.parquet"
     meta = write_quantitative_ms_parquet(frame, out_pq)
-    assert meta["schema_version"] == 4
+    assert meta["schema_version"] == 5
     assert meta["n_imputed_rows"] == 1
     assert meta["n_mbr_rows"] == 1
     assert meta["n_linked_ms_sample_rows"] == 2

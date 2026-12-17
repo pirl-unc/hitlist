@@ -37,6 +37,7 @@ import hashlib
 import json
 import math
 import re
+import sys
 import tempfile
 import urllib.request
 from functools import lru_cache
@@ -46,6 +47,14 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from .curation import (
+    ALKYLATION_STATE_VALUES,
+    FDR_TIER_VALUES,
+    ION_MOBILITY_MODE_VALUES,
+    classify_alkylation_state,
+    classify_ion_mobility_mode,
+    parse_fdr_metadata,
+)
 from .curation_yaml import load_curation_yaml
 from .dataset import dataset_path
 from .downloads import data_dir
@@ -71,7 +80,98 @@ from .processing_assays import (
     LOD_BASIS_VALUES as LOD_BASIS_VALUES,
 )
 
-SCHEMA_VERSION: int = 4
+SCHEMA_VERSION: int = 5
+
+#: Allowed standardized quantification metric kinds for Q3/Q4 deconvolution (#1183).
+QUANT_METRIC_VALUES: frozenset[str] = frozenset(
+    {
+        "ms1_area",
+        "ms1_intensity",
+        "lfq",
+        "maxlfq",
+        "dia_precursor_quantity",
+        "dia_fragment_area",
+        "tmt_reporter",
+        "psm_count",
+        "copies_per_cell",
+        "absolute_fmol",
+        "targeted_transition_area",
+        "ratio_or_fold_change",
+        "unknown",
+    }
+)
+
+#: Allowed per-row quantification evidence provenance kinds (#1183).
+QUANT_EVIDENCE_TYPE_VALUES: frozenset[str] = frozenset(
+    {
+        "msms_direct",
+        "mbr_transfer",
+        "dia_library_match",
+        "targeted_transition",
+        "imputed",
+        "unobserved",
+        "unknown",
+    }
+)
+
+#: Canonical column order for ``quantitative_ms_runs.parquet`` (#1183).
+QUANTITATIVE_MS_RUN_COLUMNS: tuple[str, ...] = (
+    "dataset_id",
+    "pmid",
+    "study_id",
+    "study_label",
+    "run_key",
+    "run_id",
+    "sample_id",
+    "sample_label",
+    "ms_sample_id",
+    "condition_id",
+    "control_condition_id",
+    "mhc_class",
+    "mhc_species",
+    "mhc_allele_set",
+    "measured_pool",
+    "processing_pathway",
+    "instrument",
+    "acquisition_mode",
+    "fragmentation",
+    "alkylation_state",
+    "fdr_tier",
+    "ion_mobility_mode",
+    "faims_cv_voltages",
+    "search_engine",
+    "quantification_method",
+    "quantification_level",
+    "measurement_kind",
+    "measurement_unit",
+    "quantity_scale",
+    "normalization_method",
+    "quant_metric",
+    "split_partition",
+    "n_rows",
+    "n_detected",
+    "n_peptides_detected",
+    "n_missing",
+    "n_zero_reported",
+    "n_censored",
+    "n_imputed",
+    "n_mbr_rows",
+    "reported_lod",
+    "reported_lloq",
+    "empirical_run_min",
+    "p01",
+    "p05",
+    "p10",
+    "p25",
+    "p50",
+    "p75",
+    "p90",
+    "p99",
+    "max_observed",
+    "effective_lod",
+    "effective_lod_basis",
+    "dynamic_range_log10",
+)
 
 #: Allowed quantification granularities for unified quantitative MS records (#1154).
 QUANTIFICATION_LEVEL_VALUES: frozenset[str] = frozenset(
@@ -222,6 +322,14 @@ QUANTITATIVE_MS_COLUMNS: tuple[str, ...] = (
     "identification_qvalue",
     "retention_time_min",
     "ion_mobility_inv_k0",
+    # Sample-level MS acquisition covariates & #1183 deconvolution contract (#1272, #1183)
+    "fragmentation",
+    "alkylation_state",
+    "fdr_tier",
+    "ion_mobility_mode",
+    "faims_cv_voltages",
+    "quant_metric",
+    "quant_evidence_type",
 )
 
 _FLOAT_COLUMNS: frozenset[str] = frozenset(
@@ -301,6 +409,17 @@ def load_quantitative_ms_registry(path: str | Path | None = None) -> dict[str, d
         qlevel = str(entry.get("quantification_level") or "").strip()
         if qlevel and qlevel not in QUANTIFICATION_LEVEL_VALUES:
             raise ValueError(f"Dataset {ds_id!r} declares unknown quantification_level {qlevel!r}")
+        for cov_field, cov_allowed in (
+            ("alkylation_state", set(ALKYLATION_STATE_VALUES)),
+            ("fdr_tier", set(FDR_TIER_VALUES)),
+            ("ion_mobility_mode", set(ION_MOBILITY_MODE_VALUES)),
+        ):
+            cov_val = str(entry.get(cov_field) or "").strip()
+            if cov_val and cov_val not in cov_allowed:
+                raise ValueError(
+                    f"Dataset {ds_id!r} declares unknown {cov_field} {cov_val!r}; "
+                    f"expected one of {sorted(cov_allowed)}"
+                )
         for bool_field in ("is_imputed", "is_match_between_runs"):
             if (
                 bool_field in entry
@@ -723,6 +842,18 @@ def validate_quantitative_ms_frame(df: pd.DataFrame) -> None:
             f"{int(bad_imp_missing.sum())} row(s) mark is_imputed=True while value_status='missing'"
         )
 
+    # #1272 / #1183 MS covariate & deconvolution enum invariants
+    for col, allowed in (
+        ("alkylation_state", set(ALKYLATION_STATE_VALUES)),
+        ("fdr_tier", set(FDR_TIER_VALUES)),
+        ("ion_mobility_mode", set(ION_MOBILITY_MODE_VALUES)),
+        ("quant_metric", set(QUANT_METRIC_VALUES)),
+        ("quant_evidence_type", set(QUANT_EVIDENCE_TYPE_VALUES)),
+    ):
+        invalid = set(df[col].astype("string").fillna("").unique()) - allowed
+        if invalid:
+            raise ValueError(f"Invalid {col} value(s): {sorted(invalid)}")
+
 
 def _apply_partial_pathway_defaults(out: pd.DataFrame) -> None:
     """Populate declarative #1091 pathway, stage, provenance, cell, species & MS defaults."""
@@ -771,6 +902,11 @@ def _apply_partial_pathway_defaults(out: pd.DataFrame) -> None:
     ab_vals = out["ip_antibody"].tolist()
     eng_vals = out["search_engine"].tolist()
     ev_vals = out["ms_id_evidence"].tolist()
+    frag_vals = out["fragmentation"].tolist()
+    alk_vals = out["alkylation_state"].tolist()
+    fdr_vals = out["fdr_tier"].tolist()
+    im_vals = out["ion_mobility_mode"].tolist()
+    faims_vals = out["faims_cv_voltages"].tolist()
 
     asset_cache: dict[str, dict[str, dict[str, str]]] = {}
     ms_cache: dict[int, dict[str, Any]] = {}
@@ -944,6 +1080,72 @@ def _apply_partial_pathway_defaults(out: pd.DataFrame) -> None:
             )
         if not ev_vals[i]:
             ev_vals[i] = "unreported"
+        if not frag_vals[i]:
+            frag_vals[i] = str(
+                arm_ov.get("fragmentation")
+                or pool_ov.get("fragmentation")
+                or entry.get("fragmentation")
+                or ms_fb.get("fragmentation")
+                or ""
+            )
+        if not alk_vals[i] or alk_vals[i] == "unknown":
+            raw_alk = (
+                arm_ov.get("alkylation_state")
+                or pool_ov.get("alkylation_state")
+                or entry.get("alkylation_state")
+                or ms_fb.get("alkylation_state")
+                or ""
+            )
+            alk_vals[i] = (
+                classify_alkylation_state(
+                    arm_ov.get("search_modifications")
+                    or pool_ov.get("search_modifications")
+                    or entry.get("search_modifications")
+                    or ms_fb.get("search_modifications"),
+                    explicit_state=str(raw_alk) if raw_alk else None,
+                )
+                or "unknown"
+            )
+        if not fdr_vals[i] or fdr_vals[i] == "unknown":
+            raw_fdr_tier = str(
+                arm_ov.get("fdr_tier")
+                or pool_ov.get("fdr_tier")
+                or entry.get("fdr_tier")
+                or ms_fb.get("fdr_tier")
+                or ""
+            ).strip()
+            if raw_fdr_tier and raw_fdr_tier in FDR_TIER_VALUES:
+                fdr_vals[i] = raw_fdr_tier
+            else:
+                raw_fdr = (
+                    arm_ov.get("fdr") or pool_ov.get("fdr") or entry.get("fdr") or ms_fb.get("fdr")
+                )
+                _, _, derived_tier, _ = parse_fdr_metadata(
+                    str(raw_fdr) if raw_fdr is not None else None
+                )
+                fdr_vals[i] = derived_tier
+        if not faims_vals[i]:
+            faims_vals[i] = str(
+                arm_ov.get("faims_cv_voltages")
+                or pool_ov.get("faims_cv_voltages")
+                or entry.get("faims_cv_voltages")
+                or ms_fb.get("faims_cv_voltages")
+                or ""
+            ).strip()
+        if not im_vals[i] or im_vals[i] == "unknown":
+            raw_im = (
+                arm_ov.get("ion_mobility_mode")
+                or pool_ov.get("ion_mobility_mode")
+                or entry.get("ion_mobility_mode")
+                or ms_fb.get("ion_mobility_mode")
+                or ""
+            )
+            im_vals[i] = classify_ion_mobility_mode(
+                inst_vals[i],
+                acq_vals[i],
+                explicit_mode=str(raw_im) if raw_im else None,
+                faims_cv_voltages=faims_vals[i],
+            )
 
     out["source_url"] = pd.Series(url_vals, index=out.index, dtype="string")
     out["source_sha256"] = pd.Series(sha_vals, index=out.index, dtype="string")
@@ -974,6 +1176,11 @@ def _apply_partial_pathway_defaults(out: pd.DataFrame) -> None:
     out["ip_antibody"] = pd.Series(ab_vals, index=out.index, dtype="string")
     out["search_engine"] = pd.Series(eng_vals, index=out.index, dtype="string")
     out["ms_id_evidence"] = pd.Series(ev_vals, index=out.index, dtype="string")
+    out["fragmentation"] = pd.Series(frag_vals, index=out.index, dtype="string")
+    out["alkylation_state"] = pd.Series(alk_vals, index=out.index, dtype="string")
+    out["fdr_tier"] = pd.Series(fdr_vals, index=out.index, dtype="string")
+    out["ion_mobility_mode"] = pd.Series(im_vals, index=out.index, dtype="string")
+    out["faims_cv_voltages"] = pd.Series(faims_vals, index=out.index, dtype="string")
 
 
 _QMS_NON_CONTINUOUS_UNITS: frozenset[str] = frozenset(
@@ -1167,6 +1374,936 @@ def _apply_shotgun_metadata_defaults(out: pd.DataFrame) -> None:
                 out.loc[fill_idx, "n_supporting_psms"] = pd.Series(
                     vals[exact_nonneg].astype("int64"), index=fill_idx, dtype="Int64"
                 )
+
+
+def derive_quant_metric(
+    *,
+    quantity_kind: str = "",
+    measurement_unit: str = "",
+    quantification_method: str = "",
+    acquisition_mode: str = "",
+    normalization_method: str = "",
+) -> str:
+    """Derive standardized #1183 ``quant_metric`` from measurement & acquisition metadata."""
+    qk = str(quantity_kind or "").strip().lower()
+    mu = str(measurement_unit or "").strip().lower()
+    qm = str(quantification_method or "").strip().lower()
+    acq = str(acquisition_mode or "").strip().lower()
+    norm = str(normalization_method or "").strip().lower()
+
+    if qk == "psm_count" or mu == "psm_count":
+        return "psm_count"
+    if qk == "copies_per_cell" or mu == "copies_per_cell":
+        return "copies_per_cell"
+    if mu == "fmol":
+        return "absolute_fmol"
+    if qk == "tmt_intensity" or mu == "tmt_reporter_intensity":
+        return "tmt_reporter"
+    if qk in {"ratio_to_control", "log2_fold_change"} or mu in {
+        "fold_change",
+        "log2_fold_change",
+    }:
+        return "ratio_or_fold_change"
+    if any(tok in qm for tok in ("surequant", "mrm", "prm", "srm", "skyline")) or acq in {
+        "prm",
+        "srm",
+        "mrm",
+        "surequant",
+    }:
+        return "targeted_transition_area"
+    if acq in {"dia", "dia-pasef"} or ("dia" in qm and "dda" not in qm):
+        if "fragment" in qm or "ms2" in qm:
+            return "dia_fragment_area"
+        return "dia_precursor_quantity"
+    if (
+        "maxlfq" in qm
+        or "maxlfq" in norm
+        or (qk == "lfq_intensity" and ("ionquant" in qm or "maxquant" in qm))
+    ):
+        return "maxlfq"
+    if qk == "lfq_intensity" or "lfq" in qm:
+        return "lfq"
+    if qk == "area" or mu == "peak_area":
+        return "ms1_area"
+    if qk in {"intensity", "abundance"} or mu in {"arbitrary_intensity", "relative_abundance"}:
+        return "ms1_intensity"
+    return "unknown"
+
+
+def derive_quant_evidence_type(
+    *,
+    value_status: str = "",
+    is_imputed: object = None,
+    is_match_between_runs: object = None,
+    ms_id_evidence: str = "",
+    acquisition_mode: str = "",
+    quantification_method: str = "",
+) -> str:
+    """Derive standardized #1183 ``quant_evidence_type`` without conflating missing/MBR/MS2."""
+    vs = str(value_status or "").strip().lower()
+    if vs in {"missing", "below_lod", "below_lloq", "unsearched", "failed_qc", "non_numeric"}:
+        return "unobserved"
+    if is_imputed is True:
+        return "imputed"
+    ev = str(ms_id_evidence or "").strip().lower()
+    if is_match_between_runs is True or ev == "mbr":
+        return "mbr_transfer"
+    acq = str(acquisition_mode or "").strip().lower()
+    qm = str(quantification_method or "").strip().lower()
+    if acq in {"dia", "dia-pasef"} or ("dia" in qm and "dda" not in qm) or ev == "dia_library":
+        return "dia_library_match"
+    if acq in {"prm", "srm", "mrm", "surequant", "tomahaq"} or any(
+        tok in qm for tok in ("surequant", "mrm", "prm", "srm", "tomahaq", "skyline")
+    ):
+        return "targeted_transition"
+    if ev in {"msms", "msms_and_mbr"}:
+        return "msms_direct"
+    return "unknown"
+
+
+def _apply_deconvolution_metadata_defaults(out: pd.DataFrame) -> None:
+    """Vectorized population of #1183 ``quant_metric`` and ``quant_evidence_type`` defaults."""
+    if out.empty:
+        return
+    kind_col = "quantity_kind" if "quantity_kind" in out.columns else "measurement_kind"
+    if "quant_metric" not in out.columns:
+        out["quant_metric"] = pd.Series("", index=out.index, dtype="string")
+    if "quant_evidence_type" not in out.columns:
+        out["quant_evidence_type"] = pd.Series("", index=out.index, dtype="string")
+
+    qm_s = out["quant_metric"].astype("string").fillna("").str.strip()
+    blank_qm = qm_s.eq("")
+    if blank_qm.any():
+        idx_b = out.index[blank_qm]
+        qk_s = (
+            out.loc[idx_b, kind_col].astype("string").fillna("")
+            if kind_col in out.columns
+            else pd.Series("", index=idx_b, dtype="string")
+        )
+        mu_s = (
+            out.loc[idx_b, "measurement_unit"].astype("string").fillna("")
+            if "measurement_unit" in out.columns
+            else pd.Series("", index=idx_b, dtype="string")
+        )
+        qm_in_s = (
+            out.loc[idx_b, "quantification_method"].astype("string").fillna("")
+            if "quantification_method" in out.columns
+            else pd.Series("", index=idx_b, dtype="string")
+        )
+        acq_s = (
+            out.loc[idx_b, "acquisition_mode"].astype("string").fillna("")
+            if "acquisition_mode" in out.columns
+            else pd.Series("", index=idx_b, dtype="string")
+        )
+        norm_s = (
+            out.loc[idx_b, "normalization_method"].astype("string").fillna("")
+            if "normalization_method" in out.columns
+            else pd.Series("", index=idx_b, dtype="string")
+        )
+        packed = qk_s + "\x1f" + mu_s + "\x1f" + qm_in_s + "\x1f" + acq_s + "\x1f" + norm_s
+        codes, uniques = pd.factorize(packed, sort=False)
+        derived = np.empty(len(uniques), dtype=object)
+        for u_idx, token in enumerate(uniques.tolist()):
+            qk, mu, qm, acq, norm = str(token).split("\x1f")
+            derived[u_idx] = derive_quant_metric(
+                quantity_kind=qk,
+                measurement_unit=mu,
+                quantification_method=qm,
+                acquisition_mode=acq,
+                normalization_method=norm,
+            )
+        qm_s.loc[idx_b] = pd.Series(derived[codes], index=idx_b, dtype="string")
+    out["quant_metric"] = qm_s
+
+    qe_s = out["quant_evidence_type"].astype("string").fillna("").str.strip()
+    blank_qe = qe_s.eq("")
+    if blank_qe.any():
+        idx_e = out.index[blank_qe]
+        imp_s = (
+            _coerce_nullable_bool_series(out.loc[idx_e, "is_imputed"]).astype("string").fillna("")
+            if "is_imputed" in out.columns
+            else pd.Series("", index=idx_e, dtype="string")
+        )
+        mbr_s = (
+            _coerce_nullable_bool_series(out.loc[idx_e, "is_match_between_runs"])
+            .astype("string")
+            .fillna("")
+            if "is_match_between_runs" in out.columns
+            else pd.Series("", index=idx_e, dtype="string")
+        )
+        vs_s = (
+            out.loc[idx_e, "value_status"].astype("string").fillna("")
+            if "value_status" in out.columns
+            else pd.Series("", index=idx_e, dtype="string")
+        )
+        ev_s = (
+            out.loc[idx_e, "ms_id_evidence"].astype("string").fillna("")
+            if "ms_id_evidence" in out.columns
+            else pd.Series("", index=idx_e, dtype="string")
+        )
+        acq_e = (
+            out.loc[idx_e, "acquisition_mode"].astype("string").fillna("")
+            if "acquisition_mode" in out.columns
+            else pd.Series("", index=idx_e, dtype="string")
+        )
+        qm_e = (
+            out.loc[idx_e, "quantification_method"].astype("string").fillna("")
+            if "quantification_method" in out.columns
+            else pd.Series("", index=idx_e, dtype="string")
+        )
+        packed_ev = (
+            vs_s + "\x1f" + imp_s + "\x1f" + mbr_s + "\x1f" + ev_s + "\x1f" + acq_e + "\x1f" + qm_e
+        )
+        ev_codes, ev_uniques = pd.factorize(packed_ev, sort=False)
+        ev_derived = np.empty(len(ev_uniques), dtype=object)
+        for u_idx, token in enumerate(ev_uniques.tolist()):
+            vs, imp, mbr, ev, acq, qm = str(token).split("\x1f")
+            ev_derived[u_idx] = derive_quant_evidence_type(
+                value_status=vs,
+                is_imputed=True if imp == "True" else (False if imp == "False" else None),
+                is_match_between_runs=True
+                if mbr == "True"
+                else (False if mbr == "False" else None),
+                ms_id_evidence=ev,
+                acquisition_mode=acq,
+                quantification_method=qm,
+            )
+        qe_s.loc[idx_e] = pd.Series(ev_derived[ev_codes], index=idx_e, dtype="string")
+    out["quant_evidence_type"] = qe_s
+
+
+_SAMPLE_COVARIATE_BACKFILL_COLS: tuple[str, ...] = (
+    "fragmentation",
+    "alkylation_state",
+    "fdr_tier",
+    "ion_mobility_mode",
+    "faims_cv_voltages",
+)
+_COVARIATE_UNKNOWN_SENTINELS: frozenset[str] = frozenset({"", "unknown"})
+
+
+def _apply_v5_ms_covariate_defaults(out: pd.DataFrame) -> None:
+    """Populate #1272 MS covariates from ``quantitative_ms.yaml`` + PMID overrides on pre-v5 chunks."""
+    if out.empty:
+        return
+    for col in _SAMPLE_COVARIATE_BACKFILL_COLS:
+        if col not in out.columns:
+            default_val = (
+                "unknown" if col in {"alkylation_state", "fdr_tier", "ion_mobility_mode"} else ""
+            )
+            out[col] = pd.Series(default_val, index=out.index, dtype="string")
+
+    # Fast exit if all 5 MS covariate columns are already populated with known values.
+    cur_series: dict[str, pd.Series] = {}
+    needs_map: dict[str, pd.Series] = {}
+    any_needs = False
+    for col in _SAMPLE_COVARIATE_BACKFILL_COLS:
+        cur = out[col].astype("string").fillna("").str.strip()
+        is_enum = col in {"alkylation_state", "fdr_tier", "ion_mobility_mode"}
+        needs = cur.isin(_COVARIATE_UNKNOWN_SENTINELS) if is_enum else cur.eq("")
+        cur_series[col] = cur
+        needs_map[col] = needs
+        if needs.any():
+            any_needs = True
+    if not any_needs:
+        return
+
+    registry = load_quantitative_ms_registry()
+    ds_s = (
+        out["dataset_id"].astype("string").fillna("").str.strip()
+        if "dataset_id" in out.columns
+        else pd.Series("", index=out.index, dtype="string")
+    )
+    pool_s = (
+        out["measured_pool"].astype("string").fillna("").str.strip()
+        if "measured_pool" in out.columns
+        else pd.Series("", index=out.index, dtype="string")
+    )
+    cond_s = (
+        out["condition_id"].astype("string").fillna("").str.strip()
+        if "condition_id" in out.columns
+        else pd.Series("", index=out.index, dtype="string")
+    )
+    pmid_s = (
+        pd.to_numeric(out["pmid"], errors="coerce").astype("Int64").astype("string").fillna("")
+        if "pmid" in out.columns
+        else pd.Series("", index=out.index, dtype="string")
+    )
+    inst_s = (
+        out["instrument"].astype("string").fillna("").str.strip()
+        if "instrument" in out.columns
+        else pd.Series("", index=out.index, dtype="string")
+    )
+    acq_s = (
+        out["acquisition_mode"].astype("string").fillna("").str.strip()
+        if "acquisition_mode" in out.columns
+        else pd.Series("", index=out.index, dtype="string")
+    )
+
+    packed = (
+        ds_s
+        + "\x1f"
+        + pool_s
+        + "\x1f"
+        + cond_s
+        + "\x1f"
+        + pmid_s
+        + "\x1f"
+        + inst_s
+        + "\x1f"
+        + acq_s
+    )
+    codes, uniques = pd.factorize(packed, sort=False)
+    n_u = len(uniques)
+    col_tables = [np.empty(n_u, dtype=object) for _ in _SAMPLE_COVARIATE_BACKFILL_COLS]
+    ms_cache: dict[int, dict[str, Any]] = {}
+    for u_idx, token in enumerate(uniques.tolist()):
+        u_ds, u_pool, u_cond, u_pmid, u_inst, u_acq = str(token).split("\x1f")
+        entry = registry.get(u_ds, {})
+        pool_ov = (entry.get("pool_overrides") or {}).get(u_pool, {})
+        arm_ov = (entry.get("arm_metadata") or {}).get(u_cond, {})
+        ms_fb: dict[str, Any] = {}
+        if u_pmid:
+            p_int = int(u_pmid)
+            if p_int not in ms_cache:
+                ms_cache[p_int] = lookup_pmid_ms_acquisition(p_int)
+            ms_fb = ms_cache[p_int]
+
+        frag = str(
+            arm_ov.get("fragmentation")
+            or pool_ov.get("fragmentation")
+            or entry.get("fragmentation")
+            or ms_fb.get("fragmentation")
+            or ""
+        )
+        raw_alk = (
+            arm_ov.get("alkylation_state")
+            or pool_ov.get("alkylation_state")
+            or entry.get("alkylation_state")
+            or ms_fb.get("alkylation_state")
+            or ""
+        )
+        alk = (
+            classify_alkylation_state(
+                arm_ov.get("search_modifications")
+                or pool_ov.get("search_modifications")
+                or entry.get("search_modifications")
+                or ms_fb.get("search_modifications"),
+                explicit_state=str(raw_alk) if raw_alk else None,
+            )
+            or "unknown"
+        )
+        raw_fdr_tier = str(
+            arm_ov.get("fdr_tier")
+            or pool_ov.get("fdr_tier")
+            or entry.get("fdr_tier")
+            or ms_fb.get("fdr_tier")
+            or ""
+        ).strip()
+        if raw_fdr_tier and raw_fdr_tier in FDR_TIER_VALUES:
+            fdr_tier = raw_fdr_tier
+        else:
+            raw_fdr = (
+                arm_ov.get("fdr") or pool_ov.get("fdr") or entry.get("fdr") or ms_fb.get("fdr")
+            )
+            _, _, fdr_tier, _ = parse_fdr_metadata(str(raw_fdr) if raw_fdr is not None else None)
+        faims_cv = str(
+            arm_ov.get("faims_cv_voltages")
+            or pool_ov.get("faims_cv_voltages")
+            or entry.get("faims_cv_voltages")
+            or ms_fb.get("faims_cv_voltages")
+            or ""
+        ).strip()
+        raw_im = (
+            arm_ov.get("ion_mobility_mode")
+            or pool_ov.get("ion_mobility_mode")
+            or entry.get("ion_mobility_mode")
+            or ms_fb.get("ion_mobility_mode")
+            or ""
+        )
+        im_mode = classify_ion_mobility_mode(
+            u_inst or str(entry.get("instrument") or ms_fb.get("instrument") or ""),
+            u_acq or str(entry.get("acquisition_mode") or ms_fb.get("acquisition_mode") or ""),
+            explicit_mode=str(raw_im) if raw_im else None,
+            faims_cv_voltages=faims_cv,
+        )
+        col_tables[0][u_idx] = frag
+        col_tables[1][u_idx] = alk
+        col_tables[2][u_idx] = fdr_tier
+        col_tables[3][u_idx] = im_mode
+        col_tables[4][u_idx] = faims_cv
+
+    for col_idx, col in enumerate(_SAMPLE_COVARIATE_BACKFILL_COLS):
+        cur = cur_series[col]
+        needs = needs_map[col]
+        is_enum = col in {"alkylation_state", "fdr_tier", "ion_mobility_mode"}
+        if needs.any():
+            needs_pos = np.flatnonzero(needs.to_numpy(dtype=bool))
+            mapped = pd.Series(
+                col_tables[col_idx][codes[needs_pos]],
+                index=out.index[needs_pos],
+                dtype="string",
+            )
+            valid_fill = ~mapped.isin(_COVARIATE_UNKNOWN_SENTINELS) if is_enum else mapped.ne("")
+            if valid_fill.any():
+                idx_fill = mapped.index[valid_fill]
+                cur.loc[idx_fill] = mapped.loc[idx_fill]
+        if is_enum:
+            cur = cur.where(cur.ne(""), "unknown")
+        out[col] = cur
+
+
+def backfill_quantitative_ms_sample_covariates(
+    qms_df: pd.DataFrame,
+    samples_df: pd.DataFrame | None,
+) -> pd.DataFrame:
+    """Backfill blank/unknown MS covariates on ``quantitative_ms`` from ``samples.parquet`` (#1272).
+
+    First joins via canonical ``ms_sample_id -> samples.sample_id``, then falls back
+    for still-blank/unknown cells to unambiguous single-value PMID-level consensus
+    across ``samples_df`` (never arbitrarily picks among conflicting sample values).
+    """
+    if qms_df.empty or samples_df is None or samples_df.empty:
+        return qms_df
+    if "sample_id" not in samples_df.columns:
+        return qms_df
+
+    out = qms_df
+    avail_cols = [c for c in _SAMPLE_COVARIATE_BACKFILL_COLS if c in samples_df.columns]
+    if not avail_cols:
+        return out
+
+    # Ensure target columns exist on qms_df
+    for col in _SAMPLE_COVARIATE_BACKFILL_COLS:
+        if col not in out.columns:
+            default_val = (
+                "unknown" if col in {"alkylation_state", "fdr_tier", "ion_mobility_mode"} else ""
+            )
+            out[col] = pd.Series(default_val, index=out.index, dtype="string")
+
+    s_dedup = samples_df.drop_duplicates(subset=["sample_id"])
+    sid_index = s_dedup["sample_id"].astype("string").fillna("").str.strip()
+    has_ms_sid = "ms_sample_id" in out.columns
+    ms_sid_s = (
+        out["ms_sample_id"].astype("string").fillna("").str.strip()
+        if has_ms_sid
+        else pd.Series("", index=out.index, dtype="string")
+    )
+    linked_mask = ms_sid_s.ne("")
+
+    has_pmid = "pmid" in out.columns and "pmid" in samples_df.columns
+    qms_pmids = pd.to_numeric(out["pmid"], errors="coerce") if has_pmid else None
+    samp_pmids = pd.to_numeric(s_dedup["pmid"], errors="coerce") if has_pmid else None
+
+    for col in avail_cols:
+        cur = out[col].astype("string").fillna("").str.strip()
+        is_enum = col in {"alkylation_state", "fdr_tier", "ion_mobility_mode"}
+        needs = cur.isin(_COVARIATE_UNKNOWN_SENTINELS) if is_enum else cur.eq("")
+        if not needs.any():
+            continue
+        s_vals = s_dedup[col].astype("string").fillna("").str.strip()
+        s_valid = ~s_vals.isin(_COVARIATE_UNKNOWN_SENTINELS) if is_enum else s_vals.ne("")
+        if not s_valid.any():
+            continue
+
+        # 1. Exact ms_sample_id join
+        if linked_mask.any():
+            sid_map = dict(
+                zip(sid_index.loc[s_valid].tolist(), s_vals.loc[s_valid].tolist(), strict=True)
+            )
+            if sid_map:
+                cand_mask = needs & linked_mask
+                mapped = ms_sid_s.loc[cand_mask].map(sid_map)
+                hit = mapped.notna()
+                if hit.any():
+                    hit_idx = mapped.index[hit]
+                    cur.loc[hit_idx] = mapped.loc[hit_idx].astype("string")
+                    needs = cur.isin(_COVARIATE_UNKNOWN_SENTINELS) if is_enum else cur.eq("")
+
+        # 2. Unambiguous single-value PMID-level consensus fallback
+        if needs.any() and has_pmid and qms_pmids is not None and samp_pmids is not None:
+            pmid_sets: dict[int, set[str]] = {}
+            for p_raw, v_str in zip(
+                samp_pmids.loc[s_valid].tolist(), s_vals.loc[s_valid].tolist(), strict=True
+            ):
+                if pd.isna(p_raw):
+                    continue
+                pmid_sets.setdefault(int(p_raw), set()).add(v_str)
+            unambig_pmid_map = {p: next(iter(vs)) for p, vs in pmid_sets.items() if len(vs) == 1}
+            if unambig_pmid_map:
+                cand_mask = needs & qms_pmids.notna()
+                if cand_mask.any():
+                    mapped_p = qms_pmids.loc[cand_mask].astype("int64").map(unambig_pmid_map)
+                    hit_p = mapped_p.notna()
+                    if hit_p.any():
+                        hit_idx = mapped_p.index[hit_p]
+                        cur.loc[hit_idx] = mapped_p.loc[hit_idx].astype("string")
+
+        out[col] = cur
+
+    # Keep ion_mobility_mode synchronized if FAIMS CV voltages were backfilled.
+    if "faims_cv_voltages" in out.columns and "ion_mobility_mode" in out.columns:
+        has_faims_cv = out["faims_cv_voltages"].astype("string").fillna("").str.strip().ne("")
+        im_unk = out["ion_mobility_mode"].astype("string").fillna("").isin({"", "unknown"})
+        fix_faims = has_faims_cv & im_unk
+        if fix_faims.any():
+            out.loc[fix_faims, "ion_mobility_mode"] = "FAIMS"
+
+    return out
+
+
+_RUN_META_FIELDS: tuple[str, ...] = (
+    "pmid",
+    "study_id",
+    "study_label",
+    "run_id",
+    "sample_id",
+    "sample_label",
+    "ms_sample_id",
+    "condition_id",
+    "control_condition_id",
+    "mhc_class",
+    "mhc_species",
+    "mhc_allele_set",
+    "processing_pathway",
+    "instrument",
+    "acquisition_mode",
+    "fragmentation",
+    "alkylation_state",
+    "fdr_tier",
+    "ion_mobility_mode",
+    "faims_cv_voltages",
+    "search_engine",
+    "quantification_method",
+    "quantification_level",
+    "normalization_method",
+    "split_partition",
+)
+
+
+class QuantitativeMsRunStatsAccumulator:
+    """Streaming per-run empirical LoD & quantile accumulator for ``quantitative_ms`` (#1183).
+
+    Groups strictly by ``(dataset_id, run_key, measured_pool, measurement_kind,
+    measurement_unit, quantity_scale, quant_metric)`` so runs with distinct scales
+    or metrics are never mixed inside one ranking / LoD group.
+    """
+
+    def __init__(self) -> None:
+        self._meta: dict[tuple[str, ...], dict[str, Any]] = {}
+        self._counts: dict[tuple[str, ...], list[int]] = {}
+        self._peptides: dict[tuple[str, ...], set[str]] = {}
+        self._values: dict[tuple[str, ...], list[np.ndarray]] = {}
+        self._reported_lod: dict[tuple[str, ...], float] = {}
+        self._reported_lloq: dict[tuple[str, ...], float] = {}
+
+    def update(self, df: pd.DataFrame) -> None:
+        if df.empty:
+            return
+        val_col = "measurement_value" if "measurement_value" in df.columns else "quantitative_value"
+        kind_col = "measurement_kind" if "measurement_kind" in df.columns else "quantity_kind"
+
+        run_id_s = (
+            df["run_id"].astype("string").fillna("").str.strip()
+            if "run_id" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        sample_id_s = (
+            df["sample_id"].astype("string").fillna("").str.strip()
+            if "sample_id" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        run_key_s = run_id_s.where(run_id_s.ne(""), sample_id_s)
+
+        ds_s = (
+            df["dataset_id"].astype("string").fillna("").str.strip()
+            if "dataset_id" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        pool_s = (
+            df["measured_pool"].astype("string").fillna("").str.strip()
+            if "measured_pool" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        kind_s = (
+            df[kind_col].astype("string").fillna("").str.strip()
+            if kind_col in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        unit_s = (
+            df["measurement_unit"].astype("string").fillna("").str.strip()
+            if "measurement_unit" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        scale_s = (
+            df["quantity_scale"].astype("string").fillna("").str.strip()
+            if "quantity_scale" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        if "quant_metric" in df.columns:
+            qmet_s = df["quant_metric"].astype("string").fillna("").str.strip()
+            qmet_s = qmet_s.where(qmet_s.ne(""), "unknown")
+        else:
+            qmet_s = pd.Series("unknown", index=df.index, dtype="string")
+
+        status_s = (
+            df["value_status"].astype("string").fillna("").str.strip()
+            if "value_status" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        vals = (
+            pd.to_numeric(df[val_col], errors="coerce").to_numpy(dtype=np.float64)
+            if val_col in df.columns
+            else np.full(len(df), np.nan, dtype=np.float64)
+        )
+        is_log = scale_s.isin({"log2", "log10"}).to_numpy(dtype=bool)
+        is_obs_status = status_s.eq("observed").to_numpy(dtype=bool)
+        finite_val = np.isfinite(vals)
+        is_detected = is_obs_status & finite_val & (is_log | (vals > 0.0))
+        is_missing = status_s.eq("missing").to_numpy(dtype=bool)
+        is_zero = status_s.eq("zero_reported").to_numpy(dtype=bool)
+        is_censored = status_s.isin({"below_lod", "below_lloq"}).to_numpy(dtype=bool)
+        is_imp = (
+            _coerce_nullable_bool_series(df["is_imputed"]).fillna(False).to_numpy(dtype=bool)
+            if "is_imputed" in df.columns
+            else np.zeros(len(df), dtype=bool)
+        )
+        is_mbr = (
+            _coerce_nullable_bool_series(df["is_match_between_runs"])
+            .fillna(False)
+            .to_numpy(dtype=bool)
+            if "is_match_between_runs" in df.columns
+            else np.zeros(len(df), dtype=bool)
+        )
+        pep_arr = (
+            df["peptide"].astype("string").fillna("").str.strip().to_numpy(dtype=object)
+            if "peptide" in df.columns
+            else np.full(len(df), "", dtype=object)
+        )
+        lod_basis_s = (
+            df["lod_basis"].astype("string").fillna("").str.strip()
+            if "lod_basis" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        lod_vals = (
+            pd.to_numeric(df["lod_value"], errors="coerce").to_numpy(dtype=np.float64)
+            if "lod_value" in df.columns
+            else np.full(len(df), np.nan, dtype=np.float64)
+        )
+        lloq_vals = (
+            pd.to_numeric(df["lloq_value"], errors="coerce").to_numpy(dtype=np.float64)
+            if "lloq_value" in df.columns
+            else np.full(len(df), np.nan, dtype=np.float64)
+        )
+        is_rep_lod = lod_basis_s.eq("reported_lod").to_numpy(dtype=bool) & np.isfinite(lod_vals)
+        is_rep_lloq = lod_basis_s.eq("reported_lloq").to_numpy(dtype=bool) & np.isfinite(lloq_vals)
+
+        key_df = pd.DataFrame(
+            {
+                "dataset_id": ds_s.to_numpy(dtype=object),
+                "run_key": run_key_s.to_numpy(dtype=object),
+                "measured_pool": pool_s.to_numpy(dtype=object),
+                "measurement_kind": kind_s.to_numpy(dtype=object),
+                "measurement_unit": unit_s.to_numpy(dtype=object),
+                "quantity_scale": scale_s.to_numpy(dtype=object),
+                "quant_metric": qmet_s.to_numpy(dtype=object),
+            }
+        )
+        grouped = key_df.groupby(
+            [
+                "dataset_id",
+                "run_key",
+                "measured_pool",
+                "measurement_kind",
+                "measurement_unit",
+                "quantity_scale",
+                "quant_metric",
+            ],
+            sort=False,
+        ).indices
+
+        meta_arrays: dict[str, np.ndarray] = {}
+        for mf in _RUN_META_FIELDS:
+            if mf in df.columns:
+                if mf == "pmid":
+                    meta_arrays[mf] = df[mf].to_numpy(dtype=object)
+                else:
+                    meta_arrays[mf] = (
+                        df[mf].astype("string").fillna("").str.strip().to_numpy(dtype=object)
+                    )
+
+        for key_tuple, pos in grouped.items():
+            key = (
+                tuple(str(k) for k in key_tuple)
+                if isinstance(key_tuple, tuple)
+                else (str(key_tuple),)
+            )
+            if key not in self._counts:
+                # [n_rows, n_detected, n_missing, n_zero_reported, n_censored, n_imputed, n_mbr]
+                self._counts[key] = [0, 0, 0, 0, 0, 0, 0]
+                self._peptides[key] = set()
+                self._values[key] = []
+                first_idx = int(pos[0])
+                m_dict: dict[str, Any] = {}
+                for mf in _RUN_META_FIELDS:
+                    if mf in meta_arrays:
+                        v = meta_arrays[mf][first_idx]
+                        if mf == "pmid":
+                            m_dict[mf] = pd.NA if pd.isna(v) else int(v)
+                        else:
+                            m_dict[mf] = str(v)
+                    else:
+                        m_dict[mf] = pd.NA if mf == "pmid" else ""
+                self._meta[key] = m_dict
+            else:
+                m_dict = self._meta[key]
+                first_idx = int(pos[0])
+                for mf in _RUN_META_FIELDS:
+                    if mf in meta_arrays and mf != "pmid" and not m_dict[mf]:
+                        cand = str(meta_arrays[mf][first_idx])
+                        if cand:
+                            m_dict[mf] = cand
+
+            cnt = self._counts[key]
+            det_sub = is_detected[pos]
+            cnt[0] += len(pos)
+            n_det = int(det_sub.sum())
+            cnt[1] += n_det
+            cnt[2] += int(is_missing[pos].sum())
+            cnt[3] += int(is_zero[pos].sum())
+            cnt[4] += int(is_censored[pos].sum())
+            cnt[5] += int(is_imp[pos].sum())
+            cnt[6] += int(is_mbr[pos].sum())
+
+            if n_det > 0:
+                det_pos = pos[det_sub]
+                self._values[key].append(vals[det_pos].copy())
+                pep_set = self._peptides[key]
+                for p in pep_arr[det_pos]:
+                    if p:
+                        pep_set.add(sys.intern(str(p)))
+
+            rep_lod_sub = is_rep_lod[pos]
+            if rep_lod_sub.any():
+                min_lod = float(np.min(lod_vals[pos[rep_lod_sub]]))
+                prev = self._reported_lod.get(key)
+                if prev is None or min_lod < prev:
+                    self._reported_lod[key] = min_lod
+
+            rep_lloq_sub = is_rep_lloq[pos]
+            if rep_lloq_sub.any():
+                min_lloq = float(np.min(lloq_vals[pos[rep_lloq_sub]]))
+                prev_q = self._reported_lloq.get(key)
+                if prev_q is None or min_lloq < prev_q:
+                    self._reported_lloq[key] = min_lloq
+
+    def to_frame(self) -> pd.DataFrame:
+        """Materialize canonical sorted ``quantitative_ms_runs`` DataFrame."""
+        if not self._counts:
+            data: dict[str, Any] = {}
+            int_cols = {
+                "pmid",
+                "n_rows",
+                "n_detected",
+                "n_peptides_detected",
+                "n_missing",
+                "n_zero_reported",
+                "n_censored",
+                "n_imputed",
+                "n_mbr_rows",
+            }
+            flt_cols = {
+                "reported_lod",
+                "reported_lloq",
+                "empirical_run_min",
+                "p01",
+                "p05",
+                "p10",
+                "p25",
+                "p50",
+                "p75",
+                "p90",
+                "p99",
+                "max_observed",
+                "effective_lod",
+                "dynamic_range_log10",
+            }
+            for col in QUANTITATIVE_MS_RUN_COLUMNS:
+                if col in int_cols:
+                    data[col] = pd.Series(dtype="Int64")
+                elif col in flt_cols:
+                    data[col] = pd.Series(dtype="float64")
+                else:
+                    data[col] = pd.Series(dtype="string")
+            return pd.DataFrame(data)
+
+        rows: list[dict[str, Any]] = []
+        quantile_probs = (0.01, 0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.99)
+        for key in sorted(self._counts):
+            ds_id, run_key, pool, m_kind, m_unit, q_scale, q_metric = key
+            cnt = self._counts[key]
+            m = self._meta[key]
+            rep_lod = self._reported_lod.get(key, math.nan)
+            rep_lloq = self._reported_lloq.get(key, math.nan)
+
+            val_chunks = self._values[key]
+            if val_chunks:
+                arr = np.concatenate(val_chunks) if len(val_chunks) > 1 else val_chunks[0]
+                emp_min = float(np.min(arr))
+                max_obs = float(np.max(arr))
+                p01, p05, p10, p25, p50, p75, p90, p99 = (
+                    float(q) for q in np.quantile(arr, quantile_probs)
+                )
+            else:
+                emp_min = max_obs = p01 = p05 = p10 = p25 = p50 = p75 = p90 = p99 = math.nan
+
+            if math.isfinite(rep_lod):
+                eff_lod = rep_lod
+                eff_basis = "reported_lod"
+            elif math.isfinite(rep_lloq):
+                eff_lod = rep_lloq
+                eff_basis = "reported_lloq"
+            elif math.isfinite(emp_min):
+                eff_lod = emp_min
+                eff_basis = "empirical_run_min"
+            else:
+                eff_lod = math.nan
+                eff_basis = "unavailable"
+
+            dyn_range = math.nan
+            if cnt[1] >= 2 and math.isfinite(p01) and math.isfinite(max_obs):
+                if q_scale == "log2":
+                    dyn_range = (max_obs - p01) * math.log10(2.0)
+                elif q_scale == "log10":
+                    dyn_range = max_obs - p01
+                elif p01 > 0.0 and max_obs > 0.0:
+                    dyn_range = math.log10(max_obs / p01)
+
+            row: dict[str, Any] = {
+                "dataset_id": ds_id,
+                "pmid": m["pmid"],
+                "study_id": m["study_id"]
+                or (f"pmid:{m['pmid']}" if not pd.isna(m["pmid"]) else f"dataset:{ds_id}"),
+                "study_label": m["study_label"],
+                "run_key": run_key,
+                "run_id": m["run_id"],
+                "sample_id": m["sample_id"],
+                "sample_label": m["sample_label"],
+                "ms_sample_id": m["ms_sample_id"],
+                "condition_id": m["condition_id"],
+                "control_condition_id": m["control_condition_id"],
+                "mhc_class": m["mhc_class"],
+                "mhc_species": m["mhc_species"],
+                "mhc_allele_set": m["mhc_allele_set"],
+                "measured_pool": pool,
+                "processing_pathway": m["processing_pathway"],
+                "instrument": m["instrument"],
+                "acquisition_mode": m["acquisition_mode"],
+                "fragmentation": m["fragmentation"],
+                "alkylation_state": m["alkylation_state"] or "unknown",
+                "fdr_tier": m["fdr_tier"] or "unknown",
+                "ion_mobility_mode": m["ion_mobility_mode"] or "unknown",
+                "faims_cv_voltages": m["faims_cv_voltages"],
+                "search_engine": m["search_engine"],
+                "quantification_method": m["quantification_method"],
+                "quantification_level": m["quantification_level"] or "unknown",
+                "measurement_kind": m_kind,
+                "measurement_unit": m_unit,
+                "quantity_scale": q_scale,
+                "normalization_method": m["normalization_method"],
+                "quant_metric": q_metric,
+                "split_partition": m["split_partition"],
+                "n_rows": cnt[0],
+                "n_detected": cnt[1],
+                "n_peptides_detected": len(self._peptides[key]),
+                "n_missing": cnt[2],
+                "n_zero_reported": cnt[3],
+                "n_censored": cnt[4],
+                "n_imputed": cnt[5],
+                "n_mbr_rows": cnt[6],
+                "reported_lod": rep_lod,
+                "reported_lloq": rep_lloq,
+                "empirical_run_min": emp_min,
+                "p01": p01,
+                "p05": p05,
+                "p10": p10,
+                "p25": p25,
+                "p50": p50,
+                "p75": p75,
+                "p90": p90,
+                "p99": p99,
+                "max_observed": max_obs,
+                "effective_lod": eff_lod,
+                "effective_lod_basis": eff_basis,
+                "dynamic_range_log10": dyn_range,
+            }
+            rows.append(row)
+
+        out = pd.DataFrame(rows, columns=list(QUANTITATIVE_MS_RUN_COLUMNS))
+        for col in (
+            "pmid",
+            "n_rows",
+            "n_detected",
+            "n_peptides_detected",
+            "n_missing",
+            "n_zero_reported",
+            "n_censored",
+            "n_imputed",
+            "n_mbr_rows",
+        ):
+            out[col] = pd.to_numeric(out[col], errors="coerce").astype("Int64")
+        for col in (
+            "reported_lod",
+            "reported_lloq",
+            "empirical_run_min",
+            "p01",
+            "p05",
+            "p10",
+            "p25",
+            "p50",
+            "p75",
+            "p90",
+            "p99",
+            "max_observed",
+            "effective_lod",
+            "dynamic_range_log10",
+        ):
+            out[col] = pd.to_numeric(out[col], errors="coerce").astype("float64")
+        for col in QUANTITATIVE_MS_RUN_COLUMNS:
+            if col not in {
+                "pmid",
+                "n_rows",
+                "n_detected",
+                "n_peptides_detected",
+                "n_missing",
+                "n_zero_reported",
+                "n_censored",
+                "n_imputed",
+                "n_mbr_rows",
+                "reported_lod",
+                "reported_lloq",
+                "empirical_run_min",
+                "p01",
+                "p05",
+                "p10",
+                "p25",
+                "p50",
+                "p75",
+                "p90",
+                "p99",
+                "max_observed",
+                "effective_lod",
+                "dynamic_range_log10",
+            }:
+                out[col] = out[col].astype("string").fillna("")
+        return out
+
+
+def summarize_quantitative_ms_runs(qms_df: pd.DataFrame) -> pd.DataFrame:
+    """Compute per-run empirical LoD and distribution quantile summary table (#1183)."""
+    acc = QuantitativeMsRunStatsAccumulator()
+    acc.update(qms_df)
+    return acc.to_frame()
 
 
 _NON_LINKABLE_POOLS: frozenset[str] = frozenset(
@@ -1464,6 +2601,7 @@ def _finalize_quantitative_frame(df: pd.DataFrame) -> pd.DataFrame:
     out["mhc_allele_set"] = canonicalize_mhc_allele_set_series(out["mhc_allele_set"])
     _apply_partial_pathway_defaults(out)
     _apply_shotgun_metadata_defaults(out)
+    _apply_deconvolution_metadata_defaults(out)
     _apply_quantitative_ms_lod_defaults(out)
     validate_quantitative_ms_frame(out)
     return out
@@ -1725,7 +2863,9 @@ def normalize_hap1_quantitative_package(package_dir: str | Path) -> pd.DataFrame
                 else str(c_info.get("mhc_class") or "I"),
                 "mhc_allele_set": allele_set_val,
                 "measured_pool": pool_val,
-                "quantification_method": "DIA_LFQ",
+                "quantification_method": "DDA_MS1_LFQ"
+                if ("proteomics" in pool_val or "protein_inference" in pool_val)
+                else "DIA_LFQ",
                 "peptide": str(row.get("peptide_sequence") or "").strip().upper(),
                 "peptide_modifications_raw": "",
                 "parent_protein_raw": str(row.get("parent_label_raw") or ""),
@@ -1968,6 +3108,7 @@ def write_quantitative_ms_parquet(
     if samples_df is not None:
         if not combined.empty and not samples_df.empty:
             combined["ms_sample_id"] = resolve_quantitative_ms_sample_links(combined, samples_df)
+            combined = backfill_quantitative_ms_sample_covariates(combined, samples_df)
         validate_quantitative_ms_sample_links(combined, samples_df)
         ms_sample_link_status = (
             "resolved_against_samples_parquet"
@@ -2040,7 +3181,7 @@ def load_quantitative_ms(
                     )
 
     df = pd.read_parquet(target)
-    # Backward compatibility with pre-v4 Parquet files lacking #1154 shotgun columns.
+    # Backward compatibility with pre-v5 Parquet files lacking #1154/#1272/#1183 columns.
     for col in QUANTITATIVE_MS_COLUMNS:
         if col not in df.columns:
             if col in _FLOAT_COLUMNS:
@@ -2049,7 +3190,14 @@ def load_quantitative_ms(
                 df[col] = pd.Series(pd.NA, index=df.index, dtype="Int64")
             elif col in _BOOL_COLUMNS:
                 df[col] = pd.Series(pd.NA, index=df.index, dtype="boolean")
-            elif col == "quantification_level":
+            elif col in {
+                "quantification_level",
+                "alkylation_state",
+                "fdr_tier",
+                "ion_mobility_mode",
+                "quant_metric",
+                "quant_evidence_type",
+            }:
                 df[col] = pd.Series("unknown", index=df.index, dtype="string")
             else:
                 df[col] = pd.Series("", index=df.index, dtype="string")
@@ -2131,6 +3279,9 @@ def summarize_quantitative_ms(df: pd.DataFrame) -> dict[str, Any]:
             "counts_by_pathway": {},
             "counts_by_lod_basis": {},
             "counts_by_quantification_level": {},
+            "counts_by_quant_metric": {},
+            "counts_by_quant_evidence_type": {},
+            "counts_by_ion_mobility_mode": {},
             "n_rows_with_lod_value": 0,
             "n_rows_with_lloq_value": 0,
             "n_imputed_rows": 0,
@@ -2224,6 +3375,21 @@ def summarize_quantitative_ms(df: pd.DataFrame) -> dict[str, Any]:
             str(k): int(v) for k, v in df["quantification_level"].value_counts().items()
         }
         if "quantification_level" in df.columns
+        else {},
+        "counts_by_quant_metric": {
+            str(k): int(v) for k, v in df["quant_metric"].value_counts().items()
+        }
+        if "quant_metric" in df.columns
+        else {},
+        "counts_by_quant_evidence_type": {
+            str(k): int(v) for k, v in df["quant_evidence_type"].value_counts().items()
+        }
+        if "quant_evidence_type" in df.columns
+        else {},
+        "counts_by_ion_mobility_mode": {
+            str(k): int(v) for k, v in df["ion_mobility_mode"].value_counts().items()
+        }
+        if "ion_mobility_mode" in df.columns
         else {},
         "n_rows_with_lod_value": int(df["lod_value"].notna().sum())
         if "lod_value" in df.columns
@@ -6559,7 +7725,9 @@ def parse_hap1_supplement_tables(source_dir: str | Path) -> pd.DataFrame:
                             else str(ctx.get("mhc_class") or "I"),
                             "mhc_allele_set": hap1_allele_set,
                             "measured_pool": pool,
-                            "quantification_method": "DIA_LFQ",
+                            "quantification_method": "DDA_MS1_LFQ"
+                            if ("proteomics" in pool or "protein_inference" in pool)
+                            else "DIA_LFQ",
                             "peptide": pep,
                             "peptide_modifications_raw": "",
                             "parent_protein_raw": parent,
@@ -8946,6 +10114,16 @@ MOMMEN_2014_FRAGMENTATION_SHEETS: tuple[str, ...] = (
     "SCX EThcD",
 )
 
+_MOMMEN_2014_SHEET_FRAGMENTATION: dict[str, str] = {
+    "CID-FT": "CID",
+    "HCD": "HCD",
+    "ETD-FT": "ETD",
+    "Sequential CIDHCD": "CID;HCD",
+    "EThcD": "EThcD",
+    "SCX sequential CIDHCD": "CID;HCD",
+    "SCX EThcD": "EThcD",
+}
+
 MOMMEN_2014_GR_HLA_2DIGIT = "HLA-A*01;HLA-A*03;HLA-B*07;HLA-B*27;HLA-C*02;HLA-C*07"
 
 
@@ -9372,6 +10550,7 @@ def parse_mommen_2014_gr_ethcd_workbook(source_dir: str | Path) -> pd.DataFrame:
                     "mhc_allele_set": MOMMEN_2014_GR_HLA_2DIGIT,
                     "mhc_construct": "native_endogenous",
                     "ip_antibody": "W6/32",
+                    "fragmentation": _MOMMEN_2014_SHEET_FRAGMENTATION.get(sheet, "EThcD"),
                     "measured_pool": "hla_class_i_elution",
                     "quantification_method": "DDA_PD_precursor_area",
                     "peptide": k_peps,
