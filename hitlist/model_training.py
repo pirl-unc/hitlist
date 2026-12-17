@@ -357,7 +357,7 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
 
     n_rows = len(result)
     if n_rows == 0:
-        from .binding_assay_context import UNIT_REVIEW_COLUMNS
+        from .binding_assay_context import TARGET_REVIEW_COLUMNS, UNIT_REVIEW_COLUMNS
 
         result["binding_endpoint_family"] = pd.Series(dtype="string")
         result["standardized_value"] = pd.Series(dtype="float64")
@@ -367,7 +367,7 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
         result["normalized_inequality"] = pd.Series(dtype="string")
         if "study_id" not in result.columns:
             result["study_id"] = pd.Series(dtype="string")
-        for col in UNIT_REVIEW_COLUMNS:
+        for col in (*UNIT_REVIEW_COLUMNS, *TARGET_REVIEW_COLUMNS):
             if col not in result.columns:
                 result[col] = pd.Series(dtype="string")
         return result
@@ -538,6 +538,10 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
         from .binding_assay_context import review_binding_units
 
         result = review_binding_units(result)
+    if "target_review_status" not in result.columns:
+        from .binding_assay_context import review_binding_targets
+
+        result = review_binding_targets(result)
     from .binding_assay_context import canonical_binding_study_id
 
     if "study_id" not in result.columns:
@@ -599,6 +603,7 @@ def _prepare_quantitative_binding_task(
     from .binding_assay_context import (
         CENSOR_REVIEW_COLUMNS,
         METHOD_REVIEW_COLUMNS,
+        TARGET_REVIEW_COLUMNS,
         UNIT_REVIEW_COLUMNS,
     )
     from .kim2014 import KIM2014_PROVENANCE_COLUMNS
@@ -611,6 +616,7 @@ def _prepare_quantitative_binding_task(
                 *METHOD_REVIEW_COLUMNS,
                 *CENSOR_REVIEW_COLUMNS,
                 *UNIT_REVIEW_COLUMNS,
+                *TARGET_REVIEW_COLUMNS,
                 *NETMHCSTABPAN_PROVENANCE_COLUMNS,
                 *KIM2014_PROVENANCE_COLUMNS,
             )
@@ -732,6 +738,11 @@ def _prepare_quantitative_binding_task(
         if "unit_qc_flag" in qualified.columns
         else np.full(len(qualified), "", dtype=object)
     )
+    target_review_statuses = (
+        qualified["target_review_status"].astype("string").fillna("").to_numpy(dtype=object)
+        if "target_review_status" in qualified.columns
+        else np.full(len(qualified), "", dtype=object)
+    )
     excluded_partitions = {
         str(p).strip() for p in (exclude_benchmark_partitions or ()) if str(p).strip()
     }
@@ -781,6 +792,16 @@ def _prepare_quantitative_binding_task(
             continue
         if fam not in allowed_endpoint_set:
             reasons.append(f"endpoint_not_selected:{fam}")
+            resolved_alleles.append("")
+            completeness_vals.append("")
+            resolved_classes.append("")
+            resolved_species.append("")
+            continue
+        if (
+            task_name == "mhc_stability"
+            and target_review_statuses[idx] == "non_pmhc_stability_target_excluded"
+        ):
+            reasons.append("non_pmhc_stability_target")
             resolved_alleles.append("")
             completeness_vals.append("")
             resolved_classes.append("")

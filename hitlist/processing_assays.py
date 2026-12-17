@@ -77,6 +77,10 @@ PROCESSING_PATHWAY_VALUES: frozenset[str] = frozenset(
         "allele_chaperone_dependence",
         "purified_mhc_binding",
         "purified_mhc_stability",
+        "cellular_mhc_binding",
+        "cellular_mhc_stability",
+        "lysate_mhc_binding",
+        "lysate_mhc_stability",
         "innate_receptor_binding",
         "innate_receptor_activation",
         "synthetic_ms_library",
@@ -230,6 +234,40 @@ DEFAULT_PATHWAY_STAGES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "endolysosomal_proteolysis",
             "cd74_clip",
             "hla_dm_do_editing",
+            "ms_detection",
+        ),
+    ),
+    "cellular_mhc_binding": (
+        ("mhc_binding",),
+        (
+            "proteasome",
+            "cytosolic_peptidases",
+            "tap_transport",
+            "ms_detection",
+        ),
+    ),
+    "cellular_mhc_stability": (
+        ("mhc_binding",),
+        (
+            "proteasome",
+            "cytosolic_peptidases",
+            "tap_transport",
+            "ms_detection",
+        ),
+    ),
+    "lysate_mhc_binding": (
+        ("mhc_binding",),
+        (
+            "proteasome",
+            "tap_transport",
+            "ms_detection",
+        ),
+    ),
+    "lysate_mhc_stability": (
+        ("mhc_binding",),
+        (
+            "proteasome",
+            "tap_transport",
             "ms_detection",
         ),
     ),
@@ -420,6 +458,7 @@ ASSAY_VALUE_STATUS_VALUES: frozenset[str] = frozenset(
         "failed_qc",
         "unsearched",
         "non_numeric",
+        "predicted_not_measured",
     }
 )
 
@@ -1028,7 +1067,8 @@ def validate_processing_assays_frame(df: pd.DataFrame) -> None:
             f"Stringified null token(s) in processing_assays.mhc_allele_set: {sorted(set(bad_null_alleles))}"
         )
 
-    # Invariant: missing rows must have NaN quant_value (never coerced to 0.0).
+    # Invariant: missing and predicted_not_measured rows must have NaN quant_value
+    # (missing is never coerced to 0.0; in-silico predictions never enter measured quant_value, #1210).
     status_s = df["value_status"].astype("string").fillna("")
     vals = pd.to_numeric(df["quant_value"], errors="coerce")
     bad_missing = status_s.eq("missing") & vals.notna()
@@ -1036,6 +1076,19 @@ def validate_processing_assays_frame(df: pd.DataFrame) -> None:
         raise ValueError(
             f"{int(bad_missing.sum())} row(s) have value_status='missing' with non-NaN "
             "quant_value; missing entries must never be coerced to zero"
+        )
+    bad_pred_val = status_s.eq("predicted_not_measured") & vals.notna()
+    if bad_pred_val.any():
+        raise ValueError(
+            f"{int(bad_pred_val.sum())} row(s) have value_status='predicted_not_measured' "
+            "with non-NaN quant_value; predictions must not populate measured values (#1210)"
+        )
+    elig_s = df["eligibility_status"].astype("string").fillna("")
+    bad_pred_elig = status_s.eq("predicted_not_measured") & elig_s.eq("admitted")
+    if bad_pred_elig.any():
+        raise ValueError(
+            f"{int(bad_pred_elig.sum())} row(s) have value_status='predicted_not_measured' "
+            "marked eligibility_status='admitted' (#1210)"
         )
 
     # Invariant: is_spliced must be consistent with splice_type.
@@ -2157,15 +2210,50 @@ def parse_deeptap_ds868_table(xlsx_path: str | Path) -> pd.DataFrame:
     return _finalize_processing_assays_frame(pd.DataFrame(rows))
 
 
-def parse_marijt_2018_teipp_xml(xml_path: str | Path) -> pd.DataFrame:
-    """Parse Marijt 2018 (PMID 30115740, PMC6122969) Table 1 human TAP-deficient TEIPP panel (#1093)."""
-    from .quantitative_ms import parse_quantitative_cell
+def _registry_display_host(dataset_id: str) -> str:
+    """Resolve display host ``cell_line_name`` from ``processing_assays.yaml`` (#1245)."""
+    reg = load_processing_assays_registry().get(dataset_id, {})
+    return str(reg.get("cell_line_name") or "").strip()
 
+
+_MARIJT_2018_EXPERIMENTAL_SUPPORT: dict[str, str] = {
+    "p14": "tcell_tetramer_and_t2_binding_and_518a2_tap1_ko",
+    "p29": "tcell_tetramer_and_t2_binding_failed",
+    "p34": "tcell_tetramer_and_t2_binding_positive",
+    "p35": "tcell_tetramer_and_t2_binding_positive",
+    "p55": "tcell_tetramer_and_t2_binding_positive",
+}
+
+
+def parse_marijt_2018_teipp_xml(xml_path: str | Path) -> pd.DataFrame:
+    """Parse Marijt 2018 (PMID 30115740, PMC6122969) Table 1 TEIPP candidate panel (#1093, #1210).
+
+    Table 1 column 5 ('HLA-A2 affinity (IC50)c') is explicitly annotated in
+    Table 1 footnote c as NetMHC predicted HLA-A*02:01 binding affinity rather
+    than an experimental capture/binding measurement. Predictions are therefore
+    excluded from measured supervision (``quant_value=NaN``,
+    ``value_status='predicted_not_measured'``,
+    ``eligibility_status='excluded_in_silico_prediction'``) while preserving the
+    raw candidate values, footnote provenance, and per-candidate experimental
+    validation tier in ``source_locator`` (#1210).
+    """
     path = Path(xml_path)
     xml_txt = path.read_text(encoding="utf-8", errors="replace")
     tables = re.findall(r"<table-wrap[^>]*>(.*?)</table-wrap>", xml_txt, re.S)
     if not tables:
         raise ValueError(f"{path.name} contains no <table-wrap> elements")
+
+    foot_match = re.search(r"<table-wrap-foot[^>]*>(.*?)</table-wrap-foot>", tables[0], re.S)
+    foot_text = (
+        re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", foot_match.group(1))).strip()
+        if foot_match
+        else ""
+    )
+    footnote_provenance = (
+        "footnote_c=predicted_hla_a2_affinity_confirmed"
+        if "predicted" in foot_text.casefold()
+        else "footnote_c=predicted_hla_a2_affinity_curated"
+    )
 
     reg = load_processing_assays_registry().get("marijt_2018_teipp_panel", {})
     rows: list[dict[str, Any]] = []
@@ -2192,7 +2280,10 @@ def parse_marijt_2018_teipp_xml(xml_path: str | Path) -> pd.DataFrame:
             continue
         tissue_scope = cells[5] if len(cells) > 5 else ""
         tcell_rep = cells[8] if len(cells) > 8 else ""
-        q_val, q_raw, v_status, _lod, _lloq = parse_quantitative_cell(raw_ic50)
+        exp_support = _MARIJT_2018_EXPERIMENTAL_SUPPORT.get(
+            cand_id.lower(), "tcell_tetramer_screen_only"
+        )
+        raw_text = str(raw_ic50 or "").strip()
         rid = _deterministic_assay_record_id("marijt_2018_teipp_panel", (path.name, cand_id, pep))
         rows.append(
             {
@@ -2200,40 +2291,45 @@ def parse_marijt_2018_teipp_xml(xml_path: str | Path) -> pd.DataFrame:
                 "dataset_id": "marijt_2018_teipp_panel",
                 "pmid": reg.get("pmid", 30115740),
                 "doi": str(reg.get("doi") or "10.1084/jem.20180577"),
-                "study_label": str(reg.get("study_label") or "Marijt 2018 TEIPP"),
+                "study_label": str(
+                    reg.get("study_label")
+                    or "Marijt 2018 — Table 1 in-silico-predicted TEIPP candidates (not measured capture)"
+                ),
                 "source_accession": "PMC6122969",
                 "source_file": path.name,
-                "source_locator": f"Table1:r{r_idx}:{cand_id};tissue={tissue_scope};tcell_repertoire={tcell_rep}",
-                "processing_pathway": "endogenous_whole_cell",
-                "active_machinery": "B2M;ERAP1;MHC;TAPBP",
-                "absent_machinery": "TAP1;TAP2",
-                "mhc_construct": "native_endogenous",
-                "extraction_method": "whole_cell_ip",
+                "source_locator": (
+                    f"Table1:r{r_idx}:{cand_id};tissue={tissue_scope};"
+                    f"tcell_repertoire={tcell_rep};{footnote_provenance};"
+                    f"experimental_support={exp_support}"
+                ),
+                "processing_pathway": "unknown",
+                "active_machinery": "",
+                "absent_machinery": "",
+                "mhc_construct": "unknown",
+                "extraction_method": "unknown",
                 "organism_name": "Homo sapiens",
                 "source_organism": "Homo sapiens",
                 "mhc_species": "Homo sapiens",
-                "cell_line_name": "518A2",
-                "source_tissue": "Melanoma",
+                "cell_line_name": "",
+                "source_tissue": "",
                 "mhc_class": "I",
                 "mhc_allele_set": "HLA-A*02:01",
-                "contrast_group_id": "marijt_2018_518a2_tap1_ko_teipp",
-                "arm_id": f"518a2_tap1_ko_{cur_group}",
-                "control_arm_id": "518a2_tap_proficient_wt",
-                "perturbation_target": "TAP1",
-                "perturbation_mode": "knockout",
+                "contrast_group_id": "marijt_2018_table1_teipp_candidates",
+                "arm_id": f"table1_candidate_{cur_group}",
+                "control_arm_id": "",
+                "perturbation_target": "",
+                "perturbation_mode": "",
                 "peptide": pep,
                 "substrate_uniprot": uniprot,
                 "substrate_id": gene,
-                "endpoint": "mhc_capture_detection",
-                "assay_method": "tap_deficient_teipp_screen_hla_a2_ic50",
-                "quant_value": q_val,
-                "quant_raw": q_raw,
+                "endpoint": "other",
+                "assay_method": "in_silico_netmhc_predicted_hla_a2_ic50",
+                "quant_value": float("nan"),
+                "quant_raw": raw_text,
                 "quant_unit": "nM",
-                "qualifier": "=" if v_status in {"observed", "zero_reported"} else "",
-                "value_status": v_status,
-                "eligibility_status": "admitted"
-                if v_status in {"observed", "zero_reported"}
-                else "retained_non_observed",
+                "qualifier": "",
+                "value_status": "predicted_not_measured",
+                "eligibility_status": "excluded_in_silico_prediction",
             }
         )
     return _finalize_processing_assays_frame(pd.DataFrame(rows))
@@ -3734,7 +3830,7 @@ def parse_huisman_2023_hlae_nkg2x(xlsx_path: str | Path) -> pd.DataFrame:
                             "b2m_species": "Homo sapiens",
                             "effector_species": "Homo sapiens",
                             "effector_receptor_family": rec_fam,
-                            "cell_line_name": "Saccharomyces cerevisiae EBY100 yeast display",
+                            "cell_line_name": _registry_display_host("huisman_2023_hlae_nkg2x"),
                             "source_tissue": "",
                             "mhc_class": "non-classical",
                             "mhc_allele_set": "HLA-E*01:03",
@@ -5086,7 +5182,7 @@ def parse_rappazzo_2020_scmhc2_yeast(
             cols["mhc_species"].append("Homo sapiens")
             cols["mhc_groove_species"].append("Homo sapiens")
             cols["mhc_stalk_species"].append("Homo sapiens")
-            cols["cell_line_name"].append("Saccharomyces_cerevisiae_EBY100")
+            cols["cell_line_name"].append(_registry_display_host("rappazzo_2020_scmhc2_yeast"))
             cols["mhc_class"].append("II")
             cols["mhc_allele_set"].append(spec["allele"])
             cols["contrast_group_id"].append(spec["contrast_group_id"])
@@ -5400,7 +5496,7 @@ def parse_huisman_2022_pathogen_scmhc2(xlsx_path: str | Path) -> pd.DataFrame:
         cols["mhc_species"].append("Homo sapiens")
         cols["mhc_groove_species"].append("Homo sapiens")
         cols["mhc_stalk_species"].append("Homo sapiens")
-        cols["cell_line_name"].append("Saccharomyces_cerevisiae_EBY100")
+        cols["cell_line_name"].append(_registry_display_host("huisman_2022_pathogen_scmhc2"))
         cols["mhc_class"].append("II")
         cols["mhc_allele_set"].append(allele)
         cols["contrast_group_id"].append(f"huisman2022_{sheet_tag}")
@@ -5645,7 +5741,9 @@ def parse_huisman_2023_peptide_display_mhc2(source_path: str | Path) -> pd.DataF
             cols["mhc_species"].append("Homo sapiens")
             cols["mhc_groove_species"].append("Homo sapiens")
             cols["mhc_stalk_species"].append("Homo sapiens")
-            cols["cell_line_name"].append("Saccharomyces_cerevisiae_EBY100")
+            cols["cell_line_name"].append(
+                _registry_display_host("huisman_2023_peptide_display_mhc2")
+            )
             cols["mhc_class"].append("II")
             cols["mhc_allele_set"].append(str(spec["allele"]))
             cols["contrast_group_id"].append(str(spec["contrast_group_id"]))
@@ -5821,7 +5919,7 @@ def parse_holec_2025_sct_class1_yeast(csv_path: str | Path) -> pd.DataFrame:
             cols["mhc_groove_species"].append("Homo sapiens")
             cols["mhc_stalk_species"].append("Homo sapiens")
             cols["b2m_species"].append("Homo sapiens")
-            cols["cell_line_name"].append("Saccharomyces_cerevisiae_EBY100")
+            cols["cell_line_name"].append(_registry_display_host("holec_2025_sct_class1_yeast"))
             cols["mhc_class"].append("I")
             cols["mhc_allele_set"].append(allele)
             cols["contrast_group_id"].append("holec2025_sct_class1_12_alleles")

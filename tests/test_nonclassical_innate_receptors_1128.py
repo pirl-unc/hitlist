@@ -89,6 +89,7 @@ def test_parse_huisman_2023_hlae_nkg2x(tmp_path: Path):
         "nkg2a_cd94": 3,
     }
     assert (df["endpoint"] == "nkg2_cd94_binding").all()
+    assert set(df["cell_line_name"]) == {"Saccharomyces_cerevisiae_RJY100"}
     dispatched = ingest_processing_assay_dataset("huisman_2023_hlae_nkg2x", tmp_path)
     assert len(dispatched) == 7
 

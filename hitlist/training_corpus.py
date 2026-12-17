@@ -745,13 +745,42 @@ def _canonical_fact_study_id(df: pd.DataFrame) -> pd.Series:
     return base.astype("string")
 
 
+def _binding_pathway_for_preparation(assay_preparation: str, endpoint_group: str) -> str:
+    """Map ``assay_preparation`` + endpoint group ('binding'/'stability') to canonical pathway (#1191)."""
+    prep = str(assay_preparation or "").strip().casefold()
+    if prep == "purified_mhc":
+        return f"purified_mhc_{endpoint_group}"
+    if prep == "cellular_mhc":
+        return f"cellular_mhc_{endpoint_group}"
+    if prep == "lysate_mhc":
+        return f"lysate_mhc_{endpoint_group}"
+    return "unknown"
+
+
 def _harmonize_binding_like_frame(frame: pd.DataFrame, pathway: str) -> pd.DataFrame:
-    """Harmonize binding_affinity / pmhc_stability onto unified v2 fact columns."""
+    """Harmonize binding_affinity / pmhc_stability onto unified v2 fact columns (#1191).
+
+    Derives each row's ``processing_pathway``, ``included_processing_stages``, and
+    ``excluded_processing_stages`` from its supported ``assay_preparation`` rather
+    than labeling cellular, lysate, or unknown-preparation assays as purified.
+    """
     out = frame.copy()
-    inc, exc = DEFAULT_PATHWAY_STAGES[pathway]
-    out["processing_pathway"] = pathway
-    out["included_processing_stages"] = ";".join(inc)
-    out["excluded_processing_stages"] = ";".join(exc)
+    endpoint_group = "stability" if pathway.endswith("_stability") else "binding"
+    if "assay_preparation" not in out.columns:
+        out = lineage.attach_lineage_applicability(out, copy=False)
+    preps = out["assay_preparation"].astype("string").fillna("unknown").str.strip()
+    if len(out) == 0:
+        out["processing_pathway"] = pd.Series(dtype="string")
+        out["included_processing_stages"] = pd.Series(dtype="string")
+        out["excluded_processing_stages"] = pd.Series(dtype="string")
+    else:
+        uniq_preps = preps.unique().tolist()
+        pway_map = {p: _binding_pathway_for_preparation(p, endpoint_group) for p in uniq_preps}
+        inc_map = {p: ";".join(DEFAULT_PATHWAY_STAGES[pw][0]) for p, pw in pway_map.items()}
+        exc_map = {p: ";".join(DEFAULT_PATHWAY_STAGES[pw][1]) for p, pw in pway_map.items()}
+        out["processing_pathway"] = preps.map(pway_map).astype("string")
+        out["included_processing_stages"] = preps.map(inc_map).astype("string")
+        out["excluded_processing_stages"] = preps.map(exc_map).astype("string")
     out["active_machinery"] = ""
     out["absent_machinery"] = ""
     if "mhc_allele_set" not in out.columns:
@@ -1856,6 +1885,39 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
             raise ValueError(
                 f"{fact} has invalid processing_pathway values: {sorted(invalid_pways)}"
             )
+        if (
+            fact in {"binding_affinity.parquet", "pmhc_stability.parquet"}
+            and "assay_preparation" in cols
+        ):
+            endpoint_group = "stability" if fact == "pmhc_stability.parquet" else "binding"
+            prep_check = pd.read_parquet(
+                root / fact, columns=["assay_preparation", "processing_pathway"]
+            )
+            if not prep_check.empty:
+                pairs = (
+                    prep_check.assign(
+                        assay_preparation=prep_check["assay_preparation"]
+                        .astype("string")
+                        .fillna("unknown")
+                        .str.strip(),
+                        processing_pathway=prep_check["processing_pathway"]
+                        .astype("string")
+                        .fillna("")
+                        .str.strip(),
+                    )
+                    .drop_duplicates()
+                    .itertuples(index=False, name=None)
+                )
+                contradictions = [
+                    (prep, pway)
+                    for prep, pway in pairs
+                    if pway != _binding_pathway_for_preparation(prep, endpoint_group)
+                ]
+                if contradictions:
+                    raise ValueError(
+                        f"{fact} has contradictory (assay_preparation, processing_pathway) "
+                        f"combinations: {sorted(contradictions)}"
+                    )
         tokens: set[str] = set()
         bad_null_tokens: set[str] = set()
         for raw_aset in fact_check["mhc_allele_set"].dropna().astype(str).unique():
