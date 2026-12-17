@@ -1041,6 +1041,7 @@ _ANTIGEN_CONTEXT = (
     "process_type",
     "mhc_restriction",
     "assay_comments",
+    "antigen_processing_comments",
 )
 _ANTIGEN_OUTPUTS = {
     "antigen_expression_mode",

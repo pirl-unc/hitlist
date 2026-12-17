@@ -1039,6 +1039,14 @@ def _scan_sources_core(
         mhc_cache: dict[tuple, tuple] = {}
         assay_cache: dict[tuple, tuple] = {}
         classify_cache: dict[tuple, tuple] = {}
+        ag_comment_rule_keys = frozenset(
+            key
+            for key, entry in load_pmid_overrides().items()
+            if any(
+                "Antigen Processing Comments" in (rule.get("condition") or {})
+                for rule in (entry.get("rules") or ())
+            )
+        )
         restrict_cache: dict[tuple, str] = {}
         attr_cache: dict[tuple, bool] = {}
         expand_cache: dict[tuple, tuple] = {}
@@ -1459,6 +1467,11 @@ def _scan_sources_core(
                 classify_key = None
                 is_monoallelic_flag = False
                 if classify_source:
+                    classify_ag_comments = (
+                        ag_comments
+                        if (pmid in ag_comment_rule_keys or submission_id in ag_comment_rule_keys)
+                        else ""
+                    )
                     classify_key = (
                         process_type,
                         disease,
@@ -1470,6 +1483,7 @@ def _scan_sources_core(
                         mhc_species_context,
                         submission_id,
                         assay_comments,
+                        classify_ag_comments,
                     )
                     classify_entry = classify_cache.get(classify_key)
                     if classify_entry is None:
@@ -1484,6 +1498,7 @@ def _scan_sources_core(
                             mhc_species_context=mhc_species_context,
                             submission_id=submission_id,
                             assay_comments=assay_comments,
+                            antigen_processing_comments=classify_ag_comments,
                         )
                         if not classify_extra_keys:
                             classify_extra_keys = tuple(
