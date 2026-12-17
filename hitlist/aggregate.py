@@ -16,11 +16,17 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
 from .curation import MHC_ALLELE_PROVENANCE_VALUES, classify_tissue_anatomy, is_cancer_specific
+from .perturbation_schema import (
+    OBSERVATION_ARM_LINKAGE_COLUMNS,
+    PERTURBED_INTERVENTION_TYPES,
+    resolve_observation_arm_linkage,
+)
 
 
 def _clean_tokens(series) -> list[str]:
@@ -348,7 +354,21 @@ _ATTRIBUTION_COLUMNS: tuple[str, ...] = (
     "canonical_organ",
     "is_vital_organ",
     "disease",
+    "attributed_sample_label",
+    "sample_id",
+    "arm_id",
+    "condition_id",
+    "supported_condition_ids",
+    "arm_condition_linkage",
+    "intervention_type",
+    "intervention_types",
+    "is_control_arm",
+    "control_role",
+    "condition_status",
+    "profiled",
     "src_cancer",
+    "src_adjacent_to_tumor",
+    "src_activated_apc",
     "src_healthy_tissue",
     "src_healthy_thymus",
     "src_healthy_reproductive",
@@ -643,6 +663,38 @@ def _extract_predicted_map(
     return out
 
 
+def _load_sibling_samples_for_linkage(observations: pd.DataFrame) -> pd.DataFrame | None:
+    """Load minimal linkage columns from sibling ``samples.parquet`` on pre-v13 bundles (#1570)."""
+    candidates: list[Path] = []
+    ds_path = observations.attrs.get("dataset_path")
+    if ds_path:
+        candidates.append(Path(str(ds_path)) / "samples.parquet")
+    pkg_path = observations.attrs.get("evidence_package_path")
+    if pkg_path:
+        candidates.append(Path(str(pkg_path)) / "native" / "samples.parquet")
+        candidates.append(Path(str(pkg_path)) / "samples.parquet")
+
+    import pyarrow.parquet as pq
+
+    want = ("sample_id", "condition_id", "supported_condition_ids", "sample_attribution")
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            avail = set(pq.read_schema(path).names)
+            cols = [c for c in want if c in avail]
+            if "sample_id" in cols and len(cols) > 1:
+                return pd.read_parquet(path, columns=cols)
+        except Exception:
+            continue
+    return None
+
+
+def _clean_nullable_id(value: object) -> object:
+    text = _clean_str(value)
+    return text if text else pd.NA
+
+
 def attribute_peptides(
     candidates: pd.DataFrame | Iterable[str],
     observations: pd.DataFrame | None = None,
@@ -656,6 +708,8 @@ def attribute_peptides(
     summarize: bool = False,
     group_cols: tuple[str, ...] = ("peptide",),
     dataset_version: str | None = None,
+    samples: pd.DataFrame | None = None,
+    contrasts: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Attribute positive MS observations to candidate peptides with explicit MHC tiers (#1015).
 
@@ -727,6 +781,9 @@ def attribute_peptides(
 
     def _finalize(frame: pd.DataFrame) -> pd.DataFrame:
         out = frame.reindex(columns=all_cols).reset_index(drop=True)
+        for nullable_col in ("arm_id", "condition_id"):
+            if nullable_col in out.columns:
+                out[nullable_col] = out[nullable_col].astype("string")
         out.attrs.update(
             {
                 "evidence_scope": evidence_scope,
@@ -770,7 +827,21 @@ def attribute_peptides(
             **dict.fromkeys(optional_species_cols, ""),
             "is_vital_organ": False,
             "disease": "",
+            "attributed_sample_label": "",
+            "sample_id": "",
+            "arm_id": pd.NA,
+            "condition_id": pd.NA,
+            "supported_condition_ids": "",
+            "arm_condition_linkage": "",
+            "intervention_type": "",
+            "intervention_types": "",
+            "is_control_arm": False,
+            "control_role": "",
+            "condition_status": "",
+            "profiled": "",
             "src_cancer": False,
+            "src_adjacent_to_tumor": False,
+            "src_activated_apc": False,
             "src_healthy_tissue": False,
             "src_healthy_thymus": False,
             "src_healthy_reproductive": False,
@@ -821,6 +892,23 @@ def attribute_peptides(
                     obs["ms_outcome_status"] = "positive_result"
                 if "is_ms_observation" not in obs.columns:
                     obs["is_ms_observation"] = True
+
+        # Attach arm-level perturbation linkage when absent on pre-v13 or synthetic frames (#1570).
+        has_native_linkage = (
+            set(OBSERVATION_ARM_LINKAGE_COLUMNS) <= set(obs.columns)
+            and obs["arm_condition_linkage"].astype("string").fillna("").str.strip().ne("").all()
+        )
+        if not has_native_linkage:
+            linkage_samples = samples
+            if linkage_samples is None and "sample_id" in obs.columns:
+                linkage_samples = _load_sibling_samples_for_linkage(observations)
+            resolved_linkage = resolve_observation_arm_linkage(
+                obs,
+                samples=linkage_samples,
+                contrasts=contrasts,
+            )
+            for col in OBSERVATION_ARM_LINKAGE_COLUMNS:
+                obs[col] = resolved_linkage[col].values
 
     predicted_map = _extract_predicted_map(predicted_assignments, requested_norm_map)
 
@@ -908,7 +996,21 @@ def attribute_peptides(
                     "is_vital_organ": bool(tissue_info["is_vital_organ"]),
                     **{col: _clean_str(rec.get(col, "")) for col in optional_species_cols},
                     "disease": _clean_str(rec.get("disease", "")),
+                    "attributed_sample_label": _clean_str(rec.get("attributed_sample_label", "")),
+                    "sample_id": _clean_str(rec.get("sample_id", "")),
+                    "arm_id": _clean_nullable_id(rec.get("arm_id", pd.NA)),
+                    "condition_id": _clean_nullable_id(rec.get("condition_id", pd.NA)),
+                    "supported_condition_ids": _clean_str(rec.get("supported_condition_ids", "")),
+                    "arm_condition_linkage": _clean_str(rec.get("arm_condition_linkage", "")),
+                    "intervention_type": _clean_str(rec.get("intervention_type", "")),
+                    "intervention_types": _clean_str(rec.get("intervention_types", "")),
+                    "is_control_arm": _is_truthy(rec.get("is_control_arm", False)),
+                    "control_role": _clean_str(rec.get("control_role", "")),
+                    "condition_status": _clean_str(rec.get("condition_status", "")),
+                    "profiled": _clean_str(rec.get("profiled", "")),
                     "src_cancer": _is_truthy(rec.get("src_cancer", False)),
+                    "src_adjacent_to_tumor": _is_truthy(rec.get("src_adjacent_to_tumor", False)),
+                    "src_activated_apc": _is_truthy(rec.get("src_activated_apc", False)),
                     "src_healthy_tissue": _is_truthy(rec.get("src_healthy_tissue", False)),
                     "src_healthy_thymus": _is_truthy(rec.get("src_healthy_thymus", False)),
                     "src_healthy_reproductive": _is_truthy(
@@ -966,6 +1068,8 @@ def summarize_peptide_attribution(
         "n_pmids",
         "ms_pmids",
         "ms_in_cancer",
+        "ms_in_adjacent_to_tumor",
+        "ms_in_activated_apc",
         "ms_in_healthy_tissue",
         "ms_in_vital_organ",
         "n_healthy_vital_organ_observations",
@@ -977,6 +1081,15 @@ def summarize_peptide_attribution(
         "ms_in_cell_line",
         "ms_in_ebv_lcl",
         "ms_in_ex_vivo",
+        "arm_ids",
+        "supported_condition_ids",
+        "arm_condition_linkages",
+        "intervention_types",
+        "n_control_arm_observations",
+        "n_unperturbed_control_observations",
+        "n_perturbed_observations",
+        "n_shared_multi_arm_observations",
+        "n_ambiguous_arm_observations",
         "is_cedar_mutant",
         "cedar_mutation_raw",
     ]
@@ -1029,6 +1142,8 @@ def summarize_peptide_attribution(
                     "n_pmids": 0,
                     "ms_pmids": "",
                     "ms_in_cancer": False,
+                    "ms_in_adjacent_to_tumor": False,
+                    "ms_in_activated_apc": False,
                     "ms_in_healthy_tissue": False,
                     "ms_in_vital_organ": False,
                     "n_healthy_vital_organ_observations": 0,
@@ -1040,6 +1155,15 @@ def summarize_peptide_attribution(
                     "ms_in_cell_line": False,
                     "ms_in_ebv_lcl": False,
                     "ms_in_ex_vivo": False,
+                    "arm_ids": "",
+                    "supported_condition_ids": "",
+                    "arm_condition_linkages": "",
+                    "intervention_types": "",
+                    "n_control_arm_observations": 0,
+                    "n_unperturbed_control_observations": 0,
+                    "n_perturbed_observations": 0,
+                    "n_shared_multi_arm_observations": 0,
+                    "n_ambiguous_arm_observations": 0,
                     "is_cedar_mutant": False,
                     "cedar_mutation_raw": "",
                 }
@@ -1139,6 +1263,47 @@ def summarize_peptide_attribution(
             else ""
         )
 
+        arm_id_vals = _split_set(matched["arm_id"]) if "arm_id" in matched.columns else set()
+        supported_cond_vals = set(arm_id_vals)
+        if "supported_condition_ids" in matched.columns:
+            supported_cond_vals.update(_split_set(matched["supported_condition_ids"]))
+        linkage_vals = (
+            _split_set(matched["arm_condition_linkage"])
+            if "arm_condition_linkage" in matched.columns
+            else set()
+        )
+        intervention_type_vals: set[str] = set()
+        if "intervention_types" in matched.columns:
+            intervention_type_vals.update(_split_set(matched["intervention_types"]))
+        if "intervention_type" in matched.columns:
+            intervention_type_vals.update(_split_set(matched["intervention_type"]))
+
+        n_control_arm_obs = (
+            int(matched["is_control_arm"].fillna(False).astype(bool).sum())
+            if "is_control_arm" in matched.columns
+            else 0
+        )
+        if "intervention_type" in matched.columns:
+            itype_clean = matched["intervention_type"].astype("string").fillna("").str.strip()
+            n_unperturbed_ctrl_obs = int(itype_clean.eq("unperturbed_control").sum())
+            n_perturbed_obs = int(itype_clean.isin(PERTURBED_INTERVENTION_TYPES).sum())
+            ambig_itype_mask = itype_clean.isin({"mixed", "unresolved"})
+        else:
+            n_unperturbed_ctrl_obs = 0
+            n_perturbed_obs = 0
+            ambig_itype_mask = pd.Series(False, index=matched.index)
+
+        if "arm_condition_linkage" in matched.columns:
+            link_clean = matched["arm_condition_linkage"].astype("string").fillna("").str.strip()
+            n_shared_multi_arm_obs = int(link_clean.eq("shared_multi_arm").sum())
+            ambig_link_mask = link_clean.isin(
+                {"multi_arm_ambiguous", "statement_excluded", "unregistered_pmid"}
+            )
+            n_ambiguous_arm_obs = int((ambig_link_mask | ambig_itype_mask).sum())
+        else:
+            n_shared_multi_arm_obs = 0
+            n_ambiguous_arm_obs = int(ambig_itype_mask.sum())
+
         rows.append(
             {
                 **key_dict,
@@ -1168,6 +1333,12 @@ def summarize_peptide_attribution(
                 "n_pmids": n_pmids,
                 "ms_pmids": pmids_str,
                 "ms_in_cancer": bool(matched["src_cancer"].astype(bool).any()),
+                "ms_in_adjacent_to_tumor": bool(matched["src_adjacent_to_tumor"].astype(bool).any())
+                if "src_adjacent_to_tumor" in matched.columns
+                else False,
+                "ms_in_activated_apc": bool(matched["src_activated_apc"].astype(bool).any())
+                if "src_activated_apc" in matched.columns
+                else False,
                 "ms_in_healthy_tissue": bool(matched["src_healthy_tissue"].astype(bool).any()),
                 "ms_in_vital_organ": bool(not healthy_vital.empty),
                 "n_healthy_vital_organ_observations": len(healthy_vital),
@@ -1193,6 +1364,15 @@ def summarize_peptide_attribution(
                 if "src_ebv_lcl" in matched.columns
                 else False,
                 "ms_in_ex_vivo": bool(matched["src_ex_vivo"].astype(bool).any()),
+                "arm_ids": ";".join(sorted(arm_id_vals)),
+                "supported_condition_ids": ";".join(sorted(supported_cond_vals)),
+                "arm_condition_linkages": ";".join(sorted(linkage_vals)),
+                "intervention_types": ";".join(sorted(intervention_type_vals)),
+                "n_control_arm_observations": n_control_arm_obs,
+                "n_unperturbed_control_observations": n_unperturbed_ctrl_obs,
+                "n_perturbed_observations": n_perturbed_obs,
+                "n_shared_multi_arm_observations": n_shared_multi_arm_obs,
+                "n_ambiguous_arm_observations": n_ambiguous_arm_obs,
                 "is_cedar_mutant": bool(cedar_mutation_raw),
                 "cedar_mutation_raw": cedar_mutation_raw,
             }

@@ -30,10 +30,14 @@ primary-immune baselines.
 
 from __future__ import annotations
 
+import os
+from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
+from . import curation
 from .apm_orthologs import map_apm_genes_to_canonical
 from .cell_lineage import classify_cell_lineage
 from .curation_yaml import load_curation_yaml
@@ -56,6 +60,38 @@ INTERVENTION_TYPES: tuple[str, ...] = (
     "mixed",
     "unresolved",
 )
+
+PERTURBED_INTERVENTION_TYPES: frozenset[str] = frozenset(INTERVENTION_TYPES) - {
+    "unperturbed_control",
+    "mixed",
+    "unresolved",
+}
+
+ARM_CONDITION_LINKAGE_VALUES: tuple[str, ...] = (
+    "direct_sample_condition",
+    "direct_label_match",
+    "single_arm_study",
+    "homogeneous_multi_arm",
+    "shared_multi_arm",
+    "statement_excluded",
+    "multi_arm_ambiguous",
+    "unregistered_pmid",
+)
+
+OBSERVATION_ARM_LINKAGE_COLUMNS: tuple[str, ...] = (
+    "arm_id",
+    "condition_id",
+    "supported_condition_ids",
+    "arm_condition_linkage",
+    "intervention_type",
+    "intervention_types",
+    "is_control_arm",
+    "control_role",
+    "condition_status",
+    "profiled",
+)
+
+_NULLABLE_ARM_ID_COLUMNS: frozenset[str] = frozenset({"arm_id", "condition_id"})
 
 _NON_GENE_CONSTRUCT_TOKENS: frozenset[str] = frozenset(
     {"unspecified", "empty_vector", "mock", "none", "control"}
@@ -241,39 +277,24 @@ def _classify_arm_intervention(arm: dict) -> tuple[str, str]:
     return primary_type, target_gene
 
 
-def extract_structured_perturbation_contrasts(
-    pmids: list[int] | set[int] | None = None,
-    *,
-    overrides_path: Path | None = None,
-    include_unprofiled: bool = False,
+def _resolved_overrides_path(overrides_path: Path | None) -> Path:
+    if overrides_path is not None:
+        return Path(overrides_path)
+    return Path(curation._data_path("pmid_overrides.yaml"))
+
+
+@lru_cache(maxsize=8)
+def _extract_all_contrasts_cached(
+    path_str: str,
+    mtime_ns: int,
+    size: int,
+    include_unprofiled: bool,
 ) -> pd.DataFrame:
-    """Extract normalized paired perturbation contrasts from curated ``pmid_overrides.yaml``.
-
-    Every row represents one curated experimental arm linked to its matched
-    ``control_arm_id`` (inverted from ``condition_control_for`` over the full
-    study arm inventory), with canonical ``intervention_type`` and
-    ``intervention_types``, ``is_multi_factor``, tri-state ``profiled`` status,
-    explicit ``is_control_arm`` / ``control_role`` comparator metadata,
-    ortholog-normalized ``target_gene``, structured exposure fields
-    (``stimulation``, ``transfection``, ``transduction``, ``antigen_exposure``,
-    ``infection``, ``cytokines``, ``drugs``, ``variant_or_allele``, ``vehicle``,
-    ``dose``, ``dose_unit``, ``exposure_duration_hours``), and orthogonal
-    lineage annotations (#945, #1294).
-
-    By default (``include_unprofiled=False``), arms explicitly marked unprofiled
-    (``profiled: false`` or ``n_samples == 0``) are excluded from the returned
-    measured-comparison table while still participating in full arm-inventory
-    validation; pass ``include_unprofiled=True`` to retain them with
-    ``profiled="false"``.
-    """
-    entries = load_curation_yaml(overrides_path or _OVERRIDES_PATH)
-    target_pmids = {int(p) for p in pmids} if pmids is not None else None
+    entries = load_curation_yaml(path_str) or []
     rows: list[dict] = []
 
     for study in entries:
         pmid = int(study["pmid"])
-        if target_pmids is not None and pmid not in target_pmids:
-            continue
         arms = study.get("ms_samples") or []
         if not arms:
             continue
@@ -361,6 +382,489 @@ def extract_structured_perturbation_contrasts(
     if not rows:
         return pd.DataFrame(columns=list(_CONTRAST_COLUMNS))
     return pd.DataFrame(rows)
+
+
+def extract_structured_perturbation_contrasts(
+    pmids: list[int] | set[int] | None = None,
+    *,
+    overrides_path: Path | None = None,
+    include_unprofiled: bool = False,
+) -> pd.DataFrame:
+    """Extract normalized paired perturbation contrasts from curated ``pmid_overrides.yaml``.
+
+    Every row represents one curated experimental arm linked to its matched
+    ``control_arm_id`` (inverted from ``condition_control_for`` over the full
+    study arm inventory), with canonical ``intervention_type`` and
+    ``intervention_types``, ``is_multi_factor``, tri-state ``profiled`` status,
+    explicit ``is_control_arm`` / ``control_role`` comparator metadata,
+    ortholog-normalized ``target_gene``, structured exposure fields
+    (``stimulation``, ``transfection``, ``transduction``, ``antigen_exposure``,
+    ``infection``, ``cytokines``, ``drugs``, ``variant_or_allele``, ``vehicle``,
+    ``dose``, ``dose_unit``, ``exposure_duration_hours``), and orthogonal
+    lineage annotations (#945, #1294).
+
+    By default (``include_unprofiled=False``), arms explicitly marked unprofiled
+    (``profiled: false`` or ``n_samples == 0``) are excluded from the returned
+    measured-comparison table while still participating in full arm-inventory
+    validation; pass ``include_unprofiled=True`` to retain them with
+    ``profiled="false"``.
+    """
+    resolved = _resolved_overrides_path(overrides_path)
+    st = os.stat(resolved)
+    df = _extract_all_contrasts_cached(
+        str(resolved), st.st_mtime_ns, st.st_size, bool(include_unprofiled)
+    )
+    if pmids is None or df.empty:
+        return df.copy()
+    target_pmids = {int(p) for p in pmids}
+    filtered = df[df["pmid"].isin(target_pmids)].reset_index(drop=True)
+    if filtered.empty:
+        return pd.DataFrame(columns=list(_CONTRAST_COLUMNS))
+    return filtered
+
+
+_ArmMeta = tuple[str, str, bool, str, str, str]
+
+
+def _build_contrast_lookup(
+    contrasts: pd.DataFrame,
+) -> dict[int, tuple[dict[str, _ArmMeta], dict[str, str], str | None, _ArmMeta | None]]:
+    """Build per-PMID lookup tables from ``extract_structured_perturbation_contrasts``.
+
+    Returns ``pmid -> (arm_meta_by_id, unique_label_to_arm_id, sole_arm_id, homogeneous_meta)``.
+    """
+    if contrasts.empty:
+        return {}
+
+    lookup: dict[int, tuple[dict[str, _ArmMeta], dict[str, str], str | None, _ArmMeta | None]] = {}
+    for pmid_val, grp in contrasts.groupby("pmid", sort=False):
+        if pd.isna(pmid_val):
+            continue
+        pmid_int = int(float(str(pmid_val)))
+        arm_meta: dict[str, _ArmMeta] = {}
+        active_ids: list[str] = []
+        active_metas: list[_ArmMeta] = []
+        all_ids: list[str] = []
+        all_metas: list[_ArmMeta] = []
+        label_to_active_ids: dict[str, list[str]] = {}
+        label_to_all_ids: dict[str, list[str]] = {}
+
+        for (
+            arm_id_raw,
+            sample_label_raw,
+            itype_raw,
+            itypes_raw,
+            is_ctrl_raw,
+            ctrl_role_raw,
+            cstatus_raw,
+            prof_raw,
+        ) in zip(
+            grp["arm_id"].astype("string").fillna("").tolist(),
+            grp["sample_label"].astype("string").fillna("").tolist(),
+            grp["intervention_type"].astype("string").fillna("").tolist(),
+            grp["intervention_types"].astype("string").fillna("").tolist(),
+            grp["is_control_arm"].fillna(False).astype(bool).tolist(),
+            grp["control_role"].astype("string").fillna("").tolist(),
+            grp["condition_status"].astype("string").fillna("").tolist(),
+            grp["profiled"].astype("string").fillna("").tolist(),
+            strict=False,
+        ):
+            aid = arm_id_raw.strip()
+            lbl = sample_label_raw.strip()
+            meta: _ArmMeta = (
+                itype_raw.strip(),
+                itypes_raw.strip(),
+                bool(is_ctrl_raw),
+                ctrl_role_raw.strip(),
+                cstatus_raw.strip(),
+                prof_raw.strip(),
+            )
+            if aid:
+                arm_meta[aid] = meta
+            all_ids.append(aid)
+            all_metas.append(meta)
+            if lbl and aid:
+                label_to_all_ids.setdefault(lbl, []).append(aid)
+            if meta[5] != "false":
+                active_ids.append(aid)
+                active_metas.append(meta)
+                if lbl and aid:
+                    label_to_active_ids.setdefault(lbl, []).append(aid)
+
+        use_ids = active_ids if active_ids else all_ids
+        use_metas = active_metas if active_metas else all_metas
+        use_label_map = label_to_active_ids if active_ids else label_to_all_ids
+
+        unique_label_to_arm: dict[str, str] = {
+            lbl: ids[0] for lbl, ids in use_label_map.items() if len(set(ids)) == 1
+        }
+        non_empty_use_ids = [aid for aid in use_ids if aid]
+        sole_arm_id: str | None = (
+            non_empty_use_ids[0] if len(use_ids) == 1 and len(non_empty_use_ids) == 1 else None
+        )
+        homogeneous_meta: _ArmMeta | None = None
+        if len(use_metas) >= 2 and len(set(use_metas)) == 1:
+            homogeneous_meta = use_metas[0]
+        elif len(use_metas) == 1 and sole_arm_id is None:
+            # Single curated arm without a condition_id still shares a unanimous perturbation profile.
+            homogeneous_meta = use_metas[0]
+
+        lookup[pmid_int] = (arm_meta, unique_label_to_arm, sole_arm_id, homogeneous_meta)
+    return lookup
+
+
+def _empty_arm_linkage_frame(index: pd.Index) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "arm_id": pd.Series(pd.NA, index=index, dtype="string"),
+            "condition_id": pd.Series(pd.NA, index=index, dtype="string"),
+            "supported_condition_ids": pd.Series("", index=index, dtype="string"),
+            "arm_condition_linkage": pd.Series("", index=index, dtype="string"),
+            "intervention_type": pd.Series("", index=index, dtype="string"),
+            "intervention_types": pd.Series("", index=index, dtype="string"),
+            "is_control_arm": pd.Series(False, index=index, dtype=bool),
+            "control_role": pd.Series("", index=index, dtype="string"),
+            "condition_status": pd.Series("", index=index, dtype="string"),
+            "profiled": pd.Series("", index=index, dtype="string"),
+        },
+        index=index,
+    )
+
+
+def _clean_obs_str_series(df: pd.DataFrame, col: str) -> pd.Series:
+    if col not in df.columns:
+        return pd.Series("", index=df.index, dtype="string")
+    return df[col].astype("string").fillna("").str.strip()
+
+
+def resolve_observation_arm_linkage(
+    obs: pd.DataFrame,
+    *,
+    samples: pd.DataFrame | None = None,
+    contrasts: pd.DataFrame | None = None,
+    overrides_path: Path | None = None,
+) -> pd.DataFrame:
+    """Resolve deterministic observation-level arm linkage and perturbation metadata (#1570).
+
+    Links observations to curated arms in
+    :func:`extract_structured_perturbation_contrasts` (with ``include_unprofiled=True``)
+    in strict priority order while preserving exact 1:1 row count and index:
+
+    1. Direct ``(pmid, condition_id)`` match (from ``obs`` or via ``sample_id -> samples``)
+       -> ``"direct_sample_condition"`` (or ``"single_arm_study"`` when attributed via
+       ``single_sample_pmid``), populating nullable scalar ``arm_id`` and ``condition_id``.
+    2. Multi-arm ``supported_condition_ids`` membership (2+ curated arms for the PMID)
+       -> ``"shared_multi_arm"`` with nullable scalar ``arm_id`` / ``condition_id`` = ``<NA>``,
+       preserving all supported arm IDs in ``supported_condition_ids`` without duplicating rows
+       or treating shared observations as a single simultaneous exposure (#1575).
+    3. Direct ``(pmid, attributed_sample_label == sample_label)`` match -> ``"direct_label_match"``.
+    4. Single-arm curated study fallback -> ``"single_arm_study"``.
+    5. Homogeneous multi-arm study fallback -> ``"homogeneous_multi_arm"`` (scalar ``arm_id``
+       remains ``<NA>``, unanimous arm perturbation metadata propagated).
+    6. Statement-excluded (``sample_attribution == "elution_conditions_excluded"``)
+       -> ``"statement_excluded"`` (never falls back to arm/study defaults).
+    7. Heterogeneous unlinked multi-arm study -> ``"multi_arm_ambiguous"``.
+    8. Null or unregistered PMID -> ``"unregistered_pmid"``.
+
+    Comparator role (``is_control_arm`` / ``control_role``) is read strictly from the
+    contrast table's explicit ``condition_control`` field, never from ``samples.parquet``'s
+    derived ``condition_category == "unperturbed"`` flag. Unlinked or ambiguous rows never
+    default to ``"unperturbed_control"``.
+    """
+    if obs.empty:
+        return _empty_arm_linkage_frame(obs.index)
+
+    contrasts_df = (
+        contrasts
+        if contrasts is not None
+        else extract_structured_perturbation_contrasts(
+            overrides_path=overrides_path,
+            include_unprofiled=True,
+        )
+    )
+    lookup = _build_contrast_lookup(contrasts_df)
+
+    n_rows = len(obs)
+    if "pmid" in obs.columns:
+        pmid_num = pd.to_numeric(obs["pmid"], errors="coerce").astype("Int64")
+        pmid_vals = pmid_num.fillna(-1).to_numpy(dtype=np.int64)
+    else:
+        pmid_vals = np.full(n_rows, -1, dtype=np.int64)
+
+    cond_s = _clean_obs_str_series(obs, "condition_id")
+    if "arm_id" in obs.columns:
+        arm_s = _clean_obs_str_series(obs, "arm_id")
+        cond_s = cond_s.where(cond_s.ne(""), arm_s)
+    sup_s = _clean_obs_str_series(obs, "supported_condition_ids")
+    attr_mode_s = _clean_obs_str_series(obs, "sample_attribution")
+    attr_lbl_s = _clean_obs_str_series(obs, "attributed_sample_label")
+
+    # Join sample_id -> samples.parquet first when obs does not already carry
+    # condition_id / supported_condition_ids / sample_attribution (#1570).
+    # Preserves original obs pmid and study references untouched.
+    if (
+        samples is not None
+        and not samples.empty
+        and "sample_id" in obs.columns
+        and "sample_id" in samples.columns
+    ):
+        smp_cols = [
+            c
+            for c in ("condition_id", "supported_condition_ids", "sample_attribution")
+            if c in samples.columns
+        ]
+        if smp_cols:
+            smp_right = samples[["sample_id", *smp_cols]].drop_duplicates(
+                subset=["sample_id"], keep="first"
+            )
+            smp_right = smp_right.copy()
+            smp_right["sample_id"] = smp_right["sample_id"].astype("string").fillna("").str.strip()
+            smp_right = smp_right[smp_right["sample_id"].ne("")]
+            if not smp_right.empty:
+                obs_sid = _clean_obs_str_series(obs, "sample_id")
+                smp_idx = smp_right.set_index("sample_id")
+                if "condition_id" in smp_idx.columns:
+                    mapped_cid = (
+                        obs_sid.map(smp_idx["condition_id"].astype("string").fillna("").str.strip())
+                        .astype("string")
+                        .fillna("")
+                    )
+                    cond_s = cond_s.where(cond_s.ne(""), mapped_cid)
+                if "supported_condition_ids" in smp_idx.columns:
+                    mapped_sup = (
+                        obs_sid.map(
+                            smp_idx["supported_condition_ids"]
+                            .astype("string")
+                            .fillna("")
+                            .str.strip()
+                        )
+                        .astype("string")
+                        .fillna("")
+                    )
+                    sup_s = sup_s.where(sup_s.ne(""), mapped_sup)
+                if "sample_attribution" in smp_idx.columns:
+                    mapped_mode = (
+                        obs_sid.map(
+                            smp_idx["sample_attribution"].astype("string").fillna("").str.strip()
+                        )
+                        .astype("string")
+                        .fillna("")
+                    )
+                    attr_mode_s = attr_mode_s.where(attr_mode_s.ne(""), mapped_mode)
+
+    # Deduplicate over the 5 resolution inputs so 6.8M-row tables resolve in <0.3s.
+    key_df = pd.DataFrame(
+        {
+            "_pmid": pmid_vals,
+            "_cid": cond_s.to_numpy(dtype=object),
+            "_sup": sup_s.to_numpy(dtype=object),
+            "_mode": attr_mode_s.to_numpy(dtype=object),
+            "_lbl": attr_lbl_s.to_numpy(dtype=object),
+        }
+    )
+    grp_codes = (
+        key_df.groupby(["_pmid", "_cid", "_sup", "_mode", "_lbl"], sort=False, dropna=False)
+        .ngroup()
+        .to_numpy(dtype=np.int32)
+    )
+    _, first_pos = np.unique(grp_codes, return_index=True)
+    uniq_keys = key_df.iloc[first_pos]
+    n_uniq = len(uniq_keys)
+
+    u_arm_id = np.full(n_uniq, None, dtype=object)
+    u_cond_id = np.full(n_uniq, None, dtype=object)
+    u_sup = np.full(n_uniq, "", dtype=object)
+    u_linkage = np.full(n_uniq, "unregistered_pmid", dtype=object)
+    u_itype = np.full(n_uniq, "", dtype=object)
+    u_itypes = np.full(n_uniq, "", dtype=object)
+    u_is_ctrl = np.zeros(n_uniq, dtype=bool)
+    u_ctrl_role = np.full(n_uniq, "", dtype=object)
+    u_cstatus = np.full(n_uniq, "", dtype=object)
+    u_prof = np.full(n_uniq, "", dtype=object)
+
+    for idx, (pmid_int, cid, sup, mode, lbl) in enumerate(
+        uniq_keys.itertuples(index=False, name=None)
+    ):
+        if pmid_int < 0 or pmid_int not in lookup:
+            continue
+        arm_meta, unique_label_to_arm, sole_arm_id, homogeneous_meta = lookup[pmid_int]
+
+        if mode == "elution_conditions_excluded":
+            u_linkage[idx] = "statement_excluded"
+            continue
+
+        # 1. Direct (pmid, condition_id) match.
+        if cid and cid in arm_meta:
+            itype, itypes, is_ctrl, ctrl_role, cstatus, prof = arm_meta[cid]
+            u_arm_id[idx] = cid
+            u_cond_id[idx] = cid
+            u_sup[idx] = cid
+            u_linkage[idx] = (
+                "single_arm_study" if mode == "single_sample_pmid" else "direct_sample_condition"
+            )
+            u_itype[idx] = itype
+            u_itypes[idx] = itypes
+            u_is_ctrl[idx] = is_ctrl
+            u_ctrl_role[idx] = ctrl_role
+            u_cstatus[idx] = cstatus
+            u_prof[idx] = prof
+            continue
+
+        # 2. Multi-arm (or single-arm) supported_condition_ids membership.
+        if sup:
+            valid_sup = sorted(
+                {tok.strip() for tok in sup.split(";") if tok.strip() and tok.strip() in arm_meta}
+            )
+            if len(valid_sup) >= 2:
+                member_metas = [arm_meta[aid] for aid in valid_sup]
+                u_sup[idx] = ";".join(valid_sup)
+                u_linkage[idx] = "shared_multi_arm"
+                itypes_set = {m[0] for m in member_metas if m[0]}
+                u_itype[idx] = next(iter(itypes_set)) if len(itypes_set) == 1 else ""
+                all_type_tokens: set[str] = set()
+                for m in member_metas:
+                    for tok in m[1].split(";"):
+                        tok_clean = tok.strip()
+                        if tok_clean:
+                            all_type_tokens.add(tok_clean)
+                u_itypes[idx] = ";".join(sorted(all_type_tokens))
+                u_is_ctrl[idx] = all(m[2] for m in member_metas)
+                roles = {m[3] for m in member_metas}
+                u_ctrl_role[idx] = next(iter(roles)) if len(roles) == 1 else ""
+                statuses = {m[4] for m in member_metas}
+                u_cstatus[idx] = next(iter(statuses)) if len(statuses) == 1 else ""
+                profs = {m[5] for m in member_metas}
+                u_prof[idx] = next(iter(profs)) if len(profs) == 1 else ""
+                continue
+            if len(valid_sup) == 1 and ";" not in sup:
+                aid = valid_sup[0]
+                itype, itypes, is_ctrl, ctrl_role, cstatus, prof = arm_meta[aid]
+                u_arm_id[idx] = aid
+                u_cond_id[idx] = aid
+                u_sup[idx] = aid
+                u_linkage[idx] = "direct_sample_condition"
+                u_itype[idx] = itype
+                u_itypes[idx] = itypes
+                u_is_ctrl[idx] = is_ctrl
+                u_ctrl_role[idx] = ctrl_role
+                u_cstatus[idx] = cstatus
+                u_prof[idx] = prof
+                continue
+
+        # 3. Direct (pmid, attributed_sample_label == sample_label) match.
+        if lbl and lbl in unique_label_to_arm:
+            aid = unique_label_to_arm[lbl]
+            itype, itypes, is_ctrl, ctrl_role, cstatus, prof = arm_meta[aid]
+            u_arm_id[idx] = aid
+            u_cond_id[idx] = aid
+            u_sup[idx] = aid
+            u_linkage[idx] = "direct_label_match"
+            u_itype[idx] = itype
+            u_itypes[idx] = itypes
+            u_is_ctrl[idx] = is_ctrl
+            u_ctrl_role[idx] = ctrl_role
+            u_cstatus[idx] = cstatus
+            u_prof[idx] = prof
+            continue
+
+        # 4. Single-arm study fallback.
+        if sole_arm_id is not None and sole_arm_id in arm_meta:
+            itype, itypes, is_ctrl, ctrl_role, cstatus, prof = arm_meta[sole_arm_id]
+            u_arm_id[idx] = sole_arm_id
+            u_cond_id[idx] = sole_arm_id
+            u_sup[idx] = sole_arm_id
+            u_linkage[idx] = "single_arm_study"
+            u_itype[idx] = itype
+            u_itypes[idx] = itypes
+            u_is_ctrl[idx] = is_ctrl
+            u_ctrl_role[idx] = ctrl_role
+            u_cstatus[idx] = cstatus
+            u_prof[idx] = prof
+            continue
+
+        # 5. Homogeneous multi-arm study fallback (scalar arm_id stays <NA>).
+        if homogeneous_meta is not None:
+            itype, itypes, is_ctrl, ctrl_role, cstatus, prof = homogeneous_meta
+            u_linkage[idx] = "homogeneous_multi_arm"
+            u_itype[idx] = itype
+            u_itypes[idx] = itypes
+            u_is_ctrl[idx] = is_ctrl
+            u_ctrl_role[idx] = ctrl_role
+            u_cstatus[idx] = cstatus
+            u_prof[idx] = prof
+            continue
+
+        # 6. Heterogeneous multi-arm study without sample/label linkage.
+        u_linkage[idx] = "multi_arm_ambiguous"
+
+    return pd.DataFrame(
+        {
+            "arm_id": pd.array(u_arm_id[grp_codes], dtype="string"),
+            "condition_id": pd.array(u_cond_id[grp_codes], dtype="string"),
+            "supported_condition_ids": pd.array(u_sup[grp_codes], dtype="string"),
+            "arm_condition_linkage": pd.array(u_linkage[grp_codes], dtype="string"),
+            "intervention_type": pd.array(u_itype[grp_codes], dtype="string"),
+            "intervention_types": pd.array(u_itypes[grp_codes], dtype="string"),
+            "is_control_arm": u_is_ctrl[grp_codes],
+            "control_role": pd.array(u_ctrl_role[grp_codes], dtype="string"),
+            "condition_status": pd.array(u_cstatus[grp_codes], dtype="string"),
+            "profiled": pd.array(u_prof[grp_codes], dtype="string"),
+        },
+        index=obs.index,
+    )
+
+
+def attach_observation_arm_linkage_from_patterns(
+    obs_out: pd.DataFrame,
+    patterns_df: pd.DataFrame,
+    pattern_codes: np.ndarray,
+    *,
+    contrasts: pd.DataFrame | None = None,
+    overrides_path: Path | None = None,
+) -> pd.DataFrame:
+    """Scatter low-cardinality dictionary-encoded arm-linkage columns onto ``obs_out`` (#1570).
+
+    Resolves arm linkage once on the compact ``patterns_df`` (~10K-30K rows) and
+    scatters via ``pd.Categorical.from_codes`` so 6.8M-row builds stay fast and
+    preserve Arrow nulls on unresolved scalar ``arm_id`` / ``condition_id``.
+    """
+    if obs_out.empty or patterns_df.empty or len(pattern_codes) != len(obs_out):
+        empty = _empty_arm_linkage_frame(obs_out.index)
+        for col in OBSERVATION_ARM_LINKAGE_COLUMNS:
+            if col == "is_control_arm":
+                obs_out[col] = empty[col].to_numpy(dtype=bool)
+            else:
+                obs_out[col] = pd.Categorical.from_codes(
+                    np.full(len(obs_out), -1, dtype=np.int8)
+                    if col in _NULLABLE_ARM_ID_COLUMNS
+                    else np.zeros(len(obs_out), dtype=np.int8),
+                    categories=(
+                        pd.Index([], dtype="string")
+                        if col in _NULLABLE_ARM_ID_COLUMNS
+                        else pd.Index([""], dtype="string")
+                    ),
+                )
+        return obs_out
+
+    pat_linkage = resolve_observation_arm_linkage(
+        patterns_df,
+        contrasts=contrasts,
+        overrides_path=overrides_path,
+    )
+    codes = np.asarray(pattern_codes, dtype=np.int32)
+    for col in OBSERVATION_ARM_LINKAGE_COLUMNS:
+        if col == "is_control_arm":
+            obs_out[col] = pat_linkage[col].to_numpy(dtype=bool)[codes]
+        elif col in _NULLABLE_ARM_ID_COLUMNS:
+            u_codes, cats = pd.factorize(pat_linkage[col], sort=False, use_na_sentinel=True)
+            cats_idx = pd.Index(cats, dtype="string")
+            obs_out[col] = pd.Categorical.from_codes(u_codes[codes], categories=cats_idx)
+        else:
+            s = pat_linkage[col].astype("string").fillna("")
+            u_codes, cats = pd.factorize(s, sort=False)
+            cats_idx = pd.Index(cats, dtype="string")
+            obs_out[col] = pd.Categorical.from_codes(u_codes[codes], categories=cats_idx)
+    return obs_out
 
 
 def tag_expression_provenance(df: pd.DataFrame) -> pd.DataFrame:

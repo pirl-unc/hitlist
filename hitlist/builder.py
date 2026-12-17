@@ -1600,6 +1600,7 @@ def _build_observations(
     from .export import attribute_observation_condition_patterns
     from .mhc_genotypes import annotate_allele_set_quality, recover_bundle_allele_sets
     from .peptide_modifications import annotate_ptm_and_contaminant_provenance
+    from .perturbation_schema import attach_observation_arm_linkage_from_patterns
 
     provenance_meta = provenance.write((obs, binding, other), contributors_path())
     precomputed_patterns = attribute_observation_condition_patterns(obs)
@@ -1625,6 +1626,11 @@ def _build_observations(
     if obs_out is obs:
         obs_out = obs.copy()
     obs_out["sample_id"] = pd.Categorical(precomputed_attribution[0].astype("string"))
+    attach_observation_arm_linkage_from_patterns(
+        obs_out,
+        precomputed_attribution[2],
+        precomputed_attribution[3],
+    )
     atomic_write_parquet(
         obs_out,
         out_path,
