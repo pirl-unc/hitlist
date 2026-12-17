@@ -928,27 +928,69 @@ def _harmonize_binding_like_frame(frame: pd.DataFrame, pathway: str) -> pd.DataF
         if "measurement_inequality" in out.columns
         else pd.Series("", index=out.index, dtype="string")
     )
+    raw_ineq = (
+        out["raw_measurement_inequality"].astype("string").fillna("").str.strip()
+        if "raw_measurement_inequality" in out.columns
+        else ineq
+    )
+    if "raw_measurement_inequality" not in out.columns:
+        out["raw_measurement_inequality"] = raw_ineq
+    # Preserve verbatim source measurement text without float re-serialization (#1204).
     if "measurement_raw" not in out.columns:
-        if "raw_measurement_value" in out.columns:
+        if "raw_measurement_text" in out.columns and (
+            out["raw_measurement_text"].astype("string").fillna("").str.strip().ne("").any()
+            or "quantitative_measurement" in out.columns
+        ):
+            out["measurement_raw"] = (
+                out["raw_measurement_text"].astype("string").fillna("").str.strip()
+            )
+        elif "quantitative_measurement" in out.columns:
+            out["measurement_raw"] = (
+                out["quantitative_measurement"].astype("string").fillna("").str.strip()
+            )
+        elif "raw_measurement_value" in out.columns:
             raw_v = out["raw_measurement_value"]
             out["measurement_raw"] = raw_v.astype("string").fillna("")
         else:
             out["measurement_raw"] = vals.astype("string").fillna("")
 
+    has_lloq = (
+        pd.to_numeric(out["lloq_value"], errors="coerce").notna()
+        if "lloq_value" in out.columns
+        else pd.Series(False, index=out.index, dtype=bool)
+    )
+    has_lod = (
+        pd.to_numeric(out["lod_value"], errors="coerce").notna()
+        if "lod_value" in out.columns
+        else pd.Series(False, index=out.index, dtype=bool)
+    )
+    left_bound = raw_ineq.isin({"<", "<="}) | ineq.isin({"<", "<="})
+
+    # Never infer below_lod or reported_lod from an inequality operator alone (#1204):
+    # require explicit scoped LoD/LLOQ evidence so bounds of unresolved origin
+    # (e.g. Kim 2014 `< 1.0 nM` tight binders) remain usable bounds without
+    # fabricating a detection-limit mechanism.
     if "value_status" not in out.columns:
         finite = vals.notna() & np.isfinite(vals.to_numpy(dtype="float64", na_value=np.nan))
         vs = pd.Series("missing", index=out.index, dtype="string")
-        vs.loc[finite & vals.gt(0.0)] = "observed"
+        vs.loc[finite & vals.ne(0.0)] = "observed"
         vs.loc[finite & vals.eq(0.0)] = "zero_reported"
-        vs.loc[finite & ineq.isin({"<", "<="})] = "below_lod"
+        vs.loc[finite & left_bound & has_lod] = "below_lod"
+        vs.loc[finite & left_bound & has_lloq] = "below_lloq"
         out["value_status"] = vs
 
     if "lod_basis" not in out.columns:
-        finite = vals.notna() & np.isfinite(vals.to_numpy(dtype="float64", na_value=np.nan))
-        lb = pd.Series("not_applicable", index=out.index, dtype="string")
-        lb.loc[~finite] = "unreported_not_detected"
-        lb.loc[finite & ineq.isin({"<", "<="})] = "reported_lod"
-        out["lod_basis"] = lb
+        out["lod_basis"] = derive_lod_basis(out)
+    else:
+        existing_lb = out["lod_basis"].astype("string").fillna("").str.strip()
+        unsupported_lod = existing_lb.eq("reported_lod") & ~has_lod
+        unsupported_lloq = existing_lb.eq("reported_lloq") & ~has_lloq
+        if unsupported_lod.any() or unsupported_lloq.any():
+            repaired = derive_lod_basis(out.drop(columns=["lod_basis"]))
+            existing_lb = existing_lb.where(~(unsupported_lod | unsupported_lloq), repaired)
+        out["lod_basis"] = existing_lb.where(
+            existing_lb.isin(LOD_BASIS_VALUES), derive_lod_basis(out)
+        )
 
     for col in ("measurement_unit", "measurement_kind", "measurement_inequality"):
         if col not in out.columns:
@@ -2009,6 +2051,28 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
             raise ValueError(
                 f"{fact} has invalid processing_pathway values: {sorted(invalid_pways)}"
             )
+        if fact in {"binding_affinity.parquet", "pmhc_stability.parquet"} and "lod_basis" in cols:
+            lod_read_cols = [c for c in ("lod_basis", "lod_value", "lloq_value") if c in cols]
+            lod_df = pd.read_parquet(root / fact, columns=lod_read_cols)
+            if not lod_df.empty:
+                lb_s = lod_df["lod_basis"].astype("string").fillna("").str.strip()
+                has_lod_col = (
+                    pd.to_numeric(lod_df["lod_value"], errors="coerce").notna()
+                    if "lod_value" in lod_df.columns
+                    else pd.Series(False, index=lod_df.index, dtype=bool)
+                )
+                has_lloq_col = (
+                    pd.to_numeric(lod_df["lloq_value"], errors="coerce").notna()
+                    if "lloq_value" in lod_df.columns
+                    else pd.Series(False, index=lod_df.index, dtype=bool)
+                )
+                n_bad_lod = int((lb_s.eq("reported_lod") & ~has_lod_col).sum())
+                n_bad_lloq = int((lb_s.eq("reported_lloq") & ~has_lloq_col).sum())
+                if n_bad_lod or n_bad_lloq:
+                    raise ValueError(
+                        f"{fact} has unsupported LoD/LLOQ claims without scoped limit values "
+                        f"(reported_lod={n_bad_lod}, reported_lloq={n_bad_lloq}; #1204)"
+                    )
         if (
             fact in {"binding_affinity.parquet", "pmhc_stability.parquet"}
             and "assay_preparation" in cols
