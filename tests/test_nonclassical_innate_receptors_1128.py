@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 
 import openpyxl
+import pytest
 
 from hitlist.processing_assays import (
     PROCESSING_ASSAY_COLUMNS,
@@ -161,16 +162,30 @@ def test_parse_lin_2023_hlae_sp_nkg2(tmp_path: Path):
 
 
 def test_parse_murakoshi_2025_and_sim_2021_kir(tmp_path: Path):
+    from hitlist.processing_assays import _deterministic_assay_record_id
+
     mura_xlsx = _save_workbook(
         tmp_path / "41467_2025_64768_MOESM4_ESM.xlsx",
         {
             "Fig4": [
                 ["Fig.4a"],
                 [None, "left panel:HLA-C*12:02-PolIY10"],
-                [None, "conc", "KIR2DL2", "KIR3DL3", "KIR2DS2"],
+                [
+                    None,
+                    "KIR2D concentration (mM):x-axis",
+                    "KIR2DL2 (RU):y-axis-circle",
+                    "KIR3DL3 (RU):y-axis-square",
+                    "KIR2DS2 (RU):y-axis-triangle",
+                ],
                 [None, 1.7, 163.9, 128.3, -1.9],
                 [None, "Right panel:HLA-C*12:02-PolIY11"],
-                [None, "conc", "KIR2DL2", "KIR3DL3", "KIR2DS2"],
+                [
+                    None,
+                    "KIR2D concentration (mM):x-axis",
+                    "KIR2DL2 (RU):y-axis-circle",
+                    "KIR3DL3 (RU):y-axis-square",
+                    "KIR2DS2 (RU):y-axis-triangle",
+                ],
                 [None, 1.7, 0.2, 0.4, -1.4],
             ],
             "Table S3": [
@@ -201,6 +216,55 @@ def test_parse_murakoshi_2025_and_sim_2021_kir(tmp_path: Path):
     assert set(df_mura["mhc_allele_set"]) == {"HLA-C*12:02"}
     assert set(df_mura["effector_receptor_family"]) == {"kir"}
     assert set(df_mura["endpoint"]) == {"kir_binding", "nk_degranulation_ifng"}
+
+    # #1264: Verify Fig. 4a SPR reconciliation (receptors, analyte concentration, coordinates & aliases)
+    spr = df_mura[df_mura["endpoint"] == "kir_binding"]
+    flow = df_mura[df_mura["endpoint"] == "nk_degranulation_ifng"]
+    assert len(spr) == 6
+    assert len(flow) == 6
+
+    # Reconciled KIR2DL3 replaces KIR3DL3 in active_machinery, arm_id, contrast_group_id, perturbation_target
+    assert set(spr["effector_receptor_name"]) == {"KIR2DL2", "KIR2DL3", "KIR2DS2"}
+    assert set(spr["effector_receptor_reported_raw"]) == {"KIR2DL2", "KIR3DL3", "KIR2DS2"}
+    assert not spr["active_machinery"].str.contains("KIR3DL3").any()
+    assert not spr["arm_id"].str.contains("kir3dl3").any()
+    assert not spr["contrast_group_id"].str.contains("KIR3DL3").any()
+    assert not spr["perturbation_target"].str.contains("KIR3DL3").any()
+    assert not spr["source_locator"].str.contains("KIR").any()
+
+    # Column D (KIR3DL3 -> KIR2DL3) preserves both spellings, receptor-independent coordinate, and legacy alias
+    col_d = spr[spr["effector_receptor_name"] == "KIR2DL3"]
+    assert len(col_d) == 2
+    assert (col_d["effector_receptor_reported_raw"] == "KIR3DL3").all()
+    assert (col_d["active_machinery"] == "B2M;HLA-C;KIR2DL3").all()
+    pol10_d = col_d[col_d["peptide"] == "ILKEPVHGVY"].iloc[0]
+    assert pol10_d["source_locator"] == "41467_2025_64768_MOESM4_ESM.xlsx!Fig4:D4;conc=B4;hdr=D3,B3"
+    assert pol10_d["assay_record_id_aliases"] == _deterministic_assay_record_id(
+        "murakoshi_2025_kir2dl2_hlac12", ("fig4a_spr", "PolIY10", "KIR3DL3", 1.7)
+    )
+    assert pol10_d["assay_record_id"] != pol10_d["assay_record_id_aliases"]
+    assert "KIR3DL3" in pol10_d["source_conflict_note"]
+    assert "KIR2DL3" in pol10_d["source_conflict_note"]
+    assert "mM" in pol10_d["source_conflict_note"]
+    assert "uM" in pol10_d["source_conflict_note"]
+
+    # Analyte concentration is strictly separate from inhibitor_concentration_um across all SPR rows
+    assert spr["inhibitor_concentration_um"].isna().all()
+    assert (spr["analyte_concentration_um"] == 1.7).all()
+    assert (spr["analyte_concentration_raw"] == "1.7").all()
+    assert (spr["analyte_concentration_unit_raw"] == "mM").all()
+
+    # Table S3 flow observations stay cleanly separate and untouched
+    assert flow["inhibitor_concentration_um"].isna().all()
+    assert flow["analyte_concentration_um"].isna().all()
+    assert (flow["assay_record_id_aliases"] == "").all()
+    assert (flow["source_conflict_note"] == "").all()
+
+    # Validator rejects negative analyte_concentration_um
+    bad_analyte = df_mura.copy()
+    bad_analyte.loc[bad_analyte.index[0], "analyte_concentration_um"] = -0.5
+    with pytest.raises(ValueError, match="negative analyte_concentration_um"):
+        validate_processing_assays_frame(bad_analyte)
 
     sim_xlsx = _save_workbook(
         tmp_path / "41467_2021_22359_MOESM4_ESM.xlsx",

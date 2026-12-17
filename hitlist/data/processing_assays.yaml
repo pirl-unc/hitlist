@@ -849,7 +849,6 @@ studies:
       - KIR2DL2
       - KIR2DL3
       - KIR2DS2
-      - KIR3DL3
     absent_machinery:
       - TAP1
       - TAP2
@@ -874,11 +873,14 @@ studies:
         sha256: "7458c3c6b5039f0b3b7127160931e5bfcd1911a63c813e07e64ed9d91b045848"
         size_bytes: 28729
     notes: >
-      Nature Communications 2025 (PMID 41198628 / PMC12592487) Source Data: SPR binding
-      RU curves for KIR2DL2, KIR3DL3, and KIR2DS2 on HLA-C*12:02-PolIY10 (ILKEPVHGVY) vs
-      PolIY11 (ILKEPVHGVYY) (Fig. 4a), plus Table S3 primary human NK cell CD107a/IFN-gamma
-      responses across 12 KIR-typed donor panels on RMA-S-HLA-C*12:02 pulsed with PolIY10 vs
-      V9A escape mutant PolIY10-9A (ILKEPVHGAY) (#1128).
+      Nature Communications 2025 (PMID 41198628 / PMC12592487) Source Data: SPR equilibrium
+      binding RU curves for KIR2DL2, KIR2DL3, and KIR2DS2 (0.21-108 uM analytes) on
+      HLA-C*12:02-PolIY10 (ILKEPVHGVY) vs PolIY11 (ILKEPVHGVYY) (Fig. 4a), plus Table S3
+      primary human NK cell CD107a/IFN-gamma responses across 12 KIR-typed donor panels on
+      RMA-S-HLA-C*12:02 pulsed with PolIY10 vs V9A escape mutant PolIY10-9A (ILKEPVHGAY).
+      Reconciles Fig4 workbook header typos D3/D16 ('KIR3DL3' -> KIR2DL3) and B3/B16 ('mM' ->
+      uM analyte concentration) against PMC12592487 Fig. 4a & legend while preserving verbatim
+      workbook spellings/units and legacy IDs as aliases (#1128, #1264).
 
   - dataset_id: sim_2021_kir2dl2_3_hlac
     pmid: 33846289
@@ -2680,6 +2682,7 @@ studies:
     organism_name: "Pteropus alecto;Myotis lucifugus"
     source_organism: "synthetic_random_library"
     mhc_species: "Pteropus alecto"
+    b2m_species: "Pteropus alecto"
     mhc_class: "I"
     endpoints:
       - mhc_capture_intensity
@@ -2711,8 +2714,11 @@ studies:
       library + LC-MS/MS (RPLD-MS) de novo peptidomes for black flying fox Ptal-N*01:01
       (PXD046952, 8,527 rows ALC >= 50%), little brown bat MyotisLucifugus-B*67:01 WT
       (PXD047090, 9,646 rows ALC >= 50%), and its causal 5-aa bat-insertion deletion mutant
-      MyotisLucifugus-B*67:01 ΔMQQPW (PXD047017, 4,705 rows ALC >= 50%). Isolated cleanly
-      in processing_assays.parquet (purified_mhc_binding, never mixed into cellular MS);
+      MyotisLucifugus-B*67:01 ΔMQQPW (PXD047017, 4,705 rows ALC >= 50%). All three arms were
+      refolded with the shared Pteropus alecto B2M light chain (XP_006920478.1; 98 mature
+      residues matching PDB 8HSM chain B, while chain A matches Myotis lucifugus XP_006107180.2
+      heavy chain), recorded explicitly as b2m_species='Pteropus alecto' (#1603). Isolated
+      cleanly in processing_assays.parquet (purified_mhc_binding, never mixed into cellular MS);
       CID de novo MS cannot resolve isobaric Ile/Leu residues (#980).
 
   - dataset_id: wei_2021_swine_sla1_rpld
