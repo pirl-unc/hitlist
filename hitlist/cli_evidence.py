@@ -24,15 +24,17 @@ def add_evidence_parsers(sub, export_sub):
         help="Default: infer from identifier headers, values or quantifier format",
     )
     cta.add_argument("--min-tpm", type=float, default=2.0)
-    cta.add_argument("--cta-definition", choices=["strict", "extended"], default="strict")
+    cta.add_argument(
+        "--cta-definition",
+        choices=["strict"],
+        default="strict",
+        help="Retained for compatibility; versioned OncoRef policies only use 'strict'",
+    )
     cta.add_argument(
         "--cta-policy",
-        choices=["legacy", "target_sets", "cta_selection", "target_selection", "antigens"],
-        default="legacy",
-        help=(
-            "Explicit OncoRef CTA policy selector (default: legacy historical oncoref.cta; "
-            "upgrading oncoref never implicitly switches policies)"
-        ),
+        choices=["antigens", "target_selection", "target_sets"],
+        default="antigens",
+        help="Explicit OncoRef CTA policy selector (default: antigens via oncoref.antigens)",
     )
     cta.add_argument("--ensembl-release", type=int, default=112)
     exclusions = cta.add_mutually_exclusive_group()

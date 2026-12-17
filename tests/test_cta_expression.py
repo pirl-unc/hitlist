@@ -7,9 +7,42 @@ from hitlist import cta_expression as module
 @pytest.fixture
 def reference(monkeypatch):
     frame = pd.DataFrame(
-        {"Ensembl_Gene_ID": ["G1", "G2", "G3"], "Symbol": ["PRAME", "MAGEA3", "MAGEA4"]}
+        {
+            "Ensembl_Gene_ID": ["G1", "G2", "G3"],
+            "Symbol": ["PRAME", "MAGEA3", "MAGEA4"],
+            "policy_category": ["CTA", "CTA", "CTA"],
+            "policy_classification": ["CTA", "CTA", "CTA"],
+            "policy_id": ["oncoref.target-selection.test"] * 3,
+            "reference_id": ["ensembl-112-human"] * 3,
+        }
     )
-    monkeypatch.setattr(module, "_cta_reference", lambda definition: (frame, {"G1", "G2", "G3"}))
+    receipt = {
+        "selector": "antigens",
+        "provider": "oncoref.antigens",
+        "species": "human",
+        "policy_id": "oncoref.target-selection.test",
+        "reference_id": "ensembl-112-human",
+        "source_snapshot_id": "",
+        "oncoref_version": "1.67.15",
+        "counts": {"CTA": 3},
+        "entity_counts": {"CTA": 3, "proteins": 3},
+        "n_cta_genes": 3,
+        "n_unsafe_genes": 0,
+        "unsafe_gene_ids": [],
+        "unsafe_only_forbidden": True,
+        "other_is_not_forbidden": True,
+        "observed_peptide_blacklist_independent": True,
+        "implicit_upgrade": False,
+    }
+    monkeypatch.setattr(
+        module,
+        "_load_antigens_policy",
+        lambda *, species="human": (
+            frame.copy(),
+            {"G1", "G2", "G3"},
+            {**receipt, "species": species},
+        ),
+    )
     identities = {
         "PRAME": ("G1", "PRAME"),
         "MAGEA3": ("G2", "MAGEA3"),
@@ -306,3 +339,56 @@ def test_rsem_auxiliary_estimates_do_not_require_sample_choice(reference, tmp_pa
     path.write_text(header + "\ttumor_TPM\n" + row + "\t14\n")
     with pytest.raises(ValueError, match="--tpm-column"):
         module.resolve_expression_table(path)
+
+
+@pytest.mark.parametrize("removed", ["legacy", "cta_selection"])
+def test_removed_deprecated_cta_policies_raise_migration_error(tmp_path, removed):
+    path = tmp_path / "expression.tsv"
+    path.write_text("gene\ttpm\nPRAME\t10\n")
+    with pytest.raises(ValueError, match="cta_policy='antigens'"):
+        module.resolve_expression_table(
+            path, id_column="gene", tpm_column="tpm", cta_policy=removed
+        )
+
+
+@pytest.mark.parametrize("species", ["dog", "mouse"])
+def test_resolve_expression_table_multispecies_antigens(tmp_path, species):
+    """#1274: resolve_expression_table supports dog and mouse via oncoref.antigens."""
+    ref, cta_ids, receipt = module._resolve_cta_policy("antigens", "strict", species=species)
+    assert receipt["species"] == species
+    assert len(cta_ids) > 0
+    cta_row = ref.loc[ref["policy_category"].eq("CTA")].iloc[0]
+    unsafe_row = ref.loc[ref["policy_category"].eq("Unsafe")].iloc[0]
+    path = tmp_path / f"{species}_expr.tsv"
+    path.write_text(
+        f"gene_id\ttpm\n{cta_row['Ensembl_Gene_ID']}\t12.5\n{unsafe_row['Ensembl_Gene_ID']}\t50.0\nUNKNOWN_GENE\t8.0\n"
+    )
+    audit, _, meta = module.resolve_expression_table(
+        path,
+        id_column="gene_id",
+        tpm_column="tpm",
+        species=species,
+        exclude_gene_patterns=(),
+        allow_genes=(),
+    )
+    assert meta["species"] == species
+    assert meta["cta_policy"]["species"] == species
+    assert audit.selection_reason.tolist() == ["selected", "not_cta", "unresolved_identifier"]
+    assert audit.policy_category.tolist() == ["CTA", "Unsafe", ""]
+
+    with pytest.raises(ValueError, match="only supported with cta_policy='antigens'"):
+        module.resolve_expression_table(
+            path,
+            id_column="gene_id",
+            tpm_column="tpm",
+            cta_policy="target_selection",
+            species=species,
+        )
+    with pytest.raises(ValueError, match="supports species='human' only"):
+        module.resolve_expression_table(
+            path,
+            id_column="gene_id",
+            tpm_column="tpm",
+            level="transcript",
+            species=species,
+        )

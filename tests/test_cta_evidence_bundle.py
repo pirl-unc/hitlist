@@ -500,210 +500,81 @@ def test_archived_pre_applicability_cta_bundle_verifies_offline_and_partial_appl
         verify_evidence_bundle(partial)
 
 
-def test_cta_policy_defaults_to_legacy_and_archived_manifest_without_policy_verifies(
+def test_cta_policy_defaults_to_antigens_and_archived_legacy_manifests_verify(
     mapped_index, reference, atlas_dir, tmp_path
 ):
-    """#852: default remains legacy historical oncoref.cta; pre-2.1.24 manifests
-    without cta_policy remain verifiable."""
+    """#1274: default CTA policy is now oncoref.antigens; archived pre-2.1.24,
+    legacy, and cta_selection manifests remain verifiable offline."""
     expression = tmp_path / "expression.tsv"
     expression.write_text("gene\ttpm\nPRAME\t10\n")
-    target = tmp_path / "legacy-policy"
+    target = tmp_path / "default-policy"
     write_cta_evidence_bundle(
         target, expression, atlas_dir=atlas_dir, id_column="gene", tpm_column="tpm"
     )
     manifest = verify_evidence_bundle(target)
     policy = manifest["expression"]["cta_policy"]
-    assert policy["selector"] == "legacy"
-    assert policy["provider"] == "oncoref.cta"
-    assert policy["policy_id"] == "oncoref.cta.legacy.strict"
+    assert policy["selector"] == "antigens"
+    assert policy["provider"] == "oncoref.antigens"
+    assert policy["species"] == "human"
+    assert policy["policy_id"] == "oncoref.target-selection.test"
     assert policy["implicit_upgrade"] is False
     assert policy["observed_peptide_blacklist_independent"] is True
-    assert policy["unsafe_gene_ids"] is None
-    assert "has_policy_unsafe_match" not in pd.read_parquet(target / "peptides.parquet").columns
+    assert "has_policy_unsafe_match" in pd.read_parquet(target / "peptides.parquet").columns
+
+    # Simulate an archived historical legacy bundle (no policy_unsafe columns on peptides).
+    peptides = pd.read_parquet(target / "peptides.parquet").drop(
+        columns=["has_policy_unsafe_match", "policy_categories"]
+    )
+    peptides.to_parquet(target / "peptides.parquet", index=False)
+    rehash(target, "peptides.parquet")
+    manifest_path = target / "manifest.json"
+    archived_legacy = json.loads(manifest_path.read_text())
+    archived_legacy["expression"]["cta_policy"] = {
+        "selector": "legacy",
+        "definition": "strict",
+        "provider": "oncoref.cta",
+        "policy_id": "oncoref.cta.legacy.strict",
+        "reference_id": "",
+        "source_snapshot_id": "",
+        "oncoref_version": "1.65.0",
+        "n_cta_genes": len(archived_legacy["expression"]["cta_gene_ids"]),
+        "n_unsafe_genes": None,
+        "unsafe_gene_ids": None,
+        "unsafe_only_forbidden": False,
+        "other_is_not_forbidden": True,
+        "observed_peptide_blacklist_independent": True,
+        "implicit_upgrade": False,
+    }
+    manifest_path.write_text(json.dumps(archived_legacy))
+    verified_legacy = verify_evidence_bundle(target)
+    assert verified_legacy["expression"]["cta_policy"]["selector"] == "legacy"
 
     # Strip cta_policy to simulate a pre-2.1.24 archived bundle.
-    manifest_path = target / "manifest.json"
-    archived = json.loads(manifest_path.read_text())
-    archived["expression"].pop("cta_policy")
-    manifest_path.write_text(json.dumps(archived))
+    archived_pre = json.loads(manifest_path.read_text())
+    archived_pre["expression"].pop("cta_policy")
+    manifest_path.write_text(json.dumps(archived_pre))
     verified = verify_evidence_bundle(target)
     assert "cta_policy" not in verified["expression"]
 
 
-def test_explicit_oncoref_cta_selection_policy_records_receipt_and_keeps_other_non_forbidden(
-    mapped_index, reference, atlas_dir, tmp_path, monkeypatch
+def test_archived_cta_selection_bundle_remains_verifiable_offline(
+    mapped_index, reference, atlas_dir, tmp_path
 ):
-    """#852: explicit cta_selection policy records policy_id/reference_id and
-    independent profile fields, keeps Other/Unassessed out of Unsafe, and keeps
-    donor-resolved observed-peptide blacklists independent."""
-    import sys
-    import types
-
-    from hitlist import cta_expression
-
-    fake_selection = types.ModuleType("oncoref.cta_selection")
-    fake_selection.profiles = lambda *, species="human": pd.DataFrame(
-        [
-            {
-                "entity_id": "prot:PRAME",
-                "label": "PRAME",
-                "gene_ids": ("G1",),
-                "category": "CTA",
-                "subtype": pd.NA,
-                "classification": "CTA",
-                "assessment_status": "assessed",
-                "policy_id": "oncoref.cta-selection.2026-10-31.1",
-                "reference_id": "ensembl-112-human",
-                "source_snapshot_id": "snap-2026-10-31",
-                "tumor_max_tpm": 45.0,
-                "replicated_tumor_rna": True,
-                "normal_max_ntpm": 0.4,
-                "adult_disposable_expression": False,
-                "adult_disposable_only": False,
-                "developmental_measured": True,
-            },
-            {
-                "entity_id": "prot:ACTB",
-                "label": "ACTB",
-                "gene_ids": ("G4",),
-                "category": "Unsafe",
-                "subtype": pd.NA,
-                "classification": "Unsafe",
-                "assessment_status": "assessed",
-                "policy_id": "oncoref.cta-selection.2026-10-31.1",
-                "reference_id": "ensembl-112-human",
-                "source_snapshot_id": "snap-2026-10-31",
-                "tumor_max_tpm": 900.0,
-                "replicated_tumor_rna": True,
-                "normal_max_ntpm": 850.0,
-                "adult_disposable_expression": False,
-                "adult_disposable_only": False,
-                "developmental_measured": True,
-            },
-            {
-                "entity_id": "prot:TCHHL1",
-                "label": "TCHHL1",
-                "gene_ids": ("G5",),
-                "category": "Other",
-                "subtype": "Nonreproductive",
-                "classification": "Other:Nonreproductive",
-                "assessment_status": "assessed",
-                "policy_id": "oncoref.cta-selection.2026-10-31.1",
-                "reference_id": "ensembl-112-human",
-                "source_snapshot_id": "snap-2026-10-31",
-                "tumor_max_tpm": 2.0,
-                "replicated_tumor_rna": False,
-                "normal_max_ntpm": 0.1,
-                "adult_disposable_expression": True,
-                "adult_disposable_only": True,
-                "developmental_measured": False,
-            },
-            {
-                "entity_id": "prot:OR10A4",
-                "label": "OR10A4",
-                "gene_ids": ("G6",),
-                "category": pd.NA,
-                "subtype": pd.NA,
-                "classification": "Unassessed",
-                "assessment_status": "unassessed",
-                "policy_id": "oncoref.cta-selection.2026-10-31.1",
-                "reference_id": "ensembl-112-human",
-                "source_snapshot_id": "snap-2026-10-31",
-                "tumor_max_tpm": 1.0,
-                "replicated_tumor_rna": False,
-                "normal_max_ntpm": 0.0,
-                "adult_disposable_expression": False,
-                "adult_disposable_only": False,
-                "developmental_measured": False,
-            },
-        ]
-    )
-    fake_selection.sequence_dispositions = lambda *, species="human": pd.DataFrame(
-        [
-            {"entity_id": "prot:PRAME", "overlap_role": "allow", "direct_target_eligible": True},
-            {"entity_id": "prot:ACTB", "overlap_role": "exclude", "direct_target_eligible": False},
-            {"entity_id": "prot:TCHHL1", "overlap_role": "allow", "direct_target_eligible": False},
-            {"entity_id": "prot:OR10A4", "overlap_role": "review", "direct_target_eligible": False},
-        ]
-    )
-    fake_selection.contract = lambda *, species="human": {
-        "selection_policy_id": "oncoref.cta-selection.2026-10-31.1",
-        "reference_id": "ensembl-112-human",
-    }
-    fake_selection.coverage = lambda *, species="human": {
-        "counts": {"CTA": 1, "Unsafe": 1, "Other": 1, "Unassigned": 1}
-    }
-    import oncoref
-
-    monkeypatch.setitem(sys.modules, "oncoref.cta_selection", fake_selection)
-    monkeypatch.setattr(oncoref, "cta_selection", fake_selection, raising=False)
-    monkeypatch.setattr(
-        cta_expression,
-        "_gene_identity",
-        lambda name: {
-            "PRAME": ("G1", "PRAME"),
-            "ACTB": ("G4", "ACTB"),
-            "TCHHL1": ("G5", "TCHHL1"),
-            "OR10A4": ("G6", "OR10A4"),
-        }.get(name, ("", "")),
-    )
-
+    """#1274: archived bundles exported under removed cta_selection still verify
+    offline without importing oncoref.cta_selection."""
     expression = tmp_path / "expression.tsv"
-    expression.write_text("gene\ttpm\nPRAME\t10\nTCHHL1\t15\nOR10A4\t12\nACTB\t50\n")
-    target = tmp_path / "cta-selection-bundle"
+    expression.write_text("gene\ttpm\nPRAME\t10\n")
+    target = tmp_path / "archived-cta-selection"
     write_cta_evidence_bundle(
-        target,
-        expression,
-        atlas_dir=atlas_dir,
-        id_column="gene",
-        tpm_column="tpm",
-        cta_policy="cta_selection",
+        target, expression, atlas_dir=atlas_dir, id_column="gene", tpm_column="tpm"
     )
-    manifest = verify_evidence_bundle(target)
-    policy = manifest["expression"]["cta_policy"]
-    assert policy["selector"] == "cta_selection"
-    assert policy["policy_id"] == "oncoref.cta-selection.2026-10-31.1"
-    assert policy["reference_id"] == "ensembl-112-human"
-    assert policy["source_snapshot_id"] == "snap-2026-10-31"
-    assert policy["n_cta_genes"] == 1
-    assert policy["n_unsafe_genes"] == 1
-    assert policy["unsafe_gene_ids"] == ["G4"]  # ONLY Unsafe; never Other (G5) or Unassessed (G6)
-    assert policy["other_is_not_forbidden"] is True
-    assert policy["observed_peptide_blacklist_independent"] is True
-
-    # Independent profile attributes survive in cta_reference.parquet.
-    ref = pd.read_parquet(target / "cta_reference.parquet").set_index("Ensembl_Gene_ID")
-    assert ref.loc["G5", "policy_classification"] == "Other:Nonreproductive"
-    assert bool(ref.loc["G5", "adult_disposable_only"]) is True
-    assert bool(ref.loc["G5", "developmental_measured"]) is False
-    assert ref.loc["G6", "policy_category"] == "Unassessed"
-    assert ref.loc["G6", "overlap_role"] == "review"
-
-    # Peptide SLYNTVATL maps to G1 (CTA) and G4 (Unsafe) AND is Atlas-blacklisted.
-    peptides = pd.read_parquet(target / "peptides.parquet")
-    row = peptides.iloc[0]
-    assert bool(row.has_policy_unsafe_match) is True
-    assert json.loads(row.policy_categories) == ["CTA", "Unsafe"]
-    assert "policy_unsafe_reference_match" in row.avoid_reasons
-    assert "essential_tissue_blacklist" in row.avoid_reasons
-    assert (target / "forbidden_sequences.txt").read_text() == "SLYNTVATL\n"
-
-    # Verifier rejects leaking Other (G5) into unsafe_gene_ids or tampering policy_id.
     manifest_path = target / "manifest.json"
-    tampered = json.loads(manifest_path.read_text())
-    tampered["expression"]["cta_policy"]["unsafe_gene_ids"] = ["G4", "G5"]
-    tampered["expression"]["cta_policy"]["n_unsafe_genes"] = 2
-    manifest_path.write_text(json.dumps(tampered))
-    with pytest.raises(ValueError, match="Unsafe partition mismatch"):
-        verify_evidence_bundle(target)
-
-    tampered = json.loads(manifest_path.read_text())
-    tampered["expression"]["cta_policy"]["unsafe_gene_ids"] = ["G4"]
-    tampered["expression"]["cta_policy"]["n_unsafe_genes"] = 1
-    tampered["expression"]["cta_policy"]["policy_id"] = "oncoref.cta-selection.tampered"
-    manifest_path.write_text(json.dumps(tampered))
-    with pytest.raises(ValueError, match="policy_id mismatch"):
-        verify_evidence_bundle(target)
+    archived = json.loads(manifest_path.read_text())
+    archived["expression"]["cta_policy"]["selector"] = "cta_selection"
+    archived["expression"]["cta_policy"]["provider"] = "oncoref.cta_selection"
+    manifest_path.write_text(json.dumps(archived))
+    verified = verify_evidence_bundle(target)
+    assert verified["expression"]["cta_policy"]["selector"] == "cta_selection"
 
 
 @pytest.mark.parametrize("selector", ["target_sets", "target_selection"])
@@ -779,7 +650,7 @@ def test_target_sets_and_target_selection_policies_never_treat_neither_or_other_
     expr_path = tmp_path / "expr.tsv"
     expr_path.write_text("gene\ttpm\nCTAG1B\t10\nG2\t10\nPRAME\t10\n")
 
-    with pytest.raises(ValueError, match="only applies to cta_policy='legacy'"):
+    with pytest.raises(ValueError, match="no longer supported"):
         cta_expression.resolve_expression_table(
             expr_path,
             id_column="gene",
@@ -827,7 +698,7 @@ def test_cta_evidence_cli_accepts_cta_policy_flag(
             "--tpm-column",
             "tpm",
             "--cta-policy",
-            "legacy",
+            "antigens",
             "--atlas-dir",
             str(atlas_dir),
             "--bundle",
@@ -836,38 +707,59 @@ def test_cta_evidence_cli_accepts_cta_policy_flag(
     )
     main()
     out = capsys.readouterr().out
-    assert "policy=oncoref.cta.legacy.strict" in out
-    assert verify_evidence_bundle(target)["expression"]["cta_policy"]["selector"] == "legacy"
+    assert "policy=oncoref.target-selection.test" in out
+    assert verify_evidence_bundle(target)["expression"]["cta_policy"]["selector"] == "antigens"
 
 
-def test_live_installed_oncoref_cta_selection_policy_if_available():
-    """Smoke-test real oncoref.cta_selection when installed (e.g. CI oncoref>=1.27)."""
-    import importlib
-    import warnings
-
-    with warnings.catch_warnings():
-        # Expected legacy-shim deprecation in oncoref>=1.66.2 (#1131).
-        warnings.filterwarnings(
-            "ignore", message=r".*oncoref\.cta_selection.*", category=DeprecationWarning
+def test_cta_evidence_bundle_rejects_nonhuman_species(mapped_index, atlas_dir, tmp_path):
+    """#1274: HLA Ligand Atlas bundle export is human-only and fails explicitly for dog/mouse."""
+    expression = tmp_path / "dog_expr.tsv"
+    expression.write_text("gene_id\ttpm\nENSCAFG00000000001\t10\n")
+    with pytest.raises(ValueError, match="supports species='human' only"):
+        write_cta_evidence_bundle(
+            tmp_path / "dog-bundle",
+            expression,
+            atlas_dir=atlas_dir,
+            id_column="gene_id",
+            tpm_column="tpm",
+            species="dog",
         )
-        try:
-            importlib.import_module("oncoref.cta_selection")
-        except ImportError:
-            pytest.skip("Installed oncoref predates oncoref.cta_selection")
 
-    from hitlist.cta_expression import _resolve_cta_policy
 
-    ref, cta_ids, receipt = _resolve_cta_policy("cta_selection", "strict")
-    assert receipt["selector"] == "cta_selection"
-    assert receipt["policy_id"]
-    assert receipt["n_cta_genes"] == len(cta_ids) > 0
-    assert receipt["n_unsafe_genes"] > 0
-    assert set(cta_ids).isdisjoint(set(receipt["unsafe_gene_ids"]))
-    assert {"Ensembl_Gene_ID", "policy_category", "policy_id", "reference_id"} <= set(ref.columns)
+def test_no_deprecated_oncoref_imports_in_hitlist():
+    """#1274: hitlist source modules must not import deprecated oncoref.cta,
+    oncoref.cta_selection, or oncoref._legacy."""
+    import ast
+    from pathlib import Path
+
+    forbidden = {"oncoref.cta", "oncoref.cta_selection", "oncoref._legacy"}
+    forbidden_names = {"cta", "cta_selection", "_legacy"}
+    hits = []
+    pkg_root = Path(__file__).resolve().parents[1] / "hitlist"
+    for path in sorted(pkg_root.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name in forbidden or any(
+                        alias.name.startswith(f"{mod}.") for mod in forbidden
+                    ):
+                        hits.append(f"{path.name}:{node.lineno}: import {alias.name}")
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                if mod in forbidden or any(mod.startswith(f"{f}.") for f in forbidden):
+                    hits.append(f"{path.name}:{node.lineno}: from {mod} import ...")
+                elif mod == "oncoref":
+                    for alias in node.names:
+                        if alias.name in forbidden_names:
+                            hits.append(
+                                f"{path.name}:{node.lineno}: from oncoref import {alias.name}"
+                            )
+    assert hits == []
 
 
 def test_explicit_oncoref_antigens_policy_roundtrip_and_non_unsafe_categories(
-    mapped_index, reference, atlas_dir, tmp_path, monkeypatch
+    mapped_index, atlas_dir, tmp_path, monkeypatch
 ):
     """#1131: explicit cta_policy='antigens' uses oncoref.antigens with zero deprecation
     warnings and keeps Other/CA-only/RA-only outside Unsafe."""
@@ -960,6 +852,7 @@ def test_explicit_oncoref_antigens_policy_roundtrip_and_non_unsafe_categories(
     policy = manifest["expression"]["cta_policy"]
     assert policy["selector"] == "antigens"
     assert policy["provider"] == "oncoref.antigens"
+    assert policy["species"] == "human"
     assert policy["policy_id"] == "oncoref.target-selection.2026-12-08.2"
     assert policy["n_cta_genes"] == 1
     assert policy["n_unsafe_genes"] == 1
@@ -968,26 +861,48 @@ def test_explicit_oncoref_antigens_policy_roundtrip_and_non_unsafe_categories(
     assert policy["entity_counts"]["CA_only"] == 1
     assert policy["implicit_upgrade"] is False
 
+    # Peptide SLYNTVATL maps to G1 (CTA) and G4 (Unsafe) AND is Atlas-blacklisted.
+    peptides = pd.read_parquet(target / "peptides.parquet")
+    row = peptides.iloc[0]
+    assert bool(row.has_policy_unsafe_match) is True
+    assert json.loads(row.policy_categories) == ["CTA", "Unsafe"]
+    assert "policy_unsafe_reference_match" in row.avoid_reasons
+    assert "essential_tissue_blacklist" in row.avoid_reasons
 
-def test_live_installed_oncoref_antigens_policy_emits_no_deprecation_if_available():
-    """#1131: live oncoref.antigens policy runs cleanly with zero DeprecationWarning."""
-    import importlib
+    # Verifier rejects leaking CA-only/Other into unsafe_gene_ids or tampering policy_id.
+    manifest_path = target / "manifest.json"
+    tampered = json.loads(manifest_path.read_text())
+    tampered["expression"]["cta_policy"]["unsafe_gene_ids"] = ["G4", "G5"]
+    tampered["expression"]["cta_policy"]["n_unsafe_genes"] = 2
+    manifest_path.write_text(json.dumps(tampered))
+    with pytest.raises(ValueError, match="Unsafe partition mismatch"):
+        verify_evidence_bundle(target)
+
+    tampered = json.loads(manifest_path.read_text())
+    tampered["expression"]["cta_policy"]["unsafe_gene_ids"] = ["G4"]
+    tampered["expression"]["cta_policy"]["n_unsafe_genes"] = 1
+    tampered["expression"]["cta_policy"]["policy_id"] = "oncoref.target-selection.tampered"
+    manifest_path.write_text(json.dumps(tampered))
+    with pytest.raises(ValueError, match="policy_id mismatch"):
+        verify_evidence_bundle(target)
+
+
+@pytest.mark.parametrize("species", ["human", "dog", "mouse"])
+def test_live_installed_oncoref_antigens_policy_emits_no_deprecation(species):
+    """#1131 / #1274: live oncoref.antigens runs cleanly across human, dog, and mouse
+    with zero DeprecationWarning."""
     import warnings
-
-    try:
-        importlib.import_module("oncoref.antigens")
-    except ImportError:
-        pytest.skip("Installed oncoref predates oncoref.antigens")
 
     from hitlist.cta_expression import _resolve_cta_policy
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", DeprecationWarning)
-        ref, cta_ids, receipt = _resolve_cta_policy("antigens", "strict")
+        ref, cta_ids, receipt = _resolve_cta_policy("antigens", "strict", species=species)
     oncoref_deprecations = [w for w in caught if "oncoref" in str(w.message)]
     assert not oncoref_deprecations
     assert receipt["selector"] == "antigens"
     assert receipt["provider"] == "oncoref.antigens"
+    assert receipt["species"] == species
     assert receipt["policy_id"]
     assert receipt["n_cta_genes"] == len(cta_ids) > 0
     assert receipt["n_unsafe_genes"] > 0

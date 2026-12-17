@@ -156,17 +156,6 @@ def _pmhc(args: argparse.Namespace) -> None:
             print(f"  {name}  {desc}")
         return
 
-    proteins = getattr(args, "protein", []) or []
-    # --gene-set NAME expands into the gene filter (composes with --gene).
-    gene_set = getattr(args, "gene_set", None)
-    if gene_set:
-        from .genes import load_gene_set
-
-        try:
-            proteins = list(proteins) + load_gene_set(gene_set)
-        except KeyError as e:
-            print(f"Error: {e}", file=sys.stderr)
-            sys.exit(2)
     alleles = _split_allele_tokens(getattr(args, "mhc_allele", []) or [])
     inline_samples = getattr(args, "sample", None) or []
     samples_path = getattr(args, "samples", None)
@@ -174,6 +163,23 @@ def _pmhc(args: argparse.Namespace) -> None:
     source_species = getattr(args, "source_species", None)
     host_species = getattr(args, "host_species", None)
     source_context = getattr(args, "source_context", None)
+
+    proteins = getattr(args, "protein", []) or []
+    # --gene-set NAME expands into the gene filter (composes with --gene).
+    gene_set = getattr(args, "gene_set", None)
+    if gene_set:
+        from .genes import _ONCOREF_SPECIES_ALIASES, load_gene_set
+
+        gene_set_species = (
+            _ONCOREF_SPECIES_ALIASES.get(str(species).strip().lower(), "human")
+            if species
+            else "human"
+        )
+        try:
+            proteins = list(proteins) + load_gene_set(gene_set, species=gene_set_species)
+        except KeyError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(2)
 
     # --by-gene: per-gene rollup (one row per gene with evidence totals).
     if getattr(args, "by_gene", False):

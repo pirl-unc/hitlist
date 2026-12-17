@@ -25,7 +25,7 @@
 
 ## Wave 12: `oncoref.antigens` Upgrade (`#1274`), P0 Audit Fixes (Bucket 1), Measurement/MS Covariates & Presto DIA/DDA Contract (`#1204`, `#1272`, `#1183`) (`v2.149.0`+)
 
-- [ ] **`#1274`**: Bump `oncoref>=1.67.15,<2.0.0`, move `cta-evidence` default off deprecated `oncoref.cta`, and enable dog/mouse antigens.
+- [x] **`v2.149.0` (`#1274` `oncoref>=1.67.15,<2.0.0`, default `antigens` CTA policy & multi-species dog/mouse catalogs)**: Bumped `oncoref>=1.67.15,<2.0.0` in `pyproject.toml`; removed all deprecated `oncoref.cta` / `oncoref.cta_selection` / `oncoref._legacy` imports and warning suppressors from `hitlist/genes.py` and `hitlist/cta_expression.py` (guarded by an AST regression test); switched `resolve_expression_table()` and `hitlist export cta-evidence --cta-policy` default to `"antigens"` while preserving offline verification of archived `legacy`, `cta_selection`, and pre-2.1.24 evidence bundles via `VERIFIABLE_CTA_POLICY_SELECTORS`; registered all 10 `oncoref.antigens` sets (`CTA`, `CTA-M`, `CTA-F`, `CTA-MF`, `CTA-P`, `CTA-G`, `CTA-Pl`, `CTA-Dev`, `CA`, `RA`) in `hitlist/data/gene_sets.yaml`; added `species` (`human`, `dog`, `mouse` + scientific aliases) support across `load_gene_set()`, `hitlist pmhc --species ... --gene-set ...`, `_resolve_cta_policy()`, and `resolve_expression_table()`.
 - [ ] **Bucket 1 (P0 training-label & identity bugs)**: `#1246`, `#1245`, `#1241`, `#1210`, `#1223`, `#1191`, `#1189`, `#1262`, `#1232`, `#1239` (with `#1240` already shipped in `v2.147.1`).
 - [ ] **Bucket 3 + Bucket 4**: `#1204` (raw measurement text & LoD basis), `#1272` (sample-level MS covariates in `quantitative_ms` + FAIMS/Prosit/dia-PASEF), `#1183` (Presto DIA/DDA deconvolution contract + run-level LoD quantiles) ahead of `ci-corpus-v13`.
 

@@ -83,8 +83,9 @@ dependencies = [
     # >=2.56.3 adds Saha-I, Carassius gibelio II/B2M, shifted Class II alpha
     # recovery, and 288-species B2M coverage.
     "mhcseqs>=2.56.3",
-    # Canonical bundled CTA panel; imported only when a gene set is queried.
-    "oncoref>=1.8.207",
+    # Screened multi-species antigen catalogs (oncoref.antigens: human, dog, mouse;
+    # CTA, sex/origin subsets, CA, RA); imported lazily (#1274).
+    "oncoref>=1.67.15,<2.0.0",
 ]
 
 [project.optional-dependencies]

@@ -19,18 +19,21 @@ from hitlist.genes import (
 def fake_oncoref(monkeypatch):
     expected = ["PRAME", "MAGEA4", "CAGE1", "BRDT", *[f"CTA{i}" for i in range(201)]]
     package = types.ModuleType("oncoref")
-    cta = types.ModuleType("oncoref.cta")
-    cta.cta_gene_names = lambda: list(expected)
-    package.cta = cta
+    antigens = types.ModuleType("oncoref.antigens")
+    antigens.gene_ids = lambda group, *, species="human": frozenset(expected)
+    gene_ids_mod = types.ModuleType("oncoref.gene_ids")
+    gene_ids_mod.canonical_gene_symbol = lambda gid: gid
+    package.antigens = antigens
+    package.gene_ids = gene_ids_mod
     monkeypatch.setitem(sys.modules, "oncoref", package)
-    monkeypatch.setitem(sys.modules, "oncoref.cta", cta)
+    monkeypatch.setitem(sys.modules, "oncoref.antigens", antigens)
+    monkeypatch.setitem(sys.modules, "oncoref.gene_ids", gene_ids_mod)
     return expected
 
 
 def test_load_gene_set_cta_sourced_from_oncoref(fake_oncoref):
-    """The CTA set delegates to the oncoref package (its CTpedia/daSilva2017
-    candidates filtered by HPA reproductive/thymus restriction) — a single
-    source of truth, not a hand-maintained duplicate."""
+    """The CTA set delegates to oncoref.antigens — a single source of truth,
+    not a hand-maintained duplicate (#1274)."""
     genes = load_gene_set("CTA")
     assert set(genes) == set(fake_oncoref)
     assert genes == sorted(fake_oncoref)
@@ -47,7 +50,7 @@ def test_load_gene_set_broken_provider_install_is_actionable(monkeypatch):
     from hitlist.genes import _genes_from_provider
 
     monkeypatch.delitem(sys.modules, "oncoref", raising=False)
-    monkeypatch.delitem(sys.modules, "oncoref.cta", raising=False)
+    monkeypatch.delitem(sys.modules, "oncoref.antigens", raising=False)
     real_import = __import__
 
     def import_without_oncoref(name, *args, **kwargs):
@@ -64,6 +67,16 @@ def test_load_gene_set_broken_provider_install_is_actionable(monkeypatch):
         _genes_from_provider("oncoref", set_name="CTA")
 
 
+def test_load_gene_set_missing_antigens_module_raises_clear_error(monkeypatch):
+    from hitlist.genes import _genes_from_provider
+
+    package = types.ModuleType("oncoref")
+    monkeypatch.setitem(sys.modules, "oncoref", package)
+    monkeypatch.delitem(sys.modules, "oncoref.antigens", raising=False)
+    with pytest.raises(RuntimeError, match=r"oncoref>=1\.67\.15"):
+        _genes_from_provider("oncoref", set_name="CTA")
+
+
 def test_load_gene_set_unknown_raises():
     with pytest.raises(KeyError, match="unknown gene set"):
         load_gene_set("NOPE")
@@ -76,15 +89,29 @@ def test_unknown_provider_raises():
         _genes_from_provider("not_a_real_provider", set_name="X")
 
 
-def test_list_gene_sets_includes_cta():
+def test_list_gene_sets_includes_cta_and_oncoref_subsets():
     sets = dict(list_gene_sets())
-    assert "CTA" in sets
+    for name in (
+        "CTA",
+        "CTA-M",
+        "CTA-F",
+        "CTA-MF",
+        "CTA-P",
+        "CTA-G",
+        "CTA-Pl",
+        "CTA-Dev",
+        "CA",
+        "RA",
+    ):
+        assert name in sets
     assert "cancer-testis" in sets["CTA"].lower()
 
 
 def test_ensembl_id_detection():
     assert _is_ensembl_gene_id("ENSG00000120337")
     assert _is_ensembl_gene_id("ENSG00000120337.15")  # versioned
+    assert _is_ensembl_gene_id("ENSCAFG00000012345")  # dog
+    assert _is_ensembl_gene_id("ENSMUSG00000012345.4")  # mouse
     assert not _is_ensembl_gene_id("PRAME")
     assert not _is_ensembl_gene_id("")
     assert not _is_ensembl_gene_id("ENSG")
@@ -160,26 +187,14 @@ def test_load_gene_set_cta_prefers_oncoref_antigens_without_deprecation(monkeypa
 def test_cta_provider_matches_real_oncoref_default_panel():
     import warnings
 
+    from oncoref import antigens
+    from oncoref.gene_ids import canonical_gene_symbol
+
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", DeprecationWarning)
         actual = load_gene_set("CTA")
     oncoref_deprecations = [w for w in caught if "oncoref" in str(w.message)]
     assert not oncoref_deprecations
-
-    try:
-        from oncoref import antigens
-        from oncoref.gene_ids import canonical_gene_symbol
-    except ImportError:
-        with warnings.catch_warnings():
-            warnings.filterwarnings(
-                "ignore", message=r".*oncoref\.cta.*", category=DeprecationWarning
-            )
-            from oncoref import cta
-
-            expected = sorted(cta.cta_gene_names())
-        assert expected
-        assert actual == expected
-        return
 
     expected = sorted(
         {
@@ -191,6 +206,91 @@ def test_cta_provider_matches_real_oncoref_default_panel():
     assert expected
     assert actual == expected
     assert {"PRAME", "MAGEA4", "CTAG1B"} <= set(actual)
+
+
+@pytest.mark.parametrize(
+    ("species_input", "canonical_species"),
+    [
+        ("dog", "dog"),
+        ("Canis lupus familiaris", "dog"),
+        ("mouse", "mouse"),
+        ("Mus musculus", "mouse"),
+    ],
+)
+def test_load_gene_set_multispecies_dog_and_mouse(species_input, canonical_species):
+    """#1274: load_gene_set supports dog and mouse screened catalogs via oncoref.antigens."""
+    import warnings
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", DeprecationWarning)
+        genes = load_gene_set("CTA", species=species_input)
+        male_genes = load_gene_set("CTA-M", species=species_input)
+    oncoref_deprecations = [w for w in caught if "oncoref" in str(w.message)]
+    assert not oncoref_deprecations
+    assert len(genes) > 0
+    assert len(male_genes) > 0
+    assert genes == sorted(set(genes))
+    if canonical_species == "dog":
+        assert len(genes) >= 100
+    else:
+        assert len(genes) >= 190
+
+
+@pytest.mark.parametrize(
+    "set_name",
+    ["CTA", "CTA-M", "CTA-F", "CTA-MF", "CTA-P", "CTA-G", "CTA-Pl", "CTA-Dev", "CA", "RA"],
+)
+def test_all_oncoref_antigen_gene_sets_resolve_without_deprecation(set_name):
+    import warnings
+
+    from oncoref import antigens
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", DeprecationWarning)
+        genes = load_gene_set(set_name, species="human")
+    oncoref_deprecations = [w for w in caught if "oncoref" in str(w.message)]
+    assert not oncoref_deprecations
+    expected_ids = antigens.gene_ids(set_name, species="human")
+    assert bool(genes) == bool(expected_ids)
+    if set_name == "CTA-Pl":
+        assert len(load_gene_set("CTA-Pl", species="mouse")) > 0
+
+
+def test_pmhc_cli_forwards_species_to_gene_set(monkeypatch):
+    """#1274: hitlist pmhc --species dog --gene-set CTA resolves dog CTAs."""
+    import argparse
+
+    import pandas as pd
+
+    from hitlist import cli_pmhc, genes, pmhc_query
+
+    captured: dict = {}
+
+    def fake_load_gene_set(name, *, species="human"):
+        captured["name"] = name
+        captured["species"] = species
+        return ["MAGEA4"]
+
+    monkeypatch.setattr(genes, "load_gene_set", fake_load_gene_set)
+    monkeypatch.setattr(pmhc_query, "gene_distribution", lambda **kwargs: pd.DataFrame())
+    monkeypatch.setattr(pmhc_query, "format_gene_table", lambda df: "")
+    args = argparse.Namespace(
+        list_gene_sets=False,
+        mhc_allele=[],
+        sample=[],
+        samples=None,
+        species="Canis lupus familiaris",
+        source_species=None,
+        host_species=None,
+        source_context=None,
+        protein=[],
+        gene_set="CTA",
+        by_gene=True,
+        format="table",
+        output=None,
+    )
+    cli_pmhc._pmhc(args)
+    assert captured == {"name": "CTA", "species": "dog"}
 
 
 class _FakeResponse:
