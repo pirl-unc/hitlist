@@ -124,12 +124,200 @@ def test_extract_structured_perturbation_contrasts_from_curated_overrides():
     assert len(ilca) == 4
     # TAPBPR rescue arms on TAPBPR_KO baseline engineering are classified as 'rescue', not 'knockout'
     assert set(ilca["intervention_type"]) == {"rescue"}
+    assert set(ilca["intervention_types"]) == {"cytokine;rescue"}
+    assert set(ilca["is_multi_factor"]) == {True}
     assert set(ilca["target_gene"]) == {"TAPBPL"}
     assert set(ilca["baseline_engineering"]) == {"TAPBPR_KO"}
     wt_arm = ilca[ilca["arm_id"] == "helam_tapbpr_ko_ifng_tapbpr_wt"]
     assert bool(wt_arm["is_control_arm"].iloc[0]) is True
+    assert wt_arm["control_role"].iloc[0] == "positive"
     oloop = ilca[ilca["arm_id"] == "helam_tapbpr_ko_ifng_tapbpr_oloop"]
     assert oloop["control_arm_id"].iloc[0] == "helam_tapbpr_ko_ifng_tapbpr_wt"
+
+
+def test_perturbation_contrasts_pmid_39475096_and_37301199_not_labeled_unperturbed_control():
+    """#1294: stimulated arms (39475096) and transfected arms (37301199) are not
+    silently collapsed into unperturbed_control, and structured exposure fields survive."""
+    contrasts = extract_structured_perturbation_contrasts(pmids=[39475096, 37301199])
+
+    # PMID 39475096: PBS vehicle vs MDP / MPLA / CpG PRR adjuvants
+    li = contrasts[contrasts["pmid"] == 39475096].set_index("arm_id")
+    assert len(li) == 4
+    assert li.loc["pmid_39475096_a20_pbs", "intervention_type"] == "unperturbed_control"
+    assert bool(li.loc["pmid_39475096_a20_pbs", "is_control_arm"]) is True
+    assert li.loc["pmid_39475096_a20_pbs", "control_role"] == "vehicle"
+    assert li.loc["pmid_39475096_a20_pbs", "vehicle"] == "PBS"
+    assert li.loc["pmid_39475096_a20_pbs", "stimulation"] == ""
+    for arm_id, stim in (
+        ("pmid_39475096_a20_mdp", "MDP"),
+        ("pmid_39475096_a20_mpla", "MPLA"),
+        ("pmid_39475096_a20_cpg", "CpG"),
+    ):
+        assert li.loc[arm_id, "intervention_type"] == "stimulation"
+        assert bool(li.loc[arm_id, "is_control_arm"]) is False
+        assert li.loc[arm_id, "stimulation"] == stim
+
+    # PMID 37301199: 42 HLA-DM co-transfected arms without explicit control role
+    dp = contrasts[contrasts["pmid"] == 37301199]
+    assert len(dp) == 42
+    assert set(dp["intervention_type"]) == {"transfection"}
+    assert set(dp["transfection"]) == {"HLA-DM"}
+    assert set(dp["is_control_arm"]) == {False}
+
+
+def test_perturbation_contrasts_unprofiled_role_free_mixed_and_variants(tmp_path):
+    """#1294: unprofiled arms excluded from measured contrasts (with tri-state profiled
+    preserved when include_unprofiled=True); role-free, variant-only, and mixed arms
+    never default to unperturbed_control."""
+    import yaml
+
+    fixture = [
+        {
+            "pmid": 99990001,
+            "study_label": "Synthetic #1294 contrast fixture",
+            "ms_samples": [
+                {
+                    "sample_label": "Explicit untreated control",
+                    "condition": "unperturbed",
+                    "condition_id": "ctrl_arm",
+                    "condition_status": "annotated",
+                    "condition_control": "untreated",
+                    "condition_control_for": "drug_cyt_arm;unprofiled_arm",
+                    "profiled": True,
+                },
+                {
+                    "sample_label": "Drug + IFNG multi-factor arm",
+                    "condition": "decitabine + IFNG",
+                    "condition_id": "drug_cyt_arm",
+                    "condition_status": "annotated",
+                    "condition_combination": "simultaneous",
+                    "condition_drugs": "decitabine",
+                    "condition_cytokines": "IFNG",
+                },
+                {
+                    "sample_label": "Role-free baseline observation",
+                    "condition": "primary tumor ex vivo",
+                    "condition_id": "role_free_arm",
+                    "condition_status": "annotated",
+                },
+                {
+                    "sample_label": "Background variant only",
+                    "condition": "ERAP1 allotype comparison",
+                    "condition_id": "variant_only_arm",
+                    "condition_status": "annotated",
+                    "condition_genetic_variants": "ERAP1 K528R",
+                },
+                {
+                    "sample_label": "Mixed treated/untreated pool",
+                    "condition": "cells +/- carfilzomib",
+                    "condition_id": "mixed_arm",
+                    "condition_status": "mixed",
+                    "condition_drugs": "carfilzomib",
+                },
+                {
+                    "sample_label": "Antigen exposure arm",
+                    "condition": "apoptotic cell feeding",
+                    "condition_id": "antigen_arm",
+                    "condition_status": "annotated",
+                    "condition_antigen_exposure": "apoptotic_cell_feeding",
+                },
+                {
+                    "sample_label": "Unprofiled arm",
+                    "condition": "NOT profiled by MS",
+                    "condition_id": "unprofiled_arm",
+                    "condition_status": "unreported",
+                    "profiled": False,
+                    "n_samples": 0,
+                },
+                {
+                    "sample_label": "Unprofiled comparator",
+                    "condition": "NOT profiled control",
+                    "condition_id": "unprofiled_ctrl",
+                    "condition_status": "unreported",
+                    "condition_control": "untreated",
+                    "condition_control_for": "antigen_arm",
+                    "profiled": False,
+                },
+            ],
+        }
+    ]
+    path = tmp_path / "overrides.yaml"
+    path.write_text(yaml.safe_dump(fixture))
+
+    measured = extract_structured_perturbation_contrasts(overrides_path=path).set_index("arm_id")
+    assert "unprofiled_arm" not in measured.index
+    assert "unprofiled_ctrl" not in measured.index
+    assert measured.loc["ctrl_arm", "profiled"] == "true"
+    assert measured.loc["role_free_arm", "profiled"] == ""  # missing != false
+    assert measured.loc["ctrl_arm", "intervention_type"] == "unperturbed_control"
+    assert bool(measured.loc["ctrl_arm", "is_control_arm"]) is True
+    assert measured.loc["drug_cyt_arm", "intervention_type"] == "small_molecule_drug"
+    assert measured.loc["drug_cyt_arm", "intervention_types"] == "cytokine;small_molecule_drug"
+    assert bool(measured.loc["drug_cyt_arm", "is_multi_factor"]) is True
+    assert measured.loc["drug_cyt_arm", "control_arm_id"] == "ctrl_arm"
+    assert measured.loc["role_free_arm", "intervention_type"] == "unresolved"
+    assert bool(measured.loc["role_free_arm", "is_control_arm"]) is False
+    # Background variant alone is neither a treatment nor unperturbed_control
+    assert measured.loc["variant_only_arm", "intervention_type"] == "unresolved"
+    assert measured.loc["variant_only_arm", "variant_or_allele"] == "ERAP1 K528R"
+    # Mixed arm stays mixed while preserving raw structured drug field
+    assert measured.loc["mixed_arm", "intervention_type"] == "mixed"
+    assert measured.loc["mixed_arm", "drugs"] == "carfilzomib"
+    # Unprofiled comparator excluded from measured control_arm_id, preserved in full inventory
+    assert measured.loc["antigen_arm", "intervention_type"] == "antigen_exposure"
+    assert measured.loc["antigen_arm", "antigen_exposure"] == "apoptotic_cell_feeding"
+    assert measured.loc["antigen_arm", "control_arm_id"] == ""
+
+    full = extract_structured_perturbation_contrasts(
+        overrides_path=path, include_unprofiled=True
+    ).set_index("arm_id")
+    assert full.loc["unprofiled_arm", "profiled"] == "false"
+    assert full.loc["unprofiled_arm", "control_arm_id"] == "ctrl_arm"
+    assert full.loc["antigen_arm", "control_arm_id"] == "unprofiled_ctrl"
+
+
+def test_perturbation_contrasts_global_registry_invariants():
+    """#1294: across all curated MS arms, unperturbed_control requires explicit
+    comparator evidence and unprofiled arms are excluded from measured output."""
+    from hitlist.perturbation_schema import INTERVENTION_TYPES
+
+    measured = extract_structured_perturbation_contrasts()
+    full = extract_structured_perturbation_contrasts(include_unprofiled=True)
+    assert len(full) > len(measured)
+    assert (measured["profiled"] == "false").sum() == 0
+    assert (full["profiled"] == "false").sum() >= 7
+    assert (full["profiled"] == "").any()
+    assert set(full["intervention_type"]) <= set(INTERVENTION_TYPES)
+    assert (
+        len(
+            measured[
+                (measured["intervention_type"] == "unperturbed_control")
+                & (~measured["is_control_arm"])
+            ]
+        )
+        == 0
+    )
+    # Derived sample baseline (generate_ms_samples_table is_control_arm == 'true' from
+    # condition_category == 'unperturbed') stays distinct from explicit comparator role here.
+    from hitlist.export import generate_ms_samples_table
+
+    ms_samples = generate_ms_samples_table()
+    dp_samples = ms_samples[ms_samples["pmid"] == 37301199]
+    assert (dp_samples["is_control_arm"] == "true").all()
+    dp_contrasts = measured[measured["pmid"] == 37301199]
+    assert (dp_contrasts["is_control_arm"] == False).all()  # noqa: E712
+    assert set(dp_contrasts["intervention_type"]) == {"transfection"}
+    # Empty filter preserves full schema
+    empty = extract_structured_perturbation_contrasts(pmids=[1])
+    assert empty.empty
+    assert {
+        "arm_id",
+        "profiled",
+        "intervention_type",
+        "stimulation",
+        "transfection",
+        "antigen_exposure",
+    } <= set(empty.columns)
 
 
 def test_tag_expression_provenance_tiers():
