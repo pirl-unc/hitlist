@@ -835,3 +835,110 @@ def test_packaged_overrides_do_not_inherit_sample_baseline_flag_for_non_control_
     assert (~linked["is_control_arm"]).all()
     assert (linked["control_role"] == "").all()
     assert list(linked["intervention_type"]) == list(divergent["intervention_type"])
+
+
+def test_attribute_peptides_preserves_partial_caller_supplied_condition_columns_1605():
+    """#1605: partial caller-supplied condition columns must not be clobbered by registry lookup."""
+    obs = pd.DataFrame(
+        [
+            {
+                "peptide": "PEP_BOTH",
+                "mhc_restriction": "HLA-A*02:01",
+                "is_monoallelic": True,
+                "src_cancer": True,
+                "pmid": "111",
+                "intervention_type": "unperturbed_control",
+                "is_control_arm": True,
+                "control_role": "untreated",
+                "condition_status": "annotated",
+                "arm_profiled": True,
+                "antigen_expression_mode": "endogenous",
+            },
+            {
+                "peptide": "PEP_REG",
+                "mhc_restriction": "HLA-A*02:01",
+                "is_monoallelic": True,
+                "src_cancer": True,
+                "pmid": 33858848,
+                "intervention_type": "",
+                "is_control_arm": pd.NA,
+                "control_role": "",
+                "condition_status": "",
+                "arm_profiled": pd.NA,
+                "antigen_expression_mode": "endogenous",
+            },
+        ]
+    )
+    attr = attribute_peptides(
+        ["PEP_BOTH", "PEP_REG"],
+        obs,
+        requested_alleles=["HLA-A*02:01"],
+        mhc_class=None,
+    )
+    assert len(attr) == 2
+    by_pep = attr.set_index("peptide")
+
+    # Caller-supplied values on unregistered PMID must survive intact
+    assert by_pep.loc["PEP_BOTH", "intervention_type"] == "unperturbed_control"
+    assert by_pep.loc["PEP_BOTH", "intervention_types"] == "unperturbed_control"
+    assert bool(by_pep.loc["PEP_BOTH", "is_control_arm"]) is True
+    assert by_pep.loc["PEP_BOTH", "control_role"] == "untreated"
+    assert by_pep.loc["PEP_BOTH", "condition_status"] == "annotated"
+    assert by_pep.loc["PEP_BOTH", "profiled"] == "true"
+
+    # Blank rows for registered PMIDs still fall back cleanly to registry linkage
+    assert by_pep.loc["PEP_REG", "arm_condition_linkage"] == "homogeneous_multi_arm"
+    assert by_pep.loc["PEP_REG", "intervention_type"] == "unperturbed_control"
+
+    summ = summarize_peptide_attribution(attr).set_index("peptide")
+    assert int(summ.loc["PEP_BOTH", "n_unperturbed_control_observations"]) == 1
+    assert int(summ.loc["PEP_BOTH", "n_control_arm_observations"]) == 1
+    assert int(summ.loc["PEP_BOTH", "n_ambiguous_arm_observations"]) == 0
+
+
+def test_summarize_unperturbed_control_excludes_unprofiled_and_engineered_1605():
+    """#1605 secondary note: unprofiled or engineered rows are excluded from unperturbed baselines."""
+    obs = pd.DataFrame(
+        [
+            {
+                "peptide": "PEP_UNPROFILED",
+                "mhc_restriction": "HLA-A*02:01",
+                "is_monoallelic": True,
+                "pmid": "111",
+                "intervention_type": "unperturbed_control",
+                "is_control_arm": True,
+                "arm_profiled": "false",
+                "antigen_expression_mode": "endogenous",
+            },
+            {
+                "peptide": "PEP_MINIGENE",
+                "mhc_restriction": "HLA-A*02:01",
+                "is_monoallelic": True,
+                "pmid": "111",
+                "intervention_type": "unperturbed_control",
+                "is_control_arm": True,
+                "profiled": "true",
+                "antigen_expression_mode": "minigene",
+            },
+            {
+                "peptide": "PEP_CLEAN",
+                "mhc_restriction": "HLA-A*02:01",
+                "is_monoallelic": True,
+                "pmid": "111",
+                "intervention_type": "unperturbed_control",
+                "is_control_arm": True,
+                "profiled": "true",
+                "antigen_expression_mode": "endogenous",
+            },
+        ]
+    )
+    attr = attribute_peptides(
+        ["PEP_UNPROFILED", "PEP_MINIGENE", "PEP_CLEAN"],
+        obs,
+        requested_alleles=["HLA-A*02:01"],
+        mhc_class=None,
+    )
+    summ = summarize_peptide_attribution(attr).set_index("peptide")
+    assert int(summ.loc["PEP_UNPROFILED", "n_unperturbed_control_observations"]) == 0
+    assert int(summ.loc["PEP_MINIGENE", "n_unperturbed_control_observations"]) == 0
+    assert int(summ.loc["PEP_CLEAN", "n_unperturbed_control_observations"]) == 1

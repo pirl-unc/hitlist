@@ -695,6 +695,84 @@ def _clean_nullable_id(value: object) -> object:
     return text if text else pd.NA
 
 
+def _normalize_tristate_profiled(series: pd.Series) -> pd.Series:
+    """Normalize caller-supplied ``profiled`` / ``arm_profiled`` values to ``'true'``/``'false'``/``''``."""
+    out: list[str] = []
+    for val in series.tolist():
+        if val is None or pd.isna(val):
+            out.append("")
+        elif isinstance(val, bool):
+            out.append("true" if val else "false")
+        else:
+            low = str(val).strip().lower()
+            if low in {"true", "1", "yes"}:
+                out.append("true")
+            elif low in {"false", "0", "no"}:
+                out.append("false")
+            else:
+                out.append(low)
+    return pd.Series(out, index=series.index, dtype="string")
+
+
+def _coalesce_caller_arm_linkage(obs: pd.DataFrame, resolved: pd.DataFrame) -> None:
+    """Merge ``resolve_observation_arm_linkage`` output into ``obs`` without clobbering caller values (#1605)."""
+    nullable_cols = {"arm_id", "condition_id"}
+    caller_itype_supplied = False
+    for col in OBSERVATION_ARM_LINKAGE_COLUMNS:
+        res_ser = resolved[col]
+        if col == "is_control_arm":
+            if col in obs.columns:
+                raw_vals = obs[col].tolist()
+                res_vals = res_ser.fillna(False).astype(bool).tolist()
+                merged_bool = [
+                    bool(_is_truthy(raw_v)) if (raw_v is not None and not pd.isna(raw_v)) else res_v
+                    for raw_v, res_v in zip(raw_vals, res_vals)
+                ]
+                obs[col] = pd.Series(merged_bool, index=obs.index, dtype=bool)
+            else:
+                obs[col] = res_ser.fillna(False).astype(bool).to_numpy(dtype=bool)
+            continue
+
+        if col == "profiled":
+            res_str = res_ser.astype("string").fillna("").str.strip()
+            caller_prof = (
+                _normalize_tristate_profiled(obs["profiled"])
+                if "profiled" in obs.columns
+                else pd.Series("", index=obs.index, dtype="string")
+            )
+            if "arm_profiled" in obs.columns:
+                alias_prof = _normalize_tristate_profiled(obs["arm_profiled"])
+                caller_prof = caller_prof.where(caller_prof.ne(""), alias_prof)
+            obs[col] = caller_prof.where(caller_prof.ne(""), res_str)
+            continue
+
+        if col in nullable_cols:
+            res_nullable = res_ser.astype("string")
+            if col in obs.columns:
+                caller_str = obs[col].astype("string").str.strip()
+                has_caller = caller_str.notna() & caller_str.ne("")
+                obs[col] = caller_str.where(has_caller, res_nullable)
+            else:
+                obs[col] = res_nullable.to_numpy(dtype=object)
+            continue
+
+        res_str = res_ser.astype("string").fillna("").str.strip()
+        if col in obs.columns:
+            caller_str = obs[col].astype("string").fillna("").str.strip()
+            has_caller = caller_str.ne("")
+            if col == "intervention_type" and bool(has_caller.any()):
+                caller_itype_supplied = True
+            obs[col] = caller_str.where(has_caller, res_str)
+        else:
+            obs[col] = res_str.to_numpy(dtype=object)
+
+    # Keep intervention_types consistent when caller passed intervention_type without intervention_types.
+    if caller_itype_supplied and "intervention_types" in obs.columns:
+        itypes_str = obs["intervention_types"].astype("string").fillna("").str.strip()
+        itype_str = obs["intervention_type"].astype("string").fillna("").str.strip()
+        obs["intervention_types"] = itypes_str.where(itypes_str.ne(""), itype_str)
+
+
 def attribute_peptides(
     candidates: pd.DataFrame | Iterable[str],
     observations: pd.DataFrame | None = None,
@@ -907,8 +985,7 @@ def attribute_peptides(
                 samples=linkage_samples,
                 contrasts=contrasts,
             )
-            for col in OBSERVATION_ARM_LINKAGE_COLUMNS:
-                obs[col] = resolved_linkage[col].values
+            _coalesce_caller_arm_linkage(obs, resolved_linkage)
 
     predicted_map = _extract_predicted_map(predicted_assignments, requested_norm_map)
 
@@ -1283,12 +1360,28 @@ def summarize_peptide_attribution(
             if "is_control_arm" in matched.columns
             else 0
         )
+        profiled_clean = (
+            matched["profiled"].astype("string").fillna("").str.strip().str.lower()
+            if "profiled" in matched.columns
+            else pd.Series("", index=matched.index, dtype="string")
+        )
+        modes_clean = (
+            matched["antigen_expression_mode"].astype("string").fillna("").str.strip()
+            if "antigen_expression_mode" in matched.columns
+            else pd.Series("", index=matched.index, dtype="string")
+        )
         if "intervention_type" in matched.columns:
             itype_clean = matched["intervention_type"].astype("string").fillna("").str.strip()
-            n_unperturbed_ctrl_obs = int(itype_clean.eq("unperturbed_control").sum())
+            unperturbed_ctrl_mask = (
+                itype_clean.eq("unperturbed_control")
+                & ~profiled_clean.eq("false")
+                & ~modes_clean.isin(ENGINEERED_ANTIGEN_MODES)
+            )
+            n_unperturbed_ctrl_obs = int(unperturbed_ctrl_mask.sum())
             n_perturbed_obs = int(itype_clean.isin(PERTURBED_INTERVENTION_TYPES).sum())
             ambig_itype_mask = itype_clean.isin({"mixed", "unresolved"})
         else:
+            itype_clean = pd.Series("", index=matched.index, dtype="string")
             n_unperturbed_ctrl_obs = 0
             n_perturbed_obs = 0
             ambig_itype_mask = pd.Series(False, index=matched.index)
@@ -1298,7 +1391,7 @@ def summarize_peptide_attribution(
             n_shared_multi_arm_obs = int(link_clean.eq("shared_multi_arm").sum())
             ambig_link_mask = link_clean.isin(
                 {"multi_arm_ambiguous", "statement_excluded", "unregistered_pmid"}
-            )
+            ) & itype_clean.eq("")
             n_ambiguous_arm_obs = int((ambig_link_mask | ambig_itype_mask).sum())
         else:
             n_shared_multi_arm_obs = 0
