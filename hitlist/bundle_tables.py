@@ -102,6 +102,16 @@ MS_ONLY_COLUMNS: tuple[str, ...] = (
     "src_healthy_reproductive",
     "src_healthy_reproductive_female",
     "src_healthy_reproductive_male",
+    "arm_id",
+    "condition_id",
+    "supported_condition_ids",
+    "arm_condition_linkage",
+    "intervention_type",
+    "intervention_types",
+    "is_control_arm",
+    "control_role",
+    "condition_status",
+    "profiled",
 )
 
 #: Sample/cohort grouping columns used to construct deterministic ``sample_id`` values.
