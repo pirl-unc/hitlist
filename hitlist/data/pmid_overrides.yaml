@@ -4953,7 +4953,7 @@
         source: "U-87MG glioblastoma cell line (decitabine-treated)"
         sample_group: "U-87MG"
         n_samples: 3
-        condition: 1 uM decitabine 72h
+        condition: "1 uM decitabine (DAC) 72h"
         condition_id: "u_87_mg_dac_gbm_decitabine"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -4985,7 +4985,7 @@
         source: "T98G glioblastoma cell line (decitabine-treated)"
         sample_group: "T98G"
         n_samples: 3
-        condition: 1 uM decitabine 72h
+        condition: "1 uM decitabine (DAC) 72h"
         condition_id: "t98g_dac_gbm_decitabine"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -5017,7 +5017,7 @@
         source: "LN-229 / LNT-229 glioblastoma cell line (decitabine-treated)"
         sample_group: "LNT-229"
         n_samples: 3
-        condition: 1 uM decitabine 72h
+        condition: "1 uM decitabine (DAC) 72h"
         condition_id: "lnt_229_dac_gbm_decitabine"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -8432,7 +8432,7 @@
       - sample_label: "0D5P melanoma (DAC)"
         sample_group: "0D5P"
         n_samples: 1
-        condition: "5-aza-2'-deoxycytidine (decitabine) 0.5 uM"
+        condition: "5-aza-2'-deoxycytidine (decitabine, DAC) 0.5 uM"
         condition_id: "0d5p_melanoma_dac"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -8463,7 +8463,7 @@
       - sample_label: "0MM745 melanoma (DAC)"
         sample_group: "0MM745"
         n_samples: 1
-        condition: "5-aza-2'-deoxycytidine (decitabine) 0.5 uM"
+        condition: "5-aza-2'-deoxycytidine (decitabine, DAC) 0.5 uM"
         condition_id: "0mm745_melanoma_dac"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -8494,7 +8494,7 @@
       - sample_label: "0NVC melanoma (DAC)"
         sample_group: "0NVC"
         n_samples: 1
-        condition: "5-aza-2'-deoxycytidine (decitabine) 0.5 uM"
+        condition: "5-aza-2'-deoxycytidine (decitabine, DAC) 0.5 uM"
         condition_id: "0nvc_melanoma_dac"
         condition_status: "annotated"
         condition_evidence: "primary_source"
@@ -18577,7 +18577,7 @@
       peptides (#1198).
     ms_samples:
       - sample_label: "721.221 sHLA-B*57:01 (untreated)"
-        sample_group: "721.221_sB5701"
+        sample_group: "721.221 sHLA-B*57:01"
         n_samples: 1
         source: "721.221 cells expressing soluble HLA-B*57:01 (untreated)"
         condition: "unperturbed — untreated control"
@@ -18593,7 +18593,7 @@
         mhc_class: I
         mhc: "HLA-B*57:01"
       - sample_label: "721.221 sHLA-B*57:01 (+ abacavir)"
-        sample_group: "721.221_sB5701"
+        sample_group: "721.221 sHLA-B*57:01"
         n_samples: 1
         source: "721.221 cells expressing soluble HLA-B*57:01 (abacavir-treated)"
         condition: "abacavir treatment"
@@ -18650,7 +18650,7 @@
       (#36/#33c/#1198).
     ms_samples:
       - sample_label: "B-LCL (HLA-B*57:01, untreated)"
-        sample_group: "721.221_B5701"
+        sample_group: "B-LCL"
         n_samples: 1
         source: "721.221 EBV-transformed B-LCL expressing HLA-B*57:01 (untreated)"
         condition: "unperturbed — untreated control"
@@ -18666,7 +18666,7 @@
         mhc_class: I
         mhc: "HLA-B*57:01"
       - sample_label: "B-LCL (HLA-B*57:01, + abacavir)"
-        sample_group: "721.221_B5701"
+        sample_group: "B-LCL"
         n_samples: 1
         source: "721.221 EBV-transformed B-LCL expressing HLA-B*57:01 (abacavir-treated)"
         condition: "abacavir drug treatment"
@@ -20123,10 +20123,10 @@
       #14, #980, #1198.
     ms_samples:
       - sample_label: "Uninfected bovine macrophages (BoLA class I)"
-        sample_group: "bovine_macrophages"
+        sample_group: "bovine macrophages (BoLA class I)"
         n_samples: 1
         source: "Primary Hereford-Angus bovine blood-derived macrophages (unexposed control)"
-        condition: "unexposed control macrophages"
+        condition: "uninfected / unexposed control macrophages"
         condition_id: valenzano_2025_bovine_mac_uninfected_class1
         condition_status: annotated
         condition_evidence: primary_source
@@ -20136,10 +20136,10 @@
         mhc_class: I
         mhc: "BoLA class I"
       - sample_label: "Babesia bovis-pulsed bovine macrophages (BoLA class I)"
-        sample_group: "bovine_macrophages"
+        sample_group: "bovine macrophages (BoLA class I)"
         n_samples: 1
         source: "Primary Hereford-Angus bovine blood-derived macrophages incubated with B. bovis S2P-infected RBCs"
-        condition: "incubated with Babesia bovis S2P-infected erythrocytes"
+        condition: "Babesia bovis-pulsed (incubated with S2P-infected erythrocytes)"
         condition_id: valenzano_2025_bovine_mac_babesia_class1
         condition_status: annotated
         condition_evidence: primary_source
@@ -20149,10 +20149,10 @@
         mhc_class: I
         mhc: "BoLA class I"
       - sample_label: "Uninfected bovine macrophages (BoLA class II)"
-        sample_group: "bovine_macrophages"
+        sample_group: "bovine macrophages (BoLA class II)"
         n_samples: 1
         source: "Primary Hereford-Angus bovine blood-derived macrophages (unexposed control)"
-        condition: "unexposed control macrophages"
+        condition: "uninfected / unexposed control macrophages"
         condition_id: valenzano_2025_bovine_mac_uninfected_class2
         condition_status: annotated
         condition_evidence: primary_source
@@ -20162,10 +20162,10 @@
         mhc_class: II
         mhc: "BoLA class II"
       - sample_label: "Babesia bovis-pulsed bovine macrophages (BoLA class II)"
-        sample_group: "bovine_macrophages"
+        sample_group: "bovine macrophages (BoLA class II)"
         n_samples: 1
         source: "Primary Hereford-Angus bovine blood-derived macrophages incubated with B. bovis S2P-infected RBCs"
-        condition: "incubated with Babesia bovis S2P-infected erythrocytes"
+        condition: "Babesia bovis-pulsed (incubated with S2P-infected erythrocytes)"
         condition_id: valenzano_2025_bovine_mac_babesia_class2
         condition_status: annotated
         condition_evidence: primary_source
