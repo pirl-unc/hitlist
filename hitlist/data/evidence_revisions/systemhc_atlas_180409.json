@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "revision": "systemhc_atlas_180409_v1",
+  "schema_version": 2,
+  "revision": "systemhc_atlas_180409_v2",
   "source": {
     "dataset": "systemhc_atlas",
     "build_tag": "180409_master_final",
@@ -12,6 +12,7 @@
     "atlas_pmid": 28985418,
     "atlas_doi": "10.1093/nar/gkx936",
     "atlas_citation": "Shao W, Pedrioli PGA, Wolski W, et al. The SysteMHC Atlas project. Nucleic Acids Res. 2018;46(D1):D1237-D1247.",
+    "atlas_v231201_catalogue_url": "https://systemhc.sjtu.edu.cn/datasets",
     "license": "CC-BY-4.0 / public ProteomeXchange MS reanalyses archived in openvax/mhcflurry pan-dev1",
     "rights_note": "Publicly redistributable SysteMHC Atlas 180409_master_final reanalysis snapshot; top_allele and annotation_score are computationally inferred (NetMHC/NetMHCpan) and must never be converted into measured binding affinities."
   },
@@ -19,7 +20,51 @@
     "n_raw_rows": 1043679,
     "n_datasets": 23,
     "n_prob_ge_099": 712317,
+    "n_eligible_non_synthetic_prob_ge_099": 711597,
+    "n_synthetic_library_rows": 845,
     "n_legacy_single_allele_pairs": 85476
+  },
+  "project_map_reconciliation": {
+    "issue": "pirl-unc/hitlist#1217",
+    "n_disputed_v1_pride_mappings": 9,
+    "disputed_v1_ids": [
+      "SYSMHC00003",
+      "SYSMHC00006",
+      "SYSMHC00009",
+      "SYSMHC00011",
+      "SYSMHC00012",
+      "SYSMHC00013",
+      "SYSMHC00014",
+      "SYSMHC00016",
+      "SYSMHC00019"
+    ],
+    "n_disputed_v1_raw_rows": 128853,
+    "n_disputed_v1_distinct_sample_labels": 136,
+    "pride_corroborated_replacements": {
+      "SYSMHC00012": "PXD000450",
+      "SYSMHC00013": "PXD004964",
+      "SYSMHC00016": "PXD002439",
+      "SYSMHC00019": "PXD003051"
+    },
+    "peptideatlas_corroborated_replacements": {
+      "SYSMHC00006": "PASS00211",
+      "SYSMHC00009": "PASS00270"
+    },
+    "dual_citation_projects": {
+      "SYSMHC00014": {
+        "accession": "PXD004233",
+        "cited_pmids": [24616531, 27503676]
+      }
+    },
+    "atlas_v231201_unpublished_ids": [
+      "SYSMHC00002",
+      "SYSMHC00003",
+      "SYSMHC00004",
+      "SYSMHC00020",
+      "SYSMHC00021",
+      "SYSMHC00022"
+    ],
+    "fallback_vs_original_policy": "SYSMHC00001 is a 90-sample multi-lab consortium pilot with no single primary paper (original_pmid=null); Atlas PMID 28985418 is recorded strictly as fallback_pmid with pmid_role='atlas_fallback' and contributor original_pmid='', distinct from synthetic libraries SYSMHC00020-SYSMHC00022 (pmid_role='synthetic_library_atlas') and from Atlas v.231201's later claim of PMID 26154972."
   },
   "deleted_or_unaccessioned_top_alleles": {
     "HLA-C*03:01": "Obsolete IMGT/HLA Cw*0301 deleted in 1995 and split into HLA-C*03:02/03:03/03:04; SYSMHC00010 Subject_06 (Pearson 2016) carries raw HLA-C03:01 with no IPD-IMGT/HLA accession, so treat as unresolved rather than fabricating a 4-digit subtype (#1279)."
@@ -28,161 +73,621 @@
     "SYSMHC00001": {
       "study_label": "SysteMHC Atlas consortium multi-lab pilot (Caron / Kowalewski / Marcilla / Purcell / Ternette / Mtb)",
       "original_pmid": null,
-      "original_accession": "PXD001872",
+      "fallback_pmid": 28985418,
+      "pmid_role": "atlas_fallback",
+      "candidate_pmids": [],
+      "original_accession": "",
+      "historical_v1_accession": "PXD001872",
+      "historical_v1_accession_pride_pmid": 26154972,
+      "atlas_v231201": {
+        "pmid": 26154972,
+        "accession": "PXD001872",
+        "iedb_ref": "1029446",
+        "status": "published",
+        "title": "An open-source computational and data resource to analyze digital maps of immunopeptidomes"
+      },
+      "archive_counts": {
+        "n_raw_rows": 94163,
+        "n_prob_ge_099": 78676,
+        "n_distinct_samples": 90,
+        "n_unique_peptides": 50213
+      },
+      "reconciliation_status": "multi_lab_pilot_fallback",
+      "reconciliation_note": "Archive contains 90 multi-lab pilot samples across Kowalewski/Rammensee PBMCs, Caron/Aebersold Mtb, Ternette Jurkat, Marcilla, and Purcell with no single original PMID. Kept original_pmid=null (contributor original_pmid='') and Atlas PMID 28985418 strictly as fallback_pmid rather than wholesale relabeling to Atlas v.231201's PMID 26154972 / PXD001872.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00002": {
-      "study_label": "Caron 2015 — THP-1 digital immunopeptidome maps",
+      "study_label": "Caron 2015 / THP-1 immunopeptidome (marked unpublished in Atlas v.231201)",
       "original_pmid": 26154972,
-      "original_accession": "PXD001872",
+      "fallback_pmid": null,
+      "pmid_role": "unpublished_in_atlas_v231201",
+      "candidate_pmids": [26154972],
+      "original_accession": "",
+      "historical_v1_accession": "PXD001872",
+      "historical_v1_accession_pride_pmid": 26154972,
+      "atlas_v231201": {
+        "pmid": null,
+        "accession": "unpublished",
+        "iedb_ref": "unpublished",
+        "status": "unpublished",
+        "title": "Immunopeptidome of THP1 cells"
+      },
+      "archive_counts": {
+        "n_raw_rows": 19473,
+        "n_prob_ge_099": 13389,
+        "n_distinct_samples": 6,
+        "n_unique_peptides": 6915
+      },
+      "reconciliation_status": "unpublished_in_v231201",
+      "reconciliation_note": "Archive sample labels cover 6 THP-1 (+/- BCG) runs from Bassani/Mann and Caron/Aebersold. Historical v1 contract mapped PMID 26154972 / PXD001872, whereas Atlas v.231201 marks SYSMHC00002 unpublished; both claims are preserved distinctly.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00003": {
-      "study_label": "Kowalewski 2015 — primary CLL and healthy donor PBMC/B-cell HLA-I",
+      "study_label": "Kowalewski / Rammensee healthy donor PBMC buffy-coat HLA-I (marked unpublished in Atlas v.231201)",
       "original_pmid": 25548167,
-      "original_accession": "PXD001872",
+      "fallback_pmid": null,
+      "pmid_role": "unpublished_in_atlas_v231201",
+      "candidate_pmids": [25548167],
+      "original_accession": "",
+      "historical_v1_accession": "PXD001872",
+      "historical_v1_accession_pride_pmid": 26154972,
+      "atlas_v231201": {
+        "pmid": null,
+        "accession": "unpublished",
+        "iedb_ref": "unpublished",
+        "status": "unpublished",
+        "title": "Immunopeptidome of PBMCs isolated from healthy patients"
+      },
+      "archive_counts": {
+        "n_raw_rows": 16194,
+        "n_prob_ge_099": 11745,
+        "n_distinct_samples": 21,
+        "n_unique_peptides": 8262
+      },
+      "reconciliation_status": "unpublished_in_v231201",
+      "reconciliation_note": "Historical v1 PRIDE accession PXD001872 cites Caron 2015 (PMID 26154972), not Kowalewski 2015 (PMID 25548167). Archive sample labels are 21 healthy PBMC buffy-coat samples (Kowalewskid_160817_Rammensee_Germany_PBMC_Buffy*) and Atlas v.231201 marks SYSMHC00003 unpublished; cleared erroneous PXD001872 while preserving v1 historical claim.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00004": {
-      "study_label": "Bassani-Sternberg 2015 — JY and fibroblast HLA-I ligandome",
+      "study_label": "Bassani-Sternberg iRT-standardized JY & fibroblast HLA-I (marked unpublished in Atlas v.231201)",
       "original_pmid": 25576301,
-      "original_accession": "PXD000394",
+      "fallback_pmid": null,
+      "pmid_role": "unpublished_in_atlas_v231201",
+      "candidate_pmids": [25576301],
+      "original_accession": "",
+      "historical_v1_accession": "PXD000394",
+      "historical_v1_accession_pride_pmid": 25576301,
+      "atlas_v231201": {
+        "pmid": null,
+        "accession": "unpublished",
+        "iedb_ref": "unpublished",
+        "status": "unpublished",
+        "title": "iRT-standardized immunopeptidome in JY and fibroblast cells"
+      },
+      "archive_counts": {
+        "n_raw_rows": 12411,
+        "n_prob_ge_099": 8602,
+        "n_distinct_samples": 2,
+        "n_unique_peptides": 12209
+      },
+      "reconciliation_status": "unpublished_in_v231201",
+      "reconciliation_note": "Archive contains 2 Mann lab samples (JY, Fib). Historical v1 mapped Bassani-Sternberg 2015 (PMID 25576301 / PXD000394), while Atlas v.231201 marks the iRT-standardized JY/fibroblast set unpublished; both claims are preserved.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00005": {
       "study_label": "Bassani-Sternberg 2015 — HCC1937, fibroblast, and cancer cell lines HLA-I ligandome",
       "original_pmid": 25576301,
+      "fallback_pmid": null,
+      "pmid_role": "verified_primary",
+      "candidate_pmids": [25576301],
       "original_accession": "PXD000394",
+      "historical_v1_accession": "PXD000394",
+      "historical_v1_accession_pride_pmid": 25576301,
+      "atlas_v231201": {
+        "pmid": 25576301,
+        "accession": "PXD000394",
+        "iedb_ref": "1029742",
+        "status": "published",
+        "title": "Mass spectrometry of human leukocyte antigen class I peptidomes reveals strong effects of protein abundance and turnover on antigen presentation"
+      },
+      "archive_counts": {
+        "n_raw_rows": 40025,
+        "n_prob_ge_099": 29014,
+        "n_distinct_samples": 7,
+        "n_unique_peptides": 31341
+      },
+      "reconciliation_status": "corroborated",
+      "reconciliation_note": "Three-way corroborated across 180409 sample labels, PRIDE PXD000394 (PMID 25576301), and Atlas v.231201.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00006": {
       "study_label": "Hassan 2013 — JY EBV-LCL SCX/IEF HLA-I ligandome",
       "original_pmid": 23481700,
-      "original_accession": "PXD000394",
+      "fallback_pmid": null,
+      "pmid_role": "verified_primary",
+      "candidate_pmids": [23481700],
+      "original_accession": "PASS00211",
+      "historical_v1_accession": "PXD000394",
+      "historical_v1_accession_pride_pmid": 25576301,
+      "atlas_v231201": {
+        "pmid": 23481700,
+        "accession": "PASS00211",
+        "iedb_ref": "1029582",
+        "status": "published",
+        "title": "The human leukocyte antigen-presented ligandome of B lymphocytes"
+      },
+      "archive_counts": {
+        "n_raw_rows": 16492,
+        "n_prob_ge_099": 10438,
+        "n_distinct_samples": 5,
+        "n_unique_peptides": 9779
+      },
+      "reconciliation_status": "accession_corrected_from_pride",
+      "reconciliation_note": "Historical v1 accession PXD000394 belongs to Bassani-Sternberg 2015 (PMID 25576301). Hassan 2013 (PMID 23481700) is corroborated by 180409 sample labels (hassanc_160817_vanveelen_netherlands_JY_SCX/IEF/C18, HHC_SCX) and Atlas v.231201 PeptideAtlas PASS00211.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00007": {
       "study_label": "Shraibman 2016 — U87 glioblastoma +/- decitabine HLA-I ligandome",
       "original_pmid": 27412690,
+      "fallback_pmid": null,
+      "pmid_role": "verified_primary",
+      "candidate_pmids": [27412690],
       "original_accession": "PXD003790",
+      "historical_v1_accession": "PXD003790",
+      "historical_v1_accession_pride_pmid": 27412690,
+      "atlas_v231201": {
+        "pmid": 27412690,
+        "accession": "PXD003790",
+        "iedb_ref": "pending",
+        "status": "published",
+        "title": "HLA peptides derived from tumor antigens induced by inhibition of DNA methylation for development of drug-facilitated immunotherapy"
+      },
+      "archive_counts": {
+        "n_raw_rows": 45242,
+        "n_prob_ge_099": 32303,
+        "n_distinct_samples": 6,
+        "n_unique_peptides": 25155
+      },
+      "reconciliation_status": "corroborated",
+      "reconciliation_note": "Three-way corroborated across 180409 sample labels, PRIDE PXD003790 (PMID 27412690), and Atlas v.231201.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00008": {
       "study_label": "Laumont 2016 — EBV-LCL cryptic MHC-I associated peptides",
       "original_pmid": 26728094,
+      "fallback_pmid": null,
+      "pmid_role": "verified_primary",
+      "candidate_pmids": [26728094],
       "original_accession": "PXD001898",
+      "historical_v1_accession": "PXD001898",
+      "historical_v1_accession_pride_pmid": 26728094,
+      "atlas_v231201": {
+        "pmid": 26728094,
+        "accession": "PXD001898",
+        "iedb_ref": "1029832",
+        "status": "published",
+        "title": "Global proteogenomic analysis of human MHC class I-associated peptides derived from non-canonical reading frames"
+      },
+      "archive_counts": {
+        "n_raw_rows": 9204,
+        "n_prob_ge_099": 6652,
+        "n_distinct_samples": 7,
+        "n_unique_peptides": 4261
+      },
+      "reconciliation_status": "corroborated",
+      "reconciliation_note": "Three-way corroborated across 180409 sample labels, PRIDE PXD001898 (PMID 26728094), and Atlas v.231201.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00009": {
       "study_label": "Granados 2014 — EBV-LCL minor histocompatibility antigens",
       "original_pmid": 24714562,
-      "original_accession": "PXD000612",
+      "fallback_pmid": null,
+      "pmid_role": "verified_primary",
+      "candidate_pmids": [24714562],
+      "original_accession": "PASS00270",
+      "historical_v1_accession": "PXD000612",
+      "historical_v1_accession_pride_pmid": 25159151,
+      "atlas_v231201": {
+        "pmid": 24714562,
+        "accession": "PASS00270",
+        "iedb_ref": "1027559",
+        "status": "published",
+        "title": "Impact of genomic polymorphisms on the repertoire of human MHC class I-associated peptides"
+      },
+      "archive_counts": {
+        "n_raw_rows": 10367,
+        "n_prob_ge_099": 6494,
+        "n_distinct_samples": 8,
+        "n_unique_peptides": 3719
+      },
+      "reconciliation_status": "accession_corrected_from_pride",
+      "reconciliation_note": "Historical v1 accession PXD000612 is an unrelated human phosphoproteome study (PMID 25159151). Granados 2014 (PMID 24714562) is corroborated by 180409 sample labels (gradosd_140409_perreault-thibault_cada_LCL_*) and Atlas v.231201 PeptideAtlas PASS00270.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00010": {
       "study_label": "Pearson 2016 — 18 EBV-LCL donors HLA-I ligandome (PXD004023 reanalysis)",
       "original_pmid": 27841757,
+      "fallback_pmid": null,
+      "pmid_role": "verified_primary",
+      "candidate_pmids": [27841757],
       "original_accession": "PXD004023",
+      "historical_v1_accession": "PXD004023",
+      "historical_v1_accession_pride_pmid": 27841757,
+      "atlas_v231201": {
+        "pmid": 27841757,
+        "accession": "PXD004023",
+        "iedb_ref": "pending",
+        "status": "published",
+        "title": "MHC class I-associated peptides derive from selective regions of the human genome"
+      },
+      "archive_counts": {
+        "n_raw_rows": 54958,
+        "n_prob_ge_099": 38115,
+        "n_distinct_samples": 26,
+        "n_unique_peptides": 21582
+      },
+      "reconciliation_status": "corroborated",
+      "reconciliation_note": "Three-way corroborated across 180409 sample labels, PRIDE PXD004023 (PMID 27841757), and Atlas v.231201.",
       "is_synthetic_library": false,
       "shared_lineage_origin": "origin:PXD004023:ebv_lcls_multiple_donors"
     },
     "SYSMHC00011": {
-      "study_label": "Ternette 2015 — Jurkat MVA.HIVconsv HLA-I peptidome kinetics",
+      "study_label": "Ternette 2015 — Jurkat MVA.HIVconsv HLA-I peptidome kinetics (Atlas v.231201 lists Ternette 2016 PMID 26467324)",
       "original_pmid": 25810538,
-      "original_accession": "PXD001592",
+      "fallback_pmid": null,
+      "pmid_role": "conflicted_multi_candidate",
+      "candidate_pmids": [25810538, 26467324],
+      "original_accession": "",
+      "historical_v1_accession": "PXD001592",
+      "historical_v1_accession_pride_pmid": 25991688,
+      "atlas_v231201": {
+        "pmid": 26467324,
+        "accession": "unpublished",
+        "iedb_ref": "pending",
+        "status": "published",
+        "title": "Defining the HLA class I-associated viral antigen repertoire from HIV-1-infected human cells"
+      },
+      "archive_counts": {
+        "n_raw_rows": 30931,
+        "n_prob_ge_099": 21423,
+        "n_distinct_samples": 40,
+        "n_unique_peptides": 11911
+      },
+      "reconciliation_status": "conflicted_preserved",
+      "reconciliation_note": "Three-way disagreement preserved without wholesale replacement: (1) all 40 180409 sample labels explicitly name Jurkat_MVA-HIVconsv_0h/2-5h/3-5h matching Ternette 2015 (PMID 25810538); (2) historical v1 PRIDE accession PXD001592 is an unrelated Bruker impact II Q-TOF paper (PMID 25991688) and is cleared from original_accession; (3) Atlas v.231201 cites Ternette 2016 HIV-1-infected cells (PMID 26467324, accession=unpublished).",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00012": {
       "study_label": "Marcilla 2014 — C1R-HLA-B*40:02 HLA-I ligandome",
       "original_pmid": 24366607,
-      "original_accession": "PXD000253",
+      "fallback_pmid": null,
+      "pmid_role": "verified_primary",
+      "candidate_pmids": [24366607],
+      "original_accession": "PXD000450",
+      "historical_v1_accession": "PXD000253",
+      "historical_v1_accession_pride_pmid": 24997995,
+      "atlas_v231201": {
+        "pmid": 24366607,
+        "accession": "PXD000450",
+        "iedb_ref": "1027269",
+        "status": "published",
+        "title": "Increased diversity of the HLA-B40 ligandome by the presentation of peptides phosphorylated at their main anchor residue"
+      },
+      "archive_counts": {
+        "n_raw_rows": 4215,
+        "n_prob_ge_099": 2853,
+        "n_distinct_samples": 1,
+        "n_unique_peptides": 4178
+      },
+      "reconciliation_status": "accession_corrected_from_pride",
+      "reconciliation_note": "Historical v1 accession PXD000253 is an unrelated Mycobacterium smegmatis study (PMID 24997995). PRIDE PXD000450 directly cites PMID 24366607 and matches 180409 sample mmarcilla_140203_Paradela_Spain_C1R-B40 and Atlas v.231201.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00013": {
       "study_label": "Marcilla 2016 — C1R-HLA-B*27 HLA-I ligandome",
       "original_pmid": 26811146,
-      "original_accession": "PXD004191",
+      "fallback_pmid": null,
+      "pmid_role": "verified_primary",
+      "candidate_pmids": [26811146],
+      "original_accession": "PXD004964",
+      "historical_v1_accession": "PXD004191",
+      "historical_v1_accession_pride_pmid": 27818260,
+      "atlas_v231201": {
+        "pmid": 26811146,
+        "accession": "PXD004964",
+        "iedb_ref": "pending",
+        "status": "published",
+        "title": "Comparative Analysis of the Endogenous Peptidomes Displayed by HLA-B27 and Mamu-B08: Two Class I Alleles Associated with Elite Control of HIV/SIV Infection"
+      },
+      "archive_counts": {
+        "n_raw_rows": 2394,
+        "n_prob_ge_099": 1628,
+        "n_distinct_samples": 1,
+        "n_unique_peptides": 2357
+      },
+      "reconciliation_status": "accession_corrected_from_pride",
+      "reconciliation_note": "Historical v1 accession PXD004191 is an unrelated mouse liver nucleus study (PMID 27818260). PRIDE PXD004964 directly cites PMID 26811146 and matches 180409 sample mmarcilla_160913_Paradela_Spain_C1R-B27 and Atlas v.231201.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00014": {
-      "study_label": "Mommen 2014 / Marino 2017 — GR EBV-LCL EThcD/HCD/CID-FT HLA-I ligandome",
+      "study_label": "Mommen 2014 / Marino 2017 — GR EBV-LCL EThcD/HCD/CID-FT HLA-I ligandome (PXD004233 cites both PMIDs)",
       "original_pmid": 24616531,
-      "original_accession": "PXD000394",
+      "fallback_pmid": null,
+      "pmid_role": "conflicted_multi_candidate",
+      "candidate_pmids": [24616531, 27503676],
+      "original_accession": "PXD004233",
+      "historical_v1_accession": "PXD000394",
+      "historical_v1_accession_pride_pmid": 25576301,
+      "atlas_v231201": {
+        "pmid": 27503676,
+        "accession": "PXD004233",
+        "iedb_ref": "pending",
+        "status": "published",
+        "title": "Arginine (Di)methylated Human Leukocyte Antigen Class I Peptides Are Favorably Presented by HLA-B*07"
+      },
+      "archive_counts": {
+        "n_raw_rows": 40420,
+        "n_prob_ge_099": 30700,
+        "n_distinct_samples": 17,
+        "n_unique_peptides": 18961
+      },
+      "reconciliation_status": "conflicted_preserved",
+      "reconciliation_note": "Historical v1 accession PXD000394 belonged to Bassani-Sternberg 2015 (PMID 25576301). PRIDE PXD004233 cites BOTH Mommen 2014 (PMID 24616531) and Marino 2017 (PMID 27503676); 180409 sample labels name Marinof_161005_Heck_Netherlands_GR_* (SCX EThcD / CID_HCD) while Atlas v.231201 indexes PMID 27503676. Both candidate PMIDs are preserved explicitly under shared GR EBV-LCL origin.",
       "is_synthetic_library": false,
       "shared_lineage_origin": "origin:pmid:24616531:gr_ebv_lcl"
     },
     "SYSMHC00015": {
       "study_label": "Mommen 2016 — human monocyte-derived DC HLA-DR Class II ligandome",
       "original_pmid": 26764012,
+      "fallback_pmid": null,
+      "pmid_role": "verified_primary",
+      "candidate_pmids": [26764012],
       "original_accession": "PXD002951",
+      "historical_v1_accession": "PXD002951",
+      "historical_v1_accession_pride_pmid": 26764012,
+      "atlas_v231201": {
+        "pmid": 26764012,
+        "accession": "PXD002951",
+        "iedb_ref": "pending",
+        "status": "published",
+        "title": "Sampling From the Proteome to the Human Leukocyte Antigen-DR (HLA-DR) Ligandome Proceeds Via High Specificity"
+      },
+      "archive_counts": {
+        "n_raw_rows": 20554,
+        "n_prob_ge_099": 17370,
+        "n_distinct_samples": 3,
+        "n_unique_peptides": 11186
+      },
+      "reconciliation_status": "corroborated",
+      "reconciliation_note": "Three-way corroborated across 180409 sample labels, PRIDE PXD002951 (PMID 26764012), and Atlas v.231201.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00016": {
       "study_label": "Heyder 2016 — sarcoidosis BAL and B-cell HLA-DR Class II ligandome",
       "original_pmid": 27452731,
-      "original_accession": "PXD004746",
+      "fallback_pmid": null,
+      "pmid_role": "verified_primary",
+      "candidate_pmids": [27452731],
+      "original_accession": "PXD002439",
+      "historical_v1_accession": "PXD004746",
+      "historical_v1_accession_pride_pmid": 28329770,
+      "atlas_v231201": {
+        "pmid": 27452731,
+        "accession": "PXD002439",
+        "iedb_ref": "pending",
+        "status": "published",
+        "title": "Approach for Identifying Human Leukocyte Antigen (HLA)-DR Bound Peptides from Scarce Clinical Samples"
+      },
+      "archive_counts": {
+        "n_raw_rows": 3133,
+        "n_prob_ge_099": 2584,
+        "n_distinct_samples": 27,
+        "n_unique_peptides": 1321
+      },
+      "reconciliation_status": "accession_corrected_from_pride",
+      "reconciliation_note": "Historical v1 accession PXD004746 is Khodadoust 2017 lymphoma (PMID 28329770). PRIDE PXD002439 directly cites PMID 27452731 and matches 180409 samples Heydert_161006_Ytterberg_Sweden_*_BAL/Bcell and Atlas v.231201.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00017": {
       "study_label": "Bergseng 2015 — celiac EBV-LCL HLA-DQ2.5/2.2/7.5 Class II ligandome",
       "original_pmid": 25502872,
+      "fallback_pmid": null,
+      "pmid_role": "verified_primary",
+      "candidate_pmids": [25502872],
       "original_accession": "PXD001205",
+      "historical_v1_accession": "PXD001205",
+      "historical_v1_accession_pride_pmid": 25502872,
+      "atlas_v231201": {
+        "pmid": 25502872,
+        "accession": "PXD001205",
+        "iedb_ref": "1029782",
+        "status": "published",
+        "title": "Different binding motifs of the celiac disease-associated HLA molecules DQ2.5, DQ2.2, and DQ7.5 revealed by relative quantitative proteomics of endogenous peptide repertoires"
+      },
+      "archive_counts": {
+        "n_raw_rows": 92201,
+        "n_prob_ge_099": 79989,
+        "n_distinct_samples": 53,
+        "n_unique_peptides": 13847
+      },
+      "reconciliation_status": "corroborated",
+      "reconciliation_note": "Three-way corroborated across 180409 sample labels, PRIDE PXD001205 (PMID 25502872), and Atlas v.231201.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00018": {
       "study_label": "Schuster 2018 — C57BL/6 19-organ healthy tissue and 4-tumor H2-Db/Kb atlas",
       "original_pmid": 30084848,
+      "fallback_pmid": null,
+      "pmid_role": "verified_primary",
+      "candidate_pmids": [30084848],
       "original_accession": "PXD008733",
+      "historical_v1_accession": "PXD008733",
+      "historical_v1_accession_pride_pmid": 30084848,
+      "atlas_v231201": {
+        "pmid": 30084848,
+        "accession": "PXD008733",
+        "iedb_ref": "1033621",
+        "status": "published",
+        "title": "A tissue-based draft map of the murine MHC class I immunopeptidome"
+      },
+      "archive_counts": {
+        "n_raw_rows": 46578,
+        "n_prob_ge_099": 34950,
+        "n_distinct_samples": 171,
+        "n_unique_peptides": 7654
+      },
+      "reconciliation_status": "corroborated",
+      "reconciliation_note": "Three-way corroborated across 171 180409 mouse organ samples (carone_*/Schusterh_*; 46,578 raw rows, 34,950 at prob>=0.99), PRIDE PXD008733 (PMID 30084848), and Atlas v.231201 (IEDB ref 1033621). See schuster_2018_restriction_reconciliation.json v2 (#1217).",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00019": {
       "study_label": "Wang 2017 — rheumatoid and Lyme arthritis synovial HLA-DR Class II ligandome",
       "original_pmid": 27726376,
-      "original_accession": "PXD005169",
+      "fallback_pmid": null,
+      "pmid_role": "verified_primary",
+      "candidate_pmids": [27726376],
+      "original_accession": "PXD003051",
+      "historical_v1_accession": "PXD005169",
+      "historical_v1_accession_pride_pmid": 38022636,
+      "atlas_v231201": {
+        "pmid": 27726376,
+        "accession": "PXD003051",
+        "iedb_ref": "pending",
+        "status": "published",
+        "title": "Immunogenic HLA-DR-Presented Self-Peptides Identified Directly from Clinical Samples of Synovial Tissue, Synovial Fluid, or Peripheral Blood in Patients with Rheumatoid Arthritis or Lyme Arthritis"
+      },
+      "archive_counts": {
+        "n_raw_rows": 4707,
+        "n_prob_ge_099": 3920,
+        "n_distinct_samples": 16,
+        "n_unique_peptides": 3595
+      },
+      "reconciliation_status": "accession_corrected_from_pride",
+      "reconciliation_note": "Historical v1 accession PXD005169 is an unrelated Mycobacterium tuberculosis glycosylation study (PMID 38022636). PRIDE PXD003051 directly cites PMID 27726376 and matches 180409 samples Wangq_161024_Costello_USA_LA*SF/ST and Atlas v.231201.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },
     "SYSMHC00020": {
       "study_label": "SysteMHC synthetic peptide library — Mtb HLA-THP1 synpep reference",
       "original_pmid": 28985418,
+      "fallback_pmid": null,
+      "pmid_role": "synthetic_library_atlas",
+      "candidate_pmids": [28985418],
       "original_accession": "SYSMHC00020",
+      "historical_v1_accession": "SYSMHC00020",
+      "historical_v1_accession_pride_pmid": null,
+      "atlas_v231201": {
+        "pmid": null,
+        "accession": "unpublished",
+        "iedb_ref": "unpublished",
+        "status": "unpublished",
+        "title": "Synthetic Mtb class I peptides"
+      },
+      "archive_counts": {
+        "n_raw_rows": 153,
+        "n_prob_ge_099": 136,
+        "n_distinct_samples": 1,
+        "n_unique_peptides": 152
+      },
+      "reconciliation_status": "synthetic_library",
+      "reconciliation_note": "Synthetic Mtb class I peptide library attached to SysteMHC Atlas (PMID 28985418); excluded from endogenous cellular MS presentation.",
       "is_synthetic_library": true,
       "shared_lineage_origin": ""
     },
     "SYSMHC00021": {
       "study_label": "SysteMHC synthetic peptide library — EBV/Mtb Ottenhoff synpep reference",
       "original_pmid": 28985418,
+      "fallback_pmid": null,
+      "pmid_role": "synthetic_library_atlas",
+      "candidate_pmids": [28985418],
       "original_accession": "SYSMHC00021",
+      "historical_v1_accession": "SYSMHC00021",
+      "historical_v1_accession_pride_pmid": null,
+      "atlas_v231201": {
+        "pmid": null,
+        "accession": "unpublished",
+        "iedb_ref": "unpublished",
+        "status": "unpublished",
+        "title": "Synthetic EBV class I peptides"
+      },
+      "archive_counts": {
+        "n_raw_rows": 641,
+        "n_prob_ge_099": 544,
+        "n_distinct_samples": 1,
+        "n_unique_peptides": 641
+      },
+      "reconciliation_status": "synthetic_library",
+      "reconciliation_note": "Synthetic EBV/Mtb peptide library attached to SysteMHC Atlas (PMID 28985418); excluded from endogenous cellular MS presentation.",
       "is_synthetic_library": true,
       "shared_lineage_origin": ""
     },
     "SYSMHC00022": {
       "study_label": "SysteMHC synthetic peptide library — Rammensee HLA-I synpep reference",
       "original_pmid": 28985418,
+      "fallback_pmid": null,
+      "pmid_role": "synthetic_library_atlas",
+      "candidate_pmids": [28985418],
       "original_accession": "SYSMHC00022",
+      "historical_v1_accession": "SYSMHC00022",
+      "historical_v1_accession_pride_pmid": null,
+      "atlas_v231201": {
+        "pmid": null,
+        "accession": "unpublished",
+        "iedb_ref": "unpublished",
+        "status": "unpublished",
+        "title": "Synthetic HLA class I peptides"
+      },
+      "archive_counts": {
+        "n_raw_rows": 51,
+        "n_prob_ge_099": 40,
+        "n_distinct_samples": 1,
+        "n_unique_peptides": 51
+      },
+      "reconciliation_status": "synthetic_library",
+      "reconciliation_note": "Synthetic HLA class I peptide library attached to SysteMHC Atlas (PMID 28985418); excluded from endogenous cellular MS presentation.",
       "is_synthetic_library": true,
       "shared_lineage_origin": ""
     },
     "SYSMHC00023": {
       "study_label": "Bassani-Sternberg 2016 — 25 melanoma biopsies HLA-I & HLA-II ligandome (PXD004894 reanalysis)",
       "original_pmid": 27869121,
+      "fallback_pmid": null,
+      "pmid_role": "verified_primary",
+      "candidate_pmids": [27869121],
       "original_accession": "PXD004894",
+      "historical_v1_accession": "PXD004894",
+      "historical_v1_accession_pride_pmid": 27869121,
+      "atlas_v231201": {
+        "pmid": 27869121,
+        "accession": "PXD004894",
+        "iedb_ref": "pending",
+        "status": "published",
+        "title": "Direct identification of clinically relevant neoepitopes presented on native human melanoma tissue by mass spectrometry"
+      },
+      "archive_counts": {
+        "n_raw_rows": 479172,
+        "n_prob_ge_099": 280752,
+        "n_distinct_samples": 116,
+        "n_unique_peptides": 116985
+      },
+      "reconciliation_status": "corroborated",
+      "reconciliation_note": "Three-way corroborated across 180409 sample labels, PRIDE PXD004894 (PMID 27869121), and Atlas v.231201.",
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     }

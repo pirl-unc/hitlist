@@ -55,7 +55,7 @@ import pandas as pd
 
 from .provenance import file_digest
 
-REVISION = "systemhc_atlas_180409_v1"
+REVISION = "systemhc_atlas_180409_v2"
 DATASET_NAME = "systemhc_atlas"
 ATLAS_PMID = 28985418
 CONTRACT_PATH = Path(__file__).parent / "data" / "evidence_revisions" / "systemhc_atlas_180409.json"
@@ -88,7 +88,11 @@ SYSTEMHC_PROVENANCE_COLUMNS: tuple[str, ...] = (
     "systemhc_allele_assignment_status",
     "systemhc_is_synthetic_library",
     "systemhc_original_pmid",
+    "systemhc_fallback_pmid",
+    "systemhc_pmid_role",
+    "systemhc_atlas_v231201_pmid",
     "systemhc_original_accession",
+    "systemhc_historical_v1_accession",
     "systemhc_shared_lineage_origin",
 )
 
@@ -333,12 +337,47 @@ def scan_systemhc_atlas(
     clean_samples = raw_samples.map(sample_cache)
 
     orig_pmids = sub_sys_ids.map(lambda sid: datasets_meta.get(sid, {}).get("original_pmid"))
+    fallback_pmids_raw = sub_sys_ids.map(
+        lambda sid: datasets_meta.get(sid, {}).get(
+            "fallback_pmid",
+            ATLAS_PMID if datasets_meta.get(sid, {}).get("original_pmid") is None else None,
+        )
+    )
+    pmid_roles = sub_sys_ids.map(
+        lambda sid: str(
+            datasets_meta.get(sid, {}).get("pmid_role")
+            or (
+                "atlas_fallback"
+                if datasets_meta.get(sid, {}).get("original_pmid") is None
+                else "verified_primary"
+            )
+        )
+    )
+    atlas_v231201_pmids = sub_sys_ids.map(
+        lambda sid: (
+            str((datasets_meta.get(sid, {}).get("atlas_v231201") or {}).get("pmid"))
+            if (datasets_meta.get(sid, {}).get("atlas_v231201") or {}).get("pmid") is not None
+            else str((datasets_meta.get(sid, {}).get("atlas_v231201") or {}).get("status") or "")
+        )
+    )
     effective_pmids = pd.Series(
-        [int(p) if p is not None and not pd.isna(p) else ATLAS_PMID for p in orig_pmids.tolist()],
+        [
+            int(op)
+            if op is not None and not pd.isna(op)
+            else (int(fp) if fp is not None and not pd.isna(fp) else ATLAS_PMID)
+            for op, fp in zip(orig_pmids.tolist(), fallback_pmids_raw.tolist(), strict=True)
+        ],
         dtype="Int64",
     )
     orig_accessions = sub_sys_ids.map(
         lambda sid: str(datasets_meta.get(sid, {}).get("original_accession") or "")
+    )
+    hist_v1_accessions = sub_sys_ids.map(
+        lambda sid: str(
+            datasets_meta.get(sid, {}).get("historical_v1_accession")
+            or datasets_meta.get(sid, {}).get("original_accession")
+            or ""
+        )
     )
     shared_origins = sub_sys_ids.map(
         lambda sid: str(datasets_meta.get(sid, {}).get("shared_lineage_origin") or "")
@@ -423,7 +462,11 @@ def scan_systemhc_atlas(
             "systemhc_allele_assignment_status": assign_status,
             "systemhc_is_synthetic_library": sub_is_synth.astype(bool),
             "systemhc_original_pmid": pd.Series(orig_pmids.tolist(), dtype="Int64"),
+            "systemhc_fallback_pmid": pd.Series(fallback_pmids_raw.tolist(), dtype="Int64"),
+            "systemhc_pmid_role": pmid_roles.astype("string"),
+            "systemhc_atlas_v231201_pmid": atlas_v231201_pmids.astype("string"),
             "systemhc_original_accession": orig_accessions,
+            "systemhc_historical_v1_accession": hist_v1_accessions.astype("string"),
             "systemhc_shared_lineage_origin": shared_origins,
         }
     )
@@ -435,7 +478,22 @@ def scan_systemhc_atlas(
             description=f"{src_meta['atlas_citation']} ({src_meta['source_url']})",
         )
         prov_ids: list[str] = []
-        for logical_row, (ln, sid, smp, pep, prob_v, ann_v, raw_a, cls_v, pmid_v) in enumerate(
+        for logical_row, (
+            ln,
+            sid,
+            smp,
+            pep,
+            prob_v,
+            ann_v,
+            raw_a,
+            cls_v,
+            orig_pmid_v,
+            fb_pmid_v,
+            role_v,
+            v23_pmid_v,
+            acc_v,
+            v1_acc_v,
+        ) in enumerate(
             zip(
                 sub_lines,
                 sub_sys_ids.tolist(),
@@ -445,11 +503,23 @@ def scan_systemhc_atlas(
                 ann_scores.tolist(),
                 raw_alleles.tolist(),
                 mhc_class.tolist(),
-                effective_pmids.tolist(),
+                orig_pmids.tolist(),
+                fallback_pmids_raw.tolist(),
+                pmid_roles.tolist(),
+                atlas_v231201_pmids.tolist(),
+                orig_accessions.tolist(),
+                hist_v1_accessions.tolist(),
                 strict=True,
             ),
             start=1,
         ):
+            # Keep contributor original_pmid strictly blank when original_pmid is
+            # unreported (e.g. SYSMHC00001 multi-lab pilot), recording fallback_pmid
+            # and Atlas v.231201 claim as distinct roles (#1217).
+            orig_pmid_str = (
+                "" if orig_pmid_v is None or pd.isna(orig_pmid_v) else str(int(orig_pmid_v))
+            )
+            fb_pmid_str = "" if fb_pmid_v is None or pd.isna(fb_pmid_v) else str(int(fb_pmid_v))
             rec_id = provenance.record(
                 DATASET_NAME,
                 logical_row,
@@ -462,7 +532,12 @@ def scan_systemhc_atlas(
                     "annotation_score": "" if pd.isna(ann_v) else f"{ann_v:.6g}",
                     "top_allele": str(raw_a),
                     "MHCClass": str(cls_v),
-                    "pmid": str(pmid_v),
+                    "pmid": orig_pmid_str,
+                    "fallback_pmid": fb_pmid_str,
+                    "pmid_role": str(role_v),
+                    "atlas_v231201_pmid": str(v23_pmid_v),
+                    "original_accession": str(acc_v),
+                    "historical_v1_accession": str(v1_acc_v),
                 },
                 [str(sid), str(smp), str(pep), str(raw_a), str(cls_v)],
             )
@@ -507,30 +582,39 @@ def reconcile_systemhc_against_observations(
     *,
     min_probability: float = 0.99,
     exclude_synthetic_libraries: bool = True,
+    min_mhc2_length: int | None = None,
     provenance: Any | None = None,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """Reconcile SysteMHC Atlas observations against IEDB/CEDAR/direct supplements (#1168).
+    """Reconcile SysteMHC Atlas observations against IEDB/CEDAR/direct supplements (#1168, #1217).
 
     - Excludes synthetic peptide libraries (``SYSMHC00020``-``SYSMHC00022``) when
       ``exclude_synthetic_libraries=True`` and rows below ``min_probability`` from the
       retained cellular MS presentation output while keeping full audit counts.
     - Deduplicates traced reanalyses where ``(pmid, peptide, mhc_class)`` already exists in
-      ``obs_df``, redirecting contributor provenance onto the existing observation so no
-      positive observation is duplicated and no contributor link is lost.
-    - Reports ``raw``, ``matched_same_study``, ``matched_cross_study``, ``recovered``,
-      ``excluded_synthetic``, ``excluded_below_prob``, and ``unresolved_allele`` counts
-      globally, per ``SysteMHC_ID``, and per normalized single allele, plus the legacy
-      ``prob >= 0.99`` single-allele subset summary.
+      ``obs_df`` and within-SysteMHC duplicates on ``(pmid, sample_id, peptide, mhc_class)``,
+      redirecting contributor provenance onto the surviving observation so no positive
+      observation is duplicated and no contributor link is dropped.
+    - When ``min_mhc2_length`` is specified (e.g. ``12`` in ``builder.py``), accounts for
+      short MHC-II peptides explicitly as ``excluded_short_mhc2`` so the conservation
+      identity holds with ``n_unaccounted_residual == 0``.
     """
     if sysmhc_df.empty:
         return sysmhc_df.copy(), {
             "n_raw_rows": 0,
+            "n_eligible_non_synthetic_rows": 0,
             "n_retained_rows": 0,
             "n_excluded_synthetic": 0,
             "n_excluded_below_prob": 0,
+            "n_excluded_short_mhc2": 0,
             "n_matched_same_study": 0,
             "n_matched_cross_study": 0,
+            "n_recovered_novel_peptide": 0,
+            "n_within_systemhc_duplicate": 0,
             "n_unresolved_allele": 0,
+            "n_provenance_redirects": 0,
+            "n_provenance_redirects_same_study": 0,
+            "n_provenance_redirects_within_systemhc": 0,
+            "n_unaccounted_residual": 0,
             "by_dataset": {},
             "by_allele": {},
             "legacy_subset": {"n_distinct_allele_peptide_pairs": 0},
@@ -594,13 +678,15 @@ def reconcile_systemhc_against_observations(
                             same_study_target[k] = pid
 
     statuses: list[str] = []
-    n_redirects = 0
+    n_same_study_redirects = 0
+    n_within_redirects = 0
     has_prov = provenance is not None and "provenance_id" in work.columns
     w_cls = work["mhc_class"].astype(str).tolist()
     w_pids = work["provenance_id"].astype(str).tolist() if has_prov else [""] * len(work)
 
-    # Track same-study duplicates & within-SysteMHC deduplication by (pmid, sample_id, peptide, mhc_class)
-    seen_retained: set[tuple[int, str, str, str]] = set()
+    # Track same-study duplicates & within-SysteMHC deduplication by (pmid, sample_id, peptide, mhc_class).
+    # Store the surviving provenance_id so within-SysteMHC duplicates redirect rather than dropping links (#1217).
+    seen_retained: dict[tuple[int, str, str, str], str] = {}
     w_samples = work["systemhc_sample_id"].astype(str).tolist()
 
     for ex_s, ex_p, p_val, pep, cls, smp, src_pid in zip(
@@ -626,13 +712,20 @@ def reconcile_systemhc_against_observations(
             tgt_pid = same_study_target[k_same]
             if has_prov and src_pid and tgt_pid:
                 provenance.redirect(src_pid, tgt_pid, "supplementary_overlap")
-                n_redirects += 1
+                n_same_study_redirects += 1
             continue
         k_within = (p_int, smp, pep, cls)
         if k_within in seen_retained:
             statuses.append("within_systemhc_duplicate")
+            kept_pid = seen_retained[k_within]
+            if has_prov and src_pid and kept_pid:
+                provenance.redirect(src_pid, kept_pid, "within_file_overlap")
+                n_within_redirects += 1
             continue
-        seen_retained.add(k_within)
+        if min_mhc2_length is not None and cls == "II" and len(pep) < int(min_mhc2_length):
+            statuses.append("excluded_short_mhc2")
+            continue
+        seen_retained[k_within] = src_pid
         if (pep, cls) in cross_pep_cls:
             statuses.append("recovered_cross_study_peptide_present")
         else:
@@ -663,6 +756,7 @@ def reconcile_systemhc_against_observations(
                 + vc.get("recovered_novel_peptide", 0)
             ),
             "within_systemhc_duplicate": int(vc.get("within_systemhc_duplicate", 0)),
+            "excluded_short_mhc2": int(vc.get("excluded_short_mhc2", 0)),
             "excluded_synthetic": int(vc.get("excluded_synthetic", 0)),
             "excluded_below_prob": int(vc.get("excluded_below_prob", 0)),
             "unresolved_allele": int(
@@ -697,19 +791,38 @@ def reconcile_systemhc_against_observations(
             }
 
     vc_all = work["_reconcile_status"].value_counts().to_dict()
+    n_excluded_synth = int(vc_all.get("excluded_synthetic", 0))
+    n_excluded_prob = int(vc_all.get("excluded_below_prob", 0))
+    n_excluded_short_mhc2 = int(vc_all.get("excluded_short_mhc2", 0))
+    n_matched_same = int(vc_all.get("matched_same_study", 0))
+    n_within_dup = int(vc_all.get("within_systemhc_duplicate", 0))
+    n_eligible = len(work) - n_excluded_synth - n_excluded_prob
+    n_unaccounted = len(work) - (
+        n_excluded_synth
+        + n_excluded_prob
+        + n_excluded_short_mhc2
+        + n_matched_same
+        + n_within_dup
+        + len(retained)
+    )
     summary: dict[str, Any] = {
         "n_raw_rows": len(work),
+        "n_eligible_non_synthetic_rows": n_eligible,
         "n_retained_rows": len(retained),
-        "n_matched_same_study": int(vc_all.get("matched_same_study", 0)),
+        "n_matched_same_study": n_matched_same,
         "n_matched_cross_study": int(vc_all.get("recovered_cross_study_peptide_present", 0)),
         "n_recovered_novel_peptide": int(vc_all.get("recovered_novel_peptide", 0)),
-        "n_within_systemhc_duplicate": int(vc_all.get("within_systemhc_duplicate", 0)),
-        "n_excluded_synthetic": int(vc_all.get("excluded_synthetic", 0)),
-        "n_excluded_below_prob": int(vc_all.get("excluded_below_prob", 0)),
+        "n_within_systemhc_duplicate": n_within_dup,
+        "n_excluded_short_mhc2": n_excluded_short_mhc2,
+        "n_excluded_synthetic": n_excluded_synth,
+        "n_excluded_below_prob": n_excluded_prob,
         "n_unresolved_allele": int(
             (work["systemhc_allele_assignment_status"] == "unresolved").sum()
         ),
-        "n_provenance_redirects": int(n_redirects),
+        "n_provenance_redirects": int(n_same_study_redirects + n_within_redirects),
+        "n_provenance_redirects_same_study": int(n_same_study_redirects),
+        "n_provenance_redirects_within_systemhc": int(n_within_redirects),
+        "n_unaccounted_residual": int(n_unaccounted),
         "by_dataset": by_dataset,
         "by_allele": by_allele,
         "legacy_subset": {

@@ -1470,7 +1470,11 @@ def _build_observations(
         )
 
         retained_sys, sys_summary = reconcile_systemhc_against_observations(
-            sysmhc_df, obs, min_probability=0.99, provenance=provenance
+            sysmhc_df,
+            obs,
+            min_probability=0.99,
+            min_mhc2_length=12,
+            provenance=provenance,
         )
         del sysmhc_df
         n_sys_dups = sys_summary["n_matched_same_study"]
@@ -1488,7 +1492,10 @@ def _build_observations(
             _compress_categoricals(obs)
         print(
             f"  {len(retained_sys):,} rows from systemhc_atlas "
-            f"(prob>=0.99, synthetic excluded={sys_summary['n_excluded_synthetic']:,})"
+            f"(prob>=0.99, within_dup={sys_summary['n_within_systemhc_duplicate']:,}, "
+            f"short_mhc2={sys_summary['n_excluded_short_mhc2']:,}, "
+            f"synthetic_excluded={sys_summary['n_excluded_synthetic']:,}, "
+            f"residual={sys_summary['n_unaccounted_residual']:,})"
         )
         del retained_sys
 
