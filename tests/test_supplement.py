@@ -428,3 +428,36 @@ def test_hap1_background_control_keeps_its_detections_without_candidate_typing()
         set(entries) - {"HAP1 B2M KO"}
     )
     assert "typed_ms_sample" not in entries["HAP1 B2M KO"]
+
+
+def test_scan_supplementary_normalizes_host_sex_and_geolocation(tmp_path):
+    """#1279: host_sex ('male'/'female') and host_geolocation normalize identically to scanner."""
+    entry = {
+        "pmid": 27869121,
+        "file": "melanoma.csv",
+        "defaults": {
+            "species": "Homo sapiens",
+            "host_sex": "female",
+            "host_geolocation": "Switzerland [ID: GAZ_00002941]",
+        },
+    }
+    csv = tmp_path / entry["file"]
+    csv.write_text(
+        "peptide,mhc_restriction,mhc_class,host_sex,host_geolocation\n"
+        "SIINFEKL,HLA-A*02:01,I,male,Germany [ID: GAZ_00002646]\n"
+        "GILGFVFTL,HLA-A*02:01,I,female,USA\n"
+        "NLVPMVATV,HLA-A*02:01,I,M,\n"
+        "ELAGIGILTV,HLA-A*02:01,I,unknown,\n"
+    )
+    frame = scan_supplementary(entries=[entry], directory=tmp_path)
+    assert frame["host_sex"].tolist() == ["M", "F", "M", ""]
+    assert frame["host_geolocation"].tolist() == ["Germany", "USA", "", ""]
+
+    # Defaults are also normalized when per-row columns are omitted
+    csv_defaults = tmp_path / "defaults_only.csv"
+    csv_defaults.write_text("peptide,mhc_restriction,mhc_class\nSIINFEKL,HLA-A*02:01,I\n")
+    frame_def = scan_supplementary(
+        entries=[dict(entry, file="defaults_only.csv")], directory=tmp_path
+    )
+    assert frame_def["host_sex"].tolist() == ["F"]
+    assert frame_def["host_geolocation"].tolist() == ["Switzerland"]

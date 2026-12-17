@@ -21,6 +21,9 @@
     "n_prob_ge_099": 712317,
     "n_legacy_single_allele_pairs": 85476
   },
+  "deleted_or_unaccessioned_top_alleles": {
+    "HLA-C*03:01": "Obsolete IMGT/HLA Cw*0301 deleted in 1995 and split into HLA-C*03:02/03:03/03:04; SYSMHC00010 Subject_06 (Pearson 2016) carries raw HLA-C03:01 with no IPD-IMGT/HLA accession, so treat as unresolved rather than fabricating a 4-digit subtype (#1279)."
+  },
   "datasets": {
     "SYSMHC00001": {
       "study_label": "SysteMHC Atlas consortium multi-lab pilot (Caron / Kowalewski / Marcilla / Purcell / Ternette / Mtb)",

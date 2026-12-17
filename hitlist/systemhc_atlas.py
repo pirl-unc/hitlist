@@ -45,6 +45,7 @@ import io
 import json
 import re
 import tarfile
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -108,6 +109,13 @@ def load_systemhc_atlas_contract() -> dict[str, Any]:
     return json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
 
 
+@lru_cache(maxsize=1)
+def _deleted_or_unaccessioned_top_alleles() -> frozenset[str]:
+    """Canonical deleted/unaccessioned HLA tokens declared in the SysteMHC contract (#1279)."""
+    raw = load_systemhc_atlas_contract().get("deleted_or_unaccessioned_top_alleles") or {}
+    return frozenset(str(k).strip() for k in raw if str(k).strip())
+
+
 def clean_systemhc_sample_id(raw: Any) -> str:
     """Strip HTML anchor tags from SysteMHC Atlas ``SampleID`` values."""
     if raw is None or (isinstance(raw, float) and np.isnan(raw)):
@@ -122,13 +130,16 @@ def parse_systemhc_top_allele(raw: Any) -> tuple[str, str]:
     - ``"single_inferred"``: one canonical allele parsed by ``mhcgnomes``
     - ``"ambiguous_tie"``: semicolon-delimited multi-allele tie (all components canonicalized)
     - ``"unassigned"``: empty, ``NaN``, or literal ``"unclassified"``
-    - ``"unresolved"``: non-empty string that could not be parsed by ``mhcgnomes``
+    - ``"unresolved"``: non-empty string that could not be parsed by ``mhcgnomes`` or names
+      a deleted/unaccessioned classical HLA allele declared in the contract (#1279)
     """
     if raw is None or (isinstance(raw, float) and np.isnan(raw)):
         return "", "unassigned"
     text = str(raw).strip()
     if not text or text.lower() in {"nan", "none", "unclassified"}:
         return "", "unassigned"
+
+    blocked = _deleted_or_unaccessioned_top_alleles()
 
     if ";" in text:
         parts = [p.strip() for p in text.split(";") if p.strip()]
@@ -137,7 +148,10 @@ def parse_systemhc_top_allele(raw: Any) -> tuple[str, str]:
             parsed = mhcgnomes.parse(tok, raise_on_error=False)
             if parsed is None or not isinstance(parsed, mhcgnomes.Allele):
                 return "", "unresolved"
-            resolved.append(parsed.to_string())
+            canonical = parsed.to_string()
+            if canonical in blocked:
+                return "", "unresolved"
+            resolved.append(canonical)
         uniq = sorted(set(resolved))
         if len(uniq) == 1:
             return uniq[0], "single_inferred"
@@ -145,7 +159,10 @@ def parse_systemhc_top_allele(raw: Any) -> tuple[str, str]:
 
     parsed = mhcgnomes.parse(text, raise_on_error=False)
     if parsed is not None and isinstance(parsed, mhcgnomes.Allele):
-        return parsed.to_string(), "single_inferred"
+        canonical = parsed.to_string()
+        if canonical in blocked:
+            return "", "unresolved"
+        return canonical, "single_inferred"
     return "", "unresolved"
 
 
@@ -526,47 +543,59 @@ def reconcile_systemhc_against_observations(
     excluded_synth = is_synth if exclude_synthetic_libraries else pd.Series(False, index=work.index)
     excluded_prob = (~excluded_synth) & below_prob
 
-    # Build lookup sets from existing observations (IEDB / CEDAR / direct supplements)
+    # Build lookup sets from existing observations (IEDB / CEDAR / direct supplements).
+    # Pre-filter obs_df to peptides present in SysteMHC (and same_study_target to
+    # SysteMHC PMIDs) so reconciliation does not materialize a multi-million-entry
+    # Python dict across unrelated observations (#63).
     same_study_target: dict[tuple[int, str, str], str] = {}
     cross_pep_cls: set[tuple[str, str]] = set()
     cross_rest_pep: set[tuple[str, str]] = set()
-    if obs_df is not None and not obs_df.empty:
-        o_pmid = pd.to_numeric(obs_df["pmid"], errors="coerce")
-        o_pep = obs_df["peptide"].astype("string").fillna("").str.strip().str.upper()
-        o_cls = obs_df["mhc_class"].astype("string").fillna("").str.strip().str.upper()
-        o_rest = (
-            obs_df["mhc_restriction"].astype("string").fillna("").str.strip()
-            if "mhc_restriction" in obs_df.columns
-            else pd.Series("", index=obs_df.index, dtype="string")
-        )
-        o_pid = (
-            obs_df["provenance_id"].astype("string").fillna("")
-            if "provenance_id" in obs_df.columns
-            else pd.Series("", index=obs_df.index, dtype="string")
-        )
-        for p_val, pep, cls, rest, pid in zip(
-            o_pmid.tolist(),
-            o_pep.tolist(),
-            o_cls.tolist(),
-            o_rest.tolist(),
-            o_pid.tolist(),
-            strict=True,
-        ):
-            if not pep:
-                continue
-            cross_pep_cls.add((pep, cls))
-            if rest:
-                cross_rest_pep.add((rest, pep))
-            if not pd.isna(p_val):
-                k = (int(p_val), pep, cls)
-                if k not in same_study_target:
-                    same_study_target[k] = pid
+    w_pmids = work["pmid"].tolist()
+    w_peps = work["peptide"].astype(str).tolist()
+    sys_peps = {p for p in w_peps if p}
+    sys_pmids = {int(p) if p is not None and not pd.isna(p) else ATLAS_PMID for p in w_pmids}
+    if obs_df is not None and not obs_df.empty and sys_peps:
+        o_pep_all = obs_df["peptide"].astype("string").fillna("").str.strip().str.upper()
+        pep_mask = o_pep_all.isin(sys_peps)
+        if pep_mask.any():
+            obs_sub = obs_df.loc[pep_mask]
+            o_pep = o_pep_all.loc[pep_mask]
+            del o_pep_all
+            o_pmid = pd.to_numeric(obs_sub["pmid"], errors="coerce")
+            o_cls = obs_sub["mhc_class"].astype("string").fillna("").str.strip().str.upper()
+            o_rest = (
+                obs_sub["mhc_restriction"].astype("string").fillna("").str.strip()
+                if "mhc_restriction" in obs_sub.columns
+                else pd.Series("", index=obs_sub.index, dtype="string")
+            )
+            o_pid = (
+                obs_sub["provenance_id"].astype("string").fillna("")
+                if "provenance_id" in obs_sub.columns
+                else pd.Series("", index=obs_sub.index, dtype="string")
+            )
+            for p_val, pep, cls, rest, pid in zip(
+                o_pmid.tolist(),
+                o_pep.tolist(),
+                o_cls.tolist(),
+                o_rest.tolist(),
+                o_pid.tolist(),
+                strict=True,
+            ):
+                if not pep:
+                    continue
+                cross_pep_cls.add((pep, cls))
+                if rest:
+                    cross_rest_pep.add((rest, pep))
+                if not pd.isna(p_val):
+                    p_int_obs = int(p_val)
+                    if p_int_obs in sys_pmids:
+                        k = (p_int_obs, pep, cls)
+                        if k not in same_study_target:
+                            same_study_target[k] = pid
 
     statuses: list[str] = []
     n_redirects = 0
     has_prov = provenance is not None and "provenance_id" in work.columns
-    w_pmids = work["pmid"].tolist()
-    w_peps = work["peptide"].astype(str).tolist()
     w_cls = work["mhc_class"].astype(str).tolist()
     w_pids = work["provenance_id"].astype(str).tolist() if has_prov else [""] * len(work)
 

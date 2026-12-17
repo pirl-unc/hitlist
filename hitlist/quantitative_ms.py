@@ -47,6 +47,7 @@ import numpy as np
 import pandas as pd
 
 from .curation_yaml import load_curation_yaml
+from .dataset import dataset_path
 from .downloads import data_dir
 from .parquet_io import atomic_write_parquet
 from .processing_assays import (
@@ -1840,11 +1841,57 @@ def normalize_nanaware_lymph_package(package_dir: str | Path) -> pd.DataFrame:
     return _finalize_quantitative_frame(pd.DataFrame(rows))
 
 
+def validate_quantitative_ms_sample_links(
+    qms_df: pd.DataFrame,
+    samples_df: pd.DataFrame,
+) -> dict[str, int]:
+    """Verify every populated ``ms_sample_id`` resolves cleanly to unique ``samples.sample_id`` (#1240)."""
+    if "sample_id" not in samples_df.columns:
+        raise ValueError("samples_df is missing required 'sample_id' column")
+    raw_sample_ids = samples_df["sample_id"].astype("string").fillna("").str.strip()
+    if (raw_sample_ids == "").any():
+        n_empty = int((raw_sample_ids == "").sum())
+        raise ValueError(f"samples_df contains {n_empty} empty/null sample_id value(s)")
+    dup_mask = raw_sample_ids.duplicated(keep=False)
+    if dup_mask.any():
+        dups = sorted(raw_sample_ids[dup_mask].unique().tolist())[:5]
+        raise ValueError(f"samples_df contains non-unique sample_id values (e.g. {dups})")
+    valid_sample_ids = set(raw_sample_ids.tolist())
+
+    if "ms_sample_id" not in qms_df.columns:
+        raise ValueError("qms_df is missing required 'ms_sample_id' column")
+
+    n_rows = len(qms_df)
+    n_linkable = (
+        int((~qms_df["measured_pool"].astype("string").fillna("").isin(_NON_LINKABLE_POOLS)).sum())
+        if "measured_pool" in qms_df.columns and n_rows
+        else 0
+    )
+    ms_ids = qms_df["ms_sample_id"].astype("string").fillna("").str.strip()
+    non_empty = ms_ids[ms_ids.ne("")]
+    if not non_empty.empty:
+        orphan_mask = ~non_empty.isin(valid_sample_ids)
+        if orphan_mask.any():
+            orphans = sorted(non_empty[orphan_mask].unique().tolist())[:5]
+            raise ValueError(
+                f"quantitative_ms contains {int(orphan_mask.sum())} row(s) with orphan "
+                f"ms_sample_id not present in samples.sample_id (e.g. {orphans})"
+            )
+    return {
+        "n_rows": n_rows,
+        "n_linkable_ms_rows": n_linkable,
+        "n_linked_ms_sample_rows": len(non_empty),
+        "n_linked_ms_samples": int(non_empty.nunique()) if not non_empty.empty else 0,
+        "n_orphan_ms_sample_rows": 0,
+    }
+
+
 def write_quantitative_ms_parquet(
     frames: list[pd.DataFrame] | pd.DataFrame,
     out_path: str | Path | None = None,
     *,
     meta_path: str | Path | None = None,
+    samples_df: pd.DataFrame | None = None,
 ) -> dict[str, Any]:
     """Validate and atomically write ``quantitative_ms.parquet`` + SHA-256 metadata sidecar."""
     if isinstance(frames, pd.DataFrame):
@@ -1857,6 +1904,18 @@ def write_quantitative_ms_parquet(
         if frame_list
         else empty_quantitative_ms_frame()
     )
+    if samples_df is not None:
+        if not combined.empty and not samples_df.empty:
+            combined["ms_sample_id"] = resolve_quantitative_ms_sample_links(combined, samples_df)
+        validate_quantitative_ms_sample_links(combined, samples_df)
+        ms_sample_link_status = (
+            "resolved_against_samples_parquet"
+            if not samples_df.empty
+            else "unlinked_empty_samples_table"
+        )
+    else:
+        ms_sample_link_status = "unlinked_no_samples_table"
+
     if not combined.empty:
         combined = combined.sort_values(
             ["dataset_id", "measured_pool", "sample_id", "peptide", "measurement_id"],
@@ -1877,6 +1936,7 @@ def write_quantitative_ms_parquet(
         "parquet_file": target.name,
         "sha256": sha256,
         "size_bytes": target.stat().st_size,
+        "ms_sample_link_status": ms_sample_link_status,
         **summarize_quantitative_ms(combined),
     }
     meta_target.write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -2014,13 +2074,22 @@ def summarize_quantitative_ms(df: pd.DataFrame) -> dict[str, Any]:
             "n_rows_with_lloq_value": 0,
             "n_imputed_rows": 0,
             "n_mbr_rows": 0,
+            "n_linkable_ms_rows": 0,
             "n_linked_ms_sample_rows": 0,
+            "n_linked_ms_samples": 0,
             "by_dataset": [],
         }
     has_pw = "processing_pathway" in df.columns
     has_cg = "contrast_group_id" in df.columns
+    has_ms_sid = "ms_sample_id" in df.columns
     by_dataset: list[dict[str, Any]] = []
     for ds_id, grp in df.groupby("dataset_id", sort=True):
+        grp_ms_sid = (
+            grp["ms_sample_id"].astype("string").fillna("").str.strip()
+            if has_ms_sid
+            else pd.Series("", index=grp.index, dtype="string")
+        )
+        grp_linked = grp_ms_sid.ne("")
         by_dataset.append(
             {
                 "dataset_id": str(ds_id),
@@ -2038,6 +2107,15 @@ def summarize_quantitative_ms(df: pd.DataFrame) -> dict[str, Any]:
                 ),
                 "n_missing_rows": int(grp["value_status"].eq("missing").sum()),
                 "n_censored_rows": int(grp["value_status"].isin({"below_lod", "below_lloq"}).sum()),
+                "n_linkable_ms_rows": int(
+                    (
+                        ~grp["measured_pool"].astype("string").fillna("").isin(_NON_LINKABLE_POOLS)
+                    ).sum()
+                ),
+                "n_linked_ms_sample_rows": int(grp_linked.sum()),
+                "n_linked_ms_samples": int(grp_ms_sid[grp_linked].nunique())
+                if grp_linked.any()
+                else 0,
                 "measurement_units": sorted(
                     {str(u) for u in grp["measurement_unit"].dropna().unique() if str(u)}
                 ),
@@ -2051,6 +2129,12 @@ def summarize_quantitative_ms(df: pd.DataFrame) -> dict[str, Any]:
                 else [],
             }
         )
+    all_ms_sid = (
+        df["ms_sample_id"].astype("string").fillna("").str.strip()
+        if has_ms_sid
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    all_linked = all_ms_sid.ne("")
     return {
         "n_rows": len(df),
         "n_datasets": int(df["dataset_id"].nunique()),
@@ -2094,11 +2178,11 @@ def summarize_quantitative_ms(df: pd.DataFrame) -> dict[str, Any]:
         )
         if "is_match_between_runs" in df.columns
         else 0,
-        "n_linked_ms_sample_rows": int(
-            df["ms_sample_id"].astype("string").fillna("").str.strip().ne("").sum()
-        )
-        if "ms_sample_id" in df.columns
-        else 0,
+        "n_linkable_ms_rows": int(
+            (~df["measured_pool"].astype("string").fillna("").isin(_NON_LINKABLE_POOLS)).sum()
+        ),
+        "n_linked_ms_sample_rows": int(all_linked.sum()),
+        "n_linked_ms_samples": int(all_ms_sid[all_linked].nunique()) if all_linked.any() else 0,
         "by_dataset": by_dataset,
     }
 
@@ -9481,6 +9565,8 @@ def build_quantitative_ms(
     fetch: bool = True,
     allow_unverified_checksum: bool = False,
     verbose: bool = True,
+    samples_df: pd.DataFrame | None = None,
+    link_samples: bool = True,
 ) -> dict[str, Any]:
     """Fetch, validate, ingest, and write the unified ``quantitative_ms.parquet`` artifact (#24)."""
     ds_ids = list(datasets) if datasets is not None else ingestible_quantitative_ms_datasets()
@@ -9514,4 +9600,10 @@ def build_quantitative_ms(
         if not df.empty:
             frames.append(df)
 
-    return write_quantitative_ms_parquet(frames, out_path=out_path)
+    resolved_samples = samples_df
+    if link_samples and resolved_samples is None:
+        samples_p = dataset_path("samples.parquet", root=data_dir())
+        if samples_p.exists():
+            resolved_samples = pd.read_parquet(samples_p)
+
+    return write_quantitative_ms_parquet(frames, out_path=out_path, samples_df=resolved_samples)
