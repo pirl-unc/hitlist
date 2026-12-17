@@ -248,8 +248,10 @@
 
   - pmid: 33858848
     instrument: "Orbitrap Fusion Lumos"
+    fragmentation: "CID;HCD"
     acquisition_mode: "DDA"
     prep_protocol: "acid_elution_ip"
+    labeling: "label-free"
     search_engine: "Comet 2016.01 rev.3 + Percolator 3.4 (MHCquant/OpenMS 2.5)"
     search_mode: "database_search"
     fdr: "1%"
@@ -13835,6 +13837,8 @@
     acquisition_mode: DDA
     instrument: "Orbitrap Exploris 480"
     fragmentation: HCD
+    ion_mobility_mode: "FAIMS"
+    faims_cv_voltages: "-50;-70"
     labeling: label-free
     search_engine: "Spectrum Mill 7.1 pre-release"
     fdr: "1%"
@@ -15217,6 +15221,8 @@
     acquisition_mode: DDA-PASEF
     instrument: "timsTOF Pro-2"
     fragmentation: HCD
+    ion_mobility_mode: "TIMS"
+    labeling: "label-free"
     search_engine: "PEAKS XPro + MS2Rescore"
     hla_alleles:
       JY:
@@ -20612,8 +20618,11 @@
 
   - pmid: 42653321
     instrument: "timsTOF fleX HT"
+    fragmentation: "CID"
     acquisition_mode: "DDA-PASEF"
+    ion_mobility_mode: "TIMS"
     prep_protocol: "acid_elution_ip"
+    labeling: "label-free"
     search_engine: "FragPipe 22.0 (MSFragger + MSBooster + Percolator)"
     search_mode: "database_search"
     search_modifications: ["CYSTL:C"]
@@ -20669,8 +20678,10 @@
     fragmentation: "HCD"
     acquisition_mode: "DDA + DIA"
     prep_protocol: "acid_elution_ip"
+    labeling: "label-free"
     search_engine: "PEAKS Studio 11.0"
     search_mode: "hybrid"
+    search_modifications: ["OX:M"]
     study_label: "Kessler 2025 — HBV synthetic long peptide-pulsed human DCs + TLR1/2 or TLR3"
     title: "HLA I immunopeptidome of synthetic long peptide pulsed human dendritic cells for therapeutic vaccine design"
     species: "Homo sapiens"

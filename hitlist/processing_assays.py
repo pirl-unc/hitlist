@@ -51,8 +51,12 @@ import pandas as pd
 from .curation import (
     MS1_RESOLUTION_TIER_VALUES,
     MS_ID_EVIDENCE_VALUES,
+    classify_alkylation_state,
+    classify_ion_mobility_mode,
     classify_ms1_resolution_tier,
     load_ms_acquisition,
+    load_pmid_overrides,
+    parse_fdr_metadata,
 )
 from .curation_yaml import load_curation_yaml
 from .downloads import data_dir
@@ -807,15 +811,70 @@ def derive_processing_stages(
     return normalize_machinery_tokens(inc), normalize_machinery_tokens(exc)
 
 
+_MERGED_PMID_MS_ACQUISITION_KEYS: tuple[str, ...] = (
+    "instrument",
+    "fragmentation",
+    "acquisition_mode",
+    "ms1_resolution_tier",
+    "prep_protocol",
+    "ip_antibody",
+    "search_engine",
+    "search_mode",
+    "fdr",
+    "fdr_level",
+    "search_modifications",
+    "alkylation_state",
+    "labeling",
+    "ion_mobility_mode",
+    "faims_cv_voltages",
+)
+
+
 def lookup_pmid_ms_acquisition(pmid: object) -> dict[str, Any]:
-    """Look up primary-source MS acquisition defaults from ``ms_acquisition.yaml`` by PMID."""
+    """Look up primary-source MS acquisition defaults by PMID.
+
+    Merges curated study entries in ``pmid_overrides.yaml`` on top of
+    ``ms_acquisition.yaml`` and derives canonical ``alkylation_state``,
+    ``fdr_tier``, ``ion_mobility_mode``, and ``faims_cv_voltages`` so
+    ``quantitative_ms`` and ``processing_assays`` stay consistent with
+    ``samples.parquet`` (#1272).
+    """
     if pmid is None or (isinstance(pmid, float) and math.isnan(pmid)):
         return {}
     try:
         pmid_int = int(str(pmid))
     except (TypeError, ValueError):
         return {}
-    return dict(load_ms_acquisition().get("pmids", {}).get(pmid_int, {}))
+    merged: dict[str, Any] = dict(load_ms_acquisition().get("pmids", {}).get(pmid_int, {}))
+    override_entry = load_pmid_overrides().get(pmid_int) or {}
+    for key in _MERGED_PMID_MS_ACQUISITION_KEYS:
+        val = override_entry.get(key)
+        if val not in (None, "", []):
+            merged[key] = val
+    if not merged:
+        return {}
+    explicit_alk = merged.get("alkylation_state")
+    merged["alkylation_state"] = classify_alkylation_state(
+        merged.get("search_modifications"),
+        explicit_state=str(explicit_alk) if explicit_alk is not None else None,
+    )
+    _, _, fdr_tier, _ = parse_fdr_metadata(
+        str(merged.get("fdr")) if merged.get("fdr") is not None else None,
+        explicit_level=str(merged.get("fdr_level"))
+        if merged.get("fdr_level") is not None
+        else None,
+    )
+    merged["fdr_tier"] = fdr_tier
+    faims_cv = str(merged.get("faims_cv_voltages") or "").strip()
+    merged["faims_cv_voltages"] = faims_cv
+    explicit_im = merged.get("ion_mobility_mode")
+    merged["ion_mobility_mode"] = classify_ion_mobility_mode(
+        str(merged.get("instrument") or ""),
+        str(merged.get("acquisition_mode") or ""),
+        explicit_mode=str(explicit_im) if explicit_im is not None else None,
+        faims_cv_voltages=faims_cv,
+    )
+    return merged
 
 
 def resolve_ms1_resolution_tier(

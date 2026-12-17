@@ -180,6 +180,8 @@ PMID_ENTRY_FIELDS = MappingProxyType(
         "instrument": "study default instrument; per-sample values override it",
         "ms1_resolution_tier": "optional explicit MS1 resolution tier override (high_res/medium_res/low_res/unknown); otherwise derived deterministically from instrument (#1037)",
         "fragmentation": "study default fragmentation; per-sample values override it",
+        "ion_mobility_mode": "study default ion mobility mode (none/TIMS/FAIMS/TWIMS/DTIMS/unknown); per-sample values override it (#1272)",
+        "faims_cv_voltages": "study default semicolon-delimited FAIMS compensation voltages (e.g. '-50;-70'); per-sample values override it (#1272)",
         "prep_protocol": "study default sample prep/elution protocol (acid_elution_ip/mild_acid_surface/enzymatic_digest/synthetic_assay/unknown); per-sample values override it (#1037)",
         "search_mode": "study default peptide identification search mode (database_search/de_novo/hybrid/unknown); per-sample values override it (#1037)",
         "search_modifications": "study default variable PTM list searched (e.g. ['OX:M', 'DEAM:NQ']); per-sample values override it (#1037)",
@@ -306,6 +308,8 @@ MS_SAMPLE_FIELDS = MappingProxyType(
         "instrument": "mass spectrometer; overrides the study-level value",
         "ms1_resolution_tier": "MS1 resolution tier override; overrides the study-level / instrument-derived value (#1037)",
         "fragmentation": "fragmentation method; overrides the study-level value",
+        "ion_mobility_mode": "ion mobility mode (none/TIMS/FAIMS/TWIMS/DTIMS/unknown); overrides the study-level value (#1272)",
+        "faims_cv_voltages": "semicolon-delimited FAIMS compensation voltages (e.g. '-50;-70'); overrides the study-level value (#1272)",
         "prep_protocol": "sample prep/elution protocol; overrides the study-level value (#1037)",
         "search_mode": "peptide identification search mode; overrides the study-level value (#1037)",
         "search_modifications": "variable PTM list searched; overrides the study-level value (#1037)",
@@ -430,13 +434,25 @@ MS_ID_EVIDENCE_VALUES: tuple[str, ...] = (
     "unreported",
 )
 
-#: Allowed keys for entries in ``hitlist/data/ms_acquisition.yaml`` (#1041, #1063).
+#: Controlled ion mobility acquisition modes (#1272).
+ION_MOBILITY_MODE_VALUES: tuple[str, ...] = (
+    "none",
+    "TIMS",
+    "FAIMS",
+    "TWIMS",
+    "DTIMS",
+    "unknown",
+)
+
+#: Allowed keys for entries in ``hitlist/data/ms_acquisition.yaml`` (#1041, #1063, #1272).
 MS_ACQUISITION_FIELDS: frozenset[str] = frozenset(
     {
         "instrument",
         "ms1_resolution_tier",
         "fragmentation",
         "acquisition_mode",
+        "ion_mobility_mode",
+        "faims_cv_voltages",
         "prep_protocol",
         "ip_antibody",
         "labeling",
@@ -679,6 +695,38 @@ def classify_alkylation_state(
     return "unknown"
 
 
+def classify_ion_mobility_mode(
+    instrument: str | None,
+    acquisition_mode: str | None = "",
+    *,
+    explicit_mode: str | None = None,
+    faims_cv_voltages: str | None = "",
+) -> str:
+    """Classify ion-mobility acquisition mode into :data:`ION_MOBILITY_MODE_VALUES` (#1272)."""
+    if explicit_mode is not None:
+        raw = str(explicit_mode).strip()
+        if raw and raw.lower() != "unknown":
+            for allowed in ION_MOBILITY_MODE_VALUES:
+                if raw.lower() == allowed.lower():
+                    return allowed
+            raise ValueError(
+                f"Invalid ion_mobility_mode {raw!r}; expected one of {ION_MOBILITY_MODE_VALUES}"
+            )
+    if str(faims_cv_voltages or "").strip():
+        return "FAIMS"
+    inst = str(instrument or "").strip().lower()
+    acq = str(acquisition_mode or "").strip().lower()
+    if "faims" in inst or "faims" in acq:
+        return "FAIMS"
+    if "pasef" in acq or "timstof" in inst:
+        return "TIMS"
+    if "synapt" in inst or "twims" in inst or "twims" in acq:
+        return "TWIMS"
+    if "dtims" in inst or "dtims" in acq or "6560" in inst:
+        return "DTIMS"
+    return "unknown"
+
+
 def classify_instrument_family(instrument: str | None) -> str:
     """Classify a raw ``instrument`` string into a controlled instrument family (#1063)."""
     text = "" if instrument is None else str(instrument).strip()
@@ -831,6 +879,7 @@ def _validate_ms_acquisition_entry(label: str, entry: dict) -> dict:
         ("search_mode", SEARCH_MODE_VALUES),
         ("fdr_level", FDR_LEVEL_VALUES),
         ("alkylation_state", ALKYLATION_STATE_VALUES),
+        ("ion_mobility_mode", ION_MOBILITY_MODE_VALUES),
     ):
         val = entry.get(field_name)
         if val is not None and val not in allowed:

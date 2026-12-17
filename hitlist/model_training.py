@@ -645,6 +645,7 @@ def _prepare_quantitative_binding_task(
         "censoring_status",
         "unit_conversion_status",
         "raw_measurement_value",
+        "raw_measurement_text",
         "raw_measurement_unit",
         "raw_measurement_units",
         "raw_measurement_inequality",
@@ -924,6 +925,9 @@ def _prepare_quantitative_binding_task(
             [
                 *accepted_columns,
                 "binding_endpoint_family",
+                "quantitative_measurement",
+                "kim2014_raw_meas",
+                "raw_stability_hours",
                 "quantitative_value",
                 "measurement_units",
                 "measurement_inequality",
@@ -974,6 +978,14 @@ def _prepare_quantitative_binding_task(
         if "quantitative_value" in acc_src.columns
         else np.nan
     )
+    # Preserve verbatim source measurement text (e.g. "7817" vs float 7817.0) (#1204).
+    raw_text_series = pd.Series("", index=acc_src.index, dtype="string")
+    for raw_text_col in ("quantitative_measurement", "kim2014_raw_meas", "raw_stability_hours"):
+        if raw_text_col not in acc_src.columns:
+            continue
+        cand = acc_src[raw_text_col].astype("string").fillna("").str.strip()
+        raw_text_series = raw_text_series.where(raw_text_series.ne(""), cand)
+    acc_src["raw_measurement_text"] = raw_text_series
     raw_units_series = (
         acc_src["measurement_units"].astype("string").fillna("")
         if "measurement_units" in acc_src.columns
