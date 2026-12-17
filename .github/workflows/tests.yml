@@ -9,8 +9,8 @@ env:
   # scripts/publish_ci_corpus.sh (tag ci-corpus-<CORPUS_VERSION>).
   # Changing this invalidates the integration job's cache so CI pulls the
   # new corpus.  release-build.yml carries its own copy of this value.
-  CORPUS_VERSION: v12
-  CORPUS_MANIFEST_SHA256: 43961d86190f1b637ba9e7bc3fe52506992a482202e0cd6e23524c36bd2f51b7
+  CORPUS_VERSION: v13
+  CORPUS_MANIFEST_SHA256: 773252f7cb3e5b114e6f5a78126a227d6ed53060c0755e7e527c38ebe8ded9d1
   PYTEST_ADDOPTS: "-ra"
   PYTHONUNBUFFERED: "1"
 
