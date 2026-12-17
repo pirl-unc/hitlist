@@ -176,14 +176,16 @@ SAMPLE_CONDITION_COLUMNS: tuple[str, ...] = (
 
 #: Cross-modality and anatomical/species context columns stored on ``samples.parquet``.
 SAMPLE_CONTEXT_EXTRA_COLUMNS: tuple[str, ...] = (
+    "study_id",
     "species_taxon_id",
     "canonical_organ",
     "is_vital_organ",
     "host_species",
     "is_chimeric_mhc_host",
     "line_key",
-    "expression_tier",
+    "expression_match_tier",
     "expression_backend",
+    "expression_parent_key",
     "has_line_expression",
     "has_bulk_proteomics",
     "mhc_locus_set",
@@ -288,6 +290,74 @@ def narrow_modality_frame(df: pd.DataFrame, modality: str) -> pd.DataFrame:
     return df.drop(columns=to_drop)
 
 
+_CEDAR_REF_ID_RE = re.compile(r"^https?://cedar\.iedb\.org/reference/(\d+)/?$", re.IGNORECASE)
+
+
+def _canonical_null_pmid_reference_key(
+    ref_iri: str = "",
+    submission_id: str = "",
+    source: str = "",
+) -> str:
+    """Return a stable source-qualified reference key when ``pmid`` is absent (#1189)."""
+    ref_clean = str(ref_iri or "").strip()
+    if ref_clean:
+        cedar_m = _CEDAR_REF_ID_RE.match(ref_clean)
+        if cedar_m:
+            return f"cedar_ref:{cedar_m.group(1)}"
+        from .binding_assay_context import _canonical_study_id_from_ref
+
+        return _canonical_study_id_from_ref(ref_clean)
+    sub_clean = str(submission_id or "").strip()
+    if sub_clean:
+        src_clean = str(source or "").strip().lower()
+        prefix = "cedar_submission" if src_clean == "cedar" else "iedb_submission"
+        return f"{prefix}:{sub_clean}"
+    return ""
+
+
+def _null_pmid_reference_key_series(obs: pd.DataFrame, pmid_str: pd.Series) -> pd.Series:
+    """Derive per-row source-qualified reference key ONLY for null-PMID rows (#1189).
+
+    Rows with a valid integer PMID always return ``""`` so existing
+    ``pmid<N>:<digest>`` sample IDs stay byte-identical.
+    """
+    n_rows = len(obs)
+    if n_rows == 0:
+        return pd.Series(dtype="string", index=obs.index)
+    missing_pmid = pmid_str.eq("").to_numpy(dtype=bool)
+    if not missing_pmid.any():
+        return pd.Series("", index=obs.index, dtype="string")
+
+    out = np.full(n_rows, "", dtype=object)
+    pos = np.flatnonzero(missing_pmid)
+    refs = (
+        _str_series(obs, "reference_iri").iloc[pos].to_numpy(dtype=object)
+        if "reference_iri" in obs.columns
+        else np.full(len(pos), "", dtype=object)
+    )
+    subs = (
+        _str_series(obs, "submission_id").iloc[pos].to_numpy(dtype=object)
+        if "submission_id" in obs.columns
+        else np.full(len(pos), "", dtype=object)
+    )
+    srcs = (
+        _str_series(obs, "source").iloc[pos].to_numpy(dtype=object)
+        if "source" in obs.columns
+        else np.full(len(pos), "", dtype=object)
+    )
+    cache: dict[tuple[str, str, str], str] = {}
+    resolved = np.empty(len(pos), dtype=object)
+    for i, (r, s, src) in enumerate(zip(refs, subs, srcs, strict=False)):
+        key = (str(r), str(s), str(src))
+        val = cache.get(key)
+        if val is None:
+            val = _canonical_null_pmid_reference_key(*key)
+            cache[key] = val
+        resolved[i] = val
+    out[pos] = resolved
+    return pd.Series(out, index=obs.index, dtype="string")
+
+
 def derive_sample_id(
     pmid: object,
     source: str = "",
@@ -301,6 +371,7 @@ def derive_sample_id(
     attributed_sample_label: str = "",
     *,
     condition_id: str = "",
+    reference_key: str = "",
 ) -> str:
     """Compute a deterministic cohort/sample ID from the canonical sample key tuple.
 
@@ -308,7 +379,10 @@ def derive_sample_id(
     the digest hashes only :data:`SAMPLE_KEY_COLUMNS` for byte-identical
     backward compatibility. When ``condition_id`` identifies a resolved curated
     arm, it is included so distinct experimental arms sharing identical
-    ``SAMPLE_KEY_COLUMNS`` receive distinct ``sample_id`` values.
+    ``SAMPLE_KEY_COLUMNS`` receive distinct ``sample_id`` values. When ``pmid``
+    is absent and ``reference_key`` carries a source-qualified reference ID
+    (e.g. ``iedb_ref:1027271`` or ``iedb_submission:1000565``), it is included
+    so unrelated null-PMID submissions never collide (#1189).
     """
     pmid_str = ""
     if pmid is not None:
@@ -331,6 +405,9 @@ def derive_sample_id(
         str(disease or "").strip(),
         str(attributed_sample_label or "").strip(),
     )
+    ref_str = str(reference_key or "").strip() if not pmid_str else ""
+    if ref_str:
+        parts = (*parts, f"reference_key={ref_str}")
     cond_str = str(condition_id or "").strip()
     if cond_str:
         parts = (*parts, cond_str)
@@ -382,9 +459,10 @@ def _compute_sample_ids_with_patterns(
     key_df["pmid"] = pmid_num.astype("string").fillna("")
     for col in SAMPLE_KEY_COLUMNS[1:]:
         key_df[col] = _str_series(obs, col)
+    key_df["_reference_key"] = _null_pmid_reference_key_series(obs, key_df["pmid"])
     key_df["_condition_id"] = cond_series
 
-    key_cols = [*SAMPLE_KEY_COLUMNS, "_condition_id"]
+    key_cols = [*SAMPLE_KEY_COLUMNS, "_reference_key", "_condition_id"]
     grp_codes = (
         key_df.groupby(key_cols, sort=False, dropna=False, observed=True)
         .ngroup()
@@ -394,7 +472,7 @@ def _compute_sample_ids_with_patterns(
     unique_keys = key_df.iloc[first_pos]
     unique_sids = np.array(
         [
-            derive_sample_id(*row[:-1], condition_id=row[-1])
+            derive_sample_id(*row[:-2], reference_key=row[-2], condition_id=row[-1])
             for row in unique_keys.itertuples(index=False, name=None)
         ],
         dtype=object,
@@ -427,9 +505,10 @@ def compute_sample_ids(
     key_df["pmid"] = pmid_num.astype("string").fillna("")
     for col in SAMPLE_KEY_COLUMNS[1:]:
         key_df[col] = _str_series(obs, col)
+    key_df["_reference_key"] = _null_pmid_reference_key_series(obs, key_df["pmid"])
     key_df["_condition_id"] = condition_ids.astype("string").fillna("").str.strip()
 
-    key_cols = [*SAMPLE_KEY_COLUMNS, "_condition_id"]
+    key_cols = [*SAMPLE_KEY_COLUMNS, "_reference_key", "_condition_id"]
     grp_codes = (
         key_df.groupby(key_cols, sort=False, dropna=False, observed=True)
         .ngroup()
@@ -439,7 +518,7 @@ def compute_sample_ids(
     unique_keys = key_df.iloc[first_pos]
     unique_sids = np.array(
         [
-            derive_sample_id(*row[:-1], condition_id=row[-1])
+            derive_sample_id(*row[:-2], reference_key=row[-2], condition_id=row[-1])
             for row in unique_keys.itertuples(index=False, name=None)
         ],
         dtype=object,
@@ -532,13 +611,13 @@ def _encode_str_codes(
     return codes.astype(np.int32, copy=False), np.asarray(uniq, dtype=object)
 
 
-def _first_non_empty_by_code(
+def _mode_non_empty_by_code(
     group_codes: np.ndarray,
     n_groups: int,
     series_codes: np.ndarray,
     series_uniq: np.ndarray,
 ) -> np.ndarray:
-    """Return the first non-empty string per group code in O(n_rows) integer ops (#63)."""
+    """Return the order-invariant mode non-empty string per group (ties broken alphabetically; #1262)."""
     out = np.full(n_groups, "", dtype=object)
     if len(group_codes) == 0 or len(series_uniq) == 0:
         return out
@@ -548,12 +627,134 @@ def _first_non_empty_by_code(
     nz_pos = np.flatnonzero(non_empty_u[series_codes])
     if nz_pos.size == 0:
         return out
-    first_nz = np.full(n_groups, -1, dtype=np.int64)
-    rev = nz_pos[::-1]
-    first_nz[group_codes[rev]] = rev
-    has_val = first_nz >= 0
-    if has_val.any():
-        out[has_val] = series_uniq[series_codes[first_nz[has_val]]]
+    packed = (group_codes[nz_pos].astype(np.uint64) << np.uint64(32)) | series_codes[nz_pos].astype(
+        np.uint32
+    ).astype(np.uint64)
+    uniq_pairs, counts = np.unique(packed, return_counts=True)
+    g_arr = (uniq_pairs >> np.uint64(32)).astype(np.int32)
+    v_arr = (uniq_pairs & np.uint64(0xFFFFFFFF)).astype(np.int32)
+    best_count = np.zeros(n_groups, dtype=np.int64)
+    for g, v_idx, cnt in zip(g_arr.tolist(), v_arr.tolist(), counts.tolist(), strict=False):
+        val = str(series_uniq[v_idx])
+        cur = out[g]
+        if cnt > best_count[g] or (cnt == best_count[g] and (not cur or val < cur)):
+            best_count[g] = cnt
+            out[g] = val
+    return out
+
+
+def _union_delimited_tokens_by_code(
+    group_codes: np.ndarray,
+    n_groups: int,
+    series_codes: np.ndarray,
+    series_uniq: np.ndarray,
+    *,
+    sep: str = ";",
+) -> np.ndarray:
+    """Return the order-invariant sorted union of ``sep``-delimited tokens per group (#1262)."""
+    out = np.full(n_groups, "", dtype=object)
+    if len(group_codes) == 0 or len(series_uniq) == 0:
+        return out
+    non_empty_u = np.array([bool(v) for v in series_uniq], dtype=bool)
+    if not non_empty_u.any():
+        return out
+    nz_pos = np.flatnonzero(non_empty_u[series_codes])
+    if nz_pos.size == 0:
+        return out
+    packed = (group_codes[nz_pos].astype(np.uint64) << np.uint64(32)) | series_codes[nz_pos].astype(
+        np.uint32
+    ).astype(np.uint64)
+    uniq_pairs = np.unique(packed)
+    g_arr = (uniq_pairs >> np.uint64(32)).astype(np.int32)
+    v_arr = (uniq_pairs & np.uint64(0xFFFFFFFF)).astype(np.int32)
+    split_cache: list[tuple[str, ...]] = [
+        tuple(tok for part in str(v).split(sep) if (tok := part.strip()))
+        for v in series_uniq.tolist()
+    ]
+    buckets: dict[int, set[str]] = {}
+    for g, v_idx in zip(g_arr.tolist(), v_arr.tolist(), strict=False):
+        toks = split_cache[v_idx]
+        if toks:
+            buckets.setdefault(g, set()).update(toks)
+    for g, toks_set in buckets.items():
+        if toks_set:
+            out[g] = sep.join(sorted(toks_set))
+    return out
+
+
+def _host_preferring_proteome_by_code(
+    group_codes: np.ndarray,
+    n_groups: int,
+    prot_codes: np.ndarray,
+    prot_uniq: np.ndarray,
+    host_species_arr: Sequence[str],
+    mhc_species_arr: Sequence[str],
+) -> np.ndarray:
+    """Resolve an order-invariant sample ``proteome_id``, preferring host/presenting species (#1262).
+
+    When a sample contains observations from only one canonical proteome, returns
+    that proteome. When a sample mixes host and pathogen peptides (e.g. human
+    cells infected with a bacterial pathogen, PMID 33731925), prefers the
+    canonical proteome matching the sample's resolved ``host_species`` (then
+    ``mhc_species``) when observed in the sample, and otherwise falls back to
+    the deterministic row-count mode with alphabetical tie-breaking.
+    """
+    out = np.full(n_groups, "", dtype=object)
+    if len(group_codes) == 0 or len(prot_uniq) == 0:
+        return out
+    non_empty_u = np.array([bool(v) for v in prot_uniq], dtype=bool)
+    if not non_empty_u.any():
+        return out
+    nz_pos = np.flatnonzero(non_empty_u[prot_codes])
+    if nz_pos.size == 0:
+        return out
+    packed = (group_codes[nz_pos].astype(np.uint64) << np.uint64(32)) | prot_codes[nz_pos].astype(
+        np.uint32
+    ).astype(np.uint64)
+    uniq_pairs, counts = np.unique(packed, return_counts=True)
+    g_arr = (uniq_pairs >> np.uint64(32)).astype(np.int32)
+    v_arr = (uniq_pairs & np.uint64(0xFFFFFFFF)).astype(np.int32)
+
+    group_counts: dict[int, dict[str, int]] = {}
+    for g, v_idx, cnt in zip(g_arr.tolist(), v_arr.tolist(), counts.tolist(), strict=False):
+        val = str(prot_uniq[v_idx])
+        bucket = group_counts.setdefault(g, {})
+        bucket[val] = bucket.get(val, 0) + cnt
+
+    from .curation import normalize_species
+    from .downloads import lookup_proteome
+
+    species_prot_cache: dict[str, str] = {}
+
+    def _canonical_species_proteome(sp_val: str) -> str:
+        s = str(sp_val or "").strip()
+        if not s:
+            return ""
+        cached = species_prot_cache.get(s)
+        if cached is not None:
+            return cached
+        norm = normalize_species(s) or s
+        try:
+            reg = lookup_proteome(norm)
+        except Exception:
+            reg = None
+        res = str(reg.get("canonical_species") or norm) if isinstance(reg, dict) else norm
+        species_prot_cache[s] = res
+        return res
+
+    for g, p_counts in group_counts.items():
+        if len(p_counts) == 1:
+            out[g] = next(iter(p_counts))
+            continue
+        chosen = ""
+        for sp_candidate in (host_species_arr[g], mhc_species_arr[g]):
+            pref = _canonical_species_proteome(sp_candidate)
+            if pref and pref in p_counts:
+                chosen = pref
+                break
+        if not chosen:
+            chosen = min(p_counts.items(), key=lambda kv: (-kv[1], kv[0]))[0]
+        out[g] = chosen
     return out
 
 
@@ -923,7 +1124,7 @@ def build_samples_table(
             empty[col] = empty[col].astype(bool)
         empty["pmid"] = empty["pmid"].astype("Int64")
         empty["species_taxon_id"] = empty["species_taxon_id"].astype("Int64")
-        empty["expression_tier"] = empty["expression_tier"].astype("int64")
+        empty["expression_match_tier"] = empty["expression_match_tier"].astype("int64")
         for col in (
             "n_rows",
             "n_unique_peptides",
@@ -965,8 +1166,12 @@ def build_samples_table(
     first_pos[sid_codes[::-1]] = np.arange(n_rows - 1, -1, -1, dtype=np.int64)
 
     cond_codes, cond_uniq = _encode_str_codes(cond_series, n_rows)
+    pmid_str_series = pmid_series.astype("string").fillna("")
+    ref_key_series = _null_pmid_reference_key_series(obs, pmid_str_series)
+    pmid_first = pmid_str_series.iloc[first_pos].to_numpy(dtype=object)
+    ref_key_first = ref_key_series.iloc[first_pos].to_numpy(dtype=object)
     grouped_data: dict[str, object] = {
-        "_pmid_key": pmid_series.iloc[first_pos].astype("string").fillna("").to_numpy(dtype=object),
+        "_pmid_key": pmid_first,
         "sample_id": np.asarray(sid_uniq, dtype=object),
         "pmid": pmid_series.iloc[first_pos].to_numpy(),
         "_condition_id": cond_uniq[cond_codes[first_pos]],
@@ -976,6 +1181,20 @@ def build_samples_table(
         c_codes, c_uniq = _encode_str_codes(obs[col] if col in obs.columns else None, n_rows)
         key_col_codes[col] = (c_codes, c_uniq)
         grouped_data[col] = c_uniq[c_codes[first_pos]]
+
+    src_first = grouped_data["source"]
+    grouped_data["study_id"] = np.array(
+        [
+            f"pmid:{p}" if p else (rk if rk else (f"source:{s}" if s else "unknown_study"))
+            for p, rk, s in zip(
+                pmid_first.tolist(),
+                ref_key_first.tolist(),
+                np.asarray(src_first, dtype=object).tolist(),
+                strict=False,
+            )
+        ],
+        dtype=object,
+    )
 
     mode_codes, mode_uniq = _encode_str_codes(
         obs["antigen_expression_mode"] if "antigen_expression_mode" in obs.columns else None,
@@ -998,29 +1217,36 @@ def build_samples_table(
     ref_codes, ref_uniq = _encode_str_codes(
         obs["reference_title"] if "reference_title" in obs.columns else None, n_rows
     )
-    grouped_data["reference_title"] = _first_non_empty_by_code(
+    grouped_data["reference_title"] = _mode_non_empty_by_code(
         sid_codes, n_samples, ref_codes, ref_uniq
     )
 
     prot_codes, prot_uniq = _resolve_row_proteome_species_codes(obs)
-    grouped_data["proteome_id"] = _first_non_empty_by_code(
-        sid_codes, n_samples, prot_codes, prot_uniq
-    )
     host_codes, host_uniq = _resolve_row_host_species_codes(obs)
-    grouped_data["host_species"] = _first_non_empty_by_code(
+    grouped_data["host_species"] = _mode_non_empty_by_code(
         sid_codes, n_samples, host_codes, host_uniq
     )
+    grouped_data["proteome_id"] = np.full(n_samples, "", dtype=object)
 
     for out_col, src_col in (
         ("_sample_mhc_prov", "mhc_allele_provenance"),
         ("_sample_mhc_rest", "mhc_restriction"),
+    ):
+        c_codes, c_uniq = _encode_str_codes(
+            obs[src_col] if src_col in obs.columns else None, n_rows
+        )
+        grouped_data[out_col] = _mode_non_empty_by_code(sid_codes, n_samples, c_codes, c_uniq)
+
+    for out_col, src_col in (
         ("_sample_serotypes", "serotypes"),
         ("mhc_locus_set", "mhc_locus_set"),
     ):
         c_codes, c_uniq = _encode_str_codes(
             obs[src_col] if src_col in obs.columns else None, n_rows
         )
-        grouped_data[out_col] = _first_non_empty_by_code(sid_codes, n_samples, c_codes, c_uniq)
+        grouped_data[out_col] = _union_delimited_tokens_by_code(
+            sid_codes, n_samples, c_codes, c_uniq
+        )
 
     if (
         include_curated_conditions
@@ -1031,14 +1257,14 @@ def build_samples_table(
         bvals = (
             patterns_df["mhc_basis"].astype("string").fillna("").str.strip().to_numpy(dtype=object)
         )
-        grouped_data["_sample_mhc_basis"] = _first_non_empty_by_code(
+        grouped_data["_sample_mhc_basis"] = _mode_non_empty_by_code(
             sid_codes, n_samples, pattern_codes.astype(np.int32, copy=False), bvals
         )
     else:
         b_codes, b_uniq = _encode_str_codes(
             obs["mhc_basis"] if "mhc_basis" in obs.columns else None, n_rows
         )
-        grouped_data["_sample_mhc_basis"] = _first_non_empty_by_code(
+        grouped_data["_sample_mhc_basis"] = _mode_non_empty_by_code(
             sid_codes, n_samples, b_codes, b_uniq
         )
 
@@ -1214,6 +1440,7 @@ def build_samples_table(
     for str_col in (
         "_pmid_key",
         "sample_id",
+        "study_id",
         "_condition_id",
         *SAMPLE_KEY_COLUMNS[1:],
         "antigen_expression_mode",
@@ -1280,12 +1507,30 @@ def build_samples_table(
                 grouped["host_species"].ne(""), fb
             )
 
+    # Order-invariant host-preferring proteome resolution (#1262): uses the
+    # finalized host_species (including curated species-context fallbacks).
+    grouped["proteome_id"] = pd.Series(
+        _host_preferring_proteome_by_code(
+            sid_codes,
+            n_samples,
+            prot_codes,
+            prot_uniq,
+            grouped["host_species"].astype("string").fillna("").tolist(),
+            grouped["mhc_species"].astype("string").fillna("").tolist(),
+        ),
+        index=grouped.index,
+        dtype="string",
+    )
+
     # Anatomical organ + vital-organ classification (#1016).
+    from .conditions import engineered_material_mask
     from .curation import classify_tissue_anatomy, normalize_species
     from .line_expression import (
         _ENGINEERED,
+        _UNRESOLVED,
         _curated_engineering,
-        _find_anchor_by_label,
+        _reference_line,
+        _resolve_single_line_anchor,
         resolve_sample_expression_anchor,
     )
 
@@ -1328,50 +1573,80 @@ def build_samples_table(
             line_expression["line_key"].astype("string").dropna().str.strip().unique().tolist()
         ) - {""}
     bulk_pairs, bulk_lines = _bulk_proteomics_lookup(bulk_proteomics)
+    eng_mask = engineered_material_mask(grouped)
 
     line_keys: list[str] = []
     expr_tiers: list[int] = []
     expr_backends: list[str] = []
+    expr_parents: list[str] = []
     has_line_expr: list[bool] = []
     has_bulk_prot: list[bool] = []
-    for pmid_val, s_lbl, cl_name, c_type, s_tissue, mhc_sp, host_sp in zip(
+    for pmid_val, s_lbl, attr_lbl, cl_name, c_type, s_tissue, mhc_sp, host_sp, is_eng in zip(
         grouped["pmid"].tolist(),
         grouped["sample_label"].astype("string").fillna("").tolist(),
+        grouped["attributed_sample_label"].astype("string").fillna("").tolist(),
         grouped["cell_line_name"].astype("string").fillna("").tolist(),
         grouped["cell_type"].astype("string").fillna("").tolist(),
         grouped["source_tissue"].astype("string").fillna("").tolist(),
         grouped["mhc_species"].astype("string").fillna("").tolist(),
         grouped["host_species"].astype("string").fillna("").tolist(),
+        eng_mask.tolist(),
     ):
         pmid_int = None if pd.isna(pmid_val) else int(pmid_val)
-        anchor = resolve_sample_expression_anchor(
-            sample_label=s_lbl or cl_name,
-            cell_name=cl_name or c_type or None,
-            pmid=pmid_int,
-            lineage_tissue=s_tissue or None,
-        )
-        lk = str(anchor.expression_key or "")
-        tier = int(anchor.expression_match_tier)
-        backend = str(anchor.expression_backend or "")
-        if avail_line_keys and lk not in avail_line_keys and tier >= 3:
-            joined = " ".join(p for p in (s_lbl or cl_name, cl_name or c_type) if p)
-            matched_entry = _find_anchor_by_label(joined)
-            if matched_entry is not None:
-                entry_key = str(matched_entry[0].get("expression_key") or "")
-                if entry_key and entry_key in avail_line_keys:
-                    eng_state, _ = _curated_engineering(pmid_int, s_lbl or cl_name)
-                    lk = entry_key
-                    tier = 2 if eng_state == _ENGINEERED else 1
-                    backend = str(matched_entry[0].get("expression_backend") or backend)
+        sp_hint = normalize_species(host_sp or mhc_sp) if (host_sp or mhc_sp) else ""
+        # Expression anchors (DepMap/ENCODE/GTEx/HPA) are strictly human;
+        # never attach human tissue/cell-line expression proxies to non-human
+        # species such as Bos taurus or Sus scrofa (#1239).
+        if sp_hint and sp_hint != "Homo sapiens":
+            lk = ""
+            tier = 6
+            backend = "none"
+            parent_key = ""
+        else:
+            eff_label = s_lbl or attr_lbl or cl_name
+            eff_cell = cl_name or c_type or None
+            eng_arg = True if is_eng else None
+            anchor = resolve_sample_expression_anchor(
+                sample_label=eff_label,
+                cell_name=eff_cell,
+                pmid=pmid_int,
+                engineered=eng_arg,
+                lineage_tissue=s_tissue or None,
+            )
+            lk = str(anchor.expression_key or "")
+            tier = int(anchor.expression_match_tier)
+            backend = str(anchor.expression_backend or "")
+            parent_key = str(anchor.expression_parent_key or "")
+            if avail_line_keys and lk not in avail_line_keys and tier >= 3:
+                matched_entry, _ = _resolve_single_line_anchor(
+                    sample_label=eff_label,
+                    cell_name=eff_cell,
+                )
+                if matched_entry is not None:
+                    entry_key = str(matched_entry[0].get("expression_key") or "")
+                    if entry_key and entry_key in avail_line_keys:
+                        if eng_arg is True:
+                            demoted = True
+                        else:
+                            eng_state, eng_lines = _curated_engineering(pmid_int, eff_label)
+                            demoted = eng_state == _ENGINEERED or (
+                                eng_state == _UNRESOLVED
+                                and _reference_line(matched_entry[0]) in eng_lines
+                            )
+                        entry_name = str(matched_entry[0].get("name") or entry_key)
+                        lk = entry_key
+                        tier = 2 if demoted else 1
+                        backend = str(matched_entry[0].get("expression_backend") or backend)
+                        parent_key = entry_name if demoted else ""
         line_keys.append(lk)
         expr_tiers.append(tier)
         expr_backends.append(backend)
+        expr_parents.append(parent_key)
         has_line_expr.append(bool(lk and lk in avail_line_keys))
 
         cand_toks = [
             tok for tok in (_normalize_line_token(cl_name), _normalize_line_token(lk)) if tok
         ]
-        sp_hint = normalize_species(host_sp or mhc_sp) if (host_sp or mhc_sp) else ""
         matched_bulk = False
         for tok in cand_toks:
             if tok in bulk_lines and (
@@ -1382,8 +1657,9 @@ def build_samples_table(
         has_bulk_prot.append(matched_bulk)
 
     grouped["line_key"] = pd.Series(line_keys, index=grouped.index, dtype="string")
-    grouped["expression_tier"] = pd.Series(expr_tiers, index=grouped.index, dtype="int64")
+    grouped["expression_match_tier"] = pd.Series(expr_tiers, index=grouped.index, dtype="int64")
     grouped["expression_backend"] = pd.Series(expr_backends, index=grouped.index, dtype="string")
+    grouped["expression_parent_key"] = pd.Series(expr_parents, index=grouped.index, dtype="string")
     grouped["has_line_expression"] = pd.Series(has_line_expr, index=grouped.index, dtype=bool)
     grouped["has_bulk_proteomics"] = pd.Series(has_bulk_prot, index=grouped.index, dtype=bool)
 

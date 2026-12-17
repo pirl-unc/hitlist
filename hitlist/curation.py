@@ -4969,15 +4969,16 @@ def _matches_condition(row_fields: dict[str, str], condition: dict) -> bool:
 
     Field-specific matching:
       - "Source Tissue" — case-insensitive equality.
-      - "Assay Comments" — case-insensitive substring match. IEDB sometimes
-        concatenates per-arm provenance into a single Assay Comments cell
-        (e.g. "eluted from CRC tissue. eluted from NMC tissue") so substring
-        match is the only way to recognize an arm in a combined row.
+      - "Assay Comments" / "Antigen Processing Comments" — case-insensitive
+        substring match. IEDB sometimes concatenates per-arm provenance into a
+        single comments cell (e.g. "eluted from CRC tissue. eluted from NMC
+        tissue" or "Peptides were eluted from primary tumor sample(s) GBM ..."),
+        so substring match is the only way to recognize an arm (#128, #1246).
       - All other fields — exact equality (case-sensitive).
     """
     for field, expected in condition.items():
         actual = row_fields.get(field, "")
-        if field == "Assay Comments":
+        if field in ("Assay Comments", "Antigen Processing Comments"):
             actual_lower = actual.lower()
             if isinstance(expected, list):
                 if not any(str(v).lower() in actual_lower for v in expected):
@@ -5092,6 +5093,7 @@ def classify_ms_row(
     mhc_species_context: str = "",
     submission_id: str = "",
     assay_comments: str = "",
+    antigen_processing_comments: str = "",
 ) -> dict[str, bool | str]:
     """Classify a public-MS row into curated source-context flags.
 
@@ -5132,6 +5134,11 @@ def classify_ms_row(
         Löffler 2018 CRC) tag per-row arm provenance only in the
         free-text Assay Comments column, so PMID rules can match on it
         via substring search.
+    antigen_processing_comments
+        IEDB "Antigen Processing Comments" field. Some mixed cohorts (e.g.
+        PMID 29557506, Neidert 2018) distinguish primary GBM tumors,
+        established GSC lines, and benign donor tissues in Antigen Processing
+        Comments (#1246).
 
     Returns
     -------
@@ -5147,6 +5154,9 @@ def classify_ms_row(
     source_tissue_lower = source_tissue_str.lower()
     cell_name_str = str(cell_name).strip() if pd.notna(cell_name) else ""
     assay_comments_str = str(assay_comments).strip() if pd.notna(assay_comments) else ""
+    antigen_processing_comments_str = (
+        str(antigen_processing_comments).strip() if pd.notna(antigen_processing_comments) else ""
+    )
 
     categories = load_tissue_categories()
     overrides = load_pmid_overrides()
@@ -5219,6 +5229,7 @@ def classify_ms_row(
             "Disease": disease,
             "Process Type": process_type,
             "Assay Comments": assay_comments_str,
+            "Antigen Processing Comments": antigen_processing_comments_str,
             "MHC Restriction": str(mhc_restriction or ""),
         }
 
@@ -5230,7 +5241,11 @@ def classify_ms_row(
                 antigen_mode = rule.get("antigen_expression_mode", antigen_mode)
                 # A rule identifying a specific cell-line arm corrects erroneous
                 # Direct Ex Vivo annotations. Mixed-study defaults cannot do this.
-                if effective_override == "cell_line" and "Cell Name" in condition:
+                if effective_override == "cell_line" and (
+                    "Cell Name" in condition
+                    or "Antigen Processing Comments" in condition
+                    or "Assay Comments" in condition
+                ):
                     is_cell_line = True
                     is_ex_vivo = False
                 break
@@ -5240,14 +5255,27 @@ def classify_ms_row(
             effective_override = entry.get("override")
 
     # ── Classification ──────────────────────────────────────────────────
+    # Explicit primary tissue sentinel ("cell found in tissue") cannot be a
+    # cultured cell line when a curated override confirms primary patient,
+    # adjacent-normal, or healthy tissue (corrects sloppy IEDB "Cell Line /
+    # Clone" tags on surgical tissue arms, e.g. PMID 32157095 C3N-02289; #1246).
+    _is_primary_tissue_cell = _verdict is None and cell_name_str.lower() == "cell found in tissue"
     if effective_override == "cancer_patient":
         is_cancer = True
         is_adjacent = False
         is_activated_apc = False
+        if _is_primary_tissue_cell:
+            is_cell_line = False
+            is_ebv_lcl = False
+            is_ex_vivo = True
     elif effective_override == "adjacent":
         is_cancer = False
         is_adjacent = True
         is_activated_apc = False
+        if _is_primary_tissue_cell:
+            is_cell_line = False
+            is_ebv_lcl = False
+            is_ex_vivo = True
     elif effective_override == "activated_apc":
         is_cancer = False
         is_adjacent = False
@@ -5281,6 +5309,10 @@ def classify_ms_row(
         is_cancer = False
         is_adjacent = False
         is_activated_apc = False
+        if _is_primary_tissue_cell:
+            is_cell_line = False
+            is_ebv_lcl = False
+            is_ex_vivo = True
     else:
         # Default: non-EBV cell lines are cancer-derived. When the cell
         # name resolves to a registered line, its curated is_cancer verdict

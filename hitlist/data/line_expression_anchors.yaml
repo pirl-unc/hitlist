@@ -1531,3 +1531,14 @@ lines:
     expression_key: "UWB1289"
     source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
     notes: "DepMap 24Q4 ACH-001418 (Ovary/Fallopian Tube / Ovarian Epithelial Tumor); curated reference cell line."
+
+  - name: "MUTZ-3"
+    aliases: ["mutz-3", "mutz3"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, myeloid"
+    cancer_type: "acute myeloid leukemia"
+    expression_backend: none
+    expression_key: ""
+    source_ids: []
+    notes: "Human AML-derived dendritic-cell precursor line (DSMZ ACC-295, DepMap ACH-000084); registered without exact-line RNA so multi-line group labels like 'MUTZ3 dendritic cells and THP1 macrophages' are recognized as multi-line and never receive THP1 Tier 1 RNA (#1232)."

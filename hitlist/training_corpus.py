@@ -45,6 +45,7 @@ from __future__ import annotations
 import gc
 import hashlib
 import json
+import re
 import shutil
 from collections import Counter
 from importlib.metadata import PackageNotFoundError, version
@@ -667,25 +668,104 @@ def _map_split_for_frame(
     return pd.Series(part_lookup[t_codes], index=df.index, dtype="string")
 
 
-def _enrich_quantitative_ms_expression_anchors(df: pd.DataFrame) -> pd.DataFrame:
-    """Attach ``line_key``, ``expression_match_tier``, ``expression_backend`` to quantitative MS."""
+_QMS_ENGINEERED_MODE_TOKENS: frozenset[str] = frozenset(
+    {
+        "knockout",
+        "knockdown",
+        "crispr",
+        "shrna",
+        "sirna",
+        "overexpression",
+        "transfection",
+        "transduction",
+        "genetic_ko",
+        "genetic_kd",
+        "mhc_transfectant",
+    }
+)
+
+
+def _qms_row_is_genetically_engineered(perturbation_mode: str) -> bool | None:
+    """Return True when quantitative MS row metadata explicitly indicates genetic engineering."""
+    mode = str(perturbation_mode or "").strip().casefold()
+    if not mode or mode in {"none", "wildtype", "wt", "control", "unperturbed", "untreated"}:
+        return None
+    for tok in re.split(r"[;,|\s]+", mode):
+        if tok in _QMS_ENGINEERED_MODE_TOKENS:
+            return True
+    return None
+
+
+def _enrich_quantitative_ms_expression_anchors(
+    df: pd.DataFrame,
+    *,
+    samples_df: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Attach ``line_key``, ``expression_match_tier``, ``expression_backend``, ``expression_parent_key``.
+
+    For rows linked to ``samples.parquet`` via non-empty ``ms_sample_id``,
+    inherits the canonical sample-level expression anchor directly so joined
+    ``quantitative_ms`` and ``samples`` views never disagree on profile, tier,
+    parental line, or cross-species exclusion (#1239). For unlinked rows,
+    gates human expression proxies on human species and passes full row
+    context (``sample_label``, ``cell_line_name``, ``source_tissue``, ``pmid``,
+    and explicit genetic engineering mode) into :func:`resolve_sample_expression_anchor`.
+    """
     if df.empty:
         out = df.copy(deep=False)
         out["line_key"] = pd.Series([], dtype="string")
         out["expression_match_tier"] = pd.Series([], dtype="Int64")
         out["expression_backend"] = pd.Series([], dtype="string")
+        out["expression_parent_key"] = pd.Series([], dtype="string")
         return out
 
-    n_rows = len(df)
-    if "cell_line_name" in df.columns:
-        c_codes_raw, c_uniq = pd.factorize(
-            df["cell_line_name"].astype("string").fillna("").str.strip(), sort=False
+    # Build O(1) lookup for linked ms_sample_id rows from samples_df (#1239).
+    sample_anchor_map: dict[str, tuple[str, int, str, str]] = {}
+    if samples_df is not None and not samples_df.empty and "sample_id" in samples_df.columns:
+        tier_col = (
+            "expression_match_tier"
+            if "expression_match_tier" in samples_df.columns
+            else ("expression_tier" if "expression_tier" in samples_df.columns else None)
         )
-        c_codes = c_codes_raw.astype(np.int32, copy=False)
-        c_uniq_arr = np.asarray(c_uniq, dtype=object)
-    else:
-        c_codes = np.zeros(n_rows, dtype=np.int32)
-        c_uniq_arr = np.array([""], dtype=object)
+        if tier_col is not None and "line_key" in samples_df.columns:
+            s_ids = samples_df["sample_id"].astype("string").fillna("").str.strip().tolist()
+            s_lks = samples_df["line_key"].astype("string").fillna("").str.strip().tolist()
+            s_tiers = (
+                pd.to_numeric(samples_df[tier_col], errors="coerce").fillna(6).astype(int).tolist()
+            )
+            s_bes = (
+                samples_df["expression_backend"]
+                .astype("string")
+                .fillna("none")
+                .str.strip()
+                .tolist()
+                if "expression_backend" in samples_df.columns
+                else ["none"] * len(samples_df)
+            )
+            s_pars = (
+                samples_df["expression_parent_key"].astype("string").fillna("").str.strip().tolist()
+                if "expression_parent_key" in samples_df.columns
+                else [""] * len(samples_df)
+            )
+            for sid, lk, tier, be, par in zip(s_ids, s_lks, s_tiers, s_bes, s_pars, strict=False):
+                if sid:
+                    sample_anchor_map[sid] = (lk, int(tier), be or "none", par)
+
+    n_rows = len(df)
+
+    def _str_col(col: str) -> tuple[np.ndarray, np.ndarray]:
+        if col not in df.columns:
+            return np.zeros(n_rows, dtype=np.int32), np.array([""], dtype=object)
+        codes_raw, uniq = pd.factorize(df[col].astype("string").fillna("").str.strip(), sort=False)
+        return codes_raw.astype(np.int32, copy=False), np.asarray(uniq, dtype=object)
+
+    sid_codes, sid_uniq = _str_col("ms_sample_id")
+    c_codes, c_uniq_arr = _str_col("cell_line_name")
+    lbl_codes, lbl_uniq_arr = _str_col("sample_label")
+    tis_codes, tis_uniq_arr = _str_col("source_tissue")
+    msp_codes, msp_uniq_arr = _str_col("mhc_species")
+    org_codes, org_uniq_arr = _str_col("organism_name")
+    pm_codes, pm_uniq_arr = _str_col("perturbation_mode")
 
     if "pmid" in df.columns:
         pmid_arr = pd.to_numeric(df["pmid"], errors="coerce").to_numpy(
@@ -698,34 +778,71 @@ def _enrich_quantitative_ms_expression_anchors(df: pd.DataFrame) -> pd.DataFrame
         p_codes = np.zeros(n_rows, dtype=np.int32)
         p_uniq = np.array([-1], dtype=np.int64)
 
-    pair_keys = (c_codes.astype(np.uint64) << np.uint64(32)) | p_codes.astype(np.uint64)
-    u_codes, uniq_pairs_raw = pd.factorize(pair_keys, sort=False)
-    uniq_pairs = np.asarray(uniq_pairs_raw, dtype=np.uint64)
-    n_uniq = len(uniq_pairs)
-    u_c_idx = (uniq_pairs >> np.uint64(32)).astype(np.int32)
-    u_p_idx = (uniq_pairs & np.uint64(0xFFFFFFFF)).astype(np.int32)
+    mat = np.ascontiguousarray(
+        np.column_stack(
+            [sid_codes, c_codes, lbl_codes, tis_codes, msp_codes, org_codes, pm_codes, p_codes]
+        )
+    )
+    view = mat.view(np.dtype((np.void, mat.shape[1] * 4))).ravel()
+    u_codes_raw, uniq_view = pd.factorize(view, sort=False)
+    u_codes = u_codes_raw.astype(np.int32, copy=False)
+    n_uniq = len(uniq_view)
+    first_pos = np.empty(n_uniq, dtype=np.int64)
+    first_pos[u_codes[::-1]] = np.arange(n_rows - 1, -1, -1, dtype=np.int64)
 
     lk_lookup = np.empty(n_uniq, dtype=object)
     tier_lookup = np.empty(n_uniq, dtype=np.int64)
     be_lookup = np.empty(n_uniq, dtype=object)
-    for i, (ci, pi) in enumerate(zip(u_c_idx.tolist(), u_p_idx.tolist(), strict=False)):
-        cl = str(c_uniq_arr[ci])
-        p_val = int(p_uniq[pi])
-        p_arg = p_val if p_val >= 0 else None
-        if not cl:
+    par_lookup = np.empty(n_uniq, dtype=object)
+
+    for i, pos in enumerate(first_pos.tolist()):
+        ms_sid = str(sid_uniq[sid_codes[pos]])
+        if ms_sid and ms_sid in sample_anchor_map:
+            lk, tier, be, par = sample_anchor_map[ms_sid]
+            lk_lookup[i] = lk
+            tier_lookup[i] = tier
+            be_lookup[i] = be
+            par_lookup[i] = par
+            continue
+
+        sp_raw = str(msp_uniq_arr[msp_codes[pos]]) or str(org_uniq_arr[org_codes[pos]])
+        sp_norm = normalize_species(sp_raw) if sp_raw else ""
+        if sp_norm and sp_norm != "Homo sapiens":
             lk_lookup[i] = ""
             tier_lookup[i] = 6
             be_lookup[i] = "none"
+            par_lookup[i] = ""
+            continue
+
+        cl = str(c_uniq_arr[c_codes[pos]])
+        s_lbl = str(lbl_uniq_arr[lbl_codes[pos]])
+        s_tis = str(tis_uniq_arr[tis_codes[pos]])
+        p_mode = str(pm_uniq_arr[pm_codes[pos]])
+        p_val = int(p_uniq[p_codes[pos]])
+        p_arg = p_val if p_val >= 0 else None
+        if not cl and not s_lbl and not s_tis:
+            lk_lookup[i] = ""
+            tier_lookup[i] = 6
+            be_lookup[i] = "none"
+            par_lookup[i] = ""
         else:
-            anc = resolve_sample_expression_anchor(cl, pmid=p_arg)
+            anc = resolve_sample_expression_anchor(
+                s_lbl or cl,
+                cell_name=cl or None,
+                pmid=p_arg,
+                engineered=_qms_row_is_genetically_engineered(p_mode),
+                lineage_tissue=s_tis or None,
+            )
             lk_lookup[i] = str(anc.expression_key or "")
             tier_lookup[i] = int(anc.expression_match_tier)
             be_lookup[i] = str(anc.expression_backend or "none")
+            par_lookup[i] = str(anc.expression_parent_key or "")
 
     out = df.copy(deep=False)
     out["line_key"] = pd.Series(lk_lookup[u_codes], index=out.index, dtype="string")
     out["expression_match_tier"] = pd.Series(tier_lookup[u_codes], index=out.index, dtype="Int64")
     out["expression_backend"] = pd.Series(be_lookup[u_codes], index=out.index, dtype="string")
+    out["expression_parent_key"] = pd.Series(par_lookup[u_codes], index=out.index, dtype="string")
     return out
 
 
@@ -1061,6 +1178,13 @@ def export_training_corpus(
 
     # 1. Load & enrich samples.parquet with unified stage-isolation columns + lineage IDs
     samples_df = pd.read_parquet(samples_file)
+    if (
+        "expression_match_tier" not in samples_df.columns
+        and "expression_tier" in samples_df.columns
+    ):
+        samples_df = samples_df.rename(columns={"expression_tier": "expression_match_tier"})
+    if "expression_parent_key" not in samples_df.columns:
+        samples_df["expression_parent_key"] = pd.Series("", index=samples_df.index, dtype="string")
     if target_species and "mhc_species" in samples_df.columns:
         samples_df = samples_df[samples_df["mhc_species"].astype(str).eq(target_species)].copy()
     if target_class and "mhc_class" in samples_df.columns:
@@ -1467,8 +1591,8 @@ def export_training_corpus(
                 chunk_df = chunk_df.loc[qms_m].copy()
             if chunk_df.empty:
                 return chunk_df
-            chunk_df = _enrich_quantitative_ms_expression_anchors(chunk_df)
             chunk_df = _harmonize_quantitative_ms_frame(chunk_df, samples_df=samples_df)
+            chunk_df = _enrich_quantitative_ms_expression_anchors(chunk_df, samples_df=samples_df)
             chunk_df["split_partition"] = _map_split_for_frame(
                 chunk_df,
                 pair_map=pair_map,

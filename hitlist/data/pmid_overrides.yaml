@@ -818,6 +818,23 @@
         classification: healthy
     rules:
       - condition:
+          Antigen Processing Comments: "Glioblastoma Stem Cell (GSC) line"
+        override: cell_line
+        reason: Established glioblastoma stem cell (GSC) lines (GS-2, GS-5, GS-9) (#1246)
+      - condition:
+          Antigen Processing Comments: "primary tumor sample"
+        override: cancer_patient
+        reason: Primary glioblastoma (GBM) patient tumor resections (#1246)
+      - condition:
+          Disease: glioblastoma
+          Culture Condition: Cell Line / Clone
+        override: cell_line
+        reason: Glioblastoma stem cell line fallback when Antigen Processing Comments is absent (#1246)
+      - condition:
+          Disease: glioblastoma
+        override: cancer_patient
+        reason: Primary glioblastoma tumor fallback when Antigen Processing Comments is absent (#1246)
+      - condition:
           Source Tissue:
             - Blood
             - Bone Marrow
@@ -1225,7 +1242,26 @@
           - thp_1_macrophage_x31_infected
     study_label: Nicholas 2022 — influenza-infected lung
     title: Immunopeptidomic analysis of influenza A virus infected human tissues identifies internal proteins as a rich source of HLA ligands
-    override: adjacent
+    override:
+    rules:
+      - condition:
+          Cell Name:
+            - "THP-1 cell (monocyte)"
+            - "THP-1"
+            - "A-549 cell (epithelial cell)"
+            - "A-549"
+            - "A549"
+        override: cell_line
+        reason: "Cultured THP-1 (AML) and A-549 (lung adenocarcinoma) cell lines, not surgical lung tissue (#1246)"
+      - condition:
+          Cell Name: "dendritic cell"
+          Source Tissue: "blood"
+        override: activated_apc
+        reason: "Donor P4 blood monocyte-derived dendritic cells (GM-CSF/IL-4 + maturation), not surgical lung (#1246)"
+      - condition:
+          Source Tissue: "lung"
+        override: adjacent
+        reason: "Surgical resection lung tissue taken distant from resection margin (P1-P3) (#1246)"
     note: >
       Lung from 3 surgery patients ('clinical reasons') — almost certainly cancer resection. Tissue taken
       distant from resection margin, no visible abnormalities. PRIDE data (PXD022884, 149 raw files) shows
@@ -8423,7 +8459,17 @@
       - condition:
           Process Type: "Occurrence of cancer"
         override: cancer_patient
-        reason: "Melanoma cell lines or lung tumor tissue"
+        reason: "Melanoma cell lines or primary lung tumor tissue"
+      - condition:
+          Disease:
+            - "Lung squamous cell carcinoma"
+            - "lung squamous cell carcinoma"
+            - "Lung adenocarcinoma"
+            - "lung adenocarcinoma"
+            - "Melanoma"
+            - "melanoma"
+        override: cancer_patient
+        reason: "Supplement and IEDB lung tumor or melanoma rows where Process Type is unset (#1246)"
       - condition:
           Disease: "healthy"
         override: adjacent
@@ -24403,7 +24449,20 @@
     study_label: "Fortier 2008 — C57BL/6 EL4 thymoma vs normal thymocytes (H2-b)"
     title: "The MHC class I peptide repertoire is molded by the transcriptome"
     species: "Mus musculus"
-    override: cell_line
+    override:
+    rules:
+      - condition:
+          Cell Name: "EL4 cell (T cell)"
+        override: cell_line
+        reason: "EL4 murine T-cell lymphoma cell line (295 rows) (#1246)"
+      - condition:
+          Cell Name: "thymocyte"
+        override: healthy
+        reason: "Ex vivo normal C57BL/6 mouse thymocytes (189 rows) (#1246)"
+      - condition:
+          Source Tissue: "thymus"
+        override: healthy
+        reason: "Normal C57BL/6 thymus tissue fallback (#1246)"
     arm_resolution: multi_arm_evidence
     arm_resolution_note: "EL4 thymoma (295 rows) and normal C57BL/6 thymocytes (189 rows) are separated by cell_name for classical H2-K*b/D*b while 33 non-classical H2-Q2 rows span both tissues."
     mhc_restriction_rewrites:

@@ -225,9 +225,10 @@ COLUMN_SYNONYM_MAP: MappingProxyType[str, str] = MappingProxyType(
         "source_pmid": "pmid",
         "study_pmid": "pmid",
         "reference_pmid": "pmid",
-        # Cell / sample identity
+        # Cell / sample identity & expression provenance
         "sample_label_raw": "sample_label",
         "line_key": "cell_line_name",
+        "expression_tier": "expression_match_tier",
     }
 )
 

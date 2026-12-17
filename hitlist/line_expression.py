@@ -79,6 +79,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import warnings
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -445,6 +446,50 @@ def _is_alias_boundary_ok(alias: str, label: str, pos: int) -> bool:
     return not (last.isalnum() and end < len(label) and label[end].isalnum())
 
 
+_FEEDER_SUFFIX_RE = re.compile(r"^\s+feeders?\b")
+
+
+def _find_all_anchors_by_label(label: str) -> list[tuple[dict, str]]:
+    """Return one best ``(entry, matched_alias)`` per distinct reference line in *label*.
+
+    Applies word-boundary matching (:func:`_is_alias_boundary_ok`), skips hits
+    explicitly tagged as feeder cells (e.g. ``"A549 feeders"`` in cross-presentation
+    assays), and collapses derivative entries sharing the same :func:`_reference_line`
+    (keeping the longest matching alias, e.g. ``C1R-HLA`` over ``C1R``).
+
+    Returning >1 entry signals a multi-line or disjunctive group label (e.g.
+    ``"MAVER-1 / DOHH2"``, ``"PC-9, NCI-H1975, RA007"``, ``"MUTZ3 ... and THP1"``)
+    that must not silently pick one line's Tier 1 profile (#1232).
+    """
+    if not label:
+        return []
+    low = label.casefold()
+    by_ref: dict[str, tuple[dict, str, int, int]] = {}
+    for order, entry in enumerate(_load_anchors_yaml()):
+        ref_line = _reference_line(entry)
+        for alias in entry.get("aliases", []) or []:
+            a = str(alias).casefold().strip()
+            if not a:
+                continue
+            idx = 0
+            hit_pos = -1
+            while True:
+                i = low.find(a, idx)
+                if i < 0:
+                    break
+                end = i + len(a)
+                if _is_alias_boundary_ok(a, low, i) and not _FEEDER_SUFFIX_RE.match(low[end:]):
+                    hit_pos = i
+                    break
+                idx = i + 1
+            if hit_pos >= 0:
+                prev = by_ref.get(ref_line)
+                if prev is None or len(a) > prev[2]:
+                    by_ref[ref_line] = (entry, str(alias), len(a), order)
+    ordered = sorted(by_ref.values(), key=lambda item: (-item[2], item[3]))
+    return [(entry, alias) for entry, alias, _, _ in ordered]
+
+
 def _find_anchor_by_label(label: str) -> tuple[dict, str] | None:
     """Return the (entry, matched_alias) for the longest alias that hits.
 
@@ -454,32 +499,92 @@ def _find_anchor_by_label(label: str) -> tuple[dict, str] | None:
     where the alias is alphanumeric.  Longest winning alias wins; ties
     are resolved deterministically by YAML entry order.
     """
-    if not label:
-        return None
-    low = label.casefold()
-    best: tuple[dict, str] | None = None
-    best_len = -1
-    for entry in _load_anchors_yaml():
-        for alias in entry.get("aliases", []) or []:
-            # Strip whitespace so the YAML doesn't need to encode word
-            # boundaries via trailing spaces.
-            a = str(alias).casefold().strip()
-            if not a or len(a) <= best_len:
-                continue
-            idx = 0
-            hit_pos = -1
-            while True:
-                i = low.find(a, idx)
-                if i < 0:
-                    break
-                if _is_alias_boundary_ok(a, low, i):
-                    hit_pos = i
-                    break
-                idx = i + 1
-            if hit_pos >= 0:
-                best = (entry, str(alias))
-                best_len = len(a)
-    return best
+    hits = _find_all_anchors_by_label(label)
+    return hits[0] if hits else None
+
+
+def _resolve_single_line_anchor(
+    *,
+    sample_label: str = "",
+    cell_name: str | None = None,
+) -> tuple[tuple[dict, str] | None, str | None]:
+    """Resolve an unambiguous single cell-line anchor, specimen-first (#1232).
+
+    Resolution order:
+    1. Explicit ``cell_name`` first (raw label, exact anchor name, and parsed
+       ``cell_line_name`` stripping IEDB ``"<line> cell (...)"`` wrappers).
+       If ``cell_name`` identifies a single reference line ``R``, ``sample_label``
+       may refine it ONLY to a more specific derivative of that *same* reference
+       line ``R`` (e.g. ``HeLa`` -> ``HeLa.ABC-KO``, ``C1R`` -> ``C1R-HLA``);
+       an incompatible or multi-line ``sample_label`` can never hijack ``cell_name``.
+    2. If ``cell_name`` is a registered distinct cell line in ``cell_lines.yaml``
+       without an expression anchor entry yet, refuse to borrow another cell
+       line's anchor from ``sample_label``.
+    3. Otherwise (blank or generic ``cell_name`` such as ``"lymphoblast"``,
+       ``"epithelial cell"``, ``"dendritic cell"``), inspect ``sample_label``:
+       accept only when ``sample_label`` resolves to **exactly one** distinct
+       reference line. Multi-line / disjunctive group labels (>=2 reference
+       lines) return ``(None, reason)`` so callers fall back to tissue/class or
+       unresolved rather than picking an arbitrary line at Tier 1.
+    """
+    from .cell_name_parser import parse_cell_name
+    from .curation import registry_verdict
+
+    cell_str = str(cell_name or "").strip()
+    label_str = str(sample_label or "").strip()
+
+    cell_hits: list[tuple[dict, str]] = []
+    if cell_str:
+        cell_hits = _find_all_anchors_by_label(cell_str)
+        if not cell_hits:
+            exact_cell = _anchor_by_name(cell_str)
+            if exact_cell is not None:
+                cell_hits = [(exact_cell, str(exact_cell.get("name") or "").lower())]
+        if not cell_hits:
+            parsed_line = parse_cell_name(cell_str).cell_line_name.strip()
+            if parsed_line and parsed_line != cell_str:
+                cell_hits = _find_all_anchors_by_label(parsed_line)
+                if not cell_hits:
+                    exact_parsed = _anchor_by_name(parsed_line)
+                    if exact_parsed is not None:
+                        cell_hits = [(exact_parsed, str(exact_parsed.get("name") or "").lower())]
+
+    label_hits = _find_all_anchors_by_label(label_str) if label_str else []
+
+    if len(cell_hits) == 1:
+        cell_match = cell_hits[0]
+        cell_ref = _reference_line(cell_match[0])
+        if (
+            len(label_hits) == 1
+            and _reference_line(label_hits[0][0]) == cell_ref
+            and (
+                len(label_hits[0][1]) > len(cell_match[1])
+                or (label_hits[0][0].get("parent_line") and not cell_match[0].get("parent_line"))
+            )
+        ):
+            # Same reference line — prefer the more specific derivative entry
+            # (e.g. cell_name="HeLa" + sample_label="HeLa.ABC-KO-HLA-B*51:01").
+            return label_hits[0], None
+        return cell_match, None
+
+    if len(cell_hits) > 1:
+        names = ", ".join(sorted({_reference_line(e) for e, _ in cell_hits}))
+        return None, f"ambiguous multi-line cell_name ({names})"
+
+    # Unmatched cell_name: if it explicitly names a distinct registered cell
+    # line in cell_lines.yaml (e.g. an unprofiled tumor line), never steal
+    # another cell line's profile from a comparator/group sample_label.
+    if cell_str:
+        parsed_line = parse_cell_name(cell_str).cell_line_name.strip()
+        if parsed_line and registry_verdict(parsed_line) is not None:
+            return None, f"registered cell line '{parsed_line}' has no exact expression anchor"
+
+    if len(label_hits) == 1:
+        return label_hits[0], None
+    if len(label_hits) > 1:
+        names = ", ".join(sorted({_reference_line(e) for e, _ in label_hits}))
+        return None, f"ambiguous multi-line sample_label ({names}); refusing arbitrary line anchor"
+    return None, None
 
 
 def _entry_has_exact_line_data(entry: dict) -> bool:
@@ -569,10 +674,10 @@ def _curated_engineering(pmid: object, sample_label: str) -> tuple[str, frozense
         engineered = any(is_engineered_material(a) for a in named)
         return (_ENGINEERED if engineered else _NOT_ENGINEERED), none
     lines = frozenset(
-        _reference_line(match[0])
+        _reference_line(entry)
         for arm in arms
         if is_engineered_material(arm)
-        and (match := _find_anchor_by_label(str(arm.get("sample_label") or ""))) is not None
+        for entry, _ in _find_all_anchors_by_label(str(arm.get("sample_label") or ""))
     )
     return _UNRESOLVED, lines
 
@@ -685,14 +790,11 @@ def resolve_sample_expression_anchor(
     else:
         engineering = _ENGINEERED if engineered else _NOT_ENGINEERED
         engineered_lines = frozenset()
-    label_parts = [p for p in (sample_label, cell_name) if p]
-    joined_label = " ".join(label_parts)
 
-    match = _find_anchor_by_label(joined_label)
-    if match is None and cell_name:
-        exact_cell = _anchor_by_name(str(cell_name).strip())
-        if exact_cell is not None:
-            match = (exact_cell, str(exact_cell.get("name") or "").lower())
+    match, unresolved_reason = _resolve_single_line_anchor(
+        sample_label=sample_label,
+        cell_name=cell_name,
+    )
 
     if match is not None:
         entry, matched_alias = match
@@ -789,7 +891,15 @@ def resolve_sample_expression_anchor(
             )
 
     # Tier 5 — broad tissue / lineage surrogate (GTEx v8 -> HPA v24 when indexed, else fallback).
-    if lineage_tissue:
+    # Uninformative tissue sentinels ("other", "unknown", etc.) cannot supply a
+    # tissue surrogate and must fall through to Tier 6 (#1232).
+    if lineage_tissue and str(lineage_tissue).strip().lower() not in {
+        "other",
+        "unknown",
+        "unidentified",
+        "n/a",
+        "na",
+    }:
         available_sources = _available_expression_sources()
         gtex_key = resolve_gtex_tissue_key(lineage_tissue)
         if gtex_key and (gtex_key, GTEX_V8_SOURCE_ID) in available_sources:
@@ -830,7 +940,7 @@ def resolve_sample_expression_anchor(
         expression_match_tier=6,
         expression_parent_key=None,
         source_ids=(),
-        reason="no expression anchor available",
+        reason=unresolved_reason or "no expression anchor available",
         matched_alias=match[1] if match else None,
     )
 
