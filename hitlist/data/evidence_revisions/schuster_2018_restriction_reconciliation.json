@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "revision": "schuster_2018_restriction_reconciliation_v1",
+  "schema_version": 2,
+  "revision": "schuster_2018_restriction_reconciliation_v2",
   "pmid": 30084848,
   "iedb_reference_id": 1033621,
   "pmc_id": "PMC6080492",
@@ -40,9 +40,46 @@
     },
     "systemhc_atlas_180409": {
       "filename": "systemhc-atlas-180409.tar.bz2",
+      "source_url": "https://github.com/openvax/mhcflurry/releases/download/pan-dev1/data_systemhcatlas.20190506.tar.bz2",
       "sha256": "3db7aaa297f03ff201f46d06e6a2702ce07038aef89593d15604feb315d4164a",
-      "n_sysmhc00018_rows": 0,
-      "note": "The archived 2018-04-09 SysteMHC Atlas snapshot predates Schuster et al. (Sci Data, Aug 2018), so SYSMHC00018 is absent from 180409_master_final."
+      "size_bytes": 15703955,
+      "archive_counts": {
+        "n_sysmhc00018_rows": 46578,
+        "n_distinct_sample_labels": 171,
+        "n_prob_ge_099_rows": 34950,
+        "n_excluded_below_prob": 11628,
+        "n_unique_peptides_raw": 7654,
+        "n_unique_peptides_prob_ge_099": 5975,
+        "assignment_status_all": {
+          "single_inferred": 32648,
+          "unassigned": 11271,
+          "ambiguous_tie": 2659
+        },
+        "assignment_status_prob_ge_099": {
+          "single_inferred": 24285,
+          "unassigned": 8652,
+          "ambiguous_tie": 2013
+        },
+        "n_single_inferred_distinct_pairs_prob_ge_099": 3219,
+        "n_single_inferred_h2_db_peptides_prob_ge_099": 1644,
+        "n_single_inferred_h2_kb_peptides_prob_ge_099": 1575
+      },
+      "live_iedb_comparison": {
+        "n_exact_allele_peptide_matches_to_live_iedb": 1917,
+        "n_predicted_db_in_live_kb": 4,
+        "n_predicted_kb_in_live_db": 4,
+        "n_prob_ge_099_peptides_not_in_live_schuster_iedb": 3809,
+        "restriction_evidence_basis": "predicted_top_allele_distinct_from_measured_mab_ip"
+      },
+      "exported_observation_counts": {
+        "n_matched_same_study_redirected": 21721,
+        "n_within_systemhc_duplicate": 253,
+        "n_retained_exported_rows": 12976,
+        "n_retained_cross_study_peptide_present": 9525,
+        "n_retained_novel_peptide": 3451,
+        "note": "Archive counts (46,578 raw / 34,950 prob>=0.99) and exported observation counts (12,976 retained after deduplicating 21,721 same-study IEDB overlaps and 253 within-SysteMHC duplicates) are strictly separate. All retained SYSMHC00018 rows carry restriction_evidence='predicted' or 'unknown' — never 'experimental'."
+      },
+      "correction_note": "Corrected from v1 (which erroneously recorded n_sysmhc00018_rows=0; see #1217). The archived 180409_master_final data.csv.bz2 contains 46,578 SYSMHC00018 mouse organ rows across 171 sample labels (Caron/Schuster 2015-2016 runs, 34,950 at prob>=0.99). Predicted top_allele assignments agree with live mAb-annotated IEDB (1,917 exact pairs vs only 4+4=8 predicted-vs-mAb disagreements), independently corroborating that the 1,330-pair legacy 2020 GI-tract allele swap was an IEDB 2020 deposit error."
     }
   },
   "version_transition": {

@@ -295,3 +295,148 @@ def test_parse_systemhc_top_allele_rejects_deleted_hla_c_03_01(tmp_path: Path) -
     assert scanned.loc[0, "mhc_restriction"] == "HLA class I"
     assert scanned.loc[0, "restriction_evidence"] == "unknown"
     assert not bool(scanned.loc[0, "is_predicted_restriction"])
+
+
+def test_systemhc_project_map_reconciliation_all_23_ids_1217() -> None:
+    """#1217: Verify reconciled 23-ID project map, disputed v1 accessions, and role separation."""
+    contract = load_systemhc_atlas_contract()
+    assert contract["schema_version"] == 2
+    assert contract["revision"] == "systemhc_atlas_180409_v2"
+
+    datasets = contract["datasets"]
+    assert len(datasets) == 23
+    assert sum(d["archive_counts"]["n_raw_rows"] for d in datasets.values()) == 1043679
+    assert sum(d["archive_counts"]["n_prob_ge_099"] for d in datasets.values()) == 712317
+
+    pmr = contract["project_map_reconciliation"]
+    disputed_ids = pmr["disputed_v1_ids"]
+    assert len(disputed_ids) == 9
+    assert (
+        sum(datasets[sid]["archive_counts"]["n_raw_rows"] for sid in disputed_ids)
+        == pmr["n_disputed_v1_raw_rows"]
+        == 128853
+    )
+    assert (
+        sum(datasets[sid]["archive_counts"]["n_distinct_samples"] for sid in disputed_ids)
+        == pmr["n_disputed_v1_distinct_sample_labels"]
+        == 136
+    )
+
+    # PRIDE-corroborated replacements for 12, 13, 16, 19 and PeptideAtlas for 06, 09
+    assert datasets["SYSMHC00012"]["original_accession"] == "PXD000450"
+    assert datasets["SYSMHC00012"]["historical_v1_accession"] == "PXD000253"
+    assert datasets["SYSMHC00013"]["original_accession"] == "PXD004964"
+    assert datasets["SYSMHC00013"]["historical_v1_accession"] == "PXD004191"
+    assert datasets["SYSMHC00016"]["original_accession"] == "PXD002439"
+    assert datasets["SYSMHC00016"]["historical_v1_accession"] == "PXD004746"
+    assert datasets["SYSMHC00019"]["original_accession"] == "PXD003051"
+    assert datasets["SYSMHC00019"]["historical_v1_accession"] == "PXD005169"
+    assert datasets["SYSMHC00006"]["original_accession"] == "PASS00211"
+    assert datasets["SYSMHC00009"]["original_accession"] == "PASS00270"
+
+    # SYSMHC00014 preserves BOTH Mommen 2014 (24616531) and Marino 2017 (27503676) on PXD004233
+    assert datasets["SYSMHC00014"]["original_accession"] == "PXD004233"
+    assert datasets["SYSMHC00014"]["candidate_pmids"] == [24616531, 27503676]
+    assert datasets["SYSMHC00014"]["atlas_v231201"]["pmid"] == 27503676
+
+    # SYSMHC00011 preserves 3-way disagreement without wholesale replacement
+    assert datasets["SYSMHC00011"]["pmid_role"] == "conflicted_multi_candidate"
+    assert datasets["SYSMHC00011"]["original_pmid"] == 25810538
+    assert datasets["SYSMHC00011"]["atlas_v231201"]["pmid"] == 26467324
+    assert datasets["SYSMHC00011"]["original_accession"] == ""
+    assert datasets["SYSMHC00011"]["historical_v1_accession"] == "PXD001592"
+
+    # SYSMHC00002-04 mark Atlas v.231201 unpublished explicitly
+    for sid in ("SYSMHC00002", "SYSMHC00003", "SYSMHC00004"):
+        assert datasets[sid]["atlas_v231201"]["status"] == "unpublished"
+        assert datasets[sid]["pmid_role"] == "unpublished_in_atlas_v231201"
+
+    # SYSMHC00001 distinguishes unreported original_pmid from fallback_pmid=28985418 and v.231201 claim
+    s01 = datasets["SYSMHC00001"]
+    assert s01["original_pmid"] is None
+    assert s01["fallback_pmid"] == ATLAS_PMID
+    assert s01["pmid_role"] == "atlas_fallback"
+    assert s01["atlas_v231201"]["pmid"] == 26154972
+
+
+def test_sysmhc00001_contributor_original_pmid_blank_and_zero_residual_1217(tmp_path: Path) -> None:
+    """#1217: SYSMHC00001 leaves contributor original_pmid blank and redirects within-SysteMHC duplicates."""
+    tar_path = _write_synthetic_systemhc_tar(
+        tmp_path / "sysmhc_1217.tar.bz2",
+        [
+            # Two identical (pmid, sample_id, peptide, mhc_class) rows in SYSMHC00001 -> within_systemhc_duplicate
+            {
+                "SysteMHC_ID": "SYSMHC00001",
+                "SampleID": "SYSMHC00001_pilot_A",
+                "protein_id": "sp|P00001|P1_HUMAN",
+                "search_hit": "GILGFVFTL",
+                "prob": 0.999,
+                "annotation_score": 10.0,
+                "numNeighbors": 1,
+                "spectral_counts": 5,
+                "top_allele": "HLA-A02:01",
+                "MHCClass": "I",
+                "Organism": "Human",
+            },
+            {
+                "SysteMHC_ID": "SYSMHC00001",
+                "SampleID": "SYSMHC00001_pilot_A",
+                "protein_id": "sp|P00001|P1_HUMAN",
+                "search_hit": "GILGFVFTL",
+                "prob": 0.995,
+                "annotation_score": 12.0,
+                "numNeighbors": 1,
+                "spectral_counts": 2,
+                "top_allele": "HLA-A02:01",
+                "MHCClass": "I",
+                "Organism": "Human",
+            },
+            # Short MHC-II (10-mer < 12 aa) in SYSMHC00001 -> accounted as excluded_short_mhc2
+            {
+                "SysteMHC_ID": "SYSMHC00001",
+                "SampleID": "SYSMHC00001_pilot_B",
+                "protein_id": "sp|P00002|P2_HUMAN",
+                "search_hit": "AALVAAVAAD",
+                "prob": 0.998,
+                "annotation_score": None,
+                "numNeighbors": 0,
+                "spectral_counts": 1,
+                "top_allele": "unclassified",
+                "MHCClass": "II",
+                "Organism": "Human",
+            },
+        ],
+    )
+    contrib_pq = tmp_path / "contributors.parquet"
+    with ContributorCollector() as prov:
+        scanned = scan_systemhc_atlas(tar_path, verify_pinned_digest=False, provenance=prov)
+        assert scanned["systemhc_original_pmid"].isna().all()
+        assert (scanned["systemhc_fallback_pmid"] == ATLAS_PMID).all()
+        assert (scanned["systemhc_pmid_role"] == "atlas_fallback").all()
+        assert (scanned["systemhc_atlas_v231201_pmid"] == "26154972").all()
+
+        retained, summary = reconcile_systemhc_against_observations(
+            scanned,
+            pd.DataFrame(),
+            min_probability=0.99,
+            min_mhc2_length=12,
+            provenance=prov,
+        )
+        assert summary["n_raw_rows"] == 3
+        assert summary["n_eligible_non_synthetic_rows"] == 3
+        assert summary["n_retained_rows"] == 1
+        assert summary["n_within_systemhc_duplicate"] == 1
+        assert summary["n_excluded_short_mhc2"] == 1
+        assert summary["n_provenance_redirects_within_systemhc"] == 1
+        assert summary["n_unaccounted_residual"] == 0
+        assert summary["by_dataset"]["SYSMHC00001"]["excluded_short_mhc2"] == 1
+
+        prov.write((retained,), contrib_pq)
+
+    contrib = pd.read_parquet(contrib_pq)
+    # Both the surviving row and the redirected within-SysteMHC duplicate must link to the kept observation
+    assert len(contrib) == 2
+    assert set(contrib["provenance_id"]) == {retained.loc[0, "provenance_id"]}
+    # Contributor original_pmid must stay blank (""), NEVER falsely stamped with ATLAS_PMID 28985418
+    assert set(contrib["original_pmid"].astype(str)) == {""}
+    assert any("within_file_overlap" in str(r) for r in contrib["relationships"].tolist())

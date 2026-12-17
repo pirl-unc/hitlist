@@ -28,6 +28,30 @@ def test_schuster_2018_restriction_reconciliation_contract() -> None:
     assert doc["pmid"] == 30084848
     assert doc["iedb_reference_id"] == 1033621
     assert doc["pride_accession"] == "PXD008733"
+    assert doc["schema_version"] == 2
+    assert doc["revision"] == "schuster_2018_restriction_reconciliation_v2"
+
+    # #1217: Reconciled SYSMHC00018 archive counts vs exported observation counts
+    sys18 = doc["sources"]["systemhc_atlas_180409"]
+    assert sys18["sha256"] == "3db7aaa297f03ff201f46d06e6a2702ce07038aef89593d15604feb315d4164a"
+    arc18 = sys18["archive_counts"]
+    assert arc18["n_sysmhc00018_rows"] == 46578
+    assert arc18["n_distinct_sample_labels"] == 171
+    assert arc18["n_prob_ge_099_rows"] == 34950
+    assert arc18["n_prob_ge_099_rows"] + arc18["n_excluded_below_prob"] == 46578
+    exp18 = sys18["exported_observation_counts"]
+    assert exp18["n_retained_exported_rows"] == 12976
+    assert (
+        arc18["n_excluded_below_prob"]
+        + exp18["n_matched_same_study_redirected"]
+        + exp18["n_within_systemhc_duplicate"]
+        + exp18["n_retained_exported_rows"]
+        == arc18["n_sysmhc00018_rows"]
+    )
+    cmp18 = sys18["live_iedb_comparison"]
+    assert cmp18["n_exact_allele_peptide_matches_to_live_iedb"] == 1917
+    assert cmp18["n_predicted_db_in_live_kb"] == 4
+    assert cmp18["n_predicted_kb_in_live_db"] == 4
 
     # Source transition: all 33,043 legacy 2020 assay IDs replaced by 34,498 mAb-annotated rows
     vt = doc["version_transition"]
