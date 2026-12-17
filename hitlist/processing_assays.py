@@ -63,7 +63,7 @@ from .downloads import data_dir
 from .parquet_io import atomic_write_parquet
 from .species_contexts import EFFECTOR_RECEPTOR_FAMILY_VALUES
 
-SCHEMA_VERSION: int = 4
+SCHEMA_VERSION: int = 5
 
 #: Allowed processing pathway / assay scope values (#1091, #1097).
 PROCESSING_PATHWAY_VALUES: frozenset[str] = frozenset(
@@ -494,6 +494,7 @@ ASSAY_EFFECTOR_RECEPTOR_FAMILY_VALUES: frozenset[str] = frozenset(
 PROCESSING_ASSAY_COLUMNS: tuple[str, ...] = (
     # Identity & primary-source provenance
     "assay_record_id",
+    "assay_record_id_aliases",
     "dataset_id",
     "pmid",
     "doi",
@@ -525,6 +526,8 @@ PROCESSING_ASSAY_COLUMNS: tuple[str, ...] = (
     "b2m_species",
     "effector_species",
     "effector_receptor_family",
+    "effector_receptor_name",
+    "effector_receptor_reported_raw",
     "cell_line_name",
     "source_tissue",
     "mhc_class",
@@ -537,6 +540,9 @@ PROCESSING_ASSAY_COLUMNS: tuple[str, ...] = (
     "perturbation_mode",
     "inhibitor_compound",
     "inhibitor_concentration_um",
+    "analyte_concentration_um",
+    "analyte_concentration_raw",
+    "analyte_concentration_unit_raw",
     # Biochemical & substrate provenance (#1091 #3)
     "enzyme_isoform",
     "peptide",
@@ -588,6 +594,7 @@ PROCESSING_ASSAY_COLUMNS: tuple[str, ...] = (
 _FLOAT_COLUMNS: frozenset[str] = frozenset(
     {
         "inhibitor_concentration_um",
+        "analyte_concentration_um",
         "temperature_c",
         "ph",
         "incubation_time_min",
@@ -1173,7 +1180,11 @@ def validate_processing_assays_frame(df: pd.DataFrame) -> None:
         raise ValueError(f"{int(self_ctrl.sum())} row(s) set control_arm_id equal to arm_id")
 
     # Physical / statistical domain bounds when finite.
-    for nonneg_col in ("inhibitor_concentration_um", "incubation_time_min"):
+    for nonneg_col in (
+        "inhibitor_concentration_um",
+        "analyte_concentration_um",
+        "incubation_time_min",
+    ):
         s = pd.to_numeric(df[nonneg_col], errors="coerce")
         bad = s.notna() & (s < 0)
         if bad.any():
@@ -4118,12 +4129,22 @@ def parse_lin_2023_hlae_sp_nkg2(xlsx_path: str | Path) -> pd.DataFrame:
 
 
 def parse_murakoshi_2025_kir2dl2_hlac12(xlsx_path: str | Path) -> pd.DataFrame:
-    """Parse Murakoshi et al. 2025 (PMID 41198628) KIR2DL2/KIR3DL3/KIR2DS2 HLA-C*12:02 data (#1128).
+    """Parse Chikata/Murakoshi et al. 2025 (PMID 41198628) KIR2DL2/KIR2DL3/KIR2DS2 HLA-C*12:02 data (#1128, #1264).
 
-    Ingests Fig. 4a SPR binding RU curves (``HLA-C*12:02`` presenting HIV PolIY10
-    ``ILKEPVHGVY`` vs PolIY11 ``ILKEPVHGVYY``) and Table S3 primary human NK cell
-    CD107a/IFN-gamma degranulation across 12 KIR-typed donor panels against
-    RMA-S-HLA-C*12:02 pulsed with PolIY10 vs escape mutant PolIY10-9A (``ILKEPVHGAY``).
+    Ingests Fig. 4a SPR equilibrium binding RU curves (``HLA-C*12:02`` presenting HIV
+    PolIY10 ``ILKEPVHGVY`` vs PolIY11 ``ILKEPVHGVYY`` against 0.21-108 uM KIR2DL2,
+    KIR2DL3, and KIR2DS2 analytes) and Table S3 primary human NK cell CD107a/IFN-gamma
+    degranulation across 12 KIR-typed donor panels against RMA-S-HLA-C*12:02 pulsed with
+    PolIY10 vs escape mutant PolIY10-9A (``ILKEPVHGAY``).
+
+    Reconciles source workbook ``Fig4`` header typos against PMC12592487 Figure 4a and
+    legend (#1264): workbook cells ``D3``/``D16`` read ``KIR3DL3`` where Figure 4a and
+    legend identify ``KIR2DL3`` (``Kd = 39.9 +/- 18.2 uM``), and cells ``B3``/``B16``
+    read ``(mM)`` where Figure 4a and legend specify ``0.21-108 uM`` (numeric values are
+    already in uM). Preserves both spellings/units, separates analyte concentration from
+    ``inhibitor_concentration_um``, uses receptor-independent Excel coordinates in
+    ``source_locator`` and ``assay_record_id``, and retains legacy IDs in
+    ``assay_record_id_aliases``.
     """
     import openpyxl
 
@@ -4138,45 +4159,124 @@ def parse_murakoshi_2025_kir2dl2_hlac12(xlsx_path: str | Path) -> pd.DataFrame:
 
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     rows: list[dict[str, Any]] = []
+    unit_re = re.compile(r"\(([^)]+)\)")
+    kir_re = re.compile(r"\b(KIR[0-9A-Z]+)\b")
     try:
-        # Fig4: SPR binding response units for KIR2DL2, KIR3DL3, KIR2DS2 vs PolIY10 & PolIY11
+        # Fig4: SPR equilibrium binding RU curves for KIR2DL2, KIR2DL3, KIR2DS2 vs PolIY10 & PolIY11
         if "Fig4" in wb.sheetnames:
             ws = wb["Fig4"]
             cur_pep = ""
             cur_label = ""
-            receptors = ((2, "KIR2DL2"), (3, "KIR3DL3"), (4, "KIR2DS2"))
+            hdr_row_idx = 0
+            conc_hdr_raw = ""
+            conc_unit_raw = ""
+            # Column index -> (col_letter, reconciled_default, legacy_id_name)
+            col_specs = (
+                (2, "C", "KIR2DL2", "KIR2DL2"),
+                (3, "D", "KIR2DL3", "KIR3DL3"),
+                (4, "E", "KIR2DS2", "KIR2DS2"),
+            )
+            col_hdr_raw: dict[int, str] = {}
+            col_reported_kir: dict[int, str] = {}
             for row_idx, r in enumerate(ws.iter_rows(min_row=1, values_only=True), start=1):
+                col0 = str(r[0] or "").strip() if len(r) > 0 else ""
                 col1 = str(r[1] or "").strip() if len(r) > 1 else ""
+                if "Fig.4" in col0 and "4a" not in col0:
+                    break
                 if "PolIY10" in col1:
                     cur_pep, cur_label = "ILKEPVHGVY", "PolIY10"
+                    hdr_row_idx = 0
+                    conc_hdr_raw = ""
+                    conc_unit_raw = ""
+                    col_hdr_raw = {}
+                    col_reported_kir = {}
                     continue
                 if "PolIY11" in col1:
                     cur_pep, cur_label = "ILKEPVHGVYY", "PolIY11"
+                    hdr_row_idx = 0
+                    conc_hdr_raw = ""
+                    conc_unit_raw = ""
+                    col_hdr_raw = {}
+                    col_reported_kir = {}
                     continue
-                if "Fig.4" in str(r[0] or "") and "4a" not in str(r[0] or ""):
-                    break
-                if not cur_pep or len(r) < 5 or not isinstance(r[1], (int, float)):
+                if not cur_pep or len(r) < 5:
+                    continue
+                # Header row immediately above each panel's titration table (e.g. Fig4 rows 3 & 16)
+                if not isinstance(r[1], (int, float)):
+                    if col1 and any("KIR" in str(r[c] or "") for c in (2, 3, 4)):
+                        hdr_row_idx = row_idx
+                        conc_hdr_raw = col1
+                        u_match = unit_re.search(col1)
+                        conc_unit_raw = u_match.group(1).strip() if u_match else ""
+                        for col_idx, _col_letter, rec_default, _legacy_name in col_specs:
+                            raw_hdr = str(r[col_idx] or "").strip()
+                            col_hdr_raw[col_idx] = raw_hdr
+                            k_match = kir_re.search(raw_hdr)
+                            col_reported_kir[col_idx] = k_match.group(1) if k_match else rec_default
                     continue
                 conc_um = float(r[1])
-                for col_idx, kir_name in receptors:
+                conc_raw = str(r[1]).strip()
+                for col_idx, col_letter, rec_default, legacy_kir in col_specs:
                     ru = r[col_idx]
                     if not isinstance(ru, (int, float)):
                         continue
+                    raw_hdr = col_hdr_raw.get(col_idx, "")
+                    reported_kir = col_reported_kir.get(col_idx, rec_default)
+                    # Reconcile Fig4!D3/D16 workbook typo 'KIR3DL3' -> 'KIR2DL3' per PMC12592487 Fig. 4a
+                    reconciled_kir = (
+                        "KIR2DL3"
+                        if col_idx == 3 and reported_kir in {"KIR3DL3", "KIR2DL3"}
+                        else reported_kir
+                    )
+                    notes: list[str] = []
+                    if reported_kir != reconciled_kir:
+                        hdr_ref = (
+                            f"Fig4!{col_letter}{hdr_row_idx}"
+                            if hdr_row_idx
+                            else f"Fig4!{col_letter}"
+                        )
+                        notes.append(
+                            f"Workbook {hdr_ref} labels column '{raw_hdr or reported_kir}' "
+                            f"({reported_kir}), whereas PMC12592487 Fig. 4a and legend identify "
+                            f"{reconciled_kir} (Kd = 39.9 +/- 18.2 uM vs HLA-C*12:02-PolIY10); "
+                            f"reconciled to {reconciled_kir} with verbatim workbook spelling "
+                            "preserved in effector_receptor_reported_raw."
+                        )
+                    if conc_unit_raw and conc_unit_raw.lower() not in {"um", "μm", "µm"}:
+                        b_ref = f"Fig4!B{hdr_row_idx}" if hdr_row_idx else "Fig4!B"
+                        notes.append(
+                            f"Workbook {b_ref} labels x-axis '{conc_hdr_raw}' ({conc_unit_raw}), "
+                            "whereas PMC12592487 Fig. 4a and legend specify 0.21-108 uM "
+                            "(Kd = 21.1 +/- 5.49 uM for KIR2DL2, 39.9 +/- 18.2 uM for KIR2DL3); "
+                            "numeric values verified in uM and stored unscaled in "
+                            "analyte_concentration_um (not inhibitor_concentration_um)."
+                        )
+                    legacy_rid = _deterministic_assay_record_id(
+                        "murakoshi_2025_kir2dl2_hlac12",
+                        ("fig4a_spr", cur_label, legacy_kir, conc_um),
+                    )
+                    coord_rid = _deterministic_assay_record_id(
+                        "murakoshi_2025_kir2dl2_hlac12",
+                        ("fig4a_spr", cur_label, f"col{col_letter}", conc_um),
+                    )
+                    hdr_coord = (
+                        f";hdr={col_letter}{hdr_row_idx},B{hdr_row_idx}" if hdr_row_idx else ""
+                    )
                     rows.append(
                         {
-                            "assay_record_id": _deterministic_assay_record_id(
-                                "murakoshi_2025_kir2dl2_hlac12",
-                                ("fig4a_spr", cur_label, kir_name, conc_um),
-                            ),
+                            "assay_record_id": coord_rid,
+                            "assay_record_id_aliases": legacy_rid,
                             "dataset_id": "murakoshi_2025_kir2dl2_hlac12",
                             "pmid": pmid,
                             "doi": doi,
                             "study_label": study_label,
                             "source_accession": "PMC12592487",
                             "source_file": path.name,
-                            "source_locator": f"{path.name}!Fig4:r{row_idx}:{cur_label}:{kir_name}",
+                            "source_locator": (
+                                f"{path.name}!Fig4:{col_letter}{row_idx};conc=B{row_idx}{hdr_coord}"
+                            ),
                             "processing_pathway": "innate_receptor_binding",
-                            "active_machinery": f"B2M;HLA-C;{kir_name}",
+                            "active_machinery": f"B2M;HLA-C;{reconciled_kir}",
                             "absent_machinery": "ERAP1;ERAP2;TAP1;TAP2;TAPBP;proteasome",
                             "mhc_construct": "soluble_recombinant",
                             "extraction_method": "purified_in_vitro",
@@ -4189,16 +4289,23 @@ def parse_murakoshi_2025_kir2dl2_hlac12(xlsx_path: str | Path) -> pd.DataFrame:
                             "b2m_species": "Homo sapiens",
                             "effector_species": "Homo sapiens",
                             "effector_receptor_family": "kir",
+                            "effector_receptor_name": reconciled_kir,
+                            "effector_receptor_reported_raw": reported_kir,
                             "cell_line_name": "",
                             "source_tissue": "",
                             "mhc_class": "I",
                             "mhc_allele_set": "HLA-C*12:02",
-                            "contrast_group_id": f"murakoshi_2025_spr_{kir_name}",
-                            "arm_id": f"spr_{kir_name.lower()}_{cur_label.lower()}_{conc_um:g}um",
+                            "contrast_group_id": f"murakoshi_2025_spr_{reconciled_kir}",
+                            "arm_id": (
+                                f"spr_{reconciled_kir.lower()}_{cur_label.lower()}_{conc_um:g}um"
+                            ),
                             "control_arm_id": "",
-                            "perturbation_target": kir_name,
+                            "perturbation_target": reconciled_kir,
                             "perturbation_mode": "none",
-                            "inhibitor_concentration_um": conc_um,
+                            "inhibitor_concentration_um": math.nan,
+                            "analyte_concentration_um": conc_um,
+                            "analyte_concentration_raw": conc_raw,
+                            "analyte_concentration_unit_raw": conc_unit_raw,
                             "peptide": cur_pep,
                             "endpoint": "kir_binding",
                             "assay_method": "surface_plasmon_resonance",
@@ -4212,6 +4319,7 @@ def parse_murakoshi_2025_kir2dl2_hlac12(xlsx_path: str | Path) -> pd.DataFrame:
                             "prep_protocol": "recombinant_refolded_pmhc_spr",
                             "ms_id_evidence": "unreported",
                             "eligibility_status": "admitted",
+                            "source_conflict_note": " ".join(notes),
                         }
                     )
 
@@ -6795,9 +6903,15 @@ def parse_wang_2024_bat_mhci_rpld(source_dir: str | Path) -> pd.DataFrame:
         row_idx = pd.Series(np.arange(1, len(raw) + 1), index=raw.index).astype("string")
         conflict_note = (
             "CID de novo MS cannot resolve isobaric Ile/Leu residues; ΔMQQPW arm deletes "
-            "bat-specific 5-aa alpha-1 insertion relative to WT MyotisLucifugus-B*67:01."
+            "bat-specific 5-aa alpha-1 insertion relative to WT MyotisLucifugus-B*67:01; "
+            "refolded with shared Pteropus alecto B2M (XP_006920478.1 / PDB 8HSM chain B)."
             if arm_id == "mylu_b67_01_dmqqpw"
-            else "CID de novo MS cannot resolve isobaric Ile/Leu residues; ALC >= 50% filter applied."
+            else (
+                "CID de novo MS cannot resolve isobaric Ile/Leu residues; ALC >= 50% filter "
+                "applied; refolded with shared Pteropus alecto B2M (XP_006920478.1 / PDB 8HSM chain B)."
+                if species == "Myotis lucifugus"
+                else "CID de novo MS cannot resolve isobaric Ile/Leu residues; ALC >= 50% filter applied."
+            )
         )
         parts.append(
             pd.DataFrame(
@@ -6830,7 +6944,7 @@ def parse_wang_2024_bat_mhci_rpld(source_dir: str | Path) -> pd.DataFrame:
                     "mhc_species": species,
                     "mhc_groove_species": species,
                     "mhc_stalk_species": species,
-                    "b2m_species": species,
+                    "b2m_species": "Pteropus alecto",
                     "mhc_class": "I",
                     "mhc_allele_set": allele,
                     "contrast_group_id": cg_id,

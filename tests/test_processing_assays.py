@@ -1018,11 +1018,32 @@ def test_wang_2024_bat_and_wei_2021_swine_rpld_parsers(tmp_path: Path):
     assert set(bat["mhc_allele_set"]) == {"Ptal-N*01:01", "MyotisLucifugus-B*67:01"}
     assert (bat["processing_pathway"] == "purified_mhc_binding").all()
     assert (bat["mhc_construct"] == "soluble_recombinant").all()
+    assert (bat["mhc_construct_architecture"] == "native_class1_heavy_b2m").all()
+    # #1603: Wang 2024 refolded all three arms with shared Pteropus alecto B2M (XP_006920478.1 / 8HSM chain B)
+    assert (bat["b2m_species"] == "Pteropus alecto").all()
+    ptal_row = bat[bat["arm_id"] == "ptal_n0101_wt"].iloc[0]
+    assert ptal_row["mhc_species"] == "Pteropus alecto"
+    assert ptal_row["mhc_groove_species"] == "Pteropus alecto"
+    assert ptal_row["mhc_stalk_species"] == "Pteropus alecto"
+    assert ptal_row["b2m_species"] == "Pteropus alecto"
     del_row = bat[bat["arm_id"] == "mylu_b67_01_dmqqpw"].iloc[0]
+    assert del_row["organism_name"] == "Myotis lucifugus"
+    assert del_row["mhc_species"] == "Myotis lucifugus"
+    assert del_row["mhc_groove_species"] == "Myotis lucifugus"
+    assert del_row["mhc_stalk_species"] == "Myotis lucifugus"
+    assert del_row["b2m_species"] == "Pteropus alecto"
+    assert del_row["mhc_allele_set"] == "MyotisLucifugus-B*67:01"
     assert del_row["control_arm_id"] == "mylu_b67_01_wt"
     assert del_row["perturbation_mode"] == "loss_of_function"
     assert del_row["value_status"] == "zero_reported"
     wt_row = bat[bat["arm_id"] == "mylu_b67_01_wt"].iloc[0]
+    assert wt_row["organism_name"] == "Myotis lucifugus"
+    assert wt_row["mhc_species"] == "Myotis lucifugus"
+    assert wt_row["mhc_groove_species"] == "Myotis lucifugus"
+    assert wt_row["mhc_stalk_species"] == "Myotis lucifugus"
+    assert wt_row["b2m_species"] == "Pteropus alecto"
+    assert wt_row["mhc_allele_set"] == "MyotisLucifugus-B*67:01"
+    assert wt_row["perturbation_mode"] == "none"
     assert wt_row["peptide"] == "MVDDTQFVRF"
 
     swine_dir = tmp_path / "swine"
