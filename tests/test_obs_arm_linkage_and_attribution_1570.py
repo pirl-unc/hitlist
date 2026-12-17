@@ -769,26 +769,24 @@ def test_build_observations_materializes_arm_linkage_on_ms_and_elides_from_bindi
     loaded_ms = observations.load_observations()
     for col in OBSERVATION_ARM_LINKAGE_COLUMNS:
         assert col in loaded_ms.columns
-    assert set(loaded_ms["arm_condition_linkage"].astype(str)).issubset(
-        set(ARM_CONDITION_LINKAGE_VALUES)
-    )
+    assert loaded_ms["arm_condition_linkage"].isin(ARM_CONDITION_LINKAGE_VALUES).all()
     # Curated synthetic PMID 33858848 must resolve cleanly to synth_wt
     curated = loaded_ms[loaded_ms["pmid"] == 33858848]
     assert not curated.empty
-    assert (curated["arm_id"].astype(str) == "synth_wt").all()
-    assert (curated["condition_id"].astype(str) == "synth_wt").all()
-    assert (curated["supported_condition_ids"].astype(str) == "synth_wt").all()
-    assert (curated["arm_condition_linkage"].astype(str) == "direct_sample_condition").all()
-    assert (curated["intervention_type"].astype(str) == "unperturbed_control").all()
+    assert curated["arm_id"].eq("synth_wt").all()
+    assert curated["condition_id"].eq("synth_wt").all()
+    assert curated["supported_condition_ids"].eq("synth_wt").all()
+    assert curated["arm_condition_linkage"].eq("direct_sample_condition").all()
+    assert curated["intervention_type"].eq("unperturbed_control").all()
     assert curated["is_control_arm"].astype(bool).all()
-    assert (curated["control_role"].astype(str) == "untreated").all()
+    assert curated["control_role"].eq("untreated").all()
 
     # Unregistered synthetic PMIDs must have Arrow-null arm_id / condition_id, never unperturbed_control
-    unreg = loaded_ms[loaded_ms["arm_condition_linkage"].astype(str) == "unregistered_pmid"]
+    unreg = loaded_ms[loaded_ms["arm_condition_linkage"].eq("unregistered_pmid")]
     assert not unreg.empty
     assert unreg["arm_id"].isna().all()
     assert unreg["condition_id"].isna().all()
-    assert (unreg["intervention_type"].astype(str) == "").all()
+    assert unreg["intervention_type"].eq("").all()
     assert (~unreg["is_control_arm"].astype(bool)).all()
 
     # Binding parquet must NOT gain MS-only arm-linkage columns
