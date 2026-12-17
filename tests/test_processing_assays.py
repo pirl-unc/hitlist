@@ -337,25 +337,49 @@ def test_parse_ds613_and_ds868_tap_tables(tmp_path: Path):
 
 def test_parse_marijt_2018_teipp_xml_and_pmid_override(tmp_path: Path):
     xml = """<article><table-wrap><table>
-    <tr><th>#</th><th>Gene</th><th>Peptide</th><th>Accession</th><th>IC50</th><th>Tissue</th><th>N</th><th>C</th><th>Rep</th></tr>
+    <tr><th>#</th><th>Gene</th><th>Peptide</th><th>Accession</th><th>HLA-A2 affinity (IC50)c</th><th>Tissue</th><th>N</th><th>C</th><th>Rep</th></tr>
     <tr><td>Ubiquitous TEIPP</td></tr>
     <tr><td>p14</td><td>LRPAP1</td><td>FLGPWPAAS</td><td>D6REW6</td><td>353</td><td>All</td><td>++</td><td>++</td><td>14/14</td></tr>
     <tr><td>Tissue-specific TEIPP</td></tr>
     <tr><td>p30</td><td>IFI30</td><td>LLLDVPTAAV</td><td>M0QZG3</td><td>10</td><td>Mixed</td><td>++</td><td>++</td><td>5/8</td></tr>
-    </table></table-wrap></article>"""
+    </table><table-wrap-foot><fn><p>cPredicted peptide affinity binding in HLA-A2:01.</p></fn></table-wrap-foot></table-wrap></article>"""
     p_xml = tmp_path / "PMC6122969.1.xml"
     p_xml.write_text(xml, encoding="utf-8")
 
     df = parse_marijt_2018_teipp_xml(p_xml)
+    validate_processing_assays_frame(df)
     assert len(df) == 2
     assert list(df["peptide"]) == ["FLGPWPAAS", "LLLDVPTAAV"]
     assert list(df["substrate_id"]) == ["LRPAP1", "IFI30"]
     assert list(df["substrate_uniprot"]) == ["D6REW6", "M0QZG3"]
     assert set(df["mhc_allele_set"]) == {"HLA-A*02:01"}
-    assert set(df["excluded_processing_stages"]) == {"tap_transport"}
-    assert df.loc[0, "arm_id"] == "518a2_tap1_ko_ubiquitous_teipp"
-    assert df.loc[1, "arm_id"] == "518a2_tap1_ko_tissue_specific_teipp"
+    # #1210: Table 1 footnote c affinity values are NetMHC predictions, NOT measured capture
+    assert set(df["endpoint"]) == {"other"}
+    assert set(df["value_status"]) == {"predicted_not_measured"}
+    assert set(df["eligibility_status"]) == {"excluded_in_silico_prediction"}
+    assert df["quant_value"].isna().all()
+    assert list(df["quant_raw"]) == ["353", "10"]
+    assert set(df["cell_line_name"]) == {""}
+    assert set(df["processing_pathway"]) == {"unknown"}
+    assert df.loc[0, "arm_id"] == "table1_candidate_ubiquitous_teipp"
+    assert df.loc[1, "arm_id"] == "table1_candidate_tissue_specific_teipp"
+    assert "footnote_c=predicted_hla_a2_affinity_confirmed" in df.loc[0, "source_locator"]
+    assert (
+        "experimental_support=tcell_tetramer_and_t2_binding_and_518a2_tap1_ko"
+        in df.loc[0, "source_locator"]
+    )
+    assert "experimental_support=tcell_tetramer_screen_only" in df.loc[1, "source_locator"]
     assert df.loc[0, "source_sha256"].startswith("94bbbfcc3c745cba")
+
+    # Validator rejects predicted rows with numeric quant_value or admitted eligibility (#1210)
+    bad_val = df.copy()
+    bad_val.loc[0, "quant_value"] = 353.0
+    with pytest.raises(ValueError, match="predicted_not_measured"):
+        validate_processing_assays_frame(bad_val)
+    bad_elig = df.copy()
+    bad_elig.loc[0, "eligibility_status"] = "admitted"
+    with pytest.raises(ValueError, match="predicted_not_measured"):
+        validate_processing_assays_frame(bad_elig)
 
     overrides = load_pmid_overrides()
     assert 30115740 in overrides

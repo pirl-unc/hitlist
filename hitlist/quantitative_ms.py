@@ -396,8 +396,28 @@ def parse_quantitative_cell(raw_value: object) -> tuple[float, str, str, float, 
     return val, text, status, math.nan, math.nan
 
 
+def _scalar_str(value: object) -> str:
+    """Convert a scalar to ``str``, mapping missing/NaN scalars to ``""`` (#1241).
+
+    Checks missingness before stringifying so numeric/pandas NA scalars never turn
+    into literal ``"nan"`` / ``"NAN"`` tokens, while genuine string literals such
+    as peptide ``"NAN"``, raw measurement ``"NaN"``, or an explicit string ID
+    survive verbatim without blanket string replacement.
+    """
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    try:
+        if pd.isna(value):
+            return ""
+    except (TypeError, ValueError):
+        pass
+    return str(value)
+
+
 def _normalize_value_status(raw_status: object, parsed_status: str) -> str:
-    text = str(raw_status or "").strip().lower()
+    text = _scalar_str(raw_status).strip().lower()
     if not text:
         return parsed_status
     mapping = {
@@ -598,6 +618,26 @@ def validate_quantitative_ms_frame(df: pd.DataFrame) -> None:
         raise ValueError(
             f"{int(conflated.sum())} row(s) conflate quantity_kind='copies_per_cell' with "
             "arbitrary intensity/area measurement_unit"
+        )
+
+    # Invariant: peptide-level rows with empty peptide must never be admitted for
+    # sequence-dependent training (protein-group bulk proteomics rows legitimately
+    # have empty peptide and populated parent_protein_raw, #1241).
+    pep_s = df["peptide"].astype("string").fillna("").str.strip()
+    elig_s = df["eligibility_status"].astype("string").fillna("").str.strip()
+    qlevel_s = df["quantification_level"].astype("string").fillna("").str.strip()
+    pway_s = df["processing_pathway"].astype("string").fillna("").str.strip()
+    pool_s = df["measured_pool"].astype("string").fillna("").str.strip()
+    is_protein_level = (
+        qlevel_s.eq("protein_group")
+        | pway_s.eq("bulk_proteome")
+        | pool_s.eq("matched_bulk_proteomics")
+    )
+    bad_empty_pep = (~is_protein_level) & pep_s.eq("") & elig_s.eq("admitted")
+    if bad_empty_pep.any():
+        raise ValueError(
+            f"{int(bad_empty_pep.sum())} peptide-level row(s) have empty peptide with "
+            "eligibility_status='admitted' (#1241)"
         )
 
     # Invariant: missing rows must have NaN quantitative_value (never coerced to 0.0).
@@ -1766,10 +1806,10 @@ def normalize_nanaware_lymph_package(package_dir: str | Path) -> pd.DataFrame:
 
     rows: list[dict[str, Any]] = []
     for row in quantities.to_dict("records"):
-        sid = str(row.get("sample_id") or "")
-        cid = str(row.get("context_id") or "")
-        oid = str(row.get("observation_id") or "")
-        srec_id = str(row.get("source_record_id") or "")
+        sid = _scalar_str(row.get("sample_id"))
+        cid = _scalar_str(row.get("context_id"))
+        oid = _scalar_str(row.get("observation_id"))
+        srec_id = _scalar_str(row.get("source_record_id"))
         s_info = sample_map.get(sid, {})
         c_info = ctx_map.get(cid, {})
         o_info = obs_map.get(oid, {})
@@ -1787,54 +1827,75 @@ def normalize_nanaware_lymph_package(package_dir: str | Path) -> pd.DataFrame:
         q_unit = _normalize_unit(row.get("measurement_unit"), q_kind, default="peak_area")
         q_scale = _normalize_scale(row.get("quantity_scale"), default="raw")
 
-        raw_mhc = str(c_info.get("mhc_genotype") or "").strip()
-        pool_nana = str(c_info.get("measured_pool") or "")
+        raw_mhc = _scalar_str(c_info.get("mhc_genotype")).strip()
+        pool_nana = _scalar_str(c_info.get("measured_pool"))
         if "extracellular_lymph" in pool_nana or cid == "nanaware2024:human_native":
             nana_mhc_class = ""
             nana_allele_set = ""
         else:
-            nana_mhc_class = str(c_info.get("mhc_class") or "II")
+            nana_mhc_class = _scalar_str(c_info.get("mhc_class")) or "II"
             nana_allele_set = (
                 "H2-AA*b/AB*b" if raw_mhc.startswith("H-2-IAb_capture_context") else raw_mhc
             )
 
+        pep_seq = _scalar_str(row.get("peptide_sequence")).strip().upper()
+        pep_raw = _scalar_str(o_info.get("peptide_raw")).strip()
+        seq_parse_status = _scalar_str(o_info.get("sequence_parse_status")).strip()
+        mods_raw = _scalar_str(o_info.get("peptide_modifications_raw")).strip()
+        if not pep_seq and pep_raw and not mods_raw:
+            mods_raw = pep_raw
+        row_conflict_note = conflict_note
+        if not pep_seq:
+            note_parts = [p for p in (conflict_note,) if p]
+            if seq_parse_status:
+                note_parts.append(f"sequence_parse_status={seq_parse_status}")
+            if pep_raw:
+                note_parts.append(f"peptide_raw={pep_raw}")
+            row_conflict_note = "; ".join(note_parts)
+        raw_elig = _scalar_str(row.get("eligibility_status")).strip()
+        if not pep_seq and (not raw_elig or raw_elig == "admitted"):
+            raw_elig = "unresolved_peptide_identity"
+        raw_qtext = _scalar_str(row.get("quantitative_raw"))
+
         rows.append(
             {
-                "measurement_id": str(row.get("measurement_id") or ""),
+                "measurement_id": _scalar_str(row.get("measurement_id")),
                 "dataset_id": "nanaware_2024_lymph_dc",
                 "pmid": pmid,
                 "study_label": study_label,
                 "source_accession": accession,
                 "source_record_id": srec_id,
-                "source_file": str(r_info.get("source_file") or ""),
-                "source_locator": str(row.get("source_cell") or r_info.get("source_locator") or ""),
+                "source_file": _scalar_str(r_info.get("source_file")),
+                "source_locator": (
+                    _scalar_str(row.get("source_cell")) or _scalar_str(r_info.get("source_locator"))
+                ),
                 "sample_id": sid,
-                "sample_label": str(s_info.get("sample_label_raw") or ""),
+                "sample_label": _scalar_str(s_info.get("sample_label_raw")),
                 "condition_id": cid,
                 "control_condition_id": "",
-                "biological_replicate": str(s_info.get("biological_replicate_raw") or ""),
+                "biological_replicate": _scalar_str(s_info.get("biological_replicate_raw")),
                 "technical_replicate": "",
                 "run_id": "",
-                "organism_name": str(c_info.get("organism_name") or ""),
+                "organism_name": _scalar_str(c_info.get("organism_name")),
                 "mhc_class": nana_mhc_class,
                 "mhc_allele_set": nana_allele_set,
                 "measured_pool": pool_nana,
                 "quantification_method": "DDA_LFQ_area",
-                "peptide": str(row.get("peptide_sequence") or "").strip().upper(),
-                "peptide_modifications_raw": str(o_info.get("peptide_modifications_raw") or ""),
-                "parent_protein_raw": str(row.get("parent_label_raw") or ""),
-                "precursor_charge": str(o_info.get("charge_raw") or ""),
+                "peptide": pep_seq,
+                "peptide_modifications_raw": mods_raw,
+                "parent_protein_raw": _scalar_str(row.get("parent_label_raw")),
+                "precursor_charge": _scalar_str(o_info.get("charge_raw")),
                 "quantity_kind": q_kind,
                 "quantitative_value": q_val,
-                "quantitative_raw": str(row.get("quantitative_raw") or q_raw),
+                "quantitative_raw": raw_qtext if raw_qtext != "" else q_raw,
                 "value_status": v_status,
                 "measurement_unit": q_unit,
                 "quantity_scale": q_scale,
-                "normalization_method": str(c_info.get("normalization_policy") or ""),
+                "normalization_method": _scalar_str(c_info.get("normalization_policy")),
                 "lod_value": lod_v,
                 "lloq_value": lloq_v,
-                "eligibility_status": str(row.get("eligibility_status") or ""),
-                "source_conflict_note": conflict_note,
+                "eligibility_status": raw_elig,
+                "source_conflict_note": row_conflict_note,
             }
         )
 
@@ -2983,10 +3044,10 @@ def parse_stopfer_2021_quantitative_tables(source_dir: str | Path) -> pd.DataFra
         cal = parse_iso18_calibration_workbooks(root)
         cal_df = cal["calibration_measurements"]
         for rec in cal_df.to_dict("records"):
-            pep = _NON_AA_RE.sub("", str(rec.get("peptide") or "").strip().upper())
+            pep = _NON_AA_RE.sub("", _scalar_str(rec.get("peptide")).strip().upper())
             if not pep:
                 continue
-            sheet = str(rec.get("source_sheet") or "")
+            sheet = _scalar_str(rec.get("source_sheet"))
             pool = (
                 "iso18_direct_spike_calibration"
                 if sheet == "DatasetS3A"
@@ -2994,14 +3055,14 @@ def parse_stopfer_2021_quantitative_tables(source_dir: str | Path) -> pd.DataFra
             )
             dose = rec.get("nominal_standard_amount_fmol")
             dose_tag = f"{dose}fmol" if pd.notna(dose) else "unknown_dose"
-            col_lbl = str(rec.get("source_ordinal_column") or "")
+            col_lbl = _scalar_str(rec.get("source_ordinal_column"))
             raw_sig = (
                 rec.get("reported_signal_area")
                 if pd.notna(rec.get("reported_signal_area"))
                 else rec.get("reported_signal_raw")
             )
             q_val, q_raw, parsed_status, lod_v, lloq_v = parse_quantitative_cell(raw_sig)
-            val_state = str(rec.get("value_state") or "")
+            val_state = _scalar_str(rec.get("value_state"))
             if val_state == "literal_blank":
                 v_status = "missing"
                 q_val = math.nan
@@ -3018,24 +3079,24 @@ def parse_stopfer_2021_quantitative_tables(source_dir: str | Path) -> pd.DataFra
                     "pmid": pmid,
                     "study_label": study_label,
                     "source_accession": accession,
-                    "source_record_id": f"stopfer2021:{sheet}:{rec.get('source_cell')}",
+                    "source_record_id": f"stopfer2021:{sheet}:{_scalar_str(rec.get('source_cell'))}",
                     "source_file": "pnas.2111173118.sd03.xlsx",
-                    "source_locator": f"{sheet}!{rec.get('source_cell')}",
+                    "source_locator": f"{sheet}!{_scalar_str(rec.get('source_cell'))}",
                     "sample_id": f"stopfer2021:{pool}:{dose_tag}:col{col_lbl}",
                     "sample_label": f"{sheet} {dose_tag} col {col_lbl}",
                     "condition_id": f"{pool}_{dose_tag}",
                     "control_condition_id": "",
                     "biological_replicate": col_lbl,
                     "technical_replicate": "",
-                    "run_id": str(rec.get("verified_acquisition_replicate") or ""),
+                    "run_id": _scalar_str(rec.get("verified_acquisition_replicate")),
                     "organism_name": "Homo sapiens",
                     "mhc_class": "I",
                     "mhc_allele_set": "",
                     "measured_pool": pool,
                     "quantification_method": "SureQuant_IsoMHC",
                     "peptide": pep,
-                    "peptide_modifications_raw": str(rec.get("modified_sequence") or ""),
-                    "parent_protein_raw": str(rec.get("gene") or ""),
+                    "peptide_modifications_raw": _scalar_str(rec.get("modified_sequence")),
+                    "parent_protein_raw": _scalar_str(rec.get("gene")),
                     "precursor_charge": "",
                     "quantity_kind": "area",
                     "quantitative_value": q_val,

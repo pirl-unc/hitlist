@@ -235,32 +235,26 @@ studies:
   - dataset_id: marijt_2018_teipp_panel
     pmid: 30115740
     doi: "10.1084/jem.20180577"
-    study_label: "Marijt 2018 — TAP-deficient human TEIPP neoantigen panel (Table 1)"
+    study_label: "Marijt 2018 — Table 1 in-silico-predicted TEIPP candidates (not measured capture)"
     stage: "stage_2_tap_transport"
-    processing_pathway: "endogenous_whole_cell"
-    active_machinery:
-      - B2M
-      - ERAP1
-      - MHC
-      - TAPBP
-    absent_machinery:
-      - TAP1
-      - TAP2
-    mhc_construct: "native_endogenous"
-    extraction_method: "whole_cell_ip"
+    processing_pathway: "unknown"
+    active_machinery: []
+    absent_machinery: []
+    mhc_construct: "unknown"
+    extraction_method: "unknown"
     acquisition_mode: "non_ms"
     ms1_resolution_tier: "non_ms"
-    prep_protocol: "biochemical_assay"
+    prep_protocol: "in_silico_candidate_panel"
     organism_name: "Homo sapiens"
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
-    cell_line_name: "518A2"
-    source_tissue: "Melanoma"
+    cell_line_name: ""
+    source_tissue: ""
     mhc_class: "I"
     source_accessions:
       - PMC6122969
     endpoints:
-      - mhc_capture_detection
+      - other
     ingestion_status: "ingestible"
     license_status: "cc_by_nc_sa_4_0"
     source_assets:
@@ -270,10 +264,17 @@ studies:
         sha256: "94bbbfcc3c745cba4474632d625c2bd5b5b607e69469564ec98fa6e45a516352"
         size_bytes: 140368
     notes: >
-      16 verified human HLA-A*02:01 TAP-independent TEIPP self-neoantigens
-      (including LRPAP1 FLGPWPAAS and IFI30 LLLDVPTAAV) presented by TAP-deficient
-      human tumor cells (518A2 TAP1-KO / T2), with UniProt accession, gene symbol,
-      ubiquitous vs tissue-specific classification, and HLA-A*02:01 IC50 (nM) (#1093).
+      16 HLA-A*02:01 TEIPP candidate peptides from Marijt 2018 Table 1 (PMC6122969).
+      Table 1 column 5 ('HLA-A2 affinity (IC50)c') is explicitly footnote-c NetMHC
+      predicted binding affinity (<500 nM), NOT a measured capture/binding assay (#1210).
+      Retained with quant_value=NaN, value_status='predicted_not_measured', and
+      eligibility_status='excluded_in_silico_prediction' so predictions never enter
+      measured supervision. Independent experimental support in PMC6122969 Results is
+      recorded per candidate in source_locator: all 16 were positive in healthy-donor
+      HLA-A*02:01 tetramer T-cell repertoire screening; 5 (p14, p29, p34, p35, p55)
+      underwent T2 cellular binding/stability testing (p14/p34/p35/p55 bound >=4h, p29
+      failed cellular binding); only p14 (LRPAP1 FLGPWPAAS) was validated for
+      TAP-independent presentation on 518A2 TAP1-KO vs 518A2 WT.
 
   - dataset_id: bashirova_2020_tapasin_dependence
     pmid: 33097667
@@ -778,6 +779,8 @@ studies:
     organism_name: "Homo sapiens"
     source_organism: "synthetic"
     mhc_species: "Homo sapiens"
+    cell_line_name: "Saccharomyces_cerevisiae_RJY100"
+    display_host_citation: "PMC10412585 Methods (#Sec14): 'electroporated into electrocompetent RJY100 yeast' (#1245)"
     mhc_class: "non-classical"
     endpoints:
       - nkg2_cd94_binding
@@ -1379,6 +1382,8 @@ studies:
     organism_name: "Homo sapiens"
     source_organism: "synthetic_library"
     mhc_species: "Homo sapiens"
+    cell_line_name: "Saccharomyces_cerevisiae_RJY100"
+    display_host_citation: "PMC7473865 Methods (#Sec13): 'electroporated into electrically competent RJY100 yeast' (separate 119 MOESM6 soluble IC50 rows remain cell_free_recombinant) (#1245)"
     mhc_class: "II"
     endpoints:
       - yeast_display_mhc_binding
@@ -1426,6 +1431,8 @@ studies:
     organism_name: "Homo sapiens"
     source_organism: "Severe acute respiratory syndrome coronavirus 2"
     mhc_species: "Homo sapiens"
+    cell_line_name: "Saccharomyces_cerevisiae_RJY100"
+    display_host_citation: "PMC9292997 Methods (#s4-8): 'Saccharomyces cerevisiae RJY100' (#1245)"
     mhc_class: "II"
     endpoints:
       - yeast_display_mhc_binding
@@ -1471,6 +1478,8 @@ studies:
     organism_name: "Homo sapiens"
     source_organism: "synthetic_library"
     mhc_species: "Homo sapiens"
+    cell_line_name: "Saccharomyces_cerevisiae_RJY100"
+    display_host_citation: "PMC9971316 Experimental Procedures (#sec3.3): 'electroporating RJY100 yeast' (#1245)"
     mhc_class: "II"
     endpoints:
       - yeast_display_mhc_binding
@@ -1509,6 +1518,8 @@ studies:
     organism_name: "Homo sapiens"
     source_organism: "synthetic_library"
     mhc_species: "Homo sapiens"
+    cell_line_name: ""
+    display_host_citation: "PMC12663924 Methods: reports generic 'competent yeast' and 'protocol analogous to Deventer et al.' without naming RJY100 or EBY100; strain left unresolved (#1245)"
     mhc_class: "I"
     endpoints:
       - yeast_display_mhc_binding

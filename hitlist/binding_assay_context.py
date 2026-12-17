@@ -1173,6 +1173,149 @@ def summarize_binding_unit_reviews(df: pd.DataFrame) -> dict:
     }
 
 
+TARGET_REVIEW_REVISION = "binding_target_reviews_v1"
+TARGET_REVIEW_YAML_SOURCE = files("hitlist").joinpath("data/binding_target_reviews.yaml")
+TARGET_REVIEW_STATUSES: frozenset[str] = frozenset(
+    {
+        "not_target_reviewed",
+        "non_pmhc_stability_target_excluded",
+        "upstream_target_changed_requires_rereview",
+    }
+)
+TARGET_REVIEW_COLUMNS: tuple[str, ...] = (
+    "measured_complex_target",
+    "target_review_status",
+    "target_review_id",
+    "target_review_note",
+)
+
+_IEDB_ASSAY_ID_RE = re.compile(r"^https?://(?:www\.)?iedb\.org/assay/(\d+)/?$", re.IGNORECASE)
+
+
+def _normalize_assay_key(value: str) -> str:
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    m = _IEDB_ASSAY_ID_RE.match(text)
+    if m:
+        return f"iedb_assay:{m.group(1)}"
+    return text.casefold()
+
+
+def _load_and_validate_target_reviews(path=TARGET_REVIEW_YAML_SOURCE) -> dict:
+    doc = load_curation_yaml(path)
+    if not isinstance(doc, dict):
+        raise ValueError("Binding target review YAML must be a mapping")
+    if doc.get("schema_version") != 1 or doc.get("revision") != TARGET_REVIEW_REVISION:
+        raise ValueError("Unsupported binding target review revision")
+    reviews = doc.get("reviews")
+    if not isinstance(reviews, list) or not reviews:
+        raise ValueError("Binding target review YAML missing reviews list")
+    seen_ids: set[str] = set()
+    for review in reviews:
+        if not isinstance(review, dict):
+            raise ValueError("Each binding target review entry must be a mapping")
+        review_id = str(review.get("review_id") or "").strip()
+        if not review_id or review_id in seen_ids:
+            raise ValueError(f"Duplicate or missing target review_id: {review_id!r}")
+        seen_ids.add(review_id)
+        status = str(review.get("target_review_status") or "").strip()
+        if status not in TARGET_REVIEW_STATUSES:
+            raise ValueError(f"Unknown target_review_status {status!r} in {review_id!r}")
+        if not str(review.get("measured_complex_target") or "").strip():
+            raise ValueError(f"Target review {review_id!r} missing measured_complex_target")
+        iris = review.get("assay_iris")
+        if not isinstance(iris, list) or not iris:
+            raise ValueError(f"Target review {review_id!r} missing assay_iris list")
+    return doc
+
+
+@lru_cache(maxsize=1)
+def _cached_default_target_reviews() -> dict:
+    return _load_and_validate_target_reviews(TARGET_REVIEW_YAML_SOURCE)
+
+
+def binding_target_review_registry(path=None) -> dict:
+    """Load and validate the declarative binding/stability target-review registry (#1223)."""
+    if path is None:
+        return _cached_default_target_reviews()
+    return _load_and_validate_target_reviews(path)
+
+
+def review_binding_targets(df: pd.DataFrame, *, registry: dict | None = None) -> pd.DataFrame:
+    """Annotate reviewed non-pMHC stability targets without mutating raw source fields (#1223).
+
+    Specifically identifies assays such as PMID 22737070 IEDB assays 2372143-2372148
+    (pentamer-staining TCR avidity decay on patient CD8+ T cells) while leaving
+    purified IC50 rows in the same PMID and genuine scTCR-probed pMHC stability
+    assays (e.g. PMID 19755422 assay 3477337) untouched as ``pmhc_complex``.
+    """
+    if not isinstance(df, pd.DataFrame):
+        raise TypeError("df must be a pandas DataFrame")
+    doc = binding_target_review_registry() if registry is None else registry
+    result = df.copy()
+    if len(result) == 0:
+        for col in TARGET_REVIEW_COLUMNS:
+            result[col] = pd.Series(dtype="string")
+        return result
+
+    raw_iris = _pick_series(result, ("assay_iri", "source_assay_id"))
+    assay_keys = raw_iris.map(_normalize_assay_key)
+    responses = _pick_series(result, ("response_measured",)).str.casefold()
+    kinds = _pick_series(result, ("binding_endpoint_family", "measurement_kind")).str.casefold()
+    methods = _pick_series(result, ("assay_method",)).str.casefold()
+
+    target_col = pd.Series("pmhc_complex", index=result.index, dtype="string")
+    status_col = pd.Series("not_target_reviewed", index=result.index, dtype="string")
+    review_id_col = pd.Series("", index=result.index, dtype="string")
+    note_col = pd.Series("", index=result.index, dtype="string")
+
+    for review in doc["reviews"]:
+        expected_keys = {_normalize_assay_key(iri) for iri in review["assay_iris"]}
+        in_assays = assay_keys.isin(expected_keys)
+        if not in_assays.any():
+            continue
+
+        exp_resp = str(review.get("expected_response_measured") or "").strip().casefold()
+        exp_kind = str(review.get("expected_measurement_kind") or "").strip().casefold()
+        exp_method = str(review.get("expected_assay_method") or "").strip().casefold()
+
+        endpoint_ok = pd.Series(False, index=result.index, dtype=bool)
+        if exp_resp:
+            endpoint_ok = endpoint_ok | responses.eq(exp_resp)
+        if exp_kind:
+            endpoint_ok = endpoint_ok | kinds.eq(exp_kind)
+        if not exp_resp and not exp_kind:
+            endpoint_ok = pd.Series(True, index=result.index, dtype=bool)
+
+        method_ok = (
+            methods.eq(exp_method) | methods.eq("")
+            if exp_method
+            else pd.Series(True, index=result.index, dtype=bool)
+        )
+        exact_mask = in_assays & endpoint_ok & method_ok
+        drift_mask = in_assays & ~exact_mask
+        note_text = " ".join(str(review.get("rationale") or "").split())
+
+        if exact_mask.any():
+            target_col.loc[exact_mask] = str(review["measured_complex_target"])
+            status_col.loc[exact_mask] = str(review["target_review_status"])
+            review_id_col.loc[exact_mask] = str(review["review_id"])
+            note_col.loc[exact_mask] = note_text
+        if drift_mask.any():
+            status_col.loc[drift_mask] = "upstream_target_changed_requires_rereview"
+            review_id_col.loc[drift_mask] = str(review["review_id"])
+            note_col.loc[drift_mask] = (
+                "Upstream assay endpoint/method drifted away from reviewed target scope; re-verify primary source."
+            )
+
+    result["measured_complex_target"] = target_col
+    result["target_review_status"] = status_col
+    result["target_review_id"] = review_id_col
+    result["target_review_note"] = note_col
+    return result
+
+
 def _canonical_study_id_from_ref(ref_iri: str) -> str:
     m = _IEDB_REF_ID_RE.match(ref_iri)
     if m:

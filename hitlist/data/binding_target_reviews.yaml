@@ -1,0 +1,43 @@
+schema_version: 1
+revision: binding_target_reviews_v1
+issue: "pirl-unc/hitlist#1223"
+policy_note: >
+  Primary-source reviews for binding/stability assays whose measured complex target
+  is NOT peptide-MHC complex dissociation or affinity (for example, TCR-pMHC
+  multimer staining decay on T cells measuring TCR avidity rather than pMHC
+  stability). Original measurements, units, and citations are preserved verbatim
+  in binding.parquet and excluded tables; reviewed non-pMHC stability targets are
+  routed out of measured pMHC stability supervision without applying a blanket
+  multimer keyword filter (which would falsely drop genuine pMHC stability assays
+  probed with TCR multimers, such as PMID 19755422 assay 3477337).
+
+reviews:
+  - review_id: "iedb:pmid22737070:pentamer_tcr_avidity_decay:v1"
+    measured_complex_target: "tcr_pmhc_avidity_pentamer_staining"
+    target_review_status: "non_pmhc_stability_target_excluded"
+    exclude_from_tasks:
+      - "mhc_stability"
+    expected_source: "iedb"
+    expected_pmid: 22737070
+    reference_iri: "http://www.iedb.org/reference/1024516"
+    assay_iris:
+      - "http://www.iedb.org/assay/2372143"
+      - "http://www.iedb.org/assay/2372144"
+      - "http://www.iedb.org/assay/2372145"
+      - "http://www.iedb.org/assay/2372146"
+      - "http://www.iedb.org/assay/2372147"
+      - "http://www.iedb.org/assay/2372148"
+    expected_response_measured: "half life"
+    expected_measurement_kind: "half_life"
+    expected_assay_method: "cellular MHC/direct/fluorescence"
+    expected_comment_substring: "pentamer staining"
+    source_locator: "PMC3380931 Figure 8, Results s2f, Methods s4g"
+    rationale: >
+      Franceschini et al. (PLoS Pathog 2012, PMID 22737070, PMC3380931) measure
+      the decay half-life of HLA-A*02:01 pentamer staining on fresh patient CD8+
+      T cells (Figure 8, Results s2f, Methods s4g) as a readout of TCR avidity
+      rather than peptide-MHC complex stability. These six assays (2372143-2372148)
+      are tagged with measured_complex_target='tcr_pmhc_avidity_pentamer_staining'
+      and excluded from pMHC stability training while keeping the study's 415
+      purified MHC IC50 rows and genuine scTCR-probed pMHC stability assays
+      (e.g. PMID 19755422 assay 3477337) admitted (#1223).

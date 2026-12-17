@@ -154,6 +154,7 @@ def test_parse_rappazzo_2020_scmhc2_yeast_fixture(tmp_path: Path):
     yeast = df[df["endpoint"].eq("yeast_display_mhc_binding")]
     assert len(yeast) == 5
     assert set(yeast["mhc_construct_architecture"]) == {"engineered_single_chain_class2"}
+    assert set(yeast["cell_line_name"]) == {"Saccharomyces_cerevisiae_RJY100"}
     assert set(yeast["grooves_on_same_chain"]) == {True}
     assert set(yeast["peptide_covalently_tethered"]) == {True}
     assert "AADSLQLERSEWEEG" not in set(yeast["peptide"])
@@ -166,6 +167,7 @@ def test_parse_rappazzo_2020_scmhc2_yeast_fixture(tmp_path: Path):
 
     ic50 = df[df["endpoint"].eq("mhc_binding_ic50")].set_index("peptide")
     assert set(ic50["mhc_construct_architecture"]) == {"native_class2_heterodimer"}
+    assert set(ic50["cell_line_name"]) == {"cell_free_recombinant"}
     assert set(ic50["grooves_on_same_chain"]) == {False}
     assert set(ic50["peptide_covalently_tethered"]) == {False}
     assert ic50.loc["APKYVKQNTLKLATG", "quant_value"] == pytest.approx(75.95)
@@ -234,6 +236,7 @@ def test_parse_huisman_2022_pathogen_scmhc2_fixture(tmp_path: Path):
     assert "AAAAAAAAAAAAAAA" not in set(df["peptide"])
     assert "GGGGGGGGGGGGGGG" not in set(df["peptide"])
     assert set(df["mhc_construct_architecture"]) == {"engineered_single_chain_class2"}
+    assert set(df["cell_line_name"]) == {"Saccharomyces_cerevisiae_RJY100"}
     assert set(df["grooves_on_same_chain"]) == {True}
     assert set(df["peptide_covalently_tethered"]) == {True}
 
@@ -283,6 +286,7 @@ def test_parse_huisman_2023_peptide_display_mhc2_fixture(tmp_path: Path):
     assert len(df) == 6
     assert set(df["mhc_construct"]) == {"yeast_display_decoupled_peptide"}
     assert set(df["mhc_construct_architecture"]) == {"native_class2_heterodimer"}
+    assert set(df["cell_line_name"]) == {"Saccharomyces_cerevisiae_RJY100"}
     assert set(df["grooves_on_same_chain"]) == {False}
     assert set(df["peptide_covalently_tethered"]) == {False}
     assert {
@@ -337,6 +341,8 @@ def test_parse_holec_2025_sct_class1_yeast_fixture(tmp_path: Path):
     validate_processing_assays_frame(df)
     assert len(df) == 4  # 2 canonical peptides x 2 present alleles (A*02:01 & C*12:02)
     assert set(df["mhc_construct_architecture"]) == {"engineered_single_chain_trimer_class1"}
+    # Holec 2025 (PMC12663924) does not specify RJY100 vs EBY100 -> left unresolved (#1245)
+    assert set(df["cell_line_name"]) == {""}
     assert set(df["grooves_on_same_chain"]) == {True}
     assert set(df["peptide_covalently_tethered"]) == {True}
     assert set(df["b2m_species"]) == {"Homo sapiens"}
