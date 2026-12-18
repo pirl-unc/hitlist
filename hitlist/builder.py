@@ -1414,7 +1414,7 @@ def _build_observations(
         from .kim2014 import deduplicate_kim2014_against_binding
 
         retained_kim, kim_summary = deduplicate_kim2014_against_binding(
-            kim_df, binding, provenance=provenance
+            kim_df, binding, provenance=provenance, annotate_binding=True
         )
         del kim_df
         n_kim_dups = kim_summary["n_dropped_verified_duplicates"]

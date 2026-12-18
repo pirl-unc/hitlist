@@ -341,39 +341,9 @@ def _load_source_frame(
     return df, bundle_info
 
 
-def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
-    """Annotate binding rows with canonical endpoint families, linear unit conversion, and censoring.
-
-    All original columns and rows are preserved untouched. Linear unit conversion
-    is restricted to physically commensurate units (molar concentration -> ``nM``,
-    half-life -> ``min``, thermal dissociation -> ``celsius``). Nonlinear units
-    such as ``log10(IC50)`` are never exponentiated, and ``IC50`` is never
-    reinterpreted as ``KD``.
-    """
-    if not isinstance(df, pd.DataFrame):
-        raise TypeError("df must be a pandas DataFrame")
-    result = df.copy()
-    if "assay_preparation" not in result.columns:
-        result = attach_lineage_applicability(result, copy=False)
-
+def _standardize_binding_values(result: pd.DataFrame) -> None:
+    """Apply the same raw endpoint, unit and sign checks before deduplication and export."""
     n_rows = len(result)
-    if n_rows == 0:
-        from .binding_assay_context import TARGET_REVIEW_COLUMNS, UNIT_REVIEW_COLUMNS
-
-        result["binding_endpoint_family"] = pd.Series(dtype="string")
-        result["standardized_value"] = pd.Series(dtype="float64")
-        result["standardized_unit"] = pd.Series(dtype="string")
-        result["unit_conversion_status"] = pd.Series(dtype="string")
-        result["censoring_status"] = pd.Series(dtype="string")
-        result["normalized_inequality"] = pd.Series(dtype="string")
-        resolve_binding_operators(result)
-        if "study_id" not in result.columns:
-            result["study_id"] = pd.Series(dtype="string")
-        for col in (*UNIT_REVIEW_COLUMNS, *TARGET_REVIEW_COLUMNS):
-            if col not in result.columns:
-                result[col] = pd.Series(dtype="string")
-        return result
-
     empty_str = pd.Series("", index=result.index, dtype="string")
     responses = result.get("response_measured", empty_str).astype("string").fillna("").str.strip()
     units = result.get("measurement_units", empty_str).astype("string").fillna("").str.strip()
@@ -510,6 +480,42 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
         np.array(norm_ineqs, dtype=object)[row_idx], index=result.index, dtype="string"
     )
     resolve_binding_operators(result)
+
+
+def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
+    """Annotate binding rows with canonical endpoint families, linear unit conversion, and censoring.
+
+    All original columns and rows are preserved untouched. Linear unit conversion
+    is restricted to physically commensurate units (molar concentration -> ``nM``,
+    half-life -> ``min``, thermal dissociation -> ``celsius``). Nonlinear units
+    such as ``log10(IC50)`` are never exponentiated, and ``IC50`` is never
+    reinterpreted as ``KD``.
+    """
+    if not isinstance(df, pd.DataFrame):
+        raise TypeError("df must be a pandas DataFrame")
+    result = df.copy()
+    if "assay_preparation" not in result.columns:
+        result = attach_lineage_applicability(result, copy=False)
+
+    n_rows = len(result)
+    if n_rows == 0:
+        from .binding_assay_context import TARGET_REVIEW_COLUMNS, UNIT_REVIEW_COLUMNS
+
+        result["binding_endpoint_family"] = pd.Series(dtype="string")
+        result["standardized_value"] = pd.Series(dtype="float64")
+        result["standardized_unit"] = pd.Series(dtype="string")
+        result["unit_conversion_status"] = pd.Series(dtype="string")
+        result["censoring_status"] = pd.Series(dtype="string")
+        result["normalized_inequality"] = pd.Series(dtype="string")
+        resolve_binding_operators(result)
+        if "study_id" not in result.columns:
+            result["study_id"] = pd.Series(dtype="string")
+        for col in (*UNIT_REVIEW_COLUMNS, *TARGET_REVIEW_COLUMNS):
+            if col not in result.columns:
+                result[col] = pd.Series(dtype="string")
+        return result
+
+    _standardize_binding_values(result)
     if "method_review_status" not in result.columns and any(
         col in result.columns for col in ("reference_iri", "submission_id", "assay_comments")
     ):
@@ -593,11 +599,12 @@ def _prepare_quantitative_binding_task(
 
     from .binding_assay_context import (
         CENSOR_REVIEW_COLUMNS,
+        CONDITION_REVIEW_COLUMNS,
         METHOD_REVIEW_COLUMNS,
         TARGET_REVIEW_COLUMNS,
         UNIT_REVIEW_COLUMNS,
     )
-    from .kim2014 import KIM2014_PROVENANCE_COLUMNS
+    from .kim2014 import BENCHMARK_PARTITION, KIM2014_PROVENANCE_COLUMNS
     from .netmhcstabpan import NETMHCSTABPAN_PROVENANCE_COLUMNS
 
     optional_source_cols = [
@@ -606,11 +613,34 @@ def _prepare_quantitative_binding_task(
             (
                 *METHOD_REVIEW_COLUMNS,
                 *CENSOR_REVIEW_COLUMNS,
+                *CONDITION_REVIEW_COLUMNS,
                 *OPERATOR_COLUMNS,
                 *UNIT_REVIEW_COLUMNS,
                 *TARGET_REVIEW_COLUMNS,
                 *NETMHCSTABPAN_PROVENANCE_COLUMNS,
                 *KIM2014_PROVENANCE_COLUMNS,
+                "source",
+                "response_measured",
+                "assay_comments",
+                "qualitative_measurement",
+                "assay_location_in_reference",
+                "culture_condition",
+                "in_vitro_process_type",
+                "process_type",
+                "host",
+                "cell_name",
+                "source_tissue",
+                "condition",
+                "condition_status",
+                *CONDITION_COLUMNS,
+                "lod_value",
+                "lod_unit",
+                "lloq_value",
+                "lloq_unit",
+                "lod_basis",
+                "limit_scope",
+                "lod_scope",
+                "lloq_scope",
             )
         )
         if c in qualified.columns
@@ -658,6 +688,10 @@ def _prepare_quantitative_binding_task(
         "mhc_class",
         "response_measured",
         "binding_endpoint_family",
+        "assay_method",
+        "assay_preparation",
+        "quantitative_measurement",
+        "normalized_inequality",
         "measurement_value",
         "measurement_unit",
         "quantitative_value",
@@ -667,7 +701,11 @@ def _prepare_quantitative_binding_task(
         "reference_iri",
         "assay_iri",
         "exclusion_reason",
-        *[c for c in optional_source_cols if c not in {"mhc_restriction", "mhc_class"}],
+        *[
+            c
+            for c in optional_source_cols
+            if c not in {"mhc_restriction", "mhc_class", "response_measured"}
+        ],
     ]
 
     if qualified.empty:
@@ -749,6 +787,11 @@ def _prepare_quantitative_binding_task(
         if excluded_partitions and "benchmark_partition" in qualified.columns
         else np.full(len(qualified), "", dtype=object)
     )
+    if BENCHMARK_PARTITION in excluded_partitions and "kim2014_overlap_status" in qualified:
+        # Keep the primary attribution on a provider row even when a benchmark
+        # contributed to it, or the same value has an unresolved comparator.
+        linked = qualified["kim2014_overlap_status"].astype("string").fillna("").ne("")
+        benchmark_parts = np.where(linked, BENCHMARK_PARTITION, benchmark_parts)
     censor_statuses = qualified["censoring_status"].to_numpy(dtype=object)
     norm_ineqs = qualified["normalized_inequality"].to_numpy(dtype=object)
     if blank_inequality_policy == "treat_as_exact" and allow_censored:
@@ -1232,6 +1275,7 @@ def prepare_stability_training_data(
         max_peptide_length=max_peptide_length,
         require_positive_values=False,
         exclude_unit_suspect=exclude_unit_suspect,
+        exclude_benchmark_partitions=exclude_benchmark_partitions,
         prequalified=prequalified,
         prequalified_bundle_info=bundle_info,
         include_excluded=include_excluded,

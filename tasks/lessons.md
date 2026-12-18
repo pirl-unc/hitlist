@@ -9,6 +9,12 @@ recipe so the same handoff problem cannot recur.
 
 # Lessons
 
+## 2026-12-18
+
+- Keep follow-up work in Hitlist. Use downstream issue reports to identify
+  missing evidence or metadata here and recommend a Hitlist issue as the next
+  task. Leave trainer changes to their respective maintainers.
+
 ## 2026-12-08
 
 - Verify every PMID and DOI directly against NCBI E-utilities (`esearch`/`esummary`) before writing it into YAML or code — never trust issue descriptions, memory, or web-search summary snippets. Checking `#1093`, `#1095`, and `#1097` caught 5 off-by-a-few-digits PMIDs (`12901945` vs `12902473`, `9256443` vs `9256420`, `7895156` vs `7895159`, `33097669` vs `33097667`, `26861927` vs `26869717`) and 1 wrong DOI (`10.1038/s41467-021-23470-9` vs `10.1038/s41467-021-23225-6`).

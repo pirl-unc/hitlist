@@ -1,0 +1,85 @@
+{
+  "affinity": {
+    "additional_ms/mass_spec/ms_encoding": {
+      "multiple_candidates": 65,
+      "unique_candidate": 2284
+    },
+    "iedb/affinity/numeric_source": {
+      "multiple_candidates": 1635,
+      "unique_candidate": 143161
+    },
+    "iedb/affinity/qualitative_encoding": {
+      "multiple_candidates": 686,
+      "unique_candidate": 40764
+    },
+    "iedb/mass_spec/ms_encoding": {
+      "multiple_candidates": 66081,
+      "unique_candidate": 470087
+    },
+    "kim2014/affinity/numeric_source": {
+      "unique_candidate": 52775
+    },
+    "systemhc-atlas/mass_spec/ms_encoding": {
+      "multiple_candidates": 14135,
+      "unique_candidate": 19461
+    }
+  },
+  "bundle": "2026-12-17T21-04-53Z",
+  "bundle_sha256": {
+    "binding": "659f5241225cca2665343bfe922528d6ebbda1892e9ee5d3e8a6735c4d16ce53",
+    "mhc_ligand_ms_observations": "34f95fff250fe0e967e4cbc918b76c08eea7e7e13a6b9e01e98100f97c22b5a1",
+    "observation_contributors": "b464c461818f649f96d73cf7fa86d74f52ca4dfb3444293c8a5a0da1d99c4d1d",
+    "other_assays": "a06eb11f1d612f0423977bd8d1726fc1e3803ad9f03834fc8c50bda96b406d2c",
+    "samples": "e24740b7dd68931744c4f8a31568072bf9205c6a67afd9983f8ae3d39c2d9bf8"
+  },
+  "current": {
+    "binding": {
+      "n_assays": 187763,
+      "n_rows": 187763
+    },
+    "mhc_ligand_ms_observations": {
+      "n_assays": 623978,
+      "n_rows": 625488
+    },
+    "n_historical_records_without_current_id": 1372,
+    "n_labels_without_current_id": 462,
+    "n_pool_rows": 598400,
+    "n_pool_rows_without_same_study_peptide": 5,
+    "numeric": {
+      "n_comparisons": 146331,
+      "n_raw_sign_changes": 0,
+      "n_unit_changes": 0,
+      "n_value_changes": 1176
+    },
+    "other_assays": {
+      "n_assays": 20138,
+      "n_rows": 20138
+    }
+  },
+  "final_presentation_fit": "not_distributed",
+  "kim2014": {
+    "n_release_rows_with_contributors": 52775,
+    "n_source_links": 52775
+  },
+  "n_affinity_labels": 811134,
+  "n_iedb_candidate_records": 833251,
+  "n_original_studies": 12,
+  "n_pool_rows": 598400,
+  "no_flank": {
+    "generated_control": 199696,
+    "multiple_candidates": 21700,
+    "unique_candidate": 177996
+  },
+  "source_manifest_sha256": "33bc3da53be9172f52d8bec9e18c79ea80996b131eb9e0d9bbbad24bc3a1acf7",
+  "systemhc_atlas": {
+    "n_release_rows_with_contributors": 33080,
+    "n_source_links": 78305,
+    "n_synthetic_only_labels": 516
+  },
+  "version": "2.3.0",
+  "with_flanks": {
+    "generated_control": 199696,
+    "multiple_candidates": 21700,
+    "unique_candidate": 177996
+  }
+}

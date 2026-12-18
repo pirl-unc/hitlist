@@ -101,6 +101,109 @@ indexed table disagree on the direction for 1621117
 `<120 min` for 1953301 and 1953302 alongside `>120 min` for 1953300 and
 `>240 min` for 1953303.
 
+### Kim 2014 overlap and exclusions
+
+[Kim et al.](https://pubmed.ncbi.nlm.nih.gov/25017736/) identifies the **compilation**.
+Its public table supplies a numeric nM value, operator, allele, species, peptide,
+length and cross-validation group. It does not identify the original method,
+host, preparation, individual endpoint or detection limit for each row.
+Hitlist keeps the mixed molar affinity endpoint, raw tokens and physical
+`source_line_number`. A reported MHC species does not establish the host.
+
+For an unmodified peptide and canonical allele, compare positive concentrations
+in nM using the same operator reviews as qualification. Both operators must
+be known and agree in direction and inclusivity. An exact numeric match
+(within 1e-9 nM) takes priority over a rounded match (within the greater of
+1e-6 nM and 0.01% of the larger value). This numeric tolerance also applies
+to **bounds**. It says nothing about whether a result is a point estimate.
+The overlap identifies a matching measurement in the compilation. Independent
+specimen or experiment identity requires additional evidence.
+
+`iedb_overlap_status` and `iedb_overlap_basis` explain retained candidates.
+If several distinct assays tie for the best match, Hitlist retains the Kim
+observation separately with `iedb_multiple_candidates`. Repeated copies of one
+identified target produce only one redirect. The IEDB locator lists give all
+candidates for the pair. Follow contributor
+relationships to find the actual redirects. In builds from 2.165.0 onward,
+`kim2014_source_lines` and `kim2014_overlap_status` also mark provider rows.
+Use `exclude_benchmark_partitions=["kim2014_public_training"]` to exclude direct
+records, confirmed counterparts, unresolved same-value operators, ties and rounded
+alternatives. Rebuild older bundles to obtain reverse links.
+
+## Auditing MHCflurry 2.3.0 training sources
+
+The [input manifest](https://github.com/pirl-unc/hitlist/blob/main/hitlist/data/mhcflurry_training_sources.yaml)
+pins each distributed table, including duplicate copies, and the October 2023
+IEDB member. Supply the extracted release directory, the original Kim file,
+the [SysteMHC archive](https://pubmed.ncbi.nlm.nih.gov/28985418/), a Hitlist
+bundle with contributors and a fresh output path. The audit reads local files
+and records SHA-256 digests of the bundle tables used.
+
+```sh
+python -m hitlist.mhcflurry_sources \
+    --release "$MHCFLURRY_230" --bundle "$HITLIST_BUNDLE" \
+    --iedb "$IEDB_2023/mhc_ligand_full.csv.bz2" \
+    --kim "$HITLIST_CACHE/kim2014-bdata.20130222.mhci.public.1.txt" \
+    --atlas "$HITLIST_CACHE/systemhc-atlas-180409.tar.bz2" \
+    --output audit-230
+```
+
+### Reading the evidence
+
+Start with `summary.json` and `affinity.parquet`. Count a release observation
+once per `release_row` within each file. A source can contribute multiple
+candidates to one label. All `*_row` locators are one-based data records
+excluding headers. Keep candidate tables separate when counting observations.
+
+| Released input | Rows with one candidate | Rows with several candidates |
+| --- | ---: | ---: |
+| IEDB quantitative | 143,161 | 1,635 |
+| IEDB qualitative | 40,764 | 686 |
+| IEDB mass spectrometry | 470,087 | 66,081 |
+| Kim 2014 | 52,775 | 0 |
+| SysteMHC | 19,461 | 14,135 |
+| Additional MS | 2,284 | 65 |
+| Processing positives, per variant | 177,996 | 21,700 |
+
+- In `affinity.parquet`, `legacy_*` fields describe the released label.
+  `label_basis` identifies numeric sources, qualitative encodings and MS
+  encodings. Legacy artificial magnitudes and signs supply no experimental
+  concentration, LoD or LLOQ. All 52,775 Kim labels match raw numeric records,
+  including 20,917 called qualitative in the legacy file.
+- Join `iedb_2023.parquet` on `release_row` for historical assay and reference
+  IDs, signs, values, methods, qualitative calls and conditions. Legacy encoding
+  is used only to locate these candidates. Keep blank signs blank and retain
+  inclusive operators. Join `current_*.parquet` by `assay_iri` for current
+  evidence and `numeric_comparison.parquet` for changes. Check
+  `current_assay_id_present` before transferring any annotation. One assay
+  can produce more than one current MS observation.
+- `kim2014.parquet` and `systemhc_atlas.parquet` link raw rows to release
+  labels. Join the corresponding `*_contributors.parquet` on both row
+  numbers for the supplied bundle's contributor history. SysteMHC assignments
+  are inferred. Keep original studies and fallback references separate.
+  All candidates for 516 labels are synthetic libraries, excluded from
+  biological sample evidence.
+- `additional_ms.parquet` and both `processing_*_links.parquet` files link
+  to `presentation_pool.parquet` by `pool_row`. Each processing variant
+  includes 199,696 positives and 199,696 generated controls. Repeated
+  observations keep separate release rows. Generated controls have no source
+  observation. Preserve original and reanalysis PMIDs, HLA context, sample,
+  cell line and capture metadata from the pool.
+- The 598,400-row pool spans 12 original studies. The release does not
+  distribute the final presentation fit table. `study_candidates.parquet`
+  screens by original PMID and peptide. Inspect `candidate_samples.parquet`
+  by `sample_id` for candidate conditions and `pool_gaps.parquet` for missed
+  rows. A screen hit alone cannot establish the sample, treatment arm,
+  presenting allele, or membership in the final fit.
+
+The [audit summary](https://github.com/pirl-unc/hitlist/blob/main/tasks/mhcflurry-2.3.0-audit.json)
+identifies the specific bundle used. Every one of the 811,134 affinity-file rows
+had at least one historical candidate. For 462 labels none of those assay IDs
+appeared in the current tables. A retired assay ID can coexist with a retained
+measurement under another ID. Five pool rows lacked even a study/peptide match.
+Keep these exceptions visible and consult the original sources before assigning
+current identifiers or condition metadata.
+
 ## Quantitative binding affinity (`nM`)
 
 `qualify_binding_measurements` classifies binding rows without dropping any rows,

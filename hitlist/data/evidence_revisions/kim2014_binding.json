@@ -1,8 +1,9 @@
 {
   "assay_protocol": {
-    "assay_method": "purified MHC/mixed/affinity benchmark",
+    "assay_method": "",
     "benchmark_partition": "kim2014_public_training",
     "blind_test_excluded": true,
+    "context_note": "The seven benchmark fields identify no per-row assay method, preparation, host, experimental condition, LoD or LLOQ. Species describes the reported MHC. The publication identifies the compilation.",
     "endpoint_specificity_note": "Kim et al. 2014 (PMID 25017736) bdata.20130222.mhci.public.1.txt aggregates quantitative nM affinity measurements (IC50, EC50, KD, and derived molar affinities) from the 2013 IEDB benchmark snapshot without per-row assay subtype labels. Preserved honestly as response_measured='molar binding affinity (mixed IC50/EC50/KD)' -> binding_endpoint_family='mixed_molar_affinity' rather than overstating per-row IC50 specificity.",
     "inequality_preservation_note": "Literal censoring operators ('=', '>', '<') and raw numeric nM values are preserved verbatim without converting bounds into exact measurements or reducing them to qualitative calls.",
     "reported_units": "nM",
@@ -33,14 +34,14 @@
       "HLA-A3/11"
     ]
   },
-  "revision": "kim2014_mhci_public_binding_v1",
+  "revision": "kim2014_mhci_public_binding_v2",
   "schema_version": 1,
   "source": {
     "dataset": "kim2014",
     "filename": "kim2014-bdata.20130222.mhci.public.1.txt",
     "header": "species\tmhc\tpeptide_length\tcv\tsequence\tinequality\tmeas",
     "license": "CC-BY-4.0",
-    "pmcid": "PMC4120718",
+    "pmcid": "PMC4111843",
     "pmid": 25017736,
     "reference_title": "Dataset size and composition impact the reliability of performance benchmarks for peptide-MHC binding predictions (Kim et al. 2014)",
     "sha256": "772d4aab7a1ecfea15e908348f4c11d4214a8888c304af46dda9e13882081d0e",

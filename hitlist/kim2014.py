@@ -13,7 +13,7 @@
 """Source-qualified Kim et al. 2014 public MHC-I binding affinity ingestion (#1167).
 
 Qualifies the published Kim et al. 2014 public training benchmark
-``bdata.20130222.mhci.public.1.txt`` (PMID 25017736 / PMC4120718; 179,692
+``bdata.20130222.mhci.public.1.txt`` (PMID 25017736 / PMC4111843; 179,692
 quantitative nM binding measurements across 161 reported MHC strings with
 explicit ``=``, ``>``, and ``<`` censoring operators) for Hitlist's shared
 ``binding.parquet`` and ``observation_contributors.parquet`` tables:
@@ -48,7 +48,7 @@ import re
 import shutil
 from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import mhcgnomes
 import numpy as np
@@ -68,7 +68,7 @@ from .managed_assets import check_cache_path
 from .peptide_modifications import parse_peptide_modifications
 from .provenance import file_digest
 
-REVISION = "kim2014_mhci_public_binding_v1"
+REVISION = "kim2014_mhci_public_binding_v2"
 DATASET_NAME = "kim2014"
 BENCHMARK_PARTITION = "kim2014_public_training"
 CONTRACT_PATH = Path(__file__).parent / "data" / "evidence_revisions" / "kim2014_binding.json"
@@ -101,7 +101,14 @@ KIM2014_PROVENANCE_COLUMNS: tuple[str, ...] = (
     "kim2014_cv",
     "kim2014_raw_meas",
     "kim2014_raw_inequality",
+    "raw_qualifier",
+    "qualifier_provenance",
+    "measurement_origin_status",
+    "censoring_evidence_status",
     "benchmark_partition",
+    "kim2014_overlap_status",
+    "kim2014_source_lines",
+    "iedb_overlap_basis",
     "iedb_overlap_status",
     "iedb_overlap_assay_iris",
     "iedb_overlap_reference_iris",
@@ -113,23 +120,12 @@ KIM2014_IEDB_OVERLAP_STATUSES: tuple[str, ...] = (
     "confirmed_iedb_exact_match",
     "confirmed_iedb_rounded_match",
     "iedb_pmhc_different_value_or_operator",
+    "iedb_operator_unresolved",
+    "iedb_multiple_candidates",
+    "iedb_provenance_unresolved",
+    "incompatible_kim_unit",
     "unresolved_construct_not_matched",
 )
-
-_MOLAR_TO_NM: dict[str, float] = {
-    "nM": 1.0,
-    "nm": 1.0,
-    "pM": 1e-3,
-    "pm": 1e-3,
-    "fM": 1e-6,
-    "fm": 1e-6,
-    "uM": 1e3,
-    "um": 1e3,
-    "µM": 1e3,
-    "μM": 1e3,
-    "mM": 1e6,
-    "M": 1e9,
-}
 
 
 def kim2014_source_contract() -> dict[str, Any]:
@@ -243,17 +239,6 @@ def _resolve_kim_mhc(raw_mhc: str, raw_species: str) -> tuple[str, str, str, str
     return canonical, cls_hint, species_hint, status, is_mut
 
 
-def _normalize_operator(op: str) -> str:
-    s = str(op or "").strip()
-    if s in {"", "="}:
-        return "="
-    if s in {"<", "<="}:
-        return "<"
-    if s in {">", ">="}:
-        return ">"
-    return s
-
-
 def scan_kim2014_binding(
     path: str | Path | None = None,
     *,
@@ -331,7 +316,7 @@ def scan_kim2014_binding(
     assay_comments = (
         f"Kim et al. 2014 public MHC-I binding benchmark (PMID {pmid} / {src_meta['pmcid']}); "
         f"partition={BENCHMARK_PARTITION}; mixed IC50/EC50/KD nM values with preserved "
-        f"censoring operators."
+        f"censoring operators. {protocol_meta['context_note']}"
     )
 
     if provenance is not None:
@@ -530,7 +515,7 @@ def scan_kim2014_binding(
             "iedb_modifications": "",
             "source_organism": "",
             "species": "",
-            "host": cmeta["mhc_species"],
+            "host": "",
             "host_sex": "",
             "host_age": "",
             "host_geolocation": "",
@@ -586,6 +571,13 @@ def scan_kim2014_binding(
             "kim2014_raw_meas": raw_meas,
             "kim2014_raw_inequality": raw_ineq,
             "benchmark_partition": BENCHMARK_PARTITION,
+            "raw_qualifier": raw_ineq,
+            "qualifier_provenance": "reported_in_source_table",
+            "measurement_origin_status": "compiled_binding_benchmark",
+            "censoring_evidence_status": "reported_operator",
+            "kim2014_overlap_status": "",
+            "kim2014_source_lines": str(line_number),
+            "iedb_overlap_basis": "",
             "iedb_overlap_status": "not_checked",
             "iedb_overlap_assay_iris": "",
             "iedb_overlap_reference_iris": "",
@@ -620,193 +612,229 @@ def scan_kim2014_binding(
     return df
 
 
+class _Candidate(NamedTuple):
+    value: float
+    operator: str
+    basis: str
+    assay: str
+    reference: str
+    contributor: str
+    position: int
+
+
+def _tokens(frame: pd.DataFrame, name: str) -> pd.Series:
+    if name not in frame:
+        return pd.Series("", index=frame.index, dtype="string")
+    return frame[name].astype("string").fillna("").str.strip()
+
+
+def _identities(frame: pd.DataFrame) -> pd.Series:
+    raw = _tokens(frame, "mhc_restriction")
+    return raw.map({token: resolve_allele_identity(token) for token in raw.unique()}).fillna("")
+
+
+def _binding_candidates(frame: pd.DataFrame | None) -> dict[tuple[str, str], list[_Candidate]]:
+    from .model_training import _MOLAR_FACTORS_TO_NM, _standardize_binding_values
+
+    groups: dict[tuple[str, str], list[_Candidate]] = defaultdict(list)
+    if frame is None or frame.empty or "quantitative_value" not in frame:
+        return groups
+    units = _tokens(frame, "measurement_units")
+    keep = units.isin(_MOLAR_FACTORS_TO_NM) & _tokens(frame, "source").isin(["", "iedb", "cedar"])
+    for flag in ("has_ptm", "is_non_peptide_ligand"):
+        if flag in frame:
+            keep &= ~frame[flag].astype("boolean").fillna(False)
+    positions = np.flatnonzero(keep)
+    if not len(positions):
+        return groups
+    columns = (
+        "mhc_restriction",
+        "peptide",
+        "response_measured",
+        "measurement_units",
+        "measurement_inequality",
+        "quantitative_value",
+        "is_binding_assay",
+        "evidence_kind",
+        "source",
+        "assay_iri",
+        "reference_iri",
+        "pmid",
+        "provenance_id",
+    )
+    rows = frame[[c for c in columns if c in frame]].iloc[positions].reset_index(drop=True)
+    _standardize_binding_values(rows)
+    values = rows["standardized_value"].copy()
+    # Older callers supplied only a molar unit and no endpoint. A missing
+    # endpoint cannot authorize any #1392 paper override.
+    unnamed = _tokens(rows, "response_measured").eq("") & rows.binding_endpoint_family.ne(
+        "not_binding"
+    )
+    if unnamed.any():
+        values.loc[unnamed] = pd.to_numeric(
+            rows.loc[unnamed, "quantitative_value"], errors="coerce"
+        ) * _tokens(rows, "measurement_units")[unnamed].map(_MOLAR_FACTORS_TO_NM)
+    basis = rows["operator_review_status"].replace({"": "reported", "control": "reported"})
+    basis = basis.mask(
+        rows.normalized_inequality.eq("") & basis.eq("reported"), rows.censoring_status
+    )
+    for allele, peptide, value, op, why, assay, reference, pid, pos in zip(
+        _identities(rows),
+        _tokens(rows, "peptide").str.upper(),
+        values,
+        rows.normalized_inequality,
+        basis,
+        _tokens(rows, "assay_iri"),
+        _tokens(rows, "reference_iri"),
+        _tokens(rows, "provenance_id"),
+        positions,
+        strict=True,
+    ):
+        if allele and peptide and pd.notna(value) and math.isfinite(value) and value > 0:
+            groups[(allele, peptide)].append(
+                _Candidate(value, op, why, assay, reference, pid, int(pos))
+            )
+    return groups
+
+
+def _compare_candidates(
+    hits: list[_Candidate], value: float, operator: str, relative_tolerance: float
+) -> tuple[str, str, list[_Candidate], list[_Candidate]]:
+    """Return disposition, reason, best candidates and all possible benchmark overlaps."""
+    if not hits:
+        return "no_iedb_nm_overlap", "", [], []
+    exact, rounded, uncertain = [], [], []
+    same_value = False
+    for hit in hits:
+        delta = abs(hit.value - value)
+        if delta > max(1e-6, relative_tolerance * max(hit.value, value)):
+            continue
+        same_value = True
+        if not operator or not hit.operator:
+            uncertain.append(hit)
+        elif operator == hit.operator:
+            (exact if delta <= 1e-9 else rounded).append(hit)
+    candidates = exact + rounded + uncertain
+    chosen = exact or rounded
+    if chosen:
+        # Repeated appearances of the same identified observation count once.
+        # A tie between distinct assays cannot establish which supplied the
+        # benchmark observation. Redirecting to all can span frozen splits.
+        if len(chosen) > 1:
+            identities = {(h.contributor, h.assay, h.reference) for h in chosen}
+            if len(identities) > 1 or not (chosen[0].contributor or chosen[0].assay):
+                basis = "multiple_exact_targets" if exact else "multiple_rounded_targets"
+                return "iedb_multiple_candidates", basis, chosen, candidates
+        status = "confirmed_iedb_exact_match" if exact else "confirmed_iedb_rounded_match"
+        return status, ";".join(sorted({hit.basis for hit in chosen})), chosen, candidates
+    if uncertain:
+        basis = (
+            ";".join(sorted({hit.basis for hit in uncertain}))
+            if operator
+            else "kim_operator_unresolved"
+        )
+        return "iedb_operator_unresolved", basis, [], uncertain
+    reason = "different_operator" if same_value else "different_value"
+    return "iedb_pmhc_different_value_or_operator", reason, [], []
+
+
 def reconcile_kim2014_with_binding(
     kim_df: pd.DataFrame,
     binding_df: pd.DataFrame | None,
     *,
     relative_value_tolerance: float = 1e-4,
 ) -> pd.DataFrame:
-    """Annotate Kim 2014 rows with IEDB/CEDAR molar-affinity overlap provenance (#1167).
+    """Compare reported or reviewed operators and values without imputing equality.
 
-    Matches each Kim 2014 row against non-``kim2014`` molar binding rows in
-    ``binding_df`` (converted to ``nM``) on canonical ``(allele, peptide)``,
-    normalized censoring operator (``=`` / ``<`` / ``>``), and numeric value:
-
-    - ``unresolved_construct_not_matched``: ``mhcgnomes`` could not resolve the
-      reported MHC string (e.g. ``HLA-A3/11``).
-    - ``no_iedb_nm_overlap``: no molar ``nM`` measurement exists on the same
-      ``(allele, peptide)`` in ``binding_df``.
-    - ``confirmed_iedb_exact_match``: same ``(allele, peptide, operator)`` with
-      value agreeing within ``1e-9`` nM.
-    - ``confirmed_iedb_rounded_match``: same ``(allele, peptide, operator)``
-      with value agreeing within ``max(1e-6, relative_value_tolerance * max(|a|, |b|))``.
-    - ``iedb_pmhc_different_value_or_operator``: same ``(allele, peptide)``
-      exists in ``binding_df`` with a different value or censoring operator
-      (preserved as a distinct measurement, never overwritten).
+    Keep all matching pMHC locators for inspection. Only identical, known
+    operators qualify for redirects. Numeric matches within 1e-9 nM take
+    precedence over rounded matches within max(1e-6 nM, relative tolerance).
     """
+    from .measurement_operators import OPERATOR_STATUS
+    from .model_training import _MOLAR_FACTORS_TO_NM
+
     if relative_value_tolerance < 0 or not math.isfinite(relative_value_tolerance):
         raise ValueError("relative_value_tolerance must be finite and nonnegative")
-
     result = kim_df.copy()
+    columns = (
+        "iedb_overlap_status",
+        "iedb_overlap_basis",
+        "iedb_overlap_assay_iris",
+        "iedb_overlap_reference_iris",
+    )
     if result.empty:
-        for col in (
-            "iedb_overlap_status",
-            "iedb_overlap_assay_iris",
-            "iedb_overlap_reference_iris",
-        ):
+        for col in columns:
             result[col] = pd.Series(dtype="string")
         return result
 
-    if binding_df is None or binding_df.empty:
-        unres = (
-            result["construct_resolution_status"].astype("string").eq("unresolved_construct")
-            if "construct_resolution_status" in result.columns
-            else pd.Series(False, index=result.index)
-        )
-        result["iedb_overlap_status"] = pd.Series(
-            np.where(unres, "unresolved_construct_not_matched", "no_iedb_nm_overlap"),
-            index=result.index,
-            dtype="string",
-        )
-        result["iedb_overlap_assay_iris"] = pd.Series("", index=result.index, dtype="string")
-        result["iedb_overlap_reference_iris"] = pd.Series("", index=result.index, dtype="string")
-        return result
-
-    bind = binding_df
-    if "source" in bind.columns:
-        bind = bind[~bind["source"].astype("string").fillna("").eq(DATASET_NAME)]
-
-    iedb_by_pmhc: dict[tuple[str, str], list[tuple[str, float, str, str, str]]] = {}
-    if not bind.empty and "measurement_units" in bind.columns:
-        b_units = bind["measurement_units"].astype("string").fillna("").str.strip()
-        b_mult = b_units.map(_MOLAR_TO_NM)
-        molar_mask = b_mult.notna()
-        if molar_mask.any():
-            b_molar = bind.loc[molar_mask]
-            b_vals = (
-                pd.to_numeric(b_molar["quantitative_value"], errors="coerce")
-                * b_mult.loc[molar_mask].to_numpy(dtype=np.float64)
-                if "quantitative_value" in b_molar.columns
-                else pd.Series(np.nan, index=b_molar.index, dtype="float64")
-            )
-            b_rest = b_molar["mhc_restriction"].astype("string").fillna("").str.strip()
-            b_id_map = {raw: resolve_allele_identity(raw) for raw in b_rest.unique()}
-            b_ids = b_rest.map(b_id_map)
-            b_peps = b_molar["peptide"].astype("string").fillna("").str.strip().str.upper()
-            b_ineqs = (
-                b_molar["measurement_inequality"]
-                .astype("string")
-                .fillna("")
-                .map(_normalize_operator)
-                if "measurement_inequality" in b_molar.columns
-                else pd.Series("=", index=b_molar.index, dtype="string")
-            )
-            b_assay = (
-                b_molar["assay_iri"].astype("string").fillna("").str.strip()
-                if "assay_iri" in b_molar.columns
-                else pd.Series("", index=b_molar.index, dtype="string")
-            )
-            b_ref = (
-                b_molar["reference_iri"].astype("string").fillna("").str.strip()
-                if "reference_iri" in b_molar.columns
-                else pd.Series("", index=b_molar.index, dtype="string")
-            )
-            b_prov = (
-                b_molar["provenance_id"].astype("string").fillna("").str.strip()
-                if "provenance_id" in b_molar.columns
-                else pd.Series("", index=b_molar.index, dtype="string")
-            )
-            for aid, pep, op, val_nm, airi, riri, pid in zip(
-                b_ids.tolist(),
-                b_peps.tolist(),
-                b_ineqs.tolist(),
-                b_vals.tolist(),
-                b_assay.tolist(),
-                b_ref.tolist(),
-                b_prov.tolist(),
-                strict=False,
-            ):
-                if aid and pep and pd.notna(val_nm) and math.isfinite(float(val_nm)):
-                    iedb_by_pmhc.setdefault((aid, pep), []).append(
-                        (str(op), float(val_nm), str(airi), str(riri), str(pid))
-                    )
-
-    k_rest = result["mhc_restriction"].astype("string").fillna("").str.strip()
-    k_id_map = {raw: resolve_allele_identity(raw) for raw in k_rest.unique()}
-    k_ids = k_rest.map(k_id_map)
-    k_peps = result["peptide"].astype("string").fillna("").str.strip().str.upper()
-    k_vals = pd.to_numeric(result["quantitative_value"], errors="coerce")
-    k_ops = result["measurement_inequality"].astype("string").fillna("").map(_normalize_operator)
-    k_cstatus = (
-        result["construct_resolution_status"].astype("string").fillna("")
-        if "construct_resolution_status" in result.columns
-        else pd.Series("", index=result.index, dtype="string")
+    groups = _binding_candidates(binding_df)
+    operators = _tokens(result, "measurement_inequality").replace({"≤": "<=", "≥": ">="})
+    operators = operators.where(operators.isin(OPERATOR_STATUS), "")
+    numbers = pd.to_numeric(result["quantitative_value"], errors="coerce")
+    # A legacy projection may omit this column. The public contract fixes
+    # its unit at nM. An explicit missing or unsupported unit cannot match.
+    factors = (
+        _tokens(result, "measurement_units").map(_MOLAR_FACTORS_TO_NM)
+        if "measurement_units" in result
+        else pd.Series(1.0, index=result.index)
     )
-
-    statuses: list[str] = []
-    assay_iris_out: list[str] = []
-    ref_iris_out: list[str] = []
-    matched_prov_targets: list[list[str]] = []
-
-    for aid, pep, op, val_nm, cstat in zip(
-        k_ids.tolist(),
-        k_peps.tolist(),
-        k_ops.tolist(),
-        k_vals.tolist(),
-        k_cstatus.tolist(),
-        strict=False,
+    decisions = []
+    targets: list[list[str]] = []
+    overlap: dict[int, set[tuple[str, str]]] = defaultdict(set)
+    for allele, peptide, status, value, factor, op, line in zip(
+        _identities(result),
+        _tokens(result, "peptide").str.upper(),
+        _tokens(result, "construct_resolution_status"),
+        numbers,
+        factors,
+        operators,
+        _tokens(result, "source_line_number"),
+        strict=True,
     ):
-        if cstat == "unresolved_construct" or not aid:
-            statuses.append("unresolved_construct_not_matched")
-            assay_iris_out.append("")
-            ref_iris_out.append("")
-            matched_prov_targets.append([])
+        if status == "unresolved_construct" or not allele:
+            decisions.append(("unresolved_construct_not_matched", "", "", ""))
+            targets.append([])
             continue
-        hits = iedb_by_pmhc.get((aid, pep))
-        if not hits:
-            statuses.append("no_iedb_nm_overlap")
-            assay_iris_out.append("")
-            ref_iris_out.append("")
-            matched_prov_targets.append([])
+        if pd.isna(factor):
+            decisions.append(("incompatible_kim_unit", "unsupported_unit", "", ""))
+            targets.append([])
             continue
+        value *= factor
+        hits = groups.get((allele, peptide), [])
+        if pd.isna(value) or not math.isfinite(value) or value <= 0:
+            raise ValueError("Invalid Kim quantitative value")
+        disposition, basis, matched, candidates = _compare_candidates(
+            hits, value, op, relative_value_tolerance
+        )
+        decisions.append(
+            (
+                disposition,
+                basis,
+                ";".join(sorted({h.assay for h in hits if h.assay})),
+                ";".join(sorted({h.reference for h in hits if h.reference})),
+            )
+        )
+        targets.append(
+            []
+            if disposition == "iedb_multiple_candidates"
+            else list(dict.fromkeys(h.contributor for h in matched if h.contributor))
+        )
+        for hit in candidates:
+            why = (
+                disposition
+                if hit in matched
+                else (
+                    "iedb_operator_unresolved"
+                    if not op or not hit.operator
+                    else "rounded_alternative"
+                )
+            )
+            overlap[hit.position].add((line, why))
 
-        assay_iris_out.append(";".join(sorted({h[2] for h in hits if h[2]})))
-        ref_iris_out.append(";".join(sorted({h[3] for h in hits if h[3]})))
-
-        v_f = float(val_nm)
-        exact_pids = [h[4] for h in hits if h[0] == op and abs(h[1] - v_f) <= 1e-9 and h[4]]
-        if any(h[0] == op and abs(h[1] - v_f) <= 1e-9 for h in hits):
-            statuses.append("confirmed_iedb_exact_match")
-            matched_prov_targets.append(list(dict.fromkeys(exact_pids)))
-            continue
-
-        close_pids = [
-            h[4]
-            for h in hits
-            if h[0] == op
-            and abs(h[1] - v_f) <= max(1e-6, relative_value_tolerance * max(abs(h[1]), abs(v_f)))
-            and h[4]
-        ]
-        if any(
-            h[0] == op
-            and abs(h[1] - v_f) <= max(1e-6, relative_value_tolerance * max(abs(h[1]), abs(v_f)))
-            for h in hits
-        ):
-            statuses.append("confirmed_iedb_rounded_match")
-            matched_prov_targets.append(list(dict.fromkeys(close_pids)))
-            continue
-
-        statuses.append("iedb_pmhc_different_value_or_operator")
-        matched_prov_targets.append([])
-
-    result["iedb_overlap_status"] = pd.Series(statuses, index=result.index, dtype="string")
-    result["iedb_overlap_assay_iris"] = pd.Series(
-        assay_iris_out, index=result.index, dtype="string"
-    )
-    result["iedb_overlap_reference_iris"] = pd.Series(
-        ref_iris_out, index=result.index, dtype="string"
-    )
-    result.attrs["_matched_prov_targets"] = matched_prov_targets
+    for col, items in zip(columns, zip(*decisions, strict=True), strict=True):
+        result[col] = pd.Series(items, index=result.index, dtype="string")
+    result.attrs["_matched_prov_targets"] = targets
+    result.attrs["_kim_overlap"] = dict(overlap)
     return result
 
 
@@ -815,6 +843,7 @@ def deduplicate_kim2014_against_binding(
     binding_df: pd.DataFrame | None,
     *,
     provenance=None,
+    annotate_binding: bool = False,
     relative_value_tolerance: float = 1e-4,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Reconcile Kim 2014 against ``binding_df``, dropping only verified duplicates (#1167).
@@ -824,6 +853,8 @@ def deduplicate_kim2014_against_binding(
     the matching IEDB ``provenance_id`` via ``supplementary_overlap`` while
     retaining all novel pMHC pairs, all distinct value/operator measurements on
     shared pMHC pairs, and unresolved records (for explicit accounting).
+    The builder sets ``annotate_binding`` to add reverse benchmark links to
+    ``binding_df`` in place for exclusion, retaining its own source attribution.
     """
     reconciled = reconcile_kim2014_with_binding(
         kim_df, binding_df, relative_value_tolerance=relative_value_tolerance
@@ -834,22 +865,34 @@ def deduplicate_kim2014_against_binding(
 
     n_redirect_links = 0
     matched_targets: list[list[str]] = reconciled.attrs.pop("_matched_prov_targets", [])
-    if (
-        dup_mask.any()
-        and provenance is not None
-        and "provenance_id" in reconciled.columns
-        and len(matched_targets) == len(reconciled)
-    ):
-        prov_ids = reconciled["provenance_id"].astype("string").fillna("").str.strip().tolist()
-        for is_dup, src_pid, tgt_list in zip(
-            dup_mask.tolist(), prov_ids, matched_targets, strict=False
-        ):
-            if not is_dup or not src_pid:
+    overlap = reconciled.attrs.pop("_kim_overlap", {})
+    if annotate_binding and binding_df is not None:
+        lines = np.full(len(binding_df), "", dtype=object)
+        statuses = np.full(len(binding_df), "", dtype=object)
+        for position, links in overlap.items():
+            lines[position] = ";".join(sorted({line for line, _ in links if line}))
+            statuses[position] = ";".join(sorted({why for _, why in links}))
+        binding_df["kim2014_source_lines"] = pd.array(lines, dtype="string")
+        binding_df["kim2014_overlap_status"] = pd.array(statuses, dtype="string")
+
+    if dup_mask.any() and provenance is not None:
+        prov_ids = _tokens(reconciled, "provenance_id").tolist()
+        missing = np.zeros(len(reconciled), dtype=bool)
+        redirected: set[tuple[str, str]] = set()
+        for pos in np.flatnonzero(dup_mask):
+            src_pid = prov_ids[pos]
+            destinations = [pid for pid in matched_targets[pos] if pid != src_pid]
+            if not src_pid or not destinations:
+                missing[pos] = True
                 continue
-            for tgt_pid in tgt_list:
-                if src_pid != tgt_pid:
+            for tgt_pid in destinations:
+                if (src_pid, tgt_pid) not in redirected:
                     provenance.redirect(src_pid, tgt_pid, "supplementary_overlap")
-                    n_redirect_links += 1
+                    redirected.add((src_pid, tgt_pid))
+        n_redirect_links = len(redirected)
+        reconciled.loc[missing, "iedb_overlap_status"] = "iedb_provenance_unresolved"
+        reconciled.loc[missing, "iedb_overlap_basis"] = "missing_contributor_link"
+        dup_mask &= ~missing
 
     retained = reconciled.loc[~dup_mask].reset_index(drop=True)
     status_counts = {
@@ -876,6 +919,9 @@ def deduplicate_kim2014_against_binding(
         "n_dropped_verified_duplicates": int(dup_mask.sum()),
         "n_unresolved_rows": int(unres_mask.sum()),
         "n_provenance_redirect_links": n_redirect_links,
+        "n_benchmark_overlap_rows": len(overlap),
+        "n_operator_unresolved_rows": status_counts.get("iedb_operator_unresolved", 0),
+        "n_ambiguous_rows": status_counts.get("iedb_multiple_candidates", 0),
         "by_iedb_overlap_status": status_counts,
         "by_operator": by_operator,
         "normalization_collisions": kim_df.attrs.get("normalization_collisions", {}),

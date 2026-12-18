@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from hitlist.kim2014 import (
     BENCHMARK_PARTITION,
@@ -82,7 +83,7 @@ def test_kim2014_scan_reconcile_dedup_and_benchmark_exclusion(tmp_path: Path) ->
                 "mhc_restriction": "HLA-A*02:01",
                 "peptide": "AAAAAAAAA",
                 "measurement_units": "uM",  # 20.001 uM = 20001 nM (5e-5 rel diff -> rounded match)
-                "measurement_inequality": ">=",
+                "measurement_inequality": ">",
                 "quantitative_value": 20.001,
                 "assay_iri": "http://www.iedb.org/assay/2",
                 "reference_iri": "http://www.iedb.org/reference/2",
@@ -173,3 +174,190 @@ def test_kim2014_scan_reconcile_dedup_and_benchmark_exclusion(tmp_path: Path) ->
         sel_excl.excluded["exclusion_reason"]
         == f"benchmark_partition_excluded:{BENCHMARK_PARTITION}"
     ).all()
+
+
+def _measurement(sign, value=500.0, **overrides):
+    return {
+        "source": "iedb",
+        "peptide": "SIINFEKL",
+        "mhc_restriction": "HLA-A*02:01",
+        "quantitative_value": value,
+        "measurement_units": "nM",
+        "measurement_inequality": sign,
+        "response_measured": "dissociation constant KD (~IC50)",
+        "provenance_id": "target",
+        **overrides,
+    }
+
+
+def test_operators_remain_distinct_for_both_tolerances_and_missing_columns():
+    signs = ["<", "<=", "=", ">=", ">", "", None, "?", "≤", "≥"]
+    aliases = {"≤": "<=", "≥": ">="}
+    for value, suffix in [(500, "exact"), (500.01, "rounded")]:
+        left, right, expected = [], [], []
+        for i, a in enumerate(signs):
+            for j, b in enumerate(signs):
+                # Different keys prevent alternate matches from masking the comparison.
+                key = f"test-{i}-{j}"
+                left.append(_measurement(a, peptide=key))
+                right.append(_measurement(b, value, peptide=key))
+                if a in ("", None, "?") or b in ("", None, "?"):
+                    expected.append("iedb_operator_unresolved")
+                elif aliases.get(a, a) == aliases.get(b, b):
+                    expected.append(f"confirmed_iedb_{suffix}_match")
+                else:
+                    expected.append("iedb_pmhc_different_value_or_operator")
+        q = reconcile_kim2014_with_binding(pd.DataFrame(left), pd.DataFrame(right))
+        assert q.iedb_overlap_status.tolist() == expected
+        assert q.measurement_inequality.fillna("").tolist() == [
+            r["measurement_inequality"] or "" for r in left
+        ]
+    raw = pd.DataFrame([_measurement("=")])
+    absent = raw.drop(columns="measurement_inequality")
+    for a, b in [(raw, absent), (absent, raw), (absent, absent)]:
+        r = reconcile_kim2014_with_binding(a, b)
+        assert r.iedb_overlap_status.item() == "iedb_operator_unresolved"
+
+
+def test_reviewed_operator_identity_and_competing_targets():
+    from unittest.mock import Mock
+
+    left = pd.DataFrame([_measurement("<", provenance_id="kim", source_line_number=7)] * 2)
+    left.loc[1, "provenance_id"] = "kim2"
+    left.loc[1, "source_line_number"] = 9
+    reviewed = _measurement("", assay_iri="http://www.iedb.org/assay/1270319", pmid=16210659)
+    candidates = pd.DataFrame(
+        [
+            reviewed,
+            reviewed,
+            _measurement("<", 500.002, provenance_id="rounded"),
+            _measurement("=", provenance_id="point"),
+            _measurement("", provenance_id="unknown"),
+            _measurement("<", provenance_id="modified", has_ptm=True),
+            _measurement("<", provenance_id="unrelated", source="another"),
+        ]
+    )
+    original = candidates.copy()
+    prov = Mock()
+    retained, summary = deduplicate_kim2014_against_binding(
+        left, candidates, provenance=prov, annotate_binding=True
+    )
+    assert retained.empty
+    assert summary["n_provenance_redirect_links"] == 2
+    assert [c.args for c in prov.redirect.call_args_list] == [
+        ("kim", "target", "supplementary_overlap"),
+        ("kim2", "target", "supplementary_overlap"),
+    ]
+    pd.testing.assert_frame_equal(candidates[original.columns], original)
+    assert candidates.kim2014_overlap_status.tolist() == [
+        "confirmed_iedb_exact_match",
+        "confirmed_iedb_exact_match",
+        "rounded_alternative",
+        "",
+        "iedb_operator_unresolved",
+        "",
+        "",
+    ]
+    assert candidates.kim2014_source_lines.tolist() == ["7;9", "7;9", "7;9", "", "7;9", "", ""]
+    selection = prepare_affinity_training_data(
+        candidates.iloc[:5], species=None, exclude_benchmark_partitions=[BENCHMARK_PARTITION]
+    )
+    assert selection.accepted.provenance_id.tolist() == ["point"]
+    assert len(selection.excluded) == 4
+
+    drift = pd.DataFrame([{**reviewed, "pmid": 1}])
+    out = reconcile_kim2014_with_binding(left, drift)
+    assert out.iedb_overlap_basis.eq("comparison_mismatch").all()
+    assert out.iedb_overlap_status.eq("iedb_operator_unresolved").all()
+
+
+def test_missing_provenance_never_drops_a_contributor():
+    from unittest.mock import Mock
+
+    for source, target in [("kim", ""), ("", "iedb"), ("self", "self")]:
+        prov = Mock()
+        retained, summary = deduplicate_kim2014_against_binding(
+            pd.DataFrame([_measurement("=", provenance_id=source)]),
+            pd.DataFrame([_measurement("=", provenance_id=target)]),
+            provenance=prov,
+        )
+        assert summary["n_dropped_verified_duplicates"] == 0
+        assert retained.iedb_overlap_status.item() == "iedb_provenance_unresolved"
+        prov.redirect.assert_not_called()
+
+
+def test_compilation_context_and_explicit_limits_survive_selection(tmp_path):
+    from hitlist.training_corpus import _harmonize_binding_like_frame
+
+    raw = scan_kim2014_binding(
+        _write_synthetic_kim2014(tmp_path / "input.tsv"), verify_pinned_digest=False
+    )
+    assert raw.assay_comments.str.contains("PMC4111843").all()
+    assert raw.host.eq("").all() and raw.assay_method.eq("").all()
+    kim = prepare_affinity_training_data(raw, species=None).accepted
+    assert kim.assay_preparation.eq("unknown").all()
+    assert kim.measurement_origin_status.eq("compiled_binding_benchmark").all()
+    assert kim.source.eq("kim2014").all()
+    assert kim.raw_measurement_inequality.eq(kim.kim2014_raw_inequality).all()
+    supplied = _measurement(
+        "<=",
+        assay_method="cellular MHC/direct/fluorescence",
+        condition_id="c1",
+        culture_condition="reported",
+        lod_value=500.0,
+        lod_unit="nM",
+        limit_scope="assay",
+    )
+    selected = prepare_affinity_training_data(
+        pd.DataFrame([supplied, _measurement("<")]), species=None
+    )
+    out = _harmonize_binding_like_frame(selected.accepted, "cellular_mhc_binding")
+    assert out.loc[0, "condition_id"] == "c1" and out.loc[0, "culture_condition"] == "reported"
+    assert out.loc[0, "limit_scope"] == "assay" and out.loc[0, "lod_unit"] == "nM"
+    assert out.loc[0, "lod_basis"] == "reported_lod"
+    assert out.loc[1, "lod_basis"] != "reported_lod"
+    excluded = prepare_affinity_training_data(
+        pd.DataFrame([supplied]), species=None, allow_censored=False
+    ).excluded
+    assert excluded.assay_method.item() == supplied["assay_method"]
+    assert excluded.condition_id.item() == "c1" and excluded.lod_value.item() == 500
+    assert excluded.normalized_inequality.item() == "<="
+
+
+def test_unit_conversion_and_incompatible_endpoints():
+    kim = pd.DataFrame([_measurement("<=", 0.5, measurement_units="µM")])
+    target = pd.DataFrame([_measurement("≤")])
+    result = reconcile_kim2014_with_binding(kim, target)
+    assert result.iedb_overlap_status.item() == "confirmed_iedb_exact_match"
+    assert result.quantitative_value.item() == 0.5
+    for unit in ("", "min", "log10(IC50)"):
+        candidate = pd.DataFrame([_measurement("<=", measurement_units=unit)])
+        assert len(deduplicate_kim2014_against_binding(candidate, target)[0]) == 1
+        assert len(deduplicate_kim2014_against_binding(kim, candidate)[0]) == 1
+    target["response_measured"] = "half life"
+    assert len(deduplicate_kim2014_against_binding(kim, target)[0]) == 1
+
+
+@pytest.mark.parametrize("value,kind", [(500, "exact"), (500.01, "rounded")])
+def test_equal_best_assays_remain_separate_and_excludable(value, kind):
+    from unittest.mock import Mock
+
+    left = pd.DataFrame([_measurement("=", provenance_id="kim", source_line_number=8)])
+    right = pd.DataFrame(
+        [_measurement("=", value, provenance_id=pid, assay_iri=pid) for pid in ("a", "b")]
+    )
+    prov = Mock()
+    retained, summary = deduplicate_kim2014_against_binding(
+        left, right, provenance=prov, annotate_binding=True
+    )
+    prov.redirect.assert_not_called()
+    assert summary["n_ambiguous_rows"] == 1 and summary["n_provenance_redirect_links"] == 0
+    assert retained.provenance_id.item() == "kim"
+    assert retained.iedb_overlap_basis.item() == f"multiple_{kind}_targets"
+    assert right.kim2014_source_lines.eq("8").all()
+    assert right.kim2014_overlap_status.eq("iedb_multiple_candidates").all()
+    excluded = prepare_affinity_training_data(
+        right, species=None, exclude_benchmark_partitions=[BENCHMARK_PARTITION]
+    )
+    assert excluded.accepted.empty
+    assert excluded.excluded.provenance_id.tolist() == ["a", "b"]

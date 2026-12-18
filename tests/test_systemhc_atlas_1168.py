@@ -301,7 +301,9 @@ def test_systemhc_project_map_reconciliation_all_23_ids_1217() -> None:
     """#1217: Verify reconciled 23-ID project map, disputed v1 accessions, and role separation."""
     contract = load_systemhc_atlas_contract()
     assert contract["schema_version"] == 2
-    assert contract["revision"] == "systemhc_atlas_180409_v2"
+    assert contract["revision"] == "systemhc_atlas_180409_v3"
+    assert contract["source"]["atlas_pmid"] == 28985418
+    assert contract["source"]["atlas_doi"] == "10.1093/nar/gkx664"
 
     datasets = contract["datasets"]
     assert len(datasets) == 23

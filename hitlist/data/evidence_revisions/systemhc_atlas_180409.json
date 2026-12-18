@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": "systemhc_atlas_180409_v2",
+  "revision": "systemhc_atlas_180409_v3",
   "source": {
     "dataset": "systemhc_atlas",
     "build_tag": "180409_master_final",
@@ -10,7 +10,7 @@
     "sha256": "3db7aaa297f03ff201f46d06e6a2702ce07038aef89593d15604feb315d4164a",
     "size_bytes": 15703955,
     "atlas_pmid": 28985418,
-    "atlas_doi": "10.1093/nar/gkx936",
+    "atlas_doi": "10.1093/nar/gkx664",
     "atlas_citation": "Shao W, Pedrioli PGA, Wolski W, et al. The SysteMHC Atlas project. Nucleic Acids Res. 2018;46(D1):D1237-D1247.",
     "atlas_v231201_catalogue_url": "https://systemhc.sjtu.edu.cn/datasets",
     "license": "CC-BY-4.0 / public ProteomeXchange MS reanalyses archived in openvax/mhcflurry pan-dev1",
