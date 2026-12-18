@@ -1,5 +1,36 @@
 # Active Hitlist Tasks
 
+## #1392 Measurement operators and IEDB reconciliation (2.164.0)
+
+- [x] Pin the CSV, API and v12 snapshots. Reproduce the 1,847 differences by
+  assay, reference, measurement kind and split. Check the 14 comparison controls.
+- [x] Cross-check provider claims against available table evidence. Retain raw
+  fields, provider value/unit/operator, reviewed operator and source locator.
+  Leave unsupported or conflicting signs unresolved. Guard joins against drift.
+- [x] Expose exact values, strict/inclusive bounds in either direction, and
+  unreported operators through qualification, training exports and dataset access.
+  Keep equality imputation opt-in and separate from observed exact values.
+- [x] Test both lower controls, unit conversion, unknowns, drift, policy and raw
+  provenance. Replay the audit by split and document the public contract and
+  upstream discrepancy in the PR. Run format, lint and focused regressions.
+Release verification requires green CI, both full test phases, a clean-main
+build and inspection of the published wheel and source archive.
+
+### Review
+
+The December 18 API response matches the December 17 digest. Replaying all
+1,847 affected IDs and 69 controls against the binding bundle preserved the
+v12 values, units and endpoints. Of the previous equalities, 89 have reviewed
+strict upper bounds, 119 are intervals, one has contradictory signs (#1524)
+and 1,638 have provider evidence pending paper verification. Three validation
+and one test observation gain a resolved limit. All 447 affected evaluation
+rows leave exact-only selection. No split assignments were changed.
+
+Formatting, lint and 64 focused tests passed. The local full-suite memory guard
+declined twice. Both full test phases run on the hosted release builder. The
+upstream report is a draft in the PR only. Track the separate benchmark
+duplicate matching issue under #1622.
+
 ## #1573 Mötz and Halabi comparator direction (2.163.1)
 
 - [x] Check the source design against Mötz §§2.5 and 3.2, Halabi Results and S1–S6,

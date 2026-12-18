@@ -83,6 +83,8 @@ def test_load_binding_dataset_clean_and_unit_standardization(tmp_path):
         "measurement_kind",
         "value_nm",
         "inequality",
+        "measurement_relation",
+        "operator_review_status",
         "qualitative",
         "pmid",
         "source",
@@ -92,6 +94,7 @@ def test_load_binding_dataset_clean_and_unit_standardization(tmp_path):
     assert df.loc[0, "measurement_kind"] == "ic50"
     assert df.loc[0, "value_nm"] == pytest.approx(12.5)
     assert df.loc[0, "inequality"] == "="
+    assert df.measurement_relation.tolist() == ["exact", "lower_bound", "unavailable"]
     # 0.5 uM converted linearly to 500 nM
     assert df.loc[1, "measurement_kind"] == "kd"
     assert df.loc[1, "value_nm"] == pytest.approx(500.0)

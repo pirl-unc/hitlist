@@ -875,6 +875,9 @@ def review_binding_censoring(
         return result
 
     raw_ineq = _pick_series(result, ("raw_measurement_inequality", "measurement_inequality"))
+    # Reviewed signs supersede the raw token for the limit screen only.
+    reviewed = _pick_series(result, ("reviewed_measurement_inequality",))
+    raw_ineq = raw_ineq.where(reviewed.eq(""), reviewed).replace({"≤": "<=", "≥": ">="})
     vals = _pick_numeric_series(result, ("measurement_value", "quantitative_value"))
     units = _pick_series(result, ("measurement_unit", "measurement_units"))
     mhcs = _pick_series(result, ("mhc_restriction", "reported_mhc_restriction", "allele"))

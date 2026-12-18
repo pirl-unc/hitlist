@@ -54,6 +54,7 @@ from .lineage import (
     attach_lineage,
     attach_lineage_applicability,
 )
+from .measurement_operators import OPERATOR_COLUMNS, OPERATOR_STATUS, resolve_binding_operators
 from .mhc_genotypes import infer_host_species, recover_mhc_genotypes_for_frame
 
 CANONICAL_AMINO_ACIDS: frozenset[str] = frozenset("ACDEFGHIKLMNPQRSTVWY")
@@ -365,6 +366,7 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
         result["unit_conversion_status"] = pd.Series(dtype="string")
         result["censoring_status"] = pd.Series(dtype="string")
         result["normalized_inequality"] = pd.Series(dtype="string")
+        resolve_binding_operators(result)
         if "study_id" not in result.columns:
             result["study_id"] = pd.Series(dtype="string")
         for col in (*UNIT_REVIEW_COLUMNS, *TARGET_REVIEW_COLUMNS):
@@ -376,6 +378,7 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
     responses = result.get("response_measured", empty_str).astype("string").fillna("").str.strip()
     units = result.get("measurement_units", empty_str).astype("string").fillna("").str.strip()
     ineqs = result.get("measurement_inequality", empty_str).astype("string").fillna("").str.strip()
+    ineqs = ineqs.replace({"≤": "<=", "≥": ">="})
     if "evidence_kind" in result.columns:
         is_binding = result["evidence_kind"].astype("string").fillna("").eq("binding")
     elif "is_binding_assay" in result.columns:
@@ -469,24 +472,9 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
             else:
                 censor_statuses.append("no_numeric_value")
             norm_ineqs.append("")
-        elif ineq == "":
-            censor_statuses.append("unreported_operator_numeric")
-            norm_ineqs.append("=")
-        elif ineq == "=":
-            censor_statuses.append("exact")
-            norm_ineqs.append("=")
-        elif ineq == "<":
-            censor_statuses.append("left_censored_lt")
-            norm_ineqs.append("<")
-        elif ineq == "<=":
-            censor_statuses.append("left_censored_lte")
-            norm_ineqs.append("<")
-        elif ineq == ">":
-            censor_statuses.append("right_censored_gt")
-            norm_ineqs.append(">")
-        elif ineq == ">=":
-            censor_statuses.append("right_censored_gte")
-            norm_ineqs.append(">")
+        elif ineq in OPERATOR_STATUS:
+            censor_statuses.append(OPERATOR_STATUS[ineq])
+            norm_ineqs.append(ineq)
         else:
             censor_statuses.append("unrecognized_inequality")
             norm_ineqs.append("")
@@ -521,6 +509,7 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
     result["normalized_inequality"] = pd.Series(
         np.array(norm_ineqs, dtype=object)[row_idx], index=result.index, dtype="string"
     )
+    resolve_binding_operators(result)
     if "method_review_status" not in result.columns and any(
         col in result.columns for col in ("reference_iri", "submission_id", "assay_comments")
     ):
@@ -579,8 +568,10 @@ def _prepare_quantitative_binding_task(
     prequalified_bundle_info: dict[str, object] | None = None,
     include_excluded: bool = True,
 ) -> TrainingTableSelection:
-    if blank_inequality_policy not in {"treat_as_exact", "exclude"}:
-        raise ValueError("blank_inequality_policy must be 'treat_as_exact' or 'exclude'")
+    if blank_inequality_policy not in {"preserve", "treat_as_exact", "exclude"}:
+        raise ValueError(
+            "blank_inequality_policy must be 'preserve', 'treat_as_exact' or 'exclude'"
+        )
     if min_peptide_length < 1 or max_peptide_length < min_peptide_length:
         raise ValueError("Invalid peptide length bounds")
     if not allowed_endpoints:
@@ -615,6 +606,7 @@ def _prepare_quantitative_binding_task(
             (
                 *METHOD_REVIEW_COLUMNS,
                 *CENSOR_REVIEW_COLUMNS,
+                *OPERATOR_COLUMNS,
                 *UNIT_REVIEW_COLUMNS,
                 *TARGET_REVIEW_COLUMNS,
                 *NETMHCSTABPAN_PROVENANCE_COLUMNS,
@@ -673,6 +665,7 @@ def _prepare_quantitative_binding_task(
         "measurement_inequality",
         "pmid",
         "reference_iri",
+        "assay_iri",
         "exclusion_reason",
         *[c for c in optional_source_cols if c not in {"mhc_restriction", "mhc_class"}],
     ]
@@ -690,6 +683,7 @@ def _prepare_quantitative_binding_task(
             "n_unique_studies": 0,
             "by_endpoint_family": {},
             "by_censoring_status": {},
+            "by_measurement_relation": {},
             "by_unit_qc_flag": {},
             "by_assay_preparation": {},
             "by_exclusion_reason": {},
@@ -757,6 +751,12 @@ def _prepare_quantitative_binding_task(
     )
     censor_statuses = qualified["censoring_status"].to_numpy(dtype=object)
     norm_ineqs = qualified["normalized_inequality"].to_numpy(dtype=object)
+    if blank_inequality_policy == "treat_as_exact" and allow_censored:
+        # Keep observed relation and censoring provenance independent of model policy.
+        impute = (censor_statuses == "unreported_operator_numeric") & qualified[
+            "operator_review_status"
+        ].isin(["", "control"]).to_numpy(dtype=bool)
+        norm_ineqs = np.where(impute, "=", norm_ineqs)
     std_vals = qualified["standardized_value"].to_numpy(dtype="float64")
     std_units = qualified["standardized_unit"].to_numpy(dtype=object)
 
@@ -848,7 +848,9 @@ def _prepare_quantitative_binding_task(
             continue
 
         cstatus = censor_statuses[idx]
-        if cstatus == "unreported_operator_numeric" and blank_inequality_policy == "exclude":
+        if cstatus in {"unreported_operator_numeric", "unresolved_operator"} and (
+            blank_inequality_policy == "exclude" or not allow_censored
+        ):
             reasons.append("unreported_inequality_excluded")
             resolved_alleles.append("")
             completeness_vals.append("")
@@ -1073,6 +1075,7 @@ def _prepare_quantitative_binding_task(
         "n_unique_studies": study_count,
         "by_endpoint_family": dict(sorted(Counter(accepted["measurement_kind"]).items())),
         "by_censoring_status": dict(sorted(Counter(accepted["censoring_status"]).items())),
+        "by_measurement_relation": dict(sorted(Counter(accepted["measurement_relation"]).items())),
         "by_unit_qc_flag": unit_qc_counts,
         "by_assay_preparation": dict(
             sorted(Counter(accepted["assay_preparation"].astype("string")).items())
@@ -1086,7 +1089,7 @@ def prepare_affinity_training_data(
     source: pd.DataFrame | str | Path,
     *,
     endpoints: tuple[str, ...] = MOLAR_AFFINITY_ENDPOINTS,
-    blank_inequality_policy: str = "treat_as_exact",
+    blank_inequality_policy: str = "preserve",
     allow_censored: bool = True,
     mhc_class: str | None = None,
     species: str | None = "Homo sapiens",
@@ -1115,10 +1118,12 @@ def prepare_affinity_training_data(
         IC50 training (Presto #110/#140) or keep ``MOLAR_AFFINITY_ENDPOINTS``
         when training pan-allele affinity ensembles.
     blank_inequality_policy
-        ``"treat_as_exact"`` (default) maps IEDB numeric rows whose inequality
-        operator was left blank to ``measurement_inequality == "="`` while
-        recording ``censoring_status == "unreported_operator_numeric"``;
-        ``"exclude"`` routes those rows to ``excluded``.
+        ``"preserve"`` (default) keeps unresolved operators blank. ``"exclude"``
+        drops these rows. ``"treat_as_exact"`` imputes equality only for ordinary
+        unreported signs, keeping ``measurement_relation="unreported"``.
+        Reviewed signs take precedence over all three policies.
+    allow_censored
+        Set to ``False`` for exact measurements only, including reviewed points.
     scorable_class_i_only
         When ``True``, restricts to two-field human classical class-Ia proteins
         accepted by MHCflurry ``Class1AffinityPredictor`` (recommend pairing
@@ -1169,7 +1174,7 @@ def prepare_stability_training_data(
     source: pd.DataFrame | str | Path,
     *,
     endpoints: tuple[str, ...] = STABILITY_ENDPOINTS,
-    blank_inequality_policy: str = "treat_as_exact",
+    blank_inequality_policy: str = "preserve",
     allow_censored: bool = True,
     mhc_class: str | None = None,
     species: str | None = "Homo sapiens",
@@ -1186,6 +1191,9 @@ def prepare_stability_training_data(
     include_excluded: bool = True,
 ) -> TrainingTableSelection:
     """Prepare pMHC stability rows (half-life in ``min``, Tm in ``celsius``) for Presto.
+
+    Operators follow :func:`prepare_affinity_training_data`, including blank
+    preservation by default and exact-only selection with ``allow_censored=False``.
 
     Literal ``0.0`` half-life rows (SPA nondetections / subthreshold dissociation)
     are routed to ``excluded`` with ``non_positive_measurement_value`` rather than

@@ -15,6 +15,86 @@ top-level `hitlist`) accepts either an in-memory `DataFrame` or a verified
 `TrainingTableSelection(accepted, excluded, summary)` tuple conserving 100% of
 candidate observations across `accepted` and `excluded`.
 
+## Exact values and bounds
+
+For affinity and stability, read `measurement_value` together with
+`measurement_inequality` and `measurement_relation`. For example, a numeric
+value of 500 nM can have any of these meanings.
+
+| Operator | Relation | Interpretation |
+| --- | --- | --- |
+| `=` | `exact` | A point estimate of 500 nM |
+| `<` | `upper_bound` | Below 500 nM |
+| `<=` | `upper_bound` | At or below 500 nM |
+| `>` | `lower_bound` | Above 500 nM |
+| `>=` | `lower_bound` | At or above 500 nM |
+| blank | `unreported` | The source supplied no sign and no review established one |
+| blank | `interval` | The number represents one edge of a published range |
+| blank | `conflict` | Evidence disagrees or the measurement identity has changed |
+
+“Exact” describes the reported relation. The point estimate can still have
+experimental uncertainty. Direction always applies to the measured number.
+An inequality alone gives no evidence for a detection limit. A row without
+a usable quantitative result has relation `unavailable` during qualification.
+
+```python
+selection = hitlist.prepare_affinity_training_data(binding)
+points = selection.accepted.query("measurement_relation == 'exact'")
+limits = selection.accepted.query("measurement_relation in ['upper_bound', 'lower_bound']")
+strict_upper = limits.query("measurement_inequality == '<'")
+```
+
+Both training selectors accept `allow_censored=False` for exact observations
+only. For points plus resolved bounds, use `blank_inequality_policy="exclude"`.
+Since 2.164.0 the default `"preserve"` keeps rows with unresolved signs and
+leaves their operator blank. For consumers that explicitly assume ordinary
+blank operators mean equality, `"treat_as_exact"` emits `=` but retains the
+`unreported` relation and `unreported_operator_numeric` censoring status.
+This option cannot override a reviewed sign, a pending API upper bound,
+an interval, a conflict or exact-only filtering. Regenerate older exports to
+use this policy. Avoid scoring an unresolved value as a point estimate.
+
+`qualify_binding_measurements` preserves the submitted operator and adds
+`normalized_inequality`. The narrow `load_binding_dataset` view calls the
+normalized field `inequality`. Both expose the relation and review status.
+A linear conversion preserves the sign including equality at the boundary.
+Unicode `≤` and `≥` normalize to `<=` and `>=`. The raw tokens survive in
+`raw_measurement_inequality` in the training tables.
+
+### IEDB operator evidence
+
+The [comparison](../hitlist/data/supplementary/iedb_measurement_operators.csv)
+and [source checksums and paper links](../hitlist/data/binding_operator_reviews.yaml)
+pin the [#1392 audit](https://github.com/pirl-unc/hitlist/issues/1392).
+`csv_*` records the shared frozen and December 15 CSV fields, `api_*` the
+December 18 query, and `v12_*` the prior exported operator, value, unit and
+partition. The partition is diagnostic only. Matching uses the IEDB assay ID,
+endpoint family, submitted sign, numeric value and unit before conversion.
+Reference identifiers are checked when supplied.
+
+The `provider_measurement_*` fields capture the API claim separately.
+`operator_review_status` distinguishes `reviewed`, `provider_only`, `interval`,
+`conflict`, `comparison_mismatch`, and unchanged comparison controls
+(`control`). Blank status means the assay has no matching comparison.
+Only a paper-backed sign populates `reviewed_measurement_inequality`.
+`operator_review_revision` identifies the comparison and `operator_evidence`
+records the supporting table or reason for withholding a sign when available.
+A changed unit, value, endpoint, operator or reference requires fresh review.
+
+| v12 split | Previous equalities | Reviewed `<` | Interval | Conflict | API only |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Train | 1,400 | 85 | 6 | 1 | 1,308 |
+| Validation | 227 | 3 | 0 | 0 | 224 |
+| Test | 220 | 1 | 113 | 0 | 106 |
+
+The comparison targeted API upper bounds. Its counts cannot estimate the rate
+of omitted signs across all blank operators. For example, the API and the
+indexed table disagree on the direction for 1621117
+([#1524](https://github.com/pirl-unc/hitlist/issues/1524)). Table 2 in
+[PMID 22537173](https://pmc.ncbi.nlm.nih.gov/articles/PMC7168511/#t2) supports
+`<120 min` for 1953301 and 1953302 alongside `>120 min` for 1953300 and
+`>240 min` for 1953303.
+
 ## Quantitative binding affinity (`nM`)
 
 `qualify_binding_measurements` classifies binding rows without dropping any rows,
@@ -43,16 +123,9 @@ standardized to `nM`:
   scales (for example `log10(IC50)` or unitless `qualitative binding` scores)
   are excluded with `nonlinear_or_unsupported_unit` or
   `endpoint_not_selected:...`, never exponentiated.
-- **Censoring and blank operators**: preserves `<`, `<=` (mapped to
-  `measurement_inequality="<"` with `censoring_status` `left_censored_lt` /
-  `left_censored_lte`) and `>`, `>=` (mapped to `">"` with
-  `right_censored_gt` / `right_censored_gte`). IEDB numeric rows whose operator
-  was left blank carry `censoring_status="unreported_operator_numeric"`;
-  `blank_inequality_policy="treat_as_exact"` (default) sets
-  `measurement_inequality="="` while keeping that provenance flag, and
-  `blank_inequality_policy="exclude"` routes them to `excluded`. Rows with an
-  inequality operator and no numeric value are excluded with
-  `operator_without_value`.
+- **Measurement operators** preserve strict and inclusive limits. A missing
+  operator stays blank by default. See [Exact values and bounds](#exact-values-and-bounds)
+  for selection policies and evidence fields.
 - **Allele completeness**:
   - `scorable_class_i_only=True` restricts to two-field human classical class-Ia
     proteins accepted by MHCflurry's `Class1AffinityPredictor`.

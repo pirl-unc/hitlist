@@ -48,7 +48,7 @@ def test_1204_preserves_verbatim_source_token_and_raw_vs_normalized_operators():
                 measurement_units="nM",
                 measurement_inequality="=",
             ),
-            # Blank raw operator (must stay "" in raw_measurement_inequality while normalized is "=")
+            # Blank raw operator (must stay "" in raw_measurement_inequality and remain unreported)
             _binding_row(
                 evidence_row_id="r_blank",
                 assay_iri="http://www.iedb.org/assay/2683440",
@@ -107,15 +107,15 @@ def test_1204_preserves_verbatim_source_token_and_raw_vs_normalized_operators():
 
     # Raw vs normalized operators and censoring_status preserved separately
     assert by_id.loc["r_blank", "raw_measurement_inequality"] == ""
-    assert by_id.loc["r_blank", "measurement_inequality"] == "="
+    assert by_id.loc["r_blank", "measurement_inequality"] == ""
     assert by_id.loc["r_blank", "censoring_status"] == "unreported_operator_numeric"
 
     assert by_id.loc["r_gte", "raw_measurement_inequality"] == ">="
-    assert by_id.loc["r_gte", "measurement_inequality"] == ">"
+    assert by_id.loc["r_gte", "measurement_inequality"] == ">="
     assert by_id.loc["r_gte", "censoring_status"] == "right_censored_gte"
 
     assert by_id.loc["r_lte", "raw_measurement_inequality"] == "<="
-    assert by_id.loc["r_lte", "measurement_inequality"] == "<"
+    assert by_id.loc["r_lte", "measurement_inequality"] == "<="
     assert by_id.loc["r_lte", "censoring_status"] == "left_censored_lte"
 
     # Kim 2014 strict "<" without LoD evidence stays a usable bound, NEVER reported_lod / below_lod

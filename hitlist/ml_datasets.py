@@ -52,6 +52,8 @@ _BINDING_DATASET_COLUMNS: tuple[str, ...] = (
     "measurement_kind",
     "value_nm",
     "inequality",
+    "measurement_relation",
+    "operator_review_status",
     "qualitative",
     "pmid",
     "source",
@@ -101,7 +103,7 @@ def load_binding_dataset(
 
     Returns columns:
     ``(peptide, allele, mhc_species, mhc_class, measurement_kind, value_nm,
-    inequality, qualitative, pmid, source)``.
+    inequality, measurement_relation, operator_review_status, qualitative, pmid, source)``.
     """
     from .curation import normalize_species
 
@@ -172,6 +174,8 @@ def load_binding_dataset(
                 dtype="float64",
             ),
             "inequality": qualified["normalized_inequality"].astype("string").fillna(""),
+            "measurement_relation": qualified["measurement_relation"],
+            "operator_review_status": qualified["operator_review_status"],
             "qualitative": qual_text,
             "pmid": (
                 pd.to_numeric(qualified["pmid"], errors="coerce").astype("Int64")

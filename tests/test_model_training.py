@@ -140,20 +140,20 @@ def test_qualify_binding_measurements_endpoints_units_censoring_and_non_binding(
     assert out.loc[1, "standardized_value"] == pytest.approx(250.0)
     assert out.loc[1, "unit_conversion_status"] == "linear_converted"
     assert out.loc[1, "censoring_status"] == "unreported_operator_numeric"
-    assert out.loc[1, "normalized_inequality"] == "="
+    assert out.loc[1, "normalized_inequality"] == ""
     assert out.loc[1, "donor_applicability"] == "applicable_unresolved"
 
-    # 500 pM -> 0.5 nM, <= -> <
+    # 500 pM -> 0.5 nM, retain <=
     assert out.loc[2, "standardized_value"] == pytest.approx(0.5)
     assert out.loc[2, "censoring_status"] == "left_censored_lte"
-    assert out.loc[2, "normalized_inequality"] == "<"
+    assert out.loc[2, "normalized_inequality"] == "<="
 
-    # 2.0 h -> 120.0 min, >= -> >
+    # 2.0 h -> 120.0 min, retain >=
     assert out.loc[3, "binding_endpoint_family"] == "half_life"
     assert out.loc[3, "standardized_value"] == pytest.approx(120.0)
     assert out.loc[3, "standardized_unit"] == "min"
     assert out.loc[3, "censoring_status"] == "right_censored_gte"
-    assert out.loc[3, "normalized_inequality"] == ">"
+    assert out.loc[3, "normalized_inequality"] == ">="
 
     # 58.5 °C -> 58.5 celsius
     assert out.loc[4, "binding_endpoint_family"] == "thermal_stability"
@@ -276,7 +276,7 @@ def test_prepare_affinity_and_stability_policies_and_row_conservation():
     assert len(mhcflurry_sel.accepted) + len(mhcflurry_sel.excluded) == 11
     assert list(mhcflurry_sel.accepted["allele"]) == ["HLA-A*02:01", "HLA-A*02:01", "HLA-A*02:01"]
     assert list(mhcflurry_sel.accepted["measurement_value"]) == pytest.approx([12.0, 50.0, 5000.0])
-    assert list(mhcflurry_sel.accepted["measurement_inequality"]) == ["=", "=", ">"]
+    assert list(mhcflurry_sel.accepted["measurement_inequality"]) == ["=", "", ">"]
     assert list(mhcflurry_sel.accepted["censoring_status"]) == [
         "exact",
         "unreported_operator_numeric",
