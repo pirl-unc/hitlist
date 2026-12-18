@@ -102,6 +102,40 @@ def test_parse_halabi_2021_chicken_blb2(tmp_path: Path):
     assert len(ingest_processing_assay_dataset("halabi_2021_chicken_blb2", tmp_path)) == 2
 
 
+def test_halabi_controls_require_a_measured_same_year_baseline(tmp_path: Path):
+    # Only S3 and S4 share S2's 2019 experiment.
+    for suffix in range(15, 21):
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        assert ws is not None
+        ws.append(["Sequence"])
+        if suffix != 16:
+            ws.append(["NPFVTSDRMKLAQST"])
+        wb.save(tmp_path / f"pbio.3001057.s{suffix:03d}.xlsx")
+
+    without_baseline = parse_halabi_2021_chicken_blb2(tmp_path)
+    assert len(without_baseline) == 5
+    assert without_baseline["control_arm_id"].eq("").all()
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.append(["Sequence"])
+    ws.append(["NPFVTSDRMKLAQST"])
+    wb.save(tmp_path / "pbio.3001057.s016.xlsx")
+    measured = parse_halabi_2021_chicken_blb2(tmp_path)
+    assert len(measured) == 6
+    baseline = "m11_b2_2019_uninfected"
+    assert measured.set_index("arm_id")["control_arm_id"].to_dict() == {
+        "m11_b2_2018_rb1b": "",
+        baseline: "",
+        "m11_b2_2019_rb1b": baseline,
+        "m11_b2_2019_cvi988": baseline,
+        "m11_b2_2020_rb1b": "",
+        "m11_b2_2020_cvi988": "",
+    }
+
+
 def test_parse_harrison_2026_chicken_bf2_2101(tmp_path: Path):
     wb = openpyxl.Workbook()
     ws = wb.active

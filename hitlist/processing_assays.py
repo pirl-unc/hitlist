@@ -4820,6 +4820,11 @@ def parse_halabi_2021_chicken_blb2(source_dir: str | Path) -> pd.DataFrame:
 
     src = Path(source_dir)
     reg = load_processing_assays_registry().get("halabi_2021_chicken_blb2", {})
+    controls = {
+        asset["filename"]: asset["control_arm_id"]
+        for asset in reg.get("source_assets", ())
+        if asset.get("control_arm_id")
+    }
     pmid = int(reg.get("pmid", 33901176))
     doi = str(reg.get("doi") or "10.1371/journal.pbio.3001057")
     study_label = str(
@@ -4906,9 +4911,7 @@ def parse_halabi_2021_chicken_blb2(source_dir: str | Path) -> pd.DataFrame:
                         "mhc_allele_set": "Gaga-BLB1*02:01;Gaga-BLB2*02:01",
                         "contrast_group_id": "halabi_2021_m11_b2_bursal_b",
                         "arm_id": arm_id,
-                        "control_arm_id": ""
-                        if arm_id == "m11_b2_2019_uninfected"
-                        else "m11_b2_2019_uninfected",
+                        "control_arm_id": controls.get(filename, ""),
                         "perturbation_target": infection_state,
                         "perturbation_mode": "none" if "uninfected" in arm_id else "other",
                         "peptide": pep,
@@ -4935,6 +4938,11 @@ def parse_halabi_2021_chicken_blb2(source_dir: str | Path) -> pd.DataFrame:
         finally:
             wb.close()
 
+    # Partial imports can omit the baseline workbook or yield no usable rows from it.
+    measured_arms = {row["arm_id"] for row in rows}
+    for row in rows:
+        if row["control_arm_id"] not in measured_arms:
+            row["control_arm_id"] = ""
     return _finalize_processing_assays_frame(pd.DataFrame(rows))
 
 

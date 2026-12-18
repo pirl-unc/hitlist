@@ -5869,8 +5869,9 @@
         condition_id: "motz_2022_pam_mock"
         condition_status: "annotated"
         condition_evidence: "primary_source"
-        condition_reference: "PMC9502253 Section 2.4 & Table 1"
+        condition_reference: "PMC9502253 Sections 2.5 and 3.2, Table 1"
         condition_control: "untreated"
+        condition_control_for: "motz_2022_pam_prrsv_aut1533"
         mhc_class: I
         mhc: "SLA-1*07 SLA-1*08 SLA-1*12 SLA-1*13 SLA-2*06 SLA-2*10 SLA-3*04 SLA-3*05"
       - sample_label: "PAM PRRSV-1 AUT15-33-infected (SLA-I Lr-Hp 35.0/24.0 mod)"
@@ -5880,10 +5881,9 @@
         condition_id: "motz_2022_pam_prrsv_aut1533"
         condition_status: "annotated"
         condition_evidence: "primary_source"
-        condition_reference: "PMC9502253 Section 2.4 & Table 1"
+        condition_reference: "PMC9502253 Sections 2.5 and 3.2, Table 1"
         condition_combination: "single"
         condition_infection: "PRRSV"
-        condition_control_for: "motz_2022_pam_mock"
         mhc_class: I
         mhc: "SLA-1*07 SLA-1*08 SLA-1*12 SLA-1*13 SLA-2*06 SLA-2*10 SLA-3*04 SLA-3*05"
   - pmid: 32796065
@@ -6411,8 +6411,10 @@
         condition_id: "halabi_2021_m11_b2_uninfected_2019"
         condition_status: "annotated"
         condition_evidence: "primary_source"
-        condition_reference: "PMC8101999 S2 Data & Methods"
+        condition_reference: "PMC8101999 Results, S2–S4 Data and S1 Fig (2019 experiment)"
         condition_control: "untreated"
+        # S2 is the sole uninfected sample. Only S3 and S4 share its experiment.
+        condition_control_for: "halabi_2021_m11_b2_cvi988_2019;halabi_2021_m11_b2_rb1b_2019"
         mhc_class: II
         mhc: "Gaga-BLB1*02:01 Gaga-BLB2*02:01"
       - sample_label: "M11 (B2/B2) bursal B cells (MDV RB-1B, 2018)"
@@ -6425,7 +6427,6 @@
         condition_reference: "PMC8101999 S1 Data & Methods"
         condition_combination: "single"
         condition_infection: "Mareks disease virus"
-        condition_control_for: "halabi_2021_m11_b2_uninfected_2019"
         mhc_class: II
         mhc: "Gaga-BLB1*02:01 Gaga-BLB2*02:01"
       - sample_label: "M11 (B2/B2) bursal B cells (MDV RB-1B, 2019)"
@@ -6438,7 +6439,6 @@
         condition_reference: "PMC8101999 S3 Data & Methods"
         condition_combination: "single"
         condition_infection: "Mareks disease virus"
-        condition_control_for: "halabi_2021_m11_b2_uninfected_2019"
         mhc_class: II
         mhc: "Gaga-BLB1*02:01 Gaga-BLB2*02:01"
       - sample_label: "M11 (B2/B2) bursal B cells (MDV CVI988, 2019)"
@@ -6451,7 +6451,6 @@
         condition_reference: "PMC8101999 S4 Data & Methods"
         condition_combination: "single"
         condition_infection: "Mareks disease virus"
-        condition_control_for: "halabi_2021_m11_b2_uninfected_2019"
         mhc_class: II
         mhc: "Gaga-BLB1*02:01 Gaga-BLB2*02:01"
       - sample_label: "M11 (B2/B2) bursal B cells (MDV RB-1B, 2020)"
@@ -6464,7 +6463,6 @@
         condition_reference: "PMC8101999 S5 Data & Methods"
         condition_combination: "single"
         condition_infection: "Mareks disease virus"
-        condition_control_for: "halabi_2021_m11_b2_uninfected_2019"
         mhc_class: II
         mhc: "Gaga-BLB1*02:01 Gaga-BLB2*02:01"
       - sample_label: "M11 (B2/B2) bursal B cells (MDV CVI988, 2020)"
@@ -6477,7 +6475,6 @@
         condition_reference: "PMC8101999 S6 Data & Methods"
         condition_combination: "single"
         condition_infection: "Mareks disease virus"
-        condition_control_for: "halabi_2021_m11_b2_uninfected_2019"
         mhc_class: II
         mhc: "Gaga-BLB1*02:01 Gaga-BLB2*02:01"
   - pmid: 42970346

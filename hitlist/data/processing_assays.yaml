@@ -1160,11 +1160,13 @@ studies:
         size_bytes: 337680
       - filename: "pbio.3001057.s017.xlsx"
         role: "halabi_2021_s3_m11_2019_rb1b"
+        control_arm_id: "m11_b2_2019_uninfected"
         url: "https://journals.plos.org/plosbiology/article/file?id=10.1371/journal.pbio.3001057.s017&type=supplementary"
         sha256: "a5ed2dde74945feaaaf0be42021aadaf603293bea9fb7aa98edfc8db7638a21c"
         size_bytes: 524398
       - filename: "pbio.3001057.s018.xlsx"
         role: "halabi_2021_s4_m11_2019_cvi988"
+        control_arm_id: "m11_b2_2019_uninfected"
         url: "https://journals.plos.org/plosbiology/article/file?id=10.1371/journal.pbio.3001057.s018&type=supplementary"
         sha256: "16aedba89f57f99d0d19c40c1313991a9a2290e44c8111fb6297121acb6533cb"
         size_bytes: 630588
