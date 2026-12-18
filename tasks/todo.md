@@ -1,5 +1,28 @@
 # Active Hitlist Tasks
 
+## #1618 release review for #1220 and #1619
+
+- [x] Reproduce the blank dose failure in the December 17 bundle and inspect comparator direction.
+- [x] Test missing and single-agent doses, multi-agent ambiguity, and study-specific comparator links.
+- [x] Keep comparison targets queryable on untreated and unreported quantitative and processing
+  rows. A target alone cannot establish treatment. Verify both native and harmonized views.
+- [x] Read blank numeric cells as missing. Keep per-agent doses unset when more than one
+  exposure could receive the value. Preserve a direct comparator if supplied, otherwise
+  invert the study's control-to-treated links using arm identifiers.
+- [x] Compare the sample query against the full local sample table and the structured contrasts.
+- [x] Check formatting, lint and the focused suite. The full unit and integration suites
+  run on each revision in CI and on the merged commit in the release build.
+
+### Review
+
+At `b7b0201`, 5,070 of 5,098 sample rows have blank dose strings. A two-arm example
+also returned the treated ID as the control's comparator and assigned one dose to two agents.
+
+The corrected projection preserves all 28 reported sample doses and matches the curated
+control links for all 97 sampled arms with comparators. Across the two assay tables,
+271,110 quantitative MS rows and 66,627 processing rows retain their comparison targets
+and explicit untreated status. The focused suite passed 177 tests.
+
 ## Wave 13: Post-`ci-corpus-v13` Data-Integrity & Schema Cleanup (`#1606`, `#1591`, `#1586`, `#1584`, `#1198` Slice B, `#1255`, `#1203`) (`v2.159.0`+)
 
 - [x] **`v2.159.0` (`#1606`, `#1591`, `#1586`, `#1584`)**:

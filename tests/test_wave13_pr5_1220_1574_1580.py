@@ -35,7 +35,10 @@ from hitlist.perturbation_schema import (
     query_exposure_evidence,
 )
 from hitlist.quantitative_ms import parse_strazar_2023_monoallelic_ssv
-from hitlist.training_corpus import _harmonize_quantitative_ms_frame
+from hitlist.training_corpus import (
+    _harmonize_processing_assays_frame,
+    _harmonize_quantitative_ms_frame,
+)
 
 # ---------------------------------------------------------------------------
 # #1220 — Separate compound, target, and exposure status across tables
@@ -279,10 +282,14 @@ def test_1220_exposure_status_three_way_and_cross_table_query():
         dual = qms_recs[qms_recs["arm_or_sample_id"].eq("arm_dual_drug")]
         assert set(dual["exposure_agent"]) == {"doxycycline", "dTAG-13"}
         assert set(dual["perturbation_target"]) == {"Adpgk"}
+        assert dual["dose_value"].isna().all()
+        assert dual["dose_unit"].eq("").all()
 
         # Multi-exposure MS arm emits both drug and cytokine records with distinct scopes
         ms_multi = all_exp[all_exp["arm_or_sample_id"].eq("ms_multi_exp")]
         assert set(ms_multi["exposure_kind"]) == {"drug", "cytokine"}
+        assert ms_multi["dose_value"].isna().all()
+        assert ms_multi["dose_unit"].eq("").all()
         assert set(ms_multi["evidence_scope"]) == {
             "ms_samples:arm:drug",
             "ms_samples:arm:cytokine",
@@ -303,6 +310,106 @@ def test_1220_exposure_status_three_way_and_cross_table_query():
         pa_recs = extract_exposure_records(pa_df, table_kind="processing_assays")
         nk_row = pa_recs[pa_recs["arm_or_sample_id"].eq("pa:nk_readout_1")].iloc[0]
         assert nk_row["exposure_status"] == "explicitly_untreated"
+
+
+def test_comparison_targets_do_not_establish_exposure():
+    raw = pd.DataFrame(
+        {
+            "dataset_id": "comparison",
+            "pmid": 1,
+            "arm_id": ["baseline", "unknown", "treated"],
+            "perturbation_mode": ["none", "", "cytokine"],
+            "perturbation_target": "IFNG",
+            "inhibitor_concentration_um": ["", pd.NA, None],
+            "quantification_level": "peptide",
+        }
+    )
+    for kind, harmonize in (
+        ("quantitative_ms", _harmonize_quantitative_ms_frame),
+        ("processing_assays", _harmonize_processing_assays_frame),
+    ):
+        for frame in (raw, harmonize(raw)):
+            result = extract_exposure_records(frame, table_kind=kind)
+            assert result["perturbation_target"].eq("IFNG").all()
+            assert result["exposure_status"].tolist() == [
+                "explicitly_untreated",
+                "unreported",
+                "exposed",
+            ]
+            assert result["exposure_agent"].tolist() == ["", "", "IFNG"]
+
+
+def test_sample_doses_and_controls_use_their_own_study_and_arm():
+    # Bundles store missing doses as blank strings. Control rows name their treated arms.
+    samples = pd.DataFrame(
+        {
+            "pmid": [1, 1, 1, 1, 2, 2],
+            "condition_id": ["a", "b", "single", "pair", "c", "single"],
+            "condition_control_for": ["single;pair", "single", "", "", "single", ""],
+            "condition_control": ["untreated", "untreated", "", "", "untreated", ""],
+            "condition_drugs": ["none", "", "drug", "a;b", "", "drug"],
+            "condition_dose": ["", pd.NA, "0.5", "1", None, " "],
+            "condition_dose_unit": ["", "", "uM", "nM", "", ""],
+        }
+    )
+    result = extract_exposure_records(samples, table_kind="samples")
+    assert result["control_arm_id"].tolist() == ["", "", "a;b", "a", "a", "", "c"]
+    assert result["dose_value"].dropna().tolist() == [0.5]
+    assert result["dose_unit"].tolist() == ["", "", "uM", "", "", "", ""]
+    assert result.loc[0, "exposure_status"] == "explicitly_untreated"
+
+    contrasts = pd.DataFrame(
+        {
+            "study_id": ["study", "study"],
+            "arm_id": ["baseline", "single"],
+            "control_arm_id": ["", "baseline"],
+            "drugs": ["none", "drug"],
+            "dose": [np.nan, 0.5],
+            "dose_unit": ["", "uM"],
+            "control_role": ["untreated", ""],
+        }
+    )
+    result = query_exposure_evidence(ms_samples=contrasts, compound="drug")
+    assert result["control_arm_id"].tolist() == ["baseline"]
+    assert result["dose_value"].tolist() == [0.5]
+
+
+def test_sample_control_role_and_axis_specific_absence_do_not_imply_untreated():
+    samples = pd.DataFrame(
+        {
+            "condition_id": ["control", "unknown", "construct", "both"],
+            "condition_control": ["positive", "", "", ""],
+            "condition_drugs": ["", "none", "none", "agent"],
+            "condition_transfection": ["", "", "construct", ""],
+            "condition_transduction": ["", "", "", "vector"],
+            "condition_dose": ["", "", "", "10"],
+            "condition_dose_unit": ["", "", "", "nM"],
+        }
+    )
+    result = query_exposure_evidence(ms_samples=samples)
+    assert result["exposure_status"].tolist() == ["unreported"] * 2 + ["exposed"] * 3
+    assert result["exposure_agent"].tolist() == ["", "", "construct", "agent", "vector"]
+    assert result["dose_value"].isna().all()
+    assert result["dose_unit"].eq("").all()
+
+
+def test_sample_label_takes_precedence_over_per_peptide_locator_for_exposures():
+    raw = pd.DataFrame(
+        {
+            "dataset_id": "study",
+            "condition_id": ["treated", "treated", "control"],
+            "sample_label": ["agent-treated", "agent-treated", ""],
+            "source_locator": ["sheet!R1", "sheet!R2", "sheet!R3"],
+            "perturbation_mode": ["inhibitor", "inhibitor", "none"],
+            "inhibitor_compound": ["agent", "agent", ""],
+            "inhibitor_concentration_um": [0.5, 0.5, np.nan],
+        }
+    )
+    result = query_exposure_evidence(quantitative_ms=raw)
+    assert result["source_label"].tolist() == ["agent-treated", "sheet!R3"]
+    assert result["dose_value"].dropna().tolist() == [0.5]
+    assert result["dose_unit"].tolist() == ["uM", ""]
+    assert raw["source_locator"].tolist() == ["sheet!R1", "sheet!R2", "sheet!R3"]
 
 
 # ---------------------------------------------------------------------------
