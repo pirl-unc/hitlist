@@ -85,34 +85,90 @@ def _infer_tumor_type(text: str) -> str:
     return ""
 
 
+def _active_stimulus_text(value: str) -> str:
+    cleaned = (value or "").strip()
+    if cleaned.casefold() in {"", "none", "unspecified", "unknown", "na", "n/a"}:
+        return ""
+    return cleaned
+
+
+def _match_specific_stimulus_state(text: str) -> str | None:
+    """Match specific innate/APC stimuli before broader receptor-family classes (#1574).
+
+    Never assigns ``activated_lps`` from Poly(I:C), Amplivant, MPLA, CpG, MDP,
+    or generic TLR/PRR labels.
+    """
+    lowered = text.casefold()
+    if not lowered.strip():
+        return None
+    if re.search(r"\b(lps|lipopolysaccharide)\b", lowered):
+        return "activated_lps"
+    if re.search(r"\bpoly\s*\(?\s*i\s*[:/]?\s*c\s*\)?\b", lowered):
+        return "activated_poly_ic"
+    if re.search(r"\bamplivant\b", lowered):
+        return "activated_amplivant"
+    if re.search(r"\b(mpla|monophosphoryl\s+lipid\s+a)\b", lowered):
+        return "activated_mpla"
+    if re.search(r"\bcpg\b", lowered):
+        return "activated_cpg"
+    if re.search(r"\b(mdp|muramyl\s+dipeptide)\b", lowered):
+        return "activated_mdp"
+    if re.search(r"\btlr[- ]?[0-9]*(?:/[0-9]+)?\b|\btoll[- ]like\s+receptor\b", lowered):
+        return "activated_tlr_agonist"
+    if re.search(r"\b(prr|nod[12]?)\b", lowered):
+        return "activated_prr_agonist"
+    return None
+
+
 def _infer_activation_state(
     *,
     culture_condition: str,
     condition: str,
     condition_cytokines: str,
+    condition_stimulation: str = "",
     condition_material: str,
     cell_name: str,
     src_ex_vivo: bool | None,
 ) -> str:
+    # 1. Prefer reviewed structured stimulus & cytokine tokens before free text (#1574).
+    reviewed_stim = _active_stimulus_text(condition_stimulation)
+    reviewed_cyt = _active_stimulus_text(condition_cytokines)
+
+    if reviewed_stim:
+        if re.search(r"\b(ifng|ifn-g|ifn-gamma|interferon[- ]gamma)\b", reviewed_stim.casefold()):
+            return "ifng_stimulated"
+        stim_hit = _match_specific_stimulus_state(reviewed_stim)
+        if stim_hit is not None:
+            return stim_hit
+
+    if reviewed_cyt and re.search(
+        r"\b(ifng|ifn-g|ifn-gamma|interferon[- ]gamma)\b", reviewed_cyt.casefold()
+    ):
+        return "ifng_stimulated"
+
+    # 2. Free-text context (preserving exact stimulus specificity; no generic TLR -> LPS).
     combined = " ".join(
-        s for s in (culture_condition, condition, condition_cytokines, cell_name) if s
+        s for s in (culture_condition, condition, reviewed_cyt, cell_name) if s
     ).casefold()
     if re.search(r"\b(ifng|ifn-g|ifn-gamma|interferon[- ]gamma)\b", combined):
         return "ifng_stimulated"
-    if re.search(r"\b(lps|lipopolysaccharide|poly\(?i:?c\)?|tlr[0-9]?)\b", combined):
-        return "activated_lps"
+    free_stim_hit = _match_specific_stimulus_state(combined)
+    if free_stim_hit is not None:
+        return free_stim_hit
     if re.search(r"\b(mature\s+(mo)?dc|matured\s+dendritic|mature\s+dendritic)\b", combined):
         return "mature_dc"
     if re.search(r"\b(immature\s+(mo)?dc|immature\s+dendritic|idc)\b", combined):
         return "immature_dc"
-    if condition_cytokines.strip() and condition_cytokines.strip().casefold() != "none":
+    if reviewed_cyt:
         return "cytokine_stimulated"
     if re.search(r"\b(ifna|ifnb|ifn-a|ifn-b|tnf|il-4|gm-csf|cytokine)\b", combined):
         return "cytokine_stimulated"
     mat = (condition_material or "").strip().casefold()
     if mat in {"ex_vivo", "primary_tissue", "fresh_tissue"} or src_ex_vivo is True:
         return "ex_vivo_primary"
-    if "resting" in combined or "unperturbed" in combined or "untreated" in combined:
+    # An 'untreated' flag relative to one treatment cannot establish a resting
+    # phenotype on its own (#1574); require explicit 'resting' or 'unperturbed'.
+    if "resting" in combined or "unperturbed" in combined:
         return "resting"
     if mat == "cultured" or "cultured" in combined or "in vitro" in combined:
         return "cultured"
@@ -182,6 +238,7 @@ def classify_cell_lineage(
     culture_condition: str = "",
     condition: str = "",
     condition_cytokines: str = "",
+    condition_stimulation: str = "",
     condition_material: str = "",
     is_monoallelic: bool = False,
     src_cancer: bool | None = None,
@@ -200,6 +257,7 @@ def classify_cell_lineage(
         culture_condition=culture_condition,
         condition=condition,
         condition_cytokines=condition_cytokines,
+        condition_stimulation=condition_stimulation,
         condition_material=condition_material,
         cell_name=cell_name,
         src_ex_vivo=src_ex_vivo,
@@ -313,6 +371,11 @@ def attach_orthogonal_cell_lineage(
             out[col] = pd.Series(dtype="string")
         return out
 
+    stim_col = (
+        _str_col(out, "condition_stimulation")
+        if "condition_stimulation" in out.columns
+        else _str_col(out, "stimulation")
+    )
     keys = list(
         zip(
             _str_col(out, "cell_line_name"),
@@ -323,6 +386,7 @@ def attach_orthogonal_cell_lineage(
             _str_col(out, "culture_condition"),
             _str_col(out, "condition"),
             _str_col(out, "condition_cytokines"),
+            stim_col,
             _str_col(out, "condition_material"),
             _opt_bool_col(out, "is_monoallelic"),
             _opt_bool_col(out, "src_cancer"),
@@ -343,13 +407,14 @@ def attach_orthogonal_cell_lineage(
             culture_condition=key[5],
             condition=key[6],
             condition_cytokines=key[7],
-            condition_material=key[8],
-            is_monoallelic=bool(key[9]),
-            src_cancer=key[10],
-            src_healthy_tissue=key[11],
-            src_ebv_lcl=key[12],
-            src_cell_line=key[13],
-            src_ex_vivo=key[14],
+            condition_stimulation=key[8],
+            condition_material=key[9],
+            is_monoallelic=bool(key[10]),
+            src_cancer=key[11],
+            src_healthy_tissue=key[12],
+            src_ebv_lcl=key[13],
+            src_cell_line=key[14],
+            src_ex_vivo=key[15],
             ontology_path=ontology_path,
         )
     results = [cache_map[k] for k in keys]

@@ -73,6 +73,13 @@ vocabularies:
     - immature_dc
     - mature_dc
     - activated_lps
+    - activated_poly_ic
+    - activated_amplivant
+    - activated_mpla
+    - activated_cpg
+    - activated_mdp
+    - activated_tlr_agonist
+    - activated_prr_agonist
     - ifng_stimulated
     - cytokine_stimulated
     - ex_vivo_primary

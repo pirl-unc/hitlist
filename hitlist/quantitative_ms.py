@@ -9755,6 +9755,7 @@ def parse_strazar_2023_monoallelic_ssv(source_dir: str | Path) -> pd.DataFrame:
         ctrl_cond = ""
         ptarget = ""
         pmode = "none"
+        icompound = ""
 
         if is_ctrl:
             allele_str = ""
@@ -9789,16 +9790,21 @@ def parse_strazar_2023_monoallelic_ssv(source_dir: str | Path) -> pd.DataFrame:
                 sample_lbl = f"{base_label} (PBS starvation)"
                 contrast_group = f"strazar_2023_{base_cond}_autophagy"
                 ctrl_cond = f"{base_cond}_1hr"
-                ptarget = "autophagy_starvation"
+                ptarget = "PBS_starvation"
                 pmode = "other"
+                icompound = ""
             elif "torintreated" in rest_low:
                 suffix = "torin_2xdna" if "2xdna" in rest_low else "torin"
                 cond_id = f"{base_cond}_{suffix}"
                 sample_lbl = f"{base_label} ({rest})"
                 contrast_group = f"strazar_2023_{base_cond}_autophagy"
                 ctrl_cond = f"{base_cond}_1hr"
-                ptarget = "mTOR_Torin1"
+                # Separate reported compound ('Torin' from MSV000089225 TorinTreated label)
+                # from any unasserted target claim; PMC10519123 does not specify Torin1 vs
+                # Torin2 or a concentration/unit (#1220).
+                ptarget = ""
                 pmode = "inhibitor"
+                icompound = "Torin"
             else:
                 rest_slug = re.sub(r"[^a-z0-9]+", "_", rest_low).strip("_")
                 cond_id = f"{base_cond}_{rest_slug}" if rest_slug else base_cond
@@ -9862,6 +9868,7 @@ def parse_strazar_2023_monoallelic_ssv(source_dir: str | Path) -> pd.DataFrame:
                     "contrast_group_id": contrast_group,
                     "perturbation_target": ptarget,
                     "perturbation_mode": pmode,
+                    "inhibitor_compound": icompound,
                     "quantification_level": "peptide",
                     "is_imputed": pd.Series(False, index=agg.index, dtype="boolean"),
                     "is_match_between_runs": pd.Series(False, index=agg.index, dtype="boolean"),

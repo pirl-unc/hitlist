@@ -21211,6 +21211,7 @@
         condition_id: kessler_2025_dc_slp_amplivant
         condition_status: annotated
         condition_evidence: curated_text
+        condition_stimulation: "Amplivant"
         mhc_class: I
         mhc: "HLA class I"
       - sample_label: "Human DCs pulsed with HBV SLPs + PolyI:C TLR3 (HLA class I)"
@@ -21220,6 +21221,7 @@
         condition_id: kessler_2025_dc_slp_polyic
         condition_status: annotated
         condition_evidence: curated_text
+        condition_stimulation: "PolyIC"
         mhc_class: I
         mhc: "HLA class I"
 
