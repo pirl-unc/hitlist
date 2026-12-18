@@ -63,118 +63,125 @@ _UNRESOLVED_TISSUE: frozenset[str] = frozenset(
 
 # ── Column name → index resolution ─────────────────────────────────────────
 
-_COLUMN_NAMES: dict[str, tuple[tuple[str, str], ...]] = {
-    "assay_iri": (
-        ("assay id", "iedb iri"),
-        ("assay id", "cedar iri"),
-        ("", "assay iri"),
-        ("", "assay - assay iri"),
-    ),
-    "ref_iri": (
-        ("reference", "iedb iri"),
-        ("reference", "cedar iri"),
-        ("", "reference iri"),
-        ("", "reference - reference iri"),
-    ),
-    "pmid": (("reference", "pmid"), ("", "pmid")),
-    "submission_id": (("reference", "submission id"), ("", "submission id")),
-    "ref_title": (("reference", "title"), ("", "title")),
-    "epitope_name": (("epitope", "name"), ("", "epitope name")),
-    "source_organism": (("epitope", "source organism"), ("", "source organism")),
-    "species": (("epitope", "species"), ("", "species")),
-    "host": (("host", "name"), ("", "host")),
-    "host_age": (("host", "age"), ("", "host age")),
-    "host_mhc_types": (("host", "mhc types present"), ("", "mhc types present")),
-    "process_type": (
-        ("in vivo process", "process type"),
-        ("host", "process type"),
-        ("", "process type"),
-    ),
-    "disease": (
-        ("in vivo process", "disease"),
-        ("host", "disease"),
-        ("", "disease"),
-    ),
-    "disease_stage": (
-        ("in vivo process", "disease stage"),
-        ("host", "disease stage"),
-        ("", "disease stage"),
-    ),
-    "antigen_processing_comments": (
-        ("antigen processing", "comments"),
-        ("", "antigen processing comments"),
-    ),
-    "qualitative_measurement": (
-        ("assay", "qualitative measurement"),
-        ("", "qualitative measurement"),
-    ),
-    "assay_method": (("assay", "method"), ("", "method")),
-    "response_measured": (("assay", "response measured"), ("", "response measured")),
-    "measurement_units": (("assay", "units"), ("", "units"), ("", "measurement units")),
-    "measurement_inequality": (
-        ("assay", "measurement inequality"),
-        ("", "measurement inequality"),
-    ),
-    "quantitative_measurement": (
-        ("assay", "quantitative measurement"),
-        ("", "quantitative measurement"),
-    ),
-    "assay_comments": (("assay", "comments"), ("", "assay comments")),
-    "source_tissue": (
-        ("antigen presenting cell", "source tissue"),
-        ("effector cells", "source tissue"),
-        ("", "source tissue"),
-    ),
-    "cell_name": (
-        ("antigen presenting cell", "name"),
-        ("effector cells", "cell name"),
-        ("", "cell name"),
-    ),
-    "culture_condition": (
-        ("antigen presenting cell", "culture condition"),
-        ("assay", "culture condition"),
-        ("", "culture condition"),
-    ),
-    "mhc_restriction": (("mhc restriction", "name"), ("", "mhc restriction name")),
-    "mhc_class": (
-        ("mhc restriction", "class"),
-        ("", "mhc allele class"),
-        ("", "class"),
-    ),
+_COLUMN_NAMES: dict[str, list[str]] = {
+    "assay_iri": [
+        "Assay ID | IEDB IRI",
+        "Assay ID | CEDAR IRI",
+        "Assay IRI",
+        "Assay - Assay IRI",
+    ],
+    "ref_iri": [
+        "Reference | IEDB IRI",
+        "Reference | CEDAR IRI",
+        "Reference IRI",
+        "Reference - Reference IRI",
+    ],
+    "pmid": ["Reference | PMID", "PMID"],
+    "submission_id": ["Reference | Submission ID", "Submission ID"],
+    "ref_title": ["Reference | Title", "Title"],
+    "epitope_name": ["Epitope | Name", "Epitope Name"],
+    "source_organism": ["Epitope | Source Organism", "Source Organism"],
+    "species": ["Epitope | Species", "Species"],
+    "host": ["Host | Name", "Host"],
+    "host_age": ["Host | Age", "Host Age"],
+    "host_mhc_types": ["Host | MHC Types Present", "MHC Types Present"],
+    "process_type": [
+        "in vivo Process | Process Type",
+        "Host | Process Type",
+        "Process Type",
+    ],
+    "disease": [
+        "in vivo Process | Disease",
+        "Host | Disease",
+        "Disease",
+    ],
+    "disease_stage": [
+        "in vivo Process | Disease Stage",
+        "Host | Disease Stage",
+        "Disease Stage",
+    ],
+    "antigen_processing_comments": [
+        "Antigen Processing | Comments",
+        "Antigen Processing Comments",
+    ],
+    "qualitative_measurement": [
+        "Assay | Qualitative Measurement",
+        "Qualitative Measurement",
+    ],
+    "assay_method": ["Assay | Method", "Method"],
+    "response_measured": ["Assay | Response measured", "Response measured"],
+    "measurement_units": ["Assay | Units", "Units", "Measurement Units"],
+    "measurement_inequality": [
+        "Assay | Measurement Inequality",
+        "Measurement Inequality",
+    ],
+    "quantitative_measurement": [
+        "Assay | Quantitative measurement",
+        "Quantitative measurement",
+    ],
+    "assay_comments": ["Assay | Comments", "Assay Comments"],
+    "source_tissue": [
+        "Antigen Presenting Cell | Source Tissue",
+        "Effector Cells | Source Tissue",
+        "Source Tissue",
+    ],
+    "cell_name": [
+        "Antigen Presenting Cell | Name",
+        "Effector Cells | Cell Name",
+        "Cell Name",
+    ],
+    "culture_condition": [
+        "Antigen Presenting Cell | Culture Condition",
+        "Assay | Culture Condition",
+        "Culture Condition",
+    ],
+    "mhc_restriction": ["MHC Restriction | Name", "MHC Restriction Name"],
+    "mhc_class": [
+        "MHC Restriction | Class",
+        "MHC Allele Class",
+        "Class",
+    ],
 }
 
-_OPTIONAL_COLUMN_NAMES: dict[str, tuple[tuple[str, str], ...]] = {
-    "in_vitro_process_type": (
-        ("in vitro process", "process type"),
-        ("", "in vitro process type"),
-    ),
-    "epitope_mutation_raw": (("epitope", "mutation"),),
-    "cedar_parent_raw": (("epitope", "molecule parent"),),
-    "cedar_source_molecule_raw": (("epitope", "source molecule"),),
-    "mhc_restriction_evidence_code": (("mhc restriction", "evidence code"),),
-    "host_sex": (("host", "sex"),),
-    "host_geolocation": (("host", "geolocation"),),
-    "n_subjects_tested": (("assay", "number of subjects tested"),),
-    "n_subjects_responded": (("assay", "number of subjects responded"),),
-    "response_frequency_pct": (("assay", "response frequency (%)"),),
-    "assay_location_in_reference": (("assay", "location of assay data in reference"),),
-    "iedb_modified_residues": (("epitope", "modified residues"),),
-    "iedb_modifications": (("epitope", "modifications"),),
-    "pdb_id": (("assay", "pdb id"),),
-    "reference_authors": (("reference", "authors"),),
-    "reference_journal": (("reference", "journal"),),
-    "reference_date": (("reference", "date"),),
-    "source_molecule": (("epitope", "source molecule"),),
-    "source_molecule_iri": (("epitope", "source molecule iri"),),
-    "molecule_parent": (("epitope", "molecule parent"),),
-    "molecule_parent_iri": (("epitope", "molecule parent iri"),),
-    "epitope_start_pos": (("epitope", "starting position"),),
-    "epitope_end_pos": (("epitope", "ending position"),),
+_OPTIONAL_COLUMN_NAMES: dict[str, list[str]] = {
+    "in_vitro_process_type": [
+        "In vitro Process | Process Type",
+        "In vitro Process Type",
+    ],
+    "epitope_mutation_raw": ["Epitope | Mutation"],
+    "cedar_parent_raw": ["Epitope | Molecule Parent"],
+    "cedar_source_molecule_raw": ["Epitope | Source Molecule"],
+    "mhc_restriction_evidence_code": ["MHC Restriction | Evidence Code"],
+    "host_sex": ["Host | Sex"],
+    "host_geolocation": ["Host | Geolocation"],
+    "n_subjects_tested": ["Assay | Number of Subjects Tested"],
+    "n_subjects_responded": ["Assay | Number of Subjects Responded"],
+    "response_frequency_pct": ["Assay | Response Frequency (%)"],
+    "assay_location_in_reference": ["Assay | Location of assay data in reference"],
+    "iedb_modified_residues": ["Epitope | Modified residues"],
+    "iedb_modifications": ["Epitope | Modifications"],
+    "pdb_id": ["Assay | PDB ID"],
+    "reference_authors": ["Reference | Authors"],
+    "reference_journal": ["Reference | Journal"],
+    "reference_date": ["Reference | Date"],
+    "source_molecule": ["Epitope | Source Molecule"],
+    "source_molecule_iri": ["Epitope | Source Molecule IRI"],
+    "molecule_parent": ["Epitope | Molecule Parent"],
+    "molecule_parent_iri": ["Epitope | Molecule Parent IRI"],
+    "epitope_start_pos": ["Epitope | Starting Position"],
+    "epitope_end_pos": ["Epitope | Ending Position"],
 }
 
 
 def _norm_header_token(text: str) -> str:
     return " ".join(text.strip().split()).lower()
+
+
+def _parse_candidate_pair(candidate: str) -> tuple[str, str]:
+    if "|" in candidate:
+        left, right = candidate.split("|", 1)
+        return _norm_header_token(left), _norm_header_token(right)
+    return "", _norm_header_token(candidate)
 
 
 _FALLBACK_INDICES: dict[str, int] = {
@@ -235,8 +242,9 @@ def _resolve_columns(cat_header: list[str], field_header: list[str]) -> dict[str
             pair = (cat, fld)
         by_pair.setdefault(pair, []).append(i)
 
-    def _match_key(key: str, candidates: tuple[tuple[str, str], ...]) -> int | None:
-        for pair in candidates:
+    def _match_key(key: str, candidates: list[str]) -> int | None:
+        for raw_candidate in candidates:
+            pair = _parse_candidate_pair(raw_candidate)
             positions = by_pair.get(pair)
             if not positions:
                 continue

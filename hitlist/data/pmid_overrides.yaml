@@ -27838,7 +27838,7 @@
         condition_material: cultured
         mhc_class: I
         mhc: "HLA-B*27:05"
-      - sample_label: "HMy2.C1R-B*27:05 — Salmonella typhimurium infected"
+      - sample_label: "HMy2.C1R-B*27:05 — Salmonella typhimurium infection"
         sample_group: "HMy2.C1R-B*27:05"
         condition: "Salmonella typhimurium infection"
         condition_id: pmid_11465720_c1r_b2705_salmonella_infected
@@ -27885,7 +27885,7 @@
         condition_material: cultured
         mhc_class: II
         mhc: "HLA-DRB1*04:01"
-      - sample_label: "Priess B-LCL — measles vaccine virus (MVV) infected"
+      - sample_label: "Priess B-LCL — measles vaccine virus (MVV) infection"
         sample_group: "Priess B-LCL"
         condition: "measles vaccine virus (MVV) Edmonston infection"
         condition_id: pmid_11121542_priess_mvv_infected
@@ -27904,6 +27904,10 @@
     species: "Homo sapiens"
     override: ebv_lcl
     arm_resolution: resolved
+    arm_resolution_note: >
+      Single curated MS elution arm (assay 1478190 on ex vivo measles-infected EBV-LCL
+      derived from an Attenuvax-immunized HLA-DRB1*03:01 donor); synthetic MV-P1 was
+      used only for MS/MS confirmation and is not a second biological MS arm (#1198).
     note: >
       Assay 1478190 (HLA-DRB1*03:01): donor was immunized in vivo with Attenuvax
       (Enders' attenuated Edmonston MVV; preserved in process_type='Administration in vivo'),
@@ -27957,7 +27961,7 @@
         condition_material: cultured
         mhc_class: I
         mhc: "HLA class I"
-      - sample_label: "B27-C1R — human RSV infected"
+      - sample_label: "B27-C1R — human RSV infection"
         sample_group: "B27-C1R"
         condition: "human respiratory syncytial virus (RSV) infection"
         condition_id: pmid_20975736_b27_c1r_rsv_infected
@@ -27975,7 +27979,7 @@
     title: "The macrophage mannose receptor promotes uptake of factor VIII by dendritic cells"
     species: "Homo sapiens"
     override: activated_apc
-    arm_resolution: arm_not_recorded
+    arm_resolution: no_row_discriminator
     arm_resolution_note: >
       IEDB leaves assay_comments blank across all 34 MS observations (17 numbered donor
       slots across Sorvillo 2013 Tables 1-2: 6/8 reporting FVIII-pulsed donors, 9/9
@@ -27990,8 +27994,8 @@
       donor slots (6/8 FVIII reporting, 9/9 vWF reporting, 2 unobserved slots unmanufactured),
       donor 10 vehicle control, and donor 15 isotype control distinct (#1198).
     ms_samples:
-      - sample_label: "Human moDCs — FVIII antigen-loaded donor panel (Table 1; 6/8 reporting donors)"
-        sample_group: "Human moDC donor panel (FVIII)"
+      - sample_label: "Human moDCs — exogenous recombinant Factor VIII (FVIII) antigen loading"
+        sample_group: "Human moDCs"
         condition: "exogenous recombinant Factor VIII (FVIII) antigen loading"
         condition_id: pmid_23372163_modc_fviii_loaded
         condition_status: annotated
@@ -28003,8 +28007,8 @@
         condition_material: cultured
         mhc_class: II
         mhc: "HLA class II"
-      - sample_label: "Human moDCs — vWF antigen-loaded donor panel (Table 2; 9/9 reporting donors)"
-        sample_group: "Human moDC donor panel (vWF)"
+      - sample_label: "Human moDCs — exogenous von Willebrand factor (vWF) antigen loading"
+        sample_group: "Human moDCs"
         condition: "exogenous von Willebrand factor (vWF) antigen loading"
         condition_id: pmid_23372163_modc_vwf_loaded
         condition_status: annotated
@@ -28017,7 +28021,7 @@
         mhc_class: II
         mhc: "HLA class II"
       - sample_label: "Human moDCs — donor 10 vehicle control"
-        sample_group: "Human moDC donor panel (FVIII)"
+        sample_group: "Human moDCs"
         condition: "unperturbed — donor 10 vehicle control"
         condition_id: pmid_23372163_modc_donor10_vehicle
         condition_status: annotated
@@ -28029,7 +28033,7 @@
         mhc_class: II
         mhc: "HLA class II"
       - sample_label: "Human moDCs — donor 15 isotype control"
-        sample_group: "Human moDC donor panel (vWF)"
+        sample_group: "Human moDCs"
         condition: "unperturbed — donor 15 isotype control"
         condition_id: pmid_23372163_modc_donor15_isotype
         condition_status: annotated
