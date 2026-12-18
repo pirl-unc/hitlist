@@ -647,7 +647,6 @@ def _prepare_quantitative_binding_task(
         "raw_measurement_value",
         "raw_measurement_text",
         "raw_measurement_unit",
-        "raw_measurement_units",
         "raw_measurement_inequality",
         "assay_method",
         "pmid",
@@ -992,14 +991,23 @@ def _prepare_quantitative_binding_task(
         else pd.Series("", index=acc_src.index, dtype="string")
     )
     acc_src["raw_measurement_unit"] = raw_units_series
-    acc_src["raw_measurement_units"] = raw_units_series
     acc_src["raw_measurement_inequality"] = (
         qualified["measurement_inequality"].iloc[ok_positions].astype("string").fillna("")
         if "measurement_inequality" in qualified.columns
         else ""
     )
+    from .schema_conventions import (
+        NULLABLE_BOOLEAN_TRAINING_COLUMNS,
+        coerce_nullable_boolean_series,
+    )
+
     for col in accepted_columns:
-        if col not in acc_src.columns:
+        if col in NULLABLE_BOOLEAN_TRAINING_COLUMNS:
+            if col in acc_src.columns:
+                acc_src[col] = coerce_nullable_boolean_series(acc_src[col])
+            else:
+                acc_src[col] = pd.Series(pd.NA, index=acc_src.index, dtype="boolean")
+        elif col not in acc_src.columns:
             acc_src[col] = ""
     accepted = acc_src[accepted_columns].reset_index(drop=True)
 

@@ -787,8 +787,31 @@ def validate_quantitative_ms_frame(df: pd.DataFrame) -> None:
     validate_machinery_disjoint(df["active_machinery"], df["absent_machinery"])
     validate_processing_stages(df["included_processing_stages"], df["excluded_processing_stages"])
 
-    arm_s = df["arm_id"].astype("string").fillna("")
-    ctrl_s = df["control_arm_id"].astype("string").fillna("")
+    from .schema_conventions import coalesce_verified_alias_pair
+
+    raw_arm_s = df["arm_id"].astype("string").fillna("").str.strip()
+    raw_ctrl_s = df["control_arm_id"].astype("string").fillna("").str.strip()
+    raw_self_ctrl = raw_arm_s.ne("") & raw_arm_s.eq(raw_ctrl_s)
+    if raw_self_ctrl.any():
+        raise ValueError(f"{int(raw_self_ctrl.sum())} row(s) set control_arm_id equal to arm_id")
+
+    aligned_ids = coalesce_verified_alias_pair(
+        df[["arm_id", "condition_id", "control_arm_id", "control_condition_id"]],
+        "arm_id",
+        "condition_id",
+        strict=True,
+        drop_alias=False,
+    )
+    aligned_ids = coalesce_verified_alias_pair(
+        aligned_ids,
+        "control_arm_id",
+        "control_condition_id",
+        strict=True,
+        drop_alias=False,
+    )
+
+    arm_s = aligned_ids["arm_id"].astype("string").fillna("").str.strip()
+    ctrl_s = aligned_ids["control_arm_id"].astype("string").fillna("").str.strip()
     self_ctrl = arm_s.ne("") & arm_s.eq(ctrl_s)
     if self_ctrl.any():
         raise ValueError(f"{int(self_ctrl.sum())} row(s) set control_arm_id equal to arm_id")
@@ -864,13 +887,28 @@ def _apply_partial_pathway_defaults(out: pd.DataFrame) -> None:
     if n == 0:
         return
 
-    # Link arm_id / control_arm_id from condition_id / control_condition_id when blank.
-    arm_blank = out["arm_id"].eq("")
-    if arm_blank.any():
-        out.loc[arm_blank, "arm_id"] = out.loc[arm_blank, "condition_id"]
-    ctrl_blank = out["control_arm_id"].eq("")
-    if ctrl_blank.any():
-        out.loc[ctrl_blank, "control_arm_id"] = out.loc[ctrl_blank, "control_condition_id"]
+    # Validate bidirectional agreement and coalesce arm_id/condition_id and
+    # control_arm_id/control_condition_id (#1203).
+    from .schema_conventions import coalesce_verified_alias_pair
+
+    aligned_ids = coalesce_verified_alias_pair(
+        out[["arm_id", "condition_id", "control_arm_id", "control_condition_id"]],
+        "arm_id",
+        "condition_id",
+        strict=True,
+        drop_alias=False,
+    )
+    aligned_ids = coalesce_verified_alias_pair(
+        aligned_ids,
+        "control_arm_id",
+        "control_condition_id",
+        strict=True,
+        drop_alias=False,
+    )
+    out["arm_id"] = aligned_ids["arm_id"]
+    out["condition_id"] = aligned_ids["condition_id"]
+    out["control_arm_id"] = aligned_ids["control_arm_id"]
+    out["control_condition_id"] = aligned_ids["control_condition_id"]
 
     ds_vals = out["dataset_id"].tolist()
     pmid_vals = out["pmid"].tolist()
