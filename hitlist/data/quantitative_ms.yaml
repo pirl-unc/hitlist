@@ -2897,7 +2897,9 @@ studies:
 
   - dataset_id: chong_2022_uorf_cancer_atlas
     pmid: 35239002
-    study_label: "Chong 2022 — uORF cancer immunopeptidome atlas (PXD025716 — Wave 2 audit)"
+    study_label: "Nelde 2022 — uORF cancer immunopeptidome atlas (PXD025716 — Wave 2 audit)"
+    study_label_aliases:
+      - "Chong 2022 — uORF cancer immunopeptidome atlas (PXD025716 — Wave 2 audit)"
     ingestion_status: "wave2_pride_msf_only"
     quantification_level: "peptide"
     is_imputed: false
@@ -2924,7 +2926,9 @@ studies:
     notes: >
       Wave 2 primary-source PRIDE audit (2026-12-14, #1155): PXD025716 hosts 15 Proteome
       Discoverer .msf SQLite databases (0.7–1.3 GB each) plus RAW files; no flat peptide
-      intensity table is published directly.
+      intensity table is published directly. PubMed lead author verified as Nelde A
+      (PMID 35239002); legacy dataset_id and prior Chong 2022 label preserved as
+      searchable alias (#1255).
 
   - dataset_id: bassani_sternberg_2016_melanoma
     pmid: 27869121

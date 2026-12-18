@@ -43,7 +43,8 @@ finding plus a ``severity`` column (``info`` / ``warn`` / ``error``) so
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+import unicodedata
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -3047,3 +3048,366 @@ def presto_readiness_table(audit: dict[str, Any]) -> pd.DataFrame:
         _add("invariants", str(k), bool(v))
 
     return pd.DataFrame(rows, columns=["section", "metric", "value", "fraction_of_ms_rows"])
+
+
+#: Built-in non-author resource, journal, database, and consortium prefixes allowed in
+#: registry ``study_label`` values without triggering an author mismatch (#1255).
+DEFAULT_STUDY_LABEL_CONSORTIUM_NAMES: frozenset[str] = frozenset(
+    {
+        "arms",
+        "cedar",
+        "depmap",
+        "gtex",
+        "hla ligand atlas",
+        "hpa",
+        "iedb",
+        "j virol",
+        "jbc",
+        "merops",
+        "proteometools",
+        "sci rep",
+        "systemhc",
+        "systemhc atlas",
+        "tcga",
+    }
+)
+
+_NON_AUTHOR_STUDY_LABEL_KINDS: frozenset[str] = frozenset(
+    {"consortium", "resource", "journal", "cell_line", "cohort", "accession"}
+)
+_NOBILIARY_PARTICLES: tuple[str, ...] = (
+    "van der ",
+    "van den ",
+    "de la ",
+    "de los ",
+    "de ",
+    "del ",
+    "della ",
+    "di ",
+    "la ",
+    "le ",
+    "van ",
+    "von ",
+)
+_YEAR_TOKEN_RE = re.compile(r"\b(?:19|20)\d{2}[a-z]?\b", re.IGNORECASE)
+_ACCESSION_TOKEN_RE = re.compile(r"^(?:pxd|msv|gse|prjna|pdb|pass)\d+$", re.IGNORECASE)
+_STUDY_LABEL_CONSISTENCY_COLUMNS: list[str] = [
+    "registry",
+    "dataset_id",
+    "pmid",
+    "study_label",
+    "lead_surnames",
+    "first_author",
+    "status",
+    "reason",
+    "severity",
+]
+
+
+def _normalize_citation_text(value: object) -> str:
+    """Fold Unicode accents, case, and whitespace for citation/surname matching."""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    folded = unicodedata.normalize("NFKD", text)
+    stripped = "".join(ch for ch in folded if unicodedata.category(ch) != "Mn")
+    return re.sub(r"\s+", " ", stripped).lower().strip()
+
+
+def _strip_nobiliary_prefix(norm_surname: str) -> str:
+    for prefix in _NOBILIARY_PARTICLES:
+        if norm_surname.startswith(prefix) and len(norm_surname) > len(prefix):
+            return norm_surname[len(prefix) :].strip()
+    return norm_surname
+
+
+def _surname_match_keys(norm_surname: str) -> set[str]:
+    cleaned = re.sub(r"['\u2019`]+", "'", norm_surname).strip()
+    if not cleaned:
+        return set()
+    keys = {cleaned, cleaned.replace("-", " "), cleaned.replace("'", "")}
+    bare = _strip_nobiliary_prefix(cleaned)
+    if bare and bare != cleaned:
+        keys.update({bare, bare.replace("-", " "), bare.replace("'", "")})
+    return {k for k in keys if k}
+
+
+def _extract_pubmed_surname(author: str) -> str:
+    """Extract normalized surname from a PubMed/IEDB author string (e.g. ``'Chikata T'``)."""
+    text = str(author or "").strip()
+    if not text:
+        return ""
+    if "," in text:
+        return _normalize_citation_text(text.split(",", 1)[0])
+    parts = [p for p in re.split(r"\s+", text) if p]
+    if len(parts) == 1:
+        return _normalize_citation_text(parts[0])
+    while len(parts) > 1 and parts[-1].rstrip(".").lower() in {"jr", "sr", "ii", "iii", "iv"}:
+        parts.pop()
+    if len(parts) > 1:
+        tail = parts[-1].replace(".", "").replace("-", "")
+        if tail and len(tail) <= 4 and tail.isalpha() and tail.isupper():
+            parts.pop()
+    return _normalize_citation_text(" ".join(parts))
+
+
+def extract_study_label_lead_surnames(
+    study_label: str,
+    *,
+    study_label_kind: str = "",
+    consortium_names: Collection[str] | None = None,
+) -> list[str]:
+    """Extract author lead surname(s) from a registry ``study_label`` (#1255).
+
+    Returns an empty list for non-author labels (consortia, databases/resources,
+    journal names, PRIDE/MassIVE accessions, cell lines, or descriptive cohorts).
+    """
+    kind_norm = str(study_label_kind or "").strip().lower()
+    if kind_norm in _NON_AUTHOR_STUDY_LABEL_KINDS:
+        return []
+    label = str(study_label or "").strip()
+    if not label:
+        return []
+
+    prefix = re.split(r"\s*[\u2014\u2013]\s*|\s+-\s+", label, maxsplit=1)[0].strip()
+    prefix = re.sub(r"\([^)]*\)", " ", prefix).strip()
+    year_match = _YEAR_TOKEN_RE.search(prefix)
+    if year_match is None:
+        return []
+    author_slot = prefix[: year_match.start()].strip(" ,;:/-")
+    author_slot = re.sub(r"\bet\s+al\.?$", "", author_slot, flags=re.IGNORECASE).strip(" ,;:/-")
+    if not author_slot:
+        return []
+
+    allowed_non_authors = {
+        _normalize_citation_text(x) for x in DEFAULT_STUDY_LABEL_CONSORTIUM_NAMES
+    }
+    if consortium_names:
+        allowed_non_authors.update(_normalize_citation_text(x) for x in consortium_names if x)
+
+    slot_norm = _normalize_citation_text(author_slot)
+    if (
+        not slot_norm
+        or slot_norm in allowed_non_authors
+        or _ACCESSION_TOKEN_RE.fullmatch(slot_norm) is not None
+        or any(ch.isdigit() for ch in slot_norm)
+    ):
+        return []
+
+    raw_parts = re.split(r"\s*(?:/|&|,|\band\b)\s*", author_slot, flags=re.IGNORECASE)
+    surnames: list[str] = []
+    for part in raw_parts:
+        cleaned = part.strip(" .;:/-")
+        cleaned = re.sub(r"\bet\s+al\.?$", "", cleaned, flags=re.IGNORECASE).strip(" .;:/-")
+        if not cleaned:
+            continue
+        part_norm = _normalize_citation_text(cleaned)
+        if (
+            not part_norm
+            or part_norm in allowed_non_authors
+            or _ACCESSION_TOKEN_RE.fullmatch(part_norm) is not None
+            or any(ch.isdigit() for ch in part_norm)
+        ):
+            continue
+        if cleaned not in surnames:
+            surnames.append(cleaned)
+    return surnames
+
+
+def _default_study_registries() -> dict[str, dict[str, dict[str, Any]]]:
+    from .processing_assays import load_processing_assays_registry
+    from .quantitative_ms import load_quantitative_ms_registry
+
+    return {
+        "processing_assays": load_processing_assays_registry(),
+        "quantitative_ms": load_quantitative_ms_registry(),
+    }
+
+
+def find_registry_studies_by_label(
+    query: str,
+    *,
+    registries: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None,
+) -> pd.DataFrame:
+    """Search processing-assay and quantitative-MS registries by label, alias, ID, or PMID (#1255)."""
+    cols = [
+        "registry",
+        "dataset_id",
+        "pmid",
+        "study_label",
+        "study_label_aliases",
+        "matched_field",
+        "matched_value",
+    ]
+    needle = _normalize_citation_text(query)
+    if not needle:
+        return pd.DataFrame(columns=cols)
+    reg_map = registries if registries is not None else _default_study_registries()
+    rows: list[dict[str, Any]] = []
+    for reg_name, entries in reg_map.items():
+        for ds_id, entry in entries.items():
+            label = str(entry.get("study_label") or "").strip()
+            aliases = [
+                str(a).strip() for a in (entry.get("study_label_aliases") or ()) if str(a).strip()
+            ]
+            pmid_raw = entry.get("pmid")
+            pmid_val: int | object = int(pmid_raw) if pmid_raw not in (None, "") else pd.NA
+            matched_field = ""
+            matched_value = ""
+            if needle in _normalize_citation_text(label):
+                matched_field = "study_label"
+                matched_value = label
+            else:
+                for alias in aliases:
+                    if needle in _normalize_citation_text(alias):
+                        matched_field = "study_label_aliases"
+                        matched_value = alias
+                        break
+            if not matched_field and needle in _normalize_citation_text(ds_id):
+                matched_field = "dataset_id"
+                matched_value = str(ds_id)
+            if not matched_field and pmid_raw not in (None, "") and needle == str(int(pmid_raw)):
+                matched_field = "pmid"
+                matched_value = str(int(pmid_raw))
+            if matched_field:
+                rows.append(
+                    {
+                        "registry": str(reg_name),
+                        "dataset_id": str(ds_id),
+                        "pmid": pmid_val,
+                        "study_label": label,
+                        "study_label_aliases": ";".join(aliases),
+                        "matched_field": matched_field,
+                        "matched_value": matched_value,
+                    }
+                )
+    return pd.DataFrame(rows, columns=cols)
+
+
+def check_study_label_author_consistency(
+    author_lists_by_pmid: Mapping[int, Sequence[str]],
+    *,
+    registries: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None,
+    consortium_names: Collection[str] | None = None,
+    documented_aliases: Mapping[str | int, Collection[str]] | None = None,
+    warn_non_first_author: bool = False,
+) -> pd.DataFrame:
+    """Verify registry ``study_label`` lead surnames against indexed PubMed authors (#1255).
+
+    Distinguishes verified first-author matches, verified later co-author citations
+    (such as ``Altenburg 2026`` on ``PMID 42064070`` where ``Aggio JB`` is first author
+    and ``Altenburg AF`` is a co-author), non-author consortium/resource/journal labels,
+    documented surname aliases, and absent lead surnames (``severity="error"``).
+    """
+    reg_map = registries if registries is not None else _default_study_registries()
+    alias_lookup = documented_aliases or {}
+    rows: list[dict[str, Any]] = []
+
+    for reg_name, entries in reg_map.items():
+        for ds_id, entry in entries.items():
+            pmid_raw = entry.get("pmid")
+            if pmid_raw in (None, ""):
+                continue
+            pmid = int(pmid_raw)
+            label = str(entry.get("study_label") or "").strip()
+            kind = str(entry.get("study_label_kind") or "").strip()
+            lead_surnames = extract_study_label_lead_surnames(
+                label,
+                study_label_kind=kind,
+                consortium_names=consortium_names,
+            )
+            authors = [
+                str(a).strip() for a in (author_lists_by_pmid.get(pmid) or ()) if str(a).strip()
+            ]
+            first_author = authors[0] if authors else ""
+
+            if not lead_surnames:
+                rows.append(
+                    {
+                        "registry": str(reg_name),
+                        "dataset_id": str(ds_id),
+                        "pmid": pmid,
+                        "study_label": label,
+                        "lead_surnames": "",
+                        "first_author": first_author,
+                        "status": "consortium_or_non_author_label",
+                        "reason": "Non-author consortium, resource, journal, or cohort study_label",
+                        "severity": "info",
+                    }
+                )
+                continue
+
+            if not authors:
+                rows.append(
+                    {
+                        "registry": str(reg_name),
+                        "dataset_id": str(ds_id),
+                        "pmid": pmid,
+                        "study_label": label,
+                        "lead_surnames": ";".join(lead_surnames),
+                        "first_author": "",
+                        "status": "missing_author_metadata",
+                        "reason": f"No indexed author list supplied for PMID {pmid}",
+                        "severity": "info",
+                    }
+                )
+                continue
+
+            author_keys_list = [_surname_match_keys(_extract_pubmed_surname(a)) for a in authors]
+            first_keys = author_keys_list[0]
+            all_author_keys: set[str] = set().union(*author_keys_list)
+            lead_keys_list = [
+                _surname_match_keys(_normalize_citation_text(s)) for s in lead_surnames
+            ]
+
+            doc_alias_keys: set[str] = set()
+            for raw_alias in entry.get("author_surname_aliases") or ():
+                doc_alias_keys.update(_surname_match_keys(_normalize_citation_text(raw_alias)))
+            for lookup_key in (ds_id, pmid, str(pmid)):
+                if lookup_key in alias_lookup:
+                    for raw_alias in alias_lookup[lookup_key]:
+                        doc_alias_keys.update(
+                            _surname_match_keys(_normalize_citation_text(raw_alias))
+                        )
+
+            if lead_keys_list[0] & first_keys:
+                status = "first_author_match"
+                reason = f"Lead surname {lead_surnames[0]!r} matches indexed first author {first_author!r}"
+                severity = "info"
+            elif any(keys & all_author_keys for keys in lead_keys_list):
+                matched_coauthor = next(
+                    s for s, keys in zip(lead_surnames, lead_keys_list) if keys & all_author_keys
+                )
+                status = "coauthor_match"
+                reason = (
+                    f"Lead surname {matched_coauthor!r} is a verified non-first co-author on "
+                    f"PMID {pmid} (first author: {first_author!r})"
+                )
+                severity = "warn" if warn_non_first_author else "info"
+            elif any(keys & doc_alias_keys for keys in lead_keys_list):
+                status = "documented_alias_match"
+                reason = f"Lead surname(s) {lead_surnames} matched documented surname alias for PMID {pmid}"
+                severity = "info"
+            else:
+                status = "author_not_in_pubmed_list"
+                reason = (
+                    f"Lead surname(s) {lead_surnames} absent from indexed author list for "
+                    f"PMID {pmid} (first author: {first_author!r})"
+                )
+                severity = "error"
+
+            rows.append(
+                {
+                    "registry": str(reg_name),
+                    "dataset_id": str(ds_id),
+                    "pmid": pmid,
+                    "study_label": label,
+                    "lead_surnames": ";".join(lead_surnames),
+                    "first_author": first_author,
+                    "status": status,
+                    "reason": reason,
+                    "severity": severity,
+                }
+            )
+
+    return pd.DataFrame(rows, columns=_STUDY_LABEL_CONSISTENCY_COLUMNS)
