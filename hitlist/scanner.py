@@ -63,52 +63,119 @@ _UNRESOLVED_TISSUE: frozenset[str] = frozenset(
 
 # ── Column name → index resolution ─────────────────────────────────────────
 
-_COLUMN_NAMES: dict[str, list[str]] = {
-    "assay_iri": [
-        "Assay ID | IEDB IRI",
-        "Assay ID | CEDAR IRI",
-        "Assay IRI",
-        "Assay - Assay IRI",
-    ],
-    "ref_iri": [
-        "Reference | IEDB IRI",
-        "Reference | CEDAR IRI",
-        "Reference IRI",
-        "Reference - Reference IRI",
-    ],
-    "pmid": ["PMID", "Reference | PMID"],
-    "submission_id": ["Submission ID", "Reference | Submission ID"],
-    "ref_title": ["Title", "Reference | Title"],
-    "epitope_name": ["Epitope | Name", "Epitope Name"],
-    "source_organism": ["Source Organism", "Epitope | Source Organism"],
-    "species": ["Epitope | Species", "Species"],
-    "host": ["Host", "Host | Name"],
-    "host_age": ["Host Age", "Host | Age"],
-    "host_mhc_types": ["Host | MHC Types Present", "MHC Types Present"],
-    "process_type": ["Process Type", "Host | Process Type"],
-    "disease": ["Disease", "Host | Disease"],
-    "disease_stage": ["Disease Stage", "Host | Disease Stage"],
-    "antigen_processing_comments": ["Antigen Processing | Comments", "Antigen Processing Comments"],
-    "qualitative_measurement": ["Qualitative Measurement"],
-    "assay_method": ["Assay | Method", "Method"],
-    "response_measured": ["Assay | Response measured", "Response measured"],
-    "measurement_units": ["Assay | Units", "Units"],
-    "measurement_inequality": ["Assay | Measurement Inequality", "Measurement Inequality"],
-    "quantitative_measurement": [
-        "Assay | Quantitative measurement",
-        "Quantitative measurement",
-    ],
-    "assay_comments": ["Assay | Comments", "Assay Comments"],
-    "source_tissue": ["Source Tissue", "Effector Cells | Source Tissue"],
-    "cell_name": [
-        "Antigen Presenting Cell | Name",
-        "Cell Name",
-        "Effector Cells | Cell Name",
-    ],
-    "culture_condition": ["Culture Condition", "Assay | Culture Condition"],
-    "mhc_restriction": ["MHC Restriction | Name", "MHC Restriction Name"],
-    "mhc_class": ["MHC Allele Class", "Class"],
+_COLUMN_NAMES: dict[str, tuple[tuple[str, str], ...]] = {
+    "assay_iri": (
+        ("assay id", "iedb iri"),
+        ("assay id", "cedar iri"),
+        ("", "assay iri"),
+        ("", "assay - assay iri"),
+    ),
+    "ref_iri": (
+        ("reference", "iedb iri"),
+        ("reference", "cedar iri"),
+        ("", "reference iri"),
+        ("", "reference - reference iri"),
+    ),
+    "pmid": (("reference", "pmid"), ("", "pmid")),
+    "submission_id": (("reference", "submission id"), ("", "submission id")),
+    "ref_title": (("reference", "title"), ("", "title")),
+    "epitope_name": (("epitope", "name"), ("", "epitope name")),
+    "source_organism": (("epitope", "source organism"), ("", "source organism")),
+    "species": (("epitope", "species"), ("", "species")),
+    "host": (("host", "name"), ("", "host")),
+    "host_age": (("host", "age"), ("", "host age")),
+    "host_mhc_types": (("host", "mhc types present"), ("", "mhc types present")),
+    "process_type": (
+        ("in vivo process", "process type"),
+        ("host", "process type"),
+        ("", "process type"),
+    ),
+    "disease": (
+        ("in vivo process", "disease"),
+        ("host", "disease"),
+        ("", "disease"),
+    ),
+    "disease_stage": (
+        ("in vivo process", "disease stage"),
+        ("host", "disease stage"),
+        ("", "disease stage"),
+    ),
+    "antigen_processing_comments": (
+        ("antigen processing", "comments"),
+        ("", "antigen processing comments"),
+    ),
+    "qualitative_measurement": (
+        ("assay", "qualitative measurement"),
+        ("", "qualitative measurement"),
+    ),
+    "assay_method": (("assay", "method"), ("", "method")),
+    "response_measured": (("assay", "response measured"), ("", "response measured")),
+    "measurement_units": (("assay", "units"), ("", "units"), ("", "measurement units")),
+    "measurement_inequality": (
+        ("assay", "measurement inequality"),
+        ("", "measurement inequality"),
+    ),
+    "quantitative_measurement": (
+        ("assay", "quantitative measurement"),
+        ("", "quantitative measurement"),
+    ),
+    "assay_comments": (("assay", "comments"), ("", "assay comments")),
+    "source_tissue": (
+        ("antigen presenting cell", "source tissue"),
+        ("effector cells", "source tissue"),
+        ("", "source tissue"),
+    ),
+    "cell_name": (
+        ("antigen presenting cell", "name"),
+        ("effector cells", "cell name"),
+        ("", "cell name"),
+    ),
+    "culture_condition": (
+        ("antigen presenting cell", "culture condition"),
+        ("assay", "culture condition"),
+        ("", "culture condition"),
+    ),
+    "mhc_restriction": (("mhc restriction", "name"), ("", "mhc restriction name")),
+    "mhc_class": (
+        ("mhc restriction", "class"),
+        ("", "mhc allele class"),
+        ("", "class"),
+    ),
 }
+
+_OPTIONAL_COLUMN_NAMES: dict[str, tuple[tuple[str, str], ...]] = {
+    "in_vitro_process_type": (
+        ("in vitro process", "process type"),
+        ("", "in vitro process type"),
+    ),
+    "epitope_mutation_raw": (("epitope", "mutation"),),
+    "cedar_parent_raw": (("epitope", "molecule parent"),),
+    "cedar_source_molecule_raw": (("epitope", "source molecule"),),
+    "mhc_restriction_evidence_code": (("mhc restriction", "evidence code"),),
+    "host_sex": (("host", "sex"),),
+    "host_geolocation": (("host", "geolocation"),),
+    "n_subjects_tested": (("assay", "number of subjects tested"),),
+    "n_subjects_responded": (("assay", "number of subjects responded"),),
+    "response_frequency_pct": (("assay", "response frequency (%)"),),
+    "assay_location_in_reference": (("assay", "location of assay data in reference"),),
+    "iedb_modified_residues": (("epitope", "modified residues"),),
+    "iedb_modifications": (("epitope", "modifications"),),
+    "pdb_id": (("assay", "pdb id"),),
+    "reference_authors": (("reference", "authors"),),
+    "reference_journal": (("reference", "journal"),),
+    "reference_date": (("reference", "date"),),
+    "source_molecule": (("epitope", "source molecule"),),
+    "source_molecule_iri": (("epitope", "source molecule iri"),),
+    "molecule_parent": (("epitope", "molecule parent"),),
+    "molecule_parent_iri": (("epitope", "molecule parent iri"),),
+    "epitope_start_pos": (("epitope", "starting position"),),
+    "epitope_end_pos": (("epitope", "ending position"),),
+}
+
+
+def _norm_header_token(text: str) -> str:
+    return " ".join(text.strip().split()).lower()
+
 
 _FALLBACK_INDICES: dict[str, int] = {
     "assay_iri": 0,
@@ -142,49 +209,59 @@ _FALLBACK_INDICES: dict[str, int] = {
 
 
 def _resolve_columns(cat_header: list[str], field_header: list[str]) -> dict[str, int]:
-    """Resolve column indices from IEDB/CEDAR header rows.
+    """Resolve column indices from IEDB/CEDAR header rows using exact section+field matching (#470, #1384).
 
-    Every key in :data:`_COLUMN_NAMES` is expected to resolve by matching
-    the two header rows.  :data:`_FALLBACK_INDICES` exists only as a last
-    resort and is deliberately never allowed to fire silently: a positional
-    index is only meaningful against the exact layout it was measured from
-    (112 IEDB columns), and CEDAR has added a column since without renaming
-    anything (#470) -- proof that layouts drift.  A column that stops
-    resolving by name is a genuine "hitlist doesn't recognize this header
-    yet" and must say so, not guess a neighboring column and continue.
+    Builds a normalized ``(category, field) -> list[int]`` index once and matches
+    explicit section+field pairs before documented legacy blank-category aliases.
+    Never performs substring matching, never satisfies a text field with its IRI
+    sibling, never crosses in-vivo/in-vitro stages, and fails closed with an
+    ambiguity diagnostic if a qualified header is duplicated.
     """
-    indices: dict[str, int] = {}
-    combined_lower = []
-    for i in range(max(len(cat_header), len(field_header))):
-        cat = cat_header[i].strip() if i < len(cat_header) else ""
-        fld = field_header[i].strip() if i < len(field_header) else ""
-        combined_lower.append(f"{cat} | {fld}".lower() if cat and fld else (fld or cat).lower())
-    field_lower = [f.strip().lower() for f in field_header]
+    column_count = max(len(cat_header), len(field_header))
+    non_empty_cats = {_norm_header_token(c) for c in cat_header if c and _norm_header_token(c)}
+    dummy_category_row = non_empty_cats == {"category"}
+    by_pair: dict[tuple[str, str], list[int]] = {}
+    for i in range(column_count):
+        cat = (
+            ""
+            if dummy_category_row
+            else (_norm_header_token(cat_header[i]) if i < len(cat_header) else "")
+        )
+        fld = _norm_header_token(field_header[i]) if i < len(field_header) else ""
+        if "|" in fld:
+            left, right = fld.split("|", 1)
+            pair = (_norm_header_token(left), _norm_header_token(right))
+        else:
+            pair = (cat, fld)
+        by_pair.setdefault(pair, []).append(i)
 
+    def _match_key(key: str, candidates: tuple[tuple[str, str], ...]) -> int | None:
+        for pair in candidates:
+            positions = by_pair.get(pair)
+            if not positions:
+                continue
+            if len(positions) > 1:
+                raise ValueError(
+                    f"ambiguous header for {key!r}: exact section/field {pair!r} "
+                    f"matched multiple columns at positions {positions} (#1384)"
+                )
+            return positions[0]
+        return None
+
+    indices: dict[str, int] = {}
     for key, candidates in _COLUMN_NAMES.items():
-        for candidate in candidates:
-            cl = candidate.lower()
-            for i, hv in enumerate(combined_lower):
-                if cl in hv or hv.endswith(cl):
-                    indices[key] = i
-                    break
-            if key in indices:
-                break
-            for i, hv in enumerate(field_lower):
-                if cl in hv or hv == cl:
-                    indices[key] = i
-                    break
-            if key in indices:
-                break
+        pos = _match_key(key, candidates)
+        if pos is not None:
+            indices[key] = pos
+
     unresolved = sorted(set(_COLUMN_NAMES) - set(indices))
     if unresolved:
-        column_count = max(len(cat_header), len(field_header))
         raise ValueError(
             f"could not resolve column(s) {unresolved} by name against a "
             f"{column_count}-column header. _COLUMN_NAMES' candidates for "
             f"{unresolved} need a new entry matching this file's header text "
             f"-- a positional fallback here would be a guess with no way to "
-            f"detect if it lands on the wrong column (#470). "
+            f"detect if it lands on the wrong column (#470, #1384). "
             f"Nearby header text: "
             + "; ".join(
                 f"[{i}] {cat_header[i] if i < len(cat_header) else ''!r} | "
@@ -201,32 +278,11 @@ def _resolve_columns(cat_header: list[str], field_header: list[str]) -> dict[str
                 )
             )
         )
-    for key, header in (
-        ("epitope_mutation_raw", "epitope | mutation"),
-        ("cedar_parent_raw", "epitope | molecule parent"),
-        ("cedar_source_molecule_raw", "epitope | source molecule"),
-        ("mhc_restriction_evidence_code", "mhc restriction | evidence code"),
-        ("host_sex", "host | sex"),
-        ("host_geolocation", "host | geolocation"),
-        ("n_subjects_tested", "assay | number of subjects tested"),
-        ("n_subjects_responded", "assay | number of subjects responded"),
-        ("response_frequency_pct", "assay | response frequency (%)"),
-        ("assay_location_in_reference", "assay | location of assay data in reference"),
-        ("iedb_modified_residues", "epitope | modified residues"),
-        ("iedb_modifications", "epitope | modifications"),
-        ("pdb_id", "assay | pdb id"),
-        ("reference_authors", "reference | authors"),
-        ("reference_journal", "reference | journal"),
-        ("reference_date", "reference | date"),
-        ("source_molecule", "epitope | source molecule"),
-        ("source_molecule_iri", "epitope | source molecule iri"),
-        ("molecule_parent", "epitope | molecule parent"),
-        ("molecule_parent_iri", "epitope | molecule parent iri"),
-        ("epitope_start_pos", "epitope | starting position"),
-        ("epitope_end_pos", "epitope | ending position"),
-    ):
-        if header in combined_lower:
-            indices[key] = combined_lower.index(header)
+
+    for key, candidates in _OPTIONAL_COLUMN_NAMES.items():
+        pos = _match_key(key, candidates)
+        if pos is not None:
+            indices[key] = pos
     return indices
 
 
@@ -917,6 +973,7 @@ def _scan_sources_core(
         "host_geolocation",
         "host_mhc_types",
         "process_type",
+        "in_vitro_process_type",
         "disease",
         "disease_stage",
         "source_tissue",
@@ -991,6 +1048,7 @@ def _scan_sources_core(
         i_host_age = c["host_age"]
         i_host_mhc = c["host_mhc_types"]
         i_proc_type = c["process_type"]
+        i_in_vitro_proc = c.get("in_vitro_process_type")
         i_disease = c["disease"]
         i_disease_stage = c["disease_stage"]
         i_ag_comments = c["antigen_processing_comments"]
@@ -1107,6 +1165,9 @@ def _scan_sources_core(
                     species = row[i_species]
                     host = row[i_host]
                     process_type = row[i_proc_type]
+                    in_vitro_process_type = (
+                        row[i_in_vitro_proc] if i_in_vitro_proc is not None else ""
+                    )
                     disease = row[i_disease]
                     culture_condition = row[i_culture]
                     source_tissue = row[i_tissue]
@@ -1135,6 +1196,9 @@ def _scan_sources_core(
                     species = _safe_col(row, i_species)
                     host = _safe_col(row, i_host)
                     process_type = _safe_col(row, i_proc_type)
+                    in_vitro_process_type = (
+                        _safe_col(row, i_in_vitro_proc) if i_in_vitro_proc is not None else ""
+                    )
                     disease = _safe_col(row, i_disease)
                     culture_condition = _safe_col(row, i_culture)
                     source_tissue = _safe_col(row, i_tissue)
@@ -1474,6 +1538,7 @@ def _scan_sources_core(
                     )
                     classify_key = (
                         process_type,
+                        in_vitro_process_type,
                         disease,
                         culture_condition,
                         source_tissue,
@@ -1499,6 +1564,7 @@ def _scan_sources_core(
                             submission_id=submission_id,
                             assay_comments=assay_comments,
                             antigen_processing_comments=classify_ag_comments,
+                            in_vitro_process_type=in_vitro_process_type,
                         )
                         if not classify_extra_keys:
                             classify_extra_keys = tuple(
@@ -1617,6 +1683,7 @@ def _scan_sources_core(
                         "host_geolocation": host_geo,
                         "host_mhc_types": host_mhc_types,
                         "process_type": process_type,
+                        "in_vitro_process_type": in_vitro_process_type,
                         "disease": disease,
                         "disease_stage": disease_stage,
                         "source_tissue": source_tissue,
@@ -1884,6 +1951,7 @@ def _scan_sources_core(
                             host_geo,
                             host_mhc_types,
                             process_type,
+                            in_vitro_process_type,
                             disease,
                             disease_stage,
                             source_tissue,
@@ -1957,6 +2025,7 @@ def _scan_sources_core(
                             host_geo,
                             host_mhc_types,
                             process_type,
+                            in_vitro_process_type,
                             disease,
                             disease_stage,
                             source_tissue,

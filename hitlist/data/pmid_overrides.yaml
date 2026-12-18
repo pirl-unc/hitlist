@@ -27803,3 +27803,240 @@
         condition_material: cultured
         mhc_class: II
         mhc: "HLA-DRB1*04:01"
+
+  - pmid: 11465720
+    study_label: "Ramos 2001 — C1R HLA-B*27:05 ± Salmonella typhimurium"
+    title: "Minimal Alterations in the HLA-B27-Bound Peptide Repertoire Induced Upon Infection of Lymphoid Cells With Salmonella typhimurium"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: >
+      IEDB records two HLA-B*27:05 C1R observations (assays 2442709, 2442710) whose
+      assay_comments explicitly state 'Infection of the cells with S. typhimurium did
+      not alter the elution of the epitope from the cells', establishing shared
+      presentation across uninfected and infected arms without doubling facts (#1198).
+    note: >
+      C1R-HLA-B*27:05 EBV-LCL comparison between uninfected control and Salmonella
+      typhimurium-infected cells (PMID 11465720 Figs. 5-8). Shared elution across
+      both arms is preserved via elution_condition_ids without multiplying observations
+      or assigning all records solely to the infected arm (#1198).
+    elution_condition_ids:
+      "Infection of the cells with S. typhimurium did not alter the elution of the epitope from the cells.":
+        - pmid_11465720_c1r_b2705_uninfected
+        - pmid_11465720_c1r_b2705_salmonella_infected
+    ms_samples:
+      - sample_label: "HMy2.C1R-B*27:05 — uninfected control"
+        sample_group: "HMy2.C1R-B*27:05"
+        condition: "unperturbed — uninfected control"
+        condition_id: pmid_11465720_c1r_b2705_uninfected
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 11465720 Figs. 5-8"
+        condition_control: untreated
+        condition_control_for: pmid_11465720_c1r_b2705_salmonella_infected
+        condition_infection: "none"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*27:05"
+      - sample_label: "HMy2.C1R-B*27:05 — Salmonella typhimurium infected"
+        sample_group: "HMy2.C1R-B*27:05"
+        condition: "Salmonella typhimurium infection"
+        condition_id: pmid_11465720_c1r_b2705_salmonella_infected
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 11465720 Figs. 5-8"
+        condition_combination: single
+        condition_infection: "Salmonella typhimurium"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA-B*27:05"
+
+  - pmid: 11121542
+    study_label: "Ovsyannikova 2000 — Priess B-LCL HLA-DRB1*04:01 ± measles vaccine virus"
+    title: "Isolation and rapid identification of an abundant self-peptide from class II HLA-DRB1*0401 alleles induced by measles vaccine virus infection"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: >
+      IEDB records assay 2118423 on Priess EBV-LCL (raw cell_name='B cell') whose
+      assay_comments describe an enhanced pattern of self-peptide production comparing
+      MVV-infected vs uninfected Priess cells (§§2.1-2.2); both arms are linked via
+      supported_condition_ids with blank scalar arm_id and no row multiplication (#1198).
+    note: >
+      Priess EBV-LCL (HLA-DRB1*04:01) compared uninfected vs measles vaccine virus
+      (MVV, Edmonston strain) infected (PMID 11121542 §§2.1-2.2). Preserves the
+      two-arm comparison context and Priess EBV-LCL host without overwriting raw
+      cell_name='B cell' or doubling observations (#1198).
+    elution_condition_ids:
+      "Human B-cells (Priess B-cell line) infected with MVV demonstrated an enhanced pattern of self-peptide production after MVV infection.":
+        - pmid_11121542_priess_uninfected
+        - pmid_11121542_priess_mvv_infected
+    ms_samples:
+      - sample_label: "Priess B-LCL — uninfected control"
+        sample_group: "Priess B-LCL"
+        condition: "unperturbed — uninfected control"
+        condition_id: pmid_11121542_priess_uninfected
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 11121542 §§2.1-2.2"
+        condition_control: untreated
+        condition_control_for: pmid_11121542_priess_mvv_infected
+        condition_infection: "none"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DRB1*04:01"
+      - sample_label: "Priess B-LCL — measles vaccine virus (MVV) infected"
+        sample_group: "Priess B-LCL"
+        condition: "measles vaccine virus (MVV) Edmonston infection"
+        condition_id: pmid_11121542_priess_mvv_infected
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 11121542 §§2.1-2.2"
+        condition_combination: single
+        condition_infection: "Measles virus"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DRB1*04:01"
+
+  - pmid: 12919753
+    study_label: "Ovsyannikova 2003 — Attenuvax-immunized donor EBV-LCL HLA-DRB1*03:01 + measles virus"
+    title: "Naturally processed measles virus peptide eluted from class II HLA-DRB1*03 recognized by T lymphocytes from human blood"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    arm_resolution: resolved
+    note: >
+      Assay 1478190 (HLA-DRB1*03:01): donor was immunized in vivo with Attenuvax
+      (Enders' attenuated Edmonston MVV; preserved in process_type='Administration in vivo'),
+      B95-8 EBV-transformed B-LCLs from donor PBMC were then infected ex vivo with
+      Edmonston measles virus (preserved separately in in_vitro_process_type='Antigen
+      administered in vitro' and condition_infection='Measles virus'), and synthetic
+      MV-P1 was used only for MS/MS confirmation (Figs. 2-3; #1198).
+    ms_samples:
+      - sample_label: "Donor-derived EBV-LCL (HLA-DRB1*03:01) — ex vivo measles virus infected"
+        condition: "ex vivo Measles virus Edmonston infection of Attenuvax-immunized donor EBV-LCL"
+        condition_id: pmid_12919753_ebv_lcl_measles_infected
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 12919753 Figs. 2-3"
+        condition_combination: single
+        condition_infection: "Measles virus"
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA-DRB1*03:01"
+
+  - pmid: 20975736
+    study_label: "Infantes 2011 — B27-C1R HLA-B27 ± human RSV (with separate RMA-S Cw4 confirmation)"
+    title: "Unusual viral ligand with alternative interactions is presented by HLA-Cw4 in human respiratory syncytial virus-infected cells"
+    species: "Homo sapiens"
+    override: ebv_lcl
+    arm_resolution: resolved
+    arm_resolution_note: >
+      Assay 1833403 is the sole MS elution observation (B27-C1R infected with human
+      RSV, matched by its specific assay_comments); the remaining 8 IEDB records
+      (1833405-1833416) are RMA-S HLA-Cw4 / H2-Db binding stabilization assays and
+      never replace the C1R MS source. Blank/ambiguous MS comments remain unresolved
+      rather than inferring infected vs mock from the shared C1R host (#1198).
+    note: >
+      B27-C1R mock vs human respiratory syncytial virus (RSV)-infected comparison
+      (PMID 20975736 Figs. 1-2). RMA-S HLA-Cw4/H2-Db stabilization assays are kept
+      strictly separate as binding assays (#1198).
+    elution_condition_ids:
+      "The epitope was identified by mass spectrometry of the extract of B27-C1R cells infected with human respiratory syncytial virus.":
+        - pmid_20975736_b27_c1r_rsv_infected
+    ms_samples:
+      - sample_label: "B27-C1R — mock-infected control"
+        sample_group: "B27-C1R"
+        condition: "unperturbed — mock-infected control"
+        condition_id: pmid_20975736_b27_c1r_mock
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 20975736 Figs. 1-2"
+        condition_control: mock
+        condition_control_for: pmid_20975736_b27_c1r_rsv_infected
+        condition_infection: "none"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA class I"
+      - sample_label: "B27-C1R — human RSV infected"
+        sample_group: "B27-C1R"
+        condition: "human respiratory syncytial virus (RSV) infection"
+        condition_id: pmid_20975736_b27_c1r_rsv_infected
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 20975736 Figs. 1-2"
+        condition_combination: single
+        condition_infection: "Human respiratory syncytial virus"
+        condition_material: cultured
+        mhc_class: I
+        mhc: "HLA class I"
+
+  - pmid: 23372163
+    study_label: "Sorvillo 2013 — human PBMC-derived moDCs pulsed with FVIII / vWF (17-donor panel)"
+    title: "The macrophage mannose receptor promotes uptake of factor VIII by dendritic cells"
+    species: "Homo sapiens"
+    override: activated_apc
+    arm_resolution: arm_not_recorded
+    arm_resolution_note: >
+      IEDB leaves assay_comments blank across all 34 MS observations (17 numbered donor
+      slots across Sorvillo 2013 Tables 1-2: 6/8 reporting FVIII-pulsed donors, 9/9
+      reporting vWF-pulsed donors, plus donor 10 vehicle and donor 15 isotype controls;
+      2 unobserved donor slots are never manufactured as negative ligand records).
+      Observations stay multi_arm_ambiguous until per-donor/peptide source links are
+      attached (#1198).
+    note: >
+      Human monocyte-derived dendritic cells (moDCs) from healthy donors loaded with
+      recombinant Factor VIII (FVIII) or von Willebrand factor (vWF) and eluted on
+      HLA-DR (Sorvillo et al., Blood 2013, PMID 23372163 Tables 1-2). Keeps 17 numbered
+      donor slots (6/8 FVIII reporting, 9/9 vWF reporting, 2 unobserved slots unmanufactured),
+      donor 10 vehicle control, and donor 15 isotype control distinct (#1198).
+    ms_samples:
+      - sample_label: "Human moDCs — FVIII antigen-loaded donor panel (Table 1; 6/8 reporting donors)"
+        sample_group: "Human moDC donor panel (FVIII)"
+        condition: "exogenous recombinant Factor VIII (FVIII) antigen loading"
+        condition_id: pmid_23372163_modc_fviii_loaded
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 23372163 Table 1"
+        condition_combination: single
+        condition_antigen_exposure: cross_presentation
+        antigen_expression_mode: exogenous_pulsed
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+      - sample_label: "Human moDCs — vWF antigen-loaded donor panel (Table 2; 9/9 reporting donors)"
+        sample_group: "Human moDC donor panel (vWF)"
+        condition: "exogenous von Willebrand factor (vWF) antigen loading"
+        condition_id: pmid_23372163_modc_vwf_loaded
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 23372163 Table 2"
+        condition_combination: single
+        condition_antigen_exposure: cross_presentation
+        antigen_expression_mode: exogenous_pulsed
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+      - sample_label: "Human moDCs — donor 10 vehicle control"
+        sample_group: "Human moDC donor panel (FVIII)"
+        condition: "unperturbed — donor 10 vehicle control"
+        condition_id: pmid_23372163_modc_donor10_vehicle
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 23372163 Table 1 (donor 10)"
+        condition_control: vehicle
+        condition_control_for: pmid_23372163_modc_fviii_loaded
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"
+      - sample_label: "Human moDCs — donor 15 isotype control"
+        sample_group: "Human moDC donor panel (vWF)"
+        condition: "unperturbed — donor 15 isotype control"
+        condition_id: pmid_23372163_modc_donor15_isotype
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 23372163 Table 2 (donor 15)"
+        condition_control: isotype
+        condition_control_for: pmid_23372163_modc_vwf_loaded
+        condition_material: cultured
+        mhc_class: II
+        mhc: "HLA class II"

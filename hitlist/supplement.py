@@ -368,6 +368,11 @@ def scan_supplementary(
                     if "process_type" in df.columns
                     else process_type
                 ),
+                "in_vitro_process_type": (
+                    df["in_vitro_process_type"].str.strip().to_numpy()
+                    if "in_vitro_process_type" in df.columns
+                    else defaults.get("in_vitro_process_type", "")
+                ),
                 "disease": (
                     df["disease"]
                     .str.strip()

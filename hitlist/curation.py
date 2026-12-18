@@ -5205,6 +5205,7 @@ def classify_ms_row(
     submission_id: str = "",
     assay_comments: str = "",
     antigen_processing_comments: str = "",
+    in_vitro_process_type: str = "",
 ) -> dict[str, bool | str]:
     """Classify a public-MS row into curated source-context flags.
 
@@ -5259,6 +5260,9 @@ def classify_ms_row(
         (the tissue / cell-type part, ``""`` when unknown) — see #261.
     """
     process_type = str(process_type).strip() if pd.notna(process_type) else ""
+    in_vitro_process_type_str = (
+        str(in_vitro_process_type).strip() if pd.notna(in_vitro_process_type) else ""
+    )
     disease = str(disease).strip() if pd.notna(disease) else ""
     culture_condition = str(culture_condition).strip() if pd.notna(culture_condition) else ""
     source_tissue_str = str(source_tissue).strip() if pd.notna(source_tissue) else ""
@@ -5458,7 +5462,9 @@ def classify_ms_row(
             is_cancer = process_type == "Occurrence of cancer" or (is_cell_line and not is_ebv_lcl)
         is_adjacent = False
 
-    # Healthy requires: ex vivo, no cancer/adjacent/apc, no disease.
+    # Healthy requires: ex vivo, no cancer/adjacent/apc, no disease, and no
+    # documented in vitro exposure stage (host "No immunization" cannot make a
+    # later in vitro process untreated; #1198, #1384).
     # When override is "healthy", force the healthy path regardless of
     # process_type / disease fields (the override corrects bad IEDB metadata).
     is_healthy_donor = effective_override == "healthy" or (
@@ -5467,6 +5473,7 @@ def classify_ms_row(
         and not is_adjacent
         and not is_activated_apc
         and process_type == "No immunization"
+        and not in_vitro_process_type_str
         and disease in ("healthy", "")
     )
 

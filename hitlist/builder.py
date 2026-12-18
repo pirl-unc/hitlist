@@ -526,6 +526,7 @@ _CATEGORICAL_BUILD_COLUMNS: tuple[str, ...] = (
     "iedb_modifications",
     "reference_journal",
     "process_type",
+    "in_vitro_process_type",
     "disease",
     "disease_stage",
     "source_tissue",
