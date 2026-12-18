@@ -393,13 +393,26 @@ def test_derive_sample_processing_stages_handles_class_i_ii_ko_and_refolded() ->
 
 
 def test_expression_anchor_fixes_a375_and_helam() -> None:
-    a375 = resolve_sample_expression_anchor("A-375")
+    a375 = resolve_sample_expression_anchor(
+        "A-375",
+        available_profiles=frozenset({("A375", "depmap_rna")}),
+    )
     assert a375.matched_alias == "a-375"
-    assert a375.expression_key in {"A375", "skin"}
+    assert a375.expression_key == "A375"
 
-    helam = resolve_sample_expression_anchor("HeLaM.ABC-KO")
+    helam = resolve_sample_expression_anchor(
+        "HeLaM.ABC-KO",
+        available_profiles=frozenset({("HeLa", "depmap_rna")}),
+    )
     assert helam.matched_alias == "helam.abc-ko"
-    assert helam.expression_key in {"HeLa", "cervix, uterine"}
+    assert helam.expression_key == "HeLa"
+
+    # Without an indexed profile, neither emits a dangling raw-tissue key (#1586).
+    a375_unindexed = resolve_sample_expression_anchor("A-375", available_profiles=frozenset())
+    assert a375_unindexed.matched_alias == "a-375"
+    assert a375_unindexed.expression_key == ""
+    assert a375_unindexed.expression_backend == "none"
+    assert a375_unindexed.expression_match_tier == 6
 
 
 def test_derive_lod_basis_explicit_categories() -> None:
@@ -482,7 +495,10 @@ def test_export_and_verify_training_corpus_roundtrip(tmp_path: Path) -> None:
     qms_40113210_parts = set(qms.loc[qms["pmid"] == 40113210, "split_partition"])
     assert len(ms_40113210_parts) == 1
     assert ms_40113210_parts == qms_40113210_parts
-    assert qms.iloc[0]["line_key"] in {"A375", "skin"}
+    assert qms.iloc[0]["line_key"] in {"A375", ""}
+    if qms.iloc[0]["line_key"] == "":
+        assert qms.iloc[0]["expression_backend"] == "none"
+        assert int(qms.iloc[0]["expression_match_tier"]) == 6
     assert qms.iloc[0]["lod_basis"] == "unreported_not_detected"
     # #1154 shotgun MS intensity & ms_sample_id linkage checks
     for col in (

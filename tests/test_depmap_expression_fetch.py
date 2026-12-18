@@ -94,7 +94,9 @@ def test_builder_uses_default_rna_profile_and_never_pools_old_profiles(tmp_path,
 def test_uninstalled_and_rebuilt_expression_anchors_follow_actual_rows(tmp_path, monkeypatch):
     monkeypatch.setattr(downloads, "_override_data_dir", tmp_path)
     before = resolve_sample_expression_anchor("HeLa cells")
-    assert before.expression_match_tier == 5
+    assert before.expression_match_tier == 6
+    assert before.expression_key == ""
+    assert before.expression_backend == "none"
     write_line_expression_index(
         pd.DataFrame({"line_key": ["HeLa"], "source_id": ["DepMap_24Q4_gene"]})
     )
@@ -106,7 +108,7 @@ def test_uninstalled_and_rebuilt_expression_anchors_follow_actual_rows(tmp_path,
     write_line_expression_index(
         pd.DataFrame({"line_key": ["GM12878"], "source_id": ["ENCODE_GM12878_polyA_rnaseq"]})
     )
-    assert resolve_sample_expression_anchor("HeLa cells").expression_match_tier == 5
+    assert resolve_sample_expression_anchor("HeLa cells").expression_match_tier == 6
     assert resolve_sample_expression_anchor("C1R cells").expression_match_tier >= 4
 
 
@@ -115,7 +117,7 @@ def test_available_rows_must_match_both_line_and_source(tmp_path, monkeypatch):
     write_line_expression_index(
         pd.DataFrame({"line_key": ["HeLa", "K562"], "source_id": ["unrelated", "DepMap_24Q4_gene"]})
     )
-    assert resolve_sample_expression_anchor("HeLa cells").expression_match_tier == 5
+    assert resolve_sample_expression_anchor("HeLa cells").expression_match_tier == 6
     assert resolve_sample_expression_anchor("C1R cells").expression_key == "K562"
 
 

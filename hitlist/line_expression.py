@@ -682,7 +682,24 @@ def _curated_engineering(pmid: object, sample_label: str) -> tuple[str, frozense
     return _UNRESOLVED, lines
 
 
-def _resolve_via_parent(entry: dict) -> tuple[dict, str] | None:
+def _entry_is_available(
+    entry: dict,
+    available_profiles: frozenset[tuple[str, str]] | None = None,
+) -> bool:
+    """Whether ``entry`` has an indexed profile available for resolution (#1586)."""
+    if available_profiles is None:
+        return _entry_has_exact_line_data(entry)
+    backend = str(entry.get("expression_backend") or "").strip()
+    key = str(entry.get("expression_key") or "").strip()
+    if not backend or backend == "none" or not key:
+        return False
+    return (key, backend) in available_profiles
+
+
+def _resolve_via_parent(
+    entry: dict,
+    available_profiles: frozenset[tuple[str, str]] | None = None,
+) -> tuple[dict, str] | None:
     """Walk ``parent_line`` until a parent with exact-line data is found."""
     visited: set[str] = set()
     current = entry
@@ -694,24 +711,32 @@ def _resolve_via_parent(entry: dict) -> tuple[dict, str] | None:
         parent = _anchor_by_name(parent_name)
         if parent is None:
             return None
-        if _entry_has_exact_line_data(parent):
+        if _entry_is_available(parent, available_profiles):
             return parent, parent_name
         current = parent
 
 
-def _resolve_via_class_anchor(entry: dict) -> tuple[dict, str] | None:
+def _resolve_via_class_anchor(
+    entry: dict,
+    available_profiles: frozenset[tuple[str, str]] | None = None,
+) -> tuple[dict, str] | None:
     """Resolve tier-3 via ``line_family``."""
     family = entry.get("line_family")
     anchor_name = _LINE_FAMILY_CLASS_ANCHOR.get(family or "")
     if not anchor_name:
         return None
     anchor = _anchor_by_name(anchor_name)
-    if anchor is None or not _entry_has_exact_line_data(anchor):
+    if anchor is None or not _entry_is_available(anchor, available_profiles):
         return None
     return anchor, anchor_name
 
 
-def _tier_source_ids(entry: dict) -> tuple[str, ...]:
+def _tier_source_ids(
+    entry: dict,
+    available_profiles: frozenset[tuple[str, str]] | None = None,
+) -> tuple[str, ...]:
+    if available_profiles is not None:
+        return tuple(str(source_id) for source_id in (entry.get("source_ids") or []))
     available = _available_expression_sources()
     return tuple(
         str(source_id)
@@ -730,6 +755,7 @@ def resolve_sample_expression_anchor(
     lineage_tissue: str | None = None,
     cancer_type: str | None = None,
     cancer_type_backend: Callable[[str], dict] | None = None,
+    available_profiles: frozenset[tuple[str, str]] | set[tuple[str, str]] | None = None,
 ) -> SampleExpressionAnchor:
     """Resolve a sample to its best available expression anchor.
 
@@ -796,13 +822,17 @@ def resolve_sample_expression_anchor(
         cell_name=cell_name,
     )
 
+    profiles_filter: frozenset[tuple[str, str]] | None = (
+        frozenset(available_profiles) if available_profiles is not None else None
+    )
+
     if match is not None:
         entry, matched_alias = match
 
         # Tier 1 — registry hit with exact-line data, unless the material is
         # engineered or may be: then the same data is the reference
         # material's, reported at tier 2 with that material as parent (#576).
-        if _entry_has_exact_line_data(entry):
+        if _entry_is_available(entry, profiles_filter):
             name = str(entry.get("name") or entry["expression_key"])
             unresolved = engineering == _UNRESOLVED and _reference_line(entry) in engineered_lines
             demoted = engineering == _ENGINEERED or unresolved
@@ -824,13 +854,13 @@ def resolve_sample_expression_anchor(
                 expression_key=str(entry["expression_key"]),
                 expression_match_tier=2 if demoted else 1,
                 expression_parent_key=name if demoted else None,
-                source_ids=_tier_source_ids(entry),
+                source_ids=_tier_source_ids(entry, profiles_filter),
                 reason=reason,
                 matched_alias=matched_alias,
             )
 
         # Tier 2 — parent-line has data.
-        parent_hit = _resolve_via_parent(entry)
+        parent_hit = _resolve_via_parent(entry, profiles_filter)
         if parent_hit is not None:
             parent_entry, parent_name = parent_hit
             return SampleExpressionAnchor(
@@ -838,13 +868,13 @@ def resolve_sample_expression_anchor(
                 expression_key=str(parent_entry["expression_key"]),
                 expression_match_tier=2,
                 expression_parent_key=parent_name,
-                source_ids=_tier_source_ids(parent_entry),
+                source_ids=_tier_source_ids(parent_entry, profiles_filter),
                 reason=(f"parent-line fallback: '{entry.get('name')}' → '{parent_name}'"),
                 matched_alias=matched_alias,
             )
 
         # Tier 3 — line-family class anchor (EBV-LCL, mono-allelic host).
-        class_hit = _resolve_via_class_anchor(entry)
+        class_hit = _resolve_via_class_anchor(entry, profiles_filter)
         if class_hit is not None:
             anchor_entry, anchor_name = class_hit
             return SampleExpressionAnchor(
@@ -852,7 +882,7 @@ def resolve_sample_expression_anchor(
                 expression_key=str(anchor_entry["expression_key"]),
                 expression_match_tier=3,
                 expression_parent_key=anchor_name,
-                source_ids=_tier_source_ids(anchor_entry),
+                source_ids=_tier_source_ids(anchor_entry, profiles_filter),
                 reason=(
                     f"line-family class anchor: '{entry.get('name')}' "
                     f"(family '{entry.get('line_family')}') → '{anchor_name}'"
@@ -890,47 +920,68 @@ def resolve_sample_expression_anchor(
                 matched_alias=match[1] if match else None,
             )
 
-    # Tier 5 — broad tissue / lineage surrogate (GTEx v8 -> HPA v24 when indexed, else fallback).
-    # Uninformative tissue sentinels ("other", "unknown", etc.) cannot supply a
-    # tissue surrogate and must fall through to Tier 6 (#1232).
-    if lineage_tissue and str(lineage_tissue).strip().lower() not in {
+    # Tier 5 — broad tissue / lineage surrogate (GTEx v8 -> HPA v24).
+    # Requires an indexed profile in the active line_expression index before
+    # emitting a join key (#1586); unresolved or unindexed tissue labels fall
+    # through to Tier 6 with an empty key while keeping the original tissue and
+    # any lookup hint in ``reason`` as evidence. Uninformative tissue sentinels
+    # ("other", "unknown", etc.) cannot supply a tissue surrogate (#1232).
+    raw_tissue = str(lineage_tissue).strip() if lineage_tissue else ""
+    if raw_tissue and raw_tissue.lower() not in {
         "other",
         "unknown",
         "unidentified",
         "n/a",
         "na",
     }:
-        available_sources = _available_expression_sources()
-        gtex_key = resolve_gtex_tissue_key(lineage_tissue)
-        if gtex_key and (gtex_key, GTEX_V8_SOURCE_ID) in available_sources:
+        available_sources = _available_expression_sources() if profiles_filter is None else None
+        gtex_key = resolve_gtex_tissue_key(raw_tissue)
+        gtex_hit = (
+            bool(gtex_key and (gtex_key, "gtex_rnaseq") in profiles_filter)
+            if profiles_filter is not None
+            else bool(
+                gtex_key
+                and available_sources is not None
+                and (gtex_key, GTEX_V8_SOURCE_ID) in available_sources
+            )
+        )
+        if gtex_hit and gtex_key:
             return SampleExpressionAnchor(
                 expression_backend="gtex_rnaseq",
                 expression_key=gtex_key,
                 expression_match_tier=5,
                 expression_parent_key=None,
                 source_ids=(GTEX_V8_SOURCE_ID,),
-                reason=f"GTEx v8 tissue surrogate via '{lineage_tissue}' → '{gtex_key}'",
+                reason=f"GTEx v8 tissue surrogate via '{raw_tissue}' → '{gtex_key}'",
                 matched_alias=match[1] if match else None,
             )
-        hpa_key = resolve_hpa_tissue_key(lineage_tissue)
-        if hpa_key and (hpa_key, HPA_V24_TISSUE_SOURCE_ID) in available_sources:
+        hpa_key = resolve_hpa_tissue_key(raw_tissue)
+        hpa_hit = (
+            bool(hpa_key and (hpa_key, "hpa_tissue") in profiles_filter)
+            if profiles_filter is not None
+            else bool(
+                hpa_key
+                and available_sources is not None
+                and (hpa_key, HPA_V24_TISSUE_SOURCE_ID) in available_sources
+            )
+        )
+        if hpa_hit and hpa_key:
             return SampleExpressionAnchor(
                 expression_backend="hpa_tissue",
                 expression_key=hpa_key,
                 expression_match_tier=5,
                 expression_parent_key=None,
                 source_ids=(HPA_V24_TISSUE_SOURCE_ID,),
-                reason=f"HPA v24 tissue surrogate via '{lineage_tissue}' → '{hpa_key}'",
+                reason=f"HPA v24 tissue surrogate via '{raw_tissue}' → '{hpa_key}'",
                 matched_alias=match[1] if match else None,
             )
-        return SampleExpressionAnchor(
-            expression_backend="hpa_tissue",
-            expression_key=str(lineage_tissue),
-            expression_match_tier=5,
-            expression_parent_key=None,
-            source_ids=("hpa_rna",),
-            reason=f"tissue surrogate via '{lineage_tissue}'",
-            matched_alias=match[1] if match else None,
+        hints = [h for h in (gtex_key, hpa_key) if h]
+        hint_note = f"; lookup hint {', '.join(hints)}" if hints else ""
+        tissue_reason = (
+            f"unindexed tissue '{raw_tissue}' (no profile in line_expression index{hint_note})"
+        )
+        unresolved_reason = (
+            f"{unresolved_reason}; {tissue_reason}" if unresolved_reason else tissue_reason
         )
 
     # Tier 6 — no anchor.

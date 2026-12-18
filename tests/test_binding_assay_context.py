@@ -321,11 +321,17 @@ def test_binding_method_review_contract_and_representative_rows():
             == "conflicting_reported_competitive_vs_cited_refolding_assembly"
         )
         assert row["reviewed_detector"] == "conflicting_reported_fluorescence_vs_cited_elisa"
+        assert row["resolved_assay_mechanism"] == "direct_refolding_assembly_kd"
+        assert row["assay_calibration_group"] == "purified_mhc_direct_refolding_kd_pmid_12135423"
         assert row["method_review_cited_pmid"] == "12135423"
 
     assert (
         by_iri.loc["http://www.iedb.org/assay/1607390", "method_review_status"]
         == "source_detector_conflict_submission_scope"
+    )
+    assert (
+        by_iri.loc["http://www.iedb.org/assay/1607390", "assay_calibration_group"]
+        == "purified_mhc_direct_refolding_ec50_pmid_12135423"
     )
     assert (
         by_iri.loc["http://www.iedb.org/assay/1810181", "method_review_status"]
@@ -336,18 +342,29 @@ def test_binding_method_review_contract_and_representative_rows():
         == "not_source_reviewed"
     )
     assert (
+        by_iri.loc["http://www.iedb.org/assay/9900001", "assay_calibration_group"]
+        == "purified MHC/direct/fluorescence"
+    )
+    assert (
         by_iri.loc["http://www.iedb.org/assay/9900002", "method_review_status"]
         == "not_source_reviewed"
+    )
+    assert (
+        by_iri.loc["http://www.iedb.org/assay/9900002", "assay_calibration_group"]
+        == "purified MHC/competitive/fluorescence"
     )
     assert (
         by_iri.loc["http://www.iedb.org/assay/1715999", "method_review_status"]
         == "upstream_tag_changed_requires_rereview"
     )
     assert by_iri.loc["http://www.iedb.org/assay/1715999", "reviewed_detector"] == ""
+    assert by_iri.loc["http://www.iedb.org/assay/1715999", "resolved_assay_mechanism"] == ""
+    assert by_iri.loc["http://www.iedb.org/assay/1715999", "assay_calibration_group"] == ""
     assert (
         by_iri.loc["http://www.iedb.org/assay/9900003", "method_review_status"]
         == "uncataloged_citation_requires_review"
     )
+    assert by_iri.loc["http://www.iedb.org/assay/9900003", "assay_calibration_group"] == ""
 
     summary = summarize_binding_method_reviews(reviewed)
     assert summary["n_rows"] == len(sample)

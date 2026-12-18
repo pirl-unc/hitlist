@@ -40,6 +40,7 @@ import pandas as pd
 from . import curation
 from .apm_orthologs import map_apm_genes_to_canonical
 from .cell_lineage import classify_cell_lineage
+from .conditions import asserts_condition
 from .curation_yaml import load_curation_yaml
 
 _OVERRIDES_PATH = Path(__file__).resolve().parent / "data" / "pmid_overrides.yaml"
@@ -114,6 +115,9 @@ _CONTRAST_COLUMNS: tuple[str, ...] = (
     "intervention_types",
     "is_multi_factor",
     "target_gene",
+    "knockout_genes",
+    "knockdown_genes",
+    "overexpression_genes",
     "variant_or_allele",
     "cytokines",
     "drugs",
@@ -165,11 +169,39 @@ _BACKEND_TO_PROVENANCE: dict[str, str] = {
 }
 
 
-def _non_empty(value) -> str:
-    if value is None or (isinstance(value, float) and pd.isna(value)):
+def _raw_assertion(value) -> str:
+    """Return the stripped source assertion while preserving explicit ``'none'`` (#1584).
+
+    ``""`` represents missing / not established, ``"none"`` represents an
+    explicitly curated assertion of absence, ``"unspecified"`` represents an
+    unnamed active intervention, and any other string is the curated value.
+    """
+    if value is None or (not isinstance(value, str) and pd.isna(value)):
         return ""
-    text = str(value).strip()
-    return "" if text.casefold() == "none" else text
+    return str(value).strip()
+
+
+def _active_assertion(value) -> str:
+    """Return the stripped assertion iff :func:`hitlist.conditions.asserts_condition`
+    is true; missing values and explicit ``'none'`` both return ``""`` (#1584)."""
+    return _raw_assertion(value) if asserts_condition(value) else ""
+
+
+def _non_empty(value) -> str:
+    """Return the active (non-empty, non-'none') assertion string."""
+    return _active_assertion(value)
+
+
+def _gene_targets_for_assertion(raw_genes: str) -> str:
+    """Normalize gene symbols for an active gene-targeted assertion, ignoring sentinels."""
+    if not raw_genes or raw_genes.casefold() in _NON_GENE_CONSTRUCT_TOKENS:
+        return ""
+    tokens = [
+        tok
+        for tok in map_apm_genes_to_canonical(raw_genes)
+        if tok and tok.casefold() not in _NON_GENE_CONSTRUCT_TOKENS
+    ]
+    return ";".join(tokens)
 
 
 def _profiled_status(arm: dict) -> str:
@@ -204,26 +236,26 @@ def _classify_arm_interventions(arm: dict) -> tuple[str, str, tuple[str, ...], b
     A background ``condition_genetic_variants`` annotation alone is never treated
     as a perturbation.
     """
-    cond_status = _non_empty(arm.get("condition_status")).casefold()
-    combo = _non_empty(arm.get("condition_combination")).casefold()
+    cond_status = _active_assertion(arm.get("condition_status")).casefold()
+    combo = _active_assertion(arm.get("condition_combination")).casefold()
     if cond_status == "mixed":
         return "mixed", "", ("mixed",), combo in {"simultaneous", "sequential"}
     if cond_status == "unreported":
         return "unresolved", "", ("unresolved",), False
 
-    ko = _non_empty(arm.get("condition_knockout_genes"))
-    kd = _non_empty(arm.get("condition_knockdown_genes"))
-    oe = _non_empty(arm.get("condition_overexpression_genes"))
-    trans = _non_empty(arm.get("condition_transduction"))
-    transf = _non_empty(arm.get("condition_transfection"))
-    base_eng = _non_empty(arm.get("condition_baseline_engineering"))
-    cyt = _non_empty(arm.get("condition_cytokines"))
-    drugs = _non_empty(arm.get("condition_drugs"))
-    inf = _non_empty(arm.get("condition_infection"))
-    stim = _non_empty(arm.get("condition_stimulation"))
-    ag_exp = _non_empty(arm.get("condition_antigen_exposure"))
-    ctrl = _non_empty(arm.get("condition_control"))
-    cond_text = _non_empty(arm.get("condition")).casefold()
+    ko = _active_assertion(arm.get("condition_knockout_genes"))
+    kd = _active_assertion(arm.get("condition_knockdown_genes"))
+    oe = _active_assertion(arm.get("condition_overexpression_genes"))
+    trans = _active_assertion(arm.get("condition_transduction"))
+    transf = _active_assertion(arm.get("condition_transfection"))
+    base_eng = _active_assertion(arm.get("condition_baseline_engineering"))
+    cyt = _active_assertion(arm.get("condition_cytokines"))
+    drugs = _active_assertion(arm.get("condition_drugs"))
+    inf = _active_assertion(arm.get("condition_infection"))
+    stim = _active_assertion(arm.get("condition_stimulation"))
+    ag_exp = _active_assertion(arm.get("condition_antigen_exposure"))
+    ctrl = _active_assertion(arm.get("condition_control"))
+    cond_text = _active_assertion(arm.get("condition")).casefold()
 
     stim_tokens = [tok.strip() for tok in stim.split(";") if tok.strip()] if stim else []
     is_rescue = bool(trans and base_eng and ("ko" in base_eng.casefold() or "rescue" in cond_text))
@@ -236,13 +268,13 @@ def _classify_arm_interventions(arm: dict) -> tuple[str, str, tuple[str, ...], b
 
     detected: list[tuple[str, str]] = []
     if ko:
-        detected.append(("knockout", ";".join(map_apm_genes_to_canonical(ko))))
+        detected.append(("knockout", _gene_targets_for_assertion(ko)))
     if kd:
-        detected.append(("knockdown", ";".join(map_apm_genes_to_canonical(kd))))
+        detected.append(("knockdown", _gene_targets_for_assertion(kd)))
     if is_rescue:
         detected.append(("rescue", _construct_target_gene(trans)))
     if oe:
-        detected.append(("overexpression", ";".join(map_apm_genes_to_canonical(oe))))
+        detected.append(("overexpression", _gene_targets_for_assertion(oe)))
     if drugs:
         detected.append(("small_molecule_drug", ""))
     if inf:
@@ -250,7 +282,7 @@ def _classify_arm_interventions(arm: dict) -> tuple[str, str, tuple[str, ...], b
     if is_maturation:
         detected.append(("maturation", ""))
     if cyt:
-        detected.append(("cytokine", ";".join(map_apm_genes_to_canonical(cyt))))
+        detected.append(("cytokine", _gene_targets_for_assertion(cyt)))
     if has_non_maturation_stim:
         detected.append(("stimulation", ""))
     if trans and not is_rescue and "overexpression" not in {k for k, _ in detected}:
@@ -329,24 +361,25 @@ def _extract_all_contrasts_cached(
                     {cid for cid in raw_controls if arm_profiled.get(cid) != "false"}
                 )
             lineage = classify_cell_lineage(
-                cell_name=_non_empty(arm.get("sample_label")) or _non_empty(arm.get("source")),
-                condition=_non_empty(arm.get("condition")),
-                condition_cytokines=_non_empty(arm.get("condition_cytokines")),
-                condition_material=_non_empty(arm.get("condition_material")),
+                cell_name=_active_assertion(arm.get("sample_label"))
+                or _active_assertion(arm.get("source")),
+                condition=_active_assertion(arm.get("condition")),
+                condition_cytokines=_active_assertion(arm.get("condition_cytokines")),
+                condition_material=_active_assertion(arm.get("condition_material")),
                 src_cell_line=study.get("override") == "cell_line",
             )
             dose_val = arm.get("condition_dose")
             dur_val = arm.get("condition_duration_hours")
-            control_role = _non_empty(arm.get("condition_control"))
+            control_role = _active_assertion(arm.get("condition_control"))
             rows.append(
                 {
                     "pmid": pmid,
-                    "study_label": _non_empty(study.get("study_label")),
+                    "study_label": _raw_assertion(study.get("study_label")),
                     "arm_id": arm_id,
-                    "sample_label": _non_empty(arm.get("sample_label")),
+                    "sample_label": _raw_assertion(arm.get("sample_label")),
                     "profiled": prof,
-                    "condition_status": _non_empty(arm.get("condition_status")),
-                    "condition_combination": _non_empty(arm.get("condition_combination")),
+                    "condition_status": _raw_assertion(arm.get("condition_status")),
+                    "condition_combination": _raw_assertion(arm.get("condition_combination")),
                     "control_arm_id": ";".join(resolved_controls),
                     "is_control_arm": bool(control_role),
                     "control_role": control_role,
@@ -354,24 +387,31 @@ def _extract_all_contrasts_cached(
                     "intervention_types": ";".join(all_types),
                     "is_multi_factor": is_multi,
                     "target_gene": target_gene,
-                    "variant_or_allele": _non_empty(arm.get("condition_genetic_variants")),
-                    "cytokines": _non_empty(arm.get("condition_cytokines")),
-                    "drugs": _non_empty(arm.get("condition_drugs")),
-                    "infection": _non_empty(arm.get("condition_infection")),
-                    "stimulation": _non_empty(arm.get("condition_stimulation")),
-                    "transfection": _non_empty(arm.get("condition_transfection")),
-                    "transduction": _non_empty(arm.get("condition_transduction")),
-                    "antigen_exposure": _non_empty(arm.get("condition_antigen_exposure")),
-                    "antigen_expression_mode": _non_empty(arm.get("antigen_expression_mode")),
-                    "vehicle": _non_empty(arm.get("condition_vehicle")),
-                    "baseline_engineering": _non_empty(arm.get("condition_baseline_engineering")),
+                    "knockout_genes": _raw_assertion(arm.get("condition_knockout_genes")),
+                    "knockdown_genes": _raw_assertion(arm.get("condition_knockdown_genes")),
+                    "overexpression_genes": _raw_assertion(
+                        arm.get("condition_overexpression_genes")
+                    ),
+                    "variant_or_allele": _raw_assertion(arm.get("condition_genetic_variants")),
+                    "cytokines": _raw_assertion(arm.get("condition_cytokines")),
+                    "drugs": _raw_assertion(arm.get("condition_drugs")),
+                    "infection": _raw_assertion(arm.get("condition_infection")),
+                    "stimulation": _raw_assertion(arm.get("condition_stimulation")),
+                    "transfection": _raw_assertion(arm.get("condition_transfection")),
+                    "transduction": _raw_assertion(arm.get("condition_transduction")),
+                    "antigen_exposure": _raw_assertion(arm.get("condition_antigen_exposure")),
+                    "antigen_expression_mode": _raw_assertion(arm.get("antigen_expression_mode")),
+                    "vehicle": _raw_assertion(arm.get("condition_vehicle")),
+                    "baseline_engineering": _raw_assertion(
+                        arm.get("condition_baseline_engineering")
+                    ),
                     "dose": float(dose_val) if dose_val is not None else float("nan"),
-                    "dose_unit": _non_empty(arm.get("condition_dose_unit")),
+                    "dose_unit": _raw_assertion(arm.get("condition_dose_unit")),
                     "exposure_duration_hours": (
                         float(dur_val) if dur_val is not None else float("nan")
                     ),
-                    "mhc_class": _non_empty(arm.get("mhc_class")),
-                    "mhc": _non_empty(arm.get("mhc")),
+                    "mhc_class": _raw_assertion(arm.get("mhc_class")),
+                    "mhc": _raw_assertion(arm.get("mhc")),
                     "cell_lineage": lineage.cell_lineage,
                     "malignancy_status": lineage.malignancy_status,
                     "tumor_type": lineage.tumor_type,

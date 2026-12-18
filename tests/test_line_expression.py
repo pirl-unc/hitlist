@@ -171,11 +171,14 @@ def test_hek293t_ace2_resolves_to_packaged_hek293_parent(tmp_path, monkeypatch):
     assert a.expression_backend == "packaged_rnaseq"
     assert a.expression_key == "HEK293"
     assert a.expression_parent_key == "HEK293"
-    # Non-packaged DepMap derivative (HeLa.ABC-KO) still falls back to tier 5 when DepMap is absent.
+    # Non-packaged DepMap derivative (HeLa.ABC-KO) falls back to tier 6 when neither
+    # DepMap nor an indexed tissue profile is installed (#1586), keeping the tissue hint in reason.
     b = resolve_sample_expression_anchor("HeLa.ABC-KO cells")
-    assert b.expression_match_tier == 5
-    assert b.expression_key == "cervix, uterine"
+    assert b.expression_match_tier == 6
+    assert b.expression_backend == "none"
+    assert b.expression_key == ""
     assert b.expression_parent_key is None
+    assert "cervix, uterine" in b.reason
 
 
 # ── Resolver: tier 3 (class anchor) ────────────────────────────────────────
@@ -216,10 +219,26 @@ def test_tier2_c1r_transfectant_resolves_to_packaged_c1r_parent(installed_depmap
 
 
 def test_tier5_caller_supplied_tissue_for_unknown_label():
-    a = resolve_sample_expression_anchor("Some unmapped widget sample", lineage_tissue="liver")
+    # Unindexed tissue never emits a dangling join key (#1586)
+    unindexed = resolve_sample_expression_anchor(
+        "Some unmapped widget sample",
+        lineage_tissue="liver",
+        available_profiles=frozenset(),
+    )
+    assert unindexed.expression_match_tier == 6
+    assert unindexed.expression_backend == "none"
+    assert unindexed.expression_key == ""
+    assert "liver" in unindexed.reason
+
+    # Indexed HPA tissue resolves cleanly at tier 5
+    a = resolve_sample_expression_anchor(
+        "Some unmapped widget sample",
+        lineage_tissue="liver",
+        available_profiles=frozenset({("HPA:liver", "hpa_tissue")}),
+    )
     assert a.expression_match_tier == 5
     assert a.expression_backend == "hpa_tissue"
-    assert a.expression_key == "liver"
+    assert a.expression_key == "HPA:liver"
 
 
 def test_hap1_uses_packaged_depmap_rna(tmp_path, monkeypatch):
@@ -275,8 +294,9 @@ def test_tier4_backend_exception_is_swallowed():
         cancer_type="lymphoma",
         cancer_type_backend=bad_backend,
         lineage_tissue="lymph node",
+        available_profiles=frozenset({("HPA:lymph node", "hpa_tissue")}),
     )
-    assert a.expression_match_tier == 5  # falls through to tier 5
+    assert a.expression_match_tier == 5  # falls through to indexed tier 5
 
 
 # ── Packaged-CSV loader ────────────────────────────────────────────────────
@@ -561,7 +581,9 @@ def test_derivative_keeps_alias_match_without_parent_rna(tmp_path, monkeypatch):
 
     monkeypatch.setattr(downloads, "_override_data_dir", tmp_path)
     a = resolve_sample_expression_anchor("HeLa.ABC-KO cells")
-    assert a.expression_match_tier == 5
+    assert a.expression_match_tier == 6
+    assert a.expression_backend == "none"
+    assert a.expression_key == ""
     assert a.matched_alias == "hela.abc-ko"
 
 
@@ -634,9 +656,15 @@ def test_tier3_carries_class_anchor_source_ids():
 
 
 def test_tier5_carries_hpa_source_id():
-    a = resolve_sample_expression_anchor("unknown line", lineage_tissue="liver")
+    from hitlist.line_expression import HPA_V24_TISSUE_SOURCE_ID
+
+    a = resolve_sample_expression_anchor(
+        "unknown line",
+        lineage_tissue="liver",
+        available_profiles=frozenset({("HPA:liver", "hpa_tissue")}),
+    )
     assert a.expression_match_tier == 5
-    assert a.source_ids == ("hpa_rna",)
+    assert a.source_ids == (HPA_V24_TISSUE_SOURCE_ID,)
 
 
 def test_tier6_has_empty_source_ids():
@@ -1009,7 +1037,7 @@ def test_attach_peptide_origin_deduplicates_on_unique_pairs(monkeypatch):
     df = pd.DataFrame(
         {
             "peptide": ["ABCDE"] * 100,
-            "sample_label": ["HeLa cells"] * 100,
+            "sample_label": ["HAP1 wildtype"] * 100,
             "pmid": [1] * 100,
             "study_label": ["S"] * 100,
         }
@@ -1290,8 +1318,9 @@ def test_tier4_backend_returning_empty_result_falls_through():
         cancer_type="melanoma",
         cancer_type_backend=empty_backend,
         lineage_tissue="skin",
+        available_profiles=frozenset({("HPA:skin", "hpa_tissue")}),
     )
-    assert a.expression_match_tier == 5  # falls through to tier 5
+    assert a.expression_match_tier == 5  # falls through to indexed tier 5
 
 
 def test_tier4_preserves_backend_source_ids():
@@ -1673,7 +1702,7 @@ def test_legacy_index_from_before_default_profiles_is_dropped(
     )
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        assert resolve_sample_expression_anchor("HeLa cells").expression_match_tier == 5
+        assert resolve_sample_expression_anchor("HeLa cells").expression_match_tier == 6
         assert load_line_expression(line_key="K562", source_id="DepMap_24Q4_transcript").empty
     (message,) = _stale_warnings(caught)
     assert "built before DepMap default-profile selection (#357)" in message
@@ -1750,7 +1779,7 @@ def test_other_build_version_uses_packaged_rows_only(isolated_index):
     )
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        assert resolve_sample_expression_anchor("HeLa cells").expression_match_tier == 5
+        assert resolve_sample_expression_anchor("HeLa cells").expression_match_tier == 6
     (message,) = _stale_warnings(caught)
     assert f"index format {LINE_EXPRESSION_BUILD_VERSION + 1}" in message
 
@@ -1759,7 +1788,7 @@ def test_other_build_version_uses_packaged_rows_only(isolated_index):
 def test_a_stamp_that_is_not_an_object_reads_as_unreadable(isolated_index, stamp):
     _index(isolated_index, [("HeLa", "DepMap_24Q4_gene")], stamp=stamp)
     with pytest.warns(RuntimeWarning, match="not a JSON object"):
-        assert resolve_sample_expression_anchor("HeLa cells").expression_match_tier == 5
+        assert resolve_sample_expression_anchor("HeLa cells").expression_match_tier == 6
 
 
 def test_stale_index_warns_once_and_is_left_on_disk(isolated_index):
