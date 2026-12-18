@@ -1,0 +1,43 @@
+# #1392. csv_* is shared by the two agreeing public CSV snapshots.
+# API responses captured 2026-12-18 UTC. The upper-bound digest also matches 2026-12-17.
+revision: iedb_operators_2026_12_18
+comparison_sha256: 35fc84afdc8fd231457c165685a8dba2cf4a5870763d8e86234601f8b084eeff
+sources:
+  bulk_url: https://www.iedb.org/downloader.php?file_name=doc/mhc_ligand_full_single_file.zip
+  frozen_csv_sha256: 95fbea01cedf3c2dc8127d62f628aaccf6090d10bd1f2ebcfc5d44717da7b3c3
+  public_csv_date: '2026-12-15'
+  public_csv_sha256: f8541a807cf6da4b00fd1a4f3099dce64de8050687144dc16d10d7cf4133dffc
+  upper_bounds_url: https://query-api.iedb.org/mhc_export?assay__measurement_inequality=in.%28%3C%2C%3C%3D%29&select=assay_id,reference__pmid,assay__units,assay__measurement_inequality,assay__quantitative_measurement&order=assay_id.asc&limit=10000
+  upper_bounds_sha256: ddddf5506074022f76abaad403514d336270970abab0a1f1592e7478f8c286a0
+  controls_url: https://query-api.iedb.org/mhc_export?assay_id=in.%281270309,1270310,1270311,1270312,1270313,1270314,1270315,1270316,1270317,1270318,1270327,1270338,1270352,1270354,1270355,1270356,1270357,1270358,1270483,1270487,1270490,1270496,1270502,1270622,1270624,1270625,1270626,1270628,1270630,1270631,1270638,1270641,1270643,1270644,1270646,1270647,1270648,1270649,1270650,1270651,1270652,1270653,1270654,1270655,1270656,1270657,1270658,1270659,1270660,1461643,1461784,1461790,1461794,1779877,1779879,1788786,1788787,1953300,1953303,2827815,2830418,2830421,2830425,2830427,2830429,2830431,4552205,4552206,4552207%29&select=assay_id,reference__pmid,assay__units,assay__measurement_inequality,assay__quantitative_measurement&order=assay_id.asc&limit=10000
+  controls_sha256: 3be7c2ad2d7183e15a9f747c9a00c1d0f5a3f0cb9b784affbaf96f5c1d4a8ae5
+  v12_sha256:
+    binding_affinity.parquet: a3f01390da6366e9e87dff2caea2c97bfc1a5a688a046f898bbcca517b54f6d9
+    pmhc_stability.parquet: 36e062af11ace6df9df16f9797b80f5408995c8d340fea97d1f5249f9acd9ceb
+  audit_20261216_sha256:
+    scope_review/binding/iedb_comparison_assays.csv: 19aabd3e82286ac6e74ba780390063969b691ee3d4afadd9e480ba275d6baf60
+    genotype_review/binding/assay_checks.csv: 932cbd05e1a916c55a1c7f28c819e32c650d3d819af003c4614c84c327a88c4a
+    attribution_review/binding/assay_checks.csv: a9a3072d59676aeb42b4d16d576796787fae28969d9cc7b8c3be9bd511b7c08c
+    exposure_review/binding/assay_checks.csv: 79451b1885c9fe9f62a6adae29816dedd96006844d94f33afbec8561182a8954
+    expression_review/binding/assay_checks.csv: 35f6b2a9dc1e7ed37e62bf7953ac1365c478b7d0505bc054026243a0ee0e5584
+    metadata_review/binding/assay_checks.csv: 5f53591c4c51a6e60c88d973e689dd899174a4cb9e2a43d09d09ea2465c1b428
+    release_checks/binding/cases.csv: 8a6639604fe4948cc1556d483f2bd087922f3cfd4ab1c93cece625ed6d893c7e
+    source_checks/binding/cases.csv: f1d63151e27c419d02e306b580889bde957df2d509ae98b8c69a6b9a81fd4de6
+    domain_review/binding/cases.csv: 894466b0d96270a21c92bad0f60276cf0ccb243734f7c2046e97818283d8f0e6
+    sample_audit/binding/cases.csv: cff3c0ff8adff82868d66c96141fb369c39470133666048db395ad97f61431f3
+    source_recovery/binding/cases.csv: 93a64ddd72bfd8c473f6903e80326a020bc57206ac63a65ffb4e22c712056a32
+papers:
+  '10352259': https://www.researchgate.net/publication/12947163_Highly_cross-reactive_T_cell_responses_to_myelin_basic_protein_epitopes_reveal_a_nonpredictable_form_of_TCR_degeneracy
+  '10430937': https://pmc.ncbi.nlm.nih.gov/articles/PMC17775/#T4
+  '10540322': https://www.academia.edu/23452094/H_2_class_I_knockout_HLA_A2_1_transgenic_mice_a_versatile_animal_model_for_preclinical_evaluation_of_antitumor_immunotherapeutic_strategies
+  '11009082': https://onlinelibrary.wiley.com/doi/pdfdirect/10.1002/1521-4141%28200009%2930%3A9%3C2497%3A%3AAID-IMMU2497%3E3.0.CO%3B2-J
+  '16210659': https://scispace.com/pdf/hla-a-0201-hla-a-1101-and-hla-b-0702-transgenic-mice-19l48i0a2n.pdf
+  '16339897': https://pmc.ncbi.nlm.nih.gov/articles/PMC1317949/#tbl1
+  '16388312': https://www.nature.com/articles/ni1298/tables/1
+  '16775319': https://journals.asm.org/doi/10.1128/jvi.00427-06
+  '17548627': https://journals.aai.org/jimmunol/article-pdf/178/12/7890/1231478/zim01207007890.pdf
+  '19997756': https://link.springer.com/article/10.1007/s00726-009-0434-5/tables/2
+  '22537173': https://pmc.ncbi.nlm.nih.gov/articles/PMC7168511/#t2
+  '22944299': https://www.sciencedirect.com/topics/medicine-and-dentistry/edratide
+  '24721533': https://www.academia.edu/101129800/Peptide_pulsed_dendritic_cells_induce_the_hepatitis_C_viral_epitope_specific_responses_of_na%C3%AFve_human_T_cells
+  '8982766': https://www.weizmann.ac.il/dept/irb/iruncohen/sites/immunology.iruncohen/files/uploads/reprints/1996/303.pdf

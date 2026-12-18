@@ -173,7 +173,7 @@ fields:
   measurement_inequality:
     arrow_type: string
     nullable: false
-    missingness: "Empty string '' when no bound/qualifier applies; normalized operator (=, <, <=, >, >=)"
+    missingness: "Empty string '' when unknown or inapplicable. Normalized symbols are =, <, <=, >, >=."
     key_scope: fact_measurement
     raw_views:
       - binding.parquet (measurement_inequality)
@@ -189,6 +189,27 @@ fields:
     distinct_from:
       - raw_measurement_inequality
       - censoring_status
+      - measurement_relation
+      - provider_measurement_inequality
+      - reviewed_measurement_inequality
+
+  measurement_relation:
+    arrow_type: string
+    nullable: false
+    missingness: >-
+      Observed exact, upper_bound, lower_bound, interval, unreported, conflict
+      or unavailable. Unreported stays unreported under opt-in imputation.
+    key_scope: fact_measurement
+    raw_views: []
+    exported_views:
+      - binding_affinity.parquet
+      - pmhc_stability.parquet
+    read_aliases: []
+    distinct_from:
+      - measurement_inequality
+      - censoring_status
+      - value_status
+      - operator_review_status
 
   pinned_source_verified:
     arrow_type: bool
