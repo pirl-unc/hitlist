@@ -19,8 +19,13 @@ from pathlib import Path
 import pytest
 from packaging.version import Version
 
-from hitlist import curation, downloads, supplement
+from hitlist import builder, bundle_tables, curation, downloads, supplement
 from hitlist.curation_yaml import load_curation_yaml
+from hitlist.perturbation_schema import (
+    extract_exposure_records,
+    extract_structured_perturbation_contrasts,
+)
+from hitlist.quantitative_ms import parse_motz_2022_pig_sla_supplement
 
 
 def test_mhcgnomes_and_mhcseqs_minimum_versions():
@@ -271,6 +276,23 @@ def test_wave5_chicken_and_pig_pmid_curations():
         assert manifest[fname]["size_bytes"] > 0
 
 
+def test_measured_comparator_direction_and_scope():
+    contrasts = extract_structured_perturbation_contrasts(pmids=[36146698, 33901176, 32983136])
+    controls = contrasts.set_index("arm_id")["control_arm_id"]
+    assert controls["motz_2022_pam_mock"] == ""
+    assert controls["motz_2022_pam_prrsv_aut1533"] == "motz_2022_pam_mock"
+    baseline = "halabi_2021_m11_b2_uninfected_2019"
+    assert controls[baseline] == ""
+    assert controls["halabi_2021_m11_b2_rb1b_2019"] == baseline
+    assert controls["halabi_2021_m11_b2_cvi988_2019"] == baseline
+    assert controls["halabi_2021_m11_b2_rb1b_2018"] == ""
+    assert controls["halabi_2021_m11_b2_rb1b_2020"] == ""
+    assert controls["halabi_2021_m11_b2_cvi988_2020"] == ""
+    # An intermediate arm can have a comparator and serve as one itself (#1573).
+    assert controls["immature_dcs"] == "cd14_monocytes_resting"
+    assert controls["mature_dcs"] == "immature_dcs"
+
+
 @pytest.mark.integration
 def test_wave5_halabi_2021_chicken_class2_supplement_offline():
     entries = [e for e in supplement.load_supplementary_manifest() if e["pmid"] == 33901176]
@@ -288,6 +310,22 @@ def test_wave5_halabi_2021_chicken_class2_supplement_offline():
     assert set(df["mhc_allele_set"].unique()) == {"Gaga-BLB1*02:01;Gaga-BLB2*02:01"}
     assert (df["source_organism"] == "Gallus gallus").sum() == 18_320
     assert (df["source_organism"] == "Gallid alphaherpesvirus 2").sum() == 113
+    admitted = builder._drop_short_mhc2_rows(df, "MS observations")
+    samples = bundle_tables.build_samples_table(admitted)
+    assert len(samples) == 6
+    assert samples.set_index("condition_id")["n_rows"].to_dict() == {
+        "halabi_2021_m11_b2_rb1b_2018": 1758,
+        "halabi_2021_m11_b2_uninfected_2019": 695,
+        "halabi_2021_m11_b2_rb1b_2019": 3069,
+        "halabi_2021_m11_b2_cvi988_2019": 4475,
+        "halabi_2021_m11_b2_rb1b_2020": 3983,
+        "halabi_2021_m11_b2_cvi988_2020": 3805,
+    }
+    exposures = extract_exposure_records(samples, table_kind="samples")
+    contrasts = extract_structured_perturbation_contrasts(pmids=[33901176])
+    assert exposures.set_index("arm_or_sample_id")["control_arm_id"].to_dict() == (
+        contrasts.set_index("arm_id")["control_arm_id"].to_dict()
+    )
     assert int((df["has_ptm"] == True).sum()) == 2_393  # noqa: E712
     assert int((df["has_ptm"] == False).sum()) == 16_040  # noqa: E712
     # Every attributed_sample_label matches pmid_overrides.yaml verbatim
@@ -336,6 +374,25 @@ def test_wave5_motz_2022_pig_class1_supplement_offline():
     assert (df["mhc_restriction"] == "SLA class I").all()
     assert (df["source_organism"] == "Sus scrofa").sum() == 355
     assert (df["source_organism"] == "Betaarterivirus suid 1").sum() == 7
+    samples = bundle_tables.build_samples_table(df)
+    mock, exposed = "motz_2022_pam_mock", "motz_2022_pam_prrsv_aut1533"
+    assert samples.set_index("condition_id")["n_rows"].to_dict() == {mock: 355, exposed: 7}
+    assert samples.set_index("condition_id")["condition_control_for"].to_dict() == {
+        mock: exposed,
+        exposed: "",
+    }
+    quantitative = parse_motz_2022_pig_sla_supplement(
+        Path(supplement.__file__).parent / "data" / "supplementary"
+    )
+    assert quantitative.groupby(["condition_id", "control_condition_id"]).size().to_dict() == {
+        (mock, ""): 355,
+        (exposed, mock): 7,
+    }
+    exposures = extract_exposure_records(samples, table_kind="samples")
+    contrasts = extract_structured_perturbation_contrasts(pmids=[36146698])
+    assert exposures.set_index("arm_or_sample_id")["control_arm_id"].to_dict() == (
+        contrasts.set_index("arm_id")["control_arm_id"].to_dict()
+    )
     assert df.loc[df["source_organism"] == "Sus scrofa", "peptide"].nunique() == 347
     assert df.loc[df["source_organism"] == "Betaarterivirus suid 1", "peptide"].nunique() == 7
     assert int((df["has_ptm"] == True).sum()) > 0  # noqa: E712

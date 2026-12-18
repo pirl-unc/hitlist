@@ -1,5 +1,31 @@
 # Active Hitlist Tasks
 
+## #1573 Mötz and Halabi comparator direction (2.163.1)
+
+- [x] Check the source design against Mötz §§2.5 and 3.2, Halabi Results and S1–S6,
+  and the definition of `condition_control_for`. Retain the shared inversion rule.
+- [x] Reproduce the six reversed edges and capture the current row counts. Test the
+  intermediate comparator in PMID 32983136 as a direction check.
+- [x] Put the Mötz edge on mock. Check that the sample and contrast projections agree
+  with the quantitative table for all 355 mock and seven exposed observations.
+- [x] Put only S3 and S4 on Halabi S2, the 2019 uninfected group. Preserve all six
+  groups. Do not claim a donor match or link 2018 or 2020 to the 2019 baseline.
+  Apply the same scope to processing data and omit links if S2 has no measured rows.
+- [x] Verify the pinned inputs, the projected control IDs and unchanged observation
+  counts. Run formatting, lint and focused regressions.
+
+Release verification requires full PR CI, a clean-main build with both test phases
+and public verification of the wheel and source archive.
+
+### Review
+
+Three regression tests failed on 2.163.0. All five focused tests passed after the
+correction. The Mötz sample, contrast and quantitative projections agree. Halabi
+retains 17,785 MS observations, including 695 for S2 after the existing length filter.
+Reprocessing the six checksum-verified workbooks preserved all 18,433 processing
+record IDs, including 724 S2 records before filtering. Only the 10,020 cross-year
+comparator assignments changed in this table (#1620).
+
 ## #1618 release review for #1220 and #1619
 
 - [x] Reproduce the blank dose failure in the December 17 bundle and inspect comparator direction.
