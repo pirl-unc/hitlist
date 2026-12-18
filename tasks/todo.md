@@ -13,6 +13,7 @@
 - [x] Test both lower controls, unit conversion, unknowns, drift, policy and raw
   provenance. Replay the audit by split and document the public contract and
   upstream discrepancy in the PR. Run format, lint and focused regressions.
+
 Release verification requires green CI, both full test phases, a clean-main
 build and inspection of the published wheel and source archive.
 
@@ -26,8 +27,9 @@ and 1,638 have provider evidence pending paper verification. Three validation
 and one test observation gain a resolved limit. All 447 affected evaluation
 rows leave exact-only selection. No split assignments were changed.
 
-Formatting, lint and 64 focused tests passed. The local full-suite memory guard
-declined twice. Both full test phases run on the hosted release builder. The
+Formatting, lint, the strict docs build and 64 focused tests passed. The local
+suite started on one worker after memory became available. Both full test
+phases run on the hosted release builder. The
 upstream report is a draft in the PR only. Track the separate benchmark
 duplicate matching issue under #1622.
 

@@ -63,8 +63,8 @@ Unicode `≤` and `≥` normalize to `<=` and `>=`. The raw tokens survive in
 
 ### IEDB operator evidence
 
-The [comparison](../hitlist/data/supplementary/iedb_measurement_operators.csv)
-and [source checksums and paper links](../hitlist/data/binding_operator_reviews.yaml)
+The [comparison](https://github.com/pirl-unc/hitlist/blob/main/hitlist/data/supplementary/iedb_measurement_operators.csv)
+and [source checksums and paper links](https://github.com/pirl-unc/hitlist/blob/main/hitlist/data/binding_operator_reviews.yaml)
 pin the [#1392 audit](https://github.com/pirl-unc/hitlist/issues/1392).
 `csv_*` records the shared frozen and December 15 CSV fields, `api_*` the
 December 18 query, and `v12_*` the prior exported operator, value, unit and
@@ -86,6 +86,12 @@ A changed unit, value, endpoint, operator or reference requires fresh review.
 | Train | 1,400 | 85 | 6 | 1 | 1,308 |
 | Validation | 227 | 3 | 0 | 0 | 224 |
 | Test | 220 | 1 | 113 | 0 | 106 |
+
+Across all 247,954 IEDB observations in the two v12 tables, 122,123 source
+operators were blank. Review resolves 89 of those as upper bounds and 25
+as exact observations. The remaining 122,009 keep a blank operator, including
+identified ranges and the direction conflict. All 58,810 strict and 210
+inclusive lower bounds retain their original signs.
 
 The comparison targeted API upper bounds. Its counts cannot estimate the rate
 of omitted signs across all blank operators. For example, the API and the
