@@ -1,0 +1,489 @@
+# Versioned Parquet field and role dictionary across raw Hitlist caches and
+# exported training-corpus tables (#1203).
+#
+# This dictionary defines canonical field names, Arrow types, nullability,
+# missingness semantics, key scopes, backward-compatible read aliases, and
+# intentionally distinct biological/measurement roles that MUST NOT be merged.
+
+schema_dictionary_version: 1
+description: >-
+  Unified Parquet field dictionary covering raw Hitlist modality caches and
+  exported training-corpus views (#1203), including explicit boundaries from
+  #1191 (assay preparation / processing pathway scope), #1192 (identification
+  confidence / FDR / restriction evidence), #1196 (numeric provenance, raw
+  tokens, units, scale, inequality, and scoped LoD), #1436 (3-field assay
+  descriptors), and #1452 (reported vs count-derived response frequency).
+
+views:
+  raw_caches:
+    - observations.parquet
+    - binding.parquet
+    - samples.parquet
+    - processing_assays.parquet
+    - quantitative_ms.parquet
+    - tcell_immunogenicity.parquet
+  exported_training_corpus:
+    - ms_presentation.parquet
+    - binding_affinity.parquet
+    - pmhc_stability.parquet
+    - processing_assays.parquet
+    - quantitative_ms.parquet
+    - quantitative_ms_runs.parquet
+    - samples.parquet
+    - alleles.parquet
+    - peptide_mappings.parquet
+    - line_expression.parquet
+    - bulk_proteomics.parquet
+
+boundaries:
+  assay_context_1191:
+    issue: "#1191"
+    summary: >-
+      Processing pathway and stage applicability (processing_pathway,
+      included_processing_stages, excluded_processing_stages) are derived from
+      assay_preparation (purified, cellular, lysate, unknown) and must never
+      collapse distinct experimental preparations into purified_mhc_binding or
+      purified_mhc_stability.
+  confidence_1192:
+    issue: "#1192"
+    summary: >-
+      Statistical confidence and identification evidence (ms_qvalue, ms_pep,
+      identification_qvalue, fdr_tier, ms_id_evidence, is_match_between_runs,
+      restriction_evidence, is_predicted_restriction) remain strictly separate
+      from quantitative measurement values and qualitative positivity calls.
+  numeric_provenance_1196:
+    issue: "#1196"
+    summary: >-
+      Verbatim source tokens (measurement_raw, raw_measurement_text), raw
+      numeric values (raw_measurement_value), standardized numeric values
+      (measurement_value), scale (quantity_scale), raw vs standardized units
+      (raw_measurement_unit vs measurement_unit), inequality direction
+      (raw_measurement_inequality vs measurement_inequality), censoring_status,
+      value_status, and scoped detection limits (lod_value, lloq_value,
+      lod_basis) represent distinct provenance roles and must never be conflated.
+      Missing values are never coerced to 0.0, and below_lod/reported_lod is
+      never inferred from inequality operators without explicit scoped bounds.
+
+fields:
+  measurement_value:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN for missing, non-numeric, or excluded in-silico predictions; never coerced to 0.0"
+    key_scope: fact_measurement
+    raw_views:
+      - binding.parquet (quantitative_value)
+      - processing_assays.parquet (quant_value)
+      - quantitative_ms.parquet (quantitative_value)
+      - tcell_immunogenicity.parquet (quantitative_value)
+    exported_views:
+      - binding_affinity.parquet
+      - pmhc_stability.parquet
+      - processing_assays.parquet
+      - quantitative_ms.parquet
+    read_aliases:
+      - quant_value
+      - quantitative_value
+      - standardized_value
+    distinct_from:
+      - measurement_raw
+      - raw_measurement_value
+      - lod_value
+      - lloq_value
+
+  measurement_raw:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' when source cell was absent; preserves verbatim raw token"
+    key_scope: fact_measurement
+    raw_views:
+      - binding.parquet (quantitative_measurement)
+      - processing_assays.parquet (quant_raw)
+      - quantitative_ms.parquet (quantitative_raw)
+    exported_views:
+      - binding_affinity.parquet
+      - pmhc_stability.parquet
+      - processing_assays.parquet
+      - quantitative_ms.parquet
+    read_aliases:
+      - quant_raw
+      - quantitative_raw
+      - raw_measurement_text
+    distinct_from:
+      - measurement_value
+      - raw_measurement_value
+
+  measurement_unit:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' when unitless or unreported; standardized unit vocabulary"
+    key_scope: fact_measurement
+    raw_views:
+      - processing_assays.parquet (quant_unit)
+      - quantitative_ms.parquet (measurement_unit)
+    exported_views:
+      - binding_affinity.parquet
+      - pmhc_stability.parquet
+      - processing_assays.parquet
+      - quantitative_ms.parquet
+    read_aliases:
+      - quant_unit
+      - measurement_units
+      - standardized_unit
+      - unit
+    distinct_from:
+      - raw_measurement_unit
+      - assay_descriptor_id
+
+  raw_measurement_unit:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' when source did not supply a unit token; preserves verbatim source unit"
+    key_scope: fact_measurement
+    raw_views:
+      - binding.parquet (measurement_units)
+    exported_views:
+      - binding_affinity.parquet
+      - pmhc_stability.parquet
+    read_aliases:
+      - raw_measurement_units
+    distinct_from:
+      - measurement_unit
+
+  measurement_kind:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' only if unresolved; controlled endpoint/quantity vocabulary"
+    key_scope: fact_measurement
+    raw_views:
+      - processing_assays.parquet (endpoint)
+      - quantitative_ms.parquet (quantity_kind)
+    exported_views:
+      - binding_affinity.parquet
+      - pmhc_stability.parquet
+      - processing_assays.parquet
+      - quantitative_ms.parquet
+    read_aliases:
+      - endpoint
+      - quantity_kind
+    distinct_from:
+      - quantity_scale
+      - quant_metric
+      - quant_evidence_type
+
+  measurement_inequality:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' when no bound/qualifier applies; normalized operator (=, <, <=, >, >=)"
+    key_scope: fact_measurement
+    raw_views:
+      - binding.parquet (measurement_inequality)
+      - processing_assays.parquet (qualifier)
+    exported_views:
+      - binding_affinity.parquet
+      - pmhc_stability.parquet
+      - processing_assays.parquet
+      - quantitative_ms.parquet
+    read_aliases:
+      - qualifier
+      - normalized_inequality
+    distinct_from:
+      - raw_measurement_inequality
+      - censoring_status
+
+  pinned_source_verified:
+    arrow_type: bool
+    nullable: true
+    missingness: "Nullable Arrow boolean (pd.NA when source is not a pinned non-IEDB archive); never string"
+    key_scope: provenance_flag
+    raw_views:
+      - binding.parquet
+      - observations.parquet
+    exported_views:
+      - binding_affinity.parquet
+      - pmhc_stability.parquet
+    read_aliases: []
+    distinct_from:
+      - provenance_status
+
+  wildtype_base_allele_pmhc_in_iedb:
+    arrow_type: bool
+    nullable: true
+    missingness: "Nullable Arrow boolean (pd.NA when non-mutant or not evaluated); never string"
+    key_scope: provenance_flag
+    raw_views:
+      - binding.parquet
+    exported_views:
+      - binding_affinity.parquet
+      - pmhc_stability.parquet
+    read_aliases: []
+    distinct_from:
+      - pinned_source_verified
+
+  mhc_restriction:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' when unresolved; normalized scalar MHC restriction"
+    key_scope: fact_mhc_scalar
+    raw_views:
+      - observations.parquet
+      - binding.parquet
+    exported_views:
+      - ms_presentation.parquet
+      - binding_affinity.parquet
+      - pmhc_stability.parquet
+    read_aliases:
+      - allele
+      - mhc_allele
+    distinct_from:
+      - reported_mhc_restriction
+      - mhc_allele_set
+      - mhc_genotype
+      - mhc_construct
+
+  processing_species:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' when unknown; species of the antigen-processing machinery or assay host"
+    key_scope: biological_species
+    raw_views:
+      - processing_assays.parquet (organism_name)
+    exported_views:
+      - processing_assays.parquet
+    read_aliases:
+      - organism_name
+    distinct_from:
+      - source_organism
+      - mhc_species
+
+  ms_sample_id:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' when unlinked to a canonical samples.parquet specimen"
+    key_scope: corpus_wide_fk
+    raw_views:
+      - quantitative_ms.parquet
+    exported_views:
+      - quantitative_ms.parquet
+    read_aliases: []
+    distinct_from:
+      - sample_id
+      - run_id
+      - biological_replicate
+
+  sample_id:
+    arrow_type: string
+    nullable: false
+    missingness: "Non-empty primary key in samples.parquet / ms_presentation.parquet; dataset-local identifier in quantitative_ms.parquet"
+    key_scope: table_scoped_sample_key
+    raw_views:
+      - samples.parquet
+      - observations.parquet
+      - quantitative_ms.parquet
+    exported_views:
+      - samples.parquet
+      - ms_presentation.parquet
+      - quantitative_ms.parquet
+    read_aliases: []
+    distinct_from:
+      - ms_sample_id
+      - run_id
+
+  arm_id:
+    arrow_type: string
+    nullable: true
+    missingness: "Nullable string (<NA> or '') when observation spans multiple arms or is unlinked; must agree with condition_id whenever both are populated"
+    key_scope: study_local_arm
+    raw_views:
+      - observations.parquet
+      - quantitative_ms.parquet
+    exported_views:
+      - ms_presentation.parquet
+      - quantitative_ms.parquet
+    read_aliases:
+      - condition_id
+    distinct_from:
+      - control_arm_id
+      - supported_condition_ids
+
+  control_arm_id:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' when arm is a baseline/control or has no explicit comparator; must agree with control_condition_id whenever both are populated and never equal arm_id"
+    key_scope: study_local_arm
+    raw_views:
+      - quantitative_ms.parquet
+    exported_views:
+      - quantitative_ms.parquet
+    read_aliases:
+      - control_condition_id
+    distinct_from:
+      - arm_id
+
+  expression_match_tier:
+    arrow_type: int64
+    nullable: true
+    missingness: "Integer tier 1..6 (6 = no indexed anchor); legacy expression_tier read alias must agree whenever both columns are present"
+    key_scope: expression_provenance
+    raw_views:
+      - samples.parquet
+      - quantitative_ms.parquet
+    exported_views:
+      - samples.parquet
+      - quantitative_ms.parquet
+    read_aliases:
+      - expression_tier
+    distinct_from:
+      - expression_backend
+      - expression_parent_key
+
+  expression_parent_key:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' at Tier 1 / Tier 6; submitted biological parent spelling kept for display and resolved against line_expression.parquet profile index before joins"
+    key_scope: biological_parent_display
+    raw_views:
+      - samples.parquet
+      - quantitative_ms.parquet
+    exported_views:
+      - samples.parquet
+      - quantitative_ms.parquet
+    read_aliases: []
+    distinct_from:
+      - line_key
+      - parent_line_key
+
+  reported_response_frequency_pct:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN when source did not report a percentage (distinct from reported 0.0%); never auto-derived from subject counts"
+    key_scope: reported_assay_readout
+    raw_views:
+      - observations.parquet (response_frequency_pct)
+      - binding.parquet (response_frequency_pct)
+      - tcell_immunogenicity.parquet (reported_response_frequency_pct)
+    exported_views:
+      - ms_presentation.parquet (response_frequency_pct)
+    read_aliases:
+      - response_frequency_pct
+    distinct_from:
+      - n_subjects_tested
+      - n_subjects_responded
+      - n_subjects_positive
+
+  proteome_id:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' when no reference proteome was assigned"
+    key_scope: corpus_wide_fk
+    raw_views:
+      - samples.parquet
+      - observations.parquet
+      - peptide_mappings.parquet (proteome)
+    exported_views:
+      - samples.parquet
+      - ms_presentation.parquet
+      - peptide_mappings.parquet
+    read_aliases:
+      - proteome
+    distinct_from:
+      - mhc_species
+      - processing_species
+
+  gene_name:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' when unmapped to a canonical gene symbol"
+    key_scope: gene_symbol
+    raw_views:
+      - line_expression.parquet
+      - bulk_proteomics.parquet (gene_symbol)
+      - peptide_mappings.parquet
+    exported_views:
+      - line_expression.parquet
+      - bulk_proteomics.parquet
+      - peptide_mappings.parquet
+      - ms_presentation.parquet
+    read_aliases:
+      - gene_symbol
+    distinct_from:
+      - gene_id
+      - protein_id
+
+  growth_temperature_k:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN when crystal growth temperature is unreported; float Kelvin (e.g. 298.0 for 6DKP and 6D78)"
+    key_scope: structural_crystallization_condition
+    raw_views: []
+    exported_views: []
+    read_aliases: []
+    distinct_from:
+      - diffraction_temperature_k
+      - assay_temperature_c
+      - measurement_value
+
+  diffraction_temperature_k:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN when X-ray diffraction temperature is unreported; float Kelvin (e.g. 100.0 for 6DKP and 6D78)"
+    key_scope: structural_crystallization_condition
+    raw_views: []
+    exported_views: []
+    read_aliases: []
+    distinct_from:
+      - growth_temperature_k
+      - assay_temperature_c
+      - measurement_value
+
+  crystal_growth_ph:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN when crystal mother-liquor pH is unreported; float pH (e.g. 8.0 for 6DKP, 7.5 for 6D78)"
+    key_scope: structural_crystallization_condition
+    raw_views: []
+    exported_views: []
+    read_aliases: []
+    distinct_from:
+      - assay_ph
+      - fractionation_ph
+
+distinct_role_rules:
+  - rule_id: quantitative_ms_sample_id_vs_fk
+    fields: [sample_id, ms_sample_id]
+    rationale: >-
+      quantitative_ms.sample_id is dataset-local (preserving run, donor, and
+      specimen granularity), whereas ms_sample_id is the canonical FK into
+      samples.parquet.
+  - rule_id: structural_conditions_vs_binding_stability_assays
+    fields: [growth_temperature_k, diffraction_temperature_k, crystal_growth_ph, assay_temperature_c, assay_ph, fractionation_ph]
+    rationale: >-
+      PDB crystallization growth temperature (298.0 K) and cryogenic diffraction
+      temperature (100.0 K) differ on 1,557/1,751 checked PDB entries (e.g.
+      6DKP pH 8.0, 6D78 pH 7.5) and must never be copied into binding/stability
+      assay temperature, pH, thermal Tm endpoints, or LC fractionation pH.
+  - rule_id: assay_descriptor_triple_excludes_unit
+    fields: [assay_method, response_measured, assay_ontology_code, measurement_unit]
+    rationale: >-
+      Direct IEDB/CEDAR assay descriptions are not 1:1 with ontology codes
+      (#1436); lookup keys require all three descriptor fields and keep
+      measurement_unit outside the key.
+  - rule_id: reported_response_frequency_vs_subject_counts
+    fields: [reported_response_frequency_pct, n_subjects_tested, n_subjects_responded, n_subjects_positive]
+    rationale: >-
+      Reported frequency may be absent when count pairs are present (111,121
+      ligand rows) or differ from simple ratios (#1452). Preserve reported
+      percentages (including 0.0 vs NaN) separately from source-scoped subject
+      counts; compute ratios only on demand with a positive denominator.
+  - rule_id: processing_species_vs_source_organism
+    fields: [processing_species, source_organism]
+    rationale: >-
+      processing_species identifies the enzyme/cellular processing system
+      (copied from organism_name in processing_assays), whereas source_organism
+      identifies the epitope/peptide origin (differing on 1,170,594 rows).
+  - rule_id: expression_parent_vs_child_profile
+    fields: [expression_parent_key, line_key]
+    rationale: >-
+      expression_parent_key records the submitted biological parent line name
+      for display (resolved via alias lookup against line_expression.parquet
+      before joins, e.g. Raji -> RAJI, SaOS-2 -> SAOS2), kept distinct from the
+      profile key selected for the child sample.

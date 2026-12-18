@@ -67,13 +67,24 @@ from .curation import (
     normalize_mhc_class_token,
     normalize_species,
 )
-from .line_expression import resolve_sample_expression_anchor
+from .line_expression import (
+    resolve_expression_parent_profile_key,
+    resolve_sample_expression_anchor,
+)
 from .parquet_io import atomic_write_parquet, standardize_arrow_table
 from .processing_assays import (
     DEFAULT_PATHWAY_STAGES,
     LOD_BASIS_VALUES,
     PROCESSING_PATHWAY_VALUES,
     PROCESSING_STAGE_VALUES,
+)
+from .schema_conventions import (
+    NULLABLE_BOOLEAN_TRAINING_COLUMNS,
+    STRUCTURAL_CRYSTAL_CONDITION_COLUMNS,
+    assert_no_structural_conditions_in_assay_projection,
+    coalesce_verified_alias_pair,
+    coerce_nullable_boolean_series,
+    project_native_quantitative_frame,
 )
 
 SCHEMA_VERSION: int = 2
@@ -777,16 +788,31 @@ def _enrich_quantitative_ms_expression_anchors(
     # Build O(1) lookup for linked ms_sample_id rows from samples_df (#1239).
     sample_anchor_map: dict[str, tuple[str, int, str, str]] = {}
     if samples_df is not None and not samples_df.empty and "sample_id" in samples_df.columns:
-        tier_col = (
-            "expression_match_tier"
-            if "expression_match_tier" in samples_df.columns
-            else ("expression_tier" if "expression_tier" in samples_df.columns else None)
-        )
+        tier_frame = samples_df
+        if (
+            "expression_match_tier" in samples_df.columns
+            and "expression_tier" in samples_df.columns
+        ):
+            tier_frame = coalesce_verified_alias_pair(
+                samples_df[["expression_match_tier", "expression_tier"]],
+                "expression_match_tier",
+                "expression_tier",
+                strict=True,
+                drop_alias=False,
+                numeric=True,
+            )
+            tier_col = "expression_match_tier"
+        else:
+            tier_col = (
+                "expression_match_tier"
+                if "expression_match_tier" in samples_df.columns
+                else ("expression_tier" if "expression_tier" in samples_df.columns else None)
+            )
         if tier_col is not None and "line_key" in samples_df.columns:
             s_ids = samples_df["sample_id"].astype("string").fillna("").str.strip().tolist()
             s_lks = samples_df["line_key"].astype("string").fillna("").str.strip().tolist()
             s_tiers = (
-                pd.to_numeric(samples_df[tier_col], errors="coerce").fillna(6).astype(int).tolist()
+                pd.to_numeric(tier_frame[tier_col], errors="coerce").fillna(6).astype(int).tolist()
             )
             s_bes = (
                 samples_df["expression_backend"]
@@ -1067,24 +1093,39 @@ def _harmonize_binding_like_frame(frame: pd.DataFrame, pathway: str) -> pd.DataF
     for col in ("measurement_unit", "measurement_kind", "measurement_inequality"):
         if col not in out.columns:
             out[col] = pd.Series("", index=out.index, dtype="string")
+
+    # Enforce #1203 schema invariants: no leaked PDB crystallization conditions,
+    # singular raw_measurement_unit, and nullable Arrow boolean dtype across all partitions.
+    assert_no_structural_conditions_in_assay_projection(out, table_name=pathway)
+    if "raw_measurement_units" in out.columns:
+        out = coalesce_verified_alias_pair(
+            out,
+            "raw_measurement_unit",
+            "raw_measurement_units",
+            strict=True,
+            drop_alias=True,
+        )
+    for bool_col in sorted(NULLABLE_BOOLEAN_TRAINING_COLUMNS):
+        if bool_col in out.columns:
+            out[bool_col] = coerce_nullable_boolean_series(out[bool_col])
+        else:
+            out[bool_col] = pd.Series(pd.NA, index=out.index, dtype="boolean")
     return out
 
 
 def _harmonize_processing_assays_frame(df: pd.DataFrame) -> pd.DataFrame:
-    """Harmonize processing_assays onto unified v2 fact & quantitative column names."""
-    out = df.copy(deep=False)
-    rename_map = {
-        "quant_value": "measurement_value",
-        "quant_unit": "measurement_unit",
-        "endpoint": "measurement_kind",
-        "quant_raw": "measurement_raw",
-        "qualifier": "measurement_inequality",
-    }
-    actual_renames = {
-        old: new for old, new in rename_map.items() if old in out.columns and new not in out.columns
-    }
-    if actual_renames:
-        out = out.rename(columns=actual_renames)
+    """Harmonize processing_assays onto unified v2 fact & quantitative column names (#1203)."""
+    out = project_native_quantitative_frame(df, "processing_assays", strict=True)
+    if "organism_name" in out.columns or "processing_species" in out.columns:
+        out = coalesce_verified_alias_pair(
+            out,
+            "processing_species",
+            "organism_name",
+            strict=True,
+            drop_alias=True,
+        )
+    else:
+        out["processing_species"] = pd.Series("", index=out.index, dtype="string")
     out["study_id"] = _canonical_fact_study_id(out)
     for col, dtype in (
         ("mhc_allele_set", "string"),
@@ -1162,16 +1203,15 @@ def _harmonize_quantitative_ms_frame(
         out = quantitative_ms.backfill_quantitative_ms_sample_covariates(out, samples_df)
     quantitative_ms._apply_deconvolution_metadata_defaults(out)
 
-    rename_map = {
-        "quantitative_value": "measurement_value",
-        "quantity_kind": "measurement_kind",
-        "quantitative_raw": "measurement_raw",
-    }
-    actual_renames = {
-        old: new for old, new in rename_map.items() if old in out.columns and new not in out.columns
-    }
-    if actual_renames:
-        out = out.rename(columns=actual_renames)
+    out = project_native_quantitative_frame(out, "quantitative_ms", strict=True)
+    if "arm_id" in out.columns and "condition_id" in out.columns:
+        out = coalesce_verified_alias_pair(
+            out, "arm_id", "condition_id", strict=True, drop_alias=False
+        )
+    if "control_arm_id" in out.columns and "control_condition_id" in out.columns:
+        out = coalesce_verified_alias_pair(
+            out, "control_arm_id", "control_condition_id", strict=True, drop_alias=False
+        )
     out["study_id"] = _canonical_fact_study_id(out)
     for col in (
         "mhc_allele_set",
@@ -1304,11 +1344,15 @@ def export_training_corpus(
         else None
     )
     samples_df = pd.read_parquet(samples_file)
-    if (
-        "expression_match_tier" not in samples_df.columns
-        and "expression_tier" in samples_df.columns
-    ):
-        samples_df = samples_df.rename(columns={"expression_tier": "expression_match_tier"})
+    if "expression_tier" in samples_df.columns:
+        samples_df = coalesce_verified_alias_pair(
+            samples_df,
+            "expression_match_tier",
+            "expression_tier",
+            strict=True,
+            drop_alias=True,
+            numeric=True,
+        )
     if "expression_parent_key" not in samples_df.columns:
         samples_df["expression_parent_key"] = pd.Series("", index=samples_df.index, dtype="string")
     if indexed_expression_pairs is not None:
@@ -1686,11 +1730,6 @@ def export_training_corpus(
                 chunk_df = chunk_df.loc[pa_m].copy()
             if chunk_df.empty:
                 return chunk_df
-            chunk_df["processing_species"] = (
-                chunk_df["organism_name"].astype("string").fillna("").str.strip()
-                if "organism_name" in chunk_df.columns
-                else pd.Series("", index=chunk_df.index, dtype="string")
-            )
             chunk_df = _harmonize_processing_assays_frame(chunk_df)
             chunk_df["split_partition"] = _map_split_for_frame(
                 chunk_df,
@@ -2150,6 +2189,27 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
             raise ValueError(
                 f"{fact} has invalid processing_pathway values: {sorted(invalid_pways)}"
             )
+        if fact in {"binding_affinity.parquet", "pmhc_stability.parquet"}:
+            arrow_schema = pq.read_schema(root / fact)
+            for bool_col in sorted(NULLABLE_BOOLEAN_TRAINING_COLUMNS):
+                if bool_col in arrow_schema.names:
+                    field = arrow_schema.field(bool_col)
+                    if not pa.types.is_boolean(field.type):
+                        raise ValueError(
+                            f"{fact} column {bool_col!r} must have nullable Arrow boolean type, "
+                            f"got {field.type} (#1203)"
+                        )
+            if "raw_measurement_units" in cols and "raw_measurement_unit" in cols:
+                raise ValueError(
+                    f"{fact} duplicates legacy 'raw_measurement_units' alongside canonical "
+                    "'raw_measurement_unit' (#1203)"
+                )
+            leaked_crystal = sorted(set(STRUCTURAL_CRYSTAL_CONDITION_COLUMNS) & cols)
+            if leaked_crystal:
+                raise ValueError(
+                    f"{fact} leaked structural crystallization condition column(s) "
+                    f"{leaked_crystal} (#1203)"
+                )
         if fact in {"binding_affinity.parquet", "pmhc_stability.parquet"} and "lod_basis" in cols:
             lod_read_cols = [c for c in ("lod_basis", "lod_value", "lloq_value") if c in cols]
             lod_df = pd.read_parquet(root / fact, columns=lod_read_cols)
@@ -2307,6 +2367,37 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
                     f"{fk_table} has {len(unmatched_pairs)} unindexed (line_key, expression_backend) "
                     f"pair(s) missing from line_expression.parquet: {unmatched_pairs[:10]}"
                 )
+            if "expression_parent_key" in fk_cols:
+                par_df = pd.read_parquet(
+                    root / fk_table, columns=["expression_parent_key", "expression_backend"]
+                )
+                if not par_df.empty:
+                    p_keys = par_df["expression_parent_key"].astype("string").fillna("").str.strip()
+                    p_bes = par_df["expression_backend"].astype("string").fillna("").str.strip()
+                    non_empty_pars = (
+                        pd.DataFrame({"parent": p_keys, "backend": p_bes})
+                        .loc[p_keys.ne("")]
+                        .drop_duplicates()
+                    )
+                    unresolved_pars: list[tuple[str, str]] = []
+                    for p_key, p_be in zip(
+                        non_empty_pars["parent"].tolist(),
+                        non_empty_pars["backend"].tolist(),
+                        strict=False,
+                    ):
+                        resolved = resolve_expression_parent_profile_key(
+                            str(p_key),
+                            str(p_be),
+                            available_profiles=indexed_expr_pairs,
+                        )
+                        if resolved is None:
+                            unresolved_pars.append((str(p_key), str(p_be)))
+                    if unresolved_pars:
+                        raise ValueError(
+                            f"{fk_table} has {len(unresolved_pars)} unindexed "
+                            "expression_parent_key alias(es) missing from line_expression.parquet: "
+                            f"{unresolved_pars[:10]} (#1203)"
+                        )
 
     # Verify quantitative_ms_runs.parquet row-count conservation & quantile monotonicity (#1183)
     if "quantitative_ms_runs.parquet" in manifest["files"]:

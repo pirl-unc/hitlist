@@ -29,9 +29,18 @@ import pandas as pd
 _MAX_SMALL_STRING_BYTES = 1_500_000_000
 
 
+#: Columns that MUST serialize as nullable Arrow booleans even when all-null or empty (#1203).
+NULLABLE_BOOLEAN_COLUMN_NAMES: frozenset[str] = frozenset(
+    {
+        "pinned_source_verified",
+        "wildtype_base_allele_pmhc_in_iedb",
+    }
+)
+
+
 def _infer_concrete_type_for_null_column(name: str, pa):
-    """Pick a deterministic non-null Arrow type for an all-NA column (#990)."""
-    if name.startswith(("is_", "has_", "src_")):
+    """Pick a deterministic non-null Arrow type for an all-NA column (#990, #1203)."""
+    if name.startswith(("is_", "has_", "src_")) or name in NULLABLE_BOOLEAN_COLUMN_NAMES:
         return pa.bool_()
     if (
         name in {"pmid", "position", "start_position", "end_position", "length", "taxon_id"}

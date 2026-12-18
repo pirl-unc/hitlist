@@ -81,12 +81,12 @@ import hashlib
 import json
 import re
 import warnings
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
-from typing import SupportsInt
+from typing import Any, SupportsInt
 
 import pandas as pd
 from pyarrow import ArrowInvalid
@@ -424,6 +424,142 @@ def _anchor_by_name(name: str) -> dict | None:
     for entry in _load_anchors_yaml():
         if entry.get("name") == name:
             return entry
+    return None
+
+
+def _compact_line_token(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", value.casefold())
+
+
+def resolve_expression_parent_profile_key(
+    parent_key: str | None,
+    expression_backend: str = "",
+    *,
+    available_profiles: Collection[tuple[str, str]] | None = None,
+    anchors: Sequence[Mapping[str, Any]] | None = None,
+) -> tuple[str, str] | None:
+    """Resolve a display ``expression_parent_key`` spelling to its indexed profile key (#1203).
+
+    Keeps the submitted display spelling (e.g. ``"Raji"``, ``"SaOS-2"``,
+    ``"HCT 116"``, ``"SCaBER"``) available for display while resolving it to the
+    canonical ``(line_key, expression_backend)`` profile identifier (e.g.
+    ``("RAJI", "depmap_rna")``, ``("SAOS2", "depmap_rna")``,
+    ``("HCT116", "depmap_rna")``, ``("SCABER", "depmap_rna")``) for joins.
+
+    Raises :class:`ValueError` if an alias resolves ambiguously to more than one
+    distinct profile. Returns ``None`` for blank or unindexed/unrecognized keys.
+    """
+    raw = str(parent_key or "").strip()
+    if not raw:
+        return None
+    backend = str(expression_backend or "").strip()
+    if backend == "none":
+        backend = ""
+    profiles_set: set[tuple[str, str]] | None = (
+        {(str(k).strip(), str(b).strip()) for k, b in available_profiles}
+        if available_profiles is not None
+        else None
+    )
+
+    # 1. Exact direct profile match in available_profiles when present.
+    if profiles_set is not None:
+        if backend:
+            if (raw, backend) in profiles_set:
+                return (raw, backend)
+        else:
+            direct = sorted({(k, b) for k, b in profiles_set if k == raw})
+            if len(direct) == 1:
+                return direct[0]
+            if len(direct) > 1:
+                raise ValueError(
+                    f"Ambiguous expression_parent_key {raw!r} matches multiple indexed profiles: "
+                    f"{direct}"
+                )
+
+    # 2. Registry alias/name/expression_key resolution (case- and separator-normalized).
+    raw_cf = raw.casefold()
+    raw_compact = _compact_line_token(raw)
+    registry_entries = anchors if anchors is not None else _load_anchors_yaml()
+    by_name = {
+        str(e.get("name") or "").strip(): e
+        for e in registry_entries
+        if str(e.get("name") or "").strip()
+    }
+
+    exact_candidates: set[tuple[str, str]] = set()
+    compact_candidates: set[tuple[str, str]] = set()
+    for entry in registry_entries:
+        e_name = str(entry.get("name") or "").strip()
+        e_key = str(entry.get("expression_key") or "").strip()
+        e_backend = str(entry.get("expression_backend") or "").strip()
+        if not e_key or not e_backend:
+            p_name = str(entry.get("parent_line") or "").strip()
+            parent_entry = by_name.get(p_name) if p_name else None
+            if parent_entry is not None:
+                e_key = str(parent_entry.get("expression_key") or "").strip()
+                e_backend = str(parent_entry.get("expression_backend") or "").strip()
+        if not e_key or not e_backend or e_backend == "none":
+            continue
+        if backend and e_backend != backend:
+            continue
+        if profiles_set is not None and (e_key, e_backend) not in profiles_set:
+            continue
+
+        tokens = [
+            tok
+            for tok in (
+                e_name,
+                e_key,
+                *(str(a).strip() for a in (entry.get("aliases") or ()) if str(a).strip()),
+            )
+            if tok
+        ]
+        if any(tok.casefold() == raw_cf for tok in tokens):
+            exact_candidates.add((e_key, e_backend))
+        elif raw_compact and any(_compact_line_token(tok) == raw_compact for tok in tokens):
+            compact_candidates.add((e_key, e_backend))
+
+    candidates = exact_candidates or compact_candidates
+    if len(candidates) == 1:
+        return next(iter(candidates))
+    if len(candidates) > 1:
+        raise ValueError(
+            f"Ambiguous expression_parent_key alias {raw!r} resolves to multiple profiles: "
+            f"{sorted(candidates)}"
+        )
+
+    # 3. Fallback case-/separator-folded match against available_profiles when supplied.
+    if profiles_set is not None:
+        prof_exact = sorted(
+            {
+                (k, b)
+                for k, b in profiles_set
+                if (not backend or b == backend) and k.casefold() == raw_cf
+            }
+        )
+        if len(prof_exact) == 1:
+            return prof_exact[0]
+        if len(prof_exact) > 1:
+            raise ValueError(
+                f"Ambiguous expression_parent_key {raw!r} matches multiple indexed profiles: "
+                f"{prof_exact}"
+            )
+        if raw_compact:
+            prof_compact = sorted(
+                {
+                    (k, b)
+                    for k, b in profiles_set
+                    if (not backend or b == backend) and _compact_line_token(k) == raw_compact
+                }
+            )
+            if len(prof_compact) == 1:
+                return prof_compact[0]
+            if len(prof_compact) > 1:
+                raise ValueError(
+                    f"Ambiguous expression_parent_key {raw!r} matches multiple indexed profiles: "
+                    f"{prof_compact}"
+                )
+
     return None
 
 
