@@ -840,7 +840,9 @@ studies:
   - dataset_id: murakoshi_2025_kir2dl2_hlac12
     pmid: 41198628
     doi: "10.1038/s41467-025-64768-2"
-    study_label: "Murakoshi 2025 — KIR2DL2/KIR2DL3/KIR2DS2 recognition of HLA-C*12:02 HIV-1 Pol peptides"
+    study_label: "Chikata 2025 — KIR2DL2/KIR2DL3/KIR2DS2 recognition of HLA-C*12:02 HIV-1 Pol peptides"
+    study_label_aliases:
+      - "Murakoshi 2025 — KIR2DL2/KIR2DL3/KIR2DS2 recognition of HLA-C*12:02 HIV-1 Pol peptides"
     stage: "innate_receptor_nonclassical_mhc"
     processing_pathway: "innate_receptor_binding"
     active_machinery:
@@ -880,12 +882,16 @@ studies:
       RMA-S-HLA-C*12:02 pulsed with PolIY10 vs V9A escape mutant PolIY10-9A (ILKEPVHGAY).
       Reconciles Fig4 workbook header typos D3/D16 ('KIR3DL3' -> KIR2DL3) and B3/B16 ('mM' ->
       uM analyte concentration) against PMC12592487 Fig. 4a & legend while preserving verbatim
-      workbook spellings/units and legacy IDs as aliases (#1128, #1264).
+      workbook spellings/units and legacy IDs as aliases (#1128, #1264). PubMed lead
+      author verified as Chikata T (PMID 41198628); legacy dataset_id and prior
+      Murakoshi 2025 label preserved as searchable alias (#1255).
 
   - dataset_id: sim_2021_kir2dl2_3_hlac
     pmid: 33846289
     doi: "10.1038/s41467-021-22359-x"
-    study_label: "Sim 2021 — KIR2DL2 vs KIR2DL3 peptide-HLA-C*07:02 / HLA-C*03:04 docking & binding"
+    study_label: "Moradi 2021 — KIR2DL2 vs KIR2DL3 peptide-HLA-C*07:02 / HLA-C*03:04 docking & binding"
+    study_label_aliases:
+      - "Sim 2021 — KIR2DL2 vs KIR2DL3 peptide-HLA-C*07:02 / HLA-C*03:04 docking & binding"
     stage: "innate_receptor_nonclassical_mhc"
     processing_pathway: "innate_receptor_binding"
     active_machinery:
@@ -922,12 +928,16 @@ studies:
     notes: >
       Nature Communications 2021 (PMID 33846289 / PMC8041999) Source Data (Fig. 3B/3C):
       normalized binding of KIR2DL2 and KIR2DL3 WT and alanine-scan mutants to soluble
-      HLA-C*07:02-RL9 (RYRPGTVAL) and HLA-C*03:04-GL9 (GAVDPLLAL) (#1128).
+      HLA-C*07:02-RL9 (RYRPGTVAL) and HLA-C*03:04-GL9 (GAVDPLLAL) (#1128). PubMed lead
+      author verified as Moradi S (PMID 33846289); legacy dataset_id and prior Sim 2021
+      label preserved as searchable alias (#1255).
 
   - dataset_id: morales_2025_hlag_hcmv
     pmid: 40347012
     doi: "10.1111/tan.70089"
-    study_label: "Morales 2025 — HLA-G*01:01 HCMV immunopeptidome & RMA-S/HLA-G vs HLA-E stabilization"
+    study_label: "Altadill 2025 — HLA-G*01:01 HCMV immunopeptidome & RMA-S/HLA-G vs HLA-E stabilization"
+    study_label_aliases:
+      - "Morales 2025 — HLA-G*01:01 HCMV immunopeptidome & RMA-S/HLA-G vs HLA-E stabilization"
     stage: "innate_receptor_nonclassical_mhc"
     processing_pathway: "endogenous_whole_cell"
     active_machinery:
@@ -963,7 +973,9 @@ studies:
     notes: >
       HLA 2025 (PMID 40347012 / PMC12065092): naturally eluted HCMV peptides from infected
       MSR3-HLA-G1m cells (Table S3, MEM-G/9 IP) paired with TAP-deficient RMA-S/HLA-G1m vs
-      RMA-S/HLA-E peptide surface stabilization ratings (Table S6) (#1128).
+      RMA-S/HLA-E peptide surface stabilization ratings (Table S6) (#1128). PubMed lead
+      author verified as Altadill M (PMID 40347012); legacy dataset_id and prior Morales 2025
+      label preserved as searchable alias (#1255).
 
   - dataset_id: dulberger_2017_hlaf_elution
     pmid: 28636952
@@ -1248,7 +1260,9 @@ studies:
   - dataset_id: dieseth_2008_salmon_sasa_uba
     pmid: 18206244
     doi: "10.1016/j.molimm.2007.10.014"
-    study_label: "Dieseth 2008 — Atlantic salmon (Salmo salar) Sasa-UBA*03:01 phage-display motif"
+    study_label: "Zhao 2008 — Atlantic salmon (Salmo salar) Sasa-UBA*03:01 phage-display motif"
+    study_label_aliases:
+      - "Dieseth 2008 — Atlantic salmon (Salmo salar) Sasa-UBA*03:01 phage-display motif"
     stage: "non_mammalian_vertebrate_mhc"
     processing_pathway: "purified_mhc_binding"
     active_machinery:
@@ -1270,7 +1284,9 @@ studies:
       Primary-source audit (#1128): Molecular Immunology 2008 (verified PMID 18206244)
       defines the Sasa-UBA*03:01 phage-display motif (P2-Pro, C-terminal L/M/V/I); no
       public machine-readable peptide table is deposited. Salmo salar reference proteome
-      UP001652741 (OX=8030) is registered in SPECIES_PROTEOMES.
+      UP001652741 (OX=8030) is registered in SPECIES_PROTEOMES. PubMed lead author
+      verified as Zhao H (PMID 18206244); legacy dataset_id and prior Dieseth 2008
+      label preserved as searchable alias (#1255).
 
   - dataset_id: star_2011_cod_mhc_loss
     pmid: 21832995

@@ -941,6 +941,66 @@ def _deterministic_assay_record_id(dataset_id: str, parts: tuple[object, ...]) -
     return f"pa:{dataset_id}:{digest}"
 
 
+#: Allowed optional explicit study_label_kind classifications (#1255).
+STUDY_LABEL_KIND_VALUES: frozenset[str] = frozenset(
+    {
+        "author",
+        "consortium",
+        "resource",
+        "journal",
+        "cell_line",
+        "cohort",
+        "accession",
+    }
+)
+
+
+def validate_study_label_metadata(dataset_id: str, entry: Mapping[str, Any]) -> None:
+    """Validate optional ``study_label_aliases`` and ``study_label_kind`` metadata (#1255)."""
+    study_label = str(entry.get("study_label") or "").strip()
+    kind = str(entry.get("study_label_kind") or "").strip()
+    if kind and kind not in STUDY_LABEL_KIND_VALUES:
+        raise ValueError(
+            f"Dataset {dataset_id!r} declares unknown study_label_kind {kind!r}; "
+            f"expected one of {sorted(STUDY_LABEL_KIND_VALUES)}"
+        )
+    if "study_label_aliases" in entry and entry["study_label_aliases"] is not None:
+        raw_aliases = entry["study_label_aliases"]
+        if not isinstance(raw_aliases, list):
+            raise ValueError(
+                f"Dataset {dataset_id!r} field 'study_label_aliases' must be a list of strings"
+            )
+        seen: set[str] = set()
+        for idx, alias in enumerate(raw_aliases):
+            if not isinstance(alias, str) or not alias.strip():
+                raise ValueError(
+                    f"Dataset {dataset_id!r} study_label_aliases[{idx}] must be a non-empty string"
+                )
+            cleaned = alias.strip()
+            if study_label and cleaned == study_label:
+                raise ValueError(
+                    f"Dataset {dataset_id!r} study_label_aliases[{idx}] duplicates study_label "
+                    f"{study_label!r}"
+                )
+            if cleaned in seen:
+                raise ValueError(
+                    f"Dataset {dataset_id!r} study_label_aliases contains duplicate {cleaned!r}"
+                )
+            seen.add(cleaned)
+    if "author_surname_aliases" in entry and entry["author_surname_aliases"] is not None:
+        raw_surname_aliases = entry["author_surname_aliases"]
+        if not isinstance(raw_surname_aliases, list):
+            raise ValueError(
+                f"Dataset {dataset_id!r} field 'author_surname_aliases' must be a list of strings"
+            )
+        for idx, alias in enumerate(raw_surname_aliases):
+            if not isinstance(alias, str) or not alias.strip():
+                raise ValueError(
+                    f"Dataset {dataset_id!r} author_surname_aliases[{idx}] must be a non-empty "
+                    "string"
+                )
+
+
 @lru_cache(maxsize=4)
 def load_processing_assays_registry(path: str | Path | None = None) -> dict[str, dict[str, Any]]:
     """Load and validate the YAML partial-pathway processing assay study registry."""
@@ -954,6 +1014,7 @@ def load_processing_assays_registry(path: str | Path | None = None) -> dict[str,
             raise ValueError(f"Entry in {target} missing required 'dataset_id'")
         if ds_id in by_id:
             raise ValueError(f"Duplicate dataset_id {ds_id!r} in {target}")
+        validate_study_label_metadata(ds_id, entry)
         pathway = str(entry.get("processing_pathway") or "unknown").strip()
         if pathway not in PROCESSING_PATHWAY_VALUES:
             raise ValueError(f"Dataset {ds_id!r} declares unknown processing_pathway {pathway!r}")
@@ -4154,7 +4215,7 @@ def parse_murakoshi_2025_kir2dl2_hlac12(xlsx_path: str | Path) -> pd.DataFrame:
     doi = str(reg.get("doi") or "10.1038/s41467-025-64768-2")
     study_label = str(
         reg.get("study_label")
-        or "Murakoshi 2025 — KIR2DL2/KIR2DL3/KIR2DS2 recognition of HLA-C*12:02 HIV-1 Pol peptides"
+        or "Chikata 2025 — KIR2DL2/KIR2DL3/KIR2DS2 recognition of HLA-C*12:02 HIV-1 Pol peptides"
     )
 
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
@@ -4415,7 +4476,7 @@ def parse_sim_2021_kir2dl2_3_hlac(xlsx_path: str | Path) -> pd.DataFrame:
     doi = str(reg.get("doi") or "10.1038/s41467-021-22359-x")
     study_label = str(
         reg.get("study_label")
-        or "Sim 2021 — KIR2DL2 vs KIR2DL3 peptide-HLA-C*07:02 / HLA-C*03:04 docking & binding"
+        or "Moradi 2021 — KIR2DL2 vs KIR2DL3 peptide-HLA-C*07:02 / HLA-C*03:04 docking & binding"
     )
 
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
@@ -4521,7 +4582,7 @@ def parse_morales_2025_hlag_hcmv(zip_path: str | Path) -> pd.DataFrame:
     doi = str(reg.get("doi") or "10.1111/tan.70089")
     study_label = str(
         reg.get("study_label")
-        or "Morales 2025 — HLA-G*01:01 HCMV immunopeptidome & RMA-S/HLA-G vs HLA-E stabilization"
+        or "Altadill 2025 — HLA-G*01:01 HCMV immunopeptidome & RMA-S/HLA-G vs HLA-E stabilization"
     )
 
     rows: list[dict[str, Any]] = []
@@ -7197,12 +7258,18 @@ def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> 
     if dataset_id == "murakoshi_2025_kir2dl2_hlac12":
         target = src / "41467_2025_64768_MOESM4_ESM.xlsx"
         if not target.is_file():
-            raise FileNotFoundError(f"Murakoshi 2025 KIR2DL2 source workbook not found: {target}")
+            raise FileNotFoundError(
+                f"Chikata 2025 (dataset murakoshi_2025_kir2dl2_hlac12) KIR2DL2 source workbook "
+                f"not found: {target}"
+            )
         return parse_murakoshi_2025_kir2dl2_hlac12(target)
     if dataset_id == "sim_2021_kir2dl2_3_hlac":
         target = src / "41467_2021_22359_MOESM4_ESM.xlsx"
         if not target.is_file():
-            raise FileNotFoundError(f"Sim 2021 KIR2DL2/3 source workbook not found: {target}")
+            raise FileNotFoundError(
+                f"Moradi 2021 (dataset sim_2021_kir2dl2_3_hlac) KIR2DL2/3 source workbook "
+                f"not found: {target}"
+            )
         return parse_sim_2021_kir2dl2_3_hlac(target)
     if dataset_id == "morales_2025_hlag_hcmv":
         legacy_zip = src / "PMC12065092_supplementaryFiles.zip"
@@ -7212,7 +7279,9 @@ def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> 
             return parse_morales_2025_hlag_hcmv(src)
         if legacy_zip.is_file():
             return parse_morales_2025_hlag_hcmv(legacy_zip)
-        raise FileNotFoundError(f"Morales 2025 HLA-G source files not found in: {src}")
+        raise FileNotFoundError(
+            f"Altadill 2025 (dataset morales_2025_hlag_hcmv) HLA-G source files not found in: {src}"
+        )
     if dataset_id == "halabi_2021_chicken_blb2":
         return parse_halabi_2021_chicken_blb2(src)
     if dataset_id == "harrison_2026_chicken_bf2_2101":

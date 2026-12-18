@@ -1183,6 +1183,13 @@ def summarize_peptide_attribution(
                 vals.update(p.strip() for p in text.split(";") if p.strip())
         return vals
 
+    def _all_tokens_perturbed(value: object) -> bool:
+        text = _clean_str(value)
+        if not text:
+            return False
+        tokens = [tok.strip() for tok in text.split(";") if tok.strip()]
+        return bool(tokens) and all(tok in PERTURBED_INTERVENTION_TYPES for tok in tokens)
+
     rows: list[dict[str, object]] = []
     for keys, grp in attributed.groupby(list(group_cols), sort=False, dropna=False):
         if not isinstance(keys, tuple):
@@ -1378,20 +1385,37 @@ def summarize_peptide_attribution(
                 & ~modes_clean.isin(ENGINEERED_ANTIGEN_MODES)
             )
             n_unperturbed_ctrl_obs = int(unperturbed_ctrl_mask.sum())
-            n_perturbed_obs = int(itype_clean.isin(PERTURBED_INTERVENTION_TYPES).sum())
             ambig_itype_mask = itype_clean.isin({"mixed", "unresolved"})
         else:
             itype_clean = pd.Series("", index=matched.index, dtype="string")
             n_unperturbed_ctrl_obs = 0
-            n_perturbed_obs = 0
             ambig_itype_mask = pd.Series(False, index=matched.index)
+
+        if "intervention_types" in matched.columns:
+            all_perturbed_itypes_mask = pd.Series(
+                [_all_tokens_perturbed(val) for val in matched["intervention_types"]],
+                index=matched.index,
+                dtype=bool,
+            )
+        else:
+            all_perturbed_itypes_mask = pd.Series(False, index=matched.index, dtype=bool)
+        # Count rows whose scalar intervention_type is perturbed, plus shared_multi_arm
+        # rows whose member arms are unanimously perturbed across distinct intervention
+        # classes (scalar intervention_type == "", all intervention_types tokens perturbed)
+        # (#1611).
+        perturbed_mask = itype_clean.isin(PERTURBED_INTERVENTION_TYPES) | (
+            itype_clean.eq("") & all_perturbed_itypes_mask
+        )
+        n_perturbed_obs = int(perturbed_mask.sum())
 
         if "arm_condition_linkage" in matched.columns:
             link_clean = matched["arm_condition_linkage"].astype("string").fillna("").str.strip()
             n_shared_multi_arm_obs = int(link_clean.eq("shared_multi_arm").sum())
-            ambig_link_mask = link_clean.isin(
-                {"multi_arm_ambiguous", "statement_excluded", "unregistered_pmid"}
-            ) & itype_clean.eq("")
+            ambig_link_mask = (
+                link_clean.isin({"multi_arm_ambiguous", "statement_excluded", "unregistered_pmid"})
+                & itype_clean.eq("")
+                & ~all_perturbed_itypes_mask
+            )
             n_ambiguous_arm_obs = int((ambig_link_mask | ambig_itype_mask).sum())
         else:
             n_shared_multi_arm_obs = 0

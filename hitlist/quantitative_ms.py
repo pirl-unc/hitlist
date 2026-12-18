@@ -75,6 +75,7 @@ from .processing_assays import (
     validate_lod_bounds_frame,
     validate_machinery_disjoint,
     validate_processing_stages,
+    validate_study_label_metadata,
 )
 from .processing_assays import (
     LOD_BASIS_VALUES as LOD_BASIS_VALUES,
@@ -388,6 +389,7 @@ def load_quantitative_ms_registry(path: str | Path | None = None) -> dict[str, d
             raise ValueError(f"Entry in {target} missing required 'dataset_id'")
         if ds_id in by_id:
             raise ValueError(f"Duplicate dataset_id {ds_id!r} in {target}")
+        validate_study_label_metadata(ds_id, entry)
         for unit in entry.get("measurement_units") or ():
             if unit not in MEASUREMENT_UNIT_VALUES:
                 raise ValueError(f"Dataset {ds_id!r} declares unknown measurement_unit {unit!r}")
