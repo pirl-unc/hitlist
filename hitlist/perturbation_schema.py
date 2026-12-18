@@ -31,8 +31,10 @@ primary-immune baselines.
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -365,6 +367,7 @@ def _extract_all_contrasts_cached(
                 or _active_assertion(arm.get("source")),
                 condition=_active_assertion(arm.get("condition")),
                 condition_cytokines=_active_assertion(arm.get("condition_cytokines")),
+                condition_stimulation=_active_assertion(arm.get("condition_stimulation")),
                 condition_material=_active_assertion(arm.get("condition_material")),
                 src_cell_line=study.get("override") == "cell_line",
             )
@@ -1011,3 +1014,345 @@ def tag_expression_provenance(df: pd.DataFrame) -> pd.DataFrame:
 
     out["expression_provenance_tier"] = pd.Series(resolved, index=out.index, dtype="string")
     return out
+
+
+#: Unified cross-table perturbation/exposure query schema (#1220).
+EXPOSURE_RECORD_COLUMNS: tuple[str, ...] = (
+    "table_kind",
+    "dataset_or_pmid",
+    "arm_or_sample_id",
+    "control_arm_id",
+    "source_label",
+    "exposure_status",
+    "exposure_kind",
+    "exposure_agent",
+    "perturbation_target",
+    "dose_value",
+    "dose_unit",
+    "evidence_scope",
+)
+
+_ACTIVE_PERTURBATION_MODES: frozenset[str] = frozenset(
+    {
+        "knockout",
+        "knockdown",
+        "overexpression",
+        "transfection",
+        "rescue",
+        "inhibitor",
+        "viral_inhibitor",
+        "allotype_variant",
+        "gain_of_function",
+        "loss_of_function",
+        "cytokine",
+        "absent_vs_present",
+        "drug",
+        "other",
+    }
+)
+
+
+def _split_exposure_tokens(value: object) -> list[str]:
+    text = _active_assertion(value)
+    if not text:
+        return []
+    return [tok.strip() for tok in text.split(";") if tok.strip()]
+
+
+def _first_present_str(row: Mapping[Any, Any], candidates: tuple[str, ...]) -> str:
+    for col in candidates:
+        if col in row:
+            val = _raw_assertion(row.get(col))
+            if val:
+                return val
+    return ""
+
+
+def extract_exposure_records(
+    frame: pd.DataFrame,
+    *,
+    table_kind: str,
+) -> pd.DataFrame:
+    """Project perturbation/exposure evidence into a unified queryable table (#1220).
+
+    Works identically across raw and exported ``quantitative_ms``,
+    ``processing_assays``, and ``ms_samples`` (or ``samples``) frames:
+    - Keeps ``exposed``, ``explicitly_untreated`` (``perturbation_mode == 'none'``
+      or explicit untreated/control arm), and ``unreported`` (blank mode with no
+      exposure assertion) strictly distinct.
+    - Supports multiple exposures per arm (e.g. ``doxycycline;dTAG-13`` or
+      simultaneous drug + cytokine + stimulation) with explicit ``evidence_scope``.
+    - Strictly ignores assay readout columns (``cytokine_or_readout``,
+      ``response_measured``, ``endpoint`` / ``measurement_kind``) so cytokine
+      readouts (e.g. ``nk_degranulation_ifng``) are never conflated with
+      cytokine exposures.
+    """
+    kind_norm = str(table_kind or "").strip().lower()
+    if kind_norm in {"samples", "ms_sample", "ms_samples"}:
+        kind_norm = "ms_samples"
+    elif kind_norm not in {"quantitative_ms", "processing_assays"}:
+        raise ValueError(
+            f"Unknown table_kind {table_kind!r}; expected 'quantitative_ms', "
+            "'processing_assays', or 'ms_samples'"
+        )
+
+    if frame.empty:
+        return pd.DataFrame(
+            {
+                col: pd.Series(dtype="float64" if col == "dose_value" else "string")
+                for col in EXPOSURE_RECORD_COLUMNS
+            }
+        )
+
+    rows: list[dict[str, Any]] = []
+    if kind_norm in {"quantitative_ms", "processing_assays"}:
+        key_cols = [
+            c
+            for c in (
+                "dataset_id",
+                "pmid",
+                "arm_id",
+                "condition_id",
+                "sample_id",
+                "assay_record_id",
+                "control_arm_id",
+                "control_condition_id",
+                "sample_label",
+                "source_locator",
+                "perturbation_mode",
+                "perturbation_target",
+                "inhibitor_compound",
+                "inhibitor_concentration_um",
+                "contrast_group_id",
+            )
+            if c in frame.columns
+        ]
+        dedup = frame[key_cols].drop_duplicates() if key_cols else frame.iloc[:0]
+        for rec in dedup.to_dict("records"):
+            ds = _first_present_str(rec, ("dataset_id", "pmid"))
+            arm = _first_present_str(
+                rec, ("arm_id", "condition_id", "sample_id", "assay_record_id")
+            )
+            ctrl = _first_present_str(rec, ("control_arm_id", "control_condition_id"))
+            src_lbl = _first_present_str(rec, ("sample_label", "source_locator", "condition_id"))
+            raw_mode = _raw_assertion(rec.get("perturbation_mode")).lower()
+            target_raw = _active_assertion(rec.get("perturbation_target"))
+            compounds = _split_exposure_tokens(rec.get("inhibitor_compound"))
+            conc_raw = rec.get("inhibitor_concentration_um")
+            conc_val = (
+                float(conc_raw) if conc_raw is not None and not pd.isna(conc_raw) else float("nan")
+            )
+            conc_unit = "uM" if not np.isnan(conc_val) else ""
+            scope = f"{kind_norm}:arm"
+
+            if compounds:
+                exp_kind = raw_mode if raw_mode in _ACTIVE_PERTURBATION_MODES else "inhibitor"
+                for comp in compounds:
+                    rows.append(
+                        {
+                            "table_kind": kind_norm,
+                            "dataset_or_pmid": ds,
+                            "arm_or_sample_id": arm,
+                            "control_arm_id": ctrl,
+                            "source_label": src_lbl,
+                            "exposure_status": "exposed",
+                            "exposure_kind": exp_kind,
+                            "exposure_agent": comp,
+                            "perturbation_target": target_raw,
+                            "dose_value": conc_val,
+                            "dose_unit": conc_unit,
+                            "evidence_scope": scope,
+                        }
+                    )
+            elif raw_mode in _ACTIVE_PERTURBATION_MODES or target_raw:
+                exp_kind = raw_mode if raw_mode in _ACTIVE_PERTURBATION_MODES else "other"
+                rows.append(
+                    {
+                        "table_kind": kind_norm,
+                        "dataset_or_pmid": ds,
+                        "arm_or_sample_id": arm,
+                        "control_arm_id": ctrl,
+                        "source_label": src_lbl,
+                        "exposure_status": "exposed",
+                        "exposure_kind": exp_kind,
+                        "exposure_agent": target_raw if exp_kind == "cytokine" else "",
+                        "perturbation_target": target_raw,
+                        "dose_value": conc_val,
+                        "dose_unit": conc_unit,
+                        "evidence_scope": scope,
+                    }
+                )
+            elif raw_mode == "none":
+                rows.append(
+                    {
+                        "table_kind": kind_norm,
+                        "dataset_or_pmid": ds,
+                        "arm_or_sample_id": arm,
+                        "control_arm_id": ctrl,
+                        "source_label": src_lbl,
+                        "exposure_status": "explicitly_untreated",
+                        "exposure_kind": "none",
+                        "exposure_agent": "",
+                        "perturbation_target": "",
+                        "dose_value": float("nan"),
+                        "dose_unit": "",
+                        "evidence_scope": scope,
+                    }
+                )
+            else:
+                rows.append(
+                    {
+                        "table_kind": kind_norm,
+                        "dataset_or_pmid": ds,
+                        "arm_or_sample_id": arm,
+                        "control_arm_id": ctrl,
+                        "source_label": src_lbl,
+                        "exposure_status": "unreported",
+                        "exposure_kind": "",
+                        "exposure_agent": "",
+                        "perturbation_target": "",
+                        "dose_value": float("nan"),
+                        "dose_unit": "",
+                        "evidence_scope": scope,
+                    }
+                )
+    else:
+        # ms_samples / samples table: support multiple orthogonal exposure axes per arm
+        axis_specs: tuple[tuple[str, tuple[str, ...], str], ...] = (
+            ("drug", ("condition_drugs", "drugs"), "agent"),
+            ("cytokine", ("condition_cytokines", "cytokines"), "agent"),
+            ("stimulation", ("condition_stimulation", "stimulation"), "agent"),
+            ("infection", ("condition_infection", "infection"), "agent"),
+            ("knockout", ("condition_knockout_genes", "knockout_genes"), "target"),
+            ("knockdown", ("condition_knockdown_genes", "knockdown_genes"), "target"),
+            (
+                "overexpression",
+                ("condition_overexpression_genes", "overexpression_genes"),
+                "target",
+            ),
+            ("antigen_exposure", ("condition_antigen_exposure", "antigen_exposure"), "agent"),
+        )
+        for rec in frame.to_dict("records"):
+            ds = _first_present_str(rec, ("pmid", "study_id"))
+            arm = _first_present_str(rec, ("arm_id", "condition_id", "sample_id"))
+            ctrl = _first_present_str(rec, ("control_arm_id", "condition_control_for"))
+            src_lbl = _first_present_str(rec, ("sample_label", "condition"))
+            dose_raw = rec.get("condition_dose", rec.get("dose"))
+            dose_val = (
+                float(dose_raw) if dose_raw is not None and not pd.isna(dose_raw) else float("nan")
+            )
+            dose_unit = _first_present_str(rec, ("condition_dose_unit", "dose_unit"))
+            scope = "ms_samples:arm"
+
+            emitted = 0
+            for exp_kind, col_names, role in axis_specs:
+                raw_val = next(
+                    (rec.get(c) for c in col_names if c in rec and rec.get(c) is not None), ""
+                )
+                tokens = _split_exposure_tokens(raw_val)
+                for tok in tokens:
+                    rows.append(
+                        {
+                            "table_kind": "ms_samples",
+                            "dataset_or_pmid": ds,
+                            "arm_or_sample_id": arm,
+                            "control_arm_id": ctrl,
+                            "source_label": src_lbl,
+                            "exposure_status": "exposed",
+                            "exposure_kind": exp_kind,
+                            "exposure_agent": tok if role == "agent" else "",
+                            "perturbation_target": tok if role == "target" else "",
+                            "dose_value": dose_val if len(tokens) == 1 else float("nan"),
+                            "dose_unit": dose_unit if len(tokens) == 1 else "",
+                            "evidence_scope": f"{scope}:{exp_kind}",
+                        }
+                    )
+                    emitted += 1
+            if emitted == 0:
+                ctrl_flag = _active_assertion(rec.get("condition_control", rec.get("control_role")))
+                itype = _raw_assertion(rec.get("intervention_type")).lower()
+                explicit_none = any(
+                    _raw_assertion(rec.get(c)).lower() == "none"
+                    for _, cols, _ in axis_specs
+                    for c in cols
+                    if c in rec
+                )
+                if ctrl_flag or itype == "unperturbed_control" or explicit_none:
+                    status = "explicitly_untreated"
+                    exp_kind = "none"
+                else:
+                    status = "unreported"
+                    exp_kind = ""
+                rows.append(
+                    {
+                        "table_kind": "ms_samples",
+                        "dataset_or_pmid": ds,
+                        "arm_or_sample_id": arm,
+                        "control_arm_id": ctrl,
+                        "source_label": src_lbl,
+                        "exposure_status": status,
+                        "exposure_kind": exp_kind,
+                        "exposure_agent": "",
+                        "perturbation_target": "",
+                        "dose_value": float("nan"),
+                        "dose_unit": "",
+                        "evidence_scope": scope,
+                    }
+                )
+
+    out = pd.DataFrame(rows, columns=list(EXPOSURE_RECORD_COLUMNS))
+    for col in EXPOSURE_RECORD_COLUMNS:
+        if col == "dose_value":
+            out[col] = pd.to_numeric(out[col], errors="coerce").astype("float64")
+        else:
+            out[col] = out[col].astype("string")
+    return out
+
+
+def query_exposure_evidence(
+    *,
+    quantitative_ms: pd.DataFrame | None = None,
+    processing_assays: pd.DataFrame | None = None,
+    ms_samples: pd.DataFrame | None = None,
+    compound: str | None = None,
+    target: str | None = None,
+    exposure_kind: str | None = None,
+    exposure_status: str | None = None,
+) -> pd.DataFrame:
+    """Query unified exposure/perturbation records across quantitative MS, processing, and MS samples (#1220)."""
+    parts: list[pd.DataFrame] = []
+    if quantitative_ms is not None:
+        parts.append(extract_exposure_records(quantitative_ms, table_kind="quantitative_ms"))
+    if processing_assays is not None:
+        parts.append(extract_exposure_records(processing_assays, table_kind="processing_assays"))
+    if ms_samples is not None:
+        parts.append(extract_exposure_records(ms_samples, table_kind="ms_samples"))
+    if not parts:
+        return pd.DataFrame(
+            {
+                col: pd.Series(dtype="float64" if col == "dose_value" else "string")
+                for col in EXPOSURE_RECORD_COLUMNS
+            }
+        )
+    combined = pd.concat(parts, ignore_index=True)
+    if compound is not None:
+        needle = compound.strip().casefold()
+        combined = combined[
+            combined["exposure_agent"].str.casefold().str.contains(needle, regex=False, na=False)
+        ]
+    if target is not None:
+        needle = target.strip().casefold()
+        combined = combined[
+            combined["perturbation_target"]
+            .str.casefold()
+            .str.contains(needle, regex=False, na=False)
+        ]
+    if exposure_kind is not None:
+        combined = combined[
+            combined["exposure_kind"].str.casefold().eq(exposure_kind.strip().casefold())
+        ]
+    if exposure_status is not None:
+        combined = combined[
+            combined["exposure_status"].str.casefold().eq(exposure_status.strip().casefold())
+        ]
+    return combined.reset_index(drop=True)

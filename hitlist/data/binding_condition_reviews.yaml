@@ -1,0 +1,61 @@
+# Declarative review registry for condition-specific binding calls encoded in
+# IEDB assay comments behind aggregate positive summaries (#1580).
+#
+# Preserves the published aggregate assertion alongside condition-specific
+# opposite calls where comments explicitly resolve them, leaves ambiguous
+# alternatives unexpanded, and leaves unreported baselines unresolved.
+
+schema_version: 1
+revision: binding_condition_reviews_v1
+reviews:
+  - review_id: pmid_39890694_dimer_concentration_calls
+    pmid: 39890694
+    reference_iri: "http://www.iedb.org/reference/1047082"
+    figure_citation: "Immunogenetics 2025 (doi:10.1007/s00251-025-01370-2) Fig. 4A-D"
+    condition_parameter: "mhc_dimer_concentration"
+    baseline_condition_label: "0 ug/ml"
+    baseline_condition_status: "unresolved"
+    rationale: >-
+      All 615 retained IEDB records for PMID 39890694 (reference/1047082) carry
+      qualitative_measurement='Positive' in aggregate. Complete assay_comments
+      resolve 283 assays into opposite concentration-specific calls (130
+      reactive only at 1 ug/ml and non-reactive at 10 ug/ml, e.g. assay
+      23005167; 153 reactive only at 10 ug/ml and non-reactive at 1 ug/ml, e.g.
+      assay 23005162) while 332 assays (e.g. assay 23005160) record an
+      ambiguous '1 or 10 ug/ml' alternative that must remain unexpanded.
+      Baseline (0 ug/ml) is left unresolved unless independently reported (#1580).
+    comment_patterns:
+      - pattern_id: lower_only_1_ug_ml
+        exact_comment: >-
+          A positive result was only seen when 1 μg/ml of the HLA-A*02:01 dimer
+          was used in the assay. 10 μg/ml was measured as non-reactive.
+        status: resolved_opposite_calls
+        condition_calls:
+          - condition_label: "1 ug/ml"
+            condition_value: 1.0
+            condition_unit: "ug/ml"
+            condition_qualitative_measurement: "Positive"
+          - condition_label: "10 ug/ml"
+            condition_value: 10.0
+            condition_unit: "ug/ml"
+            condition_qualitative_measurement: "Negative"
+      - pattern_id: higher_only_10_ug_ml
+        exact_comment: >-
+          A positive result was only seen when 10 μg/ml of the HLA-A*02:01 dimer
+          was used in the assay. 1 μg/ml was measured as non-reactive.
+        status: resolved_opposite_calls
+        condition_calls:
+          - condition_label: "1 ug/ml"
+            condition_value: 1.0
+            condition_unit: "ug/ml"
+            condition_qualitative_measurement: "Negative"
+          - condition_label: "10 ug/ml"
+            condition_value: 10.0
+            condition_unit: "ug/ml"
+            condition_qualitative_measurement: "Positive"
+      - pattern_id: ambiguous_1_or_10_ug_ml
+        exact_comment: >-
+          A positive result was seen when 1 or 10 μg/ml of the HLA-A*02:01 dimer
+          was used in the assay.
+        status: ambiguous_unresolved
+        condition_calls: []

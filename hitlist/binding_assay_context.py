@@ -1431,3 +1431,254 @@ def canonical_binding_study_id(df: pd.DataFrame) -> pd.Series:
         out_arr[need_mask] = "unknown_study"
 
     return pd.Series(out_arr, index=df.index, dtype="string")
+
+
+CONDITION_REVIEW_REVISION = "binding_condition_reviews_v1"
+CONDITION_REVIEW_YAML_SOURCE = files("hitlist").joinpath("data/binding_condition_reviews.yaml")
+CONDITION_REVIEW_STATUSES: frozenset[str] = frozenset(
+    {
+        "not_condition_reviewed",
+        "resolved_opposite_calls",
+        "ambiguous_unresolved",
+        "upstream_comment_changed_requires_rereview",
+    }
+)
+CONDITION_REVIEW_COLUMNS: tuple[str, ...] = (
+    "published_aggregate_qualitative_measurement",
+    "condition_call_status",
+    "condition_call_scope",
+    "condition_review_id",
+    "condition_pattern_id",
+    "condition_parameter",
+    "condition_label",
+    "condition_value",
+    "condition_unit",
+    "condition_qualitative_measurement",
+    "baseline_condition_status",
+)
+
+
+def _normalize_comment_whitespace(value: object) -> str:
+    return " ".join(str(value or "").split()).strip()
+
+
+def _normalize_reference_key(value: object) -> str:
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    m = _IEDB_REF_ID_RE.match(text)
+    if m:
+        return f"iedb_ref:{m.group(1)}"
+    return text.casefold()
+
+
+def _load_and_validate_condition_reviews(path=CONDITION_REVIEW_YAML_SOURCE) -> dict:
+    doc = load_curation_yaml(path)
+    if not isinstance(doc, dict):
+        raise ValueError("Binding condition review YAML must be a mapping")
+    if doc.get("schema_version") != 1 or doc.get("revision") != CONDITION_REVIEW_REVISION:
+        raise ValueError("Unsupported binding condition review revision")
+    reviews = doc.get("reviews")
+    if not isinstance(reviews, list) or not reviews:
+        raise ValueError("Binding condition review YAML missing reviews list")
+    seen_ids: set[str] = set()
+    for review in reviews:
+        if not isinstance(review, dict):
+            raise ValueError("Each binding condition review entry must be a mapping")
+        review_id = str(review.get("review_id") or "").strip()
+        if not review_id or review_id in seen_ids:
+            raise ValueError(f"Duplicate or missing condition review_id: {review_id!r}")
+        seen_ids.add(review_id)
+        if review.get("pmid") in (None, "") and not str(review.get("reference_iri") or "").strip():
+            raise ValueError(f"Condition review {review_id!r} must specify pmid or reference_iri")
+        patterns = review.get("comment_patterns")
+        if not isinstance(patterns, list) or not patterns:
+            raise ValueError(f"Condition review {review_id!r} missing comment_patterns list")
+        seen_patterns: set[str] = set()
+        for pat in patterns:
+            pat_id = str(pat.get("pattern_id") or "").strip()
+            if not pat_id or pat_id in seen_patterns:
+                raise ValueError(f"Duplicate or missing pattern_id {pat_id!r} in {review_id!r}")
+            seen_patterns.add(pat_id)
+            status = str(pat.get("status") or "").strip()
+            if status not in CONDITION_REVIEW_STATUSES:
+                raise ValueError(f"Unknown condition_call_status {status!r} in {pat_id!r}")
+            if not _normalize_comment_whitespace(pat.get("exact_comment")):
+                raise ValueError(f"Condition pattern {pat_id!r} missing exact_comment")
+    return doc
+
+
+@lru_cache(maxsize=1)
+def _cached_default_condition_reviews() -> dict:
+    return _load_and_validate_condition_reviews(CONDITION_REVIEW_YAML_SOURCE)
+
+
+def binding_condition_review_registry(path=None) -> dict:
+    """Load and validate the declarative binding condition-level review registry (#1580)."""
+    if path is None:
+        return _cached_default_condition_reviews()
+    return _load_and_validate_condition_reviews(path)
+
+
+def expand_binding_condition_calls(
+    df: pd.DataFrame,
+    *,
+    registry: dict | None = None,
+) -> pd.DataFrame:
+    """Expose condition-specific calls hidden behind aggregate binding summaries (#1580).
+
+    For reviewed studies such as ``PMID 39890694`` (``iedb_ref:1047082``):
+    - Preserves the published aggregate ``qualitative_measurement`` and original
+      source scope (``assay_iri``, ``pmid``, ``reference_iri``, ``assay_comments``)
+      on every emitted row without adding the aggregate as a third independent
+      experiment row.
+    - Expands resolved opposite-call comments (130 lower-only at 1 ug/ml such as
+      assay ``23005167``; 153 higher-only at 10 ug/ml such as assay ``23005162``)
+      into paired condition-specific Positive / Negative rows while leaving the
+      unreported baseline (0 ug/ml) ``unresolved``.
+    - Leaves ambiguous comments (332 ``1 or 10 ug/ml`` records such as assay
+      ``23005160``) unexpanded as ``ambiguous_unresolved`` with
+      ``condition_call_scope='published_aggregate_only'``.
+    - Aggregating by source ``assay_iri`` still yields all 615 published
+      positives.
+    """
+    if not isinstance(df, pd.DataFrame):
+        raise TypeError("df must be a pandas DataFrame")
+    doc = binding_condition_review_registry() if registry is None else registry
+
+    if df.empty:
+        out = df.copy()
+        for col in CONDITION_REVIEW_COLUMNS:
+            out[col] = pd.Series(dtype="float64" if col == "condition_value" else "string")
+        return out
+
+    pmids_num = _pick_numeric_series(df, ("pmid", "source_pmid"))
+    refs_norm = _pick_series(df, ("reference_iri",)).map(_normalize_reference_key)
+    comments_norm = _pick_series(df, ("assay_comments", "comments")).map(
+        _normalize_comment_whitespace
+    )
+    quals_raw = _pick_series(df, ("qualitative_measurement", "source_qualitative_result"))
+
+    # Pre-index reviews by pmid and normalized reference_iri.
+    reviews_list: list[dict] = list(doc["reviews"])
+    review_indexes: list[tuple[int | None, str, dict, dict[str, dict]]] = []
+    for rev in reviews_list:
+        rev_pmid = int(rev["pmid"]) if rev.get("pmid") not in (None, "") else None
+        rev_ref = _normalize_reference_key(rev.get("reference_iri"))
+        pat_map = {
+            _normalize_comment_whitespace(p["exact_comment"]): p
+            for p in rev.get("comment_patterns") or ()
+        }
+        review_indexes.append((rev_pmid, rev_ref, rev, pat_map))
+
+    base_records = df.to_dict("records")
+    out_rows: list[dict] = []
+    for idx, rec in enumerate(base_records):
+        row_pmid_val = pmids_num.iloc[idx]
+        row_pmid = int(row_pmid_val) if pd.notna(row_pmid_val) else None
+        row_ref = str(refs_norm.iloc[idx])
+        row_comment = str(comments_norm.iloc[idx])
+        pub_qual = str(quals_raw.iloc[idx])
+
+        matched_review: dict | None = None
+        matched_pat_map: dict[str, dict] = {}
+        for rev_pmid, rev_ref, rev, pat_map in review_indexes:
+            pmid_ok = rev_pmid is not None and row_pmid == rev_pmid
+            ref_ok = bool(rev_ref) and row_ref == rev_ref
+            if pmid_ok or ref_ok:
+                matched_review = rev
+                matched_pat_map = pat_map
+                break
+
+        if matched_review is None:
+            out_rows.append(
+                {
+                    **rec,
+                    "published_aggregate_qualitative_measurement": pub_qual,
+                    "condition_call_status": "not_condition_reviewed",
+                    "condition_call_scope": "published_aggregate_only",
+                    "condition_review_id": "",
+                    "condition_pattern_id": "",
+                    "condition_parameter": "",
+                    "condition_label": "",
+                    "condition_value": float("nan"),
+                    "condition_unit": "",
+                    "condition_qualitative_measurement": pub_qual,
+                    "baseline_condition_status": "",
+                }
+            )
+            continue
+
+        rev_id = str(matched_review["review_id"])
+        cond_param = str(matched_review.get("condition_parameter") or "")
+        baseline_status = str(matched_review.get("baseline_condition_status") or "unresolved")
+        pat = matched_pat_map.get(row_comment)
+        if pat is None:
+            out_rows.append(
+                {
+                    **rec,
+                    "published_aggregate_qualitative_measurement": pub_qual,
+                    "condition_call_status": "upstream_comment_changed_requires_rereview",
+                    "condition_call_scope": "published_aggregate_only",
+                    "condition_review_id": rev_id,
+                    "condition_pattern_id": "",
+                    "condition_parameter": cond_param,
+                    "condition_label": "",
+                    "condition_value": float("nan"),
+                    "condition_unit": "",
+                    "condition_qualitative_measurement": pub_qual,
+                    "baseline_condition_status": baseline_status,
+                }
+            )
+            continue
+
+        pat_id = str(pat["pattern_id"])
+        pat_status = str(pat["status"])
+        calls = pat.get("condition_calls") or []
+        if not calls:
+            out_rows.append(
+                {
+                    **rec,
+                    "published_aggregate_qualitative_measurement": pub_qual,
+                    "condition_call_status": pat_status,
+                    "condition_call_scope": "published_aggregate_only",
+                    "condition_review_id": rev_id,
+                    "condition_pattern_id": pat_id,
+                    "condition_parameter": cond_param,
+                    "condition_label": "",
+                    "condition_value": float("nan"),
+                    "condition_unit": "",
+                    "condition_qualitative_measurement": pub_qual,
+                    "baseline_condition_status": baseline_status,
+                }
+            )
+            continue
+
+        for call in calls:
+            cval = call.get("condition_value")
+            out_rows.append(
+                {
+                    **rec,
+                    "published_aggregate_qualitative_measurement": pub_qual,
+                    "condition_call_status": pat_status,
+                    "condition_call_scope": "condition_specific",
+                    "condition_review_id": rev_id,
+                    "condition_pattern_id": pat_id,
+                    "condition_parameter": cond_param,
+                    "condition_label": str(call.get("condition_label") or ""),
+                    "condition_value": float(cval) if cval is not None else float("nan"),
+                    "condition_unit": str(call.get("condition_unit") or ""),
+                    "condition_qualitative_measurement": str(
+                        call.get("condition_qualitative_measurement") or ""
+                    ),
+                    "baseline_condition_status": baseline_status,
+                }
+            )
+
+    out = pd.DataFrame(out_rows)
+    for col in CONDITION_REVIEW_COLUMNS:
+        if col == "condition_value":
+            out[col] = pd.to_numeric(out[col], errors="coerce").astype("float64")
+        else:
+            out[col] = out[col].astype("string")
+    return out

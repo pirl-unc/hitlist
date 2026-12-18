@@ -2851,7 +2851,8 @@ studies:
     source_conflict_note: >
       Aggregated from 132 Spectrum Mill PSM report .ssv files in MSV000089225 spanning 42
       mono-allelic StrepII-tagged HLA-DP/DQ/DR heterodimers across 1hr/3hr/overnight capture
-      time points, DRB1*11:01 autophagy perturbations (PBS starvation, Torin-1 ± 2xDNA), and
+      time points, DRB1*11:01 perturbations (PBS starvation, Torin ± 2xDNA per MSV000089225
+      labels; reported compound 'Torin' kept separate from unasserted target claims, #1220), and
       4 negative controls (DQB0302 DQAKO & no-alpha controls tagged background_control).
       PSMs with deltaForwardReverseScore <= 0 and pure lab/iRT/bead contaminants are excluded;
       per-(run, peptide) MS1 area deduplicates repeated MS2 scans per (raw_sequence, charge)
