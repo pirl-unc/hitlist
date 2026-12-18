@@ -6955,13 +6955,16 @@
   - pmid: 34357683
     study_label: "Ramarathinam 2021 — C1R HLA-II haplodome"
     title: "HLA class II immunopeptidomics reveals that co-inherited HLA-allotypes within an extended haplotype can improve proteome coverage for immunosurveillance"
-    override: cell_line
+    override: ebv_lcl
+    cell_name: C1R
     note: >
-      C1R B-LCL (HLA-I-low) expressing class II haplotype DR12/DQ7/DP4,
+      C1R B-LCL (CVCL_3714; EBV-transformed, non-malignant HLA-I-low host)
+      expressing class II haplotype DR12/DQ7/DP4,
       immunoaffinity-purified with LB3.1 (HLA-DR), SPVL3 (HLA-DQ), and B721
       (HLA-DP); PRIDE PXD025877 (18 Peaks X Pro .mzid.gz files: 7 DR, 6 DQ, 5 DP;
       UniProt v2020_03; variable PTMs M-ox, NQ-deam, K-acet). IEDB annotation
-      "Blood" is misleading — this is a cell line, not primary blood.
+      "Blood" / generic "B cell" is misleading — this is the C1R EBV-LCL host,
+      not primary blood or a tumor cell line (#1591).
       Coverage reconciliation (#632): PRIDE PXD025877 contains 74,880 distinct
       linear sequences (7..50+ aa; 89,957 seq+PTM proteoforms); the abstract
       reports 71,350 unique peptides; live IEDB contains 84,751 rows / 69,647

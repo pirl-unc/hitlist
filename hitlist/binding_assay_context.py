@@ -423,7 +423,7 @@ def write_binding_assay_context_package(predecessor_package, source_xml, destina
         raise
 
 
-METHOD_REVIEW_REVISION = "binding_assay_method_reviews_v1"
+METHOD_REVIEW_REVISION = "binding_assay_method_reviews_v2"
 METHOD_REVIEW_LEDGER_SOURCE = files("hitlist").joinpath(
     "data/evidence_revisions/binding_assay_method_reviews.json"
 )
@@ -445,6 +445,8 @@ METHOD_REVIEW_COLUMNS: tuple[str, ...] = (
     "reviewed_preparation",
     "reviewed_mechanism",
     "reviewed_detector",
+    "resolved_assay_mechanism",
+    "assay_calibration_group",
     "method_review_cited_pmid",
     "method_review_source_locator",
     "upstream_inconsistency_status",
@@ -452,9 +454,9 @@ METHOD_REVIEW_COLUMNS: tuple[str, ...] = (
 
 
 def binding_method_review_contract(path=METHOD_REVIEW_LEDGER_SOURCE) -> dict:
-    """Load and validate the source-linked binding assay method review ledger (#871)."""
+    """Load and validate the source-linked binding assay method review ledger (#871, #1606)."""
     contract = json.loads(Path(str(path)).read_text(encoding="utf-8"))
-    if contract.get("schema_version") != 1 or contract.get("revision") != METHOD_REVIEW_REVISION:
+    if contract.get("schema_version") != 2 or contract.get("revision") != METHOD_REVIEW_REVISION:
         raise ValueError("Unsupported binding assay method review revision")
     cited = contract.get("cited_protocols")
     if not isinstance(cited, dict) or not cited:
@@ -476,6 +478,10 @@ def binding_method_review_contract(path=METHOD_REVIEW_LEDGER_SOURCE) -> dict:
             )
         if str(review.get("cited_pmid", "")) not in cited:
             raise ValueError(f"Uncataloged cited_pmid in {protocol_id!r}")
+        if not review.get("resolved_assay_mechanism") or not review.get("assay_calibration_group"):
+            raise ValueError(
+                f"Review {protocol_id!r} missing resolved_assay_mechanism or assay_calibration_group"
+            )
         refs = review.get("references")
         if not isinstance(refs, list) or not refs:
             raise ValueError(f"Review {protocol_id!r} must list at least one source reference")
@@ -549,6 +555,8 @@ def review_binding_assay_methods(df: pd.DataFrame, *, contract: dict | None = No
     reviewed_prep = pd.Series("", index=result.index, dtype="string")
     reviewed_mech = pd.Series("", index=result.index, dtype="string")
     reviewed_det = pd.Series("", index=result.index, dtype="string")
+    resolved_mech = pd.Series("", index=result.index, dtype="string")
+    calibration_group = methods.copy()
     cited_pmid = pd.Series("", index=result.index, dtype="string")
     source_locator = pd.Series("", index=result.index, dtype="string")
     inconsistency = pd.Series("", index=result.index, dtype="string")
@@ -585,6 +593,8 @@ def review_binding_assay_methods(df: pd.DataFrame, *, contract: dict | None = No
             reviewed_prep.loc[exact_mask] = review["reviewed_preparation"]
             reviewed_mech.loc[exact_mask] = review["reviewed_mechanism"]
             reviewed_det.loc[exact_mask] = review["reviewed_detector"]
+            resolved_mech.loc[exact_mask] = review["resolved_assay_mechanism"]
+            calibration_group.loc[exact_mask] = review["assay_calibration_group"]
             cited_pmid.loc[exact_mask] = str(review["cited_pmid"])
             source_locator.loc[exact_mask] = review["source_locator"]
             inconsistency.loc[exact_mask] = review["upstream_inconsistency_status"]
@@ -593,6 +603,8 @@ def review_binding_assay_methods(df: pd.DataFrame, *, contract: dict | None = No
             status.loc[drift_mask] = "upstream_tag_changed_requires_rereview"
             protocol_id.loc[drift_mask] = review["protocol_id"]
             evidence_scope.loc[drift_mask] = "requires_rereview"
+            resolved_mech.loc[drift_mask] = ""
+            calibration_group.loc[drift_mask] = ""
             cited_pmid.loc[drift_mask] = str(review["cited_pmid"])
             source_locator.loc[drift_mask] = review["source_locator"]
             inconsistency.loc[drift_mask] = "upstream_tag_changed_requires_rereview"
@@ -614,6 +626,8 @@ def review_binding_assay_methods(df: pd.DataFrame, *, contract: dict | None = No
             if uncataloged.any():
                 status.loc[uncataloged] = "uncataloged_citation_requires_review"
                 evidence_scope.loc[uncataloged] = "requires_review"
+                resolved_mech.loc[uncataloged] = ""
+                calibration_group.loc[uncataloged] = ""
                 cited_pmid.loc[uncataloged] = str(pmid_key)
                 source_locator.loc[uncataloged] = str(proto.get("source_locator", ""))
                 inconsistency.loc[uncataloged] = "uncataloged_fluorescence_elisa_citation"
@@ -625,6 +639,8 @@ def review_binding_assay_methods(df: pd.DataFrame, *, contract: dict | None = No
     result["reviewed_preparation"] = reviewed_prep
     result["reviewed_mechanism"] = reviewed_mech
     result["reviewed_detector"] = reviewed_det
+    result["resolved_assay_mechanism"] = resolved_mech
+    result["assay_calibration_group"] = calibration_group
     result["method_review_cited_pmid"] = cited_pmid
     result["method_review_source_locator"] = source_locator
     result["upstream_inconsistency_status"] = inconsistency
@@ -634,7 +650,7 @@ def review_binding_assay_methods(df: pd.DataFrame, *, contract: dict | None = No
 def summarize_binding_method_reviews(df: pd.DataFrame) -> dict:
     """Summarize binding method review counts across a reviewed or raw binding frame."""
     reviewed = df if "method_review_status" in df.columns else review_binding_assay_methods(df)
-    return {
+    summary = {
         "review_revision": METHOD_REVIEW_REVISION,
         "n_rows": len(reviewed),
         "by_status": dict(
@@ -655,6 +671,23 @@ def summarize_binding_method_reviews(df: pd.DataFrame) -> dict:
             )
         ),
     }
+    if "resolved_assay_mechanism" in reviewed.columns:
+        summary["by_resolved_assay_mechanism"] = dict(
+            sorted(
+                Counter(
+                    val for val in reviewed["resolved_assay_mechanism"].astype("string") if val
+                ).items()
+            )
+        )
+    if "assay_calibration_group" in reviewed.columns:
+        summary["by_assay_calibration_group"] = dict(
+            sorted(
+                Counter(
+                    val for val in reviewed["assay_calibration_group"].astype("string") if val
+                ).items()
+            )
+        )
+    return summary
 
 
 PROTOCOL_REGISTRY_REVISION = "binding_assay_protocol_registry_v1"

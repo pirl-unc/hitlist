@@ -1575,16 +1575,26 @@ def build_samples_table(
         dtype=bool,
     )
 
-    # Expression anchor & bulk proteomics cross-modality flags.
+    # Expression anchor & bulk proteomics cross-modality flags (#1586).
+    # When a ``line_expression`` index is supplied, require a match against its
+    # indexed ``(line_key, backend)`` pairs (or ``line_key`` when the fixture
+    # omits ``backend``) before emitting a non-empty join key.
+    has_supplied_line_expr = line_expression is not None
     avail_line_keys: frozenset[str] = frozenset()
-    if (
-        line_expression is not None
-        and not line_expression.empty
-        and "line_key" in line_expression.columns
-    ):
-        avail_line_keys = frozenset(
-            line_expression["line_key"].astype("string").dropna().str.strip().unique().tolist()
-        ) - {""}
+    avail_line_pairs: frozenset[tuple[str, str]] | None = None
+    if line_expression is not None:
+        if not line_expression.empty and "line_key" in line_expression.columns:
+            lk_series = line_expression["line_key"].astype("string").fillna("").str.strip()
+            avail_line_keys = frozenset(lk_series.unique().tolist()) - {""}
+            if "backend" in line_expression.columns:
+                be_series = line_expression["backend"].astype("string").fillna("").str.strip()
+                avail_line_pairs = frozenset(
+                    (k, b)
+                    for k, b in zip(lk_series.tolist(), be_series.tolist(), strict=False)
+                    if k and b
+                )
+        elif "backend" in line_expression.columns:
+            avail_line_pairs = frozenset()
     bulk_pairs, bulk_lines = _bulk_proteomics_lookup(bulk_proteomics)
     eng_mask = engineered_material_mask(grouped)
 
@@ -1625,12 +1635,18 @@ def build_samples_table(
                 pmid=pmid_int,
                 engineered=eng_arg,
                 lineage_tissue=s_tissue or None,
+                available_profiles=avail_line_pairs,
             )
             lk = str(anchor.expression_key or "")
             tier = int(anchor.expression_match_tier)
-            backend = str(anchor.expression_backend or "")
+            backend = str(anchor.expression_backend or "none")
             parent_key = str(anchor.expression_parent_key or "")
-            if avail_line_keys and lk not in avail_line_keys and tier >= 3:
+            if (
+                avail_line_pairs is None
+                and avail_line_keys
+                and lk not in avail_line_keys
+                and tier >= 3
+            ):
                 matched_entry, _ = _resolve_single_line_anchor(
                     sample_label=eff_label,
                     cell_name=eff_cell,
@@ -1651,11 +1667,31 @@ def build_samples_table(
                         tier = 2 if demoted else 1
                         backend = str(matched_entry[0].get("expression_backend") or backend)
                         parent_key = entry_name if demoted else ""
+            if has_supplied_line_expr and lk:
+                matched_in_index = (
+                    (lk, backend) in avail_line_pairs
+                    if avail_line_pairs is not None
+                    else (lk in avail_line_keys)
+                )
+                if not matched_in_index:
+                    lk = ""
+                    tier = 6
+                    backend = "none"
+                    parent_key = ""
         line_keys.append(lk)
         expr_tiers.append(tier)
         expr_backends.append(backend)
         expr_parents.append(parent_key)
-        has_line_expr.append(bool(lk and lk in avail_line_keys))
+        has_line_expr.append(
+            bool(
+                lk
+                and (
+                    (lk, backend) in avail_line_pairs
+                    if avail_line_pairs is not None
+                    else lk in avail_line_keys
+                )
+            )
+        )
 
         cand_toks = [
             tok for tok in (_normalize_line_token(cl_name), _normalize_line_token(lk)) if tok

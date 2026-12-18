@@ -5365,6 +5365,28 @@ def classify_ms_row(
         if effective_override is None:
             effective_override = entry.get("override")
 
+    # Study-specific curated host cell line resolution (#1591): when raw IEDB
+    # ``cell_name`` is generic (e.g. ``"B cell"`` on PMID 34357683) and does
+    # not match a registered line on its own, consult the study's explicit
+    # ``cell_name`` in ``pmid_overrides.yaml`` (never an expression proxy key)
+    # before falling back to generic B-cell / ``cell_line`` heuristics.
+    # Preserves raw ``cell_name`` verbatim and never infers monoallelic status.
+    _study_cell_line_name = ""
+    if (
+        _verdict is None
+        and entry is not None
+        and entry.get("cell_name")
+        and effective_override not in {"cancer_patient", "adjacent", "activated_apc", "healthy"}
+    ):
+        _study_cell_info = parse_cell_name(str(entry["cell_name"]))
+        _study_verdict = registry_verdict(_study_cell_info.cell_line_name)
+        if _study_verdict is not None:
+            _verdict = _study_verdict
+            _study_cell_line_name = _study_cell_info.cell_line_name
+            is_cell_line = True
+            is_ebv_lcl = _verdict["is_ebv_lcl"]
+            is_ex_vivo = False
+
     # ── Classification ──────────────────────────────────────────────────
     # Explicit primary tissue sentinel ("cell found in tissue") cannot be a
     # cultured cell line when a curated override confirms primary patient,
@@ -5510,7 +5532,12 @@ def classify_ms_row(
     )
     cell_type = cell_info.cell_type
     if cl_name:
-        cl_name = cell_info.cell_line_name or cell_info.cell_line_input or cl_name
+        cl_name = (
+            cell_info.cell_line_name
+            or _study_cell_line_name
+            or cell_info.cell_line_input
+            or cl_name
+        )
 
     return {
         "antigen_expression_mode": antigen_mode,

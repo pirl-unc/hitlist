@@ -697,10 +697,61 @@ def _qms_row_is_genetically_engineered(perturbation_mode: str) -> bool | None:
     return None
 
 
+def _line_expression_profile_pairs(expr_path: Path) -> frozenset[tuple[str, str]]:
+    """Return distinct non-empty ``(line_key, backend)`` pairs from ``line_expression.parquet``."""
+    schema_names = set(pq.read_schema(expr_path).names)
+    if "line_key" not in schema_names or "backend" not in schema_names:
+        return frozenset()
+    tbl = pd.read_parquet(expr_path, columns=["line_key", "backend"])
+    if tbl.empty:
+        return frozenset()
+    lk = tbl["line_key"].astype("string").fillna("").str.strip()
+    be = tbl["backend"].astype("string").fillna("").str.strip()
+    dedup = pd.DataFrame({"line_key": lk, "backend": be}).drop_duplicates()
+    return frozenset(
+        (str(k), str(b))
+        for k, b in zip(dedup["line_key"].tolist(), dedup["backend"].tolist(), strict=False)
+        if k and b
+    )
+
+
+def _clear_unindexed_sample_expression_keys(
+    samples_df: pd.DataFrame,
+    indexed_pairs: frozenset[tuple[str, str]],
+) -> pd.DataFrame:
+    """Clear sample ``(line_key, expression_backend)`` values absent from ``line_expression`` (#1586)."""
+    if (
+        samples_df.empty
+        or "line_key" not in samples_df.columns
+        or "expression_backend" not in samples_df.columns
+    ):
+        return samples_df
+    lk = samples_df["line_key"].astype("string").fillna("").str.strip()
+    be = samples_df["expression_backend"].astype("string").fillna("").str.strip()
+    bad_mask = [
+        bool((k or (b and b != "none")) and (k, b) not in indexed_pairs)
+        for k, b in zip(lk.tolist(), be.tolist(), strict=False)
+    ]
+    if not any(bad_mask):
+        return samples_df
+    out = samples_df.copy()
+    mask_ser = pd.Series(bad_mask, index=out.index, dtype=bool)
+    out.loc[mask_ser, "line_key"] = ""
+    out.loc[mask_ser, "expression_backend"] = "none"
+    if "expression_match_tier" in out.columns:
+        out.loc[mask_ser, "expression_match_tier"] = 6
+    if "expression_parent_key" in out.columns:
+        out.loc[mask_ser, "expression_parent_key"] = ""
+    if "has_line_expression" in out.columns:
+        out.loc[mask_ser, "has_line_expression"] = False
+    return out
+
+
 def _enrich_quantitative_ms_expression_anchors(
     df: pd.DataFrame,
     *,
     samples_df: pd.DataFrame | None = None,
+    available_profiles: frozenset[tuple[str, str]] | None = None,
 ) -> pd.DataFrame:
     """Attach ``line_key``, ``expression_match_tier``, ``expression_backend``, ``expression_parent_key``.
 
@@ -711,6 +762,9 @@ def _enrich_quantitative_ms_expression_anchors(
     gates human expression proxies on human species and passes full row
     context (``sample_label``, ``cell_line_name``, ``source_tissue``, ``pmid``,
     and explicit genetic engineering mode) into :func:`resolve_sample_expression_anchor`.
+    When ``available_profiles`` is provided, requires every emitted
+    ``(line_key, expression_backend)`` pair — including linked sample anchors —
+    to exist in the supplied ``line_expression`` index (#1586).
     """
     if df.empty:
         out = df.copy(deep=False)
@@ -800,6 +854,12 @@ def _enrich_quantitative_ms_expression_anchors(
         ms_sid = str(sid_uniq[sid_codes[pos]])
         if ms_sid and ms_sid in sample_anchor_map:
             lk, tier, be, par = sample_anchor_map[ms_sid]
+            if (
+                available_profiles is not None
+                and (lk or (be and be != "none"))
+                and (lk, be) not in available_profiles
+            ):
+                lk, tier, be, par = "", 6, "none", ""
             lk_lookup[i] = lk
             tier_lookup[i] = tier
             be_lookup[i] = be
@@ -833,11 +893,22 @@ def _enrich_quantitative_ms_expression_anchors(
                 pmid=p_arg,
                 engineered=_qms_row_is_genetically_engineered(p_mode),
                 lineage_tissue=s_tis or None,
+                available_profiles=available_profiles,
             )
-            lk_lookup[i] = str(anc.expression_key or "")
-            tier_lookup[i] = int(anc.expression_match_tier)
-            be_lookup[i] = str(anc.expression_backend or "none")
-            par_lookup[i] = str(anc.expression_parent_key or "")
+            lk = str(anc.expression_key or "")
+            tier = int(anc.expression_match_tier)
+            be = str(anc.expression_backend or "none")
+            par = str(anc.expression_parent_key or "")
+            if (
+                available_profiles is not None
+                and (lk or (be and be != "none"))
+                and (lk, be) not in available_profiles
+            ):
+                lk, tier, be, par = "", 6, "none", ""
+            lk_lookup[i] = lk
+            tier_lookup[i] = tier
+            be_lookup[i] = be
+            par_lookup[i] = par
 
     out = df.copy(deep=False)
     out["line_key"] = pd.Series(lk_lookup[u_codes], index=out.index, dtype="string")
@@ -1227,6 +1298,11 @@ def export_training_corpus(
     target_class = normalize_mhc_class_token(mhc_class) if mhc_class else ""
 
     # 1. Load & enrich samples.parquet with unified stage-isolation columns + lineage IDs
+    indexed_expression_pairs: frozenset[tuple[str, str]] | None = (
+        _line_expression_profile_pairs(expr_file)
+        if (include_expression and expr_file.exists())
+        else None
+    )
     samples_df = pd.read_parquet(samples_file)
     if (
         "expression_match_tier" not in samples_df.columns
@@ -1235,6 +1311,8 @@ def export_training_corpus(
         samples_df = samples_df.rename(columns={"expression_tier": "expression_match_tier"})
     if "expression_parent_key" not in samples_df.columns:
         samples_df["expression_parent_key"] = pd.Series("", index=samples_df.index, dtype="string")
+    if indexed_expression_pairs is not None:
+        samples_df = _clear_unindexed_sample_expression_keys(samples_df, indexed_expression_pairs)
     if target_species and "mhc_species" in samples_df.columns:
         samples_df = samples_df[samples_df["mhc_species"].astype(str).eq(target_species)].copy()
     if target_class and "mhc_class" in samples_df.columns:
@@ -1643,7 +1721,11 @@ def export_training_corpus(
             if chunk_df.empty:
                 return chunk_df
             chunk_df = _harmonize_quantitative_ms_frame(chunk_df, samples_df=samples_df)
-            chunk_df = _enrich_quantitative_ms_expression_anchors(chunk_df, samples_df=samples_df)
+            chunk_df = _enrich_quantitative_ms_expression_anchors(
+                chunk_df,
+                samples_df=samples_df,
+                available_profiles=indexed_expression_pairs,
+            )
             chunk_df["split_partition"] = _map_split_for_frame(
                 chunk_df,
                 pair_map=pair_map,
@@ -2189,6 +2271,41 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
                 raise ValueError(
                     f"quantitative_ms.parquet has {len(orphan_qms_sids)} orphan ms_sample_id "
                     f"values not in samples.parquet: {sorted(orphan_qms_sids)[:5]}"
+                )
+
+    # Verify every nonempty (line_key, expression_backend) FK in samples.parquet
+    # and quantitative_ms.parquet (including linked rows) resolves in line_expression.parquet (#1586).
+    if "line_expression.parquet" in manifest["files"]:
+        indexed_expr_pairs = _line_expression_profile_pairs(root / "line_expression.parquet")
+        for fk_table in ("samples.parquet", "quantitative_ms.parquet"):
+            if fk_table not in manifest["files"]:
+                continue
+            fk_cols = set(manifest["files"][fk_table]["columns"])
+            if "line_key" not in fk_cols or "expression_backend" not in fk_cols:
+                continue
+            fk_df = pd.read_parquet(root / fk_table, columns=["line_key", "expression_backend"])
+            if fk_df.empty:
+                continue
+            fk_lk = fk_df["line_key"].astype("string").fillna("").str.strip()
+            fk_be = fk_df["expression_backend"].astype("string").fillna("").str.strip()
+            pair_df = pd.DataFrame(
+                {"line_key": fk_lk, "expression_backend": fk_be}
+            ).drop_duplicates()
+            unmatched_pairs = sorted(
+                {
+                    (str(k), str(b))
+                    for k, b in zip(
+                        pair_df["line_key"].tolist(),
+                        pair_df["expression_backend"].tolist(),
+                        strict=False,
+                    )
+                    if (k or (b and b != "none")) and (k, b) not in indexed_expr_pairs
+                }
+            )
+            if unmatched_pairs:
+                raise ValueError(
+                    f"{fk_table} has {len(unmatched_pairs)} unindexed (line_key, expression_backend) "
+                    f"pair(s) missing from line_expression.parquet: {unmatched_pairs[:10]}"
                 )
 
     # Verify quantitative_ms_runs.parquet row-count conservation & quantile monotonicity (#1183)

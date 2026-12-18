@@ -1,7 +1,7 @@
 {
-  "schema_version": 1,
-  "revision": "binding_assay_method_reviews_v1",
-  "issue": "pirl-unc/hitlist#871",
+  "schema_version": 2,
+  "revision": "binding_assay_method_reviews_v2",
+  "issue": "pirl-unc/hitlist#871; pirl-unc/hitlist#1606",
   "consumer_audit": "pirl-unc/presto#131",
   "cited_protocols": {
     "12135423": {
@@ -40,8 +40,52 @@
       "reviewed_preparation": "purified_recombinant_mhc_class_i",
       "reviewed_mechanism": "conflicting_reported_competitive_vs_cited_refolding_assembly",
       "reviewed_detector": "conflicting_reported_fluorescence_vs_cited_elisa",
+      "resolved_assay_mechanism": "direct_refolding_assembly_kd",
+      "assay_calibration_group": "purified_mhc_direct_refolding_kd_pmid_12135423",
       "expected_ci_corpus_v4_rows": 18723,
       "expected_corrected_cohort_rows": 743,
+      "empirical_audit": {
+        "source_issue_comment": "https://github.com/pirl-unc/hitlist/issues/871#issuecomment-7812025154",
+        "presto_ci_corpus_v12_matched_pairs": {
+          "vs_buus_direct_fluorescence": {
+            "n_matched_pairs": 185,
+            "median_log10_diff": -0.001,
+            "spearman_rho": 0.754
+          },
+          "vs_competitive_radioactivity": {
+            "n_matched_pairs": 277,
+            "median_log10_diff": -0.498,
+            "spearman_rho": 0.368
+          },
+          "vs_competitive_fluorescence": {
+            "n_matched_pairs": 20,
+            "median_log10_diff": -2.341,
+            "spearman_rho": 0.320
+          }
+        },
+        "hitlist_ci_corpus_v13_equality_matched_pairs": {
+          "n_1019xxx_rows": 18723,
+          "n_1019xxx_equality_rows": 5325,
+          "vs_direct_fluorescence": {
+            "n_matched_pairs": 183,
+            "median_log10_diff": -0.0013,
+            "mean_log10_diff": 0.0100,
+            "spearman_rho": 0.7604
+          },
+          "vs_competitive_radioactivity": {
+            "n_matched_pairs": 113,
+            "median_log10_diff": -0.6368,
+            "mean_log10_diff": -0.7071,
+            "spearman_rho": 0.4468
+          },
+          "vs_competitive_fluorescence_non_1019": {
+            "n_matched_pairs": 13,
+            "median_log10_diff": -2.3554,
+            "mean_log10_diff": -2.5086,
+            "spearman_rho": 0.4725
+          }
+        }
+      },
       "representative_assay_iris": [
         "http://www.iedb.org/assay/1715424",
         "http://www.iedb.org/assay/1715425",
@@ -88,6 +132,8 @@
       "reviewed_preparation": "purified_recombinant_mhc_class_i",
       "reviewed_mechanism": "direct_refolding_assembly_ec50_approx_kd",
       "reviewed_detector": "conflicting_reported_fluorescence_vs_cited_elisa",
+      "resolved_assay_mechanism": "direct_refolding_assembly_ec50_approx_kd",
+      "assay_calibration_group": "purified_mhc_direct_refolding_ec50_pmid_12135423",
       "expected_ci_corpus_v4_rows": 9150,
       "expected_corrected_cohort_rows": 0,
       "representative_assay_iris": [
@@ -115,6 +161,8 @@
       "reviewed_preparation": "purified_recombinant_mhc_class_i",
       "reviewed_mechanism": "direct_refolding_assembly_ec50_approx_kd",
       "reviewed_detector": "conflicting_reported_fluorescence_vs_cited_elisa",
+      "resolved_assay_mechanism": "direct_refolding_assembly_ec50_approx_kd",
+      "assay_calibration_group": "purified_mhc_direct_refolding_ec50_pmid_12135423",
       "expected_ci_corpus_v4_rows": 18,
       "expected_corrected_cohort_rows": 0,
       "representative_assay_iris": [
