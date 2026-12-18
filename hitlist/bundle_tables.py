@@ -194,6 +194,8 @@ SAMPLE_CONTEXT_EXTRA_COLUMNS: tuple[str, ...] = (
     "is_vital_organ",
     "host_species",
     "is_chimeric_mhc_host",
+    "process_type",
+    "in_vitro_process_type",
     "line_key",
     "expression_match_tier",
     "expression_backend",
@@ -1226,6 +1228,28 @@ def build_samples_table(
     mode_out = mode_uniq_filled[mode_first_code].copy()
     mode_out[mode_disagree] = "unknown"
     grouped_data["antigen_expression_mode"] = mode_out
+
+    # Project host ``process_type`` and ``in_vitro_process_type`` onto samples
+    # ONLY when every row in the sample agrees on one non-empty value; mixed or
+    # partially blank samples stay ``""`` so host "No immunization" never masks
+    # an in vitro exposure stage and heterogeneous in vitro rows are never
+    # collapsed to an arbitrary scalar (#1198, #1384).
+    for stage_col in ("process_type", "in_vitro_process_type"):
+        st_codes, st_uniq = _encode_str_codes(
+            obs[stage_col] if stage_col in obs.columns else None, n_rows
+        )
+        st_first = st_codes[first_pos]
+        st_disagree = (
+            np.bincount(
+                sid_codes,
+                weights=(st_codes != st_first[sid_codes]).astype(np.int8),
+                minlength=n_samples,
+            )
+            > 0
+        )
+        st_out = st_uniq[st_first].copy()
+        st_out[st_disagree] = ""
+        grouped_data[stage_col] = st_out
 
     ref_codes, ref_uniq = _encode_str_codes(
         obs["reference_title"] if "reference_title" in obs.columns else None, n_rows

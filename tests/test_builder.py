@@ -614,6 +614,7 @@ def _full_obs_fixture(n_rows: int = 50) -> pd.DataFrame:
             "iedb_modifications": [""] * n_rows,
             "reference_journal": ["Nature"] * n_rows,
             "process_type": ["natural"] * n_rows,
+            "in_vitro_process_type": [""] * n_rows,
             "disease": ["healthy"] * n_rows,
             "disease_stage": [""] * n_rows,
             "source_tissue": ["PBMC"] * n_rows,

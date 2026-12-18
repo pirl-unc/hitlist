@@ -229,6 +229,9 @@ COLUMN_SYNONYM_MAP: MappingProxyType[str, str] = MappingProxyType(
         "sample_label_raw": "sample_label",
         "line_key": "cell_line_name",
         "expression_tier": "expression_match_tier",
+        # Host / in-vivo process stage compatibility aliases (distinct from in_vitro_process_type)
+        "in_vivo_process_type": "process_type",
+        "host_process_type": "process_type",
     }
 )
 

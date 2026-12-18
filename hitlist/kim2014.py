@@ -536,6 +536,7 @@ def scan_kim2014_binding(
             "host_geolocation": "",
             "host_mhc_types": "",
             "process_type": "",
+            "in_vitro_process_type": "",
             "disease": "",
             "disease_stage": "",
             "source_tissue": "",

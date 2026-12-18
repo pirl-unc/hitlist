@@ -657,6 +657,7 @@ def _write_set_iedb_csv(path, rows):
         "Title",
         "Source Organism",
         "Epitope | Species",
+        "Host",
         "Host Age",
         "Process Type",
         "Disease",
