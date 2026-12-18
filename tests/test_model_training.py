@@ -367,6 +367,22 @@ def test_prepare_affinity_and_stability_policies_and_row_conservation():
     assert mut_row["measurement_value"] == pytest.approx(90.0)
     assert set(stab_with_mut.excluded["exclusion_reason"]) == {"non_positive_measurement_value"}
 
+    partitioned = stab_edge_rows.assign(
+        benchmark_partition=["", "training", "held_out"],
+        measurement_inequality=["", "<", ">="],
+        lloq_value=[None, 0.5, None],
+        lloq_unit=["", "h", ""],
+    )
+    filtered = prepare_stability_training_data(
+        partitioned, species=None, allow_mutant_mhc=True, exclude_benchmark_partitions=["held_out"]
+    )
+    assert filtered.accepted.measurement_inequality.tolist() == ["<"]
+    assert filtered.accepted.lloq_value.item() == 0.5
+    assert filtered.accepted.lloq_unit.item() == "h"
+    held_out = filtered.excluded.set_index("provenance_id").loc["p:tm"]
+    assert held_out.exclusion_reason == "benchmark_partition_excluded:held_out"
+    assert held_out.measurement_inequality == ">="
+
     with pytest.raises(ValueError, match="Unsupported molar affinity endpoints"):
         prepare_affinity_training_data(rows, endpoints=("half_life",))
     with pytest.raises(ValueError, match="Unsupported stability endpoints"):

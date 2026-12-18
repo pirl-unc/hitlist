@@ -1,0 +1,22 @@
+# Released labels are evidence of training membership only.
+# The archive contains the presentation source pool but no final presentation fit table.
+version: 2.3.0
+archives:
+  models_class1_pan: https://github.com/openvax/mhcflurry/releases/download/2.3.0/models_class1_pan.selected.20260928.tar.bz2
+  models_class1_processing: https://github.com/openvax/mhcflurry/releases/download/2.3.0/models_class1_processing.selected.20260928.tar.bz2
+  models_class1_presentation: https://github.com/openvax/mhcflurry/releases/download/2.3.0/models_class1_presentation.20260928.tar.bz2
+  data_curated: https://github.com/openvax/mhcflurry/releases/download/pre-2.1/data_curated.20231023.tar.bz2
+sha256:
+  models_class1_pan/models.combined/train_data.csv.bz2: da310aad1251ea225af7f8e9330266fb13bc7aee4b67e4dfd55c3aff55bc7468
+  models_class1_processing/models.selected.no_flank/train_data.csv.bz2: 77a1ae374699083b72bf668ea683ccfb6ef7234a876d1971cd3e72c19605c870
+  models_class1_processing/models.selected.short_flanks/train_data.csv.bz2: 77a1ae374699083b72bf668ea683ccfb6ef7234a876d1971cd3e72c19605c870
+  models_class1_processing/models.selected.with_flanks/train_data.csv.bz2: 77a1ae374699083b72bf668ea683ccfb6ef7234a876d1971cd3e72c19605c870
+  models_class1_presentation/models/affinity_predictor_train_data.csv.bz2: da310aad1251ea225af7f8e9330266fb13bc7aee4b67e4dfd55c3aff55bc7468
+  models_class1_presentation/models/processing_predictor_no_flank_train_data.csv.bz2: 77a1ae374699083b72bf668ea683ccfb6ef7234a876d1971cd3e72c19605c870
+  models_class1_presentation/models/processing_predictor_with_flanks_train_data.csv.bz2: 2431ef4636bb0862136aaade1882dd53d5c0409d4707f6129c318045bebdb46d
+  data_curated/ms.by_pmid.csv.bz2: 858d1e1b923e4f88012bfff0d2f751c7adb200eb16d1bb11ca49ec774b8fb2e9
+  data_curated/curate.py: 89731b38a08ecced212ce21e223f3749499af52ce40d48c0d6c4059f596e8a4f
+iedb:
+  archive: https://github.com/openvax/mhcflurry/releases/download/pre-2.1/data_iedb.20231019.tar.bz2
+  member: mhc_ligand_full.csv.bz2
+  sha256: 049e577fdb2e4d292ce8e3f9b932175e13935a22a0e57ee041daa834d0c023d7

@@ -1,5 +1,55 @@
 # Active Hitlist Tasks
 
+## #1622 Kim overlap and MHCflurry source coverage (2.165.0)
+
+- [x] Reproduce the pinned Kim import and current exact/rounded redirects.
+  Inventory the released MHCflurry 2.3.0 affinity, processing and multiallelic
+  inputs, including repeated records and existing Hitlist reconciliation evidence.
+- [x] Share operator resolution with qualification. Compare canonical identity,
+  compatible units, finite values and resolved operator. Prefer exact numeric
+  matches over rounded ones. Preserve strictness and withheld decisions for
+  unknown, conflicting or interval evidence.
+- [x] Keep each raw contributor and only redirect verified matches. Audit
+  ambiguous and repeated candidates, missing links, benchmark membership and
+  the effect on split exclusions. Preserve original source and line locators.
+- [x] Check assay, condition and limit metadata across the MHCflurry inputs.
+  Distinguish reported values, qualitative encodings and inferred restrictions.
+  Leave missing experiment details unknown. Keep generated controls separate.
+- [x] Reconcile counts against pinned inputs, report unresolved coverage by
+  source, document the contract, and test regression fixtures plus a full replay.
+- [x] Run format, lint, docs and focused tests. Start the full test script.
+
+Release gates include both test phases, green PR checks, a clean-main
+release build and verification of the public PyPI wheel and source archive.
+
+### Review
+
+The Kim replay compared 179,692 distinct original contributors against
+821,491 IEDB and 12 CEDAR records from the December 17 bundle. The old rule
+dropped 61,287 rows. One-to-one redirects now account for 46,027 exact numeric
+and 6,450 rounded matches. The 127,215 retained rows include 8,687 unresolved
+signs, 693 tied targets, 55,425 differing measurements, 62,408 without a molar
+counterpart and two unresolved constructs. All original IDs were conserved.
+
+The 63,538 reverse flags comprise 52,477 confirmed, 1,387 tied and 9,674
+unresolved provider rows. Join those flags by provenance ID to each frozen
+affinity table and group by Kim line. With the new rule no confirmed redirect
+spans splits. Tied candidates span partitions for 66 lines in v12 and 622 in
+v13. Unresolved operators span partitions for 61 and 83 lines respectively.
+Neither frozen corpus was altered. Track the corpus-level check in #1625.
+
+All 52,775 Kim labels in MHCflurry 2.3.0 have their original number and sign.
+The new replay keeps 52,744 separately and redirects 31. The full source
+inventory and reproduction instructions are in docs/model-training.md.
+Historical assay-ID changes require review under #1626. The five unmatched
+study/peptide rows are from PMID 31844290. The published presentation source
+pool cannot establish final fit membership. #1627 covers the stability
+selector's missing exclusion argument.
+
+The 146,331 numeric IEDB candidates with surviving IDs had no raw sign or
+unit changes and 1,176 numeric differences at full precision. The audit
+retains both versions. Format, lint, strict docs and 32 focused tests passed.
+
 ## #1392 Measurement operators and IEDB reconciliation (2.164.0)
 
 - [x] Pin the CSV, API and v12 snapshots. Reproduce the 1,847 differences by

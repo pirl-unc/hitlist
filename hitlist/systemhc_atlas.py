@@ -55,7 +55,7 @@ import pandas as pd
 
 from .provenance import file_digest
 
-REVISION = "systemhc_atlas_180409_v2"
+REVISION = "systemhc_atlas_180409_v3"
 DATASET_NAME = "systemhc_atlas"
 ATLAS_PMID = 28985418
 CONTRACT_PATH = Path(__file__).parent / "data" / "evidence_revisions" / "systemhc_atlas_180409.json"
