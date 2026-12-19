@@ -18,7 +18,7 @@ Eliminates repeated 150-300 line consumer-side filter/cleanup pipelines across
 - :func:`load_binding_dataset` — narrow typed binding table with canonical
   ``nM`` endpoint standardization (reusing
   :func:`hitlist.model_training.qualify_binding_measurements`).
-- :func:`load_ms_dataset` — deduplicated clean MS ligands with optional
+- :func:`load_ms_dataset` — clean MS ligands with optional
   host-proteome-matched primary flanks and retained provenance/sample keys.
 """
 
@@ -40,6 +40,7 @@ from .bundle_tables import (
 from .dataset import bundle_path, dataset_path, dataset_snapshot
 from .downloads import data_dir
 from .host_flanks import attach_host_flanks
+from .measurements import deduplicate_measurements
 from .model_training import MOLAR_AFFINITY_ENDPOINTS, qualify_binding_measurements
 
 _CANONICAL_PEPTIDE_RE = re.compile(r"^[ACDEFGHIKLMNPQRSTVWY]+$")
@@ -56,7 +57,9 @@ _BINDING_DATASET_COLUMNS: tuple[str, ...] = (
     "operator_review_status",
     "qualitative",
     "pmid",
+    "provenance_id",
     "source",
+    "assay_iri",
 )
 
 _MS_DATASET_BASE_COLUMNS: tuple[str, ...] = (
@@ -69,6 +72,7 @@ _MS_DATASET_BASE_COLUMNS: tuple[str, ...] = (
     "pmid",
     "provenance_id",
     "source",
+    "assay_iri",
 )
 
 _MS_DATASET_FLANK_COLUMNS: tuple[str, ...] = (
@@ -96,6 +100,7 @@ def load_binding_dataset(
     mhc_class: str | None = "I",
     species: str | None = None,
     clean: bool = True,
+    deduplicate: bool = False,
     include_qualitative: bool = True,
     root=None,
 ) -> pd.DataFrame:
@@ -103,7 +108,9 @@ def load_binding_dataset(
 
     Returns columns:
     ``(peptide, allele, mhc_species, mhc_class, measurement_kind, value_nm,
-    inequality, measurement_relation, operator_review_status, qualitative, pmid, source)``.
+    inequality, measurement_relation, operator_review_status, qualitative, pmid,
+    provenance_id, source, assay_iri)``. Cleaning preserves distinct observations.
+    Set ``deduplicate=True`` to collapse verified copies before projection.
     """
     from .curation import normalize_species
 
@@ -130,6 +137,8 @@ def load_binding_dataset(
         if df.empty:
             return pd.DataFrame(columns=list(_BINDING_DATASET_COLUMNS))
 
+    if deduplicate:
+        df = deduplicate_measurements(df)
     qualified = qualify_binding_measurements(df)
     family = qualified["binding_endpoint_family"].astype("string").fillna("")
     std_unit = qualified["standardized_unit"].astype("string").fillna("")
@@ -182,24 +191,13 @@ def load_binding_dataset(
                 if "pmid" in qualified.columns
                 else pd.Series(pd.NA, index=qualified.index, dtype="Int64")
             ),
+            "provenance_id": _str_series(qualified, "provenance_id"),
             "source": _str_series(qualified, "source"),
+            "assay_iri": _str_series(qualified, "assay_iri"),
         },
         columns=list(_BINDING_DATASET_COLUMNS),
     )
 
-    if clean:
-        out = out.drop_duplicates(
-            subset=[
-                "peptide",
-                "allele",
-                "measurement_kind",
-                "value_nm",
-                "inequality",
-                "qualitative",
-                "pmid",
-            ],
-            keep="first",
-        )
     return out.reset_index(drop=True)
 
 
@@ -219,12 +217,14 @@ def load_ms_dataset(
     with_flanks: bool = False,
     with_sample_context: bool = False,
     clean: bool = True,
+    deduplicate: bool = False,
     min_flank_coverage: float | None = None,
     host_proteome: str | None = None,
     root=None,
 ) -> pd.DataFrame:
-    """Load deduplicated, task-ready MS ligands directly from a verified Parquet bundle (#993).
+    """Load task-ready MS ligands directly from a verified Parquet bundle (#993).
 
+    Set ``deduplicate=True`` to collapse verified copies before projection.
     When ``with_flanks=True``, attaches deterministic host-proteome-matched
     ``(n_flank, c_flank)`` via :func:`hitlist.host_flanks.attach_host_flanks`
     and computes per-cohort ``cohort_flank_coverage``.
@@ -300,6 +300,8 @@ def load_ms_dataset(
                 )
             return empty
 
+    if deduplicate:
+        df = deduplicate_measurements(df)
     df["sample_id"] = _compute_sample_ids(df)
 
     if with_flanks:
@@ -336,13 +338,6 @@ def load_ms_dataset(
                     )
                 return empty
 
-    dedupe_cols = (
-        ["peptide", "mhc_allele_set", "n_flank", "c_flank", "sample_id"]
-        if with_flanks
-        else ["peptide", "mhc_allele_set", "sample_id"]
-    )
-    df = df.drop_duplicates(subset=dedupe_cols, keep="first")
-
     out = pd.DataFrame(
         {
             "peptide": _str_series(df, "peptide"),
@@ -358,6 +353,7 @@ def load_ms_dataset(
             ),
             "provenance_id": _str_series(df, "provenance_id"),
             "source": _str_series(df, "source"),
+            "assay_iri": _str_series(df, "assay_iri"),
         }
     )
     if with_flanks:

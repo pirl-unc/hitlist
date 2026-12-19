@@ -101,3 +101,65 @@ def test_dictionary_projection_roundtrip_and_checksum(tmp_path):
     audit._verify(path, audit._digest(path))
     with pytest.raises(ValueError, match="checksum"):
         audit._verify(path, "0" * 64)
+
+
+def test_measurement_index_counts_source_links_without_collapsing_labels(tmp_path):
+    import json
+
+    (tmp_path / "summary.json").write_text(
+        json.dumps({"source_manifest_sha256": audit._digest(audit._MANIFEST)})
+    )
+
+    def table(name, **data):
+        audit._write(pd.DataFrame(data), tmp_path / f"{name}.parquet")
+
+    table(
+        "affinity",
+        release_row=[1, 2, 3, 4],
+        origin=["iedb", "systemhc-atlas", "kim2014", "additional_ms"],
+        label_basis=["numeric_source", "ms_encoding", "numeric_source", "ms_encoding"],
+        n_source_records=[2, 2, 1, 2],
+    )
+    table(
+        "iedb_2023",
+        release_row=[1, 1],
+        source_row=[1, 2],
+        assay_iri=["A", "B"],
+        quantitative_measurement=["10", "10"],
+        measurement_inequality=["", "="],
+    )
+    table("kim2014", release_row=[3], source_row=[1], meas=["1"])
+    table(
+        "systemhc_atlas",
+        release_row=[2, 2],
+        source_row=[1, 2],
+        SampleID=["a", "b"],
+        is_synthetic_library=[False, True],
+    )
+    table("presentation_pool", pool_row=[1, 2], sample_id=["A", "A"])
+    table("additional_ms", release_row=[4, 4], pool_row=[1, 2])
+    for variant in ("no_flank", "with_flanks"):
+        table(f"processing_{variant}", release_row=[1, 2], n_source_records=[2, 0])
+        table(f"processing_{variant}_links", release_row=[1, 1], pool_row=[1, 2])
+    out = tmp_path / "index"
+    stats = audit.write_measurement_index(tmp_path, out)
+    assert stats["n_source_links"] == 11
+    assert stats["n_source_records"] == 7
+    assert stats["n_repeated_links"] == 4
+    assert stats["n_labels_with_identical_recorded_fields"] == 1
+    links = pd.read_parquet(out / "measurement_links.parquet")
+    assert len(links) == 11 and links.is_synthetic_library.sum() == 1
+    assert links.loc[links.source_table.eq("presentation_pool"), "n_measurement_rows"].eq(3).all()
+    assert links.measurement_duplicate_status.ne("duplicate").sum() == 7
+    for row in links.itertuples():
+        first = links.iloc[row.measurement_representative_row - 1]
+        assert (first.source_table, first.source_row) == (row.source_table, row.source_row)
+    review = pd.read_parquet(out / "candidate_review.parquet").set_index("release_row")
+    assert review.differing_fields.to_dict() == {
+        1: "measurement_inequality",
+        2: "SampleID;is_synthetic_library",
+        4: "",
+    }
+    table("processing_no_flank_links", release_row=[1], pool_row=[1])
+    with pytest.raises(ValueError, match="Inconsistent source counts"):
+        audit.write_measurement_index(tmp_path, tmp_path / "bad")

@@ -1,5 +1,52 @@
 # Active Hitlist Tasks
 
+## #1629 Verified measurement duplicates (2.166.0)
+
+- [x] Preserve all original records. Add a shared, opt-in pandas helper for
+  a one-row-per-verified-measurement view and a lossless annotated view.
+  Require a provider assay identifier, an immutable source row, or a cited
+  review linking records. Never key on a legacy label, PMID, numeric value,
+  sample name, contributor overlap or biological similarity.
+- [x] Remove implicit value-based and sample-based collapsing in the narrow
+  binding and MS loaders. Keep assay and provenance IDs available. Apply
+  optional verified deduplication before projecting away context.
+- [x] Guard the entire identity group against incompatible observations.
+  Differences in raw or qualified signs, endpoints, units, assay conditions,
+  limits, replicate or sample identifiers, modifications or partitions must
+  block consolidation. Leave unknown identities and generated controls alone.
+  Keep the first compatible copy and make each decision inspectable by row.
+- [x] Project the pinned MHCflurry audit into a source record index spanning
+  affinity and both processing files. Distinguish multiple links to one record
+  from different candidate rows. Describe all 82,602 multi-candidate labels,
+  including operator, endpoint, study and sample differences. Keep source
+  tables, release weights and frozen bundles unchanged.
+- [x] Verify replay counts, idempotence, input order, missing identities,
+  conflicts and reviewed duplicates with fixtures and the actual 2.3.0 audit.
+  Document commands and limitations. Run formatting, lint, docs and tests.
+
+Release through a green PR, a clean-main build and verified PyPI publication.
+
+### Review
+
+The 2.3.0 replay produced 1,413,448 links to 1,166,446 distinct
+source records. All 247,002 repeated links are in the presentation pool.
+Each one points to the correct source table and row. Recomputing on
+processing with flanks alone retains 199,696 source rows. Both processing
+variants exclude generated control labels from the source index.
+
+Of 82,602 labels with multiple candidates, 1,102 agree across the recorded
+fields other than locators and ID availability. These include 107 numeric
+IEDB labels, 75 qualitative IEDB labels, 855 IEDB MS labels and 65 other
+MS labels. Keep them separate pending proof of identity. The numeric review
+also recovers 362 labels with multiple operator forms and 98 with different
+reported endpoints. These categories can overlap.
+
+The narrow loaders now preserve eligible observations and return source
+locators. Request deduplicate=True to collapse verified copies. Existing
+bundles and source tables were left intact. Formatting, lint, strict docs
+and 61 focused tests passed. The full local suite started on one worker
+after a memory retry. The release gate checks both full phases.
+
 ## #1622 Kim overlap and MHCflurry source coverage (2.165.0)
 
 - [x] Reproduce the pinned Kim import and current exact/rounded redirects.

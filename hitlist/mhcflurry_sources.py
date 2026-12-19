@@ -479,6 +479,130 @@ def _current_evidence(bundle: Path, historical: pd.DataFrame, dest: Path) -> dic
     return summary
 
 
+def _candidate_review(rows: pd.DataFrame) -> pd.DataFrame:
+    """Report fields that vary within a released label, never evidence of identity."""
+    repeated = rows.loc[rows.release_row.duplicated(keep=False)]
+    groups = repeated.groupby("release_row", sort=True)
+    counts = groups.size().rename("n_source_records")
+    ignored = {"release_row", "source_row", "assay_iri", "current_assay_id_present"}
+    fields = sorted(set(rows.columns) - ignored)
+    differs = groups[fields].nunique(dropna=False).gt(1)
+    changes = pd.Series("", index=counts.index, dtype="string")
+    for col in fields:
+        mask = differs[col]
+        changes.loc[mask] += col + ";"
+    return counts.to_frame().assign(differing_fields=changes.str.rstrip(";")).reset_index()
+
+
+def write_measurement_index(audit: Path, output: Path) -> dict:
+    """Index the observed source records referenced by a local 2.3.0 audit (#1629).
+
+    A record can be a candidate for many release labels. This counts each
+    source row once without assigning an ambiguous label to any one candidate.
+    Generated controls have no source links. Preserve synthetic library flags.
+    """
+    from .measurements import annotate_measurement_duplicates
+
+    summary = json.loads((audit / "summary.json").read_text())
+    if summary["source_manifest_sha256"] != _digest(_MANIFEST):
+        raise ValueError("Incompatible MHCflurry source manifest")
+    manifest = load_curation_yaml(_MANIFEST)
+    digests = {
+        "iedb_2023": manifest["iedb"]["sha256"],
+        "kim2014": kim2014_source_contract()["source"]["sha256"],
+        "systemhc_atlas": load_systemhc_atlas_contract()["source"]["sha256"],
+        "presentation_pool": manifest["sha256"]["data_curated/ms.by_pmid.csv.bz2"],
+    }
+    links = []
+    reviews = []
+    for source_table, digest in digests.items():
+        rows = pd.read_parquet(audit / f"{source_table}.parquet")
+        if source_table == "presentation_pool":
+            rows = rows.rename(columns={"pool_row": "source_row"})
+        if rows.source_row.isna().any() or not rows.source_row.is_unique:
+            raise ValueError(f"Nonunique or missing row locator in {source_table}")
+        if source_table == "presentation_pool":
+            for name in (
+                "additional_ms",
+                "processing_no_flank_links",
+                "processing_with_flanks_links",
+            ):
+                membership = pd.read_parquet(audit / f"{name}.parquet").rename(
+                    columns={"pool_row": "source_row"}
+                )
+                if not membership.source_row.isin(rows.source_row).all():
+                    raise ValueError(f"Missing pool row in {name}")
+                if name == "additional_ms":
+                    reviews.append(
+                        _candidate_review(
+                            membership.merge(rows, on="source_row", validate="many_to_one")
+                        )
+                    )
+                release_table = (
+                    "affinity" if name == "additional_ms" else name.removesuffix("_links")
+                )
+                links.append(
+                    membership.assign(
+                        release_table=release_table,
+                        source_table=source_table,
+                        source_sha256=digest,
+                    )
+                )
+        else:
+            reviews.append(_candidate_review(rows))
+            source_links = rows[["release_row", "source_row"]].assign(
+                release_table="affinity", source_table=source_table, source_sha256=digest
+            )
+            if source_table == "systemhc_atlas":
+                source_links["is_synthetic_library"] = rows["is_synthetic_library"].astype(
+                    "boolean"
+                )
+            links.append(source_links)
+        del rows
+    all_links = pd.concat(links, ignore_index=True)
+    del links
+    if all_links.duplicated(["release_table", "release_row", "source_table", "source_row"]).any():
+        raise ValueError("Duplicate release-to-source link")
+    # Validate the candidate count for *every* observation, including zeros.
+    for name in ("affinity", "processing_no_flank", "processing_with_flanks"):
+        inventory = pd.read_parquet(
+            audit / f"{name}.parquet", columns=["release_row", "n_source_records"]
+        )
+        counts = all_links.loc[all_links.release_table.eq(name), "release_row"].value_counts()
+        if not (
+            inventory.release_row.map(counts).fillna(0).eq(inventory.n_source_records).all()
+            and inventory.n_source_records.sum() == counts.sum()
+            and inventory.release_row.is_unique
+        ):
+            raise ValueError(f"Inconsistent source counts for {name}")
+    review = pd.concat(reviews, ignore_index=True)
+    affinity = pd.read_parquet(
+        audit / "affinity.parquet",
+        columns=["release_row", "origin", "label_basis", "n_source_records"],
+    )
+    review = affinity.loc[affinity.n_source_records.gt(1)].merge(
+        review, on=["release_row", "n_source_records"], how="left", validate="one_to_one"
+    )
+    if review.differing_fields.isna().any():
+        raise ValueError("Missing candidate comparison")
+    annotated = annotate_measurement_duplicates(all_links)
+    if annotated.verified_measurement_id.isna().any():
+        raise ValueError("Ambiguous source row identity")
+    result = {
+        "n_source_links": len(annotated),
+        "n_source_records": int(annotated.verified_measurement_id.nunique()),
+        "n_repeated_links": int(annotated.measurement_duplicate_status.eq("duplicate").sum()),
+        "n_multiple_candidate_labels": len(review),
+        "n_labels_with_identical_recorded_fields": int(review.differing_fields.eq("").sum()),
+        "source_manifest_sha256": summary["source_manifest_sha256"],
+    }
+    output.mkdir(parents=True, exist_ok=False)
+    _write(annotated, output / "measurement_links.parquet")
+    _write(review, output / "candidate_review.parquet")
+    (output / "summary.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+    return result
+
+
 def audit_sources(
     *, release: Path, bundle: Path, iedb: Path, kim: Path, atlas: Path, output: Path
 ) -> dict:
@@ -519,6 +643,7 @@ def audit_sources(
         )
     }
     (output / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
+    write_measurement_index(output, output / "measurements")
     return summary
 
 
