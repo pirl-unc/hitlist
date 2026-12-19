@@ -78,6 +78,7 @@ from .processing_assays import (
     PROCESSING_PATHWAY_VALUES,
     PROCESSING_STAGE_VALUES,
 )
+from .related_objects import MATERIAL_CONTEXT
 from .schema_conventions import (
     NULLABLE_BOOLEAN_TRAINING_COLUMNS,
     STRUCTURAL_CRYSTAL_CONDITION_COLUMNS,
@@ -1800,6 +1801,10 @@ def export_training_corpus(
         "source",
         "assay_iri",
         "reference_iri",
+        "assay_method",
+        "response_measured",
+        "assay_location_in_reference",
+        *MATERIAL_CONTEXT,
         "peptide",
         "peptide_modifications",
         "has_ptm",

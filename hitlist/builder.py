@@ -1527,6 +1527,8 @@ def _build_observations(
         print(f"  Unique alleles:  {binding['mhc_restriction'].nunique():,}")
 
     # Fix mixed types for parquet compatibility
+    from .related_objects import POSITION_COLUMNS
+
     for frame in (obs, binding, other):
         for int_col in (
             "pmid",
@@ -1535,6 +1537,7 @@ def _build_observations(
             "reference_year",
             "epitope_start_pos",
             "epitope_end_pos",
+            *POSITION_COLUMNS,
             "ms_psm_count",
         ):
             if int_col in frame.columns:

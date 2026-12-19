@@ -143,6 +143,93 @@ def _write_tiny_iedb_csv(path, rows):
             writer.writerow(row)
 
 
+def test_scan_related_objects_by_section_and_contributor(tmp_path):
+    import hashlib
+    import json
+
+    from hitlist.provenance import ContributorCollector
+    from hitlist.related_objects import (
+        MATERIAL_COLUMNS,
+        MATERIAL_HEADERS,
+        RELATED_FIELDS,
+        project_contributor_materials,
+    )
+    from hitlist.scanner import scan_partitioned_tables
+
+    src = tmp_path / "iedb.csv"
+    _write_tiny_iedb_csv(src, [])
+    with src.open(newline="") as fh:
+        groups, fields = list(csv.reader(fh))
+    # Include repeated field names across sections, in a different order from the export.
+    columns = list(reversed(list(RELATED_FIELDS.values())))
+    groups += ["Related Object"] * len(columns) + ["Epitope"] * 4
+    fields += [*columns, "IRI", "Epitope IRI", "Reference Name", "Mutation"]
+    with src.open("w", newline="") as fh:
+        writer = csv.writer(fh)
+        writer.writerows([groups, fields])
+        for i, label in enumerate(["material-a", "material-b", "unnamed"]):
+            row = [""] * 27
+            row[0:3] = [f"http://iedb.org/assay/{i + 1}", "ref", "99900003"]
+            row[5] = "GILGFVFTL"
+            row[19:21] = ["HLA-A*02:01", "I"]
+            row[22:24] = ["purified MHC/competitive/radioactivity", "qualitative binding"]
+            data = {field: f"linked {field}" for field in columns} if i != 2 else {}
+            data["Epitope Relation"] = " variant "
+            if i != 2:
+                data.update({"Starting Position": "12", "Ending Position": "20"})
+            writer.writerow(
+                row
+                + [data.get(key, "") for key in columns]
+                + ["tested object", "epitope", label, ""]
+            )
+    out = tmp_path / "contributors.parquet"
+    with ContributorCollector(scratch_dir=tmp_path, min_free_bytes=0) as collector:
+        df = scan(
+            peptides=None,
+            iedb_path=src,
+            cedar_path=None,
+            provenance=collector,
+            classify_source=True,
+        )
+        collector.write([df], out)
+    tables = scan_partitioned_tables("iedb", src, chunk_size=1)
+    arrow = pd.concat([t.to_pandas() for t in tables[:3] if t is not None], ignore_index=True)
+    assert len(df) == 3
+    assert df.epitope_reference_name.tolist() == ["material-a", "material-b", "unnamed"]
+    assert df.epitope_iri.eq("epitope").all() and df.epitope_object_iri.eq("tested object").all()
+    assert df.related_object_epitope_relation.eq("variant").all()
+    assert df.related_object_name.isna().tolist() == [False, False, True]
+    assert df.related_object_iri.iloc[0] == "linked IRI"
+    assert df.related_object_end_pos.tolist()[:2] == [20, 20]
+    assert pd.isna(df.related_object_start_pos.iloc[-1])
+    assert not df.has_ptm.any()
+    contributors = pd.read_parquet(out).sort_values("source_row").reset_index(drop=True)
+    evidence = project_contributor_materials(contributors)
+    assert evidence.source_row.tolist() == [1, 2, 3]
+    assert evidence.provenance_id.tolist() == df.provenance_id.tolist()
+
+    # Frozen pre-2.168 captures have complete cells but lack the newly mapped fields.
+    def legacy(payload):
+        return json.dumps(
+            {k: v for k, v in json.loads(payload).items() if k not in MATERIAL_HEADERS}
+        )
+
+    frozen = contributors.assign(original_fields=contributors.original_fields.map(legacy))
+    with pytest.raises(ValueError, match="source_csv"):
+        project_contributor_materials(frozen)
+    with pytest.raises(ValueError, match="SHA-256"):
+        project_contributor_materials(frozen, source_csv=src, source_sha256="wrong")
+    digest = hashlib.sha256(src.read_bytes()).hexdigest()
+    recovered = project_contributor_materials(frozen, source_csv=src, source_sha256=digest)
+    pd.testing.assert_frame_equal(evidence, recovered)
+    for other in (arrow, recovered):
+        for name in MATERIAL_COLUMNS:
+            pd.testing.assert_series_equal(df[name].astype("string"), other[name].astype("string"))
+    frozen.loc[0, "source_row_values"] = "[]"
+    with pytest.raises(ValueError, match="disagrees"):
+        project_contributor_materials(frozen, source_csv=src, source_sha256=digest)
+
+
 def test_scan_emits_independent_restriction_evidence_states(tmp_path, monkeypatch):
     """Restriction evidence describes the claim, not allele-set resolution."""
     src = tmp_path / "iedb.csv"
@@ -644,6 +731,8 @@ def _write_set_iedb_csv(path, rows):
     field_header[1] = "Reference IRI"
     field_header[2] = "PMID"
     field_header[5] = "Epitope | Name"
+    field_header[6] = "Related Object | Epitope Relation"
+    field_header[7] = "Related Object | Name"
     field_header[49] = "Host | MHC Types Present"
     field_header[107] = "MHC Restriction | Name"
     field_header[108] = "MHC Allele Class"
@@ -900,6 +989,7 @@ def test_scan_per_donor_split_for_multi_donor_attributed_peptide(tmp_path):
     row[1] = "http://iedb.org/reference/sarkizova"
     row[2] = "31844290"
     row[5] = "SLLQHLIGL"
+    row[6:8] = ["variant", "linked material"]
     # IEDB stores the disease-wide union here (not used when attribution applies).
     row[49] = "HLA-A*02:01;HLA-A*02:02;HLA-A*03:01;HLA-A*24:02;HLA-B*13:02;HLA-B*27:05"
     row[107] = "HLA class I"
@@ -911,6 +1001,8 @@ def test_scan_per_donor_split_for_multi_donor_attributed_peptide(tmp_path):
 
     by_label = df.set_index("attributed_sample_label")
     assert set(by_label.index) == {"MEL3 (13240-006)", "MEL15 (13240-015)", "OV1 (CP-594_v1)"}
+    assert df.related_object_name.eq("linked material").all()
+    assert df.reported_mhc_name_raw.eq("HLA class I").all()
 
     # Each emitted row carries that donor's typing as both
     # mhc_allele_set AND (post-promotion) mhc_restriction.

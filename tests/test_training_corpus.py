@@ -102,6 +102,12 @@ def _write_synthetic_bundle(root: Path) -> tuple[Path, Path, Path]:
                 "pmid": 40113210,
                 "source": "iedb",
                 "assay_iri": "http://example/a1",
+                "assay_method": "mass spectrometry",
+                "response_measured": "ligand presentation",
+                "related_object_epitope_relation": "variant",
+                "related_object_name": "linked form",
+                "epitope_reference_name": "assayed form",
+                "reported_mhc_name_raw": "HLA-A*02:01",
                 "reference_iri": "http://example/r1",
                 "peptide": "SIINFEKLA",
                 "peptide_modifications": "",
@@ -232,6 +238,9 @@ def _write_synthetic_bundle(root: Path) -> tuple[Path, Path, Path]:
                 "mhc_species": "Homo sapiens",
                 "pmid": 12345678,
                 "assay_iri": "http://example/b1",
+                "epitope_reference_name": "sample A",
+                "related_object_epitope_relation": "variant",
+                "related_object_name": "parent form",
                 "reference_iri": "http://example/rb1",
                 "assay_method": "purified MHC/competitive/radioactivity",
                 "response_measured": "half maximal inhibitory concentration (IC50)",
@@ -252,6 +261,9 @@ def _write_synthetic_bundle(root: Path) -> tuple[Path, Path, Path]:
                 "mhc_species": "Homo sapiens",
                 "pmid": 23456789,
                 "assay_iri": "http://example/b2",
+                "epitope_reference_name": "sample B",
+                "related_object_epitope_relation": "variant",
+                "related_object_name": None,
                 "reference_iri": "http://example/rb2",
                 "assay_method": "purified MHC/direct/fluorescence",
                 "response_measured": "half life",
@@ -481,6 +493,18 @@ def test_export_and_verify_training_corpus_roundtrip(tmp_path: Path) -> None:
     assert set(UNIFIED_STAGE_COLUMNS).issubset(ms.columns)
     assert set(ms["mhc_species"]) == {"Homo sapiens", "Mus musculus"}
     siin = ms[ms["peptide"] == "SIINFEKLA"].iloc[0]
+    assert siin["epitope_reference_name"] == "assayed form"
+    assert siin["related_object_name"] == "linked form"
+    assert siin["reported_mhc_name_raw"] == "HLA-A*02:01"
+    assert siin["response_measured"] == "ligand presentation"
+    assert siin["assay_method"] == "mass spectrometry"
+    affinity = pd.read_parquet(out_dir / "binding_affinity.parquet").iloc[0]
+    stability = pd.read_parquet(out_dir / "pmhc_stability.parquet").iloc[0]
+    assert affinity["epitope_reference_name"] == "sample A"
+    assert affinity["related_object_name"] == "parent form"
+    assert stability["epitope_reference_name"] == "sample B"
+    assert stability["related_object_epitope_relation"] == "variant"
+    assert pd.isna(stability["related_object_name"])
     assert siin["n_flank"] == "AAAAA"
     assert siin["c_flank"] == "CCCCC"
     assert siin["flank_status"] == "unique_flank_pair"
