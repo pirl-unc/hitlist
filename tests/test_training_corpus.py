@@ -102,6 +102,8 @@ def _write_synthetic_bundle(root: Path) -> tuple[Path, Path, Path]:
                 "pmid": 40113210,
                 "source": "iedb",
                 "assay_iri": "http://example/a1",
+                "assay_type_iri": "urn:source:ms",
+                "assay_ontology_code": "urn:source:ms",
                 "assay_method": "mass spectrometry",
                 "response_measured": "ligand presentation",
                 "related_object_epitope_relation": "variant",
@@ -238,6 +240,8 @@ def _write_synthetic_bundle(root: Path) -> tuple[Path, Path, Path]:
                 "mhc_species": "Homo sapiens",
                 "pmid": 12345678,
                 "assay_iri": "http://example/b1",
+                "assay_type_iri": "http://purl.obolibrary.org/obo/OBI_0001606",
+                "assay_ontology_code": "OBI:0001606",
                 "epitope_reference_name": "sample A",
                 "related_object_epitope_relation": "variant",
                 "related_object_name": "parent form",
@@ -261,6 +265,8 @@ def _write_synthetic_bundle(root: Path) -> tuple[Path, Path, Path]:
                 "mhc_species": "Homo sapiens",
                 "pmid": 23456789,
                 "assay_iri": "http://example/b2",
+                "assay_type_iri": "urn:source:stability",
+                "assay_ontology_code": "urn:source:stability",
                 "epitope_reference_name": "sample B",
                 "related_object_epitope_relation": "variant",
                 "related_object_name": None,
@@ -498,9 +504,14 @@ def test_export_and_verify_training_corpus_roundtrip(tmp_path: Path) -> None:
     assert siin["reported_mhc_name_raw"] == "HLA-A*02:01"
     assert siin["response_measured"] == "ligand presentation"
     assert siin["assay_method"] == "mass spectrometry"
+    assert siin["assay_type_iri"] == siin["assay_ontology_code"] == "urn:source:ms"
+    assert ms["assay_type_iri"].isna().sum() == len(ms) - 1
     affinity = pd.read_parquet(out_dir / "binding_affinity.parquet").iloc[0]
     stability = pd.read_parquet(out_dir / "pmhc_stability.parquet").iloc[0]
     assert affinity["epitope_reference_name"] == "sample A"
+    assert affinity["assay_ontology_code"] == "OBI:0001606"
+    assert affinity["assay_type_iri"].endswith("OBI_0001606")
+    assert stability["assay_type_iri"] == stability["assay_ontology_code"] == "urn:source:stability"
     assert affinity["related_object_name"] == "parent form"
     assert stability["epitope_reference_name"] == "sample B"
     assert stability["related_object_epitope_relation"] == "variant"

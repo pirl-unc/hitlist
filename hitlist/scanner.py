@@ -39,6 +39,7 @@ try:
 except ImportError:
     _tqdm = None
 
+from .assays import ASSAY_TYPE_COLUMNS, assay_type_fields
 from .curation import (
     CLASS_ONLY_CANDIDATE_PROVENANCES,
     _arm_antigen_mode,
@@ -152,6 +153,7 @@ _COLUMN_NAMES: dict[str, list[str]] = {
 
 _OPTIONAL_COLUMN_NAMES: dict[str, list[str]] = {
     **MATERIAL_HEADERS,
+    "assay_type_iri": ["Assay | IRI"],
     "in_vitro_process_type": [
         "In vitro Process | Process Type",
         "In vitro Process Type",
@@ -641,7 +643,7 @@ class _ScanRows:
                 df[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
         # An entirely absent optional field otherwise infers object in the
         # frame scanner but nullable text in the partitioned Arrow scanner.
-        for col in MATERIAL_COLUMNS:
+        for col in (*MATERIAL_COLUMNS, *ASSAY_TYPE_COLUMNS):
             if col in df and df[col].dtype == object:
                 df[col] = df[col].astype("string")
         return df
@@ -1008,6 +1010,7 @@ def _scan_sources_core(
         "qualitative_measurement",
         "assay_method",
         "response_measured",
+        *ASSAY_TYPE_COLUMNS,
         "measurement_units",
         "measurement_inequality",
         "quantitative_measurement",
@@ -1079,6 +1082,7 @@ def _scan_sources_core(
         i_qual = c["qualitative_measurement"]
         i_method = c["assay_method"]
         i_resp = c["response_measured"]
+        i_type = c.get("assay_type_iri")
         i_units = c["measurement_units"]
         i_ineq = c["measurement_inequality"]
         i_quant = c["quantitative_measurement"]
@@ -1673,6 +1677,9 @@ def _scan_sources_core(
                 is_predicted_row = restrict_result == "predicted" and not is_monoallelic_flag
                 quant_val = _parse_float(quant_meas) if quant_meas else float("nan")
                 materials = material_values(row, material_positions)
+                type_iri, ontology_code = assay_type_fields(
+                    row[i_type] if i_type is not None and i_type < row_len else ""
+                )
 
                 if per_sample_typings or not fast_path_ok:
                     record: dict = {
@@ -1721,6 +1728,8 @@ def _scan_sources_core(
                         "qualitative_measurement": qual_meas,
                         "assay_method": assay_method,
                         "response_measured": response_measured,
+                        "assay_type_iri": type_iri,
+                        "assay_ontology_code": ontology_code,
                         "measurement_units": meas_units,
                         "measurement_inequality": meas_ineq,
                         "quantitative_measurement": quant_meas,
@@ -1990,6 +1999,8 @@ def _scan_sources_core(
                             qual_meas,
                             assay_method,
                             response_measured,
+                            type_iri,
+                            ontology_code,
                             meas_units,
                             meas_ineq,
                             quant_meas,
@@ -2065,6 +2076,8 @@ def _scan_sources_core(
                             qual_meas,
                             assay_method,
                             response_measured,
+                            type_iri,
+                            ontology_code,
                             meas_units,
                             meas_ineq,
                             quant_meas,

@@ -270,13 +270,19 @@ def test_prepare_affinity_and_stability_policies_and_row_conservation():
     )
 
     mhcflurry_sel = prepare_affinity_training_data(
-        rows.assign(related_object_epitope_relation="variant"),
+        rows.assign(
+            related_object_epitope_relation="variant",
+            assay_type_iri="urn:source:binding",
+            assay_ontology_code="urn:source:binding",
+        ),
         scorable_class_i_only=True,
         min_peptide_length=8,
         max_peptide_length=15,
     )
     for subset in (mhcflurry_sel.accepted, mhcflurry_sel.excluded):
         assert subset["related_object_epitope_relation"].eq("variant").all()
+        assert subset["assay_type_iri"].eq("urn:source:binding").all()
+        assert subset["assay_ontology_code"].eq("urn:source:binding").all()
     assert isinstance(mhcflurry_sel, TrainingTableSelection)
     assert len(mhcflurry_sel.accepted) + len(mhcflurry_sel.excluded) == 11
     assert list(mhcflurry_sel.accepted["allele"]) == ["HLA-A*02:01", "HLA-A*02:01", "HLA-A*02:01"]
@@ -577,7 +583,20 @@ def test_prepare_ms_bag_statuses_and_mhcflurry_presentation_inputs():
         }
     )
 
+    ms = ms.assign(
+        assay_method="mass spectrometry",
+        response_measured="ligand presentation",
+        assay_type_iri="urn:source:ms",
+        assay_ontology_code="urn:source:ms",
+        assay_iri=ms.evidence_source_id,
+    )
     sel = prepare_ms_training_data(ms, scorable_class_i_only=True, max_alleles_per_bag=6)
+    for subset in (sel.accepted, sel.excluded):
+        assert subset.assay_iri.tolist() == subset.evidence_source_id.tolist()
+        assert subset.assay_type_iri.eq("urn:source:ms").all()
+        assert subset.assay_ontology_code.eq("urn:source:ms").all()
+        assert subset.assay_method.eq("mass spectrometry").all()
+        assert subset.response_measured.eq("ligand presentation").all()
     assert len(sel.accepted) == 2
     assert len(sel.excluded) == 4
     assert set(sel.accepted["candidate_bag_status"]) == {

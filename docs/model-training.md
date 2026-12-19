@@ -362,6 +362,80 @@ the assay ID, row locator and current-ID presence flag. A blank list means
 the captured fields agree. The 1,102 such labels include 107 quantitative
 IEDB labels. Distinct rows stay separate pending evidence of duplication.
 
+## Assay identifiers and ontology terms
+
+New ligand and training builds preserve two independent identifiers.
+
+| Column | Meaning |
+| --- | --- |
+| `assay_iri` | The source record from the IEDB or CEDAR Assay ID section. |
+| `assay_type_iri` | The reported type from the IRI field in the Assay section. |
+| `assay_ontology_code` | Compact code for an explicit OBI IRI, such as `OBI:0001606`. Other identifiers remain verbatim. |
+| `assay_method`, `response_measured` | The source method and response text accompanying that type. |
+
+Missing type fields stay null, including in exports without a type column.
+A code can cover more than one reported method. The same method and response
+can also have multiple codes. For instance, IEDB assays 1278296 and 1004294
+report the same method and response with different types. Assays 1278296
+and 1003289 share a type across different methods.
+
+For a lookup of reported types, use all three descriptor fields. Keep units
+and measurement operators on the observation. The resulting ID describes
+an assay type and cannot identify an individual measurement.
+
+```python
+from hitlist.schema_conventions import build_assay_descriptor_lookup, join_assay_descriptor_lookup
+
+lookup = build_assay_descriptor_lookup([
+    table.dropna(subset=["assay_ontology_code"])
+    for table in (binding, other_assays, ms_observations)
+])
+annotated = join_assay_descriptor_lookup(binding, lookup)
+assert len(annotated) == len(binding)
+```
+
+### Recovering types for frozen observations
+
+Use the matching CSV snapshots and the bundle directory. The iterator
+verifies their SHA-256 digests and the contributor file, resolves headers
+once per provider and reads the original cells in batches. Select the rows
+of interest before collecting a large result.
+
+```python
+import pandas as pd
+from hitlist.provenance import iter_contributor_assays
+
+ids = set(observations.provenance_id)
+batches = iter_contributor_assays(
+    bundle, source_csvs={"iedb": iedb_csv, "cedar": cedar_csv}
+)
+columns = ["provenance_id", "assay_type_iri", "assay_ontology_code"]
+types = pd.concat(
+    (batch.loc[batch.provenance_id.isin(ids), columns] for batch in batches),
+    ignore_index=True,
+)
+with_types = observations.merge(types, on="provenance_id", how="left", validate="one_to_one")
+```
+
+The default returns the owning record for each observation, including
+separate sample assignments from a single source row. Pass
+`include_secondary=True` to compare all links, retaining `source_record_id`,
+`source_dataset` and `source_row`. Filter to `is_direct_contributor` before
+counting observations. The v12 and v13 bundles each contain 10,748,059
+IEDB and CEDAR links for 6,591,773 direct observations.
+
+### Supporting methods in comments
+
+`hitlist.assays.review_supporting_ms_mentions(other_assays)` selects
+coelution, Edman and T cell recognition records. It flags MS mentions in
+`ms_mentioned_in_assay_comments` and
+`ms_mentioned_in_antigen_processing_comments` separately. Review the
+original comments and `assay_location_in_reference` to distinguish evidence
+about the assayed material, a fraction or a synthetic comparison standard.
+The flags have no effect on classification or training admission. A panel
+can also contain evidence absent from both comments.
+
+
 ## Related experimental material
 
 New ligand builds and their binding affinity, stability and MS presentation

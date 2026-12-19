@@ -157,6 +157,36 @@ def test_missing_modality_fields_cannot_establish_ms(tmp_path):
     ).empty
 
 
+def test_supporting_methods_are_review_leads_only():
+    from hitlist.assays import annotate_assays, review_supporting_ms_mentions
+
+    frame = pd.DataFrame(
+        {
+            "assay_method": [
+                "Edman degradation",
+                "coelution",
+                "T cell recognition",
+                "mass spectrometry",
+            ],
+            "assay_iri": ["a", "b", "c", "d"],
+            "assay_type_iri": ["type1", "type2", "type3", "type4"],
+            "response_measured": ["ligand presentation"] * 4,
+            "qualitative_measurement": ["Positive"] * 4,
+            "assay_comments": ["tandem mass spectrometry and Edman", None, "functional assay", ""],
+            "antigen_processing_comments": ["", "MS/MS of synthetic standard", None, ""],
+            "assay_location_in_reference": ["Table 1", "Panel A", "Panel B", "Figure 3"],
+        },
+        index=[0, 0, 4, 6],
+    )
+    annotated = annotate_assays(frame)
+    review = review_supporting_ms_mentions(annotated)
+    pd.testing.assert_frame_equal(review[annotated.columns], annotated.iloc[:3])
+    assert review.ms_mentioned_in_assay_comments.tolist() == [True, False, False]
+    assert review.ms_mentioned_in_antigen_processing_comments.tolist() == [False, True, False]
+    assert not review.is_ms_observation.any()
+    assert annotated.is_ms_observation.tolist() == [False, False, False, True]
+
+
 def test_build_partitions_retains_all_source_contributors(
     tmp_path, monkeypatch, _isolated_curation_root
 ):
@@ -185,8 +215,9 @@ def test_build_partitions_retains_all_source_contributors(
     for index, (method, response, outcome) in enumerate(cases):
         row = _row(f"http://iedb.org/assay/{index + 1}")
         row[14], row[22], row[23] = outcome, method, response
+        row.append(f"urn:assay-type:{index + 1}" if method else "")
         rows.append(row)
-    _write_tiny_iedb_csv(source, [*rows, rows[3]])
+    _write_tiny_iedb_csv(source, [*rows, rows[3]], extra_fields=["Assay | IRI"])
     downloads.register("iedb", source)
     monkeypatch.setattr(supplement, "scan_supplementary", lambda **kw: pd.DataFrame())
 
@@ -218,6 +249,11 @@ def test_build_partitions_retains_all_source_contributors(
     assert len(mapping_inputs["other_override"]) == 7
     evidence = load_all_evidence()
     assert evidence.groupby("evidence_kind").size().to_dict() == {"ms": 1, "binding": 2, "other": 7}
+    assert evidence.assay_type_iri.count() == 9
+    for row in evidence.itertuples():
+        if pd.notna(row.assay_type_iri):
+            assert row.assay_type_iri == "urn:assay-type:" + row.assay_iri.rsplit("/", 1)[1]
+            assert row.assay_ontology_code == row.assay_type_iri
     assert len(load_contributors(evidence.provenance_id)) == 11
     unestablished = load_other_assays()
     unestablished = unestablished[unestablished.assay_modality.eq("ms")]

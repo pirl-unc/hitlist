@@ -17,6 +17,7 @@ from hitlist.provenance import (
     ContributorCollector,
     ProvenanceStorageError,
     file_digest,
+    iter_contributor_assays,
     load_contributors,
 )
 from hitlist.scanner import scan
@@ -158,6 +159,115 @@ def test_chained_dedup_retains_sources_without_reweighting(tmp_path, monkeypatch
     assert metadata["n_contributor_links"] == 8
 
 
+@pytest.mark.parametrize("provider", ["iedb", "cedar"])
+def test_ligand_assay_triples_and_contributor_ownership(tmp_path, provider):
+    import csv
+
+    from hitlist.scanner import _resolve_columns, scan_partitioned_tables
+    from hitlist.schema_conventions import (
+        build_assay_descriptor_lookup,
+        join_assay_descriptor_lookup,
+    )
+
+    source = tmp_path / f"{provider}.csv"
+    _write_tiny_iedb_csv(source, [])
+    with source.open(newline="") as f:
+        groups, fields = list(csv.reader(f))
+    groups[0], fields[0] = "Assay ID", provider.upper() + " IRI"
+    # Both sections use the exact same field name. Swap their order between providers.
+    groups.extend(["Assay", "Epitope"] if provider == "iedb" else ["Epitope", "Assay"])
+    fields.extend(["IRI", "IRI"])
+    with pytest.raises(ValueError, match="ambiguous header for 'assay_type_iri'"):
+        _resolve_columns([*groups, "Assay"], [*fields, "IRI"])
+    obi = "http://purl.obolibrary.org/obo/OBI_"
+    cellular = "cellular MHC/direct/fluorescence"
+    purified = "purified MHC/direct/fluorescence"
+    # The first three source triples reproduce the two ambiguity directions in #1436.
+    cases = [
+        ("1278296", purified, obi + "0001606"),
+        ("1004294", purified, obi + "0001590"),
+        ("1003289", cellular, obi + "0001606"),
+        ("4", purified, "   "),
+        ("5", purified, None),
+        ("6", purified, "urn:source:unfamiliar"),
+        ("1278296", cellular, obi + "0001590"),
+    ]
+    with source.open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerows([groups, fields])
+        for aid, method, term in cases:
+            row = _row("http://www.iedb.org/assay/" + aid)
+            row[22:24] = [method, "qualitative binding"]
+            if term is not None:
+                extra = [term, "epitope-id"]
+                row.extend(extra if provider == "iedb" else reversed(extra))
+            writer.writerow(row)
+
+    dest = tmp_path / "observation_contributors.parquet"
+    with ContributorCollector(scratch_dir=tmp_path, min_free_bytes=0) as collector:
+        _, binding, _, _, counts = scan_partitioned_tables(
+            provider, source, provenance=collector, chunk_size=2
+        )
+        assert counts == (0, 6, 0)
+        projected = binding.to_pandas()
+        meta = collector.write([projected], dest)
+    (tmp_path / "observations_meta.json").write_text(json.dumps({"provenance": meta}))
+    captured = pd.read_parquet(dest)
+    assert json.loads(captured.iloc[0].original_fields)["assay_type_iri"].startswith(obi)
+    assert len(captured) == 7
+    args = {provider: source}
+    owners = pd.concat(
+        iter_contributor_assays(tmp_path, source_csvs=args, batch_size=2), ignore_index=True
+    )
+    all_links = pd.concat(
+        iter_contributor_assays(tmp_path, source_csvs=args, include_secondary=True)
+    )
+    assert all_links.is_direct_contributor.sum() == 6
+    assert (
+        all_links.loc[~all_links.is_direct_contributor, "assay_ontology_code"].item()
+        == "OBI:0001590"
+    )
+    assert owners.provenance_id.is_unique and len(owners) == 6
+    indexed = owners.set_index("provenance_id").loc[projected.provenance_id]
+    plain = scan(
+        iedb_path=source if provider == "iedb" else None,
+        cedar_path=source if provider == "cedar" else None,
+        mhc_species=None,
+    )
+    for key in [
+        "assay_iri",
+        "assay_method",
+        "response_measured",
+        "assay_type_iri",
+        "assay_ontology_code",
+    ]:
+        for data in [indexed, plain]:
+            assert (
+                projected[key].astype("string").fillna("").tolist()
+                == data[key].astype("string").fillna("").tolist()
+            )
+    assert projected.assay_iri.str.endswith("/1278296").sum() == 1
+    assert projected.assay_type_iri.iloc[0] == obi + "0001606"
+    assert projected.assay_ontology_code.fillna("").tolist() == [
+        "OBI:0001606",
+        "OBI:0001590",
+        "OBI:0001606",
+        "",
+        "",
+        "urn:source:unfamiliar",
+    ]
+    lookup = build_assay_descriptor_lookup([projected[projected.assay_type_iri.notna()]])
+    joined = join_assay_descriptor_lookup(projected, lookup)
+    assert len(joined) == 6 and joined.assay_descriptor_id.iloc[:3].nunique() == 3
+    assert joined.assay_descriptor_id.isna().tolist() == [False, False, False, True, True, False]
+    source.write_bytes(source.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="Source CSV SHA-256"):
+        list(iter_contributor_assays(tmp_path, source_csvs=args))
+    dest.write_bytes(b"stale")
+    with pytest.raises(ValueError, match="Contributor SHA-256"):
+        list(iter_contributor_assays(tmp_path, source_csvs=args))
+
+
 def test_donor_expansion_keeps_separate_nodes(tmp_path, monkeypatch):
     path = tmp_path / "iedb.csv"
     _write_tiny_iedb_csv(path, [_row("http://iedb.org/assay/1")])
@@ -172,8 +282,12 @@ def test_donor_expansion_keeps_separate_nodes(tmp_path, monkeypatch):
     with ContributorCollector() as collector:
         obs = scan(iedb_path=path, mhc_species=None, provenance=collector)
         assert len(obs) == 2
-        collector.write([obs], tmp_path / "contributors.parquet")
-    links = pd.read_parquet(tmp_path / "contributors.parquet")
+        meta = collector.write([obs], tmp_path / "observation_contributors.parquet")
+    (tmp_path / "observations_meta.json").write_text(json.dumps({"provenance": meta}))
+    owners = pd.concat(iter_contributor_assays(tmp_path, source_csvs={"iedb": path}))
+    assert owners.is_direct_contributor.all() and len(owners) == 2
+    assert owners.assay_type_iri.isna().all() and obs.assay_type_iri.isna().all()
+    links = pd.read_parquet(tmp_path / "observation_contributors.parquet")
     assert links.provenance_id.nunique() == 2
     assert links.source_record_id.nunique() == 1
     assert set(links.attributed_sample_label) == {"donor A", "donor B"}

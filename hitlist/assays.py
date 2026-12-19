@@ -21,6 +21,7 @@ ANNOTATION_COLUMNS = (
     "is_ms_observation",
     "ms_outcome_status",
 )
+ASSAY_TYPE_COLUMNS = ("assay_type_iri", "assay_ontology_code")
 MS_POLICY_VERSION = 3
 _POSITIVE_OUTCOME = r"^positive(?:-high|-intermediate|-low)?$"
 _MS_METHOD = r"mass[ -]+spectrometry"
@@ -33,6 +34,39 @@ _BINDING_RESPONSE = (
 )
 _BINDING_METHOD = r"binding assay|mhc/(?:direct|competitive)|refolding|microarray|phage display"
 _NON_MS_LIGAND_METHOD = r"edman|coelution|t cell recognition"
+_OBI_IRI = re.compile(r"https?://purl\.obolibrary\.org/obo/OBI_([0-9]+)")
+
+
+@lru_cache(maxsize=256)
+def assay_type_fields(raw: str) -> tuple[str | None, str | None]:
+    """Keep the reported IRI and abbreviate only explicit OBI identifiers.
+
+    Unknown IRIs remain distinct descriptor keys. No method or response
+    implies an identifier, even when a pair has only one known mapping.
+    """
+    iri = raw.strip()
+    if not iri:
+        return None, None
+    match = _OBI_IRI.fullmatch(iri)
+    return iri, f"OBI:{match[1]}" if match else iri
+
+
+def review_supporting_ms_mentions(frame: pd.DataFrame) -> pd.DataFrame:
+    """Flag source comment evidence for review on non-MS ligand records.
+
+    A mention can concern a standard, a fraction or a different panel.
+    Return the original evidence with separate flags, without reclassification.
+    """
+    method = frame["assay_method"].astype("string").fillna("").str.strip().str.lower()
+    review = frame.loc[
+        method.str.contains(_NON_MS_LIGAND_METHOD) & ~method.str.contains(_MS_METHOD)
+    ].copy()
+    for key in ("assay_comments", "antigen_processing_comments"):
+        comments = review.get(key, pd.Series(index=review.index, dtype="string"))
+        review[f"ms_mentioned_in_{key}"] = comments.astype("string").str.contains(
+            r"mass[ -]+spectrom|\bms\b|\bmaldi\b", case=False, na=False
+        )
+    return review
 
 
 def _text(value):
