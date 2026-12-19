@@ -22,7 +22,7 @@ def test_load_binding_dataset_clean_and_unit_standardization(tmp_path):
                 "KLQCVDLHV",
                 "YLEPGPVTA",
                 "FMYSDFHFI",
-                "GILGFVFTL",  # exact duplicate of row 0
+                "GILGFVFTL",  # second copy of assay 1
             ],
             "mhc_restriction": [
                 "HLA-A*02:01",
@@ -69,6 +69,8 @@ def test_load_binding_dataset_clean_and_unit_standardization(tmp_path):
             "is_non_peptide_ligand": [False, False, False, False, False, True, False],
             "is_binding_assay": [True] * 7,
             "pmid": [1001, 1002, 1003, 1004, 1005, 1006, 1001],
+            "assay_iri": [f"https://www.iedb.org/assay/{i}" for i in [1, 2, 3, 4, 5, 6, 1]],
+            "provenance_id": [f"p:{i}" for i in range(7)],
             "source": ["iedb"] * 7,
         }
     )
@@ -87,9 +89,13 @@ def test_load_binding_dataset_clean_and_unit_standardization(tmp_path):
         "operator_review_status",
         "qualitative",
         "pmid",
+        "provenance_id",
         "source",
+        "assay_iri",
     ]
-    # Drops two_digit (KLQCVDLHV), PTM (YLEPGPVTA), non-peptide (FMYSDFHFI), and exact dup.
+    assert df.provenance_id.tolist() == ["p:0", "p:1", "p:2", "p:6"]
+    df = hitlist.load_binding_dataset(bundle=bundle, deduplicate=True)
+    assert df.provenance_id.tolist() == ["p:0", "p:1", "p:2"]
     assert df["peptide"].tolist() == ["GILGFVFTL", "NLVPMVATV", "SLYNTVATL"]
     assert df.loc[0, "measurement_kind"] == "ic50"
     assert df.loc[0, "value_nm"] == pytest.approx(12.5)
@@ -105,7 +111,7 @@ def test_load_binding_dataset_clean_and_unit_standardization(tmp_path):
     assert df.loc[2, "qualitative"] == "Positive-Low"
 
     quant_only = hitlist.load_binding_dataset(
-        bundle=bundle, mhc_class="I", include_qualitative=False
+        bundle=bundle, mhc_class="I", include_qualitative=False, deduplicate=True
     )
     assert quant_only["peptide"].tolist() == ["GILGFVFTL", "NLVPMVATV"]
 
@@ -153,6 +159,7 @@ def test_load_ms_dataset_clean_monoallelic_and_host_flanks(tmp_path):
             "is_non_peptide_ligand": [False] * 6,
             "is_potential_contaminant": [False, False, False, False, True, False],
             "pmid": [28228285, 28228285, 28228285, 28228285, 28228285, 36423003],
+            "assay_iri": [f"https://www.iedb.org/assay/{i}" for i in [1, 1, 3, 4, 5, 6]],
             "provenance_id": [f"prov:{i}" for i in range(6)],
             "source": ["iedb"] * 6,
         }
@@ -176,6 +183,9 @@ def test_load_ms_dataset_clean_monoallelic_and_host_flanks(tmp_path):
     atomic_write_parquet(pf, bundle / "primary_flanks.parquet")
 
     ms = hitlist.load_ms_dataset(bundle=bundle, mhc_class="I", species="Homo sapiens")
+    assert ms.provenance_id.tolist() == ["prov:0", "prov:1", "prov:2"]
+    assert ms.assay_iri.nunique() == 2
+    ms = hitlist.load_ms_dataset(bundle=bundle, species="Homo sapiens", deduplicate=True)
     assert ms["peptide"].tolist() == ["GILGFVFTL", "NLVPMVATV"]
     assert ms["sample_id"].str.startswith("pmid28228285:").all()
 
@@ -184,6 +194,7 @@ def test_load_ms_dataset_clean_monoallelic_and_host_flanks(tmp_path):
         mhc_class="I",
         species="Homo sapiens",
         monoallelic_only=True,
+        deduplicate=True,
         with_flanks=True,
     )
     assert mono["peptide"].tolist() == ["GILGFVFTL"]
@@ -196,6 +207,7 @@ def test_load_ms_dataset_clean_monoallelic_and_host_flanks(tmp_path):
         bundle=bundle,
         mhc_class="I",
         monoallelic_only=True,
+        deduplicate=True,
         with_flanks=True,
         min_flank_coverage=0.5,
     )
@@ -232,3 +244,36 @@ def test_audit_overlap_and_filter_peptide_disjoint():
 
     disjoint = split_audit.filter_peptide_disjoint(df, refs)
     assert disjoint["peptide"].tolist() == ["KLQCVDLHV", "YLEPGPVTA"]
+
+
+@pytest.mark.parametrize(
+    "name,loader",
+    [("binding", hitlist.load_binding_dataset), ("observations", hitlist.load_ms_dataset)],
+)
+def test_verified_deduplication_runs_before_lossy_projection(tmp_path, name, loader):
+    # All rows share the fields of the old heuristic. Two different conditions
+    # even share an assay. Only the final two rows are verified copies.
+    data = pd.DataFrame(
+        {
+            "peptide": ["GILGFVFTL"] * 6,
+            "mhc_class": "I",
+            "mhc_species": "Homo sapiens",
+            "mhc_restriction": "HLA-A*02:01",
+            "mhc_allele_set": "HLA-A*02:01",
+            "source": "iedb",
+            "pmid": 1,
+            "provenance_id": list("abcdef"),
+            "assay_iri": [
+                f"https://www.iedb.org/assay/{i}" if i else "" for i in [0, 0, 1, 1, 2, 2]
+            ],
+            "condition_id": ["a", "a", "a", "b", "a", "a"],
+            "sample_id": "s",
+            "response_measured": "half maximal inhibitory concentration (IC50)",
+            "measurement_units": "nM",
+            "quantitative_value": 1.0,
+            "measurement_inequality": "<",
+        }
+    )
+    atomic_write_parquet(data, tmp_path / f"{name}.parquet")
+    assert loader(bundle=tmp_path).provenance_id.tolist() == list("abcdef")
+    assert loader(bundle=tmp_path, deduplicate=True).provenance_id.tolist() == list("abcde")

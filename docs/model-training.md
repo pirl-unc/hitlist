@@ -15,6 +15,71 @@ top-level `hitlist`) accepts either an in-memory `DataFrame` or a verified
 `TrainingTableSelection(accepted, excluded, summary)` tuple conserving 100% of
 candidate observations across `accepted` and `excluded`.
 
+## Counting verified measurements once
+
+Since 2.166.0, the narrow loaders keep every eligible observation by default.
+They expose both `assay_iri` and `provenance_id`. To count verified copies
+once, turn on deduplication **before projecting away assay context**.
+
+```python
+import hitlist
+
+binding = hitlist.load_binding_dataset(deduplicate=True)
+ms = hitlist.load_ms_dataset(deduplicate=True)
+```
+
+This can return more rows than older releases. The previous binding loader
+collapsed identical labels within a PMID. The MS loader grouped matching
+peptide, allele set and sample, optionally including flanks. Those keys can
+span separate assays, conditions or replicates. The `clean` argument still
+controls quality filters. The loaders operate on the supplied bundle and
+cannot recover observations already consolidated upstream.
+
+For a full observation table, keep the decision trail alongside a compact
+view. Use the full table here because fields omitted from a narrow export
+cannot participate in the comparison.
+
+```python
+from hitlist.measurements import annotate_measurement_duplicates, deduplicate_measurements
+
+audit = annotate_measurement_duplicates(observations)
+copies = audit.query("measurement_duplicate_status == 'duplicate'")
+one_per_record = deduplicate_measurements(observations)
+```
+
+Each input row remains in `audit` with its original index and source fields.
+`measurement_representative_row` is the **one-based position** of the first
+matching record in this input. Use `audit.iloc[position - 1]` to look it up.
+`n_measurement_rows` counts appearances, including that representative.
+Recompute on a filtered or reordered table. The helper also accepts a
+previously annotated table and recomputes the groups in that selection.
+
+| `measurement_duplicate_status` | Result |
+| --- | --- |
+| `unique` | One identified observation in this input |
+| `representative` | First of several compatible copies |
+| `duplicate` | Another copy of that record, omitted from the compact view |
+| `unidentified` | No usable identity, kept separately |
+| `conflict` | The proposed group disagrees, so all members stay separate |
+
+`verified_measurement_id` identifies an IEDB/CEDAR assay, a source
+record scoped by its SHA-256 snapshot, or an explicitly reviewed alias.
+It is empty for unidentified and conflicting records. Never drop duplicates
+directly on that column because missing keys must stay separate. A PMID,
+a contributor link or equality of peptide, allele and magnitude alone cannot
+establish a shared measurement.
+
+To link a verified reprint or other independently documented copy across
+assay IDs, supply the same namespaced `reviewed_measurement_id` on each
+record and put its supporting citation or ledger locator in
+`reviewed_measurement_evidence`. A missing citation raises an error. The
+review authorizes different publication and record locators. Remaining
+fields must agree exactly, including raw and resolved signs, endpoints,
+units, conditions, LoD/LLOQ, sample, replicate and split, when supplied.
+For example, `>` and `>=` will block consolidation even with a review.
+A missing value and a reported value also disagree. No tolerance,
+imputation or unit conversion is applied during comparison.
+
 ## Exact values and bounds
 
 For affinity and stability, read `measurement_value` together with
@@ -203,6 +268,49 @@ appeared in the current tables. A retired assay ID can coexist with a retained
 measurement under another ID. Five pool rows lacked even a study/peptide match.
 Keep these exceptions visible and consult the original sources before assigning
 current identifiers or condition metadata.
+
+### Tracing repeated source links
+
+New audits include a `measurements/` directory. To index an existing
+2.3.0 audit in place, supply a fresh destination for the two derived tables.
+The original files stay intact.
+
+```python
+from pathlib import Path
+from hitlist.mhcflurry_sources import write_measurement_index
+
+root = Path("audit-230")
+write_measurement_index(root, root / "measurements")
+```
+
+In `measurement_links.parquet`, each `(release_table, release_row)` links
+to one or more `(source_table, source_row)` candidates. For
+`presentation_pool`, join `source_row` to `pool_row`. For the other tables
+join to `source_row`. The index counts a source row once even when both
+processing variants reference it. It preserves every link, including the
+SysteMHC synthetic library flag where supplied. Generated controls remain
+in the release inventories. They have no experimental source record.
+
+```python
+import pandas as pd
+from hitlist.measurements import deduplicate_measurements
+
+links = pd.read_parquet(root / "measurements/measurement_links.parquet")
+source_records = links.loc[links.measurement_duplicate_status != "duplicate"]
+# To count within one file, select it first and recompute the representatives.
+within_file = deduplicate_measurements(links.query("release_table == 'processing_with_flanks'"))
+```
+
+The 2.3.0 audit has 1,413,448 links to 1,166,446 distinct source records.
+All 247,002 repeated links refer to the presentation pool. Use this count
+for source coverage only. A candidate link cannot establish an independent
+experiment, and removing links would lose release membership.
+
+`candidate_review.parquet` lists all 82,602 multi-candidate affinity-file
+labels. Its `differing_fields` column lists recorded differences other than
+the assay ID, row locator and current-ID presence flag. A blank list means
+the captured fields agree. The 1,102 such labels include 107 quantitative
+IEDB labels. Distinct rows stay separate pending evidence of duplication.
 
 ## Quantitative binding affinity (`nM`)
 
