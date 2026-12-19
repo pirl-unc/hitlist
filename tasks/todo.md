@@ -1,5 +1,40 @@
 # Active Hitlist Tasks
 
+## #1631 Faster verified measurement deduplication (2.166.1)
+
+- [x] Profile 2.166.0 on the filtered December 17 bundle. Separate identity
+  parsing, whole-group agreement checks and output construction costs.
+- [x] Share decisions between the audit and compact views. Compare only
+  recurring, identified records, prioritize sample disagreements and stop
+  when all groups are withheld. Skip unnecessary audit work for compact
+  calls. Preserve source precedence, evidence validation and exact agreement
+  on every relevant field for retained groups, including unfamiliar fields.
+  Recompute on the supplied rows so filters and reordering remain safe.
+- [x] Test mixed and wholly conflicting groups, true duplicates, missing
+  identities and input index preservation. Compare both outputs with 2.166.0
+  and benchmark the same filtered loads with deduplication off and on.
+- [x] Bump the patch version, run format, lint and tests and review the diff.
+
+Require passing tests and PR checks before merge. Verify the clean main
+build and published artifacts before release sign-off.
+
+### Review
+
+The two views matched 2.166.0 on 120 randomized fixtures, 352,341 binding
+rows, 4,229,135 MS rows and 1,413,448 MHCflurry links. The latter still
+collapse to 1,166,446 source records. On the December 17 bundle, sample
+disagreements alone ruled out all 341,063 recurring MS rows. No bundle
+rebuild, cached decisions or changes to the opt-in default are required.
+
+After one warm-up per mode, three alternating timed runs per mode on an
+M1 Pro with pandas 3.1.2 gave these medians in seconds. End-to-end times
+include I/O and vary with machine load. The check was also timed directly.
+
+| Loader | Check before | Check after | Full load with check before | Full load with check after |
+| --- | ---: | ---: | ---: | ---: |
+| MS | 11.565 | 2.282 | 24.444 | 14.416 |
+| Binding | 0.437 | 0.202 | 3.110 | 2.941 |
+
 ## #1629 Verified measurement duplicates (2.166.0)
 
 - [x] Preserve all original records. Add a shared, opt-in pandas helper for

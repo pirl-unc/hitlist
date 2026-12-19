@@ -126,3 +126,81 @@ def test_ambiguous_file_locator_and_uncited_reference_are_not_identity():
     )
     assert annotate_measurement_duplicates(df).measurement_duplicate_status.eq("conflict").all()
     assert len(deduplicate_measurements(df.drop(columns=["source_sha256"]))) == 2
+
+
+def test_mixed_sample_conflicts_late_disagreements_and_verified_copies():
+    df = pd.DataFrame(
+        {
+            "assay_iri": [f"https://iedb.org/assay/{i}" for i in [1, 2, 3, 1, 2, 3, 1, 2]],
+            "sample_id": pd.Categorical(["a", "b", "c", "a", "b", "c", "x", "b"]),
+            "extra_context": pd.array([1, None, 3, 1, None, None, 1, None], dtype="Int64"),
+            "provenance_id": range(8),
+        },
+        index=[7, 7, 1, 3, 9, 0, 2, 1],
+    )
+    audit = annotate_measurement_duplicates(df)
+    assert audit.measurement_duplicate_status.tolist() == [
+        "conflict",
+        "representative",
+        "conflict",
+        "conflict",
+        "duplicate",
+        "conflict",
+        "conflict",
+        "duplicate",
+    ]
+    assert audit.measurement_representative_row.tolist() == [1, 2, 3, 4, 2, 6, 7, 2]
+    assert audit.n_measurement_rows.tolist() == [1, 3, 1, 1, 3, 1, 1, 3]
+    pd.testing.assert_frame_equal(deduplicate_measurements(df), df.iloc[[0, 1, 2, 3, 5, 6]])
+    # Removing an outlier can turn a conflict into a verified match.
+    pd.testing.assert_frame_equal(deduplicate_measurements(audit.iloc[[3, 0]]), df.iloc[[3]])
+
+
+@pytest.mark.parametrize("dtype", ["category", "string"])
+def test_provider_normalization_and_per_row_locator_precedence(dtype):
+    long_id = "9" * 24
+    iri = f"https://iedb.org/assay/{long_id}"
+    digest = "a" * 64
+    df = pd.DataFrame(
+        {
+            "assay_iri": [
+                f"  {iri}\t",
+                f"http://www.cedar.org/assay/{long_id}/",
+                iri,
+                "https://iedb.org/assay/01",
+                "https://iedb.org/assay/1?x",
+                iri,
+            ],
+            "source": pd.Series([" iedb ", None, "other", "iedb", "", "cedar"], dtype=dtype),
+            "source_sha256": digest,
+            "source_record_id": ["A", "B", "C", "", None, "D"],
+            "source_row": ["1", "2", "3", "4", "0", "6"],
+            "source_line_number": [11, 12, 13, 14, 15, 16],
+            "reviewed_measurement_id": [""] * 5 + ["manual"],
+            "reviewed_measurement_evidence": [""] * 5 + ["ledger"],
+        }
+    )
+    assert annotate_measurement_duplicates(df).verified_measurement_id.tolist() == [
+        f"iedb:assay:{long_id}",
+        f"iedb:assay:{long_id}",
+        f"sha256:{digest}:source_record_id:C",
+        f"sha256:{digest}:source_row:4",
+        f"sha256:{digest}:source_line_number:15",
+        "reviewed:manual",
+    ]
+    pd.testing.assert_frame_equal(deduplicate_measurements(df), df.iloc[[0, 2, 3, 4, 5]])
+
+
+def test_unhashable_payload_in_a_sample_conflict_still_withholds_checked_rows():
+    df = pd.DataFrame(
+        {
+            "assay_iri": [f"https://iedb.org/assay/{i}" for i in [1, 1, 2, 2]],
+            "sample_id": ["a", "b", "c", "c"],
+            "payload": [[1], [2], "plain", "plain"],
+        }
+    )
+    assert annotate_measurement_duplicates(df).measurement_duplicate_status.eq("conflict").all()
+    view = deduplicate_measurements(df)
+    pd.testing.assert_frame_equal(view, df)
+    view.loc[0, "sample_id"] = "changed"
+    assert df.loc[0, "sample_id"] == "a"
