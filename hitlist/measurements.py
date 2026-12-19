@@ -18,7 +18,7 @@ pc: Any = importlib.import_module("pyarrow.compute")
 
 # IEDB and CEDAR mirror the same assay identifiers. Supplement and reference
 # URLs, even those ending in a number, need not identify a single observation.
-_ASSAY = r"^https?://(?:www\.)?(?:iedb|cedar)\.org/assay/(?P<id>[1-9][0-9]*)/?$"
+_PROVIDER = r"^https?://(?:www\.)?(?:iedb|cedar)\.org/"
 _ANNOTATIONS = (
     "verified_measurement_id",
     "measurement_duplicate_status",
@@ -72,12 +72,19 @@ def _provider_source(frame: pd.DataFrame) -> pd.Series:
     return _text(frame, "source").isin(allowed)
 
 
+def iedb_record_ids(iris: pd.Series, kind: str) -> pd.Series:
+    """Extract exact IEDB or CEDAR identifiers, keeping the two namespaces distinct."""
+    if kind not in {"assay", "reference"}:
+        raise ValueError("Expected assay or reference")
+    # Arrow avoids a Python regex per row. Keep even very long IDs as text.
+    pattern = _PROVIDER + kind + r"/(?P<id>[1-9][0-9]*)/?$"
+    matches = pc.extract_regex(pa.array(iris.astype("string").str.strip()), pattern=pattern)
+    return pd.Series(pc.struct_field(matches, "id"), index=iris.index, dtype="string")
+
+
 def _identities(frame: pd.DataFrame) -> pd.Series:
     if "assay_iri" in frame:
-        # Series.str.extract runs a Python regex per row even on Arrow strings.
-        # Keep the digits as text so even very long identifiers round-trip.
-        matches = pc.extract_regex(pa.array(_text(frame, "assay_iri")), pattern=_ASSAY)
-        assay = pd.Series(pc.struct_field(matches, "id"), index=frame.index, dtype="string")
+        assay = iedb_record_ids(frame["assay_iri"], "assay")
         if "source" in frame:
             assay = assay.where(_provider_source(frame))
         keys = "iedb:assay:" + assay

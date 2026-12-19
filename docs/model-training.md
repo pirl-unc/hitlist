@@ -208,6 +208,7 @@ and records SHA-256 digests of the bundle tables used.
 python -m hitlist.mhcflurry_sources \
     --release "$MHCFLURRY_230" --bundle "$HITLIST_BUNDLE" \
     --iedb "$IEDB_2023/mhc_ligand_full.csv.bz2" \
+    --current-iedb "$HITLIST_CACHE/mhc_ligand_full.csv" \
     --kim "$HITLIST_CACHE/kim2014-bdata.20130222.mhci.public.1.txt" \
     --atlas "$HITLIST_CACHE/systemhc-atlas-180409.tar.bz2" \
     --output audit-230
@@ -238,10 +239,13 @@ excluding headers. Keep candidate tables separate when counting observations.
 - Join `iedb_2023.parquet` on `release_row` for historical assay and reference
   IDs, signs, values, methods, qualitative calls and conditions. Legacy encoding
   is used only to locate these candidates. Keep blank signs blank and retain
-  inclusive operators. Join `current_*.parquet` by `assay_iri` for current
-  evidence and `numeric_comparison.parquet` for changes. Check
-  `current_assay_id_present` before transferring any annotation. One assay
-  can produce more than one current MS observation.
+  inclusive operators. Use `iedb_assay_id` to find observations in
+  `iedb_observations.parquet`. Follow `table` and `provenance_id` to the
+  corresponding `current_*.parquet` rows for sample and condition evidence.
+  One assay can produce several observations. Check `iedb_reference_id`
+  separately. Inspect `reference_matches_2023` and `peptide_matches_2023`
+  before following any link. Original URLs and source names distinguish
+  IEDB and CEDAR.
 - `kim2014.parquet` and `systemhc_atlas.parquet` link raw rows to release
   labels. Join the corresponding `*_contributors.parquet` on both row
   numbers for the supplied bundle's contributor history. SysteMHC assignments
@@ -263,11 +267,57 @@ excluding headers. Keep candidate tables separate when counting observations.
 
 The [audit summary](https://github.com/pirl-unc/hitlist/blob/main/tasks/mhcflurry-2.3.0-audit.json)
 identifies the specific bundle used. Every one of the 811,134 affinity-file rows
-had at least one historical candidate. For 462 labels none of those assay IDs
-appeared in the current tables. A retired assay ID can coexist with a retained
-measurement under another ID. Five pool rows lacked even a study/peptide match.
-Keep these exceptions visible and consult the original sources before assigning
-current identifiers or condition metadata.
+had at least one historical candidate. Five pool rows lacked a study/peptide
+match.
+
+### Reviewing IEDB cross-links
+
+The optional `--current-iedb` argument enables a comparison of the October
+2023 records with the original CSV used by the supplied bundle. Its SHA-256
+must match the bundle's `observations_meta.json`. The audit works offline.
+Omitting this option keeps the observation links and numeric comparisons
+and skips the four export-review tables.
+
+| Table | How to read it |
+| --- | --- |
+| `iedb_lineage.parquet` | One decision per historical `source_row`. Use `release_row` to find all candidates behind a label. `n_bundle_observations` counts direct ID hits. `in_current_iedb_export` records membership in the newer CSV independently. |
+| `iedb_current_records.parquet` | Current CSV evidence. Follow `source_row_current` to `source_row` for original values, endpoint, assay method, location, specimen and culture conditions. |
+| `iedb_review_candidates.parquet` | Possible links within a reference for the same peptide and normalized restriction. Inspect `changed_fields` and both source rows. Only cited retirements that pass checks against both versions populate `documented_assay_id`. |
+| `iedb_reference_review.parquet` | Counts by reference and disposition for historical IDs outside the bundle. A release label can span multiple groups. |
+
+On the December 17 bundle, 831,888 of 833,251 historical IDs have direct
+links, including nine found only through CEDAR. This leaves 453 labels with
+no direct link among their candidates. Four of the 1,363 IDs outside the
+bundle occur in the newer CSV and belong to studies explicitly excluded
+from cellular MS. Seven have
+[documented dispositions](https://github.com/pirl-unc/hitlist/blob/main/hitlist/data/evidence_revisions/historical_iedb_reconciliation_2020_2023.json).
+The other 1,352 remain unresolved. Keep these records in the historical
+view. A possible or documented replacement never supplies a measurement
+identity, sample assignment or split exclusion.
+
+The [December 19 public API checks](https://github.com/pirl-unc/hitlist/blob/main/tasks/mhcflurry-2.3.0-iedb-api.json)
+recovered the four excluded IDs and confirmed all seven retained values.
+The nine CEDAR-only IDs were absent from that IEDB response. An ID's
+absence alone cannot distinguish withdrawal from replacement. Even among
+the unresolved cases, 119 candidate pairs agree on every compared field.
+That agreement alone cannot establish a shared source record.
+
+Even when the ID survives, inspect changes before reusing annotations.
+[IEDB assay 21792786](https://www.iedb.org/assay/21792786) in
+[reference 1023982](https://www.iedb.org/reference/1023982) illustrates
+why. The newer export and the public API agree on the peptide. The 2023
+record behind release row 126226 reports a different peptide. The audit
+counts the ID as present and flags `peptide_conflict`. Keep the historical
+label tied to its own source row.
+
+`numeric_comparison.parquet` keeps source text, signs and units beside
+the bundle's parsed values and any reviewed sign. A blank sign stays blank.
+Of 146,338 same-ID comparisons, all 1,176 value differences are compatible
+with printing the newer decimal to six significant digits, the maximum in
+the historical records. This includes 138 exact half-step ties. The audit
+reports ties separately because the historical rounding convention is
+unknown. A change outside this range is flagged as `revised_magnitude`
+when units agree. These classifications leave both reported values intact.
 
 ### Tracing repeated source links
 

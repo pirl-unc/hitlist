@@ -17,7 +17,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from .curation_yaml import load_curation_yaml
+from .iedb_lineage import add_provider_ids, compare_values, review_lineage
 from .kim2014 import kim2014_source_contract
+from .measurements import iedb_record_ids
 from .systemhc_atlas import _read_systemhc_csv, load_systemhc_atlas_contract
 
 _MANIFEST = Path(__file__).with_name("data") / "mhcflurry_training_sources.yaml"
@@ -333,22 +335,41 @@ def _audit_other_sources(
 def _numeric_comparison(historical: pd.DataFrame, binding: pd.DataFrame) -> pd.DataFrame:
     """Compare fields by stable ID, leaving both versions and sign reviews intact."""
     numeric = historical.loc[historical.measurement_units.eq("nM")]
-    keys = ["assay_iri", "measurement_inequality", "measurement_units"]
-    comparison = numeric[["release_row", "source_row", *keys, "quantitative_measurement"]].merge(
-        binding[[*keys, "quantitative_value", "normalized_inequality", "operator_review_status"]],
-        on="assay_iri",
+    keys = ["iedb_assay_id", "measurement_inequality", "measurement_units"]
+    current = binding.rename(
+        columns={
+            "quantitative_measurement": "quantitative_measurement_current",
+            "assay_iri": "current_assay_iri",
+        }
+    )
+    comparison = numeric[
+        ["release_row", "source_row", "assay_iri", *keys, "quantitative_measurement"]
+    ].merge(
+        current[
+            [
+                *keys,
+                "source",
+                "current_assay_iri",
+                "quantitative_measurement_current",
+                "quantitative_value",
+                "normalized_inequality",
+                "operator_review_status",
+            ]
+        ],
+        on="iedb_assay_id",
         suffixes=("_2023", "_current"),
-        validate="one_to_one",
+        validate="one_to_many",
     )
     comparison["raw_sign_changed"] = comparison.measurement_inequality_2023.ne(
-        comparison.measurement_inequality_current.fillna("")
-    )
+        comparison.measurement_inequality_current
+    ).fillna(True)
     comparison["unit_changed"] = comparison.measurement_units_2023.ne(
-        comparison.measurement_units_current.fillna("")
-    )
+        comparison.measurement_units_current
+    ).fillna(True)
     old = pd.to_numeric(comparison.quantitative_measurement)
     new = pd.to_numeric(comparison.quantitative_value)
     comparison["value_changed"] = old.ne(new).fillna(True)
+    comparison["value_comparison"] = compare_values(comparison)
     return comparison
 
 
@@ -358,7 +379,12 @@ def _current_evidence(bundle: Path, historical: pd.DataFrame, dest: Path) -> dic
 
     pool = pd.read_parquet(dest / "presentation_pool.parquet")
     studies = set(pool.original_pmid)
-    wanted = historical.assay_iri.unique()
+    add_provider_ids(historical)
+    if historical.iedb_assay_id.isna().any() or historical.iedb_assay_id.duplicated().any():
+        raise ValueError("Expected unique historical IEDB assay identifiers")
+    # Reuse one lookup index across all Parquet batches and modalities.
+    wanted = pd.Index(historical.iedb_assay_id.astype(object))
+    expected = historical.set_index("iedb_assay_id")
     tables = ("binding", "other_assays", "mhc_ligand_ms_observations")
     common = [
         "assay_iri",
@@ -387,6 +413,7 @@ def _current_evidence(bundle: Path, historical: pd.DataFrame, dest: Path) -> dic
         "source_tissue",
         "measurement_units",
         "measurement_inequality",
+        "quantitative_measurement",
         "quantitative_value",
         "sample_id",
         "condition_id",
@@ -396,8 +423,30 @@ def _current_evidence(bundle: Path, historical: pd.DataFrame, dest: Path) -> dic
         "is_monoallelic",
         "ms_outcome_status",
     ]
+    study_columns = [
+        "pmid",
+        "peptide",
+        "sample_id",
+        "condition_id",
+        "condition_status",
+        "provenance_id",
+        "mhc_restriction",
+        "restriction_evidence",
+        "is_monoallelic",
+        "is_predicted_restriction",
+    ]
     study_frames = []
-    current_ids = set()
+    identity = [
+        "iedb_assay_id",
+        "iedb_reference_id",
+        "assay_iri",
+        "reference_iri",
+        "source",
+        "provenance_id",
+        "reference_matches_2023",
+        "peptide_matches_2023",
+    ]
+    projected_parts = []
     summary = {}
     for name in tables:
         file = pq.ParquetFile(bundle / f"{name}.parquet")
@@ -408,29 +457,25 @@ def _current_evidence(bundle: Path, historical: pd.DataFrame, dest: Path) -> dic
             rows = batch.to_pandas(types_mapper=pd.ArrowDtype)
             if name == "mhc_ligand_ms_observations":
                 rows["pmid"] = rows.pmid.astype("string")
-                study_frames.append(
-                    rows.loc[
-                        rows.pmid.isin(studies),
-                        [
-                            "pmid",
-                            "peptide",
-                            "sample_id",
-                            "condition_id",
-                            "condition_status",
-                            "provenance_id",
-                            "mhc_restriction",
-                            "restriction_evidence",
-                            "is_monoallelic",
-                            "is_predicted_restriction",
-                        ],
-                    ].copy()
-                )
-            match = rows.source.eq("iedb") & rows.assay_iri.isin(wanted)
+                study_frames.append(rows.loc[rows.pmid.isin(studies), study_columns].copy())
+            ids = iedb_record_ids(rows.assay_iri, "assay")
+            match = rows.source.isin(["iedb", "cedar"]) & (
+                wanted.get_indexer(pd.Index(ids, dtype=object)) >= 0
+            )
             if match.any():
-                frames.append(rows[match].copy())
+                frames.append(rows.loc[match].copy())
         if not frames:
             continue
         found = pd.concat(frames, ignore_index=True)
+        add_provider_ids(found)
+        # ID coverage and agreement on the measured entity are separate facts.
+        for field, label in (("iedb_reference_id", "reference"), ("peptide", "peptide")):
+            found[f"{label}_matches_2023"] = (
+                found[field]
+                .astype("string")
+                .eq(found.iedb_assay_id.map(expected[field]))
+                .fillna(False)
+            )
         if name == "binding":
             _standardize_binding_values(found)
             comparison = _numeric_comparison(historical, found)
@@ -440,19 +485,39 @@ def _current_evidence(bundle: Path, historical: pd.DataFrame, dest: Path) -> dic
                 "n_raw_sign_changes": int(comparison.raw_sign_changed.sum()),
                 "n_unit_changes": int(comparison.unit_changed.sum()),
                 "n_value_changes": int(comparison.value_changed.sum()),
+                "value_comparison": _counts(comparison, "value_comparison"),
             }
-        current_ids.update(found.assay_iri)
-        summary[name] = {"n_assays": int(found.assay_iri.nunique()), "n_rows": len(found)}
+        projected_parts.append(found[identity].assign(table=name))
+        summary[name] = {"n_assays": int(found.iedb_assay_id.nunique()), "n_rows": len(found)}
         _write(found, dest / f"current_{name}.parquet")
         del found, frames
-    present = historical.assay_iri.isin(current_ids)
+    projected = (
+        pd.concat(projected_parts, ignore_index=True)
+        if projected_parts
+        else pd.DataFrame(columns=[*identity, "table"])
+    )
+    present = historical.iedb_assay_id.isin(projected.iedb_assay_id)
+    direct = historical.iedb_assay_id.isin(
+        projected.loc[projected.source.eq("iedb"), "iedb_assay_id"]
+    )
+    summary["n_mirror_only_assays"] = int((present & ~direct).sum())
+    for field in ("reference", "peptide"):
+        mismatch = projected[f"{field}_matches_2023"].eq(False)
+        summary[f"n_assays_with_{field}_conflict"] = int(
+            projected.loc[mismatch, "iedb_assay_id"].nunique()
+        )
+    _write(projected, dest / "iedb_observations.parquet")
     historical["current_assay_id_present"] = present
     _write(historical, dest / "iedb_2023.parquet")
     summary["n_historical_records_without_current_id"] = int((~present).sum())
     summary["n_labels_without_current_id"] = int(
         historical.release_row.nunique() - historical.loc[present, "release_row"].nunique()
     )
-    observations = pd.concat(study_frames, ignore_index=True)
+    observations = (
+        pd.concat(study_frames, ignore_index=True)
+        if study_frames
+        else pd.DataFrame(columns=study_columns)
+    )
     # Keep original and reanalysis PMIDs distinct. Do not attribute a sample
     # condition or antigen source to a different arm on peptide overlap alone.
     keys = pool[["original_pmid", "peptide"]].drop_duplicates()
@@ -484,7 +549,14 @@ def _candidate_review(rows: pd.DataFrame) -> pd.DataFrame:
     repeated = rows.loc[rows.release_row.duplicated(keep=False)]
     groups = repeated.groupby("release_row", sort=True)
     counts = groups.size().rename("n_source_records")
-    ignored = {"release_row", "source_row", "assay_iri", "current_assay_id_present"}
+    ignored = {
+        "release_row",
+        "source_row",
+        "assay_iri",
+        "iedb_assay_id",
+        "iedb_reference_id",
+        "current_assay_id_present",
+    }
     fields = sorted(set(rows.columns) - ignored)
     differs = groups[fields].nunique(dropna=False).gt(1)
     changes = pd.Series("", index=counts.index, dtype="string")
@@ -604,7 +676,14 @@ def write_measurement_index(audit: Path, output: Path) -> dict:
 
 
 def audit_sources(
-    *, release: Path, bundle: Path, iedb: Path, kim: Path, atlas: Path, output: Path
+    *,
+    release: Path,
+    bundle: Path,
+    iedb: Path,
+    kim: Path,
+    atlas: Path,
+    output: Path,
+    current_iedb: Path | None = None,
 ) -> dict:
     """Write local audit tables. Refuse unpinned input or an existing output directory."""
     manifest = load_curation_yaml(_MANIFEST)
@@ -612,6 +691,10 @@ def audit_sources(
         _verify(release / rel, digest)
     _verify(iedb, manifest["iedb"]["sha256"])
     bundle = bundle.resolve(strict=True)
+    if current_iedb is not None:
+        meta = json.loads((bundle / "observations_meta.json").read_text())
+        current_sha = meta["provenance"]["sources"]["iedb"]["sha256"]
+        _verify(current_iedb, current_sha)
     output.mkdir(parents=True, exist_ok=False)
     labels = _released_affinity(release)
     indices, summary = _audit_other_sources(release, bundle, kim, atlas, labels, output)
@@ -629,6 +712,17 @@ def audit_sources(
     summary["n_affinity_labels"] = len(inventory)
     summary["n_iedb_candidate_records"] = len(historical)
     summary["current"] = _current_evidence(bundle, historical, output)
+    if current_iedb is not None:
+        tables, review = review_lineage(
+            historical,
+            pd.read_parquet(output / "iedb_observations.parquet"),
+            current_iedb,
+            _IEDB_FIELDS,
+        )
+        for name, table in tables.items():
+            _write(table, output / f"iedb_{name}.parquet")
+        summary["iedb_lineage"] = {**review, "current_csv_sha256": current_sha}
+        del tables
     summary["version"] = manifest["version"]
     summary["source_manifest_sha256"] = _digest(_MANIFEST)
     summary["bundle"] = bundle.name
@@ -651,6 +745,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("release", "bundle", "iedb", "kim", "atlas", "output"):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument(
+        "--current-iedb", type=Path, help="Check lineage against the bundle's original IEDB CSV"
+    )
     print(json.dumps(audit_sources(**vars(parser.parse_args())), indent=2, sort_keys=True))
 
 

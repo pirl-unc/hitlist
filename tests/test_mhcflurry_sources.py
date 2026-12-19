@@ -20,7 +20,7 @@ def test_historical_matching_preserves_evidence_and_never_rounds(tmp_path):
         ]
     ):
         raw = [""] * 111
-        raw[0], raw[5], raw[11] = str(i), "A First; B Last", "item"
+        raw[0], raw[5], raw[11] = f"http://www.iedb.org/assay/{i + 1}", "A First; B Last", "item"
         raw[90], raw[92], raw[94:97] = method, unit, [call, sign, value]
         raw[106], raw[107], raw[110] = "as supplied", "allele", "I"
         rows.append(raw)
@@ -49,7 +49,10 @@ def test_historical_matching_preserves_evidence_and_never_rounds(tmp_path):
     assert audit._inventory(labels, links).n_source_records.tolist() == [2, 1, 1, 1, 0]
     current = pd.DataFrame(
         {
-            "assay_iri": ["0", "2"],
+            "assay_iri": ["https://cedar.org/assay/1/", "https://iedb.org/assay/3"],
+            "source": ["cedar", "iedb"],
+            "reference_iri": "https://www.iedb.org/reference/1",
+            "quantitative_measurement": ["30", "5000"],
             "measurement_inequality": ["", ">="],
             "measurement_units": "nM",
             "quantitative_value": [30, 5000],
@@ -57,7 +60,10 @@ def test_historical_matching_preserves_evidence_and_never_rounds(tmp_path):
             "operator_review_status": ["reviewed", ""],
         }
     )
+    audit.add_provider_ids(links)
+    audit.add_provider_ids(current)
     compared = audit._numeric_comparison(links, current)
+    assert compared.value_comparison.tolist() == ["revised_magnitude", "same_value"]
     assert compared.value_changed.tolist() == [True, False]
     assert not compared.raw_sign_changed.any()
     assert compared.normalized_inequality.tolist() == ["<", ">="]

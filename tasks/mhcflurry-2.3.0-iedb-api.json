@@ -1,0 +1,43 @@
+{
+  "checked_utc": "2026-12-19",
+  "bundle": "2026-12-17T21-04-53Z",
+  "historical_source": "hitlist/data/mhcflurry_training_sources.yaml#iedb",
+  "retirement_ledger": "hitlist/data/evidence_revisions/historical_iedb_reconciliation_2020_2023.json#residual_2_3_0_sette_discrepancies",
+  "scope": "Point-in-time public ID and value checks. An absent record does not establish withdrawal or identify a successor.",
+  "historical_id_screen": {
+    "ids": "Select the historical IDs with zero IEDB projections, including CEDAR-only records. Sort numerically and join decimal IDs with commas and no newline.",
+    "n_assays": 1372,
+    "ids_sha256": "f3c553bfe2a064c3427f8f7f1c6f96bf0c8650b8c2b04bcefea2eb7951d65f30",
+    "query": "https://query-api.iedb.org/mhc_export?assay_id=in.%28{ids},1580001%29&select=assay_id&order=assay_id.asc&limit=250",
+    "control_assay_id": "1580001",
+    "n_assays_per_batch": 200,
+    "n_batches": 7,
+    "n_batches_with_control": 7,
+    "first_batch_sha256": "d96152917b60bbdf25bbfcdd8c49c17a16d41750d2a1f9d5e95e6008d4f25487",
+    "each_remaining_batch_sha256": "a5124a92b6fb645441e37d555987233df1fd0cf03945c0c391b7993adb458b43",
+    "returned_historical_assay_ids": [
+      "1492539",
+      "1492548",
+      "1618399",
+      "1618412"
+    ]
+  },
+  "documented_records": {
+    "query": "https://query-api.iedb.org/mhc_export?assay_id=in.%28202879,202882,202888,202891,1560440,1560478,1580978,22755958,22755959,22755961,22755962,22789582,22789579,1580001,1492539,1492548,1618399,1618412%29&select=assay_id,reference__pmid,assay__units,assay__measurement_inequality,assay__quantitative_measurement&order=assay_id.asc",
+    "response_sha256": "143c4ffcc69763344a97737774e95b62a5c878994428729711da8d00365c0e7d",
+    "n_matches_to_retained_values_nm": 7,
+    "n_retired_assays_returned": 0,
+    "n_excluded_ms_assays_returned": 4,
+    "n_retained_assays_with_null_sign": 7
+  },
+  "peptide_conflict": {
+    "query": "https://query-api.iedb.org/mhc_export?assay_id=eq.21792786&select=assay_id,epitope__name,reference__pmid",
+    "response_sha256": "898884d7d8b4891845f62cc2b0996604b7db177e14113473f2d35c3c92f5aece",
+    "assay_id": "21792786",
+    "reference_id": "1023982",
+    "release_row": 126226,
+    "pmid_matches_both_versions": true,
+    "epitope_matches_2023": false,
+    "epitope_matches_bundle_source": true
+  }
+}

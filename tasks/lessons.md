@@ -9,6 +9,12 @@ recipe so the same handoff problem cannot recur.
 
 # Lessons
 
+## 2026-12-19
+
+- Keep assay cross-link work scoped to Hitlist. When the user identifies an
+  appended shell command as incidental, leave that account and its credentials
+  untouched throughout the task.
+
 ## 2026-12-18
 
 - Keep follow-up work in Hitlist. Use downstream issue reports to identify

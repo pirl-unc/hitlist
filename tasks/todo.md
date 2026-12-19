@@ -1,5 +1,59 @@
 # Active Hitlist Tasks
 
+## #1626 Historical and current IEDB assay links (2.167.0)
+
+- [x] Verify the October 2023 and bundle source snapshots. Inventory absent
+  identifiers by reference and check for source records missing only from
+  the projected tables. Check whether numeric differences survive comparison
+  of the original decimal strings. Preserve raw signs including blanks.
+- [x] Fix #1633. Include CEDAR observations that preserve IEDB identifiers,
+  retain the original provider and URLs, and report mirror-only coverage.
+- [x] Add reproducible cross-links to the existing MHCflurry source audit.
+  Keep one decision per historical record and separate current observations
+  and review candidates so multiple observations cannot inflate label counts.
+  Expose provider assay and reference IDs, locators, evidence and both raw
+  versions. Distinguish same IDs, documented dispositions and unresolved
+  cases. Compare context including method, endpoint, value, unit, operator,
+  specimen and condition. Fail closed on a stale or inconsistent mapping.
+- [x] Check the existing cited retirement ledger against both snapshots.
+  Keep proposed replacements separate from identity, duplicate, sample and
+  split decisions. Document the reference-level review, conflicting evidence
+  and remaining uncertainty. Keep frozen bundles and release labels intact.
+- [x] Fix #1634. Preserve binding links and coverage in an audit with an
+  empty MS partition. Confirm that unmatched study rows are retained.
+- [x] Flag #1635. An exact ID can survive a change in the measured peptide.
+  Check the projected and source records independently and keep both versions.
+- [x] Exercise missing IDs, ambiguous candidates, conflicting or repeated
+  records, source drift, decimal precision and raw signs with fixtures.
+  Replay on the real audit, verify cardinalities and review examples.
+- [x] Bump the version, run format, lint, documentation and tests and review
+  the diff.
+
+Require passing local and CI checks before merge. Verify the clean main build
+and both PyPI downloads before release sign-off.
+
+### Review
+
+The December 17 bundle has 833,398 observations for 831,888 distinct
+historical IDs. Nine IDs survive only via CEDAR. No linked references
+disagree. One ID changed peptide and remains flagged in both the observation
+index and the two-export audit. The 453 labels without any current ID
+comprise 120 numeric, 331 qualitative and two MS encodings.
+
+Across 66 references, four missing IDs are deliberate MS exclusions, seven
+have documented retirements and 1,352 remain unresolved. These 1,352 have
+1,090 single-candidate, 260 two-candidate and two three-candidate cases.
+Even 119 field-identical pairs lack independent identity evidence. The 529
+cases in reference 1039983 differ in comments, tissue and cell annotation.
+All 353 in 1033511 differ in assay location, tissue and cell annotation.
+The 183 in 1026840 have two possible records each. The comparison reports
+method, endpoint, unit, sign and context differences for each pair.
+
+All 1,176 changes among 146,338 numeric comparisons fit historical precision,
+including 138 ties. Original signs and units agree. Public API checks are
+recorded in `mhcflurry-2.3.0-iedb-api.json`. The release inventory,
+1,413,448 source links and candidate review match the prior audit exactly.
+
 ## #1631 Faster verified measurement deduplication (2.166.1)
 
 - [x] Profile 2.166.0 on the filtered December 17 bundle. Separate identity

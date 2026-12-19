@@ -34,22 +34,30 @@
   },
   "current": {
     "binding": {
-      "n_assays": 187763,
-      "n_rows": 187763
+      "n_assays": 187770,
+      "n_rows": 187770
     },
     "mhc_ligand_ms_observations": {
-      "n_assays": 623978,
-      "n_rows": 625488
+      "n_assays": 623980,
+      "n_rows": 625490
     },
-    "n_historical_records_without_current_id": 1372,
-    "n_labels_without_current_id": 462,
+    "n_assays_with_peptide_conflict": 1,
+    "n_assays_with_reference_conflict": 0,
+    "n_historical_records_without_current_id": 1363,
+    "n_labels_without_current_id": 453,
+    "n_mirror_only_assays": 9,
     "n_pool_rows": 598400,
     "n_pool_rows_without_same_study_peptide": 5,
     "numeric": {
-      "n_comparisons": 146331,
+      "n_comparisons": 146338,
       "n_raw_sign_changes": 0,
       "n_unit_changes": 0,
-      "n_value_changes": 1176
+      "n_value_changes": 1176,
+      "value_comparison": {
+        "precision_compatible": 1038,
+        "precision_tie": 138,
+        "same_value": 145162
+      }
     },
     "other_assays": {
       "n_assays": 20138,
@@ -57,6 +65,23 @@
     }
   },
   "final_presentation_fit": "not_distributed",
+  "iedb_lineage": {
+    "current_csv_sha256": "95fbea01cedf3c2dc8127d62f628aaccf6090d10bd1f2ebcfc5d44717da7b3c3",
+    "dispositions": {
+      "excluded_from_ms": 4,
+      "peptide_conflict": 1,
+      "same_id": 831878,
+      "same_id_cedar_only": 9,
+      "superseded_iedb_duplicate_consolidated": 6,
+      "superseded_iedb_duplicate_retired": 1,
+      "unresolved": 1352
+    },
+    "ledger_revision": "historical_iedb_reconciliation_2020_2023_v1",
+    "n_assays_outside_bundle": 1363,
+    "n_candidate_pairs": 1623,
+    "n_historical_assays": 833251,
+    "n_references_outside_bundle": 66
+  },
   "kim2014": {
     "n_release_rows_with_contributors": 52775,
     "n_source_links": 52775
