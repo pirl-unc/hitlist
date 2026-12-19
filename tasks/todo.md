@@ -1,5 +1,49 @@
 # Active Hitlist Tasks
 
+## #1422 Related experimental material in IEDB records (2.168.0)
+
+- [x] Verify headers and contributor locators on the pinned source, v12
+  and v13 ligand and training tables. Count records, references, missing
+  names and identifiers independently. Check availability of the cited review cohort.
+- [x] Resolve all 15 Related Object fields by section and field, including
+  optional identifiers and raw coordinates. Preserve the assayed name and
+  its reference label separately. Keep relation-only records. Pass fields
+  through both scanner paths, retained modalities and the existing training
+  projections while leaving admission, PTM and mutation logic intact.
+- [x] Support frozen tables via contributor-keyed evidence. Require exact
+  provenance and source locators. Retain multiple contributors separately.
+  Do not mutate or invalidate immutable releases.
+- [x] Provide a cardinality-preserving lookup by reference, reported
+  restriction, method, endpoint and complete tested form. Keep candidate
+  provenance and distinguish zero, one and many. Require a panel for a
+  reference measurement and fail closed on ambiguous or absent evidence.
+- [x] Verify namesakes, modified forms, different targets and panels,
+  missing IDs and names, duplicate indices and donor fan-out. Compare
+  real source, contributor and projection counts. Publish a review and
+  document how to use the fields with new and frozen bundles.
+- [x] Bump version, run format, lint, strict docs and focused tests and review the diff.
+
+Require full test and CI passes before merge, a clean-main build and PyPI verification.
+
+### Review
+
+The [audit counts](iedb-related-objects.json) cover all 6,460,481 source
+rows and both frozen releases. The 308-paper list was unavailable. I used
+all 380 training references with a relation and checked the named controls
+separately. All 15 related fields agreed across the raw and captured records.
+Both scanner paths preserved all eight unnamed relationships.
+
+Each release retained 15,312 observations and admitted 6,006 training rows.
+All admissions lacked an object IRI. The lookup returned 2,476 single leads
+in the same partition, 737 ambiguous results and 2,793 with no candidate.
+It preserved the row counts. Only 293 rows reported modifications.
+
+All 34 observations in PMID 17588541 kept their labels. PMID 27143337
+retained two tested forms under each of three targets. Assay 12169862
+linked to 12169874. For PMID 9234479, all 43 comparisons matched Table 1
+materials across responses. Requests for numeric references in their own
+comparison panels failed closed. Denominator curation remains in #1538.
+
 ## #1626 Historical and current IEDB assay links (2.167.0)
 
 - [x] Verify the October 2023 and bundle source snapshots. Inventory absent

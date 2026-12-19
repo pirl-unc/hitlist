@@ -270,8 +270,13 @@ def test_prepare_affinity_and_stability_policies_and_row_conservation():
     )
 
     mhcflurry_sel = prepare_affinity_training_data(
-        rows, scorable_class_i_only=True, min_peptide_length=8, max_peptide_length=15
+        rows.assign(related_object_epitope_relation="variant"),
+        scorable_class_i_only=True,
+        min_peptide_length=8,
+        max_peptide_length=15,
     )
+    for subset in (mhcflurry_sel.accepted, mhcflurry_sel.excluded):
+        assert subset["related_object_epitope_relation"].eq("variant").all()
     assert isinstance(mhcflurry_sel, TrainingTableSelection)
     assert len(mhcflurry_sel.accepted) + len(mhcflurry_sel.excluded) == 11
     assert list(mhcflurry_sel.accepted["allele"]) == ["HLA-A*02:01", "HLA-A*02:01", "HLA-A*02:01"]
@@ -466,7 +471,10 @@ def test_prepare_ms_training_data_collapses_mappings_and_resolves_flanks():
         }
     )
 
-    sel = prepare_ms_training_data(ms, scorable_class_i_only=True)
+    sel = prepare_ms_training_data(
+        ms.assign(related_object_name="linked form"), scorable_class_i_only=True
+    )
+    assert sel.accepted["related_object_name"].eq("linked form").all()
     assert sel.summary["n_input_rows"] == 8
     assert sel.summary["n_input_candidate_rows"] == 5
     assert sel.summary["n_mapping_alternative_rows_collapsed"] == 3

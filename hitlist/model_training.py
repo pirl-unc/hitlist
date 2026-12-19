@@ -56,6 +56,7 @@ from .lineage import (
 )
 from .measurement_operators import OPERATOR_COLUMNS, OPERATOR_STATUS, resolve_binding_operators
 from .mhc_genotypes import infer_host_species, recover_mhc_genotypes_for_frame
+from .related_objects import MATERIAL_CONTEXT
 
 CANONICAL_AMINO_ACIDS: frozenset[str] = frozenset("ACDEFGHIKLMNPQRSTVWY")
 
@@ -619,6 +620,7 @@ def _prepare_quantitative_binding_task(
                 *TARGET_REVIEW_COLUMNS,
                 *NETMHCSTABPAN_PROVENANCE_COLUMNS,
                 *KIM2014_PROVENANCE_COLUMNS,
+                *MATERIAL_CONTEXT,
                 "source",
                 "response_measured",
                 "assay_comments",
@@ -1699,11 +1701,17 @@ def prepare_ms_training_data(
     )
 
     extra_condition_columns = [c for c in CONDITION_COLUMNS if c != "condition_id"]
+    material_columns = [
+        key
+        for key in (*MATERIAL_CONTEXT, "response_measured", "assay_location_in_reference")
+        if key in obs
+    ]
     accepted_columns = [
         "evidence_row_id",
         "evidence_source_id",
         "provenance_id",
         "provenance_status",
+        *material_columns,
         "peptide",
         "mhc_restriction",
         "mhc_allele_set",
@@ -1761,6 +1769,7 @@ def prepare_ms_training_data(
         "condition_id",
         "flank_status",
         "exclusion_reason",
+        *material_columns,
     ]
 
     if obs.empty:

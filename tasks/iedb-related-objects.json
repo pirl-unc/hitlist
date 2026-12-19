@@ -1,0 +1,234 @@
+{
+  "hitlist": "2.168.0",
+  "issue": 1422,
+  "source": {
+    "file": "mhc_ligand_full.csv",
+    "sha256": "95fbea01cedf3c2dc8127d62f628aaccf6090d10bd1f2ebcfc5d44717da7b3c3",
+    "n_source_rows": 6460481,
+    "n_relation_rows": 16285,
+    "n_references": 981,
+    "n_named_rows": 16277,
+    "n_object_iris": 22,
+    "n_populated_rows_by_field": {
+      "related_object_epitope_relation": 16285,
+      "related_object_type": 16285,
+      "related_object_name": 16277,
+      "related_object_start_pos": 15743,
+      "related_object_end_pos": 15743,
+      "related_object_iri": 22,
+      "related_object_synonyms": 13900,
+      "related_object_source_molecule": 15828,
+      "related_object_source_molecule_iri": 15826,
+      "related_object_molecule_parent": 15964,
+      "related_object_molecule_parent_iri": 15959,
+      "related_object_source_organism": 16270,
+      "related_object_source_organism_iri": 15847,
+      "related_object_species": 15847,
+      "related_object_species_iri": 15847
+    }
+  },
+  "scanner_comparison": {
+    "n_input_rows": 24220,
+    "n_output_rows": 24341,
+    "n_relation_rows": 16285,
+    "n_field_disagreements": 0
+  },
+  "lookup_scope": "All IEDB admissions by table with a relation. Match exact reference IRI, reported restriction, method, response and full tested form. Exclude self-links and conflicting object IRIs. Each single match is a material candidate only.",
+  "cohort_note": "The separately cited 308-paper review queue has no published membership in #1422. Counts below cover the complete training tables.",
+  "bundles": {
+    "v12": {
+      "bundle": "2026-12-17T00-22-52Z",
+      "contributors_sha256": "8a8ccfde3f8b8942ac2dc6fe5658adbb9f06775e8ec39f8644a50015b6a884a2",
+      "n_excluded_short_class_ii_rows": 973,
+      "n_contributor_field_disagreements": 0,
+      "ligand": {
+        "n_relation_rows": 15312,
+        "n_references": 958,
+        "n_named_rows": 15304,
+        "n_object_iris": 22,
+        "n_rows_with_modifications": 735
+      },
+      "tables": {
+        "binding": {
+          "n_relation_rows": 13435,
+          "n_references": 835,
+          "n_named_rows": 13427,
+          "n_object_iris": 16,
+          "n_rows_with_modifications": 573,
+          "n_table_rows": 962109
+        },
+        "other_assays": {
+          "n_relation_rows": 440,
+          "n_references": 197,
+          "n_named_rows": 440,
+          "n_object_iris": 6,
+          "n_rows_with_modifications": 43,
+          "n_table_rows": 26710
+        },
+        "mhc_ligand_ms_observations": {
+          "n_relation_rows": 1437,
+          "n_references": 62,
+          "n_named_rows": 1437,
+          "n_object_iris": 0,
+          "n_rows_with_modifications": 119,
+          "n_table_rows": 6827588
+        },
+        "binding_affinity": {
+          "n_relation_rows": 3743,
+          "n_references": 208,
+          "n_named_rows": 3743,
+          "n_object_iris": 0,
+          "n_rows_with_modifications": 136,
+          "n_table_rows": 342730,
+          "n_rows_by_match_status": {
+            "one": 2010,
+            "none": 1648,
+            "many": 85
+          },
+          "n_single_matches_outside_partition": 0
+        },
+        "pmhc_stability": {
+          "n_relation_rows": 826,
+          "n_references": 133,
+          "n_named_rows": 826,
+          "n_object_iris": 0,
+          "n_rows_with_modifications": 38,
+          "n_table_rows": 28495,
+          "n_rows_by_match_status": {
+            "none": 474,
+            "one": 344,
+            "many": 8
+          },
+          "n_single_matches_outside_partition": 0
+        },
+        "ms_presentation": {
+          "n_relation_rows": 1437,
+          "n_references": 62,
+          "n_named_rows": 1437,
+          "n_object_iris": 0,
+          "n_rows_with_modifications": 119,
+          "n_table_rows": 6809755,
+          "n_rows_by_match_status": {
+            "none": 671,
+            "many": 644,
+            "one": 122
+          },
+          "n_single_matches_outside_partition": 0
+        }
+      },
+      "training": {
+        "n_relation_rows": 6006,
+        "n_references": 380,
+        "n_named_rows": 6006,
+        "n_object_iris": 0,
+        "n_rows_with_modifications": 293,
+        "n_rows_by_match_status": {
+          "none": 2793,
+          "one": 2476,
+          "many": 737
+        }
+      }
+    },
+    "v13": {
+      "bundle": "2026-12-17T21-04-53Z",
+      "contributors_sha256": "b464c461818f649f96d73cf7fa86d74f52ca4dfb3444293c8a5a0da1d99c4d1d",
+      "n_excluded_short_class_ii_rows": 973,
+      "n_contributor_field_disagreements": 0,
+      "ligand": {
+        "n_relation_rows": 15312,
+        "n_references": 958,
+        "n_named_rows": 15304,
+        "n_object_iris": 22,
+        "n_rows_with_modifications": 735
+      },
+      "tables": {
+        "binding": {
+          "n_relation_rows": 13435,
+          "n_references": 835,
+          "n_named_rows": 13427,
+          "n_object_iris": 16,
+          "n_rows_with_modifications": 573,
+          "n_table_rows": 962109
+        },
+        "other_assays": {
+          "n_relation_rows": 440,
+          "n_references": 197,
+          "n_named_rows": 440,
+          "n_object_iris": 6,
+          "n_rows_with_modifications": 43,
+          "n_table_rows": 26710
+        },
+        "mhc_ligand_ms_observations": {
+          "n_relation_rows": 1437,
+          "n_references": 62,
+          "n_named_rows": 1437,
+          "n_object_iris": 0,
+          "n_rows_with_modifications": 119,
+          "n_table_rows": 6827588
+        },
+        "binding_affinity": {
+          "n_relation_rows": 3743,
+          "n_references": 208,
+          "n_named_rows": 3743,
+          "n_object_iris": 0,
+          "n_rows_with_modifications": 136,
+          "n_table_rows": 342730,
+          "n_rows_by_match_status": {
+            "one": 2010,
+            "none": 1648,
+            "many": 85
+          },
+          "n_single_matches_outside_partition": 0
+        },
+        "pmhc_stability": {
+          "n_relation_rows": 826,
+          "n_references": 133,
+          "n_named_rows": 826,
+          "n_object_iris": 0,
+          "n_rows_with_modifications": 38,
+          "n_table_rows": 28489,
+          "n_rows_by_match_status": {
+            "none": 474,
+            "one": 344,
+            "many": 8
+          },
+          "n_single_matches_outside_partition": 0
+        },
+        "ms_presentation": {
+          "n_relation_rows": 1437,
+          "n_references": 62,
+          "n_named_rows": 1437,
+          "n_object_iris": 0,
+          "n_rows_with_modifications": 119,
+          "n_table_rows": 6809755,
+          "n_rows_by_match_status": {
+            "none": 671,
+            "many": 644,
+            "one": 122
+          },
+          "n_single_matches_outside_partition": 0
+        }
+      },
+      "training": {
+        "n_relation_rows": 6006,
+        "n_references": 380,
+        "n_named_rows": 6006,
+        "n_object_iris": 0,
+        "n_rows_with_modifications": 293,
+        "n_rows_by_match_status": {
+          "none": 2793,
+          "one": 2476,
+          "many": 737
+        }
+      }
+    }
+  },
+  "controls": {
+    "n_rows_pmid_17588541": 34,
+    "n_distinct_form_target_pairs_pmid_27143337": 6,
+    "related_candidate_for_assay_12169862": 12169874,
+    "assay_22385078": "missing_name",
+    "n_cross_response_material_leads_pmid_9234479": 43,
+    "n_values_transferred": 0
+  }
+}

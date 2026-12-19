@@ -50,6 +50,13 @@ from .curation import (
 )
 from .peptide_modifications import parse_peptide_modifications
 from .provenance import _parse_standard_assay_id
+from .related_objects import (
+    MATERIAL_COLUMNS,
+    MATERIAL_HEADERS,
+    POSITION_COLUMNS,
+    material_indices,
+    material_values,
+)
 
 # Sentinel so we can tell "user didn't pass mhc_species" apart from
 # "user explicitly passed mhc_species=None (disable filter)".
@@ -144,6 +151,7 @@ _COLUMN_NAMES: dict[str, list[str]] = {
 }
 
 _OPTIONAL_COLUMN_NAMES: dict[str, list[str]] = {
+    **MATERIAL_HEADERS,
     "in_vitro_process_type": [
         "In vitro Process | Process Type",
         "In vitro Process Type",
@@ -466,6 +474,7 @@ _NULLABLE_INT_COLUMNS: frozenset[str] = frozenset(
         "reference_year",
         "epitope_start_pos",
         "epitope_end_pos",
+        *POSITION_COLUMNS,
         "ms_psm_count",
     }
 )
@@ -630,6 +639,11 @@ class _ScanRows:
         for col in _NULLABLE_INT_COLUMNS:
             if col in df.columns:
                 df[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
+        # An entirely absent optional field otherwise infers object in the
+        # frame scanner but nullable text in the partitioned Arrow scanner.
+        for col in MATERIAL_COLUMNS:
+            if col in df and df[col].dtype == object:
+                df[col] = df[col].astype("string")
         return df
 
     def to_arrow_table(
@@ -973,6 +987,7 @@ def _scan_sources_core(
         "epitope_end_pos",
         "iedb_modified_residues",
         "iedb_modifications",
+        *MATERIAL_COLUMNS,
         "source_organism",
         "species",
         "host",
@@ -1042,6 +1057,7 @@ def _scan_sources_core(
         if provenance is not None:
             provenance.register_source(dataset, source_path)
         reader, c, source_bytes, fh = _open_csv(source_path)
+        material_positions = material_indices(c)
         max_column = max(c.values())
         i_iri = c["assay_iri"]
         i_ref_iri = c["ref_iri"]
@@ -1656,6 +1672,7 @@ def _scan_sources_core(
                         )
                 is_predicted_row = restrict_result == "predicted" and not is_monoallelic_flag
                 quant_val = _parse_float(quant_meas) if quant_meas else float("nan")
+                materials = material_values(row, material_positions)
 
                 if per_sample_typings or not fast_path_ok:
                     record: dict = {
@@ -1683,6 +1700,7 @@ def _scan_sources_core(
                         "epitope_end_pos": ep_end_pos,
                         "iedb_modified_residues": iedb_mod_res,
                         "iedb_modifications": iedb_mods,
+                        **dict(zip(MATERIAL_COLUMNS, materials, strict=True)),
                         "source_organism": src_org,
                         "species": species,
                         "host": host,
@@ -1951,6 +1969,7 @@ def _scan_sources_core(
                             ep_end_pos,
                             iedb_mod_res,
                             iedb_mods,
+                            *materials,
                             src_org,
                             species,
                             host,
@@ -2025,6 +2044,7 @@ def _scan_sources_core(
                             ep_end_pos,
                             iedb_mod_res,
                             iedb_mods,
+                            *materials,
                             src_org,
                             species,
                             host,

@@ -362,6 +362,87 @@ the assay ID, row locator and current-ID presence flag. A blank list means
 the captured fields agree. The 1,102 such labels include 107 quantitative
 IEDB labels. Distinct rows stay separate pending evidence of duplication.
 
+## Related experimental material
+
+New ligand builds and their binding affinity, stability and MS presentation
+tables carry the tested form in `epitope_name_raw`, the paper's own label in
+`epitope_reference_name` and the reported target in `reported_mhc_name_raw`.
+The database epitope identifier (`epitope_iri`) and the material identifier
+(`epitope_object_iri`) can belong to different namespaces. Preserve the
+assay IRI and `provenance_id` even when two rows have identical sequences,
+values and targets.
+
+The 15 `related_object_*` columns describe a second material reported by the
+source. They include the relation, name, type, optional IRI, coordinates,
+synonyms, source molecule, parent, organism and species with their identifiers.
+Select on `related_object_epitope_relation` to include unnamed materials.
+The source's mutation, modification and record lineage fields retain their
+own meanings. A relation does not create a second assay or imply a duplicate.
+
+```python
+from hitlist.related_objects import annotate_related_objects
+
+# Supply a complete table or complete references so candidate counts are meaningful.
+review = annotate_related_objects(affinity)
+assert len(review) == len(affinity)
+singles = review.loc[review.related_object_match_status == "one", [
+    "provenance_id", "assay_iri", "related_object_name",
+    "related_candidate_provenance_id", "related_candidate_assay_iri",
+]]
+```
+
+The lookup compares the full tested name, including modification suffixes,
+under the same reference IRI, reported target, method and response. It
+excludes the same observation or assay and conflicting material IRIs.
+`n_related_candidates` distinguishes zero, one and multiple candidates
+(`none`, `one`, `many`). Counts stay null for `no_relation`, `missing_name`
+or `incomplete_context`. Only single matches have candidate links.
+
+For comparisons across responses, use `match_response=False` on one ligand
+table. A link identifies a material for review. For example, 43 comparisons
+in PMID 9234479 point to material reported in Table 1. The comparison
+panels can use different reference values. To retrieve a reported value
+from a particular panel, call
+`reference_measurement(binding, provenance_id, panel="Table 1")` from
+`hitlist.related_objects`. The call requires a unique numeric row with that
+exact `assay_location_in_reference` and returns the entire source observation,
+including any reported operator. It raises `ValueError` for missing or
+ambiguous evidence. It never fills in a comparison's denominator.
+
+### Reading earlier bundles
+
+Frozen releases retain the original source cells in
+`observation_contributors.parquet`. Select a provider and the relevant
+observation keys first. This example uses a bundle directory, the matching
+IEDB CSV and a selection of observations from that bundle.
+
+```python
+import json
+import pandas as pd
+from hitlist.related_objects import project_contributor_materials
+
+meta = json.loads((bundle / "observations_meta.json").read_text())
+source = meta["provenance"]["sources"]["iedb"]
+records = pd.read_parquet(
+    bundle / "observation_contributors.parquet",
+    filters=[("source_dataset", "=", "iedb"),
+             ("provenance_id", "in", observations.provenance_id.unique().tolist())],
+)
+materials = project_contributor_materials(
+    records, source_csv=iedb_csv, source_sha256=source["sha256"]
+)
+```
+
+The helper checks the CSV digest and resolves the two header rows. It
+reads values from the captured contributor cells and retains `source_row`
+and `source_record_id`. For captures that already map the Related Object
+section, pass just `records`. A single observation can have several
+contributors. Keep them as separate evidence. For direct IEDB observations,
+the owning record has `provenance_id == "observation:" + source_record_id`.
+Check uniqueness before joining by `provenance_id` to avoid multiplying
+measurements.
+
+
 ## Quantitative binding affinity (`nM`)
 
 `qualify_binding_measurements` classifies binding rows without dropping any rows,
