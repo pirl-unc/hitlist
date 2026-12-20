@@ -15,6 +15,35 @@ top-level `hitlist`) accepts either an in-memory `DataFrame` or a verified
 `TrainingTableSelection(accepted, excluded, summary)` tuple conserving 100% of
 candidate observations across `accepted` and `excluded`.
 
+## Short class II binding review
+
+From 2.172.0, rebuild observations from registered sources with
+`hitlist build mhc-bundle` to recover short class II binding assays.
+The flag on older indexes can describe only the rows still present.
+
+```python
+import hitlist
+
+binding = hitlist.load_mhc_binding(mhc_class="II")
+review = binding.loc[binding["is_short_class_ii_binding"]]
+selection = hitlist.prepare_affinity_training_data(review, species=None)
+print(selection.excluded["exclusion_reason"].value_counts())
+```
+
+`generate_training_table` is a mixed evidence export and retains these
+rows. The clean binding dataset, affinity and stability selectors and
+default training corpus hold them out. An otherwise eligible row has
+reason `short_class_ii_binding_review`. Other failures keep their specific
+reason, so use the flag to count the entire review population.
+
+After checking an individual assay against the source, pass its full IRI
+in `reviewed_short_class_ii_assay_iris` to `prepare_affinity_training_data`
+or `prepare_stability_training_data`. This clears only the length review.
+It leaves peptide bounds, endpoint, units, operator policy, modifications
+and target checks in place. The flag stays true on accepted rows.
+For example, IEDB assays 205899 and 205900 report 82 and 197 nM with blank
+operators. Retention leaves both operators unreported.
+
 ## Counting verified measurements once
 
 Since 2.166.0, the narrow loaders keep every eligible observation by default.

@@ -49,7 +49,7 @@ from .curation import (
     normalize_species,
     resolve_allele_identity,
 )
-from .ligand_types import peptide_exclusions
+from .ligand_types import peptide_exclusions, short_class_ii_mask
 from .lineage import (
     APPLICABILITY_COLUMNS,
     LINEAGE_COLUMNS,
@@ -504,6 +504,7 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
     if n_rows == 0:
         from .binding_assay_context import TARGET_REVIEW_COLUMNS, UNIT_REVIEW_COLUMNS
 
+        result["is_short_class_ii_binding"] = pd.Series(dtype=bool)
         result["binding_endpoint_family"] = pd.Series(dtype="string")
         result["standardized_value"] = pd.Series(dtype="float64")
         result["standardized_unit"] = pd.Series(dtype="string")
@@ -519,6 +520,13 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
         return result
 
     _standardize_binding_values(result)
+    short = short_class_ii_mask(result)
+    if "is_short_class_ii_binding" in result:
+        # Keep a review hold even if a projection lost its class metadata.
+        short |= result["is_short_class_ii_binding"].astype("boolean").fillna(False)
+    result["is_short_class_ii_binding"] = (
+        short & result["binding_endpoint_family"].ne("not_binding")
+    ).astype(bool)
     if "method_review_status" not in result.columns and any(
         col in result.columns for col in ("reference_iri", "submission_id", "assay_comments")
     ):
@@ -573,6 +581,7 @@ def _prepare_quantitative_binding_task(
     require_positive_values: bool,
     exclude_unit_suspect: bool = False,
     exclude_benchmark_partitions: Iterable[str] | None = None,
+    reviewed_short_class_ii_assay_iris: Iterable[str] = (),
     prequalified: pd.DataFrame | None = None,
     prequalified_bundle_info: dict[str, object] | None = None,
     include_excluded: bool = True,
@@ -588,6 +597,8 @@ def _prepare_quantitative_binding_task(
 
     if prequalified is not None:
         qualified = prequalified
+        if "is_short_class_ii_binding" not in qualified:
+            qualified = qualified.assign(is_short_class_ii_binding=short_class_ii_mask(qualified))
         bundle_info = prequalified_bundle_info
     else:
         df, bundle_info = _load_source_frame(source, default_evidence_kind="binding")
@@ -624,6 +635,7 @@ def _prepare_quantitative_binding_task(
                 *KIM2014_PROVENANCE_COLUMNS,
                 *MATERIAL_CONTEXT,
                 *ASSAY_TYPE_COLUMNS,
+                "is_short_class_ii_binding",
                 "source",
                 "response_measured",
                 "assay_comments",
@@ -810,6 +822,16 @@ def _prepare_quantitative_binding_task(
     resolved_classes: list[str] = []
     resolved_species: list[str] = []
 
+    # Review clears only the length hold. Keep any more specific exclusion
+    # (e.g. missing unit or wrong endpoint) and the original flag on the row.
+    pending_review = qualified["is_short_class_ii_binding"].astype(bool)
+    if isinstance(reviewed_short_class_ii_assay_iris, str):
+        reviewed_short_class_ii_assay_iris = (reviewed_short_class_ii_assay_iris,)
+    reviewed = {iri.strip() for iri in reviewed_short_class_ii_assay_iris if iri.strip()}
+    if reviewed and "assay_iri" in qualified:
+        pending_review = pending_review & ~qualified["assay_iri"].isin(reviewed)
+    pending = pending_review.to_numpy(dtype=bool)
+
     for idx, (raw_rest, pep) in enumerate(zip(restrictions.tolist(), peptides.tolist())):
         fam = families[idx]
         if non_pep[idx] or discontinuous[idx]:
@@ -953,7 +975,7 @@ def _prepare_quantitative_binding_task(
             resolved_species.append("")
             continue
 
-        reasons.append("")
+        reasons.append("short_class_ii_binding_review" if pending[idx] else "")
         resolved_alleles.append(allele)
         completeness_vals.append(comp)
         resolved_classes.append(a_cls)
@@ -1145,6 +1167,7 @@ def prepare_affinity_training_data(
     max_peptide_length: int = 45,
     exclude_unit_suspect: bool = False,
     exclude_benchmark_partitions: Iterable[str] | None = None,
+    reviewed_short_class_ii_assay_iris: Iterable[str] = (),
     prequalified: pd.DataFrame | None = None,
     prequalified_bundle_info: dict[str, object] | None = None,
     include_excluded: bool = True,
@@ -1172,6 +1195,10 @@ def prepare_affinity_training_data(
         When ``True``, restricts to two-field human classical class-Ia proteins
         accepted by MHCflurry ``Class1AffinityPredictor`` (recommend pairing
         with ``min_peptide_length=5, max_peptide_length=15``).
+    reviewed_short_class_ii_assay_iris
+        Individual assay IRIs whose short class II binding evidence has been
+        reviewed. By default all such rows are held out. Every other check
+        still applies, including the specified peptide length bounds.
     allow_unpaired_class_ii_chains
         When ``False`` (default), single-chain DP/DQ rows lacking their
         polymorphic partner chain are routed to ``excluded`` rather than
@@ -1208,6 +1235,7 @@ def prepare_affinity_training_data(
         require_positive_values=True,
         exclude_unit_suspect=exclude_unit_suspect,
         exclude_benchmark_partitions=exclude_benchmark_partitions,
+        reviewed_short_class_ii_assay_iris=reviewed_short_class_ii_assay_iris,
         prequalified=prequalified,
         prequalified_bundle_info=prequalified_bundle_info,
         include_excluded=include_excluded,
@@ -1230,12 +1258,15 @@ def prepare_stability_training_data(
     max_peptide_length: int = 45,
     exclude_unit_suspect: bool = False,
     exclude_benchmark_partitions: Iterable[str] | None = None,
+    reviewed_short_class_ii_assay_iris: Iterable[str] = (),
     prequalified: pd.DataFrame | None = None,
     prequalified_bundle_info: dict[str, object] | None = None,
     include_excluded: bool = True,
 ) -> TrainingTableSelection:
     """Prepare pMHC stability rows (half-life in ``min``, Tm in ``celsius``) for Presto.
 
+    Short class II assays require individual review via
+    ``reviewed_short_class_ii_assay_iris`` as in :func:`prepare_affinity_training_data`.
     Operators follow :func:`prepare_affinity_training_data`, including blank
     preservation by default and exact-only selection with ``allow_censored=False``.
 
@@ -1277,6 +1308,7 @@ def prepare_stability_training_data(
         require_positive_values=False,
         exclude_unit_suspect=exclude_unit_suspect,
         exclude_benchmark_partitions=exclude_benchmark_partitions,
+        reviewed_short_class_ii_assay_iris=reviewed_short_class_ii_assay_iris,
         prequalified=prequalified,
         prequalified_bundle_info=bundle_info,
         include_excluded=include_excluded,

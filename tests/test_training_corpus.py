@@ -452,6 +452,65 @@ def test_derive_lod_basis_explicit_categories() -> None:
     assert set(basis) <= LOD_BASIS_VALUES
 
 
+def test_short_class_ii_evidence_requires_individual_review(tmp_path: Path) -> None:
+    from hitlist import (
+        load_binding_dataset,
+        prepare_affinity_training_data,
+        prepare_stability_training_data,
+    )
+
+    bundle, pa_path, qms_path = _write_synthetic_bundle(tmp_path)
+    path = bundle / "binding.parquet"
+    original = pd.read_parquet(path)
+    short = original.assign(
+        mhc_class="II",
+        mhc_restriction="HLA-DRB1*07:01",
+        assay_iri=["urn:affinity", "urn:stability"],
+        provenance_id=["short:1", "short:2"],
+    )
+    # Exercise a legacy index with no stored flag.
+    pd.concat([original, short], ignore_index=True).to_parquet(path, index=False)
+    assert load_binding_dataset(bundle=bundle, mhc_class="II").empty
+    assert len(load_binding_dataset(bundle=bundle, mhc_class="II", clean=False)) == 2
+
+    out = tmp_path / "exported"
+    export_training_corpus(
+        out, bundle_dir=bundle, processing_assays_file=pa_path, quantitative_ms_file=qms_path
+    )
+    summaries = json.loads((out / "exclusion_summary.json").read_text())
+    for name in ("binding_affinity", "pmhc_stability"):
+        assert summaries[name]["by_exclusion_reason"]["short_class_ii_binding_review"] == 1
+        assert pd.read_parquet(out / f"{name}.parquet").mhc_class.tolist() == ["I"]
+
+    # Neither allowing the length nor reviewing another assay clears the hold.
+    held = prepare_affinity_training_data(
+        short, min_peptide_length=1, reviewed_short_class_ii_assay_iris=["urn:stability"]
+    )
+    assert held.accepted.empty
+    assert held.excluded.is_short_class_ii_binding.all()
+    assert held.excluded.exclusion_reason.tolist() == [
+        "short_class_ii_binding_review",
+        "endpoint_not_selected:half_life",
+    ]
+    missing = short.iloc[:1].assign(assay_iri="urn:no-unit", measurement_units="")
+    blank = short.iloc[:1].assign(assay_iri="", measurement_inequality="")
+    cases = pd.concat([short, missing, blank], ignore_index=True)
+    reviewed = prepare_affinity_training_data(
+        cases, reviewed_short_class_ii_assay_iris=cases.assay_iri
+    )
+    assert reviewed.accepted.assay_iri.tolist() == ["urn:affinity"]
+    assert reviewed.accepted.is_short_class_ii_binding.all()
+    assert reviewed.excluded.exclusion_reason.tolist() == [
+        "endpoint_not_selected:half_life",
+        "missing_unit",
+        "short_class_ii_binding_review",
+    ]
+    stability = prepare_stability_training_data(
+        short, reviewed_short_class_ii_assay_iris="urn:stability"
+    )
+    assert stability.accepted.assay_iri.tolist() == ["urn:stability"]
+
+
 def test_source_ligand_type_controls_single_chain_training(tmp_path: Path) -> None:
     """Even canonical names and a stale false flag must respect explicit types."""
     from hitlist.bundle_tables import build_alleles_table

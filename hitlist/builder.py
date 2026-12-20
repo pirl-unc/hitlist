@@ -63,7 +63,7 @@ from .dataset import (
     dataset_snapshot,
 )
 from .downloads import data_dir
-from .ligand_types import NONLINEAR_TYPES, annotate_ligands, ligand_types
+from .ligand_types import annotate_ligands, short_class_ii_mask
 from .parquet_io import atomic_write_parquet, concat_non_empty
 
 #: Schema/semantic contract for observations + binding artifacts. Metadata
@@ -83,7 +83,8 @@ from .parquet_io import atomic_write_parquet, concat_non_empty
 #: 9: Positive MS modality, separate other-assay retention and provenance (#644).
 #: 10: Established positive outcomes; unknown MS results remain other evidence (#665).
 #: 11: CEDAR mutation claims, antigen expression provenance and derived primary serotype.
-_OBSERVATIONS_ARTIFACT_VERSION = 11
+#: 12: Short class II binding measurements retained with a review flag (#1470).
+_OBSERVATIONS_ARTIFACT_VERSION = 12
 
 
 def _source_paths() -> dict[str, Path]:
@@ -955,21 +956,8 @@ def _drop_masked_rows(
 
 
 def _drop_short_mhc2_rows(df: pd.DataFrame, label: str) -> pd.DataFrame:
-    """Drop ``mhc_class == "II"`` rows with peptides shorter than 12 aa.
-
-    MHC-II binding requires ~12-25 aa peptides; 8-11 aa rows annotated
-    as class II are overwhelmingly IEDB import errors (e.g. HLA Ligand
-    Atlas PMID 33858848 attributing class-I elutions to the class-II
-    bucket).  Prints the drop count and top-5 PMIDs affected so the
-    curator can audit.  See pirl-unc/hitlist#122.
-    """
-    if df.empty or "mhc_class" not in df.columns or "peptide" not in df.columns:
-        return df
-    mask = (df["mhc_class"] == "II") & (df["peptide"].str.len() < 12)
-    # The number of characters in a chemical or multichain name is not a
-    # peptide length. Preserve the historical rule for untyped rows (#1640).
-    if mask.any():
-        mask &= ~ligand_types(df).isin(NONLINEAR_TYPES)
+    """Apply the short elution QC rule to MS observations only (#122)."""
+    mask = short_class_ii_mask(df)
     return _drop_masked_rows(df, mask, label, "short MHC-II rows", "peptide < 12 aa, #122")
 
 
@@ -1510,10 +1498,10 @@ def _build_observations(
         )
         del retained_sys
 
-    # Drop short MHC-II rows (#122) — biologically implausible, and
-    # overwhelmingly IEDB import errors (e.g. HLA Ligand Atlas 9-mers).
+    # Short class II elutions fail MS QC (#122). Keep binding panel cells,
+    # including negatives and modified materials, for separate review (#1470).
     obs = _drop_short_mhc2_rows(obs, "MS observations")
-    binding = _drop_short_mhc2_rows(binding, "binding")
+    binding["is_short_class_ii_binding"] = short_class_ii_mask(binding)
 
     # Honor the curated exclude_from_ms flag (#444).  Applied to the MS
     # frame only and deliberately not to ``binding`` — ``binding`` is the
