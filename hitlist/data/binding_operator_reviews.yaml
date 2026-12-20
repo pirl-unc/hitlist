@@ -1,7 +1,8 @@
 # #1392. csv_* is shared by the two agreeing public CSV snapshots.
 # API responses captured 2026-12-18 UTC. The upper-bound digest also matches 2026-12-17.
-revision: iedb_operators_2026_12_18
-comparison_sha256: 35fc84afdc8fd231457c165685a8dba2cf4a5870763d8e86234601f8b084eeff
+# #1646 adds ten API upper bounds on short cells that had no v12 row.
+revision: iedb_operators_2026_12_20
+comparison_sha256: 1a0770547158aa6670a22c02371f0e2c6c99e3c033e7c6e7063b3506b62dd5b4
 sources:
   bulk_url: https://www.iedb.org/downloader.php?file_name=doc/mhc_ligand_full_single_file.zip
   frozen_csv_sha256: 95fbea01cedf3c2dc8127d62f628aaccf6090d10bd1f2ebcfc5d44717da7b3c3

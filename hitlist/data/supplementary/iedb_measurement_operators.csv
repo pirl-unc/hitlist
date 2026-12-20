@@ -1915,3 +1915,13 @@ assay_id,reference_id,pmid,measurement_kind,csv_operator,csv_value,csv_unit,api_
 22963395,1045946,40014015,thermal_stability,,60.0,°C,<,60.0,°C,=,60.0,celsius,train,provider_only,,
 22963401,1045946,40014015,thermal_stability,,60.0,°C,<,60.0,°C,=,60.0,celsius,train,provider_only,,
 22963406,1045946,40014015,thermal_stability,,60.0,°C,<,60.0,°C,=,60.0,celsius,train,provider_only,,
+1680943,1016693,10352259,half_life,,60.0,min,<,60.0,min,,,,,provider_only,,"Table I row 8, half-time, note a (verify printed glyph)"
+1680958,1016693,10352259,half_life,,60.0,min,<,60.0,min,,,,,provider_only,,"Table I row 23, half-time, note a (verify printed glyph)"
+1680965,1016693,10352259,half_life,,60.0,min,<,60.0,min,,,,,provider_only,,"Table I row 30, half-time, note a (verify printed glyph)"
+1680967,1016693,10352259,half_life,,60.0,min,<,60.0,min,,,,,provider_only,,"Table I row 32, half-time, note a (verify printed glyph)"
+1680969,1016693,10352259,half_life,,60.0,min,<,60.0,min,,,,,provider_only,,"Table I row 34, half-time, note a (verify printed glyph)"
+1772378,1017533,12161025,ic50,,250.0,nM,<,250.0,nM,,,,,provider_only,,"Table 1B, bP2 60–70, section 2.2 (verify printed glyph)"
+1772380,1017533,12161025,ic50,,2000.0,nM,<,2000.0,nM,,,,,provider_only,,"Table 1B, bP2 62–70, section 2.2 (verify printed glyph)"
+1772381,1017533,12161025,ic50,,500.0,nM,<,500.0,nM,,,,,provider_only,,"Table 1B, bP2 60–69, section 2.2 (verify printed glyph)"
+1772382,1017533,12161025,ic50,,1000.0,nM,<,1000.0,nM,,,,,provider_only,,"Table 1B, bP2 61–69, section 2.2 (verify printed glyph)"
+1772384,1017533,12161025,ic50,,64000.0,nM,<,64000.0,nM,,,,,provider_only,,"Table 1B, bP2 63–69, section 2.2 (verify printed glyph)"

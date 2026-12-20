@@ -38,6 +38,7 @@ import pandas as pd
 from mhcgnomes import Allele, Pair
 
 from .assays import ASSAY_TYPE_COLUMNS
+from .binding_panels import PANEL_REVIEW_COLUMNS, annotate_binding_panels
 from .conditions import CONDITION_COLUMNS
 from .curation import (
     _cached_parse,
@@ -49,7 +50,7 @@ from .curation import (
     normalize_species,
     resolve_allele_identity,
 )
-from .ligand_types import peptide_exclusions, short_class_ii_mask
+from .ligand_types import peptide_exclusions
 from .lineage import (
     APPLICABILITY_COLUMNS,
     LINEAGE_COLUMNS,
@@ -504,7 +505,7 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
     if n_rows == 0:
         from .binding_assay_context import TARGET_REVIEW_COLUMNS, UNIT_REVIEW_COLUMNS
 
-        result["is_short_class_ii_binding"] = pd.Series(dtype=bool)
+        annotate_binding_panels(result)
         result["binding_endpoint_family"] = pd.Series(dtype="string")
         result["standardized_value"] = pd.Series(dtype="float64")
         result["standardized_unit"] = pd.Series(dtype="string")
@@ -520,13 +521,7 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
         return result
 
     _standardize_binding_values(result)
-    short = short_class_ii_mask(result)
-    if "is_short_class_ii_binding" in result:
-        # Keep a review hold even if a projection lost its class metadata.
-        short |= result["is_short_class_ii_binding"].astype("boolean").fillna(False)
-    result["is_short_class_ii_binding"] = (
-        short & result["binding_endpoint_family"].ne("not_binding")
-    ).astype(bool)
+    annotate_binding_panels(result)
     if "method_review_status" not in result.columns and any(
         col in result.columns for col in ("reference_iri", "submission_id", "assay_comments")
     ):
@@ -596,9 +591,8 @@ def _prepare_quantitative_binding_task(
         raise ValueError("endpoints must be nonempty")
 
     if prequalified is not None:
-        qualified = prequalified
-        if "is_short_class_ii_binding" not in qualified:
-            qualified = qualified.assign(is_short_class_ii_binding=short_class_ii_mask(qualified))
+        qualified = prequalified.copy(deep=False)
+        annotate_binding_panels(qualified)
         bundle_info = prequalified_bundle_info
     else:
         df, bundle_info = _load_source_frame(source, default_evidence_kind="binding")
@@ -629,6 +623,7 @@ def _prepare_quantitative_binding_task(
                 *CENSOR_REVIEW_COLUMNS,
                 *CONDITION_REVIEW_COLUMNS,
                 *OPERATOR_COLUMNS,
+                *PANEL_REVIEW_COLUMNS,
                 *UNIT_REVIEW_COLUMNS,
                 *TARGET_REVIEW_COLUMNS,
                 *NETMHCSTABPAN_PROVENANCE_COLUMNS,
@@ -824,7 +819,9 @@ def _prepare_quantitative_binding_task(
 
     # Review clears only the length hold. Keep any more specific exclusion
     # (e.g. missing unit or wrong endpoint) and the original flag on the row.
-    pending_review = qualified["is_short_class_ii_binding"].astype(bool)
+    pending_review = qualified["is_short_class_ii_binding"].astype(bool) & ~qualified[
+        "panel_review_status"
+    ].eq("verified_numeric")
     if isinstance(reviewed_short_class_ii_assay_iris, str):
         reviewed_short_class_ii_assay_iris = (reviewed_short_class_ii_assay_iris,)
     reviewed = {iri.strip() for iri in reviewed_short_class_ii_assay_iris if iri.strip()}
@@ -1196,8 +1193,8 @@ def prepare_affinity_training_data(
         accepted by MHCflurry ``Class1AffinityPredictor`` (recommend pairing
         with ``min_peptide_length=5, max_peptide_length=15``).
     reviewed_short_class_ii_assay_iris
-        Individual assay IRIs whose short class II binding evidence has been
-        reviewed. By default all such rows are held out. Every other check
+        Additional individually reviewed short class II assays. By default
+        only matching verified numeric cells clear the hold. Every other check
         still applies, including the specified peptide length bounds.
     allow_unpaired_class_ii_chains
         When ``False`` (default), single-chain DP/DQ rows lacking their

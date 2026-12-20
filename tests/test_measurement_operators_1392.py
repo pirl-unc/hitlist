@@ -42,10 +42,22 @@ def test_comparison_scope_and_held_out_rows():
     q = qualify_binding_measurements(raw).set_index("evidence_row_id")
     assert q.operator_review_revision.eq(revision).all()
     assert q.measurement_inequality.eq(evidence.csv_operator).all()
-    assert q.standardized_value.eq(evidence.v12_value.astype(float)).all()
-    assert q.standardized_unit.eq(evidence.v12_unit).all()
+    assert q.standardized_value.eq(evidence.csv_value.astype(float)).all()
+    assert q.standardized_unit.eq(evidence.csv_unit.replace({"°C": "celsius"})).all()
     assert q.provider_measurement_inequality.eq(evidence.api_operator).all()
     assert q.reviewed_measurement_inequality.eq(evidence.reviewed_operator).all()
+    # Keep the original v12 comparison distinct from the ten source-only
+    # upper bounds recovered after #1470. Never invent a v12 value or split.
+    recovered = evidence.v12_split.eq("")
+    assert recovered.sum() == 10
+    assert evidence.loc[recovered, ["v12_operator", "v12_value", "v12_unit"]].eq("").all().all()
+    assert q.loc[recovered, "operator_review_status"].eq("provider_only").all()
+    assert q.loc[recovered, "provider_measurement_inequality"].eq("<").all()
+    assert q.loc[recovered, "normalized_inequality"].eq("").all()
+    q = q.loc[~recovered]
+    evidence = evidence.loc[~recovered]
+    assert q.standardized_value.eq(evidence.v12_value.astype(float)).all()
+    assert q.standardized_unit.eq(evidence.v12_unit).all()
     differences = evidence.api_operator.isin(["<", "<="])
     affected = evidence[differences]
     assert len(affected) == 1847
