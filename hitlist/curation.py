@@ -2420,18 +2420,9 @@ def is_xenograft(source_organism: str, host: str, mhc_species: str) -> bool:
 
 # ── Restrictions outside peptide-MHC presentation (#228, #230) ───────────
 #
-# CD1, MR1, MIC, ULBP, RAET1, NKG2, and HFE are not peptide presenters.
-# CD1 (a/b/c/d/e) presents lipids and glycolipids to NKT and CD1-restricted
-# T cells; MR1 presents riboflavin-derived small-molecule metabolites to MAIT
-# cells; MICA/MICB/RAET1/ULBP are stress-induced ligands for the NKG2D
-# activating receptor on NK cells; HFE is involved in iron regulation.
-#
-# IEDB curates these alongside peptide-MHC rows but populates the
-# ``peptide`` column with chemical names ("L-idopyranose 6-monomycolate")
-# or compound identifiers ("HS44") rather than amino-acid sequences.
-# Downstream consumers iterating ``observations.parquet`` for peptide-level
-# work (motif analyses, length distributions, source-protein mapping,
-# peptide-prediction models) silently produce nonsense on these rows.
+# This list describes restriction context only. The same systems can carry
+# source records labelled as linear peptides. Conversely a chemical can have
+# a classical HLA restriction. Read the Epitope object type independently.
 #
 # H2-M3 is intentionally excluded — it IS a class Ib peptide presenter
 # (N-formyl peptides), so its single row in the corpus carries a real
@@ -2468,10 +2459,11 @@ def is_non_peptide_ligand(mhc_restriction: str) -> bool:
     Classical and class-Ib peptide presenters (HLA-A/B/C/E/F/G, H2-K/D/L,
     H2-Q*, H2-T*, H2-M3, Patr-AL, BoLA-*) are not flagged.
 
-    Rows flagged here carry lipid, glycolipid, or small-molecule
-    identifiers in the ``peptide`` column, not amino-acid sequences.
-    Default ``load_observations`` behavior excludes them; opt-in via
-    ``exclude_non_peptide_ligand=False``.
+    This historical helper describes only the restriction system. The
+    ``is_non_peptide_restriction`` column preserves that result. Use
+    ``ligand_type`` for the reported material, which can be a linear peptide
+    even under a flagged restriction. The loader's default exclusion also
+    covers explicitly non-peptidic material under other restrictions (#1403).
 
     Cached on the unique mhc_restriction vocabulary (~hundreds of values
     across millions of rows).

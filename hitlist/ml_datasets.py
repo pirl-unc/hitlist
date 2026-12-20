@@ -40,6 +40,7 @@ from .bundle_tables import (
 from .dataset import bundle_path, dataset_path, dataset_snapshot
 from .downloads import data_dir
 from .host_flanks import attach_host_flanks
+from .ligand_types import single_chain_exclusion_mask
 from .measurements import deduplicate_measurements
 from .model_training import MOLAR_AFFINITY_ENDPOINTS, qualify_binding_measurements
 
@@ -128,7 +129,8 @@ def load_binding_dataset(
     if clean:
         pep = _str_series(df, "peptide")
         mask = pep.str.match(_CANONICAL_PEPTIDE_RE, na=False)
-        for flag in ("has_ptm", "is_non_peptide_ligand", "is_potential_contaminant"):
+        mask &= ~single_chain_exclusion_mask(df)
+        for flag in ("has_ptm", "is_potential_contaminant"):
             if flag in df.columns:
                 mask &= ~_bool_series(df, flag)
         if "allele_resolution" in df.columns:
@@ -259,7 +261,8 @@ def load_ms_dataset(
     if clean:
         pep = _str_series(df, "peptide")
         mask = pep.str.match(_CANONICAL_PEPTIDE_RE, na=False)
-        for flag in ("has_ptm", "is_non_peptide_ligand", "is_potential_contaminant"):
+        mask &= ~single_chain_exclusion_mask(df)
+        for flag in ("has_ptm", "is_potential_contaminant"):
             if flag in df.columns:
                 mask &= ~_bool_series(df, flag)
         aset = _str_series(df, "mhc_allele_set")

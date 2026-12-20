@@ -3705,6 +3705,7 @@ def generate_observations_table(
     apm_only: bool = False,
     columns: list[str] | None = None,
     *,
+    ligand_type: str | list[str] | None = None,
     source_species: str | list[str] | None = None,
     host_species: str | list[str] | None = None,
     exclude_chimeric: bool = False,
@@ -3840,6 +3841,8 @@ def generate_observations_table(
     if exclude_class_label_implausible:
         obs_filters["exclude_class_label_implausible"] = True
     obs_filters["exclude_non_peptide_ligand"] = exclude_non_peptide_ligand
+    if ligand_type is not None:
+        obs_filters["ligand_type"] = ligand_type
     obs = load_observations(**obs_filters)
 
     # ── Backstop: ensure ``""`` is a valid category on every categorical
@@ -4178,6 +4181,7 @@ def generate_ms_observations_table(
     apm_only: bool = False,
     columns: list[str] | None = None,
     *,
+    ligand_type: str | list[str] | None = None,
     source_species: str | list[str] | None = None,
     host_species: str | list[str] | None = None,
     exclude_chimeric: bool = False,
@@ -4217,6 +4221,7 @@ def generate_ms_observations_table(
         exclude_class_label_suspect=exclude_class_label_suspect,
         exclude_class_label_implausible=exclude_class_label_implausible,
         exclude_non_peptide_ligand=exclude_non_peptide_ligand,
+        ligand_type=ligand_type,
         apm_only=apm_only,
         columns=columns,
     )
@@ -4249,6 +4254,7 @@ def generate_binding_table(
     exclude_non_peptide_ligand: bool = True,
     columns: list[str] | None = None,
     *,
+    ligand_type: str | list[str] | None = None,
     exclude_class_label_suspect: bool = False,
     exclude_class_label_implausible: bool = False,
     source_species: str | list[str] | None = None,
@@ -4403,6 +4409,8 @@ def generate_binding_table(
     if exclude_class_label_implausible:
         bind_filters["exclude_class_label_implausible"] = True
     bind_filters["exclude_non_peptide_ligand"] = exclude_non_peptide_ligand
+    if ligand_type is not None:
+        bind_filters["ligand_type"] = ligand_type
 
     df = load_binding(**bind_filters)
 
@@ -4941,27 +4949,10 @@ def _apply_training_defaults(df: pd.DataFrame) -> pd.DataFrame:
     elif "is_engineered_mhc" not in result.columns:
         result["is_engineered_mhc"] = False
 
-    # Derive ``is_non_peptide_ligand`` from ``mhc_restriction`` (#228).  Both
-    # observations.parquet and binding.parquet carry this column post-#228,
-    # and :func:`_load_peptide_index` already materializes it at load time;
-    # this third derivation is the deliberate safety net for mixed exports
-    # (MS + binding concat) and for any caller that hands us a frame
-    # assembled outside the loader path. All three sites share the same
-    # ``is_non_peptide_ligand`` helper, so the result is invariant — see
-    # the load-time comment in ``observations.py`` for the full rationale.
-    if "mhc_restriction" in result.columns:
-        from .curation import is_non_peptide_ligand
+    # Mixed exports need both the source object type and restriction context.
+    from .ligand_types import annotate_ligands
 
-        uniq = result["mhc_restriction"].dropna().unique()
-        if len(uniq):
-            flag_map = {str(a): is_non_peptide_ligand(a) for a in uniq}
-            result["is_non_peptide_ligand"] = (
-                result["mhc_restriction"].map(flag_map).astype("boolean").fillna(False).astype(bool)
-            )
-        else:
-            result["is_non_peptide_ligand"] = False
-    elif "is_non_peptide_ligand" not in result.columns:
-        result["is_non_peptide_ligand"] = False
+    annotate_ligands(result)
 
     result["matched_sample_count"] = result["matched_sample_count"].astype(int)
     result["has_peptide_level_allele"] = result["has_peptide_level_allele"].astype(bool)
@@ -5136,6 +5127,7 @@ def generate_training_table(
     columns: list[str] | None = None,
     explode_mappings: bool | None = None,
     *,
+    ligand_type: str | list[str] | None = None,
     assay_method: str | list[str] | None = None,
     response_measured: str | list[str] | None = None,
     measurement_units: str | list[str] | None = None,
@@ -5227,8 +5219,11 @@ def generate_training_table(
         (class-I >=18aa or <=7aa, class-II <=4aa or >=45aa), keeping
         borderline and suspect rows.
     exclude_non_peptide_ligand
-        Exclude CD1 / MR1 / MIC rows whose "peptide" is a chemical name
-        rather than a sequence.  Defaults to True.
+        Exclude explicitly non-peptidic material and non-peptide restriction
+        systems. Defaults to True.
+    ligand_type
+        Restrict to the selected source material types. Pass
+        ``exclude_non_peptide_ligand=False`` for full evidence review.
 
     All other filter parameters are forwarded unchanged to
     :func:`generate_observations_table` and :func:`generate_binding_table`;
@@ -5277,6 +5272,7 @@ def generate_training_table(
         "exclude_class_label_suspect": exclude_class_label_suspect,
         "exclude_class_label_implausible": exclude_class_label_implausible,
         "exclude_non_peptide_ligand": exclude_non_peptide_ligand,
+        "ligand_type": ligand_type,
     }
 
     parts: list[pd.DataFrame] = []

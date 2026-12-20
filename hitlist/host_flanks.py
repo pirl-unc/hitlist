@@ -45,6 +45,7 @@ from .bundle_tables import (
 )
 from .dataset import bundle_path, dataset_path, dataset_snapshot
 from .downloads import data_dir, list_proteomes, lookup_proteome
+from .ligand_types import single_chain_exclusion_mask
 from .parquet_io import atomic_write_parquet
 
 _PROTEOME_REGISTRY_COLUMNS: tuple[str, ...] = (
@@ -840,7 +841,8 @@ def load_flanked_ligands(
     if clean and not df.empty:
         pep = _str_series(df, "peptide")
         mask = pep.str.match(_CANONICAL_PEPTIDE_RE, na=False)
-        for flag in ("has_ptm", "is_non_peptide_ligand", "is_potential_contaminant"):
+        mask &= ~single_chain_exclusion_mask(df)
+        for flag in ("has_ptm", "is_potential_contaminant"):
             if flag in df.columns:
                 mask &= ~df[flag].fillna(False).astype(bool)
         df = df[mask].copy()

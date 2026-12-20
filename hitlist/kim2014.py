@@ -64,6 +64,7 @@ from .curation import (
     resolve_mhc_annotation,
     restriction_evidence_for_row,
 )
+from .ligand_types import single_chain_exclusion_mask
 from .managed_assets import check_cache_path
 from .peptide_modifications import parse_peptide_modifications
 from .provenance import file_digest
@@ -641,9 +642,9 @@ def _binding_candidates(frame: pd.DataFrame | None) -> dict[tuple[str, str], lis
         return groups
     units = _tokens(frame, "measurement_units")
     keep = units.isin(_MOLAR_FACTORS_TO_NM) & _tokens(frame, "source").isin(["", "iedb", "cedar"])
-    for flag in ("has_ptm", "is_non_peptide_ligand"):
-        if flag in frame:
-            keep &= ~frame[flag].astype("boolean").fillna(False)
+    keep &= ~single_chain_exclusion_mask(frame)
+    if "has_ptm" in frame:
+        keep &= ~frame["has_ptm"].astype("boolean").fillna(False)
     positions = np.flatnonzero(keep)
     if not len(positions):
         return groups
