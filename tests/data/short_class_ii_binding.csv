@@ -1,0 +1,163 @@
+assay_id,pmid,epitope_name,mhc_restriction,mhc_class,assay_method,response_measured,qualitative_measurement,measurement_inequality,quantitative_measurement,measurement_units,assay_location_in_reference
+1797951,10231540,PKYVKQNTLKLAT,HLA-DR1,II,purified MHC/competitive/fluorescence,dissociation constant KD,Positive,=,34,nM,Figure 1
+1797955,10231540,VGSDWRFLRGYHQYA,HLA-DR1,II,purified MHC/competitive/fluorescence,dissociation constant KD,Positive,=,41,nM,Figure 1
+1797956,10231540,KMRMATPLLMQALPM,HLA-DR1,II,purified MHC/competitive/fluorescence,dissociation constant KD,Positive,=,25,nM,Figure 1
+1797959,10231540,AAYAAAAAAKAAA,HLA-DR1,II,purified MHC/competitive/fluorescence,dissociation constant KD,Positive,=,100,nM,Figure 1
+1797960,10231540,YRAL,HLA-DR1,II,purified MHC/competitive/fluorescence,dissociation constant KD,Positive-Low,=,16000,nM,Figure 1
+1799905,10231540,PKYVKQNTLKLAT,HLA-DR1,II,purified MHC/direct/fluorescence,50% dissociation temperature,Positive,=,85,°C,Table 2
+1799906,10231540,VGSDWRFLRGYHQYA,HLA-DR1,II,purified MHC/direct/fluorescence,50% dissociation temperature,Positive,>=,90,°C,Table 2
+1799907,10231540,KMRMATPLLMQALPM,HLA-DR1,II,purified MHC/direct/fluorescence,50% dissociation temperature,Positive,>=,90,°C,Table 2
+1799908,10231540,AAYAAAAAAKAAA,HLA-DR1,II,purified MHC/direct/fluorescence,50% dissociation temperature,Positive,=,89,°C,Table 2
+1799909,10231540,YRAL,HLA-DR1,II,purified MHC/direct/fluorescence,50% dissociation temperature,Positive,=,73,°C,Table 2
+1680936,10352259,GFGYGGRASDYKSAHKGFKG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,12000,min,Table I and Figure 2
+1680937,10352259,YGGRASDYKSAHKGFKG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,12780,min,Table I
+1680938,10352259,GGRASDYKSAHKGFKG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,12600,min,Table I and Figure 2
+1680939,10352259,GRASDYKSAHKGFKG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,4560,min,Table I and Figure 2
+1680940,10352259,RASDYKSAHKGFKG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,504,min,Table I and Figure 2
+1680941,10352259,ASDYKSAHKGFKG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,312,min,Table I
+1680942,10352259,SDYKSAHKGFKG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Negative,,60,min,Table I and Figure 2
+1680943,10352259,DYKSAHKGFKG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Negative,,60,min,Table I
+1680944,10352259,IRASDYKSAHKGFKG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,7500,min,Table I
+1680945,10352259,GRTSDYKSAHKGFKG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,300,min,Table I
+1680946,10352259,GRISDYKSAHKGFKG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Negative,,60,min,Table I
+1680947,10352259,GRAEDYKSAHKGFKG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,180,min,Table I
+1680948,10352259,GRASAYKSAHKGFKG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,1680,min,Table I
+1680949,10352259,GRASDEKSAHKGFKG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Negative,,60,min,Table I
+1680950,10352259,GGRASDYKSAH,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,16200,min,Table I and Figure 2
+1680951,10352259,GGAASDYKSAH,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,1440,min,Table I
+1680952,10352259,GGRASAYKSAH,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,2400,min,Table I
+1680953,10352259,GGRASDYKEAH,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,16200,min,Table I
+1680954,10352259,GGRASDYKAAH,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,16200,min,Table I
+1680955,10352259,KSAHKGFKGAYDA,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,120,min,Table I and Figure 2
+1680956,10352259,KGFKGAYDAQGTL,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,1200,min,Table I and Figure 2
+1680957,10352259,AHKGFKGAYDAQG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,10800,min,Table I and Figure 2
+1680958,10352259,GAYDAQGTLSK,H2-IAu,II,purified MHC/direct/fluorescence,half life,Negative,,60,min,Table I and Figure 2
+1680959,10352259,KGFKGAYDAQG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,10800,min,Table I and Figure 2
+1680960,10352259,KIFKGAYDAQG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,10800,min,Table I
+1680961,10352259,KGAKGAYDAQG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,10200,min,Table I
+1680962,10352259,KGYKGAYDAQG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,10800,min,Table I
+1680963,10352259,KGFAGAYDAQG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,300,min,Table I
+1680964,10352259,KGFKGDYDAQG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,1800,min,Table I
+1680965,10352259,KGFKGAEDAQG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Negative,,60,min,Table I
+1680966,10352259,KGFKGAYAAQG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,900,min,Table I
+1680967,10352259,KGFKGAYDQQG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Negative,,60,min,Table I
+1680968,10352259,KGFKGAYDDQG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,300,min,Table I
+1680969,10352259,KGFKGAYDAAG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Negative,,60,min,Table I
+1680970,10352259,GRRADDYSSAH,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,16200,min,Figure 4
+1680971,10352259,GARASDYKSAH,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,1440,min,Figure 4
+1680972,10352259,GGRAADYKSAH,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,2400,min,Figure 4
+1680973,10352259,GGRASDYASAH,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,16200,min,Figure 4
+1680974,10352259,GGRASDYESAH,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,16200,min,Figure 4
+1680975,10352259,KFFKAAYAAQG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,10800,min,Figure 4
+1680976,10352259,KAFKGAYDAQG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,10200,min,Figure 4
+1680977,10352259,KYFKGAYDAQG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,10800,min,Figure 4
+1680978,10352259,KGFKDAYDAQG,H2-IAu,II,purified MHC/direct/fluorescence,half life,Positive,=,1800,min,Figure 4
+205899,10510360,IRAWVAWRAHC,H2-IAd,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Intermediate,,82,nM,Table 1
+205900,10510360,IRAWVAWRAHC,H2-IEd,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Intermediate,,197,nM,Table 1
+205901,10510360,IRAWVAWRAHCQNRD,H2-IAd,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-High,,33,nM,Table 1
+205902,10510360,IRAWVAWRAHCQNRD,H2-IEd,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Intermediate,,107,nM,Table 1
+1349597,11327311,KYVKQNTLKLA,HLA-DRB1*04:05,II,cellular MHC/direct/fluorescence,qualitative binding,Positive,,,,Figure 4
+1349598,11327311,GFFPDHQLDPA,HLA-DRB1*04:05,II,cellular MHC/direct/fluorescence,qualitative binding,Positive,,,,Figure 4
+1349600,11327311,AFGPGFTPPHG,HLA-DRB1*04:05,II,cellular MHC/direct/fluorescence,qualitative binding,Positive,,,,Figure 4
+1349601,11327311,GWSPQAQGVLT,HLA-DRB1*04:05,II,cellular MHC/direct/fluorescence,qualitative binding,Positive,,,,Figure 4
+1349602,11327311,QGVLTTVPVAP,HLA-DRB1*04:05,II,cellular MHC/direct/fluorescence,qualitative binding,Negative,,,,Figure 4
+1349603,11327311,AMQWNSTTFHQ,HLA-DRB1*04:05,II,cellular MHC/direct/fluorescence,qualitative binding,Negative,,,,Figure 4
+1349604,11327311,QWNSTTFHQAL,HLA-DRB1*04:05,II,cellular MHC/direct/fluorescence,qualitative binding,Negative,,,,Figure 4
+1349605,11327311,LYFPAGGSSSG,HLA-DRB1*04:05,II,cellular MHC/direct/fluorescence,qualitative binding,Negative,,,,Figure 4
+1349606,11327311,TVNPVPTTASP,HLA-DRB1*04:05,II,cellular MHC/direct/fluorescence,qualitative binding,Negative,,,,Figure 4
+1772378,12161025,TEISFKLGQEF,RT1-Bl,II,purified MHC/competitive/fluorescence,half maximal inhibitory concentration (IC50),Positive,,250,nM,Table 1
+1772379,12161025,EISFKLGQEF,RT1-Bl,II,purified MHC/competitive/fluorescence,half maximal inhibitory concentration (IC50),Positive,=,250,nM,Table 1
+1772380,12161025,ISFKLGQEF,RT1-Bl,II,purified MHC/competitive/fluorescence,half maximal inhibitory concentration (IC50),Positive,,2000,nM,Table 1
+1772381,12161025,TEISFKLGQE,RT1-Bl,II,purified MHC/competitive/fluorescence,half maximal inhibitory concentration (IC50),Positive,,500,nM,Table 1
+1772382,12161025,EISFKLGQE,RT1-Bl,II,purified MHC/competitive/fluorescence,half maximal inhibitory concentration (IC50),Positive,,1000,nM,Table 1
+1772383,12161025,ISFKLGQE,RT1-Bl,II,purified MHC/competitive/fluorescence,half maximal inhibitory concentration (IC50),Positive,=,8000,nM,Table 1
+1772384,12161025,SFKLGQE,RT1-Bl,II,purified MHC/competitive/fluorescence,half maximal inhibitory concentration (IC50),Positive,,64000,nM,Table 1
+1772385,12161025,ISFKLGQ,RT1-Bl,II,purified MHC/competitive/fluorescence,half maximal inhibitory concentration (IC50),Negative,>,256000,nM,Table 1
+1274397,14688358,EEYVEIRQVGDFH,HLA-DRB1*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274398,14688358,EEYVEIRQVGDFH,HLA-DRB1*03:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274399,14688358,EEYVEIRQVGDFH,HLA-DRB1*04:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274400,14688358,EEYVEIRQVGDFH,HLA-DRB1*04:04,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274401,14688358,EEYVEIRQVGDFH,HLA-DRB1*04:05,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-High,=,26,nM,Table III
+1274402,14688358,EEYVEIRQVGDFH,HLA-DRB1*07:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274403,14688358,EEYVEIRQVGDFH,HLA-DRB1*08:02,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274404,14688358,EEYVEIRQVGDFH,HLA-DRB1*09:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274405,14688358,EEYVEIRQVGDFH,HLA-DRB1*11:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,4683,nM,Table III
+1274406,14688358,EEYVEIRQVGDFH,HLA-DRB1*13:02,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274407,14688358,EEYVEIRQVGDFH,HLA-DRB1*15:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,2060,nM,Table III
+1274408,14688358,EEYVEIRQVGDFH,HLA-DRB4*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,2063,nM,Table III
+1274409,14688358,EEYVEIRQVGDFH,HLA-DRB5*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,9754,nM,Table III
+1274447,14688358,WTGALVTPCAAEEQK,HLA-DRB4*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274448,14688358,WTGALVTPCAAEEQK,HLA-DRB1*03:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274450,14688358,WTGALVTPCAAEEQK,HLA-DRB1*07:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274451,14688358,WTGALVTPCAAEEQK,HLA-DRB1*11:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274452,14688358,WTGALVTPCAAEEQK,HLA-DRB1*13:02,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274453,14688358,WTGALVTPCAAEEQK,HLA-DRB5*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274454,14688358,WTGALVTPCAAEEQK,HLA-DRB1*15:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274456,14688358,WTGALVTPCAAEEQK,HLA-DRB1*04:05,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274457,14688358,WTGALVTPCAAEEQK,HLA-DRB1*04:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,4785,nM,Table III
+1274458,14688358,WTGALVTPCAAEEQK,HLA-DRB1*08:02,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274459,14688358,WTGALVTPCAAEEQK,HLA-DRB1*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,1064,nM,Table III
+1274460,14688358,WTGALVTPCAAEEQK,HLA-DRB1*09:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274461,14688358,WTGALVTPCAAEEQK,HLA-DRB1*04:04,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,4664,nM,Table III
+1274462,14688358,GYKVLVLNPSV,HLA-DRB1*03:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274463,14688358,GYKVLVLNPSV,HLA-DRB1*01:01,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-High,=,16,nM,Table III
+1274466,14688358,GYKVLVLNPSV,HLA-DRB1*13:02,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-High,=,21,nM,Table III
+1274467,14688358,GYKVLVLNPSV,HLA-DRB1*04:04,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,2116,nM,Table III
+1274468,14688358,GYKVLVLNPSV,HLA-DRB1*07:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,1516,nM,Table III
+1274469,14688358,GYKVLVLNPSV,HLA-DRB1*11:01,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-High,=,26,nM,Table III
+1274470,14688358,GYKVLVLNPSV,HLA-DRB1*09:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,8789,nM,Table III
+1274471,14688358,GYKVLVLNPSV,HLA-DRB1*08:02,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-High,=,8,nM,Table III
+1274472,14688358,GYKVLVLNPSV,HLA-DRB5*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274473,14688358,GYKVLVLNPSV,HLA-DRB1*04:01,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-High,=,27,nM,Table III
+1274474,14688358,GYKVLVLNPSV,HLA-DRB1*15:01,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-Intermediate,=,126,nM,Table III
+1274475,14688358,GYKVLVLNPSV,HLA-DRB1*04:05,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-Intermediate,=,145,nM,Table III
+1274476,14688358,GYKVLVLNPSV,HLA-DRB4*01:01,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-Intermediate,=,995,nM,Table III
+1274477,14688358,LMAFTAAVTS,HLA-DRB4*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274478,14688358,LMAFTAAVTS,HLA-DRB1*08:02,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274479,14688358,LMAFTAAVTS,HLA-DRB1*04:01,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-Intermediate,=,321,nM,Table III
+1274480,14688358,LMAFTAAVTS,HLA-DRB1*15:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,1934,nM,Table III
+1274481,14688358,LMAFTAAVTS,HLA-DRB1*11:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274482,14688358,LMAFTAAVTS,HLA-DRB1*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,2511,nM,Table III
+1274483,14688358,LMAFTAAVTS,HLA-DRB5*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274484,14688358,LMAFTAAVTS,HLA-DRB1*04:05,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-Intermediate,=,627,nM,Table III
+1274486,14688358,LMAFTAAVTS,HLA-DRB1*13:02,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274487,14688358,LMAFTAAVTS,HLA-DRB1*07:01,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-Intermediate,=,240,nM,Table III
+1274488,14688358,LMAFTAAVTS,HLA-DRB1*09:01,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-Intermediate,=,160,nM,Table III
+1274489,14688358,LMAFTAAVTS,HLA-DRB1*04:04,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274491,14688358,LMAFTAAVTS,HLA-DRB1*03:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274492,14688358,TFALWRVSAEEY,HLA-DRB1*11:01,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-Intermediate,=,342,nM,Table III
+1274493,14688358,TFALWRVSAEEY,HLA-DRB1*13:02,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274494,14688358,TFALWRVSAEEY,HLA-DRB1*04:05,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-High,=,72,nM,Table III
+1274495,14688358,TFALWRVSAEEY,HLA-DRB5*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274496,14688358,TFALWRVSAEEY,HLA-DRB1*04:01,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-Intermediate,=,342,nM,Table III
+1274497,14688358,TFALWRVSAEEY,HLA-DRB1*03:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274498,14688358,TFALWRVSAEEY,HLA-DRB1*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274499,14688358,TFALWRVSAEEY,HLA-DRB1*07:01,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-Intermediate,=,927,nM,Table III
+1274500,14688358,TFALWRVSAEEY,HLA-DRB1*08:02,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,1433,nM,Table III
+1274502,14688358,TFALWRVSAEEY,HLA-DRB1*15:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274503,14688358,TFALWRVSAEEY,HLA-DRB4*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274504,14688358,TFALWRVSAEEY,HLA-DRB1*04:04,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-Intermediate,=,569,nM,Table III
+1274506,14688358,TFALWRVSAEEY,HLA-DRB1*09:01,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-Intermediate,=,517,nM,Table III
+1274508,14688358,ALWRVSAEEY,HLA-DRB1*11:01,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-Intermediate,=,243,nM,Table III
+1274509,14688358,ALWRVSAEEY,HLA-DRB4*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274510,14688358,ALWRVSAEEY,HLA-DRB1*07:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,7954,nM,Table III
+1274511,14688358,ALWRVSAEEY,HLA-DRB1*04:04,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,6669,nM,Table III
+1274512,14688358,ALWRVSAEEY,HLA-DRB1*13:02,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274513,14688358,ALWRVSAEEY,HLA-DRB1*08:02,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,4099,nM,Table III
+1274514,14688358,ALWRVSAEEY,HLA-DRB1*03:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274515,14688358,ALWRVSAEEY,HLA-DRB1*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274516,14688358,ALWRVSAEEY,HLA-DRB1*15:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274517,14688358,ALWRVSAEEY,HLA-DRB1*04:05,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274519,14688358,ALWRVSAEEY,HLA-DRB5*01:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Negative,>,10000,nM,Table III
+1274520,14688358,ALWRVSAEEY,HLA-DRB1*04:01,II,purified MHC/competitive/radioactivity,dissociation constant KD (~IC50),Positive-Low,=,6541,nM,Table III
+1274521,14688358,ALWRVSAEEY,HLA-DRB1*09:01,II,purified MHC/competitive/radioactivity,half maximal inhibitory concentration (IC50),Positive-Intermediate,=,698,nM,Table III
+3198299,28263308,MLYQHLLPL + OX(M1),HLA-DQA1*03:01/DQB1*03:02,II,purified MHC/competitive/fluorescence,half maximal inhibitory concentration (IC50),Positive-High,=,42,nM,Figure 3
+3198300,28263308,MLYQHLLPL + OX(M1),HLA-DQA1*05:01/DQB1*03:02,II,purified MHC/competitive/fluorescence,half maximal inhibitory concentration (IC50),Positive-High,=,32,nM,Figure 3
+3198373,28263308,MLYQHLLPL + OX(M1),HLA-DQ,II,cellular MHC/mass spectrometry,ligand presentation,Positive,,,,Figure 3
+3202190,28263308,MLYQHLLPL + OX(M1),HLA-A*02:01,I,purified MHC/competitive/fluorescence,half maximal inhibitory concentration (IC50),Positive-High,=,2.3,nM,Supplementary Table 2
+3202191,28263308,MLYQHLLPL + OX(M1),HLA-DQA1*05:01/DQB1*02:01,II,purified MHC/competitive/fluorescence,half maximal inhibitory concentration (IC50),Negative,,0.01,nM,Figure 3
+3202192,28263308,MLYQHLLPL + OX(M1),HLA-DQA1*03:01/DQB1*02:01,II,purified MHC/competitive/fluorescence,half maximal inhibitory concentration (IC50),Negative,,0.01,nM,Figure 3
+11750667,33858848,SLLQHLIGL,HLA class II,II,cellular MHC/mass spectrometry,ligand presentation,Positive,,,,
+11750671,33858848,SLLQHLIGL,HLA-A*02:01,I,cellular MHC/mass spectrometry,ligand presentation,Positive,,,,
+22333010,36549363,NSHICYQFNL,HLA-DRB1*03:01,II,cellular MHC/direct/fluorescence,qualitative binding,Negative,,,,Figure 1
+22333206,36549363,FASEWLNFEF,HLA-DRB1*03:01,II,cellular MHC/direct/fluorescence,qualitative binding,Positive-High,,,,"Figures 1, 2, S1, and Table 1"

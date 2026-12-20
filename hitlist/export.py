@@ -382,6 +382,7 @@ _TRAINING_DEFAULTS = {
     "is_chimeric": False,
     "is_engineered_mhc": False,
     "is_non_peptide_ligand": False,
+    "is_short_class_ii_binding": False,
 }
 
 

@@ -111,6 +111,7 @@ def load_binding_dataset(
     ``(peptide, allele, mhc_species, mhc_class, measurement_kind, value_nm,
     inequality, measurement_relation, operator_review_status, qualitative, pmid,
     provenance_id, source, assay_iri)``. Cleaning preserves distinct observations.
+    Clean datasets hold out short class II binding evidence for review.
     Set ``deduplicate=True`` to collapse verified copies before projection.
     """
     from .curation import normalize_species
@@ -157,6 +158,7 @@ def load_binding_dataset(
 
     if clean:
         keep = is_molar_nm | (qual_text.ne("") if include_qualitative else False)
+        keep &= ~qualified["is_short_class_ii_binding"]
         qualified = qualified[keep].copy()
         if qualified.empty:
             return pd.DataFrame(columns=list(_BINDING_DATASET_COLUMNS))

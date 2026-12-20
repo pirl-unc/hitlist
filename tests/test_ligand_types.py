@@ -157,7 +157,7 @@ def test_ligand_filters_and_stale_flags(tmp_path, monkeypatch, name, method):
     assert load(ligand_type="unknown", columns=["assay_iri"]).assay_iri.tolist() == list("abcde")
 
 
-def test_short_class_ii_rule_applies_only_to_possible_sequences():
+def test_short_class_ii_rule_applies_only_to_possible_sequences(tmp_path, monkeypatch):
     frame = pd.DataFrame(
         {
             "mhc_class": "II",
@@ -165,7 +165,16 @@ def test_short_class_ii_rule_applies_only_to_possible_sequences():
             "epitope_object_type_raw": [LINEAR, CHEMICAL, MULTICHAIN, None],
         }
     )
-    assert _drop_short_mhc2_rows(frame, "binding").epitope_object_type_raw.tolist() == [
+    # Legacy binding index without the new field, including a flag-only projection.
+    path = tmp_path / "binding.parquet"
+    frame.assign(
+        assay_method="cellular MHC/direct/fluorescence", qualitative_measurement="Positive"
+    ).to_parquet(path, index=False)
+    monkeypatch.setattr(observations, "binding_path", lambda: path)
+    flag = "is_short_class_ii_binding"
+    projected = observations.load_binding(columns=[flag], exclude_non_peptide_ligand=False)
+    assert projected[flag].tolist() == [True, False, False, True]
+    assert _drop_short_mhc2_rows(frame, "MS observations").epitope_object_type_raw.tolist() == [
         CHEMICAL,
         MULTICHAIN,
     ]

@@ -70,8 +70,13 @@ presentation on binding-affinity rows.
 ### 5. Build (`builder.build_observations`)
 
 The builder scans both sources, partitions them, concatenates, deduplicates by
-assay IRI, folds in supplementary data (below), drops biologically implausible
-rows (e.g. very short class-II peptides), and writes the two parquets atomically.
+assay IRI and sample, folds in supplementary data (below), then applies MS QC.
+Class II MS elutions shorter than 12 residues are removed. Binding assays of
+the same length remain available with `is_short_class_ii_binding=True`,
+including modified materials and negative calls. The rule uses the parsed
+sequence length and skips known chemical and discontinuous objects.
+See [short class II binding review](model-training.md#short-class-ii-binding-review).
+The builder publishes the partitions together.
 Before writing, the same token audit used by `hitlist qc mhc-tokens` checks MS,
 binding, and curated sample metadata. Reviewed source defects and parser gaps are
 reported separately; any new unrecognized token fails the build instead of being

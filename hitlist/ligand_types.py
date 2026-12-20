@@ -29,6 +29,24 @@ def ligand_types(frame: pd.DataFrame) -> pd.Series:
     return pd.Series("unknown", index=frame.index, dtype="string")
 
 
+def short_class_ii_mask(frame: pd.DataFrame) -> pd.Series:
+    """Identify class II peptides under 12 residues using the parsed sequence.
+
+    Short elutions fail MS QC (#122). Measured binding rows instead carry
+    a review flag (#1470). A chemical or multichain name has no such length.
+    """
+    if frame.empty or "mhc_class" not in frame or "peptide" not in frame:
+        return pd.Series(False, index=frame.index)
+    lengths = frame["peptide"].astype("string").str.len()
+    short = (frame["mhc_class"].eq("II") & lengths.lt(12)).fillna(False).astype(bool)
+    if short.any():
+        # Restrict the lookup to candidate rows and avoid copying wide MS frames.
+        cols = [c for c in ("epitope_object_type_raw", "ligand_type") if c in frame]
+        if cols:
+            short.loc[short] = ~ligand_types(frame.loc[short, cols]).isin(NONLINEAR_TYPES)
+    return short
+
+
 def _restriction_flags(frame: pd.DataFrame) -> pd.Series:
     from .curation import is_non_peptide_ligand
 

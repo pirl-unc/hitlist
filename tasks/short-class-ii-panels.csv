@@ -1,0 +1,883 @@
+assay_iri,iedb_source_row,pmid,ref_iri,assay_location_in_reference,quantitative_measurement,measurement_inequality,measurement_units,qualitative_measurement,cedar_source_row,n_residues,initial_screen,disposition,affinity_reason,stability_reason
+http://www.iedb.org/assay/205889,7323,10510360,http://www.iedb.org/reference/200111,Table 1,959,,nM,Positive-Low,,15,False,retained_binding,,
+http://www.iedb.org/assay/205890,7324,10510360,http://www.iedb.org/reference/200111,Table 1,38462,,nM,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/205891,7325,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,16,False,retained_binding,,
+http://www.iedb.org/assay/205892,7326,10510360,http://www.iedb.org/reference/200111,Table 1,6285,,nM,Positive-Low,,16,False,retained_binding,,
+http://www.iedb.org/assay/205893,7327,10510360,http://www.iedb.org/reference/200111,Table 1,15385,,nM,Negative,,14,False,retained_binding,,
+http://www.iedb.org/assay/205894,7328,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,14,False,retained_binding,,
+http://www.iedb.org/assay/205895,7329,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/205896,7330,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/205897,7331,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/205898,7332,10510360,http://www.iedb.org/reference/200111,Table 1,7143,,nM,Positive-Low,,15,False,retained_binding,,
+http://www.iedb.org/assay/205899,7333,10510360,http://www.iedb.org/reference/200111,Table 1,82,,nM,Positive-Intermediate,,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/205900,7334,10510360,http://www.iedb.org/reference/200111,Table 1,197,,nM,Positive-Intermediate,,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/205901,7335,10510360,http://www.iedb.org/reference/200111,Table 1,33,,nM,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/205902,7336,10510360,http://www.iedb.org/reference/200111,Table 1,107,,nM,Positive-Intermediate,,15,False,retained_binding,,
+http://www.iedb.org/assay/205903,7337,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/205904,7338,10510360,http://www.iedb.org/reference/200111,Table 1,5769,,nM,Positive-Low,,15,False,retained_binding,,
+http://www.iedb.org/assay/205905,7339,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/205906,7340,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/205907,7341,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/205908,7342,10510360,http://www.iedb.org/reference/200111,Table 1,42254,,nM,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/205909,7343,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,14,False,retained_binding,,
+http://www.iedb.org/assay/205910,7344,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,14,False,retained_binding,,
+http://www.iedb.org/assay/205911,7345,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,16,False,retained_binding,,
+http://www.iedb.org/assay/205912,7346,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,16,False,retained_binding,,
+http://www.iedb.org/assay/205913,7347,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/205914,7348,10510360,http://www.iedb.org/reference/200111,Table 1,60,,nM,Positive-Intermediate,,15,False,retained_binding,,
+http://www.iedb.org/assay/205915,7349,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/205916,7350,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/205917,7351,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,17,False,retained_binding,,
+http://www.iedb.org/assay/205918,7352,10510360,http://www.iedb.org/reference/200111,Table 1,50000,>,nM,Negative,,17,False,retained_binding,,
+http://www.iedb.org/assay/205919,7353,10510360,http://www.iedb.org/reference/200111,Table 1,7.9,,nM,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/205920,7354,10510360,http://www.iedb.org/reference/200111,Table 1,14563,,nM,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/1274397,66247,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24109,13,False,retained_binding,,
+http://www.iedb.org/assay/1274398,66248,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24110,13,False,retained_binding,,
+http://www.iedb.org/assay/1274399,66249,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24111,13,False,retained_binding,,
+http://www.iedb.org/assay/1274400,66250,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24112,13,False,retained_binding,,
+http://www.iedb.org/assay/1274401,66251,14688358,http://www.iedb.org/reference/1001426,Table III,26,=,nM,Positive-High,24113,13,False,retained_binding,,
+http://www.iedb.org/assay/1274402,66252,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24114,13,False,retained_binding,,
+http://www.iedb.org/assay/1274403,66253,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24115,13,False,retained_binding,,
+http://www.iedb.org/assay/1274404,66254,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24116,13,False,retained_binding,,
+http://www.iedb.org/assay/1274405,66255,14688358,http://www.iedb.org/reference/1001426,Table III,4683,=,nM,Positive-Low,24117,13,False,retained_binding,,
+http://www.iedb.org/assay/1274406,66256,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24118,13,False,retained_binding,,
+http://www.iedb.org/assay/1274407,66257,14688358,http://www.iedb.org/reference/1001426,Table III,2060,=,nM,Positive-Low,24119,13,False,retained_binding,,
+http://www.iedb.org/assay/1274408,66258,14688358,http://www.iedb.org/reference/1001426,Table III,2063,=,nM,Positive-Low,24120,13,False,retained_binding,,
+http://www.iedb.org/assay/1274409,66259,14688358,http://www.iedb.org/reference/1001426,Table III,9754,=,nM,Positive-Low,24121,13,False,retained_binding,,
+http://www.iedb.org/assay/1274447,66260,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24122,15,False,retained_binding,,
+http://www.iedb.org/assay/1274448,66261,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24123,15,False,retained_binding,,
+http://www.iedb.org/assay/1274450,66262,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24124,15,False,retained_binding,,
+http://www.iedb.org/assay/1274451,66263,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24125,15,False,retained_binding,,
+http://www.iedb.org/assay/1274452,66264,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24126,15,False,retained_binding,,
+http://www.iedb.org/assay/1274453,66265,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24127,15,False,retained_binding,,
+http://www.iedb.org/assay/1274454,66266,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24128,15,False,retained_binding,,
+http://www.iedb.org/assay/1274456,66267,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24129,15,False,retained_binding,,
+http://www.iedb.org/assay/1274457,66268,14688358,http://www.iedb.org/reference/1001426,Table III,4785,=,nM,Positive-Low,24130,15,False,retained_binding,,
+http://www.iedb.org/assay/1274458,66269,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24131,15,False,retained_binding,,
+http://www.iedb.org/assay/1274459,66270,14688358,http://www.iedb.org/reference/1001426,Table III,1064,=,nM,Positive-Low,24132,15,False,retained_binding,,
+http://www.iedb.org/assay/1274460,66271,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24133,15,False,retained_binding,,
+http://www.iedb.org/assay/1274461,66272,14688358,http://www.iedb.org/reference/1001426,Table III,4664,=,nM,Positive-Low,24134,15,False,retained_binding,,
+http://www.iedb.org/assay/1274462,66273,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24135,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274463,66274,14688358,http://www.iedb.org/reference/1001426,Table III,16,=,nM,Positive-High,24136,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1274466,66275,14688358,http://www.iedb.org/reference/1001426,Table III,21,=,nM,Positive-High,24137,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1274467,66276,14688358,http://www.iedb.org/reference/1001426,Table III,2116,=,nM,Positive-Low,24138,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274468,66277,14688358,http://www.iedb.org/reference/1001426,Table III,1516,=,nM,Positive-Low,24139,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274469,66278,14688358,http://www.iedb.org/reference/1001426,Table III,26,=,nM,Positive-High,24140,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1274470,66279,14688358,http://www.iedb.org/reference/1001426,Table III,8789,=,nM,Positive-Low,24141,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274471,66280,14688358,http://www.iedb.org/reference/1001426,Table III,8,=,nM,Positive-High,24142,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1274472,66281,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24143,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274473,66282,14688358,http://www.iedb.org/reference/1001426,Table III,27,=,nM,Positive-High,24144,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1274474,66283,14688358,http://www.iedb.org/reference/1001426,Table III,126,=,nM,Positive-Intermediate,24145,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1274475,66284,14688358,http://www.iedb.org/reference/1001426,Table III,145,=,nM,Positive-Intermediate,24146,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1274476,66285,14688358,http://www.iedb.org/reference/1001426,Table III,995,=,nM,Positive-Intermediate,24147,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1274477,66286,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24148,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274478,66287,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24149,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274479,66288,14688358,http://www.iedb.org/reference/1001426,Table III,321,=,nM,Positive-Intermediate,24150,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1274480,66289,14688358,http://www.iedb.org/reference/1001426,Table III,1934,=,nM,Positive-Low,24151,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274481,66290,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24152,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274482,66291,14688358,http://www.iedb.org/reference/1001426,Table III,2511,=,nM,Positive-Low,24153,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274483,66292,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24154,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274484,66293,14688358,http://www.iedb.org/reference/1001426,Table III,627,=,nM,Positive-Intermediate,24155,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1274486,66294,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24156,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274487,66295,14688358,http://www.iedb.org/reference/1001426,Table III,240,=,nM,Positive-Intermediate,24157,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1274488,66296,14688358,http://www.iedb.org/reference/1001426,Table III,160,=,nM,Positive-Intermediate,24158,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1274489,66297,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24159,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274491,66298,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24160,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274492,66299,14688358,http://www.iedb.org/reference/1001426,Table III,342,=,nM,Positive-Intermediate,24161,12,False,retained_binding,,
+http://www.iedb.org/assay/1274493,66300,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24162,12,False,retained_binding,,
+http://www.iedb.org/assay/1274494,66301,14688358,http://www.iedb.org/reference/1001426,Table III,72,=,nM,Positive-High,24163,12,False,retained_binding,,
+http://www.iedb.org/assay/1274495,66302,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24164,12,False,retained_binding,,
+http://www.iedb.org/assay/1274496,66303,14688358,http://www.iedb.org/reference/1001426,Table III,342,=,nM,Positive-Intermediate,24165,12,False,retained_binding,,
+http://www.iedb.org/assay/1274497,66304,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24166,12,False,retained_binding,,
+http://www.iedb.org/assay/1274498,66305,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24167,12,False,retained_binding,,
+http://www.iedb.org/assay/1274499,66306,14688358,http://www.iedb.org/reference/1001426,Table III,927,=,nM,Positive-Intermediate,24168,12,False,retained_binding,,
+http://www.iedb.org/assay/1274500,66307,14688358,http://www.iedb.org/reference/1001426,Table III,1433,=,nM,Positive-Low,24169,12,False,retained_binding,,
+http://www.iedb.org/assay/1274502,66308,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24170,12,False,retained_binding,,
+http://www.iedb.org/assay/1274503,66309,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24171,12,False,retained_binding,,
+http://www.iedb.org/assay/1274504,66310,14688358,http://www.iedb.org/reference/1001426,Table III,569,=,nM,Positive-Intermediate,24172,12,False,retained_binding,,
+http://www.iedb.org/assay/1274506,66311,14688358,http://www.iedb.org/reference/1001426,Table III,517,=,nM,Positive-Intermediate,24173,12,False,retained_binding,,
+http://www.iedb.org/assay/1274508,66312,14688358,http://www.iedb.org/reference/1001426,Table III,243,=,nM,Positive-Intermediate,24174,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1274509,66313,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24175,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274510,66314,14688358,http://www.iedb.org/reference/1001426,Table III,7954,=,nM,Positive-Low,24176,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274511,66315,14688358,http://www.iedb.org/reference/1001426,Table III,6669,=,nM,Positive-Low,24177,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274512,66316,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24178,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274513,66317,14688358,http://www.iedb.org/reference/1001426,Table III,4099,=,nM,Positive-Low,24179,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274514,66318,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24180,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274515,66319,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24181,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274516,66320,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24182,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274517,66321,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24183,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274519,66322,14688358,http://www.iedb.org/reference/1001426,Table III,10000,>,nM,Negative,24184,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274520,66323,14688358,http://www.iedb.org/reference/1001426,Table III,6541,=,nM,Positive-Low,24185,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:kd_approx_ic50
+http://www.iedb.org/assay/1274521,66324,14688358,http://www.iedb.org/reference/1001426,Table III,698,=,nM,Positive-Intermediate,24186,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1349597,70541,11327311,http://www.iedb.org/reference/1003187,Figure 4,,,,Positive,26527,11,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1349598,70542,11327311,http://www.iedb.org/reference/1003187,Figure 4,,,,Positive,26528,11,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1349600,70543,11327311,http://www.iedb.org/reference/1003187,Figure 4,,,,Positive,26529,11,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1349601,70544,11327311,http://www.iedb.org/reference/1003187,Figure 4,,,,Positive,26530,11,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1349602,70545,11327311,http://www.iedb.org/reference/1003187,Figure 4,,,,Negative,26531,11,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1349603,70546,11327311,http://www.iedb.org/reference/1003187,Figure 4,,,,Negative,26532,11,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1349604,70547,11327311,http://www.iedb.org/reference/1003187,Figure 4,,,,Negative,26533,11,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1349605,70548,11327311,http://www.iedb.org/reference/1003187,Figure 4,,,,Negative,26534,11,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1349606,70549,11327311,http://www.iedb.org/reference/1003187,Figure 4,,,,Negative,26535,11,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597775,131809,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56693,14,False,retained_binding,,
+http://www.iedb.org/assay/1597780,131810,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56694,14,False,retained_binding,,
+http://www.iedb.org/assay/1597781,131811,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Positive,56695,15,False,retained_binding,,
+http://www.iedb.org/assay/1597782,131812,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56696,15,False,retained_binding,,
+http://www.iedb.org/assay/1597783,131813,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56697,14,False,retained_binding,,
+http://www.iedb.org/assay/1597784,131814,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Positive,56698,14,False,retained_binding,,
+http://www.iedb.org/assay/1597785,131815,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56699,14,False,retained_binding,,
+http://www.iedb.org/assay/1597786,131816,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Positive,56700,14,False,retained_binding,,
+http://www.iedb.org/assay/1597787,131817,10832968,http://www.iedb.org/reference/1013944,Figures 2 and 6,,,,Positive,56701,14,False,retained_binding,,
+http://www.iedb.org/assay/1597788,131818,10832968,http://www.iedb.org/reference/1013944,Figures 2 and 6,,,,Negative,56702,14,False,retained_binding,,
+http://www.iedb.org/assay/1597789,131819,10832968,http://www.iedb.org/reference/1013944,Figures 2 and 6,,,,Positive,56703,15,False,retained_binding,,
+http://www.iedb.org/assay/1597790,131820,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56704,14,False,retained_binding,,
+http://www.iedb.org/assay/1597791,131821,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Positive,56705,14,False,retained_binding,,
+http://www.iedb.org/assay/1597792,131822,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56706,14,False,retained_binding,,
+http://www.iedb.org/assay/1597793,131823,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56707,14,False,retained_binding,,
+http://www.iedb.org/assay/1597794,131824,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56708,14,False,retained_binding,,
+http://www.iedb.org/assay/1597795,131825,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Positive,56709,14,False,retained_binding,,
+http://www.iedb.org/assay/1597796,131826,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56710,13,False,retained_binding,,
+http://www.iedb.org/assay/1597797,131827,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56711,14,False,retained_binding,,
+http://www.iedb.org/assay/1597798,131828,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Positive,56712,14,False,retained_binding,,
+http://www.iedb.org/assay/1597799,131829,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Positive,56713,14,False,retained_binding,,
+http://www.iedb.org/assay/1597800,131830,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Positive,56714,15,False,retained_binding,,
+http://www.iedb.org/assay/1597801,131831,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56715,14,False,retained_binding,,
+http://www.iedb.org/assay/1597802,131832,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Positive,56716,14,False,retained_binding,,
+http://www.iedb.org/assay/1597803,131833,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56717,14,False,retained_binding,,
+http://www.iedb.org/assay/1597804,131834,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Positive,56718,15,False,retained_binding,,
+http://www.iedb.org/assay/1597805,131835,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56719,15,False,retained_binding,,
+http://www.iedb.org/assay/1597806,131836,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56720,15,False,retained_binding,,
+http://www.iedb.org/assay/1597807,131837,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56721,15,False,retained_binding,,
+http://www.iedb.org/assay/1597808,131838,10832968,http://www.iedb.org/reference/1013944,Table 2,,,,Negative,56722,14,False,retained_binding,,
+http://www.iedb.org/assay/1597910,131865,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56723,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597911,131866,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Positive,56724,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597912,131867,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56725,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597913,131868,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56726,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597914,131869,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56727,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597915,131870,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56728,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597916,131871,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56729,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597917,131872,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56730,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597918,131873,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56731,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597919,131874,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56732,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597920,131875,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56733,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597921,131876,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56734,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597922,131877,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56735,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597923,131878,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56736,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597924,131879,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56737,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597925,131880,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56738,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597926,131881,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56739,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597927,131882,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56740,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597928,131883,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56741,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597929,131884,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56742,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597931,131885,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56743,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597932,131886,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56744,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597933,131887,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56745,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597934,131888,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56746,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597935,131889,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56747,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597936,131890,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56748,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597937,131891,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56749,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597938,131892,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56750,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597939,131893,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56751,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597940,131894,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56752,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597941,131895,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56753,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597942,131896,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56754,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597943,131897,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Positive,56755,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597944,131898,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Positive,56756,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597945,131899,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Positive,56757,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597946,131900,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56758,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597947,131901,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56759,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597948,131902,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56760,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597949,131903,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56761,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597950,131904,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56762,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597951,131905,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56763,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597952,131906,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56764,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597953,131907,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56765,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597954,131908,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56766,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597956,131909,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56767,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597957,131910,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56768,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597958,131911,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56769,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597959,131912,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56770,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597960,131913,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56771,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597961,131914,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56772,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597962,131915,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56773,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597963,131916,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56774,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597964,131917,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56775,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1597965,131918,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56776,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621447,141943,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56922,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621449,141944,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56923,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621451,141945,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56924,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621453,141946,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56925,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621455,141947,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56926,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621457,141948,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56927,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621459,141949,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56928,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621461,141950,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56929,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621463,141951,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56930,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621465,141952,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56931,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621468,141953,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56932,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621470,141954,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56933,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621472,141955,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Positive,56934,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621474,141956,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Positive,56935,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621476,141957,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Positive,56936,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621478,141958,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56937,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621480,141959,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56938,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621482,141960,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56939,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621484,141961,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56940,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621486,141962,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56941,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621497,141963,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56942,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621499,141964,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56943,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621501,141965,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56944,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621503,141966,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56945,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621505,141967,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56946,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621507,141968,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56947,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621509,141969,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56948,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621511,141970,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56949,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621513,141971,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56950,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621515,141972,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56951,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621518,141973,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56952,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621520,141974,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56953,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621522,141975,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56954,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621524,141976,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56955,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621526,141977,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56956,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621528,141978,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56957,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621530,141979,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56958,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621532,141980,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56959,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621534,141981,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56960,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621536,141982,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Positive,56961,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621538,141983,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56962,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621540,141984,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56963,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621542,141985,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56964,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621544,141986,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56965,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621546,141987,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56966,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621548,141988,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56967,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621550,141989,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56968,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621552,141990,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56969,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621554,141991,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56970,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621556,141992,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56971,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621558,141993,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56972,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621560,141994,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56973,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621562,141995,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56974,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1621625,141996,10832968,http://www.iedb.org/reference/1013944,Figure 7,,,,Negative,56975,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1627848,147869,10832968,http://www.iedb.org/reference/1013944,Figure 2,,,,Negative,56978,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1627849,147870,10832968,http://www.iedb.org/reference/1013944,Figure 2,,,,Negative,56979,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1627850,147871,10832968,http://www.iedb.org/reference/1013944,Figure 2,,,,Positive,56980,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1627851,147872,10832968,http://www.iedb.org/reference/1013944,Figure 2,,,,Positive,56981,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1627852,147873,10832968,http://www.iedb.org/reference/1013944,Figure 2,,,,Negative,56982,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1627853,147874,10832968,http://www.iedb.org/reference/1013944,Figure 2,,,,Negative,56983,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1627854,147875,10832968,http://www.iedb.org/reference/1013944,Figure 2,,,,Negative,56984,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1627855,147876,10832968,http://www.iedb.org/reference/1013944,Figure 2,,,,Negative,56985,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1627856,147877,10832968,http://www.iedb.org/reference/1013944,Figure 2,,,,Negative,56986,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1627857,147878,10832968,http://www.iedb.org/reference/1013944,Figure 2,,,,Negative,56987,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1627858,147879,10832968,http://www.iedb.org/reference/1013944,Figure 2,,,,Negative,56988,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1627859,147880,10832968,http://www.iedb.org/reference/1013944,Figure 2,,,,Negative,56989,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652637,155032,17425295,http://www.iedb.org/reference/1014568,Figure S2,,,,Positive-High,,8,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652649,155033,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Low,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652650,155034,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Intermediate,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652651,155035,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Low,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652652,155036,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Low,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652653,155037,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-High,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652654,155038,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Intermediate,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652655,155039,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Intermediate,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652658,155040,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-High,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652659,155041,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Intermediate,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652660,155042,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Intermediate,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652661,155043,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Intermediate,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652662,155044,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Intermediate,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652663,155045,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Intermediate,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652664,155046,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Intermediate,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652667,155047,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Intermediate,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652668,155048,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Intermediate,,8,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652669,155049,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Low,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652670,155050,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-High,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652671,155051,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Intermediate,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652672,155052,17425295,http://www.iedb.org/reference/1014568,Table 2 and Figure 4,,,,Positive-Intermediate,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652673,155053,17425295,http://www.iedb.org/reference/1014568,Table 3 and Figure S2,,,,Positive-High,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652674,155054,17425295,http://www.iedb.org/reference/1014568,Table 3 and Figure S2,,,,Positive-Intermediate,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652675,155055,17425295,http://www.iedb.org/reference/1014568,Table 3 and Figure S2,,,,Positive-Intermediate,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652676,155056,17425295,http://www.iedb.org/reference/1014568,Table 3 and Figure S2,,,,Positive-Low,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652677,155057,17425295,http://www.iedb.org/reference/1014568,Table 3 and Figure S2,,,,Negative,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1652678,155058,17425295,http://www.iedb.org/reference/1014568,Table 3 and Figure S2,,,,Negative,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/1680936,157739,10352259,http://www.iedb.org/reference/1016693,Table I and Figure 2,12000,=,min,Positive,,20,False,retained_binding,,
+http://www.iedb.org/assay/1680937,157740,10352259,http://www.iedb.org/reference/1016693,Table I,12780,=,min,Positive,,17,False,retained_binding,,
+http://www.iedb.org/assay/1680938,157741,10352259,http://www.iedb.org/reference/1016693,Table I and Figure 2,12600,=,min,Positive,,16,False,retained_binding,,
+http://www.iedb.org/assay/1680939,157742,10352259,http://www.iedb.org/reference/1016693,Table I and Figure 2,4560,=,min,Positive,,15,False,retained_binding,,
+http://www.iedb.org/assay/1680940,157743,10352259,http://www.iedb.org/reference/1016693,Table I and Figure 2,504,=,min,Positive,,14,False,retained_binding,,
+http://www.iedb.org/assay/1680941,157744,10352259,http://www.iedb.org/reference/1016693,Table I,312,=,min,Positive,,13,False,retained_binding,,
+http://www.iedb.org/assay/1680942,157745,10352259,http://www.iedb.org/reference/1016693,Table I and Figure 2,60,,min,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/1680943,157746,10352259,http://www.iedb.org/reference/1016693,Table I,60,,min,Negative,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680944,157747,10352259,http://www.iedb.org/reference/1016693,Table I,7500,=,min,Positive,,15,False,retained_binding,,
+http://www.iedb.org/assay/1680945,157748,10352259,http://www.iedb.org/reference/1016693,Table I,300,=,min,Positive,,15,False,retained_binding,,
+http://www.iedb.org/assay/1680946,157749,10352259,http://www.iedb.org/reference/1016693,Table I,60,,min,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/1680947,157750,10352259,http://www.iedb.org/reference/1016693,Table I,180,=,min,Positive,,15,False,retained_binding,,
+http://www.iedb.org/assay/1680948,157751,10352259,http://www.iedb.org/reference/1016693,Table I,1680,=,min,Positive,,15,False,retained_binding,,
+http://www.iedb.org/assay/1680949,157752,10352259,http://www.iedb.org/reference/1016693,Table I,60,,min,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/1680950,157753,10352259,http://www.iedb.org/reference/1016693,Table I and Figure 2,16200,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680951,157754,10352259,http://www.iedb.org/reference/1016693,Table I,1440,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680952,157755,10352259,http://www.iedb.org/reference/1016693,Table I,2400,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680953,157756,10352259,http://www.iedb.org/reference/1016693,Table I,16200,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680954,157757,10352259,http://www.iedb.org/reference/1016693,Table I,16200,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680955,157758,10352259,http://www.iedb.org/reference/1016693,Table I and Figure 2,120,=,min,Positive,,13,False,retained_binding,,
+http://www.iedb.org/assay/1680956,157759,10352259,http://www.iedb.org/reference/1016693,Table I and Figure 2,1200,=,min,Positive,,13,False,retained_binding,,
+http://www.iedb.org/assay/1680957,157760,10352259,http://www.iedb.org/reference/1016693,Table I and Figure 2,10800,=,min,Positive,,13,False,retained_binding,,
+http://www.iedb.org/assay/1680958,157761,10352259,http://www.iedb.org/reference/1016693,Table I and Figure 2,60,,min,Negative,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680959,157762,10352259,http://www.iedb.org/reference/1016693,Table I and Figure 2,10800,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680960,157763,10352259,http://www.iedb.org/reference/1016693,Table I,10800,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680961,157764,10352259,http://www.iedb.org/reference/1016693,Table I,10200,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680962,157765,10352259,http://www.iedb.org/reference/1016693,Table I,10800,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680963,157766,10352259,http://www.iedb.org/reference/1016693,Table I,300,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680964,157767,10352259,http://www.iedb.org/reference/1016693,Table I,1800,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680965,157768,10352259,http://www.iedb.org/reference/1016693,Table I,60,,min,Negative,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680966,157769,10352259,http://www.iedb.org/reference/1016693,Table I,900,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680967,157770,10352259,http://www.iedb.org/reference/1016693,Table I,60,,min,Negative,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680968,157771,10352259,http://www.iedb.org/reference/1016693,Table I,300,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680969,157772,10352259,http://www.iedb.org/reference/1016693,Table I,60,,min,Negative,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680970,157773,10352259,http://www.iedb.org/reference/1016693,Figure 4,16200,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680971,157774,10352259,http://www.iedb.org/reference/1016693,Figure 4,1440,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680972,157775,10352259,http://www.iedb.org/reference/1016693,Figure 4,2400,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680973,157776,10352259,http://www.iedb.org/reference/1016693,Figure 4,16200,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680974,157777,10352259,http://www.iedb.org/reference/1016693,Figure 4,16200,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680975,157778,10352259,http://www.iedb.org/reference/1016693,Figure 4,10800,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680976,157779,10352259,http://www.iedb.org/reference/1016693,Figure 4,10200,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680977,157780,10352259,http://www.iedb.org/reference/1016693,Figure 4,10800,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1680978,157781,10352259,http://www.iedb.org/reference/1016693,Figure 4,1800,=,min,Positive,,11,True,binding_review_1470,endpoint_not_selected:half_life,short_class_ii_binding_review
+http://www.iedb.org/assay/1692516,158857,17944452,http://www.iedb.org/reference/1014705,Figure 6,,,,Positive,,22,False,retained_binding,,
+http://www.iedb.org/assay/1692517,158858,17944452,http://www.iedb.org/reference/1014705,Figure 6,,,,Positive,,29,False,retained_binding,,
+http://www.iedb.org/assay/1772378,179712,12161025,http://www.iedb.org/reference/1017533,Table 1,250,,nM,Positive,,11,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1772379,179713,12161025,http://www.iedb.org/reference/1017533,Table 1,250,=,nM,Positive,,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1772380,179714,12161025,http://www.iedb.org/reference/1017533,Table 1,2000,,nM,Positive,,9,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1772381,179715,12161025,http://www.iedb.org/reference/1017533,Table 1,500,,nM,Positive,,10,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1772382,179716,12161025,http://www.iedb.org/reference/1017533,Table 1,1000,,nM,Positive,,9,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1772383,179717,12161025,http://www.iedb.org/reference/1017533,Table 1,8000,=,nM,Positive,,8,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1772384,179718,12161025,http://www.iedb.org/reference/1017533,Table 1,64000,,nM,Positive,,7,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1772385,179719,12161025,http://www.iedb.org/reference/1017533,Table 1,256000,>,nM,Negative,,7,True,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/1797951,182309,10231540,http://www.iedb.org/reference/1020411,Figure 1,34,=,nM,Positive,74479,13,False,retained_binding,,
+http://www.iedb.org/assay/1797955,182310,10231540,http://www.iedb.org/reference/1020411,Figure 1,41,=,nM,Positive,74480,15,False,retained_binding,,
+http://www.iedb.org/assay/1797956,182311,10231540,http://www.iedb.org/reference/1020411,Figure 1,25,=,nM,Positive,74481,15,False,retained_binding,,
+http://www.iedb.org/assay/1797959,182312,10231540,http://www.iedb.org/reference/1020411,Figure 1,100,=,nM,Positive,74482,13,False,retained_binding,,
+http://www.iedb.org/assay/1797960,182313,10231540,http://www.iedb.org/reference/1020411,Figure 1,16000,=,nM,Positive-Low,74483,4,True,binding_review_1470,peptide_length_out_of_bounds,peptide_length_out_of_bounds
+http://www.iedb.org/assay/1799905,182437,10231540,http://www.iedb.org/reference/1020411,Table 2,85,=,°C,Positive,74583,13,False,retained_binding,,
+http://www.iedb.org/assay/1799906,182438,10231540,http://www.iedb.org/reference/1020411,Table 2,90,>=,°C,Positive,74584,15,False,retained_binding,,
+http://www.iedb.org/assay/1799907,182439,10231540,http://www.iedb.org/reference/1020411,Table 2,90,>=,°C,Positive,74585,15,False,retained_binding,,
+http://www.iedb.org/assay/1799908,182440,10231540,http://www.iedb.org/reference/1020411,Table 2,89,=,°C,Positive,74586,13,False,retained_binding,,
+http://www.iedb.org/assay/1799909,182441,10231540,http://www.iedb.org/reference/1020411,Table 2,73,=,°C,Positive,74587,4,True,binding_review_1470,peptide_length_out_of_bounds,peptide_length_out_of_bounds
+http://www.iedb.org/assay/1906491,222990,22013116,http://www.iedb.org/reference/1022556,Figure 4,,,,Positive,,13,False,retained_binding,,
+http://www.iedb.org/assay/1906493,222991,22013116,http://www.iedb.org/reference/1022556,Figure 4,,,,Positive,,13,False,retained_binding,,
+http://www.iedb.org/assay/1906495,222992,22013116,http://www.iedb.org/reference/1022556,Figure 4,,,,Positive,,13,False,retained_binding,,
+http://www.iedb.org/assay/1906496,222993,22013116,http://www.iedb.org/reference/1022556,Figure 4,,,,Positive,,13,False,retained_binding,,
+http://www.iedb.org/assay/1906499,222994,22013116,http://www.iedb.org/reference/1022556,Figure 4,,,,Positive,,14,False,retained_binding,,
+http://www.iedb.org/assay/1906500,222995,22013116,http://www.iedb.org/reference/1022556,Figure 4,,,,Negative,,14,False,retained_binding,,
+http://www.iedb.org/assay/2882363,520650,22013116,http://www.iedb.org/reference/1022556,Figure 4,,,,Negative,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/2882364,520651,22013116,http://www.iedb.org/reference/1022556,Figure 4,,,,Positive,,9,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/3198299,622648,28263308,http://www.iedb.org/reference/1031493,Figure 3,42,=,nM,Positive-High,,9,False,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/3198300,622649,28263308,http://www.iedb.org/reference/1031493,Figure 3,32,=,nM,Positive-High,,9,False,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/3198373,622650,28263308,http://www.iedb.org/reference/1031493,Figure 3,,,,Positive,,9,False,excluded_ms_122,,
+http://www.iedb.org/assay/3202190,622657,28263308,http://www.iedb.org/reference/1031493,Supplementary Table 2,2.3,=,nM,Positive-High,,9,False,retained_binding,,
+http://www.iedb.org/assay/3202191,622658,28263308,http://www.iedb.org/reference/1031493,Figure 3,0.01,,nM,Negative,,9,False,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/3202192,622659,28263308,http://www.iedb.org/reference/1031493,Figure 3,0.01,,nM,Negative,,9,False,binding_review_1470,short_class_ii_binding_review,endpoint_not_selected:ic50
+http://www.iedb.org/assay/11750667,2622831,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425705,9,False,excluded_ms_122,,
+http://www.iedb.org/assay/11750668,2622832,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425706,9,False,excluded_ms_122,,
+http://www.iedb.org/assay/11750669,2622833,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425707,9,False,excluded_ms_122,,
+http://www.iedb.org/assay/11750670,2622834,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425708,9,False,excluded_ms_122,,
+http://www.iedb.org/assay/11750671,2622835,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425709,9,False,retained_ms,,
+http://www.iedb.org/assay/11750672,2622836,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425710,9,False,excluded_ms_122,,
+http://www.iedb.org/assay/11750673,2622837,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425711,9,False,excluded_ms_122,,
+http://www.iedb.org/assay/11750674,2622838,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425712,9,False,retained_ms,,
+http://www.iedb.org/assay/11750675,2622839,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425713,9,False,excluded_ms_122,,
+http://www.iedb.org/assay/11750676,2622840,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425714,9,False,excluded_ms_122,,
+http://www.iedb.org/assay/11750677,2622841,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425715,9,False,excluded_ms_122,,
+http://www.iedb.org/assay/11750678,2622842,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425716,9,False,excluded_ms_122,,
+http://www.iedb.org/assay/11750679,2622843,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425717,9,False,excluded_ms_122,,
+http://www.iedb.org/assay/11750680,2622844,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425718,9,False,excluded_ms_122,,
+http://www.iedb.org/assay/11750681,2622845,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425719,9,False,excluded_ms_122,,
+http://www.iedb.org/assay/11750682,2622846,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425720,9,False,excluded_ms_122,,
+http://www.iedb.org/assay/11750683,2622847,33858848,http://www.iedb.org/reference/1036766,,,,,Positive,2425721,9,False,retained_ms,,
+http://www.iedb.org/assay/22332925,4789160,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332926,4789161,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332927,4789162,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332928,4789163,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332929,4789164,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332930,4789165,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332931,4789166,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332932,4789167,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332933,4789168,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332934,4789169,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332935,4789170,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332936,4789171,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Low,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332937,4789172,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332938,4789173,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332939,4789174,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332940,4789175,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332941,4789176,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, and S1",,,,Positive-High,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332942,4789177,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Intermediate,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332943,4789178,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, and S1",,,,Negative,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332944,4789179,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Negative,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332945,4789180,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332946,4789181,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332947,4789182,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332948,4789183,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332949,4789184,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332950,4789185,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332951,4789186,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332952,4789187,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332953,4789188,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332954,4789189,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332955,4789190,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332956,4789191,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332957,4789192,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332958,4789193,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332959,4789194,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332960,4789195,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332961,4789196,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22332962,4789197,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22332963,4789198,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22332964,4789199,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22332965,4789200,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332966,4789201,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332967,4789202,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332968,4789203,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332969,4789204,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332970,4789205,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332971,4789206,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Intermediate,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332972,4789207,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Negative,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332973,4789208,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332974,4789209,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332975,4789210,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332976,4789211,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332977,4789212,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332978,4789213,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332979,4789214,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332980,4789215,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332981,4789216,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332982,4789217,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332983,4789218,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332984,4789219,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22332985,4789220,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332986,4789221,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332987,4789222,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332988,4789223,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,17,False,retained_binding,,
+http://www.iedb.org/assay/22332989,4789224,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22332990,4789225,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,12,False,retained_binding,,
+http://www.iedb.org/assay/22332991,4789226,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,12,False,retained_binding,,
+http://www.iedb.org/assay/22332992,4789227,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22332993,4789228,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22332994,4789229,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22332995,4789230,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22332996,4789231,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22332997,4789232,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22332998,4789233,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22332999,4789234,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333000,4789235,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, and S1",,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333001,4789236,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333002,4789237,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333003,4789238,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333004,4789239,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, and S1",,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333005,4789240,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,19,False,retained_binding,,
+http://www.iedb.org/assay/22333006,4789241,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,19,False,retained_binding,,
+http://www.iedb.org/assay/22333007,4789242,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,19,False,retained_binding,,
+http://www.iedb.org/assay/22333008,4789243,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,19,False,retained_binding,,
+http://www.iedb.org/assay/22333009,4789244,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333010,4789245,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333011,4789246,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333012,4789247,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333013,4789248,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333014,4789249,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333015,4789250,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333016,4789251,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333017,4789252,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333018,4789253,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333019,4789254,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333020,4789255,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333021,4789256,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333022,4789257,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333023,4789258,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333024,4789259,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333025,4789260,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333026,4789261,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333027,4789262,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333028,4789263,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333029,4789264,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333030,4789265,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333031,4789266,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333032,4789267,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333033,4789268,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333034,4789269,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333035,4789270,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333036,4789271,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333037,4789272,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333038,4789273,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333039,4789274,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333040,4789275,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333041,4789276,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333042,4789277,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333043,4789278,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333044,4789279,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333045,4789280,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333046,4789281,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333047,4789282,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333048,4789283,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333049,4789284,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333050,4789285,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333051,4789286,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333052,4789287,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333053,4789288,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,18,False,retained_binding,,
+http://www.iedb.org/assay/22333054,4789289,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,18,False,retained_binding,,
+http://www.iedb.org/assay/22333055,4789290,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,18,False,retained_binding,,
+http://www.iedb.org/assay/22333056,4789291,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,18,False,retained_binding,,
+http://www.iedb.org/assay/22333057,4789292,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333058,4789293,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333059,4789294,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333060,4789295,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333061,4789296,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333062,4789297,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333063,4789298,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333064,4789299,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333065,4789300,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333066,4789301,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333067,4789302,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333068,4789303,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333069,4789304,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333070,4789305,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333071,4789306,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333072,4789307,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333073,4789308,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333074,4789309,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333075,4789310,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333076,4789311,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333077,4789312,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333078,4789313,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333079,4789314,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, and S1",,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333080,4789315,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333081,4789316,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333082,4789317,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333083,4789318,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333084,4789319,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333085,4789320,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333086,4789321,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333087,4789322,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333088,4789323,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333089,4789324,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333090,4789325,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333091,4789326,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333092,4789327,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333093,4789328,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333094,4789329,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333095,4789330,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333096,4789331,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333097,4789332,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333098,4789333,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333099,4789334,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333100,4789335,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333101,4789336,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,18,False,retained_binding,,
+http://www.iedb.org/assay/22333102,4789337,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,18,False,retained_binding,,
+http://www.iedb.org/assay/22333103,4789338,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,18,False,retained_binding,,
+http://www.iedb.org/assay/22333104,4789339,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,18,False,retained_binding,,
+http://www.iedb.org/assay/22333105,4789340,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333106,4789341,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333107,4789342,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333108,4789343,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333109,4789344,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333110,4789345,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333111,4789346,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333112,4789347,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333113,4789348,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333114,4789349,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333115,4789350,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333116,4789351,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333117,4789352,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333118,4789353,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333119,4789354,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333120,4789355,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333121,4789356,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333122,4789357,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333123,4789358,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333124,4789359,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333125,4789360,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333126,4789361,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333127,4789362,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333128,4789363,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333129,4789364,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333130,4789365,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333131,4789366,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333132,4789367,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333133,4789368,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333134,4789369,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333135,4789370,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333136,4789371,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333137,4789372,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333138,4789373,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333139,4789374,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333140,4789375,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333141,4789376,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333142,4789377,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333143,4789378,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333144,4789379,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333145,4789380,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333146,4789381,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333147,4789382,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333148,4789383,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333149,4789384,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333150,4789385,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333151,4789386,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333152,4789387,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333153,4789388,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333154,4789389,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333155,4789390,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333156,4789391,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333157,4789392,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333158,4789393,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333159,4789394,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333160,4789395,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333161,4789396,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333162,4789397,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333163,4789398,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333164,4789399,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333165,4789400,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333166,4789401,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333167,4789402,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333168,4789403,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333169,4789404,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333170,4789405,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333171,4789406,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333172,4789407,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333173,4789408,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333174,4789409,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333175,4789410,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333176,4789411,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333177,4789412,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333178,4789413,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333179,4789414,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333180,4789415,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333181,4789416,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333182,4789417,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333183,4789418,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333184,4789419,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333185,4789420,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333186,4789421,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333187,4789422,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333188,4789423,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333189,4789424,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333190,4789425,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333191,4789426,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333192,4789427,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333193,4789428,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333194,4789429,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333195,4789430,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, and S1",,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333196,4789431,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333197,4789432,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22333198,4789433,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,15,False,retained_binding,,
+http://www.iedb.org/assay/22333199,4789434,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,15,False,retained_binding,,
+http://www.iedb.org/assay/22333200,4789435,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,15,False,retained_binding,,
+http://www.iedb.org/assay/22333201,4789436,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333202,4789437,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333203,4789438,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333204,4789439,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333205,4789440,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333206,4789441,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333207,4789442,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Intermediate,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333208,4789443,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Intermediate,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333209,4789444,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333210,4789445,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333211,4789446,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333212,4789447,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333213,4789448,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333214,4789449,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333215,4789450,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333216,4789451,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333217,4789452,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333218,4789453,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333219,4789454,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333220,4789455,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333221,4789456,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333222,4789457,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333223,4789458,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333224,4789459,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333225,4789460,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333226,4789461,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333227,4789462,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333228,4789463,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333229,4789464,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333230,4789465,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333231,4789466,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333232,4789467,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333233,4789468,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333234,4789469,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333235,4789470,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333236,4789471,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333237,4789472,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333238,4789473,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333239,4789474,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333240,4789475,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333241,4789476,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333242,4789477,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333243,4789478,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333244,4789479,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333245,4789480,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333246,4789481,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333247,4789482,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333248,4789483,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333249,4789484,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333250,4789485,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333251,4789486,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333252,4789487,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333253,4789488,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333254,4789489,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333255,4789490,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333256,4789491,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333257,4789492,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333258,4789493,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333259,4789494,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333260,4789495,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333261,4789496,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333262,4789497,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333263,4789498,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333264,4789499,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333265,4789500,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-Intermediate,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333266,4789501,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333267,4789502,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, and S1",,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333268,4789503,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333269,4789504,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333270,4789505,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333271,4789506,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333272,4789507,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333273,4789508,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333274,4789509,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-Low,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333275,4789510,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Low,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333276,4789511,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333277,4789512,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333278,4789513,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333279,4789514,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333280,4789515,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333281,4789516,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333282,4789517,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333283,4789518,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333284,4789519,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333285,4789520,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333286,4789521,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333287,4789522,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333288,4789523,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333289,4789524,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333290,4789525,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333291,4789526,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333292,4789527,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333293,4789528,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333294,4789529,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333295,4789530,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333296,4789531,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333297,4789532,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333298,4789533,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333299,4789534,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, and S1",,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333300,4789535,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333301,4789536,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333302,4789537,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333303,4789538,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333304,4789539,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333305,4789540,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333306,4789541,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333307,4789542,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333308,4789543,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333309,4789544,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, S2, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333310,4789545,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, S2, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333311,4789546,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333312,4789547,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333313,4789548,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, S2, and Table 1",,,,Positive-High,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333314,4789549,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, S2, and Table 1",,,,Positive-High,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333315,4789550,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Intermediate,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333316,4789551,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Low,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333317,4789552,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333318,4789553,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333319,4789554,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333320,4789555,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333321,4789556,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333322,4789557,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333323,4789558,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333324,4789559,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333325,4789560,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333326,4789561,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333327,4789562,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333328,4789563,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333329,4789564,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333330,4789565,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333331,4789566,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333332,4789567,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333333,4789568,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333334,4789569,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333335,4789570,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333336,4789571,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333337,4789572,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333338,4789573,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333339,4789574,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333340,4789575,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333341,4789576,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333342,4789577,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333343,4789578,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333344,4789579,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333345,4789580,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333346,4789581,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333347,4789582,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333348,4789583,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333349,4789584,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333350,4789585,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333351,4789586,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333352,4789587,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333353,4789588,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333354,4789589,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333355,4789590,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333356,4789591,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333357,4789592,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333358,4789593,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333359,4789594,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333360,4789595,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333361,4789596,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333362,4789597,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333363,4789598,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Low,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333364,4789599,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-High,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333365,4789600,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333366,4789601,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333367,4789602,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333368,4789603,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333369,4789604,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333370,4789605,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333371,4789606,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333372,4789607,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333373,4789608,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333374,4789609,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333375,4789610,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333376,4789611,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333377,4789612,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333378,4789613,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333379,4789614,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333380,4789615,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333381,4789616,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333382,4789617,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333383,4789618,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333384,4789619,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333385,4789620,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333386,4789621,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, S1, and Table 1",,,,Positive-High,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333387,4789622,36549363,http://www.iedb.org/reference/1041880,"Figures 1, 2, and S1",,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333388,4789623,36549363,http://www.iedb.org/reference/1041880,Figures 1 and S1,,,,Positive-Low,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333389,4789624,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333390,4789625,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333391,4789626,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333392,4789627,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,10,False,binding_review_1470,endpoint_not_selected:qualitative_binding,endpoint_not_selected:qualitative_binding
+http://www.iedb.org/assay/22333393,4789628,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333394,4789629,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333395,4789630,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333396,4789631,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333397,4789632,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333398,4789633,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333399,4789634,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333400,4789635,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333401,4789636,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333402,4789637,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333403,4789638,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333404,4789639,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333405,4789640,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333406,4789641,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333407,4789642,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333408,4789643,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-High,,22,False,retained_binding,,
+http://www.iedb.org/assay/22333409,4789644,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333410,4789645,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333411,4789646,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333412,4789647,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Intermediate,,20,False,retained_binding,,
+http://www.iedb.org/assay/22333413,4789648,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333414,4789649,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333415,4789650,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Negative,,12,False,retained_binding,,
+http://www.iedb.org/assay/22333416,4789651,36549363,http://www.iedb.org/reference/1041880,Figure 1,,,,Positive-Low,,12,False,retained_binding,,

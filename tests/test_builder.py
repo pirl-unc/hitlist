@@ -1,5 +1,6 @@
 import json
 import os
+from pathlib import Path
 
 import pandas as pd
 import pyarrow as pa
@@ -112,23 +113,11 @@ def test_cache_tracks_new_attribution_reference(isolated_curation):
     assert str(csv_path) in {value.get("path") for value in fingerprints.values()}
 
 
-def test_curation_change_rebuilds_stored_evidence(isolated_curation, tmp_path, monkeypatch):
-    """Two normal builds in one interpreter must persist changed curation.
+@pytest.fixture
+def isolated_build(isolated_curation, monkeypatch):
+    """Exercise scan, deduplication, QC and publication without other modalities."""
+    from hitlist import builder, supplement
 
-    No manual cache clear needed around the builds: ``build_observations``
-    already clears curation caches at its own start, and ``isolated_curation``
-    (via ``_isolated_curation_root``) clears again on teardown regardless (#474).
-    """
-    from hitlist import builder, downloads, supplement
-    from tests.test_build_smoke import _write_synthetic_iedb
-
-    csv_path = tmp_path / "iedb.csv"
-    _write_synthetic_iedb(csv_path)
-    overrides = isolated_curation / "pmid_overrides.yaml"
-    overrides.write_text(
-        "- pmid: 33858848\n  restriction_evidence: experimental\n  override: cancer_patient\n"
-    )
-    downloads.register("iedb", csv_path)
     monkeypatch.setattr(supplement, "scan_supplementary", lambda **kwargs: pd.DataFrame())
 
     def write_empty_index(path):
@@ -146,6 +135,26 @@ def test_curation_change_rebuilds_stored_evidence(isolated_curation, tmp_path, m
         "build_line_expression",
         lambda **kw: write_empty_index(builder._line_expression_path()),
     )
+    return isolated_curation
+
+
+def test_curation_change_rebuilds_stored_evidence(isolated_build, tmp_path):
+    """Two normal builds in one interpreter must persist changed curation.
+
+    No manual cache clear needed around the builds: ``build_observations``
+    already clears curation caches at its own start, and ``isolated_curation``
+    (via ``_isolated_curation_root``) clears again on teardown regardless (#474).
+    """
+    from hitlist import builder, downloads
+    from tests.test_build_smoke import _write_synthetic_iedb
+
+    csv_path = tmp_path / "iedb.csv"
+    _write_synthetic_iedb(csv_path)
+    overrides = isolated_build / "pmid_overrides.yaml"
+    overrides.write_text(
+        "- pmid: 33858848\n  restriction_evidence: experimental\n  override: cancer_patient\n"
+    )
+    downloads.register("iedb", csv_path)
     path = builder.build_observations(build_mappings=False)
     first = pd.read_parquet(path)
     assert set(first.loc[first.pmid == 33858848, "restriction_evidence"]) == {"experimental"}
@@ -386,6 +395,89 @@ def test_cache_invalidates_legacy_observations_artifact(tmp_path, monkeypatch, a
     _meta_path().write_text(json.dumps(metadata))
 
     assert _cache_is_valid({}, with_flanking=False) is False
+
+
+def test_short_class_ii_measurements_survive_ms_qc(isolated_build, tmp_path):
+    """Replay provider cells from the Dec 17 v12/v13 snapshot (#1470)."""
+    from hitlist import builder, downloads
+    from hitlist.observations import load_binding, load_observations
+    from hitlist.provenance import load_contributors
+    from tests.test_scanner import _write_tiny_iedb_csv
+
+    source = pd.read_csv(
+        Path(__file__).parent / "data/short_class_ii_binding.csv", dtype=str, keep_default_na=False
+    )
+    source["assay_iri"] = "http://www.iedb.org/assay/" + source.assay_id
+    rows = []
+    for cell in source.itertuples():
+        row = [""] * 27
+        row[0], row[2], row[5] = cell.assay_iri, cell.pmid, cell.epitope_name
+        row[14] = cell.qualitative_measurement
+        row[19], row[20] = cell.mhc_restriction, cell.mhc_class
+        row[22:27] = [
+            cell.assay_method,
+            cell.response_measured,
+            cell.measurement_units,
+            cell.measurement_inequality,
+            cell.quantitative_measurement,
+        ]
+        rows.append([*row, cell.assay_location_in_reference])
+    for provider, records in (("iedb", rows), ("cedar", [r for r in rows if r[2] == "11327311"])):
+        path = tmp_path / f"{provider}.csv"
+        _write_tiny_iedb_csv(
+            path, records, extra_fields=["Assay | Location of assay data in reference"]
+        )
+        downloads.register(provider, path)
+
+    builder.build_observations(build_mappings=False)
+    # Atlas and DQ short class II elutions still fail #122. Keep the class I control.
+    assert load_observations().assay_iri.tolist() == ["http://www.iedb.org/assay/11750671"]
+    binding = load_binding().set_index("assay_iri").sort_index()
+    expected = (
+        source[source.response_measured != "ligand presentation"]
+        .set_index("assay_iri")
+        .sort_index()
+    )
+    assert binding.index.tolist() == expected.index.tolist()
+    for col in (
+        "assay_method",
+        "response_measured",
+        "measurement_inequality",
+        "measurement_units",
+        "quantitative_measurement",
+        "qualitative_measurement",
+        "assay_location_in_reference",
+    ):
+        assert binding[col].astype("string").fillna("").tolist() == expected[col].tolist(), col
+    flag = "is_short_class_ii_binding"
+    projected = load_binding(columns=["assay_iri", flag]).set_index("assay_iri").sort_index()
+    pd.testing.assert_series_equal(projected[flag], binding[flag])
+
+    binding.index = expected.assay_id.astype(int)
+    mouse = binding.loc[[205899, 205900, 205901, 205902]]
+    assert mouse.quantitative_value.tolist() == [82, 197, 33, 107]
+    assert mouse.mhc_restriction.tolist() == ["H2-AA*d/AB*d", "H2-EA*d/EB*d"] * 2
+    assert mouse[flag].tolist() == [True, True, False, False]
+    panel = binding[binding.pmid == 14688358]
+    assert panel.groupby("peptide", observed=True).size().tolist() == [13] * 6
+    assert panel[flag].sum() == 39
+    assert panel.loc[[1274499, 1274510], "quantitative_value"].tolist() == [927, 7954]
+    assert panel.loc[[1274499, 1274510], flag].tolist() == [False, True]
+    assert binding.loc[3198299, "peptide_modifications"] == "OX:M1"
+    assert binding.loc[3202191, "qualitative_measurement"] == "Negative"
+    assert binding.loc[[1797960, 1799909], "measurement_units"].tolist() == ["nM", "°C"]
+    assert binding.loc[1772385, "measurement_inequality"] == ">"
+    assert binding.loc[1772385, "qualitative_measurement"] == "Negative"
+    half_lives = binding[binding.pmid == 10352259]
+    assert len(half_lives) == 43 and half_lives[flag].sum() == 27
+    assert (half_lives.quantitative_value == 16200).sum() == 6
+    assert half_lives.loc[1680964, "quantitative_value"] == 1800
+
+    shared = binding[binding.pmid == 11327311]
+    assert len(shared) == 9 and shared[flag].all()
+    assert (shared.qualitative_measurement == "Negative").sum() == 5
+    receipts = load_contributors(shared.provenance_id)
+    assert receipts.groupby("provenance_id").source_dataset.nunique().tolist() == [2] * 9
 
 
 def test_drop_short_mhc2_rows_removes_subset(capsys):

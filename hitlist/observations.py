@@ -99,7 +99,13 @@ from .curation import normalize_serotype_query as _normalize_serotype_query
 from .dataset import dataset_cache_check, dataset_path, dataset_snapshot
 from .downloads import data_dir
 from .filter_values import normalize_filter_values
-from .ligand_types import LIGAND_TYPES, NONLINEAR_TYPES, annotate_ligands, ligand_types
+from .ligand_types import (
+    LIGAND_TYPES,
+    NONLINEAR_TYPES,
+    annotate_ligands,
+    ligand_types,
+    short_class_ii_mask,
+)
 from .pandas_utils import fillna_scalar_safe
 
 
@@ -646,6 +652,9 @@ def load_binding(
 ) -> pd.DataFrame:
     """Load the built binding-assay table with optional filters.
 
+    Short class II assays are retained with ``is_short_class_ii_binding=True``
+    for review. Rebuild older indexes to recover previously dropped rows.
+
     The binding index contains rows flagged as binding assays (peptide
     microarray, refolding, MEDi, quantitative-tier measurements).
     Supplementary data never contributes here — all supplementary
@@ -843,6 +852,7 @@ _DERIVED_COLUMN_DEPS: dict[str, tuple[str, ...]] = {
     "is_non_peptide_ligand": ("mhc_restriction", "epitope_object_type_raw"),
     "is_non_peptide_restriction": ("mhc_restriction",),
     "ligand_type": ("epitope_object_type_raw",),
+    "is_short_class_ii_binding": ("mhc_class", "peptide", "epitope_object_type_raw"),
     # Post-#238 these columns are NO LONGER stored on observations.parquet.
     # ``load_observations`` joins them on demand from peptide_mappings.parquet
     # using ``peptide`` as the join key.  Pre-#238 parquets that still carry
@@ -876,6 +886,7 @@ _EMPTY_DERIVED_DTYPES = {
     "is_non_peptide_ligand": bool,
     "is_non_peptide_restriction": bool,
     "ligand_type": "string",
+    "is_short_class_ii_binding": bool,
     "gene_names": str,
     "gene_ids": str,
     "protein_ids": str,
@@ -1809,6 +1820,12 @@ def _load_peptide_index(
         df = df[~df["mhc_class_label_suspect"]]
     if exclude_class_label_implausible and "mhc_class_label_severity" in df.columns:
         df = df[df["mhc_class_label_severity"] != "implausible"]
+
+    if "is_short_class_ii_binding" not in df and (
+        (columns is None and kind == "binding")
+        or (columns is not None and "is_short_class_ii_binding" in columns)
+    ):
+        df["is_short_class_ii_binding"] = short_class_ii_mask(df) if kind == "binding" else False
 
     # Refresh the restriction mask after normalization, independently of the
     # tested material. Combine all row filters with attribution repair once.

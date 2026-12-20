@@ -1,5 +1,100 @@
 # Active Hitlist Tasks
 
+## #1470 Retain short class II binding measurements (2.172.0)
+
+- [x] Verify both frozen bundles and CSV digests. Reproduce the initial
+  1,186-assay screen and the broader pre-filter binding population after
+  parsing, normalization, donor attribution and source deduplication.
+  Reconcile owner and secondary records with actual contributor membership.
+- [x] Trace the named panels and the mixed DQ and paired endpoints through
+  the old build, recording numeric, qualitative and modified evidence,
+  methods, targets, operators and grades. Distinguish deposit evidence
+  from independent publication checks. Keep disagreements unresolved.
+- [x] Restrict the #122 drop to MS. Retain short class II binding rows
+  with an explicit review flag, excluding known non-sequence objects from
+  the length test. Preserve original provider receipts and expose the
+  review field in Parquet, projections, mixed exports and model selections.
+- [x] Keep review rows out of default training. Check quantitative and
+  qualitative rows independently of the length flag. Preserve endpoint,
+  censoring, units, target and all other eligibility checks. Test data
+  access without creating new labels or inventing assay metadata.
+- [x] Replay real rows via the public build and selectors, compare
+  unchanged controls and add reproducible audit data. Write regression
+  tests and docs. Bump the version, format, lint and build strict docs.
+
+- [x] Resolve #1645 found in PR CI. Queue the scripted HTTP responses
+  before the interrupted transfer. All 13 HTTP tests and ten more runs
+  of both digest modes passed. No production downloader changes.
+
+Run local tests and require green CI before merge. Verify the clean-main
+release artifacts and both public PyPI downloads.
+
+### Review
+
+The [panel ledger](short-class-ii-panels.csv) records all 882 scoped cells
+by assay IRI, source location, raw operator, magnitude, unit, grade and
+disposition. Row numbers count data records from one after both headers.
+Only new review rows have task exclusion reasons. The [test fixture](../tests/data/short_class_ii_binding.csv)
+is a field projection of 162 of these records. Preserve empty fields when
+reading either CSV. Both v12 and v13 have the [same pinned CSVs](source-ligand-types.json).
+
+Reproduction on 32ac851 and this branch used the following checks.
+
+1. Verify both source digests. From 6,460,481 IEDB records, select class II,
+   full match `[A-Z]{1,11}` on the raw name, populated quantitative field
+   and no crystallography method. This gives 1,186 assay IRIs across 115
+   references. Units are nM (1,118), min (45), °C (8), 1/s (1) and blank (14).
+2. Independently scan the binding input from both providers, including
+   modifications and qualitative assays. Partition, attribute and deduplicate
+   by assay and sample. For class II, the old character count below 12 gave
+   3,273 rows including 20 chemical names already retained by #1640.
+   The remaining 3,253 linear peptide assays include the entire initial
+   screen, 314 modified materials and 1,166 negative calls. They represent
+   1,998 distinct parsed sequences, 2,942 sequence/restriction combinations,
+   209 PMIDs and 23 references without a PMID. Keep distinct observations.
+3. Join each provider's original row numbers to the contributor sidecars in
+   both bundles. Neither contains any of the 3,253. Rebuild the selected
+   records in isolation from both CSVs, with unrelated expression, mappings
+   and supplements omitted. All 3,849 binding records survive with 3,253
+   flagged. All 985 overlapping CEDAR copies contribute alongside IEDB.
+   No changes to grade, raw value, sign, unit, endpoint or method. All 85
+   other controls and three eligible MS rows survive. Fifteen short MS
+   records remain excluded.
+4. There are 1,355 numeric measurements (1,270 nM, 62 min, eight °C,
+   one 1/s and 14 without units). Of these 238 have equality, 446 strict
+   lower bounds, six inclusive lower bounds and 665 blank operators.
+   Keep the raw signs on 57 of the 1,898 rows without numbers.
+   With corpus settings across species and modifications, 978 affinity
+   and 53 stability records reach the length review after other checks.
+   None enter training. The same 70 affinity and 16 stability control
+   IRIs appear in both frozen corpora and the replay. All 14 unitless
+   numbers have qualitative endpoints. No conversion or threshold inferred.
+
+| PMID | Binding restored | Binding controls | Checks and limits |
+| --- | ---: | ---: | --- |
+| 10510360 | 2 | 30 | 205899–902 give 82, 197, 33 and 107 nM, all blank signs. Leave the 18 separate bounds and the reported table dashes for source review. |
+| 14688358 | 39 | 39 | Six series of 13, including DR7 at 927 and 7,954 nM. Keep both endpoint labels and all grades. |
+| 28263308 | 4 | 1 | Four modified DQ comparisons retained. MS 3198373 fails #122. A2 3202190 stays. Reciprocal units remain open in #1459. |
+| 10231540 | 2 | 8 | Checked [Figure 1A and Table 2](https://web.mit.edu/~stern/www/publications/JAZ_Biochem_99.pdf) for 16,000 nM and 73 °C. Keep two ≥90 °C bounds and defer the detector correction to #1479. |
+| 12161025 | 8 | 0 | Seven positive calls and 1772385 negative at >256000 nM. Preserve provider method pending image and unit review. |
+| 36549363 | 48 | 444 | 123 cells per restriction. The 12 restored per target include 14 positive and 34 negative calls overall. Four targets do not resolve the six reported cell lines or genotypes. |
+| 11327311 | 9 | 0 | Four positive and five negative, nine matched provider pairs. No new method or cell assignment. |
+| 10832968 | 120 | 30 | Ten positive and 110 negative restored. |
+| 22013116 | 2 | 6 | One of each grade restored. |
+| 10352259 | 27 | 16 | Table I gains 18, Figure 4 gains nine. Six 16,200 min records preserved. Leave 1680964 at the deposited 1,800 min pending a row 29 image check. |
+| 17425295 | 27 | 0 | All qualitative. [Supporting Figure S2](https://acs.figshare.com/articles/journal_contribution/3009280) labels V1–V6. Seven assay references remain separate for #1590. |
+| 17944452 | 0 | 2 | Figure 6 competitive fluorescence controls unchanged. Checked [supplement p. 8](https://acs.figshare.com/articles/journal_contribution/2974312). No cellular ELISA rows added. |
+
+For #122 the selected Atlas material in PMID 33858848 retains three class I
+controls and excludes 14 short class II elutions. The ledger reflects
+provider data. Full publication tables were unavailable for some panels,
+including the two mouse assays, rat panel and cell-line contexts.
+No study-level overrides or training approvals were added.
+
+Artifact version 12 invalidates the local cache. Frozen releases still need
+a rebuild from the registered sources to recover missing rows. Format, lint,
+strict docs and 406 focused tests passed.
+
 ## #1544 Count allele materials by reported type (2.171.0)
 
 - [x] Replay v12 and v13 from the ligand tables, by observation and
