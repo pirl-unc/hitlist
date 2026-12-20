@@ -54,6 +54,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from .assays import ASSAY_TYPE_COLUMNS
 from .dataset import (
     FLANK_SUMMARY_FILES,
     SUMMARY_FILES,
@@ -552,6 +553,7 @@ _CATEGORICAL_BUILD_COLUMNS: tuple[str, ...] = (
 # during the build (-2.8 GB live RAM on 6M+ rows) and cast back to plain Arrow
 # string per row-group batch on Parquet write so on-disk schemas stay unchanged (#1222).
 _BUILD_TEMP_DICTIONARY_COLUMNS: tuple[str, ...] = (
+    *ASSAY_TYPE_COLUMNS,
     "reference_authors",
     "reference_title",
     "antigen_processing_comments",

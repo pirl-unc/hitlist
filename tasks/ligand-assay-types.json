@@ -1,0 +1,185 @@
+{
+  "hitlist": "2.169.0",
+  "issue": 1436,
+  "sources": {
+    "iedb": {
+      "sha256": "95fbea01cedf3c2dc8127d62f628aaccf6090d10bd1f2ebcfc5d44717da7b3c3",
+      "n_rows": 6460481,
+      "n_type_iris": 57,
+      "n_blank_type_rows": 0,
+      "headers": {
+        "assay_iri": [
+          "Assay ID",
+          "IEDB IRI"
+        ],
+        "assay_method": [
+          "Assay",
+          "Method"
+        ],
+        "response_measured": [
+          "Assay",
+          "Response measured"
+        ],
+        "assay_type_iri": [
+          "Assay",
+          "IRI"
+        ]
+      }
+    },
+    "cedar": {
+      "sha256": "3b137c99686c0df9f930a4e287995e818e289f7df47c6eeb56dbcb1c7f39d8e6",
+      "n_rows": 4142891,
+      "n_type_iris": 51,
+      "n_blank_type_rows": 0,
+      "headers": {
+        "assay_iri": [
+          "Assay ID",
+          "CEDAR IRI"
+        ],
+        "assay_method": [
+          "Assay",
+          "Method"
+        ],
+        "response_measured": [
+          "Assay",
+          "Response measured"
+        ],
+        "assay_type_iri": [
+          "Assay",
+          "IRI"
+        ]
+      }
+    }
+  },
+  "scope": "Compare provider rows with captured cells by source_dataset and source_row. Compare direct contributors with ligand and training tables by full provenance_id, retaining each sample suffix. Counts only include IEDB and CEDAR.",
+  "scanner_probe": {
+    "n_iedb_rows": 65,
+    "n_cedar_rows": 5,
+    "n_triples": 59,
+    "n_mismatched_fields": 0
+  },
+  "snapshots": {
+    "v12": {
+      "bundle": "2026-12-17T00-22-52Z",
+      "contributors_sha256": "8a8ccfde3f8b8942ac2dc6fe5658adbb9f06775e8ec39f8644a50015b6a884a2",
+      "n_source_links": 10748059,
+      "n_direct_observations": 6591773,
+      "n_secondary_links": 4156286,
+      "n_direct_rows_by_provider": {
+        "iedb": 6590253,
+        "cedar": 1520
+      },
+      "n_direct_observations_by_table": {
+        "binding": 821503,
+        "other_assays": 26710,
+        "mhc_ligand_ms_observations": 5743560
+      },
+      "n_direct_admissions_by_table": {
+        "binding_affinity": 236269,
+        "pmhc_stability": 11692,
+        "ms_presentation": 5743523
+      },
+      "n_ontology_codes": 57,
+      "n_method_response_pairs": 58,
+      "n_distinct_triples": 59,
+      "n_source_cell_mismatches": 0,
+      "n_direct_identifier_method_response_mismatches": 0,
+      "n_training_assay_identifier_mismatches": 0,
+      "n_quantitative_training_method_mismatches": 0,
+      "comment_review": {
+        "n_non_ms_ligand_observations": 1444,
+        "n_review_leads": 148,
+        "n_pmids": 8,
+        "n_assay_comment_only_rows": 89,
+        "n_processing_comment_only_rows": 42,
+        "n_both_comment_rows": 17,
+        "n_ms_admissions": 0
+      }
+    },
+    "v13": {
+      "bundle": "2026-12-17T21-04-53Z",
+      "contributors_sha256": "b464c461818f649f96d73cf7fa86d74f52ca4dfb3444293c8a5a0da1d99c4d1d",
+      "n_source_links": 10748059,
+      "n_direct_observations": 6591773,
+      "n_secondary_links": 4156286,
+      "n_direct_rows_by_provider": {
+        "cedar": 1520,
+        "iedb": 6590253
+      },
+      "n_direct_observations_by_table": {
+        "binding": 821503,
+        "other_assays": 26710,
+        "mhc_ligand_ms_observations": 5743560
+      },
+      "n_direct_admissions_by_table": {
+        "binding_affinity": 236269,
+        "pmhc_stability": 11686,
+        "ms_presentation": 5743523
+      },
+      "n_ontology_codes": 57,
+      "n_method_response_pairs": 58,
+      "n_distinct_triples": 59,
+      "n_source_cell_mismatches": 0,
+      "n_direct_identifier_method_response_mismatches": 0,
+      "n_training_assay_identifier_mismatches": 0,
+      "n_quantitative_training_method_mismatches": 0,
+      "comment_review": {
+        "n_non_ms_ligand_observations": 1444,
+        "n_review_leads": 148,
+        "n_pmids": 8,
+        "n_assay_comment_only_rows": 89,
+        "n_processing_comment_only_rows": 42,
+        "n_both_comment_rows": 17,
+        "n_ms_admissions": 0
+      }
+    }
+  },
+  "ambiguous_triples": [
+    {
+      "assay_method": "purified MHC/direct/fluorescence",
+      "response_measured": "qualitative binding",
+      "assay_ontology_code": "OBI:0001590",
+      "n_observations": 37462
+    },
+    {
+      "assay_method": "cellular MHC/direct/fluorescence",
+      "response_measured": "qualitative binding",
+      "assay_ontology_code": "OBI:0001606",
+      "n_observations": 14953
+    },
+    {
+      "assay_method": "purified MHC/direct/fluorescence",
+      "response_measured": "qualitative binding",
+      "assay_ontology_code": "OBI:0001606",
+      "n_observations": 1
+    },
+    {
+      "assay_method": "purified MHC/competitive/radioactivity",
+      "response_measured": "dissociation constant KD",
+      "assay_ontology_code": "OBI:0001989",
+      "n_observations": 1464
+    },
+    {
+      "assay_method": "purified MHC/direct/radioactivity",
+      "response_measured": "dissociation constant KD",
+      "assay_ontology_code": "OBI:0001989",
+      "n_observations": 8
+    }
+  ],
+  "projection_probe": {
+    "scope": "Run the current exporter with and without the new fields for each bundle, including all direct OBI:0001989 admissions and the #1223 controls. Check all previous columns and each new field.",
+    "n_binding_inputs": 1993,
+    "n_ms_inputs": 256,
+    "n_affinity_admissions": 1728,
+    "n_stability_admissions": 256,
+    "n_ms_admissions": 256,
+    "n_changed_existing_fields": 0,
+    "n_changed_admissions": 0,
+    "historical_difference": "Six v12 rows excluded by the existing #1223 target policy are absent from both current runs and v13."
+  },
+  "review_controls": {
+    "1489283": "Keep T cell recognition. The reported location spans multiple panels. A comment scan cannot assign detection to the functional readout.",
+    "1353308": "Edman degradation with tandem mass spectrometry in assay comments.",
+    "2371116": "Edman degradation with MS/MS in processing comments."
+  }
+}

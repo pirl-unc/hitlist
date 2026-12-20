@@ -1,5 +1,52 @@
 # Active Hitlist Tasks
 
+## #1436 Preserve ligand assay types and method evidence (2.169.0)
+
+- [x] Check the pinned IEDB and CEDAR layouts and source hashes for v12
+  and v13. Distinguish Assay ID from Assay | IRI. Inventory the reported
+  method, response and type triples on direct observations separately from
+  all contributor links. Verify the two directions of ambiguity and missing
+  codes using the named controls and synthetic fixtures.
+- [x] Preserve the full assay type IRI and its literal ontology code in
+  both scanner paths, contributor capture, three ligand modalities and
+  accepted and excluded training rows. Reuse the #1203 three-field
+  descriptor lookup. Keep missing terms null and units outside the key.
+  Do not impute, relabel, change admission or alter the measurement.
+- [x] Give frozen bundles a bounded-memory path to recover the same terms
+  by contributor key. Verify captured data and CSV layout by SHA-256,
+  preserve source locators and distinguish owners including donor splits
+  from redirected support. Check every direct assay ID, method and response
+  against the released tables and compare admitted methods.
+- [x] Separate supporting MS mentions in assay and processing comments
+  from the reported method. Verify the three source controls and retain
+  panel context. Keep comment hits review-only, with no new MS calls.
+- [x] Test ambiguous codes, legacy headers, missing cells, duplicate
+  contributors and round trips. Record both snapshots and training counts,
+  document usage, bump the version and run format, lint, focused tests and strict docs.
+
+Require passing local tests, a green PR, a verified clean-main build and public PyPI downloads.
+
+### Review
+
+The [audit](ligand-assay-types.json) covers every IEDB and CEDAR contributor
+in both snapshots. Each has 6,591,773 direct observations and 4,156,286
+secondary links. The four source fields matched on every link. All direct
+IRIs, methods and responses match the released observations. The training
+tables agree on every available assay IRI and quantitative method.
+
+The 57 codes and 58 method/response pairs form 59 reported triples. Both
+scanner paths recovered all triples. Keep both directions of ambiguity.
+All 1,472 OBI:0001989 records reach affinity with their original methods.
+Replaying a 2,249-row sample from each bundle with and without the new
+columns preserved all existing fields and admissions. The current exporter
+already excludes the six v12 stability records reviewed in #1223.
+
+The 148 comment leads span eight papers. Both paired-method controls retain
+Edman degradation. Assay 1489283 retains T cell recognition and its multi-panel
+location. Neither a supporting mention nor a shared panel locator establishes
+a separate MS observation.
+
+
 ## #1422 Related experimental material in IEDB records (2.168.0)
 
 - [x] Verify headers and contributor locators on the pinned source, v12

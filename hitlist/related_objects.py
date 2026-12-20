@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 from pathlib import Path
 
 import pandas as pd
+
+from .assays import ASSAY_TYPE_COLUMNS, assay_type_fields
+from .provenance import _verified_ligand_columns
 
 RELATED_FIELDS = {
     "related_object_epitope_relation": "Epitope Relation",
@@ -81,8 +83,6 @@ def project_contributor_materials(
     and its digest from observations_meta.json. The values come from the
     captured contributor payload, including copies redirected during a build.
     """
-    from .scanner import _open_csv
-
     if (
         not set(contributors.source_dataset).issubset({"iedb", "cedar"})
         or contributors.source_dataset.nunique() > 1
@@ -90,11 +90,7 @@ def project_contributor_materials(
         raise ValueError("Select contributors from a single IEDB or CEDAR source")
     layout = None
     if source_csv is not None:
-        with Path(source_csv).open("rb") as fh:
-            if not source_sha256 or hashlib.file_digest(fh, "sha256").hexdigest() != source_sha256:
-                raise ValueError("Expected the CSV matching the contributor source SHA-256")
-        _, columns, _, handle = _open_csv(Path(source_csv))
-        handle.close()
+        columns = _verified_ligand_columns(source_csv, source_sha256)
         layout = material_indices(columns)
     records = []
     for row in contributors.itertuples(index=False):
@@ -106,6 +102,7 @@ def project_contributor_materials(
                 )
             cells = [fields.get(_SOURCE_NAMES.get(k, k), "") for k in MATERIAL_COLUMNS]
             material = material_values(cells, tuple(range(len(cells))))
+            raw_type = fields.get("assay_type_iri", "")
         else:
             cells = json.loads(str(row.source_row_values))
             for field in ("assay_iri", "ref_iri", "epitope_name", "mhc_restriction"):
@@ -113,9 +110,17 @@ def project_contributor_materials(
                 if i >= len(cells) or cells[i] != fields[field]:
                     raise ValueError(f"Contributor field disagrees with supplied header: {field}")
             material = material_values(cells, layout)
+            type_index = columns.get("assay_type_iri")
+            raw_type = (
+                cells[type_index] if type_index is not None and type_index < len(cells) else ""
+            )
         context = tuple(fields.get(_SOURCE_NAMES.get(k, k), "").strip() or None for k in _CONTEXT)
-        records.append((*context, *material))
-    out = pd.DataFrame(records, columns=[*_CONTEXT, *MATERIAL_COLUMNS], index=contributors.index)
+        records.append((*context, *assay_type_fields(raw_type), *material))
+    out = pd.DataFrame(
+        records,
+        columns=[*_CONTEXT, *ASSAY_TYPE_COLUMNS, *MATERIAL_COLUMNS],
+        index=contributors.index,
+    )
     for key in out:
         out[key] = (
             out[key].astype("Int64") if key in POSITION_COLUMNS else out[key].astype("string")

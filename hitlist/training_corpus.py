@@ -59,6 +59,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from . import dataset, lineage, model_training, processing_assays, quantitative_ms, split_audit
+from .assays import ASSAY_TYPE_COLUMNS
 from .binding_assay_context import canonical_binding_study_id
 from .bundle_tables import AlleleStatsAccumulator, parse_allele_set
 from .curation import (
@@ -1803,6 +1804,7 @@ def export_training_corpus(
         "reference_iri",
         "assay_method",
         "response_measured",
+        *ASSAY_TYPE_COLUMNS,
         "assay_location_in_reference",
         *MATERIAL_CONTEXT,
         "peptide",

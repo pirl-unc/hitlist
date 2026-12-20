@@ -37,6 +37,7 @@ import numpy as np
 import pandas as pd
 from mhcgnomes import Allele, Pair
 
+from .assays import ASSAY_TYPE_COLUMNS
 from .conditions import CONDITION_COLUMNS
 from .curation import (
     _cached_parse,
@@ -621,6 +622,7 @@ def _prepare_quantitative_binding_task(
                 *NETMHCSTABPAN_PROVENANCE_COLUMNS,
                 *KIM2014_PROVENANCE_COLUMNS,
                 *MATERIAL_CONTEXT,
+                *ASSAY_TYPE_COLUMNS,
                 "source",
                 "response_measured",
                 "assay_comments",
@@ -1703,7 +1705,12 @@ def prepare_ms_training_data(
     extra_condition_columns = [c for c in CONDITION_COLUMNS if c != "condition_id"]
     material_columns = [
         key
-        for key in (*MATERIAL_CONTEXT, "response_measured", "assay_location_in_reference")
+        for key in (
+            *MATERIAL_CONTEXT,
+            *ASSAY_TYPE_COLUMNS,
+            "response_measured",
+            "assay_location_in_reference",
+        )
         if key in obs
     ]
     accepted_columns = [
@@ -1770,6 +1777,7 @@ def prepare_ms_training_data(
         "flank_status",
         "exclusion_reason",
         *material_columns,
+        *(key for key in ("assay_iri", "assay_method", "reference_iri") if key in obs),
     ]
 
     if obs.empty:
