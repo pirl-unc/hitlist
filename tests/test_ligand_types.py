@@ -153,6 +153,7 @@ def test_ligand_filters_and_stale_flags(tmp_path, monkeypatch, name, method):
         load(columns=["ligand_type"], exclude_non_peptide_ligand=False).ligand_type.tolist()
         == ["unknown"] * 6
     )
+    assert load(columns=["ligand_type"], peptide="ABSENT", exclude_non_peptide_ligand=False).empty
     assert load(ligand_type="unknown", columns=["assay_iri"]).assay_iri.tolist() == list("abcde")
 
 

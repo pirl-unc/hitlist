@@ -1133,6 +1133,14 @@ def _read_parquet_with_dictionaries(
     parquet_schema: pa.Schema,
 ) -> pd.DataFrame:
     """Read parquet while dictionary-encoding high-repetition string columns in C++ (#63)."""
+    if columns == []:
+        # A derived-only projection (e.g. ligand_type on a legacy index)
+        # still needs one row per filtered record. Some Arrow/pandas versions
+        # lose the row count on conversion of a zero-column table.
+        import pyarrow.dataset as ds
+
+        n_rows = ds.dataset(path, format="parquet").count_rows(filter=filters)
+        return pd.DataFrame(index=pd.RangeIndex(n_rows))
     target_cols = set(columns) if columns is not None else set(parquet_schema.names)
     read_dict = [
         c
