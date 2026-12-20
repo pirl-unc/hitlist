@@ -1,0 +1,117 @@
+schema_version: 1
+revision: binding_panels_2026_12_20
+issue: 1646
+sha256: e5f363c8304e835581f50da5ed64cf85384150d6be72adf1f890726dcbbe6e50
+sources:
+  iedb_sha256: 95fbea01cedf3c2dc8127d62f628aaccf6090d10bd1f2ebcfc5d44717da7b3c3
+  cedar_sha256: 3b137c99686c0df9f930a4e287995e818e289f7df47c6eeb56dbcb1c7f39d8e6
+  api_url: https://query-api.iedb.org/mhc_export?reference__pmid=in.%2814688358%2C10510360%2C10352259%2C12161025%2C11327311%2C36549363%29&select=assay_id,reference__pmid,assay__units,assay__measurement_inequality,assay__quantitative_measurement&order=assay_id.asc&limit=2000
+  api_sha256: 20a76cec187b4a15c8d952ae7298a8778f9a9b5a82de454cf9e706f85bf9725a
+# Locator and measured endpoint come from the publication. Retain the
+# deposited method, response, sign and grade independently in every case.
+papers:
+  '14688358':
+    reference_id: '1001426'
+    n_assays: 78
+    url: https://journals.aai.org/jimmunol/article-pdf/172/1/483/1178232/483.pdf#page=8
+    source_method: purified MHC/competitive/radioactivity
+    panel_method: purified MHC competition, radiolabeled readout
+    panel_endpoint: ic50
+    panel_unit: nM
+    evidence: >-
+      Table III, notes a and b and Results on p. 489 near Fig. 5A.
+      The threshold is strictly below 1000 nM. The table limit is
+      >10000 nM. Six series each have 13 human restrictions. The
+      indexed rotated table shifts columns, so use only the two DR7
+      cells stated explicitly in the text. The text supports 1274499
+      and 1274510 even though the grade for 1274510 is Positive-Low
+      and the authors classify it as a nonbinder. Keep the 21 IC50
+      and 57 KD (~IC50) provider endpoints distinct.
+  '10510360':
+    reference_id: '200111'
+    n_assays: 32
+    url: https://journals.aai.org/jimmunol/article-pdf/163/8/4232/1109630/im209904232p.pdf
+    source_method: purified MHC/competitive/radioactivity
+    panel_method: purified MHC competition, radiolabeled readout
+    panel_endpoint: ic50
+    panel_unit: nM
+    evidence: >-
+      Table I, note c refers to the A-d and E-d binding columns.
+      Dashes denote nonbinders. The typical inhibitor range in Methods
+      is in mass concentration and establishes no common molar limit.
+      Retain >50000 nM as deposited on 18 cells. Four numeric values
+      have a negative provider grade. Preserve all 14 missing signs.
+      Omit ND cells and the separate A-b and proliferation scales.
+  '10352259':
+    reference_id: '1016693'
+    n_assays: 43
+    url: https://www.researchgate.net/publication/12947163_Highly_cross-reactive_T_cell_responses_to_myelin_basic_protein_epitopes_reveal_a_nonpredictable_form_of_TCR_degeneracy
+    source_method: purified MHC/direct/fluorescence
+    panel_method: fluorescent complex dissociation by size-exclusion chromatography
+    panel_endpoint: half_life
+    panel_unit: h
+    evidence: >-
+      Table I on p. 6453, note a reports dissociation half-times in
+      hours. Check the 34 rows in printed order. Eight one-hour
+      thresholds have an ambiguous printed comparator in indexed text
+      and a strict upper bound in the API. Row 29 reads 300 in indexed
+      text against 1800 minutes deposited. Hold for the image, with
+      neither a decimal nor a new value inferred. Nine Figure 4
+      observations remain separate and need the figure for confirmation.
+  '12161025':
+    reference_id: '1017533'
+    n_assays: 8
+    url: https://doi.org/10.1016/S0165-5728(02)00183-2
+    text_url: https://www.academia.edu/14896073/Truncation_of_the_neuritogenic_peptide_bP2_60_70_results_in_the_generation_of_altered_peptide_ligands_with_the_potential_to_interfere_with_T_cell_activation
+    cited_method_pmid: '7521668'
+    cited_method_url: https://pmc.ncbi.nlm.nih.gov/articles/PMC7110089/
+    source_method: purified MHC/competitive/fluorescence
+    panel_method: competition, immunoblot with image quantification
+    panel_endpoint: ic50
+    panel_unit: ''
+    evidence: >-
+      Table 1B note and section 2.2 distinguish purified rat competition
+      from cell readouts. Joosten et al. describe chemiluminescent
+      blot detection. The original unit glyph and last comparator
+      require a table image. Preserve the provider method, five API
+      upper bounds and the negative >256000 nM deposit independently.
+  '11327311':
+    reference_id: '1003187'
+    n_assays: 9
+    url: https://onlinelibrary.wiley.com/doi/pdfdirect/10.1080/713803746#page=4
+    source_method: cellular MHC/direct/fluorescence
+    panel_method: direct cellular binding, FACScalibur flow cytometry
+    panel_endpoint: qualitative_binding
+    panel_unit: ''
+    evidence: >-
+      Binding methods and Fig. 4 support L929-B1*0405 transfectants,
+      the positive control and eight candidates. Keep the HA control
+      position label 308–318 distinct from the deposit's 307–317.
+      The negative overlay is not an additional deposited candidate.
+      Keep the four positive and five negative calls and both receipts.
+  '36549363':
+    reference_id: '1041880'
+    n_assays: 492
+    url: https://www.sciencedirect.com/science/article/pii/S0085253822010390
+    supplement_url: https://ars.els-cdn.com/content/image/1-s2.0-S0085253822010390-mmc1.docx
+    supplement_sha256: f28c695c97f2e70e0855b547085ab20c611c29af862bd81d37c2279b220bf2fd
+    source_method: cellular MHC/direct/fluorescence
+    panel_method: B-lymphoblastoid cell binding, FACS Verse flow cytometry
+    panel_endpoint: qualitative_binding
+    panel_unit: ''
+    evidence: >-
+      Fig. 1, supplementary binding methods, Fig. S1 and Tables S1–S3.
+      Match the 123 assayed materials by sequence. Nine starred parents
+      were replaced by shorter materials. The four homozygous DRB1
+      contexts are indexed by restriction. The two heterozygous lines
+      are separate study contexts. Do not manufacture additional
+      observations or infer quantitative labels from grades. S1 prints
+      138–247 for CTLD1-1-1 versus deposited 238–247 (#1647).
+    # IHW identifiers are strings. Keep leading zeros and do not split pairs.
+    cell_lines:
+      '09014': {sample: MGar, drb: '1501/1501', dqa: '0102/0102'}
+      '01152': {sample: '1408-1038', drb: '0301/0301', dqa: '0501/0501'}
+      '09075': {sample: DKB, drb: '0901/0901', dqa: '0302/0302'}
+      '09050': {sample: MOU, drb: '0701/0701', dqa: '0201/0201'}
+      '09368': {sample: '280599.00', drb: '1501/0901', dqa: '0102/0302'}
+      '01089': {sample: '1346-8366', drb: '0301/0701', dqa: '0501/0201'}

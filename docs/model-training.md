@@ -30,19 +30,55 @@ selection = hitlist.prepare_affinity_training_data(review, species=None)
 print(selection.excluded["exclusion_reason"].value_counts())
 ```
 
-`generate_training_table` is a mixed evidence export and retains these
-rows. The clean binding dataset, affinity and stability selectors and
-default training corpus hold them out. An otherwise eligible row has
-reason `short_class_ii_binding_review`. Other failures keep their specific
-reason, so use the flag to count the entire review population.
+`generate_training_table` keeps the evidence. The narrow
+`load_binding_dataset(clean=True)` view excludes short class II rows.
+Use the quantitative selectors or a newly exported training corpus for
+source-reviewed measurements. From 2.173.0, a matching
+`panel_review_status="verified_numeric"` clears the length review only.
+The flag remains true. Peptide bounds, modifications, endpoint, unit,
+target and operator policies still apply. Other short measurements
+retain the reason `short_class_ii_binding_review` unless another check
+gives a more specific reason. You can pass additional individually
+reviewed IRIs in `reviewed_short_class_ii_assay_iris` to either selector.
 
-After checking an individual assay against the source, pass its full IRI
-in `reviewed_short_class_ii_assay_iris` to `prepare_affinity_training_data`
-or `prepare_stability_training_data`. This clears only the length review.
-It leaves peptide bounds, endpoint, units, operator policy, modifications
-and target checks in place. The flag stays true on accepted rows.
-For example, IEDB assays 205899 and 205900 report 82 and 197 nM with blank
-operators. Retention leaves both operators unreported.
+### Checking a publication against a deposit
+
+Pass the full binding frame to keep all columns needed to match an assay.
+The [review manifest](https://github.com/pirl-unc/hitlist/blob/main/hitlist/data/binding_panel_reviews.yaml)
+links the publications and explains each panel. The
+[assay ledger](https://github.com/pirl-unc/hitlist/blob/main/hitlist/data/supplementary/binding_panel_reviews.csv)
+includes the IEDB and CEDAR data row numbers in the pinned files.
+The [source review](https://github.com/pirl-unc/hitlist/issues/1646)
+covers 662 unique IEDB assays across six papers.
+
+```python
+from hitlist.model_training import qualify_binding_measurements
+
+audited = qualify_binding_measurements(binding)
+panel = audited.loc[audited["panel_source_locator"].ne("")]
+print(panel.groupby(["pmid", "panel_review_status"]).size())
+```
+
+Read `panel_source_locator`, `panel_endpoint`, `panel_method`,
+`panel_cell_line`, `panel_call` and `panel_value` with `panel_unit`.
+These fields describe the publication. A blank field means no independent
+annotation. A value in a conflict row records the disputed source reading.
+The selectors use the deposited measurement and preserve the grade.
+A changed or incomplete identity gives `comparison_mismatch` and no
+automatic approval. An empty status means no matching panel record.
+
+| Example | Interpretation |
+| --- | --- |
+| 1274510 | Results confirm 7,954 nM. The authors call it a nonbinder and IEDB grades it Positive-Low. The paper reports IC50. The deposited endpoint stays KD (~IC50). |
+| 205899 and 205900 | The table supports 82 and 197 nM. Both signs remain unreported. The paper's dashes elsewhere support nonbinding without establishing a shared numeric limit. |
+| 1680964 | Indexed text reads 300 h. The deposit reports 1,800 min. The cell remains on hold pending an image check. |
+| 1772385 | Preserve the negative call and >256000 nM. The detector, printed comparator and unit require review. |
+
+Thirteen panel records have a strict upper bound in the API and a blank
+CSV sign. `provider_measurement_inequality` retains the API sign. The
+normalized sign stays blank pending independent review, even if ordinary
+unreported signs are explicitly imputed. Five of these bounds concern
+rat competition and eight concern mouse half-lives.
 
 ## Counting verified measurements once
 

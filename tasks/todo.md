@@ -1,5 +1,76 @@
 # Active Hitlist Tasks
 
+## #1646 Verify short class II panel sources (2.173.0)
+
+- [x] Verify the six citations with NCBI. Reconcile every IEDB record
+  and secondary CEDAR link against the pinned replay. Include the long
+  controls, negative calls and distinct panels with matching values.
+- [x] Check Table III and Fig. 5A for PMID 14688358 across all six series
+  and 13 restrictions. Keep source grade, sign, unit, magnitude, reported
+  endpoint and publication terminology separate. Do not infer a reported
+  operator from a threshold, grade or dash.
+- [x] Check Table I note c for PMID 10510360, row 29 for PMID 10352259,
+  Table 1B for PMID 12161025, and assay versus cell context for PMIDs
+  11327311 and 36549363. Record which primary text, figures or images
+  support each conclusion and which cells require further review.
+- [x] Use shared data-driven review metadata keyed by assay identity,
+  with source locators, explicit dispositions and guards against stale
+  matches. Preserve raw evidence. Admit only independently verified
+  short cells through the existing review gate with all other checks
+  unchanged. Keep unresolved records out of automatic approval.
+- [x] Test the full panel inventory, mixed labels and operators, conflicts,
+  missing data, neighboring controls, duplicate sources and both training
+  paths. Record before/after counts, document access and bump the version.
+  Run formatting, lint, strict documentation, focused and full tests.
+- [x] Reproduce #1649 with empty and incorrect class values for two
+  unverified assay IRIs. Retain the known short status independently
+  of incoming class data. Test projections, prequalified rows and
+  the full clean replay before merging.
+
+Require green CI before merge and verify both clean-main PyPI artifacts.
+
+### Review
+
+The [panel ledger](../hitlist/data/supplementary/binding_panel_reviews.csv)
+records 662 assay IRIs with 87 CEDAR overlaps and 133 short measurements.
+The [manifest](../hitlist/data/binding_panel_reviews.yaml) records the
+source URLs, methods, hashes, limits and Table S2 genotypes. Checked all
+six articles and the rat method citation via NCBI. Matched each assay to
+the pinned CSV data rows and the IEDB API by ID and PMID. All values and
+units agree. The same 13 strict API upper bounds occur in the #1392
+snapshot. Three already had v12 comparisons. Added the ten others as
+provider-only observations without inventing v12 splits. No raw sign,
+normalized sign, grade, method or endpoint changed.
+
+| PMID | Assays | Short | Review |
+| --- | ---: | ---: | --- |
+| 14688358 | 78 | 39 | Six series of 13. The short set has 23 equalities and 16 strict lower bounds. Applying the paper's strict threshold to the deposit gives 8, 4, 6, 2, 1 and 0 across the six series. The indexed table shifts columns. Use Results for 1274499 and 1274510 only. Retain 21 IC50 and 57 KD (~IC50) records separately. |
+| 10510360 | 32 | 2 | All 14 printed magnitudes agree. All 18 dashes correspond to negative >50000 nM deposits. Table I note c supplies no molar limit for a dash. Four numeric rows also have a negative grade. |
+| 10352259 | 43 | 27 | Of 34 Table I rows, 25 point values agree after converting hours to minutes, eight need the comparator glyph and row 29 needs the original image. The nine Fig. 4 observations remain distinct. |
+| 12161025 | 8 | 8 | Table 1B and section 2.2 indicate immunoblot image measurement. The cited Joosten method uses chemiluminescence. Keep the fluorescence deposit, seven positives and final negative lower bound. No numeric approval from ambiguous unit text. |
+| 11327311 | 9 | 9 | The flow reader, transfectant and positive control plus eight candidates match the Fig. 4 context. Preserve the printed control position separately and both providers for all nine. |
+| 36549363 | 492 | 48 | Checked the original supplement. Of 132 S1 entries, nine starred parents were replaced. All 123 tested materials match by sequence across four homozygous DRB1 contexts. Keep both heterozygous contexts separate. Four negative cells have an S1 coordinate conflict (#1647). |
+
+Replayed the 3,849-row #1470 selection from the isolated binding Parquet
+through qualification and a fresh corpus export with unrelated modalities
+supplied by test fixtures. All 662 matched. The 70 affinity and 16
+stability control IRIs in both frozen training sets were retained.
+The export now has 71 affinity and 28 stability rows. Only the short DR7
+cell explicitly confirmed in Results and 12 short Table I half-lives
+clear the hold. The remaining 120 short records in scope gain no automatic
+approval. The rest of the 3,253-row short cohort is unchanged.
+
+For #1649 the raw and prequalified paths both accepted inconsistent
+class projections before the fix. Both now retain the hold for known
+short assays even with a blank or changed class and no stored flag.
+All 662 intact rows have unchanged dispositions in the repeated export.
+
+The printed images for the rotated table, Table I row 29 and Table 1B
+were unavailable. The ledger explicitly distinguishes source text,
+context, disagreements and outstanding image checks. The condition and
+grade annotations do not infer new assay outcomes. Format, lint, the
+focused regression tests and strict docs were checked.
+
 ## #1470 Retain short class II binding measurements (2.172.0)
 
 - [x] Verify both frozen bundles and CSV digests. Reproduce the initial
