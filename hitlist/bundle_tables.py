@@ -44,6 +44,7 @@ import pandas as pd
 from .conditions import ARM_SPECIFIC_CONDITION_COLUMNS, CONDITION_COLUMNS
 from .dataset import bundle_path, dataset_path, dataset_snapshot
 from .downloads import data_dir
+from .ligand_types import single_chain_exclusion_mask
 from .parquet_io import atomic_write_parquet
 from .species_contexts import (
     ARM_SPECIFIC_SPECIES_CONTEXT_COLUMNS,
@@ -1338,7 +1339,7 @@ def build_samples_table(
     clean_mask_arr = (
         pep_canon_u[pep_codes]
         & ~_bool_series(obs, "has_ptm").to_numpy(dtype=bool)
-        & ~_bool_series(obs, "is_non_peptide_ligand").to_numpy(dtype=bool)
+        & ~single_chain_exclusion_mask(obs).to_numpy(dtype=bool)
         & ~_bool_series(obs, "is_potential_contaminant").to_numpy(dtype=bool)
     )
 

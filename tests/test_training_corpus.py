@@ -452,6 +452,53 @@ def test_derive_lod_basis_explicit_categories() -> None:
     assert set(basis) <= LOD_BASIS_VALUES
 
 
+def test_source_ligand_type_controls_single_chain_training(tmp_path: Path) -> None:
+    """Even canonical names and a stale false flag must respect explicit types."""
+    from hitlist.model_training import prepare_ms_training_data
+
+    bundle, pa_path, qms_path = _write_synthetic_bundle(tmp_path)
+    for filename in ("binding.parquet", "mhc_ligand_ms_observations.parquet"):
+        path = bundle / filename
+        original = pd.read_parquet(path).assign(
+            epitope_object_type_raw="Linear peptide",
+            ligand_type="linear_peptide",
+            is_non_peptide_restriction=False,
+        )
+        parts = [original]
+        for raw, kind in (
+            ("Non-peptidic", "non_peptidic"),
+            ("Discontinuous peptide on multi chain", "discontinuous_peptide"),
+        ):
+            copy = original.iloc[:2].copy()
+            copy["provenance_id"] += ":" + kind
+            copy["assay_iri"] += "/" + kind
+            copy["epitope_object_type_raw"] = raw
+            copy["ligand_type"] = kind
+            parts.append(copy)
+        frame = pd.concat(parts, ignore_index=True)
+        frame.to_parquet(path, index=False)
+        if filename.startswith("mhc_ligand"):
+            selection = prepare_ms_training_data(frame, allow_modified_peptides=True)
+            assert selection.excluded.exclusion_reason.value_counts()["non_peptide_ligand"] == 2
+            assert selection.excluded.exclusion_reason.value_counts()["discontinuous_peptide"] == 2
+
+    out = tmp_path / "exported"
+    export_training_corpus(
+        out, bundle_dir=bundle, processing_assays_file=pa_path, quantitative_ms_file=qms_path
+    )
+    summaries = json.loads((out / "exclusion_summary.json").read_text())
+    for key, expected in (("binding_affinity", 1), ("pmhc_stability", 1), ("ms_presentation", 3)):
+        summary = summaries[key]
+        reasons = summary[
+            "exclusion_reasons" if key == "ms_presentation" else "by_exclusion_reason"
+        ]
+        assert reasons["non_peptide_ligand"] == reasons["discontinuous_peptide"] == 2
+        accepted = pd.read_parquet(out / f"{key}.parquet")
+        assert accepted.ligand_type.tolist() == ["linear_peptide"] * expected
+        assert accepted.epitope_object_type_raw.eq("Linear peptide").all()
+        assert not accepted.is_non_peptide_restriction.any()
+
+
 def test_export_and_verify_training_corpus_roundtrip(tmp_path: Path) -> None:
     bundle, pa_path, qms_path = _write_synthetic_bundle(tmp_path)
     out_dir = tmp_path / "exported_corpus"

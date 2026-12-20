@@ -49,6 +49,7 @@ from .curation import (
     load_pmid_overrides,
     restriction_evidence_for_row,
 )
+from .ligand_types import LIGAND_COLUMNS, NONLINEAR_TYPES, OBJECT_TYPES
 from .peptide_modifications import parse_peptide_modifications
 from .provenance import _parse_standard_assay_id
 from .related_objects import (
@@ -497,6 +498,7 @@ _BOOL_SCAN_COLUMNS: frozenset[str] = frozenset(
         "is_binding_assay",
         "is_ms_observation",
         "is_non_peptide_ligand",
+        "is_non_peptide_restriction",
         "src_cancer",
         "src_adjacent_to_tumor",
         "src_activated_apc",
@@ -990,6 +992,7 @@ def _scan_sources_core(
         "iedb_modified_residues",
         "iedb_modifications",
         *MATERIAL_COLUMNS,
+        *LIGAND_COLUMNS,
         "source_organism",
         "species",
         "host",
@@ -1069,6 +1072,7 @@ def _scan_sources_core(
         i_ref_title = c["ref_title"]
         mutation_col = c.get("epitope_mutation_raw") if dataset == "cedar" else None
         i_epitope = c["epitope_name"]
+        i_object_type = c.get("epitope_object_type_raw")
         i_src_org = c["source_organism"]
         i_species = c["species"]
         i_host = c["host"]
@@ -1171,6 +1175,12 @@ def _scan_sources_core(
                         pbar.update(now - last_bytes)
                         last_bytes = now
                 row_len = len(row)
+                raw_type = (
+                    row[i_object_type].strip()
+                    if i_object_type is not None and i_object_type < row_len
+                    else ""
+                )
+                ligand_type = OBJECT_TYPES.get(raw_type, "unknown")
                 if peptides is not None:
                     pep_raw = row[i_epitope] if i_epitope < row_len else ""
                     # Match the targeted-peptide filter against either the
@@ -1178,6 +1188,8 @@ def _scan_sources_core(
                     # (so callers passing bare AA sequences still match
                     # rows that IEDB has annotated with PTMs).
                     if pep_raw not in peptides:
+                        if ligand_type in NONLINEAR_TYPES:
+                            continue
                         bare = parse_peptide_modifications(pep_raw)[0]
                         if bare not in peptides:
                             continue
@@ -1543,7 +1555,8 @@ def _scan_sources_core(
                 # columns so length filters, AA validation, and model
                 # training inputs see clean sequences while PTM information
                 # is preserved alongside (#194).
-                if "+" not in epitope_name:
+                # A charge or a component separator in a chemical name is not a PTM.
+                if "+" not in epitope_name or ligand_type in NONLINEAR_TYPES:
                     bare_peptide = epitope_name.strip() if epitope_name else ""
                     peptide_modifications_str = ""
                     has_ptm = False
@@ -1677,6 +1690,7 @@ def _scan_sources_core(
                 is_predicted_row = restrict_result == "predicted" and not is_monoallelic_flag
                 quant_val = _parse_float(quant_meas) if quant_meas else float("nan")
                 materials = material_values(row, material_positions)
+                exclude_ligand = mhc_non_pep or ligand_type == "non_peptidic"
                 type_iri, ontology_code = assay_type_fields(
                     row[i_type] if i_type is not None and i_type < row_len else ""
                 )
@@ -1708,6 +1722,8 @@ def _scan_sources_core(
                         "iedb_modified_residues": iedb_mod_res,
                         "iedb_modifications": iedb_mods,
                         **dict(zip(MATERIAL_COLUMNS, materials, strict=True)),
+                        "ligand_type": ligand_type,
+                        "is_non_peptide_restriction": mhc_non_pep,
                         "source_organism": src_org,
                         "species": species,
                         "host": host,
@@ -1740,7 +1756,7 @@ def _scan_sources_core(
                         "pdb_id": pdb_id,
                         "mhc_restriction_evidence_code": mhc_ev_code,
                         **assay_record,
-                        "is_non_peptide_ligand": mhc_non_pep,
+                        "is_non_peptide_ligand": exclude_ligand,
                     }
                     if classify_source:
                         record.update(classify_result)
@@ -1979,6 +1995,8 @@ def _scan_sources_core(
                             iedb_mod_res,
                             iedb_mods,
                             *materials,
+                            ligand_type,
+                            mhc_non_pep,
                             src_org,
                             species,
                             host,
@@ -2011,7 +2029,7 @@ def _scan_sources_core(
                             pdb_id,
                             mhc_ev_code,
                             *assay_vals,
-                            mhc_non_pep,
+                            exclude_ligand,
                             *classify_extra_vals,
                             restrict_result,
                             allele_set,
@@ -2056,6 +2074,8 @@ def _scan_sources_core(
                             iedb_mod_res,
                             iedb_mods,
                             *materials,
+                            ligand_type,
+                            mhc_non_pep,
                             src_org,
                             species,
                             host,
@@ -2088,7 +2108,7 @@ def _scan_sources_core(
                             pdb_id,
                             mhc_ev_code,
                             *assay_vals,
-                            mhc_non_pep,
+                            exclude_ligand,
                             *classify_extra_vals,
                             restrict_result,
                             allele_set,

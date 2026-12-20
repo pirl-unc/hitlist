@@ -99,6 +99,7 @@ from .curation import normalize_serotype_query as _normalize_serotype_query
 from .dataset import dataset_cache_check, dataset_path, dataset_snapshot
 from .downloads import data_dir
 from .filter_values import normalize_filter_values
+from .ligand_types import LIGAND_TYPES, NONLINEAR_TYPES, annotate_ligands, ligand_types
 from .pandas_utils import fillna_scalar_safe
 
 
@@ -382,6 +383,7 @@ def load_observations(
     columns: list[str] | None = None,
     *,
     attach_genes: bool = False,
+    ligand_type: str | list[str] | None = None,
     package: str | Path | None = None,
 ) -> pd.DataFrame:
     """Load the built MS observations table with optional filters.
@@ -490,14 +492,14 @@ def load_observations(
         See ``mhc_class_label_suspect`` flag (#182). Useful for model
         training pipelines that should not see IEDB class-label drift.
     exclude_non_peptide_ligand
-        When True (default), drop rows whose MHC molecule presents
-        lipids/glycolipids/metabolites rather than peptides — CD1
-        family, MR1, MIC{A,B}, RAET1*, ULBP*, NKG2[A-C], HFE (#228).
-        These rows carry chemical names or compound identifiers in the
-        ``peptide`` column, not amino-acid sequences, and silently
-        pollute peptide-prediction models, motif analyses, and length
-        distributions. Pass ``False`` to retain them (e.g. for CD1 /
-        MR1 lipid-antigen analyses).
+        By default exclude explicitly non-peptidic objects and rows under
+        non-peptide restriction systems. Pass False to inspect both groups.
+        The restriction-only flag is ``is_non_peptide_restriction``.
+    ligand_type
+        Select reported material independently with ``linear_peptide``,
+        ``non_peptidic``, ``discontinuous_peptide`` or ``unknown``.
+        The default exclusion still applies. Legacy indexes without source
+        type evidence report ``unknown``.
     peptide, serotype, columns
         See module docstring.
 
@@ -529,6 +531,7 @@ def load_observations(
         exclude_class_label_suspect=exclude_class_label_suspect,
         exclude_class_label_implausible=exclude_class_label_implausible,
         exclude_non_peptide_ligand=exclude_non_peptide_ligand,
+        ligand_type=ligand_type,
         columns=columns,
         attach_genes=attach_genes,
     )
@@ -638,6 +641,7 @@ def load_binding(
     columns: list[str] | None = None,
     *,
     attach_genes: bool = False,
+    ligand_type: str | list[str] | None = None,
     package: str | Path | None = None,
 ) -> pd.DataFrame:
     """Load the built binding-assay table with optional filters.
@@ -673,6 +677,7 @@ def load_binding(
         exclude_class_label_suspect=exclude_class_label_suspect,
         exclude_class_label_implausible=exclude_class_label_implausible,
         exclude_non_peptide_ligand=exclude_non_peptide_ligand,
+        ligand_type=ligand_type,
         columns=columns,
         attach_genes=attach_genes,
     )
@@ -720,6 +725,7 @@ def load_all_evidence(
     columns: list[str] | None = None,
     *,
     attach_genes: bool = False,
+    ligand_type: str | list[str] | None = None,
     modalities: tuple[str, ...] | list[str] | str | None = None,
     package: str | Path | None = None,
 ) -> pd.DataFrame:
@@ -781,6 +787,7 @@ def load_all_evidence(
         "exclude_class_label_suspect": exclude_class_label_suspect,
         "exclude_class_label_implausible": exclude_class_label_implausible,
         "exclude_non_peptide_ligand": exclude_non_peptide_ligand,
+        "ligand_type": ligand_type,
         "columns": columns,
         "attach_genes": attach_genes,
     }
@@ -833,7 +840,9 @@ _DERIVED_COLUMN_DEPS: dict[str, tuple[str, ...]] = {
     "mhc_class_label_severity": ("mhc_class", "peptide"),
     # Stored at scan time post-#228, but recomputable from
     # ``mhc_restriction`` so caller projections work on stale parquets.
-    "is_non_peptide_ligand": ("mhc_restriction",),
+    "is_non_peptide_ligand": ("mhc_restriction", "epitope_object_type_raw"),
+    "is_non_peptide_restriction": ("mhc_restriction",),
+    "ligand_type": ("epitope_object_type_raw",),
     # Post-#238 these columns are NO LONGER stored on observations.parquet.
     # ``load_observations`` joins them on demand from peptide_mappings.parquet
     # using ``peptide`` as the join key.  Pre-#238 parquets that still carry
@@ -865,6 +874,8 @@ _EMPTY_DERIVED_DTYPES = {
     "mhc_class_label_suspect": bool,
     "mhc_class_label_severity": object,
     "is_non_peptide_ligand": bool,
+    "is_non_peptide_restriction": bool,
+    "ligand_type": "string",
     "gene_names": str,
     "gene_ids": str,
     "protein_ids": str,
@@ -1170,6 +1181,7 @@ def _load_peptide_index(
     exclude_non_peptide_ligand: bool = True,
     columns: list[str] | None = None,
     attach_genes: bool = False,
+    ligand_type: str | list[str] | None = None,
 ) -> pd.DataFrame:
     """Shared loader for the observations and binding parquets.
 
@@ -1193,6 +1205,9 @@ def _load_peptide_index(
     gene_id = normalize_filter_values(gene_id, "gene_id")
     peptide = normalize_filter_values(peptide, "peptide")
     serotype = normalize_filter_values(serotype, "serotype")
+    selected_types = normalize_filter_values(ligand_type, "ligand_type")
+    if selected_types is not None and not set(selected_types).issubset(LIGAND_TYPES):
+        raise ValueError(f"Expected ligand_type in {sorted(LIGAND_TYPES)}")
 
     # Validate allele selections before inspecting rows: even a zero-hit or
     # legacy-schema query must not silently disable an explicitly set filter.
@@ -1342,6 +1357,8 @@ def _load_peptide_index(
                 or c
                 in {
                     "is_non_peptide_ligand",
+                    "is_non_peptide_restriction",
+                    "ligand_type",
                     "is_binding_assay",
                     "ms_outcome_status",
                     "mhc_class_label_suspect",
@@ -1359,10 +1376,20 @@ def _load_peptide_index(
             for dep in _DERIVED_COLUMN_DEPS["mhc_class_label_suspect"]:
                 if dep not in kept:
                     kept.append(dep)
+        if selected_types is not None or length_min is not None or length_max is not None:
+            for dep in _DERIVED_COLUMN_DEPS["ligand_type"]:
+                if dep not in kept:
+                    kept.append(dep)
         if exclude_non_peptide_ligand:
             for dep in _DERIVED_COLUMN_DEPS["is_non_peptide_ligand"]:
                 if dep not in kept:
                     kept.append(dep)
+        # A narrowed index may have retained only the normalized type or
+        # exclusion flags. Prefer recomputation when the source is present.
+        if "epitope_object_type_raw" in kept and "epitope_object_type_raw" not in parquet_columns:
+            kept.append("ligand_type")
+        if "mhc_restriction" in kept and "mhc_restriction" not in parquet_columns:
+            kept.extend(["is_non_peptide_restriction", "is_non_peptide_ligand"])
         # Species-axis filters also need the raw species fallback (#426),
         # even when source_species itself isn't projected.
         if exclude_chimeric or source_species is not None or host_species is not None:
@@ -1698,7 +1725,8 @@ def _load_peptide_index(
             )
         lo = length_min if length_min is not None else -1
         hi = length_max if length_max is not None else 10**9
-        df = df[df["peptide"].str.len().between(lo, hi)]
+        in_range = df["peptide"].str.len().between(lo, hi)
+        df = df[in_range & ~ligand_types(df).isin(NONLINEAR_TYPES)]
 
     # ── Backstop: normalize ``mhc_restriction`` strings (#181) ────────────
     # Stale parquets built before the supplement-side ``normalize_allele``
@@ -1774,27 +1802,21 @@ def _load_peptide_index(
     if exclude_class_label_implausible and "mhc_class_label_severity" in df.columns:
         df = df[df["mhc_class_label_severity"] != "implausible"]
 
-    # ── Non-peptide-presenting MHC molecules (#228) ───────────────────────
-    # CD1 / MR1 / MIC / ULBP / RAET1 / NKG2[A-C] / HFE present lipids,
-    # metabolites, or stress ligands rather than peptides; default-exclude
-    # so peptide consumers don't ingest IEDB's chemical-name / compound-id
-    # strings. Always materialize the column (cheap unique-allele map) so
-    # ``columns=`` projections work and stale parquets stay correct.
-    # Derived again at scan time and in :func:`_apply_training_defaults`
-    # — same regex everywhere, redundancy is intentional.
+    # Refresh the restriction mask after normalization, independently of the
+    # tested material. Combine all row filters with attribution repair once.
     non_peptide_keep = None
-    if "mhc_restriction" in df.columns:
-        from .curation import is_non_peptide_ligand
-
-        # Refresh even stored flags: older indexes predate additions to the
-        # non-peptide rule, including BTN3A1 (#230).
-        uniq = df["mhc_restriction"].dropna().unique()
-        flag_map = {str(a): is_non_peptide_ligand(a) for a in uniq}
-        df["is_non_peptide_ligand"] = (
-            df["mhc_restriction"].map(flag_map).astype("boolean").fillna(False).astype(bool)
-        )
+    if (
+        columns is None
+        or exclude_non_peptide_ligand
+        or selected_types is not None
+        or set(columns) & {"ligand_type", "is_non_peptide_restriction", "is_non_peptide_ligand"}
+    ):
+        annotate_ligands(df)
         if exclude_non_peptide_ligand:
             non_peptide_keep = ~df["is_non_peptide_ligand"]
+        if selected_types is not None:
+            selected = df["ligand_type"].isin(selected_types)
+            non_peptide_keep = selected if non_peptide_keep is None else selected & non_peptide_keep
 
     if repair_keep_column in df.columns:
         repair_keep = df.pop(repair_keep_column)

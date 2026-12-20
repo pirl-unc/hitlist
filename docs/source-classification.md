@@ -91,12 +91,54 @@ between the source, host, and MHC species axes:
 
 ## Non-peptide ligands
 
-Some MHC-like molecules present lipids, metabolites, or stress ligands rather
-than peptides — CD1a–e, MR1, MICA/MICB, ULBP/RAET1, NKG2x, HFE. Their "peptide"
-column carries chemical names, not sequences. `is_non_peptide_ligand` flags these
-(by restriction-name regex) so they can be excluded from peptide-presentation
-training by default. H2-M3, a genuine N-formyl-peptide presenter, is deliberately
-*not* flagged.
+Use `ligand_type` to ask what was tested and `is_non_peptide_restriction`
+to ask about its presentation system. A source can report a chemical under
+a classical HLA restriction or a linear peptide under CD1.
+
+| Field | Meaning |
+|---|---|
+| `epitope_object_type_raw` | Text from the Epitope section's Object Type field. The Related Object section has its own `related_object_type`. |
+| `ligand_type` | `linear_peptide`, `non_peptidic`, `discontinuous_peptide` or `unknown`. Missing or unrecognized types yield `unknown`. |
+| `is_non_peptide_restriction` | The historical restriction-name rule, including CD1, MR1, MIC, ULBP/RAET1, NKG2A–C, selected butyrophilins and HFE. H2-M3 stays outside the rule. |
+| `is_non_peptide_ligand` | The default exclusion flag. True for either a flagged restriction or an explicit `non_peptidic` object. |
+
+From Hitlist 2.170.0, to reproduce the earlier selection, load with
+`exclude_non_peptide_ligand=False` and remove only rows with
+`is_non_peptide_restriction=True`. The Python helper
+`hitlist.curation.is_non_peptide_ligand(mhc_restriction)` continues to
+implement the restriction rule alone.
+
+```python
+from hitlist.observations import load_all_evidence
+
+chemicals = load_all_evidence(
+    exclude_non_peptide_ligand=False,
+    ligand_type="non_peptidic",
+    columns=["assay_iri", "epitope_name_raw", "epitope_reference_name",
+             "epitope_object_iri", "mhc_restriction", "is_non_peptide_restriction"],
+)
+```
+
+The type filter accepts a single value or a list. The default exclusion
+applies even with a type filter. Discontinuous peptides can appear in evidence.
+Single-chain training and peptide length filters exclude them and chemicals.
+Modified linear peptides retain their reported type. The sequence alphabet,
+modifications, a ChEBI link or a structure alone cannot establish the type.
+
+Keep the loaded material label (`epitope_reference_name`), database name
+(`epitope_name_raw`) and material IRI (`epitope_object_iri`) together.
+For example, [assay 1789189](https://www.iedb.org/assay/1789189) names
+Ganglioside GM2. Its `epitope_comments` describe the limited portion seen
+in the structure. [Assay 1768895](https://www.iedb.org/assay/1768895)
+reports phosphatidylinositol under the same CD1b restriction. Inspect
+`pdb_id` and `assay_comments` for context. Neither partial density nor
+a refolding component creates a second measured ligand.
+
+Older indexes without type evidence yield `unknown` and retain the
+restriction-based default. Run `hitlist build observations --force` with
+the original sources for the new fields and recovered short chemical names.
+To inspect retained measurements in a frozen bundle, use the
+[contributor projection](model-training.md#reading-earlier-bundles).
 
 ## Species axes
 

@@ -9,6 +9,7 @@ from pathlib import Path
 import pandas as pd
 
 from .assays import ASSAY_TYPE_COLUMNS, assay_type_fields
+from .ligand_types import LIGAND_COLUMNS, ligand_types
 from .provenance import _verified_ligand_columns
 
 RELATED_FIELDS = {
@@ -29,6 +30,8 @@ RELATED_FIELDS = {
     "related_object_species_iri": "Species IRI",
 }
 MATERIAL_HEADERS = {
+    "epitope_object_type_raw": ["Epitope | Object Type"],
+    "epitope_comments": ["Epitope | Comments"],
     "epitope_reference_name": ["Epitope | Reference Name"],
     "epitope_iri": ["Epitope | Epitope IRI"],
     "epitope_object_iri": ["Epitope | IRI"],
@@ -36,7 +39,12 @@ MATERIAL_HEADERS = {
 }
 POSITION_COLUMNS = ("related_object_start_pos", "related_object_end_pos")
 MATERIAL_COLUMNS = ("epitope_name_raw", "reported_mhc_name_raw", *MATERIAL_HEADERS)
-MATERIAL_CONTEXT = (*MATERIAL_COLUMNS, "iedb_modifications", "iedb_modified_residues")
+MATERIAL_CONTEXT = (
+    *MATERIAL_COLUMNS,
+    *LIGAND_COLUMNS,
+    "iedb_modifications",
+    "iedb_modified_residues",
+)
 _SOURCE_NAMES = {
     "epitope_name_raw": "epitope_name",
     "reported_mhc_name_raw": "mhc_restriction",
@@ -69,6 +77,8 @@ _CONTEXT = (
     "assay_method",
     "response_measured",
     "assay_location_in_reference",
+    "assay_comments",
+    "pdb_id",
     "iedb_modified_residues",
     "iedb_modifications",
 )
@@ -96,7 +106,10 @@ def project_contributor_materials(
     for row in contributors.itertuples(index=False):
         fields = json.loads(str(row.original_fields))
         if layout is None:
-            if "related_object_epitope_relation" not in fields:
+            if (
+                "related_object_epitope_relation" not in fields
+                and "epitope_object_type_raw" not in fields
+            ):
                 raise ValueError(
                     "This capture requires source_csv and source_sha256 for the original headers"
                 )
@@ -125,6 +138,7 @@ def project_contributor_materials(
         out[key] = (
             out[key].astype("Int64") if key in POSITION_COLUMNS else out[key].astype("string")
         )
+    out["ligand_type"] = ligand_types(out)
     return pd.concat([contributors[list(_LOCATORS)], out], axis=1)
 
 

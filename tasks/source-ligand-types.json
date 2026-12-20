@@ -1,0 +1,298 @@
+{
+  "hitlist": "2.170.0",
+  "issues": [
+    1403,
+    1640
+  ],
+  "source_headers_zero_based": {
+    "Epitope | Object Type": 10,
+    "Epitope | IRI": 17,
+    "Related Object | Object Type": 29
+  },
+  "sources": {
+    "iedb": {
+      "sha256": "95fbea01cedf3c2dc8127d62f628aaccf6090d10bd1f2ebcfc5d44717da7b3c3",
+      "n_source_rows": 6460481,
+      "n_rows_by_object_type": {
+        "Linear peptide": 6459710,
+        "Non-peptidic": 727,
+        "Discontinuous peptide on multi chain": 44
+      },
+      "n_linear_rows_outside_canonical_alphabet": 313339,
+      "n_control_rows": 779
+    },
+    "cedar": {
+      "sha256": "3b137c99686c0df9f930a4e287995e818e289f7df47c6eeb56dbcb1c7f39d8e6",
+      "n_source_rows": 4142891,
+      "n_rows_by_object_type": {
+        "Linear peptide": 4142773,
+        "Non-peptidic": 76,
+        "Discontinuous peptide on multi chain": 42
+      },
+      "n_linear_rows_outside_canonical_alphabet": 221740,
+      "n_control_rows": 120
+    }
+  },
+  "union": {
+    "n_shared_assay_ids": 4141371,
+    "n_object_type_disagreements": 0,
+    "n_distinct_assay_ids": 6462001
+  },
+  "method": [
+    "Verify both CSV digests against observations_meta.json. Resolve the section and field together. Compare types before collapsing shared assay IRIs.",
+    "For each direct IEDB or CEDAR observation in the three ligand tables, match its provider and one-based source row to the CSV and check assay IRI. Retain donor copies by provenance_id. Check the three training tables by provenance and assay IRI.",
+    "Select all 727 non-peptidic and 44 discontinuous assays and the eight linear controls listed below. Project retained contributors from observation_contributors.parquet with the matching CSV header and SHA-256. Compare names and IRIs with each contributor's own source row.",
+    "Replay both scanner paths and build only the selected CSV rows, preserving source order and both headers. Omit supplements, proteome mapping, expression and bulk proteomics. Compare the three output Parquets with load_all_evidence, projected type filters and mixed export defaults.",
+    "Run both binding selectors and the MS selector on their respective replay rows with species=None and allow_modified_peptides=True."
+  ],
+  "direct_observations": {
+    "v12": {
+      "bundle": "2026-12-17T00-22-52Z",
+      "n_observations_by_type": {
+        "discontinuous_peptide": 44,
+        "linear_peptide": 6591033,
+        "non_peptidic": 696
+      },
+      "n_observations_with_flagged_restriction": 528,
+      "n_observations_linked_to_training": 5991484,
+      "n_review_observations_in_training": 0
+    },
+    "v13": {
+      "bundle": "2026-12-17T21-04-53Z",
+      "n_observations_by_type": {
+        "discontinuous_peptide": 44,
+        "linear_peptide": 6591033,
+        "non_peptidic": 696
+      },
+      "n_observations_with_flagged_restriction": 528,
+      "n_observations_linked_to_training": 5991478,
+      "n_review_observations_in_training": 0
+    }
+  },
+  "review_per_frozen_bundle": {
+    "n_observations": 748,
+    "n_contributors_by_provider": {
+      "cedar": 101,
+      "iedb": 748
+    },
+    "name_punctuation_difference_assay_id": 3466763,
+    "n_non_peptidic_by_table": {
+      "binding": 447,
+      "mhc_ligand_ms_observations": 37,
+      "other_assays": 212
+    },
+    "n_non_peptidic_with_chebi": 694,
+    "non_peptidic_without_chebi_assay_ids": [
+      5559799,
+      5559810
+    ],
+    "n_non_peptidic_without_restriction_flag_by_table": {
+      "binding": 157,
+      "other_assays": 17
+    },
+    "n_pmids_without_restriction_flag_on_non_peptidic_material": 24,
+    "n_missed_assays_with_chebi": 174,
+    "linear_assay_ids_flagged_by_restriction": [
+      1864082,
+      2765011,
+      2765015,
+      2765017,
+      2765020,
+      2765024
+    ],
+    "linear_assay_ids_with_unflagged_restriction": [
+      2710468,
+      2723187
+    ],
+    "n_discontinuous_by_table": {
+      "binding": 43,
+      "other_assays": 1
+    }
+  },
+  "review_build": {
+    "recovered_short_class_ii_chemical_assay_ids": [
+      1899256,
+      3930145,
+      3930148,
+      3930149,
+      3930154,
+      3930155,
+      3930156,
+      3930158,
+      3930160,
+      3930199,
+      3930200,
+      3930201,
+      3930202,
+      3930208,
+      3930211,
+      3930212,
+      3930213,
+      3930214,
+      3930215,
+      3930216
+    ],
+    "curated_ms_exclusion_assay_ids": [
+      1802260,
+      1802261,
+      7619546,
+      7619547,
+      23006064,
+      23006070,
+      23006072,
+      23006074,
+      23006082,
+      23006091,
+      23006092
+    ],
+    "n_rows_by_table_and_type": {
+      "binding": {
+        "discontinuous_peptide": 43,
+        "linear_peptide": 6,
+        "non_peptidic": 467
+      },
+      "ms": {
+        "non_peptidic": 37
+      },
+      "other": {
+        "discontinuous_peptide": 1,
+        "linear_peptide": 2,
+        "non_peptidic": 212
+      }
+    },
+    "n_default_rows_by_type": {
+      "discontinuous_peptide": 44,
+      "linear_peptide": 2
+    },
+    "n_all_rows": 768,
+    "n_excluded_rows_by_training_selector_and_reason": {
+      "prepare_affinity_training_data": {
+        "non_peptide_ligand": 471,
+        "discontinuous_peptide": 43,
+        "endpoint_not_selected:qualitative_binding": 2
+      },
+      "prepare_stability_training_data": {
+        "non_peptide_ligand": 471,
+        "discontinuous_peptide": 43,
+        "endpoint_not_selected:qualitative_binding": 2
+      },
+      "prepare_ms_training_data": {
+        "non_peptide_ligand": 37
+      }
+    },
+    "n_accepted_training_rows": 0
+  },
+  "controls": {
+    "1661348": {
+      "pmid": 11423174,
+      "ligand_type": "non_peptidic",
+      "mhc_restriction": "HLA-DP",
+      "epitope_reference_name": "Beryllium sulfate",
+      "epitope_object_iri": "http://purl.obolibrary.org/obo/CHEBI_53473",
+      "qualitative_measurement": "Positive"
+    },
+    "1684751": {
+      "pmid": 11423174,
+      "ligand_type": "non_peptidic",
+      "mhc_restriction": "HLA-DPA1*01:03/DPB1*02:01 E69K mutant",
+      "epitope_reference_name": "Beryllium sulfate",
+      "epitope_object_iri": "http://purl.obolibrary.org/obo/CHEBI_53473",
+      "qualitative_measurement": "Positive"
+    },
+    "2710423": {
+      "pmid": 26703475,
+      "ligand_type": "non_peptidic",
+      "mhc_restriction": "HLA-DRA*01:01/DRB1*03:01",
+      "epitope_reference_name": "S53",
+      "epitope_object_iri": "http://purl.obolibrary.org/obo/CHEBI_3546",
+      "qualitative_measurement": "Positive"
+    },
+    "2710468": {
+      "pmid": 26703475,
+      "ligand_type": "linear_peptide",
+      "mhc_restriction": "HLA-DRA*01:01/DRB1*03:01",
+      "epitope_reference_name": "Tg.2098",
+      "qualitative_measurement": "Positive"
+    },
+    "2723187": {
+      "pmid": 26703475,
+      "ligand_type": "linear_peptide",
+      "mhc_restriction": "HLA-DRA*01:01/DRB1*03:01",
+      "epitope_reference_name": "Apo",
+      "qualitative_measurement": "Positive"
+    },
+    "7619548": {
+      "pmid": 32269076,
+      "ligand_type": "non_peptidic",
+      "mhc_restriction": "Mamu-B*051:04",
+      "epitope_reference_name": "Lyso-PC 16:0",
+      "epitope_object_iri": "http://purl.obolibrary.org/obo/CHEBI_72998",
+      "qualitative_measurement": "Positive"
+    },
+    "7619549": {
+      "pmid": 32269076,
+      "ligand_type": "non_peptidic",
+      "mhc_restriction": "HLA-B27",
+      "epitope_reference_name": "Lyso-PC 16:0",
+      "epitope_object_iri": "http://purl.obolibrary.org/obo/CHEBI_72998",
+      "qualitative_measurement": "Negative"
+    },
+    "1789189": {
+      "pmid": 12118248,
+      "ligand_type": "non_peptidic",
+      "mhc_restriction": "human-CD1b",
+      "epitope_reference_name": "Ganglioside GM2",
+      "epitope_object_iri": "http://purl.obolibrary.org/obo/CHEBI_42965",
+      "pdb_id": "1GZP",
+      "qualitative_measurement": "Positive"
+    },
+    "1768895": {
+      "pmid": 12118248,
+      "ligand_type": "non_peptidic",
+      "mhc_restriction": "human-CD1b",
+      "epitope_reference_name": "Phosphatidylinositol (PI)",
+      "epitope_object_iri": "http://purl.obolibrary.org/obo/CHEBI_45120",
+      "pdb_id": "1GZQ",
+      "qualitative_measurement": "Positive"
+    },
+    "1864082": {
+      "pmid": 21167756,
+      "ligand_type": "linear_peptide",
+      "mhc_restriction": "human-CD1c",
+      "epitope_reference_name": "Lipopeptide lipo-12",
+      "qualitative_measurement": "Positive"
+    },
+    "2765011": {
+      "pmid": 27006394,
+      "ligand_type": "linear_peptide",
+      "mhc_restriction": "mouse-CD1d",
+      "epitope_reference_name": "p99 peptide",
+      "pdb_id": "5FKP",
+      "qualitative_measurement": "Positive"
+    },
+    "2765015": {
+      "pmid": 27006394,
+      "ligand_type": "linear_peptide",
+      "mhc_restriction": "mouse-CD1d",
+      "epitope_reference_name": "p99p peptide",
+      "pdb_id": "5EFI",
+      "qualitative_measurement": "Positive"
+    }
+  },
+  "pmid_32269076": {
+    "other_assay_ids": [
+      7619538,
+      7619539,
+      7619540,
+      7619541
+    ],
+    "binding_assay_ids": [
+      7619548,
+      7619549
+    ],
+    "excluded_ms_assay_ids": [
+      7619546,
+      7619547
+    ]
+  }
+}

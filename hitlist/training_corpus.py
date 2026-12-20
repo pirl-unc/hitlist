@@ -68,6 +68,7 @@ from .curation import (
     normalize_mhc_class_token,
     normalize_species,
 )
+from .ligand_types import peptide_exclusions
 from .line_expression import (
     resolve_expression_parent_profile_key,
     resolve_sample_expression_anchor,
@@ -1914,9 +1915,12 @@ def export_training_corpus(
         nonlocal n_ms_input
         n_ms_input += len(chunk_df)
         keep_mask = pd.Series(True, index=chunk_df.index)
-        if "is_non_peptide_ligand" in chunk_df.columns:
-            bad = chunk_df["is_non_peptide_ligand"].fillna(False).astype(bool)
-            ms_exclusion_counts["non_peptide_ligand"] += int((keep_mask & bad).sum())
+        non_peptide, discontinuous = peptide_exclusions(chunk_df)
+        for reason, bad in (
+            ("discontinuous_peptide", discontinuous),
+            ("non_peptide_ligand", non_peptide),
+        ):
+            ms_exclusion_counts[reason] += int((keep_mask & bad).sum())
             keep_mask &= ~bad
         if exclude_potential_contaminants and "is_potential_contaminant" in chunk_df.columns:
             bad = chunk_df["is_potential_contaminant"].fillna(False).astype(bool)

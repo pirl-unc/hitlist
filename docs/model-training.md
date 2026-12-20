@@ -438,6 +438,14 @@ can also contain evidence absent from both comments.
 
 ## Related experimental material
 
+The [ligand type](source-classification.md#non-peptide-ligands) records
+what the source reports independently of the restriction system. The
+affinity, stability and MS presentation selectors exclude explicit
+non-peptidic objects and flagged restrictions (`non_peptide_ligand`).
+They count discontinuous peptides separately (`discontinuous_peptide`).
+Allowing modified peptides leaves both exclusions in place. Untyped
+records keep the existing eligibility checks.
+
 New ligand builds and their binding affinity, stability and MS presentation
 tables carry the tested form in `epitope_name_raw`, the paper's own label in
 `epitope_reference_name` and the reported target in `reported_mhc_name_raw`.
@@ -509,8 +517,9 @@ materials = project_contributor_materials(
 
 The helper checks the CSV digest and resolves the two header rows. It
 reads values from the captured contributor cells and retains `source_row`
-and `source_record_id`. For captures that already map the Related Object
-section, pass just `records`. A single observation can have several
+and `source_record_id`. The projection includes `epitope_object_type_raw`,
+`ligand_type` and `epitope_comments`. For captures from 2.170.0 onward
+that map these fields, pass just `records`. A single observation can have several
 contributors. Keep them as separate evidence. For direct IEDB observations,
 the owning record has `provenance_id == "observation:" + source_record_id`.
 Check uniqueness before joining by `provenance_id` to avoid multiplying

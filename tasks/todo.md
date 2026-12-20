@@ -1,5 +1,62 @@
 # Active Hitlist Tasks
 
+## #1403 Source ligand identity and restriction context (2.170.0)
+
+- [x] Verify both pinned CSV digests and the two-level source headers.
+  Compare shared assay IDs before counting the union. Audit v12 and v13
+  observations and actual training memberships by provenance, including the
+  named chemical, linear, multichain, opposing-call and structural controls.
+- [x] Expose the tested Epitope object type, original name and object IRI
+  separately from the Related Object and from the restriction-system flag.
+  Normalize only explicit source types. Preserve unknowns and unrecognized
+  text. Keep ChEBI and the tested material independent of sequence parsing,
+  modification flags, component roles, coordinates and structure descriptions.
+- [x] Preserve the historical Boolean as a compatibility route for the
+  restriction system. Make the source type independently selectable across
+  ligand loaders, projections and exports. Retain opt-in access to all rows.
+  Default peptide filtering must recognize explicit non-peptidic material.
+  Exclude explicit non-peptidic and discontinuous material from single-chain
+  peptide training independently of sequence spelling and restriction.
+- [x] Make the fields available from verified frozen contributors without
+  overwriting bundles. Check missing evidence, duplicate contributors,
+  donor splits and legacy projections. Verify raw and public Parquet counts,
+  filters and eligibility separately on all three modalities.
+- [x] Document compatibility and differences. Add a reproducible audit
+  receipt and tests. Bump version and run format, lint, focused tests and strict docs.
+
+Require passing local tests and CI before merge. Verify clean-main artifacts
+and both public PyPI distributions.
+
+### Review
+
+The [audit](source-ligand-types.json) covers both pinned exports and
+6,591,773 direct observations per release. All 4,141,371 shared IDs
+agree on object type. Of 696 retained chemicals, 174 across 24 references
+had an unflagged restriction. All 174 had ChEBI links. Two other chemicals
+had no such link. Six linear records had a flagged restriction. The 44
+discontinuous peptides form a separate group. None of the 748 reviewed
+observations, including two additional linear controls, appeared in the
+three training tables. All 849 contributors matched their own source
+names and material IRIs, including the punctuation difference on 3466763.
+
+Replaying 779 IEDB rows and 120 CEDAR copies through both scanners and
+an isolated ligand build preserved all 748 observations. The class II
+length rule previously dropped 20 chemical names (#1640). The replay
+restored those binding rows and kept all 11 curated MS exclusions.
+The three Parquet tables and opt-in loaders agreed on 768 rows. The
+default retained 44 discontinuous and two linear records as evidence.
+The opt-in mixed binding/MS export retained all 504 chemicals in its two
+modalities. The affinity, stability and MS training selectors admitted
+zero review rows, even allowing modified peptides.
+
+The two CD1b structures retain independent material labels, names,
+identifiers and comments. Assays 7619548 and 7619549 retain opposite
+outcomes. Existing bundles are unchanged. Recover the source fields
+from verified contributors or rebuild to include the 20 recovered rows.
+Allele summary counts remain a separate task in #1544.
+
+Formatting, lint, strict documentation and seven new regression cases passed.
+
 ## #1436 Preserve ligand assay types and method evidence (2.169.0)
 
 - [x] Check the pinned IEDB and CEDAR layouts and source hashes for v12

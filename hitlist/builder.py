@@ -63,6 +63,7 @@ from .dataset import (
     dataset_snapshot,
 )
 from .downloads import data_dir
+from .ligand_types import NONLINEAR_TYPES, annotate_ligands, ligand_types
 from .parquet_io import atomic_write_parquet, concat_non_empty
 
 #: Schema/semantic contract for observations + binding artifacts. Metadata
@@ -554,6 +555,9 @@ _CATEGORICAL_BUILD_COLUMNS: tuple[str, ...] = (
 # string per row-group batch on Parquet write so on-disk schemas stay unchanged (#1222).
 _BUILD_TEMP_DICTIONARY_COLUMNS: tuple[str, ...] = (
     *ASSAY_TYPE_COLUMNS,
+    "epitope_object_type_raw",
+    "epitope_comments",
+    "ligand_type",
     "reference_authors",
     "reference_title",
     "antigen_processing_comments",
@@ -962,6 +966,10 @@ def _drop_short_mhc2_rows(df: pd.DataFrame, label: str) -> pd.DataFrame:
     if df.empty or "mhc_class" not in df.columns or "peptide" not in df.columns:
         return df
     mask = (df["mhc_class"] == "II") & (df["peptide"].str.len() < 12)
+    # The number of characters in a chemical or multichain name is not a
+    # peptide length. Preserve the historical rule for untyped rows (#1640).
+    if mask.any():
+        mask &= ~ligand_types(df).isin(NONLINEAR_TYPES)
     return _drop_masked_rows(df, mask, label, "short MHC-II rows", "peptide < 12 aa, #122")
 
 
@@ -1532,6 +1540,8 @@ def _build_observations(
     from .related_objects import POSITION_COLUMNS
 
     for frame in (obs, binding, other):
+        # Mixed builds include supplements without a source object field.
+        annotate_ligands(frame)
         for int_col in (
             "pmid",
             "n_subjects_tested",

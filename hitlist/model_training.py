@@ -49,6 +49,7 @@ from .curation import (
     normalize_species,
     resolve_allele_identity,
 )
+from .ligand_types import peptide_exclusions
 from .lineage import (
     APPLICABILITY_COLUMNS,
     LINEAGE_COLUMNS,
@@ -762,11 +763,7 @@ def _prepare_quantitative_binding_task(
         if "has_ptm" in qualified.columns
         else np.zeros(len(qualified), dtype=bool)
     )
-    non_pep = (
-        qualified["is_non_peptide_ligand"].astype("boolean").fillna(False).to_numpy(dtype=bool)
-        if "is_non_peptide_ligand" in qualified.columns
-        else np.zeros(len(qualified), dtype=bool)
-    )
+    non_pep, discontinuous = (mask.to_numpy(dtype=bool) for mask in peptide_exclusions(qualified))
     families = qualified["binding_endpoint_family"].to_numpy(dtype=object)
     unit_statuses = qualified["unit_conversion_status"].to_numpy(dtype=object)
     unit_qc_flags = (
@@ -815,8 +812,8 @@ def _prepare_quantitative_binding_task(
 
     for idx, (raw_rest, pep) in enumerate(zip(restrictions.tolist(), peptides.tolist())):
         fam = families[idx]
-        if non_pep[idx]:
-            reasons.append("non_peptide_ligand")
+        if non_pep[idx] or discontinuous[idx]:
+            reasons.append("discontinuous_peptide" if discontinuous[idx] else "non_peptide_ligand")
             resolved_alleles.append("")
             completeness_vals.append("")
             resolved_classes.append("")
@@ -1813,11 +1810,7 @@ def prepare_ms_training_data(
         if "has_ptm" in obs.columns
         else np.zeros(len(obs), dtype=bool)
     )
-    non_pep = (
-        obs["is_non_peptide_ligand"].astype("boolean").fillna(False).to_numpy(dtype=bool)
-        if "is_non_peptide_ligand" in obs.columns
-        else np.zeros(len(obs), dtype=bool)
-    )
+    non_pep, discontinuous = (mask.to_numpy(dtype=bool) for mask in peptide_exclusions(obs))
     contaminants = (
         obs["is_potential_contaminant"].astype("boolean").fillna(False).to_numpy(dtype=bool)
         if "is_potential_contaminant" in obs.columns
@@ -1993,8 +1986,8 @@ def prepare_ms_training_data(
             row_species,
         )
     ):
-        if non_pep[idx]:
-            reasons.append("non_peptide_ligand")
+        if non_pep[idx] or discontinuous[idx]:
+            reasons.append("discontinuous_peptide" if discontinuous[idx] else "non_peptide_ligand")
             bag_alleles.append("")
             bag_sizes.append(0)
             bag_statuses.append("")
