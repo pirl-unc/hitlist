@@ -133,12 +133,11 @@ def annotate_binding_panels(frame: pd.DataFrame) -> None:
     # Use positions for repeated indexes and compare only the small overlap.
     subset = frame.iloc[positions].reset_index(drop=True)
     evidence = registry.loc[subset.assay_iri.tolist()].reset_index(drop=True)
-    # A projection missing both the class and the stored flag must not
-    # bypass review merely because its allele can still be parsed.
-    if "mhc_class" not in frame:
-        frame.loc[matches, "is_short_class_ii_binding"] = (
-            subset.is_short_class_ii_binding | short_class_ii_mask(evidence)
-        ).to_numpy()
+    # A known short assay stays on hold even if a projection lost its
+    # flag and left the class blank or inconsistent with the deposit.
+    frame.loc[matches, "is_short_class_ii_binding"] = (
+        subset.is_short_class_ii_binding | short_class_ii_mask(evidence)
+    ).to_numpy()
     valid = _same_measurement(subset, evidence)
     for field in PANEL_REVIEW_COLUMNS:
         fallback = "comparison_mismatch" if field == "panel_review_status" else ""

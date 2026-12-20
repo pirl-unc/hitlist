@@ -152,6 +152,20 @@ def test_panel_upper_bounds_remain_provider_only_even_under_imputation():
 
 
 @pytest.mark.parametrize("prequalified", [False, True])
+def test_projected_class_cannot_bypass_known_short_review(prequalified):
+    frame = _inputs().loc[[1274463, 1274466, 1274510, 1274510]].reset_index(drop=True)
+    if prequalified:
+        frame = qualify_binding_measurements(frame).drop(columns="is_short_class_ii_binding")
+    frame["mhc_class"] = ["", pd.NA, "I", "II"]
+    frame.index = [0] * len(frame)
+    sel = prepare_affinity_training_data(frame, prequalified=frame if prequalified else None)
+    assert sel.accepted.assay_iri.tolist() == ["http://www.iedb.org/assay/1274510"]
+    assert len(sel.excluded) == 3
+    assert sel.excluded.panel_review_status.eq("comparison_mismatch").all()
+    assert sel.excluded.exclusion_reason.eq("short_class_ii_binding_review").all()
+
+
+@pytest.mark.parametrize("prequalified", [False, True])
 def test_review_identity_and_duplicate_indexes(prequalified):
     changes = {
         "source": "other",

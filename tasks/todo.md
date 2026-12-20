@@ -22,6 +22,10 @@
   missing data, neighboring controls, duplicate sources and both training
   paths. Record before/after counts, document access and bump the version.
   Run formatting, lint, strict documentation, focused and full tests.
+- [x] Reproduce #1649 with empty and incorrect class values for two
+  unverified assay IRIs. Retain the known short status independently
+  of incoming class data. Test projections, prequalified rows and
+  the full clean replay before merging.
 
 Require green CI before merge and verify both clean-main PyPI artifacts.
 
@@ -55,6 +59,11 @@ The export now has 71 affinity and 28 stability rows. Only the short DR7
 cell explicitly confirmed in Results and 12 short Table I half-lives
 clear the hold. The remaining 120 short records in scope gain no automatic
 approval. The rest of the 3,253-row short cohort is unchanged.
+
+For #1649 the raw and prequalified paths both accepted inconsistent
+class projections before the fix. Both now retain the hold for known
+short assays even with a blank or changed class and no stored flag.
+All 662 intact rows have unchanged dispositions in the repeated export.
 
 The printed images for the rotated table, Table I row 29 and Table 1B
 were unavailable. The ledger explicitly distinguishes source text,
