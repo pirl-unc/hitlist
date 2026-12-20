@@ -1,0 +1,75 @@
+allele,mode,n_materials,n_peptides,n_linear_peptides,n_non_peptidic_materials,n_discontinuous_peptides,n_unknown_materials,n_excluded_names,n_v12_previous_training_peptides,n_v12_training_peptides,n_v13_previous_training_peptides,n_v13_training_peptides
+Gaga-YF1*7.1,binding,1,0,0,1,0,0,1,0,0,0,0
+H2-AA*d/AB*d,binding,564,562,562,0,2,0,2,393,393,393,393
+H2-AA*d/AB*g7,binding,472,466,466,6,0,0,6,312,312,312,312
+H2-AA*q/AB*q,binding,79,73,73,6,0,0,6,23,23,23,23
+H2-D*b,binding,5066,5065,3366,1,0,3189,1,4075,4075,4075,4075
+H2-K*b,binding,5317,5315,3591,2,0,3282,2,4255,4255,4255,4255
+HLA-A*02:01,binding,20971,20970,19416,0,1,6581,1,14129,14129,14128,14128
+HLA-A*11:01,binding,7606,7571,6725,0,35,4049,35,6722,6722,6722,6722
+HLA-A*24:02,binding,5326,5324,4389,0,2,2156,2,4031,4031,4031,4031
+HLA-A*33:03,binding,519,518,149,0,1,371,1,274,274,274,274
+HLA-B*15:01,binding,5267,5265,4706,2,0,1957,2,4934,4934,4934,4934
+HLA-B*15:02,binding,551,545,231,6,0,394,6,394,394,394,394
+HLA-B*15:03,binding,704,702,391,2,0,689,2,701,701,701,701
+HLA-B*40:01,binding,3642,3640,3118,2,0,1791,2,3418,3418,3418,3418
+HLA-B*46:01,binding,2148,2147,1750,0,1,525,1,1952,1952,1952,1952
+HLA-B*51:01,binding,3134,3132,2352,2,0,1754,2,2910,2910,2910,2910
+HLA-B*57:01,binding,3166,3165,2362,1,0,1347,1,3087,3087,3087,3087
+HLA-B27,binding,246,245,245,1,0,0,1,0,0,0,0
+HLA-BTN3A1,binding,2,0,0,2,0,0,2,0,0,0,0
+HLA-DP,binding,4,3,3,1,0,0,1,0,0,0,0
+HLA-DPA1*01:03/DPB1*02:01,binding,843,842,842,1,0,0,1,835,835,835,835
+HLA-DPA1*01:03/DPB1*02:01 E69K mutant,binding,1,0,0,1,0,0,1,0,0,0,0
+HLA-DPA1*01:03/DPB1*04:01,binding,1051,1050,1050,1,0,0,1,1025,1025,1025,1025
+HLA-DPw2,binding,28,27,27,1,0,0,1,0,0,0,0
+HLA-DQA1*03:01/DQB1*03:02,binding,2622,2595,2595,27,0,0,27,1251,1251,1251,1251
+HLA-DRA*01:01/DRB1*03:01,binding,1018,1017,1017,1,0,0,1,867,867,867,867
+HLA-DRB1*01:01,binding,10605,10587,10587,18,0,0,18,8577,8577,8577,8577
+HLA-DRB1*03:01,binding,74213,74212,74212,1,0,0,1,3129,3129,3129,3129
+HLA-DRB1*04:01,binding,6789,6773,6773,16,0,0,16,4230,4230,4230,4230
+HLA-DRB1*04:04,binding,11535,11519,11519,16,0,0,16,1387,1387,1387,1387
+HLA-DRB1*07:01,binding,14187,14186,14186,1,0,0,1,3142,3142,3142,3142
+HLA-DRB1*13:01,binding,70557,70556,70556,1,0,0,1,355,355,355,355
+HLA-DRB1*15:01,binding,84093,84091,84091,2,0,0,2,3335,3335,3335,3335
+HLA-DRB1*15:02,binding,70015,69999,69999,16,0,0,16,62,62,62,62
+Mamu-B*051:04,binding,1,0,0,1,0,0,1,0,0,0,0
+cattle-CD1b3,binding,4,0,0,4,0,0,4,0,0,0,0
+cattle-CD1d,binding,3,0,0,3,0,0,3,0,0,0,0
+chicken-CD1-1,binding,5,0,0,5,0,0,5,0,0,0,0
+human-CD1a,binding,1,0,0,1,0,0,1,0,0,0,0
+human-CD1b,binding,30,0,0,30,0,0,30,0,0,0,0
+human-CD1c,binding,12,1,1,11,0,0,11,0,0,0,0
+human-CD1d,binding,17,0,0,17,0,0,17,0,0,0,0
+human-MR1,binding,111,0,0,111,0,0,111,0,0,0,0
+human-MR1 K43A mutant,binding,2,0,0,2,0,0,2,0,0,0,0
+human-MR1 R9H mutant,binding,2,0,0,2,0,0,2,0,0,0,0
+mouse-CD1d,binding,56,3,3,53,0,0,53,0,0,0,0
+human-CD1a,ms_multiallelic,12,0,0,12,0,0,12,0,0,0,0
+human-CD1b,ms_multiallelic,2,0,0,2,0,0,2,0,0,0,0
+human-CD1c,ms_multiallelic,11,0,0,11,0,0,11,0,0,0,0
+human-CD1d,ms_multiallelic,8,0,0,8,0,0,8,0,0,0,0
+mouse-CD1d,ms_multiallelic,4,0,0,4,0,0,4,0,0,0,0
+Gaga-YF1*7.1,other_assay,6,2,2,4,0,0,4,6,2,6,2
+HLA-A*02:01,other_assay,273,269,269,4,0,0,4,273,269,273,269
+HLA-A*11:01,other_assay,38,37,37,0,1,0,1,38,37,38,37
+HLA-B*57:01,other_assay,26,25,25,1,0,0,1,26,25,26,25
+HLA-BTN3A1,other_assay,2,0,0,2,0,0,2,2,0,2,0
+Mamu-B*051:04,other_assay,3,2,2,1,0,0,1,3,2,3,2
+Mamu-B*098,other_assay,3,0,0,3,0,0,3,3,0,3,0
+cattle-CD1b3,other_assay,2,0,0,2,0,0,2,2,0,2,0
+cattle-CD1d,other_assay,2,0,0,2,0,0,2,2,0,2,0
+cattle-MR1,other_assay,2,0,0,2,0,0,2,2,0,2,0
+chicken-CD1-1,other_assay,1,0,0,1,0,0,1,1,0,1,0
+chicken-CD1-2,other_assay,1,0,0,1,0,0,1,1,0,1,0
+human-CD1a,other_assay,10,0,0,10,0,0,10,10,0,10,0
+human-CD1b,other_assay,10,0,0,10,0,0,10,10,0,10,0
+human-CD1c,other_assay,7,0,0,7,0,0,7,7,0,7,0
+human-CD1d,other_assay,7,0,0,7,0,0,7,7,0,7,0
+human-MR1,other_assay,23,0,0,23,0,0,23,23,0,23,0
+human-MR1 K43A mutant,other_assay,2,0,0,2,0,0,2,2,0,2,0
+human-MR1 R9H mutant,other_assay,1,0,0,1,0,0,1,1,0,1,0
+mouse-CD1d,other_assay,66,2,2,64,0,0,64,66,2,66,2
+mouse-CD1d Y73H mutant,other_assay,1,0,0,1,0,0,1,1,0,1,0
+mouse-CD1d1,other_assay,1,0,0,1,0,0,1,1,0,1,0
+mouse-CD1d2,other_assay,2,0,0,2,0,0,2,2,0,2,0

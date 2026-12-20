@@ -268,6 +268,47 @@ def test_ligand_assay_triples_and_contributor_ownership(tmp_path, provider):
         list(iter_contributor_assays(tmp_path, source_csvs=args))
 
 
+def test_frozen_allele_counts_use_the_owning_ligand_even_if_a_copy_disagrees(tmp_path):
+    from hitlist.bundle_tables import build_alleles_table
+
+    source = tmp_path / "ligands.csv"
+    rows = []
+    for number, label in (
+        (1, "Non-peptidic"),
+        (1, "Linear peptide"),
+        (2, "Linear peptide"),
+        (3, ""),
+    ):
+        row = _row(f"http://iedb.org/assay/{number}")
+        row[5] = "FIRST" if number == 1 else "SECOND"
+        rows.append([*row, label])
+    _write_tiny_iedb_csv(source, rows, extra_fields=["Epitope | Object Type"])
+    with ContributorCollector(scratch_dir=tmp_path, min_free_bytes=0) as collector:
+        ms = scan(iedb_path=source, mhc_species=None, provenance=collector)
+        meta = collector.write([ms], tmp_path / "observation_contributors.parquet")
+    (tmp_path / "observations_meta.json").write_text(json.dumps({"provenance": meta}))
+    links = pd.concat(
+        iter_contributor_assays(
+            tmp_path, source_csvs={"iedb": source}, include_secondary=True, batch_size=1
+        ),
+        ignore_index=True,
+    )
+    assert links.loc[~links.is_direct_contributor, "ligand_type"].tolist() == ["linear_peptide"]
+    owners = links.loc[links.is_direct_contributor, ["provenance_id", "ligand_type"]]
+    legacy = ms.drop(columns=["ligand_type", "epitope_object_type_raw"])
+    # Conflicting secondary evidence stays queryable. Do not multiply the observations.
+    with pytest.raises(pd.errors.MergeError):
+        legacy.merge(links, on="provenance_id", validate="many_to_one")
+    restored = legacy.merge(owners.iloc[::-1], on="provenance_id", validate="many_to_one")
+    assert restored.ligand_type.tolist() == ["non_peptidic", "linear_peptide", "unknown"]
+    indexed = build_alleles_table(restored)
+    pd.testing.assert_frame_equal(indexed, build_alleles_table(ms))
+    assert indexed.n_ms_monoallelic_materials.item() == 2
+    assert indexed.n_ms_monoallelic_peptides.item() == 1
+    assert indexed.n_ms_monoallelic_non_peptidic_materials.item() == 1
+    assert indexed.n_ms_monoallelic_unknown_materials.item() == 1
+
+
 def test_donor_expansion_keeps_separate_nodes(tmp_path, monkeypatch):
     path = tmp_path / "iedb.csv"
     _write_tiny_iedb_csv(path, [_row("http://iedb.org/assay/1")])

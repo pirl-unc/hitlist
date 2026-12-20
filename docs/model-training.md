@@ -526,6 +526,95 @@ Check uniqueness before joining by `provenance_id` to avoid multiplying
 measurements.
 
 
+## Allele counts by material
+
+On builds from 2.171.0, `alleles.parquet` counts distinct, nonblank values
+of the trimmed `peptide` field **within one canonical allele and one mode**.
+This field can contain a rendered chemical or multichain name. Different
+assays, papers, modifications or chemical identifiers can share a rendering.
+Use the underlying ligand tables to count measurements or inspect those details.
+
+Replace `MODE` with `binding`, `other_assay`, `ms_monoallelic` or
+`ms_multiallelic`. Training exports also have `processing_assay` and
+`quantitative_ms`. All modes use the following units.
+
+| Column | Distinct rendered names counted |
+|---|---|
+| `n_MODE_materials` | All types together, reproducing the old unfiltered count for the same rows |
+| `n_MODE_peptides` | Linear peptides and untyped rows together, preserving coverage for sources such as Kim 2014 |
+| `n_MODE_linear_peptides` | Explicitly reported linear peptides, including modified ones |
+| `n_MODE_non_peptidic_materials` | Explicitly reported non-peptidic objects |
+| `n_MODE_discontinuous_peptides` | Explicitly reported discontinuous objects |
+| `n_MODE_unknown_materials` | Missing, unrecognized or unavailable source types |
+
+Use `n_MODE_linear_peptides` when a reported contiguous peptide is required.
+A single rendering can appear under several types. Each union counts it
+once. For example, HLA-A*11:01 binding in the v13 replay had 6,725
+reported linear names and 4,049 untyped names, with 3,203 in common.
+Their union was 7,571. Another 35 were discontinuous. The restriction
+flag and sequence alphabet do not decide the type.
+
+Each token in `mhc_allele_set` contributes to its canonical allele, with
+`mhc_restriction` as the fallback for an empty set. A single four-digit
+allele or a single two-digit allele marked monoallelic goes to monoallelic
+MS. Other MS pools contribute to multiallelic MS. Counts across alleles
+and modes can overlap.
+
+The source dimension uses all retained ligand evidence. Its `n_studies`
+counts distinct numeric PMIDs across modes and material types. The training
+dimension recomputes counts from admitted facts and groups binding affinity
+and stability together. It inherits other-assay counts as context, even for
+alleles with zero peptides. These counts do not indicate training admission.
+Training `n_studies` counts distinct nonblank study IDs (PMIDs when the ID
+column is absent). An unfiltered export keeps unseen base alleles and takes
+the larger of the base and training study counts per allele. A filtered
+export keeps only observed alleles and uses their training study counts.
+
+### Replaying an older allele table
+
+A frozen file retains its original counters. A legacy base with only an
+other-assay total carries that total as untyped until the source evidence
+is restored. Rebuild from source to include previously discarded records.
+For a replay on exactly the retained rows, use the verified owning
+contributors before grouping. This example uses the pinned CSVs and a
+frozen bundle directory. Limit the projections to the fields needed for
+counting.
+
+```python
+import pandas as pd
+from hitlist.bundle_tables import build_alleles_table
+from hitlist.provenance import iter_contributor_assays
+
+owners = pd.concat(
+    (part[["provenance_id", "ligand_type"]] for part in iter_contributor_assays(
+        bundle, source_csvs={"iedb": iedb_csv, "cedar": cedar_csv}
+    )),
+    ignore_index=True,
+).set_index("provenance_id", verify_integrity=True)
+
+def typed_table(filename):
+    rows = pd.read_parquet(bundle / filename, columns=[
+        "provenance_id", "peptide", "mhc_allele_set", "mhc_restriction",
+        "is_monoallelic", "pmid",
+    ])
+    return rows.join(owners, on="provenance_id", validate="many_to_one")
+
+alleles = build_alleles_table(
+    typed_table("mhc_ligand_ms_observations.parquet"),
+    binding=typed_table("binding.parquet"),
+    other=typed_table("other_assays.parquet"),
+)
+```
+
+The default iterator retains donor-specific observation IDs and selects
+the owning record. Inspect disagreements with `include_secondary=True`
+separately. A redirected copy cannot change the owner's type or introduce
+another observation. To replay a training dimension, stream the training
+facts into `AlleleStatsAccumulator`, joining the same types by provenance
+where available. For the full corpus, finish with
+`to_dataframe(base_alleles=alleles, preserve_unseen_base=True)`.
+
+
 ## Quantitative binding affinity (`nM`)
 
 `qualify_binding_measurements` classifies binding rows without dropping any rows,

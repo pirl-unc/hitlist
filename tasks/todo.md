@@ -1,5 +1,72 @@
 # Active Hitlist Tasks
 
+## #1544 Count allele materials by reported type (2.171.0)
+
+- [x] Replay v12 and v13 from the ligand tables, by observation and
+  owning contributor (including sample splits). Compare with all stored
+  allele counts. Check the 52 labels and 74 affected allele/mode cells,
+  MR1, mouse-CD1d, A*11:01, training inheritance and the separate effect
+  of the 20 chemicals newly retained by #1640.
+- [x] Count distinct nonblank trimmed renderings per canonical allele
+  and mode, including MS pool expansion and union across source rows.
+  Preserve the historical union as materials. Keep the peptide counters
+  compatible for unknown sources while excluding explicit chemicals and
+  discontinuous objects. Count explicit linear peptides, non-peptidic,
+  discontinuous and unknown materials independently. Never add distinct
+  counts across types. Keep all ligands and study membership queryable.
+- [x] Share aggregation between the observation build and streaming
+  training dimension. Preserve the combined affinity/stability count
+  across chunks. Inherit the entire other-assay projection together,
+  including real zeros and unseen alleles. Treat legacy untyped totals
+  as unknown. Keep training fact selection and study policies unchanged.
+- [x] Support frozen-bundle replay by direct contributor identity.
+  Test secondary conflicts, untyped records, non-unique joins,
+  overlapping names, aliases, MS pools, empty tables,
+  filtered training exports and Parquet round trips.
+- [x] Document each counter and its scope. Record actual per-allele
+  changes and compare the new grouping with independent distinct counts.
+  Bump the version, format, lint, run focused tests and build strict docs.
+
+Require the local test suite and PR checks before merging. Verify the clean
+main release and both PyPI downloads.
+
+### Review
+
+The [74 changed counters](allele-material-counts.csv) cover 52 canonical
+allele labels in both v12 (2026-12-17T00-22-52Z) and v13
+(2026-12-17T21-04-53Z). The source columns are identical across the two
+snapshots. Training columns are listed separately. The [pinned CSV
+hashes](source-ligand-types.json) match both manifests. Checked all
+10,748,059 IEDB/CEDAR links per release by provider and source row against
+the CSV assay IRI and Epitope object type. The 6,591,773 direct observations
+include donor copies. No secondary type disagreed. The synthetic conflict
+test keeps the copy inspectable and only counts the owner.
+
+For each snapshot, join the owner type by provenance before aggregation.
+With the previous builder on 9de6157, count the complete input, then the
+input without explicit non-peptidic or discontinuous rows, then each type
+alone. Compare those separate passes with one pass of the new builder.
+All counts agree on all 982 labels, including all-material totals against
+the original peptide fields. Thirteen affected cells have overlapping
+types. Peptide counts fall by 420 across 46 binding cells, 37 across five
+multiallelic MS cells and 152 across 23 other-assay cells. No monoallelic
+MS counts change. These are summed per-cell differences.
+
+Human-MR1 retains all 111 binding and 23 other names, with zero peptides.
+Mouse-CD1d retains 66 other names and two reported linear peptides.
+HLA-A*11:01 retains 7,606 binding names and 7,571 peptide candidates,
+including 6,725 explicitly linear names. A separate replay including
+the 20 short chemicals from #1640 adds 19 HLA-DQA1*03:01/DQB1*03:02 and
+one H2-AA*d/AB*g7 binding name, with no peptide-count change.
+
+Replayed all five training tables in chunks of 135,000 rows. Both
+1,012-row training dimensions reproduce the prior counts and study
+totals except for the same 152 inherited other-assay entries. Checked
+all six other-assay fields against the source projections. Wrote and read
+both dimensions per release with Hitlist's Parquet writer and loader.
+Frozen files remain unchanged. Formatting, lint, 67 focused tests and
+strict documentation passed.
+
 ## #1403 Source ligand identity and restriction context (2.170.0)
 
 - [x] Verify both pinned CSV digests and the two-level source headers.

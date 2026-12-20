@@ -844,11 +844,13 @@ def iter_contributor_assays(
     Supply the original CSV for each requested provider. Verify each layout
     and the contributor file once. The values come from the captured cells.
     By default emit only the record that owns each observation, including
-    sample splits. Secondary contributors may have different assay types.
+    sample splits. Use the owning record's ligand type when rebuilding
+    allele counts. Secondary links can disagree on assay or ligand type.
     """
     import pyarrow.parquet as pq
 
     from .assays import ASSAY_TYPE_COLUMNS, assay_type_fields
+    from .ligand_types import OBJECT_TYPES
 
     if not source_csvs or not set(source_csvs) <= {"iedb", "cedar"}:
         raise ValueError("Select IEDB or CEDAR source CSVs")
@@ -863,10 +865,21 @@ def iter_contributor_assays(
     layouts = {}
     for provider, source in source_csvs.items():
         columns = _verified_ligand_columns(source, contract["sources"][provider]["sha256"])
-        layouts[provider] = (*[columns[key] for key in fields], columns.get("assay_type_iri"))
+        layouts[provider] = (
+            *(columns[key] for key in fields),
+            columns.get("assay_type_iri"),
+            columns.get("epitope_object_type_raw"),
+        )
 
     keys = ["provenance_id", "source_record_id", "source_dataset", "source_row"]
-    output = [*keys, "is_direct_contributor", *fields, *ASSAY_TYPE_COLUMNS]
+    output = [
+        *keys,
+        "is_direct_contributor",
+        *fields,
+        *ASSAY_TYPE_COLUMNS,
+        "epitope_object_type_raw",
+        "ligand_type",
+    ]
     for batch in pq.ParquetFile(path).iter_batches(
         batch_size=batch_size, columns=[*keys, "source_row_values"]
     ):
@@ -883,9 +896,10 @@ def iter_contributor_assays(
             if record != f"{_record_prefix(provider)}{number}":
                 raise ValueError(f"Inconsistent contributor locator for {record}")
             cells = json.loads(payload)
-            iri, method, response, assay_type = (
+            iri, method, response, assay_type, object_type = (
                 cells[i] if i is not None and i < len(cells) else "" for i in layout
             )
+            object_type = object_type.strip()
             rows.append(
                 (
                     node,
@@ -897,11 +911,13 @@ def iter_contributor_assays(
                     method,
                     response,
                     *assay_type_fields(assay_type),
+                    object_type or None,
+                    OBJECT_TYPES.get(object_type, "unknown"),
                 )
             )
         if rows:
             frame = pd.DataFrame(rows, columns=output)
-            for key in ASSAY_TYPE_COLUMNS:
+            for key in (*ASSAY_TYPE_COLUMNS, "epitope_object_type_raw", "ligand_type"):
                 frame[key] = frame[key].astype("string")
             yield frame
 

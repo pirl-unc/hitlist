@@ -454,9 +454,18 @@ def test_derive_lod_basis_explicit_categories() -> None:
 
 def test_source_ligand_type_controls_single_chain_training(tmp_path: Path) -> None:
     """Even canonical names and a stale false flag must respect explicit types."""
+    from hitlist.bundle_tables import build_alleles_table
     from hitlist.model_training import prepare_ms_training_data
 
     bundle, pa_path, qms_path = _write_synthetic_bundle(tmp_path)
+    other = pd.DataFrame(
+        {
+            "mhc_restriction": ["human-MR1", "human-MR1"],
+            "peptide": ["SLYNTVATL", "SLYNTVATL"],
+            "epitope_object_type_raw": ["Non-peptidic", "Non-peptidic"],
+        }
+    )
+    build_alleles_table(other=other).to_parquet(bundle / "alleles.parquet", index=False)
     for filename in ("binding.parquet", "mhc_ligand_ms_observations.parquet"):
         path = bundle / filename
         original = pd.read_parquet(path).assign(
@@ -487,6 +496,12 @@ def test_source_ligand_type_controls_single_chain_training(tmp_path: Path) -> No
         out, bundle_dir=bundle, processing_assays_file=pa_path, quantitative_ms_file=qms_path
     )
     summaries = json.loads((out / "exclusion_summary.json").read_text())
+    alleles = pd.read_parquet(out / "alleles.parquet").set_index("allele")
+    assert alleles.loc["human-MR1", "n_other_assay_peptides"] == 0
+    assert alleles.loc["human-MR1", "n_other_assay_materials"] == 1
+    assert alleles.loc["human-MR1", "n_other_assay_non_peptidic_materials"] == 1
+    assert alleles.loc["HLA-A*02:01", "n_binding_linear_peptides"] == 2
+    assert alleles.loc["HLA-A*02:01", "n_binding_non_peptidic_materials"] == 0
     for key, expected in (("binding_affinity", 1), ("pmhc_stability", 1), ("ms_presentation", 3)):
         summary = summaries[key]
         reasons = summary[
