@@ -22,6 +22,10 @@
   unchanged controls and add reproducible audit data. Write regression
   tests and docs. Bump the version, format, lint and build strict docs.
 
+- [x] Resolve #1645 found in PR CI. Queue the scripted HTTP responses
+  before the interrupted transfer. All 13 HTTP tests and ten more runs
+  of both digest modes passed. No production downloader changes.
+
 Run local tests and require green CI before merge. Verify the clean-main
 release artifacts and both public PyPI downloads.
 

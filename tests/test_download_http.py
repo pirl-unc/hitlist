@@ -48,7 +48,6 @@ def http_source(monkeypatch):
                 self.wfile.flush()
                 self.connection.shutdown(socket.SHUT_RDWR)
                 self.connection.close()
-                state["statuses"] = [503, 503]
             else:
                 with contextlib.suppress(BrokenPipeError, ConnectionResetError):
                     self.wfile.write(payload[offset:])
@@ -139,7 +138,9 @@ def test_empty_response_is_retried_and_rejected(http_source, tmp_path):
 def test_resume_across_calls_keeps_good_destination(http_source, tmp_path, with_hash):
     url, state = http_source
     payload = b"ACGT" * (1024 * 1024)
-    state.update(payload=payload, interrupt=True)
+    # Schedule both retries before closing the first connection. With sleeps
+    # stubbed out, the next handler can run as soon as the client sees EOF.
+    state.update(payload=payload, interrupt=True, statuses=[200, 503, 503])
     dest = tmp_path / "dna.download"
     dest.write_bytes(b"old generation")
     digest = hashlib.sha256(payload).hexdigest() if with_hash else None
