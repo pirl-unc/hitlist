@@ -25,6 +25,9 @@
 - [x] Document usage and evidence gaps. Package a reproducible audit with
   source hashes. Run formatting, lint, focused tests and strict docs.
   Track the full suite, CI, clean-main deployment and PyPI checks in the PR.
+- [x] #1670 Guard review predicates on Parquet subsets with null assay IDs.
+  Reproduce in binding and MS. Test class-filtered projections and confirm
+  missing IDs cannot trigger corrections. All seven targeted tests passed.
 
 ### Review
 

@@ -170,6 +170,19 @@ def test_legacy_class_queries_and_foreign_keys(facts, tmp_path, monkeypatch):
     assert selection.excluded.mhc_class.eq("II").all()
 
 
+def test_null_typed_assay_ids_keep_stored_classes(facts, tmp_path, monkeypatch):
+    ms, binding = facts
+    path = tmp_path / "mhc_ligand_ms_observations.parquet"
+    _legacy(ms).assign(assay_iri=None).to_parquet(path, index=False)
+    monkeypatch.setattr(observations, "observations_path", lambda: path)
+    assert len(observations.load_observations(mhc_class="I", columns=["peptide"])) == 12
+    assert observations.load_observations(mhc_class="II", columns=["peptide"]).empty
+    assert load_ms_dataset(tmp_path, mhc_class="II", with_flanks=False, clean=False).empty
+    binding.assign(assay_iri=None).to_parquet(tmp_path / "binding.parquet", index=False)
+    loaded = load_binding_dataset(tmp_path, mhc_class="II", clean=False)
+    assert len(loaded) == 12 and not loaded.allele.str.contains("DQA1").any()
+
+
 def test_soluble_targets_are_assay_specific_and_round_trip(facts, tmp_path):
     _, binding = facts
     raw = binding.sample(frac=1, random_state=42)

@@ -1262,11 +1262,12 @@ def _load_peptide_index(
             "rebuild with: hitlist build observations --force"
         )
 
+    from .assays import assay_expression, can_filter_assay_iris
     from .bundle_tables import SAMPLE_KEY_COLUMNS
     from .ms_capture import CAPTURE_COLUMNS, CAPTURE_INPUTS, attach_ms_captures
     from .ms_targets import TARGET_INPUTS, apply_ms_targets, incoming_targets, target_index
 
-    review_targets = index_name == "Observations" and "assay_iri" in parquet_columns
+    review_targets = index_name == "Observations" and can_filter_assay_iris(parquet_schema)
     identity_filters = []
 
     restore_captures = (
@@ -1504,8 +1505,6 @@ def _load_peptide_index(
         # appear in the result, and callers that require one check
         # ``df.columns`` themselves (mirrors the no-filter path above).
         read_columns = [c for c in kept if c in parquet_columns]
-
-    from .assays import assay_expression
 
     predicate = pq.filters_to_expression(filters) if filters else None
     if identity_filters:

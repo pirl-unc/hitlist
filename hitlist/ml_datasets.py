@@ -31,6 +31,7 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
+from .assays import can_filter_assay_iris
 from .binding_restrictions import incoming_restriction_iris
 from .bundle_tables import (
     _bool_series,
@@ -129,7 +130,7 @@ def load_binding_dataset(
     if mhc_class is not None:
         predicates = [[*filters, ("mhc_class", "==", mhc_class)]]
         incoming = incoming_restriction_iris(mhc_class)
-        if incoming and "assay_iri" in pq.read_schema(path).names:
+        if incoming and can_filter_assay_iris(pq.read_schema(path)):
             predicates.append([*filters, ("assay_iri", "in", incoming)])
     df = pd.read_parquet(path, filters=predicates)
     if df.empty:
@@ -264,7 +265,7 @@ def load_ms_dataset(
     if mhc_class is not None:
         filters = [[*common, ("mhc_class", "==", mhc_class)]]
         incoming = incoming_targets(mhc_class)
-        if incoming and "assay_iri" in pq.read_schema(path).names:
+        if incoming and can_filter_assay_iris(pq.read_schema(path)):
             filters.append([*common, ("assay_iri", "in", incoming)])
     df = pd.read_parquet(path, filters=filters)
     apply_ms_targets(df)
