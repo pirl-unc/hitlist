@@ -1,0 +1,51 @@
+# Input identities for reviewed MS predictions. The compact tables are regenerated
+# by scripts/curate_ms_predictions.py from the local bulk file and pinned supplements.
+35494241:
+  publication: https://doi.org/10.1016/j.isci.2022.104215
+  reference_iri: http://www.iedb.org/reference/1041438
+  source: iedb
+  mhc_class: II
+  mhc_species: Homo sapiens
+  assay_method: cellular MHC/mass spectrometry
+  qualitative_measurement: Positive
+  prediction_method: MixMHC2pred v1.2
+  prediction_evidence: Statistically inferred by motif or alleles present
+  methods: https://pmc.ncbi.nlm.nih.gov/articles/PMC9051626/#sec4.3.2
+  scope: >-
+    Discovery arm only. S2 column A reports residues localized at or above
+    0.75. S3 uses that case-sensitive key. A site match alone does not
+    confirm all modifications. S1 typing and the listed predictor inputs are
+    separate. Do not resolve grouped alpha chains or infer sample identity.
+  crosscheck:
+    publication: https://doi.org/10.1038/s41587-019-0289-6
+    pmid: 31611696
+    url: https://media.springernature.com/original/springer-static/esm/art%3A10.1038%2Fs41587-019-0289-6/MediaObjects/41587_2019_289_MOESM1_ESM.pdf#page=25
+    sha256: 639faebc2e96194dbc0397418be46dae740f0dcd5e4a71aa6488abdfebcd1f5b
+    locator: Supplementary Table 1, printed p. 24, BP455 (nine chains)
+  bulk_sha256: 95fbea01cedf3c2dc8127d62f628aaccf6090d10bd1f2ebcfc5d44717da7b3c3
+  workbooks:
+    typing:
+      url: https://pmc-oa-opendata.s3.amazonaws.com/PMC9051626.1/mmc2.xlsx
+      sha256: 22c4ab6722c31d65d387f88529d3a75b7349242fbde46b7d740f989ca22b09f2
+      sheets: [Multiallelic samples, Monoallelic samples]
+    observations:
+      url: https://pmc-oa-opendata.s3.amazonaws.com/PMC9051626.1/mmc3.xlsx
+      sha256: 93c609b1d68f6534f89aee2e5cc3fb9e30e5cb6bd0687455f52864d5e6824ee8
+      sheet: Mono- + multiallelic samples
+    predictions:
+      url: https://pmc-oa-opendata.s3.amazonaws.com/PMC9051626.1/mmc4.xlsx
+      sha256: b4456b30d6ad00b2a7e6cc90e6188a9aaaf117dcf352ee1b7ce57ca49ffd568a
+      sheet: Sheet1
+  # Literal comparisons only. A cell type or a transfection host is not a donor.
+  nonspecific_sources:
+    - cell found in tissue
+    - tumor infiltrating lymphocyte
+    - HEK293 cell (epithelial cell)
+  source_conflicts:
+    CM467 cell (B cell): CM647
+  samples:
+    file: ms_prediction_samples_35494241.csv
+    sha256: 81e758548882594491425994107d854256ccd7d6ce39afe3869d00b8bbe3bc70
+  assays:
+    file: ms_prediction_assays_35494241.csv.gz
+    sha256: f446d2597c7f8aa7a8bfc1d23674c62c1a6d2ad967e82f9df2b01d43d9978a63
