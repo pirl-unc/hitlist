@@ -1769,6 +1769,7 @@ def prepare_ms_training_data(
         "mhc_restriction",
         "mhc_allele_set",
         "mhc_typing_resolution",
+        "allele_pairing_status",
         "candidate_alleles",
         "n_candidate_alleles",
         "candidate_bag_status",
@@ -2104,6 +2105,13 @@ def prepare_ms_training_data(
         [bag_alleles[i] for i in ok_pos], index=acc_src.index, dtype="string"
     )
     acc_src["mhc_allele_set"] = acc_src["candidate_alleles"]
+    from .mhc_genotypes import _classify_allele_set_quality
+
+    pairing = {
+        value: _classify_allele_set_quality(value, "", "", "")[2]
+        for value in acc_src["candidate_alleles"].unique()
+    }
+    acc_src["allele_pairing_status"] = acc_src["candidate_alleles"].map(pairing)
     acc_src["n_candidate_alleles"] = pd.Series(
         [bag_sizes[i] for i in ok_pos], index=acc_src.index, dtype="int64"
     )

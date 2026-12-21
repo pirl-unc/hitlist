@@ -5344,32 +5344,19 @@
         ip_antibody: HB-145
         mhc: "HLA class II"
   - pmid: 31495665
-    # Arm-resolution verdict (#366).
-    arm_resolution: curation_gap
+    arm_resolution: resolved
     arm_resolution_note: >
-      8,588 rows remain arm-ambiguous, but a per-row discriminator is present, so this is
-      unfinished curation rather than a limit of the deposit. Measured:
-      attributed_sample_label populated on 58,358 of 58,358 rows; varying per-row fields:
-      cell_name (2 distinct). Whether that field varies WITH THE ARM (rather than being study-
-      level boilerplate that names every arm on every row) still needs per-study checking --
-      that check is the work this verdict marks, and #366 records narrative fields as a known
-      dead end for exactly this reason.
-    study_label: Abelin 2019 — MAPTAC HLA-II + class I
+      DataS1B A–V separates the MAPTAC arms. W–Z and AB–AC identify
+      each blood and tissue group, including shared observations.
+    study_label: Abelin 2019 — MAPTAC and HLA-DR tissue and blood
     title: Defining HLA-II Ligand Processing and Binding Rules with Mass Spectrometry Enhances Cancer Epitope Prediction
     override:
     mono_allelic_method: "MAPTAC"
     note: >
-      NOT IN IEDB — peptides ingested from paper supplement (Table S1B, sheet DataS1B).
-      MAPTAC (Mono-Allelic Purification with Tagged Allele Constructs) uses biotin-acceptor peptide tag
-      + BirA → streptavidin pulldown for mono-allelic class II profiling. One allele per sample: the
-      construct carries a single beta chain, so a pooled multi-allele sample would assert that any of the
-      alleles could present any of the peptides. DataS1B reports HLA-DM co-transfection (peptide editing)
-      and no-DM (CLIP-loaded, low-affinity) as separate arms for 4 of the 10 alleles. Those arms remain
-      separate samples here even though the ingested CSV merges their peptide sets per allele; consequently
-      an observation cannot be assigned to either arm and its arm-level metadata stays unknown. Also
-      includes SILAC DC cross-presentation
-      (heavy DCs + light tumor cells → distinguish cross-presented vs endogenous peptides). Lung and spleen
-      from healthy donors. PBMCs from healthy donors. Raw MS: MassIVE MSV000083991.
+      Source Data S1, MSV000083991. Keep each DM arm separate. The
+      six multi-allelic DR groups have sample typing only. The repeated
+      lung and spleen entries in DataS1A do not distinguish separate
+      DataS1B columns within either tissue.
     hla_alleles:
       class_i_maptac:
         - "HLA-A*02:01"
@@ -5773,43 +5760,112 @@
         mhc_basis: "selected_restriction"
       - sample_label: lung tissue (HLA-DR)
         n_samples: 1
-        source: healthy donor
+        source: Neon_HLA-DR_Lung
         condition: unperturbed — L243 (anti-HLA-DR) IP
-        condition_id: "lung_tissue_hla_dr"
-        condition_status: "annotated"
-        condition_evidence: "curated_text"
-        condition_control: "untreated"
+        condition_id: lung_tissue_hla_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "DataS1A rows 318–319, DataS1B AB"
+        condition_control: untreated
         condition_material: direct_ex_vivo
         mhc_class: II
         ip_antibody: L243
         classification: healthy
         mhc: "HLA-DRB1*01:01 HLA-DRB1*03:01 HLA-DRB3*01:01"
+        mhc_basis: sample_typing
+        mhc_genotype: "HLA-DRB1*01:01 HLA-DRB1*03:01 HLA-DRB3*01:01 HLA-DQB1*02:01 HLA-DQB1*05:01 HLA-DPB1*02:01 HLA-DPB1*10:01 HLA-DQA1*01:01 HLA-DQA1*05:01 HLA-DPA1*01:03 HLA-DPA1*02:01"
+        mhc_genotype_cell: Neon_HLA-DR_Lung
+        mhc_genotype_source: "Abelin 2019 DataS1A E318–319"
       - sample_label: spleen tissue (HLA-DR)
         n_samples: 1
-        source: healthy donor
+        source: Neon_HLA-DR_Spleen
         condition: unperturbed — L243 (anti-HLA-DR) IP
-        condition_id: "spleen_tissue_hla_dr"
-        condition_status: "annotated"
-        condition_evidence: "curated_text"
-        condition_control: "untreated"
+        condition_id: spleen_tissue_hla_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "DataS1A rows 320–321, DataS1B AC"
+        condition_control: untreated
         condition_material: direct_ex_vivo
         mhc_class: II
         ip_antibody: L243
         classification: healthy
         mhc: "HLA-DRB1*04:01 HLA-DRB4*01:03 HLA-DRB1*15:03 HLA-DRB5*01:01"
-      - sample_label: healthy donor PBMCs (HLA-DR)
-        n_samples: 4
-        source: "donors HDSC, RG1095, RG1104, RG1248"
+        mhc_basis: sample_typing
+        mhc_genotype: "HLA-DRB1*04:01 HLA-DRB4*01:03 HLA-DRB1*15:03 HLA-DRB5*01:01 HLA-DQB1*03:02 HLA-DQA1*01:02 HLA-DQB1*06:02 HLA-DQA1*03:01 HLA-DPB1*02:01 HLA-DPA1*01:03 HLA-DPB1*04:01"
+        mhc_genotype_cell: Neon_HLA-DR_Spleen
+        mhc_genotype_source: "Abelin 2019 DataS1A E320–321"
+      - sample_label: PBMC_RG1248
+        n_samples: 1
+        source: PBMC_RG1248
         condition: unperturbed — tal1b5 (anti-HLA-DR) IP
-        condition_id: "healthy_donor_pbmcs_hla_dr"
-        condition_status: "annotated"
-        condition_evidence: "curated_text"
-        condition_control: "untreated"
+        condition_id: pbmc_rg1248_hla_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "DataS1A row 322, DataS1B W. Shared reference expression from GSE103643, mean of GSM2777168–GSM2777174 (seven profiles, no donor match)."
+        condition_control: untreated
         condition_material: direct_ex_vivo
         mhc_class: II
         ip_antibody: tal1b5
         classification: healthy
-        mhc: "HLA class II"
+        mhc: "HLA-DRB1*03:01 HLA-DRB3*01:01"
+        mhc_basis: sample_typing
+        mhc_genotype: "HLA-DRB1*03:01 HLA-DRB3*01:01"
+        mhc_genotype_cell: PBMC_RG1248
+        mhc_genotype_source: "Abelin 2019 DataS1A E322"
+      - sample_label: PBMC_RG1104
+        n_samples: 1
+        source: PBMC_RG1104
+        condition: unperturbed — tal1b5 (anti-HLA-DR) IP
+        condition_id: pbmc_rg1104_hla_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "DataS1A row 323, DataS1B X. Shared reference expression from GSE103643, mean of GSM2777168–GSM2777174 (seven profiles, no donor match)."
+        condition_control: untreated
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        ip_antibody: tal1b5
+        classification: healthy
+        mhc: "HLA-DRB1*01:01 HLA-DRB1*11:01 HLA-DRB3*02:02"
+        mhc_basis: sample_typing
+        mhc_genotype: "HLA-DRB1*01:01 HLA-DRB1*11:01 HLA-DRB3*02:02"
+        mhc_genotype_cell: PBMC_RG1104
+        mhc_genotype_source: "Abelin 2019 DataS1A E323"
+      - sample_label: PBMC_RG1095
+        n_samples: 1
+        source: PBMC_RG1095
+        condition: unperturbed — tal1b5 (anti-HLA-DR) IP
+        condition_id: pbmc_rg1095_hla_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "DataS1A row 324, DataS1B Y. Shared reference expression from GSE103643, mean of GSM2777168–GSM2777174 (seven profiles, no donor match)."
+        condition_control: untreated
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        ip_antibody: tal1b5
+        classification: healthy
+        mhc: "HLA-DRB1*03:01 HLA-DRB1*11:01 HLA-DRB3*01:01 HLA-DRB3*02:02"
+        mhc_basis: sample_typing
+        mhc_genotype: "HLA-DRB1*03:01 HLA-DRB1*11:01 HLA-DRB3*01:01 HLA-DRB3*02:02"
+        mhc_genotype_cell: PBMC_RG1095
+        mhc_genotype_source: "Abelin 2019 DataS1A E324"
+      - sample_label: PBMC_HDSC
+        n_samples: 1
+        source: PBMC_HDSC
+        condition: unperturbed — tal1b5 (anti-HLA-DR) IP
+        condition_id: pbmc_hdsc_hla_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "DataS1A row 325, DataS1B Z. Shared reference expression from GSE103643, mean of GSM2777168–GSM2777174 (seven profiles, no donor match)."
+        condition_control: untreated
+        condition_material: direct_ex_vivo
+        mhc_class: II
+        ip_antibody: tal1b5
+        classification: healthy
+        mhc: "HLA-DRB1*03:01 HLA-DRB1*11:01 HLA-DRB3*01:01 HLA-DRB3*02:02"
+        mhc_basis: sample_typing
+        mhc_genotype: "HLA-DRB1*03:01 HLA-DRB1*11:01 HLA-DRB3*01:01 HLA-DRB3*02:02"
+        mhc_genotype_cell: PBMC_HDSC
+        mhc_genotype_source: "Abelin 2019 DataS1A E325"
       - sample_label: SILAC DCs cross-presenting tumor antigens
         n_samples: 6
         source: "2 donors (donor 1: DC-only, 10-min lysate, 5-hr lysate, UV overnight; donor 2: UV 16-hr, UV 24-hr)"

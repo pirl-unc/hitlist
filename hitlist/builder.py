@@ -242,9 +242,9 @@ def _source_fingerprints(paths: dict[str, Path], *, fetch_missing_assets: bool =
         # Also fingerprint each referenced CSV so edits invalidate cache
         supp_dir = mp.parent / "supplementary"
         for entry in load_supplementary_manifest():
-            csv_path = supp_dir / entry["file"]
-            if csv_path.exists():
-                fp[f"supplementary_csv:{entry['file']}"] = _content_fingerprint(csv_path)
+            for asset in (entry, entry.get("source_memberships")):
+                if asset and (csv_path := supp_dir / asset["file"]).exists():
+                    fp[f"supplementary_csv:{asset['file']}"] = _content_fingerprint(csv_path)
 
     # ── Line-expression cache fingerprints (issue #150, #577) ───────────
     # The stamp a built line-expression index carries: a content hash of
