@@ -29,7 +29,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 
+from .binding_restrictions import incoming_restriction_iris
 from .bundle_tables import (
     _bool_series,
     _str_series,
@@ -118,12 +120,18 @@ def load_binding_dataset(
 
     path = _resolve_modality_path("binding", bundle=bundle, root=root)
     filters = []
-    if mhc_class is not None:
-        filters.append(("mhc_class", "==", mhc_class))
     if species is not None:
         filters.append(("mhc_species", "==", normalize_species(species)))
 
-    df = pd.read_parquet(path, filters=filters or None)
+    # A reviewed class II target can be stored under class I. Read those
+    # candidates too, then filter the resolved class after qualification.
+    predicates = [filters] if filters else None
+    if mhc_class is not None:
+        predicates = [[*filters, ("mhc_class", "==", mhc_class)]]
+        incoming = incoming_restriction_iris(mhc_class)
+        if incoming and "assay_iri" in pq.read_schema(path).names:
+            predicates.append([*filters, ("assay_iri", "in", incoming)])
+    df = pd.read_parquet(path, filters=predicates)
     if df.empty:
         return pd.DataFrame(columns=list(_BINDING_DATASET_COLUMNS))
 
@@ -143,6 +151,10 @@ def load_binding_dataset(
     if deduplicate:
         df = deduplicate_measurements(df)
     qualified = qualify_binding_measurements(df)
+    if mhc_class is not None:
+        qualified = qualified[qualified["mhc_class"].eq(mhc_class)]
+    if clean:
+        qualified = qualified[qualified["restriction_review_status"].ne("comparison_mismatch")]
     family = qualified["binding_endpoint_family"].astype("string").fillna("")
     std_unit = qualified["standardized_unit"].astype("string").fillna("")
     std_val = pd.to_numeric(qualified["standardized_value"], errors="coerce")

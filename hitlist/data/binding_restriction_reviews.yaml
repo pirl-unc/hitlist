@@ -1,0 +1,39 @@
+schema_version: 1
+reviews:
+  iedb_1032897_table_6:
+    issue: 1322
+    pmid: 29444872
+    publication_url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5858479/#T6
+    reference_iri: http://www.iedb.org/reference/1032897
+    frozen_csv_sha256: 95fbea01cedf3c2dc8127d62f628aaccf6090d10bd1f2ebcfc5d44717da7b3c3
+    api_url: https://query-api.iedb.org/mhc_export?reference__pmid=eq.29444872&select=assay_id,reference__iedb_iri,reference__pmid,assay__location_of_assay_data_in_reference,assay__measurement_inequality,assay__quantitative_measurement,assay__units,mhc_restriction__name,mhc_restriction__class&order=assay_id.asc&limit=500
+    api_sha256: 6dc2833c81fca548813096c9ec77f755ab17d7926b4fc0e6cd4d39ae1da99dbf
+    locator: Table 6
+    endpoint: ic50
+    unit: nM
+    evidence: >-
+      Table 6 and the accompanying text identify ten HLA-DR proteins.
+      The five study columns per protein match all 50 IEDB quantities
+      and signs after converting micromolar to nanomolar and correcting
+      two row labels. Exclude the separate reference peptide column.
+      Keep the Figure 1, 2 and 4 records outside Table 6 unchanged.
+    # Each IEDB assay ID identifies one deposited [operator, value] pair.
+    corrections:
+      - reported: HLA-B*15:01
+        reported_class: I
+        restriction: HLA-DRB1*15:01
+        assays:
+          3805446: ['=', 5800]
+          3805462: ['>', 50000]
+          3805471: ['>', 50000]
+          3805480: ['>', 50000]
+          3805489: ['>', 50000]
+      - reported: HLA-DRB1*04:02
+        reported_class: II
+        restriction: HLA-DRB1*04:01
+        assays:
+          3805439: ['=', 36300]
+          3805455: ['>', 50000]
+          3805464: ['>', 50000]
+          3805473: ['>', 50000]
+          3805482: ['>', 50000]

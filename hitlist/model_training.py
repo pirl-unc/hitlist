@@ -39,6 +39,7 @@ from mhcgnomes import Allele, Pair
 
 from .assays import ASSAY_TYPE_COLUMNS
 from .binding_panels import PANEL_REVIEW_COLUMNS, annotate_binding_panels
+from .binding_restrictions import RESTRICTION_REVIEW_COLUMNS, review_binding_restrictions
 from .conditions import CONDITION_COLUMNS
 from .curation import (
     _cached_parse,
@@ -489,7 +490,8 @@ def _standardize_binding_values(result: pd.DataFrame) -> None:
 def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
     """Annotate binding rows with canonical endpoint families, linear unit conversion, and censoring.
 
-    All original columns and rows are preserved untouched. Linear unit conversion
+    The input is unchanged. Reviewed targets retain the original labels in
+    reported_mhc_restriction and mhc_class_reported. Linear unit conversion
     is restricted to physically commensurate units (molar concentration -> ``nM``,
     half-life -> ``min``, thermal dissociation -> ``celsius``). Nonlinear units
     such as ``log10(IC50)`` are never exponentiated, and ``IC50`` is never
@@ -505,6 +507,7 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
     if n_rows == 0:
         from .binding_assay_context import TARGET_REVIEW_COLUMNS, UNIT_REVIEW_COLUMNS
 
+        review_binding_restrictions(result)
         annotate_binding_panels(result)
         result["binding_endpoint_family"] = pd.Series(dtype="string")
         result["standardized_value"] = pd.Series(dtype="float64")
@@ -521,6 +524,7 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
         return result
 
     _standardize_binding_values(result)
+    review_binding_restrictions(result)
     annotate_binding_panels(result)
     if "method_review_status" not in result.columns and any(
         col in result.columns for col in ("reference_iri", "submission_id", "assay_comments")
@@ -592,6 +596,7 @@ def _prepare_quantitative_binding_task(
 
     if prequalified is not None:
         qualified = prequalified.copy(deep=False)
+        review_binding_restrictions(qualified)
         annotate_binding_panels(qualified)
         bundle_info = prequalified_bundle_info
     else:
@@ -624,6 +629,9 @@ def _prepare_quantitative_binding_task(
                 *CONDITION_REVIEW_COLUMNS,
                 *OPERATOR_COLUMNS,
                 *PANEL_REVIEW_COLUMNS,
+                *RESTRICTION_REVIEW_COLUMNS,
+                "mhc_class_reported",
+                "mhc_class_corrected",
                 *UNIT_REVIEW_COLUMNS,
                 *TARGET_REVIEW_COLUMNS,
                 *NETMHCSTABPAN_PROVENANCE_COLUMNS,
@@ -664,6 +672,7 @@ def _prepare_quantitative_binding_task(
         "provenance_status",
         "study_id",
         "allele",
+        "mhc_allele_set",
         "mhc_restriction",
         "reported_mhc_restriction",
         "allele_completeness",
@@ -697,6 +706,7 @@ def _prepare_quantitative_binding_task(
         "study_id",
         "peptide",
         "mhc_restriction",
+        "reported_mhc_restriction",
         "mhc_class",
         "response_measured",
         "binding_endpoint_family",
@@ -828,6 +838,9 @@ def _prepare_quantitative_binding_task(
     if reviewed and "assay_iri" in qualified:
         pending_review = pending_review & ~qualified["assay_iri"].isin(reviewed)
     pending = pending_review.to_numpy(dtype=bool)
+    restriction_mismatch = (
+        qualified["restriction_review_status"].eq("comparison_mismatch").to_numpy()
+    )
 
     for idx, (raw_rest, pep) in enumerate(zip(restrictions.tolist(), peptides.tolist())):
         fam = families[idx]
@@ -855,6 +868,13 @@ def _prepare_quantitative_binding_task(
             continue
         if fam not in allowed_endpoint_set:
             reasons.append(f"endpoint_not_selected:{fam}")
+            resolved_alleles.append("")
+            completeness_vals.append("")
+            resolved_classes.append("")
+            resolved_species.append("")
+            continue
+        if restriction_mismatch[idx]:
+            reasons.append("restriction_review_mismatch")
             resolved_alleles.append("")
             completeness_vals.append("")
             resolved_classes.append("")
@@ -1004,7 +1024,7 @@ def _prepare_quantitative_binding_task(
         [resolved_alleles[i] for i in ok_positions], index=acc_src.index, dtype="string"
     )
     acc_src["mhc_restriction"] = acc_src["allele"]
-    acc_src["reported_mhc_restriction"] = restrictions.iloc[ok_positions]
+    acc_src["mhc_allele_set"] = acc_src["allele"]
     acc_src["allele_completeness"] = pd.Series(
         [completeness_vals[i] for i in ok_positions], index=acc_src.index, dtype="string"
     )

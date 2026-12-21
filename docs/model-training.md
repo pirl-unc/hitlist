@@ -15,6 +15,42 @@ top-level `hitlist`) accepts either an in-memory `DataFrame` or a verified
 `TrainingTableSelection(accepted, excluded, summary)` tuple conserving 100% of
 candidate observations across `accepted` and `excluded`.
 
+## Reviewed binding restrictions
+
+From 2.174.0, use the full binding input when selecting a class.
+A source-level class filter can discard a row before its published
+restriction is checked. The task-ready `load_binding_dataset` loader
+accounts for reviewed changes across classes. Raw observation queries
+and existing Parquet snapshots keep the deposited labels.
+
+```python
+import hitlist
+
+binding = hitlist.load_mhc_binding(mhc_class=None)
+selection = hitlist.prepare_affinity_training_data(binding, mhc_class="II")
+reviewed = selection.accepted
+print(reviewed.loc[reviewed["restriction_review_status"].eq("corrected"), [
+    "assay_iri", "reported_mhc_restriction", "mhc_class_reported",
+    "mhc_restriction", "mhc_class", "mhc_allele_set", "measurement_inequality",
+]])
+```
+
+`qualify_binding_measurements` works on a copy. It resolves the target
+before class filtering, censoring review and study partitioning. The
+[review data](https://github.com/pirl-unc/hitlist/blob/main/hitlist/data/binding_restriction_reviews.yaml)
+records the reference, individual assay IDs, expected restriction and
+class, table locator and signed values. A matching upstream repair gets
+`upstream_corrected`. A conflicting comparison on a registered assay and
+reference gets `comparison_mismatch` and remains outside clean training
+selection. Blank status means the review does not apply.
+
+In [Table 6 of PMID 29444872](https://pmc.ncbi.nlm.nih.gov/articles/PMC5858479/#T6),
+five [IEDB records](https://www.iedb.org/reference/1032897) deposited
+as HLA-B*15:01 belong to HLA-DRB1*15:01 and five HLA-DRB1*04:02
+records belong to HLA-DRB1*04:01. Each group keeps one exact IC50
+and four strict lower bounds. Both groups now belong to class II
+in new exports. The separate reference column adds no study observations.
+
 ## Short class II binding review
 
 From 2.172.0, rebuild observations from registered sources with
