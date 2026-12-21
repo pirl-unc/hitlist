@@ -542,10 +542,9 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
         from .binding_assay_context import review_binding_censoring
 
         result = review_binding_censoring(result)
-    if "unit_qc_flag" not in result.columns:
-        from .binding_assay_context import review_binding_units
+    from .binding_assay_context import refresh_binding_units
 
-        result = review_binding_units(result)
+    result = refresh_binding_units(result)
     if "target_review_status" not in result.columns:
         from .binding_assay_context import review_binding_targets
 
@@ -598,7 +597,9 @@ def _prepare_quantitative_binding_task(
         raise ValueError("endpoints must be nonempty")
 
     if prequalified is not None:
-        qualified = prequalified.copy(deep=False)
+        from .binding_assay_context import refresh_binding_units
+
+        qualified = refresh_binding_units(prequalified.copy(deep=False))
         review_binding_restrictions(qualified)
         annotate_binding_panels(qualified)
         bundle_info = prequalified_bundle_info
@@ -902,7 +903,9 @@ def _prepare_quantitative_binding_task(
             resolved_classes.append("")
             resolved_species.append("")
             continue
-        if exclude_unit_suspect and unit_qc_flags[idx]:
+        if unit_qc_flags[idx] == "unit_prefix_unverified" or (
+            exclude_unit_suspect and unit_qc_flags[idx]
+        ):
             reasons.append(f"unit_qc_flagged:{unit_qc_flags[idx]}")
             resolved_alleles.append("")
             completeness_vals.append("")
@@ -1726,8 +1729,11 @@ def prepare_ms_training_data(
     obs = _collapse_ms_mappings_to_observations(
         ms_raw, use_expression_disambiguation=use_expression_disambiguation
     )
+    from .ms_targets import apply_ms_targets
+
+    apply_ms_targets(obs)
     restore_ms_restrictions(obs)
-    if "capture_id" not in obs:
+    if "capture_status" not in obs:
         attach_ms_captures(obs)
     if recover_reference_genotypes and not obs.empty:
         recovered = recover_mhc_genotypes_for_frame(obs)
@@ -1763,6 +1769,10 @@ def prepare_ms_training_data(
             "response_measured",
             "assay_location_in_reference",
             "host_mhc_types",
+            "qualitative_measurement",
+            "mhc_class_reported",
+            "mhc_class_source",
+            "mhc_class_corrected",
             "mhc_restriction_evidence_code",
             "mhc_restriction_evidence_iri",
             *CAPTURE_COLUMNS,
@@ -1835,7 +1845,11 @@ def prepare_ms_training_data(
         "flank_status",
         "exclusion_reason",
         *material_columns,
-        *(key for key in ("assay_iri", "assay_method", "reference_iri") if key in obs),
+        *(
+            key
+            for key in ("mhc_class", "sample_id", "assay_iri", "assay_method", "reference_iri")
+            if key in obs
+        ),
     ]
 
     if obs.empty:

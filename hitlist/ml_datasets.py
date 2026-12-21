@@ -154,6 +154,7 @@ def load_binding_dataset(
     if clean:
         # A paper-specific review may resolve a deposited serotype.
         keep = qualified["restriction_review_status"].ne("comparison_mismatch")
+        keep &= qualified["unit_qc_flag"].ne("unit_prefix_unverified")
         if "allele_resolution" in qualified:
             keep &= _str_series(qualified, "allele_resolution").eq("four_digit")
         qualified = qualified[keep]
@@ -256,13 +257,19 @@ def load_ms_dataset(
         list(_MS_DATASET_FLANK_COLUMNS) if with_flanks else []
     )
     path = _resolve_modality_path("observations", bundle=bundle, root=root)
-    filters = []
-    if mhc_class is not None:
-        filters.append(("mhc_class", "==", mhc_class))
-    if species is not None:
-        filters.append(("mhc_species", "==", normalize_species(species)))
+    from .ms_targets import apply_ms_targets, incoming_targets
 
-    df = pd.read_parquet(path, filters=filters or None)
+    common = [("mhc_species", "==", normalize_species(species))] if species is not None else []
+    filters = [common] if common else None
+    if mhc_class is not None:
+        filters = [[*common, ("mhc_class", "==", mhc_class)]]
+        incoming = incoming_targets(mhc_class)
+        if incoming and "assay_iri" in pq.read_schema(path).names:
+            filters.append([*common, ("assay_iri", "in", incoming)])
+    df = pd.read_parquet(path, filters=filters)
+    apply_ms_targets(df)
+    if mhc_class is not None:
+        df = df[df.mhc_class.eq(mhc_class)].copy()
     if df.empty:
         empty = pd.DataFrame(columns=cols_out)
         if with_sample_context:

@@ -1059,6 +1059,11 @@ def _scan_sources_core(
     )
     _RESERVED_COLS = frozenset(_PREFIX_COLS) | frozenset(_MIDDLE_COLS) | {"is_non_peptide_ligand"}
 
+    from dataclasses import replace
+
+    from .ms_targets import corrected_target, target_index
+
+    reviewed_targets = target_index()
     for source_path in source_paths:
         if not source_path.exists():
             continue
@@ -1377,6 +1382,37 @@ def _scan_sources_core(
                     mhc_cache[mhc_key] = (mhc_annotation, mhc_fields, mhc_non_pep, new_mhc_keys)
                 else:
                     mhc_annotation, mhc_fields, mhc_non_pep, new_mhc_keys = mhc_entry
+                if (
+                    iri in reviewed_targets
+                    and assay_bucket == 0
+                    and qual_meas == "Positive"
+                    and (i_iedb_mods is None or not _safe_col(row, i_iedb_mods).strip())
+                    and i_assay_loc is not None
+                    and i_mhc_ev_code is not None
+                ):
+                    target = corrected_target(
+                        iri,
+                        pmid,
+                        dataset,
+                        ref_iri,
+                        assay_method,
+                        _safe_col(row, i_assay_loc),
+                        _safe_col(row, i_epitope),
+                        _safe_col(row, i_mhc_ev_code),
+                        reported_mhc_class,
+                        mhc_res_raw,
+                    )
+                    if target:
+                        # Never change the shared annotation for the deposited class.
+                        mhc_annotation = replace(
+                            resolve_mhc_annotation(
+                                target["restriction"], target["class"], mhc_species_context
+                            ),
+                            mhc_class_reported=reported_mhc_class,
+                            mhc_class_source="reviewed_target",
+                            mhc_class_corrected=True,
+                        )
+                        mhc_fields = mhc_annotation.as_record_fields()
                 if new_mhc_keys != mhc_keys:
                     mhc_keys = new_mhc_keys
                     fast_columns = None

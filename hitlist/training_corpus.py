@@ -1349,9 +1349,11 @@ def export_training_corpus(
         if (include_expression and expr_file.exists())
         else None
     )
+    from .bundle_tables import SAMPLE_KEY_COLUMNS
     from .mhc_genotypes import refresh_allele_pairing_status
+    from .ms_targets import apply_ms_targets, refresh_target_samples
 
-    samples_df = pd.read_parquet(samples_file)
+    samples_df = refresh_target_samples(pd.read_parquet(samples_file), obs_file)
     clear_ambiguous_host_conditions(samples_df)
     scope_sample_captures(samples_df, observations=obs_file)
     refresh_allele_pairing_status(samples_df)
@@ -1818,6 +1820,7 @@ def export_training_corpus(
         "response_measured",
         *ASSAY_TYPE_COLUMNS,
         "assay_location_in_reference",
+        "qualitative_measurement",
         *MATERIAL_CONTEXT,
         "peptide",
         "peptide_modifications",
@@ -1835,6 +1838,9 @@ def export_training_corpus(
         "mhc_allele_set_completeness",
         "allele_pairing_status",
         "mhc_class",
+        "mhc_class_reported",
+        "mhc_class_source",
+        "mhc_class_corrected",
         "mhc_species",
         "source_organism",
         "is_monoallelic",
@@ -1848,6 +1854,8 @@ def export_training_corpus(
     ]
     obs_avail = set(pq.read_schema(obs_file).names)
     obs_read_cols = [c for c in ms_keep_cols if c in obs_avail]
+    identity_context = [c for c in SAMPLE_KEY_COLUMNS if c in obs_avail and c not in obs_read_cols]
+    obs_read_cols.extend(identity_context)
     n_ms_input = 0
     ms_exclusion_counts: Counter[str] = Counter()
 
@@ -1929,6 +1937,12 @@ def export_training_corpus(
     def _transform_ms_chunk(chunk_df: pd.DataFrame) -> pd.DataFrame:
         nonlocal n_ms_input
         n_ms_input += len(chunk_df)
+        if "reported_mhc_name_raw" not in chunk_df and "mhc_restriction" in chunk_df:
+            chunk_df["reported_mhc_name_raw"] = pd.Series(
+                pd.NA, index=chunk_df.index, dtype="string"
+            )
+        apply_ms_targets(chunk_df)
+        chunk_df = chunk_df.drop(columns=identity_context)
         keep_mask = pd.Series(True, index=chunk_df.index)
         non_peptide, discontinuous = peptide_exclusions(chunk_df)
         for reason, bad in (

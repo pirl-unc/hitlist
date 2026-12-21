@@ -92,6 +92,32 @@ Requalify the original input after upgrading. A fresh export can rebalance
 other study partitions when a new paper enters. Use the same frozen
 partition map for comparisons across model runs.
 
+## Assay-specific DQ pairs
+
+From 2.180.0, `qualify_binding_measurements` can recover a soluble DQ pair
+when both chains are documented for a specific assay. The original
+`reported_mhc_restriction` and `mhc_allele_provenance` describe the deposit.
+Read `restriction_review_locator` and `restriction_review_status` alongside
+the qualified `mhc_restriction`. A beta chain alone does not identify a pair.
+
+| Evidence | Reviewed DQ pair | Measurements |
+| --- | --- | --- |
+| [PMID 10426278, Figure 2](https://doi.org/10.1016/S0198-8859(99)00038-5) | `HLA-DQA1*05:01/DQB1*02:01` | 5 qualitative |
+| Same soluble comparison | `HLA-DQA1*03:01/DQB1*03:02` | 5 qualitative |
+| [PMID 10754321, soluble constructs and Figure 6](https://doi.org/10.4049/jimmunol.164.8.4244) | `HLA-DQA1*01:02/DQB1*06:02` | 2 IC50 values on hold |
+
+[Assay 1409330](https://www.iedb.org/assay/1409330) also cites a cellular
+comparison in Figure 3. The correction applies only to the purified measurement.
+All ten qualitative calls retain empty values and operators. Use
+`load_binding_dataset(mhc_class="II", include_qualitative=True)` for these
+observations. They cannot supply numeric affinity labels.
+
+For DQ6 the provider reports explicit equalities of 2,000 and 400 nM.
+The available text gives an ambiguous concentration prefix. Both records
+carry `unit_qc_flag="unit_prefix_unverified"`. They remain available in
+the qualification view. The clean dataset and quantitative selector hold
+them out, including on requalification. See [#1668](https://github.com/pirl-unc/hitlist/issues/1668).
+
 ## Short class II binding review
 
 From 2.172.0, rebuild observations from registered sources with
@@ -946,6 +972,54 @@ single genotypes occur in multiple specimens. In particular, a host typed
 only as `BoLA-DRB3*010:01` cannot establish a PBMC_OVA assignment.
 Legacy readers clear the unsupported condition and preserve the stored
 sample key for joins. Rebuild to regenerate sample IDs.
+
+### Patient MS detections and study targets
+
+In [PMID 41547362](https://doi.org/10.1016/S2352-3026(25)00323-0),
+[Table S1](https://ars.els-cdn.com/content/image/1-s2.0-S2352302625003230-mmc1.pdf#page=10)
+identifies nine class I and three class II disease targets.
+IEDB assays 28524773–28524775 retain `mhc_class_reported="I"` and the original
+restriction in `reported_mhc_name_raw`. Their reviewed class is II. These
+records lack exact donor restrictions and remain outside clean allele-specific
+training. Regenerate any stored sample joins after upgrading from 2.179.0.
+
+```python
+from hitlist.observations import load_ms_observations
+from hitlist.ms_targets import expand_ms_target_memberships, ms_acquisition_paths, target_index
+
+sequences = [t["peptide"] for t in target_index().values() if t["pmid"] == 41547362]
+observations = load_ms_observations(peptide=sequences, source="iedb")
+study = observations.loc[observations.pmid.eq(41547362)]
+cells = expand_ms_target_memberships(study)
+detected = cells.loc[cells.detection_status.eq("detected")]
+methods = ms_acquisition_paths(41547362)
+```
+
+The 12 parent observations remain distinct from the 120 selected patient
+and target combinations in [Figure S3](https://ars.els-cdn.com/content/image/1-s2.0-S2352302625003230-mmc1.pdf#page=21).
+The returned `figure_row` is one-based within the plot. The class specifies
+the column. Count each parent once when estimating independent measurements.
+
+| MS status | Class I | Class II |
+| --- | ---: | ---: |
+| Detected | 42 | 17 |
+| Unmarked, MS performed | 6 | 31 |
+| MS unavailable | 12 | 12 |
+
+Unmarked and unavailable cells do not supply negative examples. Patient
+selection and immune responses occupy separate columns in the original
+plot. P1II and P3II have conflicting printed lengths. The reported
+sequences agree with the IEDB records and inclusive coordinates.
+Figure S6 includes class II length variants, so the 17 marks identify
+targets without establishing an exact observed peptidoform.
+
+The two instrument and search paths in [PXD059004](https://www.ebi.ac.uk/pride/archive/projects/PXD059004)
+have class-specific FDRs. The study does not establish which path produced
+each mark. Preserve study-level links and leave the PRIDE specimen IDs
+separate from the patient numbers in the figure. See
+[#1667](https://github.com/pirl-unc/hitlist/issues/1667).
+[GSE305113](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE305113)
+describes separate single-cell material. It supplies no per-elution expression value.
 
 ### Antibody, matrix and readout roles
 

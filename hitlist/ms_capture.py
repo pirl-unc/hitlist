@@ -288,7 +288,10 @@ def _consensus_codes(samples, observations, sample_ids, codes, metadata):
     detailed = pmids[pmids.isin(detailed)].dropna().unique().tolist()
     if not detailed:
         return
-    cols = ["pmid", "sample_id", *_ROLE_INPUTS]
+    from .bundle_tables import SAMPLE_KEY_COLUMNS
+    from .ms_targets import TARGET_INPUTS, apply_ms_targets
+
+    cols = list(dict.fromkeys(["sample_id", *_ROLE_INPUTS, *SAMPLE_KEY_COLUMNS, *TARGET_INPUTS]))
     if isinstance(observations, pd.DataFrame):
         if "pmid" not in observations:
             return
@@ -312,6 +315,7 @@ def _consensus_codes(samples, observations, sample_ids, codes, metadata):
         )
     if raw.empty or "sample_id" not in raw:
         return
+    apply_ms_targets(raw)
     child, records, _ = _role_codes(raw)
     keys = ["pmid", "sample_id", "mhc_class", "mhc_species"]
     if not set(keys).issubset(raw) or not set(keys).issubset(samples):
@@ -520,6 +524,20 @@ def scope_sample_captures(
                 samples.iat[pos, samples.columns.tolist().index("proteomics_accessions")] = (
                     acquisition.get("proteomics_accessions", "") if matches else ""
                 )
+
+
+def refresh_stored_captures(frame, positions):
+    """Re-evaluate stored class-dependent capture fields for reviewed parents only."""
+    reviewed = frame.iloc[positions].copy()
+    attach_ms_captures(reviewed, streaming=True)
+    for name in SAMPLE_CAPTURE_COLUMNS:
+        if name not in frame:
+            continue
+        values = reviewed[name]
+        if isinstance(frame[name].dtype, pd.CategoricalDtype):
+            extra = pd.Index(values.dropna().unique()).difference(frame[name].cat.categories)
+            frame[name] = frame[name].cat.add_categories(extra).copy()
+        frame.iloc[positions, frame.columns.get_loc(name)] = values.array
 
 
 def attach_ms_captures(

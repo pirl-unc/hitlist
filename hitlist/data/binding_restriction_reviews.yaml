@@ -1,5 +1,65 @@
 schema_version: 1
 reviews:
+  iedb_1004386_soluble_dq:
+    issue: 1390
+    pmid: 10426278
+    reference_iri: http://www.iedb.org/reference/1004386
+    publication_url: https://doi.org/10.1016/S0198-8859(99)00038-5
+    locator: Figure 2
+    endpoint: qualitative_binding
+    unit: ""
+    expected_assay_method: purified MHC/direct/fluorescence
+    preparation: purified_mhc
+    evidence: >-
+      Results, peptide binding to soluble purified DQ2 and DQ3.2 and Figure 2.
+      Figure 3 adds a cellular comparison to 1409330. Neither heterozygote
+      typing nor trans-dimers define the purified target. No quantitative
+      value or operator is implied by a positive qualitative call.
+    corrections:
+      - reported: HLA-DQB1*02:01
+        reported_class: II
+        restriction: HLA-DQA1*05:01/DQB1*02:01
+        assays:
+          1409311: ["", null, EEVDMTPADALDDFD]
+          1409315: ["", null, EEADMTPADALDDFD]
+          1409326: ["", null, EEVDATPADALDDFD]
+          1409327: ["", null, EEVDMTPADAADDFD]
+      - reported: HLA-DQB1*02:01
+        reported_class: II
+        restriction: HLA-DQA1*05:01/DQB1*02:01
+        locator: Figures 2 and 3
+        assays:
+          1409330: ["", null, EEVDMTPADALDAFD]
+      - reported: HLA-DQB1*03:02
+        reported_class: II
+        restriction: HLA-DQA1*03:01/DQB1*03:02
+        assays:
+          1409313: ["", null, EEVDMTPADALDDFD]
+          1409314: ["", null, EEADMTPADALDDFD]
+          1409325: ["", null, EEVDATPADALDDFD]
+          1409328: ["", null, EEVDMTPADAADDFD]
+          1409329: ["", null, EEVDMTPADALDAFD]
+  iedb_1000781_soluble_dq:
+    issue: 1390
+    pmid: 10754321
+    reference_iri: http://www.iedb.org/reference/1000781
+    publication_url: https://doi.org/10.4049/jimmunol.164.8.4244
+    locator: Figure 6
+    endpoint: ic50
+    unit: nM
+    expected_assay_method: purified MHC/competitive/fluorescence
+    preparation: purified_mhc
+    evidence: >-
+      The soluble DQA1 and DQB1 constructs in Methods specify both chains.
+      Figure 6 and its Results identify the two purified DQ0602 comparisons.
+      The deposited IC50 units are held for independent verification.
+    corrections:
+      - reported: HLA-DQB1*06:02
+        reported_class: II
+        restriction: HLA-DQA1*01:02/DQB1*06:02
+        assays:
+          1409823: ["=", 2000, NNYGSTIEGLLD]
+          1409827: ["=", 400, PPLYATGRLSQAQLMPSPPM]
   iedb_1032897_table_6:
     issue: 1322
     pmid: 29444872

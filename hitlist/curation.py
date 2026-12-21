@@ -5923,8 +5923,11 @@ def _clear_curation_caches() -> None:
     """Reload file-backed curation and its derived annotations on the next build."""
     from .cell_name_parser import _load_registry
     from .ms_capture import _membership_table, _reviews
+    from .ms_targets import _studies, target_index
 
     for cached in (
+        _studies,
+        target_index,
         _reviews,
         _membership_table,
         load_pmid_overrides,

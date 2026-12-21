@@ -1,5 +1,52 @@
 # Active Hitlist Tasks
 
+## #1415 Patient MS links and #1390 soluble DQ restrictions (2.180.0)
+
+- [x] Pin the NCBI identities, archived and current IEDB claims, Table S1,
+  Figure S3 and the two soluble DQ papers. Match every record by source
+  ID and reported material. Reconcile the figure visually and against
+  the original data available, and record any missing corroboration.
+- [x] In the shared observation path, correct only the three reviewed
+  class labels before sample assignment. Preserve source class and
+  restriction, avoid inferring patient alleles, refresh class-dependent
+  evidence, sample summaries and eligibility, and check the nine controls.
+  Verify fresh and archived paths and avoid stale sample joins.
+- [x] Model patient detection as evidence linked to the twelve MS targets.
+  Distinguish marked, unmarked and unavailable MS cells across the full
+  grid. Keep immune response, treatment selection, expression and
+  preparation metadata separate. Scope acquisition and search methods
+  to the materials explicitly supported by the sources.
+- [x] Use the shared binding restriction reviews for soluble heterodimers
+  with assay-scoped identities and source locators. Confirm 1409330 and
+  the additional DQ6 example separately. Retain submitted chains and
+  provenance, values, signs and units. Reject cross-paper, cellular or
+  evidence-mismatched fallbacks. Compare training qualification and
+  Parquet round trips across both archives.
+- [x] Document usage and evidence gaps. Package a reproducible audit with
+  source hashes. Run formatting, lint, focused tests and strict docs.
+  Track the full suite, CI, clean-main deployment and PyPI checks in the PR.
+
+### Review
+
+- The IEDB bulk and API evidence matched the reviewed comparisons on all
+  24 assay IDs. Both archived bundles (v12 and v13), the scanner and the
+  corpus export split 12 parents into nine class I and three class II.
+  The class II rows keep their submitted labels, receive a distinct sample
+  key and remain unresolved for exact allele training.
+- All 120 Figure S3 cells matched the visual transcription and independent
+  pixel check. Figure S1E confirmed 42 class I and 17 class II detections.
+  The other 37 unmarked and 24 unavailable cells supply no negatives.
+  The 32 PRIDE TSV results support 35 exact class I matches. They do not
+  establish an exact class II sequence or patient link. #1667 tracks the
+  specimen mappings, second workflow and two printed length discrepancies.
+- Both snapshots recover the same five plus five qualitative DQ pairs.
+  The separate DQ6 review preserves two submitted equalities and holds
+  both out of numeric training pending a visual check of the unit (#1668).
+- The local audit includes source digests, assay and sample joins, plot
+  checks and the acquisition and PRIDE comparisons for both archives.
+  The focused tests, strict docs build, example, formatting and lint passed.
+  Track the full local suite, CI, merged release and PyPI hashes in the PR.
+
 ## #1249 Capture roles and #1330 source evidence follow-up (2.179.0)
 
 - [x] Inventory the issue and comment cohorts in the available archived

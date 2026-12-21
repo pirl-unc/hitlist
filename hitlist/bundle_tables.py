@@ -499,6 +499,15 @@ def _compute_sample_ids_with_patterns(
     return sample_ids, cond_series, patterns_df, pattern_codes
 
 
+def _review_sample_classes(obs):
+    from .ms_targets import apply_ms_targets, incoming_targets
+
+    if "assay_iri" in obs and obs.assay_iri.isin(incoming_targets()).any():
+        obs = obs.copy(deep=False)
+        apply_ms_targets(obs)
+    return obs
+
+
 def compute_sample_ids(
     obs: pd.DataFrame,
     *,
@@ -508,6 +517,7 @@ def compute_sample_ids(
     """Compute deterministic ``sample_id`` values aligned with ``samples.parquet``."""
     if obs.empty:
         return pd.Series(dtype="string", index=obs.index)
+    obs = _review_sample_classes(obs)
     if condition_ids is None:
         sample_ids, _, _, _ = _compute_sample_ids_with_patterns(
             obs,
@@ -1163,6 +1173,8 @@ def build_samples_table(
             empty[col] = empty[col].astype("float64")
         return empty
 
+    if _precomputed_attribution is None:
+        obs = _review_sample_classes(obs)
     if _precomputed_attribution is not None:
         sample_ids, cond_series, patterns_df, pattern_codes = _precomputed_attribution
     else:
@@ -2501,9 +2513,12 @@ def load_samples_index(
 
     clear_ambiguous_host_conditions(df)
     ms_path = path.with_name("mhc_ligand_ms_observations.parquet")
-    scope_sample_captures(
-        df, observations=ms_path if ms_path.exists() else path.with_name("observations.parquet")
-    )
+    from .ms_targets import refresh_target_samples
+
+    if not ms_path.exists():
+        ms_path = path.with_name("observations.parquet")
+    df = refresh_target_samples(df, ms_path)
+    scope_sample_captures(df, observations=ms_path)
     refresh_allele_pairing_status(df)
     if "antigen_expression_mode" not in df:
         df["antigen_expression_mode"] = "unknown"
