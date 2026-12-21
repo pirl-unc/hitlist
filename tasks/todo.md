@@ -22,6 +22,9 @@
   both frozen replays and a new export. Leave frozen bundles unchanged.
 - [x] Document source evidence, bump the version and verify the
   editable install, formatting, lint, strict docs and 60 focused tests.
+- [x] Recheck the pinned detector totals caught by integration CI.
+  The integration test passes locally with the original 18 and the
+  additional 308 checked by reference and all 308 assay IDs verified.
 
 Gate the merge on the full test suite and CI. Record release verification
 for the clean-main wheel and source archive in the PR.
