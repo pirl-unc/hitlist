@@ -31,6 +31,10 @@
   and rebuild semantics. Run format, lint, strict docs, focused tests,
   integration replay and the full test suite before release.
 
+- [x] Reconcile the #1574 stimulation inventory with the supplement
+  on p. 3. Verify each new donor and locus arm alongside the original
+  eight LPS controls, then repeat the full suite.
+
 Gate the PR on CI. Check the merged tree, clean-main release gate,
 package contents and public PyPI artifacts, then review open issues.
 
@@ -48,7 +52,9 @@ The raw IEDB replay covers 282 assays before and 206 after filtering.
 Both scanner paths and the training round trip agree. There are 327 DR
 and 69 DQ memberships plus one hold. Re-import also retains all 8,469
 Abelin memberships. The focused suite passed 509 tests plus both study
-replays. See the PR for the full suite and release checks.
+replays. The nine #1574 regression tests passed after identifying each
+of the 18 new arms in the activation inventory. See the PR for the full
+suite and release checks.
 
 Replacing just the 12 old sample IDs with 18 captures and one unknown
 keeps every donor in a single partition. The default replay moves 504

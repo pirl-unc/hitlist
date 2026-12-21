@@ -452,7 +452,15 @@ def test_1574_kessler_a20_negative_controls_and_true_lps_preserved():
     full = extract_structured_perturbation_contrasts(include_unprofiled=True)
     assert set(full["activation_state"]).issubset(allowed_states)
     lps_arms = full[full["activation_state"].eq("activated_lps")]
-    assert len(lps_arms) == 8
+    # Supplement pp. 2-3 applies the same maturation condition to
+    # each donor before the two captures in Figure 1 (#1534).
+    peyron = lps_arms[lps_arms.pmid.eq(29025906)]
+    assert len(lps_arms) - len(peyron) == 8
+    assert len(peyron) == 18
+    assert set(peyron.arm_id) == {
+        f"peyron_2018_modc_fviii_{donor}_{locus}" for donor in "abcdefghi" for locus in ("dr", "dq")
+    }
+    assert peyron.stimulation.eq("LPS;dc_maturation").all()
     for _, row in lps_arms.iterrows():
         blob = f"{row['stimulation']} {row['sample_label']}".casefold()
         assert "lps" in blob or "lipopolysaccharide" in blob
