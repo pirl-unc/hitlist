@@ -1,5 +1,46 @@
 # Active Hitlist Tasks
 
+## #1424 Paired class II predictions and sample evidence (2.181.0)
+
+- [x] Verify Solleder and Racle identities with NCBI, pin hashes and sheet
+  coordinates, compare the BP455 chains independently and reconstruct the
+  cohort from the local full IEDB CSV and archived v12/v13 observations and
+  training facts. Count parent IDs, sample memberships and calls separately.
+- [x] Reproduce exact sequence and phosphorylation-site matches to S2, then
+  use the case-sensitive S2 key for S3. Hold base-only and ambiguous matches.
+  Retain other modifications and review differences. Link each S2 source
+  label to S1 typing and check both chains and the reported candidate molecule
+  for each sample. Review shared 21530925 and 21530472 and control 21531059.
+- [x] In shared MS curation expose the original IEDB claim, each reported
+  prediction and its source rows, sample compatibility and unresolved cases.
+  Never infer a pair from a genotype alone, replace measured restrictions or
+  split a single assay into independent training rows. Verify new and frozen
+  reads, projections, selectors, joins and re-export. Keep default exclusions.
+- [x] Add source fixtures, negative controls and documentation. Reconcile the
+  delivered evidence against the full reviewed cohort, package the audit and
+  report conflicts. Verify format, lint, focused tests and docs. Track full tests, CI,
+  clean-main deployment and public artifact verification in the PR.
+
+### Review
+
+- The locally registered bulk CSV, both frozen bundles and their training
+  tables agree on all 3,957 IEDB identifiers. The study is in train in
+  v12 and test in v13. Neither snapshot was rewritten. Racle's independent
+  S1 check confirms all nine BP455 chains.
+- 3,734 assays match S2 by base and site. The other 205 base-only and
+  18 ambiguous records have no inferred membership or prediction. The
+  reviewed 557 DP/DQ parents map to 517 forms and 710 distinct sample
+  memberships. Of these, 356 parents have at least one matching listed
+  sample. #1671 tracks the 201 remaining predictor-list discrepancies and
+  #1672 the CM467/CM647 names. The two shared BP455 rows stay untyped.
+- Independently verified all 10,350 comparison rows across the archived MS
+  and training data, two re-exports and a fresh export. Repeated protein
+  mappings do not inflate counts. The comparisons never enter MS selection.
+  The offline audit includes per-parent identifiers, held rows, full
+  evidence, a deduplicated sample view, source digests and a verifier.
+- Formatting, lint, strict docs, example and 15 focused checks passed.
+  The PR tracks the full test run, CI and public release verification.
+
 ## #1415 Patient MS links and #1390 soluble DQ restrictions (2.180.0)
 
 - [x] Pin the NCBI identities, archived and current IEDB claims, Table S1,

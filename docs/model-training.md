@@ -973,6 +973,77 @@ only as `BoLA-DRB3*010:01` cannot establish a PBMC_OVA assignment.
 Legacy readers clear the unsupported condition and preserve the stored
 sample key for joins. Rebuild to regenerate sample IDs.
 
+### Paired predictions and source memberships
+
+From 2.181.0, [Solleder et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC9051626/#sec4.3.2)
+have a separate comparison table. The assay and its original restriction
+remain in the MS observations. The comparison joins the paper's predicted
+molecules to the individual source samples that contributed the form.
+
+```python
+from hitlist.ms_predictions import load_ms_prediction_evidence
+
+review = load_ms_prediction_evidence(pmid=35494241)
+components = review.loc[review.matches_reported_chain.fillna(False)]
+listed = components.dropna(subset=["sample_prediction"])
+by_sample = listed.drop_duplicates(["source_sample", "prediction_id"])
+parents = listed.assay_iri.nunique()
+```
+
+For local MS observations or an existing `ms_presentation.parquet` DataFrame,
+use `expand_ms_prediction_evidence(frame)` from the same module. Keep the
+PMID, source, reference and assay IRIs, peptide, modifications, restriction,
+MHC species and class. Existing method, evidence, outcome and cell fields are
+checked when present. A conflicting source row receives no links. Archived
+exports may lack the original name. The pinned bulk record supplies
+`reported_mhc_name_raw`. Both functions work offline.
+
+**Counting.** Count distinct `assay_iri` for parents. Count `prediction_id`
+for paper calls, or `observation_row` with `source_sample` within this study
+for distinct S2 memberships. Comparisons share those identifiers across
+parents. The table is ineligible for training. No prediction changes a
+genotype, experimental restriction, split or measurement count.
+
+| Deposited component | Assays with an S3 pair | At least one listed sample | Typed only |
+| --- | ---: | ---: | ---: |
+| DP alpha | 397 | 320 | 77 |
+| DQ alpha | 160 | 36 | 124 |
+
+The 557 parents cover 517 forms and 710 distinct form–sample memberships.
+A listed sample can be a different contributor from the IEDB source.
+`cell_name` and `sample_id` describe the deposit. `source_sample` names
+the paper's observation. `source_relation` compares those labels. Even
+`same_name` does not select a capture arm. The CM467 and CM647 discrepancy
+is tracked in [#1672](https://github.com/pirl-unc/hitlist/issues/1672).
+
+**Tracing a pair.** For [assay 21531059](https://www.iedb.org/assay/21531059),
+[Table S2](https://pmc-oa-opendata.s3.amazonaws.com/PMC9051626.1/mmc3.xlsx)
+row 1010 gives BP455_HLA-II. [Table S3](https://pmc-oa-opendata.s3.amazonaws.com/PMC9051626.1/mmc4.xlsx)
+row 1215 predicts `HLA-DPA1*01:03/DPB1*02:01`. Both chains and the exact
+predictor token appear in [Table S1](https://pmc-oa-opendata.s3.amazonaws.com/PMC9051626.1/mmc2.xlsx)
+row 26. The original IEDB restriction remains `HLA-DPA1*01:03`.
+
+Each S3 call has a `prediction_raw` token and a `predicted_molecule`.
+Only a `listed` comparison supplies `sample_prediction` for that S2 label.
+`typed_not_listed` means the chains occur in S1 but the exact predictor
+token is absent ([#1671](https://github.com/pirl-unc/hitlist/issues/1671)).
+`missing_chain` means at least one required chain is absent from that
+sample's typing. For 21530925 and 21530472 the DQ components are absent
+from BP455. Retain the other contributors' comparisons separately.
+
+The review matches 3,734 of 3,957 assays to the first S2 sheet by exact
+base sequence and S/T/Y positions in column A, then joins S3 case-sensitively.
+`source_modified_sequence` preserves S2 column O. Other modification
+identities and weaker localization evidence remain separate. A matched
+form without an S3 row has `no_prediction`. The 205 `base_only` and 18
+`ambiguous_base` rows remain unresolved with no memberships or calls.
+
+To reproduce the bundled review, install the curation extra and place the
+three original workbooks in a local directory. Run
+`python scripts/curate_ms_predictions.py 35494241 ~/.hitlist/mhc_ligand_full.csv WORKBOOKS OUTPUT`.
+Use the exact inputs recorded in `hitlist/data/ms_prediction_reviews.yaml`.
+The script checks all input hashes and prints the output digests.
+
 ### Patient MS detections and study targets
 
 In [PMID 41547362](https://doi.org/10.1016/S2352-3026(25)00323-0),
