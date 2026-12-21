@@ -65,14 +65,17 @@ from .bundle_tables import AlleleStatsAccumulator, parse_allele_set
 from .curation import (
     STRINGIFIED_NULL_ALLELE_TOKENS,
     canonicalize_mhc_allele_set_series,
+    clear_ambiguous_host_conditions,
     normalize_mhc_class_token,
     normalize_species,
+    restore_ms_restrictions,
 )
 from .ligand_types import peptide_exclusions
 from .line_expression import (
     resolve_expression_parent_profile_key,
     resolve_sample_expression_anchor,
 )
+from .ms_capture import CAPTURE_CONTEXT, attach_ms_captures, scope_sample_captures
 from .parquet_io import atomic_write_parquet, standardize_arrow_table
 from .processing_assays import (
     DEFAULT_PATHWAY_STAGES,
@@ -1349,6 +1352,8 @@ def export_training_corpus(
     from .mhc_genotypes import refresh_allele_pairing_status
 
     samples_df = pd.read_parquet(samples_file)
+    clear_ambiguous_host_conditions(samples_df)
+    scope_sample_captures(samples_df)
     refresh_allele_pairing_status(samples_df)
     if "expression_tier" in samples_df.columns:
         samples_df = coalesce_verified_alias_pair(
@@ -1822,6 +1827,9 @@ def export_training_corpus(
         "mhc_allele_set",
         "mhc_allele_provenance",
         "host_mhc_types",
+        "mhc_restriction_evidence_code",
+        "mhc_restriction_evidence_iri",
+        *CAPTURE_CONTEXT,
         "mhc_allele_set_size",
         "mhc_typing_resolution",
         "mhc_allele_set_completeness",
@@ -2034,6 +2042,9 @@ def export_training_corpus(
                 else pd.Series("", index=ms_chunk.index, dtype="string")
             )
         ms_chunk["mhc_allele_set"] = canonicalize_mhc_allele_set_series(ms_chunk["mhc_allele_set"])
+        restore_ms_restrictions(ms_chunk)
+        attach_ms_captures(ms_chunk, streaming=True)
+        ms_chunk = ms_chunk.drop(columns=list(CAPTURE_CONTEXT), errors="ignore")
         refresh_allele_pairing_status(ms_chunk)
         allele_stats.update(ms_chunk, mode="ms")
         return ms_chunk

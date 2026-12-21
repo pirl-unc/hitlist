@@ -3699,15 +3699,15 @@ pmids:
     search_mode: database_search
     source: ncbi_pmc_html:PMC12606743
   41315082:
+    # No shared antibody. See ms_capture_stages for each observation (#1463).
     instrument: Orbitrap Fusion Lumos
     fragmentation: HCD
     prep_protocol: acid_elution_ip
-    ip_antibody: L243
     search_engine: PEAKS;MaxQuant
     search_mode: database_search
     search_modifications: M:Oxidation;C:Carbamidomethyl;N/Q:Deamidation
     fdr: 1%
-    proteomics_accessions: MSV000096258;PXD015408;PXD024400;PXD057371
+    proteomics_accessions: MSV000096258;PXD057371
     search_database_scope: canonical_reference
     genomics_accessions: GSE114824;GSE225724;GSE262101;GSE309696;GSE9650
     source: europepmc_xml:PMC12764431

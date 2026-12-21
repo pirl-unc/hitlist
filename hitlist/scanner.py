@@ -41,12 +41,12 @@ except ImportError:
 
 from .assays import ASSAY_TYPE_COLUMNS, assay_type_fields
 from .curation import (
-    CLASS_ONLY_CANDIDATE_PROVENANCES,
     _arm_antigen_mode,
     apply_pmid_mhc_restriction_rewrite,
     classify_ms_row,
     expand_allele_set,
     load_pmid_overrides,
+    promote_class_candidates,
     restriction_evidence_for_row,
 )
 from .ligand_types import LIGAND_COLUMNS, NONLINEAR_TYPES, OBJECT_TYPES
@@ -163,6 +163,7 @@ _OPTIONAL_COLUMN_NAMES: dict[str, list[str]] = {
     "cedar_parent_raw": ["Epitope | Molecule Parent"],
     "cedar_source_molecule_raw": ["Epitope | Source Molecule"],
     "mhc_restriction_evidence_code": ["MHC Restriction | Evidence Code"],
+    "mhc_restriction_evidence_iri": ["MHC Restriction | Evidence IRI"],
     "host_sex": ["Host | Sex"],
     "host_geolocation": ["Host | Geolocation"],
     "n_subjects_tested": ["Assay | Number of Subjects Tested"],
@@ -645,7 +646,7 @@ class _ScanRows:
                 df[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
         # An entirely absent optional field otherwise infers object in the
         # frame scanner but nullable text in the partitioned Arrow scanner.
-        for col in (*MATERIAL_COLUMNS, *ASSAY_TYPE_COLUMNS):
+        for col in (*MATERIAL_COLUMNS, *ASSAY_TYPE_COLUMNS, "mhc_restriction_evidence_iri"):
             if col in df and df[col].dtype == object:
                 df[col] = df[col].astype("string")
         return df
@@ -1024,6 +1025,7 @@ def _scan_sources_core(
         "response_frequency_pct",
         "pdb_id",
         "mhc_restriction_evidence_code",
+        "mhc_restriction_evidence_iri",
     )
     _SUFFIX_COLS = (
         (
@@ -1098,6 +1100,7 @@ def _scan_sources_core(
         i_mhc_res = c["mhc_restriction"]
         i_mhc_class = c["mhc_class"]
         i_mhc_ev_code = c.get("mhc_restriction_evidence_code")
+        i_mhc_ev_iri = c.get("mhc_restriction_evidence_iri")
         i_host_sex = c.get("host_sex")
         i_host_geo = c.get("host_geolocation")
         i_n_tested = c.get("n_subjects_tested")
@@ -1406,6 +1409,11 @@ def _scan_sources_core(
 
                 # Defer optional-column normalization until after duplicate,
                 # cross-source early-skip, species, class, and resolution filters.
+                mhc_ev_iri = (
+                    (_safe_col(row, i_mhc_ev_iri).strip() or None)
+                    if i_mhc_ev_iri is not None
+                    else None
+                )
                 mhc_ev_code = (
                     row[i_mhc_ev_code].strip()
                     if i_mhc_ev_code is not None and i_mhc_ev_code < row_len and row[i_mhc_ev_code]
@@ -1770,6 +1778,7 @@ def _scan_sources_core(
                         "response_frequency_pct": resp_freq_pct,
                         "pdb_id": pdb_id,
                         "mhc_restriction_evidence_code": mhc_ev_code,
+                        "mhc_restriction_evidence_iri": mhc_ev_iri,
                         **assay_record,
                         "is_non_peptide_ligand": exclude_ligand,
                     }
@@ -1838,8 +1847,12 @@ def _scan_sources_core(
                             if (
                                 capture_locations is None
                                 and not is_predicted_row
-                                and donor_size > 0
-                                and donor_prov in CLASS_ONLY_CANDIDATE_PROVENANCES
+                                and promote_class_candidates(
+                                    donor_prov,
+                                    donor_size,
+                                    is_ms=assay_bucket == 0,
+                                    monoallelic=is_monoallelic_flag,
+                                )
                             ):
                                 donor_annotation = resolve_mhc_annotation(
                                     donor_allele_set,
@@ -1891,10 +1904,11 @@ def _scan_sources_core(
                     record["ms_confidence_source"] = ""
                     if provenance is not None:
                         record["provenance_id"] = provenance.observe(record_id)
-                    if (
-                        not is_predicted_row
-                        and set_size > 0
-                        and set_provenance in CLASS_ONLY_CANDIDATE_PROVENANCES
+                    if not is_predicted_row and promote_class_candidates(
+                        set_provenance,
+                        set_size,
+                        is_ms=assay_bucket == 0,
+                        monoallelic=is_monoallelic_flag,
                     ):
                         promoted_annotation = resolve_mhc_annotation(
                             allele_set,
@@ -1938,10 +1952,11 @@ def _scan_sources_core(
                 # Retain historical class-only promotion (#45). New gene/locus
                 # inference remains a separate candidate set even for a singleton;
                 # predicted single-allele rows preserve mhc_restriction (#1067).
-                use_promoted = (
-                    not is_predicted_row
-                    and set_size > 0
-                    and set_provenance in CLASS_ONLY_CANDIDATE_PROVENANCES
+                use_promoted = not is_predicted_row and promote_class_candidates(
+                    set_provenance,
+                    set_size,
+                    is_ms=assay_bucket == 0,
+                    monoallelic=is_monoallelic_flag,
                 )
                 if use_promoted:
                     promoted_key = (allele_set, reported_mhc_class, mhc_species_context)
@@ -2053,6 +2068,7 @@ def _scan_sources_core(
                             resp_freq_pct,
                             pdb_id,
                             mhc_ev_code,
+                            mhc_ev_iri,
                             *assay_vals,
                             exclude_ligand,
                             *classify_extra_vals,
@@ -2132,6 +2148,7 @@ def _scan_sources_core(
                             resp_freq_pct,
                             pdb_id,
                             mhc_ev_code,
+                            mhc_ev_iri,
                             *assay_vals,
                             exclude_ligand,
                             *classify_extra_vals,

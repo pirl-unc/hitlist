@@ -1262,6 +1262,13 @@ def _load_peptide_index(
             "rebuild with: hitlist build observations --force"
         )
 
+    from .ms_capture import CAPTURE_COLUMNS, CAPTURE_INPUTS, attach_ms_captures
+
+    restore_captures = (
+        index_name == "Observations"
+        and "capture_id" not in parquet_columns
+        and (columns is None or bool(set(CAPTURE_COLUMNS).intersection(columns)))
+    )
     restore_antigen = (
         index_name == "Observations"
         and "antigen_expression_mode" not in parquet_columns
@@ -1441,6 +1448,24 @@ def _load_peptide_index(
             for column in _ATTRIBUTION_REPAIR_COLUMNS:
                 if column not in kept:
                     kept.append(column)
+        if index_name == "Observations" and (
+            mhc_restriction is not None or "mhc_restriction" in kept or "allele_resolution" in kept
+        ):
+            for dep in (
+                "mhc_restriction",
+                "reported_mhc_name_raw",
+                "mhc_allele_provenance",
+                "is_monoallelic",
+                "restriction_evidence",
+            ):
+                if dep not in kept:
+                    kept.append(dep)
+        if index_name == "Observations" and "condition_id" in parquet_columns:
+            for dep in ("pmid", "condition_id", "mhc_allele_set", "host_mhc_types"):
+                if dep not in kept:
+                    kept.append(dep)
+        if restore_captures:
+            kept.extend(c for c in ("pmid", *CAPTURE_INPUTS) if c not in kept)
         if restore_antigen:
             kept.extend(c for c in _ANTIGEN_CONTEXT if c not in kept)
         # Drop any requested column that isn't on this parquet (e.g.
@@ -1486,6 +1511,15 @@ def _load_peptide_index(
         filters=predicate,
         parquet_schema=parquet_schema,
     )
+    if kind == "ms":
+        from .curation import restore_ms_restrictions
+
+        restore_ms_restrictions(df)
+        if restore_captures:
+            attach_ms_captures(df, streaming=columns is not None)
+        if wanted_restrictions is not None:
+            # A legacy singleton may have matched the pushed-down predicate.
+            df = df.loc[df["mhc_restriction"].isin(matching)]
     if restore_antigen:
         _restore_antigen_context(df)
     if "serotype" not in df and "serotypes" in df and (columns is None or "serotype" in columns):
