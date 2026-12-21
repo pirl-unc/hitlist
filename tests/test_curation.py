@@ -3592,6 +3592,7 @@ def test_registered_pmids_with_peptide_attributions_match_documentation():
         25576301,
         27600516,
         28832583,
+        29025906,
         29242379,
         31154438,
         31844290,

@@ -50,6 +50,7 @@ from .curation import (
     normalize_mhc_class_token,
     normalize_species,
     resolve_allele_identity,
+    stale_capture_positions,
 )
 from .ligand_types import peptide_exclusions
 from .lineage import (
@@ -2096,6 +2097,8 @@ def prepare_ms_training_data(
         bag_species.append(c_sp)
 
     reason_series = pd.Series(reasons, index=obs.index, dtype="string")
+    if stale := stale_capture_positions(obs):
+        reason_series.iloc[stale] = "capture_membership_requires_rebuild"
     ok_mask = reason_series.eq("")
     ok_pos = np.flatnonzero(ok_mask.to_numpy(dtype=bool))
 

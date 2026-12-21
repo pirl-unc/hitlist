@@ -246,6 +246,11 @@ def test_whole_study_memberships_through_training(tmp_path, monkeypatch):
     assert dims.experimental_origin_ids.nunique() == 28
     assert dims.mhc_capture_locus.fillna("").value_counts().to_dict() == {"": 22, "HLA-DR": 6}
     dr_facts = facts[facts.sample_id.isin(obs[dr].sample_id)]
+    # Re-import must keep all explicit source labels when the parent
+    # assay also occurs in a second sample (#1659).
+    reimported = prepare_ms_training_data(dr_facts, mhc_class="II")
+    assert len(reimported.accepted) == 8469
+    assert set(reimported.accepted.provenance_id) == set(dr_facts.provenance_id)
     assert dr_facts.mhc_restriction.eq("HLA class II").all()
     assert dr_facts.assay_location_in_reference.nunique() == 8469
     assert dr_facts.mhc_allele_provenance.eq("curated_sample_typing").all()

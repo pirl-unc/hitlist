@@ -7070,6 +7070,60 @@ entities:
     PRIDE PXD004023; reanalyzed in PMID 28832583 S2 Dataset (PMC5584980)
   evidence_note: 'Named EBV-LCL donor pat_ST from Pearson 2016 (PXD004023; reanalyzed without affinity
     filtering in Bassani-Sternberg 2017 S2 Dataset; #1170).'
+- identity_id: donor:pmid:29025906:a
+  kind: donor
+  namespace: PMID:29025906:donor
+  reported_id: Donor A
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=4
+  evidence_note: The donor header spans separate DR and DQ columns in Supplementary Figure 1.
+- identity_id: donor:pmid:29025906:b
+  kind: donor
+  namespace: PMID:29025906:donor
+  reported_id: Donor B
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=5
+  evidence_note: The donor header spans separate DR and DQ columns in Supplementary Figure 1.
+- identity_id: donor:pmid:29025906:c
+  kind: donor
+  namespace: PMID:29025906:donor
+  reported_id: Donor C
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=6
+  evidence_note: The donor header spans separate DR and DQ columns in Supplementary Figure 1.
+- identity_id: donor:pmid:29025906:d
+  kind: donor
+  namespace: PMID:29025906:donor
+  reported_id: Donor D
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=7
+  evidence_note: The donor header spans separate DR and DQ columns in Supplementary Figure 1.
+- identity_id: donor:pmid:29025906:e
+  kind: donor
+  namespace: PMID:29025906:donor
+  reported_id: Donor E
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=8
+  evidence_note: The donor header spans separate DR and DQ columns in Supplementary Figure 1.
+- identity_id: donor:pmid:29025906:f
+  kind: donor
+  namespace: PMID:29025906:donor
+  reported_id: Donor F
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=9
+  evidence_note: The donor header spans separate DR and DQ columns in Supplementary Figure 1.
+- identity_id: donor:pmid:29025906:g
+  kind: donor
+  namespace: PMID:29025906:donor
+  reported_id: Donor G
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=10
+  evidence_note: The donor header spans separate DR and DQ columns in Supplementary Figure 1.
+- identity_id: donor:pmid:29025906:h
+  kind: donor
+  namespace: PMID:29025906:donor
+  reported_id: Donor H
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=11
+  evidence_note: The donor header spans separate DR and DQ columns in Supplementary Figure 1.
+- identity_id: donor:pmid:29025906:i
+  kind: donor
+  namespace: PMID:29025906:donor
+  reported_id: Donor I
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=12
+  evidence_note: The donor header spans separate DR and DQ columns in Supplementary Figure 1.
 aliases: []
 contexts:
 - pmid: 28228285
@@ -13939,3 +13993,111 @@ contexts:
     status: resolved
     ids:
     - donor:PXD004023:pat_st
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_a_dr
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=4
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:a]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_a_dq
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=4
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:a]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_b_dr
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=5
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:b]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_b_dq
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=5
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:b]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_c_dr
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=6
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:c]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_c_dq
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=6
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:c]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_d_dr
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=7
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:d]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_d_dq
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=7
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:d]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_e_dr
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=8
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:e]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_e_dq
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=8
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:e]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_f_dr
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=9
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:f]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_f_dq
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=9
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:f]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_g_dr
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=10
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:g]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_g_dq
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=10
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:g]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_h_dr
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=11
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:h]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_h_dq
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=11
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:h]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_i_dr
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=12
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:i]
+- pmid: 29025906
+  condition_id: peyron_2018_modc_fviii_i_dq
+  evidence_reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf#page=12
+  donor:
+    status: resolved
+    ids: [donor:pmid:29025906:i]

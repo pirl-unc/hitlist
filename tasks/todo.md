@@ -1,5 +1,60 @@
 # Active Hitlist Tasks
 
+## #1534 Peyron donor and capture evidence (2.177.0)
+
+- [x] Verify PMID 29025906 and its DOI with NCBI. Pin the 12-page
+  supplement and reproduce the 206 retained assay IDs in both snapshots.
+  Check the original IEDB table before judging the ten suspect calls.
+- [x] Read the nine donor headers and both capture columns by page.
+  Require exact material text and printed length. Exclude scored cores,
+  hold conflicts and record page, capture, interval and printed length.
+  Compare all matches, including duplicate lines and shared materials.
+- [x] Link reviewed parent assay IDs to individual donor and capture
+  labels through the shared attribution and provenance paths. Require
+  agreement on study, assay, original restriction and material. Preserve
+  raw host values and restriction. Keep eligible typing distinct from
+  reported restriction and predictions. Preserve F and G separately.
+- [x] Curate L243 and SPV-L3 at the correct loci, DQA typing evidence
+  and prediction provenance. Check sample identity, lineage, conditions,
+  candidate completeness and training outputs. Protect unmatched IDs,
+  other studies, the short-row filter and raw contributor multiplicity.
+- [x] The baseline selector treated the disputed host values as
+  experimental singletons. Flag reviewed IDs on legacy host-derived rows
+  for rebuild. Keep unrelated studies unchanged. Withhold the class pool
+  on unassigned capture rows. Track the wider host promotion audit in
+  #1658.
+- [x] Fix #1659 found on re-import. Preserve explicit sample labels in
+  MS facts. Compare pre/post selection on both Peyron and Abelin, plus
+  repeated protein-mapping rows.
+- [x] Check the two named controls, all ten disputed records, the held
+  row and full study against v12 and v13. Document counts, deduplication
+  and rebuild semantics. Run format, lint, strict docs, focused tests,
+  integration replay and the full test suite before release.
+
+Gate the PR on CI. Check the merged tree, clean-main release gate,
+package contents and public PyPI artifacts, then review open issues.
+
+### Review
+
+Two independent PDF extractions matched 411 unscored material lines.
+Three fall below the existing length cutoff. One length conflict on
+page 12 remains unassigned. The other 407 lines map to 396 memberships
+after 11 repeats within the same donor and capture. All 206 source IDs
+and host fields match in both snapshots. The 10 disputed hosts cover
+19 memberships. Seven have only A DR. All ten retain class-only
+restriction. DQ chains stay separate and predictions remain excluded.
+
+The raw IEDB replay covers 282 assays before and 206 after filtering.
+Both scanner paths and the training round trip agree. There are 327 DR
+and 69 DQ memberships plus one hold. Re-import also retains all 8,469
+Abelin memberships. The focused suite passed 509 tests plus both study
+replays. See the PR for the full suite and release checks.
+
+Replacing just the 12 old sample IDs with 18 captures and one unknown
+keeps every donor in a single partition. The default replay moves 504
+PMIDs in v12 and 453 in v13 (#1282). It moves this paper from test to
+train in v12 and keeps it in train in v13. No frozen files were changed.
+
 ## #1533 and #1504 Class II chain status and DR source membership (2.176.0)
 
 - [x] Verify the five PMID records via NCBI, inspect the pinned workbook
