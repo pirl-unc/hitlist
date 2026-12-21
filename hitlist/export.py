@@ -3516,6 +3516,40 @@ def _encode_pattern_key_series(
     return codes.astype(np.int32, copy=False), uniq.to_numpy(dtype=object)
 
 
+def _host_pattern_labels(obs, pmids, labels):
+    """Use reviewed host typing for condition matching only (#1663).
+
+    Keep the original attribution and sample key on observations. Reuse the
+    curated-label checks on the temporary pattern table, without ever treating
+    a genotype as the ligand restriction or matching a partial genotype.
+    """
+    if not {"host_mhc_types", "mhc_allele_provenance"} <= set(obs):
+        return labels
+    for pmid, entry in load_pmid_overrides().items():
+        if not (links := entry.get("host_typing_condition_ids")):
+            continue
+        pos = np.flatnonzero(pmids.eq(pmid).fillna(False).to_numpy(dtype=bool))
+        if not len(pos):
+            continue
+        names = {
+            s["condition_id"]: s["sample_label"]
+            for s in entry["ms_samples"]
+            if s.get("condition_id")
+        }
+        matched = obs["host_mhc_types"].iloc[pos].map({k: names[v] for k, v in links.items() if v})
+        take = matched.notna() & obs["mhc_allele_provenance"].iloc[pos].eq("sample_allele_match")
+        if labels is not None:
+            take &= labels.iloc[pos].astype("string").fillna("").eq("")
+        if take.any():
+            labels = (
+                labels.astype("string").copy()
+                if labels is not None
+                else pd.Series("", index=obs.index, dtype="string")
+            )
+            labels.iloc[pos[take.to_numpy(dtype=bool)]] = matched[take].to_numpy()
+    return labels
+
+
 def _deduplicate_attribution_patterns(
     obs: pd.DataFrame, *, strip: bool = True
 ) -> tuple[pd.DataFrame, np.ndarray]:
@@ -3540,8 +3574,11 @@ def _deduplicate_attribution_patterns(
     code_arrays: list[np.ndarray] = [pmid_codes]
     uniq_cols: dict[str, np.ndarray] = {}
     for col in _SAMPLE_ATTRIBUTION_KEY_COLUMNS[1:]:
+        values = obs.get(col)
+        if col == "attributed_sample_label":
+            values = _host_pattern_labels(obs, pmid_num, values)
         c_codes, c_uniq = _encode_pattern_key_series(
-            obs[col] if col in obs.columns else None,
+            values,
             n_rows,
             strip=strip,
         )
@@ -4108,6 +4145,9 @@ def generate_observations_table(
             "single-PMID fallback shadow columns must be consumed by the coalesce, "
             f"not exported: {sorted(shadows)}"
         )
+    from .ms_capture import attach_ms_captures
+
+    attach_ms_captures(obs, export=True)
     result = obs
 
     # --- Tighten dtypes: low-cardinality metadata → categorical (#263) ---

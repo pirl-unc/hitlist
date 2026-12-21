@@ -205,6 +205,8 @@ PMID_ENTRY_FIELDS = MappingProxyType(
         ),
         "aliases": "citation provenance (withdrawn_pmid, benchmark dataset names)",
         "peptide_attributions": "relative path to a per-peptide sample-attribution CSV (#360)",
+        "ms_capture_stages": "observation-specific capture stages resolved by ms_capture.attach_ms_captures",
+        "host_typing_condition_ids": "whole host typing to reviewed specimen, read by export._deduplicate_attribution_patterns",
         "peptide_capture_evidence": (
             "pinned assay and material map for locus-specific MS samples, "
             "read by capture_locations_for_assay before donor attribution"
@@ -1345,6 +1347,25 @@ def load_pmid_overrides() -> dict[int, dict]:
                 f"PMID {e.get('pmid')}: peptide_attribution_restrictions requires a peptide "
                 "map and a nonempty list of distinct, stripped restriction strings"
             )
+        if "host_typing_condition_ids" in e:
+            roster = e["host_typing_condition_ids"]
+            if not isinstance(roster, dict) or not roster:
+                raise ValueError("Expected host_typing_condition_ids mapping")
+            for typing, cid in roster.items():
+                matches = [s for s in e.get("ms_samples", []) if s.get("mhc") == typing]
+                if not matches or (
+                    cid is not None
+                    and (
+                        len(matches) != 1
+                        or matches[0].get("condition_id") != cid
+                        or not matches[0].get("sample_label")
+                    )
+                ):
+                    raise ValueError(f"PMID {e.get('pmid')}: unsupported host typing link {typing}")
+        if "ms_capture_stages" in e:
+            from .ms_capture import validate_capture_stages
+
+            validate_capture_stages(e["ms_capture_stages"])
         capture = e.get("peptide_capture_evidence")
         if capture is not None and (
             not isinstance(capture, dict)
@@ -5008,11 +5029,137 @@ def _filter_alleles_by_class(alleles, mhc_class: str) -> set[str]:
     return out
 
 
-# Only these historical class-only expansions replace the reported restriction.
+# These class-only expansions historically replaced the reported restriction.
 # Gene/locus and serotype inference always retain the original coarse evidence.
 CLASS_ONLY_CANDIDATE_PROVENANCES = frozenset(
     {"peptide_attribution", "sample_allele_match", "pmid_class_pool"}
 )
+
+
+def promote_class_candidates(provenance: str, size: int, *, is_ms: bool, monoallelic: bool) -> bool:
+    """Preserve the #45 donor-set view without making host typing a restriction."""
+    if provenance not in CLASS_ONLY_CANDIDATE_PROVENANCES or size < 1:
+        return False
+    return not is_ms or size > 1 or (monoallelic and provenance == "peptide_attribution")
+
+
+def clear_ambiguous_host_conditions(frame: pd.DataFrame) -> None:
+    """Withhold stale specimen claims on legacy sample and MS tables (#1663).
+
+    Preserve the stored join key and counts until the next rebuild. Only
+    clear reviewed ambiguous whole genotypes without an independent label.
+    """
+    if not {"pmid", "condition_id", "mhc_allele_set"} <= set(frame):
+        return
+    for pmid, entry in load_pmid_overrides().items():
+        if not (links := entry.get("host_typing_condition_ids")):
+            continue
+        keys = [pmid] if pd.api.types.is_numeric_dtype(frame["pmid"]) else [pmid, str(pmid)]
+        pos = np.flatnonzero(frame["pmid"].isin(keys).to_numpy())
+        if not len(pos):
+            continue
+        ambiguous = {key for key, value in links.items() if value is None}
+        stale = frame["mhc_allele_set"].iloc[pos].isin(ambiguous)
+        if "host_mhc_types" in frame:
+            stale &= frame["host_mhc_types"].iloc[pos].isin(ambiguous)
+        if "attributed_sample_label" in frame:
+            stale &= frame["attributed_sample_label"].iloc[pos].astype("string").fillna("").eq("")
+        stale &= frame["condition_id"].iloc[pos].astype("string").fillna("").ne("")
+        if not stale.any():
+            continue
+        from .conditions import CONDITION_COLUMNS
+        from .species_contexts import ARM_SPECIFIC_SPECIES_CONTEXT_COLUMNS
+
+        pos = pos[stale.to_numpy(dtype=bool)]
+        clear = (
+            *CONDITION_COLUMNS,
+            *ARM_SPECIFIC_SPECIES_CONTEXT_COLUMNS,
+            "species_context_kind",
+            "supported_foreign_species",
+            "sample_label",
+            "sample_group",
+            "condition",
+            "condition_category",
+            "perturbation",
+            "supported_condition_ids",
+            "arm_id",
+            "intervention_type",
+            "intervention_types",
+            "control_role",
+        )
+        updates = dict.fromkeys(clear, "")
+        updates["sample_attribution"] = "pmid_ambiguous"
+        updates["arm_condition_linkage"] = "multi_arm_ambiguous"
+        for col in updates.keys() & set(frame):
+            _replace_ms_values(frame, pos, col, updates[col])
+        if "is_control_arm" in frame:
+            if pd.api.types.is_bool_dtype(frame["is_control_arm"]):
+                frame.iloc[pos, frame.columns.tolist().index("is_control_arm")] = False
+            else:
+                _replace_ms_values(frame, pos, "is_control_arm", "false")
+
+
+def _replace_ms_values(frame, positions, name, values):
+    if isinstance(frame[name].dtype, pd.CategoricalDtype):
+        needed = [values] if isinstance(values, str) else values.unique()
+        missing = [v for v in needed if v not in frame[name].cat.categories]
+        # Arrow dictionary codes may share a read-only buffer, even when
+        # the replacement is already in the dictionary.
+        frame[name] = frame[name].cat.add_categories(missing).copy()
+    frame.iloc[positions, frame.columns.tolist().index(name)] = (
+        values if isinstance(values, str) else values.to_numpy()
+    )
+
+
+def restore_ms_restrictions(frame: pd.DataFrame) -> None:
+    """Undo historical singleton promotion in MS data, in place (#1658).
+
+    Early bundles did not retain the raw name. Leave that restriction blank
+    rather than manufacture a class label or present the candidate as measured.
+    A predicted source restriction can have the same spelling as the genotype.
+    """
+    clear_ambiguous_host_conditions(frame)
+    if not {"mhc_allele_provenance", "mhc_restriction"} <= set(frame):
+        return
+    provenance = frame["mhc_allele_provenance"]
+    suspect = provenance.isin(CLASS_ONLY_CANDIDATE_PROVENANCES)
+    if "restriction_evidence" in frame:
+        suspect &= ~frame["restriction_evidence"].isin(["predicted", "experimental", "monoallelic"])
+    if "is_monoallelic" in frame and provenance.eq("peptide_attribution").any():
+        mono = frame["is_monoallelic"].isin([True, "true", "True", "1"])
+        suspect &= ~(provenance.eq("peptide_attribution") & mono)
+    if not suspect.any():
+        return
+    restriction = frame["mhc_restriction"]
+    resolved = [
+        r for r in restriction.dropna().unique() if classify_allele_resolution(r) == "four_digit"
+    ]
+    suspect &= restriction.isin(resolved)
+    if not suspect.any():
+        return
+    raw = (
+        frame.loc[suspect, "reported_mhc_name_raw"].astype("string").fillna("")
+        if "reported_mhc_name_raw" in frame
+        else pd.Series("", index=frame.index[suspect], dtype="string")
+    )
+    # Historical expansion only replaced class-only labels. Keep independently
+    # reported alleles, including a predicted name retained by the provider.
+    repair = raw.eq("") | raw.isin(
+        [r for r in raw.unique() if classify_allele_resolution(r) == "class_only"]
+    )
+    if not repair.any():
+        return
+    positions = np.flatnonzero(suspect.to_numpy())[repair.to_numpy(dtype=bool)]
+    replacements = raw[repair]
+    for name, values in (
+        ("mhc_restriction", replacements),
+        ("allele_resolution", replacements.map(classify_allele_resolution)),
+        ("serotypes", ""),
+        ("serotype", ""),
+        ("serotype_source", ""),
+    ):
+        if name in frame:
+            _replace_ms_values(frame, positions, name, values)
 
 
 def _candidate_matches_restriction(candidate: str, restriction, species: str) -> bool:

@@ -1,5 +1,60 @@
 # Active Hitlist Tasks
 
+## #1658 and #1463 MS restriction and capture evidence (2.178.0)
+
+- [x] Inventory class II first, then all remaining MS rows on both v12
+  and v13. Group singletons by provenance, source restriction, typing,
+  monoallelic evidence and study. Reconcile the results with raw IEDB
+  records and replay the current selector.
+- [x] Trace where the fresh scanner, sample genotype, persisted facts and
+  training paths promote candidates. Preserve the original restriction and
+  typing. Distinguish candidates from experimentally assigned alleles,
+  retain genuine exact and independently resolved monoallelic observations
+  and respect existing holds, uncertainty, pairing and pooling policies.
+- [x] Verify #1463 against NCBI, the paper, provider clone evidence and
+  all three assay controls. Count each accession, parent sample and
+  capture separately. Record clone, catalogue, stage, locus and evidence
+  locator independently. Preserve missing ECO IDs and restrict treatment
+  and pooling to the documented specimens.
+- [x] Route that metadata through the shared observation and export
+  paths without inventing new specimens. Test shuffled rows, missing
+  identities, mismatched inputs, parent stability and all 5,720 records.
+- [x] Check #1663 found during replay. Preserve specimen identity for
+  the three unique single genotypes in Fisch Table I independently of
+  the ligand restriction. Retain the three two-allele specimens and
+  leave the two shared genotypes ambiguous. Verify all 40,051 rows.
+- [x] Compare fresh and frozen behavior, document selection, rebuild and
+  counting semantics, and save a reproducible row audit with checksums.
+  Track the full local suite, CI, clean-main release gate and public
+  artifact verification on the PR.
+
+### Review
+
+- Both archived inventories have 6,827,588 MS rows, including 1,794,270
+  class II. Selector decisions match across the 249,270 non-exact
+  singletons. No experimental or monoallelic assignments remain in that
+  subset. Of 33,579 single host candidates, 30,143 were promoted from
+  class labels across 15 studies (26,801 class II). The other 3,436
+  were explicitly predicted. Under default evidence gates across species,
+  4,011 experimental singles become sample candidates, including 675
+  class II. Keep study pools, pairing checks and #1534 holds intact.
+- Cross-check 39,299 distinct IEDB assays through fresh and frozen
+  observation exports and MS training facts. The 67 additional fresh rows
+  are already reviewed Peyron memberships. Preserve distinct host contexts
+  on supplementary re-import while collapsing repeated observations (#1662).
+- Verify 40,051 Fisch rows against Table I. Keep 16,496 uniquely typed
+  and 14,046 paired specimen links. Withhold 7,984 unsupported PBMC_OVA
+  links and keep 1,525 ambiguous. Legacy joins keep their stored keys.
+- All 5,720 Srivastava IDs retain their three parent specimens. Resolve
+  2,059 DQ, 2,511 DR and 1,150 mouse I-A captures. DQ has no ECO IRI.
+  Preserve the mouse accession conflict. Individual file downloads
+  returned HTTP 429, so #1661 tracks further file-level verification.
+- The first local pass exposed optional-column handling, string flags
+  and a stale worker after the schema change. The archived replay also
+  caught read-only categorical buffers. Fresh tests cover these paths.
+  Nine focused tests, format, lint, strict docs and the checksummed row
+  audit replay passed. The audit ZIP is local and outside distributions.
+
 ## #1534 Peyron donor and capture evidence (2.177.0)
 
 - [x] Verify PMID 29025906 and its DOI with NCBI. Pin the 12-page

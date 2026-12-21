@@ -911,6 +911,71 @@ categories:
   `pmid_locus_pool`, `pmid_serotype_pool`), excluded by default so multi-donor
   study pools are never mistaken for single-sample genotypes.
 
+### Single candidates and reported MS restrictions
+
+From 2.178.0 a candidate set of size one can still have
+`candidate_bag_status="sample_candidate_bag"`. A single typed host allele
+does not identify the molecule that presented the peptide. For example,
+an HLA class II measurement with one eligible DRB1 candidate retains
+`HLA class II` as its restriction. Read `candidate_alleles` for training,
+`host_mhc_types` for the original typing and `candidate_bag_provenance`
+for the origin of the candidate set. The default study-pool exclusion
+also applies when only one study candidate survives filtering.
+
+Use `mhc_allele_in_set` to search for a candidate. A singleton inferred
+from host or study typing no longer passes a named `mhc_restriction`
+query. The existing multi-allele donor-set search is unchanged. Read
+`reported_mhc_name_raw` for the provider's spelling on fresh observations.
+Independent exact restrictions, explicit predictions and peptide-level
+assignments to verified monoallelic samples retain their separate policies.
+
+On older MS snapshots the loader and training paths undo historical
+singleton promotion. Where the original name is absent the restriction
+is left blank and the typed candidate stays in `mhc_allele_set`. Rebuild
+from the original source to recover the reported label, evidence IRI and
+any updated sample assignments. An old training table without candidate
+provenance cannot establish which names were promoted.
+
+Specimen identity is a separate question. In [Fisch et al., Table I](https://pmc.ncbi.nlm.nih.gov/articles/PMC8113073/#T1),
+three complete single genotypes identify one specimen each. Two other
+single genotypes occur in multiple specimens. In particular, a host typed
+only as `BoLA-DRB3*010:01` cannot establish a PBMC_OVA assignment.
+Legacy readers clear the unsupported condition and preserve the stored
+sample key for joins. Rebuild to regenerate sample IDs.
+
+### Sequential capture on pooled class II specimens
+
+In [Srivastava et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC12764431/#Sec22)
+a human cohort specimen contributed both DQ and DR observations. Count
+`sample_id` for pooled parents and `capture_id` for assay and stage.
+A parent covering multiple stages has no single `ip_antibody`. Use
+`capture_clone` and `capture_locus` on the MS facts. The observation
+export also projects these to `ip_antibody` and `mhc_capture_locus`.
+Capture establishes a locus. The untyped human rows remain available
+as observations and do not acquire a presenting allele.
+
+| Pooled parent | DQ first, 1a3 | DR flow-through, L243 | Mouse I-A, AG2.42.7 |
+| --- | ---: | ---: | ---: |
+| T1D PBMC | 1,375 | 1,916 | 0 |
+| Healthy PBMC | 684 | 595 | 0 |
+| NOD splenic DC | 0 | 0 | 1,150 |
+
+The manufacturer links [H262](https://www.leinco.com/wp-content/uploads/2019/04/H262-Anti-Human-HLA-DQ-Gold.pdf)
+to 1a3 and [H261](https://www.leinco.com/wp-content/uploads/2019/06/H261-Anti-Human-HLA-DR-GOLD.pdf)
+to L243. The DQ evidence labels lack an ECO IRI. That field stays null.
+Human pooling by cohort and time point does not resolve individual
+donors, collection times or disease durations. For the mouse observations
+`capture_treatments` lists the arms reported in the assay comment.
+Multiple arms share one observation and absent arms are not negatives.
+
+`assay_location_in_reference` preserves the submitted locator.
+`capture_accession` identifies the [study deposit](https://massive.ucsd.edu/ProteoSAFe/dataset.jsp?accession=MSV000096258)
+at project level. The Figure 1 locator for [29891851](https://www.iedb.org/assay/29891851)
+has status `study_only`. All 1,150 mouse locators have status
+`reported_conflict` because [MSV000100384](https://massive.ucsd.edu/ProteoSAFe/dataset.jsp?accession=MSV000100384)
+belongs to a different study. These fields make no individual file or
+spectrum assignment.
+
 ### Class II chains and sample membership
 
 From 2.176.0, `allele_pairing_status` describes the chains present in

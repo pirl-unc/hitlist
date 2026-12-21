@@ -6148,10 +6148,16 @@
     arm_resolution_note: >
       PMC8113073 Table I profiles 11 bovine samples across 7 BoLA-DRB3 alleles, including
       multiple cell lines sharing BoLA-DRB3*010:01 (5072TP, O11TA_n1, O11TA_n2) and
-      BoLA-DRB3*011:01 (2229TP, 2229TA). IEDB records only per-genotype Bota-DRB3*
-      restrictions with identical cell_name="PBMC" and source_tissue="blood" across all
-      40,051 rows, so rows sharing a homozygous genotype cannot be assigned to individual
-      lines from IEDB metadata alone.
+      BoLA-DRB3*011:01 (2229TP, 2229TA). All 40,051 records report BoLA class II.
+      The genotype is in Host MHC Types Present. Only complete, unique typing
+      identifies a specimen. The shared single genotypes remain ambiguous.
+    # Table I. Match the whole host value, never a component of another genotype.
+    host_typing_condition_ids:
+      "BoLA-DRB3*020:02": fisch_2021_641tp
+      "BoLA-DRB3*016:01": fisch_2021_2824tp
+      "BoLA-DRB3*012:01": fisch_2021_5350tp
+      "BoLA-DRB3*010:01": null
+      "BoLA-DRB3*011:01": null
     rules:
       - condition:
           MHC Restriction:
@@ -20466,6 +20472,65 @@
         mhc: "H2-AA*b/AB*b"
 
   - pmid: 41315082
+    # Source controls 29891851 (Figure 1 only), 29895177 and 29897807.
+    # PMC12764431, data availability and PXD057371 list the study deposit.
+    # https://massive.ucsd.edu/ProteoSAFe/result_json.jsp?task=921b975b415b4d6aa9f6d200cc787bc3&view=view_result_list
+    # The NOD IEDB locator instead resolves to PXD072694, another study (#1661).
+    ms_capture_stages:
+      - stage: dq
+        order: 1
+        mhc_class: II
+        species: Homo sapiens
+        restriction: HLA-DQ
+        locus: HLA-DQ
+        evidence: Elution with MHC specific antibody - 1a3
+        clone: 1a3
+        catalog: H262
+        catalog_reference: https://www.leinco.com/wp-content/uploads/2019/04/H262-Anti-Human-HLA-DQ-Gold.pdf
+        accession: MSV000096258
+        reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC12764431/#Sec22
+        pooling: cohort_and_timepoint
+        tissue: blood
+        cell: PBMC
+        location_exceptions:
+          29891851: Figure 1
+      - stage: dr_flowthrough
+        order: 2
+        mhc_class: II
+        species: Homo sapiens
+        restriction: HLA-DR
+        locus: HLA-DR
+        evidence: Elution with MHC specific antibody - L243
+        clone: L243
+        catalog: H261
+        catalog_reference: https://www.leinco.com/wp-content/uploads/2019/06/H261-Anti-Human-HLA-DR-GOLD.pdf
+        accession: MSV000096258
+        reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC12764431/#Sec22
+        pooling: cohort_and_timepoint
+        tissue: blood
+        cell: PBMC
+      - stage: ia
+        order: 1
+        mhc_class: II
+        species: Mus musculus
+        restriction: H2-AA*d/AB*g7
+        locus: H2-IA
+        evidence: Elution with MHC specific antibody - AG2.42.7
+        clone: AG2.42.7
+        accession: MSV000096258
+        conflicting_accession: MSV000100384
+        reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC12764431/#Sec17
+        tissue: spleen
+        cell: dendritic cell
+        # Presence only. Missing arms do not establish negative observations.
+        treatments:
+          The epitope was only identified in untreated cells.: untreated
+          The epitope was only identified in TNFa treated cells.: TNFa
+          The epitope was only identified in TNFa+NAC treated cells.: TNFa+NAC
+          The epitope was identified in untreated and TNFa treated cells.: untreated;TNFa
+          The epitope was identified in untreated and TNFa+NAC treated cells.: untreated;TNFa+NAC
+          The epitope was identified in TNFa and TNFa+NAC treated cells.: TNFa;TNFa+NAC
+          The epitope was identified in untreated, TNFa, and TNFa+NAC treated cells.: untreated;TNFa;TNFa+NAC
     study_label: "Srivastava 2026 — human T1D PBMC HLA-II and NOD splenic DC I-Ag7 peptidome"
     title: "A microenvironment-driven HLA-II-associated insulin neoantigen elicits persistent memory T cell activation in diabetes"
     species: ""
@@ -20520,6 +20585,7 @@
         source: "NOD mouse splenic dendritic cells (untreated, TNF-alpha, or TNF-alpha + NAC)"
         condition: "TNF-alpha +/- N-acetylcysteine cytokine/oxidative stress"
         condition_id: srivastava_2026_nod_splenic_dc
+        ip_antibody: AG2.42.7
         condition_status: annotated
         condition_evidence: curated_text
         mhc_class: II

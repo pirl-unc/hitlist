@@ -556,6 +556,7 @@ _CATEGORICAL_BUILD_COLUMNS: tuple[str, ...] = (
 # string per row-group batch on Parquet write so on-disk schemas stay unchanged (#1222).
 _BUILD_TEMP_DICTIONARY_COLUMNS: tuple[str, ...] = (
     *ASSAY_TYPE_COLUMNS,
+    "mhc_restriction_evidence_iri",
     "epitope_object_type_raw",
     "epitope_comments",
     "ligand_type",
@@ -691,6 +692,7 @@ def _union_columns(frames) -> list[str]:
 #: Unified IEDB/CEDAR columns audited for cross-source consistency and
 #: non-empty backfill when an assay appears in multiple exports (#1064).
 _CROSS_SOURCE_CONSISTENCY_COLUMNS: tuple[str, ...] = (
+    # The ECO IRI is provider-specific. Never infer or backfill a missing IRI.
     "mhc_restriction_evidence_code",
     "host_sex",
     "host_geolocation",
@@ -1629,7 +1631,10 @@ def _build_observations(
     obs_out = narrow_modality_frame(obs, "ms")
     if obs_out is obs:
         obs_out = obs.copy()
+    from .ms_capture import attach_ms_captures
+
     obs_out["sample_id"] = pd.Categorical(precomputed_attribution[0].astype("string"))
+    attach_ms_captures(obs_out)
     attach_observation_arm_linkage_from_patterns(
         obs_out,
         precomputed_attribution[2],

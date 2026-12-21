@@ -1811,6 +1811,10 @@ def build_samples_table(
         kind="mergesort",
         na_position="last",
     )
+    if include_curated_conditions:
+        from .ms_capture import scope_sample_captures
+
+        scope_sample_captures(result)
     return result.reset_index(drop=True)
 
 
@@ -2491,8 +2495,12 @@ def load_samples_index(
             f"{path} does not exist. Rebuild with `hitlist build` or run "
             "`hitlist.bundle_tables.build_bundle_tables(publish=True)` (or pass compute_if_missing=True)."
         )
+    from .curation import clear_ambiguous_host_conditions
     from .mhc_genotypes import refresh_allele_pairing_status
+    from .ms_capture import scope_sample_captures
 
+    clear_ambiguous_host_conditions(df)
+    scope_sample_captures(df)
     refresh_allele_pairing_status(df)
     if "antigen_expression_mode" not in df:
         df["antigen_expression_mode"] = "unknown"

@@ -50,6 +50,7 @@ from .curation import (
     normalize_mhc_class_token,
     normalize_species,
     resolve_allele_identity,
+    restore_ms_restrictions,
     stale_capture_positions,
 )
 from .ligand_types import peptide_exclusions
@@ -61,6 +62,7 @@ from .lineage import (
 )
 from .measurement_operators import OPERATOR_COLUMNS, OPERATOR_STATUS, resolve_binding_operators
 from .mhc_genotypes import infer_host_species, recover_mhc_genotypes_for_frame
+from .ms_capture import CAPTURE_COLUMNS, attach_ms_captures
 from .related_objects import MATERIAL_CONTEXT
 
 CANONICAL_AMINO_ACIDS: frozenset[str] = frozenset("ACDEFGHIKLMNPQRSTVWY")
@@ -1724,6 +1726,9 @@ def prepare_ms_training_data(
     obs = _collapse_ms_mappings_to_observations(
         ms_raw, use_expression_disambiguation=use_expression_disambiguation
     )
+    restore_ms_restrictions(obs)
+    if "capture_id" not in obs:
+        attach_ms_captures(obs)
     if recover_reference_genotypes and not obs.empty:
         recovered = recover_mhc_genotypes_for_frame(obs)
         existing_set = (
@@ -1757,6 +1762,11 @@ def prepare_ms_training_data(
             *ASSAY_TYPE_COLUMNS,
             "response_measured",
             "assay_location_in_reference",
+            "host_mhc_types",
+            "mhc_restriction_evidence_code",
+            "mhc_restriction_evidence_iri",
+            *CAPTURE_COLUMNS,
+            "is_predicted_restriction",
         )
         if key in obs
     ]
@@ -2129,11 +2139,11 @@ def prepare_ms_training_data(
     acc_src["candidate_bag_provenance"] = pd.Series(
         [bag_provs[i] for i in ok_pos], index=acc_src.index, dtype="string"
     )
-    acc_src["reported_mhc_restriction"] = restrictions.loc[ok_mask]
-    acc_src["mhc_restriction"] = np.where(
-        acc_src["n_candidate_alleles"].eq(1),
-        acc_src["candidate_alleles"],
-        acc_src["reported_mhc_restriction"],
+    acc_src["mhc_restriction"] = restrictions.loc[ok_mask]
+    acc_src["reported_mhc_restriction"] = (
+        acc_src["reported_mhc_name_raw"].astype("string").fillna(acc_src["mhc_restriction"])
+        if "reported_mhc_name_raw" in acc_src
+        else acc_src["mhc_restriction"]
     )
     acc_src["mhc_class"] = pd.Series(
         [bag_classes[i] for i in ok_pos], index=acc_src.index, dtype="string"

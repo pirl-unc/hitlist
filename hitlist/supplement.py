@@ -716,11 +716,11 @@ def scan_supplementary(
 
         # Promote set → mhc_restriction (#45) for class-only supplement
         # rows where PMID-pool / sample-typing expansion produced a tightened set.
-        # Retain historical class-only promotion, as in scanner.py. Gene/locus
+        # As in scanner.py, keep single candidates separate (#1658). Gene/locus
         # candidates never replace the reported restriction or its precision.
         if "mhc_allele_set" in record.columns and "mhc_allele_provenance" in record.columns:
             promote_mask = (
-                (record["mhc_allele_set_size"].fillna(0) > 0)
+                (record["mhc_allele_set_size"].fillna(0) > 1)
                 & record["mhc_allele_provenance"].isin(CLASS_ONLY_CANDIDATE_PROVENANCES)
                 & record["mhc_allele_set"].notna()
                 & (record["mhc_allele_set"] != "")
@@ -771,6 +771,17 @@ def scan_supplementary(
         else:
             record["mhc_species"] = host_species
 
+        # The synthetic IRI already includes the source restriction. A
+        # class-only material may occur under several typed hosts in one
+        # file. Keep those contexts distinct during training re-import (#1662).
+        typed = record["mhc_allele_provenance"].eq("sample_allele_match")
+        if typed.any():
+            repeated = record["assay_iri"].duplicated(keep=False)
+            shared = record.loc[repeated].groupby("assay_iri")["mhc_allele_set"].nunique()
+            typed &= record["assay_iri"].isin(shared[shared.gt(1)].index)
+            ids = record.loc[typed, "assay_iri"] + "|typing:" + record.loc[typed, "mhc_allele_set"]
+            record.loc[typed, "assay_iri"] = ids
+            record.loc[typed, "reference_iri"] = ids
         per_entry_frames.append(record)
 
     if not per_entry_frames:
@@ -789,6 +800,7 @@ def scan_supplementary(
     dedupe_cols = [
         "peptide",
         "mhc_restriction",
+        "mhc_allele_set",
         "pmid",
         "has_ptm",
         "peptide_modifications",
