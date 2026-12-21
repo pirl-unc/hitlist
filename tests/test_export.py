@@ -206,10 +206,10 @@ def test_ms_samples_two_level_inheritance():
     df = generate_ms_samples_table()
     # Abelin 2019 has MAPTAC (streptavidin) and tissue (L243) samples
     abelin = df[df["pmid"] == 31495665]
-    if len(abelin) > 1:
-        antibodies = set(abelin["ip_antibody"].dropna())
-        # Should have at least 2 distinct ip_antibody values
-        assert len(antibodies) > 1
+    assert set(abelin.ip_antibody) == {"", "L243", "tal1b5"}
+    maptac = abelin[abelin.capture_tag.eq("MAPTAC")]
+    assert not maptac.empty and maptac.ip_antibody.eq("").all()
+    assert maptac.capture_matrix.eq("streptavidin").all()
 
 
 def test_ms_samples_mhc_per_sample():
@@ -243,7 +243,10 @@ def test_ms_samples_strazar_2023():
     assert set(st["mhc_class"]) == {"II"}
     assert st["mhc"].nunique() == 42
     assert (st["instrument"] == "Orbitrap Exploris 480").all()
-    assert (st["ip_antibody"] == "Strep-Tactin XT Sepharose (Strep-tag II)").all()
+    assert st.ip_antibody.eq("").all()
+    assert st.capture_clone.isna().all()
+    assert st.capture_tag.eq("Strep-tag II").all()
+    assert st.capture_matrix.eq("Strep-Tactin XT Sepharose").all()
     assert (st["sample_label"].str.startswith("StrepII-")).all()
 
 

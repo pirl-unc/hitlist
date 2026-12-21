@@ -1,0 +1,191 @@
+# Reviewed MS enrichment only. Semicolons in clone indicate a panel on
+# one preparation. Other roles never supply an antibody by fallback.
+# A missing selector field cannot match a rule that requires it.
+22299025:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC3267721/#s2d
+  other_roles: "Tu36 is the deposited spelling. G46-2.6, Tü39 and L243 are phenotyping reagents. Micro MX screens eluate."
+  instrument: LTQ
+  rules:
+    - {class: II, species: Homo sapiens, clone: Tü36, locus: HLA-DR}
+23386199:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC3798073/#S9
+  other_roles: W6/32 is the irrelevant control before class II isolation.
+  rules:
+    - {class: II, species: Mus musculus, clone: NYRmI-A, locus: H2-IA}
+25135637:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC4183829/#sec10
+  other_roles: "The paper calls W6/32 w632. 28-14-8S also appears in flow. Use the reported locus and material including the two-reagent thymus extracts."
+  rules:
+    - {class: I, species: Homo sapiens, clone: W6/32, reported: w632}
+    - {class: II, species: Homo sapiens, restriction_prefix: HLA-DR, clone: LB3.1, locus: HLA-DR}
+    - {class: II, species: Homo sapiens, restriction_prefix: HLA-DP, clone: B7/21, reported: B721, locus: HLA-DP}
+    - {class: II, species: Homo sapiens, restriction_prefix: HLA-DQ, clone: SPV-L3, locus: HLA-DQ}
+    - {class: I, species: Mus musculus, restriction: H2-D*b, clone: 28-14-8S, locus: H2-D}
+    - {class: I, species: Mus musculus, restriction: H2-K*d, clone: SF1.1.10, locus: H2-K}
+    - {class: I, species: Mus musculus, restriction: "H2-D*b;H2-K*d", clone: "28-14-8S;SF1.1.10"}
+25548167:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC4299203/#s18
+  other_roles: "L243 stains cells in s17. The Atlas reanalysis needs its own material link."
+  rules:
+    - {class: I, species: Homo sapiens, source: iedb, clone: W6/32}
+    - {class: II, species: Homo sapiens, source: iedb, clone: Tü39}
+25860507:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC4420994/#s4-3
+  other_roles: "Figure 2 permits either F21-2 (class I) or F21-21 (beta-2 microglobulin). B1.23.2 is unsupported here."
+  rules:
+    - {class: I, species: Gallus gallus, alternatives: "F21-2;F21-21"}
+26707565:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC4828309/#S11
+  other_roles: IVA12 belongs to a separate immunoassay.
+  rules:
+    - {class: II, species: Homo sapiens, clone: SPV-L3, reported: SPVL3, locus: HLA-DQ}
+26740625:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC4786700/#sec27
+  other_roles: "Transgenic DR1 ligand identification in sec29. Velos belongs to the lymph filtrate."
+  instrument: Q Exactive
+  rules:
+    - {class: II, species: Homo sapiens, clone: LB3.1, locus: HLA-DR}
+29317506:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC5836122/#sec20
+  instrument: TripleTOF 5600+
+  search_engine: ProteinPilot 5
+  rules:
+    - {class: II, species: Homo sapiens, clone: LB3.1, locus: HLA-DR}
+29557506:
+  reference: https://link.springer.com/article/10.1007/s00401-018-1836-9/figures/2
+  other_roles: "Figure 2a documents equal amounts in the class II panel. Neither capture order nor a single clone per ligand is known."
+  rules:
+    - {class: I, species: Homo sapiens, clone: W6/32}
+    - {class: II, species: Homo sapiens, clone: "L243;Tü39"}
+30573663:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC6398211/#sec9
+  other_roles: "Human B cells in S1 and S2, mouse splenocytes in S3 (sec20). The assay does not establish DO status."
+  rules:
+    - {class: II, species: Homo sapiens, clone: LB3.1, locus: HLA-DR}
+    - {class: II, species: Mus musculus, clone: M5/114, reported: M5114, locus: H2-IA, reference: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6398211/#sec20'}
+31495665:
+  reference: https://doi.org/10.1016/j.immuni.2019.08.012
+  other_roles: "Data S1, MSV000083991. MAPTAC is tag affinity. The separate tissue and blood DR arms retain their own capture."
+  rules:
+    - {class: I, species: Homo sapiens, file: abelin_2019_maptac_class1.csv, condition_prefix: maptac_, matrix: streptavidin, tag: MAPTAC}
+    - {class: II, species: Homo sapiens, file: abelin_2019_maptac_class2_dm_arms.csv.gz, condition_prefix: maptac_, matrix: streptavidin, tag: MAPTAC}
+    - {class: II, species: Homo sapiens, condition_prefix: lung_tissue_, clone: L243, locus: HLA-DR}
+    - {class: II, species: Homo sapiens, condition_prefix: spleen_tissue_, clone: L243, locus: HLA-DR}
+    - {class: II, species: Homo sapiens, condition_prefix: pbmc_, clone: tal1b5, locus: HLA-DR}
+    - {class: II, species: Homo sapiens, condition_prefix: silac_dcs_, clone: L243, locus: HLA-DR}
+31599954:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC7457330/#s6
+  other_roles: "M5/114.15.2 is used for staining in s5. ATCC stock designations are preserved separately."
+  stock_references: [https://www.atcc.org/products/hb-11, https://www.atcc.org/products/hb-158, https://www.atcc.org/products/hb-183]
+  rules:
+    - {class: I, species: Mus musculus, reported: "HB11;HB158", hybridoma: "HB-11;HB-158", clone: "20-8-4S;AF6-88.5.3"}
+    - {class: II, species: Mus musculus, reported: HB183, hybridoma: HB-183, clone: Y-3P, locus: H2-IA}
+31848261:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC7000122/#sec8
+  other_roles: "Data S2 combines six newly acquired specimens with 38 reused samples. W6–32 and Q Exactive HF-X in sections 5–6 apply to the new material only. No assay-to-run link."
+  instrument: ""
+  rules: []
+32157095:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC7064602/#Sec16
+  other_roles: "The paper reports HB145. Keep this spelling separately from the antibody made by ATCC HB-145."
+  stock_references: [https://www.atcc.org/products/hb-145]
+  rules:
+    - {class: I, species: Homo sapiens, clone: W6/32, hybridoma: HB-95}
+    - {class: II, species: Homo sapiens, clone: IVA12, reported: HB145, hybridoma: HB-145}
+32350084:
+  reference: https://www.jimmunol.org/content/jimmunol/204/12/3273.full.pdf#page=2
+  other_roles: "Page 3274. The 19 EBV-LCLs and seven K562 constructs share DP enrichment. Q Exactive and Fusion Lumos are study platforms. Comments can span cell lines."
+  instrument: ""
+  material_comments:
+    prefix: "The epitope was eluted from the "
+    suffix: " cell line"
+    groups:
+      EBV-LCL: [AST 5085, ASY 3436, AZP 2877, BZQ 12290, CCC 12493, CLK 3987, ETV 11197, FAQ 3528, HHC 5852, JTD 5000, MHX 1699, MPF 174, NAG 12292, REE 7929, TQP 8275, UKM 7264, VNG 12286, WEW 12494, WKD 3639]
+      K562: ['K562-DPB1*01:01', 'K562-DPB1*02:01', 'K562-DPB1*03:01', 'K562-DPB1*04:01', 'K562-DPB1*04:02', 'K562-DPB1*05:01', 'K562-DPB1*14:01']
+  rules:
+    - {class: II, species: Homo sapiens, clone: B7/21, locus: HLA-DP, material: EBV-LCL, cell: B cell, condition_prefix: ebv}
+    - {class: II, species: Homo sapiens, clone: B7/21, locus: HLA-DP, material: K562, cell: K-562 cell (myeloid cell), condition_prefix: k562}
+32387766:
+  reference: https://ars.els-cdn.com/content/image/1-s2.0-S0161589020300559-mmc7.xlsx
+  other_roles: "PXD015039, Table S7. The clone describes the deposited assay. Shared source identifiers retain both capture memberships and FDR levels."
+  membership:
+    file: ms_capture_32387766.csv.gz
+    sha256: 80746974f9d01751eb00ebe54c4f2219617e71d81b77773b63b4f9c0c5e0be23
+    source_sha256: c8020b8d939abe0cd5d63de394836a771baa4b2e9125e05b8dc227446347d0b7
+  rules:
+    - {class: I, species: Homo sapiens, evidence: BB7.2, clone: BB7.2}
+    - {class: I, species: Homo sapiens, evidence: W6/32, clone: W6/32}
+33725478:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8046741/#S43
+  other_roles: Y-Ae is the flow readout in S30.
+  rules:
+    - {class: II, species: Mus musculus, clone: M5/114, locus: H2-IA}
+33822842:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8034384/#s17
+  other_roles: AG2.42.7 also appears in flow. Section 17 independently documents isolation.
+  rules:
+    - {class: II, species: Mus musculus, clone: AG2.42.7, locus: H2-IA}
+34357683:
+  reference: https://www.ebi.ac.uk/pride/ws/archive/v2/projects/PXD025877
+  other_roles: "30 annotated DR raw files have LB3.1, Q Exactive Plus and HCD. The other 163 primary files lack an SDRF match. TripleTOF 5600, Q Exactive and analysis software are project candidates only."
+  instrument: ""
+  search_engine: ""
+  fragmentation: ""
+  rules:
+    - {class: II, species: Homo sapiens, restriction: HLA-DR, evidence: LB3.1, clone: LB3.1, locus: HLA-DR}
+    - {class: II, species: Homo sapiens, restriction: HLA-DQ, evidence: SPVL3, clone: SPV-L3, reported: SPVL3, locus: HLA-DQ}
+    - {class: II, species: Homo sapiens, restriction: HLA-DP, evidence: B7/21, clone: B7/21, reported: B721, locus: HLA-DP}
+34932366:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8742597/#S6
+  other_roles: "Section 3 identifies the producing hybridomas. Class II uses the class I flow-through."
+  rules:
+    - {class: I, species: Homo sapiens, clone: W6/32, hybridoma: HB-95, order: 1}
+    - {class: II, species: Homo sapiens, clone: IVA12, hybridoma: HB-145, order: 2}
+35051231:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8806059/#sec021
+  other_roles: "The authors report HB145 for class II. Section 15 also lists staining. The isolation evidence is in section 21."
+  stock_references: [https://www.atcc.org/products/hb-145]
+  rules:
+    - {class: I, species: Homo sapiens, clone: W6/32}
+    - {class: II, species: Homo sapiens, reported: HB145, clone: IVA12, hybridoma: HB-145}
+36185575:
+  reference: https://pmc-oa-opendata.s3.amazonaws.com/PMC9523389.1/mmc1.pdf#page=6
+  rules:
+    - {class: I, species: Homo sapiens, clone: W6/32, reported: w6/32, matrix: nProtein A Sepharose}
+36241641:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC9562072/#Sec12
+  other_roles: Tü39 is a monitoring reagent in section 20.
+  rules:
+    - {class: I, species: Homo sapiens, clone: W6/32, hybridoma: HB-95}
+37301199:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC10519123/#S28
+  other_roles: L243 and B7/21 appear in cytometry in S27.
+  rules:
+    - {class: II, species: Homo sapiens, matrix: Strep-Tactin XT Sepharose, tag: Strep-tag II}
+37938771:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC10665195/#Sec10
+  other_roles: "20-8-4S removes mouse MHC. Tü39 and L243 concern class II."
+  rules:
+    - {class: I, species: Homo sapiens, clone: W6/32}
+38923358:
+  reference: https://onlinelibrary.wiley.com/doi/full/10.1111/tan.15541
+  other_roles: "Sections 2.5–2.8 and Figure 1F. Both sources use W6/32 for ELISA. PEAKS X+ is for de novo sequencing, Peptide-PRISM for matching. Table S1 file links remain unverified."
+  instrument: Orbitrap Fusion
+  search_engine: "PEAKS X+;Peptide-PRISM"
+  rules:
+    - {class: I, species: Homo sapiens, cell: fibroblast, condition_prefix: santamorena_2024_hff_, material: HFF, clone: W6/32}
+    - {class: I, species: Homo sapiens, cell: dendritic cell, condition_prefix: santamorena_2024_smartdc_, material: smartDC, matrix: Strep-Tactin XT 4Flow, tag: Strep-tag}
+40684438:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC12624573/#S26
+  other_roles: L243 is a flow reagent in S24. Stage order follows S26.
+  rules:
+    - {class: II, species: Homo sapiens, restriction: HLA-DR, evidence: LB3.1, clone: LB3.1, locus: HLA-DR, order: 1}
+    - {class: II, species: Homo sapiens, restriction: HLA-DQ, evidence: SPVL3, clone: SPV-L3, reported: SPVL3, locus: HLA-DQ, order: 2}
+    - {class: II, species: Homo sapiens, restriction: HLA-DP, evidence: B7/21, clone: B7/21, locus: HLA-DP, order: 3}
+    - {class: I, species: Homo sapiens, clone: W6/32, order: 4}
+42228098:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC13277712/#sec2.3
+  other_roles: "Equal-parts class II mixture. No individual locus attribution."
+  rules:
+    - {class: I, species: Homo sapiens, clone: W6/32}
+    - {class: II, species: Homo sapiens, reported: "B721;SPV-L3;LB3.1", clone: "B7/21;SPV-L3;LB3.1"}

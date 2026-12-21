@@ -30,7 +30,12 @@ def test_18_benchmark_studies_carry_curated_ms_acquisition_metadata():
 
     # 31495665 (Abelin): MAPTAC streptavidin pulldown + multi-arm labeling
     s_3149 = samples[samples["pmid"] == 31495665]
-    assert any("MAPTAC" in v for v in s_3149["ip_antibody"])
+    tagged = s_3149[s_3149.condition_id.str.startswith("maptac_")]
+    assert len(tagged) == 22
+    assert tagged.ip_antibody.eq("").all()
+    assert tagged.capture_matrix.eq("streptavidin").all()
+    assert tagged.capture_tag.eq("MAPTAC").all()
+    assert s_3149.loc[s_3149.condition_id.str.startswith("pbmc_"), "ip_antibody"].eq("tal1b5").all()
     assert {"SILAC", "label-free"} <= set(s_3149["labeling"])
 
     # 24616531 (Mommen): EThcD fragmentation

@@ -1353,7 +1353,7 @@ def export_training_corpus(
 
     samples_df = pd.read_parquet(samples_file)
     clear_ambiguous_host_conditions(samples_df)
-    scope_sample_captures(samples_df)
+    scope_sample_captures(samples_df, observations=obs_file)
     refresh_allele_pairing_status(samples_df)
     if "expression_tier" in samples_df.columns:
         samples_df = coalesce_verified_alias_pair(

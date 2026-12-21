@@ -1814,7 +1814,7 @@ def build_samples_table(
     if include_curated_conditions:
         from .ms_capture import scope_sample_captures
 
-        scope_sample_captures(result)
+        scope_sample_captures(result, observations=obs, sample_ids=sample_ids)
     return result.reset_index(drop=True)
 
 
@@ -2500,7 +2500,10 @@ def load_samples_index(
     from .ms_capture import scope_sample_captures
 
     clear_ambiguous_host_conditions(df)
-    scope_sample_captures(df)
+    ms_path = path.with_name("mhc_ligand_ms_observations.parquet")
+    scope_sample_captures(
+        df, observations=ms_path if ms_path.exists() else path.with_name("observations.parquet")
+    )
     refresh_allele_pairing_status(df)
     if "antigen_expression_mode" not in df:
         df["antigen_expression_mode"] = "unknown"

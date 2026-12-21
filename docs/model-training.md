@@ -83,6 +83,10 @@ equalities with `allow_censored=False` keeps none. Seven additional
 upper bounds from the IEDB API belong to unresolved targets. They remain
 `provider_only` pending a visual check of Table 3. The two point controls
 1356328 and 1356351 retain their blank deposited operators too.
+The 2.179.0 review compared the API and indexed table text again.
+All 308 values agree after conversion. Of the deposited signs, 210 are
+strict lower bounds and 98 are missing. Neither the seven disputed signs
+nor the two controls qualify as explicit equalities.
 
 Requalify the original input after upgrading. A fresh export can rebalance
 other study partitions when a new paper enters. Use the same frozen
@@ -942,6 +946,49 @@ single genotypes occur in multiple specimens. In particular, a host typed
 only as `BoLA-DRB3*010:01` cannot establish a PBMC_OVA assignment.
 Legacy readers clear the unsupported condition and preserve the stored
 sample key for joins. Rebuild to regenerate sample IDs.
+
+### Antibody, matrix and readout roles
+
+From 2.179.0 a reviewed capture applies to the reported class and species,
+and where required to a specific source, material, locus or assay.
+The [reviewed rules](https://github.com/pirl-unc/hitlist/blob/main/hitlist/data/ms_capture_roles.yaml)
+identify the primary evidence. The acquisition registry retains the original
+study inventory. Use `capture_reference` and `capture_other_roles` to audit
+a decision. `capture_reported_reagent` preserves the reviewed wording and
+`mhc_restriction_evidence_code` preserves the provider's original claim.
+
+| `capture_status` | Interpretation |
+| --- | --- |
+| `antibody` | A supported clone is in `capture_clone`. |
+| `panel` | The preparation has multiple reagents. Treat the semicolon-delimited list as an unordered set. |
+| `tag_affinity` | Read `capture_tag` and `capture_matrix`. The antibody field is empty. |
+| `alternatives` | `capture_alternatives` lists possible reagents. No single reagent is established. |
+| `unresolved` | A reviewed study lacks a match at this level. |
+| Missing | This row has no applicable review. Earlier acquisition defaults may still be present. |
+
+For [PMID 35051231](https://pmc.ncbi.nlm.nih.gov/articles/PMC8806059/#sec021),
+the class II evidence says HB145. [ATCC HB-145](https://www.atcc.org/products/hb-145)
+identifies the hybridoma producing IVA12. The two identifiers remain separate
+in `capture_hybridoma` and `capture_clone`. In [Figure 2a of PMID 29557506](https://link.springer.com/article/10.1007/s00401-018-1836-9/figures/2)
+class II uses L243 and Tü39 together. The [sequential captures in PMID 40684438](https://pmc.ncbi.nlm.nih.gov/articles/PMC12624573/#S26)
+have explicit `capture_order`. Use the observation's clone when one sample
+spans several stages. The parent `ip_antibody` is blank in that case.
+
+Count the original observation once. For [Table S7 of PMID 32387766](https://ars.els-cdn.com/content/image/1-s2.0-S0161589020300559-mmc7.xlsx),
+`capture_source_cells` lists every matching FDR1 and FDR5 sheet and cell.
+The 3,832 identifiers present on both FDR5 sheets keep both links. The
+clone describes the deposited assay. The identity check uses the assay ID,
+material, modifications and evidence code. For [PMID 32350084](https://doi.org/10.4049/jimmunol.2000192),
+`capture_source_materials` preserves each named cell line, including comments
+spanning EBV-LCLs and K562 constructs. Multiple names do not create new rows.
+
+For [PXD025877](https://www.ebi.ac.uk/pride/ws/archive/v2/projects/PXD025877),
+the project supports the class II locus-to-clone mapping. Only 30 of 193 primary
+files have a [community SDRF](https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/08/PXD025877/PXD025877_community_annotated.sdrf.tsv)
+match. The 163 unmatched files and the lack of assay-to-file links preclude
+propagating DR instrument metadata to all observations. Likewise, the
+[new and reused material in PMID 31848261](https://pmc.ncbi.nlm.nih.gov/articles/PMC7000122/#sec8)
+requires acquisition lineage before assigning individual protocols.
 
 ### Sequential capture on pooled class II specimens
 

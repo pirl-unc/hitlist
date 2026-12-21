@@ -5922,8 +5922,11 @@ def _legacy_is_binding_assay(
 def _clear_curation_caches() -> None:
     """Reload file-backed curation and its derived annotations on the next build."""
     from .cell_name_parser import _load_registry
+    from .ms_capture import _membership_table, _reviews
 
     for cached in (
+        _reviews,
+        _membership_table,
         load_pmid_overrides,
         load_ms_acquisition,
         ms_excluded_pmids,

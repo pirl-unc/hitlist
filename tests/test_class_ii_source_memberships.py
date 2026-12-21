@@ -223,11 +223,11 @@ def test_whole_study_memberships_through_training(tmp_path, monkeypatch):
     assert set(obs[dr].sample_id).isdisjoint(obs[~dr].sample_id)
     assert obs[dr].sample_id.nunique() == 6
     assert obs[~dr].sample_id.nunique() == 22
-    assert (
-        samples[samples.sample_id.isin(obs[~dr].sample_id)]
-        .ip_antibody.eq("streptavidin (MAPTAC)")
-        .all()
-    )
+    maptac = samples[samples.sample_id.isin(obs[~dr].sample_id)]
+    assert len(maptac) == 22
+    assert maptac.ip_antibody.eq("").all()
+    assert maptac.capture_tag.eq("MAPTAC").all()
+    assert maptac.capture_matrix.eq("streptavidin").all()
     selection = prepare_ms_training_data(obs[dr], mhc_class="II")
     assert len(selection.accepted) == 8469 and selection.excluded.empty
     assert selection.accepted.candidate_bag_status.eq("sample_candidate_bag").all()
