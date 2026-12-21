@@ -8,6 +8,7 @@ import re
 from functools import cache
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from .curation_yaml import load_curation_yaml
@@ -35,6 +36,7 @@ _CHECKS = (
     "is_predicted_restriction",
     "restriction_evidence",
 )
+_SCORES = ("source_pep", "source_score", "source_delta_score", "source_localization_probability")
 _OUTPUT = (
     *_IDENTITY,
     *_CONTEXT,
@@ -42,6 +44,9 @@ _OUTPUT = (
     "cell_name",
     "mhc_restriction_evidence_code",
     "match_status",
+    "material_match",
+    "role",
+    *_SCORES,
     "observation_sheet",
     "observation_row",
     "source_form",
@@ -106,6 +111,160 @@ def _molecule(token):
     return first + "".join("/" + part.removeprefix("HLA-") for part in other)
 
 
+CONFIDENCE_INPUTS = (*_IDENTITY, *_CHECKS)
+_CONFIDENCE_DEFAULTS = {
+    "ms_pep": float("nan"),
+    "ms_localization_probability": float("nan"),
+    "ms_id_evidence": "unreported",
+    "ms_confidence_source": "",
+}
+CONFIDENCE_COLUMNS = tuple(_CONFIDENCE_DEFAULTS)
+
+
+@cache
+def _form_index(pmid):
+    forms = _table(_reviews()[pmid]["forms"], "form_id")
+    for form in forms.values():
+        for key in _SCORES:
+            form[key] = float(form[key])
+    return forms
+
+
+def _origin(review, sample, label):
+    """Resolve the published arm, independently of the IEDB cell description."""
+    origin = review["origins"][sample["typing_sheet"]].copy()
+    captures = origin.pop("captures", {})
+    hold = origin.pop("inventory_holds", {}).get(label)
+    if captures:
+        origin.update(captures[label.rsplit("_", 1)[1]])
+    if hold:
+        # Keep the S1 scope, but do not borrow a clone or instrument from
+        # another donor, a similarly named file or the other capture arm.
+        for key in ("capture_clone", "capture_catalog", "capture_reference", "instrument"):
+            origin.pop(key, None)
+        origin["instrument_scope"] = hold
+    return origin
+
+
+def load_ms_source_memberships(pmid: int, *, role: str = "discovery") -> pd.DataFrame:
+    """Read one row per reported form and sample, including unlinked forms.
+
+    The key is (pmid, role, observation_row, source_sample). Scores describe
+    the whole published form row. An instrument at project or arm scope
+    cannot establish the raw file for that form. Validation is opt-in.
+    """
+    if role not in {"discovery", "validation"}:
+        raise ValueError("Select discovery or validation")
+    study = _reviews()[pmid]
+    review = study["reanalysis"]
+    books = study["workbooks"]
+    sheet = books["observations"]["sheet"] if role == "discovery" else review["validation_sheet"]
+    samples, _ = _index(pmid)
+    rows = []
+    for key, form in _form_index(pmid).items():
+        arm, number = key.split(":")
+        if arm != role:
+            continue
+        for label in _tokens(form["source_samples"]):
+            sample = samples[label]
+            if (sample["typing_sheet"] == review["validation_sheet"]) != (role == "validation"):
+                raise ValueError(f"Cross-role source label {label}")
+            rows.append(
+                {
+                    "pmid": pmid,
+                    "role": role,
+                    "observation_sheet": sheet,
+                    "observation_row": int(number),
+                    **form,
+                    "source_sample": label,
+                    "typing_sheet": sample["typing_sheet"],
+                    "typing_row": sample["typing_row"] or None,
+                    "typing_raw": sample["typing_raw"] or None,
+                    "typing_url": books["typing"]["url"],
+                    "observation_url": books["observations"]["url"],
+                    **_origin(review, sample, label),
+                    "reanalysis_methods": review["methods"],
+                    "reanalysis_software": review["software"],
+                    "variable_modifications": review["variable_modifications"],
+                    "score_min": review["score_min"],
+                    "delta_score_min": review["delta_score_min"],
+                    "peptide_fdr_pct": review["peptide_fdr_pct"],
+                    "localization_exclusive_min": review["localization_exclusive_min"],
+                    "below_delta_min": form["source_delta_score"] < review["delta_score_min"],
+                    "evidence_kind": "ms_source_membership",
+                    "training_eligible": False,
+                }
+            )
+    result = pd.DataFrame(rows)
+    result["typing_row"] = result["typing_row"].astype("Int64")
+    return result
+
+
+def refresh_reanalysis_samples(samples: pd.DataFrame) -> None:
+    """Recompute the common search and remove obsolete study-wide acquisitions."""
+    from .curation import _replace_ms_values, load_ms_acquisition
+    from .export import _acq_record
+
+    if "pmid" not in samples:
+        return
+    for pmid in _reviews():
+        positions = np.flatnonzero(samples.pmid.isin([pmid, str(pmid)]).to_numpy())
+        if not len(positions):
+            continue
+        common = _acq_record({}, load_ms_acquisition()["pmids"][pmid])
+        if common is None:
+            raise ValueError(f"No shared reanalysis metadata for {pmid}")
+        for key, value in common.items():
+            if key in samples:
+                _replace_ms_values(samples, positions, key, pd.Series(value, index=positions))
+
+
+def attach_ms_confidence(frame: pd.DataFrame) -> None:
+    """Project reviewed discovery values in place, once per matching parent.
+
+    Keep unrelated evidence intact. Never transfer from a base-only join,
+    a partial modification match, or an external validation sheet.
+    """
+    from .curation import _replace_ms_values
+
+    for col, default in _CONFIDENCE_DEFAULTS.items():
+        if col not in frame:
+            frame[col] = default
+    if not set(_IDENTITY) <= set(frame):
+        return
+    fields = [field for field in CONFIDENCE_INPUTS if field in frame]
+    for pmid, study in _reviews().items():
+        keys = [pmid] if pd.api.types.is_numeric_dtype(frame.pmid) else [pmid, str(pmid)]
+        positions = np.flatnonzero(frame.pmid.isin(keys).to_numpy())
+        if not len(positions):
+            continue
+        _, assays = _index(pmid)
+        subset = frame.iloc[positions][fields].astype(object)
+        matched = []
+        for pos, row in zip(
+            positions, subset.where(subset.notna(), None).to_dict("records"), strict=True
+        ):
+            assay = assays.get(row["assay_iri"])
+            if assay and assay["material_match"] == "True" and _matches(row, assay, study):
+                matched.append((pos, assay))
+        if not matched:
+            continue
+        indices, records = zip(*matched, strict=True)
+        values = pd.DataFrame(
+            [
+                {
+                    "ms_pep": record["source_pep"],
+                    "ms_localization_probability": record["source_localization_probability"],
+                    "ms_id_evidence": "msms",
+                    "ms_confidence_source": f"{pmid}:S2:discovery:{record['observation_row']}",
+                }
+                for record in records
+            ]
+        )
+        for col in CONFIDENCE_COLUMNS:
+            _replace_ms_values(frame, list(indices), col, values[col])
+
+
 @cache
 def _index(pmid):
     study = _reviews()[pmid]
@@ -130,6 +289,14 @@ def _index(pmid):
             or (calls and not matched)
         ):
             raise ValueError(f"Inconsistent prediction evidence for {iri}")
+        if matched:
+            form = _form_index(pmid)["discovery:" + assay["observation_row"]]
+            if any(
+                assay[k] != form[k]
+                for k in ("source_form", "source_modified_sequence", "source_samples")
+            ):
+                raise ValueError(f"Conflicting discovery form for {iri}")
+            assay.update(form)
         assay["labels"] = labels
         assay["calls"] = {token: _molecule(token) for token in calls}
     return samples, assays
@@ -178,6 +345,9 @@ def _links(row, pmid, assay, samples, study):
         cell_name=assay["cell_name"],
         mhc_restriction_evidence_code=assay["mhc_restriction_evidence_code"],
         match_status=assay["match_status"],
+        material_match=assay["material_match"] == "True",
+        role="discovery" if assay["observation_row"] else None,
+        **{field: assay.get(field) for field in _SCORES},
         observation_sheet=books["observations"]["sheet"],
         observation_row=assay["observation_row"] or None,
         source_form=assay["source_form"] or None,

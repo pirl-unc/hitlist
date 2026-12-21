@@ -1806,6 +1806,8 @@ def export_training_corpus(
         modality_partition_counts["quantitative_ms"] = {}
 
     # 6. Stream-build & write lean ms_presentation.parquet from canonical MS observations + samples FK
+    from .ms_predictions import CONFIDENCE_COLUMNS, CONFIDENCE_INPUTS, attach_ms_confidence
+
     ms_keep_cols = [
         "provenance_id",
         "sample_id",
@@ -1847,14 +1849,18 @@ def export_training_corpus(
         "is_predicted_restriction",
         "restriction_evidence",
         "ms_confidence_tier",
-        "ms_id_evidence",
+        *CONFIDENCE_COLUMNS,
         "is_potential_contaminant",
         "contaminant_basis",
         "is_non_peptide_ligand",
     ]
     obs_avail = set(pq.read_schema(obs_file).names)
     obs_read_cols = [c for c in ms_keep_cols if c in obs_avail]
-    identity_context = [c for c in SAMPLE_KEY_COLUMNS if c in obs_avail and c not in obs_read_cols]
+    identity_context = [
+        c
+        for c in dict.fromkeys((*SAMPLE_KEY_COLUMNS, *CONFIDENCE_INPUTS))
+        if c in obs_avail and c not in obs_read_cols
+    ]
     obs_read_cols.extend(identity_context)
     n_ms_input = 0
     ms_exclusion_counts: Counter[str] = Counter()
@@ -1942,6 +1948,7 @@ def export_training_corpus(
                 pd.NA, index=chunk_df.index, dtype="string"
             )
         apply_ms_targets(chunk_df)
+        attach_ms_confidence(chunk_df)
         chunk_df = chunk_df.drop(columns=identity_context)
         keep_mask = pd.Series(True, index=chunk_df.index)
         non_peptide, discontinuous = peptide_exclusions(chunk_df)

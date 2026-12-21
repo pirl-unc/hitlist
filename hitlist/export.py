@@ -1387,6 +1387,79 @@ def _classify_instrument(instrument: str) -> str:
     return instrument  # return raw value if no match
 
 
+def _acq_record(primary: dict, fallback: dict) -> dict | None:
+    def _pick(field: str, default: str = "") -> str:
+        p_val = primary.get(field)
+        f_val = fallback.get(field)
+        if field == "search_modifications":
+            return serialize_search_modifications(p_val) or serialize_search_modifications(f_val)
+        p_str = str(p_val).strip() if p_val is not None else ""
+        f_str = str(f_val).strip() if f_val is not None else ""
+        if field in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS:
+            if p_str and p_str != "unknown":
+                return p_str
+            if f_str and f_str != "unknown":
+                return f_str
+            return "unknown"
+        return p_str or f_str or default
+
+    inst = _pick("instrument")
+    explicit_tier = primary.get("ms1_resolution_tier") or fallback.get("ms1_resolution_tier")
+    tier = classify_ms1_resolution_tier(inst, explicit_tier=explicit_tier)
+    s_eng = _pick("search_engine")
+    s_mods = _pick("search_modifications")
+    explicit_alk = primary.get("alkylation_state") or fallback.get("alkylation_state")
+    alk_state = classify_alkylation_state(s_mods, explicit_state=explicit_alk)
+    fdr_raw = _pick("fdr")
+    explicit_fdr_lvl = primary.get("fdr_level") or fallback.get("fdr_level")
+    fdr_min, fdr_max, fdr_tier, fdr_lvl = parse_fdr_metadata(
+        fdr_raw, explicit_level=explicit_fdr_lvl
+    )
+    faims_cv = _pick("faims_cv_voltages")
+    explicit_im = primary.get("ion_mobility_mode") or fallback.get("ion_mobility_mode")
+    im_mode = classify_ion_mobility_mode(
+        inst,
+        _pick("acquisition_mode"),
+        explicit_mode=explicit_im,
+        faims_cv_voltages=faims_cv,
+    )
+    rec = {
+        "instrument": inst,
+        "instrument_type": _classify_instrument(inst),
+        "instrument_family": classify_instrument_family(inst),
+        "ms1_resolution_tier": tier,
+        "fragmentation": _pick("fragmentation"),
+        "acquisition_mode": _pick("acquisition_mode"),
+        "ion_mobility_mode": im_mode,
+        "faims_cv_voltages": faims_cv,
+        "prep_protocol": _pick("prep_protocol", "unknown"),
+        "ip_antibody": _pick("ip_antibody"),
+        "labeling": _pick("labeling"),
+        "search_engine": s_eng,
+        "search_engine_family": classify_search_engine_family(s_eng),
+        "search_mode": _pick("search_mode", "unknown"),
+        "search_modifications": s_mods,
+        "alkylation_state": alk_state,
+        "fdr": fdr_raw,
+        "fdr_min_pct": float("nan") if fdr_min is None else fdr_min,
+        "fdr_max_pct": float("nan") if fdr_max is None else fdr_max,
+        "fdr_tier": fdr_tier,
+        "fdr_level": fdr_lvl,
+        "proteomics_accessions": _pick("proteomics_accessions"),
+        "search_database_scope": _pick("search_database_scope"),
+        "genomics_accessions": _pick("genomics_accessions"),
+    }
+    has_any = any(
+        (not pd.isna(v))
+        if c in _FLOAT_ACQUISITION_FIELDS
+        else (v not in ("", "unknown"))
+        if c in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS
+        else bool(v)
+        for c, v in rec.items()
+    )
+    return rec if has_any else None
+
+
 def _serialize_reference_proteomes(proteomes) -> str:
     """Serialize a list of ``reference_proteomes`` entries as a stable string.
 
@@ -3317,82 +3390,6 @@ def _run_curated_sample_attribution(
             "genomics_accessions",
         )
 
-        def _acq_record(primary: dict, fallback: dict) -> dict | None:
-            def _pick(field: str, default: str = "") -> str:
-                p_val = primary.get(field)
-                f_val = fallback.get(field)
-                if field == "search_modifications":
-                    return serialize_search_modifications(p_val) or serialize_search_modifications(
-                        f_val
-                    )
-                p_str = str(p_val).strip() if p_val is not None else ""
-                f_str = str(f_val).strip() if f_val is not None else ""
-                if field in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS:
-                    if p_str and p_str != "unknown":
-                        return p_str
-                    if f_str and f_str != "unknown":
-                        return f_str
-                    return "unknown"
-                return p_str or f_str or default
-
-            inst = _pick("instrument")
-            explicit_tier = primary.get("ms1_resolution_tier") or fallback.get(
-                "ms1_resolution_tier"
-            )
-            tier = classify_ms1_resolution_tier(inst, explicit_tier=explicit_tier)
-            s_eng = _pick("search_engine")
-            s_mods = _pick("search_modifications")
-            explicit_alk = primary.get("alkylation_state") or fallback.get("alkylation_state")
-            alk_state = classify_alkylation_state(s_mods, explicit_state=explicit_alk)
-            fdr_raw = _pick("fdr")
-            explicit_fdr_lvl = primary.get("fdr_level") or fallback.get("fdr_level")
-            fdr_min, fdr_max, fdr_tier, fdr_lvl = parse_fdr_metadata(
-                fdr_raw, explicit_level=explicit_fdr_lvl
-            )
-            faims_cv = _pick("faims_cv_voltages")
-            explicit_im = primary.get("ion_mobility_mode") or fallback.get("ion_mobility_mode")
-            im_mode = classify_ion_mobility_mode(
-                inst,
-                _pick("acquisition_mode"),
-                explicit_mode=explicit_im,
-                faims_cv_voltages=faims_cv,
-            )
-            rec = {
-                "instrument": inst,
-                "instrument_type": _classify_instrument(inst),
-                "instrument_family": classify_instrument_family(inst),
-                "ms1_resolution_tier": tier,
-                "fragmentation": _pick("fragmentation"),
-                "acquisition_mode": _pick("acquisition_mode"),
-                "ion_mobility_mode": im_mode,
-                "faims_cv_voltages": faims_cv,
-                "prep_protocol": _pick("prep_protocol", "unknown"),
-                "ip_antibody": _pick("ip_antibody"),
-                "labeling": _pick("labeling"),
-                "search_engine": s_eng,
-                "search_engine_family": classify_search_engine_family(s_eng),
-                "search_mode": _pick("search_mode", "unknown"),
-                "search_modifications": s_mods,
-                "alkylation_state": alk_state,
-                "fdr": fdr_raw,
-                "fdr_min_pct": float("nan") if fdr_min is None else fdr_min,
-                "fdr_max_pct": float("nan") if fdr_max is None else fdr_max,
-                "fdr_tier": fdr_tier,
-                "fdr_level": fdr_lvl,
-                "proteomics_accessions": _pick("proteomics_accessions"),
-                "search_database_scope": _pick("search_database_scope"),
-                "genomics_accessions": _pick("genomics_accessions"),
-            }
-            has_any = any(
-                (not pd.isna(v))
-                if c in _FLOAT_ACQUISITION_FIELDS
-                else (v not in ("", "unknown"))
-                if c in _UNKNOWN_DEFAULT_ACQUISITION_FIELDS
-                else bool(v)
-                for c, v in rec.items()
-            )
-            return rec if has_any else None
-
         # Never backfill study-level acquisition defaults onto fields where a
         # multi-arm PMID's curated ms_samples disagree (#18): an unresolved
         # multi-arm row was intentionally blanked by _consensus_meta().
@@ -4151,7 +4148,9 @@ def generate_observations_table(
             f"not exported: {sorted(shadows)}"
         )
     from .ms_capture import attach_ms_captures
+    from .ms_predictions import attach_ms_confidence
 
+    attach_ms_confidence(obs)
     attach_ms_captures(obs, export=True)
     result = obs
 

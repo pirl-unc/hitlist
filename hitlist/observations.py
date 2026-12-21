@@ -1265,11 +1265,17 @@ def _load_peptide_index(
     from .assays import assay_expression, can_filter_assay_iris
     from .bundle_tables import SAMPLE_KEY_COLUMNS
     from .ms_capture import CAPTURE_COLUMNS, CAPTURE_INPUTS, attach_ms_captures
+    from .ms_predictions import CONFIDENCE_COLUMNS, CONFIDENCE_INPUTS, attach_ms_confidence
     from .ms_targets import TARGET_INPUTS, apply_ms_targets, incoming_targets, target_index
 
     review_targets = index_name == "Observations" and can_filter_assay_iris(parquet_schema)
     identity_filters = []
 
+    restore_confidence = (
+        index_name == "Observations"
+        and "ms_localization_probability" not in parquet_columns
+        and (columns is None or bool(set(CONFIDENCE_COLUMNS).intersection(columns)))
+    )
     restore_captures = (
         index_name == "Observations"
         and "capture_status" not in parquet_columns
@@ -1494,6 +1500,8 @@ def _load_peptide_index(
                     kept.append(dep)
             if "sample_id" in kept:
                 kept.extend(c for c in SAMPLE_KEY_COLUMNS if c not in kept)
+        if restore_confidence:
+            kept.extend(c for c in CONFIDENCE_INPUTS if c not in kept)
         if restore_captures:
             kept.extend(c for c in ("pmid", *CAPTURE_INPUTS) if c not in kept)
         if restore_antigen:
@@ -1555,6 +1563,8 @@ def _load_peptide_index(
             apply_ms_targets(df)
             if mhc_class is not None:
                 df = df.loc[df["mhc_class"].isin(mhc_class_spellings(mhc_class))]
+        if restore_confidence:
+            attach_ms_confidence(df)
         restore_ms_restrictions(df)
         if restore_captures:
             attach_ms_captures(df, streaming=columns is not None)

@@ -85,6 +85,7 @@ MS_ONLY_COLUMNS: tuple[str, ...] = (
     "ms_psm_count",
     "ms_qvalue",
     "ms_pep",
+    "ms_localization_probability",
     "ms_confidence_source",
     "is_potential_contaminant",
     "contaminant_basis",

@@ -249,3 +249,132 @@ def test_no_training_inflation_or_genotype_rewrite(facts, reviews, tmp_path):
         allow_unpaired_class_ii_chains=True,
     )
     assert selection.accepted.empty and selection.excluded.empty
+
+
+def test_source_grain_and_acquisition_scope():
+    discovery = ms_predictions.load_ms_source_memberships(35494241)
+    assert discovery.role.eq("discovery").all() and not discovery.training_eligible.any()
+    assert len(discovery) == 4868 and discovery.source_sample.nunique() == 59
+    assert discovery.observation_row.nunique() == discovery.source_form.nunique() == 3717
+    assert discovery.source_form.str.upper().nunique() == 3670
+    assert discovery.groupby("observation_row").size().gt(1).sum() == 559
+    assert discovery.groupby("observation_row").source_pep.nunique().eq(1).all()
+    assert discovery.typing_row.notna().all()
+    assert not discovery.duplicated(["observation_row", "source_sample"]).any()
+    assert not discovery.below_delta_min.any()
+    assert set(discovery.original_project) == {"PXD012308", "MSV000083991"}
+    assert discovery.reanalysis_software.eq("MaxQuant 1.5.5.1 / Andromeda").all()
+    assert discovery.source_localization_probability.gt(0.75).all()
+    assert discovery.source_pep.min() == 9.7395e-82
+    assert discovery.drop_duplicates("observation_row").source_pep.gt(0.05).sum() == 2741
+
+    (bp,) = discovery.loc[discovery.observation_row.eq(1010)].itertuples()
+    assert bp.source_sample == "BP455_HLA-II" and bp.typing_row == 26
+    assert bp.capture_scope == "pan-HLA-II" and bp.capture_clone == "IVA12"
+    assert bp.capture_catalog == "HB-145" and bp.original_pmid == 31611696
+    assert bp.instrument == "Q Exactive" and bp.instrument_scope == "arm_inventory"
+    assert bp.peptide_fdr_pct == 5 and bp.localization_exclusive_min == 0.75
+    assert (bp.source_score, bp.source_delta_score) == (58.592, 25.646)
+    assert (bp.source_pep, bp.source_localization_probability) == (0.056611, 0.77888)
+
+    arms = discovery.drop_duplicates("source_sample").set_index("source_sample")
+    assert arms.loc["CD165_HLA-DR", "capture_clone"] == "LB3.1"
+    assert arms.loc["CD165_HLA-II", "capture_clone"] == "IVA12"
+    assert arms.loc["DRB10405", "instrument_scope"] == "project"
+    assert arms.loc["DRB10405", "project_alias"] == "PXD014293"
+    assert pd.isna(arms.loc["DRB10405", "capture_clone"])
+    for label in ["3947GA_HLA-DR", "CM647_HLA-II", "CM647_HLA-DR"]:
+        assert arms.loc[label, ["instrument", "capture_clone"]].isna().all()
+    assert arms.loc["3947GA_HLA-DR", "capture_scope"] == "HLA-DR"
+    assert arms.loc["3947GA_HLA-II", "instrument"] == "Q Exactive"
+
+
+def test_validation_labels_stay_in_their_own_sheet(reviews):
+    discovery = ms_predictions.load_ms_source_memberships(35494241)
+    external = ms_predictions.load_ms_source_memberships(35494241, role="validation")
+    assert len(external) == 159 and external.source_sample.nunique() == 7
+    assert external.observation_row.nunique() == 136
+    assert external.original_project.eq("PXD004746").all()
+    assert external.instrument.eq("LTQ Orbitrap Elite").all()
+    assert external.original_pmid.eq(28329770).all()
+    assert external[external.below_delta_min].observation_row.nunique() == 14
+    assert external.typing_row.isna().equals(external.source_sample.str.startswith("MCL034_rep"))
+    shared = set(external.source_form.str.upper()) & set(discovery.source_form.str.upper())
+    assert len(shared) == 8
+    assert reviews.role.dropna().eq("discovery").all()
+    with pytest.raises(ValueError, match="discovery or validation"):
+        ms_predictions.load_ms_source_memberships(35494241, role="all")
+
+
+def test_full_material_required_for_direct_confidence():
+    study = ms_predictions._reviews()[35494241]
+    raw = ms_predictions._table(study["assays"], "assay_iri")
+    frame = pd.DataFrame.from_dict(raw, orient="index")
+    frame["assay_iri"] = frame.index
+    frame["pmid"] = "35494241"
+    for field in ("source", "reference_iri", "mhc_class", "mhc_species"):
+        frame[field] = study[field]
+    ms_predictions.attach_ms_confidence(frame)
+    expected = frame.match_status.eq("site_matched") & ~frame.source_modified_sequence.str.contains(
+        "(ac)", regex=False
+    )
+    assert expected.sum() == 3719
+    assert frame.ms_pep.notna().equals(expected)
+    assert frame.ms_localization_probability.notna().equals(expected)
+    assert frame.ms_id_evidence.eq("msms").equals(expected)
+    assert frame.ms_confidence_source.ne("").equals(expected)
+    acetyl = _assay(frame, 21530796)
+    assert acetyl.ms_pep.isna().all()
+    source = expand_ms_prediction_evidence(acetyl)
+    assert source.source_pep.notna().all() and not source.material_match.any()
+
+
+def test_confidence_projection_and_duplicate_indices(facts, tmp_path):
+    from hitlist.dataset import dataset_snapshot
+    from hitlist.observations import load_ms_observations
+
+    bp = _assay(facts, 21531059).drop(columns="reported_mhc_name_raw")
+    records = pd.concat(
+        [bp, bp.assign(cell_name="other"), bp.assign(peptide_modifications="PHOS:S3"), bp]
+    )
+    records["ms_id_evidence"] = records.ms_id_evidence.astype("category")
+    records.to_parquet(tmp_path / "mhc_ligand_ms_observations.parquet", index=False)
+    with dataset_snapshot(directory=tmp_path):
+        narrow = load_ms_observations(columns=["ms_localization_probability"])
+        assert list(narrow) == ["ms_localization_probability"]
+        assert narrow.ms_localization_probability.dropna().tolist() == [0.77888, 0.77888]
+    for _ in range(2):
+        ms_predictions.attach_ms_confidence(records)
+        assert records.ms_pep.notna().tolist() == [True, False, False, True]
+        assert records.ms_pep.dropna().eq(0.056611).all()
+        assert records.ms_confidence_source.iloc[0] == "35494241:S2:discovery:1010"
+        assert records.ms_qvalue.isna().all() and records.ms_confidence_tier.eq("unreported").all()
+
+
+def test_stored_and_fresh_acquisition_agree():
+    from hitlist.export import generate_ms_samples_table
+    from hitlist.ms_capture import scope_sample_captures
+
+    samples = generate_ms_samples_table()
+    fresh = samples[samples.pmid.eq(35494241)].iloc[0]
+    assert fresh.search_engine == "MaxQuant;Andromeda"
+    assert "S/T/Y:Phosphorylation" in fresh.search_modifications
+    assert fresh.fdr_level == "peptide" and fresh.fdr_min_pct == fresh.fdr_max_pct == 5
+    assert fresh.instrument == fresh.ip_antibody == fresh.proteomics_accessions == ""
+    stale = {
+        "instrument": "LTQ Orbitrap Elite",
+        "instrument_type": "Orbitrap",
+        "instrument_family": "orbitrap",
+        "ms1_resolution_tier": "high_res",
+        "ip_antibody": "anti-FLAG",
+        "proteomics_accessions": "PXD004746",
+        "search_mode": "hybrid",
+        "search_engine": "SEQUEST;PEAKS;MaxQuant",
+        "search_engine_family": "mixed",
+        "search_modifications": "M:Oxidation;N-term:Acetylation",
+        "fdr_level": "unknown",
+    }
+    old = pd.DataFrame([stale, stale]).astype("category").assign(pmid=[35494241, 1])
+    scope_sample_captures(old)
+    for name, value in stale.items():
+        assert old[name].tolist() == [fresh[name], value]

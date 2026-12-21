@@ -48,9 +48,11 @@ boundaries:
     issue: "#1192"
     summary: >-
       Statistical confidence and identification evidence (ms_qvalue, ms_pep,
-      identification_qvalue, fdr_tier, ms_id_evidence, is_match_between_runs,
+      ms_localization_probability, identification_qvalue, fdr_tier, ms_id_evidence, is_match_between_runs,
       restriction_evidence, is_predicted_restriction) remain strictly separate
       from quantitative measurement values and qualitative positivity calls.
+      ms_pep is posterior error probability. ms_localization_probability
+      is the reported form localization probability. Neither is peptide FDR.
   numeric_provenance_1196:
     issue: "#1196"
     summary: >-

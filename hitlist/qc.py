@@ -2523,6 +2523,7 @@ def presto_readiness_audit(
         "ms_psm_count",
         "ms_qvalue",
         "ms_pep",
+        "ms_localization_probability",
     ]
     obs_cols = [c for c in wanted_obs if c in obs_schema]
     obs = pd.read_parquet(obs_p, columns=obs_cols)
@@ -2811,7 +2812,7 @@ def presto_readiness_audit(
         if "ms_psm_count" in obs.columns:
             pc_s = pd.to_numeric(obs["ms_psm_count"], errors="coerce")
             n_invalid_metadata_values += int((pc_s < 1).fillna(False).sum())
-        for prob_col in ("ms_qvalue", "ms_pep"):
+        for prob_col in ("ms_qvalue", "ms_pep", "ms_localization_probability"):
             if prob_col in obs.columns:
                 pv = pd.to_numeric(obs[prob_col], errors="coerce")
                 n_invalid_metadata_values += int(((pv < 0.0) | (pv > 1.0)).fillna(False).sum())

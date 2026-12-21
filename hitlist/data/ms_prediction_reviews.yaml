@@ -43,9 +43,69 @@
     - HEK293 cell (epithelial cell)
   source_conflicts:
     CM467 cell (B cell): CM647
+  forms:
+    file: ms_reanalysis_forms_35494241.csv.gz
+    sha256: 56f1c5bd9a62e3257e6882d06a405455c8fb67003c493b1ecc81240ce12f1759
+  reanalysis:
+    methods: https://pmc.ncbi.nlm.nih.gov/articles/PMC9051626/#sec4.3.1
+    software: MaxQuant 1.5.5.1 / Andromeda
+    database: UniProt UP000005640, March 2017, reviewed canonical sequences without isoforms
+    n_reference_proteins: 21026
+    n_contaminant_proteins: 247
+    variable_modifications: "M:Oxidation;protein N-term:Acetylation;S/T/Y:Phosphorylation"
+    peptide_fdr_pct: 5
+    protein_fdr_applied: false
+    score_min: 40
+    delta_score_min: 10
+    localization_exclusive_min: 0.75
+    validation_sheet: Samples external validation
+    validation_typing_holds: [MCL034_rep1, MCL034_rep2]  # #1675
+    validation_delta_exceptions: [7, 15, 17, 30, 37, 42, 45, 54, 58, 68, 89, 103, 118, 136]
+    # S1 sheet determines origin. Instrument evidence is separate from capture.
+    origins:
+      Multiallelic samples:
+        original_pmid: 31611696
+        original_publication: https://doi.org/10.1038/s41587-019-0289-6
+        original_project: PXD012308
+        original_search: MaxQuant 1.5.5.1 / Andromeda
+        inventory_url: https://ftp.pride.ebi.ac.uk/pride/data/archive/2019/10/PXD012308/PXD012308_community_annotated.sdrf.tsv
+        inventory_sha256: 7b4b9f5de62f5f3c6b43b98844fd18ea71b93407486f69e67749e892e2a8af21
+        instrument: Q Exactive
+        instrument_scope: arm_inventory
+        captures:
+          HLA-II: {capture_scope: pan-HLA-II, capture_clone: IVA12, capture_catalog: HB-145, capture_reference: https://www.atcc.org/products/hb-145}
+          HLA-DR: {capture_scope: HLA-DR, capture_clone: LB3.1, capture_catalog: HB-298, capture_reference: https://www.atcc.org/products/hb-298}
+        inventory_holds:
+          CM647_HLA-DR: individual_conflict  # #1672
+          CM647_HLA-II: individual_conflict
+          3947GA_HLA-DR: missing_arm  # #1674
+      Monoallelic samples:
+        original_pmid: 31495665
+        original_publication: https://doi.org/10.1016/j.immuni.2019.08.012
+        original_project: MSV000083991
+        project_alias: PXD014293
+        original_search: Spectrum Mill
+        inventory_url: https://proteomecentral.proteomexchange.org/cgi/GetDataset?ID=PXD014293
+        instrument: Orbitrap Fusion Lumos
+        instrument_scope: project
+        capture_scope: monoallelic
+        capture_method: MAPTAC / streptavidin
+        capture_reference: https://ars.els-cdn.com/content/image/1-s2.0-S1074761319303632-mmc2.xlsx
+      Samples external validation:
+        original_pmid: 28329770
+        original_publication: https://doi.org/10.1038/nature21433
+        original_project: PXD004746
+        original_search: SEQUEST / PEAKS
+        inventory_url: https://ftp.pride.ebi.ac.uk/pride/data/archive/2017/03/PXD004746/Uploadedrawfilemappingtosample.txt
+        inventory_sha256: 3407c1dc4fab1469e98781508a780586b8291a0198a4a28f8eb0076d74f6b169
+        instrument: LTQ Orbitrap Elite
+        instrument_scope: project
+        capture_scope: HLA-DR
+        capture_clone: L243
+        capture_reference: https://doi.org/10.1038/nature21433
   samples:
     file: ms_prediction_samples_35494241.csv
-    sha256: 81e758548882594491425994107d854256ccd7d6ce39afe3869d00b8bbe3bc70
+    sha256: 16984cc967745228537d0c4e614dca90f320d619262295fcd4a2d12979e41ed4
   assays:
     file: ms_prediction_assays_35494241.csv.gz
-    sha256: f446d2597c7f8aa7a8bfc1d23674c62c1a6d2ad967e82f9df2b01d43d9978a63
+    sha256: 4b14859b1b1f416ceca718d12dac7569e0cda289cd0a1f8e56b109062f4ad3e0
