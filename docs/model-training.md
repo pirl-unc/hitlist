@@ -954,7 +954,8 @@ retain their own arm identifiers. The A375 column AA is outside the six
 source groups.
 
 All six sources retain `HLA class II` as the reported restriction.
-The candidate set carries `curated_sample_typing` and contains only DR
+The `mhc_capture_locus` field in `samples.parquet` records the documented
+`HLA-DR` capture. The candidate set carries `curated_sample_typing` and contains only DR
 alleles from the source group. See `mhc_genotype` in the curated MS sample
 table for the broader typing. Each PBMC `condition_reference` identifies
 the shared GSE103643 average across seven profiles. It provides no

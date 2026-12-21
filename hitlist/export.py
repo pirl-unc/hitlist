@@ -872,10 +872,9 @@ def _blank_arm_identity(meta: dict) -> dict:
         "sample_group",
         "condition_id",
         "mhc",
-        "mhc_basis",
+        *MHC_TYPING_COLUMNS,
         *ARM_SPECIFIC_CONDITION_COLUMNS,
         *ARM_SPECIFIC_SPECIES_CONTEXT_COLUMNS,
-        *MHC_GENOTYPE_COLUMNS,
     ):
         if col in meta:
             meta[col] = False if col in _BOOL_META_COLS else ""
@@ -3950,7 +3949,8 @@ def generate_observations_table(
         .where(~(still_empty & _has_candidates), "class_pool")
         .astype(str)
     )
-    _pat_target["mhc_basis"] = _pat_target["mhc_basis"].where(~still_empty, "")
+    for field in ("mhc_basis", "mhc_capture_locus"):
+        _pat_target[field] = _pat_target[field].where(~still_empty, "")
 
     # --- Provenance: how was each row matched? ---
     _pmid_counts = samples.groupby("pmid").size()
@@ -5398,6 +5398,7 @@ def expand_condition_memberships(
         "is_control_arm",
         "mhc",
         "mhc_basis",
+        "mhc_capture_locus",
         *[c for c in CONDITION_COLUMNS if c != "condition_id"],
     ]
     out_cols = [

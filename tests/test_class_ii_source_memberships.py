@@ -8,6 +8,7 @@ import pytest
 from hitlist.assays import annotate_assays
 from hitlist.builder import _drop_short_mhc2_rows
 from hitlist.bundle_tables import _compute_sample_ids_with_patterns, build_samples_table
+from hitlist.curation import load_pmid_overrides, sample_mhc_metadata
 from hitlist.export import attribute_observation_condition_patterns
 from hitlist.mhc_genotypes import annotate_allele_set_quality, recover_bundle_allele_sets
 from hitlist.model_training import prepare_ms_training_data
@@ -29,6 +30,32 @@ _GROUPS = {
 
 def _entries():
     return [e for e in load_supplementary_manifest() if e["pmid"] == 31495665]
+
+
+def test_single_locus_capture_preserves_broader_typing():
+    samples = load_pmid_overrides()[31495665]["ms_samples"]
+    scoped = {s["sample_label"]: s for s in samples if s.get("mhc_capture_locus")}
+    assert set(scoped) == {label for label, _ in _GROUPS.values()}
+    for sample in scoped.values():
+        assert sample_mhc_metadata(sample)["mhc_capture_locus"] == "HLA-DR"
+        assert set(sample["mhc"].split()) == {
+            allele for allele in sample["mhc_genotype"].split() if allele.startswith("HLA-DR")
+        }
+    lung = scoped["lung tissue (HLA-DR)"]
+    assert {"HLA-DQB1*02:01", "HLA-DPA1*01:03"} <= set(lung["mhc_genotype"].split())
+    for change in [
+        {"mhc": lung["mhc"].split(" ", 1)[1]},  # drop one of two DRB1 calls
+        {"mhc": lung["mhc"] + " HLA-DQB1*02:01"},
+        {"mhc_capture_locus": "HLA-DRB1"},
+        {"mhc_capture_locus": "HLA-DQ"},
+        {"mhc_basis": "partial_subset"},
+        {"ip_antibody": ""},
+        {"condition_reference": ""},
+        {"condition_evidence": "curated_text"},
+        {"mhc_genotype": ""},
+    ]:
+        with pytest.raises(ValueError, match="mhc_capture_locus"):
+            sample_mhc_metadata({**lung, **change})
 
 
 @pytest.mark.integration
@@ -189,12 +216,14 @@ def test_whole_study_memberships_through_training(tmp_path):
     assert facts.split_partition.nunique() == 1
     dims = pd.read_parquet(dest / "samples.parquet").set_index("sample_label")
     assert dims.experimental_origin_ids.nunique() == 28
+    assert dims.mhc_capture_locus.fillna("").value_counts().to_dict() == {"": 22, "HLA-DR": 6}
     dr_facts = facts[facts.sample_id.isin(obs[dr].sample_id)]
     assert dr_facts.mhc_restriction.eq("HLA class II").all()
     assert dr_facts.assay_location_in_reference.nunique() == 8469
     assert dr_facts.mhc_allele_provenance.eq("curated_sample_typing").all()
     for label, count in _GROUPS.values():
         sample = dims.loc[label]
+        assert sample.mhc_capture_locus == "HLA-DR"
         rows = dr_facts[dr_facts.sample_id.eq(sample.sample_id)]
         assert len(rows) == sample.n_rows == count
         assert rows.mhc_allele_set.eq(sample.mhc_allele_set).all()

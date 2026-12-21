@@ -29,6 +29,12 @@
   Check formatting, lint, strict docs, 71 focused tests and both full
   study integration tests.
 
+- [x] Resolve #1657 from the corpus test. Represent reviewed single-locus
+  capture explicitly on the six DR samples. Preserve full cellular typing.
+  Require primary evidence and all and only the typed candidates for that
+  locus. Keep the check for pan-class samples. Test positive and negative
+  cases and verify the field in the rebuilt sample and training dimensions.
+
 Gate merge on the full local suite and CI. Verify the clean-main build,
 publish both distributions and record public download checks in the PR.
 
@@ -39,6 +45,11 @@ samples with both chains listed separately contain 10,318. All 13
 complete and nine pooled labels remain as recorded. The same fix
 corrects both-chain labels on 10,271 rows from nine mouse samples.
 The projection and fresh training exports agree for both snapshots.
+
+The original corpus guard flagged broader lung and spleen genotypes.
+With explicit capture scope, 121 focused tests and both integration
+tests passed. Six sample and training rows report HLA-DR capture.
+The other 22 rows have no single-locus claim.
 
 The registered Data S1 SHA-256 matched. All A–V pairs of named column
 and retained identifier match the original workbook, with no changes

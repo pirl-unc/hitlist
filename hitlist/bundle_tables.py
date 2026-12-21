@@ -168,6 +168,7 @@ SAMPLE_CONDITION_COLUMNS: tuple[str, ...] = (
     "faims_cv_voltages",
     "prep_protocol",
     "ip_antibody",
+    "mhc_capture_locus",
     "labeling",
     "search_engine",
     "search_engine_family",

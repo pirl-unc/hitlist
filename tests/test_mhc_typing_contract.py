@@ -327,7 +327,9 @@ def test_no_sample_drops_an_assayed_locus_its_own_typing_reports():
     """A candidate list narrower than the cell's typing at the assayed class
     means ligands from the missing locus can never match their own sample —
     the #565 shape. ``selected_restriction`` is exempt by definition: there
-    the experiment, not the typing, chose the molecules.
+    the experiment, not the typing, chose the molecules. A documented
+    single-locus IP (#1657) covers only the genes at the captured locus.
+    Without that evidence the whole class is checked as before.
 
     Read its coverage honestly before trusting it as a corpus-wide guard: it
     can only compare samples that carry *both* a candidate list and an
@@ -349,6 +351,10 @@ def test_no_sample_drops_an_assayed_locus_its_own_typing_reports():
                 continue
             evaluated += 1
             typed, candidates = (_assayed_loci(field, mhc_class) for field in (genotype, mhc))
+            if scope := sample.get("mhc_capture_locus"):
+                genes = curation._cached_parse(scope).gene_names
+                typed = {locus for locus in typed if locus.rsplit("-", 1)[-1] in genes}
+                assert typed and candidates == typed, (pmid, sample["sample_label"])
             if missing := typed - candidates:
                 findings.append((pmid, sample.get("sample_label", ""), sorted(missing)))
     assert findings == []

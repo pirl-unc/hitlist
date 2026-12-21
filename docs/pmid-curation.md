@@ -103,6 +103,7 @@ not have.
 | `n_samples` | Number of samples/replicates. (Use the `_samples` suffix — never a bare `n`.) |
 | `mhc` | Reported experimental MHC candidates (`HLA-A*…`, a space-joined list, or imprecise typing). May be a selected ligand restriction; never assume a complete cellular genotype. |
 | `mhc_basis` | `selected_restriction` or `sample_typing`; blank means this distinction has not been source-reviewed. `sample_typing` may cover only some loci. |
+| `mhc_capture_locus` | Optional canonical class II locus such as `HLA-DR` for a documented single-locus capture. Requires `sample_typing`, the antibody and a primary source reference. Include every typed candidate at that locus in `mhc`. Keep the full typing in `mhc_genotype`. |
 | `mhc_genotype` | Independently sourced cellular MHC typing at its reported molecular or serological precision, including documented transgenes and background alleles. Missing means unknown; never copied automatically from `mhc`. |
 | `mhc_genotype_cell` | One named cell line or donor to which that typing belongs. An antigen-source feeder and its presenting cell are distinct. |
 | `mhc_genotype_complete_loci` | Sorted, unique, semicolon-separated loci fully typed at the source's reported resolution. Blank means completeness is unknown. Unlisted loci are not negative evidence. |
