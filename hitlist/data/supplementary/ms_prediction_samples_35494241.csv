@@ -58,3 +58,10 @@ DRB30101,Monoallelic samples,24,DRB3_01_01,DRB3_01_01
 DRB30202,Monoallelic samples,25,DRB3_02_02,DRB3_02_02
 DRB40103,Monoallelic samples,26,DRB4_01_03,DRB4_01_03
 DRB50101,Monoallelic samples,27,DRB5_01_01,DRB5_01_01
+Jeko_1E8,Samples external validation,4,"DRB1_04_05, DRB4_01_03","DRB1_04_05, DRB4_01_03"
+MCL007,Samples external validation,5,"DRB1_01_01, DRB1_07_01, DRB4_01_03","DRB1_01_01, DRB1_07_01, DRB4_01_03"
+MCL008,Samples external validation,6,"DRB1_04_01, DRB1_13_01, DRB3_01_01 DRB4_01_03","DRB1_04_01, DRB1_13_01, DRB3_01_01 DRB4_01_03"
+MCL022,Samples external validation,7,"DRB1_01_03, DRB1_04_01, DRB4_01_03","DRB1_01_03, DRB1_04_01, DRB4_01_03"
+MCL030,Samples external validation,8,"DRB1_13_03, DRB3_01_01","DRB1_13_03, DRB3_01_01"
+MCL034_rep1,Samples external validation,,,
+MCL034_rep2,Samples external validation,,,

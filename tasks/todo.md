@@ -1,5 +1,48 @@
 # Active Hitlist Tasks
 
+## #1425 Class II acquisition and reanalysis confidence (2.182.0)
+
+- [x] Recheck Solleder, Racle, Abelin and Khodadoust citations and project
+  inventories. Separate original acquisition and search, common reanalysis,
+  and external validation. Verify capture, instrument and project evidence
+  independently, especially for BP455. Record discrepancies as issues.
+- [x] Rebuild a source-grain table from the pinned workbooks. Account for
+  all 3,717 discovery forms, 59 source labels and 559 shared forms. Link by
+  literal label and case-sensitive site key. Keep validation separate and
+  preserve sample ambiguity without manufacturing additional MS observations.
+- [x] Use shared metadata for the search and confidence roles. Keep PEP,
+  localization, score, delta score and peptide FDR distinct. Recover PEP
+  and localization for attested assay links, leaving weak matches on hold.
+  Correct the overbroad defaults on fresh builds and in both legacy bundles,
+  including dependent summaries, projections and exports.
+- [x] Verify 21531059 and overlapping validation bases, controls, source
+  joins and training conservation. Deliver a reusable offline audit, docs and
+  tests. Run format and lint. Track local and CI suites, clean-main
+  deployment and public package checks on the PR.
+
+### Review
+
+- Matched 3,717 discovery forms to 4,868 literal memberships and kept 136
+  validation forms with 159 memberships separate, including eight shared
+  bases. Checked all four S2 scores against the source cells. Rebuilt all
+  three bundled tables byte for byte from the full local IEDB CSV and
+  pinned supplements.
+- The inventory supports 32 of 35 Racle arms. Hold the two CM647 inventory
+  links (#1672), 3947GA DR (#1674) and the MCL034 replicate typings
+  (#1675). Retain and flag 14 external delta scores below 10.
+- Matched all modifications on 3,719 of 3,957 parents. Withhold 15 extra
+  acetylations (#1676), 205 base-only and 18 ambiguous matches. The same
+  probabilities and locators survive both scanner-derived exports, v12/v13
+  projections, training tables and re-exports. The 10,350 comparisons
+  stay outside training.
+- Verified unchanged assay selection per snapshot and per fresh export.
+  The 42 archived sample IDs and 41 freshly computed ones predate this
+  change. The current scan lacks 566 older reference cell line assignments.
+  Both archived sample dimensions now agree on the shared reanalysis.
+- Offline audit, 34 focused tests, 12 post-refactor regression tests,
+  formatting, lint and strict docs passed. Track the running full suite,
+  CI and clean-main publication checks on the PR.
+
 ## #1424 Paired class II predictions and sample evidence (2.181.0)
 
 - [x] Verify Solleder and Racle identities with NCBI, pin hashes and sheet

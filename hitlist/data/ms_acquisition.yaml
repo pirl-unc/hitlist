@@ -2904,15 +2904,15 @@ pmids:
     genomics_accessions: GSE172403
     source: ncbi_pmc_html:PMC9117146
   35494241:
-    instrument: LTQ Orbitrap Elite
-    ip_antibody: anti-FLAG
-    search_engine: SEQUEST;PEAKS;MaxQuant
-    search_mode: hybrid
-    search_modifications: M:Oxidation;N-term:Acetylation
+    # Only the common reanalysis belongs here. Original acquisition and
+    # external validation are scoped by S1/S2 in ms_prediction_reviews.yaml.
+    search_engine: MaxQuant;Andromeda
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation;S/T/Y:Phosphorylation
     fdr: 5%
-    proteomics_accessions: PXD004746
+    fdr_level: peptide
     search_database_scope: canonical_reference
-    source: pride_verified:PXD004746
+    source: https://pmc.ncbi.nlm.nih.gov/articles/PMC9051626/#sec4.3.1
   35561310:
     instrument: Orbitrap Fusion Lumos
     prep_protocol: acid_elution_ip

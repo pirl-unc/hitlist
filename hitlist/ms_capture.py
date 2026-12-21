@@ -501,6 +501,9 @@ def scope_sample_captures(
             if col not in samples:
                 samples[col] = pd.NA
         return
+    from .ms_predictions import refresh_reanalysis_samples
+
+    refresh_reanalysis_samples(samples)
     for positions, stages in _studies(samples):
         for field in ("ip_antibody", "proteomics_accessions", "mhc_capture_locus"):
             if field in samples:

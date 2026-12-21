@@ -1044,6 +1044,64 @@ three original workbooks in a local directory. Run
 Use the exact inputs recorded in `hitlist/data/ms_prediction_reviews.yaml`.
 The script checks all input hashes and prints the output digests.
 
+### Discovery, validation and MS confidence
+
+From 2.182.0, use the source memberships to recover every published form,
+including those with no unique IEDB match. Each row represents one S2 form
+and one contributing label. The score and probabilities describe the S2
+row as a whole. Count it once, even if several labels or predictions refer
+to it.
+
+```python
+from hitlist.ms_predictions import load_ms_source_memberships
+
+discovery = load_ms_source_memberships(35494241)
+validation = load_ms_source_memberships(35494241, role="validation")
+keys = ["pmid", "role", "observation_row", "source_sample"]
+origins = discovery[keys + ["original_pmid", "original_project",
+                            "capture_scope", "instrument", "instrument_scope"]]
+traced = review.merge(origins, on=keys, how="left", validate="many_to_one")
+forms = discovery.drop_duplicates(["pmid", "role", "observation_row"])
+```
+
+The discovery sheet contains 3,717 forms and 4,868 memberships across
+59 labels. The 559 shared forms each contribute one membership per label.
+The validation sheet contains 136 forms and 159 memberships across seven
+labels. Eight base sequences occur in both sheets. Keep the role in joins.
+
+| Source | Scope of evidence |
+| --- | --- |
+| [Racle, PXD012308](https://www.ebi.ac.uk/pride/archive/projects/PXD012308) | 23 samples with 35 DR or pan-class-II labels. The [file inventory](https://ftp.pride.ebi.ac.uk/pride/data/archive/2019/10/PXD012308/PXD012308_community_annotated.sdrf.tsv) records antibody and instrument by arm. |
+| [Abelin, MSV000083991 / PXD014293](https://proteomecentral.proteomexchange.org/cgi/GetDataset?ID=PXD014293) | 24 monoallelic labels. MAPTAC is tag affinity. Orbitrap Fusion Lumos is project metadata. |
+| [Khodadoust, PXD004746](https://www.ebi.ac.uk/pride/archive/projects/PXD004746) | External validation only. Both MCL034 replicates appear in the [file map](https://ftp.pride.ebi.ac.uk/pride/data/archive/2017/03/PXD004746/Uploadedrawfilemappingtosample.txt). S1 repeats rep1, so both typing links remain empty. Fourteen reported delta scores below 10 are flagged and retained ([#1675](https://github.com/pirl-unc/hitlist/issues/1675)). |
+
+For BP455, six files support the pan-class-II arm with [HB-145 / IVA12](https://www.atcc.org/products/hb-145)
+and Q Exactive family instrumentation. The arm inventory cannot identify
+the file for an individual peptide. The separate DR arms use [HB-298 / LB3.1](https://www.atcc.org/products/hb-298).
+The CM647 name conflict and the [missing 3947GA DR inventory](https://github.com/pirl-unc/hitlist/issues/1674)
+leave the instrument and clone empty on those labels. The paper's anti-FLAG
+reagent belongs to its binding assay.
+
+[Solleder's reanalysis](https://pmc.ncbi.nlm.nih.gov/articles/PMC9051626/#sec4.3.1)
+used MaxQuant 1.5.5.1 with Andromeda, variable phosphorylation of S/T/Y,
+methionine oxidation and protein N-terminal acetylation. The methods give
+a 5% peptide FDR, score ≥40, delta score ≥10 and phosphorylation localization
+>0.75. S2 column A labels the boundary as ≥0.75. All reported M values
+exceed 0.75. For 21531059 the posterior error probability (`ms_pep`, J)
+is 0.056611 and `ms_localization_probability` (M) is 0.77888. A PEP above
+0.05 is compatible with the study's peptide FDR. Neither is a q-value.
+
+The MS observations and new training exports carry both probabilities
+and `ms_confidence_source` for 3,719 matches to the full modified sequence.
+The locator `35494241:S2:discovery:1010` identifies a workbook row.
+The other 15 site matches have [additional terminal acetylation](https://github.com/pirl-unc/hitlist/issues/1676)
+in S2. Their `source_pep`, `source_localization_probability`, `source_score`
+and `source_delta_score` remain available in the comparison with
+`material_match=False`. No confidence value selects a donor or assigns
+a restriction. To refresh an older training DataFrame in memory, use
+`hitlist.ms_predictions.attach_ms_confidence(frame)` with the same input
+fields as the prediction comparison. Stored Parquet files stay unchanged.
+
 ### Patient MS detections and study targets
 
 In [PMID 41547362](https://doi.org/10.1016/S2352-3026(25)00323-0),

@@ -75,6 +75,92 @@ def _typing(source, book):
     return records
 
 
+def _confidence(source, books, samples, review):
+    """Keep every S2 row, even when no corresponding IEDB material is established."""
+    validation = review["validation_sheet"]
+    typing = defaultdict(list)
+    for number, row in _sheet(source, books["typing"], validation, 4):
+        if row[0]:
+            typing[row[0].strip()].append((number, *row[1:3]))
+    book = books["observations"]
+    exceptions = []
+    external = set()
+    forms = []
+    for role, sheet in (("discovery", book["sheet"]), ("validation", validation)):
+        rows = _sheet(source, book, sheet, 2)
+        if next(rows)[1][9:15] != (
+            "PEP",
+            "Score",
+            "Delta score",
+            "Localization prob",
+            "Sequence",
+            "Modified sequence",
+        ):
+            raise ValueError(f"Unexpected confidence headers in {sheet}")
+        for number, row in rows:
+            seq, names = row[:2]
+            pep, score, delta, localization, base, modified = row[9:15]
+            labels = names.split(", ")
+            if (
+                seq.upper() != base
+                or not modified
+                or len(labels) != len(set(labels))
+                or not 0 <= pep <= 1
+                or not review["localization_exclusive_min"] < localization <= 1
+                or score < review["score_min"]
+            ):
+                raise ValueError(f"Invalid source form in {sheet} row {number}")
+            if role == "validation":
+                external.update(labels)
+                if delta < review["delta_score_min"]:
+                    exceptions.append(number)
+            elif set(labels) - samples.keys() or delta < review["delta_score_min"]:
+                raise ValueError(f"Unexpected discovery evidence at row {number}")
+            forms.append(
+                {
+                    "form_id": f"{role}:{number}",
+                    "source_form": seq,
+                    "source_modified_sequence": modified,
+                    "source_samples": names,
+                    "source_pep": pep,
+                    "source_score": score,
+                    "source_delta_score": delta,
+                    "source_localization_probability": localization,
+                }
+            )
+    holds = {label for label in external if len(typing[label]) != 1}
+    if (
+        holds != set(review["validation_typing_holds"])
+        or exceptions != review["validation_delta_exceptions"]
+    ):
+        raise ValueError("Validation exceptions changed")
+    validation_samples = {}
+    for label in sorted(external):
+        if label in samples:
+            raise ValueError(f"Cross-role sample collision for {label}")
+        number, chains, candidates = ("", "", "") if label in holds else typing[label][0]
+        validation_samples[label] = {
+            "source_sample": label,
+            "typing_sheet": validation,
+            "typing_row": number,
+            "typing_raw": chains,
+            "predictor_list_raw": candidates,
+        }
+    return forms, validation_samples
+
+
+def _material_matches(record):
+    """Compare the entire submitted residue pattern with both S2 notations."""
+    sequence = list(record["peptide"])
+    for token in record["peptide_modifications"].split(";"):
+        kind, site = token.split(":")
+        if site[0] not in "STYM" or (site[0] == "M" and kind != "MULT"):
+            return False
+        sequence[int(site[1:]) - 1] += "(ox)" if site[0] == "M" else "(ph)"
+    modified = re.sub(r"p([STY])", r"\1(ph)", record["source_modified_sequence"])
+    return "_" + "".join(sequence) + "_" == modified
+
+
 def _forms(source, books, samples):
     calls = {}
     pred = books["predictions"]
@@ -156,6 +242,7 @@ def _review(rows, forms, study):
             record["match_status"] = "base_only"
         else:
             record["match_status"] = "ambiguous_base" if candidates else "unmatched"
+        record["material_match"] = len(matches) == 1 and _material_matches(record)
         yield record
 
 
@@ -188,7 +275,9 @@ def main():
     forms = _forms(args.workbooks, books, samples)
     rows = _bulk_rows(args.bulk_csv, args.pmid, study["bulk_sha256"])
     args.output.mkdir(exist_ok=True, parents=True)
-    _write(args.output, study["samples"], samples.values())
+    confidence, external = _confidence(args.workbooks, books, samples, study["reanalysis"])
+    _write(args.output, study["forms"], confidence)
+    _write(args.output, study["samples"], (samples | external).values())
     _write(args.output, study["assays"], _review(rows, forms, study))
 
 

@@ -1632,8 +1632,10 @@ def _build_observations(
     if obs_out is obs:
         obs_out = obs.copy()
     from .ms_capture import attach_ms_captures
+    from .ms_predictions import attach_ms_confidence
 
     obs_out["sample_id"] = pd.Categorical(precomputed_attribution[0].astype("string"))
+    attach_ms_confidence(obs_out)
     attach_ms_captures(obs_out)
     attach_observation_arm_linkage_from_patterns(
         obs_out,
