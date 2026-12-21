@@ -427,6 +427,7 @@ METHOD_REVIEW_REVISION = "binding_assay_method_reviews_v2"
 METHOD_REVIEW_LEDGER_SOURCE = files("hitlist").joinpath(
     "data/evidence_revisions/binding_assay_method_reviews.json"
 )
+METHOD_REVIEW_ADDITIONS = files("hitlist").joinpath("data/binding_method_reviews.yaml")
 METHOD_REVIEW_STATUSES: frozenset[str] = frozenset(
     {
         "not_source_reviewed",
@@ -464,6 +465,14 @@ def binding_method_review_contract(path=METHOD_REVIEW_LEDGER_SOURCE) -> dict:
     reviews = contract.get("reviews")
     if not isinstance(reviews, list) or not reviews:
         raise ValueError("Binding assay method review ledger missing reviews")
+    if path == METHOD_REVIEW_LEDGER_SOURCE:
+        additions = load_curation_yaml(METHOD_REVIEW_ADDITIONS)
+        if any(additions[k] != contract[k] for k in ("schema_version", "revision")):
+            raise ValueError("Incompatible binding method review additions")
+        if cited.keys() & additions["cited_protocols"].keys():
+            raise ValueError("Duplicate binding method citation")
+        cited.update(additions["cited_protocols"])
+        reviews.extend(additions["reviews"])
 
     seen_protocols: set[str] = set()
     seen_refs: set[str] = set()
@@ -570,11 +579,18 @@ def review_binding_assay_methods(df: pd.DataFrame, *, contract: dict | None = No
             in_panel = in_panel | (refs.eq("") & subs.isin(sub_set))
         if not in_panel.any():
             continue
-
-        matched_any = matched_any | in_panel
         tags_match = methods.eq(review["expected_assay_method"]) & endpoints.eq(
             review["expected_response_measured"]
         )
+        if review.get("expected_pmid"):
+            pmids = _pick_series(result, ("pmid",)).str.removesuffix(".0")
+            in_panel &= pmids.eq(str(review["expected_pmid"]))
+            if "source" in result:
+                in_panel &= _pick_series(result, ("source",)).eq(review["expected_source_dataset"])
+            tags_match &= _pick_series(result, ("measurement_units", "measurement_unit")).eq(
+                review["expected_measurement_unit"]
+            )
+        matched_any = matched_any | in_panel
         expected_substr = review.get("expected_comment_substring") or ""
         if has_comments_col and expected_substr:
             non_empty_comment = comments.str.strip().ne("")

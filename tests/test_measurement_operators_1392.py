@@ -46,13 +46,16 @@ def test_comparison_scope_and_held_out_rows():
     assert q.standardized_unit.eq(evidence.csv_unit.replace({"°C": "celsius"})).all()
     assert q.provider_measurement_inequality.eq(evidence.api_operator).all()
     assert q.reviewed_measurement_inequality.eq(evidence.reviewed_operator).all()
-    # Keep the original v12 comparison distinct from the ten source-only
-    # upper bounds recovered after #1470. Never invent a v12 value or split.
+    # Distinguish the frozen v12 comparison from additional source receipts
+    # (#1470, #1330). Never invent a v12 value or split.
     recovered = evidence.v12_split.eq("")
-    assert recovered.sum() == 10
+    assert recovered.sum() == 19
     assert evidence.loc[recovered, ["v12_operator", "v12_value", "v12_unit"]].eq("").all().all()
-    assert q.loc[recovered, "operator_review_status"].eq("provider_only").all()
-    assert q.loc[recovered, "provider_measurement_inequality"].eq("<").all()
+    bounds = recovered & evidence.review_status.eq("provider_only")
+    assert bounds.sum() == 17
+    assert q.loc[bounds, "provider_measurement_inequality"].eq("<").all()
+    assert set(q[recovered & ~bounds].index) == {"1356328", "1356351"}
+    assert q.loc[recovered & ~bounds, "operator_review_status"].eq("control").all()
     assert q.loc[recovered, "normalized_inequality"].eq("").all()
     q = q.loc[~recovered]
     evidence = evidence.loc[~recovered]

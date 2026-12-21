@@ -1925,3 +1925,12 @@ assay_id,reference_id,pmid,measurement_kind,csv_operator,csv_value,csv_unit,api_
 1772381,1017533,12161025,ic50,,500.0,nM,<,500.0,nM,,,,,provider_only,,"Table 1B, bP2 60–69, section 2.2 (verify printed glyph)"
 1772382,1017533,12161025,ic50,,1000.0,nM,<,1000.0,nM,,,,,provider_only,,"Table 1B, bP2 61–69, section 2.2 (verify printed glyph)"
 1772384,1017533,12161025,ic50,,64000.0,nM,<,64000.0,nM,,,,,provider_only,,"Table 1B, bP2 63–69, section 2.2 (verify printed glyph)"
+1356270,1003504,15915462,ic50,,50.0,nM,<,50.0,nM,,,,,provider_only,,Table 3 c3 HLA-DR3. API and indexed text agree on <. Hold for the printed page.
+1356327,1003504,15915462,ic50,,50.0,nM,<,50.0,nM,,,,,provider_only,,Table 3 c16 HLA-DR13. API and indexed text agree on <. Hold for the printed page.
+1356328,1003504,15915462,ic50,,50.0,nM,,50.0,nM,,,,,control,,Table 3 c17 HLA-DR1. Indexed point control. CSV and API leave the operator blank.
+1356329,1003504,15915462,ic50,,50.0,nM,<,50.0,nM,,,,,provider_only,,Table 3 c17 HLA-DR3. API and indexed text agree on <. Hold for the printed page.
+1356330,1003504,15915462,ic50,,500.0,nM,<,500.0,nM,,,,,provider_only,,Table 3 c17 HLA-DR7. API and indexed text agree on <. Hold for the printed page.
+1356331,1003504,15915462,ic50,,50.0,nM,<,50.0,nM,,,,,provider_only,,Table 3 c17 HLA-DR13. API and indexed text agree on <. Hold for the printed page.
+1356334,1003504,15915462,ic50,,500.0,nM,<,500.0,nM,,,,,provider_only,,Table 3 c18 HLA-DR7. API and indexed text agree on <. Hold for the printed page.
+1356335,1003504,15915462,ic50,,500.0,nM,<,500.0,nM,,,,,provider_only,,Table 3 c18 HLA-DR13. API and indexed text agree on <. Hold for the printed page.
+1356351,1003504,15915462,ic50,,500.0,nM,,500.0,nM,,,,,control,,Table 3 c22 HLA-DR13. Indexed point control. CSV and API leave the operator blank.

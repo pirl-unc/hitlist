@@ -1,5 +1,53 @@
 # Active Hitlist Tasks
 
+## #1330 Review class II source typing and measurement bounds (2.175.0)
+
+- [x] Verify the article and antibody citation with NCBI. Compare the
+  original IEDB reference 1003504, the API, both frozen bundles, and
+  both published tables. Reproduce the 308 unresolved targets.
+- [x] Record the four homozygous DRB1 source types in shared review
+  data. Scope every comparison to its original assay, reference, table,
+  class, serotype, endpoint, value and raw operator. Keep the source
+  genotype separate from target attribution. Resolve the DR1 group only.
+  Keep possible secondary DR loci for the other three groups as
+  uncertainty, without assigning additional alleles or duplicating rows.
+- [x] Preserve both the deposited detector and the paper's readout.
+  Record the seven strict API upper bounds and the two point controls
+  separately. Do not infer an operator from magnitude, grade or a blank.
+  Require a page image before treating the seven signs as adjudicated.
+- [x] Ensure the clean loader considers reviewed serotypes before its
+  resolution filter. Exercise raw and prequalified inputs, changed
+  receipts, upstream repairs, duplicate indexes and unrelated controls.
+  Compare training admissions, censoring policies and partitions in
+  both frozen replays and a new export. Leave frozen bundles unchanged.
+- [x] Document source evidence, bump the version and verify the
+  editable install, formatting, lint, strict docs and 60 focused tests.
+- [x] Recheck the pinned detector totals caught by integration CI.
+  The integration test passes locally with the original 18 and the
+  additional 308 checked by reference and all 308 assay IDs verified.
+
+Gate the merge on the full test suite and CI. Record release verification
+for the clean-main wheel and source archive in the PR.
+
+### Review
+
+All 308 deposited values match the indexed Tables 3 and 4 after unit
+conversion. DR1 adds 77 distinct assay IDs to class II in both replays,
+52 strict lower bounds and 25 with an unreported operator. Excluding
+blanks keeps 52. Explicit equality selection keeps zero. All other
+targets remain broad. Each retains the paper's source type. Recorded
+absorbance alongside the deposited fluorescence tag (#1653). Seven
+API upper bounds remain provider evidence pending visual review of
+Table 3 (#1330). Both controls retain their blank operators. No material
+or interval edits were inferred from indexed text (#1654).
+
+The v12 and v13 binding and affinity snapshots were left unchanged.
+With the same sample weights and all prior keys, admitting this paper
+places it in train and produces no within-export partition reuse.
+Rebalancing moves 136 and 139 other PMID keys respectively and 23
+fallback keys in each replay (#1282). Keep benchmark partitions fixed
+when comparing across versions.
+
 ## #1322 Correct reviewed binding restrictions (2.174.0)
 
 - [x] Verify PMID 29444872, DOI and PMCID through NCBI. Check the

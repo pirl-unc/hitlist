@@ -1,6 +1,7 @@
 """Binding protocol assertions retain their source and reporting scope."""
 
 import json
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -108,7 +109,10 @@ def test_binding_method_review_contract_and_representative_rows():
     contract = binding_method_review_contract()
     assert contract["revision"] == review.METHOD_REVIEW_REVISION
     assert "12135423" in contract["cited_protocols"]
-    assert sum(r["expected_ci_corpus_v4_rows"] for r in contract["reviews"]) == 27_891
+    # Later publication reviews do not claim membership in the v4 audit.
+    assert sum(r.get("expected_ci_corpus_v4_rows", 0) for r in contract["reviews"]) == 27_891
+    added = [r for r in contract["reviews"] if "expected_ci_corpus_v4_rows" not in r]
+    assert [r["cited_pmid"] for r in added] == ["15915462"]
 
     comment_dtu = (
         "In general, this data has been generated using a quantitative biochemical "
@@ -397,7 +401,21 @@ def test_real_corpus_binding_method_reviews_match_pinned_counts_and_keep_loci_un
     assert summary["n_rows"] == len(bdf)
     assert summary["by_status"]["source_method_conflict_submission_scope"] == 18_723
     assert summary["by_status"]["source_detector_conflict_submission_scope"] == 9_150
-    assert summary["by_status"]["source_detector_conflict_study_scope"] == 18
+    studies = reviewed.loc[
+        reviewed["method_review_status"].eq("source_detector_conflict_study_scope"),
+        ["reference_iri", "assay_iri"],
+    ]
+    godkin = "http://www.iedb.org/reference/1003504"
+    assert studies["reference_iri"].astype("string").value_counts().to_dict() == {
+        "http://www.iedb.org/reference/1021191": 18,
+        godkin: 308,
+    }
+    assert summary["by_status"]["source_detector_conflict_study_scope"] == len(studies)
+    table = pd.read_csv(Path(__file__).parent / "data/binding_restrictions_1330.csv", dtype=str)
+    expected_ids = table.filter(regex="_id$").to_numpy().ravel()
+    assert set(studies.loc[studies["reference_iri"].eq(godkin), "assay_iri"]) == {
+        f"http://www.iedb.org/assay/{assay_id}" for assay_id in expected_ids
+    }
     assert summary["by_status"].get("upstream_tag_changed_requires_rereview", 0) == 0
     assert summary["by_status"].get("uncataloged_citation_requires_review", 0) == 0
 
