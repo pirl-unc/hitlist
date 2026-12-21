@@ -1,0 +1,37 @@
+# Source-linked additions to the binding method ledger after the v4 audit.
+schema_version: 2
+revision: binding_assay_method_reviews_v2
+cited_protocols:
+  '15915462':
+    pmid: 15915462
+    citation: Godkin et al., Hepatology 2005, 41(6), 1383–1390
+    doi: 10.1002/hep.20716
+    publication_url: https://onlinelibrary.wiley.com/doi/pdfdirect/10.1002/hep.20716#page=3
+    source_locator: p. 1385, Peptide Binding Assays
+    detector: colorimetric_absorbance
+reviews:
+  - protocol_id: iedb:pmid:15915462:competition_absorbance:v1
+    issue: 1653
+    cited_pmid: '15915462'
+    source_locator: p. 1385, Peptide Binding Assays, Tables 3 and 4
+    scope_kind: iedb_literature_reference
+    evidence_scope: primary_methods
+    method_review_status: source_detector_conflict_study_scope
+    upstream_inconsistency_status: iedb_fluorescence_conflicts_with_published_absorbance
+    expected_source_dataset: iedb
+    expected_pmid: '15915462'
+    expected_assay_method: purified MHC/competitive/fluorescence
+    expected_response_measured: half maximal inhibitory concentration (IC50)
+    expected_measurement_unit: nM
+    reviewed_preparation: purified_mhc
+    reviewed_mechanism: competitive_binding_ic50
+    reviewed_detector: colorimetric_absorbance
+    resolved_assay_mechanism: competitive_binding_ic50
+    assay_calibration_group: purified_mhc_competitive_absorbance_ic50_pmid_15915462
+    references:
+      - reference_iri: http://www.iedb.org/reference/1003504
+        n_ci_corpus_v12_rows: 308
+        n_ci_corpus_v13_rows: 308
+    rationale: >-
+      The primary report specifies an absorbance readout at 492 nm.
+      Keep the deposited fluorescence label and the original IC50 values.

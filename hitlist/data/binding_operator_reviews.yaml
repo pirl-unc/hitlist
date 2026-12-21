@@ -1,8 +1,9 @@
 # #1392. csv_* is shared by the two agreeing public CSV snapshots.
 # API responses captured 2026-12-18 UTC. The upper-bound digest also matches 2026-12-17.
 # #1646 adds ten API upper bounds on short cells that had no v12 row.
-revision: iedb_operators_2026_12_20
-comparison_sha256: 1a0770547158aa6670a22c02371f0e2c6c99e3c033e7c6e7063b3506b62dd5b4
+# #1330 records seven additional API bounds and two point controls outside v12 affinity.
+revision: iedb_operators_2026_12_20_1330
+comparison_sha256: 1e26eb40c2280e53c6bc8ceb818d03a9f3e87949c3bad78d2b32123326b393a2
 sources:
   bulk_url: https://www.iedb.org/downloader.php?file_name=doc/mhc_ligand_full_single_file.zip
   frozen_csv_sha256: 95fbea01cedf3c2dc8127d62f628aaccf6090d10bd1f2ebcfc5d44717da7b3c3
@@ -28,6 +29,7 @@ sources:
     sample_audit/binding/cases.csv: cff3c0ff8adff82868d66c96141fb369c39470133666048db395ad97f61431f3
     source_recovery/binding/cases.csv: 93a64ddd72bfd8c473f6903e80326a020bc57206ac63a65ffb4e22c712056a32
 papers:
+  '15915462': https://onlinelibrary.wiley.com/doi/pdfdirect/10.1002/hep.20716#page=4
   '10352259': https://www.researchgate.net/publication/12947163_Highly_cross-reactive_T_cell_responses_to_myelin_basic_protein_epitopes_reveal_a_nonpredictable_form_of_TCR_degeneracy
   '10430937': https://pmc.ncbi.nlm.nih.gov/articles/PMC17775/#T4
   '10540322': https://www.academia.edu/23452094/H_2_class_I_knockout_HLA_A2_1_transgenic_mice_a_versatile_animal_model_for_preclinical_evaluation_of_antitumor_immunotherapeutic_strategies

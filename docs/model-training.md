@@ -51,6 +51,43 @@ records belong to HLA-DRB1*04:01. Each group keeps one exact IC50
 and four strict lower bounds. Both groups now belong to class II
 in new exports. The separate reference column adds no study observations.
 
+### Class II source typing
+
+From 2.175.0, `restriction_source_allele` records the source's published
+typing. Use `restriction_review_status` to distinguish what was measured
+from what was typed. For [IEDB reference 1003504](https://www.iedb.org/reference/1003504),
+[Godkin et al., Tables 3 and 4](https://onlinelibrary.wiley.com/doi/pdfdirect/10.1002/hep.20716)
+identify four DR sources. The antibody recognizes the
+[common DR alpha chain](https://pmc.ncbi.nlm.nih.gov/articles/PMC10320510/).
+Depending on the [DR haplotype](https://www.hla.alleles.org/pages/other/drb_haplotypes/),
+a second beta locus can therefore contribute to the measurement.
+
+| Deposited label | Published DRB1 type | Possible second locus | Review status | Eligible assays |
+| --- | --- | --- | --- | ---: |
+| DR1 | 01:01 | — | `source_supported` | 77 |
+| DR3 | 03:01 | DRB3 | `source_typing_only` | 0 |
+| DR7 | 07:01 | DRB4 | `source_typing_only` | 0 |
+| DR13 | 13:02 | DRB3 | `source_typing_only` | 0 |
+
+The DR1 attribution applies only to these assay IDs. The qualified
+allele set uses `sample_serotype_match` where provenance is present.
+For the remaining 231 measurements, `possible_secondary_drb_locus`
+records uncertainty. Each keeps its broad target and stays outside
+single-allele training. The raw fluorescence tag remains in `assay_method`.
+The paper's absorbance readout appears separately in `reviewed_detector`.
+
+With `mhc_class="II"`, the default affinity selection admits 52 strict
+lower bounds and 25 measurements with no reported operator. Setting
+`blank_inequality_policy="exclude"` keeps 52. Requiring explicit
+equalities with `allow_censored=False` keeps none. Seven additional
+upper bounds from the IEDB API belong to unresolved targets. They remain
+`provider_only` pending a visual check of Table 3. The two point controls
+1356328 and 1356351 retain their blank deposited operators too.
+
+Requalify the original input after upgrading. A fresh export can rebalance
+other study partitions when a new paper enters. Use the same frozen
+partition map for comparisons across model runs.
+
 ## Short class II binding review
 
 From 2.172.0, rebuild observations from registered sources with

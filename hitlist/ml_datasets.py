@@ -142,8 +142,6 @@ def load_binding_dataset(
         for flag in ("has_ptm", "is_potential_contaminant"):
             if flag in df.columns:
                 mask &= ~_bool_series(df, flag)
-        if "allele_resolution" in df.columns:
-            mask &= _str_series(df, "allele_resolution").eq("four_digit")
         df = df[mask].copy()
         if df.empty:
             return pd.DataFrame(columns=list(_BINDING_DATASET_COLUMNS))
@@ -154,7 +152,11 @@ def load_binding_dataset(
     if mhc_class is not None:
         qualified = qualified[qualified["mhc_class"].eq(mhc_class)]
     if clean:
-        qualified = qualified[qualified["restriction_review_status"].ne("comparison_mismatch")]
+        # A paper-specific review may resolve a deposited serotype.
+        keep = qualified["restriction_review_status"].ne("comparison_mismatch")
+        if "allele_resolution" in qualified:
+            keep &= _str_series(qualified, "allele_resolution").eq("four_digit")
+        qualified = qualified[keep]
     family = qualified["binding_endpoint_family"].astype("string").fillna("")
     std_unit = qualified["standardized_unit"].astype("string").fillna("")
     std_val = pd.to_numeric(qualified["standardized_value"], errors="coerce")

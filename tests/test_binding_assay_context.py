@@ -108,7 +108,10 @@ def test_binding_method_review_contract_and_representative_rows():
     contract = binding_method_review_contract()
     assert contract["revision"] == review.METHOD_REVIEW_REVISION
     assert "12135423" in contract["cited_protocols"]
-    assert sum(r["expected_ci_corpus_v4_rows"] for r in contract["reviews"]) == 27_891
+    # Later publication reviews do not claim membership in the v4 audit.
+    assert sum(r.get("expected_ci_corpus_v4_rows", 0) for r in contract["reviews"]) == 27_891
+    added = [r for r in contract["reviews"] if "expected_ci_corpus_v4_rows" not in r]
+    assert [r["cited_pmid"] for r in added] == ["15915462"]
 
     comment_dtu = (
         "In general, this data has been generated using a quantitative biochemical "
