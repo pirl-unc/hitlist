@@ -1,0 +1,76 @@
+# Study targets, distinct from both patient selections and measured peptidoforms.
+41547362:
+  reference_iri: http://www.iedb.org/reference/1047884
+  publication: https://doi.org/10.1016/S2352-3026(25)00323-0
+  supplement: https://ars.els-cdn.com/content/image/1-s2.0-S2352302625003230-mmc1.pdf
+  supplement_sha256: 182f2146b1250cfff77506980f6ccdeb70d6b6d5b6c7188d877f3f786ee85fea
+  table: Table S1
+  table_page: 10
+  figure: Figure S3
+  figure_page: 21
+  project: PXD059004
+  methods: Supplement pp. 3–6 and Figure S6, PRIDE study methods and community SDRF
+  expression: GSE305113
+  expression_scope: >-
+    Separate longitudinal single-cell RNA and TCR profiling, including expanded
+    cells. No matched quantitative expression for an individual elution.
+  scope: >-
+    The authors allow length variants for class II (Figure S6). Figure S3
+    records target detection. It cannot establish the exact eluted sequence,
+    allele or device. PRIDE specimen codes are not published UPNs. Use Table S1
+    sequences and inclusive coordinates. Printed lengths for P1II and P3II
+    disagree with those identities. Do not import controls or Figure S5 predictions.
+  acquisitions:
+    - instrument: Orbitrap Fusion Lumos
+      search_engine: SequestHT
+      workflow: Proteome Discoverer 1.4
+      fdr_pct: {I: 5, II: 1}
+    - instrument: timsTOF Pro
+      search_engine: MSFragger 4.0
+      workflow: FragPipe 21.1
+      fdr_pct: {I: 1, II: 1}
+  assay_method: cellular MHC/mass spectrometry
+  reported_class: I
+  reported_restriction: HLA class I
+  classes:
+    I: {restriction: HLA class I, evidence: W6/32}
+    II: {restriction: HLA class II, evidence: Tu39}
+  # Assay ID, Table S1 label, class, sequence, printed length.
+  targets:
+    - [28524764, P1A*02, I, ALHRPDVYL, 9]
+    - [28524765, P2A*02, I, TLDTSKLYV, 9]
+    - [28524766, P3A*02, I, VIAELPPKV, 9]
+    - [28524767, P1A*24, I, GYMPYLNRF, 9]
+    - [28524768, P2A*24, I, KYSKALIDYF, 10]
+    - [28524769, P3A*24, I, RHTGALPLF, 9]
+    - [28524770, P1B*07, I, LPRLEALDL, 9]
+    - [28524771, P2B*07, I, RPSNKAPLL, 9]
+    - [28524772, P3B*07, I, SPRVYWLGL, 9]
+    - [28524773, P1II, II, AKPEASFQVWNKDSSSKNLI, 19]
+    - [28524774, P2II, II, QPPDWLQGHYLVVRYEDL, 18]
+    - [28524775, P3II, II, YPDRPGWLRYIQRTPYSDG, 20]
+  # Figure order. The class I selections vary. The class II selections are shared.
+  # Each character describes one plotted MS cell. D = dark, U = unmarked,
+  # X = no MS. No immune-response column participates in this transcription.
+  shared_targets: [P1II, P2II, P3II]
+  patients:
+    UPN02: [[P1A*24, P2A*24, P3A*24], DUUDUU]
+    UPN04: [[P1A*02, P2A*02, P2B*07], DDDDUU]
+    UPN06: [[P1A*24, P2A*24, P3A*24], DDDUDU]
+    UPN07: [[P2A*02, P3A*02, P3B*07], DDUUDU]
+    UPN08: [[P1B*07, P2B*07, P3B*07], DDDUDU]
+    UPN09: [[P1A*02, P2A*02, P3A*02], DDDDUU]
+    UPN11: [[P1A*24, P2A*24, P3A*24], DDDUDU]
+    UPN12: [[P1A*02, P1B*07, P3B*07], DDDDUU]
+    UPN13: [[P1A*02, P2A*02, P3A*02], UDUUUD]
+    UPN14: [[P1B*07, P2B*07, P3B*07], DDDDDU]
+    UPN15: [[P1A*24, P2A*24, P3A*24], DDUUUU]
+    UPN16: [[P1B*07, P2B*07, P3B*07], DDDUDU]
+    UPN17: [[P1A*02, P2A*02, P3A*02], DDDUDD]
+    UPN18: [[P1B*07, P2B*07, P3B*07], DDDUUU]
+    UPN19: [[P1A*02, P2A*02, P3A*02], DDDUDD]
+    UPN20: [[P1A*02, P2A*02, P3A*02], DDDDUU]
+    UPN01: [[P1A*24, P2A*24, P3A*24], XXXXXX]
+    UPN03: [[P1A*24, P2A*24, P3A*24], XXXXXX]
+    UPN05: [[P1A*02, P2A*02, P3A*02], XXXXXX]
+    UPN10: [[P1A*02, P2A*02, P3A*02], XXXXXX]

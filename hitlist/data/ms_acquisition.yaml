@@ -3,6 +3,10 @@
 # Merged as a study-level fallback beneath hitlist/data/pmid_overrides.yaml
 # and per-arm ms_samples overrides. Never fabricates unknowns.
 pmids:
+  41547362:
+    proteomics_accessions: PXD059004
+    acquisition_mode: DDA
+    source: https://www.ebi.ac.uk/pride/archive/projects/PXD059004
   7604034:
     prep_protocol: acid_elution_ip
     source: ncbi_pmc_html:PMC41559

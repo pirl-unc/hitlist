@@ -183,6 +183,12 @@
     - {class: II, species: Homo sapiens, restriction: HLA-DQ, evidence: SPVL3, clone: SPV-L3, reported: SPVL3, locus: HLA-DQ, order: 2}
     - {class: II, species: Homo sapiens, restriction: HLA-DP, evidence: B7/21, clone: B7/21, locus: HLA-DP, order: 3}
     - {class: I, species: Homo sapiens, clone: W6/32, order: 4}
+41547362:
+  reference: https://ars.els-cdn.com/content/image/1-s2.0-S2352302625003230-mmc1.pdf#page=4
+  other_roles: PXD059004 describes the class II preparation as Tü39 and L243. The individual deposited assay names Tu39 only. The panel establishes no specific allele.
+  rules:
+    - {class: I, species: Homo sapiens, source: iedb, evidence: W6/32, clone: W6/32}
+    - {class: II, species: Homo sapiens, source: iedb, evidence: Tu39, clone: "Tü39;L243", reported: "Tü-39;L243"}
 42228098:
   reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC13277712/#sec2.3
   other_roles: "Equal-parts class II mixture. No individual locus attribution."

@@ -1059,6 +1059,7 @@ UNIT_QC_FLAGS: frozenset[str] = frozenset(
     {
         "",
         "unit_suspect_hours_as_minutes",
+        "unit_prefix_unverified",
         "upstream_unit_changed_requires_rereview",
     }
 )
@@ -1066,6 +1067,7 @@ UNIT_REVIEW_STATUSES: frozenset[str] = frozenset(
     {
         "not_unit_reviewed",
         "unit_suspect_hours_as_minutes",
+        "unit_prefix_unverified",
         "upstream_unit_changed_requires_rereview",
     }
 )
@@ -1177,6 +1179,11 @@ def review_binding_units(df: pd.DataFrame, *, registry: dict | None = None) -> p
             endpoint_match = pd.Series(True, index=result.index, dtype=bool)
 
         in_scope = in_ref & endpoint_match
+        if ids := review.get("assay_ids"):
+            iris = [f"http://www.iedb.org/assay/{i}" for i in ids]
+            in_scope &= _pick_series(result, ("assay_iri",)).isin(iris)
+            if "source" in result:
+                in_scope &= _pick_series(result, ("source",)).eq("iedb")
         if not in_scope.any():
             continue
 
@@ -1213,6 +1220,33 @@ def review_binding_units(df: pd.DataFrame, *, registry: dict | None = None) -> p
     result["unit_review_id"] = review_id_col
     result["unit_review_note"] = review_note
     return result
+
+
+def refresh_binding_units(df: pd.DataFrame) -> pd.DataFrame:
+    """Recheck assay-specific holds even on previously qualified inputs."""
+    if "unit_qc_flag" not in df:
+        return review_binding_units(df)
+    if "assay_iri" not in df:
+        return df
+    ids = [
+        f"http://www.iedb.org/assay/{aid}"
+        for review in binding_unit_review_registry()["reviews"]
+        for aid in review.get("assay_ids", ())
+    ]
+    positions = np.flatnonzero(df.assay_iri.isin(ids))
+    if len(positions):
+        reviewed = review_binding_units(df.iloc[positions])
+        matched = reviewed.unit_review_id.ne("").to_numpy()
+        if not matched.any():
+            return df
+        positions = positions[matched]
+        reviewed = reviewed.iloc[matched]
+        for field in UNIT_REVIEW_COLUMNS:
+            if field not in df:
+                df[field] = pd.Series("", index=df.index, dtype="string")
+            df[field] = df[field].astype("string")
+            df.iloc[positions, df.columns.tolist().index(field)] = reviewed[field].array
+    return df
 
 
 def summarize_binding_unit_reviews(df: pd.DataFrame) -> dict:

@@ -15,6 +15,7 @@ from .curation_yaml import load_curation_yaml
 RESTRICTION_REVIEW_COLUMNS = (
     "restriction_review_status",
     "restriction_review_id",
+    "restriction_review_locator",
     "restriction_source_allele",
     "possible_secondary_drb_locus",
 )
@@ -64,15 +65,39 @@ def _reviews() -> dict[str, dict]:
                 )
             ):
                 raise ValueError(f"Inconsistent restriction correction in {name}")
-            for assay_id, (sign, value) in group["assays"].items():
+            preparation = review.get("preparation")
+            if preparation and (
+                preparation != "purified_mhc"
+                or not review.get("expected_assay_method")
+                or target is None
+                or not target.restriction.endswith("/" + original.removeprefix("HLA-"))
+            ):
+                raise ValueError(f"Inconsistent purified target in {name}")
+            for assay_id, comparison in group["assays"].items():
+                sign, value, *materials = comparison
                 iri = f"http://www.iedb.org/assay/{assay_id}"
-                if iri in records or sign not in {"", "=", ">", "<", ">=", "<="} or value <= 0:
+                qualitative = review["endpoint"] == "qualitative_binding"
+                if (
+                    iri in records
+                    or sign not in {"", "=", ">", "<", ">=", "<="}
+                    or (
+                        qualitative
+                        and (not preparation or value is not None or sign or review["unit"])
+                    )
+                    or (not qualitative and (value is None or value <= 0))
+                    or len(materials) != int(bool(preparation))
+                    or (materials and not materials[0])
+                ):
                     raise ValueError(f"Invalid or repeated restriction review for {iri}")
                 records[iri] = {
                     "review_id": name,
                     "reference": review["reference_iri"],
                     "pmid": review["pmid"],
                     "locator": locator,
+                    "location": location,
+                    "preparation": preparation,
+                    "peptide": materials[0] if materials else "",
+                    "source_locator": review["publication_url"] + " " + location,
                     "endpoint": review["endpoint"],
                     "unit": review["unit"],
                     "method": review.get("expected_assay_method"),
@@ -98,6 +123,22 @@ def incoming_restriction_iris(mhc_class: str) -> list[str]:
 
 def _review_status(row: dict, rule: dict) -> str:
     target = rule["target"]
+    if rule["preparation"] and not (
+        row.get("assay_preparation") == rule["preparation"]
+        and row.get("assay_location_in_reference") == rule["location"]
+        and row.get("peptide") == rule["peptide"]
+        and not row.get("peptide_modifications")
+        and row.get("qualitative_measurement") == "Positive"
+    ):
+        return "comparison_mismatch"
+    if rule["value"] is None:
+        same_value = (
+            pd.isna(row.get("quantitative_value"))
+            and pd.isna(row.get("standardized_value"))
+            and not row.get("quantitative_measurement")
+        )
+    else:
+        same_value = row.get("quantitative_value") == row.get("standardized_value") == rule["value"]
     if not (
         row.get("pmid") in (rule["pmid"], str(rule["pmid"]))
         and rule["locator"].search(str(row.get("assay_location_in_reference")))
@@ -105,7 +146,7 @@ def _review_status(row: dict, rule: dict) -> str:
         and row.get("binding_endpoint_family") == rule["endpoint"]
         and row.get("measurement_units") == row.get("standardized_unit") == rule["unit"]
         and row.get("measurement_inequality") == row.get("normalized_inequality") == rule["sign"]
-        and row.get("quantitative_value") == row.get("standardized_value") == rule["value"]
+        and same_value
     ):
         return "comparison_mismatch"
 
@@ -114,7 +155,7 @@ def _review_status(row: dict, rule: dict) -> str:
     observed = (row.get("mhc_restriction"), row.get("mhc_class"))
     reported = (row.get("reported_mhc_restriction"), row.get("mhc_class_reported"))
     original = (rule["original"], rule["original_class"])
-    if row.get("reported_mhc_name_raw", reported[0]) != reported[0]:
+    if (row.get("reported_mhc_name_raw") or reported[0]) != reported[0]:
         return "comparison_mismatch"
     if target is None:
         return "source_typing_only" if observed == reported == original else "comparison_mismatch"
@@ -142,7 +183,8 @@ def review_binding_restrictions(frame: pd.DataFrame) -> None:
         return
     # Only materialize the small intersection. Use positions for repeated
     # indexes and expand categorical dictionaries only for new target labels.
-    rows = frame.iloc[positions].to_dict("records")
+    matched = frame.iloc[positions].astype(object)
+    rows = matched.where(matched.notna(), None).to_dict("records")
     columns = {name: idx for idx, name in enumerate(frame.columns)}
     for pos, row in zip(positions.tolist(), rows, strict=True):
         rule = reviews[row["assay_iri"]]
@@ -155,6 +197,7 @@ def review_binding_restrictions(frame: pd.DataFrame) -> None:
         status = _review_status(row, rule)
         frame.iat[pos, columns["restriction_review_status"]] = status
         frame.iat[pos, columns["restriction_review_id"]] = rule["review_id"]
+        frame.iat[pos, columns["restriction_review_locator"]] = rule["source_locator"]
         if status == "comparison_mismatch":
             continue
 

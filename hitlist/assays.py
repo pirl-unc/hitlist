@@ -37,6 +37,18 @@ _NON_MS_LIGAND_METHOD = r"edman|coelution|t cell recognition"
 _OBI_IRI = re.compile(r"https?://purl\.obolibrary\.org/obo/OBI_([0-9]+)")
 
 
+def can_filter_assay_iris(schema) -> bool:
+    """All-missing assay IDs can have Arrow null type in archived subsets."""
+    import pyarrow as pa
+
+    if "assay_iri" not in schema.names:
+        return False
+    dtype = schema.field("assay_iri").type
+    if pa.types.is_dictionary(dtype):
+        dtype = dtype.value_type
+    return pa.types.is_string(dtype) or pa.types.is_large_string(dtype)
+
+
 @lru_cache(maxsize=256)
 def assay_type_fields(raw: str) -> tuple[str | None, str | None]:
     """Keep the reported IRI and abbreviate only explicit OBI identifiers.

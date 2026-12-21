@@ -8,6 +8,19 @@ policy_note: >
   so downstream trainers can filter or run sensitivity analyses explicitly.
 
 reviews:
+  - review_id: "iedb:1000781:figure6:prefix:v1"
+    unit_qc_flag: unit_prefix_unverified
+    unit_review_status: unit_prefix_unverified
+    reference_iri: http://www.iedb.org/reference/1000781
+    assay_ids: [1409823, 1409827]
+    expected_measurement_kind: ic50
+    expected_measurement_unit: nM
+    conversion_policy: preserve_raw_do_not_convert
+    rationale: >-
+      PMID 10754321 Figure 6. The fivefold ratio agrees but the text
+      extraction loses unit prefix fidelity. Retain the two IEDB values
+      and exact operators. Hold quantitative training until the printed
+      axis can be verified independently of the construct identity.
   - review_id: "iedb:itopia_eds_ebola_1014192:half_life_hours_as_min:v1"
     unit_qc_flag: "unit_suspect_hours_as_minutes"
     unit_review_status: "unit_suspect_hours_as_minutes"

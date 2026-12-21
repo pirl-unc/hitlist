@@ -1262,7 +1262,13 @@ def _load_peptide_index(
             "rebuild with: hitlist build observations --force"
         )
 
+    from .assays import assay_expression, can_filter_assay_iris
+    from .bundle_tables import SAMPLE_KEY_COLUMNS
     from .ms_capture import CAPTURE_COLUMNS, CAPTURE_INPUTS, attach_ms_captures
+    from .ms_targets import TARGET_INPUTS, apply_ms_targets, incoming_targets, target_index
+
+    review_targets = index_name == "Observations" and can_filter_assay_iris(parquet_schema)
+    identity_filters = []
 
     restore_captures = (
         index_name == "Observations"
@@ -1283,7 +1289,7 @@ def _load_peptide_index(
         # normalizes to the requested class (#363 follow-up).
         from .curation import mhc_class_spellings
 
-        filters.append(("mhc_class", "in", mhc_class_spellings(mhc_class)))
+        identity_filters.append(("mhc_class", "in", mhc_class_spellings(mhc_class)))
     if species is not None:
         filters.append(("mhc_species", "==", normalize_species(species)))
     if source is not None:
@@ -1311,7 +1317,12 @@ def _load_peptide_index(
         ]
         # A typed empty predicate still reaches the normal derivation and
         # projection path, preserving the public schema when nothing matches.
-        filters.append(("mhc_restriction", "in", pa.array(matching, type=pa.string())))
+        if review_targets:
+            for target in target_index().values():
+                name = target["restriction"]
+                if name not in matching and resolve_allele_identity(name) in wanted_restrictions:
+                    matching.append(name)
+        identity_filters.append(("mhc_restriction", "in", pa.array(matching, type=pa.string())))
     if peptide is not None:
         # An untyped empty list becomes Arrow null, which cannot bind to a
         # large_string peptide column. An empty query must match zero rows.
@@ -1464,6 +1475,25 @@ def _load_peptide_index(
             for dep in ("pmid", "condition_id", "mhc_allele_set", "host_mhc_types"):
                 if dep not in kept:
                     kept.append(dep)
+        if review_targets and (
+            identity_filters
+            or set(kept).intersection(
+                {
+                    "mhc_class",
+                    "mhc_class_source",
+                    "mhc_class_corrected",
+                    "mhc_restriction",
+                    "reported_mhc_name_raw",
+                    "sample_id",
+                    *CAPTURE_COLUMNS,
+                }
+            )
+        ):
+            for dep in TARGET_INPUTS:
+                if dep not in kept:
+                    kept.append(dep)
+            if "sample_id" in kept:
+                kept.extend(c for c in SAMPLE_KEY_COLUMNS if c not in kept)
         if restore_captures:
             kept.extend(c for c in ("pmid", *CAPTURE_INPUTS) if c not in kept)
         if restore_antigen:
@@ -1476,9 +1506,16 @@ def _load_peptide_index(
         # ``df.columns`` themselves (mirrors the no-filter path above).
         read_columns = [c for c in kept if c in parquet_columns]
 
-    from .assays import assay_expression
-
     predicate = pq.filters_to_expression(filters) if filters else None
+    if identity_filters:
+        identity = pq.filters_to_expression(identity_filters)
+        if review_targets:
+            # Widen only the stored class/restriction check. Keep all other
+            # predicates in force, including source, material and species.
+            identity = identity | pq.filters_to_expression(
+                [("assay_iri", "in", incoming_targets())]
+            )
+        predicate = identity if predicate is None else predicate & identity
     kind = {"Observations": "ms", "Binding": "binding"}.get(index_name)
     if kind:
         modality = assay_expression(parquet_columns, kind)
@@ -1514,6 +1551,10 @@ def _load_peptide_index(
     if kind == "ms":
         from .curation import restore_ms_restrictions
 
+        if review_targets:
+            apply_ms_targets(df)
+            if mhc_class is not None:
+                df = df.loc[df["mhc_class"].isin(mhc_class_spellings(mhc_class))]
         restore_ms_restrictions(df)
         if restore_captures:
             attach_ms_captures(df, streaming=columns is not None)
