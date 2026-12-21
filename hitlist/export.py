@@ -2116,6 +2116,10 @@ def _run_curated_sample_attribution(
     # are join candidates, not typing claims made by the source.
     _class_pool: dict[tuple[int, str], str] = {}  # (pmid, mhc_class) → reported typings
     for pmid_int_v, group_recs in sample_records_by_pmid.items():
+        # An unmatched material in a reviewed capture map has no evidence
+        # for a specific donor or a pool of all captured loci (#1534).
+        if overrides.get(pmid_int_v, {}).get("peptide_capture_evidence"):
+            continue
         _classes_here = set().union(*(cls_toks for _, cls_toks in group_recs))
         for cls in sorted(_classes_here):
             reported_mhc: set[str] = set()

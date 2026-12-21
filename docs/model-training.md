@@ -968,6 +968,35 @@ is independent of that publication reference.
 A change in sample membership can rebalance other papers during export.
 Use the same frozen partition assignments to compare model versions.
 
+### Counting Peyron 2018 donor and capture evidence
+
+[PMID 29025906](https://pubmed.ncbi.nlm.nih.gov/29025906/) has 206
+retained IEDB assays. Rebuild the MS bundle and export a fresh corpus
+to obtain the new memberships. The ten former `DRB1*01:07` calls came from
+`host_mhc_types`. All ten report `HLA class II`. Keep the host string for
+audit. Donor A's DR typing includes `DRB1*07:01` and `DRB1*14:54`. The
+source does not establish a unique presenting allele.
+
+- Count distinct `assay_iri` for parent assays. Count distinct
+  `provenance_id` for individual records. Include `attributed_sample_label`
+  when reusing presentation facts so separate samples survive the collapse
+  of protein mappings.
+- Join the facts to `samples.parquet` on `sample_id` and use `donor_ids`
+  and `mhc_capture_locus` to distinguish the nine donors and 18 captures.
+  The 396 assigned records cover 205 assays. Of those, 75 occur in multiple
+  donors and 33 in both loci. The two counts overlap.
+- Assay 3796935 remains unassigned. Its 19-residue text conflicts with
+  the printed length and span of 18 on page 12. It adds one record to the
+  presentation table, for 397 in total.
+- `prepare_ms_training_data` accepts 327 DR memberships by default. The
+  additional 69 DQ memberships retain both chains without phasing.
+  `allow_unpaired_class_ii_chains=True` includes those candidates without
+  constructing pairs. The conflicting record stays excluded.
+- On older snapshots the selector marks the 68 reviewed host-derived
+  records `capture_membership_requires_rebuild`. Use the same frozen
+  partition assignments when comparing versions. Recomputing a split
+  can move other studies even with the same seed.
+
 ### MHCflurry presentation / antigen-processing inputs
 
 MHCflurry's presentation trainer expects at most six class-I alleles per sample

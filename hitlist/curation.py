@@ -45,12 +45,16 @@ Source categories (mutually exclusive priority order)::
 from __future__ import annotations
 
 import contextlib
+import csv
+import hashlib
+import io
 import re
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache, lru_cache
 from os.path import basename, dirname, join
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any, cast
 
@@ -201,6 +205,10 @@ PMID_ENTRY_FIELDS = MappingProxyType(
         ),
         "aliases": "citation provenance (withdrawn_pmid, benchmark dataset names)",
         "peptide_attributions": "relative path to a per-peptide sample-attribution CSV (#360)",
+        "peptide_capture_evidence": (
+            "pinned assay and material map for locus-specific MS samples, "
+            "read by capture_locations_for_assay before donor attribution"
+        ),
         "peptide_attribution_alleles": (
             "per-sample exact allele map used only by peptide_attributions (never flattened "
             "into a study-wide pmid_class_pool for unattributed cohorts)"
@@ -1337,6 +1345,17 @@ def load_pmid_overrides() -> dict[int, dict]:
                 f"PMID {e.get('pmid')}: peptide_attribution_restrictions requires a peptide "
                 "map and a nonempty list of distinct, stripped restriction strings"
             )
+        capture = e.get("peptide_capture_evidence")
+        if capture is not None and (
+            not isinstance(capture, dict)
+            or not attribution_scope
+            or not str(capture.get("source_url", "")).startswith("https://")
+            or not all(
+                re.fullmatch("[0-9a-f]{64}", str(capture.get(key, "")))
+                for key in ("source_sha256", "map_sha256")
+            )
+        ):
+            raise ValueError(f"PMID {e.get('pmid')}: invalid peptide_capture_evidence")
         validate_elution_condition_ids(e)
         rewrites = e.get("mhc_restriction_rewrites")
         if rewrites is not None and (
@@ -4312,6 +4331,12 @@ def _pmid_peptide_attributions(pmid_int: int) -> dict[str, frozenset[str]]:
     rel_path = entry.get("peptide_attributions")
     if not rel_path:
         return {}
+    if entry.get("peptide_capture_evidence"):
+        # The peptide-only public view is the union of validated assay links.
+        labels_by_peptide: dict[str, set[str]] = {}
+        for material, _, locations in (_capture_locations(pmid_int) or {}).values():
+            labels_by_peptide.setdefault(material, set()).update(locations)
+        return {material: frozenset(labels) for material, labels in labels_by_peptide.items()}
     csv_path = _asset_path(rel_path)
     table = pd.read_csv(csv_path, usecols=["peptide", "sample_label"])
     out: dict[str, frozenset[str]] = {}
@@ -4342,6 +4367,11 @@ def _pmid_scoped_peptide_attributions(
     if not rel_path:
         return (False, False, False), {}
     csv_path = _asset_path(rel_path)
+    if entry.get("peptide_capture_evidence"):
+        return (True, False, False), {
+            (seq, "II", "", ""): labels
+            for seq, labels in _pmid_peptide_attributions(pmid_int).items()
+        }
     header = pd.read_csv(csv_path, nrows=0).columns.tolist()
     has_cls = "mhc_class" in header
     has_tissue = "source_tissue" in header
@@ -4511,6 +4541,102 @@ def _coerce_pmid(pmid: int | str) -> int | None:
         return None
 
 
+@lru_cache(maxsize=512)
+def _capture_locations(pmid: int) -> dict[str, tuple[str, str, dict[str, str]]] | None:
+    """Reviewed MS capture rows by assay, with one locator per sample.
+
+    For these studies the printed material identifies a capture, while the
+    cellular typing only supplies candidates. A shared peptide alone cannot
+    establish which assay the review covered.
+    """
+    entry = load_pmid_overrides().get(pmid, {})
+    spec = entry.get("peptide_capture_evidence")
+    if not spec:
+        return None
+    payload = Path(_asset_path(entry["peptide_attributions"])).read_bytes()
+    if hashlib.sha256(payload).hexdigest() != spec["map_sha256"]:
+        raise ValueError(f"PMID {pmid}: capture map checksum mismatch")
+    samples = {s["sample_label"]: s for s in entry["ms_samples"]}
+    result: dict[str, tuple[str, str, dict[str, str]]] = {}
+    seen = set()
+    for row in csv.DictReader(io.StringIO(payload.decode("utf-8"))):
+        iri = row["assay_iri"].removeprefix("https://").removeprefix("http://")
+        peptide, restriction = row["peptide"], row["mhc_restriction"]
+        label, locus = row["sample_label"], row["mhc_capture_locus"]
+        page, start, stop, length = (int(row[k]) for k in ("page", "start", "stop", "length"))
+        ordinals = [int(v) for v in row["material_rows"].split(";")]
+        material, reported, locations = result.setdefault(iri, (peptide, restriction, {}))
+        if (
+            not iri
+            or not peptide
+            or not locus
+            or row["mhc_class"] != "II"
+            or samples.get(label, {}).get("mhc_capture_locus") != locus
+            or restriction not in entry["peptide_attribution_restrictions"]
+            or restriction not in ("HLA class II", locus)
+            or (material, reported) != (peptide, restriction)
+            or label in locations
+            or min(page, start, *ordinals) < 1
+            or ordinals != sorted(set(ordinals))
+            or any((page, label, index) in seen for index in ordinals)
+            or len(peptide) != length
+            or stop - start + 1 != length
+        ):
+            raise ValueError(f"PMID {pmid}: invalid capture membership for {iri}, {label}")
+        seen.update((page, label, index) for index in ordinals)
+        positions = ", ".join(map(str, ordinals))
+        locations[label] = (
+            f"p. {page}, {label}, material rows {positions} ({start}-{stop}, length {length})"
+        )
+    return result
+
+
+def capture_locations_for_assay(
+    pmid: int | str, assay_iri: str, peptide: str, restriction: str
+) -> Mapping[str, str] | None:
+    """Return None for ordinary maps and no labels for an unreviewed assay."""
+    pmid_int = _coerce_pmid(pmid)
+    if pmid_int is None or (review := _capture_locations(pmid_int)) is None:
+        return None
+    key = assay_iri.removeprefix("https://").removeprefix("http://")
+    if key not in review:
+        return {}
+    material, reported, locations = review[key]
+    if material != peptide or reported != restriction:
+        raise ValueError(f"PMID {pmid}: capture evidence disagrees with {assay_iri}")
+    return MappingProxyType(locations)
+
+
+def stale_capture_positions(frame: pd.DataFrame) -> list[int]:
+    """Identify old host-derived candidates superseded by reviewed MS captures.
+
+    Expanding these rows on read would silently change sample and contributor
+    identities. Rebuild from the source instead of training on the old host call.
+    """
+    if not {"pmid", "assay_iri", "mhc_allele_provenance"} <= set(frame):
+        return []
+    stale = []
+    for pmid, entry in load_pmid_overrides().items():
+        if not entry.get("peptide_capture_evidence"):
+            continue
+        # A mixed int/string lookup can box the entire numeric PMID column.
+        keys = [pmid] if pd.api.types.is_numeric_dtype(frame["pmid"]) else [pmid, str(pmid)]
+        positions = np.flatnonzero(frame["pmid"].isin(keys).to_numpy())
+        if not len(positions):
+            continue
+        review = _capture_locations(pmid) or {}
+        for pos in positions.tolist():
+            if str(frame["mhc_allele_provenance"].iat[pos]) not in (
+                "sample_allele_match",
+                "sample_locus_match",
+            ):
+                continue
+            iri = str(frame["assay_iri"].iat[pos]).removeprefix("https://").removeprefix("http://")
+            if iri in review:
+                stale.append(pos)
+    return stale
+
+
 def peptide_attribution_applies_to_row(pmid: int | str, mhc_restriction: str) -> bool:
     """Whether a reported source restriction belongs to a mapped cohort.
 
@@ -4640,7 +4766,7 @@ def peptide_alleles_for_pmid(pmid: int | str) -> Mapping[str, frozenset[str]]:
     -----
     **Empty for most studies, and that is not an error.**  It requires a
     ``peptide_attributions`` CSV, which only a handful of PMIDs have — as
-    of version 2.143.0, PMIDs 23481700, 25576301, 27600516, 28832583,
+    of version 2.177.0, PMIDs 23481700, 25576301, 27600516, 28832583, 29025906,
     29242379, 31154438, 31844290, 34932366, 35239002, and 36423003.  A
     sentinel test pins
     that list so this sentence fails loudly rather than going quietly
@@ -4745,6 +4871,7 @@ def _clear_peptide_attribution_caches() -> None:
     whole chain gone, and previously had to know to clear two caches --
     which is the kind of thing a test forgets exactly once.
     """
+    _capture_locations.cache_clear()
     _pmid_scoped_peptide_attributions.cache_clear()
     _pmid_peptide_ms_confidence.cache_clear()
     _peptide_typings_by_pmid.cache_clear()
@@ -5664,6 +5791,7 @@ def _clear_curation_caches() -> None:
         _ebv_lcl_mono_hosts,
         _pmid_allele_pool,
         _pmid_sample_alleles,
+        _capture_locations,
         _pmid_peptide_attributions,
         _pmid_scoped_peptide_attributions,
         _peptide_typings_by_pmid,

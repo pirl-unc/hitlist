@@ -912,6 +912,7 @@ def _scan_sources_core(
     from .curation import (
         allele_resolution_rank,
         attribute_peptide_to_per_sample_typings,
+        capture_locations_for_assay,
         classify_allele_resolution,
         is_non_peptide_ligand,
         normalize_species,
@@ -1674,7 +1675,11 @@ def _scan_sources_core(
                     else mhc_fields.get("mhc_class", "")
                 )
                 per_sample_typings: tuple[tuple[str, frozenset[str]], ...] = ()
+                capture_locations = None
                 if bare_peptide and attr_applies:
+                    capture_locations = capture_locations_for_assay(
+                        pmid, iri, bare_peptide, mhc_res_raw
+                    )
                     if _attr_accepts_scope:
                         per_sample_typings = attribute_peptide_to_per_sample_typings(
                             pmid,
@@ -1687,6 +1692,16 @@ def _scan_sources_core(
                         per_sample_typings = attribute_peptide_to_per_sample_typings(
                             pmid, bare_peptide
                         )
+                    if capture_locations is not None:
+                        per_sample_typings = tuple(
+                            pair for pair in per_sample_typings if pair[0] in capture_locations
+                        )
+                        if capture_locations and (
+                            assay_bucket != 0
+                            or row_mhc_class != "II"
+                            or len(per_sample_typings) != len(capture_locations)
+                        ):
+                            raise ValueError(f"Inconsistent MS capture attribution for {iri}")
                 is_predicted_row = restrict_result == "predicted" and not is_monoallelic_flag
                 quant_val = _parse_float(quant_meas) if quant_meas else float("nan")
                 materials = material_values(row, material_positions)
@@ -1779,6 +1794,15 @@ def _scan_sources_core(
                             donor_record["mhc_allele_provenance"] = donor_prov
                             donor_record["mhc_allele_set_size"] = donor_size
                             donor_record["attributed_sample_label"] = sample_label
+                            if capture_locations is not None:
+                                if (
+                                    not donor_size
+                                    or set(donor_allele_set.split(";")) != donor_alleles
+                                ):
+                                    raise ValueError(f"Incompatible capture candidates for {iri}")
+                                donor_record["assay_location_in_reference"] = ", ".join(
+                                    filter(None, (assay_loc, capture_locations[sample_label]))
+                                )
                             ms_conf = peptide_ms_confidence_for_sample(
                                 pmid, bare_peptide, sample_label
                             )
@@ -1809,10 +1833,11 @@ def _scan_sources_core(
                                     record_id, sample_label
                                 )
                             # Promote a narrowed class-only set to ``mhc_restriction``
-                            # (#45).  An exact or predicted source restriction remains
-                            # unchanged (#414, #1067).
+                            # (#45). Keep source restrictions separate from reviewed
+                            # capture candidates (#1534) and predictions (#414, #1067).
                             if (
-                                not is_predicted_row
+                                capture_locations is None
+                                and not is_predicted_row
                                 and donor_size > 0
                                 and donor_prov in CLASS_ONLY_CANDIDATE_PROVENANCES
                             ):

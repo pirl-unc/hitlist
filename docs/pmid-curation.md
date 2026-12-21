@@ -63,6 +63,7 @@ A representative entry:
 | `mono_allelic_method` | Tagged-pulldown mono-allelic method (e.g. MAPTAC) — not a cell line. |
 | `ms_samples` | Per-sample-type metadata (below). |
 | `peptide_attributions` | Path to a CSV mapping `peptide` → `sample_label` for per-donor attribution. |
+| `peptide_capture_evidence` | Optional primary source URL, source SHA-256 and map SHA-256. Binds the attribution map to reviewed assay IDs and locus-specific captures. |
 | `exclude_from_ms` | Marks a study as **not** an MS elution experiment (yeast display, microarray, refolding, computational). `build_observations` drops its rows from `observations.parquet` via `curation.ms_excluded_pmids()`. Scoped to MS evidence: the study's `binding.parquet` rows are kept, because the flag says "not an elution experiment", not "distrust this paper" ([#444](https://github.com/pirl-unc/hitlist/issues/444)). |
 | `donors` | **Not honored.** Curated on 11 studies, read by nothing (#444). |
 | `n_samples`, `n_tissues` | Informational counts. Read by nothing, but named per the count-suffix rule; they were bare `samples:` / `tissues:` until the study-level guard went in. |
@@ -456,6 +457,32 @@ Gene/locus restrictions use `peptide_locus_match`, `sample_locus_match` or
 They retain the reported restriction, resolution and evidence even for a
 singleton candidate. See [allele candidates](allele-candidates.md) for matching,
 class-II chains/pairs, rebuilding persisted artifacts and measured coverage.
+
+### Reviewed donor and capture links
+
+Use `peptide_capture_evidence` for a reviewed MS map with one line per
+`assay_iri` and `sample_label`. Supply `source_url`, `source_sha256` and
+`map_sha256` and list the original `peptide_attribution_restrictions`.
+The map also records `peptide`, `mhc_class`, `mhc_restriction`,
+`mhc_capture_locus`, `page`, `material_rows`, `start`, `stop` and `length`.
+Record repeated material lines as sorted, semicolon-separated row numbers
+within one sample. Keep prediction scores and core sequences out of this map.
+
+The scanner checks the map checksum, exact assay, sequence and original
+restriction before assigning a sample. It checks the printed length and
+inclusive span. It preserves the source restriction and host text and adds
+the page and material rows to `assay_location_in_reference`. A peptide-only
+lookup returns the union across reviewed assays. Use the individual
+observations to retain assay identity.
+
+For example, the [Peyron supplement](https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf)
+identifies nine donors on pages 4–12. Each page has separate DR and DQ
+columns. Number the unscored material rows independently from one in
+each column, counting repeated lines. The paper's positions refer to
+factor VIII. IEDB sometimes uses a partial protein accession, so its
+positions remain separate. Page 2 assigns L243 to DR and SPV-L3 to DQ.
+Illumina and NGSengine describe DQA typing. Page 3 identifies the scored
+cores as NetMHCIIpan 3.1 predictions.
 
 ## Adding a new override
 

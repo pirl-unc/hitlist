@@ -24070,25 +24070,425 @@
     title: "Comparative profiling of HLA-DR and HLA-DQ associated factor VIII peptides presented by monocyte-derived dendritic cells"
     species: "Homo sapiens"
     override: activated_apc
-    arm_resolution: resolved
-    arm_resolution_note: "Human monocyte-derived dendritic cells pulsed with exogenous recombinant Factor VIII (206 rows)."
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: >
+      In Supplementary Figure 1, 205 of 206 retained assay IDs have
+      length-checked matches. Of these, 75 match multiple donors and 33
+      match both loci. Keep all 396 distinct assay, donor and capture
+      memberships. On p. 12 the third DR line in the A3 group for donor I
+      prints 19 residues for assay 3796935 but reports 1786–1803 and length
+      18. Hold that assay without assigning a donor or capture.
     note: >
-      HLA-DR and HLA-DQ immunopeptidome of human monocyte-derived dendritic cells pulsed with
-      coagulation Factor VIII (206 rows in IEDB; Peyron et al., Haematologica 2018, PMC5777204).
-      Classified as activated_apc so exogenous-antigen-pulsed moDCs do not leak into healthy
-      tissue. #33, #36.
+      The ten class II records with DRB1*01:07 in the IEDB host field do
+      not establish restriction. That allele is absent from all nine
+      headers. Donor A has DRB1*07:01 and *14:54. No transposition assumed.
+      The scores and core lines are NetMHCIIpan 3.1 predictions (p. 3).
+      Material rows are numbered from one per donor and capture, ignoring
+      scored lines and counting repeated prints. Printed coordinates and
+      the accession-specific IEDB coordinates are independent.
+    peptide_attributions: peptide_attributions/peyron_2018_fviii.csv
+    peptide_attribution_restrictions: ["HLA class II", "HLA-DQ"]
+    peptide_capture_evidence:
+      source_url: https://pmc-oa-opendata.s3.amazonaws.com/PMC5777204.1/2017.175083.PEYRON_SUPPL.pdf
+      source_sha256: 56e80db6d3d4ee32e2378ab53ed26a942dd167b2a83bfe36132d041014901f30
+      map_sha256: d95a2a7f5696f3bb91f1e3e26089fa077aa6d3fd0b368f37c20bfab667188a88
     ms_samples:
-      - sample_label: "Human moDCs pulsed with Factor VIII (HLA-DR / HLA-DQ)"
+      - sample_label: Peyron donor A (HLA-DR)
+        sample_group: Peyron donor A
         n_samples: 1
-        source: "Healthy donor human monocyte-derived dendritic cells pulsed with Factor VIII"
-        condition: "Factor VIII exogenous protein pulse (moDC MAPPs)"
-        condition_id: peyron_2018_modc_fviii
+        source: Healthy donor A, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DR capture
+        condition_id: peyron_2018_modc_fviii_a_dr
         condition_status: annotated
         condition_evidence: primary_source
-        condition_reference: "PMC5777204"
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 4, donor A, HLA-DR"
         condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
         mhc_class: II
-        mhc: "HLA class II"
+        ip_antibody: L243
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DR
+        mhc: "HLA-DRB1*07:01 HLA-DRB1*14:54"
+        mhc_genotype: "HLA-DRB1*07:01 HLA-DRB1*14:54 HLA-DQA1*01:04 HLA-DQA1*02:01 HLA-DQB1*03:03 HLA-DQB1*05:03"
+        mhc_genotype_cell: Peyron donor A
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 4 donor A header"
+      - sample_label: Peyron donor A (HLA-DQ)
+        sample_group: Peyron donor A
+        n_samples: 1
+        source: Healthy donor A, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DQ capture
+        condition_id: peyron_2018_modc_fviii_a_dq
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 4, donor A, HLA-DQ"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: SPV-L3
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DQ
+        mhc: "HLA-DQA1*01:04 HLA-DQA1*02:01 HLA-DQB1*03:03 HLA-DQB1*05:03"
+        mhc_genotype: "HLA-DRB1*07:01 HLA-DRB1*14:54 HLA-DQA1*01:04 HLA-DQA1*02:01 HLA-DQB1*03:03 HLA-DQB1*05:03"
+        mhc_genotype_cell: Peyron donor A
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 4 donor A header"
+      - sample_label: Peyron donor B (HLA-DR)
+        sample_group: Peyron donor B
+        n_samples: 1
+        source: Healthy donor B, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DR capture
+        condition_id: peyron_2018_modc_fviii_b_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 5, donor B, HLA-DR"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: L243
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DR
+        mhc: "HLA-DRB1*04:04 HLA-DRB1*15:01"
+        mhc_genotype: "HLA-DRB1*04:04 HLA-DRB1*15:01 HLA-DQA1*01:02 HLA-DQA1*03:01 HLA-DQB1*03:02 HLA-DQB1*06:02"
+        mhc_genotype_cell: Peyron donor B
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 5 donor B header"
+      - sample_label: Peyron donor B (HLA-DQ)
+        sample_group: Peyron donor B
+        n_samples: 1
+        source: Healthy donor B, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DQ capture
+        condition_id: peyron_2018_modc_fviii_b_dq
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 5, donor B, HLA-DQ"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: SPV-L3
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DQ
+        mhc: "HLA-DQA1*01:02 HLA-DQA1*03:01 HLA-DQB1*03:02 HLA-DQB1*06:02"
+        mhc_genotype: "HLA-DRB1*04:04 HLA-DRB1*15:01 HLA-DQA1*01:02 HLA-DQA1*03:01 HLA-DQB1*03:02 HLA-DQB1*06:02"
+        mhc_genotype_cell: Peyron donor B
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 5 donor B header"
+      - sample_label: Peyron donor C (HLA-DR)
+        sample_group: Peyron donor C
+        n_samples: 1
+        source: Healthy donor C, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DR capture
+        condition_id: peyron_2018_modc_fviii_c_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 6, donor C, HLA-DR"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: L243
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DR
+        mhc: "HLA-DRB1*01:01 HLA-DRB1*15:01"
+        mhc_genotype: "HLA-DRB1*01:01 HLA-DRB1*15:01 HLA-DQA1*01:01 HLA-DQA1*04:01 HLA-DQB1*05:01 HLA-DQB1*06:02"
+        mhc_genotype_cell: Peyron donor C
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 6 donor C header"
+      - sample_label: Peyron donor C (HLA-DQ)
+        sample_group: Peyron donor C
+        n_samples: 1
+        source: Healthy donor C, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DQ capture
+        condition_id: peyron_2018_modc_fviii_c_dq
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 6, donor C, HLA-DQ"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: SPV-L3
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DQ
+        mhc: "HLA-DQA1*01:01 HLA-DQA1*04:01 HLA-DQB1*05:01 HLA-DQB1*06:02"
+        mhc_genotype: "HLA-DRB1*01:01 HLA-DRB1*15:01 HLA-DQA1*01:01 HLA-DQA1*04:01 HLA-DQB1*05:01 HLA-DQB1*06:02"
+        mhc_genotype_cell: Peyron donor C
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 6 donor C header"
+      - sample_label: Peyron donor D (HLA-DR)
+        sample_group: Peyron donor D
+        n_samples: 1
+        source: Healthy donor D, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DR capture
+        condition_id: peyron_2018_modc_fviii_d_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 7, donor D, HLA-DR"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: L243
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DR
+        mhc: "HLA-DRB1*01:01 HLA-DRB1*08:01"
+        mhc_genotype: "HLA-DRB1*01:01 HLA-DRB1*08:01 HLA-DQA1*01:01 HLA-DQA1*04:01 HLA-DQB1*04:02 HLA-DQB1*05:01"
+        mhc_genotype_cell: Peyron donor D
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 7 donor D header"
+      - sample_label: Peyron donor D (HLA-DQ)
+        sample_group: Peyron donor D
+        n_samples: 1
+        source: Healthy donor D, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DQ capture
+        condition_id: peyron_2018_modc_fviii_d_dq
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 7, donor D, HLA-DQ"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: SPV-L3
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DQ
+        mhc: "HLA-DQA1*01:01 HLA-DQA1*04:01 HLA-DQB1*04:02 HLA-DQB1*05:01"
+        mhc_genotype: "HLA-DRB1*01:01 HLA-DRB1*08:01 HLA-DQA1*01:01 HLA-DQA1*04:01 HLA-DQB1*04:02 HLA-DQB1*05:01"
+        mhc_genotype_cell: Peyron donor D
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 7 donor D header"
+      - sample_label: Peyron donor E (HLA-DR)
+        sample_group: Peyron donor E
+        n_samples: 1
+        source: Healthy donor E, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DR capture
+        condition_id: peyron_2018_modc_fviii_e_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 8, donor E, HLA-DR"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: L243
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DR
+        mhc: "HLA-DRB1*01:01 HLA-DRB1*07:01"
+        mhc_genotype: "HLA-DRB1*01:01 HLA-DRB1*07:01 HLA-DQA1*01:01 HLA-DQA1*02:01 HLA-DQB1*02:02 HLA-DQB1*05:01"
+        mhc_genotype_cell: Peyron donor E
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 8 donor E header"
+      - sample_label: Peyron donor E (HLA-DQ)
+        sample_group: Peyron donor E
+        n_samples: 1
+        source: Healthy donor E, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DQ capture
+        condition_id: peyron_2018_modc_fviii_e_dq
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 8, donor E, HLA-DQ"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: SPV-L3
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DQ
+        mhc: "HLA-DQA1*01:01 HLA-DQA1*02:01 HLA-DQB1*02:02 HLA-DQB1*05:01"
+        mhc_genotype: "HLA-DRB1*01:01 HLA-DRB1*07:01 HLA-DQA1*01:01 HLA-DQA1*02:01 HLA-DQB1*02:02 HLA-DQB1*05:01"
+        mhc_genotype_cell: Peyron donor E
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 8 donor E header"
+      - sample_label: Peyron donor F (HLA-DR)
+        sample_group: Peyron donor F
+        n_samples: 1
+        source: Healthy donor F, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DR capture
+        condition_id: peyron_2018_modc_fviii_f_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 9, donor F, HLA-DR"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: L243
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DR
+        mhc: "HLA-DRB1*01:01 HLA-DRB1*11:01"
+        mhc_genotype: "HLA-DRB1*01:01 HLA-DRB1*11:01 HLA-DQA1*01:01 HLA-DQA1*05:05 HLA-DQB1*03:01 HLA-DQB1*05:01"
+        mhc_genotype_cell: Peyron donor F
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 9 donor F header"
+      - sample_label: Peyron donor F (HLA-DQ)
+        sample_group: Peyron donor F
+        n_samples: 1
+        source: Healthy donor F, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DQ capture
+        condition_id: peyron_2018_modc_fviii_f_dq
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 9, donor F, HLA-DQ"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: SPV-L3
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DQ
+        mhc: "HLA-DQA1*01:01 HLA-DQA1*05:05 HLA-DQB1*03:01 HLA-DQB1*05:01"
+        mhc_genotype: "HLA-DRB1*01:01 HLA-DRB1*11:01 HLA-DQA1*01:01 HLA-DQA1*05:05 HLA-DQB1*03:01 HLA-DQB1*05:01"
+        mhc_genotype_cell: Peyron donor F
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 9 donor F header"
+      - sample_label: Peyron donor G (HLA-DR)
+        sample_group: Peyron donor G
+        n_samples: 1
+        source: Healthy donor G, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DR capture
+        condition_id: peyron_2018_modc_fviii_g_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 10, donor G, HLA-DR"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: L243
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DR
+        mhc: "HLA-DRB1*01:01 HLA-DRB1*11:01"
+        mhc_genotype: "HLA-DRB1*01:01 HLA-DRB1*11:01 HLA-DQA1*01:01 HLA-DQA1*05:05 HLA-DQB1*03:01 HLA-DQB1*05:01"
+        mhc_genotype_cell: Peyron donor G
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 10 donor G header"
+      - sample_label: Peyron donor G (HLA-DQ)
+        sample_group: Peyron donor G
+        n_samples: 1
+        source: Healthy donor G, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DQ capture
+        condition_id: peyron_2018_modc_fviii_g_dq
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 10, donor G, HLA-DQ"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: SPV-L3
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DQ
+        mhc: "HLA-DQA1*01:01 HLA-DQA1*05:05 HLA-DQB1*03:01 HLA-DQB1*05:01"
+        mhc_genotype: "HLA-DRB1*01:01 HLA-DRB1*11:01 HLA-DQA1*01:01 HLA-DQA1*05:05 HLA-DQB1*03:01 HLA-DQB1*05:01"
+        mhc_genotype_cell: Peyron donor G
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 10 donor G header"
+      - sample_label: Peyron donor H (HLA-DR)
+        sample_group: Peyron donor H
+        n_samples: 1
+        source: Healthy donor H, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DR capture
+        condition_id: peyron_2018_modc_fviii_h_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 11, donor H, HLA-DR"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: L243
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DR
+        mhc: "HLA-DRB1*04:01 HLA-DRB1*11:01"
+        mhc_genotype: "HLA-DRB1*04:01 HLA-DRB1*11:01 HLA-DQA1*03:01 HLA-DQA1*05:05 HLA-DQB1*03:01 HLA-DQB1*03:02"
+        mhc_genotype_cell: Peyron donor H
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 11 donor H header"
+      - sample_label: Peyron donor H (HLA-DQ)
+        sample_group: Peyron donor H
+        n_samples: 1
+        source: Healthy donor H, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DQ capture
+        condition_id: peyron_2018_modc_fviii_h_dq
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 11, donor H, HLA-DQ"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: SPV-L3
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DQ
+        mhc: "HLA-DQA1*03:01 HLA-DQA1*05:05 HLA-DQB1*03:01 HLA-DQB1*03:02"
+        mhc_genotype: "HLA-DRB1*04:01 HLA-DRB1*11:01 HLA-DQA1*03:01 HLA-DQA1*05:05 HLA-DQB1*03:01 HLA-DQB1*03:02"
+        mhc_genotype_cell: Peyron donor H
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 11 donor H header"
+      - sample_label: Peyron donor I (HLA-DR)
+        sample_group: Peyron donor I
+        n_samples: 1
+        source: Healthy donor I, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DR capture
+        condition_id: peyron_2018_modc_fviii_i_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 12, donor I, HLA-DR"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: L243
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DR
+        mhc: "HLA-DRB1*03:01 HLA-DRB1*13:01"
+        mhc_genotype: "HLA-DRB1*03:01 HLA-DRB1*13:01 HLA-DQA1*01:03 HLA-DQA1*05:01 HLA-DQB1*02:01 HLA-DQB1*06:03"
+        mhc_genotype_cell: Peyron donor I
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 12 donor I header"
+      - sample_label: Peyron donor I (HLA-DQ)
+        sample_group: Peyron donor I
+        n_samples: 1
+        source: Healthy donor I, monocyte-derived dendritic cells
+        antigen_expression_mode: exogenous_pulsed
+        condition: Recombinant factor VIII protein pulse and moDC maturation, HLA-DQ capture
+        condition_id: peyron_2018_modc_fviii_i_dq
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMC5777204 supplement pp. 2–3 and Figure 1 p. 12, donor I, HLA-DQ"
+        condition_material: cultured
+        condition_combination: sequential
+        condition_cytokines: "CSF2;IL4"
+        condition_stimulation: "LPS;dc_maturation"
+        mhc_class: II
+        ip_antibody: SPV-L3
+        mhc_basis: sample_typing
+        mhc_capture_locus: HLA-DQ
+        mhc: "HLA-DQA1*01:03 HLA-DQA1*05:01 HLA-DQB1*02:01 HLA-DQB1*06:03"
+        mhc_genotype: "HLA-DRB1*03:01 HLA-DRB1*13:01 HLA-DQA1*01:03 HLA-DQA1*05:01 HLA-DQB1*02:01 HLA-DQB1*06:03"
+        mhc_genotype_cell: Peyron donor I
+        mhc_genotype_source: "Supplement p. 2 (Sanger DR and DQB, Illumina and NGSengine for DQA only), p. 12 donor I header"
 
   - pmid: 18446792
     study_label: "Weinzierl 2008 — TAP-deficient T2 / B-LCL HLA-A*02:01 & B*51:01"

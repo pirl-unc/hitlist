@@ -1802,6 +1802,9 @@ def export_training_corpus(
     ms_keep_cols = [
         "provenance_id",
         "sample_id",
+        # A parent assay can have multiple explicit source memberships.
+        # Preserve the discriminator used to regenerate evidence_row_id.
+        "attributed_sample_label",
         "pmid",
         "source",
         "assay_iri",
@@ -1818,6 +1821,7 @@ def export_training_corpus(
         "mhc_restriction",
         "mhc_allele_set",
         "mhc_allele_provenance",
+        "host_mhc_types",
         "mhc_allele_set_size",
         "mhc_typing_resolution",
         "mhc_allele_set_completeness",
