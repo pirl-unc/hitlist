@@ -5,11 +5,16 @@ import hashlib
 import pandas as pd
 import pytest
 
+from hitlist import observations
 from hitlist.assays import annotate_assays
 from hitlist.builder import _drop_short_mhc2_rows
 from hitlist.bundle_tables import _compute_sample_ids_with_patterns, build_samples_table
 from hitlist.curation import load_pmid_overrides, sample_mhc_metadata
-from hitlist.export import attribute_observation_condition_patterns
+from hitlist.export import (
+    attribute_observation_condition_patterns,
+    expand_condition_memberships,
+    generate_observations_table,
+)
 from hitlist.mhc_genotypes import annotate_allele_set_quality, recover_bundle_allele_sets
 from hitlist.model_training import prepare_ms_training_data
 from hitlist.provenance import ContributorCollector, file_digest
@@ -150,7 +155,7 @@ def test_reject_unlinked_cells_and_changed_inputs(tmp_path):
 
 
 @pytest.mark.integration
-def test_whole_study_memberships_through_training(tmp_path):
+def test_whole_study_memberships_through_training(tmp_path, monkeypatch):
     with ContributorCollector(scratch_dir=tmp_path) as collector:
         raw = scan_supplementary(entries=_entries(), provenance=collector, allow_download=False)
         raw["source"] = "supplement"
@@ -185,6 +190,29 @@ def test_whole_study_memberships_through_training(tmp_path):
         hashlib.sha256(values.encode()).hexdigest()
         == "f91d469ce6a82a6b1b77ef55ddd513b057753de5da3a28ba45750f5e94a1658f"
     )
+    # Re-measure all arms from the deposit. The earlier pooled snapshots
+    # have one row per DR identifier and lack the workbook cell links.
+    path = tmp_path / "study.parquet"
+    obs.to_parquet(path, index=False)
+    monkeypatch.setattr(observations, "observations_path", lambda: path)
+    exported = generate_observations_table(exclude_non_peptide_ligand=False)
+    assert len(exported) == len(obs)
+    assert exported.arm_resolution.eq("multi_arm_evidence").all()
+    assert exported.condition_id.ne("").all() and exported.condition_id.nunique() == 28
+    edges = expand_condition_memberships(exported)
+    assert len(edges) == edges.provenance_id.nunique() == 62868
+    assert set(edges.provenance_id) == set(obs.provenance_id)
+    assert edges.membership_status.eq("detected").all()
+    assert edges.assay_iri.nunique() == 60398
+    assert not edges.duplicated(["assay_iri", "condition_id"]).any()
+    assert edges.groupby("assay_iri").condition_id.nunique().gt(1).sum() == 1865
+    dr_edges = edges[edges.mhc_capture_locus.eq("HLA-DR")]
+    assert len(dr_edges) == 8469
+    assert dict(zip(dr_edges.provenance_id, dr_edges.sample_label)) == dict(
+        zip(obs[dr].provenance_id, obs[dr].attributed_sample_label)
+    )
+    del exported, edges, dr_edges
+
     patterns, codes = attribute_observation_condition_patterns(obs)
     obs = recover_bundle_allele_sets(obs, patterns_df=patterns, pattern_codes=codes)
     obs = annotate_allele_set_quality(obs, patterns_df=patterns, pattern_codes=codes)

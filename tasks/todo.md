@@ -35,6 +35,12 @@
   locus. Keep the check for pan-class samples. Test positive and negative
   cases and verify the field in the rebuilt sample and training dimensions.
 
+- [x] Reconcile the #1504 study verdict with the frozen parent rows.
+  Test the regular observation and condition exports on rebuilt study
+  rows. Require all 62,868 memberships to reach the correct individual
+  arm and all 60,398 parent IDs to survive. Record multi-arm evidence at
+  the study level for the 1,865 shared IDs. Keep the frozen corpus test.
+
 Gate merge on the full local suite and CI. Verify the clean-main build,
 publish both distributions and record public download checks in the PR.
 
@@ -61,7 +67,10 @@ map 8,710 cells to 6,156 original identities. The short MS filter drops
 with DRB3*02:02 have no inferred allele-specific measurement.
 
 The whole-study replay contains 60,398 original assay IDs and 62,868
-membership rows. The controlled v12 and v13 replays replace just the
+membership rows. The observation and condition exports retain all 28
+arms, with no unassigned memberships or duplicate parent and arm pairs.
+The 125 focused tests and both full study checks passed.
+The controlled v12 and v13 replays replace just the
 pooled group in the frozen sample table, keeping all 28 study groups in
 train and zero within-export cross-partition reuse. The standard policy
 moves 122 other PMIDs in v12 and 31 in v13 (#1282). Frozen data remains

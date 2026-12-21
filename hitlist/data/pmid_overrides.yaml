@@ -5344,10 +5344,13 @@
         ip_antibody: HB-145
         mhc: "HLA class II"
   - pmid: 31495665
-    arm_resolution: resolved
+    arm_resolution: multi_arm_evidence
     arm_resolution_note: >
-      DataS1B A–V separates the MAPTAC arms. W–Z and AB–AC identify
-      each blood and tissue group, including shared observations.
+      DataS1B A–V separates the MAPTAC arms. Of the 5,999 retained
+      DR identifiers in W–Z and AB–AC, 4,134 occur in one group and
+      1,865 occur in multiple groups. Keep all 8,469 memberships.
+      Each workbook cell identifies one arm. Older pooled exports
+      lack these cell links and require a bundle rebuild.
     study_label: Abelin 2019 — MAPTAC and HLA-DR tissue and blood
     title: Defining HLA-II Ligand Processing and Binding Rules with Mass Spectrometry Enhances Cancer Epitope Prediction
     override:

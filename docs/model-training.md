@@ -951,7 +951,10 @@ assay IRIs for 5,999 parent observations. Count distinct `provenance_id`
 values for 8,469 sample memberships. Each membership points to a workbook
 cell in `assay_location_in_reference`. The other 54,399 MAPTAC observations
 retain their own arm identifiers. The A375 column AA is outside the six
-source groups.
+source groups. The study carries `arm_resolution=multi_arm_evidence`
+because 1,865 DR identifiers occur in multiple groups. Each retained
+workbook cell maps to a single `condition_id`. A frozen pooled row alone
+cannot identify all of its source groups.
 
 All six sources retain `HLA class II` as the reported restriction.
 The `mhc_capture_locus` field in `samples.parquet` records the documented
