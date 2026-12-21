@@ -28,6 +28,11 @@
   Track the full local suite, CI, clean-main release gate and public
   artifact verification on the PR.
 
+- [x] Recheck the CI Liepe T2 assertion against all 111 source assays,
+  the full study on v12 and v13 and the updated sample IDs across all
+  singleton host candidates. Require the exact named specimen and the
+  recorded reason, leaving HLA-A*02:01 in the candidate field only.
+
 ### Review
 
 - Both archived inventories have 6,827,588 MS rows, including 1,794,270
@@ -54,6 +59,12 @@
   caught read-only categorical buffers. Fresh tests cover these paths.
   Nine focused tests, format, lint, strict docs and the checksummed row
   audit replay passed. The audit ZIP is local and outside distributions.
+- All 5,415 local tests passed. The first CI integration pass expected
+  host typing to determine the T2 assignment. Confirmed the corrected
+  test on all 18,664 Liepe rows in each archive and all 111 fresh T2
+  rows. Every T2 record retains its condition via the elution comment.
+  The only singleton sample key changes were the Fisch correction and
+  the previously reviewed Peyron cohort. Neither archive changed on disk.
 
 ## #1534 Peyron donor and capture evidence (2.177.0)
 

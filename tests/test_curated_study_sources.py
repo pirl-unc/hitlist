@@ -190,11 +190,10 @@ def test_liepe_2016_t2_rows_are_not_attributed_to_a_phantom_sample(full_observat
     """The removed JY sample was not inert — it was taking T2's evidence.
 
     JY was curated with ``HLA-A*02:01 HLA-B*07:02 HLA-C*07:02``.  T2's 111
-    rows carry ``HLA-A*02:01``, so the join matched them to JY by exact
-    allele — the highest-confidence attribution tier — and labeled a
-    TAP-deficient hybridoma as an EBV-LCL.  A curated sample the paper
-    never mentions is not a harmless extra row; it competes for real
-    evidence.
+    rows name T2 in the elution comments. Their reported restriction
+    is HLA class I. Promoting the host candidate to an exact restriction
+    previously let JY take those rows from the TAP-deficient hybridoma.
+    Require the direct specimen evidence independently of typing (#1658).
     """
     sub = full_observations_df[full_observations_df["pmid"] == 27846572]
     if sub.empty:
@@ -204,7 +203,13 @@ def test_liepe_2016_t2_rows_are_not_attributed_to_a_phantom_sample(full_observat
     assert not labels.str.contains("HeLa").any()
     t2 = sub[labels.str.startswith("T2")]
     assert len(t2) == 111
-    assert t2["sample_attribution"].eq("allele_exact").all()
+    assert t2["sample_attribution"].eq("elution_conditions").all()
+    assert t2["condition_id"].eq("t2_tap_deficient_lymphoblastoid").all()
+    assert t2["assay_comments"].str.contains("of the T2 cell line", na=False).all()
+    assert t2["mhc_allele_provenance"].eq("sample_allele_match").all()
+    assert t2["mhc_allele_set"].eq("HLA-A*02:01").all()
+    # Older snapshots lack the raw restriction and leave it blank on read.
+    assert t2["mhc_restriction"].astype("string").fillna("").isin(["", "HLA class I"]).all()
 
 
 # ── The #450 primary-source pilot ───────────────────────────────────────────
