@@ -1,5 +1,65 @@
 # Active Hitlist Tasks
 
+## #1322 Correct reviewed binding restrictions (2.174.0)
+
+- [x] Verify PMID 29444872, DOI and PMCID through NCBI. Check the
+  original article's Table 6, the pinned IEDB CSV, and both v12 and v13
+  binding and training snapshots. Count the ten affected training IRIs
+  and locate the other 40 panel entries and 42 binding controls. Check
+  the separate Figure 1 observation restored by #1470.
+- [x] Use shared YAML review data for reference 1032897 and the ten
+  specific assay IRIs. Require the original restriction and class, a
+  bounded Table 6 locator (including compound locators), source identity,
+  and the deposited measurement pattern. Distinguish an upstream fix
+  from a mismatch. Never substitute another row by sequence or PMID.
+- [x] Preserve the deposited target, class and measurement. Resolve the
+  reviewed target before quantitative class and allele selection, using
+  the same guard on raw and prequalified inputs. Derive the training
+  allele set from the chosen target and let the existing split policy
+  operate on the selected rows. Keep raw bundles and unrelated labels
+  intact. Never trust copied review fields.
+- [x] Reconcile the 50 signed values against all ten Table 6 rows in
+  nM, excluding the separate reference column. Test both class filters,
+  upstream repairs, drift, duplicate indexes, unchanged controls and
+  class-specific corpus exports with the study held out. Replay both
+  frozen inputs and compare the resulting fact tables and splits.
+- [x] Address #1650 before rerunning the panel regression. Use
+  positional rows inside censoring review, restore the caller's index,
+  and verify the three-row reproducer with mixed exact and bound signs.
+- [x] Document fields and public sources. Bump the release and check
+  formatting, lint, strict docs and the 55 focused tests.
+
+Gate the merge on the full suite and CI. Record the clean-main PyPI
+verification for both distributions in the PR.
+
+### Review
+
+Verified [Table 6](https://pmc.ncbi.nlm.nih.gov/articles/PMC5858479/#T6)
+against NCBI PMID 29444872 and DOI 10.1182/bloodadvances.2017013482.
+The original CSV and IEDB API agree on all 93 assay IDs, references,
+locators, class and restriction pairs, units, values and signs. The
+[frozen fixture](../tests/data/binding_restrictions_1322.csv) covers
+the 92 binding rows common to v12 and v13. The additional short Figure 1
+assay 3805330 from #1470 remains qualitative.
+
+- All ten Table 6 groups matched the five signed quantities per group
+  after unit conversion. The 50 cells include nine equalities and 41
+  strict lower bounds. The two corrected groups each have one equality
+  and four lower bounds. No grade, endpoint or measurement changed.
+- Raw and prequalified selectors preserved 51 affinity IRIs. The paper
+  now contributes 51 class II and zero class I affinity rows. The other
+  40 table rows and 42 outside controls were unchanged. The narrow ML
+  loader rechecks class after reading candidates across stored classes.
+- Ran isolated corpus exports with the source binding rows from each
+  snapshot, fixtures for unrelated modalities and both class filters.
+  Recomputed joint splits separately using all frozen study keys and
+  sample weights (2,471 units in v12 and 2,489 in v13). The 51 retained
+  IRIs stayed in train with zero cross-partition reuse. The held-out
+  regression places them together in test. No snapshots were rewritten.
+- Fixed duplicate row expansion in the censoring screen (#1650).
+  Tracked inconsistent zero-fraction validation in #1651. The regression
+  uses three positive partition weights and preserves split policy.
+
 ## #1646 Verify short class II panel sources (2.173.0)
 
 - [x] Verify the six citations with NCBI. Reconcile every IEDB record

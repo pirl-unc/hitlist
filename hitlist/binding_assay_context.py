@@ -874,6 +874,9 @@ def review_binding_censoring(
         result["limit_applicability_status"] = pd.Series(dtype="string")
         return result
 
+    # The heap screen selects subsets by row label. Nonunique labels make
+    # those lookups many-to-many and can expand even a tiny panel (#1650).
+    result.index = pd.RangeIndex(len(result))
     raw_ineq = _pick_series(result, ("raw_measurement_inequality", "measurement_inequality"))
     # Reviewed signs supersede the raw token for the limit screen only.
     reviewed = _pick_series(result, ("reviewed_measurement_inequality",))
@@ -1002,6 +1005,7 @@ def review_binding_censoring(
     result["censor_heap_n_rows"] = heap_n_rows
     result["censor_heap_negative_fraction"] = heap_neg_frac
     result["limit_applicability_status"] = limit_status
+    result.index = df.index
     return result
 
 

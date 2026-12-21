@@ -114,6 +114,24 @@ def test_symmetric_endpoint_family_classification(endpoint, expected):
     assert classify_binding_endpoint_family(endpoint) == expected
 
 
+def test_review_binding_censoring_preserves_repeated_index_and_mixed_signs():
+    frame = pd.DataFrame(
+        {
+            "quantitative_value": [5.0, 5.0, 3.0],
+            "measurement_inequality": ["=", ">", "="],
+            "measurement_units": ["nM"] * 3,
+        },
+        index=pd.Index([0, 0, 0], name="batch"),
+    )
+    reviewed = review_binding_censoring(frame)
+    pd.testing.assert_frame_equal(reviewed[frame.columns], frame)
+    assert reviewed.censor_review_status.tolist() == [
+        "suspected_upper_limit_heap_same_value_bound",
+        "explicit_right_censored",
+        "explicit_exact_unflagged",
+    ]
+
+
 def test_review_binding_censoring_flags_heaps_without_relabeling_raw_values():
     """#721: separate blank vs explicit '=', flag suspected upper-limit heaps, never mutate raw bounds."""
     frame = pd.DataFrame(
