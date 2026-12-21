@@ -2192,24 +2192,39 @@ entities:
 - identity_id: origin:MSV000083991:lung_tissue_hla_dr
   kind: experimental_origin
   namespace: MassIVE:MSV000083991
-  reported_id: lung tissue (HLA-DR)
-  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — Data Availability (MassIVE MSV000083991)
-  evidence_note: MAPTAC monoallelic HLA class I and class II immunopeptidomes deposited in MassIVE MSV000083991
-    (Abelin et al., Immunity 2019). Dataset origin only.
+  reported_id: Neon_HLA-DR_Lung
+  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — DataS1A 318–319, DataS1B AB
+  evidence_note: Multi-allelic HLA-DR source group in the published supplement.
 - identity_id: origin:MSV000083991:spleen_tissue_hla_dr
   kind: experimental_origin
   namespace: MassIVE:MSV000083991
-  reported_id: spleen tissue (HLA-DR)
-  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — Data Availability (MassIVE MSV000083991)
-  evidence_note: MAPTAC monoallelic HLA class I and class II immunopeptidomes deposited in MassIVE MSV000083991
-    (Abelin et al., Immunity 2019). Dataset origin only.
-- identity_id: origin:MSV000083991:healthy_donor_pbmcs_hla_dr
+  reported_id: Neon_HLA-DR_Spleen
+  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — DataS1A 320–321, DataS1B AC
+  evidence_note: Multi-allelic HLA-DR source group in the published supplement.
+- identity_id: origin:MSV000083991:pbmc_rg1248_hla_dr
   kind: experimental_origin
   namespace: MassIVE:MSV000083991
-  reported_id: healthy donor PBMCs (HLA-DR)
-  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — Data Availability (MassIVE MSV000083991)
-  evidence_note: MAPTAC monoallelic HLA class I and class II immunopeptidomes deposited in MassIVE MSV000083991
-    (Abelin et al., Immunity 2019). Dataset origin only.
+  reported_id: PBMC_RG1248
+  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — DataS1A 322, DataS1B W
+  evidence_note: Multi-allelic HLA-DR source group in the published supplement.
+- identity_id: origin:MSV000083991:pbmc_rg1104_hla_dr
+  kind: experimental_origin
+  namespace: MassIVE:MSV000083991
+  reported_id: PBMC_RG1104
+  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — DataS1A 323, DataS1B X
+  evidence_note: Multi-allelic HLA-DR source group in the published supplement.
+- identity_id: origin:MSV000083991:pbmc_rg1095_hla_dr
+  kind: experimental_origin
+  namespace: MassIVE:MSV000083991
+  reported_id: PBMC_RG1095
+  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — DataS1A 324, DataS1B Y
+  evidence_note: Multi-allelic HLA-DR source group in the published supplement.
+- identity_id: origin:MSV000083991:pbmc_hdsc_hla_dr
+  kind: experimental_origin
+  namespace: MassIVE:MSV000083991
+  reported_id: PBMC_HDSC
+  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — DataS1A 325, DataS1B Z
+  evidence_note: Multi-allelic HLA-DR source group in the published supplement.
 - identity_id: origin:MSV000083991:silac_dcs_cross_presenting_tumor_antigens
   kind: experimental_origin
   namespace: MassIVE:MSV000083991
@@ -9313,25 +9328,46 @@ contexts:
     - origin:MSV000083991:maptac_hla_dqb1_06_04_dqa1_01_02_dm_2
 - pmid: 31495665
   condition_id: lung_tissue_hla_dr
-  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — Data Availability (MassIVE MSV000083991)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — DataS1A 318–319, DataS1B AB
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000083991:lung_tissue_hla_dr
 - pmid: 31495665
   condition_id: spleen_tissue_hla_dr
-  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — Data Availability (MassIVE MSV000083991)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — DataS1A 320–321, DataS1B AC
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000083991:spleen_tissue_hla_dr
 - pmid: 31495665
-  condition_id: healthy_donor_pbmcs_hla_dr
-  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — Data Availability (MassIVE MSV000083991)
+  condition_id: pbmc_rg1248_hla_dr
+  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — DataS1A 322, DataS1B W
   experimental_origin:
     status: resolved
     ids:
-    - origin:MSV000083991:healthy_donor_pbmcs_hla_dr
+    - origin:MSV000083991:pbmc_rg1248_hla_dr
+- pmid: 31495665
+  condition_id: pbmc_rg1104_hla_dr
+  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — DataS1A 323, DataS1B X
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:MSV000083991:pbmc_rg1104_hla_dr
+- pmid: 31495665
+  condition_id: pbmc_rg1095_hla_dr
+  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — DataS1A 324, DataS1B Y
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:MSV000083991:pbmc_rg1095_hla_dr
+- pmid: 31495665
+  condition_id: pbmc_hdsc_hla_dr
+  evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — DataS1A 325, DataS1B Z
+  experimental_origin:
+    status: resolved
+    ids:
+    - origin:MSV000083991:pbmc_hdsc_hla_dr
 - pmid: 31495665
   condition_id: silac_dcs_cross_presenting_tumor_antigens
   evidence_reference: https://doi.org/10.1016/j.immuni.2019.08.012 — Data Availability (MassIVE MSV000083991)

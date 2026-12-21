@@ -78,11 +78,31 @@
 
 - pmid: 31495665
   file: abelin_2019_dr_tissue.csv
+  sha256: f95bb24097fc26a3272b3fb9942ae7dc8e4800b5a6cea2d9a6d92530d33b073c
+  size_bytes: 210368
+  # DataS1B AA is A375. The adjacent PBMC and tissue columns alone
+  # account for the 6,156 parent identities, including short rows.
+  source_memberships:
+    file: abelin_2019_dr_memberships.csv.gz
+    sha256: 5a439b35f4d34708db9e4f8f65c80a1f7d1ce2e68ad9ce88e1c1b6493dc3ed10
+    size_bytes: 40799
+    workbook_url: https://ars.els-cdn.com/content/image/1-s2.0-S1074761319303632-mmc2.xlsx
+    workbook_sha256: 78b551cecd395d8650c9696ebdb34f78066f351b83f27d043e0e57880420adbe
+    sheet: DataS1B
+    columns:
+      W: {sample_label: PBMC_RG1248, source_tissue: blood, cell_name: PBMC}
+      X: {sample_label: PBMC_RG1104, source_tissue: blood, cell_name: PBMC}
+      Y: {sample_label: PBMC_RG1095, source_tissue: blood, cell_name: PBMC}
+      Z: {sample_label: PBMC_HDSC, source_tissue: blood, cell_name: PBMC}
+      AB: {sample_label: lung tissue (HLA-DR), source_tissue: lung}
+      AC: {sample_label: spleen tissue (HLA-DR), source_tissue: spleen}
   study_label: "Abelin 2019 — HLA-DR tissue & PBMC"
   source: "Immunity 2019 Table S1B, sheet DataS1B"
   note: >
-    Multi-allelic HLA-DR IPs from lung tissue, spleen tissue, and 4 PBMC
-    donors. Alleles not resolvable per-peptide (class-only mhc_restriction).
+    Identity rows are one-based data rows of the pinned parent CSV.
+    Each workbook cell links to a sample typed in DataS1A rows 318–325.
+    The DR candidates belong to the preparation. The reported restriction
+    remains class II. Use distinct assay IRIs for the parent count.
   defaults:
     host: "Homo sapiens (human)"
     species: "Homo sapiens"

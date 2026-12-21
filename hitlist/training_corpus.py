@@ -1346,7 +1346,10 @@ def export_training_corpus(
         if (include_expression and expr_file.exists())
         else None
     )
+    from .mhc_genotypes import refresh_allele_pairing_status
+
     samples_df = pd.read_parquet(samples_file)
+    refresh_allele_pairing_status(samples_df)
     if "expression_tier" in samples_df.columns:
         samples_df = coalesce_verified_alias_pair(
             samples_df,
@@ -2027,6 +2030,7 @@ def export_training_corpus(
                 else pd.Series("", index=ms_chunk.index, dtype="string")
             )
         ms_chunk["mhc_allele_set"] = canonicalize_mhc_allele_set_series(ms_chunk["mhc_allele_set"])
+        refresh_allele_pairing_status(ms_chunk)
         allele_stats.update(ms_chunk, mode="ms")
         return ms_chunk
 

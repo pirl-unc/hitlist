@@ -993,6 +993,8 @@ ALLELE_PAIRING_STATUS_VALUES: tuple[str, ...] = (
     "paired_alpha_beta",
     "beta_only_inferred_monomorphic_alpha",
     "beta_only_ambiguous_alpha",
+    "alpha_only_ambiguous_beta",
+    "unpaired_alpha_beta",
     "mixed_pairing",
     "untyped",
 )
@@ -1898,7 +1900,9 @@ def _classify_allele_set_quality(
             if (sp_name, gene_name) in _MONOMORPHIC_ALPHA_GENES:
                 pairing_tags.add("monomorphic_alpha")
             else:
-                pairing_tags.add("ambiguous_alpha")
+                # Chain presence cannot establish pairing, even for a
+                # single alpha and beta. Locus labels have no chain type.
+                pairing_tags.add(getattr(parsed, "class2_chain_type", None) or "other")
             if gene_name:
                 gene_counts[gene_name] += 1
         else:
@@ -1910,8 +1914,12 @@ def _classify_allele_set_quality(
         pairing = "paired_alpha_beta"
     elif pairing_tags == {"monomorphic_alpha"}:
         pairing = "beta_only_inferred_monomorphic_alpha"
-    elif pairing_tags == {"ambiguous_alpha"}:
+    elif pairing_tags == {"beta"}:
         pairing = "beta_only_ambiguous_alpha"
+    elif pairing_tags == {"alpha"}:
+        pairing = "alpha_only_ambiguous_beta"
+    elif pairing_tags == {"alpha", "beta"}:
+        pairing = "unpaired_alpha_beta"
     else:
         pairing = "mixed_pairing"
 
@@ -1968,6 +1976,29 @@ def _classify_allele_set_quality(
 
 #: Backward-compatible alias for :func:`_classify_allele_set_quality`.
 _classify_bag_quality = _classify_allele_set_quality
+
+
+def refresh_allele_pairing_status(frame: pd.DataFrame) -> None:
+    """Repair the former class II catch-all on a freshly loaded table (#1533).
+
+    Limit parsing to distinct affected sets. Other quality dimensions can
+    depend on host or condition evidence absent from a projected table.
+    """
+    field = "allele_pairing_status"
+    if field not in frame or "mhc_allele_set" not in frame:
+        return
+    old = "beta_only_ambiguous_alpha"
+    mask = frame[field].eq(old).fillna(False) & frame["mhc_allele_set"].notna()
+    if not mask.any():
+        return
+    sets = frame.loc[mask, "mhc_allele_set"].astype("string")
+    statuses = {s: _classify_allele_set_quality(s, "", "", "")[2] for s in sets.unique() if s}
+    if set(statuses.values()) <= {old}:
+        return
+    if isinstance(frame[field].dtype, pd.CategoricalDtype):
+        extra = sorted(set(statuses.values()).difference(frame[field].cat.categories))
+        frame[field] = frame[field].cat.add_categories(extra)
+    frame.loc[mask, field] = sets.map(statuses).fillna(old).to_numpy()
 
 
 def annotate_allele_set_quality(

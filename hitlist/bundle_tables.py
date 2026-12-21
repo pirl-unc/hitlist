@@ -168,6 +168,7 @@ SAMPLE_CONDITION_COLUMNS: tuple[str, ...] = (
     "faims_cv_voltages",
     "prep_protocol",
     "ip_antibody",
+    "mhc_capture_locus",
     "labeling",
     "search_engine",
     "search_engine_family",
@@ -2490,6 +2491,9 @@ def load_samples_index(
             f"{path} does not exist. Rebuild with `hitlist build` or run "
             "`hitlist.bundle_tables.build_bundle_tables(publish=True)` (or pass compute_if_missing=True)."
         )
+    from .mhc_genotypes import refresh_allele_pairing_status
+
+    refresh_allele_pairing_status(df)
     if "antigen_expression_mode" not in df:
         df["antigen_expression_mode"] = "unknown"
     if mhc_class is not None and not df.empty:

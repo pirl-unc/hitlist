@@ -911,6 +911,63 @@ categories:
   `pmid_locus_pool`, `pmid_serotype_pool`), excluded by default so multi-donor
   study pools are never mistaken for single-sample genotypes.
 
+### Class II chains and sample membership
+
+From 2.176.0, `allele_pairing_status` describes the chains present in
+`mhc_allele_set`. It is independent of `mhc_allele_set_completeness`.
+Separate alpha and beta tokens do not establish a heterodimer or phase.
+
+| Evidence | Status |
+| --- | --- |
+| Alpha alone | `alpha_only_ambiguous_beta` |
+| Beta alone, ambiguous alpha | `beta_only_ambiguous_alpha` |
+| Alpha and beta listed separately | `unpaired_alpha_beta` |
+| Explicit alpha/beta pairs | `paired_alpha_beta` |
+| Human DR beta with inferred monomorphic alpha | `beta_only_inferred_monomorphic_alpha` |
+| Mixed evidence, such as a pair and a separate chain | `mixed_pairing` |
+
+The observation and sample loaders and new corpus exports refresh the
+old beta-only label when the allele set is available. No allele tokens,
+combinations or phasing are inferred from the new labels.
+
+For [Abelin et al.](https://pubmed.ncbi.nlm.nih.gov/31495665/), rebuild
+the MS bundle with `hitlist build mhc-bundle` and export a fresh training
+corpus to recover the six DR sources. Existing Parquet snapshots retain
+the pooled row assignments. [Data S1](https://ars.els-cdn.com/content/image/1-s2.0-S1074761319303632-mmc2.xlsx)
+links DataS1A rows 318–325 to these DataS1B columns.
+
+| Source | Column | Capture | Retained memberships |
+| --- | --- | --- | ---: |
+| PBMC_RG1248 | W | tal1b5 | 451 |
+| PBMC_RG1104 | X | tal1b5 | 517 |
+| PBMC_RG1095 | Y | tal1b5 | 308 |
+| PBMC_HDSC | Z | tal1b5 | 372 |
+| Lung | AB | L243 | 3,852 |
+| Spleen | AC | L243 | 2,969 |
+
+Use `sample_id` to join `ms_presentation.parquet` to `samples.parquet`.
+The original DR `assay_iri` can occur in several samples. Count distinct
+assay IRIs for 5,999 parent observations. Count distinct `provenance_id`
+values for 8,469 sample memberships. Each membership points to a workbook
+cell in `assay_location_in_reference`. The other 54,399 MAPTAC observations
+retain their own arm identifiers. The A375 column AA is outside the six
+source groups. The study carries `arm_resolution=multi_arm_evidence`
+because 1,865 DR identifiers occur in multiple groups. Each retained
+workbook cell maps to a single `condition_id`. A frozen pooled row alone
+cannot identify all of its source groups.
+
+All six sources retain `HLA class II` as the reported restriction.
+The `mhc_capture_locus` field in `samples.parquet` records the documented
+`HLA-DR` capture. The candidate set carries `curated_sample_typing` and contains only DR
+alleles from the source group. See `mhc_genotype` in the curated MS sample
+table for the broader typing. Each PBMC `condition_reference` identifies
+the shared GSE103643 average across seven profiles. It provides no
+donor-specific expression evidence. Any tissue proxy in `expression_backend`
+is independent of that publication reference.
+
+A change in sample membership can rebalance other papers during export.
+Use the same frozen partition assignments to compare model versions.
+
 ### MHCflurry presentation / antigen-processing inputs
 
 MHCflurry's presentation trainer expects at most six class-I alleles per sample

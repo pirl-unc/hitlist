@@ -1,5 +1,81 @@
 # Active Hitlist Tasks
 
+## #1533 and #1504 Class II chain status and DR source membership (2.176.0)
+
+- [x] Verify the five PMID records via NCBI, inspect the pinned workbook
+  and reproduce the two frozen sample counts. V12 has 64 beta-only tags
+  and v13 has 66. Both include the same 22 DP or DQ samples with alpha.
+- [x] Classify chain evidence by parsed gene and chain. Distinguish alpha
+  alone, beta alone, both unpaired and explicit pairs. Keep human DR,
+  mixed and class I controls. Never construct pairs. Preserve token sets,
+  order invariance, completeness and provenance. Test the named assay IDs
+  and observation, sample and training exports, including legacy labels.
+  The same check found nine H2 groups with both chains on another
+  10,271 rows. Verify these separately from the human DP/DQ counts.
+- [x] Reconcile A–V independently by target and arm. Map the pinned
+  6,156 original DR identifiers to the 8,710 DataS1B cells in W, X, Y,
+  Z, AB and AC. Exclude AA. Keep the original assay IRI as the parent
+  identifier. Use one traceable membership per label and source cell
+  following the existing donor attribution model. Pin the parent and
+  map, reject orphan or repeated links and assert the short-row filter.
+- [x] Attribute each membership to one of six DataS1A sample groups.
+  Retain the capture reagent, material and eligible DR typing separately
+  from the class-only restriction. Record the common seven-profile
+  blood expression reference without claiming a donor match. Preserve
+  the other 54,399 MAPTAC observations and the prior 60,398 distinct IDs.
+- [x] Test the actual supplementary loader, provenance, sample dimensions
+  and training Parquet outputs. Compare v12 and v13, membership overlap,
+  per-group totals and the DRB3 subset. Document how to count and rebuild.
+  Check formatting, lint, strict docs, 71 focused tests and both full
+  study integration tests.
+
+- [x] Resolve #1657 from the corpus test. Represent reviewed single-locus
+  capture explicitly on the six DR samples. Preserve full cellular typing.
+  Require primary evidence and all and only the typed candidates for that
+  locus. Keep the check for pan-class samples. Test positive and negative
+  cases and verify the field in the rebuilt sample and training dimensions.
+
+- [x] Reconcile the #1504 study verdict with the frozen parent rows.
+  Test the regular observation and condition exports on rebuilt study
+  rows. Require all 62,868 memberships to reach the correct individual
+  arm and all 60,398 parent IDs to survive. Record multi-arm evidence at
+  the study level for the 1,865 shared IDs. Keep the frozen corpus test.
+
+Gate merge on the full local suite and CI. Verify the clean-main build,
+publish both distributions and record public download checks in the PR.
+
+### Review
+
+The two human alpha-only samples contain four rows. The 20 human
+samples with both chains listed separately contain 10,318. All 13
+complete and nine pooled labels remain as recorded. The same fix
+corrects both-chain labels on 10,271 rows from nine mouse samples.
+The projection and fresh training exports agree for both snapshots.
+
+The original corpus guard flagged broader lung and spleen genotypes.
+With explicit capture scope, 121 focused tests and both integration
+tests passed. Six sample and training rows report HLA-DR capture.
+The other 22 rows have no single-locus claim.
+
+The registered Data S1 SHA-256 matched. All A–V pairs of named column
+and retained identifier match the original workbook, with no changes
+to the 54,399 MAPTAC observation IDs or 22 sample IDs. W–Z and AB–AC
+map 8,710 cells to 6,156 original identities. The short MS filter drops
+241 memberships for 157 identities. Of 5,999 retained DR identifiers,
+4,134 have one group and 1,865 have multiple. There are 633 PBMC-only,
+4,937 tissue-only and 429 shared. The 423 restricted to sources typed
+with DRB3*02:02 have no inferred allele-specific measurement.
+
+The whole-study replay contains 60,398 original assay IDs and 62,868
+membership rows. The observation and condition exports retain all 28
+arms, with no unassigned memberships or duplicate parent and arm pairs.
+The 125 focused tests and both full study checks passed.
+The controlled v12 and v13 replays replace just the
+pooled group in the frozen sample table, keeping all 28 study groups in
+train and zero within-export cross-partition reuse. The standard policy
+moves 122 other PMIDs in v12 and 31 in v13 (#1282). Frozen data remains
+unchanged.
+
 ## #1330 Review class II source typing and measurement bounds (2.175.0)
 
 - [x] Verify the article and antibody citation with NCBI. Compare the

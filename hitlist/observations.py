@@ -1418,7 +1418,9 @@ def _load_peptide_index(
         # The mhc_allele_in_set filter reads mhc_allele_set post-load; without
         # this the column may be unprojected and the filter SILENTLY skipped
         # (the guard below is `... in df.columns`), returning the full table.
-        if mhc_allele_in_set is not None and "mhc_allele_set" not in kept:
+        if (
+            mhc_allele_in_set is not None or "allele_pairing_status" in kept
+        ) and "mhc_allele_set" not in kept:
             kept.append("mhc_allele_set")
         if serotype_source is not None and "serotype_source" not in kept:
             kept.append("serotype_source")
@@ -1569,6 +1571,11 @@ def _load_peptide_index(
     repair_keep = _repair_scoped_peptide_attributions(df)
     if repair_keep is not None:
         df[repair_keep_column] = repair_keep.to_numpy(dtype=bool)
+
+    if kind == "ms" and "allele_pairing_status" in df:
+        from .mhc_genotypes import refresh_allele_pairing_status
+
+        refresh_allele_pairing_status(df)
 
     # Refresh only derived identities. Reported restrictions stay intact,
     # including on indexes built before the retirement rule (#456).

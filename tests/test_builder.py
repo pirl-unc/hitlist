@@ -183,10 +183,12 @@ def test_source_fingerprints_includes_supplementary_csvs(tmp_path):
     fp = _source_fingerprints({})
     manifest = load_supplementary_manifest()
     for entry in manifest:
-        key = f"supplementary_csv:{entry['file']}"
-        assert key in fp, f"Missing fingerprint for supplementary CSV: {entry['file']}"
-        assert "size" in fp[key]
-        assert "mtime" in fp[key]
+        for asset in (entry, entry.get("source_memberships")):
+            if asset:
+                key = f"supplementary_csv:{asset['file']}"
+                assert key in fp, f"Missing fingerprint for supplementary CSV: {asset['file']}"
+                assert "size" in fp[key]
+                assert "mtime" in fp[key]
 
 
 def test_source_fingerprints_includes_manifest():

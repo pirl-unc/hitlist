@@ -246,11 +246,12 @@ PMID_ENTRY_FIELDS = MappingProxyType(
 #: The cellular-typing sub-registry of :data:`MS_SAMPLE_FIELDS` (#520), spread
 #: into it below. Kept above that registry's ``#:`` block on purpose: Sphinx
 #: binds a ``#:`` comment to the assignment that follows it, so defining this
-#: in between attributed the schema-guard rationale to this five-key subset and
+#: in between attributed the schema-guard rationale to this typing subset and
 #: left the registry it governs undocumented.
 MHC_TYPING_FIELDS = MappingProxyType(
     {
         "mhc_basis": "read by export.generate_observations_table and mhc_genotypes.annotate_allele_set_quality; selected_restriction, sample_typing, or partial_subset (e.g. A2+ screened donors or single-locus typing under a pan-class IP); blank means unreviewed",
+        "mhc_capture_locus": "read by sample_mhc_metadata and exported with sample typing. Primary-source evidence for single-locus class II capture limits the eligible typed candidates",
         "mhc_genotype": "informational; exported by generate_ms_samples_table/generate_observations_table and scanned by qc.mhc_token_audit/sample_ploidy_audit, never read for attribution -- independently sourced cellular typing at its reported molecular or serological precision",
         "mhc_genotype_cell": "informational; exported only. The single cell line or donor whose typing is recorded, and what _consensus_meta compares to refuse pooling two cells' typing",
         "mhc_genotype_complete_loci": "informational; exported only. Sorted semicolon-separated loci the source states are fully typed, validated against mhc_genotype_reported_loci on load; blank is unknown",
@@ -258,7 +259,7 @@ MHC_TYPING_FIELDS = MappingProxyType(
     }
 )
 MHC_TYPING_COLUMNS = (*MHC_TYPING_FIELDS, "mhc_genotype_reported_loci")
-MHC_GENOTYPE_COLUMNS = tuple(c for c in MHC_TYPING_COLUMNS if c != "mhc_basis")
+MHC_GENOTYPE_COLUMNS = tuple(c for c in MHC_TYPING_COLUMNS if c.startswith("mhc_genotype"))
 
 
 #: Every key an ``ms_samples`` entry may carry, mapped to what reads it.
@@ -4017,14 +4018,43 @@ def sample_mhc_metadata(sample: Mapping) -> dict[str, str]:
         raise ValueError(
             "mhc_basis must be selected_restriction, sample_typing, partial_subset, or blank"
         )
-    if result["mhc_basis"]:
-        candidates = sample_mhc_candidates(sample.get("mhc"))
-        # Class designations are nonempty parser results but name no candidate.
-        if not (candidates.exact or candidates.serotypes):
-            raise ValueError("mhc_basis requires experimental mhc candidates")
+    candidates = sample_mhc_candidates(sample.get("mhc")) if result["mhc_basis"] else None
+    # Class designations are nonempty parser results but name no candidate.
+    if candidates is not None and not (candidates.exact or candidates.serotypes):
+        raise ValueError("mhc_basis requires experimental mhc candidates")
 
     genotype = result["mhc_genotype"]
     typing = sample_mhc_candidates(genotype)
+    if scope := result["mhc_capture_locus"]:
+        # A locus-specific IP can sample a strict subset of the cell's typing.
+        # Validate the source claim without inferring it from antibody text.
+        locus = _cached_parse(scope)
+        if (
+            not isinstance(locus, Class2Locus)
+            or locus.to_string() != scope
+            or sample.get("mhc_class") != "II"
+            or result["mhc_basis"] != "sample_typing"
+            or not sample.get("ip_antibody")
+            or sample.get("condition_evidence") != "primary_source"
+            or not sample.get("condition_reference")
+        ):
+            raise ValueError(
+                "mhc_capture_locus requires a canonical class II locus, sample_typing, "
+                "ip_antibody and a primary source reference"
+            )
+        eligible = {
+            token
+            for token in typing.exact
+            if _candidate_matches_restriction(token, locus, locus.species.name)
+        }
+        if (
+            not eligible
+            or candidates is None
+            or candidates.imprecise
+            or candidates.serotypes
+            or candidates.exact != eligible
+        ):
+            raise ValueError("mhc must match all typed candidates at mhc_capture_locus")
     provenance = ("mhc_genotype_cell", "mhc_genotype_source")
     if genotype:
         for field in provenance:

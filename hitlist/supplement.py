@@ -95,6 +95,77 @@ def _validate_ms_entries(entries):
         )
 
 
+def _expand_source_memberships(df: pd.DataFrame, entry: dict, directory: Path) -> pd.DataFrame:
+    """Link each parent CSV row to its original cells and named, typed samples."""
+    from .provenance import file_digest
+
+    spec = entry["source_memberships"]
+    name = spec["file"]
+    if not entry.get("sha256") or not name or Path(name).name != name or name in {".", ".."}:
+        raise ValueError("Source memberships require a pinned parent and local map")
+    path = directory / name
+    pin = {k: spec[k] for k in ("sha256", "size_bytes")}
+    if file_digest(path) != pin:
+        raise ValueError(f"Invalid source membership checksum for {name}")
+    cells = pd.read_csv(
+        path,
+        dtype={"identity_row": "int64", "source_row": "int64", "source_column": "string"},
+        keep_default_na=False,
+    )
+    groups = spec["columns"]
+    if (
+        file_digest(path) != pin
+        or set(cells["identity_row"]) != set(range(1, len(df) + 1))
+        or set(cells["source_column"]) != set(groups)
+        or cells["source_row"].lt(2).any()
+        or cells.duplicated(["source_column", "source_row"]).any()
+        or cells.duplicated(["source_column", "identity_row"]).any()
+        or len({g["sample_label"] for g in groups.values()}) != len(groups)
+        or df["peptide"].str.strip().duplicated().any()
+        or df["peptide"].str.strip().eq("").any()
+    ):
+        raise ValueError(f"Invalid or duplicate source membership in {name}")
+
+    # The contributor and assay IRI belong to the parent. Only the observation
+    # ID and sample context vary when a parent appears in multiple columns.
+    result = df.iloc[cells["identity_row"].to_numpy() - 1].reset_index(drop=True)
+    for field in ("sample_label", "source_tissue", "cell_name"):
+        dest = "attributed_sample_label" if field == "sample_label" else field
+        result[dest] = cells["source_column"].map(
+            {col: group.get(field, "") for col, group in groups.items()}
+        )
+    result["assay_location_in_reference"] = (
+        spec["sheet"] + "!" + cells["source_column"] + cells["source_row"].astype("string")
+    )
+    return result
+
+
+def _apply_membership_typing(record: pd.DataFrame, pmid: int) -> None:
+    """Limit class-only observations to the curated capture candidates for that group."""
+    samples = load_pmid_overrides()[pmid]["ms_samples"]
+    if (
+        not record["allele_resolution"].eq("class_only").all()
+        or record["host_mhc_types"].ne("").any()
+    ):
+        raise ValueError(f"PMID {pmid}: expected class-only source memberships")
+    for label, positions in record.groupby("attributed_sample_label", sort=False).groups.items():
+        matching = [s for s in samples if s.get("sample_label") == label]
+        if len(matching) != 1 or matching[0].get("mhc_basis") != "sample_typing":
+            raise ValueError(f"PMID {pmid}: missing or ambiguous source typing for {label!r}")
+        sample = matching[0]
+        alleles = sample_mhc_candidates(sample["mhc"]).exact
+        cls = sample["mhc_class"]
+        if (
+            not alleles
+            or not record.loc[positions, "mhc_class_reported"].eq(cls).all()
+            or any(resolve_mhc_annotation(token).mhc_class != cls for token in alleles)
+        ):
+            raise ValueError(f"PMID {pmid}: incompatible source typing for {label!r}")
+        record.loc[
+            positions, ["mhc_allele_set", "mhc_allele_provenance", "mhc_allele_set_size"]
+        ] = (";".join(sorted(alleles)), "curated_sample_typing", len(alleles))
+
+
 def scan_supplementary(
     classify_source: bool = True,
     *,
@@ -185,16 +256,30 @@ def scan_supplementary(
         if provenance is not None:
             dataset = f"supplement:{entry['file']}"
             provenance.register_source(dataset, csv_path, description=entry.get("source", ""))
-            observation_ids = []
+            ids = []
             for row_number, values in enumerate(df.itertuples(index=False, name=None), 1):
                 fields = dict(zip(df.columns, values))
                 fields["manifest"] = entry
                 source_id = provenance.record(dataset, row_number, fields, list(values))
-                label = fields.get(
-                    "attributed_sample_label", defaults.get("attributed_sample_label", "")
-                )
-                observation_ids.append(provenance.observe(source_id, sample_label=label))
-            df["provenance_id"] = observation_ids
+                if "source_memberships" in entry:
+                    ids.append(source_id)
+                else:
+                    label = fields.get(
+                        "attributed_sample_label", defaults.get("attributed_sample_label", "")
+                    )
+                    ids.append(provenance.observe(source_id, sample_label=label))
+            df["provenance_id"] = ids
+
+        memberships = "source_memberships" in entry
+        if memberships:
+            df = _expand_source_memberships(df, entry, supplement_directory)
+            if provenance is not None:
+                df["provenance_id"] = [
+                    provenance.observe(parent_id, sample_label=label)
+                    for parent_id, label in zip(
+                        df["provenance_id"], df["attributed_sample_label"], strict=True
+                    )
+                ]
 
         df["peptide"] = df["peptide"].str.strip()
         df = df[df["peptide"] != ""]
@@ -276,7 +361,7 @@ def scan_supplementary(
             + ":"
             + df["mhc_restriction"]
         )
-        if "attributed_sample_label" in df.columns:
+        if not memberships and "attributed_sample_label" in df.columns:
             sample_labels = df["attributed_sample_label"].str.strip()
             synth_iri_series = synth_iri_series.where(
                 sample_labels.eq(""), synth_iri_series + ":" + sample_labels
@@ -407,7 +492,9 @@ def scan_supplementary(
                     else culture_condition
                 ),
                 "antigen_processing_comments": "",
-                "assay_location_in_reference": "",
+                "assay_location_in_reference": (
+                    df["assay_location_in_reference"].to_numpy() if memberships else ""
+                ),
                 "assay_comments": (
                     df["assay_comments"].str.strip().to_numpy()
                     if "assay_comments" in df.columns
@@ -496,12 +583,16 @@ def scan_supplementary(
             allele: str,
             host_mhc: str,
             _allele_to_class=allele_to_class,
-            _pmid=pmid,
+            _pmid="" if memberships else pmid,
             _mhc_species_context=mhc_species_context,
         ) -> dict:
             mhc_class_filter = _allele_to_class.get(allele, "")
             allele_set, prov, size = expand_allele_set(
-                allele, host_mhc, _pmid, mhc_class_filter, species_context=_mhc_species_context
+                allele,
+                host_mhc,
+                _pmid,
+                mhc_class_filter,
+                species_context=_mhc_species_context,
             )
             return {
                 "mhc_allele_set": allele_set,
@@ -591,7 +682,9 @@ def scan_supplementary(
 
         # A file tied to one named, typed MS sample can supply candidate presenters
         # for a class-labelled detection. Keep the original peptide restriction blank.
-        if label := entry.get("typed_ms_sample"):
+        if memberships:
+            _apply_membership_typing(record, pmid)
+        elif label := entry.get("typed_ms_sample"):
             samples = load_pmid_overrides().get(int(pmid), {}).get("ms_samples", [])
             matching = [s for s in samples if s.get("sample_label") == label]
             alleles = (
