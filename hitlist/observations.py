@@ -1266,7 +1266,7 @@ def _load_peptide_index(
 
     restore_captures = (
         index_name == "Observations"
-        and "capture_id" not in parquet_columns
+        and "capture_status" not in parquet_columns
         and (columns is None or bool(set(CAPTURE_COLUMNS).intersection(columns)))
     )
     restore_antigen = (

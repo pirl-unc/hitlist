@@ -1461,6 +1461,7 @@ def _empty_ms_samples_columns() -> list[str]:
     zero-match filter returns an empty-but-well-formed frame.
     """
     from .apm import apm_columns_for_sample
+    from .ms_capture import SAMPLE_CAPTURE_COLUMNS
 
     base = [
         "species",
@@ -1505,6 +1506,7 @@ def _empty_ms_samples_columns() -> list[str]:
         "is_control_arm",
         "mhc_species",
         "species_axes_agreement",
+        *SAMPLE_CAPTURE_COLUMNS,
     ]
 
 
@@ -1792,6 +1794,9 @@ def generate_ms_samples_table(
         df = pd.DataFrame(columns=_empty_ms_samples_columns())
     if apm_only and not df.empty:
         df = df[df["apm_perturbed"] == "true"].reset_index(drop=True)
+    from .ms_capture import scope_sample_captures
+
+    scope_sample_captures(df, curated=True)
     return df
 
 

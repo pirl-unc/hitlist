@@ -1,5 +1,59 @@
 # Active Hitlist Tasks
 
+## #1249 Capture roles and #1330 source evidence follow-up (2.179.0)
+
+- [x] Inventory the issue and comment cohorts in the available archived
+  MS bundles by study, source, species, class, material, reported locus
+  and sample. Compare assay evidence and comments, the original registry
+  and written sample dimensions. Preserve the original sources. Verify
+  bibliographic identities with NCBI and role assignments with the papers,
+  deposits, tables or assay-specific evidence. Record unresolved scopes.
+- [x] Define a shared reviewed YAML mapping for capture antibodies, panels,
+  non-antibody substrates, source reagents, readout roles and references.
+  Select on supported study, class, species, source and, where needed,
+  material, locus or direct membership. Require evidence for finer claims,
+  never infer capture from host typing, a reagent substring or a pooled
+  parent. Keep mixed or unknown scopes unassigned. Keep the study inventory
+  independently of the sample and observation fields.
+- [x] Use one resolver for the sample, observation and training surfaces.
+  Verify projected reads, stale defaults, absent evidence, mixed procedures,
+  repeated and shuffled rows, existing sequential stages, unrelated studies,
+  source-specific controls and written Parquet joins. Preserve identity,
+  counts and sample assignments. Avoid a per-observation Python loop.
+- [x] Reopen #1330 against the existing 2.175.0 review. Seek a verifiable
+  printed Table 3 and target-specific preparation evidence. Recheck all
+  308 values, the seven potential strict upper bounds, two controls,
+  four column assignments and admission policies against both archives.
+  Retain unresolved cells without stronger evidence. Preserve source labels
+  and distinguish missing signs from equalities and censored values.
+- [x] Document conclusions and holds. Package and check a local audit.
+  Run verification and track the full suite, CI, clean-main build,
+  deployment and both public artifact checks in the PR.
+
+### Review
+
+- Replayed 1,221,250 observations across 28 studies in each of v11,
+  v12 and v13. The field changes on 856,794 rows including 583,574
+  of 589,573 class II observations. All 1,221,250 v13 provenance IDs,
+  sample keys, reviewed parent and observation antibodies, statuses,
+  source cells and source material lists agree with the export replay.
+- Preserved 3,832 dual FDR5 memberships and all 26 named DP materials.
+  Left captures unresolved on 5,999 historical pooled tissue,
+  30,053 mixed acquisition and 11,195 Atlas observations. Filed #1665
+  for the separate handling of Atlas outcomes. Withheld file-specific
+  instrument assignments for PXD025877 where the links are absent.
+- Rechecked PMID 15915462 against live IEDB and both archived binding
+  views. The 77 DR1 observations were already admitted in #1655.
+  Keep 231 source-typed, 210 strict lower bounds and 98 unreported
+  operators across the full table. The seven provider-only upper bounds
+  await the printed image in #1330. No training admission changes.
+- The checksummed local review archive verifies all three snapshots,
+  the workbook overlap, SDRF coverage and both DR views. The first
+  suite run exposed a missing empty-export schema and a historical
+  matrix assertion. Fixed both, passed all three affected cases, the
+  focused export and membership checks, editable metadata, formatting,
+  lint and strict docs. Full rerun, CI and publication tracked in the PR.
+
 ## #1658 and #1463 MS restriction and capture evidence (2.178.0)
 
 - [x] Inventory class II first, then all remaining MS rows on both v12
