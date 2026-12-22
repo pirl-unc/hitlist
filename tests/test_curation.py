@@ -1046,7 +1046,11 @@ def test_pmid_36796642_sherpa_pyke_entry_present():
     assert "Pyke" in entry["study_label"] or "SHERPA" in entry["study_label"]
     aliases = entry.get("aliases") or {}
     assert aliases.get("withdrawn_pmid") == 34126241
+    assert aliases.get("withdrawn_doi") == "10.1016/j.mcpro.2021.100111"
     assert aliases.get("hlapollo_dataset_name") == "personalis_pyke_mhcI_2021"
+    # Keep withdrawn 2021 DOI distinct from corrected 2023 publication DOI (#1194).
+    assert "10.1016/j.mcpro.2023.100506" in (entry.get("note") or "")
+    assert "10.1016/j.mcpro.2021.100110" not in str(entry)
 
 
 # ── Allele resolution ──────────────────────────────────────────────────

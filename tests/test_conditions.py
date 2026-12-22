@@ -9,7 +9,9 @@ directly against the packaged curation.
 
 from __future__ import annotations
 
+import csv
 import pathlib
+import re
 from itertools import combinations
 
 import pandas as pd
@@ -17,6 +19,7 @@ import pytest
 import yaml
 
 from hitlist import curation
+from hitlist.bundle_tables import build_samples_table
 from hitlist.conditions import (
     ARM_SPECIFIC_CONDITION_COLUMNS,
     CLOSED_CONDITION_VOCABULARIES,
@@ -30,10 +33,12 @@ from hitlist.conditions import (
     MULTI_VALUE_CONDITION_COLUMNS,
     NONE_PERMITTED_CONDITION_COLUMNS,
     asserts_condition,
+    audit_publication_links,
     canonical_condition_token,
     engineered_material_mask,
     is_engineered_material,
     load_condition_vocabulary,
+    parse_reference_publication_links,
     split_condition_tokens,
 )
 from hitlist.curation import MS_SAMPLE_FIELDS, load_pmid_overrides
@@ -42,7 +47,9 @@ from hitlist.export import (
     generate_ms_samples_table,
     generate_sample_expression_table,
 )
+from hitlist.lineage import load_lineage
 from hitlist.perturbation_schema import extract_structured_perturbation_contrasts
+from hitlist.species_contexts import load_species_contexts
 
 
 def _load_with(tmp_path, monkeypatch, entries):
@@ -885,3 +892,457 @@ def test_infected_shla_arms_are_engineered_material(pmid, sample_label):
     """
     arms = {s["sample_label"]: s for s in load_pmid_overrides()[pmid]["ms_samples"]}
     assert is_engineered_material(arms[sample_label])
+
+
+# ── Publication link verification (#1194) ────────────────────────────────────
+
+
+_PUB_IDS_FIXTURE = (
+    pathlib.Path(__file__).resolve().parent / "data" / "condition_publication_ids_1194.csv"
+)
+
+
+def _load_pinned_publication_ids() -> tuple[
+    dict[int, str], dict[str, int | None], dict[int, dict[str, str]]
+]:
+    primary_by_pmid: dict[int, str] = {}
+    pmid_by_pmcid: dict[str, int | None] = {}
+    meta_by_pmid: dict[int, dict[str, str]] = {}
+    with _PUB_IDS_FIXTURE.open(newline="") as handle:
+        for row in csv.DictReader(handle):
+            pmid = int(row["pmid"])
+            pmcid = row["primary_pmcid"].strip()
+            primary_by_pmid[pmid] = pmcid
+            meta_by_pmid[pmid] = {
+                "primary_pmcid": pmcid,
+                "doi": row["doi"].strip(),
+                "journal": row["journal"].strip(),
+            }
+            if pmcid:
+                pmid_by_pmcid[pmcid] = pmid
+    return primary_by_pmid, pmid_by_pmcid, meta_by_pmid
+
+
+def test_parse_and_audit_publication_links_positive_and_negative_cases():
+    """Primary vs supporting PMC parsing and forward/reverse audit guards (#1194)."""
+    primary_by_pmid = {
+        32265295: "PMC7261815",
+        32897882: "PMC7566711",
+        41903651: "PMC13156753",
+        39111711: "PMC11405902",
+        28123878: "PMC5215250",
+        32928873: "",
+        30078552: "",
+    }
+    pmid_by_pmcid: dict[str, int | None] = {
+        "PMC7261815": 32265295,
+        "PMC7261818": 32398347,
+        "PMC7566711": 32897882,
+        "PMC13156753": 41903651,
+        "PMC11405902": 39111711,
+        "PMC5215250": 28123878,
+    }
+
+    # Valid primary, valid supporting with role + paired PMID, DOI-only no-PMC,
+    # and prose mentioning "Supporting Information" without a role clause.
+    valid_records = [
+        (32265295, "arm_a", "PMID 32265295 / PMC7261815 (Methods; Supporting Information S2)"),
+        (
+            32897882,
+            "jmn",
+            "PMC7566711; supporting (JMN HLA-I genotype corroboration): PMID 41903651 / PMC13156753",
+        ),
+        (
+            32928873,
+            "ecn90",
+            "PMID 32928873 / doi:10.2337/db20-0013; supporting (ECN90 origin): PMID 30078552 / doi:10.1016/j.cmet.2018.07.007",
+        ),
+    ]
+    assert (
+        audit_publication_links(
+            valid_records,
+            primary_pmcid_by_pmid=primary_by_pmid,
+            pmid_by_pmcid=pmid_by_pmcid,
+        )
+        == []
+    )
+
+    parsed_supp = parse_reference_publication_links(valid_records[1][2])
+    assert parsed_supp.primary_pmcs == ("PMC7566711",)
+    assert len(parsed_supp.supporting_pmcs) == 1
+    assert parsed_supp.supporting_pmcs[0].role == "JMN HLA-I genotype corroboration"
+    assert parsed_supp.supporting_pmcs[0].pmid == 41903651
+    assert parsed_supp.supporting_pmcs[0].pmcid == "PMC13156753"
+
+    # Negative cases: each failure class must be flagged explicitly.
+    bad_cases = [
+        (32265295, "wrong_primary", "PMID 32265295 / PMC7261818", "expected PMC7261815"),
+        (32928873, "no_pmc_study", "PMID 32928873 / PMC7507731", "has no PMC record"),
+        (32897882, "unmarked_secondary", "PMC7566711; PMC13156753", "expected PMC7566711"),
+        (
+            32897882,
+            "empty_role",
+            "PMC7566711; supporting (): PMID 41903651 / PMC13156753",
+            "empty role",
+        ),
+        (
+            32897882,
+            "missing_supp_pmid",
+            "PMC7566711; supporting (genotype): PMC13156753",
+            "must name its paired PMID",
+        ),
+        (
+            32897882,
+            "parent_repeated_as_supp",
+            "PMC7566711; supporting (genotype): PMID 32897882 / PMC13156753",
+            "repeats parent PMID",
+        ),
+        (
+            32897882,
+            "wrong_supp_pmid",
+            "PMC7566711; supporting (genotype): PMID 28123878 / PMC13156753",
+            "reverse-maps to PMID 41903651",
+        ),
+        (
+            99999991,
+            "unpinned_parent",
+            "PMID 99999991 / PMC9999999",
+            "missing from pinned PMID->PMCID map",
+        ),
+        (
+            32897882,
+            "unpinned_supp_pmc",
+            "PMC7566711; supporting (genotype): PMID 41903651 / PMC9999999",
+            "missing from pinned PMCID->PMID map",
+        ),
+    ]
+    for pmid, locator, ref, expected_fragment in bad_cases:
+        issues = audit_publication_links(
+            [(pmid, locator, ref)],
+            primary_pmcid_by_pmid=primary_by_pmid,
+            pmid_by_pmcid=pmid_by_pmcid,
+        )
+        assert any(expected_fragment in msg for msg in issues), (
+            f"expected {expected_fragment!r} for {locator}, got {issues}"
+        )
+
+    # Reverse-map omission and disagreement must also fail even when forward map matches.
+    missing_reverse = {k: v for k, v in pmid_by_pmcid.items() if k != "PMC7261815"}
+    missing_rev_issues = audit_publication_links(
+        [(32265295, "rev_missing", "PMC7261815")],
+        primary_pmcid_by_pmid=primary_by_pmid,
+        pmid_by_pmcid=missing_reverse,
+    )
+    assert any("missing from pinned PMCID->PMID map" in msg for msg in missing_rev_issues)
+
+    poisoned_reverse = {**pmid_by_pmcid, "PMC7261815": 99999999}
+    rev_issues = audit_publication_links(
+        [(32265295, "rev_mismatch", "PMC7261815")],
+        primary_pmcid_by_pmid=primary_by_pmid,
+        pmid_by_pmcid=poisoned_reverse,
+    )
+    assert any("reverse lookup maps PMC7261815 to PMID 99999999" in msg for msg in rev_issues)
+
+
+def test_all_curated_condition_and_species_references_match_pinned_ncbi_ids():
+    """Every packaged primary and supporting PMC link agrees with pinned NCBI lookups (#1194)."""
+    primary_by_pmid, pmid_by_pmcid, meta_by_pmid = _load_pinned_publication_ids()
+    overrides = load_pmid_overrides()
+
+    cond_records = [
+        (int(pmid), str(sample["condition_id"]), str(sample.get("condition_reference") or ""))
+        for pmid, entry in sorted(overrides.items())
+        if isinstance(pmid, int)
+        for sample in (entry.get("ms_samples") or [])
+    ]
+    assert (
+        audit_publication_links(
+            cond_records,
+            primary_pmcid_by_pmid=primary_by_pmid,
+            pmid_by_pmcid=pmid_by_pmcid,
+        )
+        == []
+    )
+
+    species_records = [
+        (
+            int(rec["pmid"]),
+            str(rec["species_context_id"]),
+            str(rec.get("species_context_reference") or ""),
+        )
+        for rec in load_species_contexts()["records"]
+    ]
+    assert (
+        audit_publication_links(
+            species_records,
+            primary_pmcid_by_pmid=primary_by_pmid,
+            pmid_by_pmcid=pmid_by_pmcid,
+        )
+        == []
+    )
+
+    # Study notes: every PMC token must be the parent study's verified primary PMCID,
+    # except the two explicitly comparative/nomenclature note cross-references.
+    explicit_comparative_note_pmcs = {
+        (18612635, "PMC6971145"),  # Afrache/Tregaskes/Kaufman 2020 nomenclature reference
+        (19776016, "PMC7819272"),  # cf. Tomer lab methods in PMID 31980336
+    }
+    pmc_re = re.compile(r"\bPMC\d+\b")
+    note_mismatches = []
+    for pmid, entry in sorted(overrides.items()):
+        if not isinstance(pmid, int):
+            continue
+        note = str(entry.get("note") or "")
+        for pmc in pmc_re.findall(note):
+            if (pmid, pmc) in explicit_comparative_note_pmcs:
+                continue
+            expected = primary_by_pmid.get(pmid, "")
+            if not expected or pmc != expected or pmid_by_pmcid.get(pmc) != pmid:
+                note_mismatches.append((pmid, pmc, expected, pmid_by_pmcid.get(pmc)))
+    assert note_mismatches == [], f"Study note PMC mismatches: {note_mismatches}"
+
+    # The three no-PMC studies in the #1194 queue must carry no PMC token anywhere
+    # and must carry their verified NCBI DOIs.
+    for no_pmc_pmid in (39232399, 18802091, 32928873):
+        entry = overrides[no_pmc_pmid]
+        expected_doi = meta_by_pmid[no_pmc_pmid]["doi"]
+        assert expected_doi in entry["note"]
+        assert not pmc_re.search(entry["note"])
+        for sample in entry["ms_samples"]:
+            ref = sample["condition_reference"]
+            assert not pmc_re.search(ref)
+            assert expected_doi in ref
+
+    # Distinct supporting paper on 32928873 remains explicitly role-marked.
+    azoury_ref = overrides[32928873]["ms_samples"][0]["condition_reference"]
+    assert "supporting (ECN90 beta-cell genotype and prior elution): PMID 30078552" in azoury_ref
+    assert "10.1016/j.cmet.2018.07.007" in azoury_ref
+
+    # All 11 repaired DOIs and 5 repaired journal names in affected study notes.
+    repaired_note_journals = {
+        19892989: "Science 2009",
+        39232399: "Vaccine 2024",
+        27058226: "Blood Cancer J 2016",
+        39693359: "PLoS Pathog 2024",
+        32928873: "Diabetes 2020",
+        39475096: "eLife 2024",
+        23933335: "Vaccine 2013",
+        14722359: "Proc Natl Acad Sci USA 2004",
+        35008270: "Cancers 2021",
+        33649389: "Commun Biol 2021",
+        39140726: "J Infect Dis 2024",
+    }
+    for pmid, journal_year in repaired_note_journals.items():
+        note = overrides[pmid]["note"]
+        expected_doi = meta_by_pmid[pmid]["doi"]
+        expected_pmcid = meta_by_pmid[pmid]["primary_pmcid"]
+        assert journal_year in note, f"PMID {pmid} note missing {journal_year!r}"
+        assert expected_doi in note, f"PMID {pmid} note missing {expected_doi!r}"
+        if expected_pmcid:
+            assert expected_pmcid in note, f"PMID {pmid} note missing {expected_pmcid!r}"
+
+    # Related #1194 study-note and cross-registry agreement checks.
+    assert "PMC8173604" in overrides[34171305]["note"]
+    assert "PMC8106687" not in overrides[34171305]["note"]
+    assert all("PMC6941960" in s["condition_reference"] for s in overrides[31908851]["ms_samples"])
+    assert "PMC5808925" in overrides[28329770]["note"]
+    assert all("PMC1180544" in s["condition_reference"] for s in overrides[16075062]["ms_samples"])
+
+    # Specimen lineage and condition evidence agree on Lorente 2020 (PMID 32265295 -> PMC7261815).
+    lineage_32265295 = [ctx for ctx in load_lineage()["contexts"] if int(ctx["pmid"]) == 32265295]
+    assert lineage_32265295
+    assert all("PMC7261815" in str(ctx.get("evidence_reference") or "") for ctx in lineage_32265295)
+    assert all("PMC7261815" in s["condition_reference"] for s in overrides[32265295]["ms_samples"])
+
+    # Already-repaired #1194 contracts agree with pinned NCBI publication IDs.
+    import json
+
+    ev_dir = (
+        pathlib.Path(__file__).resolve().parent.parent / "hitlist" / "data" / "evidence_revisions"
+    )
+    kim = json.loads((ev_dir / "kim2014_binding.json").read_text())
+    assert kim["source"]["pmid"] == 25017736
+    assert kim["source"]["pmcid"] == meta_by_pmid[25017736]["primary_pmcid"] == "PMC4111843"
+    sysmhc = json.loads((ev_dir / "systemhc_atlas_180409.json").read_text())
+    assert sysmhc["source"]["atlas_pmid"] == 28985418
+    assert sysmhc["source"]["atlas_doi"] == meta_by_pmid[28985418]["doi"] == "10.1093/nar/gkx664"
+
+    # Primary-vs-deposited distinctions remain explicit without changing arm routing (#1687).
+    assert "whole C57BL/6 thymi" in overrides[11581311]["ms_samples"][0]["condition_reference"]
+    assert "MM BMNCs" in overrides[28159928]["ms_samples"][0]["condition_reference"]
+    assert (
+        "C. trachomatis serovar D"
+        in (
+            next(
+                s
+                for s in overrides[25738816]["ms_samples"]
+                if s["condition_id"] == "pmid_25738816_b6_bmdc_iab"
+            )["condition_reference"]
+        )
+    )
+    assert (
+        "Kbm3 Con A blast cells"
+        in (
+            next(
+                s
+                for s in overrides[9064319]["ms_samples"]
+                if s["condition_id"] == "pmid_9064319_t2_kbm3"
+            )["condition_reference"]
+        )
+    )
+
+
+def test_both_sample_projections_preserve_verified_publication_links():
+    """Both generate_ms_samples_table() and build_samples_table() pass the link audit (#1194)."""
+    primary_by_pmid, pmid_by_pmcid, _ = _load_pinned_publication_ids()
+
+    # Projection 1: curated registry table (includes zero-match arms).
+    registry = generate_ms_samples_table()
+    reg_cond_records = [
+        (int(row.pmid), str(row.condition_id), str(row.condition_reference or ""))
+        for row in registry[["pmid", "condition_id", "condition_reference"]].itertuples(index=False)
+    ]
+    assert (
+        audit_publication_links(
+            reg_cond_records,
+            primary_pmcid_by_pmid=primary_by_pmid,
+            pmid_by_pmcid=pmid_by_pmcid,
+        )
+        == []
+    )
+    reg_sc_records = [
+        (int(row.pmid), str(row.condition_id), str(row.species_context_reference or ""))
+        for row in registry[["pmid", "condition_id", "species_context_reference"]].itertuples(
+            index=False
+        )
+    ]
+    assert (
+        audit_publication_links(
+            reg_sc_records,
+            primary_pmcid_by_pmid=primary_by_pmid,
+            pmid_by_pmcid=pmid_by_pmcid,
+        )
+        == []
+    )
+
+    # Zero-match arms in December 17 archives still carry repaired primary references in registry.
+    zero_match_expected = {
+        (21296978, "pmid_21296978_b6_bmdc_live_cmur"): "PMC3072838",
+        (21296978, "pmid_21296978_b6_bmdc_dead_cmur"): "PMC3072838",
+        (21913724, "pmid_21913724_splenic_bcell_iad"): "PMC3270889",
+        (33649389, "pmid_33649389_mca205_untreated"): "PMC7921396",
+        (33649389, "pmid_33649389_mca205_ip2"): "PMC7921396",
+        (39140726, "pmid_39140726_b6_wt_ln_bburg"): "PMC11322890",
+        (39140726, "pmid_39140726_b6_il10ko_ln_bburg"): "PMC11322890",
+        (39475096, "pmid_39475096_a20_mpla"): "PMC11524579",
+        (39475096, "pmid_39475096_a20_cpg"): "PMC11524579",
+    }
+    for (pmid, cid), expected_pmc in zero_match_expected.items():
+        row = _arm_row(registry, pmid, cid)
+        assert expected_pmc in row["condition_reference"]
+
+    # Projection 2: bundle samples table built from MS observations, spanning
+    # repaired primary PMCs, no-PMC DOI arms, supporting citations, and ambiguous arms.
+    obs = pd.DataFrame(
+        [
+            {
+                "pmid": 16075062,
+                "source": "iedb",
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "mhc_allele_set": "HLA-DQA1*03:01/DQB1*03:02",
+                "mhc_restriction": "HLA-DQA1*03:01/DQB1*03:02",
+                "peptide": "AAKVVLLPEKAA",
+                "is_ms_observation": True,
+            },
+            {
+                "pmid": 28329770,
+                "source": "iedb",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_restriction": "HLA-A*02:01",
+                "peptide": "SLYNTVATL",
+                "is_ms_observation": True,
+            },
+            {
+                "pmid": 32897882,
+                "source": "iedb",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "mhc_allele_set": "HLA-B*08:01",
+                "mhc_restriction": "HLA-B*08:01",
+                "cell_line_name": "JMN",
+                "assay_comments": (
+                    "The epitope was eluted from JMN cells using each of the following "
+                    "concentrations of acetonitrile: 30%."
+                ),
+                "peptide": "ELRSRYWAI",
+                "is_ms_observation": True,
+            },
+            {
+                "pmid": 32928873,
+                "source": "iedb",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_restriction": "HLA-A*02:01",
+                "peptide": "NLVPMVATV",
+                "is_ms_observation": True,
+            },
+            {
+                "pmid": 39232399,
+                "source": "iedb",
+                "mhc_class": "I",
+                "mhc_species": "Mus musculus",
+                "mhc_allele_set": "H2-K*b",
+                "mhc_restriction": "H2-K*b",
+                "peptide": "SIINFEKL",
+                "is_ms_observation": True,
+            },
+            {
+                "pmid": 21296978,
+                "source": "iedb",
+                "mhc_class": "II",
+                "mhc_species": "Mus musculus",
+                "mhc_allele_set": "H2-AA*b/AB*b",
+                "mhc_restriction": "H2-AA*b/AB*b",
+                "peptide": "AAKVVLLPEKAAK",
+                "is_ms_observation": True,
+            },
+        ]
+    )
+    samples = build_samples_table(obs)
+    assert len(samples) == 6
+    by_pmid = samples.set_index("pmid")
+
+    assert "PMC1180544" in by_pmid.loc[16075062, "condition_reference"]
+    assert "PMC1180544" in by_pmid.loc[16075062, "species_context_reference"]
+    assert "PMC5808925" in by_pmid.loc[28329770, "condition_reference"]
+    assert "PMC7566711" in by_pmid.loc[32897882, "condition_reference"]
+    assert "supporting (JMN HLA-I genotype" in by_pmid.loc[32897882, "condition_reference"]
+    assert "10.2337/db20-0013" in by_pmid.loc[32928873, "condition_reference"]
+    assert not re.search(r"\bPMC\d+\b", by_pmid.loc[32928873, "condition_reference"])
+    assert "10.1016/j.vaccine.2024.126266" in by_pmid.loc[39232399, "condition_reference"]
+    assert not re.search(r"\bPMC\d+\b", by_pmid.loc[39232399, "condition_reference"])
+    # Ambiguous multi-arm study clears arm-specific condition_reference.
+    assert by_pmid.loc[21296978, "condition_reference"] == ""
+
+    sample_cond_records = [
+        (int(row.pmid), str(row.sample_id), str(row.condition_reference or ""))
+        for row in samples[["pmid", "sample_id", "condition_reference"]].itertuples(index=False)
+    ]
+    sample_sc_records = [
+        (int(row.pmid), str(row.sample_id), str(row.species_context_reference or ""))
+        for row in samples[["pmid", "sample_id", "species_context_reference"]].itertuples(
+            index=False
+        )
+    ]
+    assert (
+        audit_publication_links(
+            sample_cond_records + sample_sc_records,
+            primary_pmcid_by_pmid=primary_by_pmid,
+            pmid_by_pmcid=pmid_by_pmcid,
+        )
+        == []
+    )

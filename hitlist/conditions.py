@@ -45,6 +45,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from functools import lru_cache
 from os.path import dirname, join
 from types import MappingProxyType
@@ -948,3 +949,146 @@ def empty_condition_columns() -> dict[str, str]:
     untreated arm for every predicted binder in the training table.
     """
     return dict.fromkeys(CONDITION_COLUMNS, "")
+
+
+_PMC_ID_RE = re.compile(r"\bPMC\d+\b")
+_PMID_NUM_RE = re.compile(r"\bPMID\s+(\d+)\b", re.IGNORECASE)
+_SUPPORTING_CLAUSE_RE = re.compile(r"\bsupporting\s*\(([^)]*)\)\s*:", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class SupportingPublicationLink:
+    """One explicitly role-marked supporting PMC citation inside a reference string."""
+
+    role: str
+    pmid: int | None
+    pmcid: str
+
+
+@dataclass(frozen=True)
+class ParsedReferenceLinks:
+    """Primary and explicitly role-marked supporting PMC citations in a reference string."""
+
+    primary_pmcs: tuple[str, ...]
+    supporting_pmcs: tuple[SupportingPublicationLink, ...]
+
+
+def parse_reference_publication_links(reference: str) -> ParsedReferenceLinks:
+    """Split a curation reference string into primary vs supporting PMC citations.
+
+    Any ``PMC\\d+`` token before the first ``supporting (<role>):`` clause is treated
+    as a primary citation of the parent study.  Distinct secondary articles must
+    appear under an explicit ``supporting (<role>): PMID <N> / PMC<M>`` clause so
+    they stay distinguishable from primary citations by role (#1194).
+    """
+    text = str(reference or "")
+    matches = list(_SUPPORTING_CLAUSE_RE.finditer(text))
+    primary_segment = text[: matches[0].start()] if matches else text
+    primary_pmcs = tuple(dict.fromkeys(_PMC_ID_RE.findall(primary_segment)))
+
+    supporting: list[SupportingPublicationLink] = []
+    for idx, match in enumerate(matches):
+        role = match.group(1).strip()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+        body = text[match.end() : end]
+        pmid_matches = list(_PMID_NUM_RE.finditer(body))
+        for pmc_match in _PMC_ID_RE.finditer(body):
+            preceding = [m for m in pmid_matches if m.start() < pmc_match.start()]
+            paired_pmid = int(preceding[-1].group(1)) if preceding else None
+            supporting.append(
+                SupportingPublicationLink(
+                    role=role,
+                    pmid=paired_pmid,
+                    pmcid=pmc_match.group(0),
+                )
+            )
+    return ParsedReferenceLinks(
+        primary_pmcs=primary_pmcs,
+        supporting_pmcs=tuple(supporting),
+    )
+
+
+def audit_publication_links(
+    records: Iterable[tuple[int, str, str]],
+    *,
+    primary_pmcid_by_pmid: Mapping[int, str],
+    pmid_by_pmcid: Mapping[str, int | None],
+) -> list[str]:
+    """Audit ``(parent_pmid, locator, reference)`` records against pinned NCBI IDs.
+
+    Checks both forward (``pmid -> primary_pmcid``) and reverse
+    (``pmcid -> pmid``) mappings without making network calls (#1194):
+
+    - Every primary ``PMC`` token must match ``primary_pmcid_by_pmid[parent_pmid]``
+      and reverse-map to ``parent_pmid``.
+    - Studies with no PMC record (``""`` in ``primary_pmcid_by_pmid``) must carry
+      no primary ``PMC`` token.
+    - Every supporting ``PMC`` token must carry a non-empty role, name its paired
+      ``PMID`` (distinct from ``parent_pmid``), and agree with reverse (and, when
+      pinned, forward) NCBI lookups.
+    """
+    issues: list[str] = []
+    for parent_pmid, locator, reference in records:
+        parsed = parse_reference_publication_links(reference)
+        if parsed.primary_pmcs:
+            if parent_pmid not in primary_pmcid_by_pmid:
+                issues.append(
+                    f"PMID {parent_pmid} ({locator}): missing from pinned PMID->PMCID map "
+                    f"(cites {parsed.primary_pmcs})"
+                )
+            else:
+                expected_pmc = str(primary_pmcid_by_pmid[parent_pmid] or "").strip()
+                for pmc in parsed.primary_pmcs:
+                    if not expected_pmc:
+                        issues.append(
+                            f"PMID {parent_pmid} ({locator}): cites primary {pmc}, "
+                            f"but PMID {parent_pmid} has no PMC record"
+                        )
+                    elif pmc != expected_pmc:
+                        issues.append(
+                            f"PMID {parent_pmid} ({locator}): cites primary {pmc} "
+                            f"(reverse PMID={pmid_by_pmcid.get(pmc)}), expected {expected_pmc}"
+                        )
+                    elif pmc not in pmid_by_pmcid:
+                        issues.append(
+                            f"PMID {parent_pmid} ({locator}): primary {pmc} missing from "
+                            f"pinned PMCID->PMID map"
+                        )
+                    elif pmid_by_pmcid[pmc] != parent_pmid:
+                        issues.append(
+                            f"PMID {parent_pmid} ({locator}): reverse lookup maps {pmc} "
+                            f"to PMID {pmid_by_pmcid[pmc]}, not {parent_pmid}"
+                        )
+        for link in parsed.supporting_pmcs:
+            if not link.role:
+                issues.append(
+                    f"PMID {parent_pmid} ({locator}): supporting {link.pmcid} has an empty role"
+                )
+            if link.pmid is None:
+                issues.append(
+                    f"PMID {parent_pmid} ({locator}): supporting {link.pmcid} must name its paired PMID"
+                )
+                continue
+            if link.pmid == parent_pmid:
+                issues.append(
+                    f"PMID {parent_pmid} ({locator}): supporting {link.pmcid} repeats parent PMID "
+                    f"{parent_pmid}"
+                )
+            if link.pmcid not in pmid_by_pmcid:
+                issues.append(
+                    f"PMID {parent_pmid} ({locator}): supporting {link.pmcid} missing from "
+                    f"pinned PMCID->PMID map"
+                )
+            elif pmid_by_pmcid[link.pmcid] != link.pmid:
+                issues.append(
+                    f"PMID {parent_pmid} ({locator}): supporting {link.pmcid} reverse-maps to "
+                    f"PMID {pmid_by_pmcid[link.pmcid]}, not paired PMID {link.pmid}"
+                )
+            if link.pmid in primary_pmcid_by_pmid:
+                supp_expected = str(primary_pmcid_by_pmid[link.pmid] or "").strip()
+                if supp_expected != link.pmcid:
+                    issues.append(
+                        f"PMID {parent_pmid} ({locator}): supporting PMID {link.pmid} maps to "
+                        f"{supp_expected!r}, not {link.pmcid!r}"
+                    )
+    return issues

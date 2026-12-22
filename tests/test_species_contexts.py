@@ -102,6 +102,12 @@ def test_xenograft_at_harvest_and_xenograft_lineage_are_distinct():
     assert derived.species_context_kind == "xenograft_derived_culture"
     assert derived.condition_material == "cultured"
     assert derived.condition_cytokines == "IFNG"
+    assert "PMC11405902" in derived.species_context_reference
+    assert (
+        "supporting (PDX-derived cell line origin): PMID 28123878"
+        in derived.species_context_reference
+    )
+    assert "PMC5215250" in derived.species_context_reference
 
     biopsies = samples[
         (samples.pmid == 39111711) & (samples.condition_id == "patient_tumor_biopsies")
@@ -286,6 +292,8 @@ def test_wave8_chimeric_queue_links_and_axes():
     assert dq8.species_context_kind == "mhc_transgenic"
     assert dq8.presenting_species == "Mus musculus"
     assert dq8.introduced_mhc_species == "Homo sapiens"
+    assert "PMC1180544" in dq8.species_context_reference
+    assert "PMC1242191" not in dq8.species_context_reference
 
     hela_kb = samples[
         (samples.pmid == 32531997) & (samples.condition_id == "muller_2020_hela_kb_orfv")

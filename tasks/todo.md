@@ -1,5 +1,72 @@
 # Active Hitlist Tasks
 
+## #1194 Primary citations for condition evidence (2.187.0)
+
+- [x] Reproduce the 2.186.0 review queue from all condition references.
+  Pin PubMed ArticleIdList and reverse PMC lookups for the 46 parents.
+  Check study notes, lineage, other publication pointers listed in #1194
+  and already corrected sources for agreement. Keep distinct supporting
+  articles identifiable by role. Do not infer a primary PMC ID from a DOI.
+- [x] Review all 73 condition claims against the accessible primary text,
+  supplementary tables, indexed abstracts and deposited evidence. Record
+  specific locators and limitations. Where the source does not support
+  a claim, distinguish the deposited statement from the primary evidence
+  and track unresolved discrepancies. Preserve measurements and arm keys.
+- [x] Repair related current citations in the same change, keeping original
+  and corrected publications separate. Check the actual consumers and
+  revision rules before changing any existing evidence contract.
+- [x] Add offline publication ID regressions covering the curated arms,
+  notes and both sample projections. Recheck all primary and secondary PMC
+  citations. Compare before and after on both December 17 archives,
+  including zero-match arms and repeated citations. Preserve frozen files.
+- [x] Bump version, refresh the editable metadata, run focused tests,
+  format, lint and full tests. Track CI, merge and clean-main PyPI
+  publication with verification on the PR.
+
+### Review
+
+- Reproduced the 2.186.0 review queue (73 `condition_reference` mismatches
+  across 46 parent studies): NCBI `ArticleIdList` and reverse PMC lookups
+  confirm primary PMCIDs for 43 studies and no PMC record for 3 studies
+  (`39232399`, `18802091`, `32928873`, repaired to verified PubMed/DOI
+  links without invented PMCIDs).
+- Verified all 73 claims against full primary text, supplementary tables,
+  indexed abstracts and deposited evidence, repairing 76
+  `condition_reference` cells (73 queue arms + explicit supporting-role
+  citations on `32897882` [`PMID 41903651 / PMC13156753`] and `39111711`
+  [`PMID 28123878 / PMC5215250`]), 44 study notes (including 11 DOI
+  mismatches, 5 wrong journal names, and `34171305` `PMC8106687` ->
+  `PMC8173604`), `36796642` `aliases.withdrawn_doi`
+  (`10.1016/j.mcpro.2021.100110` -> `10.1016/j.mcpro.2021.100111` for
+  withdrawn `34126241`, kept distinct from corrected `36796642`),
+  `species_contexts.yaml` (`16075062` `PMC1242191` -> `PMC1180544` and
+  `39111711` explicit supporting role), and two `evidence_revisions/`
+  contract DOIs (`37301199` -> `10.1016/j.immuni.2023.05.009`, `36215666`
+  -> `10.15252/embr.202255470`). Confirmed frozen `pmid_overrides_1_78.yaml`
+  and already-repaired `kim2014_binding.json`, `systemhc_atlas_180409.json`,
+  `31908851`, and `specimen_lineage.yaml` (`32265295` -> `PMC7261815`).
+- Kept primary-vs-deposited distinctions explicit in `condition_reference`
+  without changing arm keys or row assignments, posted 5 newly discovered
+  discrepancies (`25738816`, `9064319`, `21913724`, `32002300`, cultured
+  BMDC/BMDM `direct_ex_vivo` tags) to `#1687`, and filed `#1688` for 22
+  non-queue note DOI/journal mismatches uncovered by the corpus-wide audit.
+- Added `parse_reference_publication_links` and `audit_publication_links`
+  in `hitlist/conditions.py` plus offline NCBI fixture
+  `tests/data/condition_publication_ids_1194.csv` (175 verified records).
+  Verified the audit fails on pre-edit `HEAD` (catching all 76
+  `condition_reference` and 3 `species_contexts.yaml` mismatches) and
+  passes with 0 issues across `pmid_overrides.yaml`, `species_contexts.yaml`,
+  `generate_ms_samples_table()`, and `build_samples_table()`.
+- Replayed before vs after across `generate_ms_samples_table()` (`1368 x 159`:
+  76 `condition_reference` and 4 `species_context_reference` cells changed,
+  157 other columns identical, including 11 zero-match queue arms) and both
+  December 17 archives (`2026-12-17T00-22-52Z` v12 and `2026-12-17T21-04-53Z`
+  v13: 9,486 queue MS rows -> 105 samples with 93 `condition_reference` and
+  2 `species_context_reference` changes and 140 other columns identical;
+  47,575 MS rows across extra edited PMIDs -> 15 samples). Neither archive
+  changed on disk. Track full suite, CI, merge, and clean-main PyPI
+  verification on the PR.
+
 ## #1571 and #1572 Study conditions and lineage citations (2.186.0)
 
 - [x] Verify the primary paper identifiers and reported data accessions.
