@@ -152,7 +152,8 @@ links the publications and explains each panel. The
 [assay ledger](https://github.com/pirl-unc/hitlist/blob/main/hitlist/data/supplementary/binding_panel_reviews.csv)
 includes the IEDB and CEDAR data row numbers in the pinned files.
 The [source review](https://github.com/pirl-unc/hitlist/issues/1646)
-covers 662 unique IEDB assays across six papers.
+covers 662 unique IEDB assays across six papers. [#1459](https://github.com/pirl-unc/hitlist/issues/1459)
+adds four HLA-DQ comparisons from a seventh paper.
 
 ```python
 from hitlist.model_training import qualify_binding_measurements
@@ -182,6 +183,50 @@ CSV sign. `provider_measurement_inequality` retains the API sign. The
 normalized sign stays blank pending independent review, even if ordinary
 unreported signs are explicitly imputed. Five of these bounds concern
 rat competition and eight concern mouse half-lives.
+
+### Reciprocal IC50 and the DQ comparison
+
+[Kracht et al., Figure 3e](https://www.nature.com/articles/nm.4289/figures/3)
+shows three independent binding experiments summarized as mean ± SEM.
+The [vertical axis](https://media.springernature.com/lw1200/springer-static/image/art%3A10.1038%2Fnm.4289/MediaObjects/41591_2017_Article_BFnm4289_Fig3_HTML.jpg)
+reads `1/IC50 (µM)`. The Methods define IC50 as a concentration in µM,
+so its reciprocal has units of µM⁻¹.
+
+| IEDB assays | Raw IEDB fields | Published evidence |
+| --- | --- | --- |
+| 3198299 and 3198300, DQ8 cis and trans | =42 and =32 nM | Both bind. The bars have no printed point values. |
+| 3202191 and 3202192, DQ2 cis and trans | 0.01 nM, missing operators | Both occupy the ≤0.01 µM⁻¹ bin on the reciprocal scale. |
+
+The inclusive plot limit and the [Methods](https://doi.org/10.1038/nm.4289)
+definition of nonbinding (IC50 **>100 µM**) describe different things.
+A positive reciprocal at or below 0.01 µM⁻¹ corresponds mathematically
+to a concentration at or above 100 µM. That does not establish an
+individual IC50 or an analytical detection limit. Inverting a group mean
+also cannot recover the mean of the original concentrations.
+
+Read `panel_inequality` with `panel_value`, `panel_unit` and `panel_endpoint`.
+Only the DQ2 rows carry the plot bound. The raw grade, number, unit and
+operator remain available. `measurement_relation` describes the deposited
+sign. All four rows carry `reciprocal_scale_conflict` and have no
+`standardized_value` or `value_nm` even with short-peptide approval.
+The four chain pairs remain distinct. The deposited modification is
+`OX:M1`. Only the elution spectrum explicitly marks the oxidation.
+
+```python
+dq = audited.loc[audited["pmid"].astype("string").eq("28263308")]
+print(dq[["assay_iri", "mhc_restriction", "measurement_inequality",
+          "quantitative_measurement", "measurement_units", "unit_qc_flag",
+          "panel_endpoint", "panel_inequality", "panel_value", "panel_unit"]])
+```
+
+[3198373](https://www.iedb.org/assay/3198373) is a separate pan-DQ elution
+in Figure 3d. The SPV-L3 capture and spectral comparison support DQ at
+locus level. This nine-residue observation remains outside the MS index
+under the short class II rule. The A2 control
+[3202190](https://www.iedb.org/assay/3202190) keeps the experimental
+2.3 nM entry from [Supplementary Table 2b](https://static-content.springer.com/esm/art%3A10.1038%2Fnm.4289/MediaObjects/41591_2017_BFnm4289_MOESM5_ESM.pdf#page=8).
+See [#1680](https://github.com/pirl-unc/hitlist/issues/1680) for the
+separate A2 method and unit review.
 
 ## Counting verified measurements once
 

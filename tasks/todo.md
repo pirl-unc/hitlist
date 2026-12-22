@@ -1,5 +1,45 @@
 # Active Hitlist Tasks
 
+## #1459 DQ binding and reciprocal units (2.184.0)
+
+- [x] Verify PMID 28263308 and DOI with NCBI. Read Figure 3d/e, caption,
+  Results, Online Methods and available supplementary data. Distinguish
+  raw signs, plotted bounds and classification cutoffs. Require primary
+  evidence for any corrected quantity. Never derive point estimates from
+  bar heights or assign a quantitative sign to the deposited blank cells.
+- [x] Reconcile the pinned local IEDB and CEDAR records and both December
+  snapshots by assay and contributor. Replay all six assays in isolation.
+  Preserve oxidation, target pairs, the broad DQ elution with its own
+  evidence and exclusion, and the separate class I control.
+- [x] Use shared binding panel and unit review mechanisms for DQ evidence.
+  Protect numeric consumers even if they allow modifications, short lengths
+  and missing signs. Retain the raw measurements for source inspection.
+  Record source and exclusion decisions, document access and test mismatches.
+- [x] Test fresh builds, requalification, projections and training exports.
+  Compare source and effective values, units, operators and admission across
+  all six IDs. Run format, lint, tests and strict docs. Verify release artifacts
+  and public install after PR checks and the clean-main build.
+
+### Review
+
+- Both local CSV digests match the registered study audit. Found six of
+  6,460,481 IEDB rows and no CEDAR matches among 4,142,891. The two
+  December 17 archives contain just A2 for this paper. An isolated fresh
+  replay retains five distinct binding contributors. Elution 3198373
+  retains pan-DQ evidence before the nine-residue MS exclusion.
+- The two DQ2 plot limits are ≤0.01 µM⁻¹. The Methods define nonbinding
+  at IC50 >100 µM. Keep that strict rule separate from the inclusive
+  plot bin and from the two blank provider operators. DQ8 has no printed
+  point values. No concentration, individual bound or detection limit
+  is inferred from the group summaries.
+- Permitting short, modified peptides and imputing missing signs used to
+  admit all four DQ entries as exact nM labels. They now remain available
+  for review with no standardized concentration. Both the permissive
+  selection and study-subset training export retain A2 at =2.3 nM.
+  All existing A2 fields match the baseline. See #1680 for its own review.
+- 31 focused tests, strict docs, formatting, lint and types passed. The PR
+  records the full suite, clean-main build and public download checks.
+
 ## #1400 Class-specific MS quality and experiment provenance (2.183.0)
 
 - [x] Verify the article identity, class means, capture reagents, Table 1,

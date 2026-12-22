@@ -661,3 +661,7 @@ assay_id,pmid,epitope_id,peptide,mhc_restriction,binding_endpoint_family,respons
 22333414,36549363,2179415,SPCQEKKGFICK,HLA-DRB1*03:01,qualitative_binding,qualitative binding,Figure 1,,,,Negative,4789649,,,context_only,"Fig. 1, S1, Tables S1 CTLD8-12 (PLA2R1367-1378) and S2",,,IHW 01152 (1408-1038)
 22333415,36549363,2179415,SPCQEKKGFICK,HLA-DRB1*09:01,qualitative_binding,qualitative binding,Figure 1,,,,Negative,4789650,,,context_only,"Fig. 1, S1, Tables S1 CTLD8-12 (PLA2R1367-1378) and S2",,,IHW 09075 (DKB)
 22333416,36549363,2179415,SPCQEKKGFICK,HLA-DRB1*07:01,qualitative_binding,qualitative binding,Figure 1,,,,Positive-Low,4789651,,,context_only,"Fig. 1, S1, Tables S1 CTLD8-12 (PLA2R1367-1378) and S2",,,IHW 09050 (MOU)
+3198299,28263308,606356,MLYQHLLPL,HLA-DQA1*03:01/DQB1*03:02,ic50,half maximal inhibitory concentration (IC50),Figure 3,42,=,nM,Positive-High,622648,,,plot_only,"Figure 3e, DQ8 cis",,binder,
+3198300,28263308,606356,MLYQHLLPL,HLA-DQA1*05:01/DQB1*03:02,ic50,half maximal inhibitory concentration (IC50),Figure 3,32,=,nM,Positive-High,622649,,,plot_only,"Figure 3e, DQ8 trans",,binder,
+3202191,28263308,606356,MLYQHLLPL,HLA-DQA1*05:01/DQB1*02:01,ic50,half maximal inhibitory concentration (IC50),Figure 3,0.01,,nM,Negative,622658,,,plot_limit,"Figure 3e, DQ2 cis",0.01,nonbinder,
+3202192,28263308,606356,MLYQHLLPL,HLA-DQA1*03:01/DQB1*02:01,ic50,half maximal inhibitory concentration (IC50),Figure 3,0.01,,nM,Negative,622659,,,plot_limit,"Figure 3e, DQ2 trans",0.01,nonbinder,

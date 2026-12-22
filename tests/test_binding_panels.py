@@ -31,7 +31,7 @@ def _inputs():
     df = rows[fields].copy()
     df["assay_iri"] = rows.index
     df["quantitative_value"] = pd.to_numeric(df.quantitative_measurement, errors="coerce")
-    df["has_ptm"] = False
+    df["has_ptm"] = df.peptide_modifications.ne("")
     df.index = rows.assay_id.astype(int)
     return df
 
@@ -40,8 +40,8 @@ def test_panel_inventory_and_publication_context():
     df = _inputs()
     q = qualify_binding_measurements(df)
     pd.testing.assert_frame_equal(q[df.columns], df)
-    assert len(q) == q.assay_iri.nunique() == 662
-    assert q.is_short_class_ii_binding.sum() == 133
+    assert len(q) == q.assay_iri.nunique() == 666
+    assert q.is_short_class_ii_binding.sum() == 137
     assert q.panel_source_locator.ne("").all()
     dr = q[q.pmid == "14688358"]
     assert dr.groupby("peptide").mhc_restriction.nunique().tolist() == [13] * 6

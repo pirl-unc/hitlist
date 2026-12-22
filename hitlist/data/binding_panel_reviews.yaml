@@ -1,7 +1,7 @@
 schema_version: 1
-revision: binding_panels_2026_12_20
+revision: binding_panels_2026_12_22
 issue: 1646
-sha256: e5f363c8304e835581f50da5ed64cf85384150d6be72adf1f890726dcbbe6e50
+sha256: 95bd83305610985c343646be6df0a4b0356e77ced420036497fb80939970c8df
 sources:
   iedb_sha256: 95fbea01cedf3c2dc8127d62f628aaccf6090d10bd1f2ebcfc5d44717da7b3c3
   cedar_sha256: 3b137c99686c0df9f930a4e287995e818e289f7df47c6eeb56dbcb1c7f39d8e6
@@ -10,6 +10,48 @@ sources:
 # Locator and measured endpoint come from the publication. Retain the
 # deposited method, response, sign and grade independently in every case.
 papers:
+  '28263308':
+    reference_id: '1031493'
+    n_assays: 4
+    url: https://www.nature.com/articles/nm.4289/figures/3
+    figure_url: https://media.springernature.com/lw1200/springer-static/image/art%3A10.1038%2Fnm.4289/MediaObjects/41591_2017_Article_BFnm4289_Fig3_HTML.jpg
+    figure_sha256: dccc501e8e6407de1acb61a8a07ca6c1d8dcd53b49ebcb1c3d0889ad33bab105
+    methods: https://doi.org/10.1038/nm.4289
+    source_method: purified MHC/competitive/fluorescence
+    source_modifications: OX:M1
+    panel_method: cell-free HLA-DQ competition, time-resolved fluorescence
+    panel_endpoint: reciprocal_ic50
+    axis_label: "1/IC50 (µM)"
+    panel_unit: "µM⁻¹"
+    panel_inequalities: {'3202191': '<=', '3202192': '<='}
+    n_independent_experiments: 3
+    summary: mean ± SEM
+    nonbinder_definition: {endpoint: ic50, operator: '>', value: 100, unit: µM}
+    evidence: >-
+      Figure 3e (#1459) displays reciprocal IC50. The DQ2 cis and trans
+      bars occupy the inclusive bottom bin. Online Methods, Peptide binding
+      assay, defines nonbinding separately using a strict threshold on
+      concentration. Neither establishes an exact IC50 or an assay LoD.
+      The unlabeled DQ8 bars support binding only. Do not invert means.
+      Oxidation is deposited for all four. The Mox label in Figure 3d
+      describes the elution and cannot confirm the binding reagents.
+    elution:
+      assay_id: 3198373
+      iedb_source_row: 622650
+      locator: Figure 3d
+      restriction: HLA-DQ
+      disposition: short_class_ii_ms
+      evidence: >-
+        Pan-DQ capture from DQ2/8 dendritic cells with a synthetic spectral
+        comparison. No cis or trans assignment. Retain the exclusion (#122).
+    control:
+      assay_id: 3202190
+      iedb_source_row: 622657
+      locator: Supplementary Table 2b
+      url: https://static-content.springer.com/esm/art%3A10.1038%2Fnm.4289/MediaObjects/41591_2017_BFnm4289_MOESM5_ESM.pdf#page=8
+      sha256: eb14c8c3a5d64182e69930454a9ab6d7dcd32458dbb966104276f5881bf23872
+      disposition: unchanged
+      evidence: Separate A2 experimental entry, 2.3 nM as printed. See issue 1680.
   '14688358':
     reference_id: '1001426'
     n_assays: 78

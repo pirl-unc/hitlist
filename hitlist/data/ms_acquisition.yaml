@@ -1081,6 +1081,14 @@ pmids:
     search_engine: Proteome Discoverer;SEQUEST
     search_mode: database_search
     source: ncbi_pmc_html:PMC5673248
+  28263308:
+    # Figure 3d and Online Methods. The pan-DQ elution is excluded by #122.
+    instrument: Q Exactive
+    acquisition_mode: DDA
+    ip_antibody: SPV-L3
+    search_engine: Proteome Discoverer 1.4;Mascot 2.4
+    search_mode: database_search
+    source: primary_methods:doi:10.1038/nm.4289
   28314751:
     instrument: Orbitrap Fusion;LTQ Orbitrap Velos
     fragmentation: HCD;ETD
