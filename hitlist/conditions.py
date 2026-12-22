@@ -44,7 +44,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from functools import lru_cache
 from os.path import dirname, join
 from types import MappingProxyType
@@ -860,6 +860,30 @@ def condition_columns_for_sample(sample: Mapping[str, object]) -> dict[str, str]
     the block is that a consumer can tell those apart.
     """
     return {column: str(sample.get(column) or "").strip() for column in CONDITION_COLUMNS}
+
+
+def validate_condition_sources(studies: Iterable[Mapping[str, Any]]) -> None:
+    """Reject a primary-source condition copied with its IEDB assay to another PMID.
+
+    Condition names are local to a study. Compare the entire condition block,
+    including the verbatim citation, and ignore generic references to IEDB fields.
+    """
+    owners: dict[tuple[str, ...], int] = {}
+    for study in studies:
+        pmid = int(study["pmid"])
+        for sample in study.get("ms_samples") or []:
+            if sample.get("condition_evidence") != "primary_source":
+                continue
+            reference = str(sample.get("condition_reference") or "")
+            if not re.search(r"\bIEDB\s+assay(?:/|\s+)\d+\b", reference, re.IGNORECASE):
+                continue
+            block = condition_columns_for_sample(sample)
+            owner = owners.setdefault(tuple(block.values()), pmid)
+            if owner != pmid:
+                raise ValueError(
+                    f"PMIDs {owner} and {pmid} repeat condition {block['condition_id']!r} "
+                    f"with the same assay evidence: {reference}"
+                )
 
 
 def asserts_condition(value: object) -> bool:

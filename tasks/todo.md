@@ -1,5 +1,53 @@
 # Active Hitlist Tasks
 
+## #1571 and #1572 Study conditions and lineage citations (2.186.0)
+
+- [x] Verify the primary paper identifiers and reported data accessions.
+  Enumerate all matching raw arms, default contrasts, lineage contexts
+  and distinct linked entities. Compare with the local released MS samples
+  by PMID and condition, including the original Neumann observations.
+- [x] Remove only the six misplaced Neumann arms and Nanaware's unsupported
+  context and origin. Keep all three Neumann groups. Validate across studies
+  for identical primary-source condition blocks citing the same paper and
+  IEDB assay. Allow reuse of study-local condition names.
+- [x] Correct the Atlas citation on every affected context and referenced
+  donor and experimental origin. Verify the donor roster against the
+  supplement, shared donors between classes and stable lineage keys. Avoid
+  changing observation data, other source references or link status.
+- [x] Cover raw and default inventories, invalid copies and legitimate
+  reuse, and traverse the Atlas graph in regression tests. Compare complete
+  pre/post inventories, bump the version, check the editable install, run
+  format, lint and focused tests. Track full tests, CI and clean-main
+  publication on the PR.
+
+### Review
+
+- NCBI maps PMC11028602 to PMID 23817722 and PMC12624573 to 40684438.
+  The pinned IEDB file has 148 Neumann MS assays. The existing MS length
+  filter removes only 28531450. The remaining IDs match both releases,
+  including HLA-E assay 28531545. Clarify the source and retained counts.
+- NCBI maps PMC8047010 to 33854105 and PMC8054196 to 33858848. The latter
+  identifies PRIDE PXD019643. Table S1, Patient Details A4:A24
+  (jitc-2020-002071supp002.xlsx, SHA-256
+  532198b4052d62ee31a842def2fb97487ce573692d443cdd8cc79f050557250e)
+  matches all 21 donors in Atlas 2020.12 donors.tsv.gz by cohort and DN
+  number. Preserve the Atlas file spellings, including AUT01 vs AUTO
+  and the unpadded THY donor numbers.
+- The default contrast count fell from 1,367 to 1,361. The full contrast
+  and sample inventories fell from 1,374 to 1,368. All retained records
+  match. Removed one unsupported context and origin. Corrected 42 Atlas
+  contexts and 63 unique entity citations. In both December 17 archives,
+  301 samples (269,198 MS rows) join 30 of those contexts by PMID and arm.
+- Replayed the archived sample links for 913,107 observations in each
+  archive. All keys and assigned lineage agree. Recomputing attribution
+  from the 9,556 MS rows in the seven Neumann or affected studies preserves
+  each sample ID and condition ID. In two now single-arm thyroid studies,
+  134 and 125 rows change from class_pool to single_sample_pmid, and from
+  direct_sample_condition to single_arm_study. All 147 Neumann rows agree.
+- Reproduced three failures before the fix. Format, lint, types, editable
+  install verification and 118 focused tests passed. The local suite started
+  with one worker after the memory guard admitted it. No archives changed.
+
 ## #1554 Verify the Figure 4 DQ8 beta chain (2.185.0)
 
 - [x] Verify PMID 22013116 and DOI with NCBI. Compare Methods, the printed

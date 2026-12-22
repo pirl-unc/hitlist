@@ -42,6 +42,7 @@ from hitlist.export import (
     generate_ms_samples_table,
     generate_sample_expression_table,
 )
+from hitlist.perturbation_schema import extract_structured_perturbation_contrasts
 
 
 def _load_with(tmp_path, monkeypatch, entries):
@@ -195,6 +196,36 @@ def test_duplicate_condition_id_within_a_study_is_rejected(tmp_path, monkeypatch
         curation.load_pmid_overrides.cache_clear()
 
 
+def test_copied_assay_condition_rejected_across_pmids(tmp_path, monkeypatch):
+    arm = _arm(condition_evidence="primary_source", condition_reference="PMC123; IEDB assay/876")
+    entries = [{"pmid": pmid, "ms_samples": [arm.copy()]} for pmid in (42, 43)]
+    load = _load_with(tmp_path, monkeypatch, entries)
+    with pytest.raises(ValueError, match=r"42.*43.*arm.*assay/876"):
+        load()
+    with pytest.raises(ValueError, match=r"42.*43.*arm.*assay/876"):
+        extract_structured_perturbation_contrasts(pmids=[43])
+
+
+def test_study_local_condition_names_can_repeat(tmp_path, monkeypatch):
+    def study(pmid, reference, **fields):
+        arm = _arm(condition_evidence="primary_source", condition_reference=reference, **fields)
+        return {"pmid": pmid, "ms_samples": [arm]}
+
+    entries = [
+        study(42, "PMC123; IEDB assay/876"),
+        study(43, "PMC123; IEDB assay/877"),
+        study(44, "PMC123; IEDB assay/876", condition_material="cultured"),
+        study(45, "Methods"),
+        study(46, "Methods"),
+    ]
+    load = _load_with(tmp_path, monkeypatch, entries)
+    try:
+        assert len(load()) == len(entries)
+        assert len(extract_structured_perturbation_contrasts()) == len(entries)
+    finally:
+        load.cache_clear()
+
+
 def test_condition_curation_is_all_or_none_within_a_study(tmp_path, monkeypatch):
     """Half-curated exports blanks indistinguishable from "nobody could tell"."""
     load = _load_with(
@@ -284,6 +315,28 @@ def test_condition_ids_are_unique_within_each_study():
     for pmid, entry in load_pmid_overrides().items():
         ids = [s.get("condition_id") for s in (entry.get("ms_samples") or [])]
         assert len(ids) == len(set(ids)), f"PMID {pmid} reuses a condition_id"
+
+
+def test_neumann_arms_belong_only_to_the_lung_tumor_study():
+    expected = {
+        (23817722, "neumann_2013_nsclc_class_i", "I"),
+        (23817722, "neumann_2013_nsclc_class_ii", "II"),
+        (23817722, "neumann_2013_nsclc_non_classical", "non-classical"),
+    }
+    arms = [
+        (pmid, sample)
+        for pmid, study in load_pmid_overrides().items()
+        for sample in study.get("ms_samples", [])
+        if sample["condition_id"].startswith("neumann_") or pmid == 23817722
+    ]
+    assert {(p, s["condition_id"], s["mhc_class"]) for p, s in arms} == expected
+    (hla_e,) = [s for _, s in arms if s["mhc"] == "HLA-E"]
+    assert "PMC11028602" in hla_e["condition_reference"]
+    assert "IEDB assay/28531545" in hla_e["condition_reference"]
+
+    contrasts = extract_structured_perturbation_contrasts()
+    actual = contrasts[contrasts.arm_id.str.startswith("neumann_") | contrasts.pmid.eq(23817722)]
+    assert set(actual[["pmid", "arm_id", "mhc_class"]].itertuples(index=False)) == expected
 
 
 def test_every_multi_value_cell_is_canonical():

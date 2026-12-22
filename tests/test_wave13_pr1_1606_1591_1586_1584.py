@@ -764,9 +764,9 @@ def test_1584_three_state_assertions_and_gene_lists_preserved(tmp_path: Path) ->
 
 
 def test_1584_live_registry_40684438_37759700_and_all_explicit_none_roundtrip() -> None:
-    # 1. Explicit spot checks on PMID 40684438 and PMID 37759700
+    # Check the missing cytokine field on Neumann's own arm (#1571).
     spot = extract_structured_perturbation_contrasts(
-        pmids=[40684438, 37759700], include_unprofiled=True
+        pmids=[40684438, 37759700, 23817722], include_unprofiled=True
     ).set_index("arm_id")
     for spleen_id in (
         "nanaware_2025_spleen_healthy_class1",

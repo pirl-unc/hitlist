@@ -804,8 +804,39 @@ def test_wave4_specimen_lineage_coverage_and_scull_pandey_reanalysis_link():
     assert by_id["ms:pandey:thp1"] == by_id["ms:scull:thp1"]
 
 
+def test_atlas_lineage_cites_the_atlas_for_both_classes_and_their_shared_donors():
+    from hitlist.study_qualifications import load_study_contract
+
+    atlas = load_study_contract("hla_ligand_atlas_33858848")
+    assert (atlas["pmid"], atlas["pmcid"]) == (33858848, "PMC8054196")
+    registry = load_lineage()
+    contexts = [c for c in registry["contexts"] if c["pmid"] == atlas["pmid"]]
+    entities = {e["identity_id"]: e for e in registry["entities"]}
+    assert len(contexts) == 42
+    donor_classes = {}
+    origins = set()
+    for context in contexts:
+        arm = context["condition_id"]
+        donor_key, _, _, mhc_class = arm.rsplit("_", 3)
+        donor = "donor:PXD019643:" + donor_key
+        origin = "origin:PXD019643:" + arm
+        assert context["donor"] == {"status": "resolved", "ids": [donor]}
+        assert context["experimental_origin"] == {"status": "resolved", "ids": [origin]}
+        donor_classes.setdefault(donor, set()).add(mhc_class)
+        origins.add(origin)
+    assert len(origins) == 42
+    assert len(donor_classes) == 21
+    assert all(classes == {"i", "ii"} for classes in donor_classes.values())
+    linked = origins | donor_classes.keys()
+    for record in contexts + [entities[key] for key in linked]:
+        reference = record["evidence_reference"]
+        assert f"https://pmc.ncbi.nlm.nih.gov/articles/{atlas['pmcid']}/" in reference
+        assert "PXD019643" in reference and "Table S1" in reference
+        assert "PMC8047010" not in reference
+
+
 def test_wave5_specimen_lineage_coverage():
-    """#680 Wave 5: next 30 uncovered human MS cohorts (87 profiled arms), zero
+    """#680 Wave 5: next 30 uncovered human MS cohorts, zero
     fabricated donor/specimen/acquisition IDs, and verified PRIDE/MassIVE origins."""
     from hitlist.curation import load_pmid_overrides
     from hitlist.qc import lineage_coverage
@@ -846,9 +877,8 @@ def test_wave5_specimen_lineage_coverage():
     }
     wave5_ctxs = [c for c in registry["contexts"] if int(c["pmid"]) in wave5_pmids]
     assert {int(c["pmid"]) for c in wave5_ctxs} == wave5_pmids
-    # 87 original Wave 5 arms + 1 (PMID 34087483 IFN split into IFNG/IFNB1)
-    # + 1 (PMID 33043033 added deposited S. aureus LTA arm) = 89.
-    assert len(wave5_ctxs) == 89
+    # 87 original arms + IFN split + deposited LTA arm - misplaced lung tumor (#1571).
+    assert len(wave5_ctxs) == 88
 
     for ctx in wave5_ctxs:
         pmid = int(ctx["pmid"])
@@ -872,6 +902,15 @@ def test_wave5_specimen_lineage_coverage():
     assert set(cov["lineage_status"]) == {"covered"}
 
     entities_by_id = {e["identity_id"]: e for e in registry["entities"]}
+    nanaware = {
+        f"nanaware_2025_{material}_class{mhc}"
+        for material in ("islets_cytokines", "spleen_healthy")
+        for mhc in (1, 2)
+    }
+    assert {c["condition_id"] for c in wave5_ctxs if c["pmid"] == 40684438} == nanaware
+    assert {i for i in entities_by_id if i.startswith("origin:MSV000093843:")} == {
+        f"origin:MSV000093843:{arm}" for arm in nanaware
+    }
     expected_namespaces = {
         33691108: "PRIDE:PXD020620",
         42069060: "MassIVE:MSV000099922",

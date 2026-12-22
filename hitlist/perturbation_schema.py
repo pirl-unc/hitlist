@@ -42,7 +42,7 @@ import pandas as pd
 from . import curation
 from .apm_orthologs import map_apm_genes_to_canonical
 from .cell_lineage import classify_cell_lineage
-from .conditions import asserts_condition
+from .conditions import asserts_condition, validate_condition_sources
 from .curation_yaml import load_curation_yaml
 
 _OVERRIDES_PATH = Path(__file__).resolve().parent / "data" / "pmid_overrides.yaml"
@@ -325,6 +325,7 @@ def _extract_all_contrasts_cached(
     include_unprofiled: bool,
 ) -> pd.DataFrame:
     entries = load_curation_yaml(path_str) or []
+    validate_condition_sources(entries)
     rows: list[dict] = []
 
     for study in entries:

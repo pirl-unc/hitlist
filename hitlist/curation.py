@@ -64,7 +64,7 @@ import pandas as pd
 from mhcgnomes import Allele, Class2Locus, Gene, Haplotype, MhcClass, Pair, Serotype, Species
 
 from .cell_name_parser import parse_cell_name, registry_verdict
-from .conditions import CONDITION_FIELDS, validate_study_conditions
+from .conditions import CONDITION_FIELDS, validate_condition_sources, validate_study_conditions
 
 # ``UniqueKeyLoader`` was born here and is re-exported under its original name.
 from .curation_yaml import UniqueKeyLoader, load_curation_yaml  # noqa: F401
@@ -1469,6 +1469,7 @@ def load_pmid_overrides() -> dict[int, dict]:
             f"replaces the earlier one, discarding its ms_samples."
         )
 
+    validate_condition_sources(entries)
     result = {int(e["pmid"]): e for e in entries}
     # Literature-derived species contexts live in their own registry so the
     # mismatch flags cannot validate themselves.  Validate their arm links
