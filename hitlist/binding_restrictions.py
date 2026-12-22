@@ -66,7 +66,27 @@ def _reviews() -> dict[str, dict]:
             ):
                 raise ValueError(f"Inconsistent restriction correction in {name}")
             preparation = review.get("preparation")
-            if preparation and (
+            required = frozenset()
+            if preparation == "lysate_mhc":
+                # A verified beta-chain substitution must preserve the alpha
+                # chain. The alternate-alpha control shares the reviewed beta.
+                alpha, _, beta = original.partition("/")
+                control_alpha, _, control_beta = review["control_restriction"].partition("/")
+                if (
+                    not group.get("require_complete_group")
+                    or len(group["assays"]) < 2
+                    or review["endpoint"] != "qualitative_binding"
+                    or not review.get("expected_assay_method")
+                    or not alpha.startswith("HLA-DQA1*")
+                    or not beta.startswith("DQB1*")
+                    or not control_beta.startswith("DQB1*")
+                    or alpha == control_alpha
+                    or target is None
+                    or target.restriction != f"{alpha}/{control_beta}"
+                ):
+                    raise ValueError(f"Inconsistent lysate target in {name}")
+                required = frozenset(f"http://www.iedb.org/assay/{i}" for i in group["assays"])
+            elif preparation and (
                 preparation != "purified_mhc"
                 or not review.get("expected_assay_method")
                 or target is None
@@ -74,7 +94,10 @@ def _reviews() -> dict[str, dict]:
             ):
                 raise ValueError(f"Inconsistent purified target in {name}")
             for assay_id, comparison in group["assays"].items():
-                sign, value, *materials = comparison
+                if required:
+                    sign, value, materials = "", None, [comparison["peptide"]]
+                else:
+                    sign, value, *materials = comparison
                 iri = f"http://www.iedb.org/assay/{assay_id}"
                 qualitative = review["endpoint"] == "qualitative_binding"
                 if (
@@ -97,6 +120,11 @@ def _reviews() -> dict[str, dict]:
                     "location": location,
                     "preparation": preparation,
                     "peptide": materials[0] if materials else "",
+                    "required": required,
+                    "modifications": comparison["modifications"] if required else "",
+                    "epitope_iri": f"http://www.iedb.org/epitope/{comparison['epitope_id']}"
+                    if required
+                    else "",
                     "source_locator": review["publication_url"] + " " + location,
                     "endpoint": review["endpoint"],
                     "unit": review["unit"],
@@ -110,6 +138,11 @@ def _reviews() -> dict[str, dict]:
                     "secondary": secondary,
                 }
     return records
+
+
+def grouped_restriction_iris() -> list[str]:
+    """Comparisons that must be qualified together before cleaning material."""
+    return [iri for iri, rule in _reviews().items() if rule["required"]]
 
 
 def incoming_restriction_iris(mhc_class: str) -> list[str]:
@@ -127,8 +160,19 @@ def _review_status(row: dict, rule: dict) -> str:
         row.get("assay_preparation") == rule["preparation"]
         and row.get("assay_location_in_reference") == rule["location"]
         and row.get("peptide") == rule["peptide"]
-        and not row.get("peptide_modifications")
+        and (row.get("peptide_modifications") or "") == rule["modifications"]
         and row.get("qualitative_measurement") == "Positive"
+    ):
+        return "comparison_mismatch"
+    # Older bundles lack the epitope IRI and raw allele spelling. Match
+    # their original assay, peptide and modification positions directly.
+    if rule["required"] and not (
+        row.get("source") == "iedb"
+        and row.get("mhc_species") == "Homo sapiens"
+        and row.get("response_measured") == "qualitative binding"
+        and row.get("has_ptm") == bool(rule["modifications"])
+        and row.get("peptide_modifications") == rule["modifications"]
+        and row.get("epitope_iri", rule["epitope_iri"]) == rule["epitope_iri"]
     ):
         return "comparison_mismatch"
     if rule["value"] is None:
@@ -186,8 +230,14 @@ def review_binding_restrictions(frame: pd.DataFrame) -> None:
     matched = frame.iloc[positions].astype(object)
     rows = matched.where(matched.notna(), None).to_dict("records")
     columns = {name: idx for idx, name in enumerate(frame.columns)}
+    # Evaluate all comparisons before changing a single label. A duplicate
+    # cannot cover a missing assay, and conflicting copies invalidate the group.
+    pending = []
+    verified: set[str] = set()
+    mismatched: set[str] = set()
     for pos, row in zip(positions.tolist(), rows, strict=True):
-        rule = reviews[row["assay_iri"]]
+        iri = row["assay_iri"]
+        rule = reviews[iri]
         if (
             row.get("source", "iedb") != "iedb"
             or row.get("evidence_kind", "binding") != "binding"
@@ -195,15 +245,30 @@ def review_binding_restrictions(frame: pd.DataFrame) -> None:
         ):
             continue
         status = _review_status(row, rule)
+        if rule["required"]:
+            (mismatched if status == "comparison_mismatch" else verified).add(iri)
+        pending.append((pos, row, rule, status))
+
+    verified -= mismatched
+    for pos, row, rule, status in pending:
+        if not rule["required"].issubset(verified):
+            status = "comparison_mismatch"
         frame.iat[pos, columns["restriction_review_status"]] = status
         frame.iat[pos, columns["restriction_review_id"]] = rule["review_id"]
         frame.iat[pos, columns["restriction_review_locator"]] = rule["source_locator"]
-        if status == "comparison_mismatch":
-            continue
-
-        frame.iat[pos, columns["restriction_source_allele"]] = rule["source_allele"]
-        frame.iat[pos, columns["possible_secondary_drb_locus"]] = rule["secondary"]
         target = rule["target"]
+        if status == "comparison_mismatch":
+            # A stale, previously reviewed subset must lose the old assignment.
+            if not (
+                rule["required"]
+                and row.get("reported_mhc_restriction") == rule["original"]
+                and row.get("mhc_restriction") == target.restriction
+            ):
+                continue
+            target = resolve_mhc_annotation(rule["original"], rule["original_class"])
+        else:
+            frame.iat[pos, columns["restriction_source_allele"]] = rule["source_allele"]
+            frame.iat[pos, columns["possible_secondary_drb_locus"]] = rule["secondary"]
         if target is None:
             continue
         if status == "upstream_corrected":

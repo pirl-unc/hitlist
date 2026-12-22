@@ -32,7 +32,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from .assays import can_filter_assay_iris
-from .binding_restrictions import incoming_restriction_iris
+from .binding_restrictions import grouped_restriction_iris, incoming_restriction_iris
 from .bundle_tables import (
     _bool_series,
     _str_series,
@@ -137,13 +137,17 @@ def load_binding_dataset(
         return pd.DataFrame(columns=list(_BINDING_DATASET_COLUMNS))
 
     if clean:
+        # Keep panel peers until qualification, even if a modified peptide
+        # cannot itself enter the clean output. Deduplication preserves indexes.
+        df.index = pd.RangeIndex(len(df))
         pep = _str_series(df, "peptide")
         mask = pep.str.match(_CANONICAL_PEPTIDE_RE, na=False)
         mask &= ~single_chain_exclusion_mask(df)
         for flag in ("has_ptm", "is_potential_contaminant"):
             if flag in df.columns:
                 mask &= ~_bool_series(df, flag)
-        df = df[mask].copy()
+        peers = df.assay_iri.isin(grouped_restriction_iris()) if "assay_iri" in df else False
+        df = df[mask | peers].copy()
         if df.empty:
             return pd.DataFrame(columns=list(_BINDING_DATASET_COLUMNS))
 
@@ -154,7 +158,9 @@ def load_binding_dataset(
         qualified = qualified[qualified["mhc_class"].eq(mhc_class)]
     if clean:
         # A paper-specific review may resolve a deposited serotype.
-        keep = qualified["restriction_review_status"].ne("comparison_mismatch")
+        keep = mask.loc[qualified.index] & qualified["restriction_review_status"].ne(
+            "comparison_mismatch"
+        )
         keep &= qualified["unit_qc_flag"].ne("unit_prefix_unverified")
         if "allele_resolution" in qualified:
             keep &= _str_series(qualified, "allele_resolution").eq("four_digit")

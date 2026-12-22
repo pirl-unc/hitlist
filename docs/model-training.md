@@ -118,6 +118,31 @@ carry `unit_qc_flag="unit_prefix_unverified"`. They remain available in
 the qualification view. The clean dataset and quantitative selector hold
 them out, including on requalification. See [#1668](https://github.com/pirl-unc/hitlist/issues/1668).
 
+### DQ8 and alternate-alpha lysates
+
+[Kooy-Winkelaar et al., Methods and Figure 4](https://doi.org/10.4049/jimmunol.1101179)
+identify the same beta chain in the DQ8 and transdimer lysates. The review
+uses the published text and caption. It does not reconstruct the plotted values.
+
+| Figure 4 arm | IEDB assays | Qualified restriction |
+| --- | --- | --- |
+| A, DQ8 | [1906491](https://www.iedb.org/assay/1906491), 1906495, 1906499 | `HLA-DQA1*03:01/DQB1*03:02` |
+| B, transdimer | [1906493](https://www.iedb.org/assay/1906493), 1906496, 1906500 | `HLA-DQA1*05:01/DQB1*03:02` (unchanged) |
+
+Run `qualify_binding_measurements` on the full binding frame before selecting
+individual peptides. The three arm A records must agree with the reviewed
+source comparisons, including both deamidated peptides. Incomplete groups
+or conflicting observations have `restriction_review_status="comparison_mismatch"`.
+The deposited arm A pair remains available in `reported_mhc_restriction`
+with `DQB1*03:01`. The clean loader checks the group before excluding modified
+peptides, so only 1906499 and 1906500 pass from these six.
+
+All calls retain their qualitative grades and empty values and operators.
+IEDB describes direct binding while the paper describes competition.
+The shorter records 2882363 and 2882364 cover only part of a printed peptide.
+They retain the deposited restrictions and the short class II hold.
+See [#1684](https://github.com/pirl-unc/hitlist/issues/1684) for both discrepancies.
+
 ## Short class II binding review
 
 From 2.172.0, rebuild observations from registered sources with
