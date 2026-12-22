@@ -1,5 +1,58 @@
 schema_version: 1
 reviews:
+  iedb_1022556_dq8_lysate:
+    issue: 1554
+    pmid: 22013116
+    reference_iri: http://www.iedb.org/reference/1022556
+    publication_url: https://doi.org/10.4049/jimmunol.1101179
+    article_text: https://www.academia.edu/112397528/Gluten_Specific_T_Cells_Cross_React_between_HLA_DQ8_and_the_HLA_DQ2%CE%B1_DQ8%CE%B2_Transdimer
+    frozen_csv_sha256: 95fbea01cedf3c2dc8127d62f628aaccf6090d10bd1f2ebcfc5d44717da7b3c3
+    locator: Figure 4
+    endpoint: qualitative_binding
+    unit: ""
+    expected_assay_method: lysate MHC/direct/fluorescence
+    preparation: lysate_mhc
+    evidence: >-
+      Kooy-Winkelaar et al., Methods p. 5124 and Figure 4 p. 5126.
+      The 293-DQ8 lysate in A expresses DQA1*0301/DQB1*0302. The
+      293-DQ8trans lysate in B expresses DQA1*0501/DQB1*0302.
+      Table I and Figure 3 describe T cell recognition. Use the binding
+      comparison in Figure 4. The caption describes competition and
+      inverted EC50 summaries. Keep the deposited method and qualitative
+      observations without inferring values, operators or detection limits.
+    control_restriction: HLA-DQA1*05:01/DQB1*03:02
+    held_material:
+      issue: 1684
+      assay_ids: [2882363, 2882364]
+      epitope_id: 161144
+      peptide: QGYYPTSPQ
+      printed: GQQGYYPTSPQQS
+      reason: The deposited nonamer covers residues 3–11 of the printed 13-mer.
+    corrections:
+      - reported: HLA-DQA1*03:01/DQB1*03:01
+        reported_class: II
+        restriction: HLA-DQA1*03:01/DQB1*03:02
+        require_complete_group: true
+        # The alternate-alpha controls are comparison evidence only.
+        assays:
+          1906491:
+            epitope_id: 558770
+            peptide: QQPQQSFPQQQRP
+            modifications: "DEAM:Q9;DEAM:Q11"
+            printed: QQPQQSFPEQERP
+            control: 1906493
+          1906495:
+            epitope_id: 178159
+            peptide: SGQGSFQPSQQNP
+            modifications: "DEAM:Q3;DEAM:Q11"
+            printed: SGEGSFQPSQENP
+            control: 1906496
+          1906499:
+            epitope_id: 107928
+            peptide: KDILEDERAAVDTY
+            modifications: ""
+            printed: KDILEDERAAVDTY
+            control: 1906500
   iedb_1004386_soluble_dq:
     issue: 1390
     pmid: 10426278

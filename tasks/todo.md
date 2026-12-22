@@ -1,5 +1,43 @@
 # Active Hitlist Tasks
 
+## #1554 Verify the Figure 4 DQ8 beta chain (2.185.0)
+
+- [x] Verify PMID 22013116 and DOI with NCBI. Compare Methods, the printed
+  Figure 4 targets and the peptide labels with the pinned complete local
+  IEDB and CEDAR inputs. Reconcile the three long pairs and the short
+  pair independently. Distinguish measured binding from T-cell assays.
+- [x] Verify the six long binding IDs, original pairs and contributor links
+  in both December 17 snapshots. Replay the eight records through the
+  current builder and compare the restrictions projected by qualification,
+  the narrow datasets and the training export before and after review.
+- [x] Use the shared restriction review registry. Require the complete
+  three-assay DQ8 comparison to agree before approving it. Apply changes
+  at assay scope only, retaining provenance and alternate-alpha controls.
+  Handle the short pair separately. Preserve source grades, methods,
+  modification state, measurement operators and the length review.
+- [x] Test partial and mismatched evidence, the two arms, stale and
+  repeated qualification, duplicate indexes and archived reads. Check
+  that no quantitative labels or memberships are fabricated. Run format,
+  lint and strict docs. Track full-suite and clean-main results on the PR.
+
+### Review
+
+- The indexed Methods and Figure 4 caption of PMID 22013116 identify
+  DQB1*03:02 in both lysates. The publisher image was inaccessible.
+  The binding comparison is independent of T-cell recognition in Figure 3.
+- The complete 6,460,481-row IEDB file yielded eight binding records.
+  No records matched in the 4,142,891-row CEDAR file. The six longer
+  records and IEDB contributors agree across both December 17 archives.
+  An isolated rebuild from the eight source records retained all eight.
+- Compared with 2.184.1, only 1906491, 1906495 and 1906499 change targets
+  in the qualified view. The clean view changes only 1906499. Both views
+  keep membership with either deduplication setting. The alternate-alpha
+  controls are unchanged. Both training exports admit zero of these records.
+- Keep the short pair and method discrepancy on hold in #1684. The
+  deposited method, calls and empty values, units and signs are unchanged.
+  Format, lint, 50 focused tests and strict docs passed. Record full suite,
+  CI and published artifact verification on the PR.
+
 ## #1682 Release compatibility with orfdata (2.184.1)
 
 - [x] Reproduce the failed 2.184.0 clean-main collection against 0.78.0.
