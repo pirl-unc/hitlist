@@ -1931,17 +1931,12 @@ pmids:
     search_database_scope: somatic_variant_db
     source: pubmed_abstract
   31908851:
-    instrument: Orbitrap Fusion Lumos;TripleTOF 5600
-    fragmentation: HCD
+    # Class means and experiment-specific acquisition are in ms_experiment_reviews.yaml.
     prep_protocol: acid_elution_ip
-    ip_antibody: W6/32;L243
     search_engine: PEAKS
     search_mode: database_search
     search_modifications: N-term:Pyro-Glu;M:Oxidation;N/Q:Deamidation;C:Carbamidomethyl;C:Cysteinylation
-    fdr: 1.65%
-    proteomics_accessions: PXD015646
     search_database_scope: canonical_reference
-    genomics_accessions: E-MTAB-8057
     source: ncbi_pmc_html:PMC6941960
   31921104:
     acquisition_mode: DIA

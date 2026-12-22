@@ -1,5 +1,41 @@
 # Active Hitlist Tasks
 
+## #1400 Class-specific MS quality and experiment provenance (2.183.0)
+
+- [x] Verify the article identity, class means, capture reagents, Table 1,
+  supplementary score cells and validation controls from primary sources.
+  Check project scope against the PRIDE inventory and community SDRF.
+  Distinguish files, fractions and replicates without guessing treatments.
+- [x] Reconcile the full local IEDB CSV with both frozen releases by
+  identifier, class and material including modification position. Account
+  for all source IDs, retained parents, scored memberships and exclusions.
+- [x] Scope class acquisition summaries separately from per-assay confidence.
+  Replace the blanket infection, instrument and project defaults with
+  evidence-backed links. Preserve experiments and overlaps at source
+  grain without adding observations, promoting exclusions or changing
+  restrictions. Keep source data in shared, checksum-verified registries.
+- [x] Test full and narrow reads, fresh and archived sample dimensions,
+  re-exports, identity guards, training conservation and the named controls.
+  Document counting rules and build a reproducible audit. Run format, lint,
+  tests and strict docs. Track CI, clean-main release and PyPI checks on the PR.
+
+### Review
+
+- Matched 150 scores to 137 local IEDB IDs. The v12 and v13 reads and
+  fresh build preserve 97 parents, 109 scores and both sample IDs.
+  The class II mean changes from 1.65% to 10.37% for 54 parents.
+  The 43 class I parents keep 1.65%. All restrictions remain predicted.
+- The length filter still excludes 40 class II IDs with 41 scores.
+  Two excluded modifications await review in #1678. No assay gained
+  an individual q-value, a PEP or a measured restriction.
+- Only 56 parents have complete project coverage. Four have partial
+  coverage and 37 fall outside. The 44 matched files have no treatment
+  assignments in the SDRF. Preserve the file inventory separately.
+- Verified the five Figure S3 examples, both regenerated tables byte for
+  byte, full and projected reads, both training re-exports, six regression
+  tests, strict docs, formatting, lint and types. Full suite and publication
+  results are tracked on the PR.
+
 ## #1425 Class II acquisition and reanalysis confidence (2.182.0)
 
 - [x] Recheck Solleder, Racle, Abelin and Khodadoust citations and project

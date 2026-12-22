@@ -1193,6 +1193,65 @@ propagating DR instrument metadata to all observations. Likewise, the
 [new and reused material in PMID 31848261](https://pmc.ncbi.nlm.nih.gov/articles/PMC7000122/#sec8)
 requires acquisition lineage before assigning individual protocols.
 
+### Experiment evidence and class-level identification quality
+
+For [Bettencourt et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC6941960/#Sec4),
+the mean peptide identification FDR at the reported PEAKS cutoff is
+**1.65% for class I** and **10.37% for class II**. The sample index
+reports the two class means. The combined study entry has no single FDR.
+Neither mean supplies a per-assay q-value or a posterior error probability.
+[Capture methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC6941960/#Sec15)
+link W6/32 to class I and L243 to DR. The restrictions on the 97 retained
+assays remain predictions.
+
+```python
+from hitlist.ms_experiments import load_ms_acquisition_files, load_ms_experiment_evidence
+
+scores = load_ms_experiment_evidence(31908851)
+all_scores = load_ms_experiment_evidence(31908851, include_excluded=True)
+files = load_ms_acquisition_files(31908851)
+parents = scores.assay_iri.nunique()
+replicates = files.drop_duplicates(["source_name", "technical_replicate"])
+```
+
+[Tables S2 and S3](https://pmc-oa-opendata.s3.amazonaws.com/PMC6941960.1/41541_2019_148_MOESM1_ESM.pdf#page=8)
+contain 150 PEAKS score entries for 137 deposited assay IDs. The default
+view keeps 109 scores for 97 parents. The short class II MS rule excludes
+40 IDs with 41 scores. Two excluded rows have a [modification discrepancy](https://github.com/pirl-unc/hitlist/issues/1678).
+The literal published form and IEDB modification remain separate.
+
+- Count `assay_iri` for observations and `score_id` for score cells.
+  `capture_source_cells` lists those IDs on a parent. The last number
+  is the one-based score row within the physical PDF page, ignoring headings.
+  `score_raw` preserves the printed PEAKS value. The five spectral examples
+  in [Figure S3](https://pmc-oa-opendata.s3.amazonaws.com/PMC6941960.1/41541_2019_148_MOESM1_ESM.pdf#page=4)
+  are sequence-level evidence. Missing examples have no implied outcome.
+- The parent condition is mixed. Use `sample_raw`, `replicate`, `material`
+  and `cytokine_pretreatment` on each score to preserve the combinations
+  reported in [Table 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC6941960/#Tab1).
+  Four assay IDs span live and inactivated material. Five span both cytokine
+  contexts. Avoid taking a Cartesian product of parent summaries.
+- `capture_experiments` and `capture_instrument` summarize the applicable
+  runs. [6477982](https://www.iedb.org/assay/6477982) spans experiments
+  1 and 2, outside [PXD015646](https://www.ebi.ac.uk/pride/archive/projects/PXD015646).
+  [6477979](https://www.iedb.org/assay/6477979) spans experiments 3 and 4,
+  so its project coverage is partial. Only experiment 4 scores carry
+  the project. Only the 56 parents with complete coverage inherit it.
+- The [community SDRF](https://ftp.pride.ebi.ac.uk/pride/data/archive/2020/05/PXD015646/PXD015646_community_annotated.sdrf.tsv)
+  identifies two fractions for each of 22 source and technical replicate
+  combinations. All 44 filenames match PRIDE. The treatment field is
+  unavailable throughout, so the inventory has no assay or treatment join.
+
+To reproduce the two tables, use the pinned full local IEDB CSV, supplement
+and SDRF in `hitlist/data/ms_experiment_reviews.yaml`. Save the complete
+PRIDE project file inventory as JSON arrays, one per page. Run from the
+checkout with Poppler on the path.
+
+```sh
+python -m scripts.curate_ms_experiments 31908851 ~/.hitlist/mhc_ligand_full.csv \
+    supp.pdf sdrf.tsv OUTPUT files0.json files1.json
+```
+
 ### Sequential capture on pooled class II specimens
 
 In [Srivastava et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC12764431/#Sec22)

@@ -1,0 +1,151 @@
+page,score_row,assay_iri,mhc_class,peptide,peptide_modifications,mhc_restriction,reported_mhc_name_raw,restriction_evidence,mhc_restriction_evidence_code,source_form,experiment,sample_raw,score_raw,exclusion_reason
+8,1,http://www.iedb.org/assay/6477979,I,FSRPGLPV,,HLA-C*03:13,HLA-C*03:13,predicted,Statistically inferred by motif or alleles present,FSRPGLPV,4,CYT HKBCG B,24.81,
+8,2,http://www.iedb.org/assay/6477979,I,FSRPGLPV,,HLA-C*03:13,HLA-C*03:13,predicted,Statistically inferred by motif or alleles present,FSRPGLPV,4,CYT HKBCG A,22.84,
+8,3,http://www.iedb.org/assay/6477979,I,FSRPGLPV,,HLA-C*03:13,HLA-C*03:13,predicted,Statistically inferred by motif or alleles present,FSRPGLPV,3,CYT HKBCG,22.77,
+8,4,http://www.iedb.org/assay/6477980,I,QIGGLVGGSV,,HLA-A*02:01,HLA-A*02:01,predicted,Statistically inferred by motif or alleles present,QIGGLVGGSV,4,CYT HKBCG B,23.29,
+8,5,http://www.iedb.org/assay/6477980,I,QIGGLVGGSV,,HLA-A*02:01,HLA-A*02:01,predicted,Statistically inferred by motif or alleles present,QIGGLVGGSV,2,DAY7 A,17.89,
+8,6,http://www.iedb.org/assay/6477980,I,QIGGLVGGSV,,HLA-A*02:01,HLA-A*02:01,predicted,Statistically inferred by motif or alleles present,QIGGLVGGSV,4,CYT LIVEBCG A,16.49,
+8,7,http://www.iedb.org/assay/6477981,I,IGAGAIAVAA,,HLA-C*03:03,HLA-C*03:03,predicted,Statistically inferred by motif or alleles present,IGAGAIAVAA,4,CYT LIVEBCG A,18.47,
+8,8,http://www.iedb.org/assay/6477981,I,IGAGAIAVAA,,HLA-C*03:03,HLA-C*03:03,predicted,Statistically inferred by motif or alleles present,IGAGAIAVAA,2,DAY7 A,15.91,
+8,9,http://www.iedb.org/assay/6477982,I,LDSRQFERY,,HLA-B*15:15,HLA-B*15:15,predicted,Statistically inferred by motif or alleles present,LDSRQFERY,2,DAY1 A,18.45,
+8,10,http://www.iedb.org/assay/6477982,I,LDSRQFERY,,HLA-B*15:15,HLA-B*15:15,predicted,Statistically inferred by motif or alleles present,LDSRQFERY,1,DAY7 B,15.37,
+8,11,http://www.iedb.org/assay/6477983,I,GIGAGAAVL,,HLA-C*03:13,HLA-C*03:13,predicted,Statistically inferred by motif or alleles present,GIGAGAAVL,4,CYT HKBCG B,18.11,
+8,12,http://www.iedb.org/assay/6477983,I,GIGAGAAVL,,HLA-C*03:13,HLA-C*03:13,predicted,Statistically inferred by motif or alleles present,GIGAGAAVL,2,DAY7 A,15.62,
+8,13,http://www.iedb.org/assay/6477984,I,LAASLLSRV,,HLA-C*03:03,HLA-C*03:03,predicted,Statistically inferred by motif or alleles present,LAASLLSRV,1,DAY1 B,28.16,
+8,14,http://www.iedb.org/assay/6477984,I,LAASLLSRV,,HLA-C*03:03,HLA-C*03:03,predicted,Statistically inferred by motif or alleles present,LAASLLSRV,1,DAY1 A,21.06,
+8,15,http://www.iedb.org/assay/6477985,I,AGCTLLIR,,HLA-B*15:15,HLA-B*15:15,predicted,Statistically inferred by motif or alleles present,AGCTLLIR,3,NOCYT HKBCG,24.98,
+8,16,http://www.iedb.org/assay/6477985,I,AGCTLLIR,,HLA-B*15:15,HLA-B*15:15,predicted,Statistically inferred by motif or alleles present,AGCTLLIR,3,CYT LIVEBCG,22.93,
+8,17,http://www.iedb.org/assay/6477986,I,ASSVFAPAL,,HLA-C*03:13,HLA-C*03:13,predicted,Statistically inferred by motif or alleles present,ASSVFAPAL,4,CYT LIVEBCG B,21.49,
+8,18,http://www.iedb.org/assay/6477986,I,ASSVFAPAL,,HLA-C*03:13,HLA-C*03:13,predicted,Statistically inferred by motif or alleles present,ASSVFAPAL,4,NOCYT HKBCG B,18.66,
+8,19,http://www.iedb.org/assay/6477986,I,ASSVFAPAL,,HLA-C*03:13,HLA-C*03:13,predicted,Statistically inferred by motif or alleles present,ASSVFAPAL,4,NOCYT LIVEBCG B,17.25,
+8,20,http://www.iedb.org/assay/6477987,I,PALMVLLGR,,HLA-A*02:01,HLA-A*02:01,predicted,Statistically inferred by motif or alleles present,PALMVLLGR,1,DAY1 A,19.01,
+8,21,http://www.iedb.org/assay/6477988,I,PAIAGATF,,HLA-B*15:11,HLA-B*15:11,predicted,Statistically inferred by motif or alleles present,PAIAGATF,2,DAY1 A,16.62,
+8,22,http://www.iedb.org/assay/6477989,I,GIETELATL,,HLA-A*02:01,HLA-A*02:01,predicted,Statistically inferred by motif or alleles present,GIETELATL,3,NOCYT LIVEBCG,18.48,
+8,23,http://www.iedb.org/assay/6477990,I,ADLVVIVGGA,,HLA-A*02:01,HLA-A*02:01,predicted,Statistically inferred by motif or alleles present,ADLVVIVGGA,2,DAY1 A,15.68,
+8,24,http://www.iedb.org/assay/6477991,I,VTVNATPD,,HLA-B*15:11,HLA-B*15:11,predicted,Statistically inferred by motif or alleles present,VTVNATPD,4,NOCYT LIVEBCG A,16.06,
+8,25,http://www.iedb.org/assay/6477992,I,VNGPSAVVV,,HLA-C*03:13,HLA-C*03:13,predicted,Statistically inferred by motif or alleles present,VNGPSAVVV,4,NOCYT LIVEBCG B,15.77,
+8,26,http://www.iedb.org/assay/6477993,I,LHVEQLQTI,,HLA-C*03:13,HLA-C*03:13,predicted,Statistically inferred by motif or alleles present,LHVEQLQTI,2,DAY1 A,23.68,
+8,27,http://www.iedb.org/assay/6477994,I,LFAFLDDHS,,HLA-A*02:01,HLA-A*02:01,predicted,Statistically inferred by motif or alleles present,LFAFLDDHS,2,DAY7 A,23.28,
+8,28,http://www.iedb.org/assay/6477995,I,ALAAAAAGVT,,HLA-A*02:01,HLA-A*02:01,predicted,Statistically inferred by motif or alleles present,ALAAAAAGVT,4,CYT HKBCG A,21.36,
+8,29,http://www.iedb.org/assay/6477996,I,LAADALVLKV,,HLA-C*03:03,HLA-C*03:03,predicted,Statistically inferred by motif or alleles present,LAADALVLKV,2,DAY7 B,19.45,
+8,30,http://www.iedb.org/assay/6477997,I,LAPPPADPA,,HLA-C*03:03,HLA-C*03:03,predicted,Statistically inferred by motif or alleles present,LAPPPADPA,2,DAY7 A,19.45,
+8,31,http://www.iedb.org/assay/6477998,I,LAEIYQGEV,,HLA-C*03:03,HLA-C*03:03,predicted,Statistically inferred by motif or alleles present,LAEIYQGEV,2,DAY1 A,19.15,
+8,32,http://www.iedb.org/assay/6477999,I,AADAAHRAGV,,HLA-C*03:03,HLA-C*03:03,predicted,Statistically inferred by motif or alleles present,AADAAHRAGV,2,DAY1 A,19.08,
+8,33,http://www.iedb.org/assay/6478000,I,TLHEVPVL,,HLA-A*02:01,HLA-A*02:01,predicted,Statistically inferred by motif or alleles present,TLHEVPVL,4,CYT LIVEBCG A,18.5,
+8,34,http://www.iedb.org/assay/6478001,I,TMIEYYLHE,,HLA-A*02:01,HLA-A*02:01,predicted,Statistically inferred by motif or alleles present,TMIEYYLHE,2,DAY7 A,18.25,
+8,35,http://www.iedb.org/assay/6478002,I,EDCHFCSQSG,,HLA-B*15:15,HLA-B*15:15,predicted,Statistically inferred by motif or alleles present,EDCHFCSQSG,2,DAY7 A,17.68,
+8,36,http://www.iedb.org/assay/6478003,I,EHADWIVDIGP,,HLA-A*02:01,HLA-A*02:01,predicted,Statistically inferred by motif or alleles present,EHADWIVDIGP,2,DAY7 B,17.58,
+8,37,http://www.iedb.org/assay/6478004,I,LSIPSVAIP,,HLA-C*03:03,HLA-C*03:03,predicted,Statistically inferred by motif or alleles present,LSIPSVAIP,2,DAY7 A,17.47,
+8,38,http://www.iedb.org/assay/6478005,I,APEAVDLLVQLA,,HLA-A*02:01,HLA-A*02:01,predicted,Statistically inferred by motif or alleles present,APEAVDLLVQLA,2,DAY1 A,17.31,
+8,39,http://www.iedb.org/assay/6478006,I,TIGGVADHLAT,,HLA-A*02:01,HLA-A*02:01,predicted,Statistically inferred by motif or alleles present,TIGGVADHLAT,2,DAY1 B,17.1,
+8,40,http://www.iedb.org/assay/6478007,I,ADGTDGGKGGNGG,,HLA-B*15:15,HLA-B*15:15,predicted,Statistically inferred by motif or alleles present,ADGTDGGKGGNGG,4,NOCYT LIVEBCG A,17.07,
+8,41,http://www.iedb.org/assay/6478008,I,PSGSGTPLVSY,,HLA-B*15:15,HLA-B*15:15,predicted,Statistically inferred by motif or alleles present,PSGSGTPLVSY,2,DAY1 B,16.89,
+8,42,http://www.iedb.org/assay/6478009,I,AQVRASVTY,,HLA-B*15:15,HLA-B*15:15,predicted,Statistically inferred by motif or alleles present,AQVRASVTY,2,DAY1 B,16.76,
+8,43,http://www.iedb.org/assay/6478010,I,WDCAAVNV,,HLA-C*03:03,HLA-C*03:03,predicted,Statistically inferred by motif or alleles present,WDCAAVNV,3,CYT HKBCG,16.59,
+8,44,http://www.iedb.org/assay/6478011,I,GPAFAALS,,HLA-B*15:11,HLA-B*15:11,predicted,Statistically inferred by motif or alleles present,GPAFAALS,4,CYT LIVEBCG B,16.51,
+8,45,http://www.iedb.org/assay/6478012,I,ITNVSIPAI,,HLA-C*03:03,HLA-C*03:03,predicted,Statistically inferred by motif or alleles present,ITNVSIPAI,2,DAY7 A,16.41,
+8,46,http://www.iedb.org/assay/6478013,I,PATASFAYA,,HLA-C*03:03,HLA-C*03:03,predicted,Statistically inferred by motif or alleles present,PATASFAYA,4,CYT LIVEBCG A,16.18,
+8,47,http://www.iedb.org/assay/6478014,I,GGGLSSPVI,,HLA-C*03:13,HLA-C*03:13,predicted,Statistically inferred by motif or alleles present,GGGLSSPVI,2,DAY7 A,15.86,
+8,48,http://www.iedb.org/assay/6478015,I,PSSGRITVAGV,,HLA-A*02:01,HLA-A*02:01,predicted,Statistically inferred by motif or alleles present,PSSGRITVAGV,3,CYT HKBCG,15.86,
+8,49,http://www.iedb.org/assay/6478016,I,AAIEERLSR,,HLA-B*15:11,HLA-B*15:11,predicted,Statistically inferred by motif or alleles present,AAIEERLSR,4,NOCYT HKBCG A,15.7,
+8,50,http://www.iedb.org/assay/6478017,I,DPVSILDVRW,,HLA-C*03:13,HLA-C*03:13,predicted,Statistically inferred by motif or alleles present,DPVSILDVRW,2,DAY7_B,15.57,
+8,51,http://www.iedb.org/assay/6478018,I,RTLFRVPF,,HLA-C*03:13,HLA-C*03:13,predicted,Statistically inferred by motif or alleles present,RTLFRVPF,3,CYT HKBCG,15.38,
+8,52,http://www.iedb.org/assay/6478019,I,DYSDAGLYL,,HLA-B*15:11,HLA-B*15:11,predicted,Statistically inferred by motif or alleles present,DYSDAGLYL,2,DAY1 A,15.34,
+8,53,http://www.iedb.org/assay/6478020,I,PATLAAALP,,HLA-C*03:03,HLA-C*03:03,predicted,Statistically inferred by motif or alleles present,PATLAAALP,2,DAY7 A,15.24,
+8,54,http://www.iedb.org/assay/6478021,I,HPVLVDRFLED,,HLA-C*03:13,HLA-C*03:13,predicted,Statistically inferred by motif or alleles present,HPVLVDRFLED,4,CYT HKBCG A,15.01,
+9,1,http://www.iedb.org/assay/6478022,II,KAPAKKAAAK,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,KAPAKKAAAK,3,CYT HKBCG,21.26,short_class_ii_ms
+9,2,http://www.iedb.org/assay/6478023,II,KAPAKKAAAKKVTQK,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,KAPAKKAAAKKVTQK,4,NOCYT HKBCG A,24.92,
+9,3,http://www.iedb.org/assay/6478024,II,AAAKKAPAKKAAAKK,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,AAAKKAPAKKAAAKK,3,CYT LIVEBCG,17.24,
+9,4,http://www.iedb.org/assay/6478026,II,KKAAAKKAPAKKAAAKK,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,KKAAAKKAPAKKAAAKK,4,NOCYT LIVEBCG A,28.56,
+9,5,http://www.iedb.org/assay/6478026,II,KKAAAKKAPAKKAAAKK,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,KKAAAKKAPAKKAAAKK,4,NOCYT LIVEBCG B,17.03,
+9,6,http://www.iedb.org/assay/6478027,II,AKKAAPAKKAAPAKKAAAKK,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,AKKAAPAKKAAPAKKAAAKK,4,NOCYT LIVEBCG A,17.73,
+9,7,http://www.iedb.org/assay/6478028,II,DPYEKIGAELVK,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,DPYEKIGAELVK,4,CYT HKBCG A,68.08,
+9,8,http://www.iedb.org/assay/6478029,II,DPYEKIGAELVKEVA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,DPYEKIGAELVKEVA,4,CYT HKBCG A,46.93,
+9,9,http://www.iedb.org/assay/6478030,II,DPYEKIGAELVKEVAK,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,DPYEKIGAELVKEVAK,4,CYT HKBCG A,49.14,
+9,10,http://www.iedb.org/assay/6478031,II,EDPYEKIGAELVKE,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,EDPYEKIGAELVKE,4,CYT HKBCG A,45.4,
+9,11,http://www.iedb.org/assay/6478032,II,LEDPYEKIGAELVKE,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,LEDPYEKIGAELVKE,4,CYT HKBCG A,30.75,
+9,12,http://www.iedb.org/assay/6478033,II,NGEEYLILSARDVLA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,NGEEYLILSARDVLA,4,CYT LIVEBCG A,68.22,
+9,13,http://www.iedb.org/assay/6478034,II,YLILSARDVLA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,YLILSARDVLA,4,CYT LIVEBCG A,41.23,short_class_ii_ms
+9,14,http://www.iedb.org/assay/6478035,II,QGGAGGMGGSGADNA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,QGGAGGMGGSGADNA,4,NOCYT LIVEBCG A,24.29,
+9,15,http://www.iedb.org/assay/6478036,II,GGAGGMGGSGADNA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,GGAGGMGGSGADNA,4,NOCYT HKBCG B,15.83,
+9,16,http://www.iedb.org/assay/6478037,II,AGGMGGSGADNA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,AGGMGGSGADNA,4,NOCYT LIVEBCG A,18.32,
+9,17,http://www.iedb.org/assay/6478038,II,GAGGDGGDGANFASG,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,GAGGDGGDGANFASG,4,NOCYT LIVEBCG B,16.03,
+9,18,http://www.iedb.org/assay/6478039,II,GAGGDGGDGANFASGGAGG,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,GAGGDGGDGANFASGGAGG,4,NOCYT LIVEBCG A,21.42,
+9,19,http://www.iedb.org/assay/6478040,II,KAKGHLDAGAK,ACET:K3,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,KAK(+43.99)GHLDAGAK,4,CYT LIVEBCG A,31.54,short_class_ii_ms
+9,20,http://www.iedb.org/assay/6517717,II,KAKGHLDAGAK,ACET:K1,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,K(+43.99)AKGHLDAGAK,4,CYT LIVEBCG A,27.16,short_class_ii_ms
+9,21,http://www.iedb.org/assay/6478041,II,DEETLQGYITR,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,DEETLQGYITR,2,DAY1,21.07,short_class_ii_ms
+9,22,http://www.iedb.org/assay/6478041,II,DEETLQGYITR,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,DEETLQGYITR,2,DAY7,20.96,short_class_ii_ms
+9,23,http://www.iedb.org/assay/6478042,II,AGANGVAVGAP,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,AGANGVAVGAP,2,DAY1,23.01,short_class_ii_ms
+9,24,http://www.iedb.org/assay/6478043,II,AGGDGGAPGDGAN,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,AGGDGGAPGDGAN,4,NOCYT LIVEBCG B,17.49,
+9,25,http://www.iedb.org/assay/6478044,II,LQDMAILTGGQVIS,OX:M4,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,LQDM(+15.99)AILTGGQVIS,4,CYT HKBCG A,35.36,
+9,26,http://www.iedb.org/assay/6478045,II,AQTGVYEDLLAAGVADPVK,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,AQTGVYEDLLAAGVADPVK,4,CYT LIVEBCG A,35.11,
+9,27,http://www.iedb.org/assay/6478046,II,KAPAKKAPAKASETSAAKGGS,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,KAPAKKAPAKASETSAAKGGS,4,NOCYT LIVEBCG B,21.12,
+9,28,http://www.iedb.org/assay/6478047,II,PAKKAAAKAPA,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,PAKKAAAKAPA,4,CYT LIVEBCG A,16.31,short_class_ii_ms
+9,29,http://www.iedb.org/assay/6478048,II,SGQIKTGAPARSE,METH:S1,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,S(+14.02)GQIKTGAPARSE,4,CYT HKBCG A,42.78,
+9,30,http://www.iedb.org/assay/6478049,II,ANRAELKALIASNLLGQNT,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,ANRAELKALIASNLLGQNT,4,CYT LIVEBCG A,39.94,
+9,31,http://www.iedb.org/assay/6478050,II,DTNYHYLVPEIGPS,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,DTNYHYLVPEIGPS,4,CYT HKBCG A,31.61,
+9,32,http://www.iedb.org/assay/6478051,II,GAGGKAGLLFGSGGA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,GAGGKAGLLFGSGGA,4,NOCYT LIVEBCG A,28.99,
+9,33,http://www.iedb.org/assay/6478052,II,PGGGGGAGGDGGAANTDS,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,PGGGGGAGGDGGAANTDS,4,NOCYT HKBCG B,27.9,
+9,34,http://www.iedb.org/assay/6478054,II,AKVINISVT,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,AKVINISVT,4,NOCYT HKBCG A,25.85,short_class_ii_ms
+9,35,http://www.iedb.org/assay/6478055,II,APMRPPRS,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,APMRPPRS,3,CYT LIVEBCG,25.82,short_class_ii_ms
+9,36,http://www.iedb.org/assay/6478056,II,KLVANSLIK,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,KLVANSLIK,4,CYT HKBCG A,21.53,short_class_ii_ms
+9,37,http://www.iedb.org/assay/6478057,II,KAPAKKTPAKGAKSAPPKPA,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,KAPAKKTPAKGAKSAPPKPA,4,NOCYT LIVEBCG B,21.46,
+9,38,http://www.iedb.org/assay/6478058,II,AVDPYAIGVP,,HLA-DRB1*15:01,HLA-DRB1*15:01,predicted,Statistically inferred by motif or alleles present,AVDPYAIGVP,2,DAY7,21.32,short_class_ii_ms
+9,39,http://www.iedb.org/assay/6478059,II,GANGAPGTTSTSGGN,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,GANGAPGTTSTSGGN,2,DAY7,20.82,
+9,40,http://www.iedb.org/assay/6478060,II,RVGIVSNDP,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,RVGIVSNDP,4,CYT HKBCG A,20.64,short_class_ii_ms
+9,41,http://www.iedb.org/assay/6478061,II,ALAILDTVGV,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,ALAILDTVGV,4,NOCYT HKBCG A,20.61,short_class_ii_ms
+9,42,http://www.iedb.org/assay/6478062,II,RVGIDAEAGPT,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,RVGIDAEAGPT,4,CYT LIVEBCG A,19.9,short_class_ii_ms
+9,43,http://www.iedb.org/assay/6478063,II,GTGGNASATGT,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,GTGGNASATGT,4,CYT HKBCG A,19.84,short_class_ii_ms
+9,44,http://www.iedb.org/assay/6478064,II,GGWLLGDGGAGGSG,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,GGWLLGDGGAGGSG,2,DAY1,19.62,
+9,45,http://www.iedb.org/assay/6478065,II,TAELLGAMSEA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,TAELLGAMSEA,4,NOCYT LIVEBCG B,19.55,short_class_ii_ms
+10,1,http://www.iedb.org/assay/6478066,II,AAIAAAGTTIVL,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,AAIAAAGTTIVL,2,DAY7,19.15,
+10,2,http://www.iedb.org/assay/6478067,II,RLGVDLAEV,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,RLGVDLAEV,3,CYT LIVEBCG,19.13,short_class_ii_ms
+10,3,http://www.iedb.org/assay/6478068,II,LGRGLLGLI,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,LGRGLLGLI,2,DAY7,18.42,short_class_ii_ms
+10,4,http://www.iedb.org/assay/6478069,II,TELDEVTNGLHP,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,TELDEVTNGLHP,4,CYT LIVEBCG A,18.41,
+10,5,http://www.iedb.org/assay/6478070,II,EINSARLYV,,HLA-DRB1*15:01,HLA-DRB1*15:01,predicted,Statistically inferred by motif or alleles present,EINSARLYV,3,CYT HKBCG,18.25,short_class_ii_ms
+10,6,http://www.iedb.org/assay/6478071,II,KMAAAGCGRIVLNSRTQPTQKMRET,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,KMAAAGCGRIVLNSRTQPTQKMRET,4,NOCYT HKBCG A,18.11,
+10,7,http://www.iedb.org/assay/6478072,II,KPLEVVVFHHRPERYQFS,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,KPLEVVVFHHRPERYQFS,4,NOCYT HKBCG B,17.98,
+10,8,http://www.iedb.org/assay/6478073,II,DIPNISDEVLADL,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,DIPNISDEVLADL,4,CYT HKBCG A,17.97,
+10,9,http://www.iedb.org/assay/6478074,II,GDYEGLWGL,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,GDYEGLWGL,3,NOCYT LIVEBCG,17.95,short_class_ii_ms
+10,10,http://www.iedb.org/assay/6478075,II,PGAPERMVQNT,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,PGAPERMVQNT,4,NOCYT HKBCG B,17.9,short_class_ii_ms
+10,11,http://www.iedb.org/assay/6478076,II,PPVIAAVFRK,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,PPVIAAVFRK,4,NOCYT LIVEBCG B,17.81,short_class_ii_ms
+10,12,http://www.iedb.org/assay/6478077,II,AAELSRDLDFRAR,,HLA-DRB1*15:01,HLA-DRB1*15:01,predicted,Statistically inferred by motif or alleles present,AAELSRDLDFRAR,4,CYT HKBCG A,17.7,
+10,13,http://www.iedb.org/assay/6478078,II,TPTPRNAAGA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,TPTPRNAAGA,4,CYT HKBCG A,17.52,short_class_ii_ms
+10,14,http://www.iedb.org/assay/6478079,II,VTLASILPVLA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,VTLASILPVLA,4,NOCYT HKBCG A,17.49,short_class_ii_ms
+10,15,http://www.iedb.org/assay/6478080,II,PVKAKLAPVP,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,PVKAKLAPVP,2,DAY7,17.37,short_class_ii_ms
+10,16,http://www.iedb.org/assay/6478081,II,HGGSGGNGGSGGSGGS,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,HGGSGGNGGSGGSGGS,4,NOCYT HKBCG B,17.25,
+10,17,http://www.iedb.org/assay/6478082,II,KADLAAEH,,HLA-DPB1*02:01;HLA-DPB1*04:02;HLA-DQB1*05:01;HLA-DQB1*06:02;HLA-DRB1*01:01;HLA-DRB1*15:01;HLA-DRB5*01:01,HLA class II,unknown,Elution with MHC specific antibody,KADLAAEH,4,NOCYT LIVEBCG B,17.21,short_class_ii_ms
+10,18,http://www.iedb.org/assay/6478083,II,HESALLVSLGGA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,HESALLVSLGGA,4,NOCYT LIVEBCG B,17.11,
+10,19,http://www.iedb.org/assay/6478084,II,IARQRRRPR,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,IARQRRRPR,4,NOCYT LIVEBCG A,17.06,short_class_ii_ms
+10,20,http://www.iedb.org/assay/6478085,II,VVFLAYSGQARWRDS,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,VVFLAYSGQARWRDS,4,NOCYT LIVEBCG B,17.05,
+10,21,http://www.iedb.org/assay/6478086,II,IVVAVPVGPA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,IVVAVPVGPA,4,CYT HKBCG A,16.85,short_class_ii_ms
+10,22,http://www.iedb.org/assay/6478087,II,LPQDAIRWAALVALVAIGA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,LPQDAIRWAALVALVAIGA,4,CYT LIVEBCG A,16.77,
+10,23,http://www.iedb.org/assay/6478088,II,GLVVWQIYRPGR,,HLA-DRB1*15:01,HLA-DRB1*15:01,predicted,Statistically inferred by motif or alleles present,GLVVWQIYRPGR,4,CYT HKBCG A,16.44,
+10,24,http://www.iedb.org/assay/6478089,II,GGAGGIGGSAVLFGAGG,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,GGAGGIGGSAVLFGAGG,4,NOCYT LIVEBCG A,16.32,
+10,25,http://www.iedb.org/assay/6478090,II,KPNPIGVGLME,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,KPNPIGVGLME,4,NOCYT HKBCG B,16.32,short_class_ii_ms
+10,26,http://www.iedb.org/assay/6478091,II,KGGTGKSTIAAALALTLAAGGRK,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,KGGTGKSTIAAALALTLAAGGRK,4,NOCYT HKBCG A,16.29,
+10,27,http://www.iedb.org/assay/6478092,II,PTYAFQRQ,,HLA-DPB1*02:01;HLA-DPB1*04:02;HLA-DQB1*05:01;HLA-DQB1*06:02;HLA-DRB1*01:01;HLA-DRB1*15:01;HLA-DRB5*01:01,HLA class II,unknown,Elution with MHC specific antibody,PTYAFQRQ,3,CYT LIVEBCG,16.26,short_class_ii_ms
+10,28,http://www.iedb.org/assay/6478093,II,APLLAELIRGGAALSRVRHPGD,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,APLLAELIRGGAALSRVRHPGD,4,CYT HKBCG A,16.23,
+10,29,http://www.iedb.org/assay/6478094,II,DGALTGGMC,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,DGALTGGMC,4,NOCYT LIVEBCG B,16.22,short_class_ii_ms
+10,30,http://www.iedb.org/assay/6478095,II,DITLPMPPRWTQV,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,DITLPMPPRWTQV,2,DAY7,16.1,
+10,31,http://www.iedb.org/assay/6478096,II,GTQAKLAVIRVP,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,GTQAKLAVIRVP,2,DAY7,16.04,
+10,32,http://www.iedb.org/assay/6478097,II,TALMVVRIE,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,TALMVVRIE,4,CYT HKBCG A,15.84,short_class_ii_ms
+10,33,http://www.iedb.org/assay/6478098,II,VTVAPAMT,,HLA class II,HLA class II,unknown,Elution with MHC specific antibody,VTVAPAMT,4,NOCYT HKBCG A,15.8,short_class_ii_ms
+10,34,http://www.iedb.org/assay/6478099,II,PGLAGLQALQR,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,PGLAGLQALQR,4,CYT LIVEBCG A,15.77,short_class_ii_ms
+10,35,http://www.iedb.org/assay/6478100,II,RLLVIALKHNVI,,HLA-DRB1*15:01,HLA-DRB1*15:01,predicted,Statistically inferred by motif or alleles present,RLLVIALKHNVI,4,CYT HKBCG A,15.76,
+10,36,http://www.iedb.org/assay/6478101,II,GKPALLRPV,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,GKPALLRPV,2,DAY1,15.75,short_class_ii_ms
+10,37,http://www.iedb.org/assay/6478102,II,VTSGVGVAGVGVGLLG,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,VTSGVGVAGVGVGLLG,4,NOCYT LIVEBCG B,15.74,
+10,38,http://www.iedb.org/assay/6478103,II,AAHAEGAAGLA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,AAHAEGAAGLA,2,DAY7,15.66,short_class_ii_ms
+10,39,http://www.iedb.org/assay/6478104,II,RAAARRIGTAASVSVFE,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,RAAARRIGTAASVSVFE,3,CYT LIVEBCG,15.66,
+10,40,http://www.iedb.org/assay/6478105,II,PAPVVVEVDLLD,,HLA-DRB1*15:01,HLA-DRB1*15:01,predicted,Statistically inferred by motif or alleles present,PAPVVVEVDLLD,2,DAY7,15.61,
+10,41,http://www.iedb.org/assay/6478106,II,EGLLSYLPPQGQ,,HLA-DRB1*15:01,HLA-DRB1*15:01,predicted,Statistically inferred by motif or alleles present,EGLLSYLPPQGQ,4,CYT LIVEBCG A,15.54,
+10,42,http://www.iedb.org/assay/6478107,II,YVRVGKNGPY,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,YVRVGKNGPY,3,CYT HKBCG,15.41,short_class_ii_ms
+10,43,http://www.iedb.org/assay/6478108,II,DGPLGGISPVGFKPEGV,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,DGPLGGISPVGFKPEGV,4,NOCYT HKBCG A,15.41,
+10,44,http://www.iedb.org/assay/6478109,II,HGLDEVVIGMPHRGRLNVLAN,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,HGLDEVVIGMPHRGRLNVLAN,4,NOCYT HKBCG B,15.39,
+10,45,http://www.iedb.org/assay/6478110,II,PAKKAAAKRPATKAPAKKATARR,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,PAKKAAAKRPATKAPAKKATARR,4,CYT HKBCG A,15.36,
+10,46,http://www.iedb.org/assay/6478111,II,TPEQLSRFE,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,TPEQLSRFE,3,NOCYT LIVEBCG,15.35,short_class_ii_ms
+10,47,http://www.iedb.org/assay/6478112,II,SGLLLGLDGFNA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,SGLLLGLDGFNA,4,NOCYT HKBCG B,15.25,
+10,48,http://www.iedb.org/assay/6478113,II,LASEMPECQAGIGVAAGQ,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,LASEMPECQAGIGVAAGQ,4,NOCYT LIVEBCG B,15.23,
+10,49,http://www.iedb.org/assay/6478114,II,LSLTPEDWIA,,HLA-DRB1*01:01,HLA-DRB1*01:01,predicted,Statistically inferred by motif or alleles present,LSLTPEDWIA,4,CYT HKBCGA,15.16,short_class_ii_ms
+10,50,http://www.iedb.org/assay/6478115,II,GLGDHTTAVLSLTRAI,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,GLGDHTTAVLSLTRAI,4,CYT HKBCG A,15.08,
+10,51,http://www.iedb.org/assay/6478116,II,VHRTGPGPM,,HLA-DRB5*01:01,HLA-DRB5*01:01,predicted,Statistically inferred by motif or alleles present,VHRTGPGPM,4,NOCYT HKBCG A,15.07,short_class_ii_ms

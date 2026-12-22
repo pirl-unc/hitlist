@@ -167,6 +167,7 @@ include = [
     "scripts/ci_corpus.py",
     "scripts/species_context_inventory.py",
     "scripts/allele_candidate_audit.py",
+    "scripts/curate_ms_experiments.py",
     "scripts/curate_ms_predictions.py",
     "scripts/release_artifacts.py",
     "scripts/release_diagnostics.py",

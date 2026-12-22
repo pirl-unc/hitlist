@@ -12,6 +12,7 @@ import pandas as pd
 
 from .curation import load_ms_acquisition, load_pmid_overrides
 from .curation_yaml import load_curation_yaml
+from .ms_experiments import EXPERIMENT_CHECKS, EXPERIMENT_INPUTS, scope_ms_experiments
 
 # The parent is sample_id. An antibody is not part of the specimen key.
 _STAGE_FIELDS = (
@@ -30,6 +31,7 @@ _STAGE_COLUMNS = (
     *("capture_" + name for name in _STAGE_FIELDS),
     "capture_accession_status",
     "capture_treatments",
+    "capture_experiments",
 )
 CAPTURE_CONTEXT = ("cell_name", "source_tissue", "assay_comments", "supplementary_file")
 _EVIDENCE = "mhc_restriction_evidence_code"
@@ -438,7 +440,9 @@ CAPTURE_COLUMNS = tuple(
         )
     )
 )
-CAPTURE_INPUTS = tuple(dict.fromkeys((*_STAGE_INPUTS, *_ROLE_INPUTS)))
+CAPTURE_INPUTS = tuple(
+    dict.fromkeys((*_STAGE_INPUTS, *_ROLE_INPUTS, *EXPERIMENT_INPUTS, *EXPERIMENT_CHECKS))
+)
 
 
 def validate_capture_stages(stages: list[dict]) -> None:
@@ -503,6 +507,7 @@ def scope_sample_captures(
         return
     from .ms_predictions import refresh_reanalysis_samples
 
+    scope_ms_experiments(samples, samples=True)
     refresh_reanalysis_samples(samples)
     for positions, stages in _studies(samples):
         for field in ("ip_antibody", "proteomics_accessions", "mhc_capture_locus"):
@@ -612,6 +617,8 @@ def attach_ms_captures(
         )
     _attach_materials(frame, streaming=streaming)
     frame["capture_source_cells"] = cells.reindex(pd.RangeIndex(len(frame))).array
+
+    scope_ms_experiments(frame, export=export)
     if export:
         for name, child in (
             ("ip_antibody", "capture_clone"),

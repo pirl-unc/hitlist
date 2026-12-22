@@ -63,6 +63,12 @@
   rules:
     - {class: II, species: Homo sapiens, clone: LB3.1, locus: HLA-DR}
     - {class: II, species: Mus musculus, clone: M5/114, reported: M5114, locus: H2-IA, reference: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6398211/#sec20'}
+31908851:
+  reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC6941960/#Sec15
+  other_roles: "The class II capture targets DR. The flow-cytometry reagents do not establish acquisition."
+  rules:
+    - {class: I, species: Homo sapiens, source: iedb, clone: W6/32, locus: HLA-I}
+    - {class: II, species: Homo sapiens, source: iedb, clone: L243, locus: HLA-DR}
 31495665:
   reference: https://doi.org/10.1016/j.immuni.2019.08.012
   other_roles: "Data S1, MSV000083991. MAPTAC is tag affinity. The separate tissue and blood DR arms retain their own capture."

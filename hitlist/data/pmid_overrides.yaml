@@ -27158,19 +27158,18 @@
 
   # ── #33 Wave: Top 46 remaining uncurated Homo sapiens MS cohorts (>=35 rows, 2,765 rows) ──
   - pmid: 31908851
-    study_label: "Bettencourt 2020 — THP-1 macrophages infected with M. bovis BCG (HLA-I & II)"
+    study_label: "Bettencourt 2020 — THP-1 macrophages across BCG exposure groups (HLA-I & II)"
     title: "Identification of antigens presented by MHC for vaccines against tuberculosis"
     species: "Homo sapiens"
     override: cell_line
-    note: "THP-1 monocyte-derived macrophages (ATCC TIB-202) infected with Mycobacterium bovis BCG Montreal; corrects IEDB generic mononuclear/blood labeling to THP-1 cell_line (Bettencourt et al., NPJ Vaccines 2020, PMC6954243, doi:10.1038/s41541-019-0148-y). #33."
+    note: "THP-1 macrophages (ATCC TIB-202). Table 1 distinguishes live and inactivated material and cytokine contexts. This parent groups the study arms. Tables S2 and S3 give scored memberships (#33, #1400)."
     ms_samples:
       - sample_label: "THP-1 macrophages (M. bovis BCG, HLA-I & II)"
-        condition: "Mycobacterium bovis BCG-infected THP-1 macrophages"
+        condition: "THP-1 macrophages across exposure groups"
         condition_id: pmid_31908851_thp1_bcg
-        condition_status: annotated
+        condition_status: mixed
         condition_evidence: primary_source
-        condition_reference: "PMID 31908851 / PMC6954243 & IEDB antigen_processing_comments"
-        condition_infection: "Mycobacterium bovis BCG"
+        condition_reference: "PMID 31908851 / PMC6941960 Table 1 and Tables S2–S3"
         condition_material: cultured
         mhc_class: I+II
         mhc: "HLA-A*02:01;HLA-B*15:11;HLA-B*15:15;HLA-C*03:03;HLA-C*03:13;HLA-DRB1*01:01;HLA-DRB1*15:01;HLA-DRB5*01:01"
