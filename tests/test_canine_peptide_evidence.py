@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("orfdata", minversion="0.40.0")
-from orfdata import DatasetRegistry
+from orfdata.datasets import DatasetRegistry
 
 from hitlist import canine_bulk
 from hitlist.canine_orfdata import _registry_identity
@@ -50,7 +50,7 @@ def upstream(tmp_path, monkeypatch):
     }
     registry = DatasetRegistry(definitions, cache_root=tmp_path / "cache")
     registry.download(name, release, source_paths={"dataset.sqlite": compressed})
-    monkeypatch.setattr("orfdata.DatasetRegistry", lambda **kwargs: registry)
+    monkeypatch.setattr("orfdata.datasets.DatasetRegistry", lambda **kwargs: registry)
     catalog = copy.deepcopy(canine_bulk.canine_bulk_catalog())
     source = catalog["sources"]["pfizer_2026_03"]
     source["orfdata_peptides"] = {
@@ -109,7 +109,7 @@ def test_complete_snapshot_preserves_every_measurement_and_native_fact(
     acquisition = list(reader.native.records("AcquisitionFixture"))
     assert any(isinstance(row["value"], float) and math.isinf(row["value"]) for row in acquisition)
     assert any(row["opaque"] == b"\xff\0" for row in acquisition)
-    monkeypatch.setattr("orfdata.DatasetRegistry", no_network)
+    monkeypatch.setattr("orfdata.datasets.DatasetRegistry", no_network)
     monkeypatch.setattr(canine_bulk, "canine_bulk_catalog", no_network)
     assert canine_bulk.verify_bulk_evidence(output) == reader.manifest
 

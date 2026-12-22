@@ -170,7 +170,7 @@ def _restore_table(dataset, destination, scratch, bounds):
 
 
 def curate_orfdata(source, target, bounds, allow_download, cache_root):
-    from orfdata import DatasetRegistry
+    from orfdata.datasets import DatasetRegistry
 
     from .canine_bulk import _check_asset, _write_bundle
 

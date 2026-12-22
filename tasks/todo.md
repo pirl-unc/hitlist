@@ -1,5 +1,30 @@
 # Active Hitlist Tasks
 
+## #1682 Release compatibility with orfdata (2.184.1)
+
+- [x] Reproduce the failed 2.184.0 clean-main collection against 0.78.0.
+  Check the definitions in the published 0.40.0 wheel and current release.
+- [x] Move registry, manifest, dataset and target imports to their public
+  submodules. Keep the two adapters lazy. Patch the same registry lookup
+  site in tests. Preserve dependency bounds, scientific data and filter rules.
+- [x] Exercise both canine suites, the verification CLI and the DQ regression
+  tests against current and minimum orfdata without downgrading shared
+  packages. Run format, lint and the full suite. Track the new release
+  build and verify both public distributions on the PR.
+
+### Review
+
+- The release runner selected orfdata 0.78.0 after the #1681 PR checks.
+  Direct imports reproduce the warning with deprecations as errors.
+  The same four definitions are present in the 0.40.0 wheel.
+- Both versions passed the verification CLI import and all 36 focused
+  canine and DQ tests. The minimum was loaded from a temporary directory.
+  The patch changes imports and test doubles only. No dependency, warning
+  policy, measurement or acquisition change. Formatting, lint and types
+  passed. See the PR for the full run and publication evidence.
+- 2.184.0 failed before packaging and was never published. The 2.184.1
+  build carries the #1459 review and this import fix together.
+
 ## #1459 DQ binding and reciprocal units (2.184.0)
 
 - [x] Verify PMID 28263308 and DOI with NCBI. Read Figure 3d/e, caption,

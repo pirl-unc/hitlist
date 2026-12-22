@@ -10,7 +10,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pandas as pd
-from orfdata import DatasetRegistry, ScopedTarget
+from orfdata.datasets import DatasetRegistry
+from orfdata.reference import ScopedTarget
 
 from hitlist.canine_bulk import curate_canine_bulk, load_bulk_evidence
 from hitlist.canine_peptide_evidence import open_canine_peptide_evidence
