@@ -1,0 +1,62 @@
+# Supplementary score rows are evidence for existing MS observations.
+# Count one identification entry per published score cell. A file listing
+# can establish project coverage without identifying any treatment or assay.
+31908851:
+  publication: https://doi.org/10.1038/s41541-019-0148-y
+  reference_iri: http://www.iedb.org/reference/1036358
+  bulk_sha256: 95fbea01cedf3c2dc8127d62f628aaccf6090d10bd1f2ebcfc5d44717da7b3c3
+  source: iedb
+  mhc_species: Homo sapiens
+  assay_method: mass spectrometry
+  cell_name: mononuclear cell
+  qualitative_measurement: Positive
+  conditions: https://pmc.ncbi.nlm.nih.gov/articles/PMC6941960/#Tab1
+  methods: https://pmc.ncbi.nlm.nih.gov/articles/PMC6941960/#Sec16
+  identification: https://pmc.ncbi.nlm.nih.gov/articles/PMC6941960/#Sec4
+  data_availability: https://pmc.ncbi.nlm.nih.gov/articles/PMC6941960/
+  rna_project: E-MTAB-8057
+  search: PEAKS 860
+  score: PEAKS
+  scale: "-10 log10(P-value)"
+  score_operator: ">"
+  score_threshold: 15
+  # Peptide identification means at the reported score cutoff, never q-values.
+  mean_peptide_fdr_pct: {I: 1.65, II: 10.37}
+  experiments:
+    1: {instrument: TripleTOF 5600, groups: [DAY1, DAY7]}
+    2: {instrument: Orbitrap Fusion Lumos, fragmentation: HCD, groups: [DAY1, DAY7]}
+    3: {instrument: Orbitrap Fusion Lumos, fragmentation: HCD, groups: [NOCYT HKBCG, NOCYT LIVEBCG, CYT HKBCG, CYT LIVEBCG]}
+    4: {instrument: Orbitrap Fusion Lumos, fragmentation: HCD, project: PXD015646, groups: [NOCYT HKBCG, NOCYT LIVEBCG, CYT HKBCG, CYT LIVEBCG]}
+  # Only groups with scored entries. No absence claim for unscored controls.
+  groups:
+    DAY1: {material: live, cytokine_pretreatment: false}
+    DAY7: {material: live, cytokine_pretreatment: false}
+    NOCYT HKBCG: {material: inactivated, cytokine_pretreatment: false}
+    NOCYT LIVEBCG: {material: live, cytokine_pretreatment: false}
+    CYT HKBCG: {material: inactivated, cytokine_pretreatment: true}
+    CYT LIVEBCG: {material: live, cytokine_pretreatment: true}
+  sample_aliases: {DAY7_B: DAY7 B, CYT HKBCGA: CYT HKBCG A}
+  scores:
+    file: ms_experiment_scores_31908851.csv
+    sha256: 0a49fac72c30cf13ff368a6cbfd96c42128d611aebe76bdaac376d735f21c06f
+    source_url: https://pmc-oa-opendata.s3.amazonaws.com/PMC6941960.1/41541_2019_148_MOESM1_ESM.pdf
+    source_sha256: 1326dbe1298b31e68acc111d5d481e52ea0d822c9977cd853d531b6e70fc2ced
+    # Physical pages and x boundaries in PDF points. The last column
+    # contains PEAKS scores. The preceding netMHC column is independent.
+    pages:
+      8: {table: S2, class: I, bounds: [99, 584, 625, 708], n_scores: 54}
+      9: {table: S3, class: II, bounds: [174, 654, 704, 781], n_scores: 45}
+      10: {table: S3, class: II, bounds: [174, 654, 704, 781], n_scores: 51}
+    modification_holds: [6478040, 6517717]  # #1678, literal +43.99 vs IEDB ACET
+  # Supplementary Fig. 3, panels on p. 4 and caption on p. 5. Evidence
+  # pertains to the sequence, not to each replicate or an inferred allele.
+  spectral_examples:
+    figure: "Supplementary Fig. 3"
+    panels: {6477979: a, 6477980: b, 6477985: c, 6478030: d, 6478032: e}
+  inventory:
+    file: ms_experiment_files_31908851.csv
+    sha256: 232f8f60b4eb87ff93bdc0fb05ad28da47d1da20a52ac44f03e775d861c0740e
+    experiment: 4
+    project_url: https://www.ebi.ac.uk/pride/archive/projects/PXD015646
+    source_url: https://ftp.pride.ebi.ac.uk/pride/data/archive/2020/05/PXD015646/PXD015646_community_annotated.sdrf.tsv
+    source_sha256: a1143bb4df6135177aba9bbfc80012ccc3e6d866d4c56bfb4b3df1845734ec3e

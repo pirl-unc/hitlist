@@ -1265,6 +1265,7 @@ def _load_peptide_index(
     from .assays import assay_expression, can_filter_assay_iris
     from .bundle_tables import SAMPLE_KEY_COLUMNS
     from .ms_capture import CAPTURE_COLUMNS, CAPTURE_INPUTS, attach_ms_captures
+    from .ms_experiments import EXPERIMENT_CONDITIONS
     from .ms_predictions import CONFIDENCE_COLUMNS, CONFIDENCE_INPUTS, attach_ms_confidence
     from .ms_targets import TARGET_INPUTS, apply_ms_targets, incoming_targets, target_index
 
@@ -1278,8 +1279,11 @@ def _load_peptide_index(
     )
     restore_captures = (
         index_name == "Observations"
-        and "capture_status" not in parquet_columns
-        and (columns is None or bool(set(CAPTURE_COLUMNS).intersection(columns)))
+        and "capture_experiments" not in parquet_columns
+        and (
+            columns is None
+            or bool({*CAPTURE_COLUMNS, *EXPERIMENT_CONDITIONS}.intersection(columns))
+        )
     )
     restore_antigen = (
         index_name == "Observations"
