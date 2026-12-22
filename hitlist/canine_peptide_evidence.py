@@ -100,7 +100,7 @@ def _check_dataset(dataset, native, manifest, reference):
 def curate_orfdata_peptides(source, target, bounds, allow_download, cache_root):
     """Snapshot the complete released artifact; never extract vendor sources."""
     _require_provider()
-    from orfdata import DatasetRegistry
+    from orfdata.datasets import DatasetRegistry
     from orfdata.sources.pfizer_attribution import CanineEvidence
 
     from .version import __version__
@@ -217,7 +217,7 @@ def open_canine_peptide_evidence(directory, *, verify=True):
     No current registry or separately installed search FASTA is needed.
     """
     _require_provider()
-    from orfdata import QuantitativeDataset
+    from orfdata.dataset import QuantitativeDataset
     from orfdata.sources.pfizer_attribution import CanineEvidence
 
     root = Path(directory)
@@ -241,7 +241,7 @@ def verify_peptide_evidence(directory):
 
 
 def _rows(evidence, table, tissue, peptide):
-    from orfdata import ScopedTarget
+    from orfdata.reference import ScopedTarget
 
     dataset, native = evidence.dataset, evidence.native
     samples = {sample.sample_id: sample for sample in dataset.samples()}

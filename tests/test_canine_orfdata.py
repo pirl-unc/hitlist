@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
-from orfdata import DatasetManifest, DatasetRegistry
+from orfdata.datasets import DatasetRegistry
+from orfdata.measurements import DatasetManifest
 from orfdata.sources.pfizer import import_protein
 
 from hitlist import canine_bulk
@@ -68,7 +69,7 @@ def upstream(tmp_path, monkeypatch):
     registry.download_reference(
         manifest.dataset_id, manifest.version, source_path=local["search.fasta"]
     )
-    monkeypatch.setattr("orfdata.DatasetRegistry", lambda **kwargs: registry)
+    monkeypatch.setattr("orfdata.datasets.DatasetRegistry", lambda **kwargs: registry)
     catalog = copy.deepcopy(canine_bulk.canine_bulk_catalog())
     source = catalog["sources"]["pfizer_2026_03"]
     source["orfdata"] = {
