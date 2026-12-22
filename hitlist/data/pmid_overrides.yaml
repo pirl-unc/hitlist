@@ -22141,17 +22141,6 @@
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "HLA class II"
-      - sample_label: "Primary human NSCLC lung tumor specimens (HLA-E non-classical)"
-        n_samples: 1
-        source: "Direct ex vivo primary human NSCLC surgical tumor tissue"
-        condition: "primary NSCLC lung tumor ex vivo (HLA-E)"
-        condition_id: neumann_2013_nsclc_non_classical
-        condition_status: annotated
-        condition_evidence: primary_source
-        condition_reference: "PMC11028602; IEDB assay/28531545 (VMAPRTLVL on HLA-E)"
-        condition_material: direct_ex_vivo
-        mhc_class: non-classical
-        mhc: "HLA-E"
 
   - pmid: 40466865
     study_label: "Cobos-Figueroa 2025 — monoallelic C1R HLA-B*27:05, B*14:03, and B*14:02 peptidomes"
@@ -23586,17 +23575,6 @@
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "HLA class II"
-      - sample_label: "Primary human NSCLC lung tumor specimens (HLA-E non-classical)"
-        n_samples: 1
-        source: "Direct ex vivo primary human NSCLC surgical tumor tissue"
-        condition: "primary NSCLC lung tumor ex vivo (HLA-E)"
-        condition_id: neumann_2013_nsclc_non_classical
-        condition_status: annotated
-        condition_evidence: primary_source
-        condition_reference: "PMC11028602; IEDB assay/28531545 (VMAPRTLVL on HLA-E)"
-        condition_material: direct_ex_vivo
-        mhc_class: non-classical
-        mhc: "HLA-E"
       - sample_label: "C57BL/6 mouse splenocytes (H2-AA*b/AB*b)"
         species: "Mus musculus"
         n_samples: 1
@@ -24014,17 +23992,6 @@
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "HLA class II"
-      - sample_label: "Primary human NSCLC lung tumor specimens (HLA-E non-classical)"
-        n_samples: 1
-        source: "Direct ex vivo primary human NSCLC surgical tumor tissue"
-        condition: "primary NSCLC lung tumor ex vivo (HLA-E)"
-        condition_id: neumann_2013_nsclc_non_classical
-        condition_status: annotated
-        condition_evidence: primary_source
-        condition_reference: "PMC11028602; IEDB assay/28531545 (VMAPRTLVL on HLA-E)"
-        condition_material: direct_ex_vivo
-        mhc_class: non-classical
-        mhc: "HLA-E"
 
   - pmid: 37073954
     study_label: "Leddy 2023 — M. tuberculosis-infected human macrophage HLA-I"
@@ -24616,8 +24583,9 @@
     arm_resolution_note: "Direct ex vivo human primary NSCLC lung tumor biopsies (122 HLA-I, 24 HLA-II, 1 non-classical; 147 rows)."
     note: >
       Direct ex vivo HLA class I and HLA class II immunopeptidome of primary human non-small cell
-      lung cancer (NSCLC) surgical tumor specimens (147 rows in IEDB; Neumann et al., Cancer
-      Immunol Immunother 2013, PMC11028602). #33, #36.
+      lung cancer (NSCLC) surgical tumor specimens (Neumann et al., Cancer Immunol Immunother
+      2013, PMC11028602). Of 148 IEDB MS assays, 147 pass the MS length filter. Class II
+      assay 28531450 is 11 residues long and falls below the 12-residue minimum. #33, #36, #122.
     ms_samples:
       - sample_label: "Primary human NSCLC lung tumor specimens (HLA class I)"
         n_samples: 1
@@ -24799,17 +24767,6 @@
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "HLA class II"
-      - sample_label: "Primary human NSCLC lung tumor specimens (HLA-E non-classical)"
-        n_samples: 1
-        source: "Direct ex vivo primary human NSCLC surgical tumor tissue"
-        condition: "primary NSCLC lung tumor ex vivo (HLA-E)"
-        condition_id: neumann_2013_nsclc_non_classical
-        condition_status: annotated
-        condition_evidence: primary_source
-        condition_reference: "PMC11028602; IEDB assay/28531545 (VMAPRTLVL on HLA-E)"
-        condition_material: direct_ex_vivo
-        mhc_class: non-classical
-        mhc: "HLA-E"
 
   - pmid: 19117535
     study_label: "Muixí 2008 (Adv Immunol) — autoimmune thyroiditis HLA-DR"
@@ -24834,17 +24791,6 @@
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "HLA class II"
-      - sample_label: "Primary human NSCLC lung tumor specimens (HLA-E non-classical)"
-        n_samples: 1
-        source: "Direct ex vivo primary human NSCLC surgical tumor tissue"
-        condition: "primary NSCLC lung tumor ex vivo (HLA-E)"
-        condition_id: neumann_2013_nsclc_non_classical
-        condition_status: annotated
-        condition_evidence: primary_source
-        condition_reference: "PMC11028602; IEDB assay/28531545 (VMAPRTLVL on HLA-E)"
-        condition_material: direct_ex_vivo
-        mhc_class: non-classical
-        mhc: "HLA-E"
 
   - pmid: 17145369
     study_label: "Gebreselassie 2006 — human B-cell line HLA-B*51:01 class I peptidome"
@@ -25025,17 +24971,6 @@
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "HLA class II"
-      - sample_label: "Primary human NSCLC lung tumor specimens (HLA-E non-classical)"
-        n_samples: 1
-        source: "Direct ex vivo primary human NSCLC surgical tumor tissue"
-        condition: "primary NSCLC lung tumor ex vivo (HLA-E)"
-        condition_id: neumann_2013_nsclc_non_classical
-        condition_status: annotated
-        condition_evidence: primary_source
-        condition_reference: "PMC11028602; IEDB assay/28531545 (VMAPRTLVL on HLA-E)"
-        condition_material: direct_ex_vivo
-        mhc_class: non-classical
-        mhc: "HLA-E"
 
   - pmid: 26707565
     study_label: "Zhou 2016 — HEK293T HLA-DQ2/DQ8/DQ5/DQ6 transfectants (+/- HLA-DM)"

@@ -263,7 +263,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN02
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -271,7 +271,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN02 autopsy (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -279,7 +279,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN02 autopsy (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -287,7 +287,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN03
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -295,7 +295,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN03 autopsy (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -303,7 +303,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN03 autopsy (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -311,7 +311,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN04
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -319,7 +319,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN04 autopsy (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -327,7 +327,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN04 autopsy (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -335,7 +335,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN05
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -343,7 +343,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN05 autopsy (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -351,7 +351,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN05 autopsy (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -359,7 +359,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN06
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -367,7 +367,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN06 autopsy (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -375,7 +375,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN06 autopsy (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -383,7 +383,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN08
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -391,7 +391,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN08 autopsy (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -399,7 +399,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN08 autopsy (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -407,7 +407,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN09
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -415,7 +415,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN09 autopsy (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -423,7 +423,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN09 autopsy (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -431,7 +431,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN11
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -439,7 +439,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN11 autopsy (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -447,7 +447,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN11 autopsy (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -455,7 +455,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN12
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -463,7 +463,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN12 autopsy (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -471,7 +471,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN12 autopsy (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -479,7 +479,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN13
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -487,7 +487,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN13 autopsy (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -495,7 +495,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN13 autopsy (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -503,7 +503,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN14
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -511,7 +511,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN14 autopsy (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -519,7 +519,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN14 autopsy (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -527,7 +527,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN15
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -535,7 +535,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN15 autopsy (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -543,7 +543,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN15 autopsy (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -551,7 +551,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN16
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -559,7 +559,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN16 autopsy (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -567,7 +567,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN16 autopsy (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -575,7 +575,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN17
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -583,7 +583,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN17 autopsy (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -591,7 +591,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: AUT01-DN17 autopsy (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -599,7 +599,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: THY01-DN1
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -607,7 +607,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: THY01-DN1 thymus (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -615,7 +615,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: THY01-DN1 thymus (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -623,7 +623,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: THY01-DN3
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -631,7 +631,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: THY01-DN3 thymus (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -639,7 +639,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: THY01-DN3 thymus (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -647,7 +647,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: THY01-DN4
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -655,7 +655,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: THY01-DN4 thymus (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -663,7 +663,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: THY01-DN4 thymus (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -671,7 +671,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: THY01-DN5
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -679,7 +679,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: THY01-DN5 thymus (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -687,7 +687,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: THY01-DN5 thymus (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -695,7 +695,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: THY01-DN6
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -703,7 +703,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: THY01-DN6 thymus (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -711,7 +711,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: THY01-DN6 thymus (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -719,7 +719,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: OVA01-DN278
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -727,7 +727,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: OVA01-DN278 ovary (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -735,7 +735,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: OVA01-DN278 ovary (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -743,7 +743,7 @@ entities:
   kind: donor
   namespace: PRIDE:PXD019643
   reported_id: OVA01-DN281
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Named HLA Ligand Atlas donor (Marcu et al. 2021, PRIDE PXD019643; paired HLA-I and HLA-II
     arms share donor identity). Physical specimen and raw acquisition lineage remain unknown (#705).
@@ -751,7 +751,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: OVA01-DN281 ovary (class I)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -759,7 +759,7 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD019643
   reported_id: OVA01-DN281 ovary (class II)
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   evidence_note: Primary HLA Ligand Atlas deposition (PRIDE PXD019643, Marcu et al. 2021). Physical specimen
     and raw acquisition lineage remain unknown/inconclusive (#705).
@@ -5421,15 +5421,6 @@ entities:
   evidence_note: Primary-source experimental origin for Human cadaveric donor spleen — unperturbed control
     (n=4, HLA class II) in PMID 40684438 (Nanaware 2025). Physical donor, specimen, and raw acquisition
     identities remain unresolved unless separately evidenced.
-- identity_id: origin:MSV000093843:neumann_2013_nsclc_non_classical
-  kind: experimental_origin
-  namespace: MassIVE:MSV000093843
-  reported_id: Primary human NSCLC lung tumor specimens (HLA-E non-classical)
-  evidence_reference: PMID 40684438 (Nanaware et al., Cell Rep 2025, PMC12624573, doi:10.1016/j.celrep.2025.115927);
-    MassIVE MSV000093843
-  evidence_note: Primary-source experimental origin for Primary human NSCLC lung tumor specimens (HLA-E
-    non-classical) in PMID 40684438 (Nanaware 2025). Physical donor, specimen, and raw acquisition identities
-    remain unresolved unless separately evidenced.
 - identity_id: origin:pmid:26375851:ebv_lcls_uninfected
   kind: experimental_origin
   namespace: PubMed:PMID:26375851
@@ -7532,7 +7523,7 @@ contexts:
     - origin:PXD017154
 - pmid: 33858848
   condition_id: aut01_dn02_autopsy_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7544,7 +7535,7 @@ contexts:
     - donor:PXD019643:aut01_dn02
 - pmid: 33858848
   condition_id: aut01_dn02_autopsy_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7556,7 +7547,7 @@ contexts:
     - donor:PXD019643:aut01_dn02
 - pmid: 33858848
   condition_id: aut01_dn03_autopsy_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7568,7 +7559,7 @@ contexts:
     - donor:PXD019643:aut01_dn03
 - pmid: 33858848
   condition_id: aut01_dn03_autopsy_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7580,7 +7571,7 @@ contexts:
     - donor:PXD019643:aut01_dn03
 - pmid: 33858848
   condition_id: aut01_dn04_autopsy_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7592,7 +7583,7 @@ contexts:
     - donor:PXD019643:aut01_dn04
 - pmid: 33858848
   condition_id: aut01_dn04_autopsy_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7604,7 +7595,7 @@ contexts:
     - donor:PXD019643:aut01_dn04
 - pmid: 33858848
   condition_id: aut01_dn05_autopsy_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7616,7 +7607,7 @@ contexts:
     - donor:PXD019643:aut01_dn05
 - pmid: 33858848
   condition_id: aut01_dn05_autopsy_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7628,7 +7619,7 @@ contexts:
     - donor:PXD019643:aut01_dn05
 - pmid: 33858848
   condition_id: aut01_dn06_autopsy_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7640,7 +7631,7 @@ contexts:
     - donor:PXD019643:aut01_dn06
 - pmid: 33858848
   condition_id: aut01_dn06_autopsy_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7652,7 +7643,7 @@ contexts:
     - donor:PXD019643:aut01_dn06
 - pmid: 33858848
   condition_id: aut01_dn08_autopsy_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7664,7 +7655,7 @@ contexts:
     - donor:PXD019643:aut01_dn08
 - pmid: 33858848
   condition_id: aut01_dn08_autopsy_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7676,7 +7667,7 @@ contexts:
     - donor:PXD019643:aut01_dn08
 - pmid: 33858848
   condition_id: aut01_dn09_autopsy_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7688,7 +7679,7 @@ contexts:
     - donor:PXD019643:aut01_dn09
 - pmid: 33858848
   condition_id: aut01_dn09_autopsy_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7700,7 +7691,7 @@ contexts:
     - donor:PXD019643:aut01_dn09
 - pmid: 33858848
   condition_id: aut01_dn11_autopsy_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7712,7 +7703,7 @@ contexts:
     - donor:PXD019643:aut01_dn11
 - pmid: 33858848
   condition_id: aut01_dn11_autopsy_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7724,7 +7715,7 @@ contexts:
     - donor:PXD019643:aut01_dn11
 - pmid: 33858848
   condition_id: aut01_dn12_autopsy_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7736,7 +7727,7 @@ contexts:
     - donor:PXD019643:aut01_dn12
 - pmid: 33858848
   condition_id: aut01_dn12_autopsy_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7748,7 +7739,7 @@ contexts:
     - donor:PXD019643:aut01_dn12
 - pmid: 33858848
   condition_id: aut01_dn13_autopsy_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7760,7 +7751,7 @@ contexts:
     - donor:PXD019643:aut01_dn13
 - pmid: 33858848
   condition_id: aut01_dn13_autopsy_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7772,7 +7763,7 @@ contexts:
     - donor:PXD019643:aut01_dn13
 - pmid: 33858848
   condition_id: aut01_dn14_autopsy_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7784,7 +7775,7 @@ contexts:
     - donor:PXD019643:aut01_dn14
 - pmid: 33858848
   condition_id: aut01_dn14_autopsy_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7796,7 +7787,7 @@ contexts:
     - donor:PXD019643:aut01_dn14
 - pmid: 33858848
   condition_id: aut01_dn15_autopsy_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7808,7 +7799,7 @@ contexts:
     - donor:PXD019643:aut01_dn15
 - pmid: 33858848
   condition_id: aut01_dn15_autopsy_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7820,7 +7811,7 @@ contexts:
     - donor:PXD019643:aut01_dn15
 - pmid: 33858848
   condition_id: aut01_dn16_autopsy_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7832,7 +7823,7 @@ contexts:
     - donor:PXD019643:aut01_dn16
 - pmid: 33858848
   condition_id: aut01_dn16_autopsy_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7844,7 +7835,7 @@ contexts:
     - donor:PXD019643:aut01_dn16
 - pmid: 33858848
   condition_id: aut01_dn17_autopsy_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7856,7 +7847,7 @@ contexts:
     - donor:PXD019643:aut01_dn17
 - pmid: 33858848
   condition_id: aut01_dn17_autopsy_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7868,7 +7859,7 @@ contexts:
     - donor:PXD019643:aut01_dn17
 - pmid: 33858848
   condition_id: thy01_dn1_thymus_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7880,7 +7871,7 @@ contexts:
     - donor:PXD019643:thy01_dn1
 - pmid: 33858848
   condition_id: thy01_dn1_thymus_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7892,7 +7883,7 @@ contexts:
     - donor:PXD019643:thy01_dn1
 - pmid: 33858848
   condition_id: thy01_dn3_thymus_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7904,7 +7895,7 @@ contexts:
     - donor:PXD019643:thy01_dn3
 - pmid: 33858848
   condition_id: thy01_dn3_thymus_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7916,7 +7907,7 @@ contexts:
     - donor:PXD019643:thy01_dn3
 - pmid: 33858848
   condition_id: thy01_dn4_thymus_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7928,7 +7919,7 @@ contexts:
     - donor:PXD019643:thy01_dn4
 - pmid: 33858848
   condition_id: thy01_dn4_thymus_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7940,7 +7931,7 @@ contexts:
     - donor:PXD019643:thy01_dn4
 - pmid: 33858848
   condition_id: thy01_dn5_thymus_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7952,7 +7943,7 @@ contexts:
     - donor:PXD019643:thy01_dn5
 - pmid: 33858848
   condition_id: thy01_dn5_thymus_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7964,7 +7955,7 @@ contexts:
     - donor:PXD019643:thy01_dn5
 - pmid: 33858848
   condition_id: thy01_dn6_thymus_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7976,7 +7967,7 @@ contexts:
     - donor:PXD019643:thy01_dn6
 - pmid: 33858848
   condition_id: thy01_dn6_thymus_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -7988,7 +7979,7 @@ contexts:
     - donor:PXD019643:thy01_dn6
 - pmid: 33858848
   condition_id: ova01_dn278_ovary_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -8000,7 +7991,7 @@ contexts:
     - donor:PXD019643:ova01_dn278
 - pmid: 33858848
   condition_id: ova01_dn278_ovary_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -8012,7 +8003,7 @@ contexts:
     - donor:PXD019643:ova01_dn278
 - pmid: 33858848
   condition_id: ova01_dn281_ovary_class_i
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -8024,7 +8015,7 @@ contexts:
     - donor:PXD019643:ova01_dn281
 - pmid: 33858848
   condition_id: ova01_dn281_ovary_class_ii
-  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8047010/ — Data Availability (PRIDE PXD019643)
+  evidence_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC8054196/ — Data Availability (PRIDE PXD019643)
     & Table S1 (21 donors)
   experimental_origin:
     status: resolved
@@ -12452,14 +12443,6 @@ contexts:
     status: resolved
     ids:
     - origin:MSV000093843:nanaware_2025_spleen_healthy_class2
-- pmid: 40684438
-  condition_id: neumann_2013_nsclc_non_classical
-  evidence_reference: PMID 40684438 (Nanaware et al., Cell Rep 2025, PMC12624573, doi:10.1016/j.celrep.2025.115927);
-    MassIVE MSV000093843
-  experimental_origin:
-    status: resolved
-    ids:
-    - origin:MSV000093843:neumann_2013_nsclc_non_classical
 - pmid: 26375851
   condition_id: ebv_lcls_uninfected
   evidence_reference: PMID 26375851 (Schellens et al., PLoS One 2015, PMC4574158, doi:10.1371/journal.pone.0136417)
