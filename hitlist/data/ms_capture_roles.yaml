@@ -23,6 +23,13 @@
     - {class: I, species: Mus musculus, restriction: H2-D*b, clone: 28-14-8S, locus: H2-D}
     - {class: I, species: Mus musculus, restriction: H2-K*d, clone: SF1.1.10, locus: H2-K}
     - {class: I, species: Mus musculus, restriction: "H2-D*b;H2-K*d", clone: "28-14-8S;SF1.1.10"}
+28263308:
+  reference: https://www.nature.com/articles/nm.4289/figures/3
+  other_roles: "Figure 3d and Online Methods. Pan-DQ elution 3198373 precedes the length exclusion. Figure 3e tests individual heterodimers separately."
+  instrument: Q Exactive
+  search_engine: Proteome Discoverer 1.4;Mascot 2.4
+  rules:
+    - {class: II, species: Homo sapiens, source: iedb, restriction: HLA-DQ, evidence: SPVL3, clone: SPV-L3, reported: SPVL3, locus: HLA-DQ}
 25548167:
   reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC4299203/#s18
   other_roles: "L243 stains cells in s17. The Atlas reanalysis needs its own material link."

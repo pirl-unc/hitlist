@@ -498,7 +498,9 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
     is restricted to physically commensurate units (molar concentration -> ``nM``,
     half-life -> ``min``, thermal dissociation -> ``celsius``). Nonlinear units
     such as ``log10(IC50)`` are never exponentiated, and ``IC50`` is never
-    reinterpreted as ``KD``.
+    reinterpreted as ``KD``. A reviewed ``reciprocal_scale_conflict`` preserves
+    provider fields and withholds standardized concentrations. Plot limits
+    are read from ``panel_inequality`` and ``panel_value`` on the panel scale.
     """
     if not isinstance(df, pd.DataFrame):
         raise TypeError("df must be a pandas DataFrame")

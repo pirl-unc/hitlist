@@ -1060,6 +1060,7 @@ UNIT_QC_FLAGS: frozenset[str] = frozenset(
         "",
         "unit_suspect_hours_as_minutes",
         "unit_prefix_unverified",
+        "reciprocal_scale_conflict",
         "upstream_unit_changed_requires_rereview",
     }
 )
@@ -1068,6 +1069,7 @@ UNIT_REVIEW_STATUSES: frozenset[str] = frozenset(
         "not_unit_reviewed",
         "unit_suspect_hours_as_minutes",
         "unit_prefix_unverified",
+        "reciprocal_scale_conflict",
         "upstream_unit_changed_requires_rereview",
     }
 )

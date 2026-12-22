@@ -19,6 +19,7 @@ PANEL_REVIEW_COLUMNS = (
     "panel_source_locator",
     "panel_endpoint",
     "panel_value",
+    "panel_inequality",
     "panel_unit",
     "panel_call",
     "panel_method",
@@ -60,7 +61,16 @@ def _panel_reviews() -> pd.DataFrame:
     rows["mhc_class"] = "II"
     rows["reference_iri"] = "http://www.iedb.org/reference/" + rows.reference_id
     rows["epitope_iri"] = "http://www.iedb.org/epitope/" + rows.epitope_id
-    rows["peptide_modifications"] = ""
+    rows["peptide_modifications"] = rows.source_modifications.fillna("")
+    # The publication can show a limit on a different quantity from the
+    # deposit. Never transfer its sign to the provider's IC50 field.
+    rows["panel_inequality"] = ""
+    for pmid, spec in doc["papers"].items():
+        for assay, sign in spec.get("panel_inequalities", {}).items():
+            cell = rows.pmid.eq(pmid) & rows.assay_id.eq(assay) & rows.panel_value.ne("")
+            if cell.sum() != 1 or sign not in {"<", "<=", ">", ">=", "="}:
+                raise ValueError(f"Invalid panel comparison for {assay}")
+            rows.loc[cell, "panel_inequality"] = sign
     rows["assay_method"] = rows.source_method
     rows["panel_review_revision"] = doc["revision"]
     # A paper may report IC50 where the deposit calls it KD (~IC50).
@@ -86,7 +96,7 @@ def _same_measurement(frame: pd.DataFrame, expected: pd.DataFrame) -> pd.Series:
     if not required.issubset(frame):
         return pd.Series(False, index=frame.index)
     valid = pd.to_numeric(frame.pmid, errors="coerce").eq(expected.pmid.astype(int))
-    valid &= frame.has_ptm.eq(False)
+    valid &= frame.has_ptm.eq(expected.peptide_modifications.ne(""))
     for field in _IDENTITY:
         valid &= frame[field].astype("string").fillna("").str.strip().eq(expected[field])
     values = pd.to_numeric(expected.quantitative_measurement, errors="coerce")
@@ -139,6 +149,18 @@ def annotate_binding_panels(frame: pd.DataFrame) -> None:
         subset.is_short_class_ii_binding | short_class_ii_mask(evidence)
     ).to_numpy()
     valid = _same_measurement(subset, evidence)
+    # The IEDB identifier alone is enough to withhold a suspect conversion,
+    # even on a stale or narrow projection. Only a full match can supply
+    # the published cell. Keep the raw number, sign and unit intact.
+    held = positions[evidence.panel_endpoint.eq("reciprocal_ic50").to_numpy(dtype=bool)]
+    if held.size:
+        for key, value in (
+            ("standardized_value", np.nan),
+            ("standardized_unit", ""),
+            ("unit_conversion_status", "reciprocal_scale_conflict"),
+        ):
+            if key in frame:
+                frame.iloc[held, frame.columns.tolist().index(key)] = value
     for field in PANEL_REVIEW_COLUMNS:
         fallback = "comparison_mismatch" if field == "panel_review_status" else ""
         frame.loc[matches, field] = evidence[field].where(valid, fallback).to_numpy()
