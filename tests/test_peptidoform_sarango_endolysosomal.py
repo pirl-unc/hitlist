@@ -33,6 +33,7 @@ def test_peptidoform_896_contracts_and_no_blanket_has_ptm_false() -> None:
     )
 
     strazar = get_peptidoform_preparation_contract(37301199)
+    assert strazar["doi"] == "10.1016/j.immuni.2023.05.009"
     assert strazar["massive_accession"] == "MSV000089225"
     assert strazar["preparation_chemistry"]["alkylation_reagent"] == "iodoacetamide"
     assert (
@@ -178,6 +179,7 @@ def test_peptidoform_896_psm_join_dispositions_and_affinity_guard() -> None:
 def test_sarango_858_contract_sdrf_boundaries_and_note_rewording(tmp_path: Path) -> None:
     contract = sarango_2022_source_contract()
     assert contract["pmid"] == 36215666
+    assert contract["doi"] == "10.15252/embr.202255470"
     assert contract["pride_inventory"]["n_total_files"] == 81
     assert contract["pride_inventory"]["n_raw_files"] == 40
     assert contract["pride_inventory"]["n_msf_files"] == 40

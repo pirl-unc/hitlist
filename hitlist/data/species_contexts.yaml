@@ -553,8 +553,9 @@ records:
   species_context_scope: cultured human pancreatic-cancer cell line derived after passage as a patient-derived
     xenograft
   species_context_kind: xenograft_derived_culture
-  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC11405902/ — Experimental Design;
-    PDX Cell Line; Figure 3; https://pmc.ncbi.nlm.nih.gov/articles/PMC5215250/ — Methods
+  species_context_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11405902/ — Experimental Design;
+    PDX Cell Line; Figure 3; supporting (PDX-derived cell line origin): PMID 28123878 / https://pmc.ncbi.nlm.nih.gov/articles/PMC5215250/
+    — Methods"
   presenting_species: Homo sapiens
   in_vivo_host_species: ''
   lineage_host_species: Mus musculus
@@ -674,8 +675,8 @@ records:
   species_context_scope: murine M12.C3 B-cell lymphoma fused to wild-type NOD mouse splenocytes expressing
     native murine H2-AA*d/AB*g7
   species_context_kind: native
-  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC1242191/ — Methods, Mice and B cell
-    hybridomas
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC1180544/ — Methods, Cell lines,
+    antibodies, and isolation of peptides; Results, Generation and characterization of APC lines
   presenting_species: Mus musculus
   in_vivo_host_species: ''
   lineage_host_species: ''
@@ -694,8 +695,8 @@ records:
   species_context_scope: murine M12.C3 B-cell lymphoma fused to HLA-DQ8 transgenic NOD mouse splenocytes
     expressing introduced human HLA-DQ8
   species_context_kind: mhc_transgenic
-  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC1242191/ — Methods, Mice and B cell
-    hybridomas
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC1180544/ — Methods, Cell lines,
+    antibodies, and isolation of peptides; Results, Generation and characterization of APC lines
   presenting_species: Mus musculus
   in_vivo_host_species: ''
   lineage_host_species: ''
