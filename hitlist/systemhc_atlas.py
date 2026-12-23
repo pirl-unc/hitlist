@@ -432,6 +432,7 @@ def scan_systemhc_atlas(
             "assay_iri": assay_iris,
             "reference_iri": ref_iris,
             "assay_method": "mass spectrometry (SysteMHC Atlas reanalysis)",
+            "qualitative_measurement": pd.Series([pd.NA] * len(sub), dtype="string"),
             "is_binding_assay": False,
             "is_ms_elution": True,
             "is_monoallelic": False,

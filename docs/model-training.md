@@ -1589,4 +1589,17 @@ etc.) non-destructively.
   `prepare_stability_training_data()` expose canonical `mhc_restriction`,
   `measurement_value`, `measurement_unit`, `measurement_inequality`, and `pmid`
   on both `accepted` and `excluded` frames.
+- **Reconciled positive-MS admission (`#1665`)**: `export_training_corpus()`,
+  `load_ms_dataset()`, and `prepare_ms_training_data()` enforce the same
+  established-outcome MS admission contract as `load_observations()` and
+  `generate_observations_table()` (`hitlist.assays.annotate_assays`). Rows with
+  missing or unestablished qualitative outcomes — including historical SysteMHC
+  Atlas reanalysis rows (`source="systemhc_atlas"`,
+  `ms_outcome_status="unestablished"`, `is_ms_observation=False`) present in
+  pre-2.192.0 bundles such as `v13` — are never treated as positives by
+  inference; they are withheld from `ms_presentation.parquet` and recorded under
+  `unestablished_ms_outcome` in `exclusion_summary.json` (and in
+  `prepare_ms_training_data().excluded`), while original outcomes, material
+  labels, and contributor provenance remain intact in `other_assays.parquet` and
+  `observation_contributors.parquet`.
 and split-audit contracts.

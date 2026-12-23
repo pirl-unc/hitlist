@@ -1772,6 +1772,9 @@ def prepare_ms_training_data(
             "assay_location_in_reference",
             "host_mhc_types",
             "qualitative_measurement",
+            "assay_modality",
+            "assay_modality_source",
+            "ms_outcome_status",
             "mhc_class_reported",
             "mhc_class_source",
             "mhc_class_corrected",
@@ -1849,7 +1852,14 @@ def prepare_ms_training_data(
         *material_columns,
         *(
             key
-            for key in ("mhc_class", "sample_id", "assay_iri", "assay_method", "reference_iri")
+            for key in (
+                "mhc_class",
+                "sample_id",
+                "attributed_sample_label",
+                "assay_iri",
+                "assay_method",
+                "reference_iri",
+            )
             if key in obs
         ),
     ]
@@ -1893,6 +1903,30 @@ def prepare_ms_training_data(
         if "is_potential_contaminant" in obs.columns
         else np.zeros(len(obs), dtype=bool)
     )
+    from .assays import ASSAY_COLUMNS, annotate_assays, ms_exclusion_reasons
+
+    ms_admission_reasons: list[str]
+    if {"qualitative_measurement", "source"} <= set(obs.columns):
+        assay_ann = annotate_assays(obs.reindex(columns=ASSAY_COLUMNS))
+        for col in ("assay_modality", "assay_modality_source", "ms_outcome_status"):
+            if col in obs.columns:
+                obs[col] = assay_ann[col].astype("string")
+        ms_admission_reasons = ms_exclusion_reasons(assay_ann).astype(str).tolist()
+    elif "is_ms_observation" in obs.columns:
+        is_ms_obs = obs["is_ms_observation"].astype("boolean").fillna(False).to_numpy(dtype=bool)
+        statuses = (
+            obs["ms_outcome_status"].astype("string").fillna("").str.strip().str.lower().tolist()
+            if "ms_outcome_status" in obs.columns
+            else [""] * len(obs)
+        )
+        ms_admission_reasons = [
+            ""
+            if ok
+            else (f"{st}_ms_outcome" if st in {"negative", "unestablished"} else "not_positive_ms")
+            for ok, st in zip(is_ms_obs, statuses, strict=True)
+        ]
+    else:
+        ms_admission_reasons = [""] * len(obs)
 
     restrictions = obs.get("mhc_restriction", empty_str).astype("string").fillna("")
     res_ev = obs.get("restriction_evidence", empty_str).astype("string").fillna("")
@@ -2063,6 +2097,15 @@ def prepare_ms_training_data(
             row_species,
         )
     ):
+        if ms_admission_reasons[idx]:
+            reasons.append(ms_admission_reasons[idx])
+            bag_alleles.append("")
+            bag_sizes.append(0)
+            bag_statuses.append("")
+            bag_provs.append("")
+            bag_classes.append("")
+            bag_species.append("")
+            continue
         if non_pep[idx] or discontinuous[idx]:
             reasons.append("discontinuous_peptide" if discontinuous[idx] else "non_peptide_ligand")
             bag_alleles.append("")
