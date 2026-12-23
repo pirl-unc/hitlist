@@ -1279,7 +1279,7 @@ def _load_peptide_index(
     )
     restore_captures = (
         index_name == "Observations"
-        and "capture_experiments" not in parquet_columns
+        and not set(CAPTURE_COLUMNS).issubset(parquet_columns)
         and (
             columns is None
             or bool({*CAPTURE_COLUMNS, *EXPERIMENT_CONDITIONS}.intersection(columns))

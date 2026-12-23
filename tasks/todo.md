@@ -1,5 +1,57 @@
 # Active Hitlist Tasks
 
+## #1661 PMID 41315082 mouse MS assay locator conflict and deposit manifest (2.194.0)
+
+- [x] Verify PMC12764431, ProteomeCentral (`PXD057371` / `MSV000096258` vs
+  conflicting `PXD072694` / `MSV000100384`), Nature Immunology ESM workbooks
+  (`MOESM3`/`MOESM6`), the 17-entry MassIVE `MSV000096258` result manifest,
+  and all 5,720 rows of PMID `41315082` across both December 17 archives
+  (`v12` and `v13`).
+- [x] Strengthen `ms_capture_stages` validation and material/condition support
+  checks (`hitlist/ms_capture.py`, `hitlist/data/pmid_overrides.yaml`,
+  `hitlist/observations.py`): require source, organism, disease, and reviewed
+  treatment-comment support before claiming study-deposit or conflict
+  reassignment; preserve verbatim `assay_location_in_reference` (`MSV000100384`)
+  and surface `capture_accession_pxd` (`PXD057371`),
+  `capture_conflicting_accession` (`MSV000100384`),
+  `capture_conflicting_pxd` (`PXD072694`), and `capture_conflicting_reference`
+  explicitly on conflict rows only.
+- [x] Bundle the SHA-256-verified 17-entry `MSV000096258` MassIVE result
+  manifest (`hitlist/data/supplementary/ms_experiment_files_41315082.csv`,
+  `hitlist/data/ms_experiment_reviews.yaml`, `hitlist/ms_experiments.py`) via
+  `load_ms_acquisition_files(41315082)` with `file_match_status =
+  "project_manifest_only"` and no fabricated `assay_iri -> file` join.
+- [x] Add comprehensive offline unit tests, replay all 5,720 rows across both
+  December 17 archives (`v12` and `v13`), run `./develop.sh`, `./format.sh`,
+  `./lint.sh`, and tests; open PR, merge, and deploy `2.194.0` to PyPI.
+
+### Review
+
+- Verified `PMC12764431` (`S5`, `S22`, `S38`, `S45`), ProteomeCentral
+  (`PXD057371` / `MSV000096258` vs. conflicting `PXD072694` / `MSV000100384`,
+  an unrelated bacterial vaccine study on `timsTOF Pro 2` with `Mus musculus`
+  and `Staphylococcus aureus` and 0 converted `.mzTab` files), Nature
+  Immunology ESM workbooks (`MOESM3`/`MOESM6`), and the 17-entry MassIVE
+  `MSV000096258` `view_result_list` manifest (`source_sha256` pinned).
+- Preserved verbatim `assay_location_in_reference = "MSV000100384"` on all
+  1,150 mouse rows while exposing `capture_accession = "MSV000096258"`,
+  `capture_accession_pxd = "PXD057371"`, `capture_accession_status =
+  "reported_conflict"`, `capture_conflicting_accession = "MSV000100384"`,
+  `capture_conflicting_pxd = "PXD072694"`, and `capture_conflicting_reference`
+  explicitly on conflict rows only, gated on source, organism, disease, and
+  reviewed treatment-comment support.
+- Bundled the SHA-256-verified 17-entry `MSV000096258` manifest via
+  `load_ms_acquisition_files(41315082)` (`file_match_status =
+  "project_manifest_only"`, no `assay_iri` join; individual MassIVE `.mzTab`
+  downloads return HTTP 429 and FTP times out, and three replicate series
+  `Wan_8321`, `Wan_8329`, `Wan_8333` share each mouse treatment arm).
+- Replayed all 5,720 rows across both December 17 archives (`v12` and `v13`):
+  2,059 DQ (`1a3`), 2,511 DR (`L243`), 1,150 mouse I-A (`AG2.42.7`, all
+  `reported_conflict`), 3 parent samples preserved, human
+  `cohort_and_timepoint` pooling and mouse `capture_treatments` intact across
+  `load_observations`, `generate_observations_table`, `export_training_corpus`,
+  and `prepare_ms_training_data`.
+
 ## #1651 Align training corpus split validation with lineage partition requirements (2.193.0)
 
 - [x] Allow inactive (`0.0`-weight) partitions end-to-end across
