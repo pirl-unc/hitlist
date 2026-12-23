@@ -1,5 +1,59 @@
 # Active Hitlist Tasks
 
+## #1687 Reconcile deposited sample labels with primary material and treatment evidence (2.190.0)
+
+- [x] Inventory all 16 documented #1687 studies (`9064319`, `11581311`, `14722359`,
+  `21296978`, `21913724`, `24244658`, `25738816`, `27550523`, `27977791`,
+  `28159928`, `28314751`, `31156619`, `32002300`, `34741035`, `34880863`,
+  `37471146`) across both December 17 MS archives (`v12` and `v13`), deposited
+  assay IRIs/comments, primary text excerpts, and existing unit tests.
+- [x] Add declarative `cell_name_condition_ids` and
+  `antigen_processing_condition_ids` exact-value narrowing alongside
+  `disease_condition_ids` in `hitlist/curation.py` and `hitlist/export.py`
+  (preserving statement-map precedence on multi-arm `assay_comments`), and file
+  follow-up issue #1692 for the ambiguous-allele heuristic boilerplate leak.
+- [x] Reconcile `hitlist/data/pmid_overrides.yaml` (all 16 studies, keeping
+  existing `condition_id` keys frozen and preserving overlapping multi-arm
+  origin where unresolvable) and `hitlist/data/species_contexts.yaml`
+  (`9064319` and `32002300`).
+- [x] Replay before vs after on both December 17 archives (`v12` and `v13`)
+  across both attribution paths (direct + pattern / `build_samples_table`),
+  verify `engineering_drift_audit == 0`, `audit_publication_links == []`, and
+  `audit_publication_dois == []`, and add offline regression tests.
+- [x] Bump version to `2.190.0`, run `./develop.sh`, `./format.sh`,
+  `./lint.sh`, and tests; ready for PR, merge, and clean-main PyPI deploy.
+
+### Review
+
+- Reconciled all 16 `#1687` studies against primary full text and deposited
+  assay IRIs/comments while preserving all existing `condition_id` keys:
+  - Material/treatment/taxonomy fixes: `11581311` (whole C57BL/6 thymus),
+    `24244658` (`100 ug/mL` ovalbumin comparator), `25738816` (cultured BMDCs,
+    C57BL/6 `Chlamydia trachomatis`), `27977791` (cultured `noncancer_cell_line`
+    LSEC line), `31156619` (`p33` transfection, `DMEM`, removed false
+    `unperturbed`), `34741035` (cultured BMDCs), `34880863` (cultured BMDC/BMDM
+    pulsed with heat-killed *H. capsulatum* yeasts), `37471146` (synovial
+    tissue).
+  - Arm/routing/species-context reconciliations: `9064319` (mixed thymus +
+    BW5147 Kbm8 vs cultured Con A blast Kbm3 + linked native mouse species
+    context), `14722359` (mouse-CD1d vs human-CD1d 2-arm split,
+    `mhc_transfectant;soluble_mhc`), `21296978` (live 12 vs dead 3 `partial`
+    cultured BMDCs via `elution_condition_ids`), `21913724` (60 DC + 30 B-cell
+    via `cell_name_condition_ids`, 55 shared B-cell+DC preserved via
+    `elution_condition_ids`, added `PolyIC`), `27550523` (4-line split
+    `1363mel`/`2048mel`/`2048EBV`/`1102mel`, 12 conjunctive multi-line rows
+    preserved, disjunctive `or` + blank kept `pmid_ambiguous`), `28159928`
+    (75 AML/CLL/CML `direct_ex_vivo` vs 25 MM `mixed` BMNC/lines), `28314751`
+    (49 leukemia `direct_ex_vivo`, 2 normal spleen `direct_ex_vivo`, 1 pooled
+    spleen/tonsil/JY `mixed`), `32002300` (`mhc_transfectant;soluble_mhc` +
+    linked `devette_2020_hela_pymt_soluble_h2dq` and
+    `kretzschmar_2019_fvb_mouse_mmtv_pymt` species contexts).
+- Replay across both December 17 archives (`v12` and `v13`, 633 rows across the
+  16 PMIDs): 100% direct-vs-pattern attribution parity, `engineering_drift=0`,
+  `build_samples_table()` cleanly updates `37 -> 42` sample rows (`27`
+  unchanged, `10` misgrouped removed, `15` reconciled added). Filed #1692 for
+  the underlying ambiguous-allele heuristic boilerplate leak.
+
 ## #1639 Integration CI soft deadline and diagnostics retention (2.189.0)
 
 - [x] Compare `Tests/integration` (`51178321737`) vs `Release build` (`51178375793`)

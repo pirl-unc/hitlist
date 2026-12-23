@@ -102,11 +102,30 @@ def test_nonhuman_wave_14_key_mechanistic_and_typing_annotations():
     assert overrides[31213507]["ms_samples"][0]["mhc"] == "H2-D*d"
 
     # Mouse CD1d lipid studies explicitly marked non-classical + soluble_mhc
-    for cd1d_pmid in (16002697, 14722359):
-        arm = overrides[cd1d_pmid]["ms_samples"][0]
-        assert arm["mhc_class"] == "non-classical"
-        assert arm["mhc"] == "mouse-CD1d"
-        assert arm["condition_mhc_context"] == "soluble_mhc"
+    arm_16002697 = overrides[16002697]["ms_samples"][0]
+    assert arm_16002697["mhc_class"] == "non-classical"
+    assert arm_16002697["mhc"] == "mouse-CD1d"
+    assert arm_16002697["condition_mhc_context"] == "soluble_mhc"
+
+    # Park 2004 (14722359) reconciles separate mouse-CD1d (NS0) and human-CD1d (.221) arms (#1687)
+    arms_14722359 = {s["condition_id"]: s for s in overrides[14722359]["ms_samples"]}
+    assert set(arms_14722359) == {
+        "pmid_14722359_mouse_cd1d_lipid",
+        "pmid_14722359_human_cd1d_lipid",
+    }
+    assert arms_14722359["pmid_14722359_mouse_cd1d_lipid"]["mhc_class"] == "non-classical"
+    assert arms_14722359["pmid_14722359_mouse_cd1d_lipid"]["mhc"] == "mouse-CD1d"
+    assert (
+        arms_14722359["pmid_14722359_mouse_cd1d_lipid"]["condition_mhc_context"]
+        == "mhc_transfectant;soluble_mhc"
+    )
+    assert arms_14722359["pmid_14722359_human_cd1d_lipid"]["mhc_class"] == "non-classical"
+    assert arms_14722359["pmid_14722359_human_cd1d_lipid"]["mhc"] == "human-CD1d"
+    assert arms_14722359["pmid_14722359_human_cd1d_lipid"]["species"] == "Homo sapiens"
+    assert (
+        arms_14722359["pmid_14722359_human_cd1d_lipid"]["condition_mhc_context"]
+        == "mhc_transfectant;soluble_mhc"
+    )
 
 
 @pytest.mark.integration

@@ -25149,26 +25149,45 @@
         mhc: "HLA-DRB1*04:01"
 
   - pmid: 28159928
-    study_label: "Backert 2017 — hematological malignancies (AML/CLL/CML/MM) HLA-I meta-analysis"
+    study_label: "Backert 2017 — hematological malignancies (AML/CLL/CML PBMCs & MM BMNCs/lines) HLA-I meta-analysis"
     title: "A meta-analysis of HLA peptidome composition in different hematological entities: entity-specific dividing lines and 'pan-leukemia' antigens"
     species: "Homo sapiens"
     override: cancer_patient
     arm_resolution: resolved
-    arm_resolution_note: "Hematological malignancy patient PBMCs across AML (25), CLL (25), CML (25), and multiple myeloma (25) (100 rows)."
+    arm_resolution_note: "disease_condition_ids resolve primary AML (25), CLL (25), and CML (25) patient PBMC rows cleanly from the pooled multiple myeloma (25) BMNC + myeloma cell line cohort."
     note: >
-      HLA class I immunopeptidome of hematological malignancy patient PBMCs across AML, CLL, CML,
-      and multiple myeloma (100 rows in IEDB; Backert et al., Oncotarget 2017, PMC5546449, doi:10.18632/oncotarget.14918; primary Methods also include MM bone marrow mononuclear cells and myeloma cell lines U266/RPMI8226/JJN3; see #1687).
-      #33, #36.
+      HLA class I immunopeptidome meta-analysis across primary AML (n=19), CML (n=16), and CLL
+      (n=35) patient PBMCs (75 IEDB rows) plus pooled multiple myeloma patient bone marrow
+      mononuclear cells (n=9) and cultured myeloma cell lines U266/RPMI8226/JJN3 (n=4; 25 IEDB rows
+      labeled PBMC/blood whose antigen_processing_comments combine patients and cell lines)
+      (Backert et al., Oncotarget 2017, PMC5546449, doi:10.18632/oncotarget.14918). #33, #36, #1687.
+    disease_condition_ids:
+      "acute myeloid leukemia": backert_2017_hematologic_pbmcs
+      "chronic lymphocytic leukemia": backert_2017_hematologic_pbmcs
+      "chronic myeloid leukemia": backert_2017_hematologic_pbmcs
+      "multiple myeloma": backert_2017_mm_bmnc_and_lines
     ms_samples:
-      - sample_label: "Human hematological malignancy patient PBMCs (AML, CLL, CML, MM; HLA-I)"
-        n_samples: 4
-        source: "Primary human AML, CLL, CML, and multiple myeloma patient PBMCs"
-        condition: "hematological malignancy PBMCs ex vivo"
+      - sample_label: "Primary human leukemia patient PBMCs (AML, CLL, CML; HLA-I)"
+        n_samples: 70
+        source: "Primary human AML (n=19), CML (n=16), and CLL (n=35) patient PBMCs"
+        condition: "ex vivo primary human AML, CLL, and CML patient PBMCs"
         condition_id: backert_2017_hematologic_pbmcs
         condition_status: annotated
         condition_evidence: primary_source
-        condition_reference: "PMID 28159928 / PMC5546449 (Patient blood and bone marrow samples; Myeloma cell lines; Figures 3, S3; Tables S3-S5 — primary cohort includes MM BMNCs and myeloma cell lines alongside AML/CLL/CML PBMCs; IEDB labels all 100 rows PBMC/blood; see #1687) & IEDB antigen_processing_comments"
+        condition_reference: "PMID 28159928 / PMC5546449 (Patient blood and bone marrow samples; Figures 1, 3, S3; Tables S3-S5 — primary AML/CLL/CML patient PBMCs; see #1687)"
         condition_material: direct_ex_vivo
+        override: cancer_patient
+        mhc_class: I
+        mhc: "HLA-A*02:01 HLA-A*03:01 HLA-B*18:01 HLA-B*07:02"
+      - sample_label: "Multiple myeloma patient BMNCs & myeloma cell lines (HLA-I)"
+        n_samples: 13
+        source: "Pooled primary multiple myeloma patient BMNCs (n=9) and cultured myeloma cell lines U266/RPMI8226/JJN3 (n=4)"
+        condition: "pooled multiple myeloma patient BMNCs and cultured myeloma cell lines (U266, RPMI8226, JJN3)"
+        condition_id: backert_2017_mm_bmnc_and_lines
+        condition_status: mixed
+        condition_evidence: primary_source
+        condition_reference: "PMID 28159928 / PMC5546449 (Patient blood and bone marrow samples; Myeloma cell lines; Figures 1, 3, S3; Tables S3-S5 — combines primary MM BMNCs and cultured myeloma cell lines without per-peptide separation; IEDB labels rows PBMC/blood while antigen_processing_comments note patients + myeloma cell lines; see #1687) & IEDB antigen_processing_comments"
+        override: null
         mhc_class: I
         mhc: "HLA-A*02:01 HLA-A*03:01 HLA-B*18:01 HLA-B*07:02"
 
@@ -26053,31 +26072,41 @@
         mhc: "H2-AA*b/AB*b"
 
   - pmid: 21913724
-    study_label: "Bozzacco 2011 — Mouse Flt3L-expanded splenic DC and B-cell MHC-II (I-Ad)"
+    study_label: "Bozzacco 2011 — Mouse Flt3L + poly(I:C) splenic DC and B-cell MHC-II (I-Ad)"
     title: "Mass spectrometry analysis and quantitation of peptides presented on the MHC II molecules of mouse spleen dendritic cells"
     species: "Mus musculus"
     override: activated_apc
     arm_resolution: multi_arm_evidence
-    arm_resolution_note: "C57BL/6 x BALB/c F1 splenic DCs and B cells expanded in vivo via Flt3L-B16 melanoma share H2-AA*d/AB*d; IEDB rows split across dendritic cell and B cell with shared assay comments."
+    arm_resolution_note: "cell_name_condition_ids resolve 60 dendritic-cell-only and 30 B-cell-only rows cleanly; elution_condition_ids preserve the 55 rows eluted from both H2-IAd-expressing B cells and dendritic cells as shared multi-arm evidence."
     note: "Ex vivo splenic dendritic cells and B cells from Flt3L-B16-expanded C57BL/6 x BALB/c F1 mice given in vivo poly(I:C) (50 ug, 5 h) before spleen harvest and eluted for H2-IAd (Bozzacco et al., J Proteome Res 2011, PMC3270889, doi:10.1021/pr200503g). #14, #1687."
+    elution_condition_ids:
+      "The epitope was eluted from H2-IAd-expressing B cells and dendritic cells.":
+        - pmid_21913724_splenic_dc_iad
+        - pmid_21913724_splenic_bcell_iad
+      "The epitope was eluted from H2-IAd-expressing B cells and dendtritic cells.":
+        - pmid_21913724_splenic_dc_iad
+        - pmid_21913724_splenic_bcell_iad
+    cell_name_condition_ids:
+      "dendritic cell": pmid_21913724_splenic_dc_iad
+      "B cell": pmid_21913724_splenic_bcell_iad
     ms_samples:
-      - sample_label: "C57BL/6 x BALB/c splenic dendritic cells (Flt3L-expanded, I-Ad)"
-        condition: "Flt3L-B16 in vivo expanded splenic dendritic cells"
+      - sample_label: "C57BL/6 x BALB/c splenic dendritic cells (Flt3L + poly(I:C), I-Ad)"
+        condition: "Flt3L-B16 in vivo expanded splenic dendritic cells treated in vivo with 50 ug poly(I:C) for 5 h"
         condition_id: pmid_21913724_splenic_dc_iad
         condition_status: annotated
         condition_evidence: primary_source
-        condition_reference: "PMID 21913724 / PMC3270889 (Mice; Cell lines, Antibodies, Reagents; Cell enrichment [Flt3L + 50 ug poly(I:C) 5 h in vivo]; Tables 2-6; see #1687) & IEDB antigen_processing_comments"
-        condition_stimulation: "Flt3L in vivo expansion"
+        condition_reference: "PMID 21913724 / PMC3270889 (Mice; Cell lines, Antibodies, Reagents; Cell enrichment [Flt3L + 50 ug poly(I:C) 5 h in vivo]; Tables 2-6; see #1687) & IEDB cell_name"
+        condition_stimulation: "Flt3L in vivo expansion;PolyIC"
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "H2-AA*d/AB*d"
-      - sample_label: "C57BL/6 x BALB/c splenic B cells (I-Ad)"
-        condition: "ex vivo splenic B cells (Flt3L-B16 cohort)"
+      - sample_label: "C57BL/6 x BALB/c splenic B cells (Flt3L + poly(I:C), I-Ad)"
+        condition: "ex vivo splenic CD19+ B cells from Flt3L-B16-expanded mice treated in vivo with 50 ug poly(I:C) for 5 h"
         condition_id: pmid_21913724_splenic_bcell_iad
         condition_status: annotated
         condition_evidence: primary_source
-        condition_reference: "PMID 21913724 / PMC3270889 (Mice; Cell enrichment [CD19+ B cells from Flt3L + 50 ug poly(I:C) 5 h mice]; Tables 2-6; see #1687) & IEDB assay_comments"
-        condition_stimulation: "Flt3L in vivo expansion"
+        condition_reference: "PMID 21913724 / PMC3270889 (Mice; Cell enrichment [CD19+ B cells from Flt3L + 50 ug poly(I:C) 5 h mice]; Tables 2-6; see #1687) & IEDB cell_name"
+        condition_stimulation: "Flt3L in vivo expansion;PolyIC"
         condition_material: direct_ex_vivo
         mhc_class: II
         mhc: "H2-AA*d/AB*d"
@@ -26178,7 +26207,7 @@
         mhc: "H2-AA*b/AB*b"
 
   - pmid: 34880863
-    study_label: "Kischkel 2021 — C57BL/6 BMDC and BMDM Histoplasma capsulatum MHC-II (I-Ab)"
+    study_label: "Kischkel 2021 — C57BL/6 BMDC and BMDM heat-killed Histoplasma capsulatum MHC-II (I-Ab)"
     title: "Immunoproteomic and Immunopeptidomic Analyses of Histoplasma capsulatum Reveal Promiscuous and Conserved Epitopes Among Fungi With Vaccine Potential"
     species: "Mus musculus"
     override: activated_apc
@@ -26186,24 +26215,26 @@
     arm_resolution_note: "BMDC (dendritic cell) and BMDM (macrophage) separate cleanly via cell_name; C57BL/6 expresses only H2-AA*b/AB*b (H2-Ea pseudogene)."
     note: "C57BL/6 bone-marrow-derived dendritic cells (day 8 GM-CSF/IL-4 culture) and macrophages (day 7 L929-supernatant culture) co-cultured 4 h with heat-killed Histoplasma capsulatum yeasts; resolves IEDB 'H2 class II' on C57BL/6 to canonical H2-AA*b/AB*b (Kischkel et al., Front Immunol 2021, PMC8645968, doi:10.3389/fimmu.2021.764501). #14, #1687."
     ms_samples:
-      - sample_label: "C57BL/6 bone-marrow dendritic cells (Histoplasma capsulatum, I-Ab)"
-        condition: "Histoplasma capsulatum-exposed C57BL/6 BMDCs"
+      - sample_label: "C57BL/6 cultured bone-marrow dendritic cells (heat-killed Histoplasma capsulatum, I-Ab)"
+        condition: "GM-CSF/IL-4-cultured C57BL/6 BMDCs co-cultured 4 h with heat-killed Histoplasma capsulatum yeasts"
         condition_id: pmid_34880863_b6_bmdc_hcaps
         condition_status: annotated
         condition_evidence: primary_source
         condition_reference: "PMID 34880863 / PMC8645968 (Sections 2.4.1, 2.4.4, 3.2-3.3; Fig. 3A; Table 2 — in vitro differentiated BMDCs/BMDMs co-cultured with heat-killed H. capsulatum yeasts; see #1687) & IEDB cell_name"
-        condition_infection: "Histoplasma capsulatum"
-        condition_material: direct_ex_vivo
+        antigen_expression_mode: exogenous_pulsed
+        condition_stimulation: "heat-killed Histoplasma capsulatum"
+        condition_material: cultured
         mhc_class: II
         mhc: "H2-AA*b/AB*b"
-      - sample_label: "C57BL/6 bone-marrow macrophages (Histoplasma capsulatum, I-Ab)"
-        condition: "Histoplasma capsulatum-exposed C57BL/6 macrophages"
+      - sample_label: "C57BL/6 cultured bone-marrow macrophages (heat-killed Histoplasma capsulatum, I-Ab)"
+        condition: "L929-conditioned cultured C57BL/6 BMDMs co-cultured 4 h with heat-killed Histoplasma capsulatum yeasts"
         condition_id: pmid_34880863_b6_bmdm_hcaps
         condition_status: annotated
         condition_evidence: primary_source
         condition_reference: "PMID 34880863 / PMC8645968 (Sections 2.4.1, 2.4.4, 3.2-3.3; Fig. 3A; Table 2 — in vitro differentiated BMDCs/BMDMs co-cultured with heat-killed H. capsulatum yeasts; see #1687) & IEDB cell_name"
-        condition_infection: "Histoplasma capsulatum"
-        condition_material: direct_ex_vivo
+        antigen_expression_mode: exogenous_pulsed
+        condition_stimulation: "heat-killed Histoplasma capsulatum"
+        condition_material: cultured
         mhc_class: II
         mhc: "H2-AA*b/AB*b"
 
@@ -26449,42 +26480,42 @@
         mhc: "H2-K*b;H2-D*b"
 
   - pmid: 25738816
-    study_label: "Karunakaran 2015 — C57BL/6 and C3H BMDC Chlamydia muridarum MHC-II (I-Ab, I-Ak, I-Ek)"
+    study_label: "Karunakaran 2015 — C57BL/6 (C. trachomatis) and C3H (C. muridarum) cultured BMDC MHC-II"
     title: "Outer membrane proteins preferentially load MHC class II peptides: implications for a Chlamydia trachomatis T cell vaccine"
     species: "Mus musculus"
     override: activated_apc
     arm_resolution: resolved
     arm_resolution_note: "I-Ab (C57BL/6), I-Ak (C3H), and I-Ek (C3H) separate cleanly by mhc_restriction."
-    note: "C3H BMDCs infected with live Chlamydia muridarum (Section 3.1, Table 1; I-Ak/I-Ek) and C57BL/6 BMDCs infected with live Chlamydia trachomatis serovar D (Section 3.2, Table 2; I-Ab — IEDB assay_comments on Table 2 rows state C. muridarum; see #1687) (Karunakaran et al., Vaccine 2015, PMC4390527, doi:10.1016/j.vaccine.2015.02.055). #14, #1687."
+    note: "Cultured C3H BMDCs infected with live Chlamydia muridarum (Section 3.1, Table 1; I-Ak/I-Ek) and cultured C57BL/6 BMDCs infected with live Chlamydia trachomatis serovar D (Section 3.2, Table 2; I-Ab — IEDB assay_comments on Table 2 rows state C. muridarum; see #1687) (Karunakaran et al., Vaccine 2015, PMC4390527, doi:10.1016/j.vaccine.2015.02.055). #14, #1687."
     ms_samples:
-      - sample_label: "C57BL/6 BMDCs (Chlamydia muridarum, I-Ab)"
-        condition: "Chlamydia muridarum-infected C57BL/6 BMDCs (I-Ab)"
+      - sample_label: "C57BL/6 cultured BMDCs (Chlamydia trachomatis serovar D, I-Ab)"
+        condition: "Chlamydia trachomatis serovar D-infected cultured C57BL/6 BMDCs (I-Ab; IEDB assay_comments state C. muridarum)"
         condition_id: pmid_25738816_b6_bmdc_iab
         condition_status: annotated
         condition_evidence: primary_source
         condition_reference: "PMID 25738816 / PMC4390527 (Sections 2.3-2.4, 3.2; Table 2 — primary Table 2 uses C. trachomatis serovar D in cultured C57BL/6 BMDCs, whereas IEDB assay_comments state C. muridarum; see #1687)"
-        condition_infection: "Chlamydia muridarum"
-        condition_material: direct_ex_vivo
+        condition_infection: "Chlamydia trachomatis"
+        condition_material: cultured
         mhc_class: II
         mhc: "H2-AA*b/AB*b"
-      - sample_label: "C3H BMDCs (Chlamydia muridarum, I-Ak)"
-        condition: "Chlamydia muridarum-infected C3H BMDCs (I-Ak)"
+      - sample_label: "C3H cultured BMDCs (Chlamydia muridarum, I-Ak)"
+        condition: "Chlamydia muridarum-infected cultured C3H BMDCs (I-Ak)"
         condition_id: pmid_25738816_c3h_bmdc_iak
         condition_status: annotated
         condition_evidence: primary_source
         condition_reference: "PMID 25738816 / PMC4390527 (Sections 2.3-2.4, 3.1; Table 1 — cultured C3H BMDCs infected with C. muridarum, Y-3P anti-I-Ak)"
         condition_infection: "Chlamydia muridarum"
-        condition_material: direct_ex_vivo
+        condition_material: cultured
         mhc_class: II
         mhc: "H2-AA*k/AB*k"
-      - sample_label: "C3H BMDCs (Chlamydia muridarum, I-Ek)"
-        condition: "Chlamydia muridarum-infected C3H BMDCs (I-Ek)"
+      - sample_label: "C3H cultured BMDCs (Chlamydia muridarum, I-Ek)"
+        condition: "Chlamydia muridarum-infected cultured C3H BMDCs (I-Ek)"
         condition_id: pmid_25738816_c3h_bmdc_iek
         condition_status: annotated
         condition_evidence: primary_source
         condition_reference: "PMID 25738816 / PMC4390527 (Sections 2.3-2.4, 3.1; Table 1 — cultured C3H BMDCs infected with C. muridarum, 14-4-4S anti-I-Ek)"
         condition_infection: "Chlamydia muridarum"
-        condition_material: direct_ex_vivo
+        condition_material: cultured
         mhc_class: II
         mhc: "H2-EA*k/EB*k"
 
@@ -26527,32 +26558,37 @@
         mhc: "H2-AA*u/AB*u"
 
   - pmid: 21296978
-    study_label: "Yu 2011 — C57BL/6 BMDCs pulsed with live vs dead Chlamydia muridarum (I-Ab)"
+    study_label: "Yu 2011 — C57BL/6 cultured BMDCs pulsed with live vs dead Chlamydia muridarum (I-Ab)"
     title: "Immunization with live and dead Chlamydia muridarum induces different levels of protective immunity in a murine genital tract model: correlation with MHC class II peptide presentation and multifunctional Th1 cells"
     species: "Mus musculus"
     override: activated_apc
-    arm_resolution: multi_arm_evidence
-    arm_resolution_note: "Live and dead Chlamydia muridarum elementary body pulses share H2-AA*b/AB*b on C57BL/6 BMDCs; IEDB assay_comments record arm presence."
+    arm_resolution: resolved
+    arm_resolution_note: "elution_condition_ids resolve all 15 deposited rows cleanly into live (12 rows) and dead (3 rows) Chlamydia muridarum elementary body pulses on cultured C57BL/6 BMDCs."
     note: "C57BL/6 GM-CSF/IL-4-cultured BMDCs pulsed with live vs dead Chlamydia muridarum str. Nigg elementary bodies (Yu et al., J Immunol 2011, PMC3072838, doi:10.4049/jimmunol.1002952; Methods prepare dead EBs by heat or UV without assigning a single inactivation method to Table I; see #1687). #14, #1687."
+    elution_condition_ids:
+      "The epitope was eluted from dendritic cells pulsed with live elemental bodies of Chlamydia muridarum.":
+        - pmid_21296978_b6_bmdc_live_cmur
+      "The epitope was eluted from dendritic cells pulsed with dead elemental bodies of Chlamydia muridarum.":
+        - pmid_21296978_b6_bmdc_dead_cmur
     ms_samples:
-      - sample_label: "C57BL/6 BMDCs (live Chlamydia muridarum EBs, I-Ab)"
-        condition: "C57BL/6 BMDCs pulsed with live Chlamydia muridarum elementary bodies"
+      - sample_label: "C57BL/6 cultured BMDCs (live Chlamydia muridarum EBs, I-Ab)"
+        condition: "GM-CSF/IL-4-cultured C57BL/6 BMDCs pulsed with live Chlamydia muridarum elementary bodies"
         condition_id: pmid_21296978_b6_bmdc_live_cmur
         condition_status: annotated
         condition_evidence: primary_source
         condition_reference: "PMID 21296978 / PMC3072838 (Chlamydia; DC pulsing with live or dead EBs; Identification of MHC class II-bound peptides; Table I; see #1687) & IEDB assay_comments"
         condition_infection: "Chlamydia muridarum"
-        condition_material: direct_ex_vivo
+        condition_material: cultured
         mhc_class: II
         mhc: "H2-AA*b/AB*b"
-      - sample_label: "C57BL/6 BMDCs (dead Chlamydia muridarum EBs, I-Ab)"
-        condition: "C57BL/6 BMDCs pulsed with heat-killed Chlamydia muridarum elementary bodies"
+      - sample_label: "C57BL/6 cultured BMDCs (dead Chlamydia muridarum EBs, I-Ab)"
+        condition: "GM-CSF/IL-4-cultured C57BL/6 BMDCs pulsed with dead Chlamydia muridarum elementary bodies (heat- or UV-inactivated; method unassigned to Table I)"
         condition_id: pmid_21296978_b6_bmdc_dead_cmur
-        condition_status: annotated
+        condition_status: partial
         condition_evidence: primary_source
         condition_reference: "PMID 21296978 / PMC3072838 (Chlamydia; DC pulsing with live or dead EBs; Identification of MHC class II-bound peptides; Table I — Methods prepare dead EBs by heat or UV without assigning a single inactivation method to Table I; see #1687) & IEDB assay_comments"
         antigen_expression_mode: exogenous_pulsed
-        condition_material: direct_ex_vivo
+        condition_material: cultured
         mhc_class: II
         mhc: "H2-AA*b/AB*b"
 
@@ -26662,28 +26698,30 @@
         mhc: "H2-EA*k/EB*k"
 
   - pmid: 31156619
-    study_label: "Mohsen 2019 — Mouse B16F10 melanoma MHC-I eluted epitopes (H2-Kb/Db)"
+    study_label: "Mohsen 2019 — Mouse p33-transfected B16F10 melanoma MHC-I eluted epitopes (H2-Kb/Db)"
     title: "Targeting Mutated Plus Germline Epitopes Confers Pre-clinical Efficacy of an Instantly Formulated Cancer Nano-Vaccine"
     species: "Mus musculus"
     override: cell_line
-    note: "C57BL/6 B16F10 melanoma cell line H2-K*b/H2-D*b mutated and germline MHC-I epitopes (Mohsen et al., Front Immunol 2019, PMC6532571, doi:10.3389/fimmu.2019.01015; primary Immunopeptidomics profiles p33-transfected B16F10 cells; see #1687). #14, #1687."
+    note: "C57BL/6 p33-transfected B16F10 melanoma cell line H2-K*b/H2-D*b mutated and germline MHC-I epitopes (Mohsen et al., Front Immunol 2019, PMC6532571, doi:10.3389/fimmu.2019.01015; primary Immunopeptidomics profiles p33-transfected B16F10 cells; see #1687). #14, #1687."
     ms_samples:
-      - sample_label: "B16F10 melanoma (H2-Kb/Db)"
-        condition: "unperturbed B16F10 murine melanoma cell line"
+      - sample_label: "p33-transfected B16F10 melanoma (H2-Kb/Db)"
+        condition: "p33-transfected B16F10 murine melanoma cell line (DMEM)"
         condition_id: pmid_31156619_b16f10_class1
         condition_status: annotated
         condition_evidence: primary_source
         condition_reference: "PMID 31156619 / PMC6532571 (Immunopeptidomics; Identification and Prediction of CD8+ T-Cell Epitopes of B16F10 Melanoma Cells; Table 2 — primary Immunopeptidomics profiles p33-transfected B16F10 cells, whereas IEDB assay_comments omit transfection status; see #1687) & IEDB assay_comments"
+        condition_transfection: "p33"
+        condition_culture: "DMEM"
         condition_material: cultured
         mhc_class: I
         mhc: "H2-K*b;H2-D*b"
 
   - pmid: 32002300
-    study_label: "DeVette 2020 — FVB MMTV-PyMT breast tumors & PyMT-transfected HeLa (H2-Dq)"
+    study_label: "DeVette 2020 — FVB MMTV-PyMT breast tumors & PyMT + soluble H2-Dq HeLa (H2-Dq)"
     title: "A pipeline for identification and validation of tumor-specific antigens in a mouse model of metastatic breast cancer"
     species: "Mus musculus"
     arm_resolution: resolved
-    arm_resolution_note: "FVB MMTV-PyMT ex vivo breast tumors (5 rows) and PyMT-transfected HeLa (2 rows) separate cleanly by host, cell_name, and source_tissue."
+    arm_resolution_note: "FVB MMTV-PyMT ex vivo breast tumors (5 rows) and PyMT + soluble H2-Dq co-transfected HeLa (2 rows) separate cleanly by host, cell_name, and source_tissue."
     note: "FVB/NJ MMTV-PyMT spontaneous breast tumors and murine polyomavirus middle-T + soluble H2-D*q co-transfected HeLa cells eluted for H2-D*q (DeVette et al., Oncoimmunology 2020, PMC6959440, doi:10.1080/2162402X.2019.1685300). #14, #1687."
     ms_samples:
       - sample_label: "FVB MMTV-PyMT breast tumor (H2-Dq)"
@@ -26696,47 +26734,51 @@
         override: cancer_patient
         mhc_class: I
         mhc: "H2-D*q"
-      - sample_label: "HeLa transfected with PyMT + H2-Dq (chimeric)"
-        condition: "HeLa cells transfected with murine polyomavirus middle-T antigen and H2-D*q"
+      - sample_label: "HeLa transfected with PyMT + soluble H2-Dq (chimeric)"
+        condition: "HeLa cells co-transfected with murine polyomavirus middle-T antigen and secreted soluble VLDLr-tagged H2-D*q"
         condition_id: pmid_32002300_hela_pymt_dq
         condition_status: annotated
         condition_evidence: primary_source
         condition_reference: "PMID 32002300 / PMC6959440 (Cell lines, PyMT transfection, and production of soluble MHC for elution studies; Direct PyMT peptide elution from soluble H-2Dq; Figure 1; Supplemental Table 1; see #1687) & IEDB antigen_processing_comments"
         antigen_expression_mode: overexpressed_transgene
         condition_transfection: "H2-Dq;PyMT"
+        condition_mhc_context: "mhc_transfectant;soluble_mhc"
         condition_material: cultured
         override: cell_line
         mhc_class: I
         mhc: "H2-D*q"
 
   - pmid: 9064319
-    study_label: "Tallquist 1996 — H2-Kbm8 thymus and T2-Kbm3 mutant H2-Kb allopeptides"
+    study_label: "Tallquist 1996 — H2-Kbm8 thymus/BW5147 and H2-Kbm3 Con A blast mutant H2-Kb allopeptides"
     title: "A single T cell receptor recognizes structurally distinct MHC/peptide complexes with high specificity"
     species: "Mus musculus"
     arm_resolution: resolved
-    arm_resolution_note: "H2-Kbm8 (5 rows, thymus) and T2-Kbm3 (1 row, human T2) separate cleanly by mhc_restriction and host."
+    arm_resolution_note: "elution_condition_ids resolve H2-Kbm8 (5 rows, pooled thymus + BW5147-Kbm8) and H2-Kbm3 (1 row, Kbm3 Con A blast elution assayed on T2-Kbm3 targets) cleanly."
     note: "2C TCR allopeptide elution from H2-Kbm8 (H2-K*b Y22F M23I E24S D30N; Table 1 elutes pooled Kbm8 mouse thymuses and BW5147-Kbm8 cells) and H2-Kbm3 (H2-K*b D77S K89A; Figure 5 elutes Kbm3 Con A blasts tested on T2-Kbm3 targets, while IEDB attributes elution to T2-Kbm3; see #1687) (Tallquist et al., J Exp Med 1996, PMC2192781, doi:10.1084/jem.184.3.1017). #14, #1687."
+    elution_condition_ids:
+      "The epitope was eluted from Kbm8.":
+        - pmid_9064319_kbm8_thymus
+      "The epitope was eluted from Kbm3 on T 2 cells.":
+        - pmid_9064319_t2_kbm3
     ms_samples:
-      - sample_label: "H2-Kbm8 mouse thymus (H2-Kb Y22F M23I E24S D30N)"
-        condition: "ex vivo H2-Kbm8 mouse thymus"
+      - sample_label: "Pooled H2-Kbm8 mouse thymus & BW5147-Kbm8 cells (H2-Kb Y22F M23I E24S D30N)"
+        condition: "pooled H2-Kbm8 mouse thymus and BW5147-Kbm8 lymphoma cells"
         condition_id: pmid_9064319_kbm8_thymus
-        condition_status: annotated
+        condition_status: mixed
         condition_evidence: primary_source
         condition_reference: "PMID 9064319 / PMC2192781 (Materials and Methods, Peptides Isolation and Synthesis; Results, Isolation and Characterization of 2C-Kbm3 Allopeptide; Table 1 — elutes pooled Kbm8 mouse thymuses and BW5147-Kbm8 cells; see #1687) & IEDB assay_comments"
-        condition_material: direct_ex_vivo
-        override: healthy
+        override: null
         mhc_class: I
         mhc: "H2-K*bm8"
-      - sample_label: "Human T2 transfected with mouse H2-Kbm3 (H2-Kb D77S K89A, TAP-deficient)"
-        condition: "TAP-deficient T2 cells expressing mouse H2-Kbm3 mutant"
+      - sample_label: "Murine H2-Kbm3 Con A blasts (assayed on T2-Kbm3 targets; H2-Kb D77S K89A)"
+        condition: "cultured murine H2-Kbm3 Con A blast cells (HPLC fractions assayed on T2-Kbm3 target cells; IEDB states eluted from T2-Kbm3)"
         condition_id: pmid_9064319_t2_kbm3
         condition_status: annotated
         condition_evidence: primary_source
         condition_reference: "PMID 9064319 / PMC2192781 (Figure 5 — elutes Kbm3 peptides from Kbm3 Con A blast cells and assays fractions on T2-Kbm3 target cells, whereas IEDB assay_comments state eluted from Kbm3 on T2 cells; see #1687) & IEDB assay_comments"
-        condition_background: TAP_deficient
-        condition_transfection: "H2-Kbm3"
+        condition_stimulation: "ConA"
         condition_material: cultured
-        override: cell_line
+        override: noncancer_cell_line
         mhc_class: I
         mhc: "H2-K*bm3"
 
@@ -26863,20 +26905,20 @@
         mhc: "mouse-CD1d"
 
   - pmid: 34741035
-    study_label: "Ebrahimi-Nik 2021 — BALB/c BMDCs pulsed with mutant 18-mer neoepitope (H2-Kd)"
+    study_label: "Ebrahimi-Nik 2021 — BALB/c cultured BMDCs pulsed with mutant 18-mer neoepitope (H2-Kd)"
     title: "Reversion analysis reveals the in vivo immunogenicity of a poorly MHC I-binding cancer neoepitope"
     species: "Mus musculus"
     override: activated_apc
     note: "BALB/c GM-CSF-cultured BMDCs pulsed in vitro with synthetic 18-mer mutant peptides (Ccdc85cMUT / Alms1MUT) and analyzed by targeted MS for H2-K*d presentation (Ebrahimi-Nik et al., Nat Commun 2021, PMC8571378, doi:10.1038/s41467-021-26646-5). #14, #1687."
     ms_samples:
-      - sample_label: "BALB/c BMDCs (exogenous 18-mer mutant peptide pulse, H2-Kd)"
-        condition: "BALB/c BMDCs pulsed in vitro with 18-mer mutant precursor peptide"
+      - sample_label: "BALB/c cultured BMDCs (exogenous 18-mer mutant peptide pulse, H2-Kd)"
+        condition: "GM-CSF-cultured BALB/c BMDCs pulsed in vitro with 18-mer mutant precursor peptide"
         condition_id: pmid_34741035_balbc_bmdc_pulsed_kd
         condition_status: annotated
         condition_evidence: primary_source
         condition_reference: "PMID 34741035 / PMC8571378 (Bone marrow derived dendritic cells (BMDCs); Definition of the neoepitope Ccdc85cMUT; Purification of MHC I eluted peptides; Fig. 1e; Supplementary Fig. 4; see #1687) & IEDB antigen_processing_comments"
         condition_antigen_exposure: peptide_pulse
-        condition_material: direct_ex_vivo
+        condition_material: cultured
         mhc_class: I
         mhc: "H2-K*d"
 
@@ -26985,14 +27027,14 @@
         mhc: "H2-K*b"
 
   - pmid: 11581311
-    study_label: "Sasada 2001 — C57BL/6 thymocyte H2-Kb mitochondrial selecting self-peptide"
+    study_label: "Sasada 2001 — C57BL/6 whole-thymus H2-Kb mitochondrial selecting self-peptide"
     title: "A naturally processed mitochondrial self-peptide in complex with thymic MHC molecules functions as a selecting ligand for a viral-specific T cell receptor"
     species: "Mus musculus"
     override: healthy
     note: "Direct ex vivo C57BL/6 whole-thymus H2-K*b naturally processed mitochondrial self-peptide (Sasada et al., J Exp Med 2001, PMC2193488, doi:10.1084/jem.194.7.883; primary Methods lyse whole thymi while IEDB labels cell_name='thymocyte'; see #1687). #14, #1687."
     ms_samples:
-      - sample_label: "C57BL/6 thymocytes (H2-Kb)"
-        condition: "unperturbed ex vivo C57BL/6 thymocytes"
+      - sample_label: "Whole C57BL/6 thymus (H2-Kb)"
+        condition: "unperturbed ex vivo whole C57BL/6 thymus"
         condition_id: pmid_11581311_b6_thymocytes_kb
         condition_status: annotated
         condition_evidence: primary_source
@@ -27020,38 +27062,51 @@
         mhc: "H2-D*b"
 
   - pmid: 14722359
-    study_label: "Park 2004 — Mouse soluble CD1d phosphatidylinositol lipid ligand (NSO myeloma)"
+    study_label: "Park 2004 — Mouse NS0 and human 721.221 soluble CD1d phosphatidylinositol lipid ligands"
     title: "Lipid-protein interactions: biosynthetic assembly of CD1 with lipids in the endoplasmic reticulum is evolutionarily conserved"
     species: "Mus musculus"
     override: cell_line
-    note: "Non-peptide phosphatidylinositol lipid ligands eluted from soluble mouse CD1d1 in murine Obeta/sCD1d1 myeloma cells (Fig. 1) and soluble/ER-retained human CD1d in human .221 B cells (Figs. 4-5; single-arm scoping tracked in #1687) (Park et al., Proc Natl Acad Sci USA 2004, PMC327144, doi:10.1073/pnas.0307847100). #14, #1687."
+    arm_resolution: resolved
+    arm_resolution_note: "Mouse soluble CD1d1 (Figure 1, Obeta/sCD1d1 NS0 plasmacytoma; 1 row) and human soluble/ER-retained CD1d (Figures 4-5, .221.SECCD1d.f / hCD1d-er in human 721.221 B cells; 1 row) separate cleanly by mhc_restriction."
+    note: "Non-peptide phosphatidylinositol lipid ligands eluted from soluble mouse CD1d1 in murine Obeta/sCD1d1 NS0 plasmacytoma cells (Fig. 1) and soluble/ER-retained human CD1d in human 721.221 B cells (Figs. 4-5) (Park et al., Proc Natl Acad Sci USA 2004, PMC327144, doi:10.1073/pnas.0307847100). #14, #1687."
     ms_samples:
-      - sample_label: "Murine myeloma soluble CD1d (phosphatidylinositol lipid)"
-        condition: "soluble recombinant mouse CD1d expressed in murine plasma cells"
+      - sample_label: "Murine NS0 Obeta/sCD1d1 myeloma soluble mouse CD1d1 (phosphatidylinositol lipid)"
+        condition: "soluble recombinant mouse CD1d1 transfected into murine NS0 Obeta plasmacytoma cells"
         condition_id: pmid_14722359_mouse_cd1d_lipid
         condition_status: annotated
         condition_evidence: primary_source
-        condition_reference: "PMID 14722359 / PMC327144 (Materials and Methods; Results; Fig. 1 [soluble mCD1d1 in mouse Obeta/sCD1d1], Figs. 4-5 [soluble/ER-retained hCD1d in human .221 B cells] — IEDB carries one mouse-CD1d and one human-CD1d row under this arm; see #1687) & IEDB assay_comments"
-        condition_mhc_context: soluble_mhc
+        condition_reference: "PMID 14722359 / PMC327144 (Materials and Methods, Cell Lines; Results; Figure 1 — soluble mouse CD1d1 in murine Obeta/sCD1d1 NS0 plasmacytoma; see #1687) & IEDB assay_comments"
+        condition_mhc_context: "mhc_transfectant;soluble_mhc"
         condition_material: cultured
         mhc_class: non-classical
         mhc: "mouse-CD1d"
+      - sample_label: "Human 721.221 soluble & ER-retained human CD1d (phosphatidylinositol lipid)"
+        species: "Homo sapiens"
+        condition: "soluble (.221.SECCD1d.f) and ER-retained (hCD1d-er) recombinant human CD1d transfected into human 721.221 B cells"
+        condition_id: pmid_14722359_human_cd1d_lipid
+        condition_status: partial
+        condition_evidence: primary_source
+        condition_reference: "PMID 14722359 / PMC327144 (Materials and Methods, Cell Lines; Results; Figures 4-5 — single IEDB row assay/2469321 combines secreted .221.SECCD1d.f and ER-retained hCD1d-er expressed in human 721.221 B cells; see #1687) & IEDB assay_comments"
+        condition_mhc_context: "mhc_transfectant;soluble_mhc"
+        condition_material: cultured
+        mhc_class: non-classical
+        mhc: "human-CD1d"
 
   - pmid: 27977791
-    study_label: "Dekhtiarenko 2016 — C57BL/6 liver sinusoidal endothelial cells MCMV H2-Db"
+    study_label: "Dekhtiarenko 2016 — C57BL/6 maintained LSEC line MCMV H2-Db"
     title: "Peptide Processing Is Critical for T-Cell Memory Inflation and May Be Optimized to Improve Immune Protection by CMV-Based Vaccine Vectors"
     species: "Mus musculus"
-    override: healthy
-    note: "C57BL/6 liver sinusoidal endothelial cell line infected with WT vs C-terminally relocated recombinant MCMV eluted for H2-D*b (Dekhtiarenko et al., PLoS Pathog 2016, PMC5158087, doi:10.1371/journal.ppat.1006072; primary paper uses a maintained LSEC line rather than direct ex vivo material; see #1687). #14, #1687."
+    override: noncancer_cell_line
+    note: "Conditionally immortalized C57BL/6 liver sinusoidal endothelial cell (LSEC) line infected with WT vs C-terminally relocated recombinant MCMV eluted for H2-D*b (Dekhtiarenko et al., PLoS Pathog 2016, PMC5158087, doi:10.1371/journal.ppat.1006072; primary paper uses a maintained LSEC line rather than direct ex vivo material; see #1687). #14, #1687."
     ms_samples:
-      - sample_label: "C57BL/6 liver sinusoidal endothelial cells (MCMV, H2-Db)"
-        condition: "MCMV-infected ex vivo C57BL/6 liver sinusoidal endothelial cells"
+      - sample_label: "C57BL/6 LSEC cell line (MCMV, H2-Db)"
+        condition: "MCMV-infected maintained C57BL/6 liver sinusoidal endothelial cell line"
         condition_id: pmid_27977791_b6_lsec_mcmv_db
         condition_status: annotated
         condition_evidence: primary_source
         condition_reference: "PMID 27977791 / PMC5158087 (Cells; C-terminal localization of the epitope improves processing and direct surface presentation; Liquid chromatography-mass spectrometry analysis; Fig. 5C and S3 Fig — primary paper uses a maintained C57BL/6 LSEC line rather than direct ex vivo cells; see #1687) & IEDB antigen_processing_comments"
         condition_infection: "Murid betaherpesvirus 1"
-        condition_material: direct_ex_vivo
+        condition_material: cultured
         mhc_class: I
         mhc: "H2-D*b"
 
@@ -27444,21 +27499,79 @@
         mhc: "HLA class I"
 
   - pmid: 27550523
-    study_label: "Malaker 2017 — Melanoma 1363mel & EBV-B cell HLA-DR glycopeptidome"
+    study_label: "Malaker 2017 — Melanoma lines (1102mel, 1363mel, 2048mel) & 2048EBV HLA-DR glycopeptidome"
     title: "Identification and Characterization of Complex Glycosylated Peptides Presented by the MHC Class II Processing Pathway in Melanoma"
     species: "Homo sapiens"
     override: cell_line
-    note: "Complex N-/O-glycosylated HLA-DR peptides eluted from cultured melanoma lines (1102mel, 1363mel, 2048mel) and 2048-autologous EBV-B cells (2048EBV) (Malaker et al., J Proteome Res 2017, PMC5218890, doi:10.1021/acs.jproteome.6b00496; single-arm scoping tracked in #1687). #33, #1687."
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: "elution_condition_ids resolve 52 single-line rows cleanly to 1363mel (22), 2048mel (16), 2048EBV (7), and 1102mel (7), preserve 12 conjunctive multi-line rows as shared multi-arm evidence, and leave the 1 disjunctive '1363mel or 2048 mel' row (assay/3133507) and 1 uncommented HLA-DR row (assay/3060048) ambiguous."
+    note: "Complex N-/O-glycosylated HLA-DR peptides eluted from three cultured melanoma lines (1102mel, 1363mel, 2048mel) and 2048-autologous EBV-B cells (2048EBV) (Malaker et al., J Proteome Res 2017, PMC5218890, doi:10.1021/acs.jproteome.6b00496). #33, #1687."
+    rules:
+      - condition:
+          Cell Name: "B cell"
+        override: ebv_lcl
+        reason: "2048EBV autologous EBV-transformed B cell line"
+    elution_condition_ids:
+      "The epitope was eluted from melanoma cell line 1363mel (HLA-DRB1*0101).":
+        - pmid_27550523_1363mel_dr
+      "The epitope was eluted from melanoma cell lines 1363mel (HLA-DRB1*0101) .":
+        - pmid_27550523_1363mel_dr
+      "The epitope was eluted from melanoma cell line 2048 mel (HLA-DRB1*0101, -DRB1*0404, and -DRB4*0103).":
+        - pmid_27550523_2048mel_dr
+      "The epitope was eluted from the 2048EBV cell line (HLA-DRB1*0101, -DRB1*0404, and -DRB4*0103).":
+        - pmid_27550523_2048ebv_dr
+      "The epitope was eluted from melanoma cell lines 1102mel (HLA-DRB1*0401 and -DRB1*1502).":
+        - pmid_27550523_1102mel_dr
+      "The epitope was eluted from melanoma cell lines 1363mel (HLA-DRB1*0101) and 2048 mel (HLA-DRB1*0101, -DRB1*0404, and -DRB4*0103).":
+        - pmid_27550523_1363mel_dr
+        - pmid_27550523_2048mel_dr
+      "The epitope was eluted from melanoma cell line 2048 mel (HLA-DRB1*0101, -DRB1*0404, and -DRB4*0103) and 2048EBV.":
+        - pmid_27550523_2048mel_dr
+        - pmid_27550523_2048ebv_dr
+      "The epitope was eluted from melanoma cell lines 1102mel (HLA-DRB1*0401 and -DRB1*1502) and 1363mel (HLA-DRB1*0101).":
+        - pmid_27550523_1102mel_dr
+        - pmid_27550523_1363mel_dr
     ms_samples:
-      - sample_label: "1363mel melanoma & autologous EBV-B cells (HLA-DR)"
-        condition: "unperturbed 1363mel melanoma and autologous EBV-B cells"
+      - sample_label: "1363mel melanoma (HLA-DR)"
+        condition: "unperturbed cultured 1363mel melanoma cell line"
         condition_id: pmid_27550523_1363mel_dr
         condition_status: annotated
         condition_evidence: primary_source
-        condition_reference: "PMID 27550523 / PMC5218890 (Cultured Cell Lines; Isolation of HLA-DR-Associated Peptides; Table 1; SI Table 1 — profiles 1102mel, 1363mel, 2048mel, and 2048-autologous 2048EBV rather than 1363mel-autologous EBV-B; see #1687) & IEDB assay_comments"
+        condition_reference: "PMID 27550523 / PMC5218890 (Cultured Cell Lines; Isolation of HLA-DR-Associated Peptides; Table 1; Table 3; SI Table 1 — 1363mel melanoma line, HLA-DRB1*01:01; see #1687) & IEDB assay_comments"
         condition_material: cultured
+        override: cell_line
         mhc_class: II
-        mhc: "HLA class II"
+        mhc: "HLA-DRB1*01:01"
+      - sample_label: "2048mel melanoma (HLA-DR)"
+        condition: "unperturbed cultured 2048mel melanoma cell line"
+        condition_id: pmid_27550523_2048mel_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 27550523 / PMC5218890 (Cultured Cell Lines; Isolation of HLA-DR-Associated Peptides; Table 1; Table 3; SI Table 1 — 2048mel melanoma line, autologous to 2048EBV; see #1687) & IEDB assay_comments"
+        condition_material: cultured
+        override: cell_line
+        mhc_class: II
+        mhc: "HLA-DRB1*01:01;HLA-DRB1*04:04;HLA-DRB4*01:03"
+      - sample_label: "2048EBV autologous EBV-B cell line (HLA-DR)"
+        condition: "unperturbed cultured 2048EBV EBV-transformed B cell line (autologous to 2048mel)"
+        condition_id: pmid_27550523_2048ebv_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 27550523 / PMC5218890 (Cultured Cell Lines; Isolation of HLA-DR-Associated Peptides; Table 1; SI Table 1 — 2048EBV EBV-B line autologous to 2048mel, not 1363mel; see #1687) & IEDB assay_comments"
+        condition_material: cultured
+        override: ebv_lcl
+        mhc_class: II
+        mhc: "HLA-DRB1*01:01;HLA-DRB1*04:04;HLA-DRB4*01:03"
+      - sample_label: "1102mel melanoma (HLA-DR)"
+        condition: "unperturbed cultured 1102mel melanoma cell line"
+        condition_id: pmid_27550523_1102mel_dr
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 27550523 / PMC5218890 (Cultured Cell Lines; Isolation of HLA-DR-Associated Peptides; Table 1; SI Table 1 — 1102mel melanoma line, HLA-DRB1*04:01;HLA-DRB1*15:02; see #1687) & IEDB assay_comments"
+        condition_material: cultured
+        override: cell_line
+        mhc_class: II
+        mhc: "HLA-DRB1*04:01;HLA-DRB1*15:02"
 
   - pmid: 26944932
     study_label: "van Lummel 2016 — Healthy donor moDCs pulsed with islet autoantigens (HLA-DR3/DR4)"
@@ -27719,8 +27832,8 @@
       "Presentation of ovalbumin peptides was measured.":
         - pmid_24244658_modc_ova
     ms_samples:
-      - sample_label: "Healthy donor LPS-matured moDCs (Factor VIII pulsed, HLA-DRB1)"
-        condition: "LPS-matured healthy donor moDCs pulsed with 100 nM Factor VIII"
+      - sample_label: "Healthy donor LPS-matured moDCs (100 nM Factor VIII pulsed, HLA-DRB1)"
+        condition: "LPS-matured healthy donor moDCs pulsed with 100 nM Factor VIII (5 h; 1 ug/mL LPS 24 h)"
         condition_id: pmid_24244658_modc_fviii
         condition_status: annotated
         condition_evidence: primary_source
@@ -27730,8 +27843,8 @@
         condition_material: cultured
         mhc_class: II
         mhc: "HLA-DRB1"
-      - sample_label: "Healthy donor LPS-matured moDCs (ovalbumin pulsed, HLA-DRB1)"
-        condition: "LPS-matured healthy donor moDCs pulsed with 100 nM ovalbumin"
+      - sample_label: "Healthy donor LPS-matured moDCs (100 ug/mL ovalbumin comparator, HLA-DRB1)"
+        condition: "LPS-matured healthy donor moDCs pulsed with 100 ug/mL ovalbumin comparator (5 h; 1 ug/mL LPS 24 h; IEDB comments report 100 nM)"
         condition_id: pmid_24244658_modc_ova
         condition_status: annotated
         condition_evidence: primary_source
@@ -27800,24 +27913,57 @@
         mhc: "HLA-B*27:05"
 
   - pmid: 28314751
-    study_label: "Malaker 2017 — Primary leukemia & healthy spleen O-GlcNAc HLA-B*07:02 glycopeptides"
+    study_label: "Malaker 2017 — Primary leukemia & healthy spleen/tonsil/JY O-GlcNAc HLA-B*07:02 glycopeptides"
     title: "Identification of Glycopeptides as Posttranslationally Modified Neoantigens in Leukemia"
     species: "Homo sapiens"
     override: cancer_patient
-    note: "Primary human leukemia (B-ALL, CLL, AML, CML) and healthy spleen O-GlcNAc-modified HLA-B*07:02 glycopeptides (Malaker et al., Cancer Immunol Res 2017, PMC5508727, doi:10.1158/2326-6066.CIR-16-0280; IEDB also includes healthy spleen/tonsil and JY cell line comments under this arm; see #1687). #33, #1687."
+    arm_resolution: resolved
+    arm_resolution_note: "disease_condition_ids and antigen_processing_condition_ids resolve all 52 rows cleanly into primary circulating leukemia PBMCs (49 rows), ex vivo normal human spleen (2 rows: assay/8126246-8126247), and pooled normal spleen/tonsil + JY EBV-LCL (1 row: assay/7895325)."
+    note: "Primary human leukemia (B-ALL, CLL, AML, CML; 49 rows) and healthy comparator (2 normal spleen rows + 1 pooled normal spleen/tonsil/JY EBV-LCL row) O-GlcNAc-modified HLA-B*07:02 glycopeptides (Malaker et al., Cancer Immunol Res 2017, PMC5508727, doi:10.1158/2326-6066.CIR-16-0280). #33, #1687."
     rules:
       - condition:
           Disease: "healthy"
         override: healthy
         reason: "Healthy spleen comparator tissue"
+    disease_condition_ids:
+      "acute lymphoblastic leukemia": pmid_28314751_leukemia_b0702
+      "acute myeloid leukemia": pmid_28314751_leukemia_b0702
+      "chronic lymphocytic leukemia": pmid_28314751_leukemia_b0702
+      "chronic myeloid leukemia": pmid_28314751_leukemia_b0702
+      "healthy":
+        - pmid_28314751_healthy_spleen_b0702
+        - pmid_28314751_healthy_spleen_tonsil_jy_b0702
+    antigen_processing_condition_ids:
+      "The cells used were taken from normal spleen.": pmid_28314751_healthy_spleen_b0702
+      "The cells used were taken from normal spleen and tonsil from healthy individuals and the well-characterized EBV transformed B cell line JY created from a healthy donor (ECACC-94022533).": pmid_28314751_healthy_spleen_tonsil_jy_b0702
     ms_samples:
-      - sample_label: "Primary leukemia & spleen (O-GlcNAc HLA-B*07:02)"
-        condition: "ex vivo primary human leukemia and healthy spleen cells"
+      - sample_label: "Primary circulating leukemia cells (O-GlcNAc HLA-B*07:02)"
+        condition: "ex vivo primary human circulating leukemia cells (B-ALL, CLL, AML, CML)"
         condition_id: pmid_28314751_leukemia_b0702
         condition_status: annotated
         condition_evidence: primary_source
-        condition_reference: "PMID 28314751 / PMC5508727 (Leukemia samples and cell lines; 36 O-GlcNAcylated peptides identified on HLA B*07:02 leukemia samples; Table 1; Figures S1-S2 — IEDB tissue comments also include normal spleen/tonsil and JY cell line alongside primary leukemias; see #1687)"
+        condition_reference: "PMID 28314751 / PMC5508727 (Leukemia samples and cell lines; 36 O-GlcNAcylated peptides identified on HLA B*07:02 leukemia samples; Table 1; Figures S1-S2 — 49 primary circulating leukemia rows; see #1687) & IEDB antigen_processing_comments"
         condition_material: direct_ex_vivo
+        override: cancer_patient
+        mhc_class: I
+        mhc: "HLA-B*07:02"
+      - sample_label: "Healthy normal human spleen (O-GlcNAc HLA-B*07:02)"
+        condition: "ex vivo normal human spleen from healthy donors"
+        condition_id: pmid_28314751_healthy_spleen_b0702
+        condition_status: annotated
+        condition_evidence: primary_source
+        condition_reference: "PMID 28314751 / PMC5508727 (Table 1; Figure S1 — 2 healthy spleen comparator rows assay/8126246 and assay/8126247; see #1687) & IEDB antigen_processing_comments"
+        condition_material: direct_ex_vivo
+        override: healthy
+        mhc_class: I
+        mhc: "HLA-B*07:02"
+      - sample_label: "Pooled healthy spleen/tonsil & JY EBV-LCL (O-GlcNAc HLA-B*07:02)"
+        condition: "pooled normal human spleen, tonsil, and EBV-transformed B cell line JY (ECACC-94022533)"
+        condition_id: pmid_28314751_healthy_spleen_tonsil_jy_b0702
+        condition_status: mixed
+        condition_evidence: primary_source
+        condition_reference: "PMID 28314751 / PMC5508727 (Leukemia samples and cell lines; Table 1; Figure S1 — IEDB row assay/7895325 combines ex vivo normal spleen/tonsil and cultured JY EBV-LCL without per-source separation; see #1687) & IEDB antigen_processing_comments"
+        override: null
         mhc_class: I
         mhc: "HLA-B*07:02"
 
@@ -28181,14 +28327,14 @@
         mhc: "HLA class I"
 
   - pmid: 37471146
-    study_label: "Kanjana 2023 — Postinfectious Lyme arthritis synovial HLA-DR peptidome"
+    study_label: "Kanjana 2023 — Postinfectious Lyme arthritis synovial tissue HLA-DR peptidome"
     title: "Autoimmunity to synovial extracellular matrix proteins in patients with postinfectious Lyme arthritis"
     species: "Homo sapiens"
     override: healthy
     note: "Ex vivo synovial tissue from postinfectious Lyme arthritis patients eluted for HLA-DR (Kanjana et al., J Clin Invest 2023, PMC10471169, doi:10.1172/JCI161170; primary paper elutes from synovial tissue and uses synovial fluid for cellular assays, whereas IEDB labels source_tissue='synovial fluid'; see #1687). #33, #1687."
     ms_samples:
-      - sample_label: "Lyme arthritis synovial cells (HLA-DR)"
-        condition: "ex vivo postinfectious Lyme arthritis synovial fluid/tissue cells"
+      - sample_label: "Lyme arthritis synovial tissue (HLA-DR)"
+        condition: "ex vivo postinfectious Lyme arthritis synovial tissue"
         condition_id: pmid_37471146_lyme_synovial_dr
         condition_status: annotated
         condition_evidence: primary_source

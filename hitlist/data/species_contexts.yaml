@@ -1401,13 +1401,15 @@ records:
     VACV epitopes (#46).
 - pmid: 9064319
   species_context_id: tallquist_1996_mouse_h2kbm_native
-  condition_ids: []
+  condition_ids:
+  - pmid_9064319_kbm8_thymus
+  - pmid_9064319_t2_kbm3
   species_context_status: resolved
-  species_context_scope: murine H-2Kbm8/Kbm3 splenocytes and BW5147 cells probed with murine 2C CD8+ T
-    cells
+  species_context_scope: murine H-2Kbm8 thymuses/BW5147-Kbm8 cells and H-2Kbm3 Con A blasts probed with
+    murine 2C CD8+ T cells
   species_context_kind: native
   species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC2192781/ — Materials and Methods,
-    Murine BW5147 and H-2bm8/bm3 elution
+    Peptides Isolation and Synthesis; Table 1; Figure 5
   presenting_species: Mus musculus
   in_vivo_host_species: ''
   lineage_host_species: ''
@@ -1420,17 +1422,18 @@ records:
   mhc_donor_individual: ''
   supported_foreign_species: ''
   reviewed_candidate_species: Mus musculus
-  species_context_note: Native murine H-2Kbm3/Kbm8 presentation of mouse MLRQ allopeptide dEV-8 recognized
-    by murine 2C CD8+ T cells; separated from the human T2 transfectant arm (#46).
+  species_context_note: Native murine H-2Kbm8 (pooled thymus + BW5147-Kbm8) and H-2Kbm3 (Con A blasts)
+    elution of mouse MLRQ/dEV-8 allopeptides recognized by murine 2C CD8+ T cells; distinct from human
+    T2-Kbm3/Kbm8 target cells used in recognition assays (#46, #1687).
 - pmid: 9064319
   species_context_id: tallquist_1996_human_t2_mouse_h2kbm3_transfectant
   condition_ids: []
   species_context_status: resolved
-  species_context_scope: human T2 cells transfected with murine H-2Kbm3 / H-2Kbm8 probed with murine 2C
-    CD8+ T cells
+  species_context_scope: human T2 target cells transfected with murine H-2Kbm3 / H-2Kbm8 probed with murine
+    2C CD8+ T cells
   species_context_kind: mhc_transfectant
   species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC2192781/ — Materials and Methods,
-    T2 cells transfected with Kbm8 and Kbm3
+    T2 cells transfected with Kbm8 and Kbm3; Figure 5
   presenting_species: Homo sapiens
   in_vivo_host_species: ''
   lineage_host_species: ''
@@ -1443,8 +1446,9 @@ records:
   mhc_donor_individual: ''
   supported_foreign_species: ''
   reviewed_candidate_species: Homo sapiens;Mus musculus
-  species_context_note: 'Three-axis chimeric system: human T2 presenting cells transfected with murine
-    H-2Kbm3/Kbm8 and probed by murine 2C alloreactive CD8+ T cells (#46).'
+  species_context_note: 'Three-axis chimeric system: human T2 target cells transfected with murine H-2Kbm3/Kbm8
+    and probed by murine 2C alloreactive CD8+ T cells in recognition assays; Figure 5 elutes Kbm3 peptides
+    from murine Kbm3 Con A blasts rather than T2-Kbm3 (#46, #1687).'
 - pmid: 7604034
   species_context_id: davenport_1995_human_ebv_lcl_hla_dr13
   condition_ids: []
@@ -1574,13 +1578,14 @@ records:
     culture-serum or conserved-ortholog database hits (#46).
 - pmid: 32002300
   species_context_id: kretzschmar_2019_fvb_mouse_mmtv_pymt
-  condition_ids: []
-  species_context_status: partial
+  condition_ids:
+  - pmid_32002300_fvb_pymt_tumor_dq
+  species_context_status: resolved
   species_context_scope: autochthonous FVB/NJ MMTV-PyMT murine metastatic breast tumors expressing native
     H-2q
   species_context_kind: native
   species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC6959440/ — Abstract & Methods, Primary
-    MMTV-PyMT tumors in FVB/NJ mice
+    MMTV-PyMT tumors in FVB/NJ mice; Figure 2
   presenting_species: Mus musculus
   in_vivo_host_species: Mus musculus
   lineage_host_species: ''
@@ -1590,8 +1595,31 @@ records:
   supported_foreign_species: ''
   reviewed_candidate_species: Homo sapiens;Mus musculus
   species_context_note: Autochthonous FVB/NJ murine MMTV-PyMT breast tumors presenting murine polyomavirus
-    middle T antigen on murine H-2q. Two IEDB rows mislabel host as Homo sapiens; no human material exists
-    in this study (#46).
+    middle T antigen on native murine H-2Dq (Figure 2); the two human HeLa soluble H-2Dq rows are tracked
+    separately in devette_2020_hela_pymt_soluble_h2dq (#46, #1687).
+- pmid: 32002300
+  species_context_id: devette_2020_hela_pymt_soluble_h2dq
+  condition_ids:
+  - pmid_32002300_hela_pymt_dq
+  species_context_status: resolved
+  species_context_scope: human HeLa cells co-transfected with murine polyomavirus middle T antigen and
+    secreted soluble mouse H-2Dq
+  species_context_kind: mhc_transfectant
+  species_context_reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC6959440/ — Cell lines, PyMT transfection,
+    and production of soluble MHC for elution studies; Figure 1
+  presenting_species: Homo sapiens
+  in_vivo_host_species: ''
+  lineage_host_species: ''
+  introduced_mhc_species: Mus musculus
+  mhc_groove_species: Mus musculus
+  mhc_stalk_species: Mus musculus
+  b2m_species: Homo sapiens
+  effector_species: Mus musculus
+  mhc_donor_individual: ''
+  supported_foreign_species: ''
+  reviewed_candidate_species: Homo sapiens;Mus musculus
+  species_context_note: Chimeric human HeLa cells co-transfected with PyMT and secreted VLDLr-tagged soluble
+    mouse H-2Dq (Figure 1, 2 IEDB rows) (#46, #1687).
 - pmid: 22009320
   species_context_id: bade_doding_2011_human_hek293_hla_b4408
   condition_ids: []
