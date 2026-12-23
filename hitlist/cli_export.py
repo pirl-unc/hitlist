@@ -527,18 +527,27 @@ def run_export(
         handle_evidence(args)
         return
     if cmd == "training-corpus":
-        from .training_corpus import export_training_corpus, verify_training_corpus
+        from .training_corpus import (
+            _validate_split_fractions,
+            export_training_corpus,
+            verify_training_corpus,
+        )
 
-        parts = [float(x.strip()) for x in str(args.split_fractions).split(",")]
-        if len(parts) != 3:
+        raw_parts = [x.strip() for x in str(args.split_fractions).split(",")]
+        try:
+            parsed_parts = [float(x) for x in raw_parts]
+            validated_splits = _validate_split_fractions(parsed_parts)
+        except ValueError as exc:
             raise SystemExit(
-                "--split-fractions must be three comma-separated floats (train,val,test)"
-            )
+                f"--split-fractions must be 3 comma-separated finite non-negative floats "
+                f"(train,val,test) summing to 1.0 (0.0 disables a partition); got "
+                f"{args.split_fractions!r}"
+            ) from exc
         manifest = export_training_corpus(
             args.output_dir,
             species=args.species,
             mhc_class=args.mhc_class,
-            split_fractions=(parts[0], parts[1], parts[2]),
+            split_fractions=validated_splits,
             seed=args.seed,
             include_processing_assays=not args.no_processing_assays,
             include_quantitative_ms=not args.no_quantitative_ms,

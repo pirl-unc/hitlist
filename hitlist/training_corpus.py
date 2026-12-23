@@ -46,9 +46,11 @@ import gc
 import hashlib
 import itertools
 import json
+import math
 import re
 import shutil
 from collections import Counter
+from collections.abc import Sequence
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
@@ -494,7 +496,21 @@ def _assign_joint_splits(
 
     units_df = pd.DataFrame(unit_rows)
     if units_df.empty:
-        return {}, {}, {}, {"n_units": 0, "cross_partition_reuse": []}
+        return (
+            {},
+            {},
+            {},
+            {
+                "policy": "independent_experiments_cross_modality",
+                "seed": seed,
+                "fractions": fractions,
+                "n_units": 0,
+                "n_units_by_partition": dict.fromkeys(fractions, 0),
+                "lineage_registry_sha256": "",
+                "cross_partition_reuse": [],
+                "verdict": "empty",
+            },
+        )
 
     # First attach lineage IDs via split_audit and merge connected components across
     # experimental_origin, specimen, donor, AND pmid so no paper splits across modalities.
@@ -592,7 +608,7 @@ def _assign_joint_splits(
         audit_res = split_audit.audit_splits(part_frames, policy="independent_experiments")
     else:
         audit_res = {
-            "lineage_registry_sha256": "",
+            "lineage_registry_sha256": summary.get("lineage_registry_sha256", ""),
             "cross_partition_reuse": [],
             "verdict": "single_partition_only",
         }
@@ -1293,6 +1309,34 @@ def _render_readme(manifest: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _validate_split_fractions(
+    split_fractions: Sequence[float],
+) -> tuple[float, float, float]:
+    """Validate (train, val, test) fractions; 0.0 explicitly disables a partition (#1651)."""
+    msg = (
+        "split_fractions must be 3 finite non-negative floats (train, val, test) "
+        f"summing to 1.0 (0.0 disables a partition); got {split_fractions!r}"
+    )
+    if isinstance(split_fractions, (str, bytes)) or not isinstance(split_fractions, Sequence):
+        raise ValueError(msg)
+    if len(split_fractions) != 3:
+        raise ValueError(msg)
+    parsed: list[float] = []
+    for f in split_fractions:
+        if isinstance(f, bool):
+            raise ValueError(msg)
+        try:
+            fv = float(f)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(msg) from exc
+        if not math.isfinite(fv) or fv < 0.0:
+            raise ValueError(msg)
+        parsed.append(fv)
+    if abs(sum(parsed) - 1.0) > 1e-6:
+        raise ValueError(msg)
+    return (parsed[0], parsed[1], parsed[2])
+
+
 def export_training_corpus(
     output_dir: str | Path,
     *,
@@ -1312,15 +1356,13 @@ def export_training_corpus(
     processing_assays_file: str | Path | None = None,
     quantitative_ms_file: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Export a coherent, SHA-256-verified multi-modality training corpus directory."""
-    if (
-        len(split_fractions) != 3
-        or any(f < 0 for f in split_fractions)
-        or abs(sum(split_fractions) - 1.0) > 1e-6
-    ):
-        raise ValueError(
-            f"split_fractions must be 3 non-negative floats summing to 1.0; got {split_fractions}"
-        )
+    """Export a coherent, SHA-256-verified multi-modality training corpus directory.
+
+    ``split_fractions`` accepts 3 finite non-negative floats ``(train, val, test)``
+    summing to ``1.0``; setting any partition weight to ``0.0`` leaves that
+    partition inactive with zero assigned units or rows (#1651).
+    """
+    split_fractions = _validate_split_fractions(split_fractions)
 
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
@@ -1568,6 +1610,10 @@ def export_training_corpus(
         "val": float(split_fractions[1]),
         "test": float(split_fractions[2]),
     }
+    default_partition = max(
+        (p for p, frac in fractions.items() if frac > 0.0),
+        key=lambda p: fractions[p],
+    )
     pair_map, pmid_map, group_map, split_audit_payload = _assign_joint_splits(
         samples_df,
         extra_pmids,
@@ -1577,7 +1623,11 @@ def export_training_corpus(
     )
 
     samples_df["split_partition"] = _map_split_for_frame(
-        samples_df, pair_map=pair_map, pmid_map=pmid_map, group_map=group_map
+        samples_df,
+        pair_map=pair_map,
+        pmid_map=pmid_map,
+        group_map=group_map,
+        default_partition=default_partition,
     )
 
     # 5. Stream-write fact tables & dimension sidecars one modality at a time (#63)
@@ -1748,6 +1798,7 @@ def export_training_corpus(
         pmid_map=pmid_map,
         group_map=group_map,
         fallback_group_col="study_id",
+        default_partition=default_partition,
     )
     allele_stats.update(aff_df, mode="binding")
     modality_partition_counts["binding_affinity"] = _partition_counts(aff_df)
@@ -1760,6 +1811,7 @@ def export_training_corpus(
         pmid_map=pmid_map,
         group_map=group_map,
         fallback_group_col="study_id",
+        default_partition=default_partition,
     )
     allele_stats.update(stab_df, mode="stability")
     modality_partition_counts["pmhc_stability"] = _partition_counts(stab_df)
@@ -1783,6 +1835,7 @@ def export_training_corpus(
                 pmid_map=pmid_map,
                 group_map=group_map,
                 fallback_group_col="dataset_id",
+                default_partition=default_partition,
             )
             allele_stats.update(chunk_df, mode="processing_assays")
             return chunk_df
@@ -1817,6 +1870,7 @@ def export_training_corpus(
                 pmid_map=pmid_map,
                 group_map=group_map,
                 fallback_group_col="dataset_id",
+                default_partition=default_partition,
             )
             allele_stats.update(chunk_df, mode="quantitative_ms")
             qms_run_stats.update(chunk_df)
@@ -1926,7 +1980,7 @@ def export_training_corpus(
             sample_lookup_arrays[col] = sample_lookup[col].fillna(False).to_numpy(dtype=bool)
         elif col == "split_partition":
             sample_lookup_arrays[col] = (
-                sample_lookup[col].astype("string").fillna("train").to_numpy(dtype=object)
+                sample_lookup[col].astype("string").fillna(default_partition).to_numpy(dtype=object)
             )
         else:
             sample_lookup_arrays[col] = (
@@ -2039,7 +2093,7 @@ def export_training_corpus(
         for col, col_arr in sample_lookup_arrays.items():
             if col == "split_partition":
                 ms_chunk[col] = pd.Series(
-                    np.where(s_found, col_arr[s_safe], "train"),
+                    np.where(s_found, col_arr[s_safe], default_partition),
                     index=ms_chunk.index,
                     dtype="string",
                 )
@@ -2269,7 +2323,15 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
                 raise ValueError(f"Column schema mismatch for {filename}")
 
     # Verify unified fact columns, quantitative columns, non-empty study_id, stage vocabulary,
-    # and clean canonical mhc_allele_set tokens across all 5 fact tables.
+    # active split partitions, and clean canonical mhc_allele_set tokens across all 5 fact tables.
+    raw_split_fracs = (manifest.get("options") or {}).get("split_fractions")
+    active_split_partitions: set[str] | None = None
+    if isinstance(raw_split_fracs, list) and len(raw_split_fracs) == 3:
+        active_split_partitions = {
+            name
+            for name, frac in zip(("train", "val", "test"), raw_split_fracs, strict=True)
+            if float(frac) > 0.0
+        }
     fact_allele_tokens_by_table: dict[str, set[str]] = {}
     for fact in FACT_TABLES:
         if fact not in manifest["files"]:
@@ -2283,8 +2345,17 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
             if q_missing:
                 raise ValueError(f"{fact} missing unified quantitative columns: {q_missing}")
         fact_check = pd.read_parquet(
-            root / fact, columns=["study_id", "processing_pathway", "mhc_allele_set"]
+            root / fact,
+            columns=["study_id", "processing_pathway", "mhc_allele_set", "split_partition"],
         )
+        if active_split_partitions is not None and not fact_check.empty:
+            seen_parts = set(fact_check["split_partition"].dropna().astype(str).unique())
+            disallowed_parts = seen_parts - active_split_partitions
+            if disallowed_parts:
+                raise ValueError(
+                    f"{fact} assigned rows to inactive or unknown split_partition(s): "
+                    f"{sorted(disallowed_parts)} (active: {sorted(active_split_partitions)})"
+                )
         blank_study = fact_check["study_id"].isna() | fact_check["study_id"].astype(
             str
         ).str.strip().eq("")
