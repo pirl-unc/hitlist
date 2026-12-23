@@ -9,6 +9,7 @@ from hitlist.curation import load_pmid_overrides
 from hitlist.export import generate_observations_table
 from hitlist.model_training import prepare_ms_training_data
 from hitlist.ms_capture import CAPTURE_COLUMNS, attach_ms_captures, validate_capture_stages
+from hitlist.ms_experiments import load_ms_acquisition_files, load_ms_experiment_evidence
 from hitlist.scanner import scan, scan_partitioned_tables
 from hitlist.training_corpus import export_training_corpus
 from tests.test_scanner import _write_tiny_iedb_csv
@@ -18,7 +19,10 @@ _PMID = 41315082
 _ECO = "http://purl.obolibrary.org/obo/ECO_"
 _T1D = "type 1 diabetes mellitus"
 _STUDY = "MSV000096258"
+_STUDY_PXD = "PXD057371"
 _CONFLICT = "MSV000100384"
+_CONFLICT_PXD = "PXD072694"
+_CONFLICT_REF = "https://massive.ucsd.edu/ProteoSAFe/dataset.jsp?accession=MSV000100384"
 _TREATMENT = "The epitope was identified in TNFa and TNFa+NAC treated cells."
 
 
@@ -100,6 +104,13 @@ def test_capture_stages_shuffled_missing_and_conflicting_evidence(tmp_path):
         "reported_conflict",
     ]
     assert obs.capture_accession.eq(_STUDY).all()
+    assert obs.capture_accession_pxd.eq(_STUDY_PXD).all()
+    assert obs.capture_conflicting_accession.iloc[:4].isna().all()
+    assert obs.capture_conflicting_accession.iloc[4] == _CONFLICT
+    assert obs.capture_conflicting_pxd.iloc[:4].isna().all()
+    assert obs.capture_conflicting_pxd.iloc[4] == _CONFLICT_PXD
+    assert obs.capture_conflicting_reference.iloc[:4].isna().all()
+    assert obs.capture_conflicting_reference.iloc[4] == _CONFLICT_REF
     assert obs.mhc_restriction_evidence_iri.isna().tolist() == [True, False, True, False, False]
     assert obs.capture_treatments.iloc[:4].isna().all()
     assert obs.capture_treatments.iloc[4] == "TNFa;TNFa+NAC"
@@ -158,3 +169,133 @@ def test_stored_sample_defaults_and_capture_round_trip(tmp_path, monkeypatch):
     assert selection.excluded.exclusion_reason.eq("unresolved_mhc_candidates").all()
     for column in CAPTURE_COLUMNS:
         assert column in selection.accepted and column in selection.excluded
+    assert selection.accepted.capture_accession.tolist() == [_STUDY]
+    assert selection.accepted.capture_accession_pxd.tolist() == [_STUDY_PXD]
+    assert selection.accepted.capture_conflicting_accession.tolist() == [_CONFLICT]
+    assert selection.accepted.capture_conflicting_pxd.tolist() == [_CONFLICT_PXD]
+    assert selection.excluded.capture_conflicting_accession.isna().all()
+    assert selection.excluded.capture_pooling.eq("cohort_and_timepoint").all()
+
+    # Legacy bundles that already carry capture_experiments (pre-2.194.0)
+    # must still restore newly added conflict/PXD capture columns on read.
+    legacy = obs.assign(capture_experiments=pd.Series([pd.NA] * len(obs), dtype="string"))
+    legacy.to_parquet(path, index=False)
+    restored = observations.load_observations(
+        columns=[
+            "capture_accession_pxd",
+            "capture_accession_status",
+            "capture_conflicting_accession",
+            "capture_conflicting_pxd",
+        ]
+    )
+    assert restored.capture_accession_pxd.eq(_STUDY_PXD).all()
+    assert restored.capture_conflicting_accession.iloc[4] == _CONFLICT
+    assert restored.capture_conflicting_pxd.iloc[4] == _CONFLICT_PXD
+    assert restored.capture_conflicting_accession.iloc[:4].isna().all()
+
+
+def test_conflict_reassignment_requires_material_and_condition_support(tmp_path):
+    src = _source(tmp_path / "iedb.csv")
+    base = scan_partitioned_tables("iedb", src, chunk_size=5)[0].to_pandas()
+    mouse = base.iloc[[4]].copy()
+    human = base.iloc[[1]].copy()
+
+    # If the mouse locator is ever fixed upstream to MSV000096258, status becomes
+    # reported and conflict columns stay null while treatments remain attached.
+    fixed_mouse = mouse.assign(assay_location_in_reference=_STUDY)
+    attach_ms_captures(fixed_mouse)
+    assert fixed_mouse.capture_accession_status.iloc[0] == "reported"
+    assert fixed_mouse.capture_accession.iloc[0] == _STUDY
+    assert fixed_mouse.capture_accession_pxd.iloc[0] == _STUDY_PXD
+    assert pd.isna(fixed_mouse.capture_conflicting_accession.iloc[0])
+    assert pd.isna(fixed_mouse.capture_conflicting_pxd.iloc[0])
+    assert pd.isna(fixed_mouse.capture_conflicting_reference.iloc[0])
+    assert fixed_mouse.capture_treatments.iloc[0] == "TNFa;TNFa+NAC"
+
+    # Reject conflicting-locator reassignment when material, source, disease,
+    # or treatment-comment support fails (#1661).
+    bad_mouse_rows = [
+        mouse.assign(assay_comments=""),
+        mouse.assign(assay_comments="Eluted from S. aureus pulsed Mutu DCs."),
+        mouse.assign(source_organism="Staphylococcus aureus"),
+        mouse.assign(source="cedar"),
+        mouse.assign(disease="bacterial infection"),
+    ]
+    bad_human_rows = [
+        human.assign(source="cedar"),
+        human.assign(disease="melanoma"),
+    ]
+    frame = pd.concat([mouse, human, *bad_mouse_rows, *bad_human_rows], ignore_index=True)
+    attach_ms_captures(frame)
+    assert frame.capture_id.notna().tolist() == [True, True] + [False] * 7
+    assert frame.capture_accession.iloc[0] == _STUDY
+    assert frame.capture_conflicting_accession.iloc[0] == _CONFLICT
+    assert frame.capture_conflicting_pxd.iloc[0] == _CONFLICT_PXD
+    assert frame.assay_location_in_reference.iloc[0] == _CONFLICT
+    assert frame.capture_accession.iloc[2:].isna().all()
+    assert frame.capture_accession_status.iloc[2:].isna().all()
+    assert frame.capture_conflicting_accession.iloc[2:].isna().all()
+    assert frame.capture_treatments.iloc[2:].isna().all()
+
+
+def test_validate_capture_stages_rejects_invalid_conflict_and_pxd_metadata():
+    stages = load_pmid_overrides()[_PMID]["ms_capture_stages"]
+    validate_capture_stages(stages)
+    mouse_stage = dict(stages[2])
+    for mutated in [
+        {**mouse_stage, "conflicting_accession": _STUDY},
+        {k: v for k, v in mouse_stage.items() if k != "conflicting_reference"},
+        {
+            **{
+                k: v
+                for k, v in mouse_stage.items()
+                if k not in ("conflicting_accession", "conflicting_reference")
+            },
+            "conflicting_pxd": _CONFLICT_PXD,
+        },
+        {**mouse_stage, "conflicting_pxd": _STUDY_PXD},
+        {**mouse_stage, "accession_pxd": "NOT_A_DEPOSIT"},
+        {**mouse_stage, "diseases": []},
+    ]:
+        with pytest.raises(ValueError, match="Ambiguous or incomplete"):
+            validate_capture_stages([mutated])
+
+
+def test_pmid_41315082_massive_manifest_inventory_and_conflict_metadata():
+    files = load_ms_acquisition_files(_PMID)
+    assert len(files) == files.mztab_file.nunique() == 17
+    assert "assay_iri" not in files.columns
+    assert files.pmid.eq(_PMID).all()
+    assert files.project.eq(_STUDY).all()
+    assert files.project_pxd.eq(_STUDY_PXD).all()
+    assert files.conflicting_accession.eq(_CONFLICT).all()
+    assert files.conflicting_pxd.eq(_CONFLICT_PXD).all()
+    assert files.file_match_status.eq("project_manifest_only").all()
+
+    human = files[files.capture_stage.isin(["dq", "dr_flowthrough"])]
+    assert len(human) == 2
+    assert human.set_index("capture_stage").capture_clone.to_dict() == {
+        "dq": "1a3",
+        "dr_flowthrough": "L243",
+    }
+    assert human.pooling.eq("cohort_and_timepoint").all()
+    assert human.treatment_arm.eq("").all()
+
+    mouse = files[files.capture_stage.eq("ia")]
+    assert len(mouse) == 9
+    assert sorted(mouse.series.unique()) == ["Wan_8321", "Wan_8329", "Wan_8333"]
+    assert mouse.capture_clone.eq("AG2.42.7").all()
+    assert mouse.pooling.eq("").all()
+    assert mouse.groupby("series").treatment_arm.apply(set).to_dict() == {
+        "Wan_8321": {"untreated", "TNFa", "TNFa+NAC"},
+        "Wan_8329": {"untreated", "TNFa", "TNFa+NAC"},
+        "Wan_8333": {"untreated", "TNFa", "TNFa+NAC"},
+    }
+
+    other = files[files.capture_stage.eq("")]
+    assert len(other) == 6
+    assert other.treatment_arm.eq("").all()
+    assert other.n_found_peptides.gt(0).all()
+
+    with pytest.raises(KeyError, match="No MS experiment score table"):
+        load_ms_experiment_evidence(_PMID)

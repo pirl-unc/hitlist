@@ -23,6 +23,7 @@ _STAGE_FIELDS = (
     "catalog",
     "catalog_reference",
     "accession",
+    "accession_pxd",
     "reference",
     "pooling",
 )
@@ -30,6 +31,9 @@ _STAGE_COLUMNS = (
     "capture_id",
     *("capture_" + name for name in _STAGE_FIELDS),
     "capture_accession_status",
+    "capture_conflicting_accession",
+    "capture_conflicting_pxd",
+    "capture_conflicting_reference",
     "capture_treatments",
     "capture_experiments",
 )
@@ -37,7 +41,15 @@ CAPTURE_CONTEXT = ("cell_name", "source_tissue", "assay_comments", "supplementar
 _EVIDENCE = "mhc_restriction_evidence_code"
 _KEYS = ("mhc_species", "mhc_class", "mhc_restriction", _EVIDENCE, "source_tissue", "cell_name")
 _RULE_KEYS = ("species", "mhc_class", "restriction", "evidence", "tissue", "cell")
-_STAGE_INPUTS = (*_KEYS, "assay_iri", "assay_location_in_reference", "assay_comments")
+_STAGE_INPUTS = (
+    *_KEYS,
+    "assay_iri",
+    "assay_location_in_reference",
+    "assay_comments",
+    "source",
+    "source_organism",
+    "disease",
+)
 _ASSAY = re.compile(r"https?://(?:www\.)?iedb\.org/assay/([1-9]\d*)")
 _DEPOSIT = re.compile(r"\b(?:MSV|PXD)\d+\b")
 
@@ -450,7 +462,16 @@ def validate_capture_stages(stages: list[dict]) -> None:
     allowed = (
         set(_RULE_KEYS)
         | set(_STAGE_FIELDS)
-        | {"treatments", "conflicting_accession", "location_exceptions"}
+        | {
+            "treatments",
+            "conflicting_accession",
+            "conflicting_pxd",
+            "conflicting_reference",
+            "location_exceptions",
+            "source",
+            "source_organism",
+            "diseases",
+        }
     )
     if not isinstance(stages, list) or not stages:
         raise ValueError("Expected a nonempty ms_capture_stages list")
@@ -460,6 +481,13 @@ def validate_capture_stages(stages: list[dict]) -> None:
         if not isinstance(stage, dict) or set(stage) - allowed:
             raise ValueError("Invalid ms_capture_stages keys")
         key = tuple(stage.get(k) for k in _RULE_KEYS)
+        accession = stage.get("accession", "")
+        accession_pxd = stage.get("accession_pxd")
+        conflict = stage.get("conflicting_accession")
+        conflict_pxd = stage.get("conflicting_pxd")
+        conflict_ref = stage.get("conflicting_reference")
+        treatments = stage.get("treatments", {})
+        diseases = stage.get("diseases")
         if (
             not all(isinstance(v, str) and v.strip() for v in key)
             or key in seen
@@ -470,11 +498,55 @@ def validate_capture_stages(stages: list[dict]) -> None:
             or not stage["evidence"].endswith(" - " + stage["clone"])
             or not isinstance(stage.get("order"), int)
             or not 1 <= stage["order"] <= 255
-            or not _DEPOSIT.fullmatch(stage.get("accession", ""))
+            or not _DEPOSIT.fullmatch(accession)
+            or (
+                accession_pxd is not None
+                and (
+                    not isinstance(accession_pxd, str)
+                    or not _DEPOSIT.fullmatch(accession_pxd)
+                    or accession_pxd == accession
+                )
+            )
+            or (
+                conflict is not None
+                and (
+                    not isinstance(conflict, str)
+                    or not _DEPOSIT.fullmatch(conflict)
+                    or conflict in (accession, accession_pxd)
+                    or not isinstance(conflict_ref, str)
+                    or not conflict_ref.startswith("https://")
+                )
+            )
+            or (conflict is None and (conflict_pxd is not None or conflict_ref is not None))
+            or (
+                conflict_pxd is not None
+                and (
+                    not isinstance(conflict_pxd, str)
+                    or not _DEPOSIT.fullmatch(conflict_pxd)
+                    or conflict_pxd in {accession, accession_pxd, conflict}
+                )
+            )
             or not stage.get("reference", "").startswith("https://")
             or bool(stage.get("catalog")) != bool(stage.get("catalog_reference"))
-            or not isinstance(stage.get("treatments", {}), dict)
+            or not isinstance(treatments, dict)
+            or any(
+                not isinstance(k, str) or not k.strip() or not isinstance(v, str) or not v.strip()
+                for k, v in treatments.items()
+            )
             or not isinstance(stage.get("location_exceptions", {}), dict)
+            or any(
+                stage.get(field) is not None
+                and (not isinstance(stage[field], str) or not stage[field].strip())
+                for field in ("source", "source_organism")
+            )
+            or (
+                diseases is not None
+                and (
+                    not isinstance(diseases, list)
+                    or not diseases
+                    or any(not isinstance(item, str) for item in diseases)
+                )
+            )
         ):
             raise ValueError("Ambiguous or incomplete MS capture stage")
         seen.add(key)
@@ -562,6 +634,9 @@ def attach_ms_captures(
     if not studies and not streaming and not metadata:
         return
     records = []
+    has_source = "source" in frame
+    has_source_organism = "source_organism" in frame
+    has_disease = "disease" in frame
     for positions, stages in studies:
         rules = {tuple(s[k] for k in _RULE_KEYS): s for s in stages}
         fields = _STAGE_INPUTS
@@ -571,10 +646,26 @@ def attach_ms_captures(
             subset.astype("string").fillna("").itertuples(index=False, name=None),
             strict=True,
         ):
-            spec = rules.get(values[:-3])
-            iri, location, comment = values[-3:]
+            spec = rules.get(values[: len(_KEYS)])
+            iri, location, comment, row_source, row_organism, row_disease = values[len(_KEYS) :]
             match = _ASSAY.fullmatch(iri)
             if not spec or not match:
+                continue
+            # Check source, material, and condition support before claiming a
+            # study deposit or conflict reassignment (#1661).
+            if has_source and spec.get("source") and row_source != spec["source"]:
+                continue
+            if (
+                has_source_organism
+                and spec.get("source_organism")
+                and row_organism != spec["source_organism"]
+            ):
+                continue
+            if has_disease and "diseases" in spec and row_disease not in spec["diseases"]:
+                continue
+            treatments = spec.get("treatments", {})
+            treatment = treatments.get(" ".join(comment.split()))
+            if treatments and not treatment:
                 continue
             number = int(match[1])
             accessions = _DEPOSIT.findall(location)
@@ -586,13 +677,23 @@ def attach_ms_captures(
                 status = "study_only"
             else:
                 continue
+            is_conflict = status == "reported_conflict"
             records.append(
                 {
                     "_position": pos,
                     "capture_id": f"iedb:assay:{number}|capture:{spec['stage']}",
                     **{"capture_" + k: spec.get(k) for k in _STAGE_FIELDS},
                     "capture_accession_status": status,
-                    "capture_treatments": spec.get("treatments", {}).get(" ".join(comment.split())),
+                    "capture_conflicting_accession": (
+                        spec.get("conflicting_accession") if is_conflict else None
+                    ),
+                    "capture_conflicting_pxd": (
+                        spec.get("conflicting_pxd") if is_conflict else None
+                    ),
+                    "capture_conflicting_reference": (
+                        spec.get("conflicting_reference") if is_conflict else None
+                    ),
+                    "capture_treatments": treatment,
                 }
             )
     # Sparse categoricals keep the full observation index compact. Streaming

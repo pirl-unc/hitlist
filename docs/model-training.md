@@ -1348,12 +1348,25 @@ donors, collection times or disease durations. For the mouse observations
 Multiple arms share one observation and absent arms are not negatives.
 
 `assay_location_in_reference` preserves the submitted locator.
-`capture_accession` identifies the [study deposit](https://massive.ucsd.edu/ProteoSAFe/dataset.jsp?accession=MSV000096258)
+`capture_accession` and `capture_accession_pxd` identify the
+[study deposit](https://massive.ucsd.edu/ProteoSAFe/dataset.jsp?accession=MSV000096258)
+(`MSV000096258` / [PXD057371](https://proteomecentral.proteomexchange.org/ui?pxid=PXD057371))
 at project level. The Figure 1 locator for [29891851](https://www.iedb.org/assay/29891851)
 has status `study_only`. All 1,150 mouse locators have status
-`reported_conflict` because [MSV000100384](https://massive.ucsd.edu/ProteoSAFe/dataset.jsp?accession=MSV000100384)
-belongs to a different study. These fields make no individual file or
-spectrum assignment.
+`reported_conflict` with `capture_conflicting_accession` = `MSV000100384`,
+`capture_conflicting_pxd` = `PXD072694`, and `capture_conflicting_reference`
+pointing to [MSV000100384](https://massive.ucsd.edu/ProteoSAFe/dataset.jsp?accession=MSV000100384),
+which belongs to a separate bacterial vaccine study. Conflict reassignment
+requires matching source (`iedb`), host/material (`Mus musculus` NOD splenic
+dendritic cells, `H2-AA*d/AB*g7`, `AG2.42.7`), and reviewed treatment comment
+support. `load_ms_acquisition_files(41315082)` exposes the SHA-256-verified
+17-entry MassIVE `MSV000096258` result manifest (two combined human PBMC files
+`Unanue_8249_DQ.mzTab` and `Unanue_8249_DR.mzTab`, nine mouse treatment files
+across three independent DC replicate series `Wan_8321`, `Wan_8329`, and
+`Wan_8333`, plus six non-IEDB-capture study files). Because individual MassIVE
+`.mzTab` downloads return HTTP 429 and multiple replicate files share each
+mouse treatment arm, `file_match_status` stays `project_manifest_only` and no
+individual file or spectrum assignment is made.
 
 ### Class II chains and sample membership
 

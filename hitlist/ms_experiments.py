@@ -62,15 +62,29 @@ def load_ms_acquisition_files(pmid: int) -> pd.DataFrame:
     """Return source inventory rows. Count fractions separately from replicates."""
     study = _reviews()[pmid]
     spec = study["inventory"]
-    exp = spec["experiment"]
-    frame = _read(spec, ["raw_file"])
-    return frame.assign(
-        pmid=pmid,
-        experiment=exp,
-        project=study["experiments"][exp]["project"],
-        project_url=spec["project_url"],
-        inventory_url=spec["source_url"],
-    )
+    key = spec.get("key", "raw_file")
+    frame = _read(spec, [key])
+    for col in frame.columns:
+        if col.startswith("n_"):
+            frame[col] = pd.to_numeric(frame[col], errors="raise").astype("int64")
+    exp = spec.get("experiment")
+    extra: dict[str, object] = {"pmid": pmid}
+    if exp is not None:
+        extra["experiment"] = exp
+        extra["project"] = study["experiments"][exp]["project"]
+    else:
+        extra["project"] = spec["project"]
+    if "project_pxd" in spec:
+        extra["project_pxd"] = spec["project_pxd"]
+    extra["project_url"] = spec["project_url"]
+    if "proteomexchange_url" in spec:
+        extra["proteomexchange_url"] = spec["proteomexchange_url"]
+    extra["inventory_url"] = spec["source_url"]
+    if conflict := study.get("conflicting_deposit"):
+        extra["conflicting_accession"] = conflict["accession"]
+        extra["conflicting_pxd"] = conflict["pxd"]
+        extra["conflicting_project_url"] = conflict["project_url"]
+    return frame.assign(**extra)
 
 
 @cache
@@ -78,6 +92,8 @@ def _entries(pmid):
     from .ms_capture import _reviews as capture_reviews
 
     study = _reviews()[pmid]
+    if "scores" not in study:
+        raise KeyError(f"No MS experiment score table for PMID {pmid}")
     spec = study["scores"]
     examples = study["spectral_examples"]
     captures = {rule["class"]: rule for rule in capture_reviews()[pmid]["rules"]}
@@ -254,6 +270,8 @@ def scope_ms_experiments(
     if not {"pmid", "mhc_class"} <= set(frame):
         return
     for pmid, study in _reviews().items():
+        if "scores" not in study:
+            continue
         keys = [pmid] if pd.api.types.is_numeric_dtype(frame.pmid) else [pmid, str(pmid)]
         positions = np.flatnonzero(frame.pmid.isin(keys).to_numpy())
         if not len(positions):
