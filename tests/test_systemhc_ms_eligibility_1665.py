@@ -62,8 +62,8 @@ def test_systemhc_assay_annotations_preserve_missing_outcome_without_inference(
     )
 
     annotated = assays.annotate_assays(frame.copy())
-    assert annotated["assay_modality"].astype(str).tolist() == ["ms"] * 5
-    assert annotated["assay_modality_source"].astype(str).tolist() == [
+    assert annotated["assay_modality"].astype("string").tolist() == ["ms"] * 5
+    assert annotated["assay_modality_source"].astype("string").tolist() == [
         "assay_method",
         "curated_ms_supplement",
         "assay_method",
@@ -247,18 +247,18 @@ def test_build_observations_routes_systemhc_to_other_assays_preserving_contribut
 
     # Positive MS partition and all positive-MS readers contain ONLY the 2 IEDB rows.
     raw_obs = pd.read_parquet(obs_path)
-    assert set(raw_obs["source"].astype(str)) == {"iedb"}
+    assert set(raw_obs["source"].unique()) == {"iedb"}
     assert set(raw_obs["peptide"]) == {"GILGFVFTL", "NLVPMVATV"}
     assert raw_obs["is_ms_observation"].all()
 
     ms_loaded = observations.load_observations()
     assert set(ms_loaded["peptide"]) == {"GILGFVFTL", "NLVPMVATV"}
-    assert set(ms_loaded["source"].astype(str)) == {"iedb"}
+    assert set(ms_loaded["source"].unique()) == {"iedb"}
     assert observations.load_observations(source="systemhc_atlas").empty
 
     gen_obs = export.generate_observations_table(exclude_non_peptide_ligand=False)
     assert set(gen_obs["peptide"]) == {"GILGFVFTL", "NLVPMVATV"}
-    assert set(gen_obs["source"].astype(str)) == {"iedb"}
+    assert set(gen_obs["source"].unique()) == {"iedb"}
 
     ms_ds = ml_datasets.load_ms_dataset(bundle=bundle, mhc_class="I", clean=False)
     assert set(ms_ds["peptide"]) == {"GILGFVFTL", "NLVPMVATV"}
@@ -266,13 +266,13 @@ def test_build_observations_routes_systemhc_to_other_assays_preserving_contribut
     # Unestablished SysteMHC rows land in other_assays.parquet with original outcome & material.
     other = observations.load_other_assays()
     assert len(other) == 2
-    assert set(other["source"].astype(str)) == {"systemhc_atlas"}
+    assert set(other["source"].unique()) == {"systemhc_atlas"}
     assert set(other["peptide"]) == {"ATLASPEPA", "ATLASPEPK"}
-    assert other["assay_modality"].astype(str).eq("ms").all()
-    assert other["ms_outcome_status"].astype(str).eq("unestablished").all()
+    assert other["assay_modality"].eq("ms").all()
+    assert other["ms_outcome_status"].eq("unestablished").all()
     assert (~other["is_ms_observation"].astype(bool)).all()
     assert other["qualitative_measurement"].isna().all()
-    assert set(other["attributed_sample_label"].astype(str)) == {
+    assert set(other["attributed_sample_label"].unique()) == {
         "Kowalewskid_160817_Rammensee_Germany_PBMC_Buffy_1",
         "Kowalewskid_160817_Rammensee_Germany_PBMC_Buffy_2",
     }
@@ -610,11 +610,11 @@ def test_legacy_v13_reexport_reconciles_readers_corpus_and_training(
     monkeypatch.setattr(observations, "observations_path", lambda: obs_path)
     loaded = observations.load_observations()
     assert set(loaded["peptide"]) == expected_peps
-    assert "systemhc_atlas" not in set(loaded["source"].astype(str))
+    assert "systemhc_atlas" not in set(loaded["source"].unique())
 
     exported_obs = export.generate_observations_table(exclude_non_peptide_ligand=False)
     assert set(exported_obs["peptide"]) == expected_peps
-    assert "systemhc_atlas" not in set(exported_obs["source"].astype(str))
+    assert "systemhc_atlas" not in set(exported_obs["source"].unique())
     # Capture review still resolves IEDB 25548167 cleanly
     p255 = exported_obs[exported_obs["pmid"] == 25548167].set_index("mhc_class")
     assert p255.loc["I", "ip_antibody"] == "W6/32"
@@ -622,7 +622,7 @@ def test_legacy_v13_reexport_reconciles_readers_corpus_and_training(
 
     ms_ds = ml_datasets.load_ms_dataset(bundle=bundle, mhc_class=None, clean=False)
     assert set(ms_ds["peptide"]) == expected_peps
-    assert "systemhc_atlas" not in set(ms_ds["source"].astype(str))
+    assert "systemhc_atlas" not in set(ms_ds["source"].unique())
 
     # export_training_corpus now matches load_observations and generate_observations_table!
     out_dir = tmp_path / "training_corpus"
@@ -639,7 +639,7 @@ def test_legacy_v13_reexport_reconciles_readers_corpus_and_training(
 
     facts = pd.read_parquet(out_dir / "ms_presentation.parquet")
     assert set(facts["peptide"]) == expected_peps
-    assert "systemhc_atlas" not in set(facts["source"].astype(str))
+    assert "systemhc_atlas" not in set(facts["source"].unique())
     # Original outcome is preserved verbatim (never inferred Positive on supplement)
     by_pep = facts.set_index("peptide")
     assert by_pep.loc["GILGFVFTL", "qualitative_measurement"] == "Positive"
@@ -650,7 +650,7 @@ def test_legacy_v13_reexport_reconciles_readers_corpus_and_training(
 
     # samples.parquet drops SysteMHC-only samples (including Atlas-only PMID 28985418)
     out_samples = pd.read_parquet(out_dir / "samples.parquet")
-    assert "systemhc_atlas" not in set(out_samples["source"].astype(str))
+    assert "systemhc_atlas" not in set(out_samples["source"].unique())
     assert 28985418 not in set(out_samples["pmid"].dropna().astype(int))
     assert set(facts["sample_id"]) <= set(out_samples["sample_id"])
 
