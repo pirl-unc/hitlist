@@ -148,10 +148,15 @@ def test_gate_soft_timeout_escalates_sigterm_to_sigkill(tmp_path):
 
 def test_gate_writes_periodic_heartbeat_and_live_progress(tmp_path):
     """Periodic heartbeats write heartbeat.json and emit live stdout progress (#1639, #1643)."""
+    hb_path = tmp_path / "heartbeat.json"
     child_code = (
-        "import time\n"
+        "from pathlib import Path\n"
+        "import sys, time\n"
+        "hb = Path(sys.argv[1])\n"
         "print('tests/test_hb.py::test_one PASSED', flush=True)\n"
-        "time.sleep(0.75)\n"
+        "deadline = time.monotonic() + 10\n"
+        "while not hb.exists() and time.monotonic() < deadline:\n"
+        "    time.sleep(0.02)\n"
         "print('tests/test_hb.py::test_two PASSED', flush=True)\n"
     )
     result = subprocess.run(
@@ -160,11 +165,12 @@ def test_gate_writes_periodic_heartbeat_and_live_progress(tmp_path):
             str(SCRIPT),
             str(tmp_path),
             "--heartbeat-seconds",
-            "0.25",
+            "0.2",
             "--",
             sys.executable,
             "-c",
             child_code,
+            str(hb_path),
         ],
         capture_output=True,
         text=True,
@@ -173,13 +179,17 @@ def test_gate_writes_periodic_heartbeat_and_live_progress(tmp_path):
     assert result.returncode == 0
     receipt = json.loads((tmp_path / "gate.json").read_text())
     assert receipt["status"] == "success"
-    assert receipt["heartbeat_count"] >= 2
-    assert receipt["last_heartbeat"]["progress"]["last_test"] == "tests/test_hb.py::test_one"
+    assert receipt["heartbeat_count"] >= 1
+    assert receipt["last_heartbeat"]["progress"]["last_test"] in {
+        "tests/test_hb.py::test_one",
+        "tests/test_hb.py::test_two",
+    }
     assert receipt["progress"]["last_test"] == "tests/test_hb.py::test_two"
     assert receipt["progress"]["n_tests_completed"] == 2
-    hb_file = json.loads((tmp_path / "heartbeat.json").read_text())
+    hb_file = json.loads(hb_path.read_text())
     assert hb_file["snapshot"]["files"]
     assert "[diagnostics] heartbeat #1" in result.stdout
+    assert "last_test=tests/test_hb.py::test_one" in result.stdout
 
 
 def test_ci_integration_and_release_workflows_wire_soft_deadline_and_diagnostics():
