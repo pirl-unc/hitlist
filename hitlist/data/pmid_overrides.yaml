@@ -15656,7 +15656,7 @@
     arm_resolution: resolved
     arm_resolution_note: >
       All 22 MS rows in the live corpus carry dendritic-cell / DC2.4 metadata and resolve
-      cleanly to dc2_4_influenza_infected (0 ambiguous rows).
+      cleanly to dc2_4_influenza_infected via cell_name_condition_ids (0 ambiguous rows).
     study_label: "Wu 2019 — influenza epitope quantification (mouse)"
     title: "Quantification of epitope abundance reveals the effect of direct and cross-presentation on influenza CTL responses"
     override:
@@ -15666,6 +15666,8 @@
       C57BL/6 splenocytes, DC2.4 (dendritic cell line), and LET1 (lung
       epithelial cell line). 1-5,000 copies/cell detected. Demonstrates
       direct vs cross-presentation hierarchy for influenza CTL epitopes.
+    cell_name_condition_ids:
+      "dendritic cell": dc2_4_influenza_infected
     ip_antibody: "Y-3 (H-2Kb) + 28-14-8s (H-2Db)"
     acquisition_mode: SRM/MRM
     instrument: "triple quadrupole (TSQ Altis)"
@@ -19511,6 +19513,14 @@
     title: "NetH2pan: A Computational Tool to Guide MHC Peptide Prediction on Murine Tumors"
     species: "Homo sapiens"
     override: cell_line
+    arm_resolution: resolved
+    arm_resolution_note: >
+      cell_name_condition_ids resolve all 9,641 rows cleanly into HeLa (5,638 rows,
+      'HeLa cell (epithelial cell)') and 721.221 (4,003 rows, 'B cell') without relying
+      on IEDB's constant copy-pasted assay_comments (#1692).
+    cell_name_condition_ids:
+      "HeLa cell (epithelial cell)": devette_2018_hela_h2_dq
+      "B cell": devette_2018_721_221_h2_dq
     rules:
       - condition:
           Cell Name: "B cell"
@@ -19798,6 +19808,18 @@
     title: "Distinguishing Signal From Noise in Immunopeptidome Studies of Limiting-Abundance Biological Samples: Peptides Presented by I-Ab in C57BL/6 Mouse Thymus"
     species: "Mus musculus"
     override: healthy
+    arm_resolution: multi_arm_evidence
+    arm_resolution_note: >
+      elution_token_condition_ids resolve all 2,084 single-arm rows cleanly into splenic DCs
+      (1,508), thymus (351), and splenic B cells (225) and preserve the 932 multi-cell-type
+      rows with exact supported_condition_ids (#1692).
+    elution_token_condition_ids:
+      prefix: "The epitope was eluted from the following cell types:"
+      suffix: "."
+      tokens:
+        "Thymus cells": nanaware_2021_c57bl6_thymus
+        "Splenic DCs": nanaware_2021_c57bl6_splenic_dc
+        "Splenic B cells": nanaware_2021_c57bl6_splenic_bcell
     note: >
       C57BL/6 MHC class II (H2-AA*b/AB*b) elution (3,016 rows / 2,970 unique peptides in
       IEDB) comparing primary healthy mouse thymus against splenic dendritic cells and

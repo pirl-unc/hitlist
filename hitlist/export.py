@@ -1031,6 +1031,23 @@ def _candidates_disagree_on_arm(candidates: list[tuple[str, str, dict]]) -> bool
     return len({str((c[2] or {}).get("condition_category", "")) for c in candidates}) > 1
 
 
+_IMMUNE_CELL_BIGRAM_RE = re.compile(r"(?<![a-z0-9])([bt])\s*[- ]?\s*cells?(?![a-z0-9])")
+
+
+def _immune_cell_bigrams(text: str) -> set[str]:
+    """Preserve single-letter immune lineage prefixes (``B cell`` / ``T cell``) (#1692).
+
+    Both :func:`_label_tokens` (``min_len=3``) and :func:`_identifier_tokens`
+    (``len >= 2``) drop single-letter ``b`` and ``t``, reducing ``"B cell"`` to
+    ``{"cell"}`` — a subset of ``"dendritic cell"``. Emitting canonical
+    ``b_cell`` / ``t_cell`` tokens keeps those lineages distinct without
+    matching suffixes like ``HEK293T cell``.
+    """
+    if not text:
+        return set()
+    return {f"{m.group(1)}_cell" for m in _IMMUNE_CELL_BIGRAM_RE.finditer(text)}
+
+
 def _identifier_tokens(text: str) -> frozenset[str]:
     """Numeric tokens and other tokens of length >= 2, for identifier matching.
 
@@ -1047,9 +1064,10 @@ def _identifier_tokens(text: str) -> frozenset[str]:
     matched inside ``until``.  Comparing token *sets* is order-insensitive
     and boundary-respecting, which is what both cases need.
     """
-    return frozenset(
-        t for t in re.split(r"[^a-z0-9]+", str(text or "").lower()) if len(t) >= 2 or t.isdecimal()
-    )
+    lowered = str(text or "").lower()
+    tokens = {t for t in re.split(r"[^a-z0-9]+", lowered) if len(t) >= 2 or t.isdecimal()}
+    tokens |= _immune_cell_bigrams(lowered)
+    return frozenset(tokens)
 
 
 def _select_group(
@@ -2535,12 +2553,20 @@ def _run_curated_sample_attribution(
                 )
                 if best is None and not _mapped:
                     _attr = "discriminated"
+                    # Omit narrative comment columns that are constant across
+                    # this (pmid, allele) pool — study-level boilerplate names
+                    # multiple arms on every row and otherwise collapses rows
+                    # onto whichever arm scores highest (#1692).
                     best = _select_best_candidate(
                         cands,
                         r["cell_name"],
                         r["source_tissue"],
-                        "" if _arm_split else r["antigen_processing_comments"],
-                        "" if _arm_split else r["assay_comments"],
+                        ""
+                        if (_arm_split or "antigen_processing_comments" not in _vary)
+                        else r["antigen_processing_comments"],
+                        ""
+                        if (_arm_split or "assay_comments" not in _vary)
+                        else r["assay_comments"],
                     )
                 # When no candidate scores, the arm is genuinely
                 # undetermined.  Fall back to what every candidate
@@ -5838,11 +5864,15 @@ def _label_tokens(s: str, min_len: int = 3) -> set[str]:
 
     Used by the sample resolver to score how well a candidate
     ms_sample matches an obs row when multiple samples share an
-    ``(pmid, allele)`` key.
+    ``(pmid, allele)`` key. Preserves single-letter ``B cell`` /
+    ``T cell`` lineage bigrams (#1692).
     """
     if not s:
         return set()
-    return {t for t in _TIEBREAK_TOKEN_RE.split(s.lower()) if len(t) >= min_len}
+    lowered = s.lower()
+    tokens = {t for t in _TIEBREAK_TOKEN_RE.split(lowered) if len(t) >= min_len}
+    tokens |= _immune_cell_bigrams(lowered)
+    return tokens
 
 
 def _candidate_sample_view(

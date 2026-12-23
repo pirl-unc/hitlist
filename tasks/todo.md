@@ -1,5 +1,36 @@
 # Active Hitlist Tasks
 
+## #1692 Ambiguous-allele boilerplate filtering and B/T-cell lineage bigrams (2.191.0)
+
+- [x] Run full-corpus empirical audit across both December 17 MS archives (`v12`
+  and `v13`, 6,827,588 rows / 22,455 unique attribution patterns) measuring the
+  exact impact of filtering constant `antigen_processing_comments` /
+  `assay_comments` on `_ambig_mask` and preserving `B cell` / `T cell` bigrams.
+- [x] Filter constant `antigen_processing_comments` and `assay_comments` via
+  `_ambig_varying` on the ambiguous-`(pmid, allele)` `_select_best_candidate`
+  path and preserve `b_cell` / `t_cell` lineage tokens in `_label_tokens` and
+  `_identifier_tokens` (`hitlist/export.py`).
+- [x] Add declarative curation on the 3 corpus cohorts exposed by the audit
+  (`29615400` `cell_name_condition_ids`, `31253788` `cell_name_condition_ids`,
+  `33995376` `elution_token_condition_ids` + `arm_resolution: multi_arm_evidence`)
+  in `hitlist/data/pmid_overrides.yaml`.
+- [x] Verify exact full-corpus before-vs-after diff across both December 17
+  archives (`v12` and `v13`) with 100% direct-vs-pattern parity, add offline
+  regression tests (`tests/test_ambig_allele_boilerplate_1692.py`), run
+  `./develop.sh`, `./format.sh`, `./lint.sh`, and focused unit tests; ready for
+  PR, merge, and clean-main PyPI deploy.
+
+### Review
+
+- Full-corpus diff across all 6,827,588 rows in both December 17 archives
+  affected exactly 6 studies: eliminated 22,332 cross-species misattributions on
+  `29393594` (rat spleens), 1,508+ boilerplate collapses on `33995376` (all
+  3,016 rows now exact via `elution_token_condition_ids`), and 141 melanoma line
+  collapses on `27600516`; rescued 3 rows on `39147027`; preserved all 9,641
+  rows on `29615400` and 22 rows on `31253788` via `cell_name_condition_ids`.
+- Zero stuck rows across all `resolved` studies, `engineering_drift_audit == 0`,
+  and 100% direct-vs-pattern parity.
+
 ## #1687 Reconcile deposited sample labels with primary material and treatment evidence (2.190.0)
 
 - [x] Inventory all 16 documented #1687 studies (`9064319`, `11581311`, `14722359`,
