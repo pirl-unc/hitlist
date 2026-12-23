@@ -31,7 +31,7 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-from .assays import can_filter_assay_iris
+from .assays import can_filter_assay_iris, positive_ms_dataset_expression
 from .binding_restrictions import grouped_restriction_iris, incoming_restriction_iris
 from .bundle_tables import (
     _bool_series,
@@ -258,7 +258,7 @@ def load_ms_dataset(
     organ, species-context, and expression/bulk-proteomics columns from
     ``samples.parquet`` via :func:`hitlist.bundle_tables.attach_sample_context`.
     """
-    from .curation import normalize_species
+    from .curation import ms_excluded_pmids, normalize_species
 
     cols_out = list(_MS_DATASET_BASE_COLUMNS) + (
         list(_MS_DATASET_FLANK_COLUMNS) if with_flanks else []
@@ -266,14 +266,18 @@ def load_ms_dataset(
     path = _resolve_modality_path("observations", bundle=bundle, root=root)
     from .ms_targets import apply_ms_targets, incoming_targets
 
+    parquet_schema = pq.read_schema(path)
     common = [("mhc_species", "==", normalize_species(species))] if species is not None else []
     filters = [common] if common else None
     if mhc_class is not None:
         filters = [[*common, ("mhc_class", "==", mhc_class)]]
         incoming = incoming_targets(mhc_class)
-        if incoming and can_filter_assay_iris(pq.read_schema(path)):
+        if incoming and can_filter_assay_iris(parquet_schema):
             filters.append([*common, ("assay_iri", "in", incoming)])
-    df = pd.read_parquet(path, filters=filters)
+    predicate = positive_ms_dataset_expression(parquet_schema, excluded_pmids=ms_excluded_pmids())
+    if filters is not None:
+        predicate = pq.filters_to_expression(filters) & predicate
+    df = pd.read_parquet(path, filters=predicate)
     apply_ms_targets(df)
     if mhc_class is not None:
         df = df[df.mhc_class.eq(mhc_class)].copy()

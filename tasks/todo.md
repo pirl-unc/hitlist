@@ -1,5 +1,44 @@
 # Active Hitlist Tasks
 
+## #1665 Reconcile MS observation and training export eligibility for SysteMHC reanalyses (2.192.0)
+
+- [x] Audit all 234,068 `systemhc_atlas` rows across 19 PMIDs in `v13`
+  `mhc_ligand_ms_observations.parquet` (including PMID `25548167`: 1,030 IEDB
+  `positive_result` rows vs 11,195 Atlas `unestablished` rows with missing
+  `qualitative_measurement` and `is_ms_observation=False`) and trace all readers
+  and exporters (`assays.py`, `builder.py`, `observations.py`, `export.py`,
+  `training_corpus.py`, `ml_datasets.py`, `model_training.py`).
+- [x] Share `positive_ms_dataset_expression` from `hitlist/assays.py` across
+  `observations.py`, `ml_datasets.py`, and `training_corpus.py`, enforce
+  established-outcome positive-MS admission in `export_training_corpus`
+  (`ms_presentation.parquet` + `samples.parquet` scoping + explicit
+  `exclusion_summary.json` reasons), `load_ms_dataset`, and
+  `prepare_ms_training_data`, and route unestablished `systemhc_atlas` rows to
+  `other_assays.parquet` in `builder.py` without mutating outcomes/material or
+  dropping contributor provenance.
+- [x] Document the reconciled policy in `docs/assay-modality.md` and
+  `docs/model-training.md`, add offline regression coverage in
+  `tests/test_systemhc_ms_eligibility_1665.py`, and verify directly against the
+  frozen `v13` PMID `25548167` slice and full 19-PMID SysteMHC collection.
+- [x] Run `./develop.sh`, `./format.sh`, `./lint.sh`, and unit tests; open PR,
+  wait for CI, merge, clean-main Release build, and publish `2.192.0` to PyPI.
+
+### Review
+
+- Replayed frozen `v13` (`2026-12-17T21-04-53Z`) on both PMID `25548167`
+  (`1,030` IEDB + `11,195` SysteMHC Atlas) and the full 19-PMID SysteMHC
+  collection (`433,476` positive MS + `234,068` SysteMHC Atlas):
+  `load_observations`, `generate_observations_table`, `load_ms_dataset`,
+  `export_training_corpus` (`ms_presentation.parquet` + `samples.parquet` +
+  `exclusion_summary.json`), and `prepare_ms_training_data` now agree 100%
+  (`1,030` / `433,476` retained; `11,195` / `234,068` excluded as
+  `unestablished_ms_outcome`, `0` SysteMHC rows in `ms_presentation` or
+  `samples`).
+- `build_observations` now routes unestablished SysteMHC reanalyses to
+  `other_assays.parquet` with original missing `qualitative_measurement`,
+  material labels, and all contributor links (including same-study and
+  within-Atlas redirects) preserved intact.
+
 ## #1692 Ambiguous-allele boilerplate filtering and B/T-cell lineage bigrams (2.191.0)
 
 - [x] Run full-corpus empirical audit across both December 17 MS archives (`v12`

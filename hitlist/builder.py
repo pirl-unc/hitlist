@@ -1484,16 +1484,37 @@ def _build_observations(
                 f"  Deduplicated {n_sys_dups:,} systemhc_atlas rows "
                 "(already present in IEDB/CEDAR/supplements for same study)"
             )
+        n_sys_ms = 0
+        n_sys_other = 0
         if not retained_sys.empty:
             drop_prov = [c for c in SYSTEMHC_PROVENANCE_COLUMNS if c in retained_sys.columns]
             retained_sys = retained_sys.drop(columns=drop_prov)
             if not set(ANNOTATION_COLUMNS) <= set(retained_sys):
                 annotate_assays(retained_sys)
-            obs = _concat_preserving_categoricals(obs, retained_sys)
-            _compress_categoricals(obs)
+            # Apply the same positive-MS admission boundary as IEDB/CEDAR and
+            # supplements (#665, #1665): keep missing-outcome SysteMHC reanalyses
+            # in other_assays.parquet with original outcome, material, and
+            # contributor evidence intact rather than promoting them to obs.
+            sys_binding = retained_sys[retained_sys.is_binding_assay]
+            if not sys_binding.empty:
+                binding = _concat_preserving_categoricals(binding, sys_binding)
+                _compress_categoricals(binding)
+            sys_other = retained_sys[
+                ~(retained_sys.is_ms_observation | retained_sys.is_binding_assay)
+            ]
+            n_sys_other = len(sys_other)
+            if not sys_other.empty:
+                other = _concat_preserving_categoricals(other, sys_other)
+                _compress_categoricals(other)
+            sys_ms = retained_sys[retained_sys.is_ms_observation]
+            n_sys_ms = len(sys_ms)
+            if not sys_ms.empty:
+                obs = _concat_preserving_categoricals(obs, sys_ms)
+                _compress_categoricals(obs)
         print(
             f"  {len(retained_sys):,} rows from systemhc_atlas "
-            f"(prob>=0.99, within_dup={sys_summary['n_within_systemhc_duplicate']:,}, "
+            f"(prob>=0.99, ms={n_sys_ms:,}, other_assays={n_sys_other:,}, "
+            f"within_dup={sys_summary['n_within_systemhc_duplicate']:,}, "
             f"short_mhc2={sys_summary['n_excluded_short_mhc2']:,}, "
             f"synthetic_excluded={sys_summary['n_excluded_synthetic']:,}, "
             f"residual={sys_summary['n_unaccounted_residual']:,})"

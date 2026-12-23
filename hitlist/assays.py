@@ -237,3 +237,28 @@ def assay_expression(columns, kind):
 
 def positive_ms_expression(columns):
     return assay_expression(columns, "ms")
+
+
+def positive_ms_dataset_expression(parquet_schema, *, excluded_pmids=None):
+    """Combined Arrow predicate for positive MS admission and optional excluded PMIDs."""
+    import pyarrow as pa
+    import pyarrow.dataset as ds
+
+    columns = set(parquet_schema.names)
+    predicate = positive_ms_expression(columns)
+    if excluded_pmids and "pmid" in columns:
+        pmid_type = parquet_schema.field("pmid").type
+        if pa.types.is_dictionary(pmid_type):
+            pmid_type = pmid_type.value_type
+        if pa.types.is_integer(pmid_type):
+            excluded_vals = sorted(excluded_pmids)
+        elif pa.types.is_floating(pmid_type):
+            excluded_vals = [float(p) for p in sorted(excluded_pmids)]
+        elif pa.types.is_string(pmid_type) or pa.types.is_large_string(pmid_type):
+            excluded_vals = [str(p) for p in sorted(excluded_pmids)]
+        else:
+            excluded_vals = []
+        if excluded_vals:
+            pmid_field = ds.field("pmid")
+            predicate = predicate & (pmid_field.is_null() | ~pmid_field.isin(excluded_vals))
+    return predicate

@@ -160,6 +160,9 @@ def test_load_ms_dataset_clean_monoallelic_and_host_flanks(tmp_path):
             "is_potential_contaminant": [False, False, False, False, True, False],
             "pmid": [28228285, 28228285, 28228285, 28228285, 28228285, 36423003],
             "assay_iri": [f"https://www.iedb.org/assay/{i}" for i in [1, 1, 3, 4, 5, 6]],
+            "assay_method": ["cellular MHC/mass spectrometry"] * 6,
+            "response_measured": ["ligand presentation"] * 6,
+            "qualitative_measurement": ["Positive"] * 6,
             "provenance_id": [f"prov:{i}" for i in range(6)],
             "source": ["iedb"] * 6,
         }
@@ -268,7 +271,17 @@ def test_verified_deduplication_runs_before_lossy_projection(tmp_path, name, loa
             ],
             "condition_id": ["a", "a", "a", "b", "a", "a"],
             "sample_id": "s",
-            "response_measured": "half maximal inhibitory concentration (IC50)",
+            "assay_method": (
+                "cellular MHC/mass spectrometry"
+                if name == "observations"
+                else "purified MHC/competitive/radioactivity"
+            ),
+            "response_measured": (
+                "ligand presentation"
+                if name == "observations"
+                else "half maximal inhibitory concentration (IC50)"
+            ),
+            "qualitative_measurement": "Positive",
             "measurement_units": "nM",
             "quantitative_value": 1.0,
             "measurement_inequality": "<",

@@ -59,13 +59,20 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from . import dataset, lineage, model_training, processing_assays, quantitative_ms, split_audit
-from .assays import ASSAY_TYPE_COLUMNS
+from .assays import (
+    ASSAY_COLUMNS,
+    ASSAY_TYPE_COLUMNS,
+    annotate_assays,
+    ms_exclusion_reasons,
+    positive_ms_dataset_expression,
+)
 from .binding_assay_context import canonical_binding_study_id
 from .bundle_tables import AlleleStatsAccumulator, parse_allele_set
 from .curation import (
     STRINGIFIED_NULL_ALLELE_TOKENS,
     canonicalize_mhc_allele_set_series,
     clear_ambiguous_host_conditions,
+    ms_excluded_pmids,
     normalize_mhc_class_token,
     normalize_species,
     restore_ms_restrictions,
@@ -1353,7 +1360,33 @@ def export_training_corpus(
     from .mhc_genotypes import refresh_allele_pairing_status
     from .ms_targets import apply_ms_targets, refresh_target_samples
 
+    excluded_ms_pmids = ms_excluded_pmids()
+    obs_schema = pq.read_schema(obs_file)
+    obs_avail = set(obs_schema.names)
+
     samples_df = refresh_target_samples(pd.read_parquet(samples_file), obs_file)
+    if "sample_id" in samples_df.columns and "sample_id" in obs_avail:
+        all_obs_sids = set(
+            pd.read_parquet(obs_file, columns=["sample_id"])["sample_id"]
+            .dropna()
+            .astype("string")
+            .unique()
+            .tolist()
+        )
+        if all_obs_sids:
+            pos_expr = positive_ms_dataset_expression(obs_schema, excluded_pmids=excluded_ms_pmids)
+            pos_obs_sids = set(
+                pd.read_parquet(obs_file, columns=["sample_id"], filters=pos_expr)["sample_id"]
+                .dropna()
+                .astype("string")
+                .unique()
+                .tolist()
+            )
+            non_ms_only_sids = all_obs_sids - pos_obs_sids
+            if non_ms_only_sids:
+                samples_df = samples_df[
+                    ~samples_df["sample_id"].astype("string").isin(non_ms_only_sids)
+                ].copy()
     clear_ambiguous_host_conditions(samples_df)
     scope_sample_captures(samples_df, observations=obs_file)
     refresh_allele_pairing_status(samples_df)
@@ -1823,6 +1856,10 @@ def export_training_corpus(
         *ASSAY_TYPE_COLUMNS,
         "assay_location_in_reference",
         "qualitative_measurement",
+        "assay_modality",
+        "assay_modality_source",
+        "ms_outcome_status",
+        "is_ms_observation",
         *MATERIAL_CONTEXT,
         "peptide",
         "peptide_modifications",
@@ -1854,11 +1891,10 @@ def export_training_corpus(
         "contaminant_basis",
         "is_non_peptide_ligand",
     ]
-    obs_avail = set(pq.read_schema(obs_file).names)
     obs_read_cols = [c for c in ms_keep_cols if c in obs_avail]
     identity_context = [
         c
-        for c in dict.fromkeys((*SAMPLE_KEY_COLUMNS, *CONFIDENCE_INPUTS))
+        for c in dict.fromkeys((*SAMPLE_KEY_COLUMNS, *CONFIDENCE_INPUTS, *ASSAY_COLUMNS))
         if c in obs_avail and c not in obs_read_cols
     ]
     obs_read_cols.extend(identity_context)
@@ -1947,10 +1983,27 @@ def export_training_corpus(
             chunk_df["reported_mhc_name_raw"] = pd.Series(
                 pd.NA, index=chunk_df.index, dtype="string"
             )
+        assay_ann = annotate_assays(chunk_df.reindex(columns=ASSAY_COLUMNS))
+        assay_reasons = ms_exclusion_reasons(assay_ann)
+        for col in ("assay_modality", "assay_modality_source", "ms_outcome_status"):
+            chunk_df[col] = assay_ann[col].astype("string")
+        chunk_df["is_ms_observation"] = assay_ann["is_ms_observation"].astype(bool)
         apply_ms_targets(chunk_df)
         attach_ms_confidence(chunk_df)
         chunk_df = chunk_df.drop(columns=identity_context)
         keep_mask = pd.Series(True, index=chunk_df.index)
+        not_ms = ~assay_ann["is_ms_observation"].to_numpy(dtype=bool)
+        if not_ms.any():
+            for reason, count in assay_reasons.loc[not_ms].value_counts().items():
+                if reason:
+                    ms_exclusion_counts[str(reason)] += int(count)
+            keep_mask &= ~pd.Series(not_ms, index=chunk_df.index)
+        if excluded_ms_pmids and "pmid" in chunk_df.columns:
+            bad_pmid = pd.to_numeric(chunk_df["pmid"], errors="coerce").isin(excluded_ms_pmids)
+            n_bad_pmid = int((keep_mask & bad_pmid).sum())
+            if n_bad_pmid:
+                ms_exclusion_counts["excluded_ms_pmid"] += n_bad_pmid
+                keep_mask &= ~bad_pmid
         non_peptide, discontinuous = peptide_exclusions(chunk_df)
         for reason, bad in (
             ("discontinuous_peptide", discontinuous),
@@ -2079,6 +2132,9 @@ def export_training_corpus(
     )
     if n_ms_accepted == 0:
         empty_ms = _transform_ms_chunk(pd.read_parquet(obs_file, columns=obs_read_cols).iloc[:0])
+        for col in (*UNIFIED_FACT_COLUMNS,):
+            if col not in empty_ms.columns:
+                empty_ms[col] = pd.Series([], dtype="string")
         _write_table("ms_presentation.parquet", empty_ms, "fact:ms_elution_presentation")
         modality_partition_counts["ms_presentation"] = dict.fromkeys(fractions, 0)
     fs_str_arrays.clear()

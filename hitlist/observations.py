@@ -1529,31 +1529,17 @@ def _load_peptide_index(
             )
         predicate = identity if predicate is None else predicate & identity
     kind = {"Observations": "ms", "Binding": "binding"}.get(index_name)
-    if kind:
-        modality = assay_expression(parquet_columns, kind)
-        predicate = modality if predicate is None else predicate & modality
-    if kind == "ms" and "pmid" in parquet_columns:
+    if kind == "ms":
+        from .assays import positive_ms_dataset_expression
         from .curation import ms_excluded_pmids
 
-        excluded_pmids = ms_excluded_pmids()
-        if excluded_pmids:
-            import pyarrow.dataset as ds
-
-            pmid_type = parquet_schema.field("pmid").type
-            if pa.types.is_dictionary(pmid_type):
-                pmid_type = pmid_type.value_type
-            if pa.types.is_integer(pmid_type):
-                excluded_vals = sorted(excluded_pmids)
-            elif pa.types.is_floating(pmid_type):
-                excluded_vals = [float(p) for p in sorted(excluded_pmids)]
-            elif pa.types.is_string(pmid_type) or pa.types.is_large_string(pmid_type):
-                excluded_vals = [str(p) for p in sorted(excluded_pmids)]
-            else:
-                excluded_vals = []
-            if excluded_vals:
-                pmid_field = ds.field("pmid")
-                keep_ms_pmid = pmid_field.is_null() | ~pmid_field.isin(excluded_vals)
-                predicate = keep_ms_pmid if predicate is None else predicate & keep_ms_pmid
+        modality = positive_ms_dataset_expression(
+            parquet_schema, excluded_pmids=ms_excluded_pmids()
+        )
+        predicate = modality if predicate is None else predicate & modality
+    elif kind:
+        modality = assay_expression(parquet_columns, kind)
+        predicate = modality if predicate is None else predicate & modality
     df = _read_parquet_with_dictionaries(
         path,
         columns=read_columns,

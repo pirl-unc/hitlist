@@ -63,6 +63,34 @@ Policy 2 retains its nonnegative-outcome rule; policy 1 retains the original
 modality heuristic. Successful historical replay does not mean an old bundle
 passes current admission. Re-export evidence to apply the corrected policy.
 
+## SysteMHC Atlas reanalyses
+
+SysteMHC Atlas `180409_master_final` rows (`source="systemhc_atlas"`) report
+`assay_method="mass spectrometry (SysteMHC Atlas reanalysis)"` and do not carry a
+deposited qualitative call (`qualitative_measurement` is missing). Under Hitlist's
+established-outcome MS contract (`#665`, `#1665`), missing outcomes are never
+promoted to positive by inference: every SysteMHC Atlas reanalysis row is
+classified with `assay_modality="ms"`, `assay_modality_source="assay_method"`,
+`ms_outcome_status="unestablished"`, and `is_ms_observation=False`.
+
+- `build_observations` routes retained `prob >= 0.99` non-synthetic SysteMHC
+  Atlas rows to `other_assays.parquet` (not `observations.parquet`) while
+  preserving their original missing outcome, sample/material labels, and
+  contributor links (including same-study and within-Atlas redirects) in
+  `observation_contributors.parquet`.
+- All positive-MS readers and training exporters — `load_observations` /
+  `load_ms_observations`, `generate_observations_table`, `load_ms_dataset`,
+  `export_training_corpus` (`ms_presentation.parquet`), and
+  `prepare_ms_training_data` — apply the same positive-MS admission rule and
+  withhold unestablished SysteMHC Atlas rows (including when reading historical
+  bundles such as `v13` where those rows were stored in
+  `mhc_ligand_ms_observations.parquet`), recording `unestablished_ms_outcome` in
+  exclusion audits.
+- Consumers that explicitly want the historical SysteMHC Atlas reanalysis
+  identifications can read them through `load_other_assays(source="systemhc_atlas")`,
+  `load_all_evidence(source="systemhc_atlas")`, `scan_systemhc_atlas()`, or
+  `extract_systemhc_legacy_view()`.
+
 ## Upgrade and rebuild
 
 Run `hitlist build observations` after upgrading. Observation artifact version 10
