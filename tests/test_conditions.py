@@ -33,11 +33,14 @@ from hitlist.conditions import (
     MULTI_VALUE_CONDITION_COLUMNS,
     NONE_PERMITTED_CONDITION_COLUMNS,
     asserts_condition,
+    audit_publication_dois,
     audit_publication_links,
     canonical_condition_token,
     engineered_material_mask,
+    extract_publication_dois,
     is_engineered_material,
     load_condition_vocabulary,
+    parse_reference_publication_dois,
     parse_reference_publication_links,
     split_condition_tokens,
 )
@@ -1346,3 +1349,189 @@ def test_both_sample_projections_preserve_verified_publication_links():
         )
         == []
     )
+
+
+def test_parse_and_audit_publication_dois_positive_and_negative_cases():
+    """DOI extraction (including SICI/parenthesized DOIs) and audit guards (#1688)."""
+    doi_by_pmid = {
+        10368978: "10.1002/(SICI)1097-0231(19990615)13:11<1024::AID-RCM601>3.0.CO;2-3",
+        10930627: "10.1016/s0161-5890(00)00048-1",
+        30484775: "10.7554/eLife.40126",
+        32502341: "10.1021/acs.analchem.0c01545",
+        32928873: "10.2337/db20-0013",
+        30078552: "10.1016/j.cmet.2018.07.007",
+        99999992: "",
+    }
+
+    # Balanced parentheses, Wiley SICI internal semicolons, trailing punctuation/delimiters.
+    assert extract_publication_dois(
+        "(Brockman et al., Rapid Commun Mass Spectrom 1999, "
+        "doi:10.1002/(SICI)1097-0231(19990615)13:11<1024::AID-RCM601>3.0.CO;2-3)."
+    ) == ("10.1002/(SICI)1097-0231(19990615)13:11<1024::AID-RCM601>3.0.CO;2-3",)
+    assert extract_publication_dois("<https://doi.org/10.1016/s0161-5890(00)00048-1>;") == (
+        "10.1016/s0161-5890(00)00048-1",
+    )
+
+    valid_records = [
+        (
+            10368978,
+            "sici",
+            "doi:10.1002/(SICI)1097-0231(19990615)13:11<1024::AID-RCM601>3.0.CO;2-3",
+        ),
+        (10930627, "parens", "doi:10.1016/S0161-5890(00)00048-1"),
+        (32502341, "supplement", "https://doi.org/10.1021/acs.analchem.0c01545.s001"),
+        (30484775, "dryad", "Dryad doi:10.5061/dryad.p5k0156"),
+        (
+            32928873,
+            "supporting",
+            "PMID 32928873 / doi:10.2337/db20-0013; "
+            "supporting (ECN90 origin): PMID 30078552 / doi:10.1016/j.cmet.2018.07.007",
+        ),
+    ]
+    assert (
+        audit_publication_dois(
+            valid_records,
+            doi_by_pmid=doi_by_pmid,
+            allowed_non_parent_dois={(30484775, "10.5061/dryad.p5k0156"): "Dryad deposit"},
+        )
+        == []
+    )
+    parsed = parse_reference_publication_dois(valid_records[4][2])
+    assert parsed.primary_dois == ("10.2337/db20-0013",)
+    assert len(parsed.supporting_dois) == 1
+    assert parsed.supporting_dois[0].pmid == 30078552
+    assert parsed.supporting_dois[0].doi == "10.1016/j.cmet.2018.07.007"
+
+    # Negative cases cover every guard branch.
+    bad_cases = [
+        (10930627, "wrong_doi", "doi:10.4049/jimmunol.165.4.1971", "expected 10.1016/s0161-5890"),
+        (99999991, "unpinned_parent", "doi:10.1000/test", "missing from pinned PMID->DOI map"),
+        (99999992, "no_doi_parent", "doi:10.1000/test", "has no DOI in pinned NCBI map"),
+        (
+            32928873,
+            "empty_supp_role",
+            "doi:10.2337/db20-0013; supporting (): PMID 30078552 / doi:10.1016/j.cmet.2018.07.007",
+            "has an empty role",
+        ),
+        (
+            32928873,
+            "missing_supp_pmid",
+            "doi:10.2337/db20-0013; supporting (origin): doi:10.1016/j.cmet.2018.07.007",
+            "must name its paired PMID",
+        ),
+        (
+            32928873,
+            "parent_repeated_supp",
+            "doi:10.2337/db20-0013; supporting (origin): PMID 32928873 / doi:10.2337/db20-0013",
+            "repeats parent PMID",
+        ),
+        (
+            32928873,
+            "unpinned_supp_pmid",
+            "doi:10.2337/db20-0013; supporting (origin): PMID 88888888 / doi:10.1000/other",
+            "missing from pinned PMID->DOI map",
+        ),
+        (
+            32928873,
+            "wrong_supp_doi",
+            "doi:10.2337/db20-0013; supporting (origin): PMID 30078552 / doi:10.1000/wrong",
+            "maps to DOI '10.1016/j.cmet.2018.07.007'",
+        ),
+    ]
+    for pmid, locator, ref, expected_fragment in bad_cases:
+        issues = audit_publication_dois([(pmid, locator, ref)], doi_by_pmid=doi_by_pmid)
+        assert any(expected_fragment in msg for msg in issues), (
+            f"expected {expected_fragment!r} for {locator}, got {issues}"
+        )
+
+
+def test_all_curated_registry_dois_match_pinned_ncbi_records():
+    """Every packaged DOI across pmid_overrides, species_contexts, and specimen_lineage matches NCBI (#1688)."""
+    _, _, meta_by_pmid = _load_pinned_publication_ids()
+    doi_by_pmid = {pmid: meta["doi"] for pmid, meta in meta_by_pmid.items()}
+    allowed_note_dois = {
+        (30484775, "10.5061/dryad.p5k0156"): "Dryad dataset deposit DOI",
+        (32928873, "10.1016/j.cmet.2018.07.007"): "supporting PMID 30078552 ECN90 cell line origin",
+    }
+
+    overrides = load_pmid_overrides()
+    note_records = [
+        (int(pmid), "note", str(entry.get("note") or ""))
+        for pmid, entry in sorted(overrides.items())
+        if isinstance(pmid, int)
+    ]
+    assert (
+        audit_publication_dois(
+            note_records,
+            doi_by_pmid=doi_by_pmid,
+            allowed_non_parent_dois=allowed_note_dois,
+        )
+        == []
+    )
+
+    cond_records = [
+        (int(pmid), str(sample["condition_id"]), str(sample.get("condition_reference") or ""))
+        for pmid, entry in sorted(overrides.items())
+        if isinstance(pmid, int)
+        for sample in (entry.get("ms_samples") or [])
+    ]
+    assert audit_publication_dois(cond_records, doi_by_pmid=doi_by_pmid) == []
+
+    species_records = [
+        (
+            int(rec["pmid"]),
+            str(rec["species_context_id"]),
+            str(rec.get("species_context_reference") or ""),
+        )
+        for rec in load_species_contexts()["records"]
+    ]
+    assert audit_publication_dois(species_records, doi_by_pmid=doi_by_pmid) == []
+
+    lineage = load_lineage()
+    lineage_records = [
+        (
+            int(ctx["pmid"]),
+            str(ctx.get("condition_id") or ""),
+            str(ctx.get("evidence_reference") or ""),
+        )
+        for ctx in lineage["contexts"]
+    ]
+    assert audit_publication_dois(lineage_records, doi_by_pmid=doi_by_pmid) == []
+
+    # Every entity-level DOI in specimen_lineage.yaml must also match a verified NCBI DOI.
+    valid_doi_set = {doi.casefold() for doi in doi_by_pmid.values() if doi}
+    bad_entity_dois = [
+        (entity.get("id"), doi)
+        for entity in lineage["entities"]
+        for doi in extract_publication_dois(str(entity.get("evidence_reference") or ""))
+        if doi.casefold() not in valid_doi_set
+    ]
+    assert bad_entity_dois == [], f"Unverified specimen_lineage entity DOIs: {bad_entity_dois}"
+
+    # Verify all 23 repaired study notes (including 8 corrected journal names and 4 added PMCIDs).
+    repaired_journals = {
+        10368978: "Rapid Commun Mass Spectrom 1999",
+        10930627: "Mol Immunol 2000",
+        11801660: "J Immunol 2002",
+        12682304: "Proc Natl Acad Sci U S A 2003",
+        12750860: "Immunogenetics 2003",
+        15944288: "J Immunol 2005",
+        31276466: "PLoS Negl Trop Dis 2019",
+        37429053: "Immunobiology 2023",
+    }
+    for pmid, journal_year in repaired_journals.items():
+        note = overrides[pmid]["note"]
+        assert journal_year in note, f"PMID {pmid} note missing {journal_year!r}"
+        assert meta_by_pmid[pmid]["doi"] in note
+        if meta_by_pmid[pmid]["primary_pmcid"]:
+            assert meta_by_pmid[pmid]["primary_pmcid"] in note
+
+    # Also verify registry sample projection passes DOI audit.
+    registry = generate_ms_samples_table()
+    reg_doi_records = [
+        (int(row.pmid), str(row.condition_id), str(row.species_context_reference or ""))
+        for row in registry[["pmid", "condition_id", "species_context_reference"]].itertuples(
+            index=False
+        )
+    ]
+    assert audit_publication_dois(reg_doi_records, doi_by_pmid=doi_by_pmid) == []

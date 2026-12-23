@@ -651,7 +651,7 @@ records:
   species_context_scope: rat RINm5F pancreatic beta-cell insulinoma transfected with human HLA-DRB1*04:01
     (+/- human invariant chain CD74 and HLA-DM)
   species_context_kind: mhc_transfectant
-  species_context_reference: https://doi.org/10.4049/jimmunol.173.2.1081 — Materials and Methods, Cell
+  species_context_reference: https://doi.org/10.4049/jimmunol.173.2.1085 — Materials and Methods, Cell
     lines and transfections (RINm5F-DR4, -DR4Ii, -DR4IiDM)
   presenting_species: Rattus norvegicus
   in_vivo_host_species: ''

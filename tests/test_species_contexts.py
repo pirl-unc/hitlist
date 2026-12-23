@@ -285,6 +285,8 @@ def test_wave8_chimeric_queue_links_and_axes():
     assert rinm5f.species_context_kind == "mhc_transfectant"
     assert rinm5f.presenting_species == "Rattus norvegicus"
     assert rinm5f.introduced_mhc_species == "Homo sapiens"
+    assert "10.4049/jimmunol.173.2.1085" in rinm5f.species_context_reference
+    assert "10.4049/jimmunol.173.2.1081" not in rinm5f.species_context_reference
 
     dq8 = samples[
         (samples.pmid == 16075062) & (samples.condition_id == "suri_2005_nod_hla_dq8_tg_hybridoma")
