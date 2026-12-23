@@ -802,11 +802,13 @@ def _statement_allowed_candidates(
     return [c for c in candidates if c[2].get("condition_id") in targets] or None
 
 
-def _disease_maps(overrides: dict[int, dict]) -> dict[int, dict[str, list[str]]]:
-    """Per-study declarative disease -> condition_ids map from YAML."""
+def _exact_field_maps(
+    overrides: dict[int, dict], field_name: str
+) -> dict[int, dict[str, list[str]]]:
+    """Per-study declarative exact-value -> condition_ids map from YAML."""
     maps: dict[int, dict[str, list[str]]] = {}
     for pmid, entry in overrides.items():
-        raw_map = entry.get("disease_condition_ids")
+        raw_map = entry.get(field_name)
         if not raw_map:
             continue
         maps[int(pmid)] = {
@@ -815,19 +817,33 @@ def _disease_maps(overrides: dict[int, dict]) -> dict[int, dict[str, list[str]]]
     return maps
 
 
+def _exact_field_allowed_candidates(
+    candidates: list[tuple[str, str, dict]],
+    value: str,
+    field_map: dict[str, list[str]] | None,
+) -> list[tuple[str, str, dict]] | None:
+    """Narrow candidates using a study's declarative exact-value condition map."""
+    if field_map is None:
+        return candidates
+    targets = field_map.get(str(value).strip())
+    if targets is None:
+        return candidates
+    target_set = set(targets)
+    return [c for c in candidates if c[2].get("condition_id") in target_set] or None
+
+
+def _disease_maps(overrides: dict[int, dict]) -> dict[int, dict[str, list[str]]]:
+    """Per-study declarative disease -> condition_ids map from YAML."""
+    return _exact_field_maps(overrides, "disease_condition_ids")
+
+
 def _disease_allowed_candidates(
     candidates: list[tuple[str, str, dict]],
     disease: str,
     disease_map: dict[str, list[str]] | None,
 ) -> list[tuple[str, str, dict]] | None:
     """Narrow candidates using a study's declarative ``disease_condition_ids`` map."""
-    if disease_map is None:
-        return candidates
-    targets = disease_map.get(str(disease).strip())
-    if targets is None:
-        return candidates
-    target_set = set(targets)
-    return [c for c in candidates if c[2].get("condition_id") in target_set] or None
+    return _exact_field_allowed_candidates(candidates, disease, disease_map)
 
 
 def _genotype_narrow_candidates(
@@ -2019,6 +2035,8 @@ def _run_curated_sample_attribution(
     # stages and the refusal resolution below ask it the same question.
     _stmt_maps = _statement_maps(overrides, samples)
     _dis_maps = _disease_maps(overrides)
+    _cell_name_maps = _exact_field_maps(overrides, "cell_name_condition_ids")
+    _apc_maps = _exact_field_maps(overrides, "antigen_processing_condition_ids")
     pmid_meta_df = pd.DataFrame(
         [
             {
@@ -2387,9 +2405,11 @@ def _run_curated_sample_attribution(
                 # the resolution pass below sees an arm the statement does not
                 # name and settles the row. Nothing has to be carried between
                 # the two (#584 review 3).
-                _allowed = _statement_allowed_candidates(
-                    cands, r["assay_comments"], _stmt_maps.get(int(r["_pmid_int"]))
+                _smap_cur = _stmt_maps.get(int(r["_pmid_int"]))
+                _stmt_mapped_cur = (
+                    _smap_cur is not None and _smap_cur.allowed(r["assay_comments"]) is not None
                 )
+                _allowed = _statement_allowed_candidates(cands, r["assay_comments"], _smap_cur)
                 if _allowed is None:
                     continue
                 # Kept so the attribution can name the stage that decided: the
@@ -2403,9 +2423,28 @@ def _run_curated_sample_attribution(
                 )
                 if _disease_narrowed is None:
                     continue
-                _disease_changed = len(_disease_narrowed) < len(cands)
+                _declarative_changed = len(_disease_narrowed) < len(cands)
                 cands = _disease_narrowed
-                if len(cands) == 1 and _disease_changed:
+                if not _stmt_mapped_cur:
+                    _cell_narrowed = _exact_field_allowed_candidates(
+                        cands, r["cell_name"], _cell_name_maps.get(int(r["_pmid_int"]))
+                    )
+                    if _cell_narrowed is None:
+                        continue
+                    if len(_cell_narrowed) < len(cands):
+                        _declarative_changed = True
+                    cands = _cell_narrowed
+                    _apc_narrowed = _exact_field_allowed_candidates(
+                        cands,
+                        r["antigen_processing_comments"],
+                        _apc_maps.get(int(r["_pmid_int"])),
+                    )
+                    if _apc_narrowed is None:
+                        continue
+                    if len(_apc_narrowed) < len(cands):
+                        _declarative_changed = True
+                    cands = _apc_narrowed
+                if len(cands) == 1 and _declarative_changed:
                     _winner_meta[
                         (
                             r["_pmid_int"],
@@ -2812,6 +2851,27 @@ def _run_curated_sample_attribution(
                     _disease_narrowed_pool = len(_dis_pool) < len(_cands)
                     _cands = _dis_pool
                     _pool_cands = _dis_pool
+                    _cell_narrowed_pool = False
+                    _apc_narrowed_pool = False
+                    if not _stmt_mapped:
+                        _cell_pool = _exact_field_allowed_candidates(
+                            _cands, _r["cell_name"], _cell_name_maps.get(int(_r["_pmid_int"]))
+                        )
+                        if _cell_pool is None:
+                            continue
+                        _cell_narrowed_pool = len(_cell_pool) < len(_cands)
+                        _cands = _cell_pool
+                        _pool_cands = _cell_pool
+                        _apc_pool = _exact_field_allowed_candidates(
+                            _cands,
+                            _r["antigen_processing_comments"],
+                            _apc_maps.get(int(_r["_pmid_int"])),
+                        )
+                        if _apc_pool is None:
+                            continue
+                        _apc_narrowed_pool = len(_apc_pool) < len(_cands)
+                        _cands = _apc_pool
+                        _pool_cands = _apc_pool
                     _geno_pool = _genotype_narrow_candidates(_cands, _reported_restriction)
                     _genotype_narrowed_pool = len(_geno_pool) < len(_cands)
                     _cands = _geno_pool
@@ -2848,7 +2908,13 @@ def _run_curated_sample_attribution(
                     # that the class pool assigned it.
                     _pool_attr = (
                         "discriminated"
-                        if (_grouped or _disease_narrowed_pool or _genotype_narrowed_pool)
+                        if (
+                            _grouped
+                            or _disease_narrowed_pool
+                            or _cell_narrowed_pool
+                            or _apc_narrowed_pool
+                            or _genotype_narrowed_pool
+                        )
                         else "class_pool"
                     )
                     if len(_cands) == 1:
@@ -2866,6 +2932,24 @@ def _run_curated_sample_attribution(
                                     _group_before,
                                     _r["disease"],
                                     _dis_maps.get(int(_r["_pmid_int"])),
+                                )
+                                or _group_before
+                            )
+                        if _cell_narrowed_pool:
+                            _group_before = (
+                                _exact_field_allowed_candidates(
+                                    _group_before,
+                                    _r["cell_name"],
+                                    _cell_name_maps.get(int(_r["_pmid_int"])),
+                                )
+                                or _group_before
+                            )
+                        if _apc_narrowed_pool:
+                            _group_before = (
+                                _exact_field_allowed_candidates(
+                                    _group_before,
+                                    _r["antigen_processing_comments"],
+                                    _apc_maps.get(int(_r["_pmid_int"])),
                                 )
                                 or _group_before
                             )

@@ -1170,9 +1170,16 @@ def test_all_curated_condition_and_species_references_match_pinned_ncbi_ids():
     assert sysmhc["source"]["atlas_pmid"] == 28985418
     assert sysmhc["source"]["atlas_doi"] == meta_by_pmid[28985418]["doi"] == "10.1093/nar/gkx664"
 
-    # Primary-vs-deposited distinctions remain explicit without changing arm routing (#1687).
+    # Primary-vs-deposited distinctions remain explicit across reconciled #1687 arms.
     assert "whole C57BL/6 thymi" in overrides[11581311]["ms_samples"][0]["condition_reference"]
-    assert "MM BMNCs" in overrides[28159928]["ms_samples"][0]["condition_reference"]
+    assert (
+        "MM BMNCs"
+        in next(
+            s
+            for s in overrides[28159928]["ms_samples"]
+            if s["condition_id"] == "backert_2017_mm_bmnc_and_lines"
+        )["condition_reference"]
+    )
     assert (
         "C. trachomatis serovar D"
         in (

@@ -234,6 +234,16 @@ PMID_ENTRY_FIELDS = MappingProxyType(
             "mapped to supported condition IDs (single or list); "
             "export._run_curated_sample_attribution reads this to narrow candidate arms"
         ),
+        "cell_name_condition_ids": (
+            "exact deposited cell_name strings mapped to supported condition IDs (single or "
+            "list); export._run_curated_sample_attribution reads this when assay_comments did "
+            "not already match elution_condition_ids"
+        ),
+        "antigen_processing_condition_ids": (
+            "exact deposited antigen_processing_comments strings mapped to supported condition "
+            "IDs (single or list); export._run_curated_sample_attribution reads this when "
+            "assay_comments did not already match elution_condition_ids"
+        ),
         "tissue_overrides": "per-tissue overrides; rendered by hitlist.report",
         "arm_resolution": (
             "why this study's rows can or cannot reach a specific arm; one of "
@@ -1171,15 +1181,19 @@ def validate_elution_condition_ids(entry: Mapping[str, Any]) -> None:
                         f"PMID {pmid}: elution token {token!r} references unknown or unprofiled "
                         f"condition_id {cid!r}"
                     )
-    disease_map = entry.get("disease_condition_ids")
-    if disease_map is not None:
-        if not isinstance(disease_map, dict) or not disease_map:
-            raise ValueError(f"PMID {pmid}: disease_condition_ids must be a nonempty mapping")
-        for disease_val, target in disease_map.items():
-            if not isinstance(disease_val, str) or disease_val != disease_val.strip():
-                raise ValueError(
-                    f"PMID {pmid}: disease_condition_ids key {disease_val!r} must be stripped text"
-                )
+    for field_name in (
+        "disease_condition_ids",
+        "cell_name_condition_ids",
+        "antigen_processing_condition_ids",
+    ):
+        value_map = entry.get(field_name)
+        if value_map is None:
+            continue
+        if not isinstance(value_map, dict) or not value_map:
+            raise ValueError(f"PMID {pmid}: {field_name} must be a nonempty mapping")
+        for raw_val, target in value_map.items():
+            if not isinstance(raw_val, str) or raw_val != raw_val.strip():
+                raise ValueError(f"PMID {pmid}: {field_name} key {raw_val!r} must be stripped text")
             if isinstance(target, str):
                 target_list = [target]
             elif (
@@ -1191,13 +1205,13 @@ def validate_elution_condition_ids(entry: Mapping[str, Any]) -> None:
                 target_list = target
             else:
                 raise ValueError(
-                    f"PMID {pmid}: disease_condition_ids[{disease_val!r}] must map to a "
+                    f"PMID {pmid}: {field_name}[{raw_val!r}] must map to a "
                     f"condition_id or nonempty list of distinct condition_ids, got {target!r}"
                 )
             for cid in target_list:
                 if cid not in condition_ids:
                     raise ValueError(
-                        f"PMID {pmid}: disease_condition_ids[{disease_val!r}] references "
+                        f"PMID {pmid}: {field_name}[{raw_val!r}] references "
                         f"unknown or unprofiled condition_id {cid!r}"
                     )
 
