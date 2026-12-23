@@ -200,7 +200,10 @@ jobs:
           ruff check scripts/release_artifacts.py scripts/ci_corpus.py
           ruff format --check scripts/release_artifacts.py scripts/ci_corpus.py
           test -z "$(git status --porcelain --untracked-files=no)"
-          python scripts/release_diagnostics.py "$RUNNER_TEMP/release-diagnostics" -- ./deploy.sh --build-only
+          python scripts/release_diagnostics.py "$RUNNER_TEMP/release-diagnostics" \
+            --timeout-seconds 4920 \
+            --heartbeat-seconds 120 \
+            -- ./deploy.sh --build-only
           twine check dist/*.whl dist/*.tar.gz
           python scripts/release_artifacts.py write dist --corpus-dir "$HITLIST_DATA_DIR"
 

@@ -220,13 +220,44 @@ jobs:
           # The v2 corpus repeatedly lost its hosted runner with two corpus
           # workers, and still did with one (#566). The serial fixture also
           # skips writing and reloading a multi-worker Arrow cache for a
-          # single consumer. Keep every test and record resource usage.
-          /usr/bin/time -v pytest tests/ -m integration -n 0 --cov=hitlist
+          # single consumer. Wrap pytest with release_diagnostics.py using a
+          # 38-minute soft deadline (inside the 45-minute job limit) and
+          # 2-minute live heartbeats so the last test reached, peak RSS, and
+          # cgroup/memory diagnostics survive even if a run approaches the
+          # deadline (#1639). Keep every test and full coverage intact.
+          python scripts/release_diagnostics.py "$RUNNER_TEMP/integration-diagnostics" \
+            --timeout-seconds 2280 \
+            --heartbeat-seconds 120 \
+            -- /usr/bin/time -v pytest tests/ -m integration -n 0 -vv --durations=25 --cov=hitlist
           mv .coverage .coverage.integration
 
       - name: Report memory state after the integration suite
         if: always()
-        run: free -h
+        run: |
+          free -h
+          swapon --show
+          cat /proc/pressure/memory || true
+          for events in /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.swap.events; do
+            if test -r "$events"; then
+              echo "$events"
+              cat "$events"
+            fi
+          done
+
+      - name: Report kernel messages after an integration failure
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/integration-diagnostics"
+          sudo dmesg -T 2>&1 | tail -80 | tee "$RUNNER_TEMP/integration-diagnostics/kernel-tail.txt" || true
+
+      - name: Retain integration diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hitlist-integration-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/integration-diagnostics/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Upload integration coverage data
         uses: actions/upload-artifact@v7

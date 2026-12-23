@@ -1,7 +1,8 @@
-"""Partial and signal-terminated gates remain failures with durable evidence."""
+"""Partial, heartbeat, and signal/timeout-terminated gates retain durable evidence (#1639, #1643)."""
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -9,8 +10,10 @@ import time
 from pathlib import Path
 
 import pytest
+import yaml
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts/release_diagnostics.py"
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts/release_diagnostics.py"
 
 
 @pytest.mark.parametrize("code", [0, 42, 143])
@@ -32,8 +35,10 @@ def test_gate_records_output_and_preserves_exit_status(tmp_path, code):
     receipt = json.loads((tmp_path / "gate.json").read_text())
     assert receipt["status"] == ("success" if code == 0 else "failed")
     assert receipt["returncode"] == code
+    assert receipt["timed_out"] is False
     assert receipt["terminating_signal"] is None  # 143 is a shell status, not an OOM diagnosis
     assert "last completed test" in (tmp_path / "gate.log").read_text()
+    assert receipt["progress"]["last_output_line"] == "last completed test"
     assert receipt["before"]["files"]
     assert receipt["after"]["files"]
 
@@ -63,3 +68,149 @@ def test_gate_forwards_shutdown_and_retains_signal_evidence(tmp_path):
         if process.poll() is None:
             process.kill()
             process.communicate()
+
+
+def test_gate_soft_timeout_preserves_last_test_and_exits_124_on_silent_hang(tmp_path):
+    """Soft timeout fires even when a hung child produces zero further stdout (#1639)."""
+    child_code = (
+        "import time\n"
+        "print(\"[test.sh] Resource profile for 'integration'\", flush=True)\n"
+        "print('tests/test_alpha.py::test_fast PASSED [ 50%]', flush=True)\n"
+        "print('tests/test_beta.py::test_slow_hang ', flush=True)\n"
+        "time.sleep(30)\n"
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            str(tmp_path),
+            "--timeout-seconds",
+            "0.6",
+            "--kill-grace-seconds",
+            "0.5",
+            "--",
+            sys.executable,
+            "-c",
+            child_code,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode == 124
+    receipt = json.loads((tmp_path / "gate.json").read_text())
+    assert receipt["status"] == "timed_out"
+    assert receipt["timed_out"] is True
+    assert receipt["timeout_seconds"] == pytest.approx(0.6)
+    assert int(signal.SIGTERM) in receipt["timeout_signals_sent"]
+    assert receipt["progress"]["current_phase"] == "integration"
+    assert receipt["progress"]["last_test"] == "tests/test_beta.py::test_slow_hang"
+    assert receipt["progress"]["n_tests_completed"] == 1
+    assert receipt["before_timeout_kill"]["files"]
+    assert receipt["after"]["files"]
+    assert "SOFT TIMEOUT" in result.stdout
+    assert "tests/test_beta.py::test_slow_hang" in (tmp_path / "gate.log").read_text()
+
+
+def test_gate_soft_timeout_escalates_sigterm_to_sigkill(tmp_path):
+    """A child ignoring SIGTERM is terminated with SIGKILL after grace_seconds (#1639)."""
+    child_code = (
+        "import signal, time\n"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "print('[gw0] [ 10%] PASSED tests/test_stub.py::test_ignores_term', flush=True)\n"
+        "time.sleep(30)\n"
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            str(tmp_path),
+            "--timeout-seconds",
+            "0.4",
+            "--kill-grace-seconds",
+            "0.3",
+            "--",
+            sys.executable,
+            "-c",
+            child_code,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode == 124
+    receipt = json.loads((tmp_path / "gate.json").read_text())
+    assert receipt["timed_out"] is True
+    assert receipt["timeout_signals_sent"] == [int(signal.SIGTERM), int(signal.SIGKILL)]
+    assert receipt["progress"]["last_test"] == "tests/test_stub.py::test_ignores_term"
+    assert receipt["progress"]["n_tests_completed"] == 1
+
+
+def test_gate_writes_periodic_heartbeat_and_live_progress(tmp_path):
+    """Periodic heartbeats write heartbeat.json and emit live stdout progress (#1639, #1643)."""
+    child_code = (
+        "import time\n"
+        "print('tests/test_hb.py::test_one PASSED', flush=True)\n"
+        "time.sleep(0.75)\n"
+        "print('tests/test_hb.py::test_two PASSED', flush=True)\n"
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            str(tmp_path),
+            "--heartbeat-seconds",
+            "0.25",
+            "--",
+            sys.executable,
+            "-c",
+            child_code,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode == 0
+    receipt = json.loads((tmp_path / "gate.json").read_text())
+    assert receipt["status"] == "success"
+    assert receipt["heartbeat_count"] >= 2
+    assert receipt["last_heartbeat"]["progress"]["last_test"] == "tests/test_hb.py::test_one"
+    assert receipt["progress"]["last_test"] == "tests/test_hb.py::test_two"
+    assert receipt["progress"]["n_tests_completed"] == 2
+    hb_file = json.loads((tmp_path / "heartbeat.json").read_text())
+    assert hb_file["snapshot"]["files"]
+    assert "[diagnostics] heartbeat #1" in result.stdout
+
+
+def test_ci_integration_and_release_workflows_wire_soft_deadline_and_diagnostics():
+    """Both Tests/integration and Release build retain diagnostics before job timeout (#1639, #1643)."""
+    tests_wf = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())
+    integ = tests_wf["jobs"]["integration"]
+    integ_job_seconds = int(integ["timeout-minutes"]) * 60
+    run_step = next(
+        s for s in integ["steps"] if s.get("name") == "Run integration tests (with coverage)"
+    )
+    run_cmd = run_step["run"]
+    assert "scripts/release_diagnostics.py" in run_cmd
+    assert "--cov=hitlist" in run_cmd
+    assert "-vv" in run_cmd
+    assert "--durations=" in run_cmd
+    m_timeout = re.search(r"--timeout-seconds\s+(\d+)", run_cmd)
+    m_hb = re.search(r"--heartbeat-seconds\s+(\d+)", run_cmd)
+    assert m_timeout is not None and int(m_timeout.group(1)) < integ_job_seconds - 180
+    assert m_hb is not None and int(m_hb.group(1)) > 0
+    upload_step = next(
+        s for s in integ["steps"] if s.get("name") == "Retain integration diagnostics"
+    )
+    assert upload_step.get("if") == "always()"
+
+    rel_wf = yaml.safe_load((ROOT / ".github/workflows/release-build.yml").read_text())
+    build = rel_wf["jobs"]["build"]
+    build_job_seconds = int(build["timeout-minutes"]) * 60
+    build_step = next(
+        s for s in build["steps"] if s.get("name") == "Format, test and build the release artifacts"
+    )
+    m_rel_timeout = re.search(r"--timeout-seconds\s+(\d+)", build_step["run"])
+    m_rel_hb = re.search(r"--heartbeat-seconds\s+(\d+)", build_step["run"])
+    assert m_rel_timeout is not None and int(m_rel_timeout.group(1)) < build_job_seconds - 180
+    assert m_rel_hb is not None and int(m_rel_hb.group(1)) > 0
