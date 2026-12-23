@@ -1495,294 +1495,294 @@ entities:
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DPA1*02:01/DPB1*01:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dpa1_02_01_dpb1_05_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DPA1*02:01/DPB1*05:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dpa1_02_01_dpb1_09_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DPA1*02:01/DPB1*09:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dpa1_02_01_dpb1_10_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DPA1*02:01/DPB1*10:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dpa1_02_01_dpb1_11_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DPA1*02:01/DPB1*11:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dpa1_02_01_dpb1_13_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DPA1*02:01/DPB1*13:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dpa1_02_01_dpb1_14_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DPA1*02:01/DPB1*14:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dpa1_02_01_dpb1_17_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DPA1*02:01/DPB1*17:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dpa1_02_02_dpb1_02_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DPA1*02:02/DPB1*02:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dpa1_02_02_dpb1_02_02
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DPA1*02:02/DPB1*02:02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dpa1_02_02_dpb1_03_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DPA1*02:02/DPB1*03:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dpa1_02_02_dpb1_05_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DPA1*02:02/DPB1*05:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dpa1_02_02_dpb1_14_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DPA1*02:02/DPB1*14:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_01_01_dqb1_05_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*01:01/DQB1*05:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_01_01_dqb1_05_02
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*01:01/DQB1*05:02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_01_02_dqb1_03_02
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*01:02/DQB1*03:02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_01_02_dqb1_05_02
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*01:02/DQB1*05:02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_01_02_dqb1_06_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*01:02/DQB1*06:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_01_03_dqb1_06_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*01:03/DQB1*06:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_01_03_dqb1_06_03
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*01:03/DQB1*06:03
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_01_04_dqb1_05_03
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*01:04/DQB1*05:03
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_02_01_dqb1_02_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*02:01/DQB1*02:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_02_01_dqb1_02_02
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*02:01/DQB1*02:02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_02_01_dqb1_03_03
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*02:01/DQB1*03:03
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_03_01_dqb1_03_02
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*03:01/DQB1*03:02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_03_01_dqb1_03_03
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*03:01/DQB1*03:03
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_03_01_dqb1_04_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*03:01/DQB1*04:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_03_03_dqb1_03_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*03:03/DQB1*03:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_04_01_dqb1_04_02
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*04:01/DQB1*04:02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_05_01_dqb1_02_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*05:01/DQB1*02:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_05_01_dqb1_03_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*05:01/DQB1*03:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_05_05_dqb1_03_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*05:05/DQB1*03:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_dqa1_06_01_dqb1_03_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DQA1*06:01/DQB1*03:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_drb1_04_06
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DRB1*04:06
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_drb1_04_11
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DRB1*04:11
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_drb1_11_01
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DRB1*11:01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_drb1_13_04
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DRB1*13:04
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_drb1_14_02
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DRB1*14:02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_drb1_14_04
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DRB1*14:04
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_drb1_14_05
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DRB1*14:05
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_drb1_14_06
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DRB1*14:06
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:MSV000089225:strepii_hla_drb1_16_02
   kind: experimental_origin
   namespace: MassIVE:MSV000089225
   reported_id: StrepII-HLA-DRB1*16:02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   evidence_note: Monoallelic StrepII-tagged HLA class II immunopeptidomes in Expi293F cells deposited
     in MassIVE MSV000089225 (Strazar et al., Nat Biotechnol 2023). Dataset origin only.
 - identity_id: origin:PXD056426:hap1_wildtype
@@ -1885,154 +1885,154 @@ entities:
   kind: experimental_origin
   namespace: PRIDE:PXD022884
   reported_id: P1 lung — UV mock (uninfected)
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   evidence_note: Influenza-infected vs UV-mock human lung tissue, THP-1, and moDC immunopeptidome deposited
     in PRIDE PXD022884 (Nicholas et al., Nat Commun 2022). Dataset origin only.
 - identity_id: donor:PXD022884:p1
   kind: donor
   namespace: PRIDE:PXD022884
   reported_id: P1
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   evidence_note: Named surgical lung donor (P1, P2, or P3) profiled across UV-mock and influenza-infected
     arms in PRIDE PXD022884 (Nicholas et al., Nat Commun 2022).
 - identity_id: origin:PXD022884:p1_lung_wisconsin_infected
   kind: experimental_origin
   namespace: PRIDE:PXD022884
   reported_id: P1 lung — Wisconsin-infected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   evidence_note: Influenza-infected vs UV-mock human lung tissue, THP-1, and moDC immunopeptidome deposited
     in PRIDE PXD022884 (Nicholas et al., Nat Commun 2022). Dataset origin only.
 - identity_id: origin:PXD022884:p2_lung_uv_mock_uninfected
   kind: experimental_origin
   namespace: PRIDE:PXD022884
   reported_id: P2 lung — UV mock (uninfected)
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   evidence_note: Influenza-infected vs UV-mock human lung tissue, THP-1, and moDC immunopeptidome deposited
     in PRIDE PXD022884 (Nicholas et al., Nat Commun 2022). Dataset origin only.
 - identity_id: donor:PXD022884:p2
   kind: donor
   namespace: PRIDE:PXD022884
   reported_id: P2
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   evidence_note: Named surgical lung donor (P1, P2, or P3) profiled across UV-mock and influenza-infected
     arms in PRIDE PXD022884 (Nicholas et al., Nat Commun 2022).
 - identity_id: origin:PXD022884:p2_lung_wisconsin_infected
   kind: experimental_origin
   namespace: PRIDE:PXD022884
   reported_id: P2 lung — Wisconsin-infected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   evidence_note: Influenza-infected vs UV-mock human lung tissue, THP-1, and moDC immunopeptidome deposited
     in PRIDE PXD022884 (Nicholas et al., Nat Commun 2022). Dataset origin only.
 - identity_id: origin:PXD022884:p2_lung_x31_infected
   kind: experimental_origin
   namespace: PRIDE:PXD022884
   reported_id: P2 lung — X31-infected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   evidence_note: Influenza-infected vs UV-mock human lung tissue, THP-1, and moDC immunopeptidome deposited
     in PRIDE PXD022884 (Nicholas et al., Nat Commun 2022). Dataset origin only.
 - identity_id: origin:PXD022884:p3_lung_uv_mock_uninfected
   kind: experimental_origin
   namespace: PRIDE:PXD022884
   reported_id: P3 lung — UV mock (uninfected)
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   evidence_note: Influenza-infected vs UV-mock human lung tissue, THP-1, and moDC immunopeptidome deposited
     in PRIDE PXD022884 (Nicholas et al., Nat Commun 2022). Dataset origin only.
 - identity_id: donor:PXD022884:p3
   kind: donor
   namespace: PRIDE:PXD022884
   reported_id: P3
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   evidence_note: Named surgical lung donor (P1, P2, or P3) profiled across UV-mock and influenza-infected
     arms in PRIDE PXD022884 (Nicholas et al., Nat Commun 2022).
 - identity_id: origin:PXD022884:p3_lung_wisconsin_infected
   kind: experimental_origin
   namespace: PRIDE:PXD022884
   reported_id: P3 lung — Wisconsin-infected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   evidence_note: Influenza-infected vs UV-mock human lung tissue, THP-1, and moDC immunopeptidome deposited
     in PRIDE PXD022884 (Nicholas et al., Nat Commun 2022). Dataset origin only.
 - identity_id: origin:PXD022884:p3_lung_x31_infected
   kind: experimental_origin
   namespace: PRIDE:PXD022884
   reported_id: P3 lung — X31-infected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   evidence_note: Influenza-infected vs UV-mock human lung tissue, THP-1, and moDC immunopeptidome deposited
     in PRIDE PXD022884 (Nicholas et al., Nat Commun 2022). Dataset origin only.
 - identity_id: origin:PXD022884:thp_1_macrophage_uv_mock_uninfected
   kind: experimental_origin
   namespace: PRIDE:PXD022884
   reported_id: THP-1 macrophage — UV mock (uninfected)
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   evidence_note: Influenza-infected vs UV-mock human lung tissue, THP-1, and moDC immunopeptidome deposited
     in PRIDE PXD022884 (Nicholas et al., Nat Commun 2022). Dataset origin only.
 - identity_id: origin:PXD022884:thp_1_macrophage_wisconsin_infected
   kind: experimental_origin
   namespace: PRIDE:PXD022884
   reported_id: THP-1 macrophage — Wisconsin-infected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   evidence_note: Influenza-infected vs UV-mock human lung tissue, THP-1, and moDC immunopeptidome deposited
     in PRIDE PXD022884 (Nicholas et al., Nat Commun 2022). Dataset origin only.
 - identity_id: origin:PXD022884:thp_1_macrophage_x31_infected
   kind: experimental_origin
   namespace: PRIDE:PXD022884
   reported_id: THP-1 macrophage — X31-infected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   evidence_note: Influenza-infected vs UV-mock human lung tissue, THP-1, and moDC immunopeptidome deposited
     in PRIDE PXD022884 (Nicholas et al., Nat Commun 2022). Dataset origin only.
 - identity_id: origin:PXD022884:modc_cross_presentation_wisconsin_infected_a549
   kind: experimental_origin
   namespace: PRIDE:PXD022884
   reported_id: moDC cross-presentation — Wisconsin-infected A549 feeders
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   evidence_note: Influenza-infected vs UV-mock human lung tissue, THP-1, and moDC immunopeptidome deposited
     in PRIDE PXD022884 (Nicholas et al., Nat Commun 2022). Dataset origin only.
 - identity_id: origin:PXD014397:lm_mel_44_untreated
   kind: experimental_origin
   namespace: PRIDE:PXD014397
   reported_id: LM-MEL-44 (untreated)
-  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-20-0088 — Data Availability (PRIDE PXD014397)
+  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-19-0894 — Data Availability (PRIDE PXD014397)
   evidence_note: Melanoma cell-line panel (LM-MEL-44, LM-MEL-33, LM-MEL-53 +/- IFN-gamma) deposited in
     PRIDE PXD014397 (Faridi et al., Cancer Immunol Res 2020). Dataset origin only.
 - identity_id: origin:PXD014397:lm_mel_44_ifn_gamma
   kind: experimental_origin
   namespace: PRIDE:PXD014397
   reported_id: LM-MEL-44 + IFN-gamma
-  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-20-0088 — Data Availability (PRIDE PXD014397)
+  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-19-0894 — Data Availability (PRIDE PXD014397)
   evidence_note: Melanoma cell-line panel (LM-MEL-44, LM-MEL-33, LM-MEL-53 +/- IFN-gamma) deposited in
     PRIDE PXD014397 (Faridi et al., Cancer Immunol Res 2020). Dataset origin only.
 - identity_id: origin:PXD014397:lm_mel_33_untreated
   kind: experimental_origin
   namespace: PRIDE:PXD014397
   reported_id: LM-MEL-33 (untreated)
-  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-20-0088 — Data Availability (PRIDE PXD014397)
+  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-19-0894 — Data Availability (PRIDE PXD014397)
   evidence_note: Melanoma cell-line panel (LM-MEL-44, LM-MEL-33, LM-MEL-53 +/- IFN-gamma) deposited in
     PRIDE PXD014397 (Faridi et al., Cancer Immunol Res 2020). Dataset origin only.
 - identity_id: origin:PXD014397:lm_mel_33_ifn_gamma
   kind: experimental_origin
   namespace: PRIDE:PXD014397
   reported_id: LM-MEL-33 + IFN-gamma
-  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-20-0088 — Data Availability (PRIDE PXD014397)
+  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-19-0894 — Data Availability (PRIDE PXD014397)
   evidence_note: Melanoma cell-line panel (LM-MEL-44, LM-MEL-33, LM-MEL-53 +/- IFN-gamma) deposited in
     PRIDE PXD014397 (Faridi et al., Cancer Immunol Res 2020). Dataset origin only.
 - identity_id: origin:PXD014397:lm_mel_53_untreated
   kind: experimental_origin
   namespace: PRIDE:PXD014397
   reported_id: LM-MEL-53 (untreated)
-  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-20-0088 — Data Availability (PRIDE PXD014397)
+  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-19-0894 — Data Availability (PRIDE PXD014397)
   evidence_note: Melanoma cell-line panel (LM-MEL-44, LM-MEL-33, LM-MEL-53 +/- IFN-gamma) deposited in
     PRIDE PXD014397 (Faridi et al., Cancer Immunol Res 2020). Dataset origin only.
 - identity_id: origin:PXD014397:lm_mel_53_ifn_gamma
   kind: experimental_origin
   namespace: PRIDE:PXD014397
   reported_id: LM-MEL-53 + IFN-gamma
-  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-20-0088 — Data Availability (PRIDE PXD014397)
+  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-19-0894 — Data Availability (PRIDE PXD014397)
   evidence_note: Melanoma cell-line panel (LM-MEL-44, LM-MEL-33, LM-MEL-53 +/- IFN-gamma) deposited in
     PRIDE PXD014397 (Faridi et al., Cancer Immunol Res 2020). Dataset origin only.
 - identity_id: origin:PXD025877:c1r_expressing_dr12_dq7_dp4
   kind: experimental_origin
   namespace: PRIDE:PXD025877
   reported_id: C1R expressing DR12/DQ7/DP4
-  evidence_reference: https://doi.org/10.1074/mcp.RA120.002320 — Data Availability (PRIDE PXD025877)
+  evidence_reference: https://doi.org/10.1002/pmic.202000160 — Data Availability (PRIDE PXD025877)
   evidence_note: C1R HLA-DR12/DQ7/DP4 class II haplodome deposited in PRIDE PXD025877 (Ramarathinam et
     al., MCP 2021). Dataset origin only.
 - identity_id: origin:MSV000083991:maptac_hla_a_02_01
@@ -2384,7 +2384,7 @@ entities:
   kind: experimental_origin
   namespace: pmid:33968037
   reported_id: mda_mb_231_untreated
-  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.650772);
+  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.645770);
     PRIDE PXD023038 / PXD023044
   evidence_note: Primary-source Goncalves 2021 MDA-MB-231 +/- IFN-gamma immunopeptidome arm (PRIDE PXD023038
     / PXD023044); individual aliquot/specimen and acquisition IDs remain unknown.
@@ -2392,7 +2392,7 @@ entities:
   kind: experimental_origin
   namespace: pmid:33968037
   reported_id: mda_mb_231_ifn_gamma_class_i
-  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.650772);
+  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.645770);
     PRIDE PXD023038 / PXD023044
   evidence_note: Primary-source Goncalves 2021 MDA-MB-231 +/- IFN-gamma immunopeptidome arm (PRIDE PXD023038
     / PXD023044); individual aliquot/specimen and acquisition IDs remain unknown.
@@ -2400,7 +2400,7 @@ entities:
   kind: experimental_origin
   namespace: pmid:33968037
   reported_id: mda_mb_231_ifn_gamma_class_ii
-  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.650772);
+  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.645770);
     PRIDE PXD023038 / PXD023044
   evidence_note: Primary-source Goncalves 2021 MDA-MB-231 +/- IFN-gamma immunopeptidome arm (PRIDE PXD023038
     / PXD023044); individual aliquot/specimen and acquisition IDs remain unknown.
@@ -2408,7 +2408,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_ccc_12493_dpb1_09_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2416,7 +2416,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_vng_12286_dpb1_10_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2424,7 +2424,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_etv_11197_dpb1_14_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2432,7 +2432,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_clk_3987_dpb1_03_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2440,7 +2440,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_mpf_174_dpb1_03_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2448,7 +2448,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_tqp_8275_dpb1_05_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2456,7 +2456,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_wkd_3639_dpb1_05_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2464,7 +2464,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_nag_12292_dpb1_01_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2472,7 +2472,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_bzq_12290_dpb1_13_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2480,7 +2480,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_faq_3528_dpb1_02_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2488,7 +2488,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_hhc_5852_dpb1_04_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2496,7 +2496,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_mhx_1699_dpb1_04_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2504,7 +2504,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_wew_12494_dpb1_04_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2512,7 +2512,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_ast_5085_dpb1_04_02_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2520,7 +2520,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_ree_7929_dpb1_02_01_homozygous_dpa1_hete
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2528,7 +2528,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_ukm_7264_dpb1_04_01_17_01_heterozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2536,7 +2536,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_asy_3436_dpb1_04_01_10_01_heterozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2544,7 +2544,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_azp_2877_dpb1_04_01_14_01_heterozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2552,7 +2552,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: ebv_lcl_jtd_5000_dpb1_04_01_06_01_heterozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2560,7 +2560,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: k562_transfectant_dpb1_01_01_dpa1_02_01
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2568,7 +2568,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: k562_transfectant_dpb1_02_01_dpa1_01_03
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2576,7 +2576,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: k562_transfectant_dpb1_03_01_dpa1_01_03
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2584,7 +2584,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: k562_transfectant_dpb1_04_01_dpa1_01_03
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2592,7 +2592,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: k562_transfectant_dpb1_04_02_dpa1_01_03
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2600,7 +2600,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: k562_transfectant_dpb1_05_01_dpa1_02_02
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2608,7 +2608,7 @@ entities:
   kind: experimental_origin
   namespace: PXD017154
   reported_id: k562_transfectant_dpb1_14_01_dpa1_02_01
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   evidence_note: Primary-source van Balen 2020 HLA-DPB1 allelic variant EBV-LCL or K562 transfectant arm
     (PRIDE PXD017154); individual specimen and acquisition IDs remain unknown.
@@ -2989,7 +2989,7 @@ entities:
   kind: experimental_origin
   namespace: PXD051490
   reported_id: kessler_2025_dc_slp_amplivant
-  evidence_reference: PMID 39827205 (Kessler et al., npj Vaccines 2025, doi:10.1038/s41541-025-01064-6);
+  evidence_reference: PMID 39827205 (Kessler et al., npj Vaccines 2025, doi:10.1038/s41541-025-01069-1);
     PRIDE PXD051490
   evidence_note: Primary-source Kessler 2025 HBV SLP-pulsed human DC arm (PRIDE PXD051490); individual
     donor, physical specimen, and acquisition IDs remain unknown.
@@ -2997,7 +2997,7 @@ entities:
   kind: experimental_origin
   namespace: PXD051490
   reported_id: kessler_2025_dc_slp_polyic
-  evidence_reference: PMID 39827205 (Kessler et al., npj Vaccines 2025, doi:10.1038/s41541-025-01064-6);
+  evidence_reference: PMID 39827205 (Kessler et al., npj Vaccines 2025, doi:10.1038/s41541-025-01069-1);
     PRIDE PXD051490
   evidence_note: Primary-source Kessler 2025 HBV SLP-pulsed human DC arm (PRIDE PXD051490); individual
     donor, physical specimen, and acquisition IDs remain unknown.
@@ -8664,294 +8664,294 @@ contexts:
     - origin:MSV000084172:ccrcc_pat9
 - pmid: 37301199
   condition_id: strepii_hla_dpa1_02_01_dpb1_01_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dpa1_02_01_dpb1_01_01
 - pmid: 37301199
   condition_id: strepii_hla_dpa1_02_01_dpb1_05_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dpa1_02_01_dpb1_05_01
 - pmid: 37301199
   condition_id: strepii_hla_dpa1_02_01_dpb1_09_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dpa1_02_01_dpb1_09_01
 - pmid: 37301199
   condition_id: strepii_hla_dpa1_02_01_dpb1_10_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dpa1_02_01_dpb1_10_01
 - pmid: 37301199
   condition_id: strepii_hla_dpa1_02_01_dpb1_11_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dpa1_02_01_dpb1_11_01
 - pmid: 37301199
   condition_id: strepii_hla_dpa1_02_01_dpb1_13_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dpa1_02_01_dpb1_13_01
 - pmid: 37301199
   condition_id: strepii_hla_dpa1_02_01_dpb1_14_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dpa1_02_01_dpb1_14_01
 - pmid: 37301199
   condition_id: strepii_hla_dpa1_02_01_dpb1_17_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dpa1_02_01_dpb1_17_01
 - pmid: 37301199
   condition_id: strepii_hla_dpa1_02_02_dpb1_02_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dpa1_02_02_dpb1_02_01
 - pmid: 37301199
   condition_id: strepii_hla_dpa1_02_02_dpb1_02_02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dpa1_02_02_dpb1_02_02
 - pmid: 37301199
   condition_id: strepii_hla_dpa1_02_02_dpb1_03_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dpa1_02_02_dpb1_03_01
 - pmid: 37301199
   condition_id: strepii_hla_dpa1_02_02_dpb1_05_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dpa1_02_02_dpb1_05_01
 - pmid: 37301199
   condition_id: strepii_hla_dpa1_02_02_dpb1_14_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dpa1_02_02_dpb1_14_01
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_01_01_dqb1_05_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_01_01_dqb1_05_01
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_01_01_dqb1_05_02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_01_01_dqb1_05_02
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_01_02_dqb1_03_02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_01_02_dqb1_03_02
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_01_02_dqb1_05_02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_01_02_dqb1_05_02
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_01_02_dqb1_06_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_01_02_dqb1_06_01
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_01_03_dqb1_06_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_01_03_dqb1_06_01
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_01_03_dqb1_06_03
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_01_03_dqb1_06_03
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_01_04_dqb1_05_03
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_01_04_dqb1_05_03
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_02_01_dqb1_02_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_02_01_dqb1_02_01
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_02_01_dqb1_02_02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_02_01_dqb1_02_02
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_02_01_dqb1_03_03
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_02_01_dqb1_03_03
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_03_01_dqb1_03_02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_03_01_dqb1_03_02
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_03_01_dqb1_03_03
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_03_01_dqb1_03_03
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_03_01_dqb1_04_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_03_01_dqb1_04_01
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_03_03_dqb1_03_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_03_03_dqb1_03_01
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_04_01_dqb1_04_02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_04_01_dqb1_04_02
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_05_01_dqb1_02_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_05_01_dqb1_02_01
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_05_01_dqb1_03_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_05_01_dqb1_03_01
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_05_05_dqb1_03_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_05_05_dqb1_03_01
 - pmid: 37301199
   condition_id: strepii_hla_dqa1_06_01_dqb1_03_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_dqa1_06_01_dqb1_03_01
 - pmid: 37301199
   condition_id: strepii_hla_drb1_04_06
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_drb1_04_06
 - pmid: 37301199
   condition_id: strepii_hla_drb1_04_11
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_drb1_04_11
 - pmid: 37301199
   condition_id: strepii_hla_drb1_11_01
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_drb1_11_01
 - pmid: 37301199
   condition_id: strepii_hla_drb1_13_04
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_drb1_13_04
 - pmid: 37301199
   condition_id: strepii_hla_drb1_14_02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_drb1_14_02
 - pmid: 37301199
   condition_id: strepii_hla_drb1_14_04
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_drb1_14_04
 - pmid: 37301199
   condition_id: strepii_hla_drb1_14_05
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_drb1_14_05
 - pmid: 37301199
   condition_id: strepii_hla_drb1_14_06
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
     - origin:MSV000089225:strepii_hla_drb1_14_06
 - pmid: 37301199
   condition_id: strepii_hla_drb1_16_02
-  evidence_reference: https://doi.org/10.1038/s41587-023-01668-0 — Data Availability (MassIVE MSV000089225)
+  evidence_reference: https://doi.org/10.1016/j.immuni.2023.05.009 — Data Availability (MassIVE MSV000089225)
   experimental_origin:
     status: resolved
     ids:
@@ -9054,7 +9054,7 @@ contexts:
     - origin:PXD056426:hap1_calr_ko
 - pmid: 35051231
   condition_id: p1_lung_uv_mock_uninfected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   experimental_origin:
     status: resolved
     ids:
@@ -9065,7 +9065,7 @@ contexts:
     - donor:PXD022884:p1
 - pmid: 35051231
   condition_id: p1_lung_wisconsin_infected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   experimental_origin:
     status: resolved
     ids:
@@ -9076,7 +9076,7 @@ contexts:
     - donor:PXD022884:p1
 - pmid: 35051231
   condition_id: p2_lung_uv_mock_uninfected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   experimental_origin:
     status: resolved
     ids:
@@ -9087,7 +9087,7 @@ contexts:
     - donor:PXD022884:p2
 - pmid: 35051231
   condition_id: p2_lung_wisconsin_infected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   experimental_origin:
     status: resolved
     ids:
@@ -9098,7 +9098,7 @@ contexts:
     - donor:PXD022884:p2
 - pmid: 35051231
   condition_id: p2_lung_x31_infected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   experimental_origin:
     status: resolved
     ids:
@@ -9109,7 +9109,7 @@ contexts:
     - donor:PXD022884:p2
 - pmid: 35051231
   condition_id: p3_lung_uv_mock_uninfected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   experimental_origin:
     status: resolved
     ids:
@@ -9120,7 +9120,7 @@ contexts:
     - donor:PXD022884:p3
 - pmid: 35051231
   condition_id: p3_lung_wisconsin_infected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   experimental_origin:
     status: resolved
     ids:
@@ -9131,7 +9131,7 @@ contexts:
     - donor:PXD022884:p3
 - pmid: 35051231
   condition_id: p3_lung_x31_infected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   experimental_origin:
     status: resolved
     ids:
@@ -9142,77 +9142,77 @@ contexts:
     - donor:PXD022884:p3
 - pmid: 35051231
   condition_id: thp_1_macrophage_uv_mock_uninfected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   experimental_origin:
     status: resolved
     ids:
     - origin:PXD022884:thp_1_macrophage_uv_mock_uninfected
 - pmid: 35051231
   condition_id: thp_1_macrophage_wisconsin_infected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   experimental_origin:
     status: resolved
     ids:
     - origin:PXD022884:thp_1_macrophage_wisconsin_infected
 - pmid: 35051231
   condition_id: thp_1_macrophage_x31_infected
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   experimental_origin:
     status: resolved
     ids:
     - origin:PXD022884:thp_1_macrophage_x31_infected
 - pmid: 35051231
   condition_id: modc_cross_presentation_wisconsin_infected_a549
-  evidence_reference: https://doi.org/10.1038/s41467-022-28653-6 — Data Availability (PRIDE PXD022884)
+  evidence_reference: https://doi.org/10.1371/journal.ppat.1009894 — Data Availability (PRIDE PXD022884)
   experimental_origin:
     status: resolved
     ids:
     - origin:PXD022884:modc_cross_presentation_wisconsin_infected_a549
 - pmid: 32938616
   condition_id: lm_mel_44_untreated
-  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-20-0088 — Data Availability (PRIDE PXD014397)
+  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-19-0894 — Data Availability (PRIDE PXD014397)
   experimental_origin:
     status: resolved
     ids:
     - origin:PXD014397:lm_mel_44_untreated
 - pmid: 32938616
   condition_id: lm_mel_44_ifn_gamma
-  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-20-0088 — Data Availability (PRIDE PXD014397)
+  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-19-0894 — Data Availability (PRIDE PXD014397)
   experimental_origin:
     status: resolved
     ids:
     - origin:PXD014397:lm_mel_44_ifn_gamma
 - pmid: 32938616
   condition_id: lm_mel_33_untreated
-  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-20-0088 — Data Availability (PRIDE PXD014397)
+  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-19-0894 — Data Availability (PRIDE PXD014397)
   experimental_origin:
     status: resolved
     ids:
     - origin:PXD014397:lm_mel_33_untreated
 - pmid: 32938616
   condition_id: lm_mel_33_ifn_gamma
-  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-20-0088 — Data Availability (PRIDE PXD014397)
+  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-19-0894 — Data Availability (PRIDE PXD014397)
   experimental_origin:
     status: resolved
     ids:
     - origin:PXD014397:lm_mel_33_ifn_gamma
 - pmid: 32938616
   condition_id: lm_mel_53_untreated
-  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-20-0088 — Data Availability (PRIDE PXD014397)
+  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-19-0894 — Data Availability (PRIDE PXD014397)
   experimental_origin:
     status: resolved
     ids:
     - origin:PXD014397:lm_mel_53_untreated
 - pmid: 32938616
   condition_id: lm_mel_53_ifn_gamma
-  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-20-0088 — Data Availability (PRIDE PXD014397)
+  evidence_reference: https://doi.org/10.1158/2326-6066.CIR-19-0894 — Data Availability (PRIDE PXD014397)
   experimental_origin:
     status: resolved
     ids:
     - origin:PXD014397:lm_mel_53_ifn_gamma
 - pmid: 34357683
   condition_id: c1r_expressing_dr12_dq7_dp4
-  evidence_reference: https://doi.org/10.1074/mcp.RA120.002320 — Data Availability (PRIDE PXD025877)
+  evidence_reference: https://doi.org/10.1002/pmic.202000160 — Data Availability (PRIDE PXD025877)
   experimental_origin:
     status: resolved
     ids:
@@ -9566,7 +9566,7 @@ contexts:
     - origin:PXD006939:melanoma_tils_expanded
 - pmid: 33968037
   condition_id: mda_mb_231_untreated
-  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.650772);
+  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.645770);
     PRIDE PXD023038 / PXD023044
   experimental_origin:
     status: resolved
@@ -9574,7 +9574,7 @@ contexts:
     - origin:pmid:33968037:mda_mb_231_untreated
 - pmid: 33968037
   condition_id: mda_mb_231_ifn_gamma_class_i
-  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.650772);
+  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.645770);
     PRIDE PXD023038 / PXD023044
   experimental_origin:
     status: resolved
@@ -9582,7 +9582,7 @@ contexts:
     - origin:pmid:33968037:mda_mb_231_ifn_gamma_class_i
 - pmid: 33968037
   condition_id: mda_mb_231_ifn_gamma_class_ii
-  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.650772);
+  evidence_reference: PMID 33968037 (Goncalves et al., Front Immunol 2021, doi:10.3389/fimmu.2021.645770);
     PRIDE PXD023038 / PXD023044
   experimental_origin:
     status: resolved
@@ -9590,7 +9590,7 @@ contexts:
     - origin:pmid:33968037:mda_mb_231_ifn_gamma_class_ii
 - pmid: 32350084
   condition_id: ebv_lcl_ccc_12493_dpb1_09_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9598,7 +9598,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_ccc_12493_dpb1_09_01_homozygous
 - pmid: 32350084
   condition_id: ebv_lcl_vng_12286_dpb1_10_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9606,7 +9606,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_vng_12286_dpb1_10_01_homozygous
 - pmid: 32350084
   condition_id: ebv_lcl_etv_11197_dpb1_14_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9614,7 +9614,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_etv_11197_dpb1_14_01_homozygous
 - pmid: 32350084
   condition_id: ebv_lcl_clk_3987_dpb1_03_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9622,7 +9622,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_clk_3987_dpb1_03_01_homozygous
 - pmid: 32350084
   condition_id: ebv_lcl_mpf_174_dpb1_03_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9630,7 +9630,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_mpf_174_dpb1_03_01_homozygous
 - pmid: 32350084
   condition_id: ebv_lcl_tqp_8275_dpb1_05_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9638,7 +9638,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_tqp_8275_dpb1_05_01_homozygous
 - pmid: 32350084
   condition_id: ebv_lcl_wkd_3639_dpb1_05_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9646,7 +9646,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_wkd_3639_dpb1_05_01_homozygous
 - pmid: 32350084
   condition_id: ebv_lcl_nag_12292_dpb1_01_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9654,7 +9654,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_nag_12292_dpb1_01_01_homozygous
 - pmid: 32350084
   condition_id: ebv_lcl_bzq_12290_dpb1_13_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9662,7 +9662,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_bzq_12290_dpb1_13_01_homozygous
 - pmid: 32350084
   condition_id: ebv_lcl_faq_3528_dpb1_02_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9670,7 +9670,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_faq_3528_dpb1_02_01_homozygous
 - pmid: 32350084
   condition_id: ebv_lcl_hhc_5852_dpb1_04_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9678,7 +9678,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_hhc_5852_dpb1_04_01_homozygous
 - pmid: 32350084
   condition_id: ebv_lcl_mhx_1699_dpb1_04_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9686,7 +9686,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_mhx_1699_dpb1_04_01_homozygous
 - pmid: 32350084
   condition_id: ebv_lcl_wew_12494_dpb1_04_01_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9694,7 +9694,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_wew_12494_dpb1_04_01_homozygous
 - pmid: 32350084
   condition_id: ebv_lcl_ast_5085_dpb1_04_02_homozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9702,7 +9702,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_ast_5085_dpb1_04_02_homozygous
 - pmid: 32350084
   condition_id: ebv_lcl_ree_7929_dpb1_02_01_homozygous_dpa1_hete
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9710,7 +9710,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_ree_7929_dpb1_02_01_homozygous_dpa1_hete
 - pmid: 32350084
   condition_id: ebv_lcl_ukm_7264_dpb1_04_01_17_01_heterozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9718,7 +9718,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_ukm_7264_dpb1_04_01_17_01_heterozygous
 - pmid: 32350084
   condition_id: ebv_lcl_asy_3436_dpb1_04_01_10_01_heterozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9726,7 +9726,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_asy_3436_dpb1_04_01_10_01_heterozygous
 - pmid: 32350084
   condition_id: ebv_lcl_azp_2877_dpb1_04_01_14_01_heterozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9734,7 +9734,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_azp_2877_dpb1_04_01_14_01_heterozygous
 - pmid: 32350084
   condition_id: ebv_lcl_jtd_5000_dpb1_04_01_06_01_heterozygous
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9742,7 +9742,7 @@ contexts:
     - origin:PXD017154:ebv_lcl_jtd_5000_dpb1_04_01_06_01_heterozygous
 - pmid: 32350084
   condition_id: k562_transfectant_dpb1_01_01_dpa1_02_01
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9750,7 +9750,7 @@ contexts:
     - origin:PXD017154:k562_transfectant_dpb1_01_01_dpa1_02_01
 - pmid: 32350084
   condition_id: k562_transfectant_dpb1_02_01_dpa1_01_03
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9758,7 +9758,7 @@ contexts:
     - origin:PXD017154:k562_transfectant_dpb1_02_01_dpa1_01_03
 - pmid: 32350084
   condition_id: k562_transfectant_dpb1_03_01_dpa1_01_03
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9766,7 +9766,7 @@ contexts:
     - origin:PXD017154:k562_transfectant_dpb1_03_01_dpa1_01_03
 - pmid: 32350084
   condition_id: k562_transfectant_dpb1_04_01_dpa1_01_03
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9774,7 +9774,7 @@ contexts:
     - origin:PXD017154:k562_transfectant_dpb1_04_01_dpa1_01_03
 - pmid: 32350084
   condition_id: k562_transfectant_dpb1_04_02_dpa1_01_03
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9782,7 +9782,7 @@ contexts:
     - origin:PXD017154:k562_transfectant_dpb1_04_02_dpa1_01_03
 - pmid: 32350084
   condition_id: k562_transfectant_dpb1_05_01_dpa1_02_02
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -9790,7 +9790,7 @@ contexts:
     - origin:PXD017154:k562_transfectant_dpb1_05_01_dpa1_02_02
 - pmid: 32350084
   condition_id: k562_transfectant_dpb1_14_01_dpa1_02_01
-  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.1901387);
+  evidence_reference: PMID 32350084 (van Balen et al., J Immunol 2020, doi:10.4049/jimmunol.2000192);
     PRIDE PXD017154
   experimental_origin:
     status: resolved
@@ -10142,7 +10142,7 @@ contexts:
     - donor:PXD013649:c3n_02671
 - pmid: 39827205
   condition_id: kessler_2025_dc_slp_amplivant
-  evidence_reference: PMID 39827205 (Kessler et al., npj Vaccines 2025, doi:10.1038/s41541-025-01064-6);
+  evidence_reference: PMID 39827205 (Kessler et al., npj Vaccines 2025, doi:10.1038/s41541-025-01069-1);
     PRIDE PXD051490
   experimental_origin:
     status: resolved
@@ -10150,7 +10150,7 @@ contexts:
     - origin:PXD051490:kessler_2025_dc_slp_amplivant
 - pmid: 39827205
   condition_id: kessler_2025_dc_slp_polyic
-  evidence_reference: PMID 39827205 (Kessler et al., npj Vaccines 2025, doi:10.1038/s41541-025-01064-6);
+  evidence_reference: PMID 39827205 (Kessler et al., npj Vaccines 2025, doi:10.1038/s41541-025-01069-1);
     PRIDE PXD051490
   experimental_origin:
     status: resolved

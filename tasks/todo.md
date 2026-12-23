@@ -1,5 +1,34 @@
 # Active Hitlist Tasks
 
+## #1688 Corpus-wide DOI and journal verification (2.188.0)
+
+- [x] Fetch NCBI PubMed `ArticleIdList`, journal, and publication metadata for all
+  291 DOI-bearing PMIDs across `pmid_overrides.yaml`, `species_contexts.yaml`,
+  and `specimen_lineage.yaml`.
+- [x] Repair all 23 mismatched DOIs (and 8 wrong journal names + 4 primary PMCIDs)
+  in `pmid_overrides.yaml` notes (the 22 listed in #1688 plus SICI-DOI study
+  `10368978`), `15240697` in `species_contexts.yaml`, and 187 occurrences across
+  7 studies in `specimen_lineage.yaml` (`32350084`, `32938616`, `33968037`,
+  `34357683`, `35051231`, `37301199`, `39827205`), preserving all arm keys,
+  donor/origin IDs, and sample assignments.
+- [x] Add `extract_publication_dois`, `parse_reference_publication_dois`, and
+  `audit_publication_dois` in `hitlist/conditions.py`, expand
+  `tests/data/condition_publication_ids_1194.csv` to 374 verified NCBI records,
+  and add offline unit + full-corpus DOI regressions.
+- [x] Bump version to `2.188.0`, refresh editable install, run format/lint/tests,
+  merge PR, and deploy verified clean-main artifacts to PyPI.
+
+### Review
+
+- Audited all 291 DOI-bearing PMIDs across `pmid_overrides.yaml`,
+  `species_contexts.yaml`, and `specimen_lineage.yaml` against NCBI PubMed XML.
+- Pre-edit `audit_publication_dois` on `main` (`a35cdad`) caught all 23
+  `pmid_overrides.yaml` note mismatches, `15240697` in `species_contexts.yaml`,
+  and 92 contexts (187 total context/entity occurrences) across 7 studies in
+  `specimen_lineage.yaml`; post-edit audit returns 0 issues across all three
+  registries and `generate_ms_samples_table()` (`1,368 x 159`, only
+  `species_context_reference` on `15240697` changed; 158 other columns identical).
+
 ## #1194 Primary citations for condition evidence (2.187.0)
 
 - [x] Reproduce the 2.186.0 review queue from all condition references.

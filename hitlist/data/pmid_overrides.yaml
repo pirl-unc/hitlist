@@ -25132,7 +25132,7 @@
     note: >
       Chimeric rat RINm5F pancreatic beta-cell insulinoma line stably transfected with human
       HLA-DRB1*04:01 (+/- human invariant chain Ii and HLA-DM; 101 rows in IEDB; Muntasell et
-      al., J Immunol 2004, doi:10.4049/jimmunol.173.2.1081). Tracked as mhc_transfectant in
+      al., J Immunol 2004, doi:10.4049/jimmunol.173.2.1085). Tracked as mhc_transfectant in
       species_contexts.yaml. #33, #36, #46.
     ms_samples:
       - sample_label: "Rat RINm5F insulinoma transfected with human HLA-DRB1*04:01 (+/- Ii, HLA-DM)"
@@ -26089,7 +26089,7 @@
     override: cell_line
     arm_resolution: multi_arm_evidence
     arm_resolution_note: "Exact assay_comments resolve 116 of 126 rows cleanly to NOD.C3 (24), NIT-1 (41), RMA-S (27), and T2 (24); the remaining 10 rows were eluted from both NOD.C3 and NIT-1."
-    note: "Matched comparison of H2-K*d-eluted peptides from TAP-proficient NOD.C3/NIT-1 vs TAP-deficient RMA-S (mouse Tap2-deficient) and human T2 (TAP1/TAP2-deleted, transfected with mouse H2-K*d) cell lines (Suri et al., Eur J Immunol 2006, doi:10.1002/eji.200535558). #14, #1093."
+    note: "Matched comparison of H2-K*d-eluted peptides from TAP-proficient NOD.C3/NIT-1 vs TAP-deficient RMA-S (mouse Tap2-deficient) and human T2 (TAP1/TAP2-deleted, transfected with mouse H2-K*d) cell lines (Suri et al., Eur J Immunol 2006, doi:10.1002/eji.200526235). #14, #1093."
     perturbations:
       - "TAP-deficient background (RMA-S and T2)"
     elution_condition_ids:
@@ -26365,7 +26365,7 @@
     override: cell_line
     arm_resolution: resolved
     arm_resolution_note: "WT I-Ag7 (35 rows) and H56P S57D mutant I-Ag7PD (26 rows) separate cleanly by assay_comments and mhc_restriction."
-    note: "Murine M12.C3 B-lymphoma cells transfected with WT diabetogenic H2-AA*d/AB*g7 vs H56P S57D P9-pocket mutant I-Ag7PD (Suri et al., Immunity 2002, doi:10.1016/s1074-7613(02)00264-2). #14."
+    note: "Murine M12.C3 B-lymphoma cells transfected with WT diabetogenic H2-AA*d/AB*g7 vs H56P S57D P9-pocket mutant I-Ag7PD (Suri et al., J Immunol 2002, doi:10.4049/jimmunol.168.3.1235). #14."
     elution_condition_ids:
       "Natural ligands of I-Ag7 were identified from murine cell lines.":
         - pmid_11801660_m12c3_iag7_wt
@@ -26596,7 +26596,7 @@
     title: "Specificity of peptide selection by antigen-presenting cells homozygous or heterozygous for expression of class II MHC molecules: The lack of competition"
     species: "Mus musculus"
     override: cell_line
-    note: "Naturally processed H2-I-Ad peptides eluted from murine APCs comparing homozygous and heterozygous I-Ag7/I-Ad expression (Suri et al., J Immunol 2003, doi:10.4049/jimmunol.170.7.3679). #14."
+    note: "Naturally processed H2-I-Ad peptides eluted from murine APCs comparing homozygous and heterozygous I-Ag7/I-Ad expression (Suri et al., Proc Natl Acad Sci U S A 2003, PMC154345, doi:10.1073/pnas.0330859100). #14."
     ms_samples:
       - sample_label: "Murine APC line (H2-IAd)"
         condition: "unperturbed H2-I-Ad-expressing murine APC line"
@@ -26648,7 +26648,7 @@
     title: "Hb(64-76) epitope binds in different registers and lengths to I-Ek and I-Ak"
     species: "Mus musculus"
     override: cell_line
-    note: "CH27 B-lymphoma cells constitutively expressing mHEL/Hb(64-76) eluted for H2-IEk (Vidal et al., J Immunol 2000, doi:10.4049/jimmunol.165.4.1971). #14."
+    note: "CH27 B-lymphoma cells constitutively expressing mHEL/Hb(64-76) eluted for H2-IEk (Vidal et al., Mol Immunol 2000, doi:10.1016/s0161-5890(00)00048-1). #14."
     ms_samples:
       - sample_label: "CH27mHEL/Hb(64-76) B lymphoma (H2-IEk)"
         condition: "CH27 B-lymphoma constitutively expressing mHEL/Hb(64-76)"
@@ -26831,7 +26831,7 @@
     title: "Identification of peptides presented through the MHC-II of dendritic cells stimulated with Mycobacterium avium"
     species: "Mus musculus"
     override: noncancer_cell_line
-    note: "C57BL/6-derived JAWS II (p53-/-) immature dendritic cell line stimulated with Mycobacterium avium / BCG; resolves IEDB 'H2 class II' on C57BL/6 JAWS II to canonical H2-AA*b/AB*b (Arredondo-Hernández et al., Tuberculosis 2023, doi:10.1016/j.tube.2023.102375). #14."
+    note: "C57BL/6-derived JAWS II (p53-/-) immature dendritic cell line stimulated with Mycobacterium avium / BCG; resolves IEDB 'H2 class II' on C57BL/6 JAWS II to canonical H2-AA*b/AB*b (Arredondo-Hernández et al., Immunobiology 2023, doi:10.1016/j.imbio.2023.152416). #14."
     ms_samples:
       - sample_label: "JAWS II dendritic cells (Mycobacterium avium / BCG, I-Ab)"
         condition: "JAWS II C57BL/6 dendritic cells stimulated with M. avium / M. bovis BCG"
@@ -26885,7 +26885,7 @@
     title: "A new liquid chromatography/tandem mass spectrometric approach for the identification of class I major histocompatibility complex associated peptides that eliminates the need for bioassays"
     species: "Mus musculus"
     override: healthy
-    note: "Ex vivo heart tissue from Trypanosoma cruzi-infected H2-b (MHC-II KO or uMT KO) mice eluted for H2-K*b (Brockman et al., J Mass Spectrom 1999, doi:10.1002/(SICI)1096-9888(199906)34:6<601::AID-JMS811>3.0.CO;2-L). #14."
+    note: "Ex vivo heart tissue from Trypanosoma cruzi-infected H2-b (MHC-II KO or uMT KO) mice eluted for H2-K*b (Brockman et al., Rapid Commun Mass Spectrom 1999, doi:10.1002/(SICI)1097-0231(19990615)13:11<1024::AID-RCM601>3.0.CO;2-3). #14."
     ms_samples:
       - sample_label: "C57BL/6 heart tissue (Trypanosoma cruzi, H2-Kb)"
         condition: "Trypanosoma cruzi-infected H2-b mouse heart tissue"
@@ -26903,7 +26903,7 @@
     title: "Weak agonist self-peptides promote selection and tuning of virus-specific T cells"
     species: "Mus musculus"
     override: noncancer_cell_line
-    note: "H2-D*b self-peptides eluted from murine 2A9 thymic epithelial cells (Saibil et al., Eur J Immunol 2003, doi:10.1002/eji.200323502). #14."
+    note: "H2-D*b self-peptides eluted from murine 2A9 thymic epithelial cells (Saibil et al., Eur J Immunol 2003, doi:10.1002/eji.200323143). #14."
     ms_samples:
       - sample_label: "2A9 thymic epithelial cells (H2-Db)"
         condition: "unperturbed 2A9 murine thymic epithelial cell line"
@@ -27116,7 +27116,7 @@
     override: cell_line
     arm_resolution: resolved
     arm_resolution_note: "HMy2.C1R HLA-B*27:05 (55 rows) and HLA-B*27:09 (41 rows) transfectants separate cleanly via mhc_restriction and assay_comments."
-    note: "Matched comparison of HLA-B*27:05 and HLA-B*27:09 (D116H) repertoires eluted from HMy2.C1R transfectants (Ramos et al., J Biol Chem 2002, doi:10.1074/jbc.M205470200). #33."
+    note: "Matched comparison of HLA-B*27:05 and HLA-B*27:09 (D116H) repertoires eluted from HMy2.C1R transfectants (Ramos et al., J Biol Chem 2002, doi:10.1074/jbc.M204155200). #33."
     ms_samples:
       - sample_label: "HMy2.C1R (HLA-B*27:05 transfectant)"
         condition: "unperturbed HMy2.C1R transfected with HLA-B*27:05"
@@ -27195,7 +27195,7 @@
     title: "LC MALDI-TOF MS/MS and LC ESI FTMS analyses of HLA-B27 associated peptides isolated from peripheral blood cells"
     species: "Homo sapiens"
     override: healthy
-    note: "Healthy donor peripheral blood mononuclear cells eluted for HLA-B*27:05 (Stodůlková et al., Immunol Lett 2008, doi:10.1016/j.imlet.2007.11.015). #33."
+    note: "Healthy donor peripheral blood mononuclear cells eluted for HLA-B*27:05 (Stodůlková et al., Immunol Lett 2008, doi:10.1016/j.imlet.2007.11.011). #33."
     ms_samples:
       - sample_label: "Healthy donor PBMCs (HLA-B*27:05)"
         condition: "unperturbed healthy donor PBMCs"
@@ -27214,7 +27214,7 @@
     override: ebv_lcl
     arm_resolution: axis_mismatch
     arm_resolution_note: "HOM-2 (45 rows) and JY (43 rows) B-LCLs separate cleanly on cell_name and antigen_processing_comments across shared HLA-I and HLA-II rows; JY and HOM-2 share HLA-C*07:02/DPB1*04:01 in predicted restrictions."
-    note: "Human EBV-LCLs HOM-2 and JY infected with recombinant vaccinia virus expressing Chikungunya structural proteins (Lorente et al., J Proteomics 2019, doi:10.1016/j.jprot.2019.103437). #33."
+    note: "Human EBV-LCLs HOM-2 and JY infected with recombinant vaccinia virus expressing Chikungunya structural proteins (Lorente et al., PLoS Negl Trop Dis 2019, PMC6636782, doi:10.1371/journal.pntd.0007547). #33."
     ms_samples:
       - sample_label: "HOM-2 B-LCL (rVACV-CHIKV, HLA-I & II)"
         condition: "rVACV-CHIKV-infected HOM-2 B-LCL"
@@ -27280,7 +27280,7 @@
     override: cell_line
     arm_resolution: resolved
     arm_resolution_note: "MDA-MB-231 (50 rows, pleural effusion) and UCI-107 (33 rows, ovary) separate cleanly via cell_name and source_tissue."
-    note: "Soluble secreted HLA-Cw4 from MDA-MB-231 breast and UCI-107 ovarian carcinoma lines (Buchsbaum et al., J Biol Chem 2003, doi:10.1074/jbc.M301060200). Paper cites historical designation Cw*0402, which IPD-IMGT/HLA deleted on 1999-06-08 as sequence-identical to C*04:01:01:01 (HLA-C*04:01). #33, #1147."
+    note: "Soluble secreted HLA-Cw4 from MDA-MB-231 breast and UCI-107 ovarian carcinoma lines (Buchsbaum et al., Immunogenetics 2003, doi:10.1007/s00251-003-0570-0). Paper cites historical designation Cw*0402, which IPD-IMGT/HLA deleted on 1999-06-08 as sequence-identical to C*04:01:01:01 (HLA-C*04:01). #33, #1147."
     ms_samples:
       - sample_label: "MDA-MB-231 breast carcinoma (soluble HLA-C*04:01)"
         condition: "MDA-MB-231 cells secreting soluble HLA-C*04:01 (reported Cw*0402)"
@@ -27363,7 +27363,7 @@
     override: cell_line
     arm_resolution: resolved
     arm_resolution_note: "All 74 rows of 721.220-B*27:05 + mouse tapasin (mTpn) vs + human tapasin (hTpn) separate cleanly via antigen_processing_comments discrimination."
-    note: "Tapasin-deficient human 721.220 lymphoblastoid cells reconstituted with HLA-B*27:05 plus either human tapasin (hTpn) or mouse tapasin (mTpn) (Sesma et al., J Biol Chem 2005, doi:10.1074/jbc.M503857200). #33, #1095."
+    note: "Tapasin-deficient human 721.220 lymphoblastoid cells reconstituted with HLA-B*27:05 plus either human tapasin (hTpn) or mouse tapasin (mTpn) (Sesma et al., J Immunol 2005, doi:10.4049/jimmunol.174.12.7833). #33, #1095."
     perturbations:
       - "human vs mouse tapasin (TAPBP) reconstitution in 721.220"
     ms_samples:
@@ -27525,7 +27525,7 @@
     override: cell_line
     arm_resolution: resolved
     arm_resolution_note: "HLA-A*30:01 (32 rows) and HLA-A*30:14L (33 rows) separate cleanly via mhc_restriction."
-    note: "HEK293 cells transfected with soluble HLA-A*30:01 vs disulfide-deficient low-expression HLA-A*30:14L (Hinrichs et al., Haematologica 2010, PMC2913087, doi:10.3324/haematol.2009.019901). #33."
+    note: "HEK293 cells transfected with soluble HLA-A*30:01 vs disulfide-deficient low-expression HLA-A*30:14L (Hinrichs et al., Haematologica 2010, PMC2913087, doi:10.3324/haematol.2009.016089). #33."
     ms_samples:
       - sample_label: "HEK293 (soluble HLA-A*30:01)"
         condition: "HEK293 secreting soluble HLA-A*30:01"
@@ -27766,7 +27766,7 @@
     override: cell_line
     arm_resolution: resolved
     arm_resolution_note: "HMy2.C1R transfectants expressing HLA-B*14:02 (21), HLA-B*14:03 (21), and HLA-B*27:05 (10) separate cleanly via mhc_restriction and assay_comments."
-    note: "HMy2.C1R transfectants expressing HLA-B*14:02, HLA-B*14:03, and HLA-B*27:05 (Merino et al., J Biol Chem 2005, doi:10.1074/jbc.M505013200). #33."
+    note: "HMy2.C1R transfectants expressing HLA-B*14:02, HLA-B*14:03, and HLA-B*27:05 (Merino et al., J Biol Chem 2005, doi:10.1074/jbc.M505641200). #33."
     ms_samples:
       - sample_label: "HMy2.C1R (HLA-B*14:02 transfectant)"
         condition: "unperturbed HMy2.C1R-HLA-B*14:02 transfectant"
@@ -27826,7 +27826,7 @@
     title: "Precise identification and tracking of HMGCR-reactive CD4+ T cells in the target tissue of patients with anti-HMGCR immune-mediated necrotising myopathy"
     species: "Homo sapiens"
     override: activated_apc
-    note: "Human monocyte-derived dendritic cells pulsed with HMGCR autoantigen eluted for HLA-DR (Tiniakou et al., Ann Rheum Dis 2025, doi:10.1136/ard-2024-226705). #33."
+    note: "Human monocyte-derived dendritic cells pulsed with HMGCR autoantigen eluted for HLA-DR (Tiniakou et al., Ann Rheum Dis 2025, PMC11822226, doi:10.1136/ard-2024-225732). #33."
     ms_samples:
       - sample_label: "Human moDCs (HMGCR pulsed, HLA-DR)"
         condition: "HMGCR-pulsed human moDCs"
@@ -27914,7 +27914,7 @@
     title: "Position 45 influences the peptide binding motif of HLA-B*44:08"
     species: "Homo sapiens"
     override: cell_line
-    note: "Soluble HLA-B*44:08 eluted from 721.221 transfectants (Badrinath et al., Immunogenetics 2012, doi:10.1007/s00251-011-0581-x). #33."
+    note: "Soluble HLA-B*44:08 eluted from 721.221 transfectants (Badrinath et al., Immunogenetics 2012, doi:10.1007/s00251-011-0583-z). #33."
     ms_samples:
       - sample_label: "721.221 (soluble HLA-B*44:08)"
         condition: "721.221 cells secreting soluble HLA-B*44:08"
@@ -27934,7 +27934,7 @@
     override: cell_line
     arm_resolution: resolved
     arm_resolution_note: "All 50 rows separate cleanly via assay_comments into proteasome-dependent (31 rows) and proteasome-independent (19 rows) HLA-B*27:05 ligands."
-    note: "HMy2.C1R-HLA-B*27:05 ligands classified by proteasome dependence under epoxomicin/lactacystin proteasome inhibition (Marcilla et al., Mol Cell Proteomics 2007, doi:10.1074/mcp.M600459-MCP200). #33, #1092."
+    note: "HMy2.C1R-HLA-B*27:05 ligands classified by proteasome dependence under epoxomicin/lactacystin proteasome inhibition (Marcilla et al., Mol Cell Proteomics 2007, doi:10.1074/mcp.M600302-MCP200). #33, #1092."
     perturbations:
       - "proteasome inhibition (proteasome-dependent vs independent classification)"
     elution_condition_ids:
@@ -27973,7 +27973,7 @@
     title: "The HLA-DP peptide repertoire from human respiratory syncytial virus is focused on major structural proteins with the exception of the viral polymerase"
     species: "Homo sapiens"
     override: ebv_lcl
-    note: "JY EBV-LCL persistently infected with HRSV Long strain; resolves IEDB 'HLA-DP' on JY to verified HLA-DPA1*01:03/DPB1*02:01;HLA-DPA1*01:03/DPB1*04:01 (Lorente et al., J Proteomics 2020, doi:10.1016/j.jprot.2020.103766). #33."
+    note: "JY EBV-LCL persistently infected with HRSV Long strain; resolves IEDB 'HLA-DP' on JY to verified HLA-DPA1*01:03/DPB1*02:01;HLA-DPA1*01:03/DPB1*04:01 (Lorente et al., J Proteomics 2020, doi:10.1016/j.jprot.2020.103759). #33."
     ms_samples:
       - sample_label: "JY B-LCL (HRSV Long persistent infection, HLA-DP)"
         condition: "HRSV Long-infected JY EBV-LCL"
@@ -28095,7 +28095,7 @@
     title: "Characterization of natural peptide ligands from HLA-DP2: new insights into HLA-DP peptide-binding motifs"
     species: "Homo sapiens"
     override: cell_line
-    note: "Natural peptide ligands eluted from HLA-DP2 (HLA-DPw2) on human B-cell line (Díaz et al., Immunogenetics 2005, doi:10.1007/s00251-004-0747-1). #33."
+    note: "Natural peptide ligands eluted from HLA-DP2 (HLA-DPw2) on human B-cell line (Díaz et al., Immunogenetics 2005, doi:10.1007/s00251-004-0735-5). #33."
     ms_samples:
       - sample_label: "Human B-cell line (HLA-DPw2)"
         condition: "unperturbed HLA-DP2-expressing human B cells"
@@ -28112,7 +28112,7 @@
     title: "CAR T cells based on fully human T cell receptor-mimetic antibodies exhibit potent antitumor activity in vivo"
     species: "Homo sapiens"
     override: cancer_patient
-    note: "HLA-A*02:01 target peptides eluted from primary human tumors (lung, bladder, melanoma) and cancer cell lines (IM-9, U266B1, SCaBER, NCI-H1975) (Salzler et al., Sci Transl Med 2025, doi:10.1126/scitranslmed.adj1512). #33."
+    note: "HLA-A*02:01 target peptides eluted from primary human tumors (lung, bladder, melanoma) and cancer cell lines (IM-9, U266B1, SCaBER, NCI-H1975) (Salzler et al., Sci Transl Med 2025, doi:10.1126/scitranslmed.ado9371). #33."
     rules:
       - condition:
           Culture Condition: "Cell Line / Clone"
@@ -28133,7 +28133,7 @@
     title: "Identification of HLA-DRB1-bound self-peptides following measles virus infection"
     species: "Homo sapiens"
     override: ebv_lcl
-    note: "Homozygous HLA-DRB1*03:01 human EBV-LCL persistently infected with attenuated measles vaccine virus vs sham control (Ovsyannikova et al., J Immunol Methods 2005, doi:10.1016/j.jim.2005.01.008). #33."
+    note: "Homozygous HLA-DRB1*03:01 human EBV-LCL persistently infected with attenuated measles vaccine virus vs sham control (Ovsyannikova et al., J Immunol Methods 2005, doi:10.1016/j.jim.2004.12.020). #33."
     ms_samples:
       - sample_label: "Homozygous HLA-DRB1*03:01 EBV-LCL (+/- measles vaccine virus)"
         condition: "homozygous HLA-DRB1*03:01 EBV-LCL +/- Attenuvax measles virus"
@@ -28150,7 +28150,7 @@
     title: "Shared immunoproteome for ovarian cancer diagnostics and immunotherapy: potential theranostic approach to cancer"
     species: "Homo sapiens"
     override: cell_line
-    note: "Human ovarian adenocarcinoma cell lines SKOV3-A2 and OVCAR3 eluted for HLA-A2 (Philip et al., J Proteome Res 2007, doi:10.1021/pr060677m). #33."
+    note: "Human ovarian adenocarcinoma cell lines SKOV3-A2 and OVCAR3 eluted for HLA-A2 (Philip et al., J Proteome Res 2007, PMC2533805, doi:10.1021/pr0606777). #33."
     ms_samples:
       - sample_label: "SKOV3-A2 & OVCAR3 ovarian carcinoma (HLA-A2)"
         condition: "unperturbed SKOV3-A2 and OVCAR3 ovarian cancer cell lines"

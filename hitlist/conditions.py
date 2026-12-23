@@ -1092,3 +1092,156 @@ def audit_publication_links(
                         f"{supp_expected!r}, not {link.pmcid!r}"
                     )
     return issues
+
+
+_RAW_DOI_RE = re.compile(r"\b10\.\d{4,9}/[^\s,\"'\]]+")
+
+
+@dataclass(frozen=True)
+class SupportingDoiLink:
+    """One explicitly role-marked supporting DOI citation inside a reference string."""
+
+    role: str
+    pmid: int | None
+    doi: str
+
+
+@dataclass(frozen=True)
+class ParsedReferenceDois:
+    """Primary and explicitly role-marked supporting DOI citations in a reference string."""
+
+    primary_dois: tuple[str, ...]
+    supporting_dois: tuple[SupportingDoiLink, ...]
+
+
+def _clean_doi_token(token: str) -> str:
+    while token and (
+        token[-1] in ".,;:"
+        or (token[-1] == ")" and token.count(")") > token.count("("))
+        or (token[-1] == ">" and token.count(">") > token.count("<"))
+    ):
+        token = token[:-1]
+    return token
+
+
+def extract_publication_dois(text: str) -> tuple[str, ...]:
+    """Extract unique DOI tokens from free text, preserving parenthesized/SICI DOIs (#1688).
+
+    Balanced parentheses (``10.1016/s0161-5890(00)00048-1``) and internal
+    semicolons in Wiley SICI DOIs (``>3.0.CO;2-U``) are preserved while
+    trailing sentence punctuation and unmatched closing delimiters are trimmed.
+    """
+    dois: list[str] = []
+    for match in _RAW_DOI_RE.finditer(str(text or "")):
+        token = _clean_doi_token(match.group(0))
+        if token and token not in dois:
+            dois.append(token)
+    return tuple(dois)
+
+
+def parse_reference_publication_dois(reference: str) -> ParsedReferenceDois:
+    """Split a curation reference string into primary vs supporting DOI citations (#1688)."""
+    text = str(reference or "")
+    matches = list(_SUPPORTING_CLAUSE_RE.finditer(text))
+    primary_segment = text[: matches[0].start()] if matches else text
+    primary_dois = extract_publication_dois(primary_segment)
+
+    supporting: list[SupportingDoiLink] = []
+    for idx, match in enumerate(matches):
+        role = match.group(1).strip()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+        body = text[match.end() : end]
+        pmid_matches = list(_PMID_NUM_RE.finditer(body))
+        for doi_match in _RAW_DOI_RE.finditer(body):
+            doi = _clean_doi_token(doi_match.group(0))
+            preceding = [m for m in pmid_matches if m.start() < doi_match.start()]
+            paired_pmid = int(preceding[-1].group(1)) if preceding else None
+            supporting.append(SupportingDoiLink(role=role, pmid=paired_pmid, doi=doi))
+    return ParsedReferenceDois(
+        primary_dois=primary_dois,
+        supporting_dois=tuple(supporting),
+    )
+
+
+def _doi_matches(cited: str, expected: str, *, allow_supplement_suffix: bool) -> bool:
+    cited_cf = cited.casefold()
+    expected_cf = expected.casefold()
+    return cited_cf == expected_cf or (
+        allow_supplement_suffix
+        and re.fullmatch(rf"{re.escape(expected_cf)}\.s\d+", cited_cf) is not None
+    )
+
+
+def audit_publication_dois(
+    records: Iterable[tuple[int, str, str]],
+    *,
+    doi_by_pmid: Mapping[int, str],
+    allow_supplement_suffix: bool = True,
+    allowed_non_parent_dois: Mapping[tuple[int, str], str] | None = None,
+) -> list[str]:
+    """Audit ``(parent_pmid, locator, reference)`` records against pinned NCBI DOIs (#1688).
+
+    Checks both primary DOIs (matched case-insensitively against
+    ``doi_by_pmid[parent_pmid]``, optionally allowing publisher supplement DOIs
+    such as ``<doi>.s001``) and explicitly role-marked supporting DOIs.
+    """
+    allowed_overrides = {
+        (int(pmid), doi.casefold()) for pmid, doi in (allowed_non_parent_dois or {})
+    }
+    issues: list[str] = []
+    for parent_pmid, locator, reference in records:
+        parsed = parse_reference_publication_dois(reference)
+        if parsed.primary_dois:
+            if parent_pmid not in doi_by_pmid:
+                issues.append(
+                    f"PMID {parent_pmid} ({locator}): missing from pinned PMID->DOI map "
+                    f"(cites {parsed.primary_dois})"
+                )
+            else:
+                expected_doi = str(doi_by_pmid[parent_pmid] or "").strip()
+                for doi in parsed.primary_dois:
+                    if (parent_pmid, doi.casefold()) in allowed_overrides:
+                        continue
+                    if not expected_doi:
+                        issues.append(
+                            f"PMID {parent_pmid} ({locator}): cites primary DOI {doi}, "
+                            f"but PMID {parent_pmid} has no DOI in pinned NCBI map"
+                        )
+                    elif not _doi_matches(
+                        doi, expected_doi, allow_supplement_suffix=allow_supplement_suffix
+                    ):
+                        issues.append(
+                            f"PMID {parent_pmid} ({locator}): cites primary DOI {doi}, "
+                            f"expected {expected_doi}"
+                        )
+        for link in parsed.supporting_dois:
+            if not link.role:
+                issues.append(
+                    f"PMID {parent_pmid} ({locator}): supporting DOI {link.doi} has an empty role"
+                )
+            if link.pmid is None:
+                issues.append(
+                    f"PMID {parent_pmid} ({locator}): supporting DOI {link.doi} must name its "
+                    f"paired PMID"
+                )
+                continue
+            if link.pmid == parent_pmid:
+                issues.append(
+                    f"PMID {parent_pmid} ({locator}): supporting DOI {link.doi} repeats parent "
+                    f"PMID {parent_pmid}"
+                )
+            if link.pmid not in doi_by_pmid:
+                issues.append(
+                    f"PMID {parent_pmid} ({locator}): supporting PMID {link.pmid} missing from "
+                    f"pinned PMID->DOI map"
+                )
+            else:
+                supp_expected = str(doi_by_pmid[link.pmid] or "").strip()
+                if not supp_expected or not _doi_matches(
+                    link.doi, supp_expected, allow_supplement_suffix=allow_supplement_suffix
+                ):
+                    issues.append(
+                        f"PMID {parent_pmid} ({locator}): supporting PMID {link.pmid} maps to "
+                        f"DOI {supp_expected!r}, not {link.doi!r}"
+                    )
+    return issues
