@@ -1,5 +1,38 @@
 # Active Hitlist Tasks
 
+## #1639 Integration CI soft deadline and diagnostics retention (2.189.0)
+
+- [x] Compare `Tests/integration` (`51178321737`) vs `Release build` (`51178375793`)
+  timing and resource profiles on the same commit (`a35cdad`): integration CI
+  peaked at 15.54 GB RSS with 1,134,418 major page faults (23m40s; >45m on slow
+  runners) vs 15.39 GB RSS and 300,744 major page faults (14m56s) in Release
+  build, and lacked `-vv`, `--durations`, `release_diagnostics.py`, a soft
+  step deadline before the 45-minute platform kill, or `if: always()` artifact
+  upload.
+- [x] Extend `scripts/release_diagnostics.py` with non-blocking threaded stdout
+  consumption, `--timeout-seconds` (SIGTERM + `--kill-grace-seconds` SIGKILL
+  escalation, clean exit 124), `--heartbeat-seconds` (atomic `heartbeat.json`
+  + live `[diagnostics]` stdout progress), and pytest node / `test.sh` phase
+  tracking.
+- [x] Wire `scripts/release_diagnostics.py` (`--timeout-seconds 2280`,
+  `--heartbeat-seconds 120`), `-vv --durations=25`, cgroup/PSI/dmesg reporting,
+  and `if: always()` `hitlist-integration-diagnostics-*` artifact upload into
+  `.github/workflows/tests.yml` (preserving full `--cov=hitlist` coverage), plus
+  `--timeout-seconds 4920 --heartbeat-seconds 120` in
+  `.github/workflows/release-build.yml` (#1643).
+- [x] Add unit and workflow contract tests in `tests/test_release_diagnostics.py`,
+  bump version to `2.189.0`, run format/lint/tests, merge PR, and publish
+  verified clean-main artifacts to PyPI.
+
+### Review
+
+- `Tests/integration` now terminates cleanly at 38 min inside the 45-min job
+  limit (leaving 7 min for memory/cgroup/dmesg capture and artifact upload) and
+  streams per-test `-vv` output plus 2-minute live memory/swap/last-test
+  heartbeats without relaxing tests or `--cov=hitlist`.
+- `Release build` also gains 2-minute live heartbeats and an 82-min soft deadline
+  inside its 90-min job limit (#1643).
+
 ## #1688 Corpus-wide DOI and journal verification (2.188.0)
 
 - [x] Fetch NCBI PubMed `ArticleIdList`, journal, and publication metadata for all
