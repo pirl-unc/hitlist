@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
+import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
@@ -812,12 +813,25 @@ def assign_lineage_grouped_splits(
     """
     if fractions is None:
         fractions = {"train": 0.8, "val": 0.1, "test": 0.1}
-    if len(fractions) < 2:
-        raise ValueError("Provide at least two target partitions in fractions")
+    if not fractions:
+        raise ValueError("Provide at least one target partition in fractions")
     if any(not isinstance(k, str) or not k for k in fractions):
         raise ValueError("Partition names must be non-empty strings")
-    if any(float(v) <= 0 for v in fractions.values()):
-        raise ValueError("All partition fractions must be positive")
+    parsed_fractions: dict[str, float] = {}
+    for k, v in fractions.items():
+        if isinstance(v, bool):
+            raise ValueError("All partition fractions must be finite non-negative numbers")
+        try:
+            fv = float(v)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("All partition fractions must be finite non-negative numbers") from exc
+        if not math.isfinite(fv) or fv < 0.0:
+            raise ValueError("All partition fractions must be finite non-negative numbers")
+        parsed_fractions[k] = fv
+    active_part_names = [name for name, fv in parsed_fractions.items() if fv > 0.0]
+    if not active_part_names:
+        raise ValueError("At least one partition fraction must be positive")
+    fractions = parsed_fractions
     invalid_axes = set(group_axes) - set(AXES)
     if invalid_axes:
         raise ValueError(f"Unknown lineage group_axes: {sorted(invalid_axes)}")
@@ -948,9 +962,11 @@ def assign_lineage_grouped_splits(
         )
 
     total_obs = sum(c["n_observations"] for c in comp_entries)
-    total_weight = sum(float(v) for v in fractions.values())
+    total_weight = sum(float(fractions[name]) for name in active_part_names)
     part_names = list(fractions.keys())
-    targets = {name: total_obs * (float(fractions[name]) / total_weight) for name in part_names}
+    targets = {
+        name: total_obs * (float(fractions[name]) / total_weight) for name in active_part_names
+    }
     assigned_obs = dict.fromkeys(part_names, 0)
     comp_entries.sort(key=lambda c: (-c["n_observations"], c["hash"]))
 
@@ -962,7 +978,7 @@ def assign_lineage_grouped_splits(
 
     for entry in comp_entries:
         best_part = max(
-            part_names,
+            active_part_names,
             key=lambda name: (
                 (targets[name] - assigned_obs[name]) / max(targets[name], 1e-9),
                 fractions[name],

@@ -1,5 +1,35 @@
 # Active Hitlist Tasks
 
+## #1651 Align training corpus split validation with lineage partition requirements (2.193.0)
+
+- [x] Allow inactive (`0.0`-weight) partitions end-to-end across
+  `assign_lineage_grouped_splits` (`hitlist/split_audit.py`),
+  `export_training_corpus` / `_assign_joint_splits` / `verify_training_corpus`
+  (`hitlist/training_corpus.py`), and `hitlist export training-corpus`
+  (`hitlist/cli_export.py`), while rejecting negative, non-finite, boolean,
+  wrong-length, or non-unit-sum fractions upfront with aligned error messages.
+- [x] Ensure `default_partition` falls back to the highest-weight active
+  partition (never an inactive `0.0` partition), preserve
+  `lineage_registry_sha256` on single-partition splits, and verify active
+  partition membership in `verify_training_corpus`.
+- [x] Add comprehensive unit tests covering `(0, 0, 1)`, `(1, 0, 0)`,
+  `(0, 1, 0)`, `(0.8, 0.0, 0.2)`, `(0.9, 0.1, 0.0)`, invalid fraction errors,
+  CLI parsing, and direct `assign_lineage_grouped_splits` inactive partitions;
+  run `./develop.sh`, `./format.sh`, `./lint.sh`, and tests; open PR, merge,
+  and deploy `2.193.0` to PyPI.
+
+### Review
+
+- Aligned `export_training_corpus`, `assign_lineage_grouped_splits`,
+  `verify_training_corpus`, and `hitlist export training-corpus` around one
+  explicit inactive-partition policy: 3 finite non-negative floats summing to
+  `1.0` where `0.0` disables a partition cleanly across all 5 fact tables,
+  `samples.parquet`, and `split_audit.json`.
+- Replaced hardcoded `"train"` fallback partition defaults with the
+  highest-weight active partition so single-partition and no-train exports
+  (e.g. `(0, 0, 1)`, `(0, 0.3, 0.7)`) never leak rows into an inactive
+  partition.
+
 ## #1665 Reconcile MS observation and training export eligibility for SysteMHC reanalyses (2.192.0)
 
 - [x] Audit all 234,068 `systemhc_atlas` rows across 19 PMIDs in `v13`
