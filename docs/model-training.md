@@ -429,9 +429,23 @@ identified target produce only one redirect. The IEDB locator lists give all
 candidates for the pair. Follow contributor
 relationships to find the actual redirects. In builds from 2.165.0 onward,
 `kim2014_source_lines` and `kim2014_overlap_status` also mark provider rows.
-Use `exclude_benchmark_partitions=["kim2014_public_training"]` to exclude direct
-records, confirmed counterparts, unresolved same-value operators, ties and rounded
-alternatives. Rebuild older bundles to obtain reverse links.
+Use `exclude_benchmark_partitions=["kim2014_public_training"]` (optionally with
+`benchmark_contributors_path=".../observation_contributors.parquet"` for legacy
+frozen bundles lacking reverse-link columns) to exclude direct records,
+confirmed counterparts, unresolved same-value operators, ties, rounded
+alternatives, and contributor-linked provider rows. Rebuild older bundles to
+obtain inline reverse links.
+
+For split-integrity checks on frozen or newly exported affinity tables
+([#1625](https://github.com/pirl-unc/hitlist/issues/1625)), call
+`hitlist.split_audit.audit_benchmark_contributor_splits(affinity_df, contributors_path=...)`.
+`export_training_corpus()` also records this report under
+`benchmark_contributor_audit` inside `split_audit.json`, strictly separate from
+the biological lineage `cross_partition_reuse` list (because shared measurement
+content alone does not establish a shared biological origin). It separates
+ambiguous multi-target/operator-unresolved matches from confirmed redirects and
+verifies whether inline exclusion columns cover every contributor-linked
+observation.
 
 ## Auditing MHCflurry 2.3.0 training sources
 
