@@ -515,6 +515,78 @@ fields:
     distinct_from:
       - assay_temperature_c
 
+  coreceptor:
+    arrow_type: string
+    nullable: true
+    missingness: "Null on non-receptor assays and ambiguous multi-receptor/KIR-negative donor gates; canonical receptor identifier (CD8, CD4, NKG2A_CD94, NKG2C_CD94, KIR2DL2, KIR2DL3, KIR2DS2, LILRB1, LILRB2, etc.) (#1616)"
+    key_scope: effector_receptor_identity
+    raw_views: [processing_assays.parquet, tcell_immunogenicity.parquet]
+    exported_views: [processing_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - receptor_gene
+      - mhc_class
+
+  receptor_gene:
+    arrow_type: string
+    nullable: true
+    missingness: "Null whenever coreceptor is null; semicolon-delimited canonical HGNC gene symbols for the receptor complex (e.g. CD8A;CD8B, KLRC1;KLRD1, KIR2DL2) (#1616)"
+    key_scope: effector_receptor_identity
+    raw_views: [processing_assays.parquet, tcell_immunogenicity.parquet]
+    exported_views: [processing_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - coreceptor
+      - gene_name
+
+  antigen_delivery:
+    arrow_type: string
+    nullable: true
+    missingness: "Null when antigen delivery format is unreported; canonical T-cell stimulation delivery enum (synthetic_peptide, peptide_pool, full_protein, minigene_or_mrna, infected_cell, tumor_or_lysate, pathogen_whole) (#1616)"
+    key_scope: tcell_protocol_covariate
+    raw_views: [tcell_immunogenicity.parquet]
+    exported_views: []
+    read_aliases: []
+    distinct_from:
+      - culture_protocol
+      - apc_context
+
+  culture_protocol:
+    arrow_type: string
+    nullable: true
+    missingness: "Null when in-vitro culture/expansion protocol is unreported; canonical T-cell culture enum (ex_vivo_direct, short_term_restimulation, expanded_tcell_line, tcell_clone, engineered_tcr_reporter) (#1616)"
+    key_scope: tcell_protocol_covariate
+    raw_views: [tcell_immunogenicity.parquet]
+    exported_views: []
+    read_aliases: []
+    distinct_from:
+      - antigen_delivery
+      - in_vivo_exposure
+
+  in_vivo_exposure:
+    arrow_type: string
+    nullable: true
+    missingness: "Null when host in-vivo priming/exposure history is unreported; canonical exposure enum (natural_infection, vaccine, cancer_patient, autoimmune_or_allergy, transplant_allo, healthy_naive, experimental_immunization) (#1616)"
+    key_scope: tcell_protocol_covariate
+    raw_views: [tcell_immunogenicity.parquet]
+    exported_views: []
+    read_aliases: []
+    distinct_from:
+      - culture_protocol
+      - apc_context
+
+  apc_context:
+    arrow_type: string
+    nullable: true
+    missingness: "Null when antigen-presenting cell context is unreported; canonical APC enum (autologous_pbmc, autologous_dc_or_monocyte, autologous_b_lcl, monoallelic_apc, artificial_apc_or_multimer, tumor_cell_line) (#1616)"
+    key_scope: tcell_protocol_covariate
+    raw_views: [tcell_immunogenicity.parquet]
+    exported_views: []
+    read_aliases: []
+    distinct_from:
+      - antigen_delivery
+      - culture_protocol
+
 distinct_role_rules:
   - rule_id: quantitative_ms_sample_id_vs_fk
     fields: [sample_id, ms_sample_id]

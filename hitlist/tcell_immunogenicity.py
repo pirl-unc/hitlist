@@ -40,7 +40,11 @@ import pyarrow.parquet as pq
 
 from .curation_yaml import load_curation_yaml
 from .mhc_genotypes import infer_host_species, resolve_condition_mhc_genotype
-from .species_contexts import classify_effector_receptor_family, resolve_mhc_construct_domains
+from .species_contexts import (
+    classify_effector_receptor_family,
+    resolve_canonical_coreceptor,
+    resolve_mhc_construct_domains,
+)
 from .tcell_assays import (
     CATALOG_PATH,
     SOURCE_VERIFICATION_MODES,
@@ -160,6 +164,7 @@ IMMUNOGENICITY_COLUMNS = (
     "cedar_mutation_raw",
     "antigen_format",
     "antigen_delivery_mode",
+    "antigen_delivery",
     "antigen_category",
     "epitope_source_organism",
     "epitope_source_organism_iri",
@@ -177,14 +182,17 @@ IMMUNOGENICITY_COLUMNS = (
     "reported_response_frequency_pct",
     "in_vivo_process_type",
     "in_vivo_process_type_raw",
+    "in_vivo_exposure",
     "disease_context",
     "in_vitro_process_type",
     "in_vitro_process_type_raw",
+    "culture_protocol",
     "effector_repertoire_type",
     "effector_tcr_name",
     "effector_cell_name",
     "effector_culture_condition",
     "apc_lineage",
+    "apc_context",
     "apc_name",
     "apc_culture_condition",
     "mhc_allele",
@@ -208,6 +216,8 @@ IMMUNOGENICITY_COLUMNS = (
     "is_chimeric_stalk",
     "effector_species",
     "effector_receptor_family",
+    "coreceptor",
+    "receptor_gene",
     "host_name",
     "source_assay_id",
     "source_dataset",
@@ -435,6 +445,88 @@ def classify_apc_lineage(apc_name: str) -> str:
     ):
         return "tumor_cell"
     return "other"
+
+
+def classify_antigen_delivery(
+    *,
+    assay_family: str,
+    antigen_delivery_mode: str,
+) -> str | None:
+    """Map T-cell assay delivery evidence to canonical nullable ``antigen_delivery`` (#1616)."""
+    if assay_family == "pmhc_multimer":
+        return "preformed_pmhc_multimer"
+    mapping = {
+        "endogenous_processed": "endogenous",
+        "exogenous_peptide": "exogenous_peptide",
+        "whole_protein_or_organism": "whole_protein_or_organism",
+    }
+    return mapping.get(antigen_delivery_mode)
+
+
+def classify_culture_protocol(
+    *,
+    repertoire_type: str,
+    in_vitro_process_raw: str,
+    in_vitro_process_type: str,
+    effector_culture_condition: str,
+) -> str | None:
+    """Map explicit culture/priming evidence to canonical nullable ``culture_protocol`` (#1616)."""
+    if repertoire_type == "tcr_clone_or_transduced":
+        return "clone_or_hybridoma"
+    if in_vitro_process_type == "primary_induction_in_vitro":
+        return "in_vitro_primed"
+    if in_vitro_process_type == "restimulation_in_vitro":
+        return "in_vitro_restimulated"
+    cond = f"{in_vitro_process_raw or ''} {effector_culture_condition or ''}".casefold()
+    if "direct ex vivo" in cond or "ex vivo" in cond:
+        return "direct_ex_vivo"
+    return None
+
+
+def classify_in_vivo_exposure(in_vivo_process_type: str) -> str | None:
+    """Map explicit in-vivo exposure context to canonical nullable ``in_vivo_exposure`` (#1616)."""
+    mapping = {
+        "no_immunization": "healthy_naive",
+        "infectious_disease": "infection",
+        "vaccination": "vaccination",
+        "cancer": "cancer",
+        "autoimmunity": "autoimmunity",
+        "allergy": "allergy",
+        "environmental_exposure": "environmental_exposure",
+        "administration_in_vivo": "in_vivo_administration",
+    }
+    return mapping.get(in_vivo_process_type)
+
+
+def classify_apc_context(
+    *,
+    assay_family: str,
+    apc_lineage: str,
+    apc_name: str,
+) -> str | None:
+    """Map explicit APC context to canonical nullable ``apc_context`` (#1616)."""
+    raw_name = (apc_name or "").strip().casefold()
+    if assay_family == "pmhc_multimer" and not raw_name:
+        return "none_multimer"
+    if not raw_name or apc_lineage == "unreported":
+        return None
+    if apc_lineage == "t2":
+        return "t2_tap_deficient"
+    if apc_lineage == "dc":
+        if "monocyte" in raw_name or "modc" in raw_name or "mo-dc" in raw_name:
+            return "modc"
+        return "dc"
+    if apc_lineage == "pbmc":
+        return "pbmc"
+    if apc_lineage == "ebv_lcl":
+        return "b_lcl"
+    if apc_lineage in {"k562", "c1r"} or "monoallelic" in raw_name:
+        return "monoallelic_line"
+    if apc_lineage == "tumor_cell":
+        return "tumor_target"
+    if apc_lineage in {"splenocyte", "macrophage", "monocyte", "b_cell"}:
+        return apc_lineage
+    return None
 
 
 def classify_antigen_category(
@@ -678,6 +770,30 @@ def iter_tcell_immunogenicity_assays(
             response_measured=metadata["response_measured"],
             reported_mhc_name=cells["MHC Restriction | Name"],
         )
+        coreceptor, receptor_gene = resolve_canonical_coreceptor(
+            effector_receptor_family=effector_receptor,
+            effector_cell_name=metadata["effector_cell_name"],
+            effector_tcr_name=tcr_name,
+            effector_culture_condition=metadata["effector_culture_condition"],
+            assay_method=metadata["assay_method"],
+            response_measured=metadata["response_measured"],
+        )
+        antigen_delivery = classify_antigen_delivery(
+            assay_family=family,
+            antigen_delivery_mode=delivery_mode,
+        )
+        culture_protocol = classify_culture_protocol(
+            repertoire_type=repertoire_type,
+            in_vitro_process_raw=in_vitro_raw,
+            in_vitro_process_type=in_vitro_norm,
+            effector_culture_condition=metadata["effector_culture_condition"],
+        )
+        in_vivo_exposure = classify_in_vivo_exposure(in_vivo_norm)
+        apc_context = classify_apc_context(
+            assay_family=family,
+            apc_lineage=apc_lineage,
+            apc_name=metadata["apc_name"],
+        )
         yield {
             "example_id": f"iedb:tcell:{metadata['source_assay_id']}",
             "example_unit": "assay",
@@ -703,6 +819,7 @@ def iter_tcell_immunogenicity_assays(
                 else "indirect_or_processed_antigen"
             ),
             "antigen_delivery_mode": delivery_mode,
+            "antigen_delivery": antigen_delivery,
             "antigen_category": antigen_category,
             "epitope_source_organism": cells.get("Epitope | Source Organism", ""),
             "epitope_source_organism_iri": cells["Epitope | Source Organism IRI"],
@@ -722,14 +839,17 @@ def iter_tcell_immunogenicity_assays(
             ),
             "in_vivo_process_type": in_vivo_norm,
             "in_vivo_process_type_raw": in_vivo_raw,
+            "in_vivo_exposure": in_vivo_exposure,
             "disease_context": disease_raw,
             "in_vitro_process_type": in_vitro_norm,
             "in_vitro_process_type_raw": in_vitro_raw,
+            "culture_protocol": culture_protocol,
             "effector_repertoire_type": repertoire_type,
             "effector_tcr_name": tcr_name,
             "effector_cell_name": metadata["effector_cell_name"],
             "effector_culture_condition": metadata["effector_culture_condition"],
             "apc_lineage": apc_lineage,
+            "apc_context": apc_context,
             "apc_name": metadata["apc_name"],
             "apc_culture_condition": metadata["apc_culture_condition"],
             "mhc_allele": resolved_mhc.experimental_mhc_allele,
@@ -753,6 +873,8 @@ def iter_tcell_immunogenicity_assays(
             "is_chimeric_stalk": mhc_domains.is_chimeric_stalk,
             "effector_species": host_species,
             "effector_receptor_family": effector_receptor,
+            "coreceptor": coreceptor,
+            "receptor_gene": receptor_gene,
             "host_name": metadata["host_name"],
             "source_assay_id": metadata["source_assay_id"],
             "source_dataset": "IEDB",

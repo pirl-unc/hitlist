@@ -576,3 +576,241 @@ def classify_effector_receptor_family(
     if any(tok in mhc_upper for tok in ("MR1", "CD1A", "CD1B", "CD1C", "CD1D")):
         return "tcr_dn"
     return "unknown"
+
+
+#: Canonical interacting coreceptor / innate receptor enum across NK/KIR/LILRB & T-cell tables (#1616).
+CANONICAL_CORECEPTOR_VALUES: frozenset[str] = frozenset(
+    {
+        "CD8",
+        "CD4",
+        "NKG2A_CD94",
+        "NKG2C_CD94",
+        "KIR2DL1",
+        "KIR2DL2",
+        "KIR2DL3",
+        "KIR2DS1",
+        "KIR2DS2",
+        "KIR2DS4",
+        "KIR3DL1",
+        "KIR3DS1",
+        "LILRB1",
+        "LILRB2",
+    }
+)
+
+#: Canonical HGNC gene symbol(s) corresponding to each :data:`CANONICAL_CORECEPTOR_VALUES` entry.
+CORECEPTOR_RECEPTOR_GENE_MAP: dict[str, str] = {
+    "CD8": "CD8A;CD8B",
+    "CD4": "CD4",
+    "NKG2A_CD94": "KLRC1;KLRD1",
+    "NKG2C_CD94": "KLRC2;KLRD1",
+    "KIR2DL1": "KIR2DL1",
+    "KIR2DL2": "KIR2DL2",
+    "KIR2DL3": "KIR2DL3",
+    "KIR2DS1": "KIR2DS1",
+    "KIR2DS2": "KIR2DS2",
+    "KIR2DS4": "KIR2DS4",
+    "KIR3DL1": "KIR3DL1",
+    "KIR3DS1": "KIR3DS1",
+    "LILRB1": "LILRB1",
+    "LILRB2": "LILRB2",
+}
+
+_CANONICAL_CORECEPTOR_LOOKUP: dict[str, str] = {
+    **{k.casefold(): k for k in CANONICAL_CORECEPTOR_VALUES},
+    "nkg2a:cd94": "NKG2A_CD94",
+    "cd94/nkg2a": "NKG2A_CD94",
+    "cd94-nkg2a": "NKG2A_CD94",
+    "nkg2a": "NKG2A_CD94",
+    "klrc1": "NKG2A_CD94",
+    "nkg2c:cd94": "NKG2C_CD94",
+    "cd94/nkg2c": "NKG2C_CD94",
+    "cd94-nkg2c": "NKG2C_CD94",
+    "nkg2c": "NKG2C_CD94",
+    "klrc2": "NKG2C_CD94",
+    "ilt2": "LILRB1",
+    "ilt-2": "LILRB1",
+    "cd85j": "LILRB1",
+    "ilt4": "LILRB2",
+    "ilt-4": "LILRB2",
+    "cd85d": "LILRB2",
+    "tcr_cd8": "CD8",
+    "tcr_cd4": "CD4",
+}
+
+_KIR_GENE_RE = re.compile(r"\b(KIR[23]D[LS]\d+)\b", re.IGNORECASE)
+_KIR_PREFIX_RE = re.compile(r"^(KIR[23]D[LS]\d+)(?:_|$)", re.IGNORECASE)
+_KIR_GATE_TOKEN_RE = re.compile(r"(?:KIR)?([23]D[LS]\d+)([+-])", re.IGNORECASE)
+
+
+def _normalize_single_canonical_receptor(raw: str) -> str | None:
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return None
+    hit = _CANONICAL_CORECEPTOR_LOOKUP.get(cleaned.casefold())
+    if hit is not None:
+        return hit
+    pm = _KIR_PREFIX_RE.match(cleaned)
+    if pm:
+        cand = pm.group(1).upper()
+        if cand in CANONICAL_CORECEPTOR_VALUES:
+            return cand
+    return None
+
+
+def resolve_canonical_coreceptor(
+    *,
+    effector_receptor_family: str = "",
+    effector_receptor_name: str = "",
+    active_machinery: str = "",
+    perturbation_target: str = "",
+    effector_cell_name: str = "",
+    effector_tcr_name: str = "",
+    effector_culture_condition: str = "",
+    assay_method: str = "",
+    response_measured: str = "",
+) -> tuple[str | None, str | None]:
+    """Resolve canonical ``(coreceptor, receptor_gene)`` strictly from explicit evidence (#1616).
+
+    Returns ``(None, None)`` when receptor/coreceptor identity is genuinely
+    unreported, multi-receptor/ambiguous (e.g. dual-positive KIR gates or
+    KIR-negative controls), or unmapped — never guessing ``CD8``/``CD4`` from
+    MHC class alone.
+    """
+    # 1. Explicit canonical effector_receptor_name takes highest precedence.
+    explicit = _normalize_single_canonical_receptor(effector_receptor_name)
+    if explicit is not None:
+        return explicit, CORECEPTOR_RECEPTOR_GENE_MAP[explicit]
+
+    fam = (effector_receptor_family or "").strip().casefold()
+    if fam in {"nkg2a_cd94", "nkg2c_cd94", "lilrb1", "lilrb2", "tcr_cd8", "tcr_cd4"}:
+        canon = _CANONICAL_CORECEPTOR_LOOKUP[fam]
+        return canon, CORECEPTOR_RECEPTOR_GENE_MAP[canon]
+
+    # 2. KIR resolution from explicit single-KIR perturbation target, single-positive flow gate,
+    #    or unambiguous single-KIR active_machinery (never collapsing dual-positive or negative gates).
+    if fam == "kir" or (perturbation_target and "kir" in perturbation_target.casefold()):
+        pt = (perturbation_target or "").strip()
+        if pt:
+            gate_matches = _KIR_GATE_TOKEN_RE.findall(pt)
+            if gate_matches:
+                positives = sorted(
+                    {
+                        f"KIR{tok.upper()}"
+                        for tok, sign in gate_matches
+                        if sign == "+" and f"KIR{tok.upper()}" in CANONICAL_CORECEPTOR_VALUES
+                    }
+                )
+                if len(positives) == 1:
+                    return positives[0], CORECEPTOR_RECEPTOR_GENE_MAP[positives[0]]
+                return None, None
+            from_pt = _normalize_single_canonical_receptor(pt)
+            if from_pt is not None:
+                return from_pt, CORECEPTOR_RECEPTOR_GENE_MAP[from_pt]
+
+        if active_machinery:
+            mach_kirs = sorted(
+                {
+                    m.upper()
+                    for m in _KIR_GENE_RE.findall(active_machinery)
+                    if m.upper() in CANONICAL_CORECEPTOR_VALUES
+                }
+            )
+            if len(mach_kirs) == 1:
+                return mach_kirs[0], CORECEPTOR_RECEPTOR_GENE_MAP[mach_kirs[0]]
+            if len(mach_kirs) > 1:
+                return None, None
+
+    # 3. Free-text explicit receptor / coreceptor mention (T-cell or innate assay metadata).
+    text = " ".join(
+        part.strip()
+        for part in (
+            effector_cell_name,
+            effector_tcr_name,
+            effector_culture_condition,
+            assay_method,
+            response_measured,
+        )
+        if part and part.strip()
+    )
+    if text:
+        text_kirs = sorted(
+            {
+                m.upper()
+                for m in _KIR_GENE_RE.findall(text)
+                if m.upper() in CANONICAL_CORECEPTOR_VALUES
+            }
+        )
+        if len(text_kirs) == 1:
+            return text_kirs[0], CORECEPTOR_RECEPTOR_GENE_MAP[text_kirs[0]]
+        if len(text_kirs) > 1:
+            return None, None
+        inferred_fam = classify_effector_receptor_family(
+            effector_cell_name=effector_cell_name,
+            effector_tcr_name=effector_tcr_name,
+            effector_culture_condition=effector_culture_condition,
+            assay_method=assay_method,
+            response_measured=response_measured,
+        )
+        if inferred_fam in {"nkg2a_cd94", "nkg2c_cd94", "lilrb1", "lilrb2", "tcr_cd8", "tcr_cd4"}:
+            canon = _CANONICAL_CORECEPTOR_LOOKUP[inferred_fam]
+            return canon, CORECEPTOR_RECEPTOR_GENE_MAP[canon]
+    return None, None
+
+
+def attach_canonical_coreceptor_columns(frame: pd.DataFrame) -> pd.DataFrame:
+    """Populate nullable ``coreceptor`` and ``receptor_gene`` columns in place (#1616)."""
+    import pandas as pd
+
+    for col in ("coreceptor", "receptor_gene"):
+        if col not in frame.columns:
+            frame[col] = pd.Series(pd.NA, index=frame.index, dtype="string")
+        else:
+            raw_s = frame[col].astype("string")
+            frame[col] = raw_s.where(raw_s.fillna("").str.strip().ne(""), None)
+    if frame.empty:
+        return frame
+    needs = frame["coreceptor"].isna() | frame["receptor_gene"].isna()
+    if not needs.any():
+        return frame
+    sub = frame.loc[needs]
+
+    def _s(col_name: str) -> list[str]:
+        if col_name not in sub.columns:
+            return [""] * len(sub)
+        return sub[col_name].astype("string").fillna("").tolist()
+
+    keys = list(
+        zip(
+            _s("effector_receptor_family"),
+            _s("effector_receptor_name"),
+            _s("active_machinery"),
+            _s("perturbation_target"),
+            strict=True,
+        )
+    )
+    cache_map = {
+        k: resolve_canonical_coreceptor(
+            effector_receptor_family=k[0],
+            effector_receptor_name=k[1],
+            active_machinery=k[2],
+            perturbation_target=k[3],
+        )
+        for k in set(keys)
+    }
+    pairs = [cache_map[k] for k in keys]
+    frame.loc[needs, "coreceptor"] = frame.loc[needs, "coreceptor"].combine_first(
+        pd.Series(
+            [p[0] if p[0] is not None else pd.NA for p in pairs],
+            index=sub.index,
+            dtype="string",
+        )
+    )
+    frame.loc[needs, "receptor_gene"] = frame.loc[needs, "receptor_gene"].combine_first(
+        pd.Series(
+            [p[1] if p[1] is not None else pd.NA for p in pairs],
+            index=sub.index,
+            dtype="string",
+        )
+    )
+    return frame
