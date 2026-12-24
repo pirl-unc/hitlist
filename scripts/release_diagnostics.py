@@ -24,8 +24,15 @@ from pathlib import Path
 from typing import Any
 
 _TEST_NODE_RE = re.compile(r"\b(tests/[^\s]+\.py::[^\s]+)")
+_TEST_FILE_RE = re.compile(r"\b(tests/[^\s]+\.py)\b")
 _TEST_OUTCOME_RE = re.compile(r"\b(PASSED|FAILED|SKIPPED|XFAIL|XPASS|ERROR)\b")
 _PHASE_RE = re.compile(r"\[test\.sh\]\s+Resource profile for '([^']+)'")
+_BANNER_PHASES = (
+    ("==> Running lint checks", "lint"),
+    ("==> Running tests", "tests"),
+    ("==> Building distribution", "build"),
+    ("==> Verifying distribution license metadata", "license"),
+)
 
 
 def snapshot() -> dict[str, Any]:
@@ -93,20 +100,35 @@ def write_json(path: Path, value: Any) -> None:
     os.replace(tmp_path, path)
 
 
-def _update_progress(state: dict[str, Any], line: str, elapsed: float) -> None:
+def _update_progress(state: dict[str, Any], line: str, elapsed: float) -> str | None:
     stripped = line.strip()
     if not stripped:
-        return
+        return None
     state["last_output_line"] = stripped[:500]
     state["last_output_elapsed_seconds"] = round(elapsed, 2)
+    new_phase: str | None = None
     phase_match = _PHASE_RE.search(stripped)
     if phase_match:
-        state["current_phase"] = phase_match.group(1)
+        new_phase = phase_match.group(1)
+    else:
+        for prefix, phase_name in _BANNER_PHASES:
+            if prefix in stripped:
+                new_phase = phase_name
+                break
+    phase_changed: str | None = None
+    if new_phase is not None and new_phase != state["current_phase"]:
+        state["current_phase"] = new_phase
+        phase_changed = new_phase
     node_match = _TEST_NODE_RE.search(stripped)
     if node_match:
         state["last_test"] = node_match.group(1)
         if _TEST_OUTCOME_RE.search(stripped):
             state["n_tests_completed"] += 1
+    else:
+        file_match = _TEST_FILE_RE.search(stripped)
+        if file_match and not stripped.startswith("[test.sh]"):
+            state["last_test"] = file_match.group(1)
+    return phase_changed
 
 
 def _terminate_process_group(
@@ -169,6 +191,7 @@ def run_gate(
         "timeout_signals_sent": [],
         "heartbeat_count": 0,
         "last_heartbeat": None,
+        "phase_history": [],
         "before": snapshot(),
         "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
         "workflow_run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
@@ -176,7 +199,19 @@ def run_gate(
     }
     receipt_path = directory / "gate.json"
     heartbeat_path = directory / "heartbeat.json"
+    phase_path = directory / "phase.json"
     write_json(receipt_path, receipt)
+    write_json(
+        phase_path,
+        {
+            "status": "running",
+            "current_phase": None,
+            "elapsed_seconds": 0.0,
+            "progress": dict(progress),
+            "memory_summary": summarize_memory(receipt["before"]),
+            "phase_history": [],
+        },
+    )
     started = time.monotonic()
     process: subprocess.Popen[str] | None = None
     previous: dict[int, Any] = {}
@@ -219,7 +254,36 @@ def run_gate(
             def emit_line(line: str) -> None:
                 log.write(line)
                 print(line, end="", flush=True)
-                _update_progress(progress, line, time.monotonic() - started)
+                elapsed = time.monotonic() - started
+                changed_phase = _update_progress(progress, line, elapsed)
+                if changed_phase is not None:
+                    snap = snapshot()
+                    mem = summarize_memory(snap)
+                    entry = {
+                        "phase": changed_phase,
+                        "timestamp": snap["timestamp"],
+                        "elapsed_seconds": round(elapsed, 2),
+                        "memory_summary": mem,
+                        "last_test": progress["last_test"],
+                        "n_tests_completed": progress["n_tests_completed"],
+                    }
+                    receipt["phase_history"].append(entry)
+                    receipt["progress"] = dict(progress)
+                    write_json(
+                        phase_path,
+                        {
+                            "status": "running",
+                            "current_phase": changed_phase,
+                            "elapsed_seconds": round(elapsed, 2),
+                            "progress": dict(progress),
+                            "memory_summary": mem,
+                            "phase_history": list(receipt["phase_history"]),
+                        },
+                    )
+                    write_json(receipt_path, receipt)
+                    log.flush()
+                    with contextlib.suppress(OSError):
+                        os.fsync(log.fileno())
 
             def drain(wait_budget: float) -> None:
                 nonlocal eof_seen
@@ -290,6 +354,18 @@ def run_gate(
                         "snapshot": snap,
                     }
                     write_json(heartbeat_path, hb)
+                    write_json(
+                        phase_path,
+                        {
+                            "status": "running",
+                            "current_phase": progress["current_phase"],
+                            "elapsed_seconds": elapsed,
+                            "seconds_since_last_output": idle,
+                            "progress": dict(progress),
+                            "memory_summary": mem,
+                            "phase_history": list(receipt["phase_history"]),
+                        },
+                    )
                     receipt["heartbeat_count"] += 1
                     receipt["last_heartbeat"] = {
                         "elapsed_seconds": elapsed,
@@ -308,6 +384,9 @@ def run_gate(
                         f"mem={mem or '-'}\n"
                     )
                     log.write(hb_line)
+                    log.flush()
+                    with contextlib.suppress(OSError):
+                        os.fsync(log.fileno())
                     print(hb_line, end="", flush=True)
                     while next_heartbeat <= now:
                         next_heartbeat += heartbeat_seconds
@@ -362,6 +441,17 @@ def run_gate(
             "peak_process_rss_bytes": usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024),
             "rss_scope": "largest child process high-water mark; not simultaneous tree total",
         }
+        write_json(
+            phase_path,
+            {
+                "status": receipt["status"],
+                "current_phase": progress["current_phase"],
+                "elapsed_seconds": receipt["wall_seconds"],
+                "progress": dict(progress),
+                "memory_summary": summarize_memory(receipt["after"]),
+                "phase_history": list(receipt["phase_history"]),
+            },
+        )
         write_json(receipt_path, receipt)
 
 

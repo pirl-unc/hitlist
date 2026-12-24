@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/release-build.yml
+      - .github/workflows/netmhcstabpan-stability.yml
       - .github/workflows/perturbation-quantities.yml
       - hitlist/perturbation_*.py
       - hitlist/data/evidence_revisions/perturbation_quantities.json
@@ -133,6 +134,7 @@ jobs:
       # to main; skip redundant --cov tracing here to cut release wall-clock ~2x.
       TEST_SH_NO_COV: "1"
       PYTEST_ADDOPTS: "-ra"
+      PYTHONUNBUFFERED: "1"
       CORPUS_VERSION: v13
       CORPUS_MANIFEST_SHA256: 773252f7cb3e5b114e6f5a78126a227d6ed53060c0755e7e527c38ebe8ded9d1
     steps:
@@ -194,18 +196,61 @@ jobs:
           free -h
           swapon --show
 
-      - name: Format, test and build the release artifacts
+      - name: Format, lint, and unit gate
         run: |
           ./format.sh
-          ruff check scripts/release_artifacts.py scripts/ci_corpus.py
-          ruff format --check scripts/release_artifacts.py scripts/ci_corpus.py
+          ruff check scripts/release_artifacts.py scripts/release_diagnostics.py scripts/ci_corpus.py
+          ruff format --check scripts/release_artifacts.py scripts/release_diagnostics.py scripts/ci_corpus.py
           test -z "$(git status --porcelain --untracked-files=no)"
-          python scripts/release_diagnostics.py "$RUNNER_TEMP/release-diagnostics" \
-            --timeout-seconds 4920 \
+          # Run format/lint and the non-integration unit phase first, then upload
+          # a durable off-runner checkpoint before the heavy full-corpus integration
+          # phase starts so sudden runner loss retains last-known phase and memory
+          # evidence even if post-steps never execute (#1643).
+          python scripts/release_diagnostics.py "$RUNNER_TEMP/release-diagnostics/unit" \
+            --timeout-seconds 1800 \
             --heartbeat-seconds 120 \
-            -- ./deploy.sh --build-only
-          twine check dist/*.whl dist/*.tar.gz
-          python scripts/release_artifacts.py write dist --corpus-dir "$HITLIST_DATA_DIR"
+            -- bash -euo pipefail -c './lint.sh && TEST_SH_MEMORY_RETRY_DELAY_SECONDS=120 ./test.sh --retry-memory'
+
+      - name: Checkpoint pre-integration diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hitlist-release-diagnostics-pre-integration-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-diagnostics/unit/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Integration gate
+        run: |
+          python scripts/release_diagnostics.py "$RUNNER_TEMP/release-diagnostics/integration" \
+            --timeout-seconds 3300 \
+            --heartbeat-seconds 120 \
+            -- env TEST_SH_MEMORY_RETRY_DELAY_SECONDS=120 ./test.sh --integration-only --retry-memory --durations=25
+
+      - name: Checkpoint integration diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hitlist-release-diagnostics-integration-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-diagnostics/integration/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Build and verify release artifacts
+        run: |
+          python scripts/release_diagnostics.py "$RUNNER_TEMP/release-diagnostics/build" \
+            --timeout-seconds 600 \
+            --heartbeat-seconds 120 \
+            -- bash -euo pipefail -c '
+              echo "==> Building distribution..."
+              rm -f dist/*
+              python -m build
+              echo "==> Verifying distribution license metadata..."
+              python scripts/check_distribution_license.py dist
+              ls -lh dist/
+              twine check dist/*.whl dist/*.tar.gz
+              python scripts/release_artifacts.py write dist --corpus-dir "$HITLIST_DATA_DIR"
+            '
 
       - name: Report memory state after the release gate
         if: always()

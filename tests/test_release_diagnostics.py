@@ -217,10 +217,80 @@ def test_ci_integration_and_release_workflows_wire_soft_deadline_and_diagnostics
     rel_wf = yaml.safe_load((ROOT / ".github/workflows/release-build.yml").read_text())
     build = rel_wf["jobs"]["build"]
     build_job_seconds = int(build["timeout-minutes"]) * 60
-    build_step = next(
-        s for s in build["steps"] if s.get("name") == "Format, test and build the release artifacts"
+    assert build["env"]["PYTHONUNBUFFERED"] == "1"
+
+    steps = build["steps"]
+    step_names = [s.get("name") for s in steps]
+    unit_idx = step_names.index("Format, lint, and unit gate")
+    pre_cp_idx = step_names.index("Checkpoint pre-integration diagnostics")
+    integ_idx = step_names.index("Integration gate")
+    integ_cp_idx = step_names.index("Checkpoint integration diagnostics")
+    build_idx = step_names.index("Build and verify release artifacts")
+    assert unit_idx < pre_cp_idx < integ_idx < integ_cp_idx < build_idx
+
+    # Durable off-runner checkpoints must run after each major phase before
+    # entering the next risky phase so sudden runner loss retains evidence (#1643).
+    assert steps[pre_cp_idx].get("if") == "always()"
+    assert "upload-artifact" in steps[pre_cp_idx].get("uses", "")
+    assert steps[integ_cp_idx].get("if") == "always()"
+    assert "upload-artifact" in steps[integ_cp_idx].get("uses", "")
+
+    total_soft_seconds = 0
+    for idx in (unit_idx, integ_idx, build_idx):
+        cmd = steps[idx]["run"]
+        assert "scripts/release_diagnostics.py" in cmd
+        m_timeout = re.search(r"--timeout-seconds\s+(\d+)", cmd)
+        m_hb = re.search(r"--heartbeat-seconds\s+(\d+)", cmd)
+        assert m_timeout is not None and int(m_timeout.group(1)) > 0
+        assert m_hb is not None and int(m_hb.group(1)) > 0
+        assert int(m_timeout.group(1)) < build_job_seconds - 180
+        total_soft_seconds += int(m_timeout.group(1))
+    # Integration gate must preserve --integration-only and full artifact verification.
+    assert "./lint.sh" in steps[unit_idx]["run"]
+    assert "./test.sh --retry-memory" in steps[unit_idx]["run"]
+    assert "./test.sh --integration-only --retry-memory" in steps[integ_idx]["run"]
+    assert "python -m build" in steps[build_idx]["run"]
+    assert "check_distribution_license.py" in steps[build_idx]["run"]
+    assert "twine check" in steps[build_idx]["run"]
+    assert "release_artifacts.py write" in steps[build_idx]["run"]
+    assert total_soft_seconds > 0
+
+
+def test_gate_tracks_phase_transitions_and_writes_phase_json(tmp_path):
+    """Phase transitions write durable phase.json and ordered phase_history (#1643)."""
+    child_code = (
+        "print('==> Running lint checks...', flush=True)\n"
+        "print(\"[test.sh] Resource profile for 'not integration'\", flush=True)\n"
+        "print('tests/test_sample.py .... [ 50%]', flush=True)\n"
+        "print(\"[test.sh] Resource profile for 'integration'\", flush=True)\n"
+        "print('tests/test_integ.py::test_full PASSED [100%]', flush=True)\n"
+        "print('==> Building distribution...', flush=True)\n"
+        "print('==> Verifying distribution license metadata...', flush=True)\n"
     )
-    m_rel_timeout = re.search(r"--timeout-seconds\s+(\d+)", build_step["run"])
-    m_rel_hb = re.search(r"--heartbeat-seconds\s+(\d+)", build_step["run"])
-    assert m_rel_timeout is not None and int(m_rel_timeout.group(1)) < build_job_seconds - 180
-    assert m_rel_hb is not None and int(m_rel_hb.group(1)) > 0
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(tmp_path), "--", sys.executable, "-c", child_code],
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode == 0
+    receipt = json.loads((tmp_path / "gate.json").read_text())
+    phase_doc = json.loads((tmp_path / "phase.json").read_text())
+    phases = [entry["phase"] for entry in receipt["phase_history"]]
+    assert phases == ["lint", "not integration", "integration", "build", "license"]
+    assert receipt["progress"]["current_phase"] == "license"
+    assert receipt["progress"]["last_test"] == "tests/test_integ.py::test_full"
+    assert receipt["progress"]["n_tests_completed"] == 1
+    assert phase_doc["status"] == "success"
+    assert phase_doc["current_phase"] == "license"
+    assert [entry["phase"] for entry in phase_doc["phase_history"]] == phases
+
+
+def test_source_qualification_workflows_bound_integration_memory_budget():
+    """Source-only workflows on ubuntu-latest must not inherit the 14 GiB full-corpus guard (#1696)."""
+    for workflow_name in ("netmhcstabpan-stability.yml", "perturbation-quantities.yml"):
+        wf = yaml.safe_load((ROOT / ".github/workflows" / workflow_name).read_text())
+        env = wf["jobs"]["source"]["env"]
+        assert "INTEGRATION_PER_WORKER_GB" in env, workflow_name
+        budget = float(env["INTEGRATION_PER_WORKER_GB"])
+        assert 0 < budget <= 8, (workflow_name, budget)

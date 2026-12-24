@@ -1,5 +1,46 @@
 # Active Hitlist Tasks
 
+## #1696 and #1643 CI and clean-main release reliability (2.195.0)
+
+- [x] Fix `#1696` (and the identical latent flake in
+  `.github/workflows/perturbation-quantities.yml`): set
+  `INTEGRATION_PER_WORKER_GB: "4"` on both source-only qualification workflows
+  so `ubuntu-latest` (~13.9–14.3 GiB `MemAvailable`) does not abort a ~355 MB
+  qualification test against the 14 GiB full-corpus guard.
+- [x] Fix `#1643`: add `--integration-only` to `test.sh` (preserving the full
+  integration memory preflight guard, `-vv`, and worker cap), add durable
+  `phase.json` / `phase_history` tracking and `fsync` on phase transitions and
+  heartbeats in `scripts/release_diagnostics.py`, set `PYTHONUNBUFFERED: "1"`
+  in `.github/workflows/release-build.yml`, and checkpoint off-runner
+  diagnostics artifacts after `Format, lint, and unit gate` and after
+  `Integration gate` so sudden runner loss retains last-known phase and
+  resource evidence while keeping every lint, unit, integration, license,
+  `twine check`, and `release_artifacts.py` gate intact.
+- [x] Run `./develop.sh`, `./format.sh`, `./lint.sh`, and unit tests; open PR,
+  verify live CI (including `NetMHCstabpan stability`, `Perturbation
+  quantities`, `Tests`, and `Release build`), merge, and deploy `2.195.0` to
+  PyPI.
+
+### Review
+
+- Bounded `INTEGRATION_PER_WORKER_GB: "4"` on both source-only qualification
+  workflows (`.github/workflows/netmhcstabpan-stability.yml` and
+  `.github/workflows/perturbation-quantities.yml`), keeping `test.sh`'s memory
+  preflight active without flaking when `ubuntu-latest` `MemAvailable` hovers
+  just under the 14 GiB full-corpus floor (`#1696`).
+- Added `--integration-only` to `test.sh` (keeping `INTEGRATION_PER_WORKER_GB`,
+  `TEST_SH_INTEGRATION_MAX`, `-vv`, and `--retry-memory` intact while
+  rejecting `--all --integration-only`).
+- Extended `scripts/release_diagnostics.py` to recognize lint/unit/integration/
+  build/license phase transitions, persist atomic `phase.json` +
+  `phase_history`, and `fsync` `gate.log` on phase transitions and heartbeats.
+- Set `PYTHONUNBUFFERED: "1"` in `.github/workflows/release-build.yml` and
+  split the monolithic gate into three checkpointed steps with off-runner
+  `actions/upload-artifact@v7` checkpoints after `Format, lint, and unit gate`
+  and after `Integration gate` so sudden hosted-runner loss preserves
+  last-known phase and memory snapshots while keeping every verification gate
+  intact (`#1643`).
+
 ## #1661 PMID 41315082 mouse MS assay locator conflict and deposit manifest (2.194.0)
 
 - [x] Verify PMC12764431, ProteomeCentral (`PXD057371` / `MSV000096258` vs
