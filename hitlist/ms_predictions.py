@@ -45,6 +45,7 @@ _OUTPUT = (
     "mhc_restriction_evidence_code",
     "match_status",
     "material_match",
+    "material_mismatch_reason",
     "role",
     *_SCORES,
     "observation_sheet",
@@ -64,6 +65,8 @@ _OUTPUT = (
     "prediction_raw",
     "predicted_molecule",
     "matches_reported_chain",
+    "predictor_catalog_supported",
+    "s1_grouped_token_match",
     "sample_compatibility",
     "sample_prediction",
     "typing_url",
@@ -135,6 +138,7 @@ def _origin(review, sample, label):
     origin = review["origins"][sample["typing_sheet"]].copy()
     captures = origin.pop("captures", {})
     hold = origin.pop("inventory_holds", {}).get(label)
+    resolution = origin.pop("inventory_resolutions", {}).get(label)
     if captures:
         origin.update(captures[label.rsplit("_", 1)[1]])
     if hold:
@@ -143,6 +147,16 @@ def _origin(review, sample, label):
         for key in ("capture_clone", "capture_catalog", "capture_reference", "instrument"):
             origin.pop(key, None)
         origin["instrument_scope"] = hold
+        origin["inventory_audit_status"] = hold
+        origin["canonical_individual"] = None
+    elif resolution:
+        origin["inventory_audit_status"] = resolution["status"]
+        origin["canonical_individual"] = resolution.get("canonical_individual")
+    else:
+        origin["inventory_audit_status"] = (
+            "sdrf_matched" if origin.get("instrument_scope") == "arm_inventory" else "project_level"
+        )
+        origin["canonical_individual"] = None
     return origin
 
 
@@ -159,12 +173,14 @@ def load_ms_source_memberships(pmid: int, *, role: str = "discovery") -> pd.Data
     review = study["reanalysis"]
     books = study["workbooks"]
     sheet = books["observations"]["sheet"] if role == "discovery" else review["validation_sheet"]
+    typing_holds = set(review.get("validation_typing_holds", ()))
     samples, _ = _index(pmid)
     rows = []
     for key, form in _form_index(pmid).items():
         arm, number = key.split(":")
         if arm != role:
             continue
+        below_delta = form["source_delta_score"] < review["delta_score_min"]
         for label in _tokens(form["source_samples"]):
             sample = samples[label]
             if (sample["typing_sheet"] == review["validation_sheet"]) != (role == "validation"):
@@ -180,6 +196,9 @@ def load_ms_source_memberships(pmid: int, *, role: str = "discovery") -> pd.Data
                     "typing_sheet": sample["typing_sheet"],
                     "typing_row": sample["typing_row"] or None,
                     "typing_raw": sample["typing_raw"] or None,
+                    "typing_status": "duplicate_label_hold"
+                    if label in typing_holds
+                    else "resolved",
                     "typing_url": books["typing"]["url"],
                     "observation_url": books["observations"]["url"],
                     **_origin(review, sample, label),
@@ -190,7 +209,10 @@ def load_ms_source_memberships(pmid: int, *, role: str = "discovery") -> pd.Data
                     "delta_score_min": review["delta_score_min"],
                     "peptide_fdr_pct": review["peptide_fdr_pct"],
                     "localization_exclusive_min": review["localization_exclusive_min"],
-                    "below_delta_min": form["source_delta_score"] < review["delta_score_min"],
+                    "below_delta_min": below_delta,
+                    "delta_cutoff_status": (
+                        "below_stated_cutoff" if below_delta else "meets_stated_cutoff"
+                    ),
                     "evidence_kind": "ms_source_membership",
                     "training_eligible": False,
                 }
@@ -336,8 +358,32 @@ def _source_relation(cell, label, study):
     return "same_name" if cell.split(" cell (")[0] == sample else "other_source"
 
 
+def _material_mismatch_reason(assay):
+    if assay["match_status"] != "site_matched" or assay["material_match"] == "True":
+        return None
+    if "(ac)" in (assay.get("source_modified_sequence") or ""):
+        return "unrepresented_protein_nterm_acetylation"
+    return "unmatched_modification_pattern"
+
+
+def _has_grouped_token_match(raw_prediction, listed_tokens):
+    """Report whether an S1 3+ chain token contains all parts of a 2-chain S3 call.
+
+    This is purely diagnostic (#1671): never split a grouped token into assumed
+    heterodimers or promote sample_compatibility out of typed_not_listed.
+    """
+    parts = raw_prediction.split("__")
+    if len(parts) != 2:
+        return False
+    return any(
+        token.count("__") >= 2 and all(part in token.split("__") for part in parts)
+        for token in listed_tokens
+    )
+
+
 def _links(row, pmid, assay, samples, study):
     books = study["workbooks"]
+    catalog_alleles = set(study.get("predictor_catalog", {}).get("alleles", ()))
     base = {key: row.get(key) for key in (*_IDENTITY, *_CONTEXT)}
     base.update(
         pmid=pmid,
@@ -346,6 +392,7 @@ def _links(row, pmid, assay, samples, study):
         mhc_restriction_evidence_code=assay["mhc_restriction_evidence_code"],
         match_status=assay["match_status"],
         material_match=assay["material_match"] == "True",
+        material_mismatch_reason=_material_mismatch_reason(assay),
         role="discovery" if assay["observation_row"] else None,
         **{field: assay.get(field) for field in _SCORES},
         observation_sheet=books["observations"]["sheet"],
@@ -390,6 +437,10 @@ def _links(row, pmid, assay, samples, study):
                 "predicted_molecule": molecule,
                 "matches_reported_chain": len(chains) == 2
                 and assay["reported_mhc_name_raw"] in chains,
+                "predictor_catalog_supported": raw in catalog_alleles if catalog_alleles else None,
+                "s1_grouped_token_match": (
+                    status == "typed_not_listed" and _has_grouped_token_match(raw, sample["listed"])
+                ),
                 "sample_compatibility": status,
                 "sample_prediction": molecule if status == "listed" else None,
             }
@@ -420,7 +471,12 @@ def expand_ms_prediction_evidence(observations: pd.DataFrame) -> pd.DataFrame:
     result = pd.DataFrame.from_records(records, columns=_OUTPUT)
     for field in ("typing_row", "observation_row", "prediction_row"):
         result[field] = result[field].astype("Int64")
-    result["matches_reported_chain"] = result["matches_reported_chain"].astype("boolean")
+    for field in (
+        "matches_reported_chain",
+        "predictor_catalog_supported",
+        "s1_grouped_token_match",
+    ):
+        result[field] = result[field].astype("boolean")
     # This comparison table must never re-enter the measured MS selector,
     # including when the caller opts into predictions and modified peptides.
     result["evidence_kind"] = "ms_prediction_review"

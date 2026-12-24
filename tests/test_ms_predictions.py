@@ -283,10 +283,34 @@ def test_source_grain_and_acquisition_scope():
     assert arms.loc["DRB10405", "instrument_scope"] == "project"
     assert arms.loc["DRB10405", "project_alias"] == "PXD014293"
     assert pd.isna(arms.loc["DRB10405", "capture_clone"])
-    for label in ["3947GA_HLA-DR", "CM647_HLA-II", "CM647_HLA-DR"]:
-        assert arms.loc[label, ["instrument", "capture_clone"]].isna().all()
+    # Verified cross-study alias (#1672) and PRIDE raw recovery (#1674):
+    assert arms.loc["CM647_HLA-DR", "capture_clone"] == "LB3.1"
+    assert arms.loc["CM647_HLA-II", "capture_clone"] == "IVA12"
+    assert arms.loc["CM647_HLA-DR", "instrument"] == "Q Exactive"
+    assert arms.loc["CM647_HLA-II", "instrument"] == "Q Exactive"
+    assert arms.loc["CM647_HLA-DR", "canonical_individual"] == "CM467"
+    assert arms.loc["CM647_HLA-II", "canonical_individual"] == "CM467"
+    assert (
+        arms.loc["CM647_HLA-DR", "inventory_audit_status"]
+        == arms.loc["CM647_HLA-II", "inventory_audit_status"]
+        == "sdrf_individual_alias_verified"
+    )
     assert arms.loc["3947GA_HLA-DR", "capture_scope"] == "HLA-DR"
+    assert arms.loc["3947GA_HLA-DR", "capture_clone"] == "LB3.1"
+    assert arms.loc["3947GA_HLA-DR", "instrument"] == "Q Exactive"
+    assert arms.loc["3947GA_HLA-DR", "canonical_individual"] == "3947-GA"
+    assert (
+        arms.loc["3947GA_HLA-DR", "inventory_audit_status"] == "pride_raw_verified_sdrf_misassigned"
+    )
     assert arms.loc["3947GA_HLA-II", "instrument"] == "Q Exactive"
+    assert arms.loc["3971ORA_HLA-DR", "capture_clone"] == "LB3.1"
+    assert arms.loc["3971ORA_HLA-DR", "canonical_individual"] == "3971-ORA"
+    assert (
+        arms.loc["3971ORA_HLA-DR", "inventory_audit_status"] == "dr_only_in_reanalysis_pan_unused"
+    )
+    assert "3971ORA_HLA-II" not in arms.index
+    assert discovery.typing_status.eq("resolved").all()
+    assert discovery.delta_cutoff_status.eq("meets_stated_cutoff").all()
 
 
 def test_validation_labels_stay_in_their_own_sheet(reviews):
@@ -298,12 +322,81 @@ def test_validation_labels_stay_in_their_own_sheet(reviews):
     assert external.instrument.eq("LTQ Orbitrap Elite").all()
     assert external.original_pmid.eq(28329770).all()
     assert external[external.below_delta_min].observation_row.nunique() == 14
+    assert external.delta_cutoff_status.eq("below_stated_cutoff").equals(external.below_delta_min)
     assert external.typing_row.isna().equals(external.source_sample.str.startswith("MCL034_rep"))
+    assert external.typing_status.eq("duplicate_label_hold").equals(
+        external.source_sample.str.startswith("MCL034_rep")
+    )
+    assert external.loc[external.source_sample.eq("MCL034_rep1"), "observation_row"].nunique() == 15
+    assert external.loc[external.source_sample.eq("MCL034_rep2"), "observation_row"].nunique() == 15
     shared = set(external.source_form.str.upper()) & set(discovery.source_form.str.upper())
     assert len(shared) == 8
     assert reviews.role.dropna().eq("discovery").all()
     with pytest.raises(ValueError, match="discovery or validation"):
         ms_predictions.load_ms_source_memberships(35494241, role="all")
+
+
+def test_solleder_predictor_catalog_and_grouped_token_audit_1671():
+    """All 33 S3 alleles are supported in MixMHC2pred v1.2, without relaxing S1 listing (#1671)."""
+    study = ms_predictions._reviews()[35494241]
+    raw = ms_predictions._table(study["assays"], "assay_iri")
+    df = pd.DataFrame.from_dict(raw, orient="index")
+    df["assay_iri"] = df.index
+    df["pmid"] = 35494241
+    for field in ("source", "reference_iri", "mhc_class", "mhc_species"):
+        df[field] = study[field]
+    view = expand_ms_prediction_evidence(df)
+
+    # Every S3 call (including the 201 paired typed_not_listed assays) is in
+    # MixMHC2pred v1.2 Alleles_list.txt, while sample_prediction stays strict.
+    with_pred = view[view.prediction_id.notna()]
+    assert with_pred.predictor_catalog_supported.all()
+    paired = view[view.matches_reported_chain.fillna(False)]
+    unlisted_iris = set(paired.assay_iri) - set(
+        paired[paired.sample_compatibility.eq("listed")].assay_iri
+    )
+    assert len(unlisted_iris) == 201
+    unlisted = paired[
+        paired.assay_iri.isin(unlisted_iris) & paired.sample_compatibility.eq("typed_not_listed")
+    ]
+    assert unlisted.predictor_catalog_supported.all()
+    assert unlisted.sample_prediction.isna().all()
+    # The 16 DPA1_01_03__DPB1_03_01 rows on 3808HMC_HLA-II / GD149_HLA-II carry
+    # the 3-chain token in S1 without splitting it into assumed heterodimers.
+    grouped = unlisted[unlisted.s1_grouped_token_match.fillna(False)]
+    assert len(grouped) == 16
+    assert set(grouped.prediction_raw) == {"DPA1_01_03__DPB1_03_01"}
+    assert set(grouped.source_sample) == {"3808HMC_HLA-II", "GD149_HLA-II"}
+    # Control assay 21533094 (3830NJF_HLA-II, S1 row 7, S2 row 2906, S3 row 1431)
+    ctrl = _assay(view, 21533094)
+    assert len(ctrl) == 1
+    assert ctrl.source_sample.item() == "3830NJF_HLA-II"
+    assert ctrl.prediction_raw.item() == "DQA1_03_01__DQB1_03_01"
+    assert ctrl.sample_compatibility.item() == "typed_not_listed"
+    assert bool(ctrl.predictor_catalog_supported.item()) is True
+    assert bool(ctrl.s1_grouped_token_match.item()) is False
+    assert ctrl.sample_prediction.isna().all()
+
+
+def test_solleder_terminal_acetylation_mismatch_reason_1676():
+    """All 15 Abelin-origin (ac) forms keep S2 confidence separate and flag the omission (#1676)."""
+    study = ms_predictions._reviews()[35494241]
+    raw = ms_predictions._table(study["assays"], "assay_iri")
+    df = pd.DataFrame.from_dict(raw, orient="index")
+    df["assay_iri"] = df.index
+    df["pmid"] = 35494241
+    for field in ("source", "reference_iri", "mhc_class", "mhc_species"):
+        df[field] = study[field]
+    view = expand_ms_prediction_evidence(df)
+    mismatch = view[view.material_mismatch_reason.notna()]
+    assert mismatch.assay_iri.nunique() == 15
+    assert mismatch.material_mismatch_reason.eq("unrepresented_protein_nterm_acetylation").all()
+    assert (~mismatch.material_match).all()
+    assert mismatch.source_pep.notna().all()
+    expected_ids = {f"http://www.iedb.org/assay/{n}" for n in study["terminal_acetylation_holds"]}
+    assert set(mismatch.assay_iri) == expected_ids
+    # Every full material match has null material_mismatch_reason.
+    assert view[view.material_match].material_mismatch_reason.isna().all()
 
 
 def test_full_material_required_for_direct_confidence():

@@ -1,5 +1,66 @@
 # Active Hitlist Tasks
 
+## #1671, #1672, #1674, #1675, #1676 Solleder (PMID 35494241) audit cluster (2.196.0)
+
+- [x] `#1671`: Pin MixMHC2pred v1.2 `Alleles_list.txt` (`commit 73ec1751`, 38
+  alleles, `sha256` pinned) in `hitlist/data/ms_prediction_reviews.yaml`;
+  expose `predictor_catalog_supported` and `s1_grouped_token_match` on
+  `expand_ms_prediction_evidence()` confirming all 33 S3 alleles (including
+  `DQA1_03_01__DQB1_03_01` and `DQA1_03_03__DQB1_03_01`) were in MixMHC2pred
+  v1.2 while keeping `typing_raw`, `predictor_list_raw`, `sample_compatibility`,
+  and `sample_prediction` strictly untouched (never splitting 3-chain tokens).
+- [x] `#1672`: Audit `CM467` (`CVCL_B4UG`, Chong 2018 `PMID 29242379`) vs.
+  `CM647` (Racle S1 / Solleder S1–S2): confirm 100% 11-allele HLA-II genotype
+  identity and `PXD012308` SDRF rows 88–98 mapping individual `CM467` to all 11
+  `*_CM647_*.raw` files (`4` DR `LB3.1` + `7` pan-II `IVA12`, all `Q Exactive`).
+  Resolve DR and pan-II inventories independently on `load_ms_source_memberships`
+  (`inventory_audit_status="sdrf_individual_alias_verified"`,
+  `canonical_individual="CM467"`) while keeping literal `CM467` vs. `CM647`
+  separate (`source_relation="name_conflict"`) with zero genotype transfer.
+- [x] `#1674`: Verify PRIDE `PXD012308` raw file accessions for both
+  `20180916_QEh1_LC1_SA_JMI_HLADR_3947_GA_R01/R02.raw` files (`8c1a578d...`,
+  `ae83517d...`), proving community SDRF rows 26–27 misassigned them to
+  `3869-GA_12` while all 21 scored `3947GA_HLA-DR`-only assays match `3947_GA`
+  DR alleles (`DRB1*01:01`, `DRB1*13:01`, `DRB3*01:01`, zero `3869_GA`);
+  document `3971ORA_HLA-DR` as `dr_only_in_reanalysis_pan_unused` (4 unused
+  pan-II files in `PXD012308`, matching `PMC9051626 sec4.3.1`).
+- [x] `#1675`: Keep `MCL034_rep1` / `MCL034_rep2` S1 typing links held
+  (`typing_status="duplicate_label_hold"`, S1 rows A9–A10 repeat `MCL034_rep1`)
+  and explicitly classify the 14 external validation rows with `Delta score < 10`
+  (`delta_cutoff_status="below_stated_cutoff"`, `6.18`–`9.80` vs. `sec4.3.1`'s
+  stated `>= 10` cutoff) while preserving all reported values and validation role.
+- [x] `#1676`: Verify all 15 discovery `(ac)` assays (`Acetyl (Protein N-term)`)
+  arise from Abelin monoallelic HEK293 MAPTAC protein N-termini (pos 1 or 2)
+  and are absent from IEDB (`0` `ACET` rows in PMID `35494241`); keep direct
+  confidence transfer withheld (`material_match=False`) and expose
+  `material_mismatch_reason="unrepresented_protein_nterm_acetylation"` while
+  retaining S2 scores on the published form.
+- [x] Run `./develop.sh`, `./format.sh`, `./lint.sh`, `mkdocs build --strict`,
+  offline unit tests, and full `v12`/`v13` replay; open PR, merge, and deploy
+  `2.196.0` to PyPI.
+
+### Review (Solleder cluster `2.196.0`)
+- Verified all five issues (`#1671`, `#1672`, `#1674`, `#1675`, `#1676`) directly
+  against Solleder et al. (`PMC9051626`, `mmc2.xlsx` S1, `mmc3.xlsx` S2,
+  `mmc4.xlsx` S3), `GfellerLab/MixMHC2pred` commit `73ec1751` (v1.2
+  `Alleles_list.txt`, 38 alleles), PRIDE `PXD012308` file API (134 files) +
+  community SDRF, and PRIDE `PXD004746` sample file map.
+- Verified identical replay across both frozen December 17 archives
+  (`2026-12-17T00-22-52Z` / `v12` and `2026-12-17T21-04-53Z` / `v13`): `3,957`
+  PMID `35494241` observations -> `10,350` expanded comparison rows; all `261`
+  `typed_not_listed` rows (`201` paired typed-only assays) have
+  `predictor_catalog_supported=True` and `sample_prediction=NaN`, with `26`
+  (`16` paired typed-only) flagging `s1_grouped_token_match=True`; `335`
+  site-matched `CM467` assays retain `source_relation="name_conflict"`; `15`
+  `(ac)` discovery assays carry
+  `material_mismatch_reason="unrepresented_protein_nterm_acetylation"` with
+  `material_match=False` and `ms_pep=NaN` (`3,719` full-material matches
+  unaffected); `load_ms_source_memberships(35494241)` resolves `CM647_HLA-DR`
+  (173), `CM647_HLA-II` (221), `3947GA_HLA-DR` (50), and `3971ORA_HLA-DR` (20)
+  while keeping `MCL034_rep1`/`MCL034_rep2` held (`duplicate_label_hold`) and
+  flagging all `14` external validation rows with `Delta score < 10`
+  (`delta_cutoff_status="below_stated_cutoff"`).
+
 ## #1696 and #1643 CI and clean-main release reliability (2.195.0)
 
 - [x] Fix `#1696` (and the identical latent flake in
