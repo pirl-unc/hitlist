@@ -50,7 +50,7 @@ import math
 import re
 import shutil
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
@@ -1352,6 +1352,7 @@ def export_training_corpus(
     allow_unpaired_class_ii_chains: bool = False,
     allow_modified_peptides: bool = True,
     exclude_potential_contaminants: bool = True,
+    exclude_benchmark_partitions: Iterable[str] | None = None,
     bundle_dir: str | Path | None = None,
     processing_assays_file: str | Path | None = None,
     quantitative_ms_file: str | Path | None = None,
@@ -1381,7 +1382,11 @@ def export_training_corpus(
     mappings_file = src_dir / "peptide_mappings.parquet"
     expr_file = src_dir / "line_expression.parquet"
     bulk_file = src_dir / "bulk_proteomics.parquet"
+    contributors_file = src_dir / "observation_contributors.parquet"
     obs_meta_file = src_dir / "observations_meta.json"
+    excluded_bench_list = [
+        str(p).strip() for p in (exclude_benchmark_partitions or ()) if str(p).strip()
+    ]
 
     for req in (obs_file, samples_file, binding_file):
         if not req.exists():
@@ -1492,6 +1497,8 @@ def export_training_corpus(
         mhc_class=mhc_class,
         allow_unpaired_class_ii_chains=allow_unpaired_class_ii_chains,
         allow_modified_peptides=allow_modified_peptides,
+        exclude_benchmark_partitions=excluded_bench_list or None,
+        benchmark_contributors_path=contributors_file if contributors_file.exists() else None,
         prequalified=qualified_binding,
         prequalified_bundle_info=binding_bundle_info,
         include_excluded=False,
@@ -1503,6 +1510,8 @@ def export_training_corpus(
         mhc_class=mhc_class,
         allow_unpaired_class_ii_chains=allow_unpaired_class_ii_chains,
         allow_modified_peptides=allow_modified_peptides,
+        exclude_benchmark_partitions=excluded_bench_list or None,
+        benchmark_contributors_path=contributors_file if contributors_file.exists() else None,
         prequalified=qualified_binding,
         prequalified_bundle_info=binding_bundle_info,
         include_excluded=False,
@@ -1799,6 +1808,13 @@ def export_training_corpus(
         group_map=group_map,
         fallback_group_col="study_id",
         default_partition=default_partition,
+    )
+    # Report benchmark contributor reuse separately from the biological lineage audit (#1625).
+    split_audit_payload["benchmark_contributor_audit"] = (
+        split_audit.audit_benchmark_contributor_splits(
+            aff_df,
+            contributors_path=contributors_file if contributors_file.exists() else None,
+        )
     )
     allele_stats.update(aff_df, mode="binding")
     modality_partition_counts["binding_affinity"] = _partition_counts(aff_df)
@@ -2277,6 +2293,9 @@ def export_training_corpus(
             "allow_unpaired_class_ii_chains": allow_unpaired_class_ii_chains,
             "allow_modified_peptides": allow_modified_peptides,
             "exclude_potential_contaminants": exclude_potential_contaminants,
+            **(
+                {"exclude_benchmark_partitions": excluded_bench_list} if excluded_bench_list else {}
+            ),
         },
         "source_bundle": source_bundle_info,
         "sequence_authority": "mhcseqs",
@@ -2687,7 +2706,69 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
     if reuse:
         raise ValueError(f"Training corpus split audit reported cross-partition reuse: {reuse[:5]}")
 
-    return {
+    # Verify excluded benchmark partitions left zero direct or linked rows behind (#1625).
+    excluded_benchmarks = {
+        str(p).strip()
+        for p in ((manifest.get("options") or {}).get("exclude_benchmark_partitions") or ())
+        if str(p).strip()
+    }
+    bench_audit = split_audit_data.get("benchmark_contributor_audit")
+    if excluded_benchmarks and "binding_affinity.parquet" in manifest["files"]:
+        aff_cols = set(manifest["files"]["binding_affinity.parquet"]["columns"])
+        check_cols = [
+            c
+            for c in ("benchmark_partition", "kim2014_overlap_status", "kim2014_source_lines")
+            if c in aff_cols
+        ]
+        if check_cols:
+            bcheck = pd.read_parquet(root / "binding_affinity.parquet", columns=check_cols)
+            if not bcheck.empty:
+                if "benchmark_partition" in bcheck.columns:
+                    leaked_direct = int(
+                        bcheck["benchmark_partition"]
+                        .astype("string")
+                        .fillna("")
+                        .str.strip()
+                        .isin(excluded_benchmarks)
+                        .sum()
+                    )
+                    if leaked_direct:
+                        raise ValueError(
+                            f"binding_affinity.parquet retains {leaked_direct} row(s) in "
+                            f"excluded benchmark_partition(s) {sorted(excluded_benchmarks)} (#1625)"
+                        )
+                if "kim2014_public_training" in excluded_benchmarks:
+                    for link_col in ("kim2014_overlap_status", "kim2014_source_lines"):
+                        if link_col in bcheck.columns:
+                            leaked_link = int(
+                                bcheck[link_col]
+                                .astype("string")
+                                .fillna("")
+                                .str.strip()
+                                .ne("")
+                                .sum()
+                            )
+                            if leaked_link:
+                                raise ValueError(
+                                    f"binding_affinity.parquet retains {leaked_link} row(s) with "
+                                    f"non-empty {link_col} despite excluding kim2014_public_training (#1625)"
+                                )
+        if (
+            isinstance(bench_audit, dict)
+            and bench_audit.get("benchmark_partition") in excluded_benchmarks
+        ):
+            leaked_total = int(
+                (bench_audit.get("benchmark_exclusion_coverage") or {}).get(
+                    "n_total_linked_affinity_rows", 0
+                )
+            )
+            if leaked_total:
+                raise ValueError(
+                    f"benchmark_contributor_audit reported {leaked_total} linked affinity row(s) "
+                    f"despite excluding {bench_audit.get('benchmark_partition')!r} (#1625)"
+                )
+
+    receipt: dict[str, Any] = {
         "verified": True,
         "schema_version": SCHEMA_VERSION,
         "n_files": len(manifest["files"]),
@@ -2707,3 +2788,13 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
         "n_alleles": manifest["files"].get("alleles.parquet", {}).get("n_rows", 0),
         "n_cross_partition_reuse": len(reuse),
     }
+    if isinstance(bench_audit, dict):
+        receipt["n_benchmark_multi_partition_groups"] = int(
+            bench_audit.get("n_multi_partition_source_rows", 0)
+        )
+        receipt["benchmark_inline_exclusion_complete"] = bool(
+            (bench_audit.get("benchmark_exclusion_coverage") or {}).get(
+                "inline_exclusion_complete", True
+            )
+        )
+    return receipt

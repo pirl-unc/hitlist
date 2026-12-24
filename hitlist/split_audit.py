@@ -8,6 +8,7 @@ import json
 import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -1029,3 +1030,359 @@ def assign_lineage_grouped_splits(
         "audit": audit_report,
     }
     return work, summary
+
+
+_AMBIGUOUS_KIM2014_OVERLAP_STATUSES: frozenset[str] = frozenset(
+    {
+        "iedb_multiple_candidates",
+        "iedb_operator_unresolved",
+        "rounded_alternative",
+        "iedb_provenance_unresolved",
+    }
+)
+_CONFIRMED_KIM2014_OVERLAP_STATUSES: frozenset[str] = frozenset(
+    {
+        "confirmed_iedb_exact_match",
+        "confirmed_iedb_rounded_match",
+    }
+)
+
+
+def _split_semicolon_tokens(value: Any) -> list[str]:
+    if value is None:
+        return []
+    try:
+        if pd.isna(value):
+            return []
+    except (TypeError, ValueError):
+        pass
+    text = str(value).strip()
+    if not text or text == "nan":
+        return []
+    return [tok.strip() for tok in text.split(";") if tok.strip()]
+
+
+def audit_benchmark_contributor_splits(
+    affinity_df: pd.DataFrame,
+    *,
+    contributors_df: pd.DataFrame | None = None,
+    contributors_path: str | Path | None = None,
+    benchmark_dataset: str = "kim2014",
+    benchmark_partition: str = "kim2014_public_training",
+    partition_column: str = "split_partition",
+    provenance_column: str = "provenance_id",
+    max_sample_groups: int = 50,
+) -> dict[str, Any]:
+    """Audit benchmark contributor reuse across affinity split partitions (#1625).
+
+    Kept strictly separate from :func:`audit_splits` because shared measurement
+    content in a compiled benchmark (such as Kim et al. 2014) does not establish
+    that matched assays share a biological origin, donor, or specimen.
+
+    Inspects both ``observation_contributors.parquet`` (filtered to
+    ``source_dataset == benchmark_dataset``) and inline reverse-link columns
+    (``benchmark_partition``, ``kim2014_overlap_status``, ``kim2014_source_lines``,
+    ``source_line_number``) without modifying ``affinity_df`` or any frozen
+    artifact. Distinguishes ambiguous multi-target/operator-unresolved matches
+    from confirmed redirects and verifies whether inline benchmark exclusion
+    columns cover every contributor-linked observation.
+    """
+    if max_sample_groups < 0:
+        raise ValueError("max_sample_groups must be non-negative")
+    if partition_column not in affinity_df.columns:
+        raise ValueError(f"affinity_df missing required partition_column {partition_column!r}")
+
+    n_rows = len(affinity_df)
+    work = affinity_df.reset_index(drop=True)
+    partitions = work[partition_column].astype("string").fillna("").str.strip().tolist()
+    prov_ids = (
+        work[provenance_column].astype("string").fillna("").str.strip().tolist()
+        if provenance_column in work.columns
+        else [""] * n_rows
+    )
+    assay_iris = (
+        work["assay_iri"].astype("string").fillna("").str.strip().tolist()
+        if "assay_iri" in work.columns
+        else [""] * n_rows
+    )
+    bench_parts = (
+        work["benchmark_partition"].astype("string").fillna("").str.strip().tolist()
+        if "benchmark_partition" in work.columns
+        else [""] * n_rows
+    )
+    overlap_statuses_col = (
+        work["kim2014_overlap_status"].astype("string").fillna("").str.strip().tolist()
+        if "kim2014_overlap_status" in work.columns
+        else [""] * n_rows
+    )
+    source_lines_col = (
+        work["kim2014_source_lines"].astype("string").fillna("").str.strip().tolist()
+        if "kim2014_source_lines" in work.columns
+        else [""] * n_rows
+    )
+    source_line_num_col = (
+        pd.to_numeric(work["source_line_number"], errors="coerce").tolist()
+        if "source_line_number" in work.columns
+        else [float("nan")] * n_rows
+    )
+    has_inline_cols = any(
+        c in work.columns
+        for c in ("benchmark_partition", "kim2014_overlap_status", "kim2014_source_lines")
+    )
+
+    # Map provenance_id -> list of affinity row indices for fast contributor joins.
+    prov_to_indices: dict[str, list[int]] = {}
+    for idx, pid in enumerate(prov_ids):
+        if pid:
+            prov_to_indices.setdefault(pid, []).append(idx)
+
+    linkage_sources_used: list[str] = []
+    # (source_row, row_idx) -> metadata sets
+    group_rows: dict[int, dict[int, dict[str, set[str]]]] = {}
+
+    def _add_link(
+        source_row: int,
+        row_idx: int,
+        *,
+        rel_status: str = "",
+        rel_kind: str = "",
+        overlap_tokens: Iterable[str] = (),
+        link_source: str,
+    ) -> None:
+        entry = group_rows.setdefault(source_row, {}).setdefault(
+            row_idx,
+            {
+                "relationship_statuses": set(),
+                "relationships": set(),
+                "overlap_statuses": set(),
+                "link_sources": set(),
+            },
+        )
+        if rel_status:
+            entry["relationship_statuses"].add(rel_status)
+        if rel_kind:
+            entry["relationships"].add(rel_kind)
+        for tok in overlap_tokens:
+            if tok:
+                entry["overlap_statuses"].add(tok)
+        entry["link_sources"].add(link_source)
+
+    # 1. Load observation_contributors filtered to benchmark_dataset.
+    contrib_frame: pd.DataFrame | None = None
+    if contributors_df is not None:
+        if "source_dataset" in contributors_df.columns:
+            contrib_frame = contributors_df[
+                contributors_df["source_dataset"].astype("string").fillna("").eq(benchmark_dataset)
+            ]
+        else:
+            contrib_frame = contributors_df
+    elif contributors_path is not None:
+        cpath = Path(contributors_path)
+        if cpath.exists():
+            import pyarrow.parquet as pq
+
+            avail = set(pq.read_schema(cpath).names)
+            read_cols = [
+                c
+                for c in (
+                    "provenance_id",
+                    "source_dataset",
+                    "source_row",
+                    "relationships",
+                    "relationship_status",
+                )
+                if c in avail
+            ]
+            if {"provenance_id", "source_dataset", "source_row"} <= set(read_cols):
+                contrib_frame = pd.read_parquet(
+                    cpath,
+                    columns=read_cols,
+                    filters=[("source_dataset", "==", benchmark_dataset)],
+                )
+
+    contributor_linked_indices: set[int] = set()
+    if contrib_frame is not None:
+        linkage_sources_used.append("observation_contributors")
+        if not contrib_frame.empty and prov_to_indices:
+            c_pids = contrib_frame["provenance_id"].astype("string").fillna("").str.strip()
+            c_rows = pd.to_numeric(contrib_frame["source_row"], errors="coerce")
+            c_rel_status = (
+                contrib_frame["relationship_status"].astype("string").fillna("").str.strip()
+                if "relationship_status" in contrib_frame.columns
+                else pd.Series("", index=contrib_frame.index, dtype="string")
+            )
+            c_rels = (
+                contrib_frame["relationships"].astype("string").fillna("").str.strip()
+                if "relationships" in contrib_frame.columns
+                else pd.Series("", index=contrib_frame.index, dtype="string")
+            )
+            for pid, srow, rstat, rkind in zip(
+                c_pids.tolist(),
+                c_rows.tolist(),
+                c_rel_status.tolist(),
+                c_rels.tolist(),
+                strict=True,
+            ):
+                if not pid or pd.isna(srow):
+                    continue
+                indices = prov_to_indices.get(pid)
+                if not indices:
+                    continue
+                srow_int = int(srow)
+                for row_idx in indices:
+                    contributor_linked_indices.add(row_idx)
+                    _add_link(
+                        srow_int,
+                        row_idx,
+                        rel_status=str(rstat),
+                        rel_kind=str(rkind),
+                        overlap_tokens=_split_semicolon_tokens(overlap_statuses_col[row_idx]),
+                        link_source="observation_contributors",
+                    )
+
+    # 2. Scan inline columns (direct benchmark_partition + post-#1622 reverse links).
+    direct_indices: set[int] = set()
+    inline_overlap_indices: set[int] = set()
+    if has_inline_cols:
+        linkage_sources_used.append("inline_columns")
+        for row_idx in range(n_rows):
+            is_direct = bench_parts[row_idx] == benchmark_partition
+            ov_tokens = _split_semicolon_tokens(overlap_statuses_col[row_idx])
+            line_tokens = _split_semicolon_tokens(source_lines_col[row_idx])
+            if is_direct:
+                direct_indices.add(row_idx)
+                sline = source_line_num_col[row_idx]
+                if pd.notna(sline) and int(sline) >= 2:
+                    _add_link(
+                        int(sline) - 1,
+                        row_idx,
+                        rel_status="source_record",
+                        overlap_tokens=ov_tokens,
+                        link_source="inline_columns",
+                    )
+                else:
+                    for tok in line_tokens:
+                        if tok.isdigit() and int(tok) >= 2:
+                            _add_link(
+                                int(tok) - 1,
+                                row_idx,
+                                rel_status="source_record",
+                                overlap_tokens=ov_tokens,
+                                link_source="inline_columns",
+                            )
+            elif ov_tokens or line_tokens:
+                inline_overlap_indices.add(row_idx)
+                for tok in line_tokens:
+                    if tok.isdigit() and int(tok) >= 2:
+                        _add_link(
+                            int(tok) - 1,
+                            row_idx,
+                            overlap_tokens=ov_tokens,
+                            link_source="inline_columns",
+                        )
+
+    # 3. Classify every benchmark source_row group and compute cross-partition stats.
+    n_source_rows_by_category: dict[str, int] = {}
+    n_multi_by_category: dict[str, int] = {}
+    n_multi_by_pair: dict[str, int] = {}
+    multi_groups: list[dict[str, Any]] = []
+    linked_affinity_indices: set[int] = set()
+    multi_affinity_indices: set[int] = set()
+    n_multi_link_records = 0
+
+    for source_row, idx_map in group_rows.items():
+        row_indices = sorted(idx_map)
+        linked_affinity_indices.update(row_indices)
+        all_rel_statuses: set[str] = set()
+        all_overlap_statuses: set[str] = set()
+        for meta in idx_map.values():
+            all_rel_statuses.update(meta["relationship_statuses"])
+            all_overlap_statuses.update(meta["overlap_statuses"])
+
+        all_direct = all(i in direct_indices for i in row_indices) and not all_overlap_statuses
+        has_ambiguous_token = bool(all_overlap_statuses & _AMBIGUOUS_KIM2014_OVERLAP_STATUSES)
+        has_confirmed_token = bool(all_overlap_statuses & _CONFIRMED_KIM2014_OVERLAP_STATUSES)
+        distinct_assays = sorted({assay_iris[i] for i in row_indices if assay_iris[i]})
+        distinct_provs = sorted({prov_ids[i] for i in row_indices if prov_ids[i]})
+        n_distinct_targets = max(len(row_indices), len(distinct_assays), len(distinct_provs))
+
+        if all_direct and (not all_rel_statuses or all_rel_statuses == {"source_record"}):
+            category = "direct_benchmark_record"
+        elif has_ambiguous_token or n_distinct_targets > 1:
+            category = "ambiguous_match"
+        elif has_confirmed_token:
+            category = "confirmed_redirect"
+        else:
+            category = "unverified_single_target_overlap"
+
+        n_source_rows_by_category[category] = n_source_rows_by_category.get(category, 0) + 1
+
+        group_parts = sorted({partitions[i] for i in row_indices if partitions[i]})
+        if len(group_parts) > 1:
+            multi_affinity_indices.update(row_indices)
+            n_multi_link_records += len(row_indices)
+            n_multi_by_category[category] = n_multi_by_category.get(category, 0) + 1
+            pair_key = "+".join(group_parts)
+            n_multi_by_pair[pair_key] = n_multi_by_pair.get(pair_key, 0) + 1
+            multi_groups.append(
+                {
+                    "source_row": int(source_row),
+                    "source_line_number": int(source_row) + 1,
+                    "match_category": category,
+                    "partitions": group_parts,
+                    "n_affinity_rows": len(row_indices),
+                    "assay_iris": distinct_assays,
+                    "provenance_ids": distinct_provs,
+                    "relationship_statuses": sorted(all_rel_statuses),
+                    "overlap_statuses": sorted(all_overlap_statuses),
+                }
+            )
+
+    multi_groups.sort(
+        key=lambda g: (-len(g["partitions"]), -int(g["n_affinity_rows"]), int(g["source_row"]))
+    )
+
+    covered_inline = direct_indices | inline_overlap_indices
+    total_linked = covered_inline | contributor_linked_indices
+    uncovered_contributor = contributor_linked_indices - covered_inline
+    inline_complete = len(uncovered_contributor) == 0
+
+    if not total_linked:
+        verdict = "no_benchmark_links"
+    elif multi_groups:
+        verdict = "multi_partition_overlap_detected"
+    elif not inline_complete:
+        verdict = "exclusion_incomplete"
+    else:
+        verdict = "clean"
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "benchmark_dataset": benchmark_dataset,
+        "benchmark_partition": benchmark_partition,
+        "linkage_sources_used": linkage_sources_used,
+        "verdict": verdict,
+        "n_affinity_rows_audited": int(n_rows),
+        "n_benchmark_source_rows": len(group_rows),
+        "n_linked_affinity_rows": len(linked_affinity_indices),
+        "n_source_rows_by_category": dict(sorted(n_source_rows_by_category.items())),
+        "n_multi_partition_source_rows": len(multi_groups),
+        "n_multi_partition_link_records": int(n_multi_link_records),
+        "n_multi_partition_affinity_rows": len(multi_affinity_indices),
+        "n_multi_partition_by_category": dict(sorted(n_multi_by_category.items())),
+        "n_multi_partition_by_partition_pair": dict(sorted(n_multi_by_pair.items())),
+        "multi_partition_groups_sample": multi_groups[:max_sample_groups],
+        "benchmark_exclusion_coverage": {
+            "n_total_linked_affinity_rows": len(total_linked),
+            "n_direct_benchmark_partition_rows": len(direct_indices),
+            "n_inline_overlap_marked_rows": len(inline_overlap_indices),
+            "n_contributor_linked_rows": len(contributor_linked_indices),
+            "n_covered_by_inline_exclusion": len(covered_inline),
+            "n_uncovered_contributor_linked_rows": len(uncovered_contributor),
+            "inline_exclusion_complete": inline_complete,
+        },
+        "scope": (
+            "Benchmark contributor overlap audit only; kept separate from biological "
+            "lineage audit and does not establish shared biological origin across matched assays."
+        ),
+    }

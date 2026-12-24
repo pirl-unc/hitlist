@@ -566,6 +566,34 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
+def _load_benchmark_contributor_provenance_ids(
+    contributors_path: str | Path | None,
+    *,
+    dataset_name: str,
+) -> frozenset[str]:
+    """Return provenance_ids linked to ``dataset_name`` in ``observation_contributors.parquet``."""
+    if contributors_path is None:
+        return frozenset()
+    path = Path(contributors_path)
+    if not path.exists():
+        return frozenset()
+    import pyarrow.parquet as pq
+
+    avail = set(pq.read_schema(path).names)
+    if not {"provenance_id", "source_dataset"} <= avail:
+        return frozenset()
+    df = pd.read_parquet(
+        path,
+        columns=["provenance_id"],
+        filters=[("source_dataset", "==", dataset_name)],
+    )
+    if df.empty:
+        return frozenset()
+    return frozenset(
+        pid for pid in df["provenance_id"].astype("string").fillna("").str.strip().unique() if pid
+    )
+
+
 def _prepare_quantitative_binding_task(
     source: pd.DataFrame | str | Path,
     *,
@@ -584,6 +612,7 @@ def _prepare_quantitative_binding_task(
     require_positive_values: bool,
     exclude_unit_suspect: bool = False,
     exclude_benchmark_partitions: Iterable[str] | None = None,
+    benchmark_contributors_path: str | Path | None = None,
     reviewed_short_class_ii_assay_iris: Iterable[str] = (),
     prequalified: pd.DataFrame | None = None,
     prequalified_bundle_info: dict[str, object] | None = None,
@@ -811,11 +840,43 @@ def _prepare_quantitative_binding_task(
         if excluded_partitions and "benchmark_partition" in qualified.columns
         else np.full(len(qualified), "", dtype=object)
     )
-    if BENCHMARK_PARTITION in excluded_partitions and "kim2014_overlap_status" in qualified:
+    if BENCHMARK_PARTITION in excluded_partitions:
         # Keep the primary attribution on a provider row even when a benchmark
-        # contributed to it, or the same value has an unresolved comparator.
-        linked = qualified["kim2014_overlap_status"].astype("string").fillna("").ne("")
-        benchmark_parts = np.where(linked, BENCHMARK_PARTITION, benchmark_parts)
+        # contributed to it, or the same value has an unresolved comparator (#1622, #1625).
+        linked = np.zeros(len(qualified), dtype=bool)
+        if "kim2014_overlap_status" in qualified:
+            linked |= (
+                qualified["kim2014_overlap_status"]
+                .astype("string")
+                .fillna("")
+                .str.strip()
+                .ne("")
+                .to_numpy(dtype=bool)
+            )
+        if "kim2014_source_lines" in qualified:
+            linked |= (
+                qualified["kim2014_source_lines"]
+                .astype("string")
+                .fillna("")
+                .str.strip()
+                .ne("")
+                .to_numpy(dtype=bool)
+            )
+        if benchmark_contributors_path is not None and "provenance_id" in qualified:
+            contrib_pids = _load_benchmark_contributor_provenance_ids(
+                benchmark_contributors_path, dataset_name="kim2014"
+            )
+            if contrib_pids:
+                linked |= (
+                    qualified["provenance_id"]
+                    .astype("string")
+                    .fillna("")
+                    .str.strip()
+                    .isin(contrib_pids)
+                    .to_numpy(dtype=bool)
+                )
+        if linked.any():
+            benchmark_parts = np.where(linked, BENCHMARK_PARTITION, benchmark_parts)
     censor_statuses = qualified["censoring_status"].to_numpy(dtype=object)
     norm_ineqs = qualified["normalized_inequality"].to_numpy(dtype=object)
     if blank_inequality_policy == "treat_as_exact" and allow_censored:
@@ -1192,6 +1253,7 @@ def prepare_affinity_training_data(
     max_peptide_length: int = 45,
     exclude_unit_suspect: bool = False,
     exclude_benchmark_partitions: Iterable[str] | None = None,
+    benchmark_contributors_path: str | Path | None = None,
     reviewed_short_class_ii_assay_iris: Iterable[str] = (),
     prequalified: pd.DataFrame | None = None,
     prequalified_bundle_info: dict[str, object] | None = None,
@@ -1260,6 +1322,7 @@ def prepare_affinity_training_data(
         require_positive_values=True,
         exclude_unit_suspect=exclude_unit_suspect,
         exclude_benchmark_partitions=exclude_benchmark_partitions,
+        benchmark_contributors_path=benchmark_contributors_path,
         reviewed_short_class_ii_assay_iris=reviewed_short_class_ii_assay_iris,
         prequalified=prequalified,
         prequalified_bundle_info=prequalified_bundle_info,
@@ -1283,6 +1346,7 @@ def prepare_stability_training_data(
     max_peptide_length: int = 45,
     exclude_unit_suspect: bool = False,
     exclude_benchmark_partitions: Iterable[str] | None = None,
+    benchmark_contributors_path: str | Path | None = None,
     reviewed_short_class_ii_assay_iris: Iterable[str] = (),
     prequalified: pd.DataFrame | None = None,
     prequalified_bundle_info: dict[str, object] | None = None,
@@ -1333,6 +1397,7 @@ def prepare_stability_training_data(
         require_positive_values=False,
         exclude_unit_suspect=exclude_unit_suspect,
         exclude_benchmark_partitions=exclude_benchmark_partitions,
+        benchmark_contributors_path=benchmark_contributors_path,
         reviewed_short_class_ii_assay_iris=reviewed_short_class_ii_assay_iris,
         prequalified=prequalified,
         prequalified_bundle_info=bundle_info,

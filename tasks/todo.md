@@ -1,5 +1,34 @@
 # Active Hitlist Tasks
 
+## #1625 Audit Kim benchmark contributor reuse across frozen affinity splits (2.197.0)
+
+- [x] Add `audit_benchmark_contributor_splits()` in `hitlist/split_audit.py`
+  reporting cross-partition benchmark contributor groups strictly separately from
+  the biological lineage audit (`cross_partition_reuse`), distinguishing
+  `direct_benchmark_record`, `confirmed_redirect`, `ambiguous_match`, and
+  `unverified_single_target_overlap`, and auditing inline benchmark exclusion
+  coverage against `observation_contributors.parquet`.
+- [x] Extend `model_training.prepare_affinity_training_data()` /
+  `prepare_stability_training_data()` and `training_corpus.export_training_corpus()`
+  with `benchmark_contributors_path` / `exclude_benchmark_partitions`, emit
+  `benchmark_contributor_audit` in `split_audit.json`, and verify zero leaked
+  benchmark observations in `verify_training_corpus()`.
+- [x] Add unit tests in `tests/test_kim2014_benchmark_split_audit_1625.py`,
+  verify read-only against immutable frozen `v12` and `v13` archives, run
+  `./develop.sh`, `./format.sh`, `./lint.sh`, `mkdocs build --strict`, and
+  pytest; open PR, merge, and deploy `2.197.0` to PyPI.
+
+### Review (`#1625`, `2.197.0`)
+- Verified `audit_benchmark_contributor_splits()` read-only against immutable
+  frozen `v12` (`2026-12-17T00-22-52Z`, `binding_affinity.parquet` SHA-256
+  `a3f01390da6366e9e87dff2caea2c97bfc1a5a688a046f898bbcca517b54f6d9`, unchanged)
+  and `v13` (`2026-12-17T21-04-53Z`, unchanged): reproduced exact `249` / `516`
+  (`239` `train+val`, `10` `test+train`, `source_row == 160662` linking
+  `assay/1720991` [test] + `assay/2130782` [train]) on `v12` and `717` / `1,453`
+  on `v13`, all classified as `ambiguous_match`, and confirmed `169,307/169,307`
+  coverage when `benchmark_contributors_path` is passed alongside
+  `exclude_benchmark_partitions=["kim2014_public_training"]`.
+
 ## #1671, #1672, #1674, #1675, #1676 Solleder (PMID 35494241) audit cluster (2.196.0)
 
 - [x] `#1671`: Pin MixMHC2pred v1.2 `Alleles_list.txt` (`commit 73ec1751`, 38
