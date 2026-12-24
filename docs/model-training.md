@@ -1083,8 +1083,13 @@ The 557 parents cover 517 forms and 710 distinct form–sample memberships.
 A listed sample can be a different contributor from the IEDB source.
 `cell_name` and `sample_id` describe the deposit. `source_sample` names
 the paper's observation. `source_relation` compares those labels. Even
-`same_name` does not select a capture arm. The CM467 and CM647 discrepancy
-is tracked in [#1672](https://github.com/pirl-unc/hitlist/issues/1672).
+`same_name` does not select a capture arm. For `CM467` vs. `CM647`
+([#1672](https://github.com/pirl-unc/hitlist/issues/1672)), `PXD012308`
+SDRF rows 88–98 map individual `CM467` (`CVCL_B4UG`, exact 11-allele HLA-II
+genotype match to Chong et al. 2018) to all 11 `*_CM647_*.raw` files across
+both `HB298` (`LB3.1`) and `HB145` (`IVA12`); IEDB comparison rows preserve
+the two spellings separately with `source_relation="name_conflict"` and do
+not transfer genotypes across the label mismatch.
 
 **Tracing a pair.** For [assay 21531059](https://www.iedb.org/assay/21531059),
 [Table S2](https://pmc-oa-opendata.s3.amazonaws.com/PMC9051626.1/mmc3.xlsx)
@@ -1097,9 +1102,16 @@ Each S3 call has a `prediction_raw` token and a `predicted_molecule`.
 Only a `listed` comparison supplies `sample_prediction` for that S2 label.
 `typed_not_listed` means the chains occur in S1 but the exact predictor
 token is absent ([#1671](https://github.com/pirl-unc/hitlist/issues/1671)).
-`missing_chain` means at least one required chain is absent from that
-sample's typing. For 21530925 and 21530472 the DQ components are absent
-from BP455. Retain the other contributors' comparisons separately.
+`predictor_catalog_supported` checks `prediction_raw` against the pinned
+MixMHC2pred v1.2 `Alleles_list.txt` (`73ec1751`, 38 alleles — confirming all
+33 S3 alleles, including `DQA1_03_01__DQB1_03_01` and
+`DQA1_03_03__DQB1_03_01`, were supported in MixMHC2pred v1.2 despite omission
+from S1), and `s1_grouped_token_match` flags the 26 `DPA1_01_03__DPB1_03_01`
+comparisons (including 16 among the 201 paired typed-only assays) whose S1
+list holds the 3-chain token `DPA1_01_03__DPA1_02_01__DPB1_03_01` without
+splitting that token or promoting `sample_compatibility`. `missing_chain` means at least one required chain is
+absent from that sample's typing. For 21530925 and 21530472 the DQ components
+are absent from BP455. Retain the other contributors' comparisons separately.
 
 The review matches 3,734 of 3,957 assays to the first S2 sheet by exact
 base sequence and S/T/Y positions in column A, then joins S3 case-sensitively.
@@ -1143,14 +1155,23 @@ labels. Eight base sequences occur in both sheets. Keep the role in joins.
 | --- | --- |
 | [Racle, PXD012308](https://www.ebi.ac.uk/pride/archive/projects/PXD012308) | 23 samples with 35 DR or pan-class-II labels. The [file inventory](https://ftp.pride.ebi.ac.uk/pride/data/archive/2019/10/PXD012308/PXD012308_community_annotated.sdrf.tsv) records antibody and instrument by arm. |
 | [Abelin, MSV000083991 / PXD014293](https://proteomecentral.proteomexchange.org/cgi/GetDataset?ID=PXD014293) | 24 monoallelic labels. MAPTAC is tag affinity. Orbitrap Fusion Lumos is project metadata. |
-| [Khodadoust, PXD004746](https://www.ebi.ac.uk/pride/archive/projects/PXD004746) | External validation only. Both MCL034 replicates appear in the [file map](https://ftp.pride.ebi.ac.uk/pride/data/archive/2017/03/PXD004746/Uploadedrawfilemappingtosample.txt). S1 repeats rep1, so both typing links remain empty. Fourteen reported delta scores below 10 are flagged and retained ([#1675](https://github.com/pirl-unc/hitlist/issues/1675)). |
+| [Khodadoust, PXD004746](https://www.ebi.ac.uk/pride/archive/projects/PXD004746) | External validation only. Both MCL034 replicates appear in the [file map](https://ftp.pride.ebi.ac.uk/pride/data/archive/2017/03/PXD004746/Uploadedrawfilemappingtosample.txt) (`MCL034_rep1_MHC2` and `MCL034_rep2_MHC2`). S1 rows A9–A10 repeat `MCL034_rep1` with identical HLA-DR typing, so both typing links remain held (`typing_status="duplicate_label_hold"`). Fourteen reported delta scores below 10 (`6.18`–`9.80`) are flagged (`below_delta_min=True`, `delta_cutoff_status="below_stated_cutoff"`) and retained ([#1675](https://github.com/pirl-unc/hitlist/issues/1675)). |
 
 For BP455, six files support the pan-class-II arm with [HB-145 / IVA12](https://www.atcc.org/products/hb-145)
 and Q Exactive family instrumentation. The arm inventory cannot identify
 the file for an individual peptide. The separate DR arms use [HB-298 / LB3.1](https://www.atcc.org/products/hb-298).
-The CM647 name conflict and the [missing 3947GA DR inventory](https://github.com/pirl-unc/hitlist/issues/1674)
-leave the instrument and clone empty on those labels. The paper's anti-FLAG
-reagent belongs to its binding assay.
+On `load_ms_source_memberships(35494241)`, `CM647_HLA-DR` (4 raw files, `LB3.1`)
+and `CM647_HLA-II` (7 raw files, `IVA12`) carry
+`inventory_audit_status="sdrf_individual_alias_verified"` with
+`canonical_individual="CM467"` ([#1672](https://github.com/pirl-unc/hitlist/issues/1672)).
+For `3947GA_HLA-DR` ([#1674](https://github.com/pirl-unc/hitlist/issues/1674)),
+PRIDE `PXD012308` confirms both `20180916_QEh1_LC1_SA_JMI_HLADR_3947_GA_R01/R02.raw`
+files (`HB-298` / `LB3.1`, `Q Exactive`), which the community SDRF rows 26–27
+misassigned to `3869-GA_12` (`inventory_audit_status="pride_raw_verified_sdrf_misassigned"`),
+and all 21 scored `3947GA_HLA-DR`-only assays match `3947_GA` DR alleles;
+`3971ORA_HLA-DR` carries `inventory_audit_status="dr_only_in_reanalysis_pan_unused"`
+because Solleder analyzed only its DR arm despite four unused pan-II files in
+`PXD012308`. The paper's anti-FLAG reagent belongs to its binding assay.
 
 [Solleder's reanalysis](https://pmc.ncbi.nlm.nih.gov/articles/PMC9051626/#sec4.3.1)
 used MaxQuant 1.5.5.1 with Andromeda, variable phosphorylation of S/T/Y,
@@ -1165,10 +1186,14 @@ The MS observations and new training exports carry both probabilities
 and `ms_confidence_source` for 3,719 matches to the full modified sequence.
 The locator `35494241:S2:discovery:1010` identifies a workbook row.
 The other 15 site matches have [additional terminal acetylation](https://github.com/pirl-unc/hitlist/issues/1676)
-in S2. Their `source_pep`, `source_localization_probability`, `source_score`
-and `source_delta_score` remain available in the comparison with
-`material_match=False`. No confidence value selects a donor or assigns
-a restriction. To refresh an older training DataFrame in memory, use
+in S2 (`Acetyl (Protein N-term)` / `_(ac)..._`, all from Abelin monoallelic
+HEK293 MAPTAC samples at protein N-termini pos 1 or 2, with 0 `ACET` records
+in IEDB for PMID `35494241`). Their `source_pep`,
+`source_localization_probability`, `source_score`, and `source_delta_score`
+remain available in the comparison with `material_match=False` and
+`material_mismatch_reason="unrepresented_protein_nterm_acetylation"`, while
+direct confidence transfer stays withheld. No confidence value selects a donor
+or assigns a restriction. To refresh an older training DataFrame in memory, use
 `hitlist.ms_predictions.attach_ms_confidence(frame)` with the same input
 fields as the prediction comparison. Stored Parquet files stay unchanged.
 
