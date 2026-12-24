@@ -708,6 +708,31 @@ FETCHABLE_DATASETS: dict[str, dict[str, Any]] = {
         "expected_size": 6_653_963,
         "expected_sha256": "275225cf5f2425ce71c574cd1b3f3debea1a5d4069728d8fef0c320e40138832",
     },
+    "hpa_subcellular_location": {
+        "url": "https://www.proteinatlas.org/download/tsv/subcellular_location.tsv.zip",
+        "filename": "subcellular_location.tsv.zip",
+        "description": "Human Protein Atlas subcellular localization atlas (CC BY-SA 3.0)",
+        "usage": "Source-protein subcellular localization annotations for host_protein_sequences.parquet (#1617).",
+        "terms": "https://www.proteinatlas.org/about/licence",
+        "min_size_bytes": 200_000,
+        "expected_size": 255_142,
+        "expected_sha256": "f01de8b4102bc0b8922d40cd036719830d3274392add11ea558229d652af3d08",
+    },
+    "uniprot_human_subcellular": {
+        "url": (
+            "https://rest.uniprot.org/uniprotkb/stream?compressed=true"
+            "&fields=accession,gene_primary,xref_ensembl,cc_subcellular_location"
+            "&format=tsv&query=(organism_id:9606)%20AND%20(reviewed:true)"
+        ),
+        "filename": "uniprot_human_subcellular.tsv.gz",
+        "description": "UniProtKB/Swiss-Prot reviewed human subcellular location table (CC BY 4.0)",
+        "usage": (
+            "Curated Swiss-Prot subcellular localization (including ER lumen vs. membrane) "
+            "for host_protein_sequences.parquet (#1617)."
+        ),
+        "terms": "https://www.uniprot.org/help/license",
+        "min_size_bytes": 500_000,
+    },
 }
 
 # Immutable files from doi:10.25452/figshare.plus.27993248.v1 (CC BY 4.0).
