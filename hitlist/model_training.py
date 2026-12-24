@@ -1305,7 +1305,7 @@ def prepare_affinity_training_data(
             f"Unsupported molar affinity endpoints {sorted(invalid)}; "
             f"choose from {MOLAR_AFFINITY_ENDPOINTS}"
         )
-    return _prepare_quantitative_binding_task(
+    selection = _prepare_quantitative_binding_task(
         source,
         task_name="mhc_binding_affinity_nm",
         allowed_endpoints=tuple(endpoints),
@@ -1327,6 +1327,21 @@ def prepare_affinity_training_data(
         prequalified=prequalified,
         prequalified_bundle_info=prequalified_bundle_info,
         include_excluded=include_excluded,
+    )
+    from .stability_context import attach_physical_assay_covariates
+
+    raw_source = (
+        prequalified
+        if prequalified is not None
+        else (source if isinstance(source, pd.DataFrame) else None)
+    )
+    acc = attach_physical_assay_covariates(
+        selection.accepted, is_stability=False, raw_df=raw_source
+    )
+    return TrainingTableSelection(
+        accepted=acc,
+        excluded=selection.excluded,
+        summary=selection.summary,
     )
 
 
@@ -1403,102 +1418,9 @@ def prepare_stability_training_data(
         prequalified_bundle_info=bundle_info,
         include_excluded=include_excluded,
     )
-    from .stability_context import STABILITY_COVARIATE_COLUMNS, extract_biophysical_covariates
+    from .stability_context import attach_physical_assay_covariates
 
-    acc = selection.accepted.copy()
-    if acc.empty:
-        for col in STABILITY_COVARIATE_COLUMNS:
-            acc[col] = pd.Series(
-                dtype="string" if col in {"assay_protocol", "catalyst_context"} else "float64"
-            )
-    else:
-        raw_lookup: dict[str, tuple[str, str]] = {}
-        if "evidence_row_id" in raw_df.columns and "evidence_row_id" in acc.columns:
-            wanted_ids = set(acc["evidence_row_id"].astype("string").fillna("").tolist()) - {""}
-            raw_ids_s = raw_df["evidence_row_id"].astype("string").fillna("")
-            hit_mask = raw_ids_s.isin(wanted_ids)
-            if hit_mask.any():
-                raw_sub = raw_df.loc[hit_mask]
-                c_col = (
-                    raw_sub["assay_comments"].astype("string").fillna("").tolist()
-                    if "assay_comments" in raw_sub.columns
-                    else [""] * len(raw_sub)
-                )
-                s_col = (
-                    raw_sub["source"].astype("string").fillna("").tolist()
-                    if "source" in raw_sub.columns
-                    else [""] * len(raw_sub)
-                )
-                for rid, cm, sc in zip(
-                    raw_ids_s.loc[hit_mask].tolist(), c_col, s_col, strict=False
-                ):
-                    if rid and rid not in raw_lookup:
-                        raw_lookup[rid] = (cm, sc)
-
-        methods = (
-            acc["assay_method"].astype("string").fillna("").tolist()
-            if "assay_method" in acc.columns
-            else [""] * len(acc)
-        )
-        resps = (
-            acc["response_measured"].astype("string").fillna("").tolist()
-            if "response_measured" in acc.columns
-            else [""] * len(acc)
-        )
-        row_ids = (
-            acc["evidence_row_id"].astype("string").fillna("").tolist()
-            if "evidence_row_id" in acc.columns
-            else [""] * len(acc)
-        )
-        classes = (
-            acc["mhc_class"].astype("string").fillna("").tolist()
-            if "mhc_class" in acc.columns
-            else [""] * len(acc)
-        )
-        covs = []
-        for m, r, rid, cl in zip(methods, resps, row_ids, classes):
-            cm, sc = raw_lookup.get(rid, ("", ""))
-            covs.append(
-                extract_biophysical_covariates(
-                    assay_method=m,
-                    response_measured=r,
-                    assay_comments=cm,
-                    source=sc,
-                    mhc_class=cl,
-                )
-            )
-        acc["assay_protocol"] = pd.Series(
-            [c.assay_protocol for c in covs], index=acc.index, dtype="string"
-        )
-        acc["assay_temperature_c"] = pd.Series(
-            [
-                c.assay_temperature_c if c.assay_temperature_c is not None else math.nan
-                for c in covs
-            ],
-            index=acc.index,
-            dtype="float64",
-        )
-        acc["assay_ph"] = pd.Series(
-            [c.assay_ph if c.assay_ph is not None else math.nan for c in covs],
-            index=acc.index,
-            dtype="float64",
-        )
-        acc["catalyst_context"] = pd.Series(
-            [c.catalyst_context for c in covs], index=acc.index, dtype="string"
-        )
-        acc["assay_floor_value"] = pd.Series(
-            [c.assay_floor_value if c.assay_floor_value is not None else math.nan for c in covs],
-            index=acc.index,
-            dtype="float64",
-        )
-        acc["assay_ceiling_value"] = pd.Series(
-            [
-                c.assay_ceiling_value if c.assay_ceiling_value is not None else math.nan
-                for c in covs
-            ],
-            index=acc.index,
-            dtype="float64",
-        )
+    acc = attach_physical_assay_covariates(selection.accepted, is_stability=True, raw_df=raw_df)
     return TrainingTableSelection(
         accepted=acc,
         excluded=selection.excluded,
