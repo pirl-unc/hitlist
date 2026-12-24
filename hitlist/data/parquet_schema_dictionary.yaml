@@ -32,7 +32,9 @@ views:
     - samples.parquet
     - alleles.parquet
     - peptide_mappings.parquet
+    - host_protein_sequences.parquet
     - line_expression.parquet
+    - sample_expression_links.parquet
     - bulk_proteomics.parquet
 
 boundaries:
@@ -586,6 +588,73 @@ fields:
     distinct_from:
       - antigen_delivery
       - culture_protocol
+
+  subcellular_localization:
+    arrow_type: string
+    nullable: false
+    missingness: "Sentinel 'unknown' when no UniProt/HPA localization annotation is available; sorted semicolon-delimited canonical compartments (#1617)"
+    key_scope: source_protein_context
+    raw_views: []
+    exported_views: [host_protein_sequences.parquet]
+    read_aliases: []
+    distinct_from:
+      - primary_subcellular_localization
+      - subcellular_localization_source
+
+  primary_subcellular_localization:
+    arrow_type: string
+    nullable: false
+    missingness: "Sentinel 'unknown' when unreported; single deterministic primary compartment prioritizing UniProt primary location over HPA main location (#1617)"
+    key_scope: source_protein_context
+    raw_views: []
+    exported_views: [host_protein_sequences.parquet]
+    read_aliases: []
+    distinct_from:
+      - subcellular_localization
+
+  subcellular_localization_source:
+    arrow_type: string
+    nullable: false
+    missingness: "Sentinel 'unreported' when unannotated; one of uniprot+hpa, uniprot, hpa, unreported (#1617)"
+    key_scope: source_protein_context
+    raw_views: []
+    exported_views: [host_protein_sequences.parquet]
+    read_aliases: []
+    distinct_from:
+      - subcellular_localization_reliability
+
+  subcellular_localization_reliability:
+    arrow_type: string
+    nullable: false
+    missingness: "Sentinel 'unreported' when unannotated; curated_swissprot or hpa_enhanced/hpa_supported/hpa_approved/hpa_uncertain (#1617)"
+    key_scope: source_protein_context
+    raw_views: []
+    exported_views: [host_protein_sequences.parquet]
+    read_aliases: []
+    distinct_from:
+      - subcellular_localization_source
+
+  n_genes_available:
+    arrow_type: int64
+    nullable: false
+    missingness: "Strictly positive count of distinct genes available in the linked (line_key, expression_backend) profile (#1617)"
+    key_scope: sample_expression_link
+    raw_views: []
+    exported_views: [sample_expression_links.parquet]
+    read_aliases: []
+    distinct_from:
+      - n_gene_ids_available
+
+  n_gene_ids_available:
+    arrow_type: int64
+    nullable: false
+    missingness: "Count of distinct non-empty Ensembl gene_id values available in the linked (line_key, expression_backend) profile (#1617)"
+    key_scope: sample_expression_link
+    raw_views: []
+    exported_views: [sample_expression_links.parquet]
+    read_aliases: []
+    distinct_from:
+      - n_genes_available
 
 distinct_role_rules:
   - rule_id: quantitative_ms_sample_id_vs_fk

@@ -1994,13 +1994,549 @@ def compute_peptide_origin(
     }
 
 
+# ── Sample-matched (sample_id, gene_id) -> TPM linkage (#1617) ─────────────
+
+
+SAMPLE_EXPRESSION_LINK_COLUMNS: tuple[str, ...] = (
+    "sample_id",
+    "line_key",
+    "expression_backend",
+    "expression_match_tier",
+    "expression_parent_key",
+    "n_genes_available",
+    "n_gene_ids_available",
+    "granularity_available",
+)
+
+SAMPLE_GENE_TPM_COLUMNS: tuple[str, ...] = (
+    "sample_id",
+    "gene_id",
+    "gene_name",
+    "tpm",
+    "log2_tpm",
+    "expression_backend",
+    "expression_match_tier",
+    "line_key",
+    "source_id",
+)
+
+_NULLISH_STR_TOKENS = frozenset({"", "nan", "none", "<na>", "null"})
+
+
+def _clean_id_series(series: pd.Series) -> pd.Series:
+    cleaned = series.astype("string").fillna("").str.strip()
+    return cleaned.where(~cleaned.str.casefold().isin(_NULLISH_STR_TOKENS), "")
+
+
+def _unambiguous_symbol_to_ensg_map(
+    df: pd.DataFrame,
+    *,
+    extra_symbol_to_gene_ids: Mapping[str, Collection[str]] | None = None,
+) -> dict[str, str]:
+    """Build a strict 1:1 HGNC ``gene_name -> ENSG`` map with zero multi-ENSG collisions.
+
+    Combines human ``ENSG...`` rows already present in *df*, the packaged
+    ``ensembl_gene_id_symbol.csv`` map, and any caller-supplied mapping. Any
+    symbol associated with more than one distinct unversioned ``ENSG`` ID is
+    excluded so paralogs and ambiguous aliases are never collapsed (#1208, #1366, #1617).
+    """
+    candidates: dict[str, set[str]] = {}
+
+    for gid, sym in _gene_name_map().items():
+        clean_gid = gid.split(".", 1)[0].strip()
+        clean_sym = sym.strip()
+        if clean_gid.startswith("ENSG") and clean_sym:
+            candidates.setdefault(clean_sym, set()).add(clean_gid)
+
+    if not df.empty and "gene_id" in df.columns and "gene_name" in df.columns:
+        gids = _clean_id_series(df["gene_id"])
+        gnames = _clean_id_series(df["gene_name"])
+        valid = gids.str.startswith("ENSG") & gnames.ne("")
+        if valid.any():
+            pairs = (
+                pd.DataFrame(
+                    {
+                        "gene_id": gids[valid].str.split(".", n=1).str[0],
+                        "gene_name": gnames[valid],
+                    }
+                )
+                .drop_duplicates()
+                .itertuples(index=False, name=None)
+            )
+            for gid_val, sym_val in pairs:
+                candidates.setdefault(str(sym_val), set()).add(str(gid_val))
+
+    if extra_symbol_to_gene_ids:
+        for sym, gids_iter in extra_symbol_to_gene_ids.items():
+            clean_sym = str(sym or "").strip()
+            if not clean_sym:
+                continue
+            for raw_gid in gids_iter:
+                clean_gid = str(raw_gid or "").split(".", 1)[0].strip()
+                if clean_gid.startswith("ENSG"):
+                    candidates.setdefault(clean_sym, set()).add(clean_gid)
+
+    return {sym: next(iter(gids)) for sym, gids in candidates.items() if len(gids) == 1}
+
+
+def backfill_line_expression_gene_ids(
+    df: pd.DataFrame,
+    *,
+    extra_symbol_to_gene_ids: Mapping[str, Collection[str]] | None = None,
+    symbol_to_ensg: Mapping[str, str] | None = None,
+) -> pd.DataFrame:
+    """Backfill blank human ``gene_id`` entries (e.g. ``depmap_rna``) via strict 1:1 ENSG maps.
+
+    Normalizes stringified null tokens (e.g. ``"nan"``) in ``gene_id`` to ``""``
+    and fills blank human ``gene_id`` values only when ``gene_name`` maps
+    unambiguously (1:1) to a single unversioned ``ENSG`` identifier (#1617).
+    Ambiguous multi-ENSG symbols remain blank.
+    """
+    if df.empty or "gene_id" not in df.columns or "gene_name" not in df.columns:
+        return df.copy()
+
+    out = df.copy()
+    gids = _clean_id_series(out["gene_id"])
+    gnames = _clean_id_series(out["gene_name"])
+    out["gene_id"] = gids
+    out["gene_name"] = gnames
+
+    if "species" in out.columns:
+        sp = _clean_id_series(out["species"]).str.casefold()
+        is_human = sp.isin({"", "homo sapiens", "human"})
+    else:
+        is_human = pd.Series(True, index=out.index, dtype=bool)
+
+    need = is_human & gids.eq("") & gnames.ne("")
+    if not need.any():
+        return out
+
+    sym2ensg = (
+        dict(symbol_to_ensg)
+        if symbol_to_ensg is not None
+        else _unambiguous_symbol_to_ensg_map(out, extra_symbol_to_gene_ids=extra_symbol_to_gene_ids)
+    )
+    if not sym2ensg:
+        return out
+
+    filled = gnames.loc[need].map(sym2ensg).fillna("")
+    out.loc[need, "gene_id"] = filled.astype("string")
+    return out
+
+
+def build_sample_expression_links(
+    samples_df: pd.DataFrame,
+    line_expression: pd.DataFrame | str | Path,
+) -> pd.DataFrame:
+    """Build a compact 1-row-per-sample FK bridge from ``samples`` to ``line_expression`` (#1617).
+
+    Avoids materializing a multi-hundred-million-row ``sample_id x gene_id``
+    Cartesian table while exposing every expression-linked ``sample_id``, its
+    resolved ``(line_key, expression_backend)`` profile, provenance tier, and
+    per-profile gene/gene_id coverage counts.
+    """
+    empty = pd.DataFrame(
+        {
+            "sample_id": pd.Series([], dtype="string"),
+            "line_key": pd.Series([], dtype="string"),
+            "expression_backend": pd.Series([], dtype="string"),
+            "expression_match_tier": pd.Series([], dtype="Int64"),
+            "expression_parent_key": pd.Series([], dtype="string"),
+            "n_genes_available": pd.Series([], dtype="int64"),
+            "n_gene_ids_available": pd.Series([], dtype="int64"),
+            "granularity_available": pd.Series([], dtype="string"),
+        }
+    )
+    if (
+        samples_df.empty
+        or "sample_id" not in samples_df.columns
+        or "line_key" not in samples_df.columns
+        or "expression_backend" not in samples_df.columns
+    ):
+        return empty
+
+    if isinstance(line_expression, (str, Path)):
+        import pyarrow.parquet as pq
+
+        le_path = Path(line_expression)
+        if not le_path.exists():
+            return empty
+        avail = set(pq.read_schema(le_path).names)
+        read_cols = [
+            c for c in ("line_key", "backend", "granularity", "gene_id", "gene_name") if c in avail
+        ]
+        if "line_key" not in read_cols or "backend" not in read_cols:
+            return empty
+        le = pd.read_parquet(le_path, columns=read_cols)
+    else:
+        le = line_expression
+        if le.empty or "line_key" not in le.columns or "backend" not in le.columns:
+            return empty
+
+    if le.empty:
+        return empty
+
+    le_work = pd.DataFrame(
+        {
+            "line_key": _clean_id_series(le["line_key"]),
+            "expression_backend": _clean_id_series(le["backend"]),
+            "granularity": (
+                _clean_id_series(le["granularity"])
+                if "granularity" in le.columns
+                else pd.Series("gene", index=le.index, dtype="string")
+            ),
+            "gene_id": (
+                _clean_id_series(le["gene_id"]).str.split(".", n=1).str[0]
+                if "gene_id" in le.columns
+                else pd.Series("", index=le.index, dtype="string")
+            ),
+            "gene_name": (
+                _clean_id_series(le["gene_name"])
+                if "gene_name" in le.columns
+                else pd.Series("", index=le.index, dtype="string")
+            ),
+        }
+    )
+    le_work = le_work[le_work["line_key"].ne("") & le_work["expression_backend"].ne("")]
+    if le_work.empty:
+        return empty
+
+    le_work["gene_token"] = le_work["gene_id"].where(
+        le_work["gene_id"].ne(""), le_work["gene_name"]
+    )
+    gran_pairs = le_work[["line_key", "expression_backend", "granularity"]].drop_duplicates()
+    grans_by_prof: dict[tuple[str, str], list[str]] = {}
+    for lk, be, gr in gran_pairs.itertuples(index=False, name=None):
+        gr_s = str(gr)
+        if gr_s:
+            grans_by_prof.setdefault((str(lk), str(be)), []).append(gr_s)
+
+    has_gene_profs = {k for k, v in grans_by_prof.items() if "gene" in v}
+    if has_gene_profs:
+        is_gene_row = le_work["granularity"].eq("gene")
+        # For profiles that carry gene-level rows, count gene-level entries;
+        # for transcript-only profiles, keep all rows.
+        prof_keys = pd.MultiIndex.from_arrays([le_work["line_key"], le_work["expression_backend"]])
+        in_gene_profs = prof_keys.isin(has_gene_profs)
+        count_df = le_work.loc[is_gene_row | ~in_gene_profs]
+    else:
+        count_df = le_work
+
+    non_empty_tok = count_df[count_df["gene_token"].ne("")]
+    n_genes_s = (
+        non_empty_tok.groupby(["line_key", "expression_backend"], sort=False)["gene_token"]
+        .nunique()
+        .to_dict()
+        if not non_empty_tok.empty
+        else {}
+    )
+    non_empty_gid = count_df[count_df["gene_id"].ne("")]
+    n_gids_s = (
+        non_empty_gid.groupby(["line_key", "expression_backend"], sort=False)["gene_id"]
+        .nunique()
+        .to_dict()
+        if not non_empty_gid.empty
+        else {}
+    )
+
+    profile_stats_rows: list[dict[str, Any]] = []
+    for prof_key in sorted(grans_by_prof):
+        lk, be = prof_key
+        grans = sorted(set(grans_by_prof[prof_key]))
+        profile_stats_rows.append(
+            {
+                "line_key": lk,
+                "expression_backend": be,
+                "n_genes_available": int(n_genes_s.get(prof_key, 0)),
+                "n_gene_ids_available": int(n_gids_s.get(prof_key, 0)),
+                "granularity_available": ";".join(grans) if grans else "gene",
+            }
+        )
+    if not profile_stats_rows:
+        return empty
+    prof_df = pd.DataFrame(profile_stats_rows)
+
+    samp_work = pd.DataFrame(
+        {
+            "sample_id": _clean_id_series(samples_df["sample_id"]),
+            "line_key": _clean_id_series(samples_df["line_key"]),
+            "expression_backend": _clean_id_series(samples_df["expression_backend"]),
+            "expression_match_tier": (
+                pd.to_numeric(samples_df["expression_match_tier"], errors="coerce").astype("Int64")
+                if "expression_match_tier" in samples_df.columns
+                else pd.Series(pd.NA, index=samples_df.index, dtype="Int64")
+            ),
+            "expression_parent_key": (
+                _clean_id_series(samples_df["expression_parent_key"])
+                if "expression_parent_key" in samples_df.columns
+                else pd.Series("", index=samples_df.index, dtype="string")
+            ),
+        }
+    )
+    samp_work = samp_work[
+        samp_work["sample_id"].ne("")
+        & samp_work["line_key"].ne("")
+        & samp_work["expression_backend"].ne("")
+        & samp_work["expression_backend"].ne("none")
+    ].drop_duplicates(subset=["sample_id"])
+    if samp_work.empty:
+        return empty
+
+    merged = samp_work.merge(prof_df, on=["line_key", "expression_backend"], how="inner")
+    if merged.empty:
+        return empty
+
+    merged = merged.sort_values("sample_id", kind="mergesort").reset_index(drop=True)
+    for col in (
+        "sample_id",
+        "line_key",
+        "expression_backend",
+        "expression_parent_key",
+        "granularity_available",
+    ):
+        merged[col] = merged[col].astype("string")
+    merged["expression_match_tier"] = merged["expression_match_tier"].astype("Int64")
+    merged["n_genes_available"] = merged["n_genes_available"].astype("int64")
+    merged["n_gene_ids_available"] = merged["n_gene_ids_available"].astype("int64")
+    return merged[list(SAMPLE_EXPRESSION_LINK_COLUMNS)]
+
+
+def build_sample_gene_tpm_table(
+    sample_links_df: pd.DataFrame,
+    line_expression_df: pd.DataFrame,
+    *,
+    sample_ids: str | Iterable[str] | None = None,
+    gene_ids: str | Iterable[str] | None = None,
+    gene_names: str | Iterable[str] | None = None,
+    granularity: str = "gene",
+) -> pd.DataFrame:
+    """Resolve ``(sample_id, gene_id) -> tpm`` rows from sample links and ``line_expression`` (#1617)."""
+    empty = pd.DataFrame(
+        {
+            "sample_id": pd.Series([], dtype="string"),
+            "gene_id": pd.Series([], dtype="string"),
+            "gene_name": pd.Series([], dtype="string"),
+            "tpm": pd.Series([], dtype="float64"),
+            "log2_tpm": pd.Series([], dtype="float64"),
+            "expression_backend": pd.Series([], dtype="string"),
+            "expression_match_tier": pd.Series([], dtype="Int64"),
+            "line_key": pd.Series([], dtype="string"),
+            "source_id": pd.Series([], dtype="string"),
+        }
+    )
+    if sample_links_df.empty or line_expression_df.empty:
+        return empty
+
+    links = pd.DataFrame(
+        {
+            "sample_id": _clean_id_series(sample_links_df["sample_id"]),
+            "line_key": _clean_id_series(sample_links_df["line_key"]),
+            "expression_backend": _clean_id_series(sample_links_df["expression_backend"]),
+            "expression_match_tier": (
+                pd.to_numeric(sample_links_df["expression_match_tier"], errors="coerce").astype(
+                    "Int64"
+                )
+                if "expression_match_tier" in sample_links_df.columns
+                else pd.Series(pd.NA, index=sample_links_df.index, dtype="Int64")
+            ),
+        }
+    )
+    links = links[
+        links["sample_id"].ne("")
+        & links["line_key"].ne("")
+        & links["expression_backend"].ne("")
+        & links["expression_backend"].ne("none")
+    ].drop_duplicates(subset=["sample_id"])
+
+    if sample_ids is not None:
+        wanted_sids = (
+            {str(sample_ids).strip()}
+            if isinstance(sample_ids, str)
+            else {str(s).strip() for s in sample_ids if str(s).strip()}
+        )
+        links = links[links["sample_id"].isin(wanted_sids)]
+    if links.empty:
+        return empty
+
+    wanted_profiles = links[["line_key", "expression_backend"]].drop_duplicates()
+
+    le = line_expression_df.copy()
+    if granularity and "granularity" in le.columns:
+        le = le[_clean_id_series(le["granularity"]).eq(granularity)]
+    if le.empty:
+        return empty
+
+    le_norm = pd.DataFrame(
+        {
+            "line_key": _clean_id_series(le["line_key"]),
+            "expression_backend": _clean_id_series(le["backend"]),
+            "gene_id": (
+                _clean_id_series(le["gene_id"]).str.split(".", n=1).str[0]
+                if "gene_id" in le.columns
+                else pd.Series("", index=le.index, dtype="string")
+            ),
+            "gene_name": (
+                _clean_id_series(le["gene_name"])
+                if "gene_name" in le.columns
+                else pd.Series("", index=le.index, dtype="string")
+            ),
+            "tpm": pd.to_numeric(le["tpm"], errors="coerce").astype("float64"),
+            "log2_tpm": (
+                pd.to_numeric(le["log2_tpm"], errors="coerce").astype("float64")
+                if "log2_tpm" in le.columns
+                else pd.Series(float("nan"), index=le.index, dtype="float64")
+            ),
+            "source_id": (
+                _clean_id_series(le["source_id"])
+                if "source_id" in le.columns
+                else pd.Series("", index=le.index, dtype="string")
+            ),
+        }
+    )
+    le_norm = le_norm.merge(wanted_profiles, on=["line_key", "expression_backend"], how="inner")
+    if le_norm.empty:
+        return empty
+
+    if gene_ids is not None:
+        wanted_gids = (
+            {str(gene_ids).split(".", 1)[0].strip()}
+            if isinstance(gene_ids, str)
+            else {str(g).split(".", 1)[0].strip() for g in gene_ids if str(g).strip()}
+        )
+        le_norm = le_norm[le_norm["gene_id"].isin(wanted_gids)]
+    if gene_names is not None:
+        wanted_gnames = (
+            {str(gene_names).strip()}
+            if isinstance(gene_names, str)
+            else {str(g).strip() for g in gene_names if str(g).strip()}
+        )
+        le_norm = le_norm[le_norm["gene_name"].isin(wanted_gnames)]
+    if le_norm.empty:
+        return empty
+
+    # Deterministically collapse duplicate sources within one (line_key, backend, gene).
+    le_norm["_gene_dedup_key"] = le_norm["gene_id"].where(
+        le_norm["gene_id"].ne(""), le_norm["gene_name"]
+    )
+    le_norm = (
+        le_norm.sort_values(
+            ["line_key", "expression_backend", "_gene_dedup_key", "tpm", "source_id"],
+            ascending=[True, True, True, False, True],
+            kind="mergesort",
+        )
+        .drop_duplicates(subset=["line_key", "expression_backend", "_gene_dedup_key"])
+        .drop(columns=["_gene_dedup_key"])
+    )
+
+    out = links.merge(le_norm, on=["line_key", "expression_backend"], how="inner")
+    if out.empty:
+        return empty
+
+    out = out.sort_values(["sample_id", "gene_id", "gene_name"], kind="mergesort").reset_index(
+        drop=True
+    )
+    for col in ("sample_id", "gene_id", "gene_name", "expression_backend", "line_key", "source_id"):
+        out[col] = out[col].astype("string")
+    out["expression_match_tier"] = out["expression_match_tier"].astype("Int64")
+    out["tpm"] = out["tpm"].astype("float64")
+    out["log2_tpm"] = out["log2_tpm"].astype("float64")
+    return out[list(SAMPLE_GENE_TPM_COLUMNS)]
+
+
+def query_sample_gene_tpm(
+    corpus_dir: str | Path,
+    *,
+    sample_ids: str | Iterable[str] | None = None,
+    gene_ids: str | Iterable[str] | None = None,
+    gene_names: str | Iterable[str] | None = None,
+    granularity: str = "gene",
+) -> pd.DataFrame:
+    """Query unified ``(sample_id, gene_id) -> tpm`` values from a training corpus directory (#1617).
+
+    Uses ``sample_expression_links.parquet`` (falling back to ``samples.parquet``
+    for pre-v200 corpora) and reads ``line_expression.parquet`` with PyArrow
+    predicate pushdown on the resolved ``line_key`` set so queries stay fast
+    even over 6M+ expression rows.
+    """
+    root = Path(corpus_dir)
+    expr_path = root / "line_expression.parquet"
+    links_path = root / "sample_expression_links.parquet"
+    samples_path = root / "samples.parquet"
+    if not expr_path.exists():
+        raise FileNotFoundError(f"Missing line_expression.parquet in {root}")
+
+    if links_path.exists():
+        links_df = pd.read_parquet(links_path)
+    elif samples_path.exists():
+        links_df = pd.read_parquet(
+            samples_path,
+            columns=[
+                "sample_id",
+                "line_key",
+                "expression_backend",
+                "expression_match_tier",
+            ],
+        )
+    else:
+        raise FileNotFoundError(
+            f"Missing sample_expression_links.parquet and samples.parquet in {root}"
+        )
+
+    if sample_ids is not None:
+        wanted_sids = (
+            {str(sample_ids).strip()}
+            if isinstance(sample_ids, str)
+            else {str(s).strip() for s in sample_ids if str(s).strip()}
+        )
+        links_df = links_df[_clean_id_series(links_df["sample_id"]).isin(wanted_sids)]
+
+    wanted_keys = sorted({k for k in _clean_id_series(links_df["line_key"]).unique().tolist() if k})
+    if not wanted_keys:
+        return build_sample_gene_tpm_table(links_df.iloc[:0], pd.DataFrame())
+
+    import pyarrow.parquet as pq
+
+    avail = set(pq.read_schema(expr_path).names)
+    read_cols = [
+        c
+        for c in (
+            "line_key",
+            "backend",
+            "granularity",
+            "gene_id",
+            "gene_name",
+            "tpm",
+            "log2_tpm",
+            "source_id",
+        )
+        if c in avail
+    ]
+    filters: list[tuple[str, str, Any]] = [("line_key", "in", wanted_keys)]
+    if granularity and "granularity" in avail:
+        filters.append(("granularity", "==", granularity))
+    le_df = pd.read_parquet(expr_path, columns=read_cols, filters=filters)
+    return build_sample_gene_tpm_table(
+        links_df,
+        le_df,
+        sample_ids=sample_ids,
+        gene_ids=gene_ids,
+        gene_names=gene_names,
+        granularity=granularity,
+    )
+
+
 # Convenience re-exports for downstream callers.
 
 __all__ = [
     "INDEX_STAMP_METADATA_KEY",
     "LINE_EXPRESSION_BUILD_VERSION",
     "LINE_EXPRESSION_COLUMNS",
+    "SAMPLE_EXPRESSION_LINK_COLUMNS",
+    "SAMPLE_GENE_TPM_COLUMNS",
     "SampleExpressionAnchor",
+    "backfill_line_expression_gene_ids",
+    "build_sample_expression_links",
+    "build_sample_gene_tpm_table",
     "compute_peptide_origin",
     "enrich_line_expression_rows",
     "is_line_expression_built",
@@ -2011,6 +2547,7 @@ __all__ = [
     "load_line_expression_anchors",
     "load_line_expression_sources",
     "packaged_line_expression_fingerprint",
+    "query_sample_gene_tpm",
     "resolve_line_key",
     "resolve_sample_expression_anchor",
     "write_line_expression_index",

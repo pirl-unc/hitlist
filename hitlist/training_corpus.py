@@ -81,6 +81,10 @@ from .curation import (
 )
 from .ligand_types import peptide_exclusions
 from .line_expression import (
+    SAMPLE_EXPRESSION_LINK_COLUMNS,
+    _unambiguous_symbol_to_ensg_map,
+    backfill_line_expression_gene_ids,
+    build_sample_expression_links,
     resolve_expression_parent_profile_key,
     resolve_sample_expression_anchor,
 )
@@ -100,6 +104,12 @@ from .schema_conventions import (
     coalesce_verified_alias_pair,
     coerce_nullable_boolean_series,
     project_native_quantitative_frame,
+)
+from .subcellular_localization import (
+    SUBCELLULAR_LOCALIZATION_COLUMNS,
+    SUBCELLULAR_LOCALIZATION_SET,
+    SUBCELLULAR_LOCALIZATION_SOURCE_SET,
+    annotate_host_protein_subcellular_localization,
 )
 
 SCHEMA_VERSION: int = 2
@@ -1303,6 +1313,8 @@ def _render_readme(manifest: dict[str, Any]) -> str:
             "- `quantitative_ms.ms_sample_id` → `samples.sample_id` (canonical 1-to-1 MHC elution arm link when a quantitative cohort overlaps `ms_presentation.parquet`; empty for bulk proteomics / MAPP / unmatched arms; `#1154`).",
             "- `quantitative_ms.(dataset_id, run_id|sample_id, measured_pool, measurement_kind, measurement_unit, quantity_scale, quant_metric)` → `quantitative_ms_runs.(dataset_id, run_key, measured_pool, measurement_kind, measurement_unit, quantity_scale, quant_metric)` (per-run empirical LoD and p01-p99 intensity quantiles for scale-invariant Q3/Q4 deconvolution; `#1183`).",
             "- `(ms_presentation.peptide, samples.proteome_id)` → `peptide_mappings.(peptide, proteome_id)` (full multi-mapping protein/gene/flank lookup).",
+            "- `(peptide_mappings.proteome_id, peptide_mappings.protein_id)` → `host_protein_sequences.(proteome_id, protein_id)` (reference protein sequence, `gene_id`, `gene_name`, and UniProt/HPA `subcellular_localization` + `primary_subcellular_localization`; `#1617`).",
+            "- `sample_expression_links.sample_id` → `samples.sample_id` and `(sample_expression_links.line_key, sample_expression_links.expression_backend)` → `line_expression.(line_key, backend)` (compact FK bridge for sample-matched `(sample_id, gene_id) -> tpm` lookup via `hitlist.line_expression.query_sample_gene_tpm()`; `#1617`).",
             "- `(samples.line_key / quantitative_ms.line_key, gene_id)` → `line_expression.(line_key, gene_id)` (baseline RNA TPM).",
             "- `(samples.cell_line_name / quantitative_ms.cell_line_name, gene_name)` → `bulk_proteomics.(cell_line_name, gene_name)` (baseline shotgun protein/peptide abundance).",
             "- Every fact table (`ms_presentation`, `binding_affinity`, `pmhc_stability`, `processing_assays`, `quantitative_ms`) carries unified `study_id`, `pmid`, `peptide`, `mhc_class`, `mhc_species`, `mhc_allele_set`, `processing_pathway`, `included_processing_stages`, `excluded_processing_stages`, `active_machinery`, `absent_machinery`, and cross-modality zero-leakage `split_partition`.",
@@ -1342,6 +1354,54 @@ def _validate_split_fractions(
     return (parsed[0], parsed[1], parsed[2])
 
 
+def _registered_download_path(dataset_key: str) -> Path | None:
+    """Return an existing locally registered download path for *dataset_key*, or ``None``."""
+    from .downloads import load_manifest
+
+    try:
+        manifest = load_manifest()
+    except Exception:
+        return None
+    entry = (manifest.get("datasets") or {}).get(dataset_key)
+    if not isinstance(entry, dict) or not entry.get("path"):
+        return None
+    path = Path(str(entry["path"]))
+    return path if path.exists() else None
+
+
+def _human_mapping_symbol_to_ensg(mappings_path: Path) -> dict[str, set[str]]:
+    """Collect ``gene_name -> {ENSG...}`` pairs from human rows in ``peptide_mappings.parquet``."""
+    if not mappings_path.exists():
+        return {}
+    avail = set(pq.read_schema(mappings_path).names)
+    prot_col = (
+        "proteome_id" if "proteome_id" in avail else ("proteome" if "proteome" in avail else None)
+    )
+    if prot_col is None or "gene_id" not in avail or "gene_name" not in avail:
+        return {}
+    mp = pd.read_parquet(mappings_path, columns=[prot_col, "gene_id", "gene_name"])
+    if mp.empty:
+        return {}
+    sp = mp[prot_col].astype("string").fillna("").str.strip().str.casefold()
+    hs = mp.loc[sp.isin({"homo sapiens", "human"})]
+    if hs.empty:
+        return {}
+    gids = hs["gene_id"].astype("string").fillna("").str.strip().str.split(".", n=1).str[0]
+    gnames = hs["gene_name"].astype("string").fillna("").str.strip()
+    valid = gids.str.startswith("ENSG") & gnames.ne("")
+    if not valid.any():
+        return {}
+    pairs = (
+        pd.DataFrame({"gene_id": gids[valid], "gene_name": gnames[valid]})
+        .drop_duplicates()
+        .itertuples(index=False, name=None)
+    )
+    out: dict[str, set[str]] = {}
+    for gid_val, sym_val in pairs:
+        out.setdefault(str(sym_val), set()).add(str(gid_val))
+    return out
+
+
 def export_training_corpus(
     output_dir: str | Path,
     *,
@@ -1352,6 +1412,7 @@ def export_training_corpus(
     include_processing_assays: bool = True,
     include_quantitative_ms: bool = True,
     include_mappings: bool = True,
+    include_host_proteins: bool = True,
     include_expression: bool = True,
     include_bulk_proteomics: bool = True,
     allow_unpaired_class_ii_chains: bool = False,
@@ -1361,6 +1422,8 @@ def export_training_corpus(
     bundle_dir: str | Path | None = None,
     processing_assays_file: str | Path | None = None,
     quantitative_ms_file: str | Path | None = None,
+    hpa_subcellular_file: str | Path | None = None,
+    uniprot_subcellular_file: str | Path | None = None,
 ) -> dict[str, Any]:
     """Export a coherent, SHA-256-verified multi-modality training corpus directory.
 
@@ -1385,6 +1448,7 @@ def export_training_corpus(
     alleles_file = src_dir / "alleles.parquet"
     binding_file = src_dir / "binding.parquet"
     mappings_file = src_dir / "peptide_mappings.parquet"
+    host_proteins_file = src_dir / "host_protein_sequences.parquet"
     expr_file = src_dir / "line_expression.parquet"
     bulk_file = src_dir / "bulk_proteomics.parquet"
     contributors_file = src_dir / "observation_contributors.parquet"
@@ -1658,6 +1722,8 @@ def export_training_corpus(
             "parent_protein_raw",
             "measurement_raw",
             "substrate_sequence",
+            "sequence",
+            "sequence_sha256",
         }
     )
 
@@ -2236,8 +2302,84 @@ def export_training_corpus(
             "dimension:peptide_protein_flank_mappings",
             column_renames={"proteome": "proteome_id"},
         )
+    if include_host_proteins and host_proteins_file.exists():
+        hpa_subcell_path = (
+            Path(hpa_subcellular_file)
+            if hpa_subcellular_file is not None
+            else _registered_download_path("hpa_subcellular_location")
+        )
+        uniprot_subcell_path = (
+            Path(uniprot_subcellular_file)
+            if uniprot_subcellular_file is not None
+            else _registered_download_path("uniprot_human_subcellular")
+        )
+        host_proteins_df = annotate_host_protein_subcellular_localization(
+            pd.read_parquet(host_proteins_file),
+            peptide_mappings=mappings_file if mappings_file.exists() else None,
+            hpa_path=hpa_subcell_path,
+            uniprot_path=uniprot_subcell_path,
+        )
+        _write_table(
+            "host_protein_sequences.parquet",
+            host_proteins_df,
+            "dimension:source_protein_sequences_and_subcellular_localization",
+        )
+        del host_proteins_df
     if include_expression and expr_file.exists():
-        _copy_parquet("line_expression.parquet", expr_file, "dimension:baseline_rna_expression_tpm")
+        expr_avail = set(pq.read_schema(expr_file).names)
+        needs_gene_id_backfill = False
+        sym_to_ensg: dict[str, str] = {}
+        if "gene_id" in expr_avail and "gene_name" in expr_avail:
+            check_cols = [c for c in ("gene_id", "gene_name", "species") if c in expr_avail]
+            expr_id_scan = pd.read_parquet(expr_file, columns=check_cols)
+            raw_gids = expr_id_scan["gene_id"].astype("string").fillna("").str.strip()
+            nullish_gids = raw_gids.str.casefold().isin({"", "nan", "none", "<na>", "null"})
+            raw_gnames = expr_id_scan["gene_name"].astype("string").fillna("").str.strip()
+            if "species" in expr_id_scan.columns:
+                sp_scan = (
+                    expr_id_scan["species"].astype("string").fillna("").str.strip().str.casefold()
+                )
+                human_scan = sp_scan.isin({"", "homo sapiens", "human"})
+            else:
+                human_scan = pd.Series(True, index=expr_id_scan.index, dtype=bool)
+            if bool((human_scan & nullish_gids & raw_gnames.ne("")).any()) or bool(
+                raw_gids.str.casefold().isin({"nan", "none", "<na>", "null"}).any()
+            ):
+                extra_map = _human_mapping_symbol_to_ensg(mappings_file)
+                sym_to_ensg = _unambiguous_symbol_to_ensg_map(
+                    expr_id_scan, extra_symbol_to_gene_ids=extra_map
+                )
+                needs_gene_id_backfill = True
+            del expr_id_scan
+
+        if needs_gene_id_backfill:
+
+            def _transform_expr_chunk(chunk_df: pd.DataFrame) -> pd.DataFrame:
+                return backfill_line_expression_gene_ids(
+                    chunk_df,
+                    symbol_to_ensg=sym_to_ensg,
+                )
+
+            _stream_write_parquet(
+                "line_expression.parquet",
+                expr_file,
+                "dimension:baseline_rna_expression_tpm",
+                _transform_expr_chunk,
+            )
+        else:
+            _copy_parquet(
+                "line_expression.parquet",
+                expr_file,
+                "dimension:baseline_rna_expression_tpm",
+            )
+        exported_expr_path = out_path / "line_expression.parquet"
+        sample_expr_links_df = build_sample_expression_links(samples_df, exported_expr_path)
+        _write_table(
+            "sample_expression_links.parquet",
+            sample_expr_links_df,
+            "dimension:sample_to_expression_profile_links",
+        )
+        del sample_expr_links_df
     if include_bulk_proteomics and bulk_file.exists():
         _copy_parquet(
             "bulk_proteomics.parquet",
@@ -2493,6 +2635,65 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
         bp_cols = set(manifest["files"]["bulk_proteomics.parquet"]["columns"])
         if "gene_name" not in bp_cols:
             raise ValueError("bulk_proteomics.parquet missing harmonized 'gene_name' join column")
+    if "host_protein_sequences.parquet" in manifest["files"]:
+        hp_cols = set(manifest["files"]["host_protein_sequences.parquet"]["columns"])
+        req_hp_cols = {
+            "proteome_id",
+            "protein_id",
+            "sequence",
+            "sequence_sha256",
+            *SUBCELLULAR_LOCALIZATION_COLUMNS,
+        }
+        missing_hp = sorted(req_hp_cols - hp_cols)
+        if missing_hp:
+            raise ValueError(
+                f"host_protein_sequences.parquet missing required columns: {missing_hp} (#1617)"
+            )
+        hp_check = pd.read_parquet(
+            root / "host_protein_sequences.parquet",
+            columns=list(SUBCELLULAR_LOCALIZATION_COLUMNS),
+        )
+        if not hp_check.empty:
+            bad_primary = (
+                set(
+                    hp_check["primary_subcellular_localization"]
+                    .astype("string")
+                    .fillna("")
+                    .unique()
+                )
+                - SUBCELLULAR_LOCALIZATION_SET
+            )
+            if bad_primary:
+                raise ValueError(
+                    "host_protein_sequences.parquet has invalid primary_subcellular_localization "
+                    f"values: {sorted(bad_primary)} (#1617)"
+                )
+            bad_tokens: set[str] = set()
+            for raw_loc in (
+                hp_check["subcellular_localization"].astype("string").fillna("").unique()
+            ):
+                toks = [t.strip() for t in str(raw_loc).split(";") if t.strip()]
+                if not toks:
+                    bad_tokens.add("")
+                for tok in toks:
+                    if tok not in SUBCELLULAR_LOCALIZATION_SET:
+                        bad_tokens.add(tok)
+            if bad_tokens:
+                raise ValueError(
+                    "host_protein_sequences.parquet has invalid subcellular_localization "
+                    f"token(s): {sorted(bad_tokens)} (#1617)"
+                )
+            bad_sources = (
+                set(
+                    hp_check["subcellular_localization_source"].astype("string").fillna("").unique()
+                )
+                - SUBCELLULAR_LOCALIZATION_SOURCE_SET
+            )
+            if bad_sources:
+                raise ValueError(
+                    "host_protein_sequences.parquet has invalid subcellular_localization_source "
+                    f"values: {sorted(bad_sources)} (#1617)"
+                )
 
     # Verify sample_id FK completeness between ms_presentation and samples
     ms_sids = set(
@@ -2600,6 +2801,53 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
                             "expression_parent_key alias(es) missing from line_expression.parquet: "
                             f"{unresolved_pars[:10]} (#1203)"
                         )
+        if "sample_expression_links.parquet" in manifest["files"]:
+            sel_cols = set(manifest["files"]["sample_expression_links.parquet"]["columns"])
+            missing_sel = sorted(set(SAMPLE_EXPRESSION_LINK_COLUMNS) - sel_cols)
+            if missing_sel:
+                raise ValueError(
+                    f"sample_expression_links.parquet missing required columns: {missing_sel} (#1617)"
+                )
+            sel_df = pd.read_parquet(
+                root / "sample_expression_links.parquet",
+                columns=["sample_id", "line_key", "expression_backend", "n_genes_available"],
+            )
+            if not sel_df.empty:
+                sel_sids = sel_df["sample_id"].astype("string").fillna("").str.strip()
+                if sel_sids.eq("").any() or sel_sids.duplicated().any():
+                    raise ValueError(
+                        "sample_expression_links.parquet has blank or duplicate sample_id values (#1617)"
+                    )
+                orphan_sel_sids = set(sel_sids.unique()) - samp_sids
+                if orphan_sel_sids:
+                    raise ValueError(
+                        f"sample_expression_links.parquet has {len(orphan_sel_sids)} orphan "
+                        f"sample_id(s) missing from samples.parquet: {sorted(orphan_sel_sids)[:5]} (#1617)"
+                    )
+                sel_pairs = {
+                    (str(k), str(b))
+                    for k, b in zip(
+                        sel_df["line_key"].astype("string").fillna("").str.strip().tolist(),
+                        sel_df["expression_backend"]
+                        .astype("string")
+                        .fillna("")
+                        .str.strip()
+                        .tolist(),
+                        strict=False,
+                    )
+                }
+                bad_sel_pairs = sorted(sel_pairs - indexed_expr_pairs)
+                if bad_sel_pairs:
+                    raise ValueError(
+                        f"sample_expression_links.parquet has {len(bad_sel_pairs)} unindexed "
+                        f"(line_key, expression_backend) pair(s): {bad_sel_pairs[:5]} (#1617)"
+                    )
+                if (
+                    pd.to_numeric(sel_df["n_genes_available"], errors="coerce").fillna(0) <= 0
+                ).any():
+                    raise ValueError(
+                        "sample_expression_links.parquet has linked row(s) with n_genes_available <= 0 (#1617)"
+                    )
 
     # Verify quantitative_ms_runs.parquet row-count conservation & quantile monotonicity (#1183)
     if "quantitative_ms_runs.parquet" in manifest["files"]:
@@ -2791,6 +3039,12 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
         .get("n_rows", 0),
         "n_samples": manifest["files"]["samples.parquet"]["n_rows"],
         "n_alleles": manifest["files"].get("alleles.parquet", {}).get("n_rows", 0),
+        "n_host_proteins": manifest["files"]
+        .get("host_protein_sequences.parquet", {})
+        .get("n_rows", 0),
+        "n_sample_expression_links": manifest["files"]
+        .get("sample_expression_links.parquet", {})
+        .get("n_rows", 0),
         "n_cross_partition_reuse": len(reuse),
     }
     if isinstance(bench_audit, dict):

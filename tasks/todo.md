@@ -1,5 +1,47 @@
 # Active Hitlist Tasks
 
+## #1617 Source-protein subcellular localization and sample-matched TPM linkage (2.200.0)
+
+- [x] Add shared modality module `hitlist/subcellular_localization.py` mapping
+  curated UniProtKB/Swiss-Prot `Subcellular location [CC]` (separating
+  `er_lumen` vs. `er_membrane` and stripping `Note=` prose) and Human Protein
+  Atlas `subcellular_location.tsv.zip` onto canonical compartments (`cytosol`,
+  `nucleus`, `er_lumen`, `er_membrane`, `er`, `golgi`, `plasma_membrane`,
+  `secreted`, `endosome_lysosome`, `mitochondria`, `unknown`) with strict
+  species isolation (no cross-species symbol borrowing).
+- [x] Register opt-in external downloads `hpa_subcellular_location` (pinned
+  SHA-256 `f01de8b4...`, CC BY-SA 3.0) and `uniprot_human_subcellular`
+  (CC BY 4.0) in `hitlist/downloads.py` without bundling non-Apache-2.0 files
+  into the distribution.
+- [x] Add strict 1:1 `gene_name -> ENSG` backfill
+  (`backfill_line_expression_gene_ids()`), compact FK bridge builder
+  (`build_sample_expression_links()`), and predicate-pushdown `(sample_id,
+  gene_id) -> tpm` query API (`query_sample_gene_tpm()`) in
+  `hitlist/line_expression.py`.
+- [x] Export `host_protein_sequences.parquet` (annotated with localization +
+  `gene_id`/`gene_name`) and `sample_expression_links.parquet` (with streaming
+  `depmap_rna` `ENSG` backfill) in `hitlist/training_corpus.py`, verify both
+  in `verify_training_corpus()`, update `parquet_schema_dictionary.yaml` and
+  `docs/model-training.md`, and add unit tests in
+  `tests/test_subcellular_localization_and_tpm_1617.py`.
+- [x] Run `./develop.sh`, `./format.sh`, `./lint.sh`, `mkdocs build --strict`,
+  and pytest; open PR, merge, and deploy `2.200.0` to PyPI.
+
+### Review (`#1617`, `2.200.0`)
+- Verified on immutable `2026-12-17T21-04-53Z` bundle (`225,585` host proteins,
+  `96,638` human proteins) with UniProt Swiss-Prot + HPA reference downloads:
+  - `93,076 / 96,638` (`96.31%`) human host proteins annotated in `9.04s`
+    (`63,180` `uniprot+hpa`, `19,405` `uniprot`, `10,491` `hpa`, `3,562`
+    `unreported`), with `0` cross-species false annotations on non-human
+    proteomes; key controls verified (`CALR` -> `er_lumen`, `TAP1`/`TAP2`/
+    `TAPBP`/`ERAP1` -> `er_membrane`, `B2M` -> `secreted`, `ACTB` -> `cytosol`).
+  - Strict 1:1 `ENSG` backfill populates `2,052,852 / 2,226,388` (`92.21%`)
+    `depmap_rna` rows (up from `0.00%`) with zero multi-`ENSG` collisions.
+  - `sample_expression_links.parquet` links `4,110 / 5,098` (`80.6%`) samples
+    across `145` distinct `(line_key, expression_backend)` profiles (`gtex_rnaseq`:
+    `2,701`, `depmap_rna`: `584`, `packaged_rnaseq`: `435`, `hpa_tissue`: `277`,
+    `encode_rnaseq`: `113`), matching `has_line_expression == True` exactly.
+
 ## #1616 Explicit NK/KIR/LILRB receptor columns and structured T-cell covariates (2.199.0)
 
 - [x] Add canonical receptor vocabulary (`CANONICAL_CORECEPTOR_VALUES`,

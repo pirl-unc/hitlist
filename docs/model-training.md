@@ -501,6 +501,44 @@ so downstream recognition heads do not have to scrape dataset IDs or free text:
   `artificial_apc_or_multimer`, `tumor_cell_line`). Unreported attributes
   remain null (`<NA>`).
 
+### Source-protein subcellular localization and sample-matched TPM linkage
+
+From `2.200.0` ([#1617](https://github.com/pirl-unc/hitlist/issues/1617)),
+`export_training_corpus()` exposes static source-protein subcellular
+localization on `host_protein_sequences.parquet` and sample-matched
+`(sample_id, gene_id) -> tpm` linkage via `sample_expression_links.parquet`
+and `hitlist.line_expression.query_sample_gene_tpm()`:
+
+- **`host_protein_sequences.parquet`**: exported alongside `peptide_mappings.parquet`
+  with `gene_id`, `gene_name`, `subcellular_localization` (semicolon-delimited
+  canonical compartments from `cytosol`, `nucleus`, `er_lumen`, `er_membrane`,
+  `er`, `golgi`, `plasma_membrane`, `secreted`, `endosome_lysosome`,
+  `mitochondria`, `unknown`), `primary_subcellular_localization`,
+  `subcellular_localization_source` (`uniprot+hpa`, `uniprot`, `hpa`,
+  `unreported`), and `subcellular_localization_reliability`
+  (`curated_swissprot`, `hpa_enhanced`, `hpa_supported`, `hpa_approved`,
+  `hpa_uncertain`, `unreported`).
+- External reference tables remain opt-in downloads (never bundled into the
+  Apache-2.0 distribution): `hitlist.downloads.fetch("hpa_subcellular_location")`
+  (Human Protein Atlas, CC BY-SA 3.0) and
+  `hitlist.downloads.fetch("uniprot_human_subcellular")` (UniProtKB/Swiss-Prot
+  reviewed human, CC BY 4.0), or explicit `hpa_subcellular_file` /
+  `uniprot_subcellular_file` paths on `export_training_corpus()`. Non-human
+  proteomes match UniProt strictly by accession (`sp|ACC|...` / `tr|ACC|...`)
+  and never inherit human annotations by gene symbol.
+- **`sample_expression_links.parquet` and DepMap `ENSG` backfill**: during
+  corpus export, blank human `gene_id` entries in `line_expression.parquet`
+  (such as `depmap_rna`) are backfilled using strictly unambiguous 1:1
+  `gene_name -> ENSG` maps (excluding multi-`ENSG` symbols), and
+  `sample_expression_links.parquet` records the verified 1-row-per-sample FK
+  bridge (`sample_id`, `line_key`, `expression_backend`,
+  `expression_match_tier`, `expression_parent_key`, `n_genes_available`,
+  `n_gene_ids_available`, `granularity_available`). Downstream models query
+  matched `(sample_id, gene_id) -> tpm` pairs via
+  `hitlist.line_expression.query_sample_gene_tpm(corpus_dir, sample_ids=..., gene_ids=...)`
+  using PyArrow predicate pushdown without materializing a dense
+  `sample_id x gene_id` Cartesian table.
+
 ## Auditing MHCflurry 2.3.0 training sources
 
 The [input manifest](https://github.com/pirl-unc/hitlist/blob/main/hitlist/data/mhcflurry_training_sources.yaml)
