@@ -200,10 +200,13 @@ worker_count() {
     echo "ok ${workers} ${mem_note}"
 }
 
-# Argument parsing: --all expands to include integration tests.
+# Argument parsing: --all expands to include integration tests;
+# --integration-only runs only the integration phase (keeping its full memory
+# preflight guard, -vv progress, and worker cap intact for checkpointed CI #1643).
 # Caller -m expressions are composed with each phase's marker so a trailing -m
 # cannot overwrite phase separation or bypass the integration memory guard (#929).
 run_all=0
+integration_only=0
 retry_memory=0
 has_user_selection=0
 user_markers=()
@@ -227,6 +230,8 @@ for arg in "$@"; do
         extra+=("$arg")
     elif [[ "$arg" == "--all" ]]; then
         run_all=1
+    elif [[ "$arg" == "--integration-only" ]]; then
+        integration_only=1
     elif [[ "$arg" == "--retry-memory" ]]; then
         retry_memory=1
     elif [[ "$arg" == "-m" ]]; then
@@ -246,6 +251,10 @@ for arg in "$@"; do
 done
 if (( expect_marker_arg )); then
     log "-m requires a marker expression"
+    exit 2
+fi
+if (( run_all && integration_only )); then
+    log "--all and --integration-only are mutually exclusive"
     exit 2
 fi
 
@@ -348,7 +357,9 @@ if [[ "$TEST_SH_NO_COV" == "1" ]]; then
     default_cov_args=()
 fi
 
-if (( run_all )); then
+if (( integration_only )); then
+    run_pytest "$INTEGRATION_PER_WORKER_GB" "integration" ${default_cov_args[@]+"${default_cov_args[@]}"}
+elif (( run_all )); then
     # Two processes, not one (#483): the integration pass starts with a
     # clean interpreter instead of inheriting whatever ~1500 preceding
     # non-integration tests left allocated, and gets its own (higher)

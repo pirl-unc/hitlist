@@ -25,6 +25,10 @@ jobs:
     timeout-minutes: 20
     env:
       TEST_SH_MAX: "1"
+      # Source-only qualification loads the pinned 28k-row Stability.txt (~355 MB
+      # RSS), not the full 6.8M-row corpus; keep test.sh's preflight guard active
+      # without flaking when ubuntu-latest MemAvailable dips below 14 GiB (#1696).
+      INTEGRATION_PER_WORKER_GB: "4"
       HITLIST_NETMHCSTABPAN_SOURCE_DIR: ${{ github.workspace }}/source-inputs
       PYTEST_ADDOPTS: "-ra"
     steps:

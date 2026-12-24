@@ -560,3 +560,63 @@ def test_no_cov_omits_coverage_flags_in_all_and_default_modes(tmp_path):
     assert res_def.returncode == 0, res_def.stderr
     (single,) = _split_invocations(res_def.stdout.splitlines())
     assert not any(a.startswith("--cov") for a in single), single
+
+
+def test_integration_only_runs_single_integration_phase_with_guard(tmp_path):
+    """--integration-only executes only the integration phase with its own
+    memory budget, worker cap, and -vv progress, and rejects --all (#1643)."""
+    env = _stub_env(
+        tmp_path,
+        1_000_000,
+        0,
+        probe_fails=False,
+        worker_min=1,
+        worker_max=0,
+        TEST_SH_CPU_RESERVE="0",
+        TEST_SH_UNIT_MAX="4",
+        TEST_SH_INTEGRATION_MAX="1",
+        TEST_SH_NO_COV="1",
+    )
+    (tmp_path / "getconf").write_text("#!/bin/sh\necho 4\n")
+    res = subprocess.run(
+        ["bash", str(SCRIPT), "--integration-only", "--durations=25"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 0, res.stderr
+    (invocation,) = _split_invocations(res.stdout.splitlines())
+    assert invocation[:4] == ["-m", "pytest", "-n", "1"]
+    assert "-m" in invocation and "integration" in invocation
+    assert "-vv" in invocation
+    assert "--durations=25" in invocation
+    assert not any(a.startswith("--cov") for a in invocation)
+
+    # Low memory must still trigger the integration preflight guard.
+    low_env = _stub_env(
+        tmp_path,
+        100_000,
+        0,
+        probe_fails=False,
+        worker_min=1,
+        worker_max=1,
+    )
+    low_env["INTEGRATION_PER_WORKER_GB"] = "14"
+    low = subprocess.run(
+        ["bash", str(SCRIPT), "--integration-only"],
+        env=low_env,
+        capture_output=True,
+        text=True,
+    )
+    assert low.returncode == 1
+    assert "need ~14.0GB" in low.stderr
+
+    # Mutually exclusive with --all.
+    both = subprocess.run(
+        ["bash", str(SCRIPT), "--all", "--integration-only"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert both.returncode == 2
+    assert "mutually exclusive" in both.stderr
