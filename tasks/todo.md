@@ -1,5 +1,44 @@
 # Active Hitlist Tasks
 
+## #1615 Continuous physical assay covariates & direct Tm vs Td50 separation (2.198.0)
+
+- [x] Harden `hitlist/stability_context.py` (coordinating `#1192` and `#1252`):
+  export evidence-backed numeric `assay_temperature_c`, `assay_ph`,
+  `incubation_time_min`, `salt_mm`, and `peptide_conc_um` with paired
+  `*_status` provenance (`reported`, `protocol_default`, `ambiguous_multiple`,
+  `thermal_endpoint_not_condition`, `unreported`), normalize `ºC`/`&#186;C`/`4oC`,
+  reject thermal endpoints / ± uncertainties / ΔTm shifts / `C-terminal` /
+  multi-condition comments / IC50 cutoffs, and classify `thermal_endpoint_subtype`
+  (`tm_dsf`, `tm_cd`, `tm_dsc`, `tm_fluorescence`, `td50`).
+- [x] Export `PHYSICAL_COVARIATE_COLUMNS` on `binding_affinity.parquet`
+  (`allow_protocol_defaults=False`) and extended `STABILITY_COVARIATE_COLUMNS`
+  on `pmhc_stability.parquet` via shared `attach_physical_assay_covariates()`,
+  and update `hitlist/data/parquet_schema_dictionary.yaml` and
+  `docs/model-training.md`.
+- [x] Add regression tests in `tests/test_physical_assay_covariates_1615.py`,
+  verify across all `962,109` rows of frozen `binding.parquet`, run
+  `./develop.sh`, `./format.sh`, `./lint.sh`, `mkdocs build --strict`, and
+  pytest; open PR, merge, and deploy `2.198.0` to PyPI.
+
+### Review (`#1615`, `2.198.0`)
+- Full-corpus verification across all `962,109` rows of frozen
+  `2026-12-17T21-04-53Z/binding.parquet` (`34,958` stability/kinetic +
+  `927,151` affinity):
+  - All `#1192` controls (`assay/2751476` `±0.9°C`, `assay/2073391` `by 10 °C`,
+    `assay/1779827` `44.9 C` Tm, `assay/1778392` `43.1ºC` CD transition) stay
+    `NaN` with `assay_temperature_status="thermal_endpoint_not_condition"`;
+    only the 2 genuine isothermal thermal assessments (`assay/24220413`,
+    `assay/24220411` at `37°C for 170 hours`) populate `assay_temperature_c`.
+  - All `#1252` controls (`assay/3477299` `37ºC` -> `37.0` `reported`;
+    `assay/1634933` & `1634935` -> `assay_ph=NaN` / `ambiguous_multiple` and
+    `catalyst_context="ambiguous"` / `ambiguous_multiple`; `28,660` SPA/BFA
+    defaults -> `protocol_default`) verified clean.
+  - Direct `Tm` subtypes cleanly separated from `td50`: `597` `tm_dsf`, `363`
+    `tm_cd`, `21` `tm_dsc`, `8` `tm_fluorescence` (`989` direct `Tm`) vs.
+    `273` `td50`.
+  - Affinity reported conditions (`0` protocol defaults, `0` non-standard temps):
+    `133` temps, `79` pHs, `129` incubation times, `114` fixed peptide conc.
+
 ## #1625 Audit Kim benchmark contributor reuse across frozen affinity splits (2.197.0)
 
 - [x] Add `audit_benchmark_contributor_splits()` in `hitlist/split_audit.py`

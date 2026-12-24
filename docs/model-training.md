@@ -447,6 +447,30 @@ ambiguous multi-target/operator-unresolved matches from confirmed redirects and
 verifies whether inline exclusion columns cover every contributor-linked
 observation.
 
+### Physical assay covariates and direct `Tm` vs. `Td50` separation
+
+From `2.198.0` ([#1615](https://github.com/pirl-unc/hitlist/issues/1615),
+coordinating [#1192](https://github.com/pirl-unc/hitlist/issues/1192) and
+[#1252](https://github.com/pirl-unc/hitlist/issues/1252)), both
+`binding_affinity.parquet` and `pmhc_stability.parquet` export continuous
+physical assay covariates with explicit evidence-status provenance columns:
+
+- `assay_temperature_c` + `assay_temperature_status`, `assay_ph` +
+  `assay_ph_status`, `incubation_time_min` + `incubation_time_status`,
+  `salt_mm` + `salt_mm_status`, and `peptide_conc_um` + `peptide_conc_status`.
+- Status values strictly separate `"reported"` single-condition observations
+  from `"protocol_default"` (e.g., 37 °C SPA/BFA defaults on stability rows,
+  never applied to binding affinity), `"ambiguous_multiple"` (multi-condition
+  comments such as `"pH 5 and pH 7"`, `"26ºC or 32ºC"`, or `"presence or
+  absence of HLA-DM"`, where the numeric column stays `NaN`),
+  `"thermal_endpoint_not_condition"` (melting temperatures, ± uncertainties,
+  and ΔTm shifts kept out of `assay_temperature_c`), and `"unreported"`.
+- On `pmhc_stability.parquet`, `thermal_endpoint_subtype` distinguishes direct
+  biophysical melting temperatures (`"tm_dsf"`, `"tm_cd"`, `"tm_dsc"`,
+  `"tm_fluorescence"`) from thermal-exchange `"td50"`, while
+  `catalyst_context_status` and `assay_floor_status` separate reported catalyst
+  observations from Class I protocol defaults and ambiguous comments.
+
 ## Auditing MHCflurry 2.3.0 training sources
 
 The [input manifest](https://github.com/pirl-unc/hitlist/blob/main/hitlist/data/mhcflurry_training_sources.yaml)

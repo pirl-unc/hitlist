@@ -1,14 +1,16 @@
-"""Structured biophysical stability & kinetic assay covariates and normalization audit (#946).
+"""Structured biophysical physical assay covariates and stability normalization audit (#946, #1192, #1252, #1615).
 
-Extracts explicit biophysical covariates on pMHC kinetic stability (``half_life``),
-thermal stability (``thermal_stability`` / ``Tm`` / ``Td50``), and kinetic rate
-(``off_rate`` / ``koff``, ``on_rate`` / ``kon``) rows so cellular decay assays,
-purified 37C SPA assays, DSF thermal shift assays, SPR/BLI kinetics, and
-HLA-DM/TAPBPR-catalyzed Class II/I editing assays are never conflated.
+Extracts evidence-backed physical assay covariates (``assay_temperature_c``,
+``assay_ph``, ``incubation_time_min``, ``salt_mm``, ``peptide_conc_um``) with
+explicit provenance status columns distinguishing reported single-condition
+measurements from protocol defaults, ambiguous multi-condition mentions, and
+thermal endpoints, and distinguishes direct melting temperatures (``tm_dsf``,
+``tm_cd``, ``tm_dsc``, ``tm_fluorescence``) from thermal-exchange ``td50``.
 """
 
 from __future__ import annotations
 
+import html
 import math
 import re
 from collections import Counter
@@ -20,6 +22,7 @@ ASSAY_PROTOCOLS: tuple[str, ...] = (
     "spa_37c",
     "dsf_tm",
     "cd_tm",
+    "dsc_tm",
     "bfa_cell_surface_decay",
     "fluorescent_peptide_exchange",
     "spr_kinetics",
@@ -35,25 +38,200 @@ CATALYST_CONTEXTS: tuple[str, ...] = (
     "hla_dm_do",
     "tapbpr",
     "tapasin",
+    "ambiguous",
     "unknown",
+)
+
+COVARIATE_EVIDENCE_STATUSES: tuple[str, ...] = (
+    "reported",
+    "protocol_default",
+    "ambiguous_multiple",
+    "thermal_endpoint_not_condition",
+    "unreported",
+)
+
+THERMAL_ENDPOINT_SUBTYPES: tuple[str, ...] = (
+    "tm_dsf",
+    "tm_cd",
+    "tm_dsc",
+    "tm_fluorescence",
+    "td50",
+)
+
+PHYSICAL_COVARIATE_COLUMNS: tuple[str, ...] = (
+    "assay_temperature_c",
+    "assay_temperature_status",
+    "assay_ph",
+    "assay_ph_status",
+    "incubation_time_min",
+    "incubation_time_status",
+    "salt_mm",
+    "salt_mm_status",
+    "peptide_conc_um",
+    "peptide_conc_status",
 )
 
 STABILITY_COVARIATE_COLUMNS: tuple[str, ...] = (
     "assay_protocol",
+    "thermal_endpoint_subtype",
     "assay_temperature_c",
+    "assay_temperature_status",
     "assay_ph",
+    "assay_ph_status",
+    "incubation_time_min",
+    "incubation_time_status",
+    "salt_mm",
+    "salt_mm_status",
+    "peptide_conc_um",
+    "peptide_conc_status",
     "catalyst_context",
+    "catalyst_context_status",
     "assay_floor_value",
+    "assay_floor_status",
     "assay_ceiling_value",
 )
 
-_TEMP_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:°\s*C|deg\s*C|degrees?\s*C|\bC\b)", re.IGNORECASE)
-_PH_RE = re.compile(r"\bpH\s*[=:]?\s*(\d+(?:\.\d+)?)\b", re.IGNORECASE)
+_FLOAT_COVARIATE_COLUMNS: frozenset[str] = frozenset(
+    {
+        "assay_temperature_c",
+        "assay_ph",
+        "incubation_time_min",
+        "salt_mm",
+        "peptide_conc_um",
+        "assay_floor_value",
+        "assay_ceiling_value",
+    }
+)
+
+_THERMAL_RESPONSE_RE = re.compile(
+    r"50%\s*dissociation\s*temperature|melting\s*temperature|\bthermal_stability\b",
+    re.IGNORECASE,
+)
+
+# Temperature token patterns (after _normalize_condition_text converts º / &#186; / 4oC -> °C).
+_TEMP_RANGE_RE = re.compile(
+    r"(?<!\d)(\d+(?:\.\d+)?)\s*(?:°\s*C\s*)?(?:-|to|or|and)\s*(\d+(?:\.\d+)?)\s*(?:°\s*C|deg(?:rees?)?\s*C)",
+    re.IGNORECASE,
+)
+_TEMP_TOKEN_RE = re.compile(
+    r"(?<!\d)(\d+(?:\.\d+)?)\s*(?:°\s*C|deg(?:rees?)?\s*C|\bC\b(?![-\w]|\s*termin))",
+    re.IGNORECASE,
+)
+_UNCERTAINTY_BEFORE_RE = re.compile(r"(?:±|\+/-|\+\s*/\s*-|plus\s+or\s+minus)\s*$", re.IGNORECASE)
+_DELTA_BEFORE_RE = re.compile(
+    r"(?:\b(?:by|delta|difference\s+of|shift\s+of|change\s+of|higher\s+by|lower\s+by|"
+    r"increased?\s+(?:[^.;]{0,30}\s+)?by|decreased?\s+(?:[^.;]{0,30}\s+)?by|"
+    r"reduced?\s+(?:[^.;]{0,35}\s+)?by|lowered?\s+(?:[^.;]{0,35}\s+)?by)|Δ\s*T\w*\s*[=:]?)\s*$",
+    re.IGNORECASE,
+)
+_EXPLICIT_TEMP_CONDITION_RE = re.compile(
+    r"(?<!transition\s)(?<!unfolding\s)(?<!melting\s)(?<!denaturation\s)(?<!midpoint\s)(?<!peak\s)"
+    r"(?:\b(?:at|incubat\w*\s+at|performed\s+at|measured\s+at|analyzed\s+at|assessed\s+at|"
+    r"determined\s+at|conducted\s+at|carried\s+out\s+at|folded\s+at|refolded\s+at|"
+    r"temperature\s*(?:of|=|:))\s*$)",
+    re.IGNORECASE,
+)
+_TRANSITION_AT_RE = re.compile(
+    r"\b(?:transition|unfolding|melting|denaturation|midpoint|inflection|peak)\s+at\s*$",
+    re.IGNORECASE,
+)
+_THERMAL_ENDPOINT_CONTEXT_RE = re.compile(
+    r"\b(?:tm|td50|t_?m|melting|denaturation|transition\s+temperature|unfolding|"
+    r"thermal\s+stability|thermostability|50%\s+dissociation\s+temperature)\b",
+    re.IGNORECASE,
+)
+
+# pH patterns.
+_PH_RANGE_OR_LIST_RE = re.compile(
+    r"\bpH\s*[=:]?\s*(\d+(?:\.\d+)?)(?:\s*\([^)]*\))?\s*"
+    r"(?:-|to|and|or|vs\.?|versus|/)\s*(?:pH\s*[=:]?\s*)?(\d+(?:\.\d+)?)\b",
+    re.IGNORECASE,
+)
+_PH_TOKEN_RE = re.compile(r"\bpH\s*[=:]?\s*(\d+(?:\.\d+)?)\b", re.IGNORECASE)
+
+# Catalyst ambiguity pattern (#1252).
+_CATALYST_AMBIGUOUS_RE = re.compile(
+    r"(?:\b(?:in\s+the\s+presence\s+or\s+absence|presence\s+or\s+absence|with\s+or\s+without|"
+    r"either\s+with\s+or\s+without)\s+(?:of\s+)?(?:soluble\s+)?|\+/\-\s*)"
+    r"(?:hla-?dm|h2-?dm|\bdm\b|hla-?do|h2-?do|tapbpr|tapasin)\b",
+    re.IGNORECASE,
+)
+
+# Incubation duration patterns.
+_INCUB_RANGE_RE = re.compile(
+    r"\b(?:for|after(?:\s+a)?)\s+(\d+(?:\.\d+)?)\s*(?:-|to|or)\s*(\d+(?:\.\d+)?)\s*"
+    r"(min(?:ute)?s?|hrs?|hours?|h|days?)\b",
+    re.IGNORECASE,
+)
+_INCUB_CLAUSE_RE = re.compile(
+    r"(?:\b(?:incubat(?:ed|ion|ing)|assessed|performed|equilibrat\w*|stabiliz\w*|"
+    r"validated|measured|tested)\b[^.;]{0,70}?\b(?:for|after(?:\s+a)?)\s+"
+    r"|\bafter\s+(?:a\s+)?)"
+    r"(\d+(?:\.\d+)?)\s*(min(?:ute)?s?|hrs?|hours?|h|days?)\b",
+    re.IGNORECASE,
+)
+_INCUB_PRE_MOD_RE = re.compile(
+    r"\b(\d+(?:\.\d+)?)\s*[-]?\s*(min(?:ute)?s?|hrs?|hours?|h|days?)\s+incubation\b",
+    re.IGNORECASE,
+)
+_DURATION_BOUND_OR_HALFLIFE_RE = re.compile(
+    r"(?:\bt\s*1/2\b|\bhalf[\s-]life\b|\bup\s+to\s+$|\bat\s+least\s+$|[<>]=?\s*$)",
+    re.IGNORECASE,
+)
+
+# Salt concentration patterns (ionic salts NaCl/KCl/salt only).
+_SALT_RANGE_RE = re.compile(
+    r"\b(\d+(?:\.\d+)?)\s*(?:-|to|or)\s*(\d+(?:\.\d+)?)\s*(mM|M)\s*(?:NaCl|KCl|salt)\b",
+    re.IGNORECASE,
+)
+_SALT_TOKEN_RE = re.compile(
+    r"(?<!\d)(\d+(?:\.\d+)?)\s*(mM|M)\s*(?:NaCl|KCl|salt)\b",
+    re.IGNORECASE,
+)
+
+# Fixed peptide concentration patterns (strictly excluding IC50/KD thresholds).
+_PEP_CONC_RANGE_RE = re.compile(
+    r"(?:\b(?:incubated|pulsed|loaded|cultured|treated|mixed|tested|added)\s+with\s+"
+    r"|\bpeptide\s*\(\s*|\bconcentration\s+(?:of|range\s+of)\s+)"
+    r"(\d+(?:\.\d+)?)\s*(?:-|to|or)\s*(\d+(?:\.\d+)?)\s*(nM|uM|mM)\b",
+    re.IGNORECASE,
+)
+_PEP_CONC_INCUB_RE = re.compile(
+    r"\b(?:incubated|pulsed|loaded|cultured|treated|mixed)\s+with\s+"
+    r"(\d+(?:\.\d+)?)\s*(nM|uM|mM)\s+(?:of\s+)?(?:the\s+)?"
+    r"(?:indicated\s+|synthetic\s+|test\s+|competitor\s+|labeled\s+|biotinylated\s+)?"
+    r"(?:peptide|epitope)s?\b",
+    re.IGNORECASE,
+)
+_PEP_CONC_PAREN_RE = re.compile(
+    r"\b(?:peptide|epitope)\s*\(\s*(\d+(?:\.\d+)?)\s*(nM|uM|mM)\s*\)",
+    re.IGNORECASE,
+)
+_PEP_CONC_EXPLICIT_RE = re.compile(
+    r"\bat\s+(?:a\s+(?:fixed\s+|final\s+)?)?(?:peptide|epitope)\s+concentration\s+of\s+"
+    r"(\d+(?:\.\d+)?)\s*(nM|uM|mM)\b",
+    re.IGNORECASE,
+)
+_THRESHOLD_CONTEXT_RE = re.compile(
+    r"\b(?:ic50|ec50|kd|threshold|cutoff|cut-off|upper\s+limit|non-?binder|active\s+versus\s+inactive)\b",
+    re.IGNORECASE,
+)
+
+
+def _normalize_condition_text(text: str) -> str:
+    if not text:
+        return ""
+    norm = html.unescape(text)
+    norm = norm.replace("\u00ba", "°").replace("\u02da", "°")
+    norm = norm.replace("\u00b5", "u").replace("\u03bc", "u")
+    norm = norm.replace("\u2013", "-").replace("\u2014", "-")
+    norm = re.sub(r"(?<!\d)(\d+(?:\.\d+)?)\s*oC\b", r"\1°C", norm)
+    return norm
 
 
 @dataclass(frozen=True)
 class BiophysicalCovariates:
-    """Extracted biophysical assay covariates for a stability/kinetic row."""
+    """Extracted biophysical assay covariates and evidence statuses for a binding/stability row."""
 
     assay_protocol: str
     assay_temperature_c: float | None
@@ -61,32 +239,222 @@ class BiophysicalCovariates:
     catalyst_context: str
     assay_floor_value: float | None
     assay_ceiling_value: float | None
+    assay_temperature_status: str = "unreported"
+    assay_ph_status: str = "unreported"
+    incubation_time_min: float | None = None
+    incubation_time_status: str = "unreported"
+    salt_mm: float | None = None
+    salt_mm_status: str = "unreported"
+    peptide_conc_um: float | None = None
+    peptide_conc_status: str = "unreported"
+    catalyst_context_status: str = "unreported"
+    assay_floor_status: str = "unreported"
+    thermal_endpoint_subtype: str = ""
 
 
-def _extract_temperature_c(text: str, protocol: str) -> float | None:
-    match = _TEMP_RE.search(text)
-    if match:
+def _extract_temperature_c(
+    text: str,
+    protocol: str,
+    *,
+    is_thermal_endpoint: bool = False,
+    allow_protocol_default: bool = True,
+) -> tuple[float | None, str]:
+    norm = _normalize_condition_text(text)
+    if norm:
+        # Ranges / explicit alternatives like "4-37°C" or "26°C or 32°C" are ambiguous.
+        for rmatch in _TEMP_RANGE_RE.finditer(norm):
+            prefix = norm[max(0, rmatch.start() - 60) : rmatch.start()]
+            if _UNCERTAINTY_BEFORE_RE.search(prefix) or _DELTA_BEFORE_RE.search(prefix):
+                continue
+            v1, v2 = float(rmatch.group(1)), float(rmatch.group(2))
+            if 0.0 <= v1 <= 100.0 and 0.0 <= v2 <= 100.0 and not math.isclose(v1, v2):
+                if is_thermal_endpoint and not _EXPLICIT_TEMP_CONDITION_RE.search(prefix):
+                    continue
+                return None, "ambiguous_multiple"
+
+        condition_vals: list[float] = []
+        saw_thermal_or_delta = False
+        for match in _TEMP_TOKEN_RE.finditer(norm):
+            val = float(match.group(1))
+            if not (0.0 <= val <= 100.0):
+                continue
+            prefix = norm[max(0, match.start() - 80) : match.start()]
+            if (
+                _UNCERTAINTY_BEFORE_RE.search(prefix)
+                or _DELTA_BEFORE_RE.search(prefix)
+                or _TRANSITION_AT_RE.search(prefix)
+            ):
+                saw_thermal_or_delta = True
+                continue
+            explicit_cond = bool(_EXPLICIT_TEMP_CONDITION_RE.search(prefix))
+            if is_thermal_endpoint:
+                # On thermal Tm/Td50 rows, reject endpoint/comparison numbers and
+                # only accept an explicitly scoped assay/incubation condition (<=55°C).
+                if not explicit_cond or val > 55.0:
+                    saw_thermal_or_delta = True
+                    continue
+            else:
+                if _THERMAL_ENDPOINT_CONTEXT_RE.search(prefix) and not explicit_cond:
+                    saw_thermal_or_delta = True
+                    continue
+                # Values > 55°C without an explicit condition preposition are melting points.
+                if val > 55.0 and not explicit_cond:
+                    saw_thermal_or_delta = True
+                    continue
+            condition_vals.append(val)
+
+        distinct = sorted({round(v, 4) for v in condition_vals})
+        if len(distinct) > 1:
+            return None, "ambiguous_multiple"
+        if len(distinct) == 1:
+            return distinct[0], "reported"
+        if saw_thermal_or_delta:
+            return None, "thermal_endpoint_not_condition"
+
+    if (
+        allow_protocol_default
+        and not is_thermal_endpoint
+        and protocol in {"spa_37c", "bfa_cell_surface_decay"}
+    ):
+        return 37.0, "protocol_default"
+    return None, "unreported"
+
+
+def _extract_ph(text: str) -> tuple[float | None, str]:
+    norm = _normalize_condition_text(text)
+    if not norm:
+        return None, "unreported"
+    for rmatch in _PH_RANGE_OR_LIST_RE.finditer(norm):
+        v1, v2 = float(rmatch.group(1)), float(rmatch.group(2))
+        if 2.0 <= v1 <= 11.0 and 2.0 <= v2 <= 11.0 and not math.isclose(v1, v2):
+            return None, "ambiguous_multiple"
+    vals = [
+        float(m.group(1)) for m in _PH_TOKEN_RE.finditer(norm) if 2.0 <= float(m.group(1)) <= 11.0
+    ]
+    distinct = sorted({round(v, 4) for v in vals})
+    if len(distinct) > 1:
+        return None, "ambiguous_multiple"
+    if len(distinct) == 1:
+        return distinct[0], "reported"
+    return None, "unreported"
+
+
+def _unit_to_minutes(value: float, unit: str) -> float | None:
+    u = unit.casefold()
+    if u.startswith("min"):
+        mins = value
+    elif u.startswith("h"):
+        mins = value * 60.0
+    elif u.startswith("day"):
+        mins = value * 1440.0
+    else:
+        return None
+    if not (0.0 < mins <= 14.0 * 1440.0):
+        return None
+    return mins
+
+
+def _extract_incubation_time_min(text: str) -> tuple[float | None, str]:
+    norm = _normalize_condition_text(text)
+    if not norm:
+        return None, "unreported"
+    for rmatch in _INCUB_RANGE_RE.finditer(norm):
+        v1, v2 = float(rmatch.group(1)), float(rmatch.group(2))
+        if not math.isclose(v1, v2):
+            return None, "ambiguous_multiple"
+    vals: list[float] = []
+    for pat in (_INCUB_CLAUSE_RE, _INCUB_PRE_MOD_RE):
+        for match in pat.finditer(norm):
+            prefix = norm[max(0, match.start() - 40) : match.start(1)]
+            if _DURATION_BOUND_OR_HALFLIFE_RE.search(prefix):
+                continue
+            mins = _unit_to_minutes(float(match.group(1)), match.group(2))
+            if mins is not None:
+                vals.append(mins)
+    distinct = sorted({round(v, 4) for v in vals})
+    if len(distinct) > 1:
+        return None, "ambiguous_multiple"
+    if len(distinct) == 1:
+        return distinct[0], "reported"
+    return None, "unreported"
+
+
+def _extract_salt_mm(text: str) -> tuple[float | None, str]:
+    norm = _normalize_condition_text(text)
+    if not norm:
+        return None, "unreported"
+    for rmatch in _SALT_RANGE_RE.finditer(norm):
+        v1, v2 = float(rmatch.group(1)), float(rmatch.group(2))
+        if not math.isclose(v1, v2):
+            return None, "ambiguous_multiple"
+    vals: list[float] = []
+    for match in _SALT_TOKEN_RE.finditer(norm):
         val = float(match.group(1))
-        if 0.0 <= val <= 100.0:
-            return val
-    if protocol == "spa_37c":
-        return 37.0
-    if protocol == "bfa_cell_surface_decay":
-        return 37.0
-    return None
+        unit = match.group(2)
+        mm = val * 1000.0 if unit == "M" else val
+        if 0.0 < mm <= 5000.0:
+            vals.append(mm)
+    distinct = sorted({round(v, 4) for v in vals})
+    if len(distinct) > 1:
+        return None, "ambiguous_multiple"
+    if len(distinct) == 1:
+        return distinct[0], "reported"
+    return None, "unreported"
 
 
-def _extract_ph(text: str) -> float | None:
-    match = _PH_RE.search(text)
-    if match:
-        val = float(match.group(1))
-        if 2.0 <= val <= 11.0:
-            return val
-    return None
+def _conc_to_um(value: float, unit: str) -> float | None:
+    u = unit.casefold()
+    if u == "um":
+        um = value
+    elif u == "nm":
+        um = value * 1e-3
+    elif u == "mm":
+        um = value * 1e3
+    else:
+        return None
+    if not (0.0 < um <= 1e6):
+        return None
+    return um
 
 
-def _extract_catalyst_context(text: str, *, mhc_class: str = "") -> str:
-    lowered = text.casefold()
+def _extract_peptide_conc_um(text: str) -> tuple[float | None, str]:
+    norm = _normalize_condition_text(text)
+    if not norm:
+        return None, "unreported"
+    for rmatch in _PEP_CONC_RANGE_RE.finditer(norm):
+        prefix = norm[max(0, rmatch.start() - 50) : rmatch.end() + 40]
+        if _THRESHOLD_CONTEXT_RE.search(prefix):
+            continue
+        v1, v2 = float(rmatch.group(1)), float(rmatch.group(2))
+        if not math.isclose(v1, v2):
+            return None, "ambiguous_multiple"
+    vals: list[float] = []
+    for pat in (_PEP_CONC_INCUB_RE, _PEP_CONC_PAREN_RE, _PEP_CONC_EXPLICIT_RE):
+        for match in pat.finditer(norm):
+            window = norm[max(0, match.start() - 50) : min(len(norm), match.end() + 40)]
+            if _THRESHOLD_CONTEXT_RE.search(window):
+                continue
+            um = _conc_to_um(float(match.group(1)), match.group(2))
+            if um is not None:
+                vals.append(um)
+    distinct = sorted({round(v, 6) for v in vals})
+    if len(distinct) > 1:
+        return None, "ambiguous_multiple"
+    if len(distinct) == 1:
+        return distinct[0], "reported"
+    return None, "unreported"
+
+
+def _extract_catalyst_context(
+    text: str,
+    *,
+    mhc_class: str = "",
+    allow_protocol_default: bool = True,
+) -> tuple[str, str]:
+    norm = _normalize_condition_text(text)
+    lowered = norm.casefold()
+    if _CATALYST_AMBIGUOUS_RE.search(lowered):
+        return "ambiguous", "ambiguous_multiple"
     has_dm = bool(re.search(r"\b(hla-?dm|h2-?dm|\bdm\b)\b", lowered))
     has_do = bool(re.search(r"\b(hla-?do|h2-?do|\bdo\b)\b", lowered))
     without_dm = bool(
@@ -96,20 +464,73 @@ def _extract_catalyst_context(text: str, *, mhc_class: str = "") -> str:
         )
     )
     if without_dm:
-        return "none"
+        return "none", "reported"
     if has_dm and has_do:
-        return "hla_dm_do"
+        return "hla_dm_do", "reported"
     if has_dm:
-        return "hla_dm"
+        return "hla_dm", "reported"
     if "tapbpr" in lowered or "tapbpl" in lowered:
-        return "tapbpr"
+        return "tapbpr", "reported"
     if "tapasin" in lowered or "tapbp" in lowered:
-        return "tapasin"
-    if mhc_class.strip().upper() == "I" and any(
-        tok in lowered for tok in ("scintillation proximity", "spa", "dsf", "circular dichroism")
+        return "tapasin", "reported"
+    if (
+        allow_protocol_default
+        and mhc_class.strip().upper() == "I"
+        and any(
+            tok in lowered
+            for tok in (
+                "scintillation proximity",
+                "spa",
+                "dsf",
+                "circular dichroism",
+                "differential scanning",
+            )
+        )
     ):
-        return "none"
-    return "unknown"
+        return "none", "protocol_default"
+    return "unknown", "unreported"
+
+
+def _extract_thermal_endpoint_subtype(
+    *,
+    assay_method: str,
+    response_measured: str,
+    assay_comments: str,
+) -> str:
+    if not _THERMAL_RESPONSE_RE.search(response_measured or ""):
+        return ""
+    combined = " ".join(s for s in (assay_method, response_measured, assay_comments) if s)
+    lowered = combined.casefold()
+    if "differential scanning calorimetry" in lowered or re.search(r"\bdsc\b", lowered):
+        return "tm_dsc"
+    if any(
+        tok in lowered
+        for tok in (
+            "differential scanning fluorimetry",
+            "nanodsf",
+            "sypro orange",
+            "thermal shift",
+            "prometheus",
+            "tycho",
+        )
+    ) or re.search(r"\bdsf\b", lowered):
+        return "tm_dsf"
+    if (
+        "circular dichroism" in lowered
+        or "spectropolarimetr" in lowered
+        or re.search(r"\bcd\s+(?:spectro|melt|thermal|analysis)", lowered)
+    ):
+        return "tm_cd"
+    if any(
+        tok in lowered
+        for tok in (
+            "barycentric mean fluorescence",
+            "intrinsic tryptophan fluorescence",
+            "intrinsic fluorescence",
+        )
+    ) or re.search(r"\bbcm\b", lowered):
+        return "tm_fluorescence"
+    return "td50"
 
 
 def _extract_protocol(
@@ -127,18 +548,23 @@ def _extract_protocol(
         or "netmhcstabpan" in lowered
     ):
         return "spa_37c"
+    if "differential scanning calorimetry" in lowered or re.search(r"\bdsc\b", lowered):
+        return "dsc_tm"
     if any(
         tok in lowered
         for tok in (
             "differential scanning fluorimetry",
             "nanodsf",
-            "dsf",
             "sypro orange",
             "thermal shift",
         )
-    ):
+    ) or re.search(r"\bdsf\b", lowered):
         return "dsf_tm"
-    if "circular dichroism" in lowered or re.search(r"\bcd\b.*(melt|tm|thermal)", lowered):
+    if (
+        "circular dichroism" in lowered
+        or "spectropolarimetr" in lowered
+        or re.search(r"\bcd\b.*(melt|tm|thermal|spectro)", lowered)
+    ):
         return "cd_tm"
     if "brefeldin" in lowered or re.search(r"\bbfa\b", lowered) or "cell surface decay" in lowered:
         return "bfa_cell_surface_decay"
@@ -159,12 +585,12 @@ def _extract_protocol(
         for tok in ("rma-s", "rmas", "t2 stabilization", "t2 binding", "cellular mhc")
     ):
         return "t2_rmas_stabilization"
+    if "50% dissociation temperature" in lowered or "melting temperature" in lowered:
+        return "other_stability_protocol"
     if "fluorescence" in lowered or "fluorescent" in lowered or "peptide exchange" in lowered:
         return "fluorescent_peptide_exchange"
     if "radioactivity" in lowered or "radiolabeled" in lowered or "125i" in lowered:
         return "radiolabeled_dissociation"
-    if "50% dissociation temperature" in lowered or "melting temperature" in lowered:
-        return "dsf_tm"
     return "other_stability_protocol"
 
 
@@ -175,21 +601,49 @@ def extract_biophysical_covariates(
     assay_comments: str = "",
     source: str = "",
     mhc_class: str = "",
+    allow_protocol_defaults: bool = True,
 ) -> BiophysicalCovariates:
-    """Extract structured biophysical covariates for a single stability/kinetic row."""
+    """Extract structured biophysical covariates and evidence statuses for a binding/stability row."""
     protocol = _extract_protocol(
         assay_method=assay_method,
         response_measured=response_measured,
         assay_comments=assay_comments,
         source=source,
     )
-    combined = " ".join(s for s in (assay_method, response_measured, assay_comments, source) if s)
-    temp_c = _extract_temperature_c(combined, protocol)
-    ph = _extract_ph(combined)
-    catalyst = _extract_catalyst_context(combined, mhc_class=mhc_class)
-    # Standard NetMHCstabpan / 37C SPA assays have a 0.0h nondetection floor and
-    # ~48h-100h practical assay window; only record explicit floor for SPA.
-    floor_val = 0.0 if protocol == "spa_37c" else None
+    is_thermal = bool(_THERMAL_RESPONSE_RE.search(response_measured or ""))
+    thermal_subtype = _extract_thermal_endpoint_subtype(
+        assay_method=assay_method,
+        response_measured=response_measured,
+        assay_comments=assay_comments,
+    )
+    # Only scan condition text (assay_comments + assay_method) for numeric conditions,
+    # keeping source/response_measured out of numeric condition parsing.
+    condition_text = " ".join(s for s in (assay_method, assay_comments) if s)
+    catalyst_text = " ".join(
+        s for s in (assay_method, response_measured, assay_comments, source) if s
+    )
+
+    temp_c, temp_status = _extract_temperature_c(
+        condition_text,
+        protocol,
+        is_thermal_endpoint=is_thermal,
+        allow_protocol_default=allow_protocol_defaults,
+    )
+    ph, ph_status = _extract_ph(condition_text)
+    incub_min, incub_status = _extract_incubation_time_min(condition_text)
+    salt_mm, salt_status = _extract_salt_mm(condition_text)
+    pep_conc_um, pep_conc_status = _extract_peptide_conc_um(condition_text)
+    catalyst, catalyst_status = _extract_catalyst_context(
+        catalyst_text,
+        mhc_class=mhc_class,
+        allow_protocol_default=allow_protocol_defaults,
+    )
+    if allow_protocol_defaults and protocol == "spa_37c":
+        floor_val: float | None = 0.0
+        floor_status = "protocol_default"
+    else:
+        floor_val = None
+        floor_status = "unreported"
     return BiophysicalCovariates(
         assay_protocol=protocol,
         assay_temperature_c=temp_c,
@@ -197,46 +651,89 @@ def extract_biophysical_covariates(
         catalyst_context=catalyst,
         assay_floor_value=floor_val,
         assay_ceiling_value=None,
+        assay_temperature_status=temp_status,
+        assay_ph_status=ph_status,
+        incubation_time_min=incub_min,
+        incubation_time_status=incub_status,
+        salt_mm=salt_mm,
+        salt_mm_status=salt_status,
+        peptide_conc_um=pep_conc_um,
+        peptide_conc_status=pep_conc_status,
+        catalyst_context_status=catalyst_status,
+        assay_floor_status=floor_status,
+        thermal_endpoint_subtype=thermal_subtype,
     )
 
 
-def qualify_stability_and_kinetics(df: pd.DataFrame) -> pd.DataFrame:
-    """Qualify stability/kinetic rows with standardized units and biophysical covariates (#946).
+def attach_physical_assay_covariates(
+    frame: pd.DataFrame,
+    *,
+    is_stability: bool = False,
+    raw_df: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Attach verified physical assay covariates onto a binding or stability DataFrame (#1615).
 
-    Calls :func:`hitlist.model_training.qualify_binding_measurements` for unit
-    conversion (``half_life`` -> ``min``, ``thermal_stability`` -> ``celsius``,
-    ``off_rate`` -> ``s^-1``, ``on_rate`` -> ``M^-1 s^-1``) and censoring
-    classification, then attaches ``assay_protocol``, ``assay_temperature_c``,
-    ``assay_ph``, ``catalyst_context``, ``assay_floor_value``, and
-    ``assay_ceiling_value``.
+    When ``is_stability=False`` (binding affinity tables), attaches the 10
+    :data:`PHYSICAL_COVARIATE_COLUMNS` with ``allow_protocol_defaults=False`` so
+    affinity rows never inherit stability SPA/BFA defaults. When
+    ``is_stability=True``, attaches all :data:`STABILITY_COVARIATE_COLUMNS`
+    (including ``thermal_endpoint_subtype`` and explicit ``*_status`` columns).
     """
-    from .model_training import qualify_binding_measurements
-
-    out = qualify_binding_measurements(df)
+    out = frame.copy()
+    target_cols = STABILITY_COVARIATE_COLUMNS if is_stability else PHYSICAL_COVARIATE_COLUMNS
     if out.empty:
-        out["assay_protocol"] = pd.Series(dtype="string")
-        out["assay_temperature_c"] = pd.Series(dtype="float64")
-        out["assay_ph"] = pd.Series(dtype="float64")
-        out["catalyst_context"] = pd.Series(dtype="string")
-        out["assay_floor_value"] = pd.Series(dtype="float64")
-        out["assay_ceiling_value"] = pd.Series(dtype="float64")
+        for col in target_cols:
+            out[col] = pd.Series(dtype="float64" if col in _FLOAT_COVARIATE_COLUMNS else "string")
         return out
+
+    raw_lookup: dict[str, tuple[str, str]] = {}
+    if (
+        raw_df is not None
+        and "evidence_row_id" in raw_df.columns
+        and "evidence_row_id" in out.columns
+    ):
+        wanted_ids = set(out["evidence_row_id"].astype("string").fillna("").tolist()) - {""}
+        raw_ids_s = raw_df["evidence_row_id"].astype("string").fillna("")
+        hit_mask = raw_ids_s.isin(wanted_ids)
+        if hit_mask.any():
+            raw_sub = raw_df.loc[hit_mask]
+            c_col = (
+                raw_sub["assay_comments"].astype("string").fillna("").tolist()
+                if "assay_comments" in raw_sub.columns
+                else [""] * len(raw_sub)
+            )
+            s_col = (
+                raw_sub["source"].astype("string").fillna("").tolist()
+                if "source" in raw_sub.columns
+                else [""] * len(raw_sub)
+            )
+            for rid, cm, sc in zip(raw_ids_s.loc[hit_mask].tolist(), c_col, s_col, strict=False):
+                if rid and rid not in raw_lookup:
+                    raw_lookup[rid] = (cm, sc)
 
     def _col(name: str) -> list[str]:
         if name not in out.columns:
             return [""] * len(out)
         return out[name].astype("string").fillna("").tolist()
 
-    keys = list(
-        zip(
-            _col("assay_method"),
-            _col("response_measured"),
-            _col("assay_comments"),
-            _col("source"),
-            _col("mhc_class"),
-        )
-    )
-    cache_map: dict[tuple, BiophysicalCovariates] = {}
+    methods = _col("assay_method")
+    resps = _col("response_measured")
+    comments = _col("assay_comments")
+    sources = _col("source")
+    classes = _col("mhc_class")
+    row_ids = _col("evidence_row_id")
+
+    keys: list[tuple[str, str, str, str, str]] = []
+    for m, r, cm, sc, cl, rid in zip(
+        methods, resps, comments, sources, classes, row_ids, strict=True
+    ):
+        if rid and (not cm or not sc) and rid in raw_lookup:
+            rcm, rsc = raw_lookup[rid]
+            cm = cm or rcm
+            sc = sc or rsc
+        keys.append((m, r, cm, sc, cl))
+
+    cache_map: dict[tuple[str, str, str, str, str], BiophysicalCovariates] = {}
     for key in set(keys):
         cache_map[key] = extract_biophysical_covariates(
             assay_method=key[0],
@@ -244,39 +741,42 @@ def qualify_stability_and_kinetics(df: pd.DataFrame) -> pd.DataFrame:
             assay_comments=key[2],
             source=key[3],
             mhc_class=key[4],
+            allow_protocol_defaults=is_stability,
         )
     covs = [cache_map[k] for k in keys]
-    out["assay_protocol"] = pd.Series(
-        [c.assay_protocol for c in covs], index=out.index, dtype="string"
-    )
-    out["assay_temperature_c"] = pd.Series(
-        [c.assay_temperature_c if c.assay_temperature_c is not None else math.nan for c in covs],
-        index=out.index,
-        dtype="float64",
-    )
-    out["assay_ph"] = pd.Series(
-        [c.assay_ph if c.assay_ph is not None else math.nan for c in covs],
-        index=out.index,
-        dtype="float64",
-    )
-    out["catalyst_context"] = pd.Series(
-        [c.catalyst_context for c in covs], index=out.index, dtype="string"
-    )
-    out["assay_floor_value"] = pd.Series(
-        [c.assay_floor_value if c.assay_floor_value is not None else math.nan for c in covs],
-        index=out.index,
-        dtype="float64",
-    )
-    out["assay_ceiling_value"] = pd.Series(
-        [c.assay_ceiling_value if c.assay_ceiling_value is not None else math.nan for c in covs],
-        index=out.index,
-        dtype="float64",
-    )
+
+    for col in target_cols:
+        if col in _FLOAT_COVARIATE_COLUMNS:
+            out[col] = pd.Series(
+                [getattr(c, col) if getattr(c, col) is not None else math.nan for c in covs],
+                index=out.index,
+                dtype="float64",
+            )
+        else:
+            out[col] = pd.Series(
+                [str(getattr(c, col)) for c in covs],
+                index=out.index,
+                dtype="string",
+            )
     return out
 
 
+def qualify_stability_and_kinetics(df: pd.DataFrame) -> pd.DataFrame:
+    """Qualify stability/kinetic rows with standardized units and biophysical covariates (#946, #1615).
+
+    Calls :func:`hitlist.model_training.qualify_binding_measurements` for unit
+    conversion (``half_life`` -> ``min``, ``thermal_stability`` -> ``celsius``,
+    ``off_rate`` -> ``s^-1``, ``on_rate`` -> ``M^-1 s^-1``) and censoring
+    classification, then attaches :data:`STABILITY_COVARIATE_COLUMNS`.
+    """
+    from .model_training import qualify_binding_measurements
+
+    out = qualify_binding_measurements(df)
+    return attach_physical_assay_covariates(out, is_stability=True)
+
+
 def audit_stability_normalization(df: pd.DataFrame) -> dict:
-    """Audit unit conversion, censoring, protocol, species, and covariate coverage (#946)."""
+    """Audit unit conversion, censoring, protocol, species, and covariate coverage (#946, #1615)."""
     qualified = (
         df
         if {"binding_endpoint_family", "assay_protocol", "catalyst_context"} <= set(df.columns)
@@ -291,10 +791,17 @@ def audit_stability_normalization(df: pd.DataFrame) -> dict:
             "n_stability_kinetic_rows": 0,
             "n_zero_half_life_rows": 0,
             "n_rows_with_temperature": 0,
+            "n_rows_with_reported_temperature": 0,
             "n_rows_with_ph": 0,
+            "n_rows_with_incubation_time": 0,
+            "n_rows_with_salt_mm": 0,
+            "n_rows_with_peptide_conc_um": 0,
             "by_endpoint_family": {},
+            "by_thermal_endpoint_subtype": {},
             "by_assay_protocol": {},
             "by_catalyst_context": {},
+            "by_temperature_status": {},
+            "by_ph_status": {},
             "by_unit_conversion_status": {},
             "by_censoring_status": {},
             "by_mhc_class": {},
@@ -306,13 +813,39 @@ def audit_stability_normalization(df: pd.DataFrame) -> dict:
         & sub["standardized_value"].notna()
         & sub["standardized_value"].le(0.0)
     )
+    temp_status_s = (
+        sub["assay_temperature_status"].astype("string").fillna("unreported")
+        if "assay_temperature_status" in sub.columns
+        else pd.Series("unreported", index=sub.index, dtype="string")
+    )
+    ph_status_s = (
+        sub["assay_ph_status"].astype("string").fillna("unreported")
+        if "assay_ph_status" in sub.columns
+        else pd.Series("unreported", index=sub.index, dtype="string")
+    )
+    thermal_sub_s = (
+        sub["thermal_endpoint_subtype"].astype("string").fillna("")
+        if "thermal_endpoint_subtype" in sub.columns
+        else pd.Series("", index=sub.index, dtype="string")
+    )
     return {
         "n_stability_kinetic_rows": len(sub),
         "n_zero_half_life_rows": int(zero_hl.sum()),
         "n_rows_with_temperature": int(sub["assay_temperature_c"].notna().sum()),
+        "n_rows_with_reported_temperature": int(temp_status_s.eq("reported").sum()),
         "n_rows_with_ph": int(sub["assay_ph"].notna().sum()),
+        "n_rows_with_incubation_time": int(
+            sub["incubation_time_min"].notna().sum() if "incubation_time_min" in sub.columns else 0
+        ),
+        "n_rows_with_salt_mm": int(sub["salt_mm"].notna().sum() if "salt_mm" in sub.columns else 0),
+        "n_rows_with_peptide_conc_um": int(
+            sub["peptide_conc_um"].notna().sum() if "peptide_conc_um" in sub.columns else 0
+        ),
         "by_endpoint_family": dict(
             sorted(Counter(sub["binding_endpoint_family"].astype("string").tolist()).items())
+        ),
+        "by_thermal_endpoint_subtype": dict(
+            sorted(Counter(s for s in thermal_sub_s.tolist() if s).items())
         ),
         "by_assay_protocol": dict(
             sorted(Counter(sub["assay_protocol"].astype("string").tolist()).items())
@@ -320,6 +853,8 @@ def audit_stability_normalization(df: pd.DataFrame) -> dict:
         "by_catalyst_context": dict(
             sorted(Counter(sub["catalyst_context"].astype("string").tolist()).items())
         ),
+        "by_temperature_status": dict(sorted(Counter(temp_status_s.tolist()).items())),
+        "by_ph_status": dict(sorted(Counter(ph_status_s.tolist()).items())),
         "by_unit_conversion_status": dict(
             sorted(Counter(sub["unit_conversion_status"].astype("string").tolist()).items())
         ),

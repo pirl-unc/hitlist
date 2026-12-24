@@ -470,6 +470,51 @@ fields:
       - assay_ph
       - fractionation_ph
 
+  incubation_time_min:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN when unreported or ambiguous across multiple durations; minutes when a single explicit assay incubation duration is reported (#1615)"
+    key_scope: binding_or_stability_physical_condition
+    raw_views: []
+    exported_views: [binding_affinity.parquet, pmhc_stability.parquet, processing_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - measurement_value
+
+  salt_mm:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN when unreported or ambiguous; mM NaCl/KCl ionic salt concentration when explicitly reported (#1615)"
+    key_scope: binding_or_stability_physical_condition
+    raw_views: []
+    exported_views: [binding_affinity.parquet, pmhc_stability.parquet]
+    read_aliases: []
+    distinct_from:
+      - peptide_conc_um
+
+  peptide_conc_um:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN when unreported, ambiguous, or a dose-response curve/IC50 cutoff; fixed assay peptide concentration in uM when explicitly reported (#1615)"
+    key_scope: binding_or_stability_physical_condition
+    raw_views: []
+    exported_views: [binding_affinity.parquet, pmhc_stability.parquet]
+    read_aliases: []
+    distinct_from:
+      - measurement_value
+      - salt_mm
+
+  thermal_endpoint_subtype:
+    arrow_type: string
+    nullable: true
+    missingness: "Empty string on non-thermal rows; distinguishes direct melting temperatures (tm_dsf, tm_cd, tm_dsc, tm_fluorescence) from thermal-exchange td50 on thermal_stability rows (#1615)"
+    key_scope: stability_endpoint_subtype
+    raw_views: []
+    exported_views: [pmhc_stability.parquet]
+    read_aliases: []
+    distinct_from:
+      - assay_temperature_c
+
 distinct_role_rules:
   - rule_id: quantitative_ms_sample_id_vs_fk
     fields: [sample_id, ms_sample_id]
