@@ -1,5 +1,37 @@
 # Active Hitlist Tasks
 
+## #1616 Explicit NK/KIR/LILRB receptor columns and structured T-cell covariates (2.199.0)
+
+- [x] Add canonical receptor vocabulary (`CANONICAL_CORECEPTOR_VALUES`,
+  `CORECEPTOR_RECEPTOR_GENE_MAP`, `resolve_canonical_coreceptor()`,
+  `attach_canonical_coreceptor_columns()`) in `hitlist/species_contexts.py`.
+- [x] Populate nullable `coreceptor` and `receptor_gene` on
+  `hitlist/processing_assays.py` (including Huisman 2023, Lin 2023, Sim 2021,
+  and single-positive Murakoshi 2025 KIR gates, leaving dual-positive
+  `2DL2+2DS2+2DL3-` and KIR-negative `2DL2-2DS2-2DL3-` gates null) and
+  backfill in `hitlist/training_corpus.py`.
+- [x] Add nullable `coreceptor`, `receptor_gene`, `antigen_delivery`,
+  `culture_protocol`, `in_vivo_exposure`, and `apc_context` with strict
+  classifiers on `hitlist/tcell_immunogenicity.py`, update
+  `hitlist/data/parquet_schema_dictionary.yaml` and `docs/model-training.md`.
+- [x] Add unit tests in `tests/test_nk_kir_tcell_covariates_1616.py`, verify on
+  real `v13/processing_assays.parquet` (`52,025 / 52,073` = `99.91%` NK/KIR
+  rows resolved, exact `48` dual-positive/negative gates null, `0` false
+  positives), run `./develop.sh`, `./format.sh`, `./lint.sh`,
+  `mkdocs build --strict`, and pytest; open PR, merge, and deploy `2.199.0`.
+
+### Review (`#1616`, `2.199.0`)
+- Verified across all `1,370,026` rows of frozen `v13/processing_assays.parquet`:
+  `52,025 / 52,073` (`99.91%`) NK/KIR receptor rows resolved cleanly
+  (`NKG2C_CD94`: `28,585`, `NKG2A_CD94`: `23,150`, `KIR2DL2`: `144`,
+  `KIR2DL3`: `126`, `KIR2DS2`: `20`), only the exact `48` ambiguous
+  dual-positive (`2DL2+2DS2+2DL3-`) / KIR-negative (`2DL2-2DS2-2DL3-`) donor
+  gates stay `<NA>`, and `0` non-NK/KIR processing assays receive false
+  coreceptor assignments.
+- T-cell protocol covariates (`antigen_delivery`, `culture_protocol`,
+  `in_vivo_exposure`, `apc_context`) and `coreceptor` (`CD8` / `CD4`) strictly
+  leave unreported fields `<NA>` instead of guessing.
+
 ## #1615 Continuous physical assay covariates & direct Tm vs Td50 separation (2.198.0)
 
 - [x] Harden `hitlist/stability_context.py` (coordinating `#1192` and `#1252`):

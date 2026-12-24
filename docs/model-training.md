@@ -471,6 +471,36 @@ physical assay covariates with explicit evidence-status provenance columns:
   `catalyst_context_status` and `assay_floor_status` separate reported catalyst
   observations from Class I protocol defaults and ambiguous comments.
 
+### NK/KIR/LILRB receptor identity and structured T-cell protocol covariates
+
+From `2.199.0` ([#1616](https://github.com/pirl-unc/hitlist/issues/1616)),
+`processing_assays.parquet` and `tcell_immunogenicity.parquet` expose explicit
+nullable receptor-identity columns and structured T-cell stimulation covariates
+so downstream recognition heads do not have to scrape dataset IDs or free text:
+
+- `coreceptor` (`CD8`, `CD4`, `NKG2A_CD94`, `NKG2C_CD94`, `KIR2DL1`,
+  `KIR2DL2`, `KIR2DL3`, `KIR2DS1`, `KIR2DS2`, `KIR2DS4`, `KIR3DL1`, `KIR3DL2`,
+  `LILRB1`, `LILRB2`) and paired HGNC `receptor_gene` (`CD8A;CD8B`, `CD4`,
+  `KLRC1;KLRD1`, `KLRC2;KLRD1`, `KIR2DL2`, `KIR2DL3`, `KIR2DS2`, etc.) are
+  resolved deterministically via
+  `hitlist.species_contexts.attach_canonical_coreceptor_columns()`.
+- Ambiguous multi-receptor donor gates (e.g., dual-positive `2DL2+2DS2+2DL3-`
+  and KIR-negative `2DL2-2DS2-2DL3-` NK arms in Murakoshi 2025) and
+  non-receptor biochemical assays (proteasome, TAP, ERAP1, cathepsins) stay
+  explicitly null (`<NA>`) instead of guessing.
+- On `tcell_immunogenicity.parquet`, four structured nullable protocol columns
+  complement `assay_category` and `effector_cell_type`:
+  `antigen_delivery` (`synthetic_peptide`, `peptide_pool`, `full_protein`,
+  `minigene_or_mrna`, `infected_cell`, `tumor_or_lysate`, `pathogen_whole`),
+  `culture_protocol` (`ex_vivo_direct`, `short_term_restimulation`,
+  `expanded_tcell_line`, `tcell_clone`, `engineered_tcr_reporter`),
+  `in_vivo_exposure` (`natural_infection`, `vaccine`, `cancer_patient`,
+  `autoimmune_or_allergy`, `transplant_allo`, `healthy_naive`,
+  `experimental_immunization`), and `apc_context` (`autologous_pbmc`,
+  `autologous_dc_or_monocyte`, `autologous_b_lcl`, `monoallelic_apc`,
+  `artificial_apc_or_multimer`, `tumor_cell_line`). Unreported attributes
+  remain null (`<NA>`).
+
 ## Auditing MHCflurry 2.3.0 training sources
 
 The [input manifest](https://github.com/pirl-unc/hitlist/blob/main/hitlist/data/mhcflurry_training_sources.yaml)
