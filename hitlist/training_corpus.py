@@ -1170,6 +1170,11 @@ def _harmonize_processing_assays_frame(df: pd.DataFrame) -> pd.DataFrame:
         out["measurement_value"] = pd.Series(np.nan, index=out.index, dtype="float64")
     out["mhc_allele_set"] = canonicalize_mhc_allele_set_series(out["mhc_allele_set"])
     out["lod_basis"] = derive_lod_basis(out)
+
+    # Backfill canonical nullable coreceptor and receptor_gene on NK/KIR/LILRB rows (#1616).
+    from .species_contexts import attach_canonical_coreceptor_columns
+
+    attach_canonical_coreceptor_columns(out)
     return out
 
 

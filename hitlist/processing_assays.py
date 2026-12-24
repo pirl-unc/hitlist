@@ -528,6 +528,8 @@ PROCESSING_ASSAY_COLUMNS: tuple[str, ...] = (
     "effector_receptor_family",
     "effector_receptor_name",
     "effector_receptor_reported_raw",
+    "coreceptor",
+    "receptor_gene",
     "cell_line_name",
     "source_tissue",
     "mhc_class",
@@ -618,6 +620,7 @@ _BOOL_COLUMNS: frozenset[str] = frozenset(
         "is_spliced",
     }
 )
+_NULLABLE_STRING_COLUMNS: frozenset[str] = frozenset({"coreceptor", "receptor_gene"})
 
 
 def normalize_machinery_tokens(value: object) -> str:
@@ -1177,6 +1180,15 @@ def validate_processing_assays_frame(df: pd.DataFrame) -> None:
         if invalid:
             raise ValueError(f"Invalid {col} value(s): {sorted(invalid)}")
 
+    from .species_contexts import CANONICAL_CORECEPTOR_VALUES
+
+    corec_vals = {
+        str(v) for v in df["coreceptor"].dropna().astype("string").unique() if str(v).strip()
+    }
+    invalid_corec = corec_vals - CANONICAL_CORECEPTOR_VALUES
+    if invalid_corec:
+        raise ValueError(f"Invalid coreceptor value(s): {sorted(invalid_corec)}")
+
     validate_machinery_disjoint(df["active_machinery"], df["absent_machinery"])
     validate_processing_stages(df["included_processing_stages"], df["excluded_processing_stages"])
 
@@ -1560,12 +1572,23 @@ def _finalize_processing_assays_frame(df: pd.DataFrame) -> pd.DataFrame:
                 cols[col] = df[col].astype("boolean")
             else:
                 cols[col] = pd.Series(pd.NA, index=df.index, dtype="boolean")
+        elif col in _NULLABLE_STRING_COLUMNS:
+            if col in df.columns:
+                raw_s = df[col].astype("string")
+                cols[col] = raw_s.where(raw_s.fillna("").str.strip().ne(""), None)
+            else:
+                cols[col] = pd.Series(pd.NA, index=df.index, dtype="string")
         else:
             if col in df.columns:
                 cols[col] = df[col].astype("string").fillna("")
             else:
                 cols[col] = pd.Series("", index=df.index, dtype="string")
     out = pd.DataFrame(cols, index=df.index)
+
+    # Populate canonical nullable coreceptor and receptor_gene from verified receptor fields (#1616).
+    from .species_contexts import attach_canonical_coreceptor_columns
+
+    attach_canonical_coreceptor_columns(out)
 
     # Canonicalize sorted machinery token strings and default required enum sentinels.
     out["active_machinery"] = (
@@ -3961,6 +3984,9 @@ def parse_huisman_2023_hlae_nkg2x(xlsx_path: str | Path) -> pd.DataFrame:
                             "b2m_species": "Homo sapiens",
                             "effector_species": "Homo sapiens",
                             "effector_receptor_family": rec_fam,
+                            "effector_receptor_name": (
+                                "NKG2A_CD94" if rec_fam == "nkg2a_cd94" else "NKG2C_CD94"
+                            ),
                             "cell_line_name": _registry_display_host("huisman_2023_hlae_nkg2x"),
                             "source_tissue": "",
                             "mhc_class": "non-classical",
@@ -4083,6 +4109,9 @@ def parse_lin_2023_hlae_sp_nkg2(xlsx_path: str | Path) -> pd.DataFrame:
                                 "b2m_species": "Homo sapiens",
                                 "effector_species": "Homo sapiens",
                                 "effector_receptor_family": rec_fam,
+                                "effector_receptor_name": (
+                                    "NKG2A_CD94" if rec_fam == "nkg2a_cd94" else "NKG2C_CD94"
+                                ),
                                 "cell_line_name": "Jurkat-NKG2x_vs_K562-HLA-E*01:03",
                                 "source_tissue": "",
                                 "mhc_class": "non-classical",
@@ -4157,6 +4186,9 @@ def parse_lin_2023_hlae_sp_nkg2(xlsx_path: str | Path) -> pd.DataFrame:
                                 "b2m_species": "Homo sapiens",
                                 "effector_species": "Homo sapiens",
                                 "effector_receptor_family": rec_fam,
+                                "effector_receptor_name": (
+                                    "NKG2A_CD94" if rec_fam == "nkg2a_cd94" else "NKG2C_CD94"
+                                ),
                                 "cell_line_name": f"Jurkat-NKG2x_vs_221-{allele}",
                                 "source_tissue": "",
                                 "mhc_class": "non-classical",
@@ -4430,6 +4462,10 @@ def parse_murakoshi_2025_kir2dl2_hlac12(xlsx_path: str | Path) -> pd.DataFrame:
                                 "b2m_species": "Homo sapiens",
                                 "effector_species": "Homo sapiens",
                                 "effector_receptor_family": "kir",
+                                "effector_receptor_name": (
+                                    "KIR2DL3" if kir_pheno == "2DL2-2DS2-2DL3+" else ""
+                                ),
+                                "effector_receptor_reported_raw": kir_pheno,
                                 "cell_line_name": "RMA-S-HLA-C*12:02",
                                 "source_tissue": "PBMC",
                                 "mhc_class": "I",
@@ -4528,6 +4564,8 @@ def parse_sim_2021_kir2dl2_3_hlac(xlsx_path: str | Path) -> pd.DataFrame:
                                 "b2m_species": "Homo sapiens",
                                 "effector_species": "Homo sapiens",
                                 "effector_receptor_family": "kir",
+                                "effector_receptor_name": kir_name,
+                                "effector_receptor_reported_raw": kir_name,
                                 "cell_line_name": "HEK293T",
                                 "source_tissue": "",
                                 "mhc_class": "I",
