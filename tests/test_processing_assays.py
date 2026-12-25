@@ -577,7 +577,7 @@ def test_parse_bashirova_2020_tapasin_dependence():
     df = parse_bashirova_2020_tapasin_dependence()
     assert len(df) == 97
     assert set(df["processing_pathway"]) == {"allele_chaperone_dependence"}
-    assert set(df["endpoint"]) == {"tapasin_independence_score"}
+    assert set(df["endpoint"]) == {"tapasin_dependence_score"}
     assert set(df["included_processing_stages"]) == {"mhc_binding;plc_tapasin_editing"}
     assert set(df["excluded_processing_stages"]) == {"ms_detection"}
     assert all(s.startswith("7ebaaa0a60a73cb2") for s in df["source_sha256"])

@@ -1,5 +1,31 @@
 # Active Hitlist Tasks
 
+## #1560 Bashirova tapasin_dependence_score & #1557 Meurer HLA-DM-negative arms (2.203.0)
+
+- [x] Fix `#1560`: renamed Bashirova 2020 (`PMID 33097667`) metric from
+  `tapasin_independence_score` to `tapasin_dependence_score` across
+  `hitlist/processing_assays.py`, `hitlist/data/processing_assays.yaml`,
+  `hitlist/training_corpus.py` (`_harmonize_processing_assays_frame()` also
+  normalizes legacy frozen Bashirova rows), and `tests/test_processing_assays.py`,
+  preserving all 97 `MFI(Tpn+)/MFI(Tpn-)` ratios, `sd`, and `log2(ratio)`.
+- [x] Fix `#1557`: added `condition_background: HLA-DM_negative` to the four
+  DM-negative Meurer 2021 (`PMID 33025005`) arms (`dp10_a`, `dp10_b`, `dp402_a`,
+  `dp402_b`) in `hitlist/data/pmid_overrides.yaml` (keeping
+  `condition_knockout_genes` empty to separate background absence from knockout
+  and keeping all six `*_dm_*` arms DM-positive), and extended
+  `hitlist/training_corpus.py::derive_sample_processing_stages()` with
+  `condition_background` and `condition_transduction`.
+- [x] Added `tests/test_bashirova_tapasin_and_meurer_dm_1560_1557.py`, audited
+  all 10 Meurer arms across the Dec 17 corpus (`21,547` qMS rows / `12,375`
+  DM-negative qMS rows / `11,906` DM-negative MS rows, `0` mismatches), and ran
+  `./develop.sh`, `./format.sh`, `./lint.sh`, and focused pytest.
+
+### Review (`#1560`, `#1557`, `2.203.0`)
+- Verified `28` unit tests (`31` total including integration) across
+  `test_bashirova_tapasin_and_meurer_dm_1560_1557.py`,
+  `test_processing_assays.py`, and `test_training_corpus.py`, plus `./lint.sh`
+  and `./develop.sh`.
+
 ## #1588 Sim 2023 KIR2DS4/assay roles & #1563 Lampen 2013 K562/capture provenance (2.202.0)
 
 - [x] Fix `#1588`: updated `sim_2023_kir_hlac` in `hitlist/data/processing_assays.yaml`

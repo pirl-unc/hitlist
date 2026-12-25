@@ -300,7 +300,7 @@ studies:
     source_accessions:
       - PMC7668082
     endpoints:
-      - tapasin_independence_score
+      - tapasin_dependence_score
     ingestion_status: "ingestible"
     license_status: "cc_by_nc_nd_4_0"
     source_assets:
