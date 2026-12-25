@@ -1383,6 +1383,7 @@ pmids:
     search_engine: MaxQuant;Andromeda
     search_mode: database_search
     search_modifications: M:Oxidation;N-term:Acetylation;C:Carbamidomethyl
+    fdr: "5% MHC peptide; 1% tryptic peptide"
     proteomics_accessions: PXD007756
     search_database_scope: canonical_reference
     source: pride_verified:PXD007756
@@ -1479,6 +1480,7 @@ pmids:
     search_engine: MaxQuant;Andromeda
     search_mode: database_search
     search_modifications: N-term:Acetylation;M:Oxidation;C:Carbamidomethyl
+    fdr: "5% PSM; 1% peptide"
     proteomics_accessions: PXD008500
     search_database_scope: canonical_reference
     source: pride_verified:PXD008500
@@ -1756,6 +1758,7 @@ pmids:
     search_engine: MaxQuant;Andromeda
     search_mode: database_search
     search_modifications: M:Oxidation;C:Carbamidomethyl;N-term:Acetylation
+    fdr: "5% HLA peptide; 1% tryptic protein"
     proteomics_accessions: PXD008127
     search_database_scope: canonical_reference
     source: ncbi_pmc_html:PMC6553928
@@ -1858,6 +1861,7 @@ pmids:
     search_engine: MaxQuant;Andromeda
     search_mode: database_search
     search_modifications: M:Oxidation;N-term:Acetylation
+    fdr: "5% PSM; 1% peptide"
     proteomics_accessions: PXD014804
     search_database_scope: canonical_reference
     source: ncbi_pmc_html:PMC6823859

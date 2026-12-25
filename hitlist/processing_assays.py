@@ -2574,10 +2574,17 @@ def parse_mcshan_morozov_2021_tapbpr_workbook(xlsx_path: str | Path) -> pd.DataF
                         pep_seq, src_org, sub_id = _MCSHAN_PEPTIDE_SPECS[pep_key]
                         cg_id = f"mcshan2021_{cur_panel_tag}_{pep_key.lower()}"
                         arm_id = f"{cur_panel_tag}_{pep_key.lower()}_{isoform.lower()}"
+                        # Supplementary Fig 8c ΔALAS curves explicitly reference the paired
+                        # TAPBPR WT series in Supplementary Fig 8b on the same sheet (#1227).
+                        ctrl_panel_tag = (
+                            cur_panel_tag.replace("supplementary_fig_8c", "supplementary_fig_8b", 1)
+                            if cur_panel_tag.startswith("supplementary_fig_8c")
+                            else cur_panel_tag
+                        )
                         ctrl_arm_id = (
                             ""
                             if isoform == "TAPBPR_WT"
-                            else f"{cur_panel_tag}_{pep_key.lower()}_tapbpr_wt"
+                            else f"{ctrl_panel_tag}_{pep_key.lower()}_tapbpr_wt"
                         )
                         for rep_i in range(3):
                             col_c = start_c + rep_i
@@ -4074,12 +4081,15 @@ def parse_lin_2023_hlae_sp_nkg2(xlsx_path: str | Path) -> pd.DataFrame:
             )
             for row_idx, r in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
                 sp_label = str(r[0] or "").strip()
-                pep = _LIN_2023_SP_PEPTIDES.get(sp_label, "")
-                if not pep:
+                is_dmso_ctrl = sp_label.lower() == "dmso"
+                pep = "" if is_dmso_ctrl else _LIN_2023_SP_PEPTIDES.get(sp_label, "")
+                if not pep and not is_dmso_ctrl:
                     continue
                 for start_col, p_col, rec_fam, arm_id, rec_gene in b_blocks:
                     pval = r[p_col] if p_col < len(r) else None
                     pval_f = float(pval) if isinstance(pval, (int, float)) else np.nan
+                    row_arm_id = "dmso_vehicle" if is_dmso_ctrl else arm_id
+                    row_ctrl_arm = "" if is_dmso_ctrl else "dmso_vehicle"
                     for rep_idx, col_idx in enumerate(range(start_col, start_col + 3), start=1):
                         val = r[col_idx] if col_idx < len(r) else None
                         if not isinstance(val, (int, float)):
@@ -4087,7 +4097,8 @@ def parse_lin_2023_hlae_sp_nkg2(xlsx_path: str | Path) -> pd.DataFrame:
                         rows.append(
                             {
                                 "assay_record_id": _deterministic_assay_record_id(
-                                    "lin_2023_hlae_sp_nkg2", ("fig2b", sp_label, arm_id, rep_idx)
+                                    "lin_2023_hlae_sp_nkg2",
+                                    ("fig2b", sp_label, arm_id, rep_idx),
                                 ),
                                 "dataset_id": "lin_2023_hlae_sp_nkg2",
                                 "pmid": pmid,
@@ -4117,11 +4128,17 @@ def parse_lin_2023_hlae_sp_nkg2(xlsx_path: str | Path) -> pd.DataFrame:
                                 "source_tissue": "",
                                 "mhc_class": "non-classical",
                                 "mhc_allele_set": "HLA-E*01:03",
-                                "contrast_group_id": f"lin_2023_fig2b_{sp_label}",
-                                "arm_id": arm_id,
-                                "control_arm_id": "dmso_vehicle",
-                                "perturbation_target": f"signal_peptide_{sp_label}",
-                                "perturbation_mode": "allotype_variant",
+                                "contrast_group_id": (
+                                    "lin_2023_fig2b_dmso_vehicle"
+                                    if is_dmso_ctrl
+                                    else f"lin_2023_fig2b_{sp_label}"
+                                ),
+                                "arm_id": row_arm_id,
+                                "control_arm_id": row_ctrl_arm,
+                                "perturbation_target": ""
+                                if is_dmso_ctrl
+                                else f"signal_peptide_{sp_label}",
+                                "perturbation_mode": "none" if is_dmso_ctrl else "allotype_variant",
                                 "peptide": pep,
                                 "endpoint": "nkg2_cd94_activation",
                                 "assay_method": "jurkat_cd94_nkg2x_cd69_flow_cytometry",
@@ -4136,7 +4153,9 @@ def parse_lin_2023_hlae_sp_nkg2(xlsx_path: str | Path) -> pd.DataFrame:
                                 "ms1_resolution_tier": "non_ms",
                                 "prep_protocol": "synthetic_peptide_pulsing",
                                 "ms_id_evidence": "unreported",
-                                "eligibility_status": "admitted",
+                                "eligibility_status": (
+                                    "negative_control_vehicle" if is_dmso_ctrl else "admitted"
+                                ),
                             }
                         )
 
@@ -4151,12 +4170,15 @@ def parse_lin_2023_hlae_sp_nkg2(xlsx_path: str | Path) -> pd.DataFrame:
             )
             for row_idx, r in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
                 sp_label = str(r[0] or "").strip()
-                pep = _LIN_2023_SP_PEPTIDES.get(sp_label, "")
-                if not pep:
+                is_vec_ctrl = sp_label.lower() in {"vector ctrl", "vector control"}
+                pep = "" if is_vec_ctrl else _LIN_2023_SP_PEPTIDES.get(sp_label, "")
+                if not pep and not is_vec_ctrl:
                     continue
                 for start_col, p_col, rec_fam, allele, arm_id, rec_gene in c_blocks:
                     pval = r[p_col] if p_col < len(r) else None
                     pval_f = float(pval) if isinstance(pval, (int, float)) else np.nan
+                    row_arm_id = "vector_ctrl" if is_vec_ctrl else arm_id
+                    row_ctrl_arm = "" if is_vec_ctrl else "vector_ctrl"
                     for rep_idx, col_idx in enumerate(range(start_col, start_col + 3), start=1):
                         val = r[col_idx] if col_idx < len(r) else None
                         if not isinstance(val, (int, float)):
@@ -4194,11 +4216,17 @@ def parse_lin_2023_hlae_sp_nkg2(xlsx_path: str | Path) -> pd.DataFrame:
                                 "source_tissue": "",
                                 "mhc_class": "non-classical",
                                 "mhc_allele_set": allele,
-                                "contrast_group_id": f"lin_2023_fig2c_{sp_label}_{allele}",
-                                "arm_id": arm_id,
-                                "control_arm_id": "vector_ctrl",
-                                "perturbation_target": f"signal_peptide_{sp_label}",
-                                "perturbation_mode": "allotype_variant",
+                                "contrast_group_id": (
+                                    f"lin_2023_fig2c_vector_ctrl_{allele}"
+                                    if is_vec_ctrl
+                                    else f"lin_2023_fig2c_{sp_label}_{allele}"
+                                ),
+                                "arm_id": row_arm_id,
+                                "control_arm_id": row_ctrl_arm,
+                                "perturbation_target": ""
+                                if is_vec_ctrl
+                                else f"signal_peptide_{sp_label}",
+                                "perturbation_mode": "none" if is_vec_ctrl else "allotype_variant",
                                 "peptide": pep,
                                 "endpoint": "nkg2_cd94_activation",
                                 "assay_method": "jurkat_cd94_nkg2x_cd69_flow_cytometry",
@@ -4213,7 +4241,9 @@ def parse_lin_2023_hlae_sp_nkg2(xlsx_path: str | Path) -> pd.DataFrame:
                                 "ms1_resolution_tier": "non_ms",
                                 "prep_protocol": "endogenous_signal_peptide_transfection",
                                 "ms_id_evidence": "unreported",
-                                "eligibility_status": "admitted",
+                                "eligibility_status": (
+                                    "negative_control_vehicle" if is_vec_ctrl else "admitted"
+                                ),
                             }
                         )
     finally:
@@ -4417,10 +4447,11 @@ def parse_murakoshi_2025_kir2dl2_hlac12(xlsx_path: str | Path) -> pd.DataFrame:
                         }
                     )
 
-        # Table S3: Donor NK cell CD107a/IFNg on RMA-S-HLA-C*12:02 pulsed with PolIY10 vs PolIY10-9A
+        # Table S3: Donor NK cell CD107a/IFNg on RMA-S-HLA-C*12:02 pulsed with no peptide / PolIY10 / PolIY10-9A (#1227)
         if "Table S3" in wb.sheetnames:
             ws = wb["Table S3"]
             pep_blocks = (
+                (3, "", "no_peptide", "none"),
                 (6, "ILKEPVHGVY", "PolIY10", "none"),
                 (9, "ILKEPVHGAY", "PolIY10_9A", "allotype_variant"),
             )
@@ -4430,6 +4461,7 @@ def parse_murakoshi_2025_kir2dl2_hlac12(xlsx_path: str | Path) -> pd.DataFrame:
                 donor_id = str(r[1]).strip()
                 kir_pheno = str(r[2]).strip()
                 for start_col, pep, pep_label, pert_mode in pep_blocks:
+                    is_no_pep = pep_label == "no_peptide"
                     for rep_idx, col_idx in enumerate(range(start_col, start_col + 3), start=1):
                         val = r[col_idx]
                         if not isinstance(val, (int, float)):
@@ -4455,7 +4487,9 @@ def parse_murakoshi_2025_kir2dl2_hlac12(xlsx_path: str | Path) -> pd.DataFrame:
                                 "mhc_construct": "cell_surface_pulsed",
                                 "extraction_method": "synthetic_pool",
                                 "organism_name": "Mus musculus",
-                                "source_organism": "Human immunodeficiency virus 1",
+                                "source_organism": ""
+                                if is_no_pep
+                                else "Human immunodeficiency virus 1",
                                 "mhc_species": "Homo sapiens",
                                 "mhc_groove_species": "Homo sapiens",
                                 "mhc_stalk_species": "Homo sapiens",
@@ -4473,8 +4507,10 @@ def parse_murakoshi_2025_kir2dl2_hlac12(xlsx_path: str | Path) -> pd.DataFrame:
                                 "mhc_allele_set": "HLA-C*12:02",
                                 "contrast_group_id": f"murakoshi_2025_nk_{donor_id}_{kir_pheno}",
                                 "arm_id": f"{donor_id}_{kir_pheno}_{pep_label}",
-                                "control_arm_id": f"{donor_id}_{kir_pheno}_no_peptide",
-                                "perturbation_target": kir_pheno,
+                                "control_arm_id": (
+                                    "" if is_no_pep else f"{donor_id}_{kir_pheno}_no_peptide"
+                                ),
+                                "perturbation_target": "" if is_no_pep else kir_pheno,
                                 "perturbation_mode": pert_mode,
                                 "peptide": pep,
                                 "endpoint": "nk_degranulation_ifng",
@@ -4489,7 +4525,9 @@ def parse_murakoshi_2025_kir2dl2_hlac12(xlsx_path: str | Path) -> pd.DataFrame:
                                 "ms1_resolution_tier": "non_ms",
                                 "prep_protocol": "rma_s_peptide_pulsing",
                                 "ms_id_evidence": "unreported",
-                                "eligibility_status": "admitted",
+                                "eligibility_status": (
+                                    "negative_control_no_peptide" if is_no_pep else "admitted"
+                                ),
                             }
                         )
     finally:

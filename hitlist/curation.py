@@ -416,6 +416,7 @@ INSTRUMENT_FAMILY_VALUES: tuple[str, ...] = (
     "tof",
     "fticr",
     "ion_trap",
+    "qqq",
     "maldi",
     "mixed",
     "other",
@@ -748,17 +749,27 @@ def classify_ion_mobility_mode(
     return "unknown"
 
 
+_INSTRUMENT_PART_SPLIT_RE = re.compile(r"\s*;\s*|\s*,\s*|\s+/\s+")
+
+
 def classify_instrument_family(instrument: str | None) -> str:
-    """Classify a raw ``instrument`` string into a controlled instrument family (#1063)."""
+    """Classify a raw ``instrument`` string into a controlled instrument family (#1063, #1406).
+
+    Handles multi-platform strings separated by ``;``, ``,``, or whitespace-padded
+    `` / `` (without splitting single-instrument compound labels like
+    ``MALDI-TOF/TOF``), keeps triple-quadrupole analyzers (``TSQ``, ``Altis``,
+    ``Quantiva``, ``Endura``, ``Xevo TQ``) in ``"qqq"`` rather than ``"ion_trap"``,
+    and never assumes Orbitrap from a bare ``LTQ`` label.
+    """
     text = "" if instrument is None else str(instrument).strip()
     if not text:
         return "unknown"
     families: set[str] = set()
-    for part in text.split(";"):
+    for part in _INSTRUMENT_PART_SPLIT_RE.split(text):
         p = part.strip().lower()
         if not p:
             continue
-        if "timstof" in p:
+        if "timstof" in p or "tims tof" in p:
             families.add("timstof")
         elif any(
             t in p
@@ -766,6 +777,8 @@ def classify_instrument_family(instrument: str | None) -> str:
                 "orbitrap",
                 "q exactive",
                 "q-exactive",
+                "qe ",
+                "qe+",
                 "exploris",
                 "fusion",
                 "lumos",
@@ -781,6 +794,20 @@ def classify_instrument_family(instrument: str | None) -> str:
         elif any(
             t in p
             for t in (
+                "tsq",
+                "triple quad",
+                "triple-quad",
+                "altis",
+                "quantiva",
+                "endura",
+                "xevo tq",
+                "qqq",
+            )
+        ):
+            families.add("qqq")
+        elif any(
+            t in p
+            for t in (
                 "q-tof",
                 "qtof",
                 "qstar",
@@ -791,13 +818,12 @@ def classify_instrument_family(instrument: str | None) -> str:
                 "maxis",
                 "xevo",
                 "zenotof",
+                "sciex",
                 "tof",
             )
         ):
             families.add("tof")
-        elif any(
-            t in p for t in ("ltq", "lcq", "ion trap", "ion-trap", "tsq", "qtrap", "quadrupole")
-        ):
+        elif any(t in p for t in ("ltq", "lcq", "ion trap", "ion-trap", "qtrap", "quadrupole")):
             families.add("ion_trap")
         else:
             families.add("other")

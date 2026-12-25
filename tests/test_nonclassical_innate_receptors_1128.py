@@ -155,8 +155,9 @@ def test_parse_lin_2023_hlae_sp_nkg2(tmp_path: Path):
     )
     df = parse_lin_2023_hlae_sp_nkg2(xlsx)
     validate_processing_assays_frame(df)
-    assert len(df) == 24
-    assert set(df["peptide"]) == {"VMAPRTLLL", "VMAPRTLFL", "VMAPRTLIL"}
+    assert len(df) == 30  # 24 peptide rows + 6 DMSO vehicle control rows (#1227)
+    assert {p for p in df["peptide"] if p} == {"VMAPRTLLL", "VMAPRTLFL", "VMAPRTLIL"}
+    assert "dmso_vehicle" in set(df["arm_id"])
     assert set(df["mhc_allele_set"]) == {"HLA-E*01:01", "HLA-E*01:03"}
     assert set(df["effector_receptor_family"]) == {"nkg2a_cd94", "nkg2c_cd94"}
 
@@ -211,8 +212,8 @@ def test_parse_murakoshi_2025_and_sim_2021_kir(tmp_path: Path):
     )
     df_mura = parse_murakoshi_2025_kir2dl2_hlac12(mura_xlsx)
     validate_processing_assays_frame(df_mura)
-    assert len(df_mura) == 12
-    assert set(df_mura["peptide"]) == {"ILKEPVHGVY", "ILKEPVHGVYY", "ILKEPVHGAY"}
+    assert len(df_mura) == 15  # 6 SPR + 6 pulsed flow + 3 no_peptide baseline flow (#1227)
+    assert {p for p in df_mura["peptide"] if p} == {"ILKEPVHGVY", "ILKEPVHGVYY", "ILKEPVHGAY"}
     assert set(df_mura["mhc_allele_set"]) == {"HLA-C*12:02"}
     assert set(df_mura["effector_receptor_family"]) == {"kir"}
     assert set(df_mura["endpoint"]) == {"kir_binding", "nk_degranulation_ifng"}
@@ -221,7 +222,8 @@ def test_parse_murakoshi_2025_and_sim_2021_kir(tmp_path: Path):
     spr = df_mura[df_mura["endpoint"] == "kir_binding"]
     flow = df_mura[df_mura["endpoint"] == "nk_degranulation_ifng"]
     assert len(spr) == 6
-    assert len(flow) == 6
+    assert len(flow) == 9
+    assert "SH448_2DL2+2DS2+2DL3-_no_peptide" in set(flow["arm_id"])
 
     # Reconciled KIR2DL3 replaces KIR3DL3 in active_machinery, arm_id, contrast_group_id, perturbation_target
     assert set(spr["effector_receptor_name"]) == {"KIR2DL2", "KIR2DL3", "KIR2DS2"}

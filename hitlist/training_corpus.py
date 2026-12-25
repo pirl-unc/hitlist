@@ -340,7 +340,14 @@ def derive_lod_basis(df: pd.DataFrame) -> pd.Series:
 
 
 def _primary_flank_summary(mappings_path: Path) -> pd.DataFrame:
-    """Collapse ``peptide_mappings.parquet`` to one primary flank/gene row per ``(peptide, proteome_id)``."""
+    """Collapse ``peptide_mappings.parquet`` to one canonical representative flank/gene row per ``(peptide, proteome_id)`` (#1516, #1517).
+
+    Uses the exact deterministic canonical-isoform tie-breaking order of
+    :func:`hitlist.host_flanks.build_primary_flanks_table` and keeps mapping-row
+    count (``n_mappings``), distinct protein count (``n_protein_mappings``),
+    distinct gene count (``n_genes_mapped``), and ``gene_mapping_status``
+    independent of ``flank_status``.
+    """
     avail = set(pq.read_schema(mappings_path).names)
     prot_col = (
         "proteome_id" if "proteome_id" in avail else ("proteome" if "proteome" in avail else None)
@@ -351,7 +358,10 @@ def _primary_flank_summary(mappings_path: Path) -> pd.DataFrame:
         "protein_id",
         "gene_id",
         "gene_name",
+        "gene_biotype",
         "transcript_id",
+        "is_canonical_transcript",
+        "position",
         "n_flank",
         "c_flank",
     ]
@@ -370,17 +380,20 @@ def _primary_flank_summary(mappings_path: Path) -> pd.DataFrame:
                 "transcript_id",
                 "n_flank",
                 "c_flank",
+                "n_mappings",
                 "n_protein_mappings",
+                "n_genes_mapped",
+                "gene_mapping_status",
                 "flank_status",
             ]
         )
-    n_rows = len(mp)
     for col in (
         "peptide",
         "proteome_id",
         "protein_id",
         "gene_id",
         "gene_name",
+        "gene_biotype",
         "transcript_id",
         "n_flank",
         "c_flank",
@@ -389,7 +402,42 @@ def _primary_flank_summary(mappings_path: Path) -> pd.DataFrame:
             mp[col] = pd.Series("", index=mp.index, dtype="string")
         else:
             mp[col] = mp[col].astype("string").fillna("")
+    if "is_canonical_transcript" in mp.columns:
+        is_canon = mp["is_canonical_transcript"].fillna(False).astype(bool)
+    else:
+        is_canon = pd.Series(False, index=mp.index, dtype=bool)
+    if "position" in mp.columns:
+        pos_num = pd.to_numeric(mp["position"], errors="coerce").fillna(-1).astype("int64")
+    else:
+        pos_num = pd.Series(-1, index=mp.index, dtype="int64")
 
+    # Sort into the exact canonical representative order of host_flanks.build_primary_flanks_table (#1516).
+    mp["_rank_canon"] = (~is_canon).astype(np.int8)
+    mp["_rank_coding"] = mp["gene_biotype"].ne("protein_coding").astype(np.int8)
+    mp["_rank_gene"] = mp["gene_name"].eq("").astype(np.int8)
+    mp["_rank_flank_len"] = -(
+        mp["n_flank"].str.len().to_numpy(dtype=np.int16)
+        + mp["c_flank"].str.len().to_numpy(dtype=np.int16)
+    )
+    mp["_pos_sort"] = pos_num
+    mp = mp.sort_values(
+        [
+            "proteome_id",
+            "peptide",
+            "_rank_canon",
+            "_rank_coding",
+            "_rank_gene",
+            "_rank_flank_len",
+            "protein_id",
+            "_pos_sort",
+            "n_flank",
+            "c_flank",
+        ],
+        kind="mergesort",
+        na_position="last",
+    ).reset_index(drop=True)
+
+    n_rows = len(mp)
     pep_codes, pep_uniq = pd.factorize(mp["peptide"], sort=False)
     prot_codes, prot_uniq = pd.factorize(mp["proteome_id"], sort=False)
     grp_keys = (prot_codes.astype(np.uint64) << np.uint64(32)) | pep_codes.astype(np.uint64)
@@ -400,6 +448,9 @@ def _primary_flank_summary(mappings_path: Path) -> pd.DataFrame:
     first_pos = np.empty(n_groups, dtype=np.int64)
     first_pos[grp_codes[::-1]] = np.arange(n_rows - 1, -1, -1, dtype=np.int64)
 
+    # Total mapping rows per (peptide, proteome_id), matching primary_flanks.n_mappings (#1517).
+    n_mappings = np.bincount(grp_codes, minlength=n_groups).astype(np.int64)
+
     # Distinct protein_id count per (peptide, proteome_id) via uint64 packing (#63).
     pid_codes, _ = pd.factorize(mp["protein_id"], sort=False)
     gp_keys = (grp_codes.astype(np.uint64) << np.uint64(32)) | pid_codes.astype(np.uint64)
@@ -407,6 +458,25 @@ def _primary_flank_summary(mappings_path: Path) -> pd.DataFrame:
     n_protein_mappings = np.bincount(
         (uniq_gp >> np.uint64(32)).astype(np.int64), minlength=n_groups
     ).astype(np.int64)
+
+    # Distinct non-empty gene_id count per (peptide, proteome_id), independent of flanks (#1517).
+    nonempty_gene = mp["gene_id"].ne("").to_numpy(dtype=bool)
+    if nonempty_gene.any():
+        gid_codes, _ = pd.factorize(mp["gene_id"].loc[nonempty_gene], sort=False)
+        gg_keys = (grp_codes[nonempty_gene].astype(np.uint64) << np.uint64(32)) | gid_codes.astype(
+            np.uint64
+        )
+        uniq_gg = np.unique(gg_keys)
+        n_genes_mapped = np.bincount(
+            (uniq_gg >> np.uint64(32)).astype(np.int64), minlength=n_groups
+        ).astype(np.int64)
+    else:
+        n_genes_mapped = np.zeros(n_groups, dtype=np.int64)
+    gene_mapping_status = np.where(
+        n_genes_mapped == 0,
+        "unmapped_gene",
+        np.where(n_genes_mapped == 1, "unique_gene", "ambiguous_gene"),
+    )
 
     # Check if any row in a group has a different (n_flank, c_flank) from first_pos (#63).
     nf_codes, nf_uniq = pd.factorize(mp["n_flank"], sort=False)
@@ -439,7 +509,10 @@ def _primary_flank_summary(mappings_path: Path) -> pd.DataFrame:
             "transcript_id": mp["transcript_id"].iloc[first_pos].to_numpy(),
             "n_flank": first_nf_str,
             "c_flank": first_cf_str,
+            "n_mappings": n_mappings,
             "n_protein_mappings": n_protein_mappings,
+            "n_genes_mapped": n_genes_mapped,
+            "gene_mapping_status": gene_mapping_status,
             "flank_status": flank_status,
         }
     )
@@ -452,6 +525,7 @@ def _primary_flank_summary(mappings_path: Path) -> pd.DataFrame:
         "transcript_id",
         "n_flank",
         "c_flank",
+        "gene_mapping_status",
         "flank_status",
     ):
         first[col] = first[col].astype("string")
@@ -1107,6 +1181,8 @@ def _enrich_quantitative_ms_expression_anchors(
     msp_codes, msp_uniq_arr = _str_col("mhc_species")
     org_codes, org_uniq_arr = _str_col("organism_name")
     pm_codes, pm_uniq_arr = _str_col("perturbation_mode")
+    pw_codes, pw_uniq_arr = _str_col("processing_pathway")
+    pool_codes, pool_uniq_arr = _str_col("measured_pool")
 
     if "pmid" in df.columns:
         pmid_arr = pd.to_numeric(df["pmid"], errors="coerce").to_numpy(
@@ -1121,7 +1197,18 @@ def _enrich_quantitative_ms_expression_anchors(
 
     mat = np.ascontiguousarray(
         np.column_stack(
-            [sid_codes, c_codes, lbl_codes, tis_codes, msp_codes, org_codes, pm_codes, p_codes]
+            [
+                sid_codes,
+                c_codes,
+                lbl_codes,
+                tis_codes,
+                msp_codes,
+                org_codes,
+                pm_codes,
+                pw_codes,
+                pool_codes,
+                p_codes,
+            ]
         )
     )
     view = mat.view(np.dtype((np.void, mat.shape[1] * 4))).ravel()
@@ -1136,7 +1223,25 @@ def _enrich_quantitative_ms_expression_anchors(
     be_lookup = np.empty(n_uniq, dtype=object)
     par_lookup = np.empty(n_uniq, dtype=object)
 
+    _SYNTHETIC_NO_EXPR_POOLS = frozenset(
+        {
+            "surequant_internal_standard_transition",
+            "iso18_direct_spike_calibration",
+            "iso18_hipmhc_calibration",
+        }
+    )
+
     for i, pos in enumerate(first_pos.tolist()):
+        # Synthetic calibration spikes & heavy internal standards must not inherit
+        # endogenous cell-line RNA expression profiles (#1229).
+        pw_val = str(pw_uniq_arr[pw_codes[pos]])
+        pool_val = str(pool_uniq_arr[pool_codes[pos]])
+        if pw_val == "synthetic_ms_library" or pool_val in _SYNTHETIC_NO_EXPR_POOLS:
+            lk_lookup[i] = ""
+            tier_lookup[i] = 6
+            be_lookup[i] = "none"
+            par_lookup[i] = ""
+            continue
         ms_sid = str(sid_uniq[sid_codes[pos]])
         if ms_sid and ms_sid in sample_anchor_map:
             lk, tier, be, par = sample_anchor_map[ms_sid]
@@ -1439,6 +1544,8 @@ def _harmonize_quantitative_ms_frame(
             out[col] = pd.Series(pd.NA, index=out.index, dtype="boolean")
         else:
             out[col] = quantitative_ms._coerce_nullable_bool_series(out[col])
+    # Reconcile nullable is_match_between_runs consistently from ms_id_evidence (#1295).
+    quantitative_ms.project_match_between_runs_flag(out)
     if "n_supporting_psms" not in out.columns:
         out["n_supporting_psms"] = pd.Series(pd.NA, index=out.index, dtype="Int64")
     else:
@@ -2518,7 +2625,10 @@ def export_training_corpus(
     fs_keys_sorted: np.ndarray | None = None
     fs_order: np.ndarray | None = None
     fs_str_arrays: dict[str, np.ndarray] = {}
+    fs_nmap_vals: np.ndarray | None = None
     fs_npm_vals: np.ndarray | None = None
+    fs_ngene_vals: np.ndarray | None = None
+    fs_gstat_vals: np.ndarray | None = None
     fs_fstat_vals: np.ndarray | None = None
     if mappings_file.exists():
         flank_lookup_ready = True
@@ -2545,7 +2655,15 @@ def export_training_corpus(
                 fs_str_arrays[col] = (
                     flank_summary[col].astype("string").fillna("").to_numpy(dtype=object)
                 )
+            fs_nmap_vals = flank_summary["n_mappings"].fillna(0).to_numpy(dtype=np.int32)
             fs_npm_vals = flank_summary["n_protein_mappings"].fillna(0).to_numpy(dtype=np.int32)
+            fs_ngene_vals = flank_summary["n_genes_mapped"].fillna(0).to_numpy(dtype=np.int32)
+            fs_gstat_vals = (
+                flank_summary["gene_mapping_status"]
+                .astype("string")
+                .fillna("unmapped_gene")
+                .to_numpy(dtype=object)
+            )
             fs_fstat_vals = (
                 flank_summary["flank_status"]
                 .astype("string")
@@ -2647,14 +2765,24 @@ def export_training_corpus(
                     "c_flank",
                 ):
                     ms_chunk[col] = pd.Series("", index=ms_chunk.index, dtype="string")
+                ms_chunk["n_mappings"] = pd.Series(0, index=ms_chunk.index, dtype="int32")
                 ms_chunk["n_protein_mappings"] = pd.Series(0, index=ms_chunk.index, dtype="int32")
+                ms_chunk["n_genes_mapped"] = pd.Series(0, index=ms_chunk.index, dtype="int32")
+                ms_chunk["gene_mapping_status"] = pd.Series(
+                    "unmapped_gene", index=ms_chunk.index, dtype="string"
+                )
                 ms_chunk["flank_status"] = pd.Series(
                     "unmapped", index=ms_chunk.index, dtype="string"
                 )
             else:
                 assert pep_idx_fs is not None and prot_idx_fs is not None
                 assert fs_keys_sorted is not None and fs_order is not None
-                assert fs_npm_vals is not None and fs_fstat_vals is not None
+                assert fs_nmap_vals is not None and fs_npm_vals is not None
+                assert (
+                    fs_ngene_vals is not None
+                    and fs_gstat_vals is not None
+                    and fs_fstat_vals is not None
+                )
                 ms_pep_c = pep_idx_fs.get_indexer(pd.Index(ms_chunk["peptide"]))
                 ms_prot_c = prot_idx_fs.get_indexer(pd.Index(ms_chunk["proteome_id"]))
                 both_known = (ms_pep_c >= 0) & (ms_prot_c >= 0)
@@ -2675,10 +2803,25 @@ def export_training_corpus(
                         index=ms_chunk.index,
                         dtype="string",
                     )
+                ms_chunk["n_mappings"] = pd.Series(
+                    np.where(matched, fs_nmap_vals[src_row], np.int32(0)),
+                    index=ms_chunk.index,
+                    dtype="int32",
+                )
                 ms_chunk["n_protein_mappings"] = pd.Series(
                     np.where(matched, fs_npm_vals[src_row], np.int32(0)),
                     index=ms_chunk.index,
                     dtype="int32",
+                )
+                ms_chunk["n_genes_mapped"] = pd.Series(
+                    np.where(matched, fs_ngene_vals[src_row], np.int32(0)),
+                    index=ms_chunk.index,
+                    dtype="int32",
+                )
+                ms_chunk["gene_mapping_status"] = pd.Series(
+                    np.where(matched, fs_gstat_vals[src_row], "unmapped_gene"),
+                    index=ms_chunk.index,
+                    dtype="string",
                 )
                 ms_chunk["flank_status"] = pd.Series(
                     np.where(matched, fs_fstat_vals[src_row], "unmapped"),
