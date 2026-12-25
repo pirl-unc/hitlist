@@ -401,6 +401,9 @@ def test_ingestible_registry_lists_public_studies():
         "pearson_2016_bs2017_s2",
         "bassani_sternberg_2017_s1",
         "mommen_2014_gr_ethcd",
+        "wahle_2023_imbas_diapasef",
+        "phulphagar_2023_timstof_pasef",
+        "hofer_2023_tofims_pasef",
     }
     reg = load_quantitative_ms_registry()
     assert reg["wu_2019_lc_mrm"]["organism_name"] == "Mus musculus"
@@ -1991,7 +1994,7 @@ def test_nanaware_and_hap1_pool_and_b2m_control_semantics_817_726(tmp_path: Path
 
 
 def test_shotgun_ms_schema_v4_columns_roundtrip_and_validators(tmp_path: Path):
-    assert SCHEMA_VERSION == 5
+    assert SCHEMA_VERSION == 6
     shotgun_cols = {
         "ms_sample_id",
         "quantification_level",
@@ -2071,7 +2074,7 @@ def test_shotgun_ms_schema_v4_columns_roundtrip_and_validators(tmp_path: Path):
 
     out_pq = tmp_path / "qms_v4.parquet"
     meta = write_quantitative_ms_parquet(frame, out_pq)
-    assert meta["schema_version"] == 5
+    assert meta["schema_version"] == 6
     assert meta["n_imputed_rows"] == 1
     assert meta["n_mbr_rows"] == 1
     assert meta["n_linked_ms_sample_rows"] == 2

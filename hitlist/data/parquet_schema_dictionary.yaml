@@ -656,6 +656,42 @@ fields:
     distinct_from:
       - n_genes_available
 
+  peptide_modifications:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' when unmodified or inapplicable (protein-group rows); sorted semicolon-delimited canonical PTM vocabulary (met_ox, cys_carbamidomethyl, cys_cysteinylation, nterm_acetylation, phospho_sty, deamidation_nq, pyro_glu, tmt_label, methylation, citrullination, silac_heavy, other_ptm) (#1712)"
+    key_scope: fact_measurement
+    raw_views: [quantitative_ms.parquet]
+    exported_views: [quantitative_ms.parquet]
+    read_aliases: []
+    distinct_from:
+      - peptide_modifications_raw
+      - peptide_modification_sites
+
+  peptide_modification_sites:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' when unmodified, protein-group, or source PTM lacked residue-level localization; deterministically sorted semicolon-delimited 1-based site tokens (<RES><POS>:<ptm> or Nterm:<ptm>) (#1712)"
+    key_scope: fact_measurement
+    raw_views: [quantitative_ms.parquet]
+    exported_views: [quantitative_ms.parquet]
+    read_aliases: []
+    distinct_from:
+      - peptide_modifications_raw
+      - peptide_modifications
+
+  has_ptm:
+    arrow_type: bool
+    nullable: true
+    missingness: "Null for protein-group/non-peptide rows where peptide-level PTM state is inapplicable; true when any PTM is annotated, false when unmodified (#1712)"
+    key_scope: fact_measurement
+    raw_views: [quantitative_ms.parquet]
+    exported_views: [quantitative_ms.parquet]
+    read_aliases: []
+    distinct_from:
+      - peptide_modifications
+      - peptide_modifications_raw
+
 distinct_role_rules:
   - rule_id: quantitative_ms_sample_id_vs_fk
     fields: [sample_id, ms_sample_id]

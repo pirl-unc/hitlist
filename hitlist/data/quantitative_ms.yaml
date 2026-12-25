@@ -3192,9 +3192,12 @@ studies:
 
   - dataset_id: phulphagar_2023_timstof_pasef
     pmid: 37142057
-    study_label: "Phulphagar 2023 — timsTOF SCP DDA-PASEF/dia-PASEF HLA-I/II benchmark"
-    ingestion_status: "wave3_landmark_ms_paradigm_audit"
-    quantification_level: "peptide"
+    study_label: "Phulphagar 2023 — timsTOF SCP DDA-PASEF HLA-I/II benchmark (A-375 & CPTAC melanoma)"
+    source_adapter: phulphagar_2023_timstof_pasef
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
@@ -3202,15 +3205,21 @@ studies:
     mhc_species: "Homo sapiens"
     instrument: "timsTOF SCP"
     fragmentation: "CID"
-    acquisition_mode: "DDA-PASEF;DIA-PASEF"
+    acquisition_mode: "DDA-PASEF"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "mixed"
+    fdr_tier: "strict_le_1pct"
     ion_mobility_mode: "TIMS"
     prep_protocol: "acid_elution_ip"
-    search_engine: "FragPipe;MSFragger;Spectronaut"
+    ip_antibody: "W6/32;pan-HLA-II"
+    search_engine: "Spectrum Mill 8.01"
+    ms_id_evidence: "msms"
     source_accessions:
       - PMC10326702
+      - MSV000091456
     organism_name: "Homo sapiens"
     mhc_class: "I;II"
-    quantification_method: "PASEF_LFQ"
+    quantification_method: "DDA_PASEF_SpectrumMill_MS1_intensity"
     measured_pools:
       - hla_class_i_elution
       - hla_class_ii_elution
@@ -3220,12 +3229,39 @@ studies:
       - arbitrary_intensity
     quantity_scales:
       - raw
-    censoring_policy: "missing_distinct_from_zero"
+    censoring_policy: "observed_detections_only"
     license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "Table_S3_peptideExport.CS.1.ssv"
+        role: "phulphagar_2023_scp_a375_hla1_titration"
+        url: "ftps://massive-ftp.ucsd.edu/v05/MSV000091456/search/unfilteredSMresults/Table_S3_peptideExport.CS.1.ssv"
+        sha256: "aedab69bba5b7c6f15efb5049cbe80881d039e1f587970fb01cc40b38808c96b"
+        size_bytes: 83919842
+      - filename: "Table_S6_peptideExport.CS.1.ssv"
+        role: "phulphagar_2023_scp_a375_hla2_bulk_titration"
+        url: "ftps://massive-ftp.ucsd.edu/v05/MSV000091456/search/unfilteredSMresults/Table_S6_peptideExport.CS.1.ssv"
+        sha256: "12f6c51d82b809e0d5244e9be138547ae6d9e7296e5aa4c752b0565f6d798bb0"
+        size_bytes: 86100031
+      - filename: "Table_S7_peptideExport.CS.1.ssv"
+        role: "phulphagar_2023_scp_a375_hla2_direct_ip_titration"
+        url: "ftps://massive-ftp.ucsd.edu/v05/MSV000091456/search/unfilteredSMresults/Table_S7_peptideExport.CS.1.ssv"
+        sha256: "31c9d4bfed5a1465b80e731cb28c8589d5b813873e4166d9dfdb953689f004f6"
+        size_bytes: 58647773
+      - filename: "Table_S10_peptideExport.CS.1.ssv"
+        role: "phulphagar_2023_scp_cptac_melanoma_hla1"
+        url: "ftps://massive-ftp.ucsd.edu/v05/MSV000091456/search/unfilteredSMresults/Table_S10_peptideExport.CS.1.ssv"
+        sha256: "415bd22264399d594c0b1235da8524b9c55532efd6775e3947390bf8e9a5fa91"
+        size_bytes: 89494150
     notes: >
-      Phulphagar et al., Mol Cell Proteomics 2023 (verified PMID 37142057, PMC10326702; note
-      #1272 listed 37433772 which resolves to an unrelated glioblastoma correction). High-sensitivity
-      timsTOF SCP DDA-PASEF and dia-PASEF HLA-I/II immunopeptidomics benchmark (#1272, #1183).
+      Phulphagar et al., Mol Cell Proteomics 2023 (verified PMID 37142057, PMC10326702,
+      MSV000091456; Broad Institute / Carr & Abelin; CC-BY 4.0). High-sensitivity timsTOF SCP
+      DDA-PASEF HLA-I (W6/32) and HLA-II (pan-HLA-II) Spectrum Mill v8.01 precursor exports
+      (Exploris Tables S2/S5 excluded; filtered per published Methods: deltaForwardReverseScore > 0,
+      HLA-I 8-12 aa & BCS >= 5, HLA-II 12-40 aa & BCS >= 7, nuORF subset score >= 7 & %SPI >= 50,
+      pure laboratory/bead contaminants including STRSG Protein G excluded). A-375 HLA-I genotype
+      pinned to Cellosaurus CVCL_0132 / PMID 26589293 (HLA-A*01:01;A*02:01;B*44:03;B*57:01;C*06:02;C*16:01);
+      A-375 HLA-II mhc_allele_set left blank because pan-HLA-II IP includes untyped DP and
+      published Cellosaurus DQB1*03:02 vs DQB1*03:03 calls conflict (#1712, #1272, #1183).
 
   - dataset_id: klaeger_2021_faims_hla
     pmid: 34391888
@@ -3302,28 +3338,37 @@ studies:
 
   - dataset_id: wahle_2023_imbas_diapasef
     pmid: 38043703
-    study_label: "Wahle 2023 — IMBAS-MS dia-PASEF plasma HLA-I/II atlas"
-    ingestion_status: "wave3_landmark_ms_paradigm_audit"
-    quantification_level: "peptide"
+    study_label: "Wahle 2023 — IMBAS-MS DDA/DIA-PASEF plasma soluble HLA-I atlas"
+    source_adapter: wahle_2023_imbas_diapasef
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
     extraction_method: "whole_cell_ip"
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
-    instrument: "timsTOF Ultra;timsTOF SCP"
+    source_tissue: "Plasma"
+    instrument: "timsTOF Ultra"
     fragmentation: "CID"
-    acquisition_mode: "DIA-PASEF"
+    acquisition_mode: "DDA-PASEF;DIA-PASEF"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "open_cysteinylation"
+    fdr_tier: "strict_le_1pct"
     ion_mobility_mode: "TIMS"
     prep_protocol: "acid_elution_ip"
-    search_engine: "DIA-NN"
+    ip_antibody: "W6/32"
+    search_engine: "FragPipe 19.1;DIA-NN 1.8.1"
+    ms_id_evidence: "msms"
     source_accessions:
       - PMC10765297
+      - MSV000092557
     organism_name: "Homo sapiens"
-    mhc_class: "I;II"
-    quantification_method: "DIA_PASEF_LFQ"
+    mhc_class: "I"
+    quantification_method: "DIA_PASEF_DIANN_precursor_quantity"
     measured_pools:
       - hla_class_i_elution
-      - hla_class_ii_elution
     quantity_kinds:
       - intensity
     measurement_units:
@@ -3332,6 +3377,144 @@ studies:
       - raw
     censoring_policy: "missing_distinct_from_zero"
     license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "Results_Figure1_2.zip"
+        role: "wahle_2023_dda_fig1_2_method_opt"
+        url: "ftps://massive-ftp.ucsd.edu/v06/MSV000092557/search/Results_Figure1_2.zip"
+        sha256: "9e3884c7edf87fa73c66ec793ee3296ac509c4ed46d85efc6c7af864fed4b700"
+        size_bytes: 173298882
+      - filename: "Results_Figure3_frac.zip"
+        role: "wahle_2023_dia_fig3_6donor_fractions"
+        url: "ftps://massive-ftp.ucsd.edu/v06/MSV000092557/updates/2023-08-22_oroshi_584558cb/search/Results_Figure3_frac.zip"
+        sha256: "43a8173d305e9d9ec36e1811d8e884e7fa4ef7950dc399f5c69fe27788c6df33"
+        size_bytes: 63033341
+      - filename: "Results_Figure3and4.zip"
+        role: "wahle_2023_dda_dia_fig3_4_and_timeline"
+        url: "ftps://massive-ftp.ucsd.edu/v06/MSV000092557/updates/2023-08-22_oroshi_584558cb/search/Results_Figure3and4.zip"
+        sha256: "3a24fd51c55b97deaaea19ebcf5950c6799ceff28454c40449722c3834e683fb"
+        size_bytes: 114018145
+      - filename: "Results_Figure5.zip"
+        role: "wahle_2023_dia_fig5_8donor_cohort"
+        url: "ftps://massive-ftp.ucsd.edu/v06/MSV000092557/updates/2023-08-22_oroshi_584558cb/search/Results_Figure5.zip"
+        sha256: "3c4eebbc7234356c232f30dd391f80b78103a8203564506e75b686c536bb8ddf"
+        size_bytes: 70700917
     notes: >
-      Wahle et al., Mol Cell Proteomics 2024 / epub Dec 2023 (verified PMID 38043703, PMC10765297).
-      High-sensitivity IMBAS-MS dia-PASEF plasma immunopeptidomics benchmark (#1272, #1183).
+      Wahle et al., Mol Cell Proteomics 2024 / epub Dec 2023 (verified PMID 38043703, PMC10765297,
+      MSV000092557; MPI Biochemistry / Matthias Mann; CC-BY 4.0). Soluble HLA Class I (W6/32)
+      enriched from human EDTA plasma across 8 healthy donors with verified 4-digit HLA-A/B/C
+      genotypes (PMC10765297 Supplementary Table 1 cross-referenced against mmc2.xlsx Rawfilelegend),
+      acquired via Evosep One + Bruker timsTOF Ultra in both FragPipe 19.1 DDA-PASEF (1% peptide FDR,
+      Retention seconds -> minutes) and DIA-NN 1.8.1 DIA-PASEF (Q.Value <= 0.01, RT minutes, IM 1/K0,
+      variable Met-ox & cystinylation). Duplicate runs across Figure 5 / timeline archives are
+      strictly skipped (#1712, #1272, #1183).
+
+  - dataset_id: hofer_2023_tofims_pasef
+    pmid: 37978195
+    study_label: "Hofer 2023 — benignTOFIMS timsTOF Pro HLA-I/II primary tissue & PBMC panel"
+    source_adapter: hofer_2023_tofims_pasef
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "timsTOF Pro"
+    fragmentation: "CID"
+    acquisition_mode: "DDA-PASEF"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "unalkylated"
+    fdr_tier: "strict_le_1pct"
+    ion_mobility_mode: "TIMS"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32;Tu39;L243"
+    search_engine: "PEAKS Studio 10.6"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PMC10656517
+      - PXD038782
+    organism_name: "Homo sapiens"
+    mhc_class: "I;II"
+    quantification_method: "DDA_PASEF_PEAKS_MS1_area"
+    measured_pools:
+      - hla_class_i_elution
+      - hla_class_ii_elution
+    quantity_kinds:
+      - area
+    measurement_units:
+      - peak_area
+    quantity_scales:
+      - raw
+    censoring_policy: "missing_distinct_from_zero"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "210827_NHG_benign_UDN14_PBMC_W6-32_20_3RepsCoProcessed_peptide.csv"
+        role: "hofer_2023_udn14_pbmc_hla1"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/11/PXD038782/210827_NHG_benign_UDN14_PBMC_W6-32_20_3RepsCoProcessed_peptide.csv"
+        sha256: "044b0491855911fca4dd6f245cd13ad9f934601e41fd5e88d950ce04d716289c"
+        size_bytes: 4006629
+      - filename: "210827_NHG_benign_UDN14_PBMC_Tue39L243_20_3RepsCoProcessed_peptide.csv"
+        role: "hofer_2023_udn14_pbmc_hla2"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/11/PXD038782/210827_NHG_benign_UDN14_PBMC_Tue39L243_20_3RepsCoProcessed_peptide.csv"
+        sha256: "8bf3823508eff901dd266ee5f9bc8d6f0aed2f782af81502d4235d88579195de"
+        size_bytes: 1737504
+      - filename: "210827_NHG_benign_UDN15_PBMC_W6-32_20_3RepsCoProcessed_peptide.csv"
+        role: "hofer_2023_udn15_pbmc_hla1"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/11/PXD038782/210827_NHG_benign_UDN15_PBMC_W6-32_20_3RepsCoProcessed_peptide.csv"
+        sha256: "232a51e3c53faa6c2e31f200a26a82bc82dc17793bfca6691d9991d53e30dbbb"
+        size_bytes: 1373285
+      - filename: "210827_NHG_benign_UDN15_PBMC_Tue39L243_20_3RepsCoProcessed_peptide.csv"
+        role: "hofer_2023_udn15_pbmc_hla2"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/11/PXD038782/210827_NHG_benign_UDN15_PBMC_Tue39L243_20_3RepsCoProcessed_peptide.csv"
+        sha256: "6a2d152be3aa3f36d8515b609e00dc3927f7282e3d74199ab71f29939611752d"
+        size_bytes: 931946
+      - filename: "210827_NHG_benign_UDN16_PBMC_W6-32_20_3RepsCoProcessed_peptide.csv"
+        role: "hofer_2023_udn16_pbmc_hla1"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/11/PXD038782/210827_NHG_benign_UDN16_PBMC_W6-32_20_3RepsCoProcessed_peptide.csv"
+        sha256: "c6d890a069bf828fbe752fa88162e3871bef92b5aef7402bbd2a49a897c81828"
+        size_bytes: 1189858
+      - filename: "210827_NHG_benign_UDN16_PBMC_Tue39L243_20_3RepsCoProcessed_peptide.csv"
+        role: "hofer_2023_udn16_pbmc_hla2"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/11/PXD038782/210827_NHG_benign_UDN16_PBMC_Tue39L243_20_3RepsCoProcessed_peptide.csv"
+        sha256: "64c0ce3a87d4237765d9c3eff56e847eb5324723b5e804ec0cd5dbe8fdd63c99"
+        size_bytes: 705586
+      - filename: "210903_NHG_benign_UDN04_Spleen_W6-32_20_3RepsCoProcessed_peptide.csv"
+        role: "hofer_2023_udn04_spleen_hla1"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/11/PXD038782/210903_NHG_benign_UDN04_Spleen_W6-32_20_3RepsCoProcessed_peptide.csv"
+        sha256: "22cfd8854e1d4a075e30a68762202ba90e8ec54a776c2e7498be83ed9157eb9a"
+        size_bytes: 1373370
+      - filename: "210903_NHG_benign_UDN04_Spleen_Tue39L243_20_3RepsCoProcessed_peptide.csv"
+        role: "hofer_2023_udn04_spleen_hla2"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/11/PXD038782/210903_NHG_benign_UDN04_Spleen_Tue39L243_20_3RepsCoProcessed_peptide.csv"
+        sha256: "bf7daf030aef2463a8d3d774c6453feeee946763df8f0b7721207a40c73a5f17"
+        size_bytes: 2821282
+      - filename: "220315_NHG_benign_UDN10_Bonemarrow_W6-32_20_3RepsCoProcessed_peptide.csv"
+        role: "hofer_2023_udn10_bonemarrow_hla1"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/11/PXD038782/220315_NHG_benign_UDN10_Bonemarrow_W6-32_20_3RepsCoProcessed_peptide.csv"
+        sha256: "4545e8a9e8055d60302ba451d8441fa78d967af08820b261fdeb872934306dd7"
+        size_bytes: 3021464
+      - filename: "220315_NHG_benign_UDN10_Bonemarrow_Tue39L243_20_3RepsCoProcessed_peptide.csv"
+        role: "hofer_2023_udn10_bonemarrow_hla2"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/11/PXD038782/220315_NHG_benign_UDN10_Bonemarrow_Tue39L243_20_3RepsCoProcessed_peptide.csv"
+        sha256: "d93ea24a692a7bac8df1bd9802224bb8f00ea1529ba9882c3585882fe77aa663"
+        size_bytes: 2162383
+      - filename: "220315_NHG_benign_UDN13_Thymus_W6-32_20_3RepsCoProcessed_peptide.csv"
+        role: "hofer_2023_udn13_thymus_hla1"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/11/PXD038782/220315_NHG_benign_UDN13_Thymus_W6-32_20_3RepsCoProcessed_peptide.csv"
+        sha256: "e2ec0f1dbf5138ad93c45b2a6ec5ad348a781e0c47b7247576446a7e881a426f"
+        size_bytes: 2607733
+      - filename: "220315_NHG_benign_UDN13_Thymus_Tue39L243_20_3RepsCoProcessed_peptide.csv"
+        role: "hofer_2023_udn13_thymus_hla2"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/11/PXD038782/220315_NHG_benign_UDN13_Thymus_Tue39L243_20_3RepsCoProcessed_peptide.csv"
+        sha256: "3e43748beca4e3d6237d905c8addeb7f3ea33e96691ad9882b57b10a6fb66674"
+        size_bytes: 3488610
+    notes: >
+      Hofer et al., Nat Commun 2023 (verified PMID 37978195, PMC10656517, PXD038782; University
+      of Tübingen / Walz; CC-BY 4.0). Curated 12-file paired HLA Class I (W6/32) and HLA Class II
+      (Tü-39 + L243) primary benign human panel across PBMC (UDN14/15/16), Spleen (UDN04), Bone
+      Marrow (UDN10), and Thymus (UDN13) acquired on Bruker timsTOF Pro (60-min nanoElute gradient,
+      PEAKS Studio 10.6 at 1% FDR; Orbitrap control files strictly excluded). Precursor charge is
+      reconstructed exactly from Mass / (m/z - H+) and ion_mobility_inv_k0 is the midpoint of the
+      measured 1/k0 Range anchored to each row's Source File and Fraction (#1712).

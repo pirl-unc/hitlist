@@ -1,5 +1,59 @@
 # Active Hitlist Tasks
 
+## #1712 Multi-lab TIMS Ion Mobility (1/K0, RT, Charge) & standardized PTM MS physics (2.206.0)
+
+- [x] Bump `hitlist/quantitative_ms.py` `SCHEMA_VERSION` from `5` to `6` and add canonical
+  standardized PTM columns (`peptide_modifications`, `peptide_modification_sites`, and
+  nullable Arrow boolean `has_ptm`) with vectorized multi-engine normalization (`parse_canonical_ptms`
+  covering PEAKS, FragPipe `Assigned Modifications`, DIA-NN `UniMod` + named modifications,
+  Spectrum Mill `modifications | case_sensitive_seq` + `nterm`, MaxQuant `@pos`, Proteome
+  Discoverer `1xTMT6plex`/`2xTMT6plex [K1; K9]`, SureQuant heavy-isotope standards, and
+  Stopfer `[S]/[T]/[Y]`) wired into `_finalize_quantitative_frame()`, `load_quantitative_ms()`,
+  `training_corpus._harmonize_quantitative_ms_frame()`, and `hitlist/data/parquet_schema_dictionary.yaml`.
+- [x] Ingest three independent multi-lab CC-BY 4.0 `timsTOF` immunopeptidomics cohorts into
+  `hitlist/data/quantitative_ms.yaml` + `hitlist/quantitative_ms.py` (expanding TIMS coverage
+  from 1 lab / Class I only to 4 independent labs across `timsTOF Pro`, `timsTOF Pro 2`,
+  `timsTOF SCP`, and `timsTOF Ultra`, DDA-PASEF + DIA-PASEF, HLA-I + HLA-II):
+  - `wahle_2023_imbas_diapasef` (`PMID 38043703`, `MSV000092557`, MPI Biochemistry / Mann,
+    `timsTOF Ultra`, FragPipe DDA-PASEF sec->min + DIA-NN DIA-PASEF `Q.Value <= 0.01`,
+    zero-duplicate run selection across 4 pinned MassIVE FTPS archives, verified Table S1
+    4-digit HLA-I genotypes for all 8 plasma donors, `open_cysteinylation`).
+  - `phulphagar_2023_timstof_pasef` (`PMID 37142057`, `MSV000091456`, Broad / Carr & Abelin,
+    `timsTOF SCP`, Spectrum Mill 8.01 DDA-PASEF, 4 pinned MassIVE FTPS SCP exports covering
+    A-375 HLA-I + HLA-II and CPTAC cutaneous melanoma HLA-I; strict `deltaForwardReverseScore > 0`,
+    `BCS >= 5/7`, length `8-12`/`12-40`, nuORF-only `score >= 7 & %SPI >= 50`, pure contaminant/Protein-G
+    `STRSG` exclusion, precursor-level `1/K0` + localized PTMs).
+  - `hofer_2023_tofims_pasef` (`PMID 37978195`, `PXD038782`, Tübingen / Walz & Hofer,
+    `timsTOF Pro`, PEAKS 10.6 DDA-PASEF, 12 pinned PRIDE HTTP paired HLA-I `W6/32` + HLA-II
+    `Tu39;L243` primary benign human tissue/PBMC/thymus/bone-marrow/spleen CSVs; strict Orbitrap
+    exclusion, exact `Mass`/`m/z` charge reconstruction, `1/k0 Range` midpoint, run-matched
+    `Area Sample <Fraction>`, and site-localized `M(+15.99)` PTMs).
+- [x] Add `tests/test_multilab_tims_and_ptm_physics_1712.py`, verify PTM normalization across
+  all `8,301,109` rows (`465,493` PTM rows) of `v13/quantitative_ms.parquet` and end-to-end
+  real-data ingestion of all 3 new TIMS studies, run `./develop.sh`, `./format.sh`, `./lint.sh`,
+  and pytest (`106 passed`).
+
+### Review (`#1712`, `2.206.0`)
+- Full-corpus PTM stress test across all `8,301,109` rows (`465,493` raw PTM rows) of frozen
+  `v13/quantitative_ms.parquet` completed in `3.13s` with **`99.969%`** (`465,347 / 465,493`,
+  only `146` `other_ptm`) canonically classified (`met_ox`: `274,578`, `deamidation_nq`: `69,589`,
+  `cys_carbamidomethyl`: `50,270`, `cys_cysteinylation`: `42,565`, `pyro_glu`: `18,684`,
+  `tmt_label`: `18,253`, `nterm_acetylation`: `12,483`, `phospho_sty`: `5,002`, `silac_heavy`:
+  `1,513`) and `80.1%` (`372,711`) exact 1-based site-localized.
+- End-to-end real-data ingestion audit on SHA-256-verified public downloads:
+  - `wahle_2023_imbas_diapasef`: `287,477` rows (`46,440` unique peptides, `125` unique runs,
+    `192,879` DIA-PASEF + `94,598` DDA-PASEF, `100%` `1/K0` `0.618..1.581`, `100%` `RT_min`
+    `2.35..29.94`, `25,495 / 25,495` 100%-localized PTMs, `100%` 8-donor verified HLA-I).
+  - `phulphagar_2023_timstof_pasef`: `558,387` rows (`104,776` unique peptides, `54` runs,
+    `335,884` HLA-I + `222,503` HLA-II, `100%` `1/K0` `0.612..1.728`, `100%` `RT_min`, `956`
+    low-scoring `nuORFdb_human`-only PSMs filtered per Methods, `100%` localized PTMs).
+  - `hofer_2023_tofims_pasef`: `111,836` rows (`85,029` unique peptides, `36` runs, `61,776`
+    HLA-I + `50,060` HLA-II, `0` charge reconstruction errors, `100%` `1/K0` `0.632..1.593`,
+    `100%` `RT_min` `2.25..58.87`, `11,396 / 11,396` 100%-localized `met_ox`).
+- Combined 4-lab TIMS IM coverage rises from `594,916` (1 lab, Class I only) to `1,552,616`
+  rows across 4 labs, all 4 Bruker TIMS platforms, DDA-PASEF + DIA-PASEF, and `272,563` Class II
+  TIMS precursor rows.
+
 ## #1709 Class II stability, ±HLA-DM paired arms, #1242/#1243/#1718 audits, & Jappe 2020 Tm (2.205.0)
 
 - [x] Filed and resolved `#1718`: proved all `168` `PMID 22394599` (`reference/1025139`,
