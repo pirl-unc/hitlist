@@ -1,5 +1,31 @@
 # Active Hitlist Tasks
 
+## #1588 Sim 2023 KIR2DS4/assay roles & #1563 Lampen 2013 K562/capture provenance (2.202.0)
+
+- [x] Fix `#1588`: updated `sim_2023_kir_hlac` in `hitlist/data/processing_assays.yaml`
+  to include all five receptors (`KIR2DL1`, `KIR2DL2`, `KIR2DL3`, `KIR2DS1`, `KIR2DS4`),
+  added `mhc_surface_stabilization` and `nk_degranulation_ifng` assay modes, pinned
+  versioned bioRxiv `preprint_reference` (`10.1101/2023.02.06.527249v1`, `2023-02-06`),
+  and separated `assay_roles` (`flow_cytometry_screen`, `spr_receptor_binding`,
+  `nk_functional_readout`) while preserving `access_gated_or_manual_download` and
+  `aaas_subscription_paywall`.
+- [x] Fix `#1563`: restored `cell_name: K562`, `condition_mhc_context: mhc_transfectant`,
+  `condition_background: TAP_deficient`, Tier-2 `depmap_rna` `K562` expression proxy,
+  and `W6/32` + `LTQ-FT Ultra` (`capture_reference: https://www.iedb.org/assay/2856154`)
+  on `PMID 22898188` across `pmid_overrides.yaml`, `ms_acquisition.yaml`,
+  `ms_capture_roles.yaml`, `ms_capture.py` (allow `"non-classical"` role),
+  `species_contexts.yaml`, and `training_corpus._refresh_curated_sample_context()`.
+- [x] Added `tests/test_sim_kir2ds4_and_lampen_k562_1588_1563.py`, verified exact
+  Dec 17 corpus sample diff (only `pmid22898188:601d72c90be9` changed expression
+  anchor from `HPA:bone marrow` tier 5 to `K562` `depmap_rna` tier 2 proxy), and
+  ran `./develop.sh`, `./format.sh`, `./lint.sh`, and focused pytest.
+
+### Review (`#1588`, `#1563`, `2.202.0`)
+- Verified `36` unit tests across `test_sim_kir2ds4_and_lampen_k562_1588_1563.py`,
+  `test_processing_assays.py`, `test_ms_capture_roles.py`,
+  `test_ms_capture_attributions.py`, and `test_training_corpus.py` (plus `122`
+  combined tests across prior full sweep), `./lint.sh`, and `./develop.sh`.
+
 ## #1702 and #1705 CI flake fix and memory-isolated integration sharding (2.201.0)
 
 - [x] Fix `#1705`: root-caused hosted-runner `55m0s` drops in `Tests/integration`
