@@ -15209,17 +15209,30 @@
 # ── Issue #8: Non-classical HLA ───────────────────────────────────────────
 
   - pmid: 22898188
-    study_label: "Lampen 2013 — HLA-E*01:03 peptidome (TAP-deficient)"
-    title: "Alternative peptide repertoire of HLA-E in TAP-deficient cells"
+    study_label: "Lampen 2013 — HLA-E*01:03 peptidome (TAP-deficient K562)"
+    title: "Alternative peptide repertoire of HLA-E reveals a binding motif that is strikingly similar to HLA-A2"
     override: cell_line
+    cell_name: K562
+    note: >
+      Mol Immunol 2013 (10.1016/j.molimm.2012.07.009, Cell lines and HLA-E expression)
+      and all 552 IEDB assay_comments (e.g., https://www.iedb.org/assay/2856154)
+      identify the producer as TAP-deficient K562 transfected with HLA-E*01:03
+      (IEDB deposited generic cell_name "lymphoblast" and source_tissue "bone marrow").
+      IEDB antigen_processing_comments on all 552 assays report W6/32 affinity
+      chromatography and LTQ-FT Ultra MS identification (#1563). Parental K562 DepMap
+      RNA is a tier-2 reference proxy because HLA-E*01:03 is an engineered transfectant
+      in a TAP-deficient background.
     perturbations: ["TAP deficiency (inhibited/deficient cell line)"]
     ms_samples:
-      - sample_label: "TAP-deficient cells expressing HLA-E*01:03"
+      - sample_label: "K562 (TAP-deficient) transfected with HLA-E*01:03"
         condition: "TAP deficiency"
         condition_id: "tap_deficient_cells_expressing_hla_e_01_03"
         condition_status: "annotated"
-        condition_evidence: "curated_text"
+        condition_evidence: "primary_source"
+        condition_reference: "https://doi.org/10.1016/j.molimm.2012.07.009 — Cell lines and HLA-E expression; https://www.iedb.org/assay/2856154"
+        condition_material: "cultured"
         condition_background: "TAP_deficient"
+        condition_mhc_context: "mhc_transfectant"
         mhc_class: "non-classical"
         mhc: "HLA-E*01:03"
 
