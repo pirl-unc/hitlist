@@ -184,6 +184,8 @@ jobs:
           sudo mkswap "$swap_path"
           sudo swapon "$swap_path"
           free -h
+          swapon --show
+          df -h "$RUNNER_TEMP"
 
       - name: Restore corpus cache
         id: corpus-cache
@@ -232,6 +234,7 @@ jobs:
           python scripts/release_diagnostics.py "$RUNNER_TEMP/integration-diagnostics" \
             --timeout-seconds 1680 \
             --heartbeat-seconds 90 \
+            --child-oom-score-adj 500 \
             -- /usr/bin/time -v pytest tests/ -m integration --integration-shard="${{ matrix.shard }}" -n 0 -vv --durations=25 --cov=hitlist
           mv .coverage ".coverage.integration-${{ matrix.shard }}"
 

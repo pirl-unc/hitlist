@@ -207,6 +207,7 @@ def test_ci_integration_and_release_workflows_wire_soft_deadline_and_diagnostics
     run_cmd = run_step["run"]
     assert "scripts/release_diagnostics.py" in run_cmd
     assert "--integration-shard=" in run_cmd
+    assert "--child-oom-score-adj 500" in run_cmd
     assert "--cov=hitlist" in run_cmd
     assert "-vv" in run_cmd
     assert "--durations=" in run_cmd
@@ -273,10 +274,12 @@ def test_ci_integration_and_release_workflows_wire_soft_deadline_and_diagnostics
         "./test.sh --integration-only --retry-memory --integration-shard=full_observations"
         in steps[full_obs_idx]["run"]
     )
+    assert "--child-oom-score-adj 500" in steps[full_obs_idx]["run"]
     assert (
         "./test.sh --integration-only --retry-memory --integration-shard=standalone"
         in steps[standalone_idx]["run"]
     )
+    assert "--child-oom-score-adj 500" in steps[standalone_idx]["run"]
     assert "python -m build" in steps[build_idx]["run"]
     assert "check_distribution_license.py" in steps[build_idx]["run"]
     assert "twine check" in steps[build_idx]["run"]
@@ -360,3 +363,85 @@ def test_source_qualification_workflows_bound_integration_memory_budget():
         assert "INTEGRATION_PER_WORKER_GB" in env, workflow_name
         budget = float(env["INTEGRATION_PER_WORKER_GB"])
         assert 0 < budget <= 8, (workflow_name, budget)
+
+
+def test_gate_records_child_oom_score_adj_and_validates_bounds(tmp_path):
+    """--child-oom-score-adj records the configured OOM preference and rejects out-of-range values (#1705)."""
+    ok_dir = tmp_path / "ok"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-W",
+            "error",
+            str(SCRIPT),
+            str(ok_dir),
+            "--child-oom-score-adj",
+            "500",
+            "--",
+            sys.executable,
+            "-c",
+            "print('oom-protected child ok', flush=True)",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    receipt = json.loads((ok_dir / "gate.json").read_text())
+    assert receipt["child_oom_score_adj"] == 500
+
+    bad = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            str(tmp_path / "bad"),
+            "--child-oom-score-adj",
+            "1001",
+            "--",
+            sys.executable,
+            "-c",
+            "pass",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert bad.returncode != 0
+    assert "child_oom_score_adj" in bad.stderr
+
+
+def test_full_observations_df_uses_per_invocation_mmap_in_serial_and_xdist_modes(
+    tmp_path, monkeypatch
+):
+    """Both serial (-n 0) and xdist runs back full_observations_df with per-invocation Arrow mmap (#1705)."""
+    import pandas as pd
+
+    from tests import conftest
+
+    seen_paths: list[Path] = []
+    sentinel = pd.DataFrame({"peptide": ["SIINFEKL"]})
+
+    def fake_loader(cache_path: Path, builder):
+        seen_paths.append(cache_path)
+        return sentinel
+
+    monkeypatch.setattr("hitlist.observations.is_built", lambda: True)
+    monkeypatch.setattr(conftest, "load_or_build_mmapped_arrow", fake_loader)
+
+    class _FakeFactory:
+        def __init__(self, base: Path):
+            self._base = base
+
+        def getbasetemp(self) -> Path:
+            return self._base
+
+    serial_root = tmp_path / "pytest-0"
+    worker_root = tmp_path / "pytest-0" / "popen-gw0"
+    raw_fn = conftest.full_observations_df.__wrapped__
+
+    assert raw_fn(_FakeFactory(serial_root), "master") is sentinel
+    assert raw_fn(_FakeFactory(worker_root), "gw0") is sentinel
+    assert seen_paths == [
+        serial_root / "full_observations_df.arrow",
+        serial_root / "full_observations_df.arrow",
+    ]

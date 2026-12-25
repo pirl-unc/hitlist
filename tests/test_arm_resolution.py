@@ -243,3 +243,10 @@ def test_resolved_studies_leave_no_row_without_an_arm(full_observations_df, tmp_
             f"{sorted(stuck['sample_attribution'].unique())}. Either the curation "
             f"regressed or the verdict is wrong"
         )
+    import gc
+
+    import pyarrow as pa
+
+    del result, deposit
+    gc.collect()
+    pa.default_memory_pool().release_unused()

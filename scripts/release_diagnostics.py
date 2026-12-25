@@ -157,6 +157,18 @@ def _terminate_process_group(
     return sent
 
 
+def _make_child_preexec(child_oom_score_adj: int | None) -> Any:
+    """Return a child preexec hook that raises OOM score before exec on Linux (#1705)."""
+    if child_oom_score_adj is None:
+        return None
+
+    def _configure_child() -> None:
+        with contextlib.suppress(OSError):
+            Path("/proc/self/oom_score_adj").write_text(f"{child_oom_score_adj}\n")
+
+    return _configure_child
+
+
 def run_gate(
     directory: Path,
     command: list[str],
@@ -164,6 +176,7 @@ def run_gate(
     timeout_seconds: float | None = None,
     kill_grace_seconds: float = 30.0,
     heartbeat_seconds: float | None = None,
+    child_oom_score_adj: int | None = None,
 ) -> int:
     if timeout_seconds is not None and timeout_seconds <= 0:
         raise ValueError("timeout_seconds must be positive when set")
@@ -171,6 +184,8 @@ def run_gate(
         raise ValueError("heartbeat_seconds must be positive when set")
     if kill_grace_seconds < 0:
         raise ValueError("kill_grace_seconds must be non-negative")
+    if child_oom_score_adj is not None and not (-1000 <= child_oom_score_adj <= 1000):
+        raise ValueError("child_oom_score_adj must be between -1000 and 1000")
 
     directory.mkdir(parents=True, exist_ok=True)
     progress: dict[str, Any] = {
@@ -186,6 +201,7 @@ def run_gate(
         "command": command,
         "timeout_seconds": timeout_seconds,
         "heartbeat_seconds": heartbeat_seconds,
+        "child_oom_score_adj": child_oom_score_adj,
         "timed_out": False,
         "received_signals": [],
         "timeout_signals_sent": [],
@@ -245,6 +261,7 @@ def run_gate(
                 text=True,
                 errors="replace",
                 start_new_session=True,
+                preexec_fn=_make_child_preexec(child_oom_score_adj),
             )
             assert process.stdout is not None
             thread = threading.Thread(target=reader_thread, args=(process.stdout,), daemon=True)
@@ -476,6 +493,15 @@ def parse_cli_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
         default=None,
         help="Periodic interval in seconds to write heartbeat.json and emit live resource progress.",
     )
+    parser.add_argument(
+        "--child-oom-score-adj",
+        type=int,
+        default=None,
+        help=(
+            "Optional Linux /proc/self/oom_score_adj (-1000..1000) applied to the child "
+            "process group so the kernel OOM-reaps the test workload before the CI runner (#1705)."
+        ),
+    )
     if "--" in argv:
         split_at = argv.index("--")
         parsed = parser.parse_args(argv[:split_at])
@@ -498,5 +524,6 @@ if __name__ == "__main__":
             timeout_seconds=args.timeout_seconds,
             kill_grace_seconds=args.kill_grace_seconds,
             heartbeat_seconds=args.heartbeat_seconds,
+            child_oom_score_adj=args.child_oom_score_adj,
         )
     )

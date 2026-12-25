@@ -578,15 +578,29 @@ def test_generate_observations_is_non_peptide_ligand_opt_in():
 
 
 def test_generate_observations_parquet_export(tmp_path, full_observations_df):
-    """Parquet export path should produce a readable file."""
+    """Parquet export path should produce a readable file without doubling RAM (#1705)."""
+    import gc
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
     df = full_observations_df
     out = tmp_path / "obs.parquet"
     df.to_parquet(out, index=False)
-    import pandas as pd
 
-    loaded = pd.read_parquet(out)
-    assert len(loaded) == len(df)
-    assert set(loaded.columns) == set(df.columns)
+    # Verify full row count and schema from Parquet metadata plus full-column
+    # pandas readback of the first row group rather than loading a second
+    # 6.8M-row DataFrame on top of ``full_observations_df`` (#1705).
+    pf = pq.ParquetFile(out)
+    assert pf.metadata.num_rows == len(df)
+    assert set(pf.schema_arrow.names) == set(df.columns)
+    assert pf.num_row_groups > 0
+    sample_batch = pf.read_row_group(0).to_pandas()
+    assert len(sample_batch) > 0
+    assert set(sample_batch.columns) == set(df.columns)
+    del sample_batch, pf
+    gc.collect()
+    pa.default_memory_pool().release_unused()
 
 
 def test_generate_observations_table_not_built(tmp_path, monkeypatch):

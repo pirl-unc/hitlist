@@ -179,26 +179,24 @@ def full_observations_df(tmp_path_factory, worker_id):
     if not is_built():
         pytest.skip("Observations table not built")
 
-    if worker_id == "master":
-        # Serial run (no xdist) — build inline via pytest's own
-        # session-scoped fixture caching.
-        #
-        # NOTE: this branch must NOT fall through to the xdist cache
-        # path below.  Under xdist, ``tmp_path_factory.getbasetemp()``
-        # is the *per-worker* basetemp (e.g. ``.../pytest-N/popen-gw0/``)
-        # and ``.parent`` is the per-invocation session root
-        # (``.../pytest-N/``) — safe.  Under "master" (no xdist),
-        # ``getbasetemp()`` IS the per-invocation root, so ``.parent``
-        # would resolve to the persistent ``/tmp/pytest-of-<user>/`` dir
-        # that pytest reuses across runs — an inappropriate place to
-        # cache, since stale entries from earlier invocations could
-        # poison the current run.
-        return _build_full_observations_df()
-
-    # xdist: share the build across workers via an mmap'd Arrow IPC file.
-    # The session-shared root is per-invocation (see comment above), so
-    # there's no stale-cache concern from previous runs.
-    cache_path = tmp_path_factory.getbasetemp().parent / "full_observations_df.arrow"
+    # Back the fixture with an on-disk Arrow IPC file read via ``memory_map``
+    # in BOTH serial (``-n 0``) and xdist runs (#262, #1705).
+    #
+    # Under xdist, ``tmp_path_factory.getbasetemp()`` is the *per-worker*
+    # basetemp (e.g. ``.../pytest-N/popen-gw0/``), so ``.parent`` is the
+    # per-invocation session root (``.../pytest-N/``) shared by all workers.
+    # Under ``"master"`` (serial ``-n 0``), ``getbasetemp()`` itself IS the
+    # per-invocation root (``.parent`` would point to the persistent
+    # ``/tmp/pytest-of-<user>/`` directory shared across runs, which must not
+    # be used). Using ``getbasetemp()`` directly keeps serial runs strictly
+    # per-invocation while converting numeric/bool/categorical columns into
+    # clean file-backed mmap pages instead of ~12 GiB of un-evictable heap RAM.
+    cache_dir = (
+        tmp_path_factory.getbasetemp()
+        if worker_id == "master"
+        else tmp_path_factory.getbasetemp().parent
+    )
+    cache_path = cache_dir / "full_observations_df.arrow"
     return load_or_build_mmapped_arrow(cache_path, _build_full_observations_df)
 
 

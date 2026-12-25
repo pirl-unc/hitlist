@@ -25,6 +25,24 @@
 - Verified `--integration-shard=full_observations` and `--integration-shard=standalone`
   exhaustively partition all `121` collected `-m integration` tests with zero
   overlap and zero dropped tests.
+- First PR CI run (`51703671929`) proved `standalone` sharding works (`10m48s`,
+  swap peak dropped from `6.66 GiB` to `1.96 GiB`) and `Release build` passed
+  both shards in `24m08s` (`full_observations` in `3m33s` with `0.61 GiB` swap),
+  while `Tests/integration (full_observations)` still hit the exact runner-loss
+  signature (`40m01s` = `timeout-minutes: 35` + `5m` cancel grace, `log not found`).
+- Root-caused the remaining `full_observations` spike:
+  1. `tests/conftest.py::full_observations_df` skipped Arrow mmap under serial
+     `-n 0` (`worker_id == "master"`), holding `~12 GiB` in un-evictable heap RAM
+     instead of clean file-backed mmap pages (`getbasetemp() / "full_observations_df.arrow"`).
+  2. `tests/test_export.py::test_generate_observations_parquet_export` ran
+     `loaded = pd.read_parquet(out)` on all `6.83M` rows on top of
+     `full_observations_df`, doubling RAM to `~24+ GiB`; replaced with Parquet
+     metadata verification + row-group 0 full-column pandas readback +
+     `gc.collect()` / `pa.default_memory_pool().release_unused()`.
+  3. Added `--child-oom-score-adj 500` to `scripts/release_diagnostics.py` (and
+     wired into both `tests.yml` and `release-build.yml` integration gates) so
+     the Linux OOM killer is guaranteed to terminate `pytest` before
+     `Runner.Worker`, preserving logs and `if: always()` diagnostics.
 
 ## #1617 Source-protein subcellular localization and sample-matched TPM linkage (2.200.0)
 

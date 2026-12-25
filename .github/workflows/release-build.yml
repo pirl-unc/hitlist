@@ -228,6 +228,7 @@ jobs:
           python scripts/release_diagnostics.py "$RUNNER_TEMP/release-diagnostics/integration-full-observations" \
             --timeout-seconds 1800 \
             --heartbeat-seconds 90 \
+            --child-oom-score-adj 500 \
             -- env TEST_SH_MEMORY_RETRY_DELAY_SECONDS=120 ./test.sh --integration-only --retry-memory --integration-shard=full_observations --durations=25
 
       - name: Checkpoint integration diagnostics (full_observations)
@@ -244,6 +245,7 @@ jobs:
           python scripts/release_diagnostics.py "$RUNNER_TEMP/release-diagnostics/integration-standalone" \
             --timeout-seconds 1800 \
             --heartbeat-seconds 90 \
+            --child-oom-score-adj 500 \
             -- env TEST_SH_MEMORY_RETRY_DELAY_SECONDS=120 ./test.sh --integration-only --retry-memory --integration-shard=standalone --durations=25
 
       - name: Checkpoint integration diagnostics (standalone)
