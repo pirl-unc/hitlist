@@ -1479,6 +1479,16 @@ def _harmonize_quantitative_ms_frame(
         out = quantitative_ms.backfill_quantitative_ms_sample_covariates(out, samples_df)
     quantitative_ms._apply_deconvolution_metadata_defaults(out)
 
+    # Ensure #1712 standardized PTM columns exist even on pre-v6 inputs.
+    if (
+        "peptide_modifications" not in out.columns
+        or "peptide_modification_sites" not in out.columns
+        or "has_ptm" not in out.columns
+    ):
+        quantitative_ms._apply_standardized_ptm_columns(out)
+    else:
+        out["has_ptm"] = quantitative_ms._coerce_nullable_bool_series(out["has_ptm"])
+
     out = project_native_quantitative_frame(out, "quantitative_ms", strict=True)
     if "arm_id" in out.columns and "condition_id" in out.columns:
         out = coalesce_verified_alias_pair(

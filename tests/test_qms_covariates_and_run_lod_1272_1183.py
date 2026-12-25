@@ -134,18 +134,19 @@ def test_quantitative_ms_yaml_reconciles_per_study_discrepancies_and_wave3_audit
     assert reg["strazar_2023_monoallelic_hla2"]["ion_mobility_mode"] == "FAIMS"
     assert reg["strazar_2023_monoallelic_hla2"]["faims_cv_voltages"] == "-50;-70"
 
-    # #1272 Section 4 landmark MS-paradigm Wave 3 audit entries (NCBI-verified PMIDs).
+    # #1272 Section 4 landmark MS-paradigm Wave 3 entries (NCBI-verified PMIDs;
+    # phulphagar_2023_timstof_pasef and wahle_2023_imbas_diapasef promoted to ingestible in #1712).
     expected_wave3 = {
-        "wilhelm_2021_prosit_proteometools": 34099720,
-        "phulphagar_2023_timstof_pasef": 37142057,
-        "klaeger_2021_faims_hla": 34391888,
-        "ouspenskaia_2022_nuorf_faims": 34663921,
-        "wahle_2023_imbas_diapasef": 38043703,
+        "wilhelm_2021_prosit_proteometools": (34099720, "wave3_landmark_ms_paradigm_audit"),
+        "phulphagar_2023_timstof_pasef": (37142057, "ingestible"),
+        "klaeger_2021_faims_hla": (34391888, "wave3_landmark_ms_paradigm_audit"),
+        "ouspenskaia_2022_nuorf_faims": (34663921, "wave3_landmark_ms_paradigm_audit"),
+        "wahle_2023_imbas_diapasef": (38043703, "ingestible"),
     }
-    for ds_id, pmid in expected_wave3.items():
+    for ds_id, (pmid, exp_status) in expected_wave3.items():
         assert ds_id in reg
         assert reg[ds_id]["pmid"] == pmid
-        assert reg[ds_id]["ingestion_status"] == "wave3_landmark_ms_paradigm_audit"
+        assert reg[ds_id]["ingestion_status"] == exp_status
 
     # Mommen 2014 per-sheet fragmentation map covers all 7 acquisition sheets accurately.
     assert _MOMMEN_2014_SHEET_FRAGMENTATION["CID-FT"] == "CID"
@@ -156,7 +157,7 @@ def test_quantitative_ms_yaml_reconciles_per_study_discrepancies_and_wave3_audit
 
 
 def test_qms_v5_columns_propagation_deconvolution_enums_and_legacy_load(tmp_path: Path):
-    assert SCHEMA_VERSION == 5
+    assert SCHEMA_VERSION >= 5
     v5_cols = {
         "fragmentation",
         "alkylation_state",
