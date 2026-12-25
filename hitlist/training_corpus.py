@@ -122,6 +122,9 @@ FACT_TABLES: tuple[str, ...] = (
     "quantitative_ms.parquet",
 )
 
+OPTIONAL_FACT_TABLES: tuple[str, ...] = ("tcell_immunogenicity.parquet",)
+ALL_FACT_TABLES: tuple[str, ...] = (*FACT_TABLES, *OPTIONAL_FACT_TABLES)
+
 QUANTITATIVE_FACT_TABLES: tuple[str, ...] = (
     "binding_affinity.parquet",
     "pmhc_stability.parquet",
@@ -1523,6 +1526,98 @@ def _harmonize_quantitative_ms_frame(
     return out
 
 
+def _harmonize_tcell_immunogenicity_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """Attach unified training-corpus fact columns to a T-cell immunogenicity chunk (#1711)."""
+    out = df.copy()
+    if "pmid" not in out.columns:
+        ref_pmid = (
+            out["reference_pmid"]
+            if "reference_pmid" in out.columns
+            else pd.Series("", index=out.index, dtype="string")
+        )
+        out["pmid"] = pd.to_numeric(ref_pmid, errors="coerce").astype("Int64")
+    else:
+        out["pmid"] = pd.to_numeric(out["pmid"], errors="coerce").astype("Int64")
+
+    if "mhc_class" not in out.columns:
+        raw_cls = (
+            out["reported_mhc_class"].astype("string").fillna("")
+            if "reported_mhc_class" in out.columns
+            else pd.Series("", index=out.index, dtype="string")
+        )
+        out["mhc_class"] = pd.Series(
+            [normalize_mhc_class_token(v) for v in raw_cls.tolist()],
+            index=out.index,
+            dtype="string",
+        )
+    if "mhc_species" not in out.columns:
+        out["mhc_species"] = pd.Series("", index=out.index, dtype="string")
+    if "mhc_allele_set" not in out.columns:
+        out["mhc_allele_set"] = pd.Series("", index=out.index, dtype="string")
+    out["mhc_allele_set"] = canonicalize_mhc_allele_set_series(out["mhc_allele_set"])
+
+    # Canonical study_id: pmid:<N> when numeric PMID is known, else study_group_id/source_reference_id.
+    pmid_vals = out["pmid"].tolist()
+    sg_vals = (
+        out["study_group_id"].astype("string").fillna("").str.strip().tolist()
+        if "study_group_id" in out.columns
+        else [""] * len(out)
+    )
+    ds_vals = (
+        out["source_dataset"].astype("string").fillna("").str.strip().tolist()
+        if "source_dataset" in out.columns
+        else ["tcell"] * len(out)
+    )
+    study_ids: list[str] = []
+    for pv, sg, ds in zip(pmid_vals, sg_vals, ds_vals, strict=False):
+        if pv is not None and not pd.isna(pv):
+            study_ids.append(f"pmid:{int(pv)}")
+        elif sg:
+            study_ids.append(sg)
+        else:
+            study_ids.append(f"dataset:{ds or 'tcell_immunogenicity'}")
+    out["study_id"] = pd.Series(study_ids, index=out.index, dtype="string")
+
+    # Biologically honest stage isolation for cellular T-cell immunogenicity tracks.
+    fam_vals = (
+        out["assay_family"].astype("string").fillna("").str.strip().tolist()
+        if "assay_family" in out.columns
+        else [""] * len(out)
+    )
+    deliv_vals = (
+        out["antigen_delivery"].astype("string").fillna("").str.strip().tolist()
+        if "antigen_delivery" in out.columns
+        else [""] * len(out)
+    )
+    cls_vals = out["mhc_class"].astype("string").fillna("").str.strip().tolist()
+    pways: list[str] = []
+    incs: list[str] = []
+    excs: list[str] = []
+    for fam, deliv, cls in zip(fam_vals, deliv_vals, cls_vals, strict=False):
+        if fam == "pmhc_multimer" or deliv == "preformed_pmhc_multimer":
+            pways.append("purified_mhc_binding")
+            inc = ["mhc_binding"]
+        elif deliv in {"endogenous", "whole_protein_or_organism"}:
+            pways.append("endogenous_whole_cell")
+            base_inc = _CLASS_II_DEFAULT_INCLUDED if cls == "II" else _CLASS_I_DEFAULT_INCLUDED
+            inc = [s for s in base_inc if s != "ms_detection"]
+        elif deliv == "exogenous_peptide":
+            pways.append("cellular_mhc_binding")
+            inc = ["mhc_binding"]
+        else:
+            pways.append("unknown")
+            inc = []
+        exc = sorted(PROCESSING_STAGE_VALUES - set(inc)) if inc else []
+        incs.append(";".join(inc))
+        excs.append(";".join(exc))
+    out["processing_pathway"] = pd.Series(pways, index=out.index, dtype="string")
+    out["included_processing_stages"] = pd.Series(incs, index=out.index, dtype="string")
+    out["excluded_processing_stages"] = pd.Series(excs, index=out.index, dtype="string")
+    out["active_machinery"] = pd.Series("", index=out.index, dtype="string")
+    out["absent_machinery"] = pd.Series("", index=out.index, dtype="string")
+    return out
+
+
 def _render_readme(manifest: dict[str, Any]) -> str:
     lines = [
         "# Hitlist Multi-Modality Training Corpus",
@@ -1653,6 +1748,7 @@ def export_training_corpus(
     seed: str = "hitlist-training-corpus-v1",
     include_processing_assays: bool = True,
     include_quantitative_ms: bool = True,
+    include_tcell_immunogenicity: bool = True,
     include_mappings: bool = True,
     include_host_proteins: bool = True,
     include_expression: bool = True,
@@ -1665,6 +1761,7 @@ def export_training_corpus(
     bundle_dir: str | Path | None = None,
     processing_assays_file: str | Path | None = None,
     quantitative_ms_file: str | Path | None = None,
+    tcell_immunogenicity_file: str | Path | None = None,
     hpa_subcellular_file: str | Path | None = None,
     uniprot_subcellular_file: str | Path | None = None,
 ) -> dict[str, Any]:
@@ -1857,6 +1954,12 @@ def export_training_corpus(
         else quantitative_ms.quantitative_ms_path()
     )
     has_qms = bool(include_quantitative_ms and qms_path.exists())
+    tcell_path = (
+        Path(tcell_immunogenicity_file)
+        if tcell_immunogenicity_file is not None
+        else (src_dir / "tcell_immunogenicity.parquet")
+    )
+    has_tcell = bool(include_tcell_immunogenicity and tcell_path.exists())
 
     def _collect_split_keys(
         frame: pd.DataFrame,
@@ -1937,6 +2040,56 @@ def export_training_corpus(
             qms_keys_df = qms_keys_df.loc[qms_m]
         _collect_split_keys(qms_keys_df, "dataset_id", extra_pmids, extra_groups)
         del qms_keys_df
+
+    def _filter_tcell_mask(frame: pd.DataFrame) -> pd.Series | None:
+        mask: pd.Series | None = None
+        if target_species:
+            m_sp = (
+                frame["mhc_species"].astype(str).eq(target_species)
+                if "mhc_species" in frame.columns
+                else pd.Series(False, index=frame.index)
+            )
+            h_sp = (
+                frame["host_species"].astype(str).eq(target_species)
+                if "host_species" in frame.columns
+                else pd.Series(False, index=frame.index)
+            )
+            m = m_sp | h_sp
+            mask = m if mask is None else (mask & m)
+        if target_class:
+            cls_col = "mhc_class" if "mhc_class" in frame.columns else "reported_mhc_class"
+            if cls_col in frame.columns:
+                norm_c = pd.Series(
+                    [normalize_mhc_class_token(v) for v in frame[cls_col].astype(str).tolist()],
+                    index=frame.index,
+                )
+                m = norm_c.isin([target_class, ""])
+                mask = m if mask is None else (mask & m)
+        return mask
+
+    if has_tcell:
+        tc_avail = set(pq.read_schema(tcell_path).names)
+        tc_key_cols = [
+            c
+            for c in (
+                "pmid",
+                "reference_pmid",
+                "study_group_id",
+                "mhc_species",
+                "host_species",
+                "mhc_class",
+                "reported_mhc_class",
+            )
+            if c in tc_avail
+        ]
+        tc_keys_df = pd.read_parquet(tcell_path, columns=tc_key_cols)
+        tc_m = _filter_tcell_mask(tc_keys_df)
+        if tc_m is not None:
+            tc_keys_df = tc_keys_df.loc[tc_m]
+        if "pmid" not in tc_keys_df.columns and "reference_pmid" in tc_keys_df.columns:
+            tc_keys_df["pmid"] = pd.to_numeric(tc_keys_df["reference_pmid"], errors="coerce")
+        _collect_split_keys(tc_keys_df, "study_group_id", extra_pmids, extra_groups)
+        del tc_keys_df
 
     fractions = {
         "train": float(split_fractions[0]),
@@ -2233,6 +2386,35 @@ def export_training_corpus(
         del qms_runs_df, qms_run_stats
     else:
         modality_partition_counts["quantitative_ms"] = {}
+
+    if has_tcell:
+
+        def _transform_tcell_chunk(chunk_df: pd.DataFrame) -> pd.DataFrame:
+            tc_m = _filter_tcell_mask(chunk_df)
+            if tc_m is not None:
+                chunk_df = chunk_df.loc[tc_m].copy()
+            if chunk_df.empty:
+                return chunk_df
+            chunk_df = _harmonize_tcell_immunogenicity_frame(chunk_df)
+            chunk_df["split_partition"] = _map_split_for_frame(
+                chunk_df,
+                pair_map=pair_map,
+                pmid_map=pmid_map,
+                group_map=group_map,
+                fallback_group_col="study_group_id",
+                default_partition=default_partition,
+            )
+            allele_stats.update(chunk_df, mode="other")
+            return chunk_df
+
+        _, modality_partition_counts["tcell_immunogenicity"] = _stream_write_parquet(
+            "tcell_immunogenicity.parquet",
+            tcell_path,
+            "fact:tcell_immunogenicity_screens",
+            _transform_tcell_chunk,
+        )
+    else:
+        modality_partition_counts["tcell_immunogenicity"] = {}
 
     # 6. Stream-build & write lean ms_presentation.parquet from canonical MS observations + samples FK
     from .ms_predictions import CONFIDENCE_COLUMNS, CONFIDENCE_INPUTS, attach_ms_confidence
@@ -2650,6 +2832,11 @@ def export_training_corpus(
         "pmhc_stability": modality_partition_counts["pmhc_stability"],
         "processing_assays": modality_partition_counts["processing_assays"],
         "quantitative_ms": modality_partition_counts["quantitative_ms"],
+        **(
+            {"tcell_immunogenicity": modality_partition_counts["tcell_immunogenicity"]}
+            if modality_partition_counts.get("tcell_immunogenicity")
+            else {}
+        ),
     }
 
     split_path = out_path / "split_audit.json"
@@ -2754,7 +2941,7 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
             if float(frac) > 0.0
         }
     fact_allele_tokens_by_table: dict[str, set[str]] = {}
-    for fact in FACT_TABLES:
+    for fact in ALL_FACT_TABLES:
         if fact not in manifest["files"]:
             continue
         cols = set(manifest["files"][fact]["columns"])
@@ -2864,6 +3051,31 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
                         f"{fact} has contradictory (assay_preparation, processing_pathway) "
                         f"combinations: {sorted(contradictions)}"
                     )
+        if fact == "tcell_immunogenicity.parquet":
+            from .tcell_immunogenicity import ANTIGEN_ORIGIN_VALUES, MUTATION_TYPE_VALUES
+
+            tc_check_cols = [c for c in ("antigen_origin", "mutation_type") if c in cols]
+            if tc_check_cols:
+                tc_df = pd.read_parquet(root / fact, columns=tc_check_cols)
+                if not tc_df.empty:
+                    if "antigen_origin" in tc_df.columns:
+                        bad_orig = (
+                            set(tc_df["antigen_origin"].astype("string").fillna("").unique())
+                            - ANTIGEN_ORIGIN_VALUES
+                        )
+                        if bad_orig:
+                            raise ValueError(
+                                f"{fact} has invalid antigen_origin values: {sorted(bad_orig)} (#1711)"
+                            )
+                    if "mutation_type" in tc_df.columns:
+                        bad_mut = (
+                            set(tc_df["mutation_type"].astype("string").fillna("").unique())
+                            - MUTATION_TYPE_VALUES
+                        )
+                        if bad_mut:
+                            raise ValueError(
+                                f"{fact} has invalid mutation_type values: {sorted(bad_mut)} (#1711)"
+                            )
         tokens: set[str] = set()
         bad_null_tokens: set[str] = set()
         for raw_aset in fact_check["mhc_allele_set"].dropna().astype(str).unique():
@@ -3304,6 +3516,9 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
         .get("n_rows", 0),
         "n_quantitative_ms_runs": manifest["files"]
         .get("quantitative_ms_runs.parquet", {})
+        .get("n_rows", 0),
+        "n_tcell_immunogenicity_rows": manifest["files"]
+        .get("tcell_immunogenicity.parquet", {})
         .get("n_rows", 0),
         "n_samples": manifest["files"]["samples.parquet"]["n_rows"],
         "n_alleles": manifest["files"].get("alleles.parquet", {}).get("n_rows", 0),

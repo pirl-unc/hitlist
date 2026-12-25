@@ -1,0 +1,180 @@
+# Declarative registry of external CC-BY 4.0 negative-controlled CD8+ T-cell
+# immunogenicity screens (#1711).
+# Non-Apache-2.0 datasets are fetched on demand with pinned SHA-256 and
+# byte-size verification and are never bundled into PyPI wheels or sdists.
+
+schema_version: 1
+revision: external_tcell_sources_v1
+
+sources:
+  improve_2024_neoepitope_multimer:
+    dataset: improve_2024_neoepitope_multimer
+    source_dataset_label: IMPROVE_2024
+    citation: >-
+      Borch A, Carri I, Reynisson B, Alvarez HM, Munk KK, Montemurro A,
+      Jessen LE, Pedersen JG, Holm JS, Kristensen NP, Nielsen M, Hadrup SR.
+      IMPROVE: a feature model to predict neoepitope immunogenicity through
+      broad-scale validation of T-cell recognition.
+      Frontiers in Immunology 2024;15:1360281 (PMID 38633261; PMC11021644)
+    pmid: 38633261
+    pmcid: PMC11021644
+    doi: 10.3389/fimmu.2024.1360281
+    reference_iri: https://pubmed.ncbi.nlm.nih.gov/38633261/
+    license: CC-BY-4.0
+    bundled: false
+    url: https://github.com/SRHgroup/IMPROVE_paper/raw/main/data.zip
+    filename: improve-2024-data.zip
+    size_bytes: 103626234
+    sha256: adf02eb5054a8aa4b6eccd3b6e0ff1200889d41ae05655fd6e55c5c347f720d9
+    archive_member: data/01_data/01_Validated_neoepitopes.txt
+    archive_member_size_bytes: 4574862
+    archive_member_sha256: b27854c98a34b6bb83af248979cc3ea121534fa2e8d9e97415654dc0c0a95c95
+    cohorts:
+      bladder:
+        disease_context: urothelial carcinoma (mUC)
+        origin_pmid: 35418193
+      melanoma:
+        disease_context: melanoma
+        origin_pmid: 35050908
+      Basket:
+        disease_context: solid tumor (basket trial)
+        origin_pmid: 38633261
+    curation_notes: >-
+      IEDB and CEDAR curated only the 467 positive assays from PMID 38633261
+      and omitted all 17,053 experimentally screened DNA-barcoded pMHC multimer
+      negatives, patient IDs, cohort labels, and MuPeXI Norm_peptide sequences.
+      For Mutation_Consequence == 'M' (missense), Norm_peptide is the genomic
+      wild-type counterpart; for 'F'/'I'/'D' (frameshift/indel), MuPeXI reports
+      the nearest self-proteome peptide (<=4 mismatches) which is labeled
+      explicitly as wt_peptide_provenance='author_nearest_self_peptide_mupexi'.
+      Rows with Norm_peptide == Mut_peptide or 'NA' keep wt_peptide=''.
+      Candidate neopeptides were selected by NetMHCpan EL %Rank <= 2.0 and
+      assembled via UV-mediated ligand exchange without per-peptide ELISA
+      refolding confirmation, so pmhc_binding_confirmed stays null.
+    expected_reconciliation:
+      n_rows: 17520
+      n_positive: 467
+      n_negative: 17053
+      n_patients: 70
+      n_alleles: 36
+
+  jci_2024_mcc_barcoded_multimer:
+    dataset: jci_2024_mcc_barcoded_multimer
+    source_dataset_label: JCI_2024_MCC
+    citation: >-
+      Pulliam T, Jani S, Jing L, Ryu J, Jojic A, Shasha C, Chowdhury S,
+      Garrett ME, Park SY, Church CD, Lachance K, Shinohara MM, Nghiem P,
+      Koelle DM, Hadrup SR. Circulating cancer-specific CD8 T cell frequency
+      is associated with response to PD-1 blockade in Merkel cell carcinoma.
+      Journal of Clinical Investigation 2024;134(11):e177082
+      (PMID 38618958; PMC11014655)
+    pmid: 38618958
+    pmcid: PMC11014655
+    doi: 10.1172/JCI177082
+    reference_iri: https://pubmed.ncbi.nlm.nih.gov/38618958/
+    license: CC-BY-4.0
+    bundled: false
+    url: https://dm5migu4zj3pb.cloudfront.net/manuscripts/177000/177082/JCI177082.sdt1.xlsx
+    filename: jci-2024-mcc-JCI177082.sdt1.xlsx
+    size_bytes: 133531
+    sha256: ecfd9c6883c17dfb28d956abcd36816089b7c2f4ee48c7a93e86a311363b5045
+    sheet_name: Table S1
+    excluded_unscreened_alleles:
+      - HLA-C*07:02
+      - HLA-B*37:01
+      - HLA-B*40:01
+      - HLA-B*40:02
+      - HLA-C*02:02
+    curation_notes: >-
+      Table S1 lists 1,490 predicted MCPyV (LTA, STA, CT, VP1) 9- and 10-mer
+      candidates across 33 HLA-I haplotypes (plus a trailing legend row). Per
+      PMC11014655 Methods, C*07:02 (technical exclusion) and B*37:01, B*40:01,
+      B*40:02, C*02:02 (absent from the patient cohort) were not screened
+      (0/194 positives confirmed) and are strictly excluded, leaving 1,296
+      DNA-barcoded multimer-screened viral epitopes (90 positives with
+      n_subjects_positive in 1..3 + 1,206 verified negatives across 28 HLA-A/B/C
+      alleles). Zero overlap with IEDB/CEDAR.
+    expected_reconciliation:
+      n_rows: 1296
+      n_positive: 90
+      n_negative: 1206
+      n_excluded_unscreened: 194
+      n_alleles: 28
+
+  gartner_2021_nci_neoantigen:
+    dataset: gartner_2021_nci_neoantigen
+    source_dataset_label: GARTNER_2021_NCI
+    citation: >-
+      Gartner JJ, Parkhurst MR, Gros A, Tran E, Jafferji MS, Copeland A,
+      Hanada K, Zacharakis N, Lalani A, Krishna S, Sachs A, Prickett TD,
+      Li YF, Robbins PF, Rosenberg SA. A machine learning model for ranking
+      candidate HLA class I neoantigens based on known neoepitopes from
+      multiple human tumor types.
+      Nature Cancer 2021;2(5):563-574 (PMID 34927080; PMC8680775)
+    pmid: 34927080
+    pmcid: PMC8680775
+    doi: 10.1038/s43018-021-00275-7
+    figshare_doi: 10.35092/yhjc.c.4792338.v2
+    reference_iri: https://pubmed.ncbi.nlm.nih.gov/34927080/
+    license: CC-BY-4.0
+    bundled: false
+    files:
+      training:
+        url: https://ndownloader.figshare.com/files/26038703
+        filename: gartner-2021-NmersTrainingSet.txt
+        size_bytes: 13157762
+        sha256: 716a23f2ed27fa956d39144ad2831b937a65a486c0ecf4b191d0bb2fabdd49a3
+        positive_tokens: ["CD8"]
+        negative_tokens: ["-"]
+      testing:
+        url: https://ndownloader.figshare.com/files/26040932
+        filename: gartner-2021-NmersTestingSet.txt
+        size_bytes: 4304986
+        sha256: 3630d9209fb26d86e8e1f03dbce0a5811c15ae08a9fb83f3581f1abd1a0aeca6
+        positive_tokens: ["1"]
+        negative_tokens: ["0"]
+    curation_notes: >-
+      NCI Surgery Branch experimentally TIL-screened somatic neoantigen 25-mers
+      (autologous DC loaded with tandem minigenes or 25-mer peptide pools,
+      readout IFN-gamma ELISPOT / 4-1BB activation). Strictly excludes all
+      26,358 Screening Status == 'unscreened' rows (which automatically handles
+      positive-only training samples 1913, 2098, 2224, 3309 per PMC8680775
+      Methods) and excludes 1 ambiguous 'CD4 epitope?' negative row in
+      NmersTestingSet.txt, yielding 13,310 screened rows (185 CD8+ pos + 13,125
+      verified CD8- neg) with 100% matched WT<->mutant sequence pairs across 96
+      patients. Deduplicated against Parkhurst 2019 (PMID 31164343) and other
+      NCI Surgery Branch IEDB/CEDAR deposits while enriching matching IEDB rows
+      that lack Wt Epitope coordinates.
+    expected_reconciliation:
+      n_rows: 13310
+      n_positive: 185
+      n_negative: 13125
+      n_patients: 96
+
+reviewed_not_ingested:
+  tenx_2019_4donor_dcode_multimer:
+    license: CC-BY-4.0
+    reason: >-
+      4 healthy blood donors x 50 dCODE-Dextramers (only 6 explicit _NC
+      negative controls). All 50 multimers were stained across all 4 donors
+      regardless of donor HLA genotype or pathogen exposure history, creating
+      systematic false negatives on canonical immunogenic epitopes (e.g.
+      HLA-A*02:01 NLVPMVATV CMV pp65, TPRVTGGGAM, VTEHDTLLY, HIV epitopes) and
+      non-specific sticky binding on A*03:01 KLGGALQAK and MART-1 across
+      HLA-mismatched donors. Excluded to avoid injecting false negatives into
+      Presto CD8+ immunogenicity training (#1711).
+  gangaev_2021_sarscov2_multimer:
+    pmcid: PMC8242669
+    license: CC-BY-NC-ND-4.0
+    reason: Non-commercial / no-derivatives license; excluded from ingestion.
+  prime_2021_schmidt_immunogenicity:
+    pmcid: PMC7897774
+    license: CC-BY-NC-ND-4.0
+    reason: Non-commercial / no-derivatives license; excluded from ingestion.
+  saini_2021_sarscov2_barcoded_multimer:
+    pmid: 33853928
+    pmcid: PMC8121425
+    license: AAAS_Science_Immunology_non_CC_BY
+    reason: >-
+      IEDB/CEDAR already carries 523 curated rows from PMID 33853928; full
+      supplement is under non-CC-BY AAAS terms and excluded from redistribution.

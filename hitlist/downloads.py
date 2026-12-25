@@ -696,6 +696,46 @@ FETCHABLE_DATASETS: dict[str, dict[str, Any]] = {
         "terms": "https://creativecommons.org/licenses/by/4.0/",
         "min_size_bytes": 5_000_000,
     },
+    "improve_2024_neoepitope_multimer": {
+        "url": "https://github.com/SRHgroup/IMPROVE_paper/raw/main/data.zip",
+        "filename": "tcell_sources/improve-2024-data.zip",
+        "description": "IMPROVE 2024 CC-BY 4.0 DNA-barcoded pMHC multimer neoepitope screen (PMID 38633261)",
+        "usage": "17,520 CD8+ pMHC multimer assays (467 pos + 17,053 verified negatives) across 70 patients and 36 HLA-I alleles (#1711).",
+        "terms": "https://creativecommons.org/licenses/by/4.0/",
+        "min_size_bytes": 103_626_234,
+        "expected_size": 103_626_234,
+        "expected_sha256": "adf02eb5054a8aa4b6eccd3b6e0ff1200889d41ae05655fd6e55c5c347f720d9",
+    },
+    "jci_2024_mcc_barcoded_multimer": {
+        "url": "https://dm5migu4zj3pb.cloudfront.net/manuscripts/177000/177082/JCI177082.sdt1.xlsx",
+        "filename": "tcell_sources/jci-2024-mcc-JCI177082.sdt1.xlsx",
+        "description": "Pulliam/Hadrup JCI 2024 CC-BY 4.0 MCPyV viral DNA-barcoded pMHC multimer screen (PMID 38618958)",
+        "usage": "1,296 screened MCPyV CD8+ pMHC multimers (90 pos + 1,206 verified negatives) across 28 HLA-I alleles (#1711).",
+        "terms": "https://creativecommons.org/licenses/by/4.0/",
+        "min_size_bytes": 133_531,
+        "expected_size": 133_531,
+        "expected_sha256": "ecfd9c6883c17dfb28d956abcd36816089b7c2f4ee48c7a93e86a311363b5045",
+    },
+    "gartner_2021_nci_training": {
+        "url": "https://ndownloader.figshare.com/files/26038703",
+        "filename": "tcell_sources/gartner-2021-NmersTrainingSet.txt",
+        "description": "Gartner et al. 2021 NCI Surgery Branch TIL neoantigen training screen (PMID 34927080)",
+        "usage": "9,543 screened CD8+ TIL 25-mers (139 pos + 9,404 verified negatives) with matched WT pairs across 70 patients (#1711).",
+        "terms": "https://creativecommons.org/licenses/by/4.0/",
+        "min_size_bytes": 13_157_762,
+        "expected_size": 13_157_762,
+        "expected_sha256": "716a23f2ed27fa956d39144ad2831b937a65a486c0ecf4b191d0bb2fabdd49a3",
+    },
+    "gartner_2021_nci_testing": {
+        "url": "https://ndownloader.figshare.com/files/26040932",
+        "filename": "tcell_sources/gartner-2021-NmersTestingSet.txt",
+        "description": "Gartner et al. 2021 NCI Surgery Branch TIL neoantigen testing screen (PMID 34927080)",
+        "usage": "3,767 screened CD8+ TIL 25-mers (46 pos + 3,721 verified negatives) with matched WT pairs across 26 patients (#1711).",
+        "terms": "https://creativecommons.org/licenses/by/4.0/",
+        "min_size_bytes": 4_304_986,
+        "expected_size": 4_304_986,
+        "expected_sha256": "3630d9209fb26d86e8e1f03dbce0a5811c15ae08a9fb83f3581f1abd1a0aeca6",
+    },
     "systemhc_atlas": {
         "url": "https://github.com/openvax/mhcflurry/releases/download/pan-dev1/data_systemhcatlas.20190506.tar.bz2",
         "filename": "systemhc-atlas-180409.tar.bz2",
@@ -3250,12 +3290,28 @@ def _classify_catalog_entry(name: str, *, kind: str) -> tuple[str, str, str]:
         return "canine_and_cross_species", "canine_bulk", "Canis lupus familiaris"
     if name in ("miyamae_2026_dla88", "lang_2026_splenic_dla_dr"):
         return "canine_and_cross_species", "canine_dla", "Canis lupus familiaris"
-    if name in ("tcell-assays", "hla-ligand-atlas", "hla-ligand-atlas-crosswalk", "tcrvdb"):
-        return (
-            "tcell_and_atlas",
-            "tcr_functional" if name == "tcrvdb" else "atlas_and_tcell",
-            "Homo sapiens",
-        )
+    if name in (
+        "tcell-assays",
+        "hla-ligand-atlas",
+        "hla-ligand-atlas-crosswalk",
+        "tcrvdb",
+        "improve_2024_neoepitope_multimer",
+        "jci_2024_mcc_barcoded_multimer",
+        "gartner_2021_nci_training",
+        "gartner_2021_nci_testing",
+    ):
+        if name == "tcrvdb":
+            group = "tcr_functional"
+        elif name in (
+            "improve_2024_neoepitope_multimer",
+            "jci_2024_mcc_barcoded_multimer",
+            "gartner_2021_nci_training",
+            "gartner_2021_nci_testing",
+        ):
+            group = "tcell_negative_screens"
+        else:
+            group = "atlas_and_tcell"
+        return ("tcell_and_atlas", group, "Homo sapiens")
     if name in _PERTURBATION_NAMES:
         if name == "pollock-2021-neotoma":
             species = "Mus musculus"

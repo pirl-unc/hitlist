@@ -544,10 +544,10 @@ fields:
   antigen_delivery:
     arrow_type: string
     nullable: true
-    missingness: "Null when antigen delivery format is unreported; canonical T-cell stimulation delivery enum (synthetic_peptide, peptide_pool, full_protein, minigene_or_mrna, infected_cell, tumor_or_lysate, pathogen_whole) (#1616)"
+    missingness: "Null when antigen delivery format is unreported; canonical T-cell stimulation delivery enum (preformed_pmhc_multimer, endogenous, exogenous_peptide, whole_protein_or_organism) (#1616, #1711)"
     key_scope: tcell_protocol_covariate
     raw_views: [tcell_immunogenicity.parquet]
-    exported_views: []
+    exported_views: [tcell_immunogenicity.parquet]
     read_aliases: []
     distinct_from:
       - culture_protocol
@@ -556,10 +556,10 @@ fields:
   culture_protocol:
     arrow_type: string
     nullable: true
-    missingness: "Null when in-vitro culture/expansion protocol is unreported; canonical T-cell culture enum (ex_vivo_direct, short_term_restimulation, expanded_tcell_line, tcell_clone, engineered_tcr_reporter) (#1616)"
+    missingness: "Null when in-vitro culture/expansion protocol is unreported; canonical T-cell culture enum (clone_or_hybridoma, in_vitro_primed, in_vitro_restimulated, direct_ex_vivo) (#1616, #1711)"
     key_scope: tcell_protocol_covariate
     raw_views: [tcell_immunogenicity.parquet]
-    exported_views: []
+    exported_views: [tcell_immunogenicity.parquet]
     read_aliases: []
     distinct_from:
       - antigen_delivery
@@ -568,10 +568,10 @@ fields:
   in_vivo_exposure:
     arrow_type: string
     nullable: true
-    missingness: "Null when host in-vivo priming/exposure history is unreported; canonical exposure enum (natural_infection, vaccine, cancer_patient, autoimmune_or_allergy, transplant_allo, healthy_naive, experimental_immunization) (#1616)"
+    missingness: "Null when host in-vivo priming/exposure history is unreported; canonical exposure enum (healthy_naive, infection, vaccination, cancer, autoimmunity, allergy, environmental_exposure, in_vivo_administration) (#1616, #1711)"
     key_scope: tcell_protocol_covariate
     raw_views: [tcell_immunogenicity.parquet]
-    exported_views: []
+    exported_views: [tcell_immunogenicity.parquet]
     read_aliases: []
     distinct_from:
       - culture_protocol
@@ -580,14 +580,115 @@ fields:
   apc_context:
     arrow_type: string
     nullable: true
-    missingness: "Null when antigen-presenting cell context is unreported; canonical APC enum (autologous_pbmc, autologous_dc_or_monocyte, autologous_b_lcl, monoallelic_apc, artificial_apc_or_multimer, tumor_cell_line) (#1616)"
+    missingness: "Null when antigen-presenting cell context is unreported; canonical APC enum (none_multimer, t2_tap_deficient, modc, dc, pbmc, b_lcl, monoallelic_line, tumor_target, splenocyte, macrophage, monocyte, b_cell) (#1616, #1711)"
     key_scope: tcell_protocol_covariate
     raw_views: [tcell_immunogenicity.parquet]
-    exported_views: []
+    exported_views: [tcell_immunogenicity.parquet]
     read_aliases: []
     distinct_from:
       - antigen_delivery
       - culture_protocol
+
+  antigen_origin:
+    arrow_type: string
+    nullable: false
+    missingness: "Sentinel 'unknown' when source organism is unreported; species-generalizing biological origin enum (host_self, somatic_neoantigen, viral, bacterial, fungal, parasitic_or_protozoan, synthetic, other_foreign, unknown) comparing vertebrate source species against host_species (#1711)"
+    key_scope: tcell_antigen_origin
+    raw_views: [tcell_immunogenicity.parquet]
+    exported_views: [tcell_immunogenicity.parquet]
+    read_aliases: []
+    distinct_from:
+      - antigen_category
+      - epitope_source_organism
+
+  antigen_origin_basis:
+    arrow_type: string
+    nullable: false
+    missingness: "Sentinel 'unreported' when antigen_origin is unknown; deterministic provenance explaining how antigen_origin was assigned (#1711)"
+    key_scope: tcell_antigen_origin
+    raw_views: [tcell_immunogenicity.parquet]
+    exported_views: [tcell_immunogenicity.parquet]
+    read_aliases: []
+    distinct_from:
+      - antigen_origin
+
+  mutation_position:
+    arrow_type: int64
+    nullable: true
+    missingness: "Null unless wt_peptide and peptide have equal length and differ at exactly one residue; 1-based position in peptide (#1711)"
+    key_scope: neoantigen_wt_linkage
+    raw_views: [tcell_immunogenicity.parquet]
+    exported_views: [tcell_immunogenicity.parquet]
+    read_aliases: []
+    distinct_from:
+      - wt_edit_distance
+
+  mutation_type:
+    arrow_type: string
+    nullable: false
+    missingness: "Controlled somatic mutation class (snv_missense, indel_or_frameshift, multi_aa_substitution, unmutated, unknown) (#1711)"
+    key_scope: neoantigen_wt_linkage
+    raw_views: [tcell_immunogenicity.parquet]
+    exported_views: [tcell_immunogenicity.parquet]
+    read_aliases: []
+    distinct_from:
+      - mutation_position
+
+  wt_edit_distance:
+    arrow_type: int64
+    nullable: true
+    missingness: "Null when wt_peptide is unreported; exact Hamming/Levenshtein sequence edit distance between wt_peptide and peptide (#1711)"
+    key_scope: neoantigen_wt_linkage
+    raw_views: [tcell_immunogenicity.parquet]
+    exported_views: [tcell_immunogenicity.parquet]
+    read_aliases: []
+    distinct_from:
+      - mutation_position
+
+  host_mhc_genotype:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string when donor/host MHC genotype is unreported; canonical semicolon-delimited host MHC alleles distinct from single tested mhc_allele (#1711)"
+    key_scope: donor_mhc_genotype
+    raw_views: [tcell_immunogenicity.parquet]
+    exported_views: [tcell_immunogenicity.parquet]
+    read_aliases: []
+    distinct_from:
+      - mhc_allele
+      - mhc_allele_set
+
+  host_mhc_genotype_provenance:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string when host_mhc_genotype is empty; provenance (iedb_host_mhc_present, donor_screened_hla_subset, inbred_strain_haplotype) (#1711)"
+    key_scope: donor_mhc_genotype
+    raw_views: [tcell_immunogenicity.parquet]
+    exported_views: [tcell_immunogenicity.parquet]
+    read_aliases: []
+    distinct_from:
+      - host_mhc_genotype
+
+  donor_id:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string when individual donor/patient ID is unreported; namespaced donor identifier (e.g. improve:BC-1849, gartner:3713) (#1711)"
+    key_scope: donor_identity
+    raw_views: [tcell_immunogenicity.parquet]
+    exported_views: [tcell_immunogenicity.parquet]
+    read_aliases: []
+    distinct_from:
+      - study_group_id
+
+  pmhc_binding_confirmed:
+    arrow_type: bool
+    nullable: true
+    missingness: "Null unless experimental per-peptide pMHC binding/refolding was individually confirmed; stays null for in-silico predicted or unverified UV-exchange libraries (#1711)"
+    key_scope: tcell_binding_verification
+    raw_views: [tcell_immunogenicity.parquet]
+    exported_views: [tcell_immunogenicity.parquet]
+    read_aliases: []
+    distinct_from:
+      - target_value
 
   subcellular_localization:
     arrow_type: string
