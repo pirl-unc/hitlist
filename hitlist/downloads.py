@@ -678,6 +678,16 @@ FETCHABLE_DATASETS: dict[str, dict[str, Any]] = {
         "expected_size": 8_307_562,
         "expected_sha256": "772d4aab7a1ecfea15e908348f4c11d4214a8888c304af46dda9e13882081d0e",
     },
+    "netmhciipan43_ba": {
+        "url": "https://services.healthtech.dtu.dk/suppl/immunology/NetMHCIIpan-4.3/NetMHCIIpan_train.tar.gz",
+        "filename": "netmhciipan-4.3-NetMHCIIpan_train.tar.gz",
+        "description": "NetMHCIIpan-4.3 public MHC-II binding affinity training archive (PMID 37939175)",
+        "usage": "Source-qualified MHC-II quantitative nM binding measurements (c000_ba-c004_ba only; #1708).",
+        "terms": "https://pubmed.ncbi.nlm.nih.gov/37939175/",
+        "min_size_bytes": 139_429_949,
+        "expected_size": 139_429_949,
+        "expected_sha256": "876062f827777b8a4f12d16bd8ec3e3089e4c4672eb09a41c5010a015931f94f",
+    },
     "systemhc_atlas": {
         "url": "https://github.com/openvax/mhcflurry/releases/download/pan-dev1/data_systemhcatlas.20190506.tar.bz2",
         "filename": "systemhc-atlas-180409.tar.bz2",
@@ -3208,6 +3218,7 @@ _PERTURBATION_NAMES = frozenset(
         "pxd013455-sources",
         "netmhcstabpan",
         "kim2014",
+        "netmhciipan43_ba",
         "systemhc_atlas",
     }
 )
@@ -3237,7 +3248,12 @@ def _classify_catalog_entry(name: str, *, kind: str) -> tuple[str, str, str]:
             "Homo sapiens",
         )
     if name in _PERTURBATION_NAMES:
-        species = "Mus musculus" if name == "pollock-2021-neotoma" else "Homo sapiens"
+        if name == "pollock-2021-neotoma":
+            species = "Mus musculus"
+        elif name in ("kim2014", "netmhciipan43_ba"):
+            species = "multi-species"
+        else:
+            species = "Homo sapiens"
         return "perturbation_and_calibration", "source_qualified", species
     if name == "peptidomicsdb_metadata":
         return "perturbation_and_calibration", "peptidomics_qualification", "multi-species"

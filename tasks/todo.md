@@ -1,5 +1,40 @@
 # Active Hitlist Tasks
 
+## #1708 Expand quantitative MHC Class II binding coverage and censoring audits (2.204.0)
+
+- [x] Add `#986`-compliant declarative binding source registry `hitlist/data/binding_sources.yaml`
+  pinning the DTU `NetMHCIIpan-4.3` public BA training archive (`netmhciipan43_ba`,
+  `url`, `size_bytes: 139429949`, `sha256: 876062f827777b8a4f12d16bd8ec3e3089e4c4672eb09a41c5010a015931f94f`,
+  and all 5 `c000_ba`–`c004_ba` member SHA-256s/line counts totaling `129,110` rows across `80`
+  Class II alleles: HLA-DR `85,416`, HLA-DQ `25,191`, HLA-DP `15,378`, H-2 `3,125`; non-bundled,
+  `benchmark_partition: netmhciipan43_public_ba_training`).
+- [x] Add shared external binding loader `hitlist/binding_sources.py` (`scan_netmhciipan43_ba_binding`,
+  skipping `c00*_el` MS files; mathematically honest `1 - log(IC50)/log(50000)` back-transform mapping
+  `y <= 0.0 -> >= 50000.0 nM`, `y >= 1.0 -> <= 1.0 nM`, interior `0 < y < 1` with blank operator and
+  explicit `censoring_evidence_status`; IEDB-first `deduplicate_netmhciipan43_ba_against_binding` with
+  `provenance.redirect` + reverse links `netmhciipan43_overlap_status`/`netmhciipan43_source_records`).
+- [x] Wire `netmhciipan43_ba` into `hitlist/downloads.py` (`FETCHABLE_DATASETS`,
+  `_OPTIONAL_DATA_SOURCES`, `_classify_catalog_entry`), `hitlist/builder.py` (`build_dataset`),
+  `hitlist/model_training.py` (`NETMHCIIPAN43_BA_PROVENANCE_COLUMNS`, `#1625`-style
+  `netmhciipan43_public_ba_training` benchmark+contributor exclusion, automatic method/granularity
+  refresh), and `hitlist/training_corpus.py` (`allow_mutant_mhc: bool = False` opt-in +
+  `netmhciipan43_public_ba_training` leak guard in `verify_training_corpus()`).
+- [x] Extend `hitlist/binding_assay_context.py::review_binding_censoring()` non-destructively with
+  `suspected_upper_limit_heap_study_negative_max` (cross-allele study ceiling heaping) and
+  `measurement_granularity_status` (`continuous_or_unflagged`, `binned_decade_scale_unreviewed`,
+  `interval_range_comment_unreviewed`, `non_quantitative`) while preserving all raw values and
+  existing LOCI / per-cell review contracts.
+- [x] Add `tests/test_netmhciipan43_ba_and_class2_censoring_1708.py`, verify real-corpus ingestion
+  against `NetMHCIIpan_train.tar.gz` + local `binding.parquet` (`129,110` scanned, `80/80` alleles
+  resolved, `57,946` primary IEDB overlaps deduplicated, **`71,164` novel Class II rows** including
+  `+5,827` `>= 50,000 nM` right-censored non-binders and `5,253` peptides absent from raw IEDB;
+  `11` cross-allele ceiling rows, `1,391` decade-binned rows, `95` range-comment rows flagged), and
+  run `./develop.sh`, `./format.sh`, `./lint.sh`, and pytest.
+
+### Review (`#1708`, `2.204.0`)
+- Verified `./develop.sh`, `./format.sh`, `./lint.sh`, and binding/training-corpus unit tests pass
+  after rebasing cleanly onto `2.203.0` (`main` `a13a9eb`).
+
 ## #1560 Bashirova tapasin_dependence_score & #1557 Meurer HLA-DM-negative arms (2.203.0)
 
 - [x] Fix `#1560`: renamed Bashirova 2020 (`PMID 33097667`) metric from
