@@ -18133,6 +18133,7 @@
         Methods pp2–3, HeLa constructs and native MS identification; PXD017154 original mzIdentML Sample
         labels and MSF confidence/modification tables
       condition_material: cultured
+      condition_background: HLA-DM_negative
       condition_mhc_context: mhc_transfectant;monoallelic
       condition_transduction: none
       condition_baseline_engineering: CD74_transduced;CD80_transduced;HLA-DP_transduced
@@ -18159,6 +18160,7 @@
         Methods pp2–3, HeLa constructs and native MS identification; PXD017154 original mzIdentML Sample
         labels and MSF confidence/modification tables
       condition_material: cultured
+      condition_background: HLA-DM_negative
       condition_mhc_context: mhc_transfectant;monoallelic
       condition_transduction: none
       condition_baseline_engineering: CD74_transduced;CD80_transduced;HLA-DP_transduced
@@ -18285,6 +18287,7 @@
         Methods pp2–3, HeLa constructs and native MS identification; PXD017154 original mzIdentML Sample
         labels and MSF confidence/modification tables
       condition_material: cultured
+      condition_background: HLA-DM_negative
       condition_mhc_context: mhc_transfectant;monoallelic
       condition_transduction: none
       condition_baseline_engineering: CD74_transduced;CD80_transduced;HLA-DP_transduced
@@ -18311,6 +18314,7 @@
         Methods pp2–3, HeLa constructs and native MS identification; PXD017154 original mzIdentML Sample
         labels and MSF confidence/modification tables
       condition_material: cultured
+      condition_background: HLA-DM_negative
       condition_mhc_context: mhc_transfectant;monoallelic
       condition_transduction: none
       condition_baseline_engineering: CD74_transduced;CD80_transduced;HLA-DP_transduced

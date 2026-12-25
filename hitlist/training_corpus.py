@@ -224,32 +224,46 @@ def derive_sample_processing_stages(
     condition_knockout_genes: object = "",
     condition_mhc_context: object = "",
     condition_drugs: object = "",
+    condition_background: object = "",
+    condition_transduction: object = "",
 ) -> tuple[str, str, str, str, str]:
     """Derive unified stage-isolation metadata for an MS sample arm.
 
     Returns ``(processing_pathway, included_processing_stages,
     excluded_processing_stages, active_machinery, absent_machinery)`` using the
     canonical :data:`hitlist.processing_assays.PROCESSING_STAGE_VALUES` vocabulary.
+    Distinguishes intrinsic background absence (``condition_background``, e.g.
+    ``HLA-DM_negative`` in parental HeLa cells, #1557) from an experimental
+    knockout (``condition_knockout_genes``) without collapsing the two fields.
     """
     cls = normalize_mhc_class_token(str(mhc_class or "").strip())
     ko_genes = [g for g in _split_tokens(condition_knockout_genes) if g.lower() != "none"]
     ko_upper = {g.upper() for g in ko_genes}
+    bg_upper = {b.upper() for b in _split_tokens(condition_background)}
+    trans_upper = {t.upper() for t in _split_tokens(condition_transduction)}
     mhc_ctx = {c.lower() for c in _split_tokens(condition_mhc_context)}
     drugs = {d.lower() for d in _split_tokens(condition_drugs)}
+    absent_tokens: set[str] = set(ko_genes)
 
     if "refolded_mhc" in mhc_ctx:
         pathway = "purified_mhc_binding"
         included = ["mhc_binding", "ms_detection"]
         excluded = sorted(PROCESSING_STAGE_VALUES - set(included))
-        return pathway, ";".join(included), ";".join(excluded), "", ";".join(sorted(ko_genes))
+        return pathway, ";".join(included), ";".join(excluded), "", ";".join(sorted(absent_tokens))
 
     pathway = "endogenous_whole_cell"
     if cls == "II":
         included_set = set(_CLASS_II_DEFAULT_INCLUDED)
         excluded_set = set(_CLASS_II_DEFAULT_EXCLUDED)
-        if ko_upper & {"HLA-DM", "HLA-DMA", "HLA-DMB", "H2-DM", "H2-DMA", "H2-DMB"}:
+        dm_ko = bool(ko_upper & {"HLA-DM", "HLA-DMA", "HLA-DMB", "H2-DM", "H2-DMA", "H2-DMB"})
+        dm_bg_absent = bool(
+            bg_upper & {"HLA-DM_NEGATIVE", "HLA-DM_ABSENT", "HLA-DM_DEFICIENT", "DM_NEGATIVE"}
+        ) and not bool(trans_upper & {"HLA-DM", "HLA-DMA", "HLA-DMB"})
+        if dm_ko or dm_bg_absent:
             included_set.discard("hla_dm_do_editing")
             excluded_set.add("hla_dm_do_editing")
+            if dm_bg_absent and not dm_ko:
+                absent_tokens.add("HLA-DM")
         if "CD74" in ko_upper:
             included_set.discard("cd74_clip")
             excluded_set.add("cd74_clip")
@@ -284,7 +298,7 @@ def derive_sample_processing_stages(
             seen.add(stage)
             included_list.append(stage)
     excluded_list = sorted(excluded_set)
-    absent = ";".join(sorted(set(ko_genes)))
+    absent = ";".join(sorted(absent_tokens))
     return pathway, ";".join(included_list), ";".join(excluded_list), "", absent
 
 
@@ -1385,6 +1399,20 @@ def _harmonize_processing_assays_frame(df: pd.DataFrame) -> pd.DataFrame:
     out["mhc_allele_set"] = canonicalize_mhc_allele_set_series(out["mhc_allele_set"])
     out["lod_basis"] = derive_lod_basis(out)
 
+    # Normalize pre-v203 Bashirova 2020 (+tpn/-tpn) MFI ratio label from inverted
+    # "tapasin_independence_score" to "tapasin_dependence_score" without altering values (#1560).
+    if "dataset_id" in out.columns:
+        is_bashirova = (
+            out["dataset_id"].astype("string").fillna("").eq("bashirova_2020_tapasin_dependence")
+        )
+        if is_bashirova.any():
+            for col in ("measurement_kind", "endpoint"):
+                if col in out.columns:
+                    col_s = out[col].astype("string").fillna("")
+                    fix_mask = is_bashirova & col_s.eq("tapasin_independence_score")
+                    if fix_mask.any():
+                        out[col] = col_s.mask(fix_mask, "tapasin_dependence_score")
+
     # Backfill canonical nullable coreceptor and receptor_gene on NK/KIR/LILRB rows (#1616).
     from .species_contexts import attach_canonical_coreceptor_columns
 
@@ -1735,14 +1763,20 @@ def export_training_corpus(
             condition_knockout_genes=ko,
             condition_mhc_context=ctx,
             condition_drugs=drg,
+            condition_background=bg,
+            condition_transduction=tr,
         )
-        for cls, ko, ctx, drg in zip(
+        for cls, ko, ctx, drg, bg, tr in zip(
             samples_df.get("mhc_class", pd.Series("", index=samples_df.index)).tolist(),
             samples_df.get(
                 "condition_knockout_genes", pd.Series("", index=samples_df.index)
             ).tolist(),
             samples_df.get("condition_mhc_context", pd.Series("", index=samples_df.index)).tolist(),
             samples_df.get("condition_drugs", pd.Series("", index=samples_df.index)).tolist(),
+            samples_df.get("condition_background", pd.Series("", index=samples_df.index)).tolist(),
+            samples_df.get(
+                "condition_transduction", pd.Series("", index=samples_df.index)
+            ).tolist(),
             strict=False,
         )
     ]
