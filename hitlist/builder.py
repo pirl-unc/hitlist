@@ -1523,19 +1523,20 @@ def _build_observations(
         added_arms = len(binding) - before_arms
         if added_arms:
             print(f"  Expanded {added_arms:,} paired +HLA-DM comparator stability arms (#1242)")
-        pmc_open_df = load_pmc_open_stability_tables(provenance=provenance)
-        if not pmc_open_df.empty:
-            existing_eids = (
-                set(binding["evidence_row_id"].astype("string").fillna("").tolist())
-                if "evidence_row_id" in binding.columns
-                else set()
-            )
-            pmc_new = pmc_open_df[~pmc_open_df["evidence_row_id"].isin(existing_eids)]
-            if not pmc_new.empty:
-                print(
-                    f"  {len(pmc_new):,} rows from pmc_open_stability (CC-BY 4.0 Class II & HLA-E stability)"
+        if "jappe_2020_thermostability" in paths:
+            pmc_open_df = load_pmc_open_stability_tables(provenance=provenance)
+            if not pmc_open_df.empty:
+                existing_eids = (
+                    set(binding["evidence_row_id"].astype("string").fillna("").tolist())
+                    if "evidence_row_id" in binding.columns
+                    else set()
                 )
-                binding = _concat_preserving_categoricals(binding, pmc_new)
+                pmc_new = pmc_open_df[~pmc_open_df["evidence_row_id"].isin(existing_eids)]
+                if not pmc_new.empty:
+                    print(
+                        f"  {len(pmc_new):,} rows from pmc_open_stability (CC-BY 4.0 Class II & HLA-E stability)"
+                    )
+                    binding = _concat_preserving_categoricals(binding, pmc_new)
         _compress_categoricals(binding)
 
     if other_tables:

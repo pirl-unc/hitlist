@@ -1401,6 +1401,12 @@ def load_pmc_open_stability_tables(
     df_out["reference_year"] = df_out["reference_year"].astype("Int64")
     df_out["source_line_number"] = df_out["source_line_number"].astype("Int64")
     if provenance is not None:
+        source_yaml = CONTRACT_PATH if contract_path is None else contract_path
+        provenance.register_source(
+            "pmc_open_stability",
+            source_yaml,
+            description="CC-BY 4.0 PMC open-access stability tables (binding_sources.yaml)",
+        )
         prov_ids = []
         for logical_idx, rec in enumerate(records, start=1):
             rec_key = str(rec["source_record_id"])
