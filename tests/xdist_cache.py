@@ -119,6 +119,8 @@ def load_or_build_mmapped_arrow(
     underlying mmap alive via pyarrow's buffer refcounting, so the local
     ``source`` handle going out of scope here does not invalidate them.
     """
+    import gc
+
     import pyarrow as pa
     import pyarrow.ipc as ipc
 
@@ -146,6 +148,10 @@ def load_or_build_mmapped_arrow(
                 tmp_path.unlink()
             raise
         # Read back through mmap too, so the builder worker returns the same
-        # read-only, mmap-backed frame every reader worker sees.
+        # read-only, mmap-backed frame every reader worker sees. Collect and
+        # purge Arrow's memory pool before mapping so transient serialization
+        # buffers are returned to the OS (#545, #1705).
         del df, table
+        gc.collect()
+        pa.default_memory_pool().release_unused()
         return _read_mmapped()

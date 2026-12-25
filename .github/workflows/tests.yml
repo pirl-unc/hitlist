@@ -140,9 +140,15 @@ jobs:
   # provenance must fail before tests.
   integration:
     runs-on: ubuntu-latest
-    # The previous 30-minute cap fit ci-corpus-v4 (4.4M rows); ci-corpus-v5
-    # grows to 6.35M rows and 108 integration tests under --cov=hitlist (#678).
-    timeout-minutes: 45
+    # Partition integration tests by whether they require the ~15 GiB
+    # session-scoped `full_observations_df` fixture so independent multi-GB
+    # corpus builders (bulk proteomics, export, observations, build smoke)
+    # never stack on top of it and exhaust RAM+swap (#1705).
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["full_observations", "standalone"]
 
     steps:
       - name: Checkout repository
@@ -178,6 +184,8 @@ jobs:
           sudo mkswap "$swap_path"
           sudo swapon "$swap_path"
           free -h
+          swapon --show
+          df -h "$RUNNER_TEMP"
 
       - name: Restore corpus cache
         id: corpus-cache
@@ -194,9 +202,11 @@ jobs:
           echo "HITLIST_DATA_DIR=$corpus_dir" >> "$GITHUB_ENV"
 
       - name: Audit retained allele restrictions and blank rows
+        if: matrix.shard == 'standalone'
         run: python scripts/allele_candidate_audit.py "$HITLIST_DATA_DIR/observations.parquet" candidate-audit
 
       - name: Upload allele candidate coverage audit
+        if: matrix.shard == 'standalone'
         uses: actions/upload-artifact@v7
         with:
           name: allele-candidate-audit
@@ -206,7 +216,7 @@ jobs:
 
       # Verification runs on cache hits too; only verified downloads are saved.
       - name: Save corpus cache
-        if: steps.corpus-cache.outputs.cache-hit != 'true'
+        if: steps.corpus-cache.outputs.cache-hit != 'true' && matrix.shard == 'standalone'
         uses: actions/cache/save@v6
         with:
           path: ~/.hitlist
@@ -217,19 +227,16 @@ jobs:
           # PEP 669 sys.monitoring avoids ~2x sys.settrace overhead on Python 3.12+.
           COVERAGE_CORE: sysmon
         run: |
-          # The v2 corpus repeatedly lost its hosted runner with two corpus
-          # workers, and still did with one (#566). The serial fixture also
-          # skips writing and reloading a multi-worker Arrow cache for a
-          # single consumer. Wrap pytest with release_diagnostics.py using a
-          # 38-minute soft deadline (inside the 45-minute job limit) and
-          # 2-minute live heartbeats so the last test reached, peak RSS, and
-          # cgroup/memory diagnostics survive even if a run approaches the
-          # deadline (#1639). Keep every test and full coverage intact.
+          # Run each memory-isolated integration shard serially (-n 0) with a
+          # 28-minute soft deadline (inside the 35-minute job cap) and 90-second
+          # live heartbeats so last-test, peak RSS, and cgroup diagnostics are
+          # preserved before any timeout (#1639, #1705).
           python scripts/release_diagnostics.py "$RUNNER_TEMP/integration-diagnostics" \
-            --timeout-seconds 2280 \
-            --heartbeat-seconds 120 \
-            -- /usr/bin/time -v pytest tests/ -m integration -n 0 -vv --durations=25 --cov=hitlist
-          mv .coverage .coverage.integration
+            --timeout-seconds 1680 \
+            --heartbeat-seconds 90 \
+            --child-oom-score-adj 500 \
+            -- /usr/bin/time -v pytest tests/ -m integration --integration-shard="${{ matrix.shard }}" -n 0 -vv --durations=25 --cov=hitlist
+          mv .coverage ".coverage.integration-${{ matrix.shard }}"
 
       - name: Report memory state after the integration suite
         if: always()
@@ -254,7 +261,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: hitlist-integration-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          name: hitlist-integration-diagnostics-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/integration-diagnostics/
           if-no-files-found: warn
           retention-days: 30
@@ -262,8 +269,8 @@ jobs:
       - name: Upload integration coverage data
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-integration
-          path: .coverage.integration
+          name: coverage-integration-${{ matrix.shard }}
+          path: .coverage.integration-${{ matrix.shard }}
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -310,7 +317,10 @@ jobs:
 
       - name: Combine unit and integration coverage
         run: |
-          coverage combine coverage-data/.coverage.unit coverage-data/.coverage.integration
+          coverage combine \
+            coverage-data/.coverage.unit \
+            coverage-data/.coverage.integration-full_observations \
+            coverage-data/.coverage.integration-standalone
           coverage report
           coverage xml
 
