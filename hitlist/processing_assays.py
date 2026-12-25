@@ -34,6 +34,7 @@ import io
 import json
 import math
 import re
+import struct
 import time
 import urllib.error
 import urllib.parse
@@ -1451,7 +1452,7 @@ def _apply_processing_assay_defaults(out: pd.DataFrame) -> None:
 
 
 _PA_EMPIRICAL_MIN_UNITS: frozenset[str] = frozenset(
-    {"peak_intensity", "arbitrary_intensity", "peak_area"}
+    {"peak_intensity", "arbitrary_intensity", "peak_area", "lfq_intensity"}
 )
 
 
@@ -7241,6 +7242,1178 @@ def parse_wei_2021_swine_sla1_rpld(source_dir: str | Path) -> pd.DataFrame:
     return _finalize_processing_assays_frame(pd.concat(parts, ignore_index=True))
 
 
+# ── #1710: Direct i20S/c20S proteasome, ERAP1/ERAP2/IRAP, and murine TAP ──────
+
+_WINTER_2017_SEARCH_RE = re.compile(
+    r"^(?P<file_id>T\d+-\d+)_(?P<cond>PA28|i20S-\d+-\d+|c20S-\d+-\d+)_(?P<time>\d+)$"
+)
+
+
+def parse_winter_2017_proteasome_mhc_cleavage(xlsx_path: str | Path) -> pd.DataFrame:
+    """Parse Winter 2017 (PMID 29182146, PMC5705213) Fig 4 human i20S vs c20S cleavage (#1710).
+
+    Reads ``elife-27364-fig4-data1-v1.xlsx`` (``MHC Library FASTA``, ``Peptide Report 1``,
+    and ``Peptide Report 2``), deduplicates the shared PA28 no-enzyme control runs that
+    appear in both report sheets, restores exact 1-based substrate coordinates and 15-mer
+    flanks directly against the 95-peptide MHC-I precursor FASTA, flags cleaved fragments
+    observed in PA28 no-enzyme controls (``nec_background_present``), and links matched
+    ``i20S`` vs ``c20S`` time-point arms.
+    """
+    import openpyxl
+
+    path = Path(xlsx_path)
+    reg = load_processing_assays_registry().get("winter_2017_proteasome_mhc_cleavage", {})
+    pmid = int(reg.get("pmid", 29182146))
+    doi = str(reg.get("doi") or "10.7554/eLife.27364")
+    study_label = str(
+        reg.get("study_label")
+        or "Winter 2017 — Purified human i20S vs c20S (+PA28-alpha) MHC-I precursor library cleavage"
+    )
+    conflict_note = (
+        "MHC-I precursor 15-mers carry D-Arg at C-terminal position 15 (Fmoc-D-Arg-Wang resin) "
+        "and positions 1-14 natural L-amino acids (positions 1-7 = MHC-I C-term, 8-14 = "
+        "downstream parent flank); 20S proteasomes activated with PA28-alpha (PSME1) in 20 mM "
+        "Tris-HCl pH 8.0, 0.5 mM EDTA at 37 C (PMC5705213 Methods). Cleaved fragments also "
+        "detected in PA28-only No-Enzyme Controls are tagged 'nec_background_present' (#1710)."
+    )
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    try:
+        if "MHC Library FASTA" not in wb.sheetnames:
+            raise ValueError(f"{path.name} missing required 'MHC Library FASTA' sheet")
+        fasta: dict[str, str] = {}
+        cur_id: str | None = None
+        for r in wb["MHC Library FASTA"].iter_rows(values_only=True):
+            token = str(r[0] or "").strip() if r else ""
+            if not token:
+                continue
+            if token.startswith(">"):
+                cur_id = token[1:].split("|", 1)[0].strip()
+            elif cur_id:
+                fasta[cur_id] = fasta.get(cur_id, "") + _INVITROSPI_NON_AA_RE.sub("", token.upper())
+        if not fasta:
+            raise ValueError(f"{path.name} 'MHC Library FASTA' contained no sequences")
+
+        # Aggregate PSMs across Peptide Report 1 and Peptide Report 2 (skipping duplicated PA28 in Report 2).
+        # Key: (acc, enz, rep_id, time_min, db_pep, mod_raw) -> [n_psms, best_score, best_expect, rt_sum, n_rt, sheet_tag]
+        agg: dict[tuple[str, str, str, int, str, str], list[Any]] = {}
+        nec_cleaved_pairs: set[tuple[str, str]] = set()
+        seen_runs: set[str] = set()
+
+        for sname in ("Peptide Report 1", "Peptide Report 2"):
+            if sname not in wb.sheetnames:
+                continue
+            ws = wb[sname]
+            block_cols: list[tuple[int, str, str, str, int]] = []
+            for r in ws.iter_rows(values_only=True):
+                if not block_cols:
+                    if r and r[0] is None and len(r) > 12 and r[2] is not None and "/" in str(r[2]):
+                        parsed_blocks: list[tuple[int, str, str, str, int]] = []
+                        for col_start in range(2, len(r), 10):
+                            raw_hdr = r[col_start]
+                            if raw_hdr is None:
+                                continue
+                            run_tok = str(raw_hdr).strip().split("/")[-1]
+                            m = _WINTER_2017_SEARCH_RE.match(run_tok)
+                            if not m:
+                                continue
+                            if run_tok in seen_runs:
+                                continue
+                            seen_runs.add(run_tok)
+                            cond = m.group("cond")
+                            t_min = int(m.group("time"))
+                            if cond == "PA28":
+                                enz, rep_id = "NEC_PA28", "1"
+                            elif cond.startswith("i20S-"):
+                                enz, rep_id = "i20S", cond[len("i20S-") :]
+                            elif cond.startswith("c20S-"):
+                                enz, rep_id = "c20S", cond[len("c20S-") :]
+                            else:
+                                continue
+                            parsed_blocks.append((col_start, run_tok, enz, rep_id, t_min))
+                        block_cols = parsed_blocks
+                    continue
+                if not r or len(r) < 2:
+                    continue
+                acc = str(r[1] or "").strip()
+                if not acc or acc == "Acc #" or acc not in fasta:
+                    continue
+                sub_seq = fasta[acc]
+                for col_start, run_tok, enz, rep_id, t_min in block_cols:
+                    if col_start + 9 >= len(r):
+                        continue
+                    raw_db_pep = r[col_start + 3]
+                    if not raw_db_pep:
+                        continue
+                    db_pep = _INVITROSPI_NON_AA_RE.sub("", str(raw_db_pep).strip().upper())
+                    if not db_pep:
+                        continue
+                    raw_mod_pep = str(r[col_start + 4] or "").strip()
+                    mod_raw = "" if raw_mod_pep.upper() == db_pep else raw_mod_pep
+                    raw_rt = r[col_start + 7]
+                    raw_score = r[col_start + 8]
+                    raw_expect = r[col_start + 9]
+                    rt_val = (
+                        float(raw_rt)
+                        if isinstance(raw_rt, (int, float)) and math.isfinite(float(raw_rt))
+                        else math.nan
+                    )
+                    score_val = (
+                        float(raw_score)
+                        if isinstance(raw_score, (int, float)) and math.isfinite(float(raw_score))
+                        else math.nan
+                    )
+                    expect_val = (
+                        float(raw_expect)
+                        if isinstance(raw_expect, (int, float)) and math.isfinite(float(raw_expect))
+                        else math.nan
+                    )
+                    if enz == "NEC_PA28" and db_pep != sub_seq:
+                        nec_cleaved_pairs.add((acc, db_pep))
+                    key = (acc, enz, rep_id, t_min, db_pep, mod_raw)
+                    slot = agg.get(key)
+                    if slot is None:
+                        agg[key] = [
+                            1,
+                            score_val,
+                            expect_val,
+                            0.0 if math.isnan(rt_val) else rt_val,
+                            0 if math.isnan(rt_val) else 1,
+                            run_tok,
+                        ]
+                    else:
+                        slot[0] += 1
+                        if not math.isnan(score_val) and (
+                            math.isnan(slot[1]) or score_val > slot[1]
+                        ):
+                            slot[1] = score_val
+                        if not math.isnan(expect_val) and (
+                            math.isnan(slot[2]) or expect_val < slot[2]
+                        ):
+                            slot[2] = expect_val
+                        if not math.isnan(rt_val):
+                            slot[3] += rt_val
+                            slot[4] += 1
+    finally:
+        wb.close()
+
+    if not agg:
+        return empty_processing_assays_frame()
+
+    c20s_times = {t_min for (_a, enz, _r, t_min, _p, _m) in agg if enz == "c20S"}
+    rows: list[dict[str, Any]] = []
+    for (acc, enz, rep_id, t_min, db_pep, mod_raw), (
+        n_psms,
+        best_score,
+        best_expect,
+        rt_sum,
+        n_rt,
+        run_tok,
+    ) in sorted(agg.items()):
+        sub_seq = fasta[acc]
+        pos0 = sub_seq.find(db_pep)
+        if pos0 >= 0:
+            s_pos: Any = pos0 + 1
+            e_pos: Any = pos0 + len(db_pep)
+            n_flank = sub_seq[max(0, pos0 - 15) : pos0]
+            c_flank = sub_seq[e_pos : e_pos + 15]
+            is_n_term: Any = s_pos == 1
+            is_c_term: Any = e_pos == len(sub_seq)
+        else:
+            s_pos, e_pos = pd.NA, pd.NA
+            n_flank, c_flank = "", ""
+            is_n_term, is_c_term = pd.NA, pd.NA
+
+        is_intact = db_pep == sub_seq
+        if enz == "i20S":
+            act_mach = "PSMB8;PSMB9;PSMB10;PSME1;proteasome"
+            abs_mach = "B2M;ERAP1;ERAP2;MHC;PSMB5;PSMB6;PSMB7;TAP1;TAP2;TAPBP"
+            arm_id = f"winter2017_i20s_{t_min}m"
+            ctrl_arm = f"winter2017_c20s_{t_min}m" if t_min in c20s_times else ""
+            pert_target = "PSMB8;PSMB9;PSMB10"
+            pert_mode = "allotype_variant"
+        elif enz == "c20S":
+            act_mach = "PSMB5;PSMB6;PSMB7;PSME1;proteasome"
+            abs_mach = "B2M;ERAP1;ERAP2;MHC;PSMB8;PSMB9;PSMB10;TAP1;TAP2;TAPBP"
+            arm_id = f"winter2017_c20s_{t_min}m"
+            ctrl_arm = ""
+            pert_target = ""
+            pert_mode = "none"
+        else:
+            act_mach = "PSME1"
+            abs_mach = "B2M;ERAP1;ERAP2;MHC;PSMB5;PSMB6;PSMB7;PSMB8;PSMB9;PSMB10;TAP1;TAP2;TAPBP;proteasome"
+            arm_id = f"winter2017_nec_pa28_{t_min}m"
+            ctrl_arm = ""
+            pert_target = ""
+            pert_mode = "none"
+
+        if is_intact:
+            elig = "uncleaved_intact_precursor"
+        elif enz == "NEC_PA28":
+            elig = "negative_control_no_enzyme"
+        elif (acc, db_pep) in nec_cleaved_pairs:
+            elig = "nec_background_present"
+        else:
+            elig = "admitted"
+
+        mean_rt = (rt_sum / n_rt) if n_rt > 0 else math.nan
+        score_txt = f"{best_score:.2f}" if not math.isnan(best_score) else "na"
+        expect_txt = f"{best_expect:.3g}" if not math.isnan(best_expect) else "na"
+        rt_txt = f"{mean_rt:.2f}" if not math.isnan(mean_rt) else "na"
+        rid = _deterministic_assay_record_id(
+            "winter_2017_proteasome_mhc_cleavage", (acc, enz, rep_id, t_min, db_pep, mod_raw)
+        )
+        rows.append(
+            {
+                "assay_record_id": rid,
+                "dataset_id": "winter_2017_proteasome_mhc_cleavage",
+                "pmid": pmid,
+                "doi": doi,
+                "study_label": study_label,
+                "source_accession": "PMC5705213",
+                "source_file": path.name,
+                "source_locator": (
+                    f"run={run_tok};substrate={acc};best_score={score_txt};"
+                    f"best_expect={expect_txt};mean_rt_min={rt_txt}"
+                ),
+                "processing_pathway": "cell_free_proteasome_digest",
+                "active_machinery": act_mach,
+                "absent_machinery": abs_mach,
+                "mhc_construct": "none",
+                "extraction_method": "purified_in_vitro",
+                "organism_name": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "mhc_species": "",
+                "mhc_class": "I",
+                "contrast_group_id": f"winter2017_mhc_cleavage_{t_min}m",
+                "arm_id": arm_id,
+                "control_arm_id": ctrl_arm,
+                "perturbation_target": pert_target,
+                "perturbation_mode": pert_mode,
+                "enzyme_isoform": enz,
+                "peptide": db_pep,
+                "precursor_sequence": sub_seq,
+                "peptide_modifications_raw": mod_raw,
+                "substrate_sequence": sub_seq,
+                "substrate_id": acc,
+                "start_pos": s_pos,
+                "end_pos": e_pos,
+                "n_flank_15": n_flank,
+                "c_flank_15": c_flank,
+                "is_substrate_n_term": is_n_term,
+                "is_substrate_c_term": is_c_term,
+                "is_spliced": False,
+                "splice_type": "none",
+                "temperature_c": 37.0,
+                "ph": 8.0,
+                "incubation_time_min": float(t_min),
+                "instrument": "LTQ Orbitrap",
+                "acquisition_mode": "DDA",
+                "ms1_resolution_tier": "high_res",
+                "prep_protocol": "enzymatic_digest",
+                "ip_antibody": "none",
+                "search_engine": "Protein Prospector",
+                "ms_id_evidence": "msms",
+                "endpoint": "proteasome_cleavage",
+                "assay_method": "purified_20s_pa28_mhc_precursor_digest",
+                "quant_value": float(n_psms),
+                "quant_raw": str(n_psms),
+                "quant_unit": "psm_count",
+                "qualifier": "=",
+                "value_status": "observed",
+                "replicate_id": rep_id,
+                "eligibility_status": elig,
+                "source_conflict_note": conflict_note,
+            }
+        )
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
+_STAMATAKIS_P0DTC2_15MER_ENDS: frozenset[int] = frozenset(range(15, 1273, 4)) | {1273}
+_P0DTC2_POS_RE = re.compile(r"P0DTC2\s*\[(\d+)-(\d+)\]")
+
+
+def _stamatakis_p0dtc2_coordinates(
+    seq: str, start_pos: int | None, end_pos: int | None, p0dtc2_seq: str
+) -> tuple[Any, Any, str, str, Any, Any, str]:
+    """Derive P0DTC2 coordinates, 15-aa flanks, and on-grid 15-mer precursor sequence (#1710)."""
+    if (
+        p0dtc2_seq
+        and start_pos is not None
+        and end_pos is not None
+        and 1 <= start_pos <= end_pos <= len(p0dtc2_seq)
+        and p0dtc2_seq[start_pos - 1 : end_pos] == seq
+    ):
+        n_flank = p0dtc2_seq[max(0, start_pos - 16) : start_pos - 1]
+        c_flank = p0dtc2_seq[end_pos : end_pos + 15]
+        is_n = start_pos == 1
+        is_c = end_pos == len(p0dtc2_seq)
+        prec = ""
+        if len(seq) <= 15 and end_pos in _STAMATAKIS_P0DTC2_15MER_ENDS and end_pos >= 15:
+            prec = p0dtc2_seq[end_pos - 15 : end_pos]
+        return start_pos, end_pos, n_flank, c_flank, is_n, is_c, prec
+    return pd.NA, pd.NA, "", "", pd.NA, pd.NA, ""
+
+
+def _parse_stamatakis_2021_workbook(
+    xlsx_path: Path,
+    *,
+    cond_slug: str,
+    enzyme_conc_nm: float,
+    reg: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    """Parse one Stamatakis 2021 Proteome Discoverer PeptideGroups workbook (100 nM or 300 nM)."""
+    import openpyxl
+
+    pmid = int(reg.get("pmid", 34688668))
+    doi = str(reg.get("doi") or "10.1016/j.jbc.2021.101329")
+    study_label = str(
+        reg.get("study_label")
+        or "Stamatakis 2021 — Purified human ERAP1 allotypes (Hap1-Hap10) SARS-CoV-2 Spike 15-mer library"
+    )
+    p0_seq = str(reg.get("substrate_sequence") or "").strip().upper()
+    conc_um = enzyme_conc_nm * 1e-3
+    conc_raw = f"{int(enzyme_conc_nm)}"
+    cg_id = f"stamatakis2021_erap1_{cond_slug}"
+    ctrl_arm_id = f"stamatakis2021_{cond_slug}_no_enzyme_control"
+
+    wb = openpyxl.load_workbook(xlsx_path, read_only=True, data_only=True)
+    rows: list[dict[str, Any]] = []
+    try:
+        ws = wb[wb.sheetnames[0]]
+        it = ws.iter_rows(values_only=True)
+        header = [str(c or "").strip() for c in next(it, ())]
+        if not header:
+            return []
+        h_idx = {h: i for i, h in enumerate(header)}
+        seq_col = h_idx.get("Sequence")
+        if seq_col is None:
+            raise ValueError(f"{xlsx_path.name} missing 'Sequence' column")
+        mod_col = h_idx.get("Modifications")
+        pos_col = h_idx.get("Positions in Master Proteins")
+        conf_col = h_idx.get("Confidence")
+        rt_col = h_idx.get("Top Apex RT [min]")
+        qval_col = h_idx.get("Qvality q-value")
+
+        # Map grouped abundance, ratio, adj p-value, and Found-in-Sample columns per arm token.
+        # mmc1 (100 nM) uses tokens 'Control', '1'..'10'; mmc2 (300 nM) uses 'Buffer', 'Hap1'..'Hap10'.
+        arm_specs: list[dict[str, Any]] = []
+        for col_i, col_name in enumerate(header):
+            if not col_name.startswith("Abundances (Grouped):"):
+                continue
+            raw_tok = col_name.split(":", 1)[1].strip()
+            low_tok = raw_tok.lower()
+            is_ctrl = low_tok in {"control", "buffer"}
+            if is_ctrl:
+                hap_num: int | None = None
+                arm_id = ctrl_arm_id
+                isoform = "no_enzyme_control"
+            else:
+                m_hap = re.match(r"^(?:hap)?(\d+)$", low_tok)
+                if not m_hap:
+                    continue
+                hap_num = int(m_hap.group(1))
+                arm_id = f"stamatakis2021_{cond_slug}_erap1_hap{hap_num}"
+                isoform = f"ERAP1_Hap{hap_num}"
+            ratio_col = None
+            padj_col = None
+            if not is_ctrl:
+                for cand_ctrl in ("Control", "Buffer"):
+                    r_name = f"Abundance Ratio: ({raw_tok}) / ({cand_ctrl})"
+                    p_name = f"Abundance Ratio Adj. P-Value: ({raw_tok}) / ({cand_ctrl})"
+                    if r_name in h_idx:
+                        ratio_col = h_idx[r_name]
+                    if p_name in h_idx:
+                        padj_col = h_idx[p_name]
+            found_cols = [
+                j
+                for j, cname in enumerate(header)
+                if cname.startswith("Found in Sample:") and f", {raw_tok}, " in cname
+            ]
+            arm_specs.append(
+                {
+                    "raw_tok": raw_tok,
+                    "is_ctrl": is_ctrl,
+                    "hap_num": hap_num,
+                    "arm_id": arm_id,
+                    "isoform": isoform,
+                    "abund_col": col_i,
+                    "ratio_col": ratio_col,
+                    "padj_col": padj_col,
+                    "found_cols": found_cols,
+                }
+            )
+
+        for r_idx, row in enumerate(it, start=2):
+            if not row or seq_col >= len(row) or not row[seq_col]:
+                continue
+            seq = _INVITROSPI_NON_AA_RE.sub("", str(row[seq_col]).strip().upper())
+            if not seq:
+                continue
+            mod_raw = (
+                str(row[mod_col] or "").strip()
+                if mod_col is not None and mod_col < len(row)
+                else ""
+            )
+            pos_txt = (
+                str(row[pos_col] or "").strip()
+                if pos_col is not None and pos_col < len(row)
+                else ""
+            )
+            conf_txt = (
+                str(row[conf_col] or "").strip()
+                if conf_col is not None and conf_col < len(row)
+                else ""
+            )
+            rt_val = (
+                row[rt_col]
+                if rt_col is not None
+                and rt_col < len(row)
+                and isinstance(row[rt_col], (int, float))
+                else None
+            )
+            qval_txt = (
+                f"{float(row[qval_col]):.3g}"
+                if qval_col is not None
+                and qval_col < len(row)
+                and isinstance(row[qval_col], (int, float))
+                else "na"
+            )
+            m_pos = _P0DTC2_POS_RE.search(pos_txt)
+            s_in = int(m_pos.group(1)) if m_pos else None
+            e_in = int(m_pos.group(2)) if m_pos else None
+            s_pos, e_pos, n_flank, c_flank, is_n, is_c, prec_seq = _stamatakis_p0dtc2_coordinates(
+                seq, s_in, e_in, p0_seq
+            )
+            grid_tag = "on_grid" if prec_seq else "off_grid"
+            rt_txt = f"{float(rt_val):.2f}" if rt_val is not None else "na"
+
+            for spec in arm_specs:
+                abund_raw = row[spec["abund_col"]] if spec["abund_col"] < len(row) else None
+                if (
+                    isinstance(abund_raw, (int, float))
+                    and math.isfinite(float(abund_raw))
+                    and float(abund_raw) > 0.0
+                ):
+                    q_val = float(abund_raw)
+                    q_raw = f"{q_val:.6g}"
+                    v_status = "observed"
+                    qual = "="
+                else:
+                    q_val = math.nan
+                    q_raw = "" if abund_raw is None else str(abund_raw).strip()
+                    v_status = "missing"
+                    qual = ""
+
+                log2_fc = math.nan
+                if spec["ratio_col"] is not None and spec["ratio_col"] < len(row):
+                    rv = row[spec["ratio_col"]]
+                    if isinstance(rv, (int, float)) and math.isfinite(float(rv)) and float(rv) > 0:
+                        log2_fc = math.log2(float(rv))
+                padj = math.nan
+                if spec["padj_col"] is not None and spec["padj_col"] < len(row):
+                    pv = row[spec["padj_col"]]
+                    if isinstance(pv, (int, float)) and math.isfinite(float(pv)):
+                        padj = min(max(float(pv), 0.0), 1.0)
+
+                found_states = [
+                    str(row[fc] or "").strip() for fc in spec["found_cols"] if fc < len(row)
+                ]
+                n_high = sum(1 for st in found_states if st == "High")
+                n_peak = sum(1 for st in found_states if st == "Peak Found")
+                if n_high > 0:
+                    ms_ev = "msms"
+                elif n_peak > 0:
+                    ms_ev = "match_between_runs"
+                else:
+                    ms_ev = "unreported"
+
+                is_ctrl = bool(spec["is_ctrl"])
+                if v_status != "observed":
+                    elig = "retained_non_observed"
+                elif is_ctrl:
+                    elig = "negative_control_no_enzyme"
+                else:
+                    elig = "admitted"
+
+                rid = _deterministic_assay_record_id(
+                    "stamatakis_2021_erap1_allotypes",
+                    (xlsx_path.name, r_idx, seq, mod_raw, spec["arm_id"]),
+                )
+                rows.append(
+                    {
+                        "assay_record_id": rid,
+                        "dataset_id": "stamatakis_2021_erap1_allotypes",
+                        "pmid": pmid,
+                        "doi": doi,
+                        "study_label": study_label,
+                        "source_accession": "PMC8530767;PXD027006",
+                        "source_file": xlsx_path.name,
+                        "source_locator": (
+                            f"PeptideGroups!R{r_idx};arm={spec['raw_tok']};conc={conc_raw}nM;"
+                            f"grid={grid_tag};conf={conf_txt};qval={qval_txt};rt_min={rt_txt};"
+                            f"reps_msms={n_high}/{len(found_states)};reps_mbr={n_peak}"
+                        ),
+                        "processing_pathway": "cell_free_erap_digest",
+                        "active_machinery": "" if is_ctrl else "ERAP1",
+                        "absent_machinery": (
+                            "B2M;ERAP1;ERAP2;MHC;TAP1;TAP2;TAPBP;proteasome"
+                            if is_ctrl
+                            else "B2M;ERAP2;MHC;TAP1;TAP2;TAPBP;proteasome"
+                        ),
+                        "mhc_construct": "none",
+                        "extraction_method": "purified_in_vitro",
+                        "organism_name": "Homo sapiens",
+                        "source_organism": "Severe acute respiratory syndrome coronavirus 2",
+                        "mhc_species": "",
+                        "mhc_class": "I",
+                        "contrast_group_id": cg_id,
+                        "arm_id": spec["arm_id"],
+                        "control_arm_id": "" if is_ctrl else ctrl_arm_id,
+                        "perturbation_target": "" if is_ctrl else "ERAP1",
+                        "perturbation_mode": "none" if is_ctrl else "allotype_variant",
+                        "analyte_concentration_um": 0.0 if is_ctrl else conc_um,
+                        "analyte_concentration_raw": "0" if is_ctrl else conc_raw,
+                        "analyte_concentration_unit_raw": "nM",
+                        "enzyme_isoform": spec["isoform"],
+                        "peptide": seq,
+                        "precursor_sequence": prec_seq,
+                        "peptide_modifications_raw": mod_raw,
+                        "substrate_sequence": p0_seq,
+                        "substrate_uniprot": "P0DTC2",
+                        "substrate_id": "P0DTC2",
+                        "start_pos": s_pos,
+                        "end_pos": e_pos,
+                        "n_flank_15": n_flank,
+                        "c_flank_15": c_flank,
+                        "is_substrate_n_term": is_n,
+                        "is_substrate_c_term": is_c,
+                        "is_spliced": False,
+                        "splice_type": "none",
+                        "temperature_c": 37.0,
+                        "ph": 7.0,
+                        "incubation_time_min": 120.0,
+                        "instrument": "Q Exactive HF-X",
+                        "acquisition_mode": "dda_lfq",
+                        "ms1_resolution_tier": "high_res",
+                        "prep_protocol": "enzymatic_digest",
+                        "ip_antibody": "none",
+                        "search_engine": "Proteome Discoverer;Sequest HT",
+                        "ms_id_evidence": ms_ev,
+                        "endpoint": "erap_endpoint_fraction",
+                        "assay_method": "purified_erap1_allotype_library_lcms_lfq",
+                        "quant_value": q_val,
+                        "quant_raw": q_raw,
+                        "quant_unit": "peak_area",
+                        "qualifier": qual,
+                        "value_status": v_status,
+                        "log2_fc_vs_control": log2_fc,
+                        "adj_pvalue": padj,
+                        "replicate_id": "grouped_n3",
+                        "eligibility_status": elig,
+                        "source_conflict_note": (
+                            "315-peptide SARS-CoV-2 Spike (P0DTC2) synthetic 15-mer pool (48 uM) "
+                            "trimmed in 10 mM Hepes pH 7.0, 150 mM NaCl (37 C, 120 min, n=3); "
+                            "No-Enzyme Control/Buffer arms retain minor synthesis-error <15-mers "
+                            "explicitly as negative_control_no_enzyme (#1710)."
+                        ),
+                    }
+                )
+    finally:
+        wb.close()
+    return rows
+
+
+def parse_stamatakis_2021_erap1_allotypes(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Stamatakis 2021 (PMID 34688668, PXD027006) ERAP1 Hap1-Hap10 workbooks (#1710)."""
+    root = Path(source_dir)
+    reg = load_processing_assays_registry().get("stamatakis_2021_erap1_allotypes", {})
+    rows: list[dict[str, Any]] = []
+    specs = (
+        ("stamatakis2021_mmc1.xlsx", "low_100nm", 100.0),
+        ("stamatakis2021_mmc2.xlsx", "high_300nm", 300.0),
+    )
+    found_any = False
+    for fname, cond_slug, conc_nm in specs:
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        found_any = True
+        rows.extend(
+            _parse_stamatakis_2021_workbook(
+                fpath, cond_slug=cond_slug, enzyme_conc_nm=conc_nm, reg=reg
+            )
+        )
+    if not found_any:
+        raise FileNotFoundError(
+            f"No Stamatakis 2021 ERAP1 workbooks (stamatakis2021_mmc1/mmc2.xlsx) found in {root}"
+        )
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
+_STAMATAKIS_2020_ARM_SPECS: tuple[tuple[str, str, str, str, str, str, tuple[str, ...]], ...] = (
+    # (arm_key, arm_id, isoform, active_machinery, absent_machinery, pert_target, experiment_names)
+    (
+        "Neg_Control",
+        "stamatakis2020_no_enzyme_control",
+        "no_enzyme_control",
+        "",
+        "B2M;ERAP1;ERAP2;LNPEP;MHC;TAP1;TAP2;TAPBP;proteasome",
+        "",
+        ("Neg_Control_1_1", "Neg_Control_1_2", "Neg_Control_2", "Neg_Control_3"),
+    ),
+    (
+        "ERAP1",
+        "stamatakis2020_erap1",
+        "ERAP1",
+        "ERAP1",
+        "B2M;ERAP2;LNPEP;MHC;TAP1;TAP2;TAPBP;proteasome",
+        "ERAP1",
+        ("ERAP1_1", "ERAP1_2", "ERAP1_3"),
+    ),
+    (
+        "ERAP2",
+        "stamatakis2020_erap2",
+        "ERAP2",
+        "ERAP2",
+        "B2M;ERAP1;LNPEP;MHC;TAP1;TAP2;TAPBP;proteasome",
+        "ERAP2",
+        ("ERAP2_1", "ERAP2_2", "ERAP2_3"),
+    ),
+    (
+        "ERAP1_ERAP2",
+        "stamatakis2020_erap1_erap2",
+        "ERAP1+ERAP2",
+        "ERAP1;ERAP2",
+        "B2M;LNPEP;MHC;TAP1;TAP2;TAPBP;proteasome",
+        "ERAP1;ERAP2",
+        ("ERAP1_ERAP2_1", "ERAP1_ERAP2_2", "ERAP1_ERAP2_3"),
+    ),
+    (
+        "IRAP",
+        "stamatakis2020_irap",
+        "IRAP",
+        "LNPEP",
+        "B2M;ERAP1;ERAP2;MHC;TAP1;TAP2;TAPBP;proteasome",
+        "LNPEP",
+        ("IRAP_1", "IRAP_2", "IRAP_3"),
+    ),
+)
+
+
+def parse_stamatakis_2020_erap1_erap2_irap(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Stamatakis 2020 (PMID 32931291, PXD019901) ERAP1/ERAP2/ERAP1+2/IRAP MaxQuant table (#1710)."""
+    root = Path(source_dir)
+    pep_path = root / "txt" / "peptides.txt"
+    if not pep_path.is_file():
+        pep_path = root / "peptides.txt"
+    if not pep_path.is_file():
+        raise FileNotFoundError(f"PXD019901 peptides.txt not found under {root}")
+
+    reg = load_processing_assays_registry().get("stamatakis_2020_erap1_erap2_irap", {})
+    pmid = int(reg.get("pmid", 32931291))
+    doi = str(reg.get("doi") or "10.1021/acs.jproteome.0c00457")
+    study_label = str(
+        reg.get("study_label")
+        or "Stamatakis 2020 — Purified human ERAP1, ERAP2, ERAP1+ERAP2, and IRAP Spike 15-mer library"
+    )
+    p0_seq = str(reg.get("substrate_sequence") or "").strip().upper()
+
+    # Optional modification lookup from txt/modificationSpecificPeptides.txt
+    mods_by_seq: dict[str, set[str]] = {}
+    msp_path = root / "txt" / "modificationSpecificPeptides.txt"
+    if not msp_path.is_file():
+        msp_path = root / "modificationSpecificPeptides.txt"
+    if msp_path.is_file():
+        with msp_path.open("r", encoding="utf-8", errors="replace") as fh:
+            m_hdr = fh.readline().rstrip("\r\n").split("\t")
+            m_idx = {c: i for i, c in enumerate(m_hdr)}
+            ms_i = m_idx.get("Sequence")
+            mm_i = m_idx.get("Modifications")
+            if ms_i is not None and mm_i is not None:
+                for line in fh:
+                    parts = line.rstrip("\r\n").split("\t")
+                    if ms_i >= len(parts) or mm_i >= len(parts):
+                        continue
+                    s_val = _INVITROSPI_NON_AA_RE.sub("", parts[ms_i].strip().upper())
+                    m_val = parts[mm_i].strip()
+                    if s_val and m_val and m_val != "Unmodified":
+                        mods_by_seq.setdefault(s_val, set()).add(m_val)
+
+    raw = pd.read_csv(pep_path, sep="\t", dtype=str, keep_default_na=False, low_memory=False)
+    if raw.empty:
+        return empty_processing_assays_frame()
+
+    ctrl_arm_id = "stamatakis2020_no_enzyme_control"
+    rows: list[dict[str, Any]] = []
+    src_rel = "txt/peptides.txt"
+
+    for r_idx, rec in enumerate(raw.to_dict("records"), start=2):
+        seq = _INVITROSPI_NON_AA_RE.sub("", str(rec.get("Sequence") or "").strip().upper())
+        if not seq:
+            continue
+        prot = str(rec.get("Proteins") or "").strip()
+        is_rev = str(rec.get("Reverse") or "").strip() == "+"
+        is_cont = str(rec.get("Potential contaminant") or "").strip() == "+"
+        is_target = (prot == "P0DTC2") and (not is_rev) and (not is_cont)
+
+        s_raw = str(rec.get("Start position") or "").strip()
+        e_raw = str(rec.get("End position") or "").strip()
+        s_in = int(s_raw) if s_raw.isdigit() else None
+        e_in = int(e_raw) if e_raw.isdigit() else None
+        if is_target:
+            s_pos, e_pos, n_flank, c_flank, is_n, is_c, prec_seq = _stamatakis_p0dtc2_coordinates(
+                seq, s_in, e_in, p0_seq
+            )
+        else:
+            s_pos, e_pos, n_flank, c_flank, is_n, is_c, prec_seq = (
+                pd.NA,
+                pd.NA,
+                "",
+                "",
+                pd.NA,
+                pd.NA,
+                "",
+            )
+        mod_str = ";".join(sorted(mods_by_seq.get(seq, ())))
+        pep_score_raw = str(rec.get("PEP") or "").strip()
+        try:
+            pep_pval = float(pep_score_raw)
+            if not math.isfinite(pep_pval):
+                pep_pval = math.nan
+            else:
+                pep_pval = min(max(pep_pval, 0.0), 1.0)
+        except ValueError:
+            pep_pval = math.nan
+        score_txt = str(rec.get("Score") or "").strip() or "na"
+
+        # Compute mean positive LFQ per arm for paired log2_fc_vs_control
+        arm_means: dict[str, float] = {}
+        for arm_key, _aid, _iso, _act, _abs, _pt, exp_names in _STAMATAKIS_2020_ARM_SPECS:
+            pos_vals: list[float] = []
+            for exp in exp_names:
+                lfq_col = f"LFQ intensity {exp}"
+                raw_v = str(rec.get(lfq_col) or "").strip()
+                if raw_v:
+                    try:
+                        fv = float(raw_v)
+                        if math.isfinite(fv) and fv > 0.0:
+                            pos_vals.append(fv)
+                    except ValueError:
+                        pass
+            if pos_vals:
+                arm_means[arm_key] = sum(pos_vals) / len(pos_vals)
+        ctrl_mean = arm_means.get("Neg_Control", math.nan)
+
+        for (
+            arm_key,
+            arm_id,
+            isoform,
+            act_mach,
+            abs_mach,
+            pert_target,
+            exp_names,
+        ) in _STAMATAKIS_2020_ARM_SPECS:
+            is_ctrl = arm_key == "Neg_Control"
+            arm_mean = arm_means.get(arm_key, math.nan)
+            log2_fc = (
+                math.log2(arm_mean / ctrl_mean)
+                if (
+                    not is_ctrl
+                    and not math.isnan(arm_mean)
+                    and not math.isnan(ctrl_mean)
+                    and ctrl_mean > 0.0
+                )
+                else math.nan
+            )
+            for exp in exp_names:
+                lfq_col = f"LFQ intensity {exp}"
+                int_col = f"Intensity {exp}"
+                exp_cnt_col = f"Experiment {exp}"
+                if lfq_col not in rec and int_col not in rec:
+                    continue
+                raw_lfq = str(rec.get(lfq_col) or "").strip()
+                raw_int = str(rec.get(int_col) or "").strip()
+                raw_cnt = str(rec.get(exp_cnt_col) or "").strip()
+                q_val = math.nan
+                try:
+                    fv = float(raw_lfq) if raw_lfq else 0.0
+                    if math.isfinite(fv) and fv > 0.0:
+                        q_val = fv
+                except ValueError:
+                    q_val = math.nan
+
+                if not math.isnan(q_val):
+                    v_status = "observed"
+                    qual = "="
+                    try:
+                        msms_cnt = int(float(raw_cnt)) if raw_cnt else 0
+                    except ValueError:
+                        msms_cnt = 0
+                    ms_ev = "msms" if msms_cnt > 0 else "match_between_runs"
+                else:
+                    v_status = "missing"
+                    qual = ""
+                    ms_ev = "unreported"
+
+                if not is_target:
+                    elig = "contaminant_or_decoy_excluded"
+                elif v_status != "observed":
+                    elig = "retained_non_observed"
+                elif is_ctrl:
+                    elig = "negative_control_no_enzyme"
+                else:
+                    elig = "admitted"
+
+                rep_id = exp[len(arm_key) + 1 :] if exp.startswith(f"{arm_key}_") else exp
+                rid = _deterministic_assay_record_id(
+                    "stamatakis_2020_erap1_erap2_irap", (r_idx, seq, exp)
+                )
+                rows.append(
+                    {
+                        "assay_record_id": rid,
+                        "dataset_id": "stamatakis_2020_erap1_erap2_irap",
+                        "pmid": pmid,
+                        "doi": doi,
+                        "study_label": study_label,
+                        "source_accession": "PXD019901",
+                        "source_file": src_rel,
+                        "source_locator": (
+                            f"txt/peptides.txt:row={r_idx};exp={exp};protein={prot};"
+                            f"raw_intensity={raw_int or '0'};msms_count={raw_cnt or '0'};"
+                            f"score={score_txt};grid={'on_grid' if prec_seq else 'off_grid'}"
+                        ),
+                        "processing_pathway": "cell_free_erap_digest",
+                        "active_machinery": act_mach,
+                        "absent_machinery": abs_mach,
+                        "mhc_construct": "none",
+                        "extraction_method": "purified_in_vitro",
+                        "organism_name": "Homo sapiens",
+                        "source_organism": (
+                            "Severe acute respiratory syndrome coronavirus 2" if is_target else ""
+                        ),
+                        "mhc_species": "",
+                        "mhc_class": "I",
+                        "contrast_group_id": "stamatakis2020_aminopeptidase_panel_50nm",
+                        "arm_id": arm_id,
+                        "control_arm_id": "" if is_ctrl else ctrl_arm_id,
+                        "perturbation_target": pert_target,
+                        "perturbation_mode": "none" if is_ctrl else "absent_vs_present",
+                        "analyte_concentration_um": 0.0 if is_ctrl else 0.05,
+                        "analyte_concentration_raw": "0" if is_ctrl else "50",
+                        "analyte_concentration_unit_raw": "nM",
+                        "enzyme_isoform": isoform,
+                        "peptide": seq,
+                        "precursor_sequence": prec_seq,
+                        "peptide_modifications_raw": mod_str,
+                        "substrate_sequence": p0_seq if is_target else "",
+                        "substrate_uniprot": "P0DTC2" if is_target else "",
+                        "substrate_id": prot or "P0DTC2",
+                        "start_pos": s_pos,
+                        "end_pos": e_pos,
+                        "n_flank_15": n_flank,
+                        "c_flank_15": c_flank,
+                        "is_substrate_n_term": is_n,
+                        "is_substrate_c_term": is_c,
+                        "is_spliced": False,
+                        "splice_type": "none",
+                        "temperature_c": 37.0,
+                        "ph": 7.0,
+                        "incubation_time_min": 120.0,
+                        "instrument": "Q Exactive HF-X",
+                        "acquisition_mode": "dda_lfq",
+                        "ms1_resolution_tier": "high_res",
+                        "prep_protocol": "enzymatic_digest",
+                        "ip_antibody": "none",
+                        "search_engine": "MaxQuant",
+                        "ms_id_evidence": ms_ev,
+                        "endpoint": "erap_endpoint_fraction",
+                        "assay_method": "purified_aminopeptidase_library_lcms_lfq",
+                        "quant_value": q_val,
+                        "quant_raw": raw_lfq,
+                        "quant_unit": "lfq_intensity",
+                        "qualifier": qual,
+                        "value_status": v_status,
+                        "log2_fc_vs_control": log2_fc,
+                        "adj_pvalue": pep_pval,
+                        "replicate_id": rep_id,
+                        "eligibility_status": elig,
+                        "source_conflict_note": (
+                            "315-peptide SARS-CoV-2 Spike (P0DTC2) synthetic 15-mer pool (48 uM) "
+                            "digested with 50 nM ERAP1, ERAP2, ERAP1+ERAP2, or IRAP (LNPEP) in "
+                            "10 mM Hepes pH 7.0, 100 mM NaCl (37 C, 120 min, PRIDE PXD019901); "
+                            "MaxQuant 0 LFQ intensities represent undetected features (missing/NaN) "
+                            "and 37 contaminant rows are excluded (#1710)."
+                        ),
+                    }
+                )
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
+def _read_xls_first_sheet_biff8(path: Path) -> list[list[object]]:
+    """Zero-dependency pure-Python OLE2/BIFF8 reader for the first worksheet of a legacy ``.xls`` file."""
+    data = path.read_bytes()
+    if data[:8] != b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
+        raise ValueError(f"{path.name} is not an OLE2 BIFF8 .xls workbook")
+    sec_shift = struct.unpack_from("<H", data, 30)[0]
+    sec_size = 1 << sec_shift
+    dir_start = struct.unpack_from("<i", data, 48)[0]
+    mini_cutoff = struct.unpack_from("<I", data, 56)[0]
+    difat_start = struct.unpack_from("<i", data, 68)[0]
+    fat_sectors = [s for s in struct.unpack_from("<109i", data, 76) if s >= 0]
+    cur = difat_start
+    while cur >= 0:
+        off = (cur + 1) * sec_size
+        vals = struct.unpack_from(f"<{sec_size // 4}i", data, off)
+        fat_sectors.extend(s for s in vals[:-1] if s >= 0)
+        cur = vals[-1]
+    fat: list[int] = []
+    for s in fat_sectors:
+        off = (s + 1) * sec_size
+        fat.extend(struct.unpack_from(f"<{sec_size // 4}i", data, off))
+
+    def _read_stream(start_sec: int, size: int | None = None) -> bytes:
+        chunks: list[bytes] = []
+        s_cur = start_sec
+        while 0 <= s_cur < len(fat):
+            off = (s_cur + 1) * sec_size
+            chunks.append(data[off : off + sec_size])
+            s_cur = fat[s_cur]
+        raw_bytes = b"".join(chunks)
+        return raw_bytes if size is None else raw_bytes[:size]
+
+    dir_bytes = _read_stream(dir_start)
+    wb_stream = b""
+    for pos in range(0, len(dir_bytes), 128):
+        entry = dir_bytes[pos : pos + 128]
+        if len(entry) < 128:
+            break
+        name_len = struct.unpack_from("<H", entry, 64)[0]
+        if name_len < 2 or name_len > 64:
+            continue
+        name = entry[: name_len - 2].decode("utf-16le", errors="ignore")
+        if name.lower() in {"workbook", "book"}:
+            s_sec = struct.unpack_from("<i", entry, 116)[0]
+            s_size = struct.unpack_from("<I", entry, 120)[0]
+            if s_size >= mini_cutoff:
+                wb_stream = _read_stream(s_sec, s_size)
+            break
+    if not wb_stream:
+        raise ValueError(f"Could not locate BIFF8 Workbook stream in {path.name}")
+
+    records: list[tuple[int, bytes]] = []
+    pos = 0
+    while pos + 4 <= len(wb_stream):
+        rec_id, rec_len = struct.unpack_from("<HH", wb_stream, pos)
+        payload = wb_stream[pos + 4 : pos + 4 + rec_len]
+        pos += 4 + rec_len
+        records.append((rec_id, payload))
+
+    def _decode_rk(rk: int) -> float:
+        if rk & 0x02:
+            val = float(struct.unpack("<i", struct.pack("<I", rk & 0xFFFFFFFC))[0] >> 2)
+        else:
+            val = struct.unpack("<d", b"\x00\x00\x00\x00" + struct.pack("<I", rk & 0xFFFFFFFC))[0]
+        if rk & 0x01:
+            val /= 100.0
+        return val
+
+    sst: list[str] = []
+    for idx, (rec_id, payload) in enumerate(records):
+        if rec_id != 0x00FC:
+            continue
+        chunks = [payload]
+        j = idx + 1
+        while j < len(records) and records[j][0] == 0x003C:
+            chunks.append(records[j][1])
+            j += 1
+        c_idx = 0
+        off = 8
+        n_unique = struct.unpack_from("<I", chunks[0], 4)[0]
+        for _ in range(n_unique):
+            while off >= len(chunks[c_idx]) and c_idx + 1 < len(chunks):
+                c_idx += 1
+                off = 0
+            cch = struct.unpack_from("<H", chunks[c_idx], off)[0]
+            flags = chunks[c_idx][off + 2]
+            off += 3
+            rt_runs = 0
+            ext_len = 0
+            if flags & 0x08:
+                rt_runs = struct.unpack_from("<H", chunks[c_idx], off)[0]
+                off += 2
+            if flags & 0x04:
+                ext_len = struct.unpack_from("<I", chunks[c_idx], off)[0]
+                off += 4
+            is_utf16 = bool(flags & 0x01)
+            chars_left = cch
+            parts: list[str] = []
+            while chars_left > 0:
+                if off >= len(chunks[c_idx]):
+                    c_idx += 1
+                    is_utf16 = bool(chunks[c_idx][0] & 0x01)
+                    off = 1
+                bpc = 2 if is_utf16 else 1
+                avail = (len(chunks[c_idx]) - off) // bpc
+                take = min(chars_left, avail)
+                raw_s = chunks[c_idx][off : off + take * bpc]
+                parts.append(raw_s.decode("utf-16le" if is_utf16 else "latin-1"))
+                off += take * bpc
+                chars_left -= take
+            skip = rt_runs * 4 + ext_len
+            while skip > 0:
+                rem = len(chunks[c_idx]) - off
+                if skip <= rem:
+                    off += skip
+                    skip = 0
+                else:
+                    skip -= rem
+                    c_idx += 1
+                    off = 0
+            sst.append("".join(parts))
+        break
+
+    sheet_bof: int | None = None
+    for rec_id, payload in records:
+        if rec_id == 0x0085 and len(payload) >= 4:
+            sheet_bof = struct.unpack_from("<I", payload, 0)[0]
+            break
+    if sheet_bof is None:
+        raise ValueError(f"No BIFF8 worksheet found in {path.name}")
+
+    cells: dict[tuple[int, int], object] = {}
+    pos = sheet_bof
+    max_r = 0
+    max_c = 0
+    while pos + 4 <= len(wb_stream):
+        rec_id, rec_len = struct.unpack_from("<HH", wb_stream, pos)
+        payload = wb_stream[pos + 4 : pos + 4 + rec_len]
+        pos += 4 + rec_len
+        if rec_id == 0x000A:
+            break
+        if rec_id == 0x00FD and len(payload) >= 10:
+            r, c, _xf, s_idx = struct.unpack_from("<HHHI", payload, 0)
+            cells[(r, c)] = sst[s_idx] if s_idx < len(sst) else ""
+            max_r, max_c = max(max_r, r), max(max_c, c)
+        elif rec_id == 0x0203 and len(payload) >= 14:
+            r, c, _xf, val = struct.unpack_from("<HHHd", payload, 0)
+            cells[(r, c)] = val
+            max_r, max_c = max(max_r, r), max(max_c, c)
+        elif rec_id == 0x027E and len(payload) >= 10:
+            r, c, _xf, rk = struct.unpack_from("<HHHI", payload, 0)
+            cells[(r, c)] = _decode_rk(rk)
+            max_r, max_c = max(max_r, r), max(max_c, c)
+        elif rec_id == 0x00BD and len(payload) >= 6:
+            r, c_first = struct.unpack_from("<HH", payload, 0)
+            c_last = struct.unpack_from("<H", payload, len(payload) - 2)[0]
+            for k in range(c_last - c_first + 1):
+                _xf, rk = struct.unpack_from("<HI", payload, 4 + 6 * k)
+                cells[(r, c_first + k)] = _decode_rk(rk)
+            max_r, max_c = max(max_r, r), max(max_c, c_last)
+        elif rec_id == 0x0204 and len(payload) >= 9:
+            r, c, _xf, cch = struct.unpack_from("<HHHH", payload, 0)
+            is_u16 = bool(payload[8] & 0x01)
+            raw_s = payload[9 : 9 + cch * (2 if is_u16 else 1)]
+            cells[(r, c)] = raw_s.decode("utf-16le" if is_u16 else "latin-1")
+            max_r, max_c = max(max_r, r), max(max_c, c)
+
+    return [[cells.get((r, c), "") for c in range(max_c + 1)] for r in range(max_r + 1)]
+
+
+def parse_burgevin_2008_mouse_tap(xls_path: str | Path) -> pd.DataFrame:
+    """Parse Burgevin 2008 (PMID 18545702, PMC2408963) Table S1 murine TAP binding affinities (#1710).
+
+    Converts ``log10(IC50 / IC50_R9L)`` to calibrated nM using ``KD(R9L) = 400 nM`` (matching
+    :func:`parse_peters_ds613_tap_table` and PMC2408963 Results), preserving exact ``=`` and
+    right-censored ``>`` inequalities (which populate ``upper_bound_value`` for non-binders).
+    """
+    path = Path(xls_path)
+    reg = load_processing_assays_registry().get("burgevin_2008_mouse_tap", {})
+    pmid = int(reg.get("pmid", 18545702))
+    doi = str(reg.get("doi") or "10.1371/journal.pone.0002402")
+    study_label = str(
+        reg.get("study_label")
+        or "Burgevin 2008 — Quantitative murine TAP (TAP1/TAP2) binding affinity (8-11mers)"
+    )
+
+    if path.suffix.lower() == ".xlsx":
+        import openpyxl
+
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        try:
+            grid = [list(r) for r in wb[wb.sheetnames[0]].iter_rows(values_only=True)]
+        finally:
+            wb.close()
+    elif path.suffix.lower() in {".tsv", ".csv"}:
+        df_txt = pd.read_csv(path, sep="\t" if path.suffix.lower() == ".tsv" else ",", header=None)
+        grid = df_txt.fillna("").values.tolist()
+    else:
+        grid = _read_xls_first_sheet_biff8(path)
+
+    rows: list[dict[str, Any]] = []
+    section = "9mer"
+    for r_idx, row in enumerate(grid, start=1):
+        if not row:
+            continue
+        first = str(row[0] or "").strip()
+        if "8, 10 and 11-mer" in first.lower():
+            section = "8_10_11mer"
+            continue
+        if first not in {"=", ">", "<", "<=", ">="} or len(row) < 3:
+            continue
+        pep = _INVITROSPI_NON_AA_RE.sub("", str(row[2] or "").strip().upper())
+        if not pep:
+            continue
+        raw_log = row[1]
+        try:
+            log_rel = float(str(raw_log).strip())
+        except ValueError:
+            continue
+        if not math.isfinite(log_rel):
+            continue
+        ic50_nm = 400.0 * (10.0**log_rel)
+        rid = _deterministic_assay_record_id(
+            "burgevin_2008_mouse_tap", (path.name, r_idx, pep, first, f"{log_rel:.6g}")
+        )
+        rows.append(
+            {
+                "assay_record_id": rid,
+                "dataset_id": "burgevin_2008_mouse_tap",
+                "pmid": pmid,
+                "doi": doi,
+                "study_label": study_label,
+                "source_accession": "PMC2408963",
+                "source_file": path.name,
+                "source_locator": (
+                    f"mur-tap-9NO!R{r_idx};section={section};log10_ic50_rel_r9l={log_rel:.6g}"
+                ),
+                "processing_pathway": "purified_tap_transport",
+                "active_machinery": "TAP1;TAP2",
+                "absent_machinery": "B2M;ERAP1;ERAP2;MHC;TAPBP;proteasome",
+                "mhc_construct": "none",
+                "extraction_method": "microsomal_membrane",
+                "organism_name": "Mus musculus",
+                "source_organism": "synthetic",
+                "mhc_species": "",
+                "mhc_class": "I",
+                "contrast_group_id": "mouse_tap_burgevin2008_ic50",
+                "arm_id": "mouse_tap_microsomal_binding",
+                "control_arm_id": "",
+                "perturbation_mode": "none",
+                "peptide": pep,
+                "endpoint": "tap_ic50",
+                "assay_method": "microsomal_tap_fp_r9l_competition",
+                "quant_value": ic50_nm,
+                "quant_raw": f"{first}{log_rel:.6g} log10(IC50/R9L)",
+                "quant_unit": "nM",
+                "qualifier": first,
+                "value_status": "observed",
+                "eligibility_status": "admitted",
+            }
+        )
+    return _finalize_processing_assays_frame(pd.DataFrame(rows))
+
+
 def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered partial-pathway dataset from verified source files."""
     registry = load_processing_assays_registry()
@@ -7371,6 +8544,20 @@ def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> 
         return parse_wang_2024_bat_mhci_rpld(src)
     if dataset_id == "wei_2021_swine_sla1_rpld":
         return parse_wei_2021_swine_sla1_rpld(src)
+    if dataset_id == "winter_2017_proteasome_mhc_cleavage":
+        target = src / "elife-27364-fig4-data1-v1.xlsx"
+        if not target.is_file():
+            raise FileNotFoundError(f"Winter 2017 Fig 4 MHC cleavage workbook not found: {target}")
+        return parse_winter_2017_proteasome_mhc_cleavage(target)
+    if dataset_id == "stamatakis_2021_erap1_allotypes":
+        return parse_stamatakis_2021_erap1_allotypes(src)
+    if dataset_id == "stamatakis_2020_erap1_erap2_irap":
+        return parse_stamatakis_2020_erap1_erap2_irap(src)
+    if dataset_id == "burgevin_2008_mouse_tap":
+        target = src / "pone.0002402.s001.xls"
+        if not target.is_file():
+            raise FileNotFoundError(f"Burgevin 2008 Table S1 murine TAP table not found: {target}")
+        return parse_burgevin_2008_mouse_tap(target)
     status = str(registry[dataset_id].get("ingestion_status") or "")
     raise ValueError(
         f"No processing assay ingestion adapter registered for dataset_id={dataset_id!r} "
