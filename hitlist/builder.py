@@ -88,11 +88,18 @@ _OBSERVATIONS_ARTIFACT_VERSION = 12
 
 
 def _source_paths() -> dict[str, Path]:
-    """Resolve registered IEDB, CEDAR, NetMHCstabpan, Kim 2014, and SysteMHC Atlas paths."""
+    """Resolve registered IEDB, CEDAR, NetMHCstabpan, Kim 2014, NetMHCIIpan-4.3 BA, and SysteMHC Atlas paths."""
     from .downloads import get_path
 
     sources: dict[str, Path] = {}
-    for name in ("iedb", "cedar", "netmhcstabpan", "kim2014", "systemhc_atlas"):
+    for name in (
+        "iedb",
+        "cedar",
+        "netmhcstabpan",
+        "kim2014",
+        "netmhciipan43_ba",
+        "systemhc_atlas",
+    ):
         with contextlib.suppress(KeyError, FileNotFoundError):
             p = get_path(name)
             if p.exists():
@@ -102,6 +109,7 @@ def _source_paths() -> dict[str, Path]:
 
 _VERIFY_PINNED_NETMHCSTABPAN: bool = True
 _VERIFY_PINNED_KIM2014: bool = True
+_VERIFY_PINNED_NETMHCIIPAN43_BA: bool = True
 _VERIFY_PINNED_SYSTEMHC_ATLAS: bool = True
 
 
@@ -125,6 +133,18 @@ def _scan_kim2014(path: Path, provenance) -> pd.DataFrame:
         path,
         provenance=provenance,
         verify_pinned_digest=_VERIFY_PINNED_KIM2014,
+        classify_source=True,
+    )
+
+
+def _scan_netmhciipan43_ba(path: Path, provenance) -> pd.DataFrame:
+    from .binding_sources import scan_netmhciipan43_ba_binding
+
+    print(f"Scanning netmhciipan43_ba ({path.name})...")
+    return scan_netmhciipan43_ba_binding(
+        path,
+        provenance=provenance,
+        verify_pinned_digest=_VERIFY_PINNED_NETMHCIIPAN43_BA,
         classify_source=True,
     )
 
@@ -1337,6 +1357,22 @@ def _build_observations(
                 .copy()
             )
 
+    n43_ba_df = pd.DataFrame()
+    if "netmhciipan43_ba" in paths:
+        n43_ba_df = _scan_netmhciipan43_ba(paths["netmhciipan43_ba"], provenance)
+        if empty_schema.empty and not len(empty_schema.columns) and not n43_ba_df.empty:
+            from .binding_sources import NETMHCIIPAN43_BA_PROVENANCE_COLUMNS
+
+            empty_schema = (
+                n43_ba_df.drop(
+                    columns=[
+                        c for c in NETMHCIIPAN43_BA_PROVENANCE_COLUMNS if c in n43_ba_df.columns
+                    ]
+                )
+                .iloc[:0]
+                .copy()
+            )
+
     sysmhc_df = pd.DataFrame()
     if "systemhc_atlas" in paths:
         sysmhc_df = _scan_systemhc_atlas(paths["systemhc_atlas"], provenance)
@@ -1357,6 +1393,7 @@ def _build_observations(
         and not other_tables
         and stab_df.empty
         and kim_df.empty
+        and n43_ba_df.empty
         and sysmhc_df.empty
     ):
         raise RuntimeError("No data scanned.")
@@ -1426,6 +1463,26 @@ def _build_observations(
         print(f"  {len(retained_kim):,} rows from kim2014 (public class I binding benchmark)")
         binding = _concat_preserving_categoricals(binding, retained_kim)
         del retained_kim
+        _compress_categoricals(binding)
+
+    if not n43_ba_df.empty:
+        from .binding_sources import deduplicate_netmhciipan43_ba_against_binding
+
+        retained_n43, n43_summary = deduplicate_netmhciipan43_ba_against_binding(
+            n43_ba_df, binding, provenance=provenance, annotate_binding=True
+        )
+        del n43_ba_df
+        n_n43_dups = n43_summary["n_dropped_verified_duplicates"]
+        if n_n43_dups:
+            print(
+                f"  Deduplicated {n_n43_dups:,} netmhciipan43_ba rows "
+                "(primary IEDB/CEDAR Class II nM overlap)"
+            )
+        print(
+            f"  {len(retained_n43):,} rows from netmhciipan43_ba (public class II binding archive)"
+        )
+        binding = _concat_preserving_categoricals(binding, retained_n43)
+        del retained_n43
         _compress_categoricals(binding)
 
     if other_tables:

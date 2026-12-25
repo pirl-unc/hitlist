@@ -531,13 +531,20 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
     _standardize_binding_values(result)
     review_binding_restrictions(result)
     annotate_binding_panels(result)
-    if "method_review_status" not in result.columns and any(
+    if (
+        "method_review_status" not in result.columns
+        or "resolved_assay_mechanism" not in result.columns
+        or "assay_calibration_group" not in result.columns
+    ) and any(
         col in result.columns for col in ("reference_iri", "submission_id", "assay_comments")
     ):
         from .binding_assay_context import review_binding_assay_methods
 
         result = review_binding_assay_methods(result)
-    if "censor_review_status" not in result.columns and any(
+    if (
+        "censor_review_status" not in result.columns
+        or "measurement_granularity_status" not in result.columns
+    ) and any(
         col in result.columns
         for col in ("measurement_value", "quantitative_value", "measurement_inequality")
     ):
@@ -652,6 +659,11 @@ def _prepare_quantitative_binding_task(
         TARGET_REVIEW_COLUMNS,
         UNIT_REVIEW_COLUMNS,
     )
+    from .binding_sources import (
+        NETMHCIIPAN43_BA_DATASET,
+        NETMHCIIPAN43_BA_PARTITION,
+        NETMHCIIPAN43_BA_PROVENANCE_COLUMNS,
+    )
     from .kim2014 import BENCHMARK_PARTITION, KIM2014_PROVENANCE_COLUMNS
     from .netmhcstabpan import NETMHCSTABPAN_PROVENANCE_COLUMNS
 
@@ -671,6 +683,7 @@ def _prepare_quantitative_binding_task(
                 *TARGET_REVIEW_COLUMNS,
                 *NETMHCSTABPAN_PROVENANCE_COLUMNS,
                 *KIM2014_PROVENANCE_COLUMNS,
+                *NETMHCIIPAN43_BA_PROVENANCE_COLUMNS,
                 *MATERIAL_CONTEXT,
                 *ASSAY_TYPE_COLUMNS,
                 "is_short_class_ii_binding",
@@ -877,6 +890,33 @@ def _prepare_quantitative_binding_task(
                 )
         if linked.any():
             benchmark_parts = np.where(linked, BENCHMARK_PARTITION, benchmark_parts)
+    if NETMHCIIPAN43_BA_PARTITION in excluded_partitions:
+        n43_linked = np.zeros(len(qualified), dtype=bool)
+        for link_col in ("netmhciipan43_overlap_status", "netmhciipan43_source_records"):
+            if link_col in qualified:
+                n43_linked |= (
+                    qualified[link_col]
+                    .astype("string")
+                    .fillna("")
+                    .str.strip()
+                    .ne("")
+                    .to_numpy(dtype=bool)
+                )
+        if benchmark_contributors_path is not None and "provenance_id" in qualified:
+            n43_pids = _load_benchmark_contributor_provenance_ids(
+                benchmark_contributors_path, dataset_name=NETMHCIIPAN43_BA_DATASET
+            )
+            if n43_pids:
+                n43_linked |= (
+                    qualified["provenance_id"]
+                    .astype("string")
+                    .fillna("")
+                    .str.strip()
+                    .isin(n43_pids)
+                    .to_numpy(dtype=bool)
+                )
+        if n43_linked.any():
+            benchmark_parts = np.where(n43_linked, NETMHCIIPAN43_BA_PARTITION, benchmark_parts)
     censor_statuses = qualified["censoring_status"].to_numpy(dtype=object)
     norm_ineqs = qualified["normalized_inequality"].to_numpy(dtype=object)
     if blank_inequality_policy == "treat_as_exact" and allow_censored:
@@ -1133,7 +1173,12 @@ def _prepare_quantitative_binding_task(
     )
     # Preserve verbatim source measurement text (e.g. "7817" vs float 7817.0) (#1204).
     raw_text_series = pd.Series("", index=acc_src.index, dtype="string")
-    for raw_text_col in ("quantitative_measurement", "kim2014_raw_meas", "raw_stability_hours"):
+    for raw_text_col in (
+        "quantitative_measurement",
+        "kim2014_raw_meas",
+        "netmhciipan_raw_log50k",
+        "raw_stability_hours",
+    ):
         if raw_text_col not in acc_src.columns:
             continue
         cand = acc_src[raw_text_col].astype("string").fillna("").str.strip()

@@ -784,8 +784,24 @@ CENSOR_REVIEW_STATUSES: frozenset[str] = frozenset(
         "blank_inequality_unreviewed",
         "suspected_upper_limit_heap_same_value_bound",
         "suspected_upper_limit_heap_negative_max",
+        "suspected_upper_limit_heap_study_negative_max",
         "non_quantitative",
     }
+)
+MEASUREMENT_GRANULARITY_STATUSES: frozenset[str] = frozenset(
+    {
+        "continuous_or_unflagged",
+        "binned_decade_scale_unreviewed",
+        "interval_range_comment_unreviewed",
+        "non_quantitative",
+    }
+)
+_DECADE_BIN_VALUES: frozenset[float] = frozenset(
+    {100.0, 1_000.0, 10_000.0, 100_000.0, 1_000_000.0, 10_000_000.0}
+)
+_RANGE_COMMENT_RE = re.compile(
+    r"\b(?:range|ranging)\s+between\s+\d|IC50\s+(?:was\s+)?between\s+\d",
+    re.IGNORECASE,
 )
 LIMIT_APPLICABILITY_STATUSES: frozenset[str] = frozenset(
     {
@@ -802,6 +818,7 @@ CENSOR_REVIEW_COLUMNS: tuple[str, ...] = (
     "censor_heap_n_rows",
     "censor_heap_negative_fraction",
     "limit_applicability_status",
+    "measurement_granularity_status",
 )
 
 
@@ -888,6 +905,7 @@ def review_binding_censoring(
         result["censor_heap_n_rows"] = pd.Series(dtype="Int64")
         result["censor_heap_negative_fraction"] = pd.Series(dtype="float64")
         result["limit_applicability_status"] = pd.Series(dtype="string")
+        result["measurement_granularity_status"] = pd.Series(dtype="string")
         return result
 
     # The heap screen selects subsets by row label. Nonunique labels make
@@ -927,6 +945,8 @@ def review_binding_censoring(
     heap_neg_frac = pd.Series(np.nan, index=result.index, dtype="float64")
     limit_status = pd.Series("not_applicable", index=result.index, dtype="string")
     limit_status.loc[right_mask | left_mask] = "explicit_reported_bound"
+    granularity = pd.Series("non_quantitative", index=result.index, dtype="string")
+    granularity.loc[finite] = "continuous_or_unflagged"
 
     # Build study-level documented upper ceilings (nM) from source-reviewed protocols.
     study_ceilings: dict[tuple[str, str], float] = {}
@@ -1000,6 +1020,84 @@ def review_binding_censoring(
                 heap_neg_frac.loc[flagged_idx] = eb_neg_frac.loc[flagged_idx].astype("float64")
                 limit_status.loc[flagged_idx] = "suspected_limit_unconfirmed"
 
+        # Study-level negative-max ceiling screen (#1708): catches cross-allele
+        # assay ceilings (e.g. PMID 22786768 at 50,000 nM across ~30 alleles)
+        # where per-allele count < min_heap_size but the study max (>= 10,000 nM)
+        # has >= 5 exact/blank rows that are >= 90% qualitatively Negative.
+        study_cell_cols = ["_study", "_method", "_endpoint", "_unit"]
+        is_nm_fin = finite & units.str.casefold().eq("nm")
+        fin_nm = work[is_nm_fin]
+        if not fin_nm.empty:
+            st_size = fin_nm.groupby(study_cell_cols, sort=False, observed=True)["_val"].transform(
+                "size"
+            )
+            st_max = fin_nm.groupby(study_cell_cols, sort=False, observed=True)["_val"].transform(
+                "max"
+            )
+            st_n_below = (
+                fin_nm["_val"]
+                .lt(st_max)
+                .groupby([fin_nm[c] for c in study_cell_cols], sort=False, observed=True)
+                .transform("sum")
+            )
+            at_st_max_eb = (
+                fin_nm["_exact_or_blank"]
+                & fin_nm["_val"].eq(st_max)
+                & st_max.ge(10_000.0)
+                & st_size.ge(20)
+                & st_n_below.ge(5)
+                & status.loc[fin_nm.index].isin(
+                    {"explicit_exact_unflagged", "blank_inequality_unreviewed"}
+                )
+            )
+            if at_st_max_eb.any():
+                cand = fin_nm[at_st_max_eb]
+                c_grp = cand.groupby(study_cell_cols, sort=False, observed=True)
+                c_count = c_grp["_val"].transform("size")
+                c_neg_frac = c_grp["_neg"].transform("mean")
+                study_neg_mask = c_count.ge(5) & c_neg_frac.ge(0.90)
+                if study_neg_mask.any():
+                    s_idx = cand.index[study_neg_mask]
+                    status.loc[s_idx] = "suspected_upper_limit_heap_study_negative_max"
+                    s_digests: dict[tuple[str, ...], str] = {}
+                    s_ids = []
+                    for tup in cand.loc[s_idx, study_cell_cols].itertuples(index=False, name=None):
+                        key = ("study_max", *(str(p) for p in tup))
+                        if key not in s_digests:
+                            s_digests[key] = _cell_digest(key)
+                        s_ids.append(s_digests[key])
+                    heap_cell_id.loc[s_idx] = pd.Series(s_ids, index=s_idx, dtype="string")
+                    heap_n_rows.loc[s_idx] = c_count.loc[s_idx].astype("Int64")
+                    heap_neg_frac.loc[s_idx] = c_neg_frac.loc[s_idx].astype("float64")
+                    limit_status.loc[s_idx] = "suspected_limit_unconfirmed"
+
+    # Non-destructive granularity screen (#1708): separate decade-binned upper
+    # endpoints (e.g. {100, 1000, 10000, 100000}) and explicit range-comment rows
+    # from continuous IC50/KD measurements without modifying raw values.
+    is_nm_finite = finite & units.str.casefold().eq("nm")
+    if is_nm_finite.any():
+        nm_work = pd.DataFrame(
+            {
+                "_study": study_keys.loc[is_nm_finite],
+                "_method": methods.loc[is_nm_finite],
+                "_endpoint": endpoints.loc[is_nm_finite],
+                "_is_p10": vals.loc[is_nm_finite].isin(_DECADE_BIN_VALUES),
+            },
+            index=result.index[is_nm_finite],
+        )
+        nm_grp = nm_work.groupby(["_study", "_method", "_endpoint"], sort=False, observed=True)
+        nm_n = nm_grp["_is_p10"].transform("size")
+        nm_p10_frac = nm_grp["_is_p10"].transform("mean")
+        binned_idx = nm_work.index[nm_n.ge(10) & nm_p10_frac.ge(0.90)]
+        if len(binned_idx):
+            granularity.loc[binned_idx] = "binned_decade_scale_unreviewed"
+
+    comments = _pick_series(result, ("assay_comments",))
+    if finite.any() and comments.ne("").any():
+        range_mask = finite & comments.str.contains(_RANGE_COMMENT_RE, na=False)
+        if range_mask.any():
+            granularity.loc[range_mask] = "interval_range_comment_unreviewed"
+
     # Annotate source-confirmed study ceilings where unit is nM (without mutating inequalities).
     if study_ceilings:
         is_nm = units.str.casefold().eq("nm")
@@ -1021,6 +1119,7 @@ def review_binding_censoring(
     result["censor_heap_n_rows"] = heap_n_rows
     result["censor_heap_negative_fraction"] = heap_neg_frac
     result["limit_applicability_status"] = limit_status
+    result["measurement_granularity_status"] = granularity
     result.index = df.index
     return result
 
@@ -1030,10 +1129,16 @@ def summarize_binding_censoring_reviews(df: pd.DataFrame) -> dict:
     reviewed = df if "censor_review_status" in df.columns else review_binding_censoring(df)
     statuses = reviewed["censor_review_status"].astype("string")
     limits = reviewed["limit_applicability_status"].astype("string")
+    gran = (
+        reviewed["measurement_granularity_status"].astype("string")
+        if "measurement_granularity_status" in reviewed.columns
+        else pd.Series("continuous_or_unflagged", index=reviewed.index, dtype="string")
+    )
     suspected_mask = statuses.isin(
         {
             "suspected_upper_limit_heap_same_value_bound",
             "suspected_upper_limit_heap_negative_max",
+            "suspected_upper_limit_heap_study_negative_max",
         }
     )
     cells = {
@@ -1050,6 +1155,7 @@ def summarize_binding_censoring_reviews(df: pd.DataFrame) -> dict:
         "n_suspected_heap_cells": len(cells),
         "by_censor_review_status": dict(sorted(Counter(statuses).items())),
         "by_limit_applicability_status": dict(sorted(Counter(limits).items())),
+        "by_measurement_granularity_status": dict(sorted(Counter(gran).items())),
     }
 
 

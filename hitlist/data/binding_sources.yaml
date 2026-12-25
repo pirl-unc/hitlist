@@ -1,0 +1,77 @@
+# Declarative registry of external public MHC binding affinity archives (#1708).
+# Non-Apache-2.0 datasets are fetched on demand via datacache with pinned SHA-256
+# and byte-size verification and are never bundled in the PyPI wheel or sdist.
+
+schema_version: 1
+revision: external_binding_sources_v1
+
+sources:
+  netmhciipan43_ba:
+    dataset: netmhciipan43_ba
+    benchmark_partition: netmhciipan43_public_ba_training
+    citation: >-
+      Nilsson et al. 2023 (Sci Adv 9(45):eadj6367; PMID 37939175);
+      Reynisson et al. 2020 (Nucleic Acids Res 48(W1):W449-W454; PMID 32406916);
+      Jensen et al. 2018 (Immunology 154(3):394-406; PMID 29315598)
+    pmid: 37939175
+    reference_iri: https://pubmed.ncbi.nlm.nih.gov/37939175/
+    reference_title: >-
+      NetMHCIIpan-4.3 public MHC Class II binding affinity training archive
+      (c000_ba-c004_ba)
+    reference_journal: Science Advances
+    reference_year: 2023
+    url: https://services.healthtech.dtu.dk/suppl/immunology/NetMHCIIpan-4.3/NetMHCIIpan_train.tar.gz
+    filename: netmhciipan-4.3-NetMHCIIpan_train.tar.gz
+    size_bytes: 139429949
+    sha256: 876062f827777b8a4f12d16bd8ec3e3089e4c4672eb09a41c5010a015931f94f
+    license_status: dtu_academic_noncommercial_public_supplement
+    bundled: false
+    transform_formula: "y = 1 - log(IC50_nM) / log(50000); IC50_nM = 50000 ** (1 - y)"
+    censoring_semantics:
+      floor_clamped_value_nm: 50000.0
+      floor_clamped_operator: ">="
+      floor_clamped_status: log50k_floor_clamped_ge_50000nm
+      ceiling_clamped_value_nm: 1.0
+      ceiling_clamped_operator: "<="
+      ceiling_clamped_status: log50k_ceiling_clamped_le_1nm
+      interior_operator: ""
+      interior_status: source_transform_omits_operator
+    ba_members:
+      - fold: 0
+        member: NetMHCIIpan_train/c000_ba
+        size_bytes: 1611437
+        n_lines: 29994
+        sha256: 43e18b5e671b26dd75a970b3fa5ffb35834dde86f968dc08f24a16483c4b4945
+      - fold: 1
+        member: NetMHCIIpan_train/c001_ba
+        size_bytes: 1186310
+        n_lines: 22056
+        sha256: 6213f5b2e64d4948c1e2e9ff8559fef04138c87ed4d7e001d166d07e4bc7612b
+      - fold: 2
+        member: NetMHCIIpan_train/c002_ba
+        size_bytes: 1295063
+        n_lines: 24037
+        sha256: 0b1a132e1b09b158261bc56eb1bae0eb86bef250b0bba02079c7fa8c91697a03
+      - fold: 3
+        member: NetMHCIIpan_train/c003_ba
+        size_bytes: 1561007
+        n_lines: 28643
+        sha256: 522db6fd037387828c4659f62e5e8a6cf4a69521968344396a6a4ca0ed42557e
+      - fold: 4
+        member: NetMHCIIpan_train/c004_ba
+        size_bytes: 1306108
+        n_lines: 24380
+        sha256: 9a9aa2dd9a0b8ee875c9380a714e6ac97d4596cde08f7846769215c0eed20d04
+    expected_reconciliation:
+      n_observations: 129110
+      n_raw_mhc_strings: 80
+      n_resolved_mhc_strings: 80
+      n_unresolved_mhc_strings: 0
+      n_floor_clamped_ge_50000nm: 13386
+      n_ceiling_clamped_le_1nm: 1098
+      n_interior_unreported_operator: 114626
+      by_locus:
+        HLA-DR: 85416
+        HLA-DQ: 25191
+        HLA-DP: 15378
+        H2: 3125

@@ -1648,6 +1648,7 @@ def export_training_corpus(
     include_expression: bool = True,
     include_bulk_proteomics: bool = True,
     allow_unpaired_class_ii_chains: bool = False,
+    allow_mutant_mhc: bool = False,
     allow_modified_peptides: bool = True,
     exclude_potential_contaminants: bool = True,
     exclude_benchmark_partitions: Iterable[str] | None = None,
@@ -1804,6 +1805,7 @@ def export_training_corpus(
         species=species,
         mhc_class=mhc_class,
         allow_unpaired_class_ii_chains=allow_unpaired_class_ii_chains,
+        allow_mutant_mhc=allow_mutant_mhc,
         allow_modified_peptides=allow_modified_peptides,
         exclude_benchmark_partitions=excluded_bench_list or None,
         benchmark_contributors_path=contributors_file if contributors_file.exists() else None,
@@ -1817,6 +1819,7 @@ def export_training_corpus(
         species=species,
         mhc_class=mhc_class,
         allow_unpaired_class_ii_chains=allow_unpaired_class_ii_chains,
+        allow_mutant_mhc=allow_mutant_mhc,
         allow_modified_peptides=allow_modified_peptides,
         exclude_benchmark_partitions=excluded_bench_list or None,
         benchmark_contributors_path=contributors_file if contributors_file.exists() else None,
@@ -3209,7 +3212,13 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
         aff_cols = set(manifest["files"]["binding_affinity.parquet"]["columns"])
         check_cols = [
             c
-            for c in ("benchmark_partition", "kim2014_overlap_status", "kim2014_source_lines")
+            for c in (
+                "benchmark_partition",
+                "kim2014_overlap_status",
+                "kim2014_source_lines",
+                "netmhciipan43_overlap_status",
+                "netmhciipan43_source_records",
+            )
             if c in aff_cols
         ]
         if check_cols:
@@ -3229,22 +3238,29 @@ def verify_training_corpus(corpus_dir: str | Path) -> dict[str, Any]:
                             f"binding_affinity.parquet retains {leaked_direct} row(s) in "
                             f"excluded benchmark_partition(s) {sorted(excluded_benchmarks)} (#1625)"
                         )
-                if "kim2014_public_training" in excluded_benchmarks:
-                    for link_col in ("kim2014_overlap_status", "kim2014_source_lines"):
-                        if link_col in bcheck.columns:
-                            leaked_link = int(
-                                bcheck[link_col]
-                                .astype("string")
-                                .fillna("")
-                                .str.strip()
-                                .ne("")
-                                .sum()
-                            )
-                            if leaked_link:
-                                raise ValueError(
-                                    f"binding_affinity.parquet retains {leaked_link} row(s) with "
-                                    f"non-empty {link_col} despite excluding kim2014_public_training (#1625)"
+                for bench_part, link_cols in (
+                    ("kim2014_public_training", ("kim2014_overlap_status", "kim2014_source_lines")),
+                    (
+                        "netmhciipan43_public_ba_training",
+                        ("netmhciipan43_overlap_status", "netmhciipan43_source_records"),
+                    ),
+                ):
+                    if bench_part in excluded_benchmarks:
+                        for link_col in link_cols:
+                            if link_col in bcheck.columns:
+                                leaked_link = int(
+                                    bcheck[link_col]
+                                    .astype("string")
+                                    .fillna("")
+                                    .str.strip()
+                                    .ne("")
+                                    .sum()
                                 )
+                                if leaked_link:
+                                    raise ValueError(
+                                        f"binding_affinity.parquet retains {leaked_link} row(s) with "
+                                        f"non-empty {link_col} despite excluding {bench_part} (#1625, #1708)"
+                                    )
         if (
             isinstance(bench_audit, dict)
             and bench_audit.get("benchmark_partition") in excluded_benchmarks
