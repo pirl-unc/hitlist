@@ -688,6 +688,14 @@ FETCHABLE_DATASETS: dict[str, dict[str, Any]] = {
         "expected_size": 139_429_949,
         "expected_sha256": "876062f827777b8a4f12d16bd8ec3e3089e4c4672eb09a41c5010a015931f94f",
     },
+    "jappe_2020_thermostability": {
+        "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC7726561/supplementaryFiles",
+        "filename": "jappe-2020-pmc7726561-supplementary.zip",
+        "description": "Jappe et al. 2020 CC-BY 4.0 pHLA thermostability (Tm) & paired t1/2 archive (PMID 33298915)",
+        "usage": "2,720 HLA-A*02:01/B*07:02/C*04:01 Tm and 96 paired 37 C t1/2 measurements; per-member Excel SHA-256 verified (#1709).",
+        "terms": "https://creativecommons.org/licenses/by/4.0/",
+        "min_size_bytes": 5_000_000,
+    },
     "systemhc_atlas": {
         "url": "https://github.com/openvax/mhcflurry/releases/download/pan-dev1/data_systemhcatlas.20190506.tar.bz2",
         "filename": "systemhc-atlas-180409.tar.bz2",
@@ -3219,6 +3227,7 @@ _PERTURBATION_NAMES = frozenset(
         "netmhcstabpan",
         "kim2014",
         "netmhciipan43_ba",
+        "jappe_2020_thermostability",
         "systemhc_atlas",
     }
 )

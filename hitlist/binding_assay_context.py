@@ -1165,6 +1165,8 @@ UNIT_QC_FLAGS: frozenset[str] = frozenset(
     {
         "",
         "unit_suspect_hours_as_minutes",
+        "unit_suspect_header_vs_deposit_conflict",
+        "unit_suspect_rate_scale_conflict",
         "unit_prefix_unverified",
         "reciprocal_scale_conflict",
         "upstream_unit_changed_requires_rereview",
@@ -1174,6 +1176,8 @@ UNIT_REVIEW_STATUSES: frozenset[str] = frozenset(
     {
         "not_unit_reviewed",
         "unit_suspect_hours_as_minutes",
+        "unit_suspect_header_vs_deposit_conflict",
+        "unit_suspect_rate_scale_conflict",
         "unit_prefix_unverified",
         "reciprocal_scale_conflict",
         "upstream_unit_changed_requires_rereview",
@@ -1423,8 +1427,12 @@ def _load_and_validate_target_reviews(path=TARGET_REVIEW_YAML_SOURCE) -> dict:
         if not str(review.get("measured_complex_target") or "").strip():
             raise ValueError(f"Target review {review_id!r} missing measured_complex_target")
         iris = review.get("assay_iris")
-        if not isinstance(iris, list) or not iris:
-            raise ValueError(f"Target review {review_id!r} missing assay_iris list")
+        ref_iri = str(review.get("reference_iri") or "").strip()
+        has_iris = isinstance(iris, list) and bool(iris)
+        if not has_iris and not ref_iri:
+            raise ValueError(
+                f"Target review {review_id!r} missing assay_iris list or reference_iri"
+            )
     return doc
 
 
@@ -1459,6 +1467,8 @@ def review_binding_targets(df: pd.DataFrame, *, registry: dict | None = None) ->
 
     raw_iris = _pick_series(result, ("assay_iri", "source_assay_id"))
     assay_keys = raw_iris.map(_normalize_assay_key)
+    refs = _pick_series(result, ("reference_iri",))
+    pmids = _pick_numeric_series(result, ("pmid", "source_pmid"))
     responses = _pick_series(result, ("response_measured",)).str.casefold()
     kinds = _pick_series(result, ("binding_endpoint_family", "measurement_kind")).str.casefold()
     methods = _pick_series(result, ("assay_method",)).str.casefold()
@@ -1469,8 +1479,16 @@ def review_binding_targets(df: pd.DataFrame, *, registry: dict | None = None) ->
     note_col = pd.Series("", index=result.index, dtype="string")
 
     for review in doc["reviews"]:
-        expected_keys = {_normalize_assay_key(iri) for iri in review["assay_iris"]}
-        in_assays = assay_keys.isin(expected_keys)
+        iris = review.get("assay_iris")
+        if isinstance(iris, list) and iris:
+            expected_keys = {_normalize_assay_key(iri) for iri in iris}
+            in_assays = assay_keys.isin(expected_keys)
+        else:
+            ref_iri = str(review.get("reference_iri") or "").strip()
+            in_assays = refs.eq(ref_iri)
+            exp_pmid = review.get("expected_pmid")
+            if exp_pmid is not None and pmids.notna().any():
+                in_assays = in_assays | (refs.eq("") & pmids.eq(float(exp_pmid)))
         if not in_assays.any():
             continue
 
@@ -1492,7 +1510,12 @@ def review_binding_targets(df: pd.DataFrame, *, registry: dict | None = None) ->
             else pd.Series(True, index=result.index, dtype=bool)
         )
         exact_mask = in_assays & endpoint_ok & method_ok
-        drift_mask = in_assays & ~exact_mask
+        # Reference-scoped reviews (without assay_iris) only target matching endpoints
+        # so other endpoints in the same paper (e.g. IC50) are left untouched (#1718).
+        if isinstance(iris, list) and iris:
+            drift_mask = in_assays & ~exact_mask
+        else:
+            drift_mask = in_assays & endpoint_ok & ~method_ok
         note_text = " ".join(str(review.get("rationale") or "").split())
 
         if exact_mask.any():
@@ -1512,6 +1535,52 @@ def review_binding_targets(df: pd.DataFrame, *, registry: dict | None = None) ->
     result["target_review_id"] = review_id_col
     result["target_review_note"] = note_col
     return result
+
+
+def refresh_binding_targets(df: pd.DataFrame) -> pd.DataFrame:
+    """Recheck assay- and reference-scoped target reviews on pre-qualified frames (#1718)."""
+    if "target_review_status" not in df.columns:
+        return review_binding_targets(df)
+    doc = binding_target_review_registry()
+    assay_keys_wanted = {
+        _normalize_assay_key(iri)
+        for review in doc["reviews"]
+        for iri in (review.get("assay_iris") or ())
+    }
+    refs_wanted = {
+        str(review.get("reference_iri") or "").strip()
+        for review in doc["reviews"]
+        if not review.get("assay_iris") and review.get("reference_iri")
+    }
+    pmids_wanted = {
+        float(review["expected_pmid"])
+        for review in doc["reviews"]
+        if not review.get("assay_iris") and review.get("expected_pmid") is not None
+    }
+    mask = pd.Series(False, index=df.index, dtype=bool)
+    if assay_keys_wanted and ("assay_iri" in df.columns or "source_assay_id" in df.columns):
+        mask = mask | _pick_series(df, ("assay_iri", "source_assay_id")).map(
+            _normalize_assay_key
+        ).isin(assay_keys_wanted)
+    if refs_wanted and "reference_iri" in df.columns:
+        mask = mask | _pick_series(df, ("reference_iri",)).isin(refs_wanted)
+    if pmids_wanted and ("pmid" in df.columns or "source_pmid" in df.columns):
+        mask = mask | _pick_numeric_series(df, ("pmid", "source_pmid")).isin(pmids_wanted)
+    positions = np.flatnonzero(mask.to_numpy(dtype=bool, na_value=False))
+    if not len(positions):
+        return df
+    reviewed = review_binding_targets(df.iloc[positions])
+    matched = reviewed["target_review_id"].ne("").to_numpy()
+    if not matched.any():
+        return df
+    positions = positions[matched]
+    reviewed = reviewed.iloc[matched]
+    for field in TARGET_REVIEW_COLUMNS:
+        if field not in df.columns:
+            df[field] = pd.Series("", index=df.index, dtype="string")
+        df[field] = df[field].astype("string")
+        df.iloc[positions, df.columns.tolist().index(field)] = reviewed[field].array
+    return df
 
 
 def _canonical_study_id_from_ref(ref_iri: str) -> str:

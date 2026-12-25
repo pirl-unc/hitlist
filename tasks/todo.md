@@ -1,5 +1,47 @@
 # Active Hitlist Tasks
 
+## #1709 Class II stability, ±HLA-DM paired arms, #1242/#1243/#1718 audits, & Jappe 2020 Tm (2.205.0)
+
+- [x] Filed and resolved `#1718`: proved all `168` `PMID 22394599` (`reference/1025139`,
+  Steinitz et al., *Blood* 2012, `148` numeric = `83.1%` of `v13` Class II `half_life`)
+  are ProImmune REVEAL association on-rate half-times (`t1/2_on`, inverted stability sign:
+  `Positive-High` median `322.5 min` vs `Negative` median `9,600–15,000 min`,
+  `Spearman(val, IC50) = +0.560`). Extended `hitlist/binding_assay_context.py::review_binding_targets`
+  + `refresh_binding_targets` with reference-scoped target reviews and added `PMID 22394599`
+  to `hitlist/data/binding_target_reviews.yaml` (`pmhc_association_on_rate_half_time`,
+  `non_pmhc_stability_target_excluded`, preserving raw rows verbatim in `binding.parquet`).
+- [x] Resolved `#1242`: fixed `hitlist/stability_context.py::_extract_catalyst_context()` to
+  disambiguate comparator mentions (`"changed to <X> in the presence of HLA-DM"` ->
+  intrinsic `catalyst_context="none"`, `reported_intrinsic_with_comparator`) from primary
+  `+HLA-DM` measurements and added `catalyst_conc_um`/`catalyst_conc_status`. Added
+  declarative `stability_comparator_arms` in `hitlist/data/binding_sources.yaml` and
+  idempotent `expand_stability_comparator_arms()` in `hitlist/binding_sources.py` (wired into
+  `builder.py` and `training_corpus.py`), expanding all `87` paired `+1.0 uM HLA-DM`
+  (`pH 5.5`, `37 °C`, `50 mM NaCl`) rows from `PMID 22966084` (`PMC3466378` Table II,
+  including footnote row 42 `assay/2008724`).
+- [x] Resolved `#1243`: added non-destructive unit-QC reviews (`preserve_raw_do_not_convert`)
+  to `hitlist/data/binding_unit_reviews.yaml` for `PMID 22966084` Table III (`16` assays,
+  `unit_suspect_header_vs_deposit_conflict`), `PMID 21257290` Table 4 `off_rate` (`12` assays,
+  `unit_suspect_rate_scale_conflict`), and `PMID 36423003` Table 2 positive BoLA-I `half_life`
+  (`18` assays, `unit_suspect_hours_as_minutes`, separating the `48` blanks and `10` literal zeros).
+- [x] Extended `#1615` / `#1709` biophysical covariates and open-access stability/Tm sources:
+  added `hitlist/data/stability_study_covariates.yaml` (primary-source `pH`, `T`, `salt_mm`,
+  `catalyst_context`, and `thermal_endpoint_subtype` study-scope backfill raising Class II
+  `assay_ph` coverage to `230/313` across `pH 5.3/5.4/5.5/7.4`), fixed `thermofluor` /
+  `tryptophan fluorescence` / `tm_thermal_ip_ms` detection, registered non-bundled CC-BY 4.0
+  `jappe_2020_thermostability` (`PMC7726561`, `PMID 33298915`: `2,720` `Tm` across
+  `HLA-A*02:01`/`B*07:02`/`C*04:01` + `96` paired `37 °C` `t1/2`, per-member Excel SHA-256
+  verified) and CC-BY 4.0 `pmc_open_stability_tables` (`PMC3471970` `pH 7.4` `I-Ad` `t1/2` +
+  `PMC10552778` `HLA-E*01:03` `nanoDSF` `Tm`).
+- [x] Added `tests/test_stability_curation_and_tm_1709.py`, verified real-corpus end-to-end
+  audit (`31,189` accepted stability rows, `0/168` `PMID 22394599` accepted, `+87` paired
+  `+HLA-DM` arms, `2,816` SHA-256-verified Jappe 2020 rows, `3,803` thermal rows), and ran
+  `./develop.sh`, `./format.sh`, `./lint.sh`, and pytest.
+
+### Review (`#1709`, `#1242`, `#1243`, `#1718`, `2.205.0`)
+- Verified `./develop.sh`, `./format.sh`, `./lint.sh`, and stability/binding/downloads/training
+  unit tests pass cleanly on `2.205.0`.
+
 ## #1708 Expand quantitative MHC Class II binding coverage and censoring audits (2.204.0)
 
 - [x] Add `#986`-compliant declarative binding source registry `hitlist/data/binding_sources.yaml`

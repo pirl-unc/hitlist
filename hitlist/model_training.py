@@ -551,13 +551,10 @@ def qualify_binding_measurements(df: pd.DataFrame) -> pd.DataFrame:
         from .binding_assay_context import review_binding_censoring
 
         result = review_binding_censoring(result)
-    from .binding_assay_context import refresh_binding_units
+    from .binding_assay_context import refresh_binding_targets, refresh_binding_units
 
     result = refresh_binding_units(result)
-    if "target_review_status" not in result.columns:
-        from .binding_assay_context import review_binding_targets
-
-        result = review_binding_targets(result)
+    result = refresh_binding_targets(result)
     from .binding_assay_context import canonical_binding_study_id
 
     if "study_id" not in result.columns:

@@ -75,3 +75,210 @@ sources:
         HLA-DQ: 25191
         HLA-DP: 15378
         H2: 3125
+
+  jappe_2020_thermostability:
+    dataset: jappe_2020_thermostability
+    issue: "pirl-unc/hitlist#1709"
+    citation: >-
+      Jappe et al. 2020 (Nat Commun 11:6305; PMID 33298915; PMC7726561;
+      doi:10.1038/s41467-020-20166-4)
+    pmid: 33298915
+    pmcid: PMC7726561
+    reference_iri: https://pubmed.ncbi.nlm.nih.gov/33298915/
+    reference_title: >-
+      Thermostability profiling of MHC-bound peptides: a new dimension in
+      immunopeptidomics and aid for immunotherapy design
+    reference_journal: Nature Communications
+    reference_year: 2020
+    url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC7726561/supplementaryFiles
+    fallback_base_url: https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-020-20166-4/MediaObjects/
+    filename: jappe-2020-pmc7726561-supplementary.zip
+    license_status: cc_by_4_0
+    bundled: false
+    assay_method_tm: lysate MHC/thermal IP/DIA-MS
+    assay_method_t12: lysate MHC/kinetic decay/DIA-MS
+    competing_allele_outlier_peptides_c0401:
+      - MPDDLLTTL
+      - VLDDKLVFV
+      - VLDDKDYFL
+    excel_members:
+      - member: 41467_2020_20166_MOESM6_ESM.xlsx
+        sheet: A0201
+        allele: HLA-A*02:01
+        kind: thermal_stability
+        peptide_col: Ligand
+        value_col: Tm
+        unit: "°C"
+        size_bytes: 59092
+        sha256: c15cdee1454aaeafc73574ebd456919e88a15acdc3d3e58cfabb0e44df6361aa
+        expected_rows: 1094
+        locator: Supplementary Data 3 (HLA-A*02:01 Tm)
+      - member: 41467_2020_20166_MOESM7_ESM.xlsx
+        sheet: B0702
+        allele: HLA-B*07:02
+        kind: thermal_stability
+        peptide_col: Ligand
+        value_col: Tm
+        unit: "°C"
+        size_bytes: 68951
+        sha256: 0b1b160265ae060a6fc353feb2290706c009628f9182ade778a9f2575bb619de
+        expected_rows: 1354
+        locator: Supplementary Data 4 (HLA-B*07:02 Tm)
+      - member: 41467_2020_20166_MOESM8_ESM.xlsx
+        sheet: C0401
+        allele: HLA-C*04:01
+        kind: thermal_stability
+        peptide_col: Ligand
+        value_cols:
+          - col: "Tm (A0201 data)"
+            background: "C1R-A*02:01"
+          - col: "Tm (B0702 data)"
+            background: "C1R-B*07:02"
+        unit: "°C"
+        size_bytes: 14722
+        sha256: 1b8827a653862c03cc313798f01b140cd470eda09912a5448dbaa43c4e731f35
+        expected_rows: 272
+        locator: Supplementary Data 5 (HLA-C*04:01 Tm across C1R-A*02:01 and C1R-B*07:02)
+      - member: 41467_2020_20166_MOESM11_ESM.xlsx
+        sheet: "Suppl Fig 4"
+        header_row: 2
+        allele: HLA-A*02:01
+        kind: half_life
+        peptide_col: Peptide
+        value_col: "t1/2"
+        unit: "h"
+        size_bytes: 149509
+        sha256: fae10a4fcdb681cd1e925104406b6973861f5777e83b7dcbd42a79e0013c07a4
+        expected_rows: 96
+        locator: Source Data Suppl Fig 4 (HLA-A*02:01 37 C kinetic half-life)
+    expected_reconciliation:
+      n_observations: 2816
+      n_thermal_stability_rows: 2720
+      n_half_life_rows: 96
+      by_allele:
+        HLA-A*02:01: 1190
+        HLA-B*07:02: 1354
+        HLA-C*04:01: 272
+
+stability_comparator_arms:
+  yin_2012_table2_hla_dm:
+    issue: "pirl-unc/hitlist#1242"
+    pmid: 22966084
+    pmcid: PMC3466378
+    reference_iri: "http://www.iedb.org/reference/1026928"
+    source_locator: "PMC3466378 (Yin et al., J Immunol 2012), Table II (t1/2DM column)"
+    expected_intrinsic_locations:
+      - "Table II"
+      - "Figure 2 and Table II"
+    expected_response_measured: "half life"
+    expected_measurement_unit: "min"
+    comment_pattern: 'The dissociation rate changed to (?P<value>\d+(?:\.\d+)?) in the presence of HLA-DM'
+    emitted_catalyst_context: "hla_dm"
+    emitted_catalyst_conc_um: 1.0
+    emitted_assay_ph: 5.5
+    emitted_assay_temperature_c: 37.0
+    emitted_salt_mm: 50.0
+    expected_n_pairs: 87
+    rationale: >-
+      All 87 IEDB Table II / Figure 2 and Table II half-life rows for PMID 22966084
+      deposit the intrinsic (-HLA-DM) t1/2in column as the primary measurement and
+      record the paired +1.0 uM HLA-DM t1/2DM value verbatim in assay_comments.
+      Expanding the verified comparator arm produces 87 paired +HLA-DM rows while
+      keeping all 87 primary rows intrinsic (catalyst_context='none', #1242, #1709).
+
+pmc_open_stability_tables:
+  baumgartner_2012_iad_ph74:
+    issue: "pirl-unc/hitlist#1709"
+    pmid: 23077537
+    pmcid: PMC3471970
+    reference_iri: "https://pubmed.ncbi.nlm.nih.gov/23077537/"
+    reference_title: >-
+      The peptide specificity of the endogenous T follicular helper cell
+      repertoire generated after protein immunization
+    reference_journal: PLoS One
+    reference_year: 2012
+    license_status: cc_by_4_0
+    table_id: "pone-0046952-t002"
+    source_locator: "PMC3471970 Table 2 (pH 7.4 I-Ad kinetic stability)"
+    mhc_class: "II"
+    mhc_species: "Mus musculus"
+    mhc_restriction: "H2-AA*d/AB*d"
+    response_measured: "half life"
+    measurement_units: "h"
+    assay_method: "purified MHC/direct/fluorescence"
+    assay_ph: 7.4
+    assay_temperature_c: 37.0
+    catalyst_context: "none"
+    rows:
+      - peptide: "HNVNGVTAASSHE"
+        quantitative_value: 160.0
+        measurement_inequality: "="
+        source_record_id: "PMC3471970:T2:HA_T128V"
+      - peptide: "HNGNGVTAASSHE"
+        quantitative_value: 13.0
+        measurement_inequality: "="
+        source_record_id: "PMC3471970:T2:HA_T128G"
+      - peptide: "SLEHPIVVSGSWD"
+        quantitative_value: 70.0
+        measurement_inequality: "="
+        source_record_id: "PMC3471970:T2:LACK_WT"
+      - peptide: "SLEHPAVVSGSWD"
+        quantitative_value: 1.0
+        measurement_inequality: "="
+        source_record_id: "PMC3471970:T2:LACK_I166A"
+
+  hla_e_nanodsf_2023:
+    issue: "pirl-unc/hitlist#1709"
+    pmid: 37809084
+    pmcid: PMC10552778
+    reference_iri: "https://pubmed.ncbi.nlm.nih.gov/37809084/"
+    reference_title: >-
+      Non-classical HLA-E restricted CMV 15-mer peptides are recognized by
+      adaptive NK cells and T cells
+    reference_journal: Frontiers in Immunology
+    reference_year: 2023
+    license_status: cc_by_4_0
+    table_id: "T1"
+    source_locator: "PMC10552778 Table 1 (HLA-E*01:03 nanoDSF Tm)"
+    mhc_class: "non-classical"
+    mhc_species: "Homo sapiens"
+    mhc_restriction: "HLA-E*01:03"
+    response_measured: "50% dissociation temperature"
+    measurement_units: "°C"
+    assay_method: "purified MHC/direct/fluorescence"
+    assay_comments: "Melting temperature (Tm) of HLA-E*01:03 peptide complex measured with Prometheus nanoDSF in pH 8.0 buffer."
+    assay_ph: 8.0
+    catalyst_context: "none"
+    rows:
+      - peptide: "SEVENVSVNVHNPTG"
+        quantitative_value: 62.1
+        measurement_inequality: "="
+        source_record_id: "PMC10552778:T1:pp65_85_99"
+      - peptide: "TSGSDSDEELVTTER"
+        quantitative_value: 62.6
+        measurement_inequality: "="
+        source_record_id: "PMC10552778:T1:pp65_401_415"
+      - peptide: "DSDEELVTTERKTPR"
+        quantitative_value: 52.6
+        measurement_inequality: "="
+        source_record_id: "PMC10552778:T1:pp65_405_419"
+      - peptide: "EVENVSVNV"
+        quantitative_value: 62.1
+        measurement_inequality: "="
+        source_record_id: "PMC10552778:T1:pp65_402_410"
+      - peptide: "SGSDSDEEL"
+        quantitative_value: 61.9
+        measurement_inequality: "="
+        source_record_id: "PMC10552778:T1:pp65_86_94"
+      - peptide: "VTTERKTPR"
+        quantitative_value: 53.7
+        measurement_inequality: "="
+        source_record_id: "PMC10552778:T1:pp65_411_419"
+      - peptide: "DSDEELVTT"
+        quantitative_value: 54.6
+        measurement_inequality: "="
+        source_record_id: "PMC10552778:T1:pp65_405_413"
+      - peptide: "DMDEELVLL"
+        quantitative_value: 54.1
+        measurement_inequality: "="
+        source_record_id: "PMC10552778:T1:pp65_405_413_p2M_p9L"
