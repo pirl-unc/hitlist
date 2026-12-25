@@ -1,5 +1,63 @@
 # Active Hitlist Tasks
 
+## #1711 & #1722 Negative-controlled CD8+ T-cell screens, antigen_origin, WT-mutant linkage, & #1616 writer fix (2.207.0)
+
+- [x] Fix `#1722` in `hitlist/tcell_immunogenicity.py`: unify row construction into a shared
+  `_build_iedb_immunogenicity_row()` helper used by both `iter_tcell_immunogenicity_assays()`
+  and `write_tcell_immunogenicity_bundle()` so all `#1616` covariates (`coreceptor`,
+  `receptor_gene`, `antigen_delivery`, `culture_protocol`, `in_vivo_exposure`, `apc_context`)
+  and new `#1711` fields are written identically to `training.parquet`.
+- [x] Bump `hitlist/tcell_immunogenicity.py` `SCHEMA_VERSION = 3` and add `#1711` structured
+  columns: `antigen_origin` (`host_self`, `somatic_neoantigen`, `viral`, `bacterial`, `fungal`,
+  `parasitic_or_protozoan`, `synthetic`, `other_foreign`, `unknown` — species-generalizing
+  host-vs-source comparison), `antigen_origin_basis`, `mutation_position` (`Int64`),
+  `mutation_type`, `wt_edit_distance` (`Int64`), `host_mhc_genotype`,
+  `host_mhc_genotype_provenance`, `donor_id`, and `pmhc_binding_confirmed` (`bool`, nullable).
+- [x] Add `#986`-compliant non-bundled CC-BY 4.0 external screen registry
+  `hitlist/data/tcell_sources.yaml` + shared loader `hitlist/tcell_sources.py` + `downloads.py`
+  registration covering:
+  - `improve_2024_neoepitope_multimer` (`PMID 38633261`, `PMC11021644`, `17,520` DNA-barcoded
+    pMHC multimers: `467` pos + `17,053` verified negatives across `70` patients & `36` HLA-I
+    alleles; enriches matching IEDB `PMID 38633261` positives in-place without duplication).
+  - `jci_2024_mcc_barcoded_multimer` (`PMID 38618958`, `PMC11014655`, `1,296` MCPyV viral
+    DNA-barcoded pMHC multimers: `90` pos + `1,206` verified negatives across `28` screened
+    HLA-I alleles, strictly excluding the 5 unscreened haplotypes per Methods).
+  - `gartner_2021_nci_neoantigen` (`PMID 34927080`, `PMC8680775`, `13,226` canonical-length
+    TIL-screened CD8+ somatic neoantigen 25-mers with 100% matched WT↔mutant pairs across `96`
+    NCI patients, strictly excluding `unscreened` and `"CD4 epitope?"`, deduplicating against
+    Parkhurst 2019 / NCI IEDB/CEDAR rows while enriching missing WT pairs).
+  - Explicitly document `reviewed_not_ingested` ledger (including 10x 4-donor false-negative
+    audit on unexposed/HLA-mismatched viral epitopes & CC-BY-NC-ND exclusions).
+- [x] Wire optional `tcell_immunogenicity.parquet` into `hitlist/training_corpus.py`
+  (`export_training_corpus`, unified stage/split assignment, `verify_training_corpus`) and
+  update `hitlist/data/parquet_schema_dictionary.yaml`.
+- [x] Add `tests/test_tcell_negative_screens_and_antigen_origin_1711.py`, audit end-to-end
+  real-data bundle on live IEDB/CEDAR + IMPROVE + JCI + Gartner, run `./develop.sh`,
+  `./format.sh`, `./lint.sh`, and pytest (`95 passed`).
+
+### Review (`#1711`, `#1722`, `2.207.0`)
+- Live end-to-end build & `verify_tcell_immunogenicity_bundle()` audit on full IEDB (`567,336`
+  source assays) + CEDAR (`151,478` rows) + SHA-256-verified CC-BY 4.0 external screens
+  (`IMPROVE 2024`, `JCI 2024 MCC`, `Gartner 2021 NCI`) completed in `141.8s` with `576,045`
+  cellular training examples (`195,548` pos / `380,497` neg), `4,122` biophysics separated,
+  and 100% row conservation:
+  - `#1722` non-null recovery in `training.parquet`: `antigen_delivery` `99.9%` (`575,580`),
+    `culture_protocol` `95.2%` (`548,303`), `in_vivo_exposure` `94.0%` (`541,642`),
+    `apc_context` `88.7%` (`511,171`), `coreceptor`/`receptor_gene` `46.1%` (`265,405`).
+  - Class I `pmhc_multimer` balance improved from `59.3%` positive (`15,609` pos / `10,707` neg)
+    to `35.1%` positive (`15,699` pos / `28,966` neg — `2.7×` more negatives).
+  - `PMID 38633261` (`IMPROVE 2024`): `17,520` total (`467` IEDB positives enriched in-place +
+    `17,053` verified negatives, `467` deduplicated, `16,921` with `wt_peptide`, `100%`
+    `somatic_neoantigen`).
+  - `PMID 38618958` (`JCI 2024 MCC`): `1,296` MCPyV viral multimers (`90` pos / `1,206` neg).
+  - `PMID 34927080` (`Gartner 2021 NCI`): `8,668` novel screened TIL assays (`119` pos / `8,549`
+    neg), `4,558` overlapping rows deduplicated while enriching `3,934 / 7,494` Parkhurst 2019
+    (`PMID 31164343`) rows in-place with matched WT peptides.
+  - `antigen_origin` classified `96.6%` (`556,515 / 576,045`) across `viral` (`221,292`),
+    `bacterial` (`116,882`), `other_foreign` (`78,575`), `host_self` (`65,479`),
+    `somatic_neoantigen` (`56,527`), `parasitic_or_protozoan` (`15,491`), `fungal` (`2,269`);
+    `31,018` rows with matched WT peptides; `102,451` rows with `host_mhc_genotype`.
+
 ## #1712 Multi-lab TIMS Ion Mobility (1/K0, RT, Charge) & standardized PTM MS physics (2.206.0)
 
 - [x] Bump `hitlist/quantitative_ms.py` `SCHEMA_VERSION` from `5` to `6` and add canonical

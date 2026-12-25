@@ -39,7 +39,11 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from .curation_yaml import load_curation_yaml
-from .mhc_genotypes import infer_host_species, resolve_condition_mhc_genotype
+from .mhc_genotypes import (
+    infer_host_species,
+    parse_mhc_allele_list,
+    resolve_condition_mhc_genotype,
+)
 from .species_contexts import (
     classify_effector_receptor_family,
     resolve_canonical_coreceptor,
@@ -54,7 +58,32 @@ from .tcell_peptides import CANONICAL_PEPTIDE, HUMAN_TAXON_IRI, QUALITATIVE_RESU
 from .version import __version__
 
 FORMAT = "hitlist-tcell-immunogenicity-v2"
+SCHEMA_VERSION: int = 3
 TASK = "multi_modality_tcell_immunogenicity"
+
+ANTIGEN_ORIGIN_VALUES: frozenset[str] = frozenset(
+    {
+        "host_self",
+        "somatic_neoantigen",
+        "viral",
+        "bacterial",
+        "fungal",
+        "parasitic_or_protozoan",
+        "synthetic",
+        "other_foreign",
+        "unknown",
+    }
+)
+
+MUTATION_TYPE_VALUES: frozenset[str] = frozenset(
+    {
+        "snv_missense",
+        "indel_or_frameshift",
+        "multi_aa_substitution",
+        "unmutated",
+        "unknown",
+    }
+)
 
 _REQUIRED_PEPTIDE_FIELDS = (
     "Epitope | Source Organism IRI",
@@ -162,10 +191,15 @@ IMMUNOGENICITY_COLUMNS = (
     "wt_peptide",
     "wt_peptide_provenance",
     "cedar_mutation_raw",
+    "mutation_position",
+    "mutation_type",
+    "wt_edit_distance",
     "antigen_format",
     "antigen_delivery_mode",
     "antigen_delivery",
     "antigen_category",
+    "antigen_origin",
+    "antigen_origin_basis",
     "epitope_source_organism",
     "epitope_source_organism_iri",
     "assay_family",
@@ -219,6 +253,10 @@ IMMUNOGENICITY_COLUMNS = (
     "coreceptor",
     "receptor_gene",
     "host_name",
+    "host_mhc_genotype",
+    "host_mhc_genotype_provenance",
+    "donor_id",
+    "pmhc_binding_confirmed",
     "source_assay_id",
     "source_dataset",
     "source_reference_id",
@@ -233,12 +271,15 @@ _BOOL_COLS = frozenset(
         "is_predicted_restriction",
         "is_chimeric_mhc_host",
         "is_chimeric_stalk",
+        "pmhc_binding_confirmed",
         "cedar_present",
     }
 )
 _INT_COLS = frozenset(
     {
         "ordinal_intensity_rank",
+        "mutation_position",
+        "wt_edit_distance",
         "n_subjects_tested",
         "n_subjects_positive",
         "mhc_allele_set_size",
@@ -596,6 +637,922 @@ def _derive_wt_peptide(
     return "", ""
 
 
+def _levenshtein_distance(a: str, b: str) -> int:
+    if a == b:
+        return 0
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    if len(a) < len(b):
+        a, b = b, a
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, start=1):
+        curr = [i]
+        for j, cb in enumerate(b, start=1):
+            cost = 0 if ca == cb else 1
+            curr.append(min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost))
+        prev = curr
+    return prev[-1]
+
+
+def compute_wt_mutant_diff(
+    peptide: str,
+    wt_peptide: str,
+    *,
+    raw_mutation_type: str = "",
+    is_mutated: bool = False,
+) -> tuple[int | None, str, int | None]:
+    """Compute ``(mutation_position, mutation_type, wt_edit_distance)`` for WT/mutant pairs (#1711)."""
+    raw_kind = (raw_mutation_type or "").strip().casefold()
+    is_raw_indel = any(
+        tok in raw_kind for tok in ("frameshift", "indel", "insertion", "deletion", "stoploss")
+    )
+    is_raw_missense = any(tok in raw_kind for tok in ("missense", "nonsynonymous", "snv"))
+    if wt_peptide and wt_peptide != peptide:
+        if len(peptide) == len(wt_peptide):
+            diffs = [i + 1 for i, (w, m) in enumerate(zip(wt_peptide, peptide)) if w != m]
+            edit_dist = len(diffs)
+            mut_pos = diffs[0] if len(diffs) == 1 else None
+            if is_raw_indel:
+                mut_type = "indel_or_frameshift"
+            elif len(diffs) == 1:
+                mut_type = "snv_missense"
+            else:
+                mut_type = "multi_aa_substitution"
+            return mut_pos, mut_type, edit_dist
+        return None, "indel_or_frameshift", _levenshtein_distance(wt_peptide, peptide)
+    if is_raw_indel:
+        return None, "indel_or_frameshift", None
+    if is_raw_missense:
+        return None, "snv_missense", None
+    if is_mutated:
+        return None, "unknown", None
+    return None, "unmutated", None
+
+
+_VIRAL_SUBTYPE_RE = re.compile(r"\b(?:h\d{1,2}n\d{1,2}|zikv|denv|ebov|lasv|sars-cov|mcpyv)\b")
+
+_VIRAL_TOKENS: tuple[str, ...] = (
+    "virus",
+    "viral",
+    "phage",
+    "coronavirus",
+    "sars",
+    "mers",
+    "influenza",
+    "hepatitis ",
+    "hepacivirus",
+    "flavivirus",
+    "dengue",
+    "zika",
+    "west nile",
+    "yellow fever",
+    "ebola",
+    "marburg",
+    "lassa",
+    "hiv",
+    "siv",
+    "htlv",
+    "hpv",
+    "ebv",
+    "cmv",
+    "hsv",
+    "vzv",
+    "hhv",
+    "herpes",
+    "papilloma",
+    "polyoma",
+    "adeno",
+    "pox",
+    "vaccinia",
+    "variola",
+    "monkeypox",
+    "measles",
+    "mumps",
+    "rubella",
+    "rabies",
+    "polio",
+    "enterovirus",
+    "rhinovirus",
+    "rotavirus",
+    "norovirus",
+    "chikungunya",
+    "hantavirus",
+    "rift valley",
+    "crimean",
+    "nipah",
+    "hendra",
+    "respiratory syncytial",
+    "metapneumovirus",
+    "parainfluenza",
+    "cytomegalovirus",
+    "epstein",
+    "varicella",
+    "merkel cell",
+    "simian immunodeficiency",
+    "feline immunodeficiency",
+    "equine infectious",
+    "foot-and-mouth",
+    "bluetongue",
+    "african swine fever",
+    "classical swine",
+    "bovine viral",
+    "porcine reproductive",
+    "newcastle disease",
+    "marek",
+    "rous sarcoma",
+    "murine leukemia",
+    "vesicular stomatitis",
+    "sindbis",
+    "semliki",
+    "ross river",
+    "japanese encephalitis",
+    "tick-borne encephalitis",
+    "st. louis encephalitis",
+    "murray valley",
+    "kyasanur",
+    "omsk",
+    "pichinde",
+    "junin",
+    "machupo",
+    "lymphocytic choriomeningitis",
+    "borna",
+    "lentivirus",
+    "retrovirus",
+    "orthopox",
+    "betaherpes",
+    "alphaherpes",
+    "gammaherpes",
+    "orthoflavivirus",
+    "orthohantavirus",
+    "orthobunyavirus",
+    "orthohepadnavirus",
+    "orthohepevirus",
+    "orthomyxovirus",
+    "paramyxovirus",
+    "rhabdovirus",
+    "filovirus",
+    "arenavirus",
+    "bunyavirus",
+    "togavirus",
+    "picornavirus",
+    "calicivirus",
+    "reovirus",
+    "parvovirus",
+    "circovirus",
+    "anellovirus",
+    "astrovirus",
+    "hepadnavirus",
+    "deltavirus",
+    "mammarenavirus",
+    "henipavirus",
+    "lyssavirus",
+    "morbillivirus",
+    "respirovirus",
+    "rubulavirus",
+    "pneumovirus",
+    "orthopneumovirus",
+    "mardivirus",
+    "simplexvirus",
+    "varicellovirus",
+    "lymphocryptovirus",
+    "rhadinovirus",
+    "roseolovirus",
+    "alphapapillomavirus",
+    "betapapillomavirus",
+    "alphapolyomavirus",
+    "betapolyomavirus",
+    "mastadenovirus",
+    "vesiculovirus",
+    "alphavirus",
+    "phlebovirus",
+    "nairovirus",
+    "orbivirus",
+    "cardiovirus",
+    "aphthovirus",
+    "hepatovirus",
+    "parechovirus",
+    "kobuvirus",
+    "sapovirus",
+    "betacoronavirus",
+    "alphacoronavirus",
+    "gammacoronavirus",
+    "deltacoronavirus",
+    "pegivirus",
+    "pestivirus",
+    "primate t-lymphotropic",
+    "human immunodeficiency",
+    "human t-cell",
+    "human t-lymphotropic",
+    "avian leukosis",
+    "bovine leukemia",
+    "feline leukemia",
+    "jaagsiekte",
+    "visna",
+    "caprine arthritis",
+    "mason-pfizer",
+    "mouse mammary tumor",
+)
+
+_BACTERIAL_TOKENS: tuple[str, ...] = (
+    "mycobacterium",
+    "mycolicibacterium",
+    "mycolicibacter",
+    "bordetella",
+    "clostridium",
+    "clostridioides",
+    "burkholderia",
+    "francisella",
+    "salmonella",
+    "escherichia",
+    "staphylococcus",
+    "streptococcus",
+    "pseudomonas",
+    "chlamydia",
+    "chlamydophila",
+    "listeria",
+    "brucella",
+    "bacillus",
+    "yersinia",
+    "borrelia",
+    "borreliella",
+    "treponema",
+    "neisseria",
+    "haemophilus",
+    "helicobacter",
+    "campylobacter",
+    "vibrio",
+    "shigella",
+    "klebsiella",
+    "enterococcus",
+    "acinetobacter",
+    "legionella",
+    "coxiella",
+    "rickettsia",
+    "orientia",
+    "ehrlichia",
+    "anaplasma",
+    "bartonella",
+    "mycoplasma",
+    "ureaplasma",
+    "corynebacterium",
+    "nocardia",
+    "actinomyces",
+    "propionibacterium",
+    "cutibacterium",
+    "bacteroides",
+    "prevotella",
+    "porphyromonas",
+    "fusobacterium",
+    "lactobacillus",
+    "bifidobacterium",
+    "akkermansia",
+    "faecalibacterium",
+    "roseburia",
+    "ruminococcus",
+    "peptostreptococcus",
+    "veillonella",
+    "pasteurella",
+    "mannheimia",
+    "moraxella",
+    "stenotrophomonas",
+    "serratia",
+    "proteus",
+    "enterobacter",
+    "citrobacter",
+    "morganella",
+    "providencia",
+    "aeromonas",
+    "edwardsiella",
+    "cronobacter",
+    "pantoea",
+    "ralstonia",
+    "cupriavidus",
+    "achromobacter",
+    "alcaligenes",
+    "leptospira",
+    "brachyspira",
+    "spirochaeta",
+    "gardnerella",
+    "mobiluncus",
+    "tropheryma",
+    "rhodococcus",
+    "prescottella",
+    "lederbergia",
+    "gordonia",
+    "tsukamurella",
+    "streptomyces",
+    "bacterium",
+    "bacteria",
+    "lactococcus",
+    "leuconostoc",
+    "pediococcus",
+    "weissella",
+    "micrococcus",
+    "kocuria",
+    "rothia",
+    "granulicatella",
+    "abiotrophia",
+    "gemella",
+    "eubacterium",
+    "blautia",
+    "coprococcus",
+    "dorea",
+    "lachnospira",
+    "oscillibacter",
+    "parabacteroides",
+    "alistipes",
+    "odoribacter",
+    "barnesiella",
+    "tannerella",
+    "capnocytophaga",
+    "kingella",
+    "eikenella",
+    "cardiobacterium",
+    "aggregatibacter",
+    "actinobacillus",
+    "chromobacterium",
+    "elizabethkingia",
+    "chryseobacterium",
+    "flavobacterium",
+    "sphingomonas",
+    "methylobacterium",
+    "ochrobactrum",
+    "agrobacterium",
+    "rhizobium",
+    "sinorhizobium",
+    "caulobacter",
+    "paracoccus",
+    "rhodobacter",
+    "desulfovibrio",
+    "geobacter",
+    "synechococcus",
+    "thermus",
+    "deinococcus",
+    "archaea",
+    "methanobrevibacter",
+    "halobacterium",
+    "sulfolobus",
+    "pyrococcus",
+    "wolbachia",
+    "erwinia",
+    "xanthomonas",
+    "paenibacillus",
+    "brevibacillus",
+    "geobacillus",
+    "lysinibacillus",
+    "finegoldia",
+    "parvimonas",
+    "anaerococcus",
+    "peptoniphilus",
+    "dialister",
+    "megasphaera",
+    "erysipelothrix",
+    "eggerthella",
+    "collinsella",
+    "atopobium",
+    "shewanella",
+    "sutterella",
+    "oxalobacter",
+    "delftia",
+    "comamonas",
+    "acidovorax",
+    "lawsonia",
+    "bilophila",
+    "piscirickettsia",
+)
+
+_FUNGAL_TOKENS: tuple[str, ...] = (
+    "aspergillus",
+    "candida",
+    "cryptococcus",
+    "alternaria",
+    "cladosporium",
+    "penicillium",
+    "fusarium",
+    "histoplasma",
+    "coccidioides",
+    "blastomyces",
+    "paracoccidioides",
+    "talaromyces",
+    "pneumocystis",
+    "malassezia",
+    "trichophyton",
+    "microsporum",
+    "epidermophyton",
+    "sporothrix",
+    "saccharomyces",
+    "schizosaccharomyces",
+    "pichia",
+    "komagataella",
+    "kluyveromyces",
+    "yarrowia",
+    "debaryomyces",
+    "rhodotorula",
+    "trichosporon",
+    "geotrichum",
+    "mucor",
+    "rhizopus",
+    "lichtheimia",
+    "absidia",
+    "scedosporium",
+    "lomentospora",
+    "exophiala",
+    "cladophialophora",
+    "fonsecaea",
+    "curvularia",
+    "bipolaris",
+    "exserohilum",
+    "stachybotrys",
+    "neurospora",
+    "magnaporthe",
+    "botrytis",
+    "ustilago",
+    "puccinia",
+    "agaricus",
+    "coprinus",
+    "pleurotus",
+    "lentinula",
+    "ganoderma",
+    "epicoccum",
+    "helminthosporium",
+    "aureobasidium",
+    "paecilomyces",
+    "acremonium",
+    "trichoderma",
+    "beauveria",
+    "fungus",
+    "fungi",
+    "yeast",
+    "microsporidia",
+    "encephalitozoon",
+    "enterocytozoon",
+)
+
+_PARASITIC_TOKENS: tuple[str, ...] = (
+    "plasmodium",
+    "toxoplasma",
+    "trypanosoma",
+    "leishmania",
+    "schistosoma",
+    "giardia",
+    "entamoeba",
+    "cryptosporidium",
+    "babesia",
+    "theileria",
+    "eimeria",
+    "neospora",
+    "sarcocystis",
+    "trichomonas",
+    "naegleria",
+    "acanthamoeba",
+    "cyclospora",
+    "isospora",
+    "balantidium",
+    "blastocystis",
+    "brugia",
+    "wuchereria",
+    "onchocerca",
+    "loa loa",
+    "dirofilaria",
+    "trichinella",
+    "trichuris",
+    "ascaris",
+    "toxocara",
+    "anisakis",
+    "ancylostoma",
+    "necator",
+    "strongyloides",
+    "enterobius",
+    "haemonchus",
+    "ostertagia",
+    "teladorsagia",
+    "trichostrongylus",
+    "fasciola",
+    "clonorchis",
+    "opisthorchis",
+    "paragonimus",
+    "taenia",
+    "echinococcus",
+    "hymenolepis",
+    "heligmosomoides",
+    "nippostrongylus",
+    "litomosoides",
+    "caenorhabditis",
+    "nematode",
+    "cestode",
+    "trematode",
+    "helminth",
+    "protozoa",
+)
+
+_VERTEBRATE_TAXON_SPECIES: dict[str, str] = {
+    "NCBITaxon_9606": "Homo sapiens",
+    "NCBITaxon_10090": "Mus musculus",
+    "NCBITaxon_10116": "Rattus norvegicus",
+    "NCBITaxon_9913": "Bos taurus",
+    "NCBITaxon_72004": "Bos mutus",
+    "NCBITaxon_9031": "Gallus gallus",
+    "NCBITaxon_9823": "Sus scrofa",
+    "NCBITaxon_9940": "Ovis aries",
+    "NCBITaxon_9925": "Capra hircus",
+    "NCBITaxon_9796": "Equus caballus",
+    "NCBITaxon_9615": "Canis lupus familiaris",
+    "NCBITaxon_9612": "Canis lupus familiaris",
+    "NCBITaxon_9685": "Felis catus",
+    "NCBITaxon_9986": "Oryctolagus cuniculus",
+    "NCBITaxon_10141": "Cavia porcellus",
+    "NCBITaxon_9544": "Macaca mulatta",
+    "NCBITaxon_9541": "Macaca fascicularis",
+    "NCBITaxon_9598": "Pan troglodytes",
+    "NCBITaxon_10036": "Mesocricetus auratus",
+}
+
+_VERTEBRATE_NAME_SPECIES: tuple[tuple[str, str], ...] = (
+    ("homo sapiens", "Homo sapiens"),
+    ("mus musculus", "Mus musculus"),
+    ("rattus norvegicus", "Rattus norvegicus"),
+    ("bos taurus", "Bos taurus"),
+    ("bos mutus", "Bos mutus"),
+    ("gallus gallus", "Gallus gallus"),
+    ("sus scrofa", "Sus scrofa"),
+    ("ovis aries", "Ovis aries"),
+    ("capra hircus", "Capra hircus"),
+    ("equus caballus", "Equus caballus"),
+    ("canis lupus", "Canis lupus familiaris"),
+    ("canis familiaris", "Canis lupus familiaris"),
+    ("felis catus", "Felis catus"),
+    ("oryctolagus cuniculus", "Oryctolagus cuniculus"),
+    ("cavia porcellus", "Cavia porcellus"),
+    ("macaca mulatta", "Macaca mulatta"),
+    ("macaca fascicularis", "Macaca fascicularis"),
+    ("pan troglodytes", "Pan troglodytes"),
+    ("mesocricetus auratus", "Mesocricetus auratus"),
+    ("gorilla gorilla", "Gorilla gorilla"),
+    ("papio ", "Papio"),
+    ("chlorocebus", "Chlorocebus"),
+    ("danio rerio", "Danio rerio"),
+    ("xenopus ", "Xenopus"),
+    ("salmo salar", "Salmo salar"),
+    ("tetronarce californica", "Tetronarce californica"),
+)
+
+
+def _normalize_vertebrate_species(org: str, iri: str) -> str:
+    iri_tail = (iri or "").strip().rsplit("/", 1)[-1]
+    if iri_tail in _VERTEBRATE_TAXON_SPECIES:
+        return _VERTEBRATE_TAXON_SPECIES[iri_tail]
+    low = (org or "").strip().casefold()
+    for token, canonical in _VERTEBRATE_NAME_SPECIES:
+        if token in low:
+            return canonical
+    return ""
+
+
+def _canonical_host_species_for_origin(host_species: str) -> str:
+    hs = (host_species or "").strip()
+    if not hs:
+        return ""
+    matched = _normalize_vertebrate_species(hs, "")
+    return matched or hs
+
+
+def classify_antigen_origin(
+    *,
+    cedar_mutation: str = "",
+    epitope_source_organism: str = "",
+    epitope_source_organism_iri: str = "",
+    assay_antigen_source_organism: str = "",
+    assay_antigen_source_organism_iri: str = "",
+    host_species: str = "",
+) -> tuple[str, str]:
+    """Classify species-generalizing ``(antigen_origin, antigen_origin_basis)`` (#1711).
+
+    Evaluates mutated neoantigens and infectious pathogens before comparing
+    vertebrate source species against ``host_species``, so human proteins tested
+    in mouse hosts are honestly marked ``other_foreign`` (xenogeneic) while
+    syngeneic human-in-human or mouse-in-mouse self proteins map to ``host_self``.
+    """
+    if (cedar_mutation or "").strip():
+        return "somatic_neoantigen", "somatic_mutation_reported"
+
+    org = (epitope_source_organism or "").strip()
+    iri = (epitope_source_organism_iri or "").strip()
+    fallback_prefix = ""
+    if not org and not iri:
+        org = (assay_antigen_source_organism or "").strip()
+        iri = (assay_antigen_source_organism_iri or "").strip()
+        if org or iri:
+            fallback_prefix = "assay_antigen_organism_fallback:"
+
+    if not org and not iri:
+        return "unknown", "unreported"
+    low = org.casefold()
+    if low in {"unidentified", "unknown", "unclassified"} or iri.endswith("NCBITaxon_32644"):
+        return "unknown", "unreported"
+    if "synthetic" in low or "artificial" in low or iri.endswith("NCBITaxon_32630"):
+        return "synthetic", f"{fallback_prefix}organism_taxonomy_synthetic"
+    if _VIRAL_SUBTYPE_RE.search(low) or any(tok in low for tok in _VIRAL_TOKENS):
+        return "viral", f"{fallback_prefix}organism_taxonomy_viral"
+    if any(tok in low for tok in _BACTERIAL_TOKENS):
+        return "bacterial", f"{fallback_prefix}organism_taxonomy_bacterial"
+    if any(tok in low for tok in _FUNGAL_TOKENS):
+        return "fungal", f"{fallback_prefix}organism_taxonomy_fungal"
+    if any(tok in low for tok in _PARASITIC_TOKENS):
+        return "parasitic_or_protozoan", f"{fallback_prefix}organism_taxonomy_parasitic"
+
+    src_species = _normalize_vertebrate_species(org, iri)
+    if src_species:
+        norm_host = _canonical_host_species_for_origin(host_species)
+        if not norm_host:
+            return "unknown", f"{fallback_prefix}host_species_unreported_for_vertebrate_source"
+        if src_species.casefold() == norm_host.casefold():
+            return "host_self", f"{fallback_prefix}same_species_as_host"
+        return "other_foreign", f"{fallback_prefix}xenogeneic_vertebrate_vs_host"
+
+    return "other_foreign", f"{fallback_prefix}organism_taxonomy_other_foreign"
+
+
+def _resolve_host_mhc_genotype(
+    *,
+    raw_host_mhc: str,
+    resolved_mhc,
+) -> tuple[str, str]:
+    parsed = parse_mhc_allele_list(raw_host_mhc)
+    if parsed:
+        return ";".join(parsed), "iedb_host_mhc_present"
+    if resolved_mhc.mhc_allele_set_provenance == "inbred_strain_haplotype" and (
+        resolved_mhc.mhc_allele_set
+    ):
+        return resolved_mhc.mhc_allele_set, "inbred_strain_haplotype"
+    return "", ""
+
+
+def _build_iedb_immunogenicity_row(
+    metadata: dict,
+    cells: dict,
+    *,
+    resolved_mhc,
+    host_species: str,
+    n_tested: int | None,
+    n_positive: int | None,
+    target_value: bool,
+    enrichment: dict | None = None,
+) -> dict:
+    """Single shared row builder for both streaming iteration and Parquet writing (#1722)."""
+    family = metadata["assay_family"]
+    peptide = cells["Epitope | Name"]
+    ordinal_label, ordinal_rank = _ORDINAL_RANK[metadata["qualitative_measurement"]]
+    modality, readout = classify_immunogenicity_modality(
+        family, metadata["assay_method"], metadata["response_measured"]
+    )
+    in_vivo_raw = cells.get("1st in vivo Process | Process Type", "")
+    disease_raw = cells.get("1st in vivo Process | Disease", "")
+    in_vivo_norm = classify_in_vivo_process(in_vivo_raw, disease_raw)
+    in_vitro_raw = metadata["in_vitro_process_type"]
+    in_vitro_norm = classify_in_vitro_process(in_vitro_raw)
+    tcr_name = cells.get("Effector Cell | TCR Name", "")
+    repertoire_type = classify_effector_repertoire(
+        tcr_name, metadata["effector_cell_name"], metadata["effector_culture_condition"]
+    )
+    delivery_mode = classify_antigen_delivery_mode(
+        metadata["antigen_object_type"],
+        cells["Assay Antigen | Epitope Relation"],
+        metadata["apc_culture_condition"],
+    )
+    apc_lineage = classify_apc_lineage(metadata["apc_name"])
+    cedar_mutation = cells.get("CEDAR::Epitope | Mutation", "")
+    wt_peptide, wt_prov = _derive_wt_peptide(
+        peptide,
+        cedar_mutation=cedar_mutation,
+        start_pos=cells.get("Epitope | Starting Position", ""),
+        end_pos=cells.get("Epitope | Ending Position", ""),
+        related_object=cells.get("Epitope | Related Object", ""),
+    )
+    antigen_category = classify_antigen_category(
+        cedar_present=metadata["cedar_present"],
+        cedar_mutation=cedar_mutation,
+        epitope_origin_iri=cells["Epitope | Source Organism IRI"],
+        epitope_organism=cells.get("Epitope | Source Organism", ""),
+        in_vivo_category=in_vivo_norm,
+        disease_context=disease_raw,
+    )
+    antigen_origin, antigen_origin_basis = classify_antigen_origin(
+        cedar_mutation=cedar_mutation,
+        epitope_source_organism=cells.get("Epitope | Source Organism", ""),
+        epitope_source_organism_iri=cells["Epitope | Source Organism IRI"],
+        assay_antigen_source_organism=cells.get("Assay Antigen | Source Organism", ""),
+        assay_antigen_source_organism_iri=cells.get("Assay Antigen | Source Organism IRI", ""),
+        host_species=host_species,
+    )
+    mut_pos, mut_type, edit_dist = compute_wt_mutant_diff(
+        peptide,
+        wt_peptide,
+        is_mutated=bool(cedar_mutation.strip()),
+    )
+    host_mhc_genotype, host_mhc_genotype_prov = _resolve_host_mhc_genotype(
+        raw_host_mhc=cells.get("Host | MHC Present", ""),
+        resolved_mhc=resolved_mhc,
+    )
+    donor_id = ""
+    epitope_org = cells.get("Epitope | Source Organism", "")
+    epitope_org_iri = cells["Epitope | Source Organism IRI"]
+
+    # Optional in-place author-table enrichment when paired external screens are loaded (#1711).
+    if enrichment:
+        pmid = metadata["reference_pmid"]
+        if pmid == "38633261" and target_value and resolved_mhc.experimental_mhc_allele:
+            imp_hit = (enrichment.get("improve_pos_by_key") or {}).get(
+                (peptide, resolved_mhc.experimental_mhc_allele)
+            )
+            if imp_hit is not None:
+                if not wt_peptide and imp_hit["wt_peptide"]:
+                    wt_peptide = imp_hit["wt_peptide"]
+                    wt_prov = imp_hit["wt_peptide_provenance"]
+                elif not wt_prov and imp_hit["wt_peptide_provenance"]:
+                    wt_prov = imp_hit["wt_peptide_provenance"]
+                if not cedar_mutation and imp_hit["cedar_mutation_raw"]:
+                    cedar_mutation = imp_hit["cedar_mutation_raw"]
+                mut_pos = imp_hit["mutation_position"]
+                mut_type = imp_hit["mutation_type"]
+                edit_dist = imp_hit["wt_edit_distance"]
+                antigen_origin = "somatic_neoantigen"
+                antigen_origin_basis = "external_source_curated"
+                antigen_category = "mutated_neoantigen"
+                if not epitope_org:
+                    epitope_org = "Homo sapiens"
+                    epitope_org_iri = HUMAN_TAXON_IRI
+                if imp_hit["donor_id"]:
+                    donor_id = imp_hit["donor_id"]
+                if not host_mhc_genotype and imp_hit["host_mhc_genotype"]:
+                    host_mhc_genotype = imp_hit["host_mhc_genotype"]
+                    host_mhc_genotype_prov = imp_hit["host_mhc_genotype_provenance"]
+                if not disease_raw and imp_hit["disease_context"]:
+                    disease_raw = imp_hit["disease_context"]
+        elif not wt_peptide and (
+            metadata["cedar_present"] or antigen_origin == "somatic_neoantigen"
+        ):
+            g_hit = (enrichment.get("gartner_wt_by_peptide") or {}).get(peptide)
+            if g_hit is not None:
+                g_wt, g_pos, g_type, g_ed, g_aa = g_hit
+                wt_peptide = g_wt
+                wt_prov = "author_reported_wt_counterpart"
+                mut_pos = g_pos
+                mut_type = g_type
+                edit_dist = g_ed
+                if not cedar_mutation and g_aa:
+                    cedar_mutation = g_aa
+                if antigen_origin == "unknown":
+                    antigen_origin = "somatic_neoantigen"
+                    antigen_origin_basis = "external_source_curated"
+
+    mhc_status = (
+        "single_allele_experimental_restriction_evidence"
+        if resolved_mhc.experimental_mhc_allele is not None
+        else "predicted_restriction_only"
+        if resolved_mhc.is_predicted_restriction
+        else resolved_mhc.mhc_allele_set_provenance
+    )
+    mhc_domains = resolve_mhc_construct_domains(
+        host_name=metadata["host_name"],
+        apc_name=metadata["apc_name"],
+        mhc_species=resolved_mhc.mhc_species,
+        host_species=host_species,
+        mhc_class=metadata["reported_mhc_class"],
+    )
+    effector_receptor = classify_effector_receptor_family(
+        effector_cell_name=metadata["effector_cell_name"],
+        effector_tcr_name=tcr_name,
+        effector_culture_condition=metadata["effector_culture_condition"],
+        assay_method=metadata["assay_method"],
+        response_measured=metadata["response_measured"],
+        reported_mhc_name=cells["MHC Restriction | Name"],
+    )
+    coreceptor, receptor_gene = resolve_canonical_coreceptor(
+        effector_receptor_family=effector_receptor,
+        effector_cell_name=metadata["effector_cell_name"],
+        effector_tcr_name=tcr_name,
+        effector_culture_condition=metadata["effector_culture_condition"],
+        assay_method=metadata["assay_method"],
+        response_measured=metadata["response_measured"],
+    )
+    antigen_delivery = classify_antigen_delivery(
+        assay_family=family,
+        antigen_delivery_mode=delivery_mode,
+    )
+    culture_protocol = classify_culture_protocol(
+        repertoire_type=repertoire_type,
+        in_vitro_process_raw=in_vitro_raw,
+        in_vitro_process_type=in_vitro_norm,
+        effector_culture_condition=metadata["effector_culture_condition"],
+    )
+    in_vivo_exposure = classify_in_vivo_exposure(in_vivo_norm)
+    apc_context = classify_apc_context(
+        assay_family=family,
+        apc_lineage=apc_lineage,
+        apc_name=metadata["apc_name"],
+    )
+    return {
+        "example_id": f"iedb:tcell:{metadata['source_assay_id']}",
+        "example_unit": "assay",
+        "task": TASK,
+        "target_value": target_value,
+        "ordinal_intensity": ordinal_label,
+        "ordinal_intensity_rank": ordinal_rank,
+        "source_qualitative_result": metadata["qualitative_measurement"],
+        "label_consistency_status": (
+            "agrees_with_reported_subject_count"
+            if n_positive is not None
+            else "subject_count_not_reported"
+        ),
+        "peptide": peptide,
+        "wt_peptide": wt_peptide,
+        "wt_peptide_provenance": wt_prov,
+        "cedar_mutation_raw": cedar_mutation,
+        "mutation_position": mut_pos,
+        "mutation_type": mut_type,
+        "wt_edit_distance": edit_dist,
+        "antigen_format": (
+            "direct_linear_peptide"
+            if metadata["antigen_object_type"] == "Linear peptide"
+            and cells["Assay Antigen | Epitope Relation"] == "Epitope"
+            and cells["Assay Antigen | Name"] == peptide
+            else "indirect_or_processed_antigen"
+        ),
+        "antigen_delivery_mode": delivery_mode,
+        "antigen_delivery": antigen_delivery,
+        "antigen_category": antigen_category,
+        "antigen_origin": antigen_origin,
+        "antigen_origin_basis": antigen_origin_basis,
+        "epitope_source_organism": epitope_org,
+        "epitope_source_organism_iri": epitope_org_iri,
+        "assay_family": family,
+        "immunogenicity_modality": modality,
+        "cytokine_or_readout": readout,
+        "assay_method": metadata["assay_method"],
+        "response_measured": metadata["response_measured"],
+        "quantitative_value": _parse_optional_float(metadata["quantitative_measurement"]),
+        "quantitative_measurement": metadata["quantitative_measurement"],
+        "measurement_inequality": metadata["measurement_inequality"],
+        "measurement_units": metadata["measurement_units"],
+        "n_subjects_tested": n_tested,
+        "n_subjects_positive": n_positive,
+        "reported_response_frequency_pct": _parse_optional_float(
+            cells.get("Assay | Response Frequency (%)", "")
+        ),
+        "in_vivo_process_type": in_vivo_norm,
+        "in_vivo_process_type_raw": in_vivo_raw,
+        "in_vivo_exposure": in_vivo_exposure,
+        "disease_context": disease_raw,
+        "in_vitro_process_type": in_vitro_norm,
+        "in_vitro_process_type_raw": in_vitro_raw,
+        "culture_protocol": culture_protocol,
+        "effector_repertoire_type": repertoire_type,
+        "effector_tcr_name": tcr_name,
+        "effector_cell_name": metadata["effector_cell_name"],
+        "effector_culture_condition": metadata["effector_culture_condition"],
+        "apc_lineage": apc_lineage,
+        "apc_context": apc_context,
+        "apc_name": metadata["apc_name"],
+        "apc_culture_condition": metadata["apc_culture_condition"],
+        "mhc_allele": resolved_mhc.experimental_mhc_allele,
+        "mhc_allele_set": resolved_mhc.mhc_allele_set,
+        "mhc_allele_set_size": resolved_mhc.mhc_allele_set_size,
+        "mhc_allele_cardinality": resolved_mhc.mhc_allele_cardinality,
+        "mhc_allele_set_provenance": resolved_mhc.mhc_allele_set_provenance,
+        "reported_mhc_name": cells["MHC Restriction | Name"],
+        "reported_mhc_class": metadata["reported_mhc_class"],
+        "restriction_evidence_code": metadata["restriction_evidence_code"],
+        "mhc_assignment_status": mhc_status,
+        "is_predicted_restriction": resolved_mhc.is_predicted_restriction,
+        "mhc_species": resolved_mhc.mhc_species,
+        "host_species": host_species,
+        "is_chimeric_mhc_host": resolved_mhc.is_chimeric_mhc_host,
+        "mhc_construct_id": mhc_domains.construct_id,
+        "mhc_groove_species": mhc_domains.mhc_groove_species,
+        "mhc_stalk_species": mhc_domains.mhc_stalk_species,
+        "mhc_stalk_allele": mhc_domains.mhc_stalk_allele,
+        "b2m_species": mhc_domains.b2m_species,
+        "is_chimeric_stalk": mhc_domains.is_chimeric_stalk,
+        "effector_species": host_species,
+        "effector_receptor_family": effector_receptor,
+        "coreceptor": coreceptor,
+        "receptor_gene": receptor_gene,
+        "host_name": metadata["host_name"],
+        "host_mhc_genotype": host_mhc_genotype,
+        "host_mhc_genotype_provenance": host_mhc_genotype_prov,
+        "donor_id": donor_id,
+        "pmhc_binding_confirmed": None,
+        "source_assay_id": metadata["source_assay_id"],
+        "source_dataset": "IEDB",
+        "source_reference_id": metadata["source_reference_id"],
+        "reference_pmid": metadata["reference_pmid"],
+        "study_group_id": metadata["source_reference_id"],
+        "cedar_present": metadata["cedar_present"],
+    }
+
+
 def _parse_optional_int(value: str) -> tuple[int | None, bool]:
     if not value:
         return None, True
@@ -663,8 +1620,40 @@ def iter_tcell_immunogenicity_assays(
     catalog_path=None,
     source_verification_mode: str = "pinned",
     reconciliation_out: dict | None = None,
+    external_sources_dir=None,
+    improve_path=None,
+    jci_mcc_path=None,
+    gartner_training_path=None,
+    gartner_testing_path=None,
+    verify_external_pins: bool = True,
 ) -> Iterator[dict]:
     """Yield enriched, multi-modality, multi-species T-cell immunogenicity rows."""
+    external_rows: list[dict] = []
+    enrichment: dict | None = None
+    if any(
+        p is not None
+        for p in (
+            external_sources_dir,
+            improve_path,
+            jci_mcc_path,
+            gartner_training_path,
+            gartner_testing_path,
+        )
+    ):
+        from .tcell_sources import load_external_tcell_datasets
+
+        external_rows, enrichment = load_external_tcell_datasets(
+            external_sources_dir,
+            improve_path=improve_path,
+            jci_mcc_path=jci_mcc_path,
+            gartner_training_path=gartner_training_path,
+            gartner_testing_path=gartner_testing_path,
+            verify_pin=verify_external_pins,
+        )
+
+    seen_pmid_pep_mhc_target: set[tuple[str, str, str, bool]] = set()
+    seen_pep_target: set[tuple[str, bool]] = set()
+
     for metadata, cells in _iter_assays_with_cells(
         iedb_path=iedb_path,
         cedar_path=cedar_path,
@@ -713,176 +1702,54 @@ def iter_tcell_immunogenicity_assays(
         if n_positive is not None and target_value != (n_positive > 0):
             continue
 
-        ordinal_label, ordinal_rank = _ORDINAL_RANK[metadata["qualitative_measurement"]]
-        modality, readout = classify_immunogenicity_modality(
-            family, metadata["assay_method"], metadata["response_measured"]
-        )
-        in_vivo_raw = cells.get("1st in vivo Process | Process Type", "")
-        disease_raw = cells.get("1st in vivo Process | Disease", "")
-        in_vivo_norm = classify_in_vivo_process(in_vivo_raw, disease_raw)
-        in_vitro_raw = metadata["in_vitro_process_type"]
-        in_vitro_norm = classify_in_vitro_process(in_vitro_raw)
-        tcr_name = cells.get("Effector Cell | TCR Name", "")
-        repertoire_type = classify_effector_repertoire(
-            tcr_name, metadata["effector_cell_name"], metadata["effector_culture_condition"]
-        )
-        delivery_mode = classify_antigen_delivery_mode(
-            metadata["antigen_object_type"],
-            cells["Assay Antigen | Epitope Relation"],
-            metadata["apc_culture_condition"],
-        )
-        apc_lineage = classify_apc_lineage(metadata["apc_name"])
-        cedar_mutation = cells.get("CEDAR::Epitope | Mutation", "")
-        wt_peptide, wt_prov = _derive_wt_peptide(
-            peptide,
-            cedar_mutation=cedar_mutation,
-            start_pos=cells.get("Epitope | Starting Position", ""),
-            end_pos=cells.get("Epitope | Ending Position", ""),
-            related_object=cells.get("Epitope | Related Object", ""),
-        )
-        antigen_category = classify_antigen_category(
-            cedar_present=metadata["cedar_present"],
-            cedar_mutation=cedar_mutation,
-            epitope_origin_iri=cells["Epitope | Source Organism IRI"],
-            epitope_organism=cells.get("Epitope | Source Organism", ""),
-            in_vivo_category=in_vivo_norm,
-            disease_context=disease_raw,
-        )
-        mhc_status = (
-            "single_allele_experimental_restriction_evidence"
-            if resolved_mhc.experimental_mhc_allele is not None
-            else "predicted_restriction_only"
-            if resolved_mhc.is_predicted_restriction
-            else resolved_mhc.mhc_allele_set_provenance
-        )
-        mhc_domains = resolve_mhc_construct_domains(
-            host_name=metadata["host_name"],
-            apc_name=metadata["apc_name"],
-            mhc_species=resolved_mhc.mhc_species,
+        row = _build_iedb_immunogenicity_row(
+            metadata,
+            cells,
+            resolved_mhc=resolved_mhc,
             host_species=host_species,
-            mhc_class=metadata["reported_mhc_class"],
+            n_tested=n_tested,
+            n_positive=n_positive,
+            target_value=target_value,
+            enrichment=enrichment,
         )
-        effector_receptor = classify_effector_receptor_family(
-            effector_cell_name=metadata["effector_cell_name"],
-            effector_tcr_name=tcr_name,
-            effector_culture_condition=metadata["effector_culture_condition"],
-            assay_method=metadata["assay_method"],
-            response_measured=metadata["response_measured"],
-            reported_mhc_name=cells["MHC Restriction | Name"],
-        )
-        coreceptor, receptor_gene = resolve_canonical_coreceptor(
-            effector_receptor_family=effector_receptor,
-            effector_cell_name=metadata["effector_cell_name"],
-            effector_tcr_name=tcr_name,
-            effector_culture_condition=metadata["effector_culture_condition"],
-            assay_method=metadata["assay_method"],
-            response_measured=metadata["response_measured"],
-        )
-        antigen_delivery = classify_antigen_delivery(
-            assay_family=family,
-            antigen_delivery_mode=delivery_mode,
-        )
-        culture_protocol = classify_culture_protocol(
-            repertoire_type=repertoire_type,
-            in_vitro_process_raw=in_vitro_raw,
-            in_vitro_process_type=in_vitro_norm,
-            effector_culture_condition=metadata["effector_culture_condition"],
-        )
-        in_vivo_exposure = classify_in_vivo_exposure(in_vivo_norm)
-        apc_context = classify_apc_context(
-            assay_family=family,
-            apc_lineage=apc_lineage,
-            apc_name=metadata["apc_name"],
-        )
-        yield {
-            "example_id": f"iedb:tcell:{metadata['source_assay_id']}",
-            "example_unit": "assay",
-            "task": TASK,
-            "target_value": target_value,
-            "ordinal_intensity": ordinal_label,
-            "ordinal_intensity_rank": ordinal_rank,
-            "source_qualitative_result": metadata["qualitative_measurement"],
-            "label_consistency_status": (
-                "agrees_with_reported_subject_count"
-                if n_positive is not None
-                else "subject_count_not_reported"
-            ),
-            "peptide": peptide,
-            "wt_peptide": wt_peptide,
-            "wt_peptide_provenance": wt_prov,
-            "cedar_mutation_raw": cedar_mutation,
-            "antigen_format": (
-                "direct_linear_peptide"
-                if metadata["antigen_object_type"] == "Linear peptide"
-                and cells["Assay Antigen | Epitope Relation"] == "Epitope"
-                and cells["Assay Antigen | Name"] == peptide
-                else "indirect_or_processed_antigen"
-            ),
-            "antigen_delivery_mode": delivery_mode,
-            "antigen_delivery": antigen_delivery,
-            "antigen_category": antigen_category,
-            "epitope_source_organism": cells.get("Epitope | Source Organism", ""),
-            "epitope_source_organism_iri": cells["Epitope | Source Organism IRI"],
-            "assay_family": family,
-            "immunogenicity_modality": modality,
-            "cytokine_or_readout": readout,
-            "assay_method": metadata["assay_method"],
-            "response_measured": metadata["response_measured"],
-            "quantitative_value": _parse_optional_float(metadata["quantitative_measurement"]),
-            "quantitative_measurement": metadata["quantitative_measurement"],
-            "measurement_inequality": metadata["measurement_inequality"],
-            "measurement_units": metadata["measurement_units"],
-            "n_subjects_tested": n_tested,
-            "n_subjects_positive": n_positive,
-            "reported_response_frequency_pct": _parse_optional_float(
-                cells.get("Assay | Response Frequency (%)", "")
-            ),
-            "in_vivo_process_type": in_vivo_norm,
-            "in_vivo_process_type_raw": in_vivo_raw,
-            "in_vivo_exposure": in_vivo_exposure,
-            "disease_context": disease_raw,
-            "in_vitro_process_type": in_vitro_norm,
-            "in_vitro_process_type_raw": in_vitro_raw,
-            "culture_protocol": culture_protocol,
-            "effector_repertoire_type": repertoire_type,
-            "effector_tcr_name": tcr_name,
-            "effector_cell_name": metadata["effector_cell_name"],
-            "effector_culture_condition": metadata["effector_culture_condition"],
-            "apc_lineage": apc_lineage,
-            "apc_context": apc_context,
-            "apc_name": metadata["apc_name"],
-            "apc_culture_condition": metadata["apc_culture_condition"],
-            "mhc_allele": resolved_mhc.experimental_mhc_allele,
-            "mhc_allele_set": resolved_mhc.mhc_allele_set,
-            "mhc_allele_set_size": resolved_mhc.mhc_allele_set_size,
-            "mhc_allele_cardinality": resolved_mhc.mhc_allele_cardinality,
-            "mhc_allele_set_provenance": resolved_mhc.mhc_allele_set_provenance,
-            "reported_mhc_name": cells["MHC Restriction | Name"],
-            "reported_mhc_class": metadata["reported_mhc_class"],
-            "restriction_evidence_code": metadata["restriction_evidence_code"],
-            "mhc_assignment_status": mhc_status,
-            "is_predicted_restriction": resolved_mhc.is_predicted_restriction,
-            "mhc_species": resolved_mhc.mhc_species,
-            "host_species": host_species,
-            "is_chimeric_mhc_host": resolved_mhc.is_chimeric_mhc_host,
-            "mhc_construct_id": mhc_domains.construct_id,
-            "mhc_groove_species": mhc_domains.mhc_groove_species,
-            "mhc_stalk_species": mhc_domains.mhc_stalk_species,
-            "mhc_stalk_allele": mhc_domains.mhc_stalk_allele,
-            "b2m_species": mhc_domains.b2m_species,
-            "is_chimeric_stalk": mhc_domains.is_chimeric_stalk,
-            "effector_species": host_species,
-            "effector_receptor_family": effector_receptor,
-            "coreceptor": coreceptor,
-            "receptor_gene": receptor_gene,
-            "host_name": metadata["host_name"],
-            "source_assay_id": metadata["source_assay_id"],
-            "source_dataset": "IEDB",
-            "source_reference_id": metadata["source_reference_id"],
-            "reference_pmid": metadata["reference_pmid"],
-            "study_group_id": metadata["source_reference_id"],
-            "cedar_present": metadata["cedar_present"],
-        }
+        if external_rows:
+            seen_pmid_pep_mhc_target.add(
+                (row["reference_pmid"], row["peptide"], row["mhc_allele"] or "", target_value)
+            )
+            seen_pep_target.add((row["peptide"], target_value))
+        yield row
+
+    for ext_row in external_rows:
+        if not _species_matches(
+            species_filter,
+            host_species=ext_row["host_species"],
+            mhc_species=ext_row["mhc_species"],
+        ):
+            continue
+        if _is_external_row_deduplicated(
+            ext_row,
+            seen_pmid_pep_mhc_target=seen_pmid_pep_mhc_target,
+            seen_pep_target=seen_pep_target,
+        ):
+            continue
+        yield ext_row
+
+
+def _is_external_row_deduplicated(
+    ext_row: dict,
+    *,
+    seen_pmid_pep_mhc_target: set[tuple[str, str, str, bool]],
+    seen_pep_target: set[tuple[str, bool]],
+) -> bool:
+    src = ext_row["source_dataset"]
+    if src == "GARTNER_2021_NCI":
+        return (ext_row["peptide"], bool(ext_row["target_value"])) in seen_pep_target
+    return (
+        ext_row["reference_pmid"],
+        ext_row["peptide"],
+        ext_row["mhc_allele"] or "",
+        bool(ext_row["target_value"]),
+    ) in seen_pmid_pep_mhc_target
 
 
 def write_tcell_immunogenicity_bundle(
@@ -895,6 +1762,12 @@ def write_tcell_immunogenicity_bundle(
     catalog_path=None,
     batch_size: int = 25000,
     source_verification_mode: str = "pinned",
+    external_sources_dir=None,
+    improve_path=None,
+    jci_mcc_path=None,
+    gartner_training_path=None,
+    gartner_testing_path=None,
+    verify_external_pins: bool = True,
 ) -> dict:
     """Write multi-modality cellular immunogenicity + separate TCR-pMHC biophysics tables."""
     if batch_size < 1:
@@ -909,6 +1782,31 @@ def write_tcell_immunogenicity_bundle(
     destination.parent.mkdir(parents=True, exist_ok=True)
     catalog = load_curation_yaml(catalog_path or CATALOG_PATH)
     reconciliation: dict = {}
+
+    external_rows: list[dict] = []
+    enrichment: dict | None = None
+    external_datasets_loaded: list[str] = []
+    if any(
+        p is not None
+        for p in (
+            external_sources_dir,
+            improve_path,
+            jci_mcc_path,
+            gartner_training_path,
+            gartner_testing_path,
+        )
+    ):
+        from .tcell_sources import load_external_tcell_datasets
+
+        external_rows, enrichment = load_external_tcell_datasets(
+            external_sources_dir,
+            improve_path=improve_path,
+            jci_mcc_path=jci_mcc_path,
+            gartner_training_path=gartner_training_path,
+            gartner_testing_path=gartner_testing_path,
+            verify_pin=verify_external_pins,
+        )
+        external_datasets_loaded = list(enrichment.get("datasets_loaded") or ())
 
     with tempfile.TemporaryDirectory(prefix=f".{destination.name}-", dir=destination.parent) as tmp:
         staging = Path(tmp)
@@ -926,8 +1824,39 @@ def write_tcell_immunogenicity_bundle(
         cardinality_counts = Counter()
         repertoire_counts = Counter()
         receptor_counts = Counter()
+        origin_counts = Counter()
         exclusion_counts = Counter()
+        external_source_counts: dict[str, Counter] = defaultdict(Counter)
         studies: set[str] = set()
+        seen_pmid_pep_mhc_target: set[tuple[str, str, str, bool]] = set()
+        seen_pep_target: set[tuple[str, bool]] = set()
+
+        def _record_training_row(example: dict) -> None:
+            nonlocal training_writer
+            training_rows.append(example)
+            counts["n_training_examples"] += 1
+            counts["n_positive_examples"] += int(bool(example["target_value"]))
+            counts["n_examples_with_experimental_mhc"] += int(example["mhc_allele"] is not None)
+            counts["n_examples_with_mhc_allele_set"] += int(
+                (example["mhc_allele_set_size"] or 0) > 0
+            )
+            counts["n_chimeric_mhc_host_examples"] += int(bool(example["is_chimeric_mhc_host"]))
+            counts["n_chimeric_stalk_examples"] += int(bool(example["is_chimeric_stalk"]))
+            counts["n_examples_with_wt_peptide"] += int(bool(example["wt_peptide"]))
+            counts["n_examples_with_host_mhc_genotype"] += int(bool(example["host_mhc_genotype"]))
+            modality = example["immunogenicity_modality"]
+            modality_counts[modality]["n_examples"] += 1
+            modality_counts[modality]["n_positive_examples"] += int(bool(example["target_value"]))
+            species_counts[example["host_species"] or "unknown"] += 1
+            cardinality_counts[example["mhc_allele_cardinality"]] += 1
+            repertoire_counts[example["effector_repertoire_type"]] += 1
+            receptor_counts[example["effector_receptor_family"]] += 1
+            origin_counts[example["antigen_origin"]] += 1
+            studies.add(example["study_group_id"])
+            if len(training_rows) >= batch_size:
+                training_writer = _flush(
+                    training_writer, training_path, training_rows, IMMUNOGENICITY_SCHEMA
+                )
 
         try:
             for metadata, cells in _iter_assays_with_cells(
@@ -1057,170 +1986,53 @@ def write_tcell_immunogenicity_bundle(
                     continue
 
                 assert resolved_mhc is not None
-                ordinal_label, ordinal_rank = _ORDINAL_RANK[metadata["qualitative_measurement"]]
-                modality, readout = classify_immunogenicity_modality(
-                    family, metadata["assay_method"], metadata["response_measured"]
-                )
-                in_vivo_raw = cells.get("1st in vivo Process | Process Type", "")
-                disease_raw = cells.get("1st in vivo Process | Disease", "")
-                in_vivo_norm = classify_in_vivo_process(in_vivo_raw, disease_raw)
-                in_vitro_raw = metadata["in_vitro_process_type"]
-                in_vitro_norm = classify_in_vitro_process(in_vitro_raw)
-                tcr_name = cells.get("Effector Cell | TCR Name", "")
-                repertoire_type = classify_effector_repertoire(
-                    tcr_name, metadata["effector_cell_name"], metadata["effector_culture_condition"]
-                )
-                delivery_mode = classify_antigen_delivery_mode(
-                    metadata["antigen_object_type"],
-                    cells["Assay Antigen | Epitope Relation"],
-                    metadata["apc_culture_condition"],
-                )
-                apc_lineage = classify_apc_lineage(metadata["apc_name"])
-                cedar_mutation = cells.get("CEDAR::Epitope | Mutation", "")
-                wt_peptide, wt_prov = _derive_wt_peptide(
-                    peptide,
-                    cedar_mutation=cedar_mutation,
-                    start_pos=cells.get("Epitope | Starting Position", ""),
-                    end_pos=cells.get("Epitope | Ending Position", ""),
-                    related_object=cells.get("Epitope | Related Object", ""),
-                )
-                antigen_category = classify_antigen_category(
-                    cedar_present=metadata["cedar_present"],
-                    cedar_mutation=cedar_mutation,
-                    epitope_origin_iri=cells["Epitope | Source Organism IRI"],
-                    epitope_organism=cells.get("Epitope | Source Organism", ""),
-                    in_vivo_category=in_vivo_norm,
-                    disease_context=disease_raw,
-                )
-                mhc_status = (
-                    "single_allele_experimental_restriction_evidence"
-                    if resolved_mhc.experimental_mhc_allele is not None
-                    else "predicted_restriction_only"
-                    if resolved_mhc.is_predicted_restriction
-                    else resolved_mhc.mhc_allele_set_provenance
-                )
-                mhc_domains = resolve_mhc_construct_domains(
-                    host_name=metadata["host_name"],
-                    apc_name=metadata["apc_name"],
-                    mhc_species=resolved_mhc.mhc_species,
+                example = _build_iedb_immunogenicity_row(
+                    metadata,
+                    cells,
+                    resolved_mhc=resolved_mhc,
                     host_species=host_species,
-                    mhc_class=metadata["reported_mhc_class"],
+                    n_tested=n_tested,
+                    n_positive=n_positive,
+                    target_value=target_value,
+                    enrichment=enrichment,
                 )
-                effector_receptor = classify_effector_receptor_family(
-                    effector_cell_name=metadata["effector_cell_name"],
-                    effector_tcr_name=tcr_name,
-                    effector_culture_condition=metadata["effector_culture_condition"],
-                    assay_method=metadata["assay_method"],
-                    response_measured=metadata["response_measured"],
-                    reported_mhc_name=cells["MHC Restriction | Name"],
-                )
-                example = {
-                    "example_id": f"iedb:tcell:{metadata['source_assay_id']}",
-                    "example_unit": "assay",
-                    "task": TASK,
-                    "target_value": target_value,
-                    "ordinal_intensity": ordinal_label,
-                    "ordinal_intensity_rank": ordinal_rank,
-                    "source_qualitative_result": metadata["qualitative_measurement"],
-                    "label_consistency_status": (
-                        "agrees_with_reported_subject_count"
-                        if n_positive is not None
-                        else "subject_count_not_reported"
-                    ),
-                    "peptide": peptide,
-                    "wt_peptide": wt_peptide,
-                    "wt_peptide_provenance": wt_prov,
-                    "cedar_mutation_raw": cedar_mutation,
-                    "antigen_format": (
-                        "direct_linear_peptide"
-                        if metadata["antigen_object_type"] == "Linear peptide"
-                        and cells["Assay Antigen | Epitope Relation"] == "Epitope"
-                        and cells["Assay Antigen | Name"] == peptide
-                        else "indirect_or_processed_antigen"
-                    ),
-                    "antigen_delivery_mode": delivery_mode,
-                    "antigen_category": antigen_category,
-                    "epitope_source_organism": cells.get("Epitope | Source Organism", ""),
-                    "epitope_source_organism_iri": cells["Epitope | Source Organism IRI"],
-                    "assay_family": family,
-                    "immunogenicity_modality": modality,
-                    "cytokine_or_readout": readout,
-                    "assay_method": metadata["assay_method"],
-                    "response_measured": metadata["response_measured"],
-                    "quantitative_value": _parse_optional_float(
-                        metadata["quantitative_measurement"]
-                    ),
-                    "quantitative_measurement": metadata["quantitative_measurement"],
-                    "measurement_inequality": metadata["measurement_inequality"],
-                    "measurement_units": metadata["measurement_units"],
-                    "n_subjects_tested": n_tested,
-                    "n_subjects_positive": n_positive,
-                    "reported_response_frequency_pct": _parse_optional_float(
-                        cells.get("Assay | Response Frequency (%)", "")
-                    ),
-                    "in_vivo_process_type": in_vivo_norm,
-                    "in_vivo_process_type_raw": in_vivo_raw,
-                    "disease_context": disease_raw,
-                    "in_vitro_process_type": in_vitro_norm,
-                    "in_vitro_process_type_raw": in_vitro_raw,
-                    "effector_repertoire_type": repertoire_type,
-                    "effector_tcr_name": tcr_name,
-                    "effector_cell_name": metadata["effector_cell_name"],
-                    "effector_culture_condition": metadata["effector_culture_condition"],
-                    "apc_lineage": apc_lineage,
-                    "apc_name": metadata["apc_name"],
-                    "apc_culture_condition": metadata["apc_culture_condition"],
-                    "mhc_allele": resolved_mhc.experimental_mhc_allele,
-                    "mhc_allele_set": resolved_mhc.mhc_allele_set,
-                    "mhc_allele_set_size": resolved_mhc.mhc_allele_set_size,
-                    "mhc_allele_cardinality": resolved_mhc.mhc_allele_cardinality,
-                    "mhc_allele_set_provenance": resolved_mhc.mhc_allele_set_provenance,
-                    "reported_mhc_name": cells["MHC Restriction | Name"],
-                    "reported_mhc_class": metadata["reported_mhc_class"],
-                    "restriction_evidence_code": metadata["restriction_evidence_code"],
-                    "mhc_assignment_status": mhc_status,
-                    "is_predicted_restriction": resolved_mhc.is_predicted_restriction,
-                    "mhc_species": resolved_mhc.mhc_species,
-                    "host_species": host_species,
-                    "is_chimeric_mhc_host": resolved_mhc.is_chimeric_mhc_host,
-                    "mhc_construct_id": mhc_domains.construct_id,
-                    "mhc_groove_species": mhc_domains.mhc_groove_species,
-                    "mhc_stalk_species": mhc_domains.mhc_stalk_species,
-                    "mhc_stalk_allele": mhc_domains.mhc_stalk_allele,
-                    "b2m_species": mhc_domains.b2m_species,
-                    "is_chimeric_stalk": mhc_domains.is_chimeric_stalk,
-                    "effector_species": host_species,
-                    "effector_receptor_family": effector_receptor,
-                    "host_name": metadata["host_name"],
-                    "source_assay_id": metadata["source_assay_id"],
-                    "source_dataset": "IEDB",
-                    "source_reference_id": metadata["source_reference_id"],
-                    "reference_pmid": metadata["reference_pmid"],
-                    "study_group_id": metadata["source_reference_id"],
-                    "cedar_present": metadata["cedar_present"],
-                }
-                training_rows.append(example)
-                counts["n_training_examples"] += 1
-                counts["n_positive_examples"] += int(target_value)
-                counts["n_examples_with_experimental_mhc"] += int(
-                    resolved_mhc.experimental_mhc_allele is not None
-                )
-                counts["n_examples_with_mhc_allele_set"] += int(
-                    resolved_mhc.mhc_allele_set_size > 0
-                )
-                counts["n_chimeric_mhc_host_examples"] += int(resolved_mhc.is_chimeric_mhc_host)
-                counts["n_chimeric_stalk_examples"] += int(mhc_domains.is_chimeric_stalk)
-                modality_counts[modality]["n_examples"] += 1
-                modality_counts[modality]["n_positive_examples"] += int(target_value)
-                species_counts[host_species or "unknown"] += 1
-                cardinality_counts[resolved_mhc.mhc_allele_cardinality] += 1
-                repertoire_counts[repertoire_type] += 1
-                receptor_counts[effector_receptor] += 1
-                studies.add(example["study_group_id"])
-                if len(training_rows) >= batch_size:
-                    training_writer = _flush(
-                        training_writer, training_path, training_rows, IMMUNOGENICITY_SCHEMA
+                counts["n_iedb_training_examples"] += 1
+                if external_rows:
+                    seen_pmid_pep_mhc_target.add(
+                        (
+                            example["reference_pmid"],
+                            example["peptide"],
+                            example["mhc_allele"] or "",
+                            target_value,
+                        )
                     )
+                    seen_pep_target.add((example["peptide"], target_value))
+                _record_training_row(example)
+
+            for ext_row in external_rows:
+                counts["n_external_source_rows_loaded"] += 1
+                src_label = ext_row["source_dataset"]
+                if not _species_matches(
+                    species_filter,
+                    host_species=ext_row["host_species"],
+                    mhc_species=ext_row["mhc_species"],
+                ):
+                    external_source_counts[src_label]["n_filtered_by_species"] += 1
+                    continue
+                if _is_external_row_deduplicated(
+                    ext_row,
+                    seen_pmid_pep_mhc_target=seen_pmid_pep_mhc_target,
+                    seen_pep_target=seen_pep_target,
+                ):
+                    counts["n_external_deduplicated_against_iedb"] += 1
+                    external_source_counts[src_label]["n_deduplicated_against_iedb"] += 1
+                    continue
+                counts["n_external_training_examples"] += 1
+                external_source_counts[src_label]["n_examples"] += 1
+                external_source_counts[src_label]["n_positive_examples"] += int(
+                    bool(ext_row["target_value"])
+                )
+                _record_training_row(ext_row)
 
             if training_rows or training_writer is None:
                 training_writer = _flush(
@@ -1245,7 +2057,7 @@ def write_tcell_immunogenicity_bundle(
         }
         manifest = {
             "format": FORMAT,
-            "schema_version": 2,
+            "schema_version": SCHEMA_VERSION,
             "hitlist_version": __version__,
             "source_observed": catalog["observed"],
             "sources": (
@@ -1261,6 +2073,20 @@ def write_tcell_immunogenicity_bundle(
             ),
             "files": files,
             "n_source_assays": counts["n_source_assays"],
+            "n_iedb_training_examples": counts["n_iedb_training_examples"],
+            "n_external_source_rows_loaded": counts["n_external_source_rows_loaded"],
+            "n_external_training_examples": counts["n_external_training_examples"],
+            "n_external_deduplicated_against_iedb": counts["n_external_deduplicated_against_iedb"],
+            "external_datasets_loaded": external_datasets_loaded,
+            "external_source_counts": {
+                name: {
+                    "n_examples": value["n_examples"],
+                    "n_positive_examples": value["n_positive_examples"],
+                    "n_negative_examples": value["n_examples"] - value["n_positive_examples"],
+                    "n_deduplicated_against_iedb": value["n_deduplicated_against_iedb"],
+                }
+                for name, value in sorted(external_source_counts.items())
+            },
             "n_training_examples": counts["n_training_examples"],
             "n_positive_examples": counts["n_positive_examples"],
             "n_negative_examples": counts["n_training_examples"] - counts["n_positive_examples"],
@@ -1269,6 +2095,8 @@ def write_tcell_immunogenicity_bundle(
             "exclusion_counts": dict(sorted(exclusion_counts.items())),
             "n_examples_with_experimental_mhc": counts["n_examples_with_experimental_mhc"],
             "n_examples_with_mhc_allele_set": counts["n_examples_with_mhc_allele_set"],
+            "n_examples_with_wt_peptide": counts["n_examples_with_wt_peptide"],
+            "n_examples_with_host_mhc_genotype": counts["n_examples_with_host_mhc_genotype"],
             "n_chimeric_mhc_host_examples": counts["n_chimeric_mhc_host_examples"],
             "n_chimeric_stalk_examples": counts["n_chimeric_stalk_examples"],
             "modality_coverage": {
@@ -1279,6 +2107,7 @@ def write_tcell_immunogenicity_bundle(
                 }
                 for name, value in sorted(modality_counts.items())
             },
+            "antigen_origin_coverage": dict(sorted(origin_counts.items())),
             "host_species_coverage": dict(sorted(species_counts.items())),
             "mhc_cardinality_coverage": dict(sorted(cardinality_counts.items())),
             "repertoire_coverage": dict(sorted(repertoire_counts.items())),
@@ -1297,10 +2126,10 @@ def write_tcell_immunogenicity_bundle(
 
 
 def verify_tcell_immunogenicity_bundle(directory, *, catalog_path=None) -> dict:
-    """Verify file hashes, schemas, row counts, and source provenance of a v2 bundle."""
+    """Verify file hashes, schemas, row counts, and source provenance of a v3 bundle."""
     root = Path(directory)
     manifest = json.loads((root / "manifest.json").read_text())
-    if manifest.get("format") != FORMAT or manifest.get("schema_version") != 2:
+    if manifest.get("format") != FORMAT or manifest.get("schema_version") != SCHEMA_VERSION:
         raise ValueError("Unknown T-cell immunogenicity bundle format")
     catalog = load_curation_yaml(catalog_path or CATALOG_PATH)
     mode = manifest.get("source_verification_mode", "pinned")
@@ -1340,10 +2169,24 @@ def verify_tcell_immunogenicity_bundle(directory, *, catalog_path=None) -> dict:
         or excluded.num_rows != manifest["n_excluded_assays"]
     ):
         raise ValueError("T-cell immunogenicity bundle row count differs")
-    if training.num_rows + excluded.num_rows != manifest["n_source_assays"]:
+    n_iedb_train = int(manifest.get("n_iedb_training_examples", training.num_rows))
+    n_ext_train = int(manifest.get("n_external_training_examples", 0))
+    if n_iedb_train + n_ext_train != training.num_rows:
+        raise ValueError("T-cell immunogenicity IEDB + external training row counts disagree")
+    if n_iedb_train + excluded.num_rows != manifest["n_source_assays"]:
         raise ValueError("T-cell immunogenicity routing omitted source assays")
     if any(fam == "tcr_pmhc_biophysics" for fam in training.column("assay_family").to_pylist()):
         raise ValueError("Non-cellular biophysics rows leaked into cellular training.parquet")
+    bad_origins = set(training.column("antigen_origin").to_pylist()) - ANTIGEN_ORIGIN_VALUES
+    if bad_origins:
+        raise ValueError(
+            f"Invalid antigen_origin values in training.parquet: {sorted(bad_origins)}"
+        )
+    bad_mut_types = set(training.column("mutation_type").to_pylist()) - MUTATION_TYPE_VALUES
+    if bad_mut_types:
+        raise ValueError(
+            f"Invalid mutation_type values in training.parquet: {sorted(bad_mut_types)}"
+        )
     return manifest
 
 
@@ -1353,6 +2196,7 @@ def main():
     parser.add_argument("--species", default="all")
     parser.add_argument("--iedb", type=Path)
     parser.add_argument("--cedar", type=Path)
+    parser.add_argument("--external-sources-dir", type=Path)
     parser.add_argument(
         "--verification-mode",
         choices=sorted(SOURCE_VERIFICATION_MODES),
@@ -1364,6 +2208,7 @@ def main():
         species_filter=args.species,
         iedb_path=args.iedb,
         cedar_path=args.cedar,
+        external_sources_dir=args.external_sources_dir,
         source_verification_mode=args.verification_mode,
     )
     print(
@@ -1372,6 +2217,7 @@ def main():
                 key: manifest[key]
                 for key in (
                     "n_training_examples",
+                    "n_external_training_examples",
                     "n_biophysics_assays",
                     "n_examples_with_mhc_allele_set",
                 )
