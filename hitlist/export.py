@@ -1410,15 +1410,27 @@ def apply_winners_vectorized(
         obs.loc[mask, col] = cur_arr
 
 
+_FAMILY_TO_INSTRUMENT_TYPE: dict[str, str] = {
+    "orbitrap": "Orbitrap",
+    "timstof": "timsTOF",
+    "tof": "TOF",
+    "qqq": "QqQ",
+    "maldi": "MALDI",
+    "fticr": "FTICR",
+    "ion_trap": "IonTrap",
+    "mixed": "Mixed",
+}
+
+
 def _classify_instrument(instrument: str) -> str:
-    """Return a broad instrument category from a specific model string."""
-    if not instrument:
+    """Return a broad instrument category derived from :func:`classify_instrument_family` (#1406)."""
+    if not instrument or not str(instrument).strip():
         return ""
-    low = instrument.lower()
-    for pattern, category in _INSTRUMENT_TYPE_MAP:
-        if pattern in low:
-            return category
-    return instrument  # return raw value if no match
+    family = classify_instrument_family(instrument)
+    mapped = _FAMILY_TO_INSTRUMENT_TYPE.get(family)
+    if mapped is not None:
+        return mapped
+    return instrument  # preserve raw value when unmapped ("other")
 
 
 def _acq_record(primary: dict, fallback: dict) -> dict | None:

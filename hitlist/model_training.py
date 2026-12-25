@@ -706,6 +706,13 @@ def _prepare_quantitative_binding_task(
                 "limit_scope",
                 "lod_scope",
                 "lloq_scope",
+                # Preserve peptide modification identity & chemistry status (#1402).
+                "has_ptm",
+                "peptide_modifications",
+                "peptide_modifications_raw",
+                "iedb_modifications",
+                "iedb_modified_residues",
+                "peptide_chemistry_status",
             )
         )
         if c in qualified.columns
@@ -1192,6 +1199,31 @@ def _prepare_quantitative_binding_task(
         if "measurement_inequality" in qualified.columns
         else ""
     )
+    # Preserve explicit chemistry status on modified binding/stability rows (#1402).
+    has_ptm_acc = (
+        acc_src["has_ptm"].astype("boolean").fillna(False)
+        if "has_ptm" in acc_src.columns
+        else pd.Series(False, index=acc_src.index, dtype="boolean")
+    )
+    has_mods_acc = (
+        acc_src["peptide_modifications"].astype("string").fillna("").str.strip().ne("")
+        if "peptide_modifications" in acc_src.columns
+        else pd.Series(False, index=acc_src.index, dtype=bool)
+    )
+    is_mod_row = has_ptm_acc.to_numpy(dtype=bool) | has_mods_acc.to_numpy(dtype=bool)
+    if is_mod_row.any():
+        if "peptide_chemistry_status" not in acc_src.columns:
+            acc_src["peptide_chemistry_status"] = pd.Series(
+                pd.NA, index=acc_src.index, dtype="string"
+            )
+            if "peptide_chemistry_status" not in accepted_columns:
+                accepted_columns.append("peptide_chemistry_status")
+        chem_s = acc_src["peptide_chemistry_status"].astype("string")
+        fill_mod_chem = (chem_s.isna() | chem_s.fillna("").str.strip().eq("")) & is_mod_row
+        if fill_mod_chem.any():
+            acc_src["peptide_chemistry_status"] = chem_s.mask(
+                fill_mod_chem, "reported_modified_peptide"
+            )
     from .schema_conventions import (
         NULLABLE_BOOLEAN_TRAINING_COLUMNS,
         coerce_nullable_boolean_series,

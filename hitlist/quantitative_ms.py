@@ -1431,6 +1431,9 @@ def _apply_shotgun_metadata_defaults(out: pd.DataFrame) -> None:
                         ser.loc[fill_mask] = reg_val
         out[bool_col] = ser
 
+    # Project nullable is_match_between_runs consistently from ms_id_evidence (#1295).
+    project_match_between_runs_flag(out)
+
     # Backfill n_supporting_psms on psm_count rows where exact non-negative integer count is known.
     psm_na = out["n_supporting_psms"].isna()
     if psm_na.any():
@@ -1448,6 +1451,31 @@ def _apply_shotgun_metadata_defaults(out: pd.DataFrame) -> None:
                 out.loc[fill_idx, "n_supporting_psms"] = pd.Series(
                     vals[exact_nonneg].astype("int64"), index=fill_idx, dtype="Int64"
                 )
+
+
+def project_match_between_runs_flag(out: pd.DataFrame) -> None:
+    """Project nullable ``is_match_between_runs`` consistently from ``ms_id_evidence`` (#1295).
+
+    Preserves explicit booleans and keeps ``is_imputed`` strictly separate:
+    - ``ms_id_evidence == "match_between_runs"`` -> ``True``
+    - ``ms_id_evidence in {"msms", "dia_library"}`` -> ``False``
+    - ``unreported``, ``msms_and_mbr``, or blank -> stays ``<NA>`` (unknown)
+    """
+    if out.empty or "ms_id_evidence" not in out.columns:
+        return
+    if "is_match_between_runs" not in out.columns:
+        out["is_match_between_runs"] = pd.Series(pd.NA, index=out.index, dtype="boolean")
+    ser = _coerce_nullable_bool_series(out["is_match_between_runs"])
+    na_mask = ser.isna()
+    if na_mask.any():
+        ev = out["ms_id_evidence"].astype("string").fillna("").str.strip().str.lower()
+        fill_true = na_mask & ev.isin({"match_between_runs", "mbr"})
+        if fill_true.any():
+            ser.loc[fill_true] = True
+        fill_false = na_mask & ev.isin({"msms", "dia_library"})
+        if fill_false.any():
+            ser.loc[fill_false] = False
+    out["is_match_between_runs"] = ser
 
 
 def derive_quant_metric(
@@ -1520,7 +1548,7 @@ def derive_quant_evidence_type(
     if is_imputed is True:
         return "imputed"
     ev = str(ms_id_evidence or "").strip().lower()
-    if is_match_between_runs is True or ev == "mbr":
+    if is_match_between_runs is True or ev in {"mbr", "match_between_runs"}:
         return "mbr_transfer"
     acq = str(acquisition_mode or "").strip().lower()
     qm = str(quantification_method or "").strip().lower()
@@ -6231,14 +6259,24 @@ def parse_kaur_2023_b44_tapasin(source_dir: str | Path) -> pd.DataFrame:
     accession = ";".join(reg.get("source_accessions") or ("PXD046825", "PMC10592002"))
     conflict_note = str(reg.get("source_conflict_note") or "").strip()
 
-    # Map run stems -> (condition_id, control_condition_id, allele, label, eligibility)
-    run_map: dict[str, tuple[str, str, str, str, str]] = {}
+    # Map run stems -> (condition_id, control_condition_id, allele, label, eligibility, comparisons)
+    # Preserve both author-defined 6-run comparative sheets without duplicating observations (#1229).
+    run_map: dict[str, tuple[str, str, str, str, str, list[str]]] = {}
     if legend_path.is_file():
         wb = openpyxl.load_workbook(legend_path, read_only=True, data_only=True)
         try:
             for sname in wb.sheetnames:
-                is_extra = "additional" in sname.lower()
+                low_sn = sname.lower()
+                is_extra = "additional" in low_sn
                 elig = "excluded_batch_per_author_legend" if is_extra else "admitted"
+                if is_extra:
+                    comp_id = ""
+                elif "tpn-ko" in low_sn or "tpn_ko" in low_sn:
+                    comp_id = "kaur_2023_b4405_tpn_ko"
+                elif "4402" in low_sn or "44:02" in low_sn:
+                    comp_id = "kaur_2023_b4405_vs_b4402"
+                else:
+                    comp_id = re.sub(r"[^a-z0-9]+", "_", low_sn).strip("_")
                 ws = wb[sname]
                 rows_grid = [r for r in ws.iter_rows(values_only=True) if any(r)]
                 if len(rows_grid) < 3:
@@ -6251,7 +6289,7 @@ def parse_kaur_2023_b44_tapasin(source_dir: str | Path) -> pd.DataFrame:
                             continue
                         hdr = col_headers[c_idx]
                         if "TPN-KO" in hdr:
-                            spec = (
+                            base_spec = (
                                 "lcl721_221_b4405_tpn_ko",
                                 "lcl721_221_b4405_wt",
                                 "HLA-B*44:05",
@@ -6259,7 +6297,7 @@ def parse_kaur_2023_b44_tapasin(source_dir: str | Path) -> pd.DataFrame:
                                 elig,
                             )
                         elif "44:02" in hdr:
-                            spec = (
+                            base_spec = (
                                 "lcl721_221_b4402_wt",
                                 "lcl721_221_b4405_wt",
                                 "HLA-B*44:02",
@@ -6267,18 +6305,25 @@ def parse_kaur_2023_b44_tapasin(source_dir: str | Path) -> pd.DataFrame:
                                 elig,
                             )
                         else:
-                            spec = (
+                            base_spec = (
                                 "lcl721_221_b4405_wt",
                                 "",
                                 "HLA-B*44:05",
                                 "721.221 B*44:05 WT",
                                 elig,
                             )
-                        # Primary figure runs take precedence over duplicate mentions.
-                        if run_id not in run_map or (
-                            run_map[run_id][4] != "admitted" and elig == "admitted"
-                        ):
-                            run_map[run_id] = spec
+                        prev = run_map.get(run_id)
+                        if prev is None:
+                            comps = [comp_id] if comp_id else []
+                            run_map[run_id] = (*base_spec, comps)
+                        else:
+                            prev_comps = list(prev[5])
+                            if comp_id and comp_id not in prev_comps:
+                                prev_comps.append(comp_id)
+                            if prev[4] != "admitted" and elig == "admitted":
+                                run_map[run_id] = (*base_spec, prev_comps)
+                            else:
+                                run_map[run_id] = (*prev[:5], prev_comps)
         finally:
             wb.close()
 
@@ -6288,7 +6333,9 @@ def parse_kaur_2023_b44_tapasin(source_dir: str | Path) -> pd.DataFrame:
         run_stem = rec["run_stem"]
         if run_stem not in run_map:
             continue
-        cond_id, ctrl_id, allele, lbl, elig = run_map[run_stem]
+        cond_id, ctrl_id, allele, lbl, elig, comp_list = run_map[run_stem]
+        cg_joined = ";".join(comp_list) if elig == "admitted" else ""
+        comp_tag = f";comparisons={cg_joined}" if cg_joined else ""
         n_psms = int(rec["n_psms"])
         mid = _deterministic_measurement_id(
             "kaur_2023_b44_tapasin",
@@ -6303,11 +6350,14 @@ def parse_kaur_2023_b44_tapasin(source_dir: str | Path) -> pd.DataFrame:
                 "source_accession": accession,
                 "source_record_id": f"pxd046825:{run_stem}",
                 "source_file": mzid_path.name,
-                "source_locator": f"run={run_stem};peaks_score={rec['best_score']:.2f}"
-                if not math.isnan(rec["best_score"])
-                else f"run={run_stem}",
+                "source_locator": (
+                    f"run={run_stem};peaks_score={rec['best_score']:.2f}{comp_tag}"
+                    if not math.isnan(rec["best_score"])
+                    else f"run={run_stem}{comp_tag}"
+                ),
                 "sample_id": f"kaur2023:{cond_id}:{run_stem}",
                 "sample_label": f"{lbl} ({run_stem})",
+                "contrast_group_id": cg_joined,
                 "condition_id": cond_id,
                 "control_condition_id": ctrl_id,
                 "biological_replicate": run_stem,
@@ -9250,14 +9300,20 @@ def parse_pxd051490_slp_dia_dda(source_dir: str | Path) -> pd.DataFrame:
                 cell_val = krow.get(col_name)
                 if pd.isna(cell_val):
                     continue
-                for tok in str(cell_val).split(";"):
-                    fn = tok.strip()
-                    if not fn:
+                tokens = [tok.strip() for tok in str(cell_val).split(";") if tok.strip()]
+                for tok_i, fn in enumerate(tokens, start=1):
+                    # D7-D9 repeat the same semicolon-delimited pair in both columns; never
+                    # overwrite Source file 1 replicate assignments from duplicate Source file 2 (#1202).
+                    if fn in key_map:
                         continue
                     rep = (
                         "2"
                         if "run2" in fn.lower()
-                        else ("3" if "run3" in fn.lower() else default_rep)
+                        else (
+                            "3"
+                            if "run3" in fn.lower()
+                            else (str(tok_i) if len(tokens) > 1 else default_rep)
+                        )
                     )
                     key_map[fn] = {
                         "donor": donor or "unknown",
@@ -9349,12 +9405,19 @@ def parse_pxd051490_slp_dia_dda(source_dir: str | Path) -> pd.DataFrame:
             + "_"
             + acq_modes.str.lower()
         ).astype("string")
-        ctrl_cond = np.where(
-            adjuvants.eq("AV"),
-            "pxd051490_" + donors.str.lower() + "_pic_" + acq_modes.str.lower(),
-            "",
+        # Omit unsupported control links (e.g. D7 AV has no D7 PIC arm in PXD051490, #1202).
+        present_conds = set(cond_id.unique().tolist())
+        cand_ctrl = ("pxd051490_" + donors.str.lower() + "_pic_" + acq_modes.str.lower()).astype(
+            "string"
         )
+        ctrl_cond = np.where(adjuvants.eq("AV") & cand_ctrl.isin(present_conds), cand_ctrl, "")
         cg_id = "pxd051490_" + donors.str.lower() + "_" + acq_modes.str.lower()
+        # Keep individual acquisition identity for unresolved runs instead of pooling into
+        # a single fallback sample_id like pxd051490:KK07:unknown:DDA (#1202).
+        run_stems = src_files.str.replace(r"\.raw$", "", case=False, regex=True)
+        base_sample_id = "pxd051490:" + donors + ":" + adjuvants + ":" + acq_modes
+        is_unresolved_run = adjuvants.eq("unknown") | donors.eq("unknown")
+        sample_ids = base_sample_id.where(~is_unresolved_run, base_sample_id + ":" + run_stems)
         row_idx = pd.Series(np.arange(1, len(raw) + 1), index=raw.index).astype("string")
         tag = default_acq.lower()
 
@@ -9376,7 +9439,7 @@ def parse_pxd051490_slp_dia_dda(source_dir: str | Path) -> pd.DataFrame:
                     + score
                     + ";cell="
                     + cell_types,
-                    "sample_id": "pxd051490:" + donors + ":" + adjuvants + ":" + acq_modes,
+                    "sample_id": sample_ids,
                     "sample_label": sample_lbls,
                     "condition_id": cond_id,
                     "control_condition_id": ctrl_cond,

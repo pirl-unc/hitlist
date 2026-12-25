@@ -493,6 +493,27 @@ studies:
         perturbation_mode: "inhibitor"
         inhibitor_compound: "binimetinib"
         inhibitor_concentration_um: 0.1
+      skmel5_binimetinib_100nM:
+        contrast_group_id: "stopfer_2021_skmel5_binimetinib_surequant"
+        cell_line_name: "SK-MEL-5"
+        source_tissue: "Melanoma"
+        perturbation_target: "MAP2K1;MAP2K2"
+        perturbation_mode: "inhibitor"
+        inhibitor_compound: "binimetinib"
+        inhibitor_concentration_um: 0.1
+      skmel5_binimetinib_100nM_adjusted:
+        contrast_group_id: "stopfer_2021_skmel5_binimetinib_surequant_adjusted"
+        cell_line_name: "SK-MEL-5"
+        source_tissue: "Melanoma"
+        perturbation_target: "MAP2K1;MAP2K2"
+        perturbation_mode: "inhibitor"
+        inhibitor_compound: "binimetinib"
+        inhibitor_concentration_um: 0.1
+      skmel5_lfq_untreated:
+        contrast_group_id: "stopfer_2021_skmel5_lfq_baseline"
+        cell_line_name: "SK-MEL-5"
+        source_tissue: "Melanoma"
+        perturbation_mode: "none"
     source_accessions:
       - PXD024917
     organism_name: "Homo sapiens"
