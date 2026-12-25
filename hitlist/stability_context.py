@@ -15,14 +15,19 @@ import math
 import re
 from collections import Counter
 from dataclasses import dataclass
+from functools import lru_cache
+from importlib.resources import files
 
 import pandas as pd
+
+from .curation_yaml import load_curation_yaml
 
 ASSAY_PROTOCOLS: tuple[str, ...] = (
     "spa_37c",
     "dsf_tm",
     "cd_tm",
     "dsc_tm",
+    "thermal_ip_ms_tm",
     "bfa_cell_surface_decay",
     "fluorescent_peptide_exchange",
     "spr_kinetics",
@@ -44,6 +49,8 @@ CATALYST_CONTEXTS: tuple[str, ...] = (
 
 COVARIATE_EVIDENCE_STATUSES: tuple[str, ...] = (
     "reported",
+    "reported_study_scope",
+    "reported_intrinsic_with_comparator",
     "protocol_default",
     "ambiguous_multiple",
     "thermal_endpoint_not_condition",
@@ -55,8 +62,12 @@ THERMAL_ENDPOINT_SUBTYPES: tuple[str, ...] = (
     "tm_cd",
     "tm_dsc",
     "tm_fluorescence",
+    "tm_thermal_ip_ms",
     "td50",
 )
+
+STUDY_COVARIATES_REVISION = "stability_study_covariates_v1"
+STUDY_COVARIATES_YAML_SOURCE = files("hitlist").joinpath("data/stability_study_covariates.yaml")
 
 PHYSICAL_COVARIATE_COLUMNS: tuple[str, ...] = (
     "assay_temperature_c",
@@ -86,6 +97,8 @@ STABILITY_COVARIATE_COLUMNS: tuple[str, ...] = (
     "peptide_conc_status",
     "catalyst_context",
     "catalyst_context_status",
+    "catalyst_conc_um",
+    "catalyst_conc_status",
     "assay_floor_value",
     "assay_floor_status",
     "assay_ceiling_value",
@@ -98,6 +111,7 @@ _FLOAT_COVARIATE_COLUMNS: frozenset[str] = frozenset(
         "incubation_time_min",
         "salt_mm",
         "peptide_conc_um",
+        "catalyst_conc_um",
         "assay_floor_value",
         "assay_ceiling_value",
     }
@@ -154,6 +168,22 @@ _CATALYST_AMBIGUOUS_RE = re.compile(
     r"(?:\b(?:in\s+the\s+presence\s+or\s+absence|presence\s+or\s+absence|with\s+or\s+without|"
     r"either\s+with\s+or\s+without)\s+(?:of\s+)?(?:soluble\s+)?|\+/\-\s*)"
     r"(?:hla-?dm|h2-?dm|\bdm\b|hla-?do|h2-?do|tapbpr|tapasin)\b",
+    re.IGNORECASE,
+)
+
+# Comparator-arm mention pattern (#1242): e.g., "The dissociation rate changed to 109 in the
+# presence of HLA-DM" describes a comparator arm while the primary stored measurement is intrinsic.
+_CATALYST_COMPARATOR_RE = re.compile(
+    r"(?:\b(?:changed|reduced|decreased|increased|shifted|dropped|accelerated)\s+to\s+[^.;]{0,45}?"
+    r"|\bcompared\s+(?:to|with)\s+[^.;]{0,45}?)"
+    r"\bin\s+the\s+presence\s+of\s+(?:soluble\s+)?(?:\d+(?:\.\d+)?\s*(?:nM|uM|mM)\s+)?"
+    r"(?:hla-?dm|h2-?dm|\bdm\b)(?:\s*\([^)]*\))?(?:,\s*[^.;]{0,120})?",
+    re.IGNORECASE,
+)
+
+# Catalyst concentration pattern: e.g., "1.0 uM HLA-DM", "150 nM DM", "+1 uM HLA-DM".
+_CATALYST_CONC_RE = re.compile(
+    r"(?<!\d)(\d+(?:\.\d+)?)\s*(nM|uM|mM)\s+(?:soluble\s+)?(?:hla-?dm|h2-?dm|\bdm\b|tapbpr|tapasin)\b",
     re.IGNORECASE,
 )
 
@@ -248,6 +278,8 @@ class BiophysicalCovariates:
     peptide_conc_um: float | None = None
     peptide_conc_status: str = "unreported"
     catalyst_context_status: str = "unreported"
+    catalyst_conc_um: float | None = None
+    catalyst_conc_status: str = "unreported"
     assay_floor_status: str = "unreported"
     thermal_endpoint_subtype: str = ""
 
@@ -455,6 +487,16 @@ def _extract_catalyst_context(
     lowered = norm.casefold()
     if _CATALYST_AMBIGUOUS_RE.search(lowered):
         return "ambiguous", "ambiguous_multiple"
+    # Disambiguate comparator-arm mentions (#1242): e.g. "The dissociation rate changed to 109
+    # in the presence of HLA-DM" means the primary stored value is intrinsic (-HLA-DM).
+    comp_match = _CATALYST_COMPARATOR_RE.search(lowered)
+    if comp_match is not None:
+        stripped = (lowered[: comp_match.start()] + " " + lowered[comp_match.end() :]).strip()
+        if not re.search(
+            r"\b(?:hla-?dm|h2-?dm|\bdm\b|hla-?do|h2-?do|tapbpr|tapbpl|tapasin|tapbp)\b",
+            stripped,
+        ):
+            return "none", "reported_intrinsic_with_comparator"
     has_dm = bool(re.search(r"\b(hla-?dm|h2-?dm|\bdm\b)\b", lowered))
     has_do = bool(re.search(r"\b(hla-?do|h2-?do|\bdo\b)\b", lowered))
     without_dm = bool(
@@ -484,11 +526,31 @@ def _extract_catalyst_context(
                 "dsf",
                 "circular dichroism",
                 "differential scanning",
+                "thermal ip/dia-ms",
             )
         )
     ):
         return "none", "protocol_default"
     return "unknown", "unreported"
+
+
+def _extract_catalyst_conc_um(text: str, *, catalyst_context: str) -> tuple[float | None, str]:
+    if catalyst_context not in {"hla_dm", "hla_dm_do", "tapbpr", "tapasin"}:
+        return None, "unreported"
+    norm = _normalize_condition_text(text)
+    if not norm:
+        return None, "unreported"
+    vals: list[float] = []
+    for match in _CATALYST_CONC_RE.finditer(norm):
+        um = _conc_to_um(float(match.group(1)), match.group(2))
+        if um is not None:
+            vals.append(um)
+    distinct = sorted({round(v, 6) for v in vals})
+    if len(distinct) > 1:
+        return None, "ambiguous_multiple"
+    if len(distinct) == 1:
+        return distinct[0], "reported"
+    return None, "unreported"
 
 
 def _extract_thermal_endpoint_subtype(
@@ -501,6 +563,15 @@ def _extract_thermal_endpoint_subtype(
         return ""
     combined = " ".join(s for s in (assay_method, response_measured, assay_comments) if s)
     lowered = combined.casefold()
+    if any(
+        tok in lowered
+        for tok in (
+            "thermal ip/dia-ms",
+            "thermal_ip_ms",
+            "thermostability profiling",
+        )
+    ):
+        return "tm_thermal_ip_ms"
     if "differential scanning calorimetry" in lowered or re.search(r"\bdsc\b", lowered):
         return "tm_dsc"
     if any(
@@ -509,7 +580,10 @@ def _extract_thermal_endpoint_subtype(
             "differential scanning fluorimetry",
             "nanodsf",
             "sypro orange",
+            "sypro",
+            "thermofluor",
             "thermal shift",
+            "fluorescence intensity as the protein unfolds",
             "prometheus",
             "tycho",
         )
@@ -526,6 +600,7 @@ def _extract_thermal_endpoint_subtype(
         for tok in (
             "barycentric mean fluorescence",
             "intrinsic tryptophan fluorescence",
+            "tryptophan fluorescence",
             "intrinsic fluorescence",
         )
     ) or re.search(r"\bbcm\b", lowered):
@@ -542,6 +617,11 @@ def _extract_protocol(
 ) -> str:
     combined = " ".join(s for s in (assay_method, response_measured, assay_comments, source) if s)
     lowered = combined.casefold()
+    if any(
+        tok in lowered
+        for tok in ("thermal ip/dia-ms", "thermal_ip_ms", "thermostability profiling")
+    ):
+        return "thermal_ip_ms_tm"
     if (
         "scintillation proximity" in lowered
         or re.search(r"\bspa\b", lowered)
@@ -556,7 +636,10 @@ def _extract_protocol(
             "differential scanning fluorimetry",
             "nanodsf",
             "sypro orange",
+            "sypro",
+            "thermofluor",
             "thermal shift",
+            "fluorescence intensity as the protein unfolds",
         )
     ) or re.search(r"\bdsf\b", lowered):
         return "dsf_tm"
@@ -638,6 +721,9 @@ def extract_biophysical_covariates(
         mhc_class=mhc_class,
         allow_protocol_default=allow_protocol_defaults,
     )
+    catalyst_conc_um, catalyst_conc_status = _extract_catalyst_conc_um(
+        condition_text, catalyst_context=catalyst
+    )
     if allow_protocol_defaults and protocol == "spa_37c":
         floor_val: float | None = 0.0
         floor_status = "protocol_default"
@@ -660,9 +746,130 @@ def extract_biophysical_covariates(
         peptide_conc_um=pep_conc_um,
         peptide_conc_status=pep_conc_status,
         catalyst_context_status=catalyst_status,
+        catalyst_conc_um=catalyst_conc_um,
+        catalyst_conc_status=catalyst_conc_status,
         assay_floor_status=floor_status,
         thermal_endpoint_subtype=thermal_subtype,
     )
+
+
+def _load_and_validate_study_covariates(path=STUDY_COVARIATES_YAML_SOURCE) -> dict:
+    doc = load_curation_yaml(path)
+    if not isinstance(doc, dict):
+        raise ValueError("Stability study covariates YAML must be a mapping")
+    if doc.get("schema_version") != 1 or doc.get("revision") != STUDY_COVARIATES_REVISION:
+        raise ValueError("Unsupported stability study covariates revision")
+    studies = doc.get("studies")
+    if not isinstance(studies, list) or not studies:
+        raise ValueError("Stability study covariates YAML missing studies list")
+    for entry in studies:
+        if not isinstance(entry, dict) or not entry.get("study_key"):
+            raise ValueError("Each stability study covariate entry requires study_key")
+        if entry.get("pmid") is None and not entry.get("reference_iri"):
+            raise ValueError(f"Study covariate {entry['study_key']!r} missing pmid/reference_iri")
+        if not entry.get("source_locator") or not entry.get("source_excerpt"):
+            raise ValueError(
+                f"Study covariate {entry['study_key']!r} requires source_locator and source_excerpt"
+            )
+    return doc
+
+
+@lru_cache(maxsize=1)
+def _cached_stability_study_covariates() -> dict:
+    return _load_and_validate_study_covariates(STUDY_COVARIATES_YAML_SOURCE)
+
+
+def stability_study_covariates_registry(path=None) -> dict:
+    """Load and validate primary-source study-level stability physical covariates (#1709)."""
+    if path is None:
+        return _cached_stability_study_covariates()
+    return _load_and_validate_study_covariates(path)
+
+
+def _endpoint_family_series(df: pd.DataFrame) -> pd.Series:
+    if "binding_endpoint_family" in df.columns:
+        fam = df["binding_endpoint_family"].astype("string").fillna("").str.casefold()
+        if fam.ne("").any():
+            return fam
+    if "measurement_kind" in df.columns:
+        mk = df["measurement_kind"].astype("string").fillna("").str.casefold()
+        if mk.ne("").any():
+            return mk
+    resp = (
+        df["response_measured"].astype("string").fillna("").str.casefold()
+        if "response_measured" in df.columns
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    out = pd.Series("", index=df.index, dtype="string")
+    out = out.mask(resp.eq("half life"), "half_life")
+    out = out.mask(resp.eq("off rate"), "off_rate")
+    out = out.mask(resp.eq("on rate"), "on_rate")
+    out = out.mask(resp.str.contains(_THERMAL_RESPONSE_RE, na=False), "thermal_stability")
+    return out
+
+
+def _apply_stability_study_covariates(out: pd.DataFrame) -> None:
+    """Backfill verified primary-source study covariates on unreported stability rows (#1709)."""
+    doc = _cached_stability_study_covariates()
+    pmid_num = (
+        pd.to_numeric(out["pmid"], errors="coerce")
+        if "pmid" in out.columns
+        else pd.Series(math.nan, index=out.index, dtype="float64")
+    )
+    refs = (
+        out["reference_iri"].astype("string").fillna("").str.strip()
+        if "reference_iri" in out.columns
+        else pd.Series("", index=out.index, dtype="string")
+    )
+    families = _endpoint_family_series(out)
+
+    for entry in doc["studies"]:
+        mask = pd.Series(False, index=out.index, dtype=bool)
+        if entry.get("pmid") is not None:
+            mask = mask | pmid_num.eq(float(entry["pmid"]))
+        ref_iri = str(entry.get("reference_iri") or "").strip()
+        if ref_iri:
+            mask = mask | refs.eq(ref_iri)
+        if not mask.any():
+            continue
+        endpoints = {str(ep).casefold() for ep in (entry.get("endpoints") or ())}
+        if endpoints:
+            mask = mask & families.isin(endpoints)
+        if not mask.any():
+            continue
+
+        for val_col, status_col in (
+            ("assay_ph", "assay_ph_status"),
+            ("assay_temperature_c", "assay_temperature_status"),
+            ("salt_mm", "salt_mm_status"),
+            ("incubation_time_min", "incubation_time_status"),
+            ("catalyst_conc_um", "catalyst_conc_status"),
+        ):
+            if entry.get(val_col) is None or val_col not in out.columns:
+                continue
+            unrep = mask & out[status_col].astype("string").eq("unreported")
+            if unrep.any():
+                out.loc[unrep, val_col] = float(entry[val_col])
+                out.loc[unrep, status_col] = "reported_study_scope"
+
+        if entry.get("catalyst_context") and "catalyst_context" in out.columns:
+            unrep_cat = mask & out["catalyst_context_status"].astype("string").eq("unreported")
+            if unrep_cat.any():
+                out.loc[unrep_cat, "catalyst_context"] = str(entry["catalyst_context"])
+                out.loc[unrep_cat, "catalyst_context_status"] = "reported_study_scope"
+
+        if entry.get("thermal_endpoint_subtype") and "thermal_endpoint_subtype" in out.columns:
+            default_td = mask & out["thermal_endpoint_subtype"].astype("string").isin(["", "td50"])
+            if default_td.any():
+                out.loc[default_td, "thermal_endpoint_subtype"] = str(
+                    entry["thermal_endpoint_subtype"]
+                )
+        if entry.get("assay_protocol") and "assay_protocol" in out.columns:
+            default_proto = mask & out["assay_protocol"].astype("string").isin(
+                ["", "other_stability_protocol", "fluorescent_peptide_exchange"]
+            )
+            if default_proto.any():
+                out.loc[default_proto, "assay_protocol"] = str(entry["assay_protocol"])
 
 
 def attach_physical_assay_covariates(
@@ -758,6 +965,8 @@ def attach_physical_assay_covariates(
                 index=out.index,
                 dtype="string",
             )
+    if is_stability:
+        _apply_stability_study_covariates(out)
     return out
 
 

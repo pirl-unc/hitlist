@@ -1797,6 +1797,9 @@ def export_training_corpus(
         binding_loaded["evidence_kind"].astype("string").eq("binding")
     ].reset_index(drop=True)
     del binding_loaded
+    from .binding_sources import expand_stability_comparator_arms
+
+    binding_only = expand_stability_comparator_arms(binding_only)
     qualified_binding = model_training.qualify_binding_measurements(binding_only)
     del binding_only
 

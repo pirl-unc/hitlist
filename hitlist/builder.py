@@ -98,6 +98,7 @@ def _source_paths() -> dict[str, Path]:
         "netmhcstabpan",
         "kim2014",
         "netmhciipan43_ba",
+        "jappe_2020_thermostability",
         "systemhc_atlas",
     ):
         with contextlib.suppress(KeyError, FileNotFoundError):
@@ -110,6 +111,7 @@ def _source_paths() -> dict[str, Path]:
 _VERIFY_PINNED_NETMHCSTABPAN: bool = True
 _VERIFY_PINNED_KIM2014: bool = True
 _VERIFY_PINNED_NETMHCIIPAN43_BA: bool = True
+_VERIFY_PINNED_JAPPE_2020: bool = True
 _VERIFY_PINNED_SYSTEMHC_ATLAS: bool = True
 
 
@@ -145,6 +147,18 @@ def _scan_netmhciipan43_ba(path: Path, provenance) -> pd.DataFrame:
         path,
         provenance=provenance,
         verify_pinned_digest=_VERIFY_PINNED_NETMHCIIPAN43_BA,
+        classify_source=True,
+    )
+
+
+def _scan_jappe_2020(path: Path, provenance) -> pd.DataFrame:
+    from .binding_sources import scan_jappe_2020_thermostability
+
+    print(f"Scanning jappe_2020_thermostability ({path.name})...")
+    return scan_jappe_2020_thermostability(
+        path,
+        provenance=provenance,
+        verify_pinned_digest=_VERIFY_PINNED_JAPPE_2020,
         classify_source=True,
     )
 
@@ -1373,6 +1387,10 @@ def _build_observations(
                 .copy()
             )
 
+    jappe_df = pd.DataFrame()
+    if "jappe_2020_thermostability" in paths:
+        jappe_df = _scan_jappe_2020(paths["jappe_2020_thermostability"], provenance)
+
     sysmhc_df = pd.DataFrame()
     if "systemhc_atlas" in paths:
         sysmhc_df = _scan_systemhc_atlas(paths["systemhc_atlas"], provenance)
@@ -1394,6 +1412,7 @@ def _build_observations(
         and stab_df.empty
         and kim_df.empty
         and n43_ba_df.empty
+        and jappe_df.empty
         and sysmhc_df.empty
     ):
         raise RuntimeError("No data scanned.")
@@ -1483,6 +1502,40 @@ def _build_observations(
         )
         binding = _concat_preserving_categoricals(binding, retained_n43)
         del retained_n43
+        _compress_categoricals(binding)
+
+    if not jappe_df.empty:
+        print(
+            f"  {len(jappe_df):,} rows from jappe_2020_thermostability (CC-BY 4.0 Tm & paired t1/2)"
+        )
+        binding = _concat_preserving_categoricals(binding, jappe_df)
+        del jappe_df
+        _compress_categoricals(binding)
+
+    if not binding.empty:
+        from .binding_sources import (
+            expand_stability_comparator_arms,
+            load_pmc_open_stability_tables,
+        )
+
+        before_arms = len(binding)
+        binding = expand_stability_comparator_arms(binding)
+        added_arms = len(binding) - before_arms
+        if added_arms:
+            print(f"  Expanded {added_arms:,} paired +HLA-DM comparator stability arms (#1242)")
+        pmc_open_df = load_pmc_open_stability_tables(provenance=provenance)
+        if not pmc_open_df.empty:
+            existing_eids = (
+                set(binding["evidence_row_id"].astype("string").fillna("").tolist())
+                if "evidence_row_id" in binding.columns
+                else set()
+            )
+            pmc_new = pmc_open_df[~pmc_open_df["evidence_row_id"].isin(existing_eids)]
+            if not pmc_new.empty:
+                print(
+                    f"  {len(pmc_new):,} rows from pmc_open_stability (CC-BY 4.0 Class II & HLA-E stability)"
+                )
+                binding = _concat_preserving_categoricals(binding, pmc_new)
         _compress_categoricals(binding)
 
     if other_tables:

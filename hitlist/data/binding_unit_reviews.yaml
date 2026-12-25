@@ -89,3 +89,65 @@ reviews:
       reports 931 numeric half-life values tagged as 'min' with median 0.7 and max 9.3,
       matching hours-scale iTopia EDS t1/2 (~60x offset vs. converted iTopia submissions).
       Preserved verbatim without conversion and flagged for downstream QC (#1142).
+
+  - review_id: "iedb:pmid22966084:table3_hours_vs_minutes:v1"
+    issue: "pirl-unc/hitlist#1243"
+    unit_qc_flag: "unit_suspect_header_vs_deposit_conflict"
+    unit_review_status: "unit_suspect_header_vs_deposit_conflict"
+    expected_source: "iedb"
+    expected_response_measured: "half life"
+    expected_measurement_kind: "half_life"
+    expected_measurement_unit: "min"
+    reference_iri: "http://www.iedb.org/reference/1026928"
+    assay_ids: [2008863, 2008865, 2008867, 2008871, 2008873, 2008875, 2008877, 2008879, 2008881, 2008883, 2008885, 2008887, 2008889, 2008897, 2008922, 2008923]
+    source_locator: "PMC3466378 (Yin et al., J Immunol 2012, PMID 22966084), Table III"
+    printed_header_unit: "hr"
+    conversion_policy: "preserve_raw_do_not_convert"
+    rationale: >
+      PMID 22966084 Table III prints header 't1/2in (hr)' (e.g. assay/2008863 and
+      assay/2008865 = 213), while all 16 IEDB records deposit those exact numbers
+      labeled 'min' without 60x scaling (matching Table II's 'min' magnitude scale
+      rather than an hr->min conversion). Preserved verbatim without bulk rescaling
+      and flagged until paper-header vs. upstream-unit origin is established (#1243).
+
+  - review_id: "iedb:pmid21257290:table4_koff_3600x_scale_conflict:v1"
+    issue: "pirl-unc/hitlist#1243"
+    unit_qc_flag: "unit_suspect_rate_scale_conflict"
+    unit_review_status: "unit_suspect_rate_scale_conflict"
+    expected_source: "iedb"
+    expected_response_measured: "off rate"
+    expected_measurement_kind: "off_rate"
+    expected_measurement_unit: "1/s"
+    reference_iri: "http://www.iedb.org/reference/1021697"
+    assay_ids: [1820994, 1820995, 1820996, 1820997, 1820998, 1820999, 1821000, 1821001, 1821002, 1821003, 1821004, 1821005]
+    source_locator: "PMC3046295 (J Autoimmun 2011, PMID 21257290), Table 4"
+    conversion_policy: "preserve_raw_do_not_convert"
+    rationale: >
+      PMID 21257290 Table 4 prints unlabeled dissociation rate tokens (column 'Kd')
+      in mixed time bases relative to the paired 't1/2 (hour)' column (6 consistent
+      with min^-1, e.g. GAD65p24 3.92 h vs 0.0030, and 6 consistent with h^-1, e.g.
+      GAD65p34 13.13 h vs 0.0528). IEDB multiplied all 12 printed tokens by 3,600
+      and emitted them as '1/s' (8.28 to 1935.72 s^-1, e.g. assay/1820994 = 10.8 1/s).
+      Preserved verbatim without rescaling and flagged for unit conflict (#1243).
+
+  - review_id: "iedb:pmid36423003:table2_bola_hours_as_min:v1"
+    issue: "pirl-unc/hitlist#1243"
+    unit_qc_flag: "unit_suspect_hours_as_minutes"
+    unit_review_status: "unit_suspect_hours_as_minutes"
+    expected_source: "iedb"
+    expected_response_measured: "half life"
+    expected_measurement_kind: "half_life"
+    expected_measurement_unit: "min"
+    reference_iri: "http://www.iedb.org/reference/1041699"
+    assay_ids: [21969773, 21969777, 21969781, 21969785, 21969787, 21969789, 21969803, 21969805, 21969808, 21969813, 21969819, 21969825, 21969826, 21969833, 21969835, 21969837, 21969839, 21969845]
+    source_locator: "PMC9699068 (Vaccines 2022, PMID 36423003), Table 2 & Section 2.7"
+    suspected_true_unit: "h"
+    suspected_scale_offset_factor: 60.0
+    conversion_policy: "preserve_raw_do_not_convert"
+    rationale: >
+      PMID 36423003 Table 2 (CC-BY 4.0) reports 18 positive BoLA-I peptide-MHC
+      dissociation half-lives in hours at 37 C (e.g. assay/21969826 = 31.74 h),
+      which IEDB deposited verbatim labeled 'min' without 60x scaling. Section 2.7
+      separates the 58 non-binding table zeros (48 source blanks + 10 literal zeros,
+      e.g. assay/21969786 and assay/21969770), which remain outside positive numeric
+      training. Preserved verbatim without conversion and flagged (#1243).

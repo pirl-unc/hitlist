@@ -41,3 +41,31 @@ reviews:
       and excluded from pMHC stability training while keeping the study's 415
       purified MHC IC50 rows and genuine scTCR-probed pMHC stability assays
       (e.g. PMID 19755422 assay 3477337) admitted (#1223).
+
+  - review_id: "iedb:pmid22394599:proimmune_reveal_association_on_rate_half_time:v1"
+    issue: "pirl-unc/hitlist#1718"
+    measured_complex_target: "pmhc_association_on_rate_half_time"
+    target_review_status: "non_pmhc_stability_target_excluded"
+    exclude_from_tasks:
+      - "mhc_stability"
+    expected_source: "iedb"
+    expected_pmid: 22394599
+    reference_iri: "http://www.iedb.org/reference/1025139"
+    expected_response_measured: "half life"
+    expected_measurement_kind: "half_life"
+    expected_assay_method: "purified MHC/direct/fluorescence"
+    source_locator: "PMC3986681 (Steinitz et al., Blood 2012), Supplementary Tables S2 and S3"
+    rationale: >
+      Steinitz et al. (Blood 2012, PMID 22394599, PMC3986681, reference/1025139)
+      report 168 ProImmune REVEAL full-rate kinetic measurements (148 numeric,
+      20 blank Negative) across 28 FVIII/control peptides and 6 HLA-DRB1 alleles.
+      Quantitative values are inverted relative to binding stability: Positive-High
+      (n=48) has median 322.5 min (25.8-646.2 min; canonical HA306-318
+      PKYVKQNTLKLAT on HLA-DRB1*01:01 = 346.2 min), Positive (n=66) median 683.7 min,
+      Positive-Low (n=18) median 2,280.3 min, and Negative (n=16 numeric) median
+      9,600.0 min up to 15,000.0 min (250 h ceiling), with Spearman=+0.560 against
+      independent IC50 across 81 overlapping peptide-allele pairs (opposite sign of
+      dissociation half-life). These measurements represent association on-rate
+      half-times (t1/2_on) rather than pMHC dissociation half-lives (t1/2_off); raw
+      rows are preserved verbatim in binding.parquet and routed out of pMHC
+      dissociation stability supervision (#1718, #1709).

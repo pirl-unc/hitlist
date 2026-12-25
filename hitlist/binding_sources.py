@@ -39,10 +39,12 @@ shared ``binding.parquet`` and ``binding_affinity.parquet`` tables:
 from __future__ import annotations
 
 import hashlib
+import io
 import math
 import re
 import shutil
 import tarfile
+import zipfile
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -69,6 +71,7 @@ from .provenance import file_digest
 REVISION = "external_binding_sources_v1"
 NETMHCIIPAN43_BA_DATASET = "netmhciipan43_ba"
 NETMHCIIPAN43_BA_PARTITION = "netmhciipan43_public_ba_training"
+JAPPE_2020_DATASET = "jappe_2020_thermostability"
 CONTRACT_PATH = Path(__file__).parent / "data" / "binding_sources.yaml"
 _MIN_FREE_BYTES = 1024**3
 _PLAIN_AA_RE = re.compile(r"^[ACDEFGHIKLMNPQRSTVWY]+$")
@@ -838,3 +841,585 @@ def deduplicate_netmhciipan43_ba_against_binding(
         "by_overlap_status": status_counts,
     }
     return retained, summary
+
+
+def jappe_2020_contract(path: Path | None = None) -> dict[str, Any]:
+    """Return the verified Jappe et al. 2020 thermostability contract (#1709)."""
+    contract = external_binding_sources_contract(CONTRACT_PATH if path is None else path)
+    sources = contract.get("sources")
+    if not isinstance(sources, dict) or JAPPE_2020_DATASET not in sources:
+        raise ValueError(f"binding_sources.yaml missing {JAPPE_2020_DATASET!r} section")
+    return dict(sources[JAPPE_2020_DATASET])
+
+
+def _read_member_bytes(archive_or_dir: Path, member_name: str) -> bytes:
+    if archive_or_dir.is_dir():
+        target = archive_or_dir / member_name
+        if not target.exists():
+            raise FileNotFoundError(f"Missing expected member {member_name!r} in {archive_or_dir}")
+        return target.read_bytes()
+    with zipfile.ZipFile(archive_or_dir, "r") as zf:
+        for info in zf.infolist():
+            if Path(info.filename).name == member_name:
+                return zf.read(info.filename)
+    raise FileNotFoundError(f"Missing expected member {member_name!r} in {archive_or_dir}")
+
+
+def _build_binding_row(
+    *,
+    source: str,
+    evidence_row_id: str,
+    source_record_id: str,
+    peptide: str,
+    mhc_restriction: str,
+    mhc_class_hint: str,
+    mhc_species_hint: str,
+    response_measured: str,
+    quantitative_value: float,
+    measurement_units: str,
+    measurement_inequality: str,
+    assay_method: str,
+    assay_comments: str,
+    assay_location: str,
+    pmid: int,
+    reference_iri: str,
+    reference_title: str,
+    reference_journal: str,
+    reference_year: int,
+    source_url: str,
+    source_sha256: str,
+    pinned_verified: bool,
+    source_line_number: int,
+) -> dict[str, Any]:
+    annot = resolve_mhc_annotation(mhc_restriction, mhc_class_hint, mhc_species_hint)
+    annot_fields = annot.as_record_fields()
+    mhc_res = str(annot_fields["mhc_restriction"])
+    mhc_cls = str(annot_fields["mhc_class"] or mhc_class_hint)
+    mhc_sp = str(annot_fields["mhc_species"] or mhc_species_hint)
+    allele_res = classify_allele_resolution(mhc_res)
+    allele_set, allele_prov, allele_set_size = expand_allele_set(
+        mhc_res,
+        "",
+        int(pmid),
+        mhc_cls,
+        frozenset(),
+        species_context=mhc_sp,
+    )
+    _, pep_mods, is_mod, _ = parse_peptide_modifications(peptide)
+    assay_fields = assay_annotations(
+        assay_method=assay_method,
+        response_measured=response_measured,
+        qualitative_measurement="Positive",
+    )
+    ms_cls = classify_ms_row(
+        "",
+        "",
+        "",
+        "",
+        "",
+        int(pmid),
+        mhc_restriction=mhc_res,
+        mhc_species_context=mhc_sp,
+        submission_id="",
+        assay_comments=assay_comments,
+    )
+    res_ev = restriction_evidence_for_row(
+        mhc_res,
+        pmid=int(pmid),
+        submission_id="",
+        is_binding_assay=True,
+        is_monoallelic=False,
+        process_type="",
+        disease="",
+        culture_condition="",
+        source_tissue="",
+        cell_name="",
+        assay_comments=assay_comments,
+        assay_method=assay_method,
+        response_measured=response_measured,
+        qualitative_measurement="Positive",
+    )
+    val_str = f"{quantitative_value:g}"
+    row: dict[str, Any] = {
+        "evidence_row_id": evidence_row_id,
+        "source": source,
+        "peptide": peptide,
+        "raw_peptide": peptide,
+        "peptide_modifications": pep_mods,
+        "is_modified_peptide": bool(is_mod),
+        "is_non_peptide_ligand": bool(is_non_peptide_ligand(peptide)),
+        "mhc_restriction": mhc_res,
+        "reported_mhc_construct": mhc_restriction,
+        "construct_resolution_status": "resolved_canonical_mhc",
+        "is_mutant_mhc": False,
+        "mhc_class": mhc_cls,
+        "mhc_class_reported": mhc_class_hint,
+        "mhc_class_source": annot_fields["mhc_class_source"],
+        "mhc_class_corrected": annot_fields["mhc_class_corrected"],
+        "mhc_species": mhc_sp,
+        "mhc_species_source": annot_fields["mhc_species_source"],
+        "mhc_species_context_disagrees": annot_fields["mhc_species_context_disagrees"],
+        "allele_resolution": allele_res,
+        "mhc_allele_set": allele_set,
+        "mhc_allele_provenance": allele_prov,
+        "mhc_allele_set_size": allele_set_size,
+        "mhc_restriction_evidence_code": res_ev,
+        "response_measured": response_measured,
+        "assay_method": assay_method,
+        "assay_comments": assay_comments,
+        "assay_location_in_reference": assay_location,
+        "qualitative_measurement": "Positive",
+        "quantitative_measurement": val_str,
+        "quantitative_value": float(quantitative_value),
+        "measurement_units": measurement_units,
+        "measurement_inequality": measurement_inequality,
+        "pmid": int(pmid),
+        "reference_iri": reference_iri,
+        "reference_title": reference_title,
+        "reference_journal": reference_journal,
+        "reference_year": int(reference_year),
+        "assay_iri": "",
+        "source_url": source_url,
+        "source_sha256": source_sha256,
+        "pinned_source_verified": bool(pinned_verified),
+        "source_line_number": int(source_line_number),
+        "source_record_id": source_record_id,
+        "censoring_evidence_status": "explicit_source_operator",
+        **assay_fields,
+        **ms_cls,
+    }
+    return row
+
+
+def scan_jappe_2020_thermostability(
+    archive_path: str | Path,
+    *,
+    provenance=None,
+    verify_pinned_digest: bool = True,
+    classify_source: bool = False,
+) -> pd.DataFrame:
+    """Scan Jappe et al. 2020 CC-BY 4.0 thermostability & paired t1/2 Excel tables (#1709).
+
+    Accepts either the downloaded Europe PMC supplementary zip archive or an
+    extracted directory containing the four pinned Excel members
+    (``MOESM6_ESM.xlsx``, ``MOESM7_ESM.xlsx``, ``MOESM8_ESM.xlsx``,
+    ``MOESM11_ESM.xlsx``). Verifies every member's SHA-256 and byte size
+    independently of zip container timestamps.
+    """
+    src_path = Path(archive_path)
+    if not src_path.exists():
+        raise FileNotFoundError(f"Jappe 2020 thermostability archive not found: {src_path}")
+    cfg = jappe_2020_contract()
+    outliers_c0401 = set(cfg.get("competing_allele_outlier_peptides_c0401") or ())
+    pmid = int(cfg["pmid"])
+    ref_iri = str(cfg["reference_iri"])
+    ref_title = str(cfg["reference_title"])
+    ref_journal = str(cfg["reference_journal"])
+    ref_year = int(cfg["reference_year"])
+    source_url = str(cfg["url"])
+
+    if provenance is not None and src_path.is_file():
+        provenance.register_source(
+            JAPPE_2020_DATASET,
+            src_path,
+            description=f"{ref_title} ({source_url})",
+        )
+
+    records: list[dict[str, Any]] = []
+    for spec in cfg["excel_members"]:
+        member_name = str(spec["member"])
+        raw_bytes = _read_member_bytes(src_path, member_name)
+        actual_sha = hashlib.sha256(raw_bytes).hexdigest()
+        actual_size = len(raw_bytes)
+        expected_sha = str(spec["sha256"])
+        expected_size = int(spec["size_bytes"])
+        member_verified = (actual_sha == expected_sha) and (actual_size == expected_size)
+        if verify_pinned_digest and not member_verified:
+            raise ValueError(
+                f"Jappe 2020 member {member_name!r} digest mismatch: "
+                f"got size={actual_size} sha256={actual_sha}, "
+                f"expected size={expected_size} sha256={expected_sha}"
+            )
+
+        header_row = int(spec.get("header_row", 0))
+        df_xl = pd.read_excel(
+            io.BytesIO(raw_bytes), sheet_name=str(spec["sheet"]), header=header_row
+        )
+        allele = str(spec["allele"])
+        kind = str(spec["kind"])
+        unit = str(spec["unit"])
+        pep_col = str(spec["peptide_col"])
+        locator = str(spec["locator"])
+        response_measured = (
+            "50% dissociation temperature" if kind == "thermal_stability" else "half life"
+        )
+        assay_method = (
+            str(cfg["assay_method_tm"])
+            if kind == "thermal_stability"
+            else str(cfg["assay_method_t12"])
+        )
+
+        value_specs: list[tuple[str, str]]
+        if "value_cols" in spec:
+            value_specs = [(str(v["col"]), str(v["background"])) for v in spec["value_cols"]]
+        else:
+            value_specs = [(str(spec["value_col"]), "")]
+
+        member_count = 0
+        pep_values = df_xl[pep_col].tolist() if pep_col in df_xl.columns else []
+        col_lists = {
+            vcol: (df_xl[vcol].tolist() if vcol in df_xl.columns else [None] * len(pep_values))
+            for vcol, _ in value_specs
+        }
+        for row_idx, pep_raw in enumerate(pep_values):
+            if pd.isna(pep_raw):
+                continue
+            peptide = str(pep_raw).strip().upper()
+            if not peptide or not _PLAIN_AA_RE.match(peptide):
+                continue
+            line_no = row_idx + header_row + 2
+            for vcol, bg_label in value_specs:
+                val_raw = col_lists[vcol][row_idx]
+                if val_raw is None or pd.isna(val_raw):
+                    continue
+                try:
+                    val_num = float(val_raw)
+                except (TypeError, ValueError):
+                    continue
+                if not math.isfinite(val_num) or val_num <= 0.0:
+                    continue
+                member_count += 1
+                bg_slug = re.sub(r"[^A-Za-z0-9]+", "_", bg_label).strip("_").lower()
+                rec_id = (
+                    f"jappe2020:{spec['sheet']}:{bg_slug}:{line_no}"
+                    if bg_slug
+                    else f"jappe2020:{spec['sheet']}:{line_no}"
+                )
+                if kind == "thermal_stability":
+                    comment = (
+                        "Thermostability profiling (thermal IP/DIA-MS) in C1R lysates "
+                        "incubated for 10 min across 37-73 C (W6/32 IP, R^2 > 0.85)."
+                    )
+                    if bg_label:
+                        comment += f" Cell-line background: {bg_label}."
+                    if allele == "HLA-C*04:01" and peptide in outliers_c0401:
+                        comment += (
+                            " Supplementary Table 1 notes high predicted affinity to a "
+                            "competing endogenous/transfected C1R allele."
+                        )
+                else:
+                    comment = (
+                        "Time-course kinetic stability decay in C1R-A*02:01 lysates at 37 C "
+                        "(0-5 hrs, W6/32 IP, DIA-MS, single-phase exponential decay R^2 > 0.85); "
+                        "half-life t1/2 reported in hours."
+                    )
+                rec = _build_binding_row(
+                    source=JAPPE_2020_DATASET,
+                    evidence_row_id=rec_id,
+                    source_record_id=rec_id,
+                    peptide=peptide,
+                    mhc_restriction=allele,
+                    mhc_class_hint="I",
+                    mhc_species_hint="Homo sapiens",
+                    response_measured=response_measured,
+                    quantitative_value=float(val_num),
+                    measurement_units=unit,
+                    measurement_inequality="=",
+                    assay_method=assay_method,
+                    assay_comments=comment,
+                    assay_location=locator,
+                    pmid=pmid,
+                    reference_iri=ref_iri,
+                    reference_title=ref_title,
+                    reference_journal=ref_journal,
+                    reference_year=ref_year,
+                    source_url=source_url,
+                    source_sha256=actual_sha,
+                    pinned_verified=member_verified,
+                    source_line_number=line_no,
+                )
+                records.append(rec)
+        if verify_pinned_digest and member_count != int(spec["expected_rows"]):
+            raise ValueError(
+                f"Jappe 2020 member {member_name!r} row count mismatch: "
+                f"got {member_count}, expected {spec['expected_rows']}"
+            )
+
+    df_out = pd.DataFrame(records)
+    if df_out.empty:
+        return df_out
+    df_out["pmid"] = df_out["pmid"].astype("Int64")
+    df_out["reference_year"] = df_out["reference_year"].astype("Int64")
+    df_out["source_line_number"] = df_out["source_line_number"].astype("Int64")
+    if provenance is not None:
+        prov_ids: list[str] = []
+        for logical_idx, rec in enumerate(records, start=1):
+            rec_key = str(rec["source_record_id"])
+            contrib_id = provenance.record(
+                JAPPE_2020_DATASET,
+                logical_idx,
+                {
+                    "source_record_id": rec_key,
+                    "peptide": rec["peptide"],
+                    "mhc_restriction": rec["mhc_restriction"],
+                    "response_measured": rec["response_measured"],
+                    "quantitative_value": rec["quantitative_value"],
+                    "measurement_units": rec["measurement_units"],
+                    "source_sha256": rec["source_sha256"],
+                },
+                [rec_key, str(rec["peptide"]), str(rec["mhc_restriction"])],
+            )
+            prov_ids.append(provenance.observe(contrib_id))
+        df_out["provenance_id"] = pd.Series(prov_ids, dtype="string")
+        df_out["provenance_status"] = pd.Series(
+            "verified_source_row", index=df_out.index, dtype="string"
+        )
+    if classify_source:
+        df_out["measurement_origin_status"] = pd.Series(
+            "published_primary_supplementary_table", index=df_out.index, dtype="string"
+        )
+    return df_out
+
+
+def expand_stability_comparator_arms(
+    binding_df: pd.DataFrame,
+    *,
+    contract_path: Path | None = None,
+) -> pd.DataFrame:
+    """Idempotently expand verified paired +HLA-DM comparator arms from IEDB comments (#1242, #1709).
+
+    For declarative contracts under ``stability_comparator_arms`` in
+    ``hitlist/data/binding_sources.yaml`` (starting with PMID 22966084 /
+    PMC3466378 Table II, 87 paired ``+1.0 uM HLA-DM`` half-lives), emits one
+    explicit ``+HLA-DM`` stability record per verified intrinsic row while
+    leaving the primary intrinsic row unmodified and skipping any arm already
+    present in ``binding_df``.
+    """
+    if binding_df.empty:
+        return binding_df
+    contract = external_binding_sources_contract(
+        CONTRACT_PATH if contract_path is None else contract_path
+    )
+    arms_cfg = contract.get("stability_comparator_arms")
+    if not isinstance(arms_cfg, dict) or not arms_cfg:
+        return binding_df
+    if "assay_comments" not in binding_df.columns:
+        return binding_df
+
+    existing_ids: set[str] = set()
+    if "evidence_row_id" in binding_df.columns:
+        existing_ids = set(binding_df["evidence_row_id"].astype("string").fillna("").tolist())
+
+    pmid_num = (
+        pd.to_numeric(binding_df["pmid"], errors="coerce")
+        if "pmid" in binding_df.columns
+        else pd.Series(math.nan, index=binding_df.index, dtype="float64")
+    )
+    refs = (
+        binding_df["reference_iri"].astype("string").fillna("").str.strip()
+        if "reference_iri" in binding_df.columns
+        else pd.Series("", index=binding_df.index, dtype="string")
+    )
+    resps = (
+        binding_df["response_measured"].astype("string").fillna("").str.casefold()
+        if "response_measured" in binding_df.columns
+        else pd.Series("", index=binding_df.index, dtype="string")
+    )
+    locs = (
+        binding_df["assay_location_in_reference"].astype("string").fillna("").str.strip()
+        if "assay_location_in_reference" in binding_df.columns
+        else pd.Series("", index=binding_df.index, dtype="string")
+    )
+    comments = binding_df["assay_comments"].astype("string").fillna("")
+
+    new_rows: list[dict[str, Any]] = []
+    for arm_name, spec in arms_cfg.items():
+        target_pmid = int(spec["pmid"])
+        target_ref = str(spec.get("reference_iri") or "").strip()
+        exp_resp = str(spec.get("expected_response_measured") or "half life").strip().casefold()
+        exp_locs = {str(x).strip() for x in (spec.get("expected_intrinsic_locations") or ())}
+        pat = re.compile(str(spec["comment_pattern"]), re.IGNORECASE)
+        conc_um = float(spec["emitted_catalyst_conc_um"])
+        ph = float(spec["emitted_assay_ph"])
+        temp_c = float(spec["emitted_assay_temperature_c"])
+        salt_mm = float(spec["emitted_salt_mm"])
+        locator = str(spec["source_locator"])
+        unit = str(spec.get("expected_measurement_unit") or "min")
+
+        mask = (
+            pmid_num.eq(float(target_pmid)) | (target_ref != "" and refs.eq(target_ref))
+        ) & resps.eq(exp_resp)
+        if exp_locs and "assay_location_in_reference" in binding_df.columns:
+            mask = mask & (locs.isin(exp_locs) | locs.eq(""))
+        if not mask.any():
+            continue
+
+        for pos in np.flatnonzero(mask.to_numpy(dtype=bool, na_value=False)):
+            src_row = binding_df.iloc[pos]
+            comment_text = str(comments.iloc[pos])
+            match = pat.search(comment_text)
+            if match is None:
+                continue
+            dm_val = float(match.group("value"))
+            if not math.isfinite(dm_val) or dm_val <= 0.0:
+                continue
+            orig_id = str(
+                src_row.get("evidence_row_id") or src_row.get("assay_iri") or f"{arm_name}:{pos}"
+            ).strip()
+            arm_row_id = f"{orig_id}:hla_dm_arm"
+            if arm_row_id in existing_ids:
+                continue
+            existing_ids.add(arm_row_id)
+            row_dict: dict[str, Any] = {str(k): v for k, v in src_row.to_dict().items()}
+            orig_val_str = str(
+                src_row.get("quantitative_measurement") or src_row.get("quantitative_value") or ""
+            ).strip()
+            row_dict["evidence_row_id"] = arm_row_id
+            row_dict["source"] = "iedb_comparator_arm"
+            if "assay_iri" in row_dict:
+                row_dict["assay_iri"] = (
+                    f"{src_row.get('assay_iri', '')}#hla_dm_arm" if src_row.get("assay_iri") else ""
+                )
+            if "quantitative_measurement" in row_dict:
+                row_dict["quantitative_measurement"] = f"{dm_val:g}"
+            if "quantitative_value" in row_dict:
+                row_dict["quantitative_value"] = dm_val
+            if "measurement_units" in row_dict:
+                row_dict["measurement_units"] = unit
+            if "measurement_inequality" in row_dict:
+                row_dict["measurement_inequality"] = "="
+            if "assay_location_in_reference" in row_dict:
+                row_dict["assay_location_in_reference"] = locator
+            row_dict["assay_comments"] = (
+                f"Paired {conc_um:g} uM HLA-DM catalyzed dissociation half-life (t1/2DM) "
+                f"measured in the presence of {conc_um:g} uM HLA-DM at pH {ph:g}, {temp_c:g} °C, "
+                f"{salt_mm:g} mM NaCl ({locator}); paired intrinsic t1/2in = {orig_val_str} {unit}."
+            )
+            if row_dict.get("provenance_id"):
+                row_dict["provenance_id"] = f"{row_dict['provenance_id']}:hla_dm_arm"
+            new_rows.append(row_dict)
+
+    if not new_rows:
+        return binding_df
+    extra_df = pd.DataFrame(new_rows)
+    for col in binding_df.columns:
+        if col not in extra_df.columns:
+            extra_df[col] = pd.NA
+    extra_df = extra_df[binding_df.columns]
+    for col in binding_df.columns:
+        if isinstance(binding_df[col].dtype, pd.CategoricalDtype):
+            # Widen categorical cleanly via string concat
+            binding_df = binding_df.copy()
+            break
+    out_parts = []
+    for part in (binding_df, extra_df):
+        p = part.copy()
+        for col in p.columns:
+            if isinstance(p[col].dtype, pd.CategoricalDtype):
+                p[col] = p[col].astype("string")
+        out_parts.append(p)
+    return pd.concat(out_parts, ignore_index=True)
+
+
+def load_pmc_open_stability_tables(
+    *,
+    contract_path: Path | None = None,
+    provenance=None,
+) -> pd.DataFrame:
+    """Load CC-BY 4.0 PMC open-access stability tables declared in binding_sources.yaml (#1709)."""
+    contract = external_binding_sources_contract(
+        CONTRACT_PATH if contract_path is None else contract_path
+    )
+    tables_cfg = contract.get("pmc_open_stability_tables")
+    if not isinstance(tables_cfg, dict) or not tables_cfg:
+        return pd.DataFrame()
+
+    records: list[dict[str, Any]] = []
+    for table_key, spec in tables_cfg.items():
+        if str(spec.get("license_status") or "") != "cc_by_4_0":
+            raise ValueError(
+                f"Bundled pmc_open_stability_tables entry {table_key!r} must be cc_by_4_0"
+            )
+        pmid = int(spec["pmid"])
+        pmcid = str(spec["pmcid"])
+        ref_iri = str(spec["reference_iri"])
+        ref_title = str(spec["reference_title"])
+        ref_journal = str(spec["reference_journal"])
+        ref_year = int(spec["reference_year"])
+        locator = str(spec["source_locator"])
+        mhc_cls = str(spec["mhc_class"])
+        mhc_sp = str(spec["mhc_species"])
+        default_allele = str(spec.get("mhc_restriction") or "")
+        resp = str(spec["response_measured"])
+        unit = str(spec["measurement_units"])
+        method = str(spec["assay_method"])
+        base_comment = str(spec.get("assay_comments") or "")
+        if not base_comment:
+            parts = [f"Open-access CC-BY 4.0 table ({locator})"]
+            if spec.get("assay_ph") is not None:
+                parts.append(f"pH {spec['assay_ph']}")
+            if spec.get("assay_temperature_c") is not None:
+                parts.append(f"{spec['assay_temperature_c']} °C")
+            if spec.get("catalyst_context") == "none":
+                parts.append("without HLA-DM")
+            base_comment = "; ".join(parts) + "."
+
+        for idx, row_spec in enumerate(spec.get("rows") or (), start=1):
+            rec_id = str(row_spec["source_record_id"])
+            allele = str(row_spec.get("mhc_restriction") or default_allele)
+            rec = _build_binding_row(
+                source="pmc_open_stability",
+                evidence_row_id=rec_id,
+                source_record_id=rec_id,
+                peptide=str(row_spec["peptide"]).strip().upper(),
+                mhc_restriction=allele,
+                mhc_class_hint=mhc_cls,
+                mhc_species_hint=mhc_sp,
+                response_measured=resp,
+                quantitative_value=float(row_spec["quantitative_value"]),
+                measurement_units=unit,
+                measurement_inequality=str(row_spec.get("measurement_inequality") or "="),
+                assay_method=method,
+                assay_comments=base_comment,
+                assay_location=locator,
+                pmid=pmid,
+                reference_iri=ref_iri,
+                reference_title=ref_title,
+                reference_journal=ref_journal,
+                reference_year=ref_year,
+                source_url=f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/",
+                source_sha256="",
+                pinned_verified=True,
+                source_line_number=idx,
+            )
+            records.append(rec)
+
+    df_out = pd.DataFrame(records)
+    if df_out.empty:
+        return df_out
+    df_out["pmid"] = df_out["pmid"].astype("Int64")
+    df_out["reference_year"] = df_out["reference_year"].astype("Int64")
+    df_out["source_line_number"] = df_out["source_line_number"].astype("Int64")
+    if provenance is not None:
+        prov_ids = []
+        for logical_idx, rec in enumerate(records, start=1):
+            rec_key = str(rec["source_record_id"])
+            contrib_id = provenance.record(
+                "pmc_open_stability",
+                logical_idx,
+                {
+                    "source_record_id": rec_key,
+                    "peptide": rec["peptide"],
+                    "mhc_restriction": rec["mhc_restriction"],
+                    "response_measured": rec["response_measured"],
+                    "quantitative_value": rec["quantitative_value"],
+                    "measurement_units": rec["measurement_units"],
+                },
+                [rec_key, str(rec["peptide"]), str(rec["mhc_restriction"])],
+            )
+            prov_ids.append(provenance.observe(contrib_id))
+        df_out["provenance_id"] = pd.Series(prov_ids, dtype="string")
+        df_out["provenance_status"] = pd.Series(
+            "verified_source_row", index=df_out.index, dtype="string"
+        )
+    return df_out

@@ -1,0 +1,140 @@
+# Declarative primary-source physical assay covariates for MHC stability studies
+# whose upstream IEDB assay comments omit reported pH, temperature, salt, catalyst,
+# or thermal denaturation detector details (#1709, #1615, #1242, #1243).
+#
+# Applied only as verified study-level backfill when per-row comment extraction
+# leaves a field unreported/unclassified; never overwrites an explicit row-level
+# reported value or masks multi-condition ambiguity.
+
+schema_version: 1
+revision: stability_study_covariates_v1
+
+studies:
+  - study_key: "pmid_22966084_yin_2012_dr1_kinetics"
+    pmid: 22966084
+    reference_iri: "http://www.iedb.org/reference/1026928"
+    endpoints: ["half_life"]
+    assay_ph: 5.5
+    assay_temperature_c: 37.0
+    salt_mm: 50.0
+    source_locator: "PMC3466378 (Yin et al., J Immunol 2012), Materials & Methods (Peptide binding and dissociation assays)"
+    source_excerpt: >-
+      at 37 C in pH5.5 binding buffer (100mM sodium citrate, 50mM NaCl, 0.1%
+      octylglucoside, 5mM EDTA, 0.1% NaN3, 1mM DTT, 1mM PMSF); dissociation
+      without or with 1 uM HLA-DM.
+
+  - study_key: "pmid_22467652_chaves_2012_kinetic_stability"
+    pmid: 22467652
+    reference_iri: "http://www.iedb.org/reference/1025011"
+    endpoints: ["half_life"]
+    assay_ph: 5.3
+    assay_temperature_c: 37.0
+    catalyst_context: "none"
+    source_locator: "PMC3331894 (Chaves et al., J Immunol 2012), Materials & Methods and Table I"
+    source_excerpt: >-
+      Dissociation assays were performed by incubating the purified MHC class
+      II-peptide complexes at 37 C in McIlvaine's buffer at pH 5.3 (intrinsic
+      kinetic stability without HLA-DM).
+
+  - study_key: "pmid_24190431_scally_2013_dr4_dsf_tm"
+    pmid: 24190431
+    reference_iri: "http://www.iedb.org/reference/1026972"
+    endpoints: ["thermal_stability"]
+    thermal_endpoint_subtype: "tm_dsf"
+    assay_protocol: "dsf_tm"
+    catalyst_context: "none"
+    source_locator: "PMC3832918 (Scally et al., J Exp Med 2013), Materials & Methods (Thermal stability assay) and Table 2"
+    source_excerpt: >-
+      SYPRO orange (Invitrogen) was added to monitor unfolding, samples were
+      heated from 30 C to 95 C at 1 C/min (Table 2).
+
+  - study_key: "pmid_27827392_wieczorek_2016_dr1_dsf_tm"
+    pmid: 27827392
+    reference_iri: "http://www.iedb.org/reference/1030940"
+    endpoints: ["thermal_stability"]
+    thermal_endpoint_subtype: "tm_dsf"
+    assay_protocol: "dsf_tm"
+    catalyst_context: "none"
+    source_locator: "PMC5105163 (Wieczorek et al., Nat Commun 2016), Methods (Thermofluor / SYPRO Orange)"
+    source_excerpt: >-
+      Thermal stability of HLA-DR1 complexes measured by Thermofluor (SYPRO
+      Orange) differential scanning fluorimetry.
+
+  - study_key: "pmid_24983460_chaves_2014_dr4_kinetics"
+    pmid: 24983460
+    reference_iri: "http://www.iedb.org/reference/1027963"
+    endpoints: ["half_life"]
+    assay_ph: 5.4
+    assay_temperature_c: 37.0
+    source_locator: "PMC4077652 (PLoS One 2014), Materials & Methods (Peptide dissociation kinetics)"
+    source_excerpt: >-
+      Association and dissociation kinetics of DR4 complexes performed at 37 C
+      in pH 5.4 binding buffer (quenched with 1 M Tris pH 8.0).
+
+  - study_key: "pmid_21257290_dr4_kinetics"
+    pmid: 21257290
+    reference_iri: "http://www.iedb.org/reference/1021697"
+    endpoints: ["half_life", "off_rate", "on_rate"]
+    assay_ph: 5.4
+    assay_temperature_c: 37.0
+    catalyst_context: "none"
+    source_locator: "PMC3046295 (J Autoimmun 2011), Materials & Methods and Table 4"
+    source_excerpt: >-
+      HLA-DRB1*04:01 and DRB1*04:03 dissociation kinetics measured at 37 C in
+      pH 5.4 citrate-phosphate binding buffer without HLA-DM.
+
+  - study_key: "pmid_36423003_bola_spa_37c"
+    pmid: 36423003
+    reference_iri: "http://www.iedb.org/reference/1041699"
+    endpoints: ["half_life"]
+    assay_temperature_c: 37.0
+    assay_protocol: "spa_37c"
+    catalyst_context: "none"
+    source_locator: "PMC9699068 (Vaccines 2022), Section 2.7 and Table 2"
+    source_excerpt: >-
+      Dissociation at 37 C of 125I-radiolabeled beta-2-microglobulin monitored
+      in real-time by scintillation proximity assay.
+
+  - study_key: "pmid_33298915_jappe_2020_thermal_ip_ms"
+    pmid: 33298915
+    endpoints: ["thermal_stability"]
+    thermal_endpoint_subtype: "tm_thermal_ip_ms"
+    assay_protocol: "thermal_ip_ms_tm"
+    incubation_time_min: 10.0
+    catalyst_context: "none"
+    source_locator: "PMC7726561 (Jappe et al., Nat Commun 2020), Results & Methods (Fig. 1)"
+    source_excerpt: >-
+      C1R cell lysates were heated in triplicate for 10 min across 12
+      temperatures (37-73 C), followed by W6/32 IP and DIA-MS quantification.
+
+  - study_key: "pmid_33298915_jappe_2020_timecourse_t12"
+    pmid: 33298915
+    endpoints: ["half_life"]
+    assay_temperature_c: 37.0
+    catalyst_context: "none"
+    source_locator: "PMC7726561 (Jappe et al., Nat Commun 2020), Supplementary Note 1 & Suppl Fig 4"
+    source_excerpt: >-
+      C1R-A*02:01 lysates incubated in triplicate at 37 C from 0-5 hrs followed
+      by W6/32 IP and DIA-MS; fitted to single-phase exponential decay (R^2>0.85).
+
+  - study_key: "pmid_23077537_baumgartner_2012_iad_ph74"
+    pmid: 23077537
+    endpoints: ["half_life"]
+    assay_ph: 7.4
+    assay_temperature_c: 37.0
+    catalyst_context: "none"
+    source_locator: "PMC3471970 (PLoS One 2012), Table 2"
+    source_excerpt: >-
+      Peptide-MHC class II (I-Ad) dissociation half-life measured at pH 7.4, 37 C.
+
+  - study_key: "pmid_37809084_hla_e_nanodsf_tm"
+    pmid: 37809084
+    endpoints: ["thermal_stability"]
+    thermal_endpoint_subtype: "tm_dsf"
+    assay_protocol: "dsf_tm"
+    assay_ph: 8.0
+    catalyst_context: "none"
+    source_locator: "PMC10552778 (Front Immunol 2023), Table 1 & Methods (NanoDSF)"
+    source_excerpt: >-
+      HLA-E*01:03 peptide complex melting temperatures (Tm) measured by
+      Prometheus nanoDSF in pH 8.0 buffer.
