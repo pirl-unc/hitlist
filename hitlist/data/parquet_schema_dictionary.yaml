@@ -36,6 +36,11 @@ views:
     - line_expression.parquet
     - sample_expression_links.parquet
     - bulk_proteomics.parquet
+  exported_training_export:
+    - mhc_catalog.parquet
+    - proteomes.parquet
+    - observations/<modality>.parquet
+    - contrasts.parquet
 
 boundaries:
   assay_context_1191:
@@ -787,11 +792,133 @@ fields:
     missingness: "Null for protein-group/non-peptide rows where peptide-level PTM state is inapplicable; true when any PTM is annotated, false when unmodified (#1712)"
     key_scope: fact_measurement
     raw_views: [quantitative_ms.parquet]
-    exported_views: [quantitative_ms.parquet]
+    exported_views: [quantitative_ms.parquet, observations/<modality>.parquet]
     read_aliases: []
     distinct_from:
       - peptide_modifications
       - peptide_modifications_raw
+
+  mhc_ids:
+    arrow_type: list<int32>
+    nullable: false
+    missingness: "Empty list [] for untyped MS, bulk proteomics, MHC-free processing assays, or unsequenced alleles; sorted unique int32 FKs into mhc_catalog.mhc_id (#1724)"
+    key_scope: training_export_fk
+    raw_views: []
+    exported_views: [observations/<modality>.parquet, contrasts.parquet]
+    read_aliases: []
+    distinct_from:
+      - mhc_allele_set
+      - mhc_restriction
+
+  mhc_resolution_status:
+    arrow_type: string
+    nullable: false
+    missingness: "Controlled vocabulary: resolved, partially_resolved, untyped_mhc, cell_line_inferred, unresolved_excluded (#1724)"
+    key_scope: training_export_fk
+    raw_views: []
+    exported_views: [observations/<modality>.parquet]
+    read_aliases: []
+    distinct_from:
+      - mhc_ids
+
+  reference_year:
+    arrow_type: int32
+    nullable: true
+    missingness: "Null only when publication year is genuinely unavailable across PMID, study_label, and dataset provenance; enables vectorized temporal embargo filtering (#1716)"
+    key_scope: provenance
+    raw_views: [observations.parquet, binding.parquet]
+    exported_views: [observations/<modality>.parquet, contrasts.parquet]
+    read_aliases: []
+    distinct_from:
+      - pmid
+
+  external_overlap_flags:
+    arrow_type: list<string>
+    nullable: false
+    missingness: "Empty list [] when no external benchmark/predictor training-set overlap is detected; enables vectorized pyarrow.compute embargo filtering (#1716, #1723)"
+    key_scope: provenance
+    raw_views: []
+    exported_views: [observations/<modality>.parquet]
+    read_aliases: []
+    distinct_from:
+      - benchmark_partition
+
+  source_log2_tpm:
+    arrow_type: float32
+    nullable: true
+    missingness: "Pre-attached log2(TPM) joined from line_expression.parquet by (line_key|parent_line_key, gene_id|gene_name); strictly null when unmeasured or on synthetic spike pools (#1727)"
+    key_scope: expression_prior
+    raw_views: []
+    exported_views: [observations/<modality>.parquet]
+    read_aliases: []
+    distinct_from:
+      - measurement_value
+
+  unseen_study_val:
+    arrow_type: bool
+    nullable: false
+    missingness: "True when the row belongs to a held-out validation study/lineage (split == 'validation'); False otherwise (#1723, #1725)"
+    key_scope: split
+    raw_views: []
+    exported_views: [observations/<modality>.parquet]
+    read_aliases: []
+    distinct_from:
+      - split_partition
+
+  contrast_type:
+    arrow_type: string
+    nullable: false
+    missingness: "Controlled vocabulary: apc_perturbation, dia_vs_dda, dm_editing, cytokine_stimulation, proteasome_isoform, erap_allotype (#1725)"
+    key_scope: contrast
+    raw_views: []
+    exported_views: [contrasts.parquet]
+    read_aliases: []
+    distinct_from:
+      - perturbation_mode
+
+  obs_id_a:
+    arrow_type: string
+    nullable: false
+    missingness: "Non-null FK to observations/<modality>.parquet observation_id for treatment/DIA/enzyme/+DM arm (#1725)"
+    key_scope: contrast
+    raw_views: []
+    exported_views: [contrasts.parquet]
+    read_aliases: []
+    distinct_from:
+      - obs_id_b
+
+  obs_id_b:
+    arrow_type: string
+    nullable: false
+    missingness: "Non-null FK to observations/<modality>.parquet observation_id for matched control/DDA/buffer/-DM arm (#1725)"
+    key_scope: contrast
+    raw_views: []
+    exported_views: [contrasts.parquet]
+    read_aliases: []
+    distinct_from:
+      - obs_id_a
+
+  delta_value:
+    arrow_type: float32
+    nullable: true
+    missingness: "Null when one contrast arm is missing or below LoD (delta_unit='presence_delta'); otherwise log2 fold change, median-centered log2 delta, or enrichment delta (#1725)"
+    key_scope: contrast
+    raw_views: []
+    exported_views: [contrasts.parquet]
+    read_aliases: []
+    distinct_from:
+      - measurement_value
+
+  delta_unit:
+    arrow_type: string
+    nullable: false
+    missingness: "Controlled vocabulary: log2_fold_change, median_centered_log2_delta, log10_ratio, enrichment_delta, presence_delta (#1725)"
+    key_scope: contrast
+    raw_views: []
+    exported_views: [contrasts.parquet]
+    read_aliases: []
+    distinct_from:
+      - measurement_unit
 
 distinct_role_rules:
   - rule_id: quantitative_ms_sample_id_vs_fk

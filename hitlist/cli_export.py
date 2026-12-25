@@ -572,6 +572,46 @@ def run_export(
                 f"cross_partition_reuse={receipt['n_cross_partition_reuse']})."
             )
         return
+    if cmd == "training-export":
+        from .training_corpus import _validate_split_fractions
+        from .training_export import export_training_export, verify_training_export
+
+        raw_parts = [x.strip() for x in str(args.split_fractions).split(",")]
+        try:
+            parsed_parts = [float(x) for x in raw_parts]
+            validated_splits = _validate_split_fractions(parsed_parts)
+        except ValueError as exc:
+            raise SystemExit(
+                f"--split-fractions must be 3 comma-separated finite non-negative floats "
+                f"(train,val,test) summing to 1.0 (0.0 disables a partition); got "
+                f"{args.split_fractions!r}"
+            ) from exc
+        manifest = export_training_export(
+            args.output_dir,
+            corpus_dir=args.corpus_dir,
+            tcell_path=args.tcell_path,
+            proteomes_path=args.proteomes_path,
+            species=args.species,
+            mhc_class=args.mhc_class,
+            split_fractions=validated_splits,
+            seed=args.seed,
+        )
+        print(f"Wrote unified 4-table training export to {args.output_dir}")
+        print(f"  mhc_catalog.parquet         : {manifest['n_mhc_catalog_entries']:10,d} rows")
+        print(f"  proteomes.parquet           : {manifest['n_proteome_entries']:10,d} rows")
+        print(f"  contrasts.parquet           : {manifest['n_contrasts']:10,d} rows")
+        print(
+            f"  observations/*.parquet      : {manifest['n_total_observations']:10,d} rows "
+            f"({len(manifest['modalities'])} modalities)"
+        )
+        if args.verify:
+            receipt = verify_training_export(args.output_dir)
+            print(
+                f"Verified training export ({receipt['n_modality_files']} modality files, "
+                f"{receipt['n_total_observations']:,d} observations, "
+                f"{receipt['n_contrasts']:,d} contrasts)."
+            )
+        return
     t0 = _time.perf_counter()
 
     invoked_via_export = (
@@ -1151,6 +1191,69 @@ def register(sub: argparse._SubParsersAction) -> None:
         "--verify",
         action="store_true",
         help="Run verify_training_corpus() immediately after writing.",
+    )
+
+    p_te = export_sub.add_parser(
+        "training-export",
+        help=(
+            "Export the unified lossless 4-table native Arrow training contract "
+            "(mhc_catalog.parquet, proteomes.parquet, observations/<modality>.parquet, "
+            "contrasts.parquet, manifest.json) with pre-resolved mhc_ids FKs and zero "
+            "export-time row caps (#1723-#1725)."
+        ),
+    )
+    p_te.add_argument(
+        "--output-dir",
+        "--out-dir",
+        "-o",
+        dest="output_dir",
+        required=True,
+        help="Destination directory for the 4-table training export and manifest.json.",
+    )
+    p_te.add_argument(
+        "--corpus-dir",
+        default=None,
+        help=(
+            "Optional pre-built training_corpus directory to project directly "
+            "(omits rebuilding splits when provided)."
+        ),
+    )
+    p_te.add_argument(
+        "--tcell-path",
+        default=None,
+        help="Optional explicit tcell_immunogenicity.parquet / training.parquet input.",
+    )
+    p_te.add_argument(
+        "--proteomes-path",
+        default=None,
+        help="Optional explicit host_protein_sequences.parquet input.",
+    )
+    p_te.add_argument(
+        "--species",
+        default="all",
+        help="Target MHC species or 'all' when building from raw bundle (default: all).",
+    )
+    p_te.add_argument(
+        "--class",
+        dest="mhc_class",
+        choices=["I", "II", "non-classical"],
+        default=None,
+        help="Optional MHC class filter when building from raw bundle.",
+    )
+    p_te.add_argument(
+        "--split-fractions",
+        default="0.8,0.1,0.1",
+        help="Comma-separated train,val,test split fractions (default: 0.8,0.1,0.1).",
+    )
+    p_te.add_argument(
+        "--seed",
+        default="hitlist-training-corpus-v1",
+        help="Deterministic lineage-grouped split seed when building from raw bundle.",
+    )
+    p_te.add_argument(
+        "--verify",
+        action="store_true",
+        help="Run verify_training_export() immediately after writing.",
     )
 
     p_counts = export_sub.add_parser(

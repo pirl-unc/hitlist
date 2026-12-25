@@ -43,7 +43,17 @@ _SCHEMA_DICTIONARY_PATH = (
     Path(__file__).resolve().parent / "data" / "parquet_schema_dictionary.yaml"
 )
 _ALLOWED_DICTIONARY_ARROW_TYPES: frozenset[str] = frozenset(
-    {"string", "float64", "int64", "int32", "bool"}
+    {
+        "string",
+        "float64",
+        "float32",
+        "int64",
+        "int32",
+        "int16",
+        "bool",
+        "list<int32>",
+        "list<string>",
+    }
 )
 
 #: Nullable boolean columns whose Arrow type must stay ``bool`` across all partitions (#1203).
