@@ -220,19 +220,38 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Integration gate
+      - name: Integration gate (full_observations)
         run: |
-          python scripts/release_diagnostics.py "$RUNNER_TEMP/release-diagnostics/integration" \
-            --timeout-seconds 3300 \
-            --heartbeat-seconds 120 \
-            -- env TEST_SH_MEMORY_RETRY_DELAY_SECONDS=120 ./test.sh --integration-only --retry-memory --durations=25
+          # Run the session-scoped `full_observations_df` shard in its own
+          # fresh Python process and checkpoint off-runner before starting
+          # independent multi-GB corpus builders so RAM+swap never stack (#1705).
+          python scripts/release_diagnostics.py "$RUNNER_TEMP/release-diagnostics/integration-full-observations" \
+            --timeout-seconds 1800 \
+            --heartbeat-seconds 90 \
+            -- env TEST_SH_MEMORY_RETRY_DELAY_SECONDS=120 ./test.sh --integration-only --retry-memory --integration-shard=full_observations --durations=25
 
-      - name: Checkpoint integration diagnostics
+      - name: Checkpoint integration diagnostics (full_observations)
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: hitlist-release-diagnostics-integration-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/release-diagnostics/integration/
+          name: hitlist-release-diagnostics-integration-full-observations-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-diagnostics/integration-full-observations/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Integration gate (standalone)
+        run: |
+          python scripts/release_diagnostics.py "$RUNNER_TEMP/release-diagnostics/integration-standalone" \
+            --timeout-seconds 1800 \
+            --heartbeat-seconds 90 \
+            -- env TEST_SH_MEMORY_RETRY_DELAY_SECONDS=120 ./test.sh --integration-only --retry-memory --integration-shard=standalone --durations=25
+
+      - name: Checkpoint integration diagnostics (standalone)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hitlist-release-diagnostics-integration-standalone-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-diagnostics/integration-standalone/
           if-no-files-found: ignore
           retention-days: 30
 

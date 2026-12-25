@@ -202,6 +202,21 @@ def full_observations_df(tmp_path_factory, worker_id):
     return load_or_build_mmapped_arrow(cache_path, _build_full_observations_df)
 
 
+def pytest_addoption(parser):
+    """Add optional integration shard selector for bounded-memory CI (#1705)."""
+    parser.addoption(
+        "--integration-shard",
+        action="store",
+        default="all",
+        choices=("all", "full_observations", "standalone"),
+        help=(
+            "Partition tests by whether they require the session-scoped "
+            "'full_observations_df' fixture so CI never stacks that ~15 GiB "
+            "fixture with independent multi-GB corpus builders (#1705)."
+        ),
+    )
+
+
 def pytest_collection_modifyitems(config, items):
     """Auto-tag tests that depend on the built observations corpus.
 
@@ -223,3 +238,19 @@ def pytest_collection_modifyitems(config, items):
             getattr(item, "fixturenames", ())
         ):
             item.add_marker(integration)
+
+    shard = config.getoption("--integration-shard")
+    if shard != "all":
+        selected = []
+        deselected = []
+        for item in items:
+            uses_full_obs = "full_observations_df" in getattr(item, "fixturenames", ())
+            if (shard == "full_observations" and uses_full_obs) or (
+                shard == "standalone" and not uses_full_obs
+            ):
+                selected.append(item)
+            else:
+                deselected.append(item)
+        if deselected:
+            config.hook.pytest_deselected(items=deselected)
+            items[:] = selected

@@ -1,5 +1,31 @@
 # Active Hitlist Tasks
 
+## #1702 and #1705 CI flake fix and memory-isolated integration sharding (2.201.0)
+
+- [x] Fix `#1705`: root-caused hosted-runner `55m0s` drops in `Tests/integration`
+  via heartbeat diagnostics (`51668814221`: `14.8 GiB` session-scoped
+  `full_observations_df` stayed resident while `test_bulk_proteomics.py` and
+  standalone `test_export.py` pushed working set to `14.98 GiB` RAM + `7.64 GiB`
+  swap, leaving `140 MB` `MemAvailable`). Added exhaustive disjoint
+  `--integration-shard={all,full_observations,standalone}` partitioning in
+  `tests/conftest.py`, split `.github/workflows/tests.yml`'s `integration` into
+  two parallel matrix shards (merging both shards + unit in `Tests/coverage`),
+  and split `.github/workflows/release-build.yml`'s integration phase into two
+  fresh-process checkpointed steps.
+- [x] Fix `#1702`: raised subprocess startup (`30s`) and parent reap (`45s`,
+  strictly exceeding `paired_build_benchmark.py`'s internal `15s` SIGTERM ->
+  SIGKILL grace period) timeouts in `tests/test_benchmark_network.py` with
+  `SIGKILL` fallback in `finally:`.
+- [x] Extend `tests/test_release_diagnostics.py` to assert exhaustive disjoint
+  sharding (`full_observations ∪ standalone == all`, `∩ == ∅`) and updated
+  workflow contracts; run `./develop.sh`, `./format.sh`, `./lint.sh`, and
+  pytest; open PR, merge, and deploy `2.201.0` to PyPI.
+
+### Review (`#1702`, `#1705`, `2.201.0`)
+- Verified `--integration-shard=full_observations` and `--integration-shard=standalone`
+  exhaustively partition all `121` collected `-m integration` tests with zero
+  overlap and zero dropped tests.
+
 ## #1617 Source-protein subcellular localization and sample-matched TPM linkage (2.200.0)
 
 - [x] Add shared modality module `hitlist/subcellular_localization.py` mapping

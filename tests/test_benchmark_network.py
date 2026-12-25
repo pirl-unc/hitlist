@@ -31,7 +31,7 @@ def test_network_audit_allows_local_ipc(tmp_path, benchmark):
     process = subprocess.Popen(
         [sys.executable, "-c", code], env=benchmark.audited_environment(tmp_path)
     )
-    assert process.wait(timeout=20) == 0
+    assert process.wait(timeout=30) == 0
     benchmark.check_network_audit(tmp_path, process.pid)
 
 
@@ -44,7 +44,7 @@ def test_caught_network_attempt_still_invalidates_benchmark(tmp_path, benchmark,
     process = subprocess.Popen(
         [sys.executable, "-c", code], env=benchmark.audited_environment(tmp_path)
     )
-    assert process.wait(timeout=20) == 0
+    assert process.wait(timeout=30) == 0
     with pytest.raises(ValueError, match="attempted network"):
         benchmark.check_network_audit(tmp_path, process.pid)
 
@@ -57,7 +57,7 @@ def test_network_guard_reaches_child_interpreters(tmp_path, benchmark):
     process = subprocess.Popen(
         [sys.executable, "-c", parent], env=benchmark.audited_environment(tmp_path)
     )
-    assert process.wait(timeout=20) == 0
+    assert process.wait(timeout=30) == 0
     assert len(list(tmp_path.glob("*.installed"))) == 2
     with pytest.raises(ValueError, match="attempted network"):
         benchmark.check_network_audit(tmp_path, process.pid)
@@ -102,7 +102,11 @@ def test_interrupted_experiment_records_failure_and_reaps_child(
     with (tmp_path / "parent.log").open("w") as log:
         parent = subprocess.Popen([sys.executable, "-c", code], stdout=log, stderr=log)
         try:
-            deadline = time.monotonic() + 15
+            # Allow generous headroom under parallel pytest-xdist load (#1702):
+            # paired_build_benchmark.run() itself uses a 15-second SIGTERM ->
+            # SIGKILL grace window when reaping the child, so parent.wait()
+            # must strictly exceed that internal grace window.
+            deadline = time.monotonic() + 30
             while not marker.exists() and time.monotonic() < deadline:
                 if parent.poll() is not None:
                     pytest.fail((tmp_path / "parent.log").read_text())
@@ -110,13 +114,17 @@ def test_interrupted_experiment_records_failure_and_reaps_child(
             assert marker.exists()
             child_pid = int(marker.read_text())
             parent.send_signal(signal.SIGTERM)
-            assert parent.wait(timeout=15) != 0
+            assert parent.wait(timeout=45) != 0
             with pytest.raises(ProcessLookupError):
                 os.kill(child_pid, 0)
         finally:
             if parent.poll() is None:
                 parent.send_signal(signal.SIGTERM)
-                parent.wait(timeout=15)
+                try:
+                    parent.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    parent.kill()
+                    parent.wait(timeout=10)
     receipt = json.loads((base / "interrupted/experiment.json").read_text())
     assert receipt["status"] == "failed"
     first = "candidate" if candidate_first else "baseline"

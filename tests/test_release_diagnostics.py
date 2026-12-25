@@ -193,15 +193,20 @@ def test_gate_writes_periodic_heartbeat_and_live_progress(tmp_path):
 
 
 def test_ci_integration_and_release_workflows_wire_soft_deadline_and_diagnostics():
-    """Both Tests/integration and Release build retain diagnostics before job timeout (#1639, #1643)."""
+    """Both Tests/integration and Release build shard memory-heavy integration phases and retain diagnostics (#1639, #1643, #1705)."""
     tests_wf = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())
     integ = tests_wf["jobs"]["integration"]
     integ_job_seconds = int(integ["timeout-minutes"]) * 60
+    shards = integ["strategy"]["matrix"]["shard"]
+    assert shards == ["full_observations", "standalone"]
+    assert integ["strategy"]["fail-fast"] is False
+
     run_step = next(
         s for s in integ["steps"] if s.get("name") == "Run integration tests (with coverage)"
     )
     run_cmd = run_step["run"]
     assert "scripts/release_diagnostics.py" in run_cmd
+    assert "--integration-shard=" in run_cmd
     assert "--cov=hitlist" in run_cmd
     assert "-vv" in run_cmd
     assert "--durations=" in run_cmd
@@ -214,6 +219,13 @@ def test_ci_integration_and_release_workflows_wire_soft_deadline_and_diagnostics
     )
     assert upload_step.get("if") == "always()"
 
+    cov_job = tests_wf["jobs"]["coverage"]
+    combine_step = next(
+        s for s in cov_job["steps"] if s.get("name") == "Combine unit and integration coverage"
+    )
+    for shard in shards:
+        assert f".coverage.integration-{shard}" in combine_step["run"]
+
     rel_wf = yaml.safe_load((ROOT / ".github/workflows/release-build.yml").read_text())
     build = rel_wf["jobs"]["build"]
     build_job_seconds = int(build["timeout-minutes"]) * 60
@@ -223,20 +235,29 @@ def test_ci_integration_and_release_workflows_wire_soft_deadline_and_diagnostics
     step_names = [s.get("name") for s in steps]
     unit_idx = step_names.index("Format, lint, and unit gate")
     pre_cp_idx = step_names.index("Checkpoint pre-integration diagnostics")
-    integ_idx = step_names.index("Integration gate")
-    integ_cp_idx = step_names.index("Checkpoint integration diagnostics")
+    full_obs_idx = step_names.index("Integration gate (full_observations)")
+    full_obs_cp_idx = step_names.index("Checkpoint integration diagnostics (full_observations)")
+    standalone_idx = step_names.index("Integration gate (standalone)")
+    standalone_cp_idx = step_names.index("Checkpoint integration diagnostics (standalone)")
     build_idx = step_names.index("Build and verify release artifacts")
-    assert unit_idx < pre_cp_idx < integ_idx < integ_cp_idx < build_idx
+    assert (
+        unit_idx
+        < pre_cp_idx
+        < full_obs_idx
+        < full_obs_cp_idx
+        < standalone_idx
+        < standalone_cp_idx
+        < build_idx
+    )
 
     # Durable off-runner checkpoints must run after each major phase before
-    # entering the next risky phase so sudden runner loss retains evidence (#1643).
-    assert steps[pre_cp_idx].get("if") == "always()"
-    assert "upload-artifact" in steps[pre_cp_idx].get("uses", "")
-    assert steps[integ_cp_idx].get("if") == "always()"
-    assert "upload-artifact" in steps[integ_cp_idx].get("uses", "")
+    # entering the next risky phase so sudden runner loss retains evidence (#1643, #1705).
+    for cp_idx in (pre_cp_idx, full_obs_cp_idx, standalone_cp_idx):
+        assert steps[cp_idx].get("if") == "always()"
+        assert "upload-artifact" in steps[cp_idx].get("uses", "")
 
     total_soft_seconds = 0
-    for idx in (unit_idx, integ_idx, build_idx):
+    for idx in (unit_idx, full_obs_idx, standalone_idx, build_idx):
         cmd = steps[idx]["run"]
         assert "scripts/release_diagnostics.py" in cmd
         m_timeout = re.search(r"--timeout-seconds\s+(\d+)", cmd)
@@ -245,15 +266,60 @@ def test_ci_integration_and_release_workflows_wire_soft_deadline_and_diagnostics
         assert m_hb is not None and int(m_hb.group(1)) > 0
         assert int(m_timeout.group(1)) < build_job_seconds - 180
         total_soft_seconds += int(m_timeout.group(1))
-    # Integration gate must preserve --integration-only and full artifact verification.
+    # Integration gates must preserve --integration-only, disjoint sharding, and full artifact checks.
     assert "./lint.sh" in steps[unit_idx]["run"]
     assert "./test.sh --retry-memory" in steps[unit_idx]["run"]
-    assert "./test.sh --integration-only --retry-memory" in steps[integ_idx]["run"]
+    assert (
+        "./test.sh --integration-only --retry-memory --integration-shard=full_observations"
+        in steps[full_obs_idx]["run"]
+    )
+    assert (
+        "./test.sh --integration-only --retry-memory --integration-shard=standalone"
+        in steps[standalone_idx]["run"]
+    )
     assert "python -m build" in steps[build_idx]["run"]
     assert "check_distribution_license.py" in steps[build_idx]["run"]
     assert "twine check" in steps[build_idx]["run"]
     assert "release_artifacts.py write" in steps[build_idx]["run"]
     assert total_soft_seconds > 0
+
+
+def test_integration_shards_partition_all_integration_tests_exhaustively():
+    """--integration-shard=full_observations and standalone partition -m integration with zero overlap or drift (#1705)."""
+
+    def _collect(shard: str) -> set[str]:
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "tests/",
+                "-m",
+                "integration",
+                f"--integration-shard={shard}",
+                "--collect-only",
+                "-q",
+            ],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        return {
+            line.strip()
+            for line in proc.stdout.splitlines()
+            if line.strip().startswith("tests/") and "::" in line
+        }
+
+    all_nodes = _collect("all")
+    full_obs_nodes = _collect("full_observations")
+    standalone_nodes = _collect("standalone")
+    assert all_nodes
+    assert full_obs_nodes
+    assert standalone_nodes
+    assert full_obs_nodes.isdisjoint(standalone_nodes)
+    assert (full_obs_nodes | standalone_nodes) == all_nodes
 
 
 def test_gate_tracks_phase_transitions_and_writes_phase_json(tmp_path):
