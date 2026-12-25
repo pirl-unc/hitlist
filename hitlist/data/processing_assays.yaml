@@ -2828,3 +2828,251 @@ studies:
       swine SLA-1*04:01 WT (3,534 rows), SLA-1*04:01 R156A pocket mutant (4,715 rows),
       SLA-1*13:01 WT (1,140 rows), and SLA-1*13:01 F99Y pocket mutant (4,799 rows) — 14,188
       purified MHC-I rows total. HCD de novo MS cannot resolve isobaric Ile/Leu residues (#980).
+
+  # ── #1710: Direct i20S/c20S proteasome, sequence-diverse ERAP1/ERAP2/IRAP, & murine TAP ──
+  - dataset_id: winter_2017_proteasome_mhc_cleavage
+    pmid: 29182146
+    doi: "10.7554/eLife.27364"
+    study_label: "Winter 2017 — Purified human i20S vs c20S (+PA28-alpha) MHC-I precursor library cleavage"
+    stage: "stage_1_proteasome_cleavage"
+    processing_pathway: "cell_free_proteasome_digest"
+    active_machinery:
+      - PSME1
+      - proteasome
+    absent_machinery:
+      - B2M
+      - ERAP1
+      - ERAP2
+      - MHC
+      - TAP1
+      - TAP2
+      - TAPBP
+    mhc_construct: "none"
+    extraction_method: "purified_in_vitro"
+    instrument: "LTQ Orbitrap"
+    acquisition_mode: "DDA"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "enzymatic_digest"
+    ip_antibody: "none"
+    search_engine: "Protein Prospector"
+    ms_id_evidence: "msms"
+    organism_name: "Homo sapiens"
+    source_organism: "Homo sapiens"
+    mhc_species: ""
+    mhc_class: "I"
+    source_accessions:
+      - PMC5705213
+    endpoints:
+      - proteasome_cleavage
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "elife-27364-fig4-data1-v1.xlsx"
+        role: "winter_2017_fig4_mhc_library_proteasome_cleavage"
+        url: "https://cdn.elifesciences.org/articles/27364/elife-27364-fig4-data1-v1.xlsx"
+        sha256: "4ce1fcf21fc575f1570a261e1fbd60866c1ef7d60a9584cba2e0f1b1bd760d10"
+        size_bytes: 7975098
+    lod_notes: >
+      Qualitative/spectral-count DDA LC-MS/MS cleavage profiling (Protein Prospector PSM
+      counts) without reported numeric LoD bounds (lod_basis='not_applicable'). Fragments
+      detected in PA28-only No-Enzyme Controls (NEC, 15 & 2880 min) are preserved with
+      eligibility_status='negative_control_no_enzyme' and matched enzyme cleavage products
+      are explicitly flagged eligibility_status='nec_background_present' (#1710).
+    notes: >
+      Winter et al., eLife 2017 (verified PMID 29182146, PMC5705213, DOI 10.7554/eLife.27364,
+      CC-BY 4.0). Direct biochemical digestion of 95 natural MHC-I precursor 15-mers
+      (positions 1-7 = MHC-I C-terminus, positions 8-14 = downstream parent protein flank,
+      position 15 = D-Arg synthesized on Fmoc-D-Arg-Wang resin; zero norleucine) by purified
+      human immunoproteasome (i20S) vs constitutive proteasome (c20S) activated with PA28-alpha
+      (20 mM Tris-HCl pH 8.0, 0.5 mM EDTA, 37 C) across 7 time points (15, 30, 60, 120, 240,
+      1440, 2880 min) x 4 paired replicates per isoform plus PA28-alpha No-Enzyme Controls (NEC).
+      Expands direct non-spliced human i20S cleavage evidence >10x with exact matched c20S
+      contrasts (#1710).
+
+  - dataset_id: stamatakis_2021_erap1_allotypes
+    pmid: 34688668
+    doi: "10.1016/j.jbc.2021.101329"
+    study_label: "Stamatakis 2021 — Purified human ERAP1 allotypes (Hap1-Hap10) SARS-CoV-2 Spike 15-mer library"
+    stage: "stage_3_erap_trimming"
+    processing_pathway: "cell_free_erap_digest"
+    active_machinery:
+      - ERAP1
+    absent_machinery:
+      - B2M
+      - ERAP2
+      - MHC
+      - TAP1
+      - TAP2
+      - TAPBP
+      - proteasome
+    mhc_construct: "none"
+    extraction_method: "purified_in_vitro"
+    instrument: "Q Exactive HF-X"
+    acquisition_mode: "dda_lfq"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "enzymatic_digest"
+    ip_antibody: "none"
+    search_engine: "Proteome Discoverer;Sequest HT"
+    organism_name: "Homo sapiens"
+    source_organism: "Severe acute respiratory syndrome coronavirus 2"
+    mhc_species: ""
+    mhc_class: "I"
+    source_accessions:
+      - PMC8530767
+      - PXD027006
+    substrate_uniprot: "P0DTC2"
+    substrate_sequence: "MFVFLVLLPLVSSQCVNLTTRTQLPPAYTNSFTRGVYYPDKVFRSSVLHSTQDLFLPFFSNVTWFHAIHVSGTNGTKRFDNPVLPFNDGVYFASTEKSNIIRGWIFGTTLDSKTQSLLIVNNATNVVIKVCEFQFCNDPFLGVYYHKNNKSWMESEFRVYSSANNCTFEYVSQPFLMDLEGKQGNFKNLREFVFKNIDGYFKIYSKHTPINLVRDLPQGFSALEPLVDLPIGINITRFQTLLALHRSYLTPGDSSSGWTAGAAAYYVGYLQPRTFLLKYNENGTITDAVDCALDPLSETKCTLKSFTVEKGIYQTSNFRVQPTESIVRFPNITNLCPFGEVFNATRFASVYAWNRKRISNCVADYSVLYNSASFSTFKCYGVSPTKLNDLCFTNVYADSFVIRGDEVRQIAPGQTGKIADYNYKLPDDFTGCVIAWNSNNLDSKVGGNYNYLYRLFRKSNLKPFERDISTEIYQAGSTPCNGVEGFNCYFPLQSYGFQPTNGVGYQPYRVVVLSFELLHAPATVCGPKKSTNLVKNKCVNFNFNGLTGTGVLTESNKKFLPFQQFGRDIADTTDAVRDPQTLEILDITPCSFGGVSVITPGTNTSNQVAVLYQDVNCTEVPVAIHADQLTPTWRVYSTGSNVFQTRAGCLIGAEHVNNSYECDIPIGAGICASYQTQTNSPRRARSVASQSIIAYTMSLGAENSVAYSNNSIAIPTNFTISVTTEILPVSMTKTSVDCTMYICGDSTECSNLLLQYGSFCTQLNRALTGIAVEQDKNTQEVFAQVKQIYKTPPIKDFGGFNFSQILPDPSKPSKRSFIEDLLFNKVTLADAGFIKQYGDCLGDIAARDLICAQKFNGLTVLPPLLTDEMIAQYTSALLAGTITSGWTFGAGAALQIPFAMQMAYRFNGIGVTQNVLYENQKLIANQFNSAIGKIQDSLSSTASALGKLQDVVNQNAQALNTLVKQLSSNFGAISSVLNDILSRLDKVEAEVQIDRLITGRLQSLQTYVTQQLIRAAEIRASANLAATKMSECVLGQSKRVDFCGKGYHLMSFPQSAPHGVVFLHVTYVPAQEKNFTTAPAICHDGKAHFPREGVFVSNGTHWFVTQRNFYEPQIITTDNTFVSGNCDVVIGIVNNTVYDPLQPELDSFKEELDKYFKNHTSPDVDLGDISGINASVVNIQKEIDRLNEVAKNLNESLIDLQELGKYEQYIKWPWYIWLGFIAGLIAIVMVTIMLCCMTSCCSCLKGCCSCGSCCKFDEDDSEPVLKGVKLHYT"
+    endpoints:
+      - erap_endpoint_fraction
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "stamatakis2021_mmc1.xlsx"
+        role: "stamatakis_2021_table_s1_low_enzyme_100nm"
+        url: "https://ars.els-cdn.com/content/image/1-s2.0-S0021925821011352-mmc1.xlsx"
+        sha256: "ed0308a51389969ede64d2888c8e37f18aa26840e1971795ce5b7aa52518389b"
+        size_bytes: 1522095
+      - filename: "stamatakis2021_mmc2.xlsx"
+        role: "stamatakis_2021_table_s2_high_enzyme_300nm"
+        url: "https://ars.els-cdn.com/content/image/1-s2.0-S0021925821011352-mmc2.xlsx"
+        sha256: "dedac0336e5ae8ff2b21dc59c102b642e99422816f7b673ae7476c8fc7eb1aca"
+        size_bytes: 750640
+    lod_notes: >
+      Proteome Discoverer Minora MS1 grouped peak-area quantification without reported absolute
+      LoD/LLOQ thresholds; empirical per-arm minimum positive peak areas populate lod_value
+      with lod_basis='empirical_run_min' while blank/undetected cells remain quant_value=NaN
+      and value_status='missing' (#1710).
+    notes: >
+      Stamatakis, Samiotaki, Temponeras, Panayotou, Stratikos, J. Biol. Chem. 2021 (verified
+      PMID 34688668, PMC8530767, PRIDE PXD027006, DOI 10.1016/j.jbc.2021.101329, CC-BY 4.0).
+      Purified recombinant human ERAP1 allotypes Hap1-Hap10 trimming 315 equimolar synthetic
+      15-mer precursors spanning SARS-CoV-2 Spike glycoprotein (P0DTC2, 11-aa overlap, 48 uM
+      pool) in 10 mM Hepes pH 7.0, 150 mM NaCl at 37 C for 120 min (triplicates) at both
+      100 nM (Table S1 / mmc1.xlsx, low-enzyme, PRIDE samples 11735-11767) and 300 nM
+      (Table S2 / mmc2.xlsx, high-enzyme, PRIDE samples 12726-12758) vs matched No-Enzyme
+      Control/Buffer arms (verified 1-to-1 against PXD027006 Sample_Key.xlsx). Reconstructs
+      exact P0DTC2 coordinates, 15-mer N/C flanks, and on-grid 15-mer precursors (#1710).
+
+  - dataset_id: stamatakis_2020_erap1_erap2_irap
+    pmid: 32931291
+    doi: "10.1021/acs.jproteome.0c00457"
+    study_label: "Stamatakis 2020 — Purified human ERAP1, ERAP2, ERAP1+ERAP2, and IRAP Spike 15-mer library"
+    stage: "stage_3_erap_trimming"
+    processing_pathway: "cell_free_erap_digest"
+    active_machinery:
+      - ERAP1
+      - ERAP2
+      - LNPEP
+    absent_machinery:
+      - B2M
+      - MHC
+      - TAP1
+      - TAP2
+      - TAPBP
+      - proteasome
+    mhc_construct: "none"
+    extraction_method: "purified_in_vitro"
+    instrument: "Q Exactive HF-X"
+    acquisition_mode: "dda_lfq"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "enzymatic_digest"
+    ip_antibody: "none"
+    search_engine: "MaxQuant"
+    organism_name: "Homo sapiens"
+    source_organism: "Severe acute respiratory syndrome coronavirus 2"
+    mhc_species: ""
+    mhc_class: "I"
+    source_accessions:
+      - PXD019901
+    substrate_uniprot: "P0DTC2"
+    substrate_sequence: "MFVFLVLLPLVSSQCVNLTTRTQLPPAYTNSFTRGVYYPDKVFRSSVLHSTQDLFLPFFSNVTWFHAIHVSGTNGTKRFDNPVLPFNDGVYFASTEKSNIIRGWIFGTTLDSKTQSLLIVNNATNVVIKVCEFQFCNDPFLGVYYHKNNKSWMESEFRVYSSANNCTFEYVSQPFLMDLEGKQGNFKNLREFVFKNIDGYFKIYSKHTPINLVRDLPQGFSALEPLVDLPIGINITRFQTLLALHRSYLTPGDSSSGWTAGAAAYYVGYLQPRTFLLKYNENGTITDAVDCALDPLSETKCTLKSFTVEKGIYQTSNFRVQPTESIVRFPNITNLCPFGEVFNATRFASVYAWNRKRISNCVADYSVLYNSASFSTFKCYGVSPTKLNDLCFTNVYADSFVIRGDEVRQIAPGQTGKIADYNYKLPDDFTGCVIAWNSNNLDSKVGGNYNYLYRLFRKSNLKPFERDISTEIYQAGSTPCNGVEGFNCYFPLQSYGFQPTNGVGYQPYRVVVLSFELLHAPATVCGPKKSTNLVKNKCVNFNFNGLTGTGVLTESNKKFLPFQQFGRDIADTTDAVRDPQTLEILDITPCSFGGVSVITPGTNTSNQVAVLYQDVNCTEVPVAIHADQLTPTWRVYSTGSNVFQTRAGCLIGAEHVNNSYECDIPIGAGICASYQTQTNSPRRARSVASQSIIAYTMSLGAENSVAYSNNSIAIPTNFTISVTTEILPVSMTKTSVDCTMYICGDSTECSNLLLQYGSFCTQLNRALTGIAVEQDKNTQEVFAQVKQIYKTPPIKDFGGFNFSQILPDPSKPSKRSFIEDLLFNKVTLADAGFIKQYGDCLGDIAARDLICAQKFNGLTVLPPLLTDEMIAQYTSALLAGTITSGWTFGAGAALQIPFAMQMAYRFNGIGVTQNVLYENQKLIANQFNSAIGKIQDSLSSTASALGKLQDVVNQNAQALNTLVKQLSSNFGAISSVLNDILSRLDKVEAEVQIDRLITGRLQSLQTYVTQQLIRAAEIRASANLAATKMSECVLGQSKRVDFCGKGYHLMSFPQSAPHGVVFLHVTYVPAQEKNFTTAPAICHDGKAHFPREGVFVSNGTHWFVTQRNFYEPQIITTDNTFVSGNCDVVIGIVNNTVYDPLQPELDSFKEELDKYFKNHTSPDVDLGDISGINASVVNIQKEIDRLNEVAKNLNESLIDLQELGKYEQYIKWPWYIWLGFIAGLIAIVMVTIMLCCMTSCCSCLKGCCSCGSCCKFDEDDSEPVLKGVKLHYT"
+    endpoints:
+      - erap_endpoint_fraction
+    ingestion_status: "ingestible"
+    license_status: "public_pride_archive"
+    source_assets:
+      - filename: "KEY_Stratikos.xlsx"
+        role: "pxd019901_sample_key"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/11/PXD019901/KEY_Stratikos.xlsx"
+        sha256: "6d2d01dde1211ec29112e9eff349e1bc9377b9219f6b54b0b28c6cebadcfa275"
+        size_bytes: 9887
+      - filename: "txt.zip"
+        role: "pxd019901_maxquant_peptides_range"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2021/11/PXD019901/txt.zip"
+        zip_size_bytes: 247752019
+        remote_zip_members:
+          - filename: "txt/peptides.txt"
+            member: "txt/peptides.txt"
+            sha256: "f457d526b336d3f41297a0497804055b5100222cf9b60a2697b1d72e7cdc5f16"
+            size_bytes: 1024999
+          - filename: "txt/modificationSpecificPeptides.txt"
+            member: "txt/modificationSpecificPeptides.txt"
+            sha256: "3ced48eb57155a39f54421accc15464adaa1d86bef75af607efe64d5c5cf1330"
+            size_bytes: 756888
+          - filename: "txt/summary.txt"
+            member: "txt/summary.txt"
+            sha256: "9569d434854f5836a8d87a2efd02f950d774c1397cbef6e523f43b2bba27a3dc"
+            size_bytes: 5584
+    lod_notes: >
+      MaxQuant 1.6.14.0 label-free quantification (LFQ intensity) without published absolute
+      LoD/LLOQ bounds; MaxQuant 0 entries denote undetected features and are encoded as
+      quant_value=NaN, value_status='missing' while per-replicate empirical minimums populate
+      lod_value with lod_basis='empirical_run_min' (#1710).
+    notes: >
+      Stamatakis, Samiotaki, Mpakali, Panayotou, Stratikos, J. Proteome Res. 2020 (verified
+      PMID 32931291, DOI 10.1021/acs.jproteome.0c00457, PRIDE PXD019901). Direct biochemical
+      trimming of the 315-peptide SARS-CoV-2 Spike 15-mer pool (48 uM, 10 mM Hepes pH 7.0,
+      100 mM NaCl, 37 C, 120 min, 50 nM enzyme) by purified recombinant human ERAP1, ERAP2,
+      ERAP1+ERAP2 co-digestion, and IRAP (LNPEP) vs matched Neg_Control (16 Q Exactive HF-X
+      DDA LFQ runs, MaxQuant 1.6.14.0). Provides the first direct biochemical ERAP2 and
+      ERAP1+ERAP2 trimming supervision in Hitlist (#1710).
+
+  - dataset_id: burgevin_2008_mouse_tap
+    pmid: 18545702
+    doi: "10.1371/journal.pone.0002402"
+    study_label: "Burgevin 2008 — Quantitative murine TAP (TAP1/TAP2) binding affinity (8-11mers)"
+    stage: "stage_2_tap_transport"
+    processing_pathway: "purified_tap_transport"
+    active_machinery:
+      - TAP1
+      - TAP2
+    absent_machinery:
+      - B2M
+      - ERAP1
+      - ERAP2
+      - MHC
+      - TAPBP
+      - proteasome
+    mhc_construct: "none"
+    extraction_method: "microsomal_membrane"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "biochemical_assay"
+    organism_name: "Mus musculus"
+    source_organism: "synthetic"
+    mhc_species: ""
+    mhc_class: "I"
+    source_accessions:
+      - PMC2408963
+    endpoints:
+      - tap_ic50
+    ingestion_status: "ingestible"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "pone.0002402.s001.xls"
+        role: "burgevin_2008_table_s1_mouse_tap_ic50"
+        url: "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0002402.s001&type=supplementary"
+        sha256: "6c0491927ca6ee20efbbc2ef1aa91e184e68d9b18f0deec6ae59e00e7d97082a"
+        size_bytes: 43008
+    lod_notes: >
+      Table S1 explicitly reports right-censoring inequality '>' on 26 low-affinity/non-binding
+      peptides where only a lower bound on IC50 could be determined; those 26 rows retain
+      qualifier='>' and populate upper_bound_value with the calibrated nM censoring threshold,
+      while 297 exact measurements carry qualifier='=' (lod_basis='not_applicable') (#1710).
+    notes: >
+      Burgevin et al., PLOS ONE 2008 (verified PMID 18545702, PMC2408963, DOI
+      10.1371/journal.pone.0002402, CC-BY 4.0). Quantitative murine TAP1/TAP2 binding affinities
+      for 323 peptides (21 8-mers, 231 9-mers, 54 10-mers, 17 11-mers; 297 exact '=' + 26
+      right-censored '>' non-binders) measured via competitive R9L-FITC fluorescence polarization
+      on Sf9 microsomes expressing mouse TAP1/TAP2 (calibrated to KD(R9L) = 400 nM, matching
+      peters_2003_tap_affinity DS613) (#1710).
