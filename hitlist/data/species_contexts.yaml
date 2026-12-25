@@ -137,7 +137,7 @@ records:
   condition_ids:
   - tap_deficient_cells_expressing_hla_e_01_03
   species_context_status: partial
-  species_context_scope: TAP-impaired human cells used to isolate the alternative HLA-E repertoire
+  species_context_scope: TAP-deficient human K562 cells transfected with HLA-E*01:03
   species_context_kind: native
   species_context_reference: https://doi.org/10.1016/j.molimm.2012.07.009 — Methods and abstract
   presenting_species: Homo sapiens

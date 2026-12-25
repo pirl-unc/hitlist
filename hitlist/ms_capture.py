@@ -147,7 +147,7 @@ def _validate_roles(data):
                 raise ValueError(f"Unknown capture fields for PMID {pmid}")
             key = tuple(rule.get(k) for k in _SELECTORS)
             if (
-                rule.get("class") not in ("I", "II")
+                rule.get("class") not in ("I", "II", "non-classical")
                 or not rule.get("species")
                 or key in seen
                 or any(

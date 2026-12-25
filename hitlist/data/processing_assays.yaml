@@ -1036,7 +1036,12 @@ studies:
   - dataset_id: sim_2023_kir_hlac_specificity
     pmid: 37683038
     doi: "10.1126/sciimmunol.adh1781"
-    study_label: "Sim 2023 — High-specificity KIR2DL2/2DL3/2DS1/2DL1 screens on HLA-C*05:01"
+    preprint_reference:
+      doi: "10.1101/2023.02.06.527249v1"
+      url: "https://www.biorxiv.org/content/10.1101/2023.02.06.527249v1.full"
+      version: "v1"
+      date: "2023-02-06"
+    study_label: "Sim 2023 — High-specificity KIR2DL1/2DL2/2DL3/2DS1/2DS4 screens on four HLA-C ligands"
     stage: "innate_receptor_nonclassical_mhc"
     processing_pathway: "innate_receptor_binding"
     active_machinery:
@@ -1046,6 +1051,7 @@ studies:
       - KIR2DL2
       - KIR2DL3
       - KIR2DS1
+      - KIR2DS4
     absent_machinery: []
     mhc_construct: "cell_surface_pulsed"
     extraction_method: "synthetic_pool"
@@ -1055,13 +1061,34 @@ studies:
     mhc_species: "Homo sapiens"
     mhc_class: "I"
     endpoints:
+      - mhc_surface_stabilization
       - kir_binding
+      - nk_degranulation_ifng
+    assay_roles:
+      - role: "flow_cytometry_screen"
+        endpoints:
+          - mhc_surface_stabilization
+          - kir_binding
+        method_basis: "bioRxiv 10.1101/2023.02.06.527249v1 Results & Methods: TAP-deficient 221-HLA-C cell-surface peptide stabilization and soluble KIR-Fc flow-cytometry binding screens across five KIRs and four HLA-C ligands."
+      - role: "spr_receptor_binding"
+        endpoints:
+          - kir_binding
+        method_basis: "bioRxiv 10.1101/2023.02.06.527249v1 Results & Methods: purified recombinant KIR vs. immobilized pHLA-C surface plasmon resonance (SPR) equilibrium affinity and kinetic measurements, distinct from cellular flow-cytometry binding."
+      - role: "nk_functional_readout"
+        endpoints:
+          - nk_degranulation_ifng
+        method_basis: "bioRxiv 10.1101/2023.02.06.527249v1 Results & Methods: primary NK cell functional degranulation / activation readouts, kept separate from biophysical receptor binding."
     ingestion_status: "access_gated_or_manual_download"
     license_status: "aaas_subscription_paywall"
     notes: >
-      Primary-source audit (#1128): Science Immunology 2023 (verified PMID 37683038)
-      systematically profiles KIR2DL1/2DL2/2DL3/2DS1 peptide selectivity on HLA-C*05:01;
-      no open-access PMC deposit exists and AAAS supplementary spreadsheets are paywalled.
+      Primary-source audit (#1128, #1588): Science Immunology 2023 (verified PMID 37683038,
+      DOI 10.1126/sciimmunol.adh1781) systematically profiles five KIRs (KIR2DL1, KIR2DL2,
+      KIR2DL3, KIR2DS1, KIR2DS4) across >3,500 interactions on four HLA-C ligands. The
+      versioned author preprint (bioRxiv 10.1101/2023.02.06.527249v1, 2023-02-06) documents
+      three distinct experimental modalities (cell-surface flow-cytometry stabilization/KIR-Fc
+      binding, purified recombinant SPR binding, and primary NK functional readouts). Verify the
+      final Science Immunology article and supplementary tables before admitting individual
+      observations; no open-access PMC deposit exists and AAAS supplements remain paywalled.
 
   - dataset_id: hammer_2018_ul40_nkg2c
     pmid: 29632329

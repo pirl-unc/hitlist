@@ -765,6 +765,210 @@ def _line_expression_profile_pairs(expr_path: Path) -> frozenset[tuple[str, str]
     )
 
 
+def _refresh_curated_sample_context(
+    samples_df: pd.DataFrame,
+    indexed_expression_pairs: frozenset[tuple[str, str]] | None,
+) -> pd.DataFrame:
+    """Refresh curated study host cell line, arm engineering/background, and expression proxy on samples (#1563).
+
+    Allows training-corpus exports from frozen ``samples.parquet`` snapshots to pick up
+    curated ``pmid_overrides.yaml`` producer and condition corrections (e.g., restoring
+    ``K562`` and ``mhc_transfectant`` over a generic ``lymphoblast`` label on PMID 22898188,
+    re-running ``resolve_sample_expression_anchor()`` so parental ``K562`` resolves as a
+    tier-2 proxy rather than ``HPA:bone marrow``).
+    """
+    if samples_df.empty or "pmid" not in samples_df.columns:
+        return samples_df
+
+    from .cell_name_parser import parse_cell_name
+    from .conditions import engineered_material_mask
+    from .curation import load_pmid_overrides, registry_verdict
+
+    overrides = load_pmid_overrides()
+    pmids_num = pd.to_numeric(samples_df["pmid"], errors="coerce")
+    arm_by_key: dict[tuple[int, str], dict[str, Any]] = {}
+    study_cell_by_pmid: dict[int, str] = {}
+
+    for pmid_val in pmids_num.dropna().unique().tolist():
+        p_int = int(pmid_val)
+        entry = overrides.get(p_int)
+        if not entry:
+            continue
+        if entry.get("cell_name") and entry.get("override") not in {
+            "cancer_patient",
+            "adjacent",
+            "activated_apc",
+            "healthy",
+        }:
+            parsed = parse_cell_name(str(entry["cell_name"]))
+            if parsed.cell_line_name and registry_verdict(parsed.cell_line_name) is not None:
+                study_cell_by_pmid[p_int] = parsed.cell_line_name
+        for arm in entry.get("ms_samples") or ():
+            cid = str(arm.get("condition_id") or "").strip()
+            if cid:
+                arm_by_key[(p_int, cid)] = arm
+
+    if not study_cell_by_pmid and not arm_by_key:
+        return samples_df
+
+    out = samples_df.copy()
+    cids = (
+        out["condition_id"].astype("string").fillna("").str.strip().tolist()
+        if "condition_id" in out.columns
+        else [""] * len(out)
+    )
+    cell_lines = (
+        out["cell_line_name"].astype("string").fillna("").str.strip().tolist()
+        if "cell_line_name" in out.columns
+        else [""] * len(out)
+    )
+    mhc_ctxs = (
+        out["condition_mhc_context"].astype("string").fillna("").str.strip().tolist()
+        if "condition_mhc_context" in out.columns
+        else [""] * len(out)
+    )
+    backgrounds = (
+        out["condition_background"].astype("string").fillna("").str.strip().tolist()
+        if "condition_background" in out.columns
+        else [""] * len(out)
+    )
+    sample_labels = (
+        out["sample_label"].astype("string").fillna("").str.strip().tolist()
+        if "sample_label" in out.columns
+        else [""] * len(out)
+    )
+
+    recompute_expr_rows: list[int] = []
+    changed_cl = False
+    changed_ctx = False
+    changed_bg = False
+    changed_lbl = False
+
+    for pos, (p_val, cid) in enumerate(zip(pmids_num.tolist(), cids, strict=False)):
+        if pd.isna(p_val):
+            continue
+        p_int = int(p_val)
+        row_changed = False
+
+        curated_cl = study_cell_by_pmid.get(p_int)
+        if curated_cl:
+            cur_cl = cell_lines[pos]
+            if not cur_cl or (
+                cur_cl != curated_cl
+                and registry_verdict(parse_cell_name(cur_cl).cell_line_name) is None
+            ):
+                cell_lines[pos] = curated_cl
+                changed_cl = True
+                row_changed = True
+
+        arm = arm_by_key.get((p_int, cid)) if cid else None
+        if arm is not None:
+            curated_ctx = str(arm.get("condition_mhc_context") or "").strip()
+            if curated_ctx and not mhc_ctxs[pos]:
+                mhc_ctxs[pos] = curated_ctx
+                changed_ctx = True
+                row_changed = True
+            curated_bg = str(arm.get("condition_background") or "").strip()
+            if curated_bg and not backgrounds[pos]:
+                backgrounds[pos] = curated_bg
+                changed_bg = True
+                row_changed = True
+            curated_lbl = str(arm.get("sample_label") or "").strip()
+            if curated_lbl and curated_lbl != sample_labels[pos] and curated_cl:
+                sample_labels[pos] = curated_lbl
+                changed_lbl = True
+                row_changed = True
+
+        if row_changed:
+            recompute_expr_rows.append(pos)
+
+    if changed_cl:
+        out["cell_line_name"] = pd.Series(cell_lines, index=out.index, dtype="string")
+    if changed_ctx:
+        out["condition_mhc_context"] = pd.Series(mhc_ctxs, index=out.index, dtype="string")
+    if changed_bg:
+        out["condition_background"] = pd.Series(backgrounds, index=out.index, dtype="string")
+    if changed_lbl and "sample_label" in out.columns:
+        out["sample_label"] = pd.Series(sample_labels, index=out.index, dtype="string")
+
+    if recompute_expr_rows and "line_key" in out.columns and "expression_backend" in out.columns:
+        eng_mask = engineered_material_mask(out).tolist()
+        for col in ("line_key", "expression_backend", "expression_parent_key"):
+            if col in out.columns:
+                out[col] = out[col].astype("string")
+        cols_list = out.columns.tolist()
+        lk_idx = cols_list.index("line_key")
+        be_idx = cols_list.index("expression_backend")
+        tier_idx = (
+            cols_list.index("expression_match_tier")
+            if "expression_match_tier" in out.columns
+            else None
+        )
+        par_idx = (
+            cols_list.index("expression_parent_key")
+            if "expression_parent_key" in out.columns
+            else None
+        )
+        has_idx = (
+            cols_list.index("has_line_expression") if "has_line_expression" in out.columns else None
+        )
+        for pos in recompute_expr_rows:
+            p_val = pmids_num.iloc[pos]
+            p_int = None if pd.isna(p_val) else int(p_val)
+            host_sp = (
+                str(out["host_species"].iloc[pos] or "").strip()
+                if "host_species" in out.columns
+                else ""
+            )
+            mhc_sp = (
+                str(out["mhc_species"].iloc[pos] or "").strip()
+                if "mhc_species" in out.columns
+                else ""
+            )
+            sp_hint = normalize_species(host_sp or mhc_sp) if (host_sp or mhc_sp) else ""
+            if sp_hint and sp_hint != "Homo sapiens":
+                continue
+            s_lbl = sample_labels[pos]
+            attr_lbl = (
+                str(out["attributed_sample_label"].iloc[pos] or "").strip()
+                if "attributed_sample_label" in out.columns
+                else ""
+            )
+            cl_name = cell_lines[pos]
+            s_tissue = (
+                str(out["source_tissue"].iloc[pos] or "").strip()
+                if "source_tissue" in out.columns
+                else ""
+            )
+            anchor = resolve_sample_expression_anchor(
+                sample_label=s_lbl or attr_lbl or cl_name,
+                cell_name=cl_name or None,
+                pmid=p_int,
+                engineered=True if eng_mask[pos] else None,
+                lineage_tissue=s_tissue or None,
+                available_profiles=indexed_expression_pairs,
+            )
+            lk = str(anchor.expression_key or "")
+            be = str(anchor.expression_backend or "none")
+            tier = int(anchor.expression_match_tier)
+            par = str(anchor.expression_parent_key or "")
+            out.iat[pos, lk_idx] = lk
+            out.iat[pos, be_idx] = be
+            if tier_idx is not None:
+                out.iat[pos, tier_idx] = tier
+            if par_idx is not None:
+                out.iat[pos, par_idx] = par
+            if has_idx is not None:
+                matched = (
+                    (lk, be) in indexed_expression_pairs
+                    if indexed_expression_pairs is not None
+                    else bool(lk and be != "none")
+                )
+                out.iat[pos, has_idx] = bool(lk and matched)
+
+    return out
+
+
 def _clear_unindexed_sample_expression_keys(
     samples_df: pd.DataFrame,
     indexed_pairs: frozenset[tuple[str, str]],
@@ -1517,6 +1721,7 @@ def export_training_corpus(
         )
     if "expression_parent_key" not in samples_df.columns:
         samples_df["expression_parent_key"] = pd.Series("", index=samples_df.index, dtype="string")
+    samples_df = _refresh_curated_sample_context(samples_df, indexed_expression_pairs)
     if indexed_expression_pairs is not None:
         samples_df = _clear_unindexed_sample_expression_keys(samples_df, indexed_expression_pairs)
     if target_species and "mhc_species" in samples_df.columns:

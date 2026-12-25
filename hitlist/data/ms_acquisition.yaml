@@ -359,6 +359,11 @@ pmids:
     search_mode: database_search
     source: europepmc_xml:PMC3478525
     fdr: "10%"
+  22898188:
+    instrument: LTQ-FT Ultra
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    source: iedb_antigen_processing_comments:https://www.iedb.org/assay/2856154
   22942358:
     instrument: LTQ
     fragmentation: CID

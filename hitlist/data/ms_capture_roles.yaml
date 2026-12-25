@@ -7,6 +7,12 @@
   instrument: LTQ
   rules:
     - {class: II, species: Homo sapiens, clone: Tü36, locus: HLA-DR}
+22898188:
+  reference: https://www.iedb.org/assay/2856154
+  other_roles: "Provider provenance (IEDB antigen_processing_comments on all 552 assays): affinity chromatography with W6/32 and nano-HPLC LTQ-FT Ultra MS on TAP-deficient K562 cells transfected with HLA-E*01:03 (Lampen 2013, 10.1016/j.molimm.2012.07.009)."
+  instrument: LTQ-FT Ultra
+  rules:
+    - {class: non-classical, species: Homo sapiens, source: iedb, restriction: "HLA-E*01:03", clone: W6/32, locus: HLA-E}
 23386199:
   reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC3798073/#S9
   other_roles: W6/32 is the irrelevant control before class II isolation.
