@@ -1300,6 +1300,7 @@ usage: hitlist export training-corpus [-h] --output-dir OUTPUT_DIR [--species SP
                                       [--class {I,II,non-classical}]
                                       [--split-fractions SPLIT_FRACTIONS] [--seed SEED]
                                       [--no-processing-assays] [--no-quantitative-ms]
+                                      [--tcell-path TCELL_PATH] [--no-tcell-immunogenicity]
                                       [--no-mappings] [--no-expression] [--no-bulk-proteomics]
                                       [--allow-unpaired-class-ii] [--exclude-modified-peptides]
                                       [--include-contaminants] [--verify]
@@ -1317,6 +1318,11 @@ options:
   --no-processing-assays
                         Omit processing_assays.parquet.
   --no-quantitative-ms  Omit quantitative_ms.parquet.
+  --tcell-path TCELL_PATH
+                        Optional explicit tcell_immunogenicity.parquet / training.parquet input
+                        (#1731).
+  --no-tcell-immunogenicity
+                        Omit tcell_immunogenicity.parquet even when locally cached (#1731).
   --no-mappings         Omit peptide_mappings.parquet sidecar copy.
   --no-expression       Omit line_expression.parquet sidecar copy.
   --no-bulk-proteomics  Omit bulk_proteomics.parquet sidecar copy.

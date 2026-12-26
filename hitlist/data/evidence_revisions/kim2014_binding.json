@@ -34,6 +34,10 @@
       "HLA-A3/11"
     ]
   },
+  "legacy_allele_aliases": {
+    "BoLA-HD6": "BoLA-6*013:01",
+    "ELA-A1": "ELA-A1 class I"
+  },
   "revision": "kim2014_mhci_public_binding_v2",
   "schema_version": 1,
   "source": {

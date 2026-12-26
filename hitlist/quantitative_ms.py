@@ -59,6 +59,8 @@ from .curation_yaml import load_curation_yaml
 from .dataset import dataset_path
 from .downloads import data_dir
 from .parquet_io import atomic_write_parquet
+from .peptide_modifications import CANONICAL_PTM_VALUES as CANONICAL_PTM_VALUES
+from .peptide_modifications import normalize_peptide_ptms
 from .processing_assays import (
     ASSAY_MS1_RESOLUTION_TIER_VALUES,
     ASSAY_MS_ID_EVIDENCE_VALUES,
@@ -81,25 +83,7 @@ from .processing_assays import (
     LOD_BASIS_VALUES as LOD_BASIS_VALUES,
 )
 
-SCHEMA_VERSION: int = 6
-
-#: Canonical standardized PTM vocabulary for unified MS physics records (#1712).
-CANONICAL_PTM_VALUES: frozenset[str] = frozenset(
-    {
-        "met_ox",
-        "cys_carbamidomethyl",
-        "cys_cysteinylation",
-        "nterm_acetylation",
-        "phospho_sty",
-        "deamidation_nq",
-        "pyro_glu",
-        "tmt_label",
-        "methylation",
-        "citrullination",
-        "silac_heavy",
-        "other_ptm",
-    }
-)
+SCHEMA_VERSION: int = 7
 
 #: Allowed standardized quantification metric kinds for Q3/Q4 deconvolution (#1183).
 QUANT_METRIC_VALUES: frozenset[str] = frozenset(
@@ -349,9 +333,9 @@ QUANTITATIVE_MS_COLUMNS: tuple[str, ...] = (
     "faims_cv_voltages",
     "quant_metric",
     "quant_evidence_type",
-    # Standardized multi-engine PTM annotations (#1712)
+    # Standardized multi-engine PTM annotations normalized to canonical ProForma 2.0 (#1712)
     "peptide_modifications",
-    "peptide_modification_sites",
+    "peptide_proforma",
     "has_ptm",
 )
 
@@ -2672,412 +2656,25 @@ def resolve_quantitative_ms_sample_links(
     return pd.Series(resolved_uniq[t_codes], index=qms_df.index, dtype="string")
 
 
-_UNIMOD_PTM_MAP: dict[int, str] = {
-    1: "nterm_acetylation",
-    4: "cys_carbamidomethyl",
-    7: "deamidation_nq",
-    21: "phospho_sty",
-    27: "pyro_glu",
-    28: "pyro_glu",
-    34: "methylation",
-    35: "met_ox",
-    36: "methylation",
-    37: "methylation",
-    214: "tmt_label",
-    259: "silac_heavy",
-    267: "silac_heavy",
-    312: "cys_cysteinylation",
-    737: "tmt_label",
-    2016: "tmt_label",
-}
-_UNIMOD_RE = re.compile(r"unimod\s*:\s*(\d+)", re.IGNORECASE)
-_FLOAT_DELTA_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$")
-_FRAGPIPE_MOD_RE = re.compile(r"^(?:(N-term)\(([^)]+)\)|(\d+)([A-Z])\(([^)]+)\))$", re.IGNORECASE)
-_POS_PAREN_MOD_RE = re.compile(r"^([A-Z])(\d+)\(([^)]+)\)$")
-_AT_POS_MOD_RE = re.compile(r"^(.+)@(\d+)$")
-_PD_MOD_RE = re.compile(r"^(?:(?:\d+x\s*)([^[\]]+?)\s+|(\d+x[^[\]]+?))\[([^\]]+)\]$", re.IGNORECASE)
-_METHYL_WORD_RE = re.compile(r"\b(?:mono|di|tri)?methyl(?:ation|ated)?\b", re.IGNORECASE)
-_INLINE_MOD_SEQ_RE = re.compile(r"^(?:[A-Z_a-z]|\([^)]+\)|\[[^\]]+\]|\*)+$")
-_INLINE_TOKEN_RE = re.compile(r"\(([^)]+)\)|\[([^\]]+)\]|([A-Za-z])(\*)?")
-
-
-_HEAVY_ISOTOPE_MASS_BY_RES: dict[str, frozenset[int]] = {
-    "G": frozenset({3}),
-    "A": frozenset({4}),
-    "V": frozenset({6}),
-    "P": frozenset({6}),
-    "M": frozenset({6}),
-    "L": frozenset({7}),
-    "I": frozenset({7}),
-    "K": frozenset({8}),
-    "R": frozenset({10}),
-    "F": frozenset({10}),
-    "Y": frozenset({10}),
-}
-_CAM_SITE_RE = re.compile(r"^CAM\(([A-Z])(\d+)\)$", re.IGNORECASE)
-
-
-def _split_outside_brackets(text: str) -> list[str]:
-    """Split *text* on ``;`` or ``,`` only outside square brackets ``[...]``."""
-    parts: list[str] = []
-    buf: list[str] = []
-    depth = 0
-    for ch in text:
-        if ch == "[":
-            depth += 1
-            buf.append(ch)
-        elif ch == "]":
-            depth = max(0, depth - 1)
-            buf.append(ch)
-        elif ch in ";," and depth == 0:
-            tok = "".join(buf).strip()
-            if tok:
-                parts.append(tok)
-            buf = []
-        else:
-            buf.append(ch)
-    tok = "".join(buf).strip()
-    if tok:
-        parts.append(tok)
-    return parts
-
-
-def _classify_ptm_descriptor(
-    token: str, residue: str = "", *, is_nterm: bool = False
-) -> str | None:
-    """Classify one PTM descriptor, UniMod ID, or numeric mass shift into canonical vocabulary."""
-    text = token.strip()
-    if not text:
-        return None
-    low = text.lower()
-    if low in {"unmodified", "none", "na", "n/a", "hydrogen", "-"}:
-        return None
-
-    m_um = _UNIMOD_RE.search(text)
-    if m_um:
-        return _UNIMOD_PTM_MAP.get(int(m_um.group(1)), "other_ptm")
-
-    if _FLOAT_DELTA_RE.match(text):
-        dm = float(text)
-        res_u = residue.upper()
-        if 15.5 <= dm <= 16.5 and res_u in {"M", ""}:
-            return "met_ox"
-        if 56.8 <= dm <= 57.3 and res_u in {"C", ""}:
-            return "cys_carbamidomethyl"
-        if 118.8 <= dm <= 119.3 and res_u in {"C", ""}:
-            return "cys_cysteinylation"
-        if 41.8 <= dm <= 42.025 and (is_nterm or res_u == ""):
-            return "nterm_acetylation"
-        if 79.8 <= dm <= 80.2 and res_u in {"S", "T", "Y", ""}:
-            return "phospho_sty"
-        if 0.95 <= dm <= 1.05:
-            if res_u == "R":
-                return "citrullination"
-            if res_u in {"N", "Q", ""}:
-                return "deamidation_nq"
-        if -18.2 <= dm <= -16.8:
-            return "pyro_glu"
-        if (228.8 <= dm <= 230.0) or (304.0 <= dm <= 305.0):
-            return "tmt_label"
-        if (13.9 <= dm <= 14.2) or (27.9 <= dm <= 28.2) or (42.03 <= dm <= 42.1):
-            return "methylation"
-        if (
-            res_u in _HEAVY_ISOTOPE_MASS_BY_RES
-            and abs(dm - round(dm)) < 0.05
-            and round(dm) in _HEAVY_ISOTOPE_MASS_BY_RES[res_u]
-        ):
-            return "silac_heavy"
-        return "other_ptm"
-
-    # Ordered keyword matching: carbamidomethyl/carboxymethyl MUST precede methylation.
-    if "carbamidomethyl" in low or "carboxyamidomethyl" in low:
-        return "cys_carbamidomethyl"
-    if "carboxymethyl" in low:
-        return "other_ptm"
-    if "cysteinyl" in low:
-        return "cys_cysteinylation"
-    if "pyro-glu" in low or "pyro_glu" in low or "pyroglu" in low or "pyroglutam" in low:
-        return "pyro_glu"
-    if "deamid" in low:
-        return "deamidation_nq"
-    if "phospho" in low:
-        return "phospho_sty"
-    if "tmt" in low or "itraq" in low:
-        return "tmt_label"
-    if "citrullin" in low or "deiminat" in low:
-        return "citrullination"
-    if "silac" in low or "label:13c" in low or "label:15n" in low or "13c(6)" in low:
-        return "silac_heavy"
-    if "acetyl" in low:
-        if is_nterm or "n-term" in low or "nterm" in low or residue.upper() in {"", "NTERM"}:
-            return "nterm_acetylation"
-        return "other_ptm"
-    if "oxid" in low:
-        return "met_ox" if residue.upper() in {"M", ""} else "other_ptm"
-    if _METHYL_WORD_RE.search(low):
-        return "methylation"
-    return "other_ptm"
-
-
-def _parse_inline_modified_sequence(
-    mod_seq: str,
-    summary_hint: str = "",
-) -> tuple[set[str], set[str]]:
-    """Extract canonical PTM types and 1-based localized sites from an inline modified sequence."""
-    ptms: set[str] = set()
-    sites: set[str] = set()
-    seq_s = mod_seq.strip().strip("_")
-    if not seq_s:
-        return ptms, sites
-
-    hint_low = summary_hint.lower()
-    lower_c_ptm = (
-        "cys_cysteinylation"
-        if ("cysteinyl" in hint_low and "c:carbamidomethyl" not in hint_low)
-        else "cys_carbamidomethyl"
-    )
-    has_phospho_hint = "phospho" in hint_low
-
-    pos = 0
-    last_aa = ""
-    for m in _INLINE_TOKEN_RE.finditer(seq_s):
-        p_mod, b_mod, aa, star = m.groups()
-        if p_mod is not None:
-            is_nt = pos == 0
-            ptm = _classify_ptm_descriptor(p_mod, residue="" if is_nt else last_aa, is_nterm=is_nt)
-            if ptm:
-                ptms.add(ptm)
-                if is_nt:
-                    sites.add(f"Nterm:{ptm}")
-                else:
-                    sites.add(f"{last_aa}{pos}:{ptm}")
-        elif b_mod is not None:
-            b_clean = b_mod.strip()
-            # Stopfer 2020 hipMHC bracketed phosphoresidue syntax: RVA[S]PTSGVK
-            if len(b_clean) == 1 and b_clean in {"S", "T", "Y"}:
-                pos += 1
-                last_aa = b_clean
-                ptms.add("phospho_sty")
-                sites.add(f"{b_clean}{pos}:phospho_sty")
-            else:
-                is_nt = pos == 0
-                ptm = _classify_ptm_descriptor(
-                    b_clean, residue="" if is_nt else last_aa, is_nterm=is_nt
-                )
-                if ptm:
-                    ptms.add(ptm)
-                    if is_nt:
-                        sites.add(f"Nterm:{ptm}")
-                    else:
-                        sites.add(f"{last_aa}{pos}:{ptm}")
-        elif aa is not None:
-            pos += 1
-            last_aa = aa.upper()
-            if star:
-                hint_ptm = _classify_ptm_descriptor(summary_hint, residue=last_aa)
-                if hint_ptm:
-                    ptms.add(hint_ptm)
-                    sites.add(f"{last_aa}{pos}:{hint_ptm}")
-            elif aa.islower():
-                if aa == "m":
-                    ptms.add("met_ox")
-                    sites.add(f"M{pos}:met_ox")
-                elif aa == "q":
-                    ptms.add("pyro_glu")
-                    sites.add(f"Q{pos}:pyro_glu")
-                elif aa == "n":
-                    ptms.add("deamidation_nq")
-                    sites.add(f"N{pos}:deamidation_nq")
-                elif aa == "c":
-                    ptms.add(lower_c_ptm)
-                    sites.add(f"C{pos}:{lower_c_ptm}")
-                elif aa in {"s", "t", "y"} and has_phospho_hint:
-                    ptms.add("phospho_sty")
-                    sites.add(f"{last_aa}{pos}:phospho_sty")
-    return ptms, sites
-
-
-def _sort_ptm_site_key(site: str) -> tuple[int, str]:
-    if site.startswith("Nterm:"):
-        return (0, site)
-    m = re.match(r"^[A-Z]+(\d+):", site)
-    if m:
-        return (int(m.group(1)), site)
-    return (999999, site)
-
-
 def parse_canonical_ptms(peptide: str, raw_mod: str) -> tuple[str, str, bool | None]:
-    """Parse heterogeneous search-engine PTM annotations into canonical types and 1-based sites (#1712).
+    """Parse heterogeneous search-engine PTM annotations into canonical types + ProForma 2.0 (#1712).
 
-    Returns ``(peptide_modifications, peptide_modification_sites, has_ptm)``.
+    Delegates to :func:`hitlist.peptide_modifications.normalize_peptide_ptms` so all
+    Hitlist modalities share a single canonical ProForma 2.0 representation.
+    Returns ``(peptide_modifications, peptide_proforma, has_ptm)``.
     Protein-group rows with empty ``peptide`` and empty ``raw_mod`` return ``("", "", None)``.
     """
-    pep_u = str(peptide or "").strip().upper()
-    raw_s = str(raw_mod or "").strip()
-    if not raw_s or raw_s.lower() in {"unmodified", "none", "na", "n/a", "-"}:
-        if not pep_u:
-            return "", "", None
-        return "", "", False
-
-    ptms: set[str] = set()
-    sites: set[str] = set()
-
-    # 1. Split optional pipe-delimited "<summary> | <modified_sequence>"
-    summary_part = raw_s
-    inline_seq = ""
-    if "|" in raw_s:
-        left, right = raw_s.split("|", 1)
-        summary_part = left.strip()
-        inline_seq = right.strip()
-    elif ":" in raw_s and not re.match(r"^[A-Za-z]:", raw_s):
-        # e.g. "Oxidation(M): M*ALSTYYAL"
-        left, right = raw_s.split(":", 1)
-        if "*" in right or "(" in right or "[" in right:
-            summary_part = left.strip()
-            inline_seq = right.strip()
-
-    if inline_seq:
-        s_ptms, s_sites = _parse_inline_modified_sequence(inline_seq, summary_hint=summary_part)
-        ptms.update(s_ptms)
-        sites.update(s_sites)
-
-    # 2. Check if the whole string (or first semicolon part) is an inline modified sequence
-    #    e.g. "AFM(Oxidation)KGVFTF", "RVA[S]PTSGVK", "VM[+16]APRTLVL", "L(+229.16)AIRNDEEL; TMT6plex"
-    raw_tokens = _split_outside_brackets(summary_part)
-    for tok in raw_tokens:
-        # FragPipe Assigned Modifications: "9M(15.9949)", "N-term(42.0106)"
-        m_fp = _FRAGPIPE_MOD_RE.match(tok)
-        if m_fp:
-            if m_fp.group(1):
-                ptm = _classify_ptm_descriptor(m_fp.group(2), is_nterm=True)
-                if ptm:
-                    ptms.add(ptm)
-                    sites.add(f"Nterm:{ptm}")
-            else:
-                pos_i = int(m_fp.group(3))
-                res_c = m_fp.group(4).upper()
-                ptm = _classify_ptm_descriptor(m_fp.group(5), residue=res_c)
-                if ptm:
-                    ptms.add(ptm)
-                    sites.add(f"{res_c}{pos_i}:{ptm}")
-            continue
-
-        # MaxQuant/FragPipe positional form: "M9(Oxidation)", "C4(Cysteinyl_variable)"
-        m_pp = _POS_PAREN_MOD_RE.match(tok)
-        if m_pp:
-            res_c = m_pp.group(1).upper()
-            pos_i = int(m_pp.group(2))
-            ptm = _classify_ptm_descriptor(m_pp.group(3), residue=res_c)
-            if ptm:
-                ptms.add(ptm)
-                sites.add(f"{res_c}{pos_i}:{ptm}")
-            continue
-
-        # "@pos" positional form: "Oxidation@3", "Acetyl@0", "Gln->pyro-Glu@0"
-        m_at = _AT_POS_MOD_RE.match(tok)
-        if m_at:
-            desc = m_at.group(1).strip()
-            pos_i = int(m_at.group(2))
-            is_nt = pos_i == 0
-            res_c = pep_u[pos_i - 1] if (1 <= pos_i <= len(pep_u)) else ""
-            ptm = _classify_ptm_descriptor(desc, residue=res_c, is_nterm=is_nt)
-            if ptm:
-                ptms.add(ptm)
-                if is_nt:
-                    if ptm == "pyro_glu" and pep_u[:1] in {"Q", "E"}:
-                        sites.add(f"{pep_u[0]}1:{ptm}")
-                    else:
-                        sites.add(f"Nterm:{ptm}")
-                elif res_c:
-                    sites.add(f"{res_c}{pos_i}:{ptm}")
-            continue
-
-        # Proteome Discoverer form: "1xTMT6plex [N-Term]", "2xTMT6plex [K1; K9]", "1xOxidation [M2]"
-        m_pd = _PD_MOD_RE.match(tok)
-        if m_pd:
-            desc = (m_pd.group(1) or m_pd.group(2) or "").strip()
-            loc_parts = [p.strip() for p in re.split(r"[;,]", m_pd.group(3)) if p.strip()]
-            for loc in loc_parts:
-                is_nt = loc.lower().replace("-", "") == "nterm"
-                m_loc = re.match(r"^([A-Z])(\d+)$", loc.upper())
-                res_c = m_loc.group(1) if m_loc else ""
-                ptm = _classify_ptm_descriptor(desc, residue=res_c, is_nterm=is_nt)
-                if ptm:
-                    ptms.add(ptm)
-                    if is_nt:
-                        sites.add(f"Nterm:{ptm}")
-                    elif m_loc:
-                        sites.add(f"{res_c}{int(m_loc.group(2))}:{ptm}")
-            continue
-
-        # Shorthand carbamidomethyl site token: "CAM(C1)"
-        m_cam = _CAM_SITE_RE.match(tok)
-        if m_cam:
-            ptms.add("cys_carbamidomethyl")
-            sites.add(f"{m_cam.group(1).upper()}{int(m_cam.group(2))}:cys_carbamidomethyl")
-            continue
-
-        # Bare inline modified sequence token (has parens/brackets around mods inside AA seq,
-        # optionally flanked by PEAKS "X.<seq>.X", never English words like "Oxidation(M)")
-        cand_tok = tok
-        m_flank = _PEAKS_FLANK_RE.match(cand_tok)
-        if m_flank:
-            cand_tok = m_flank.group(1)
-        stripped_tok = re.sub(r"\([^)]*\)|\[[^\]]*\]", "", cand_tok)
-        if (
-            ("(" in cand_tok or "[" in cand_tok)
-            and _INLINE_MOD_SEQ_RE.match(cand_tok)
-            and not re.search(r"[a-z]{3}", stripped_tok)
-            and len(re.sub(r"[^A-Za-z]", "", stripped_tok)) >= 5
-        ):
-            s_ptms, s_sites = _parse_inline_modified_sequence(cand_tok, summary_hint=summary_part)
-            ptms.update(s_ptms)
-            sites.update(s_sites)
-            continue
-
-        # Spectrum Mill "C:Carbamidomethylation" / "m:Oxidized methionine" / PEAKS summary
-        sm_prefix = re.match(r"^([A-Za-z]):\s*(.+)$", tok)
-        if sm_prefix:
-            res_tok, desc = sm_prefix.group(1), sm_prefix.group(2).strip()
-            ptm = _classify_ptm_descriptor(desc, residue=res_tok.upper())
-            if ptm:
-                ptms.add(ptm)
-                # Fixed uppercase C:Carbamidomethylation applies to every C in the peptide
-                if res_tok == "C" and ptm == "cys_carbamidomethyl" and pep_u:
-                    for idx_c, ch in enumerate(pep_u, start=1):
-                        if ch == "C":
-                            sites.add(f"C{idx_c}:cys_carbamidomethyl")
-            continue
-
-        # Summary token: "Oxidation (M)", "2 Oxidation (M)", "Acetylation (N-term)", "Pyro-glu from Q"
-        cleaned = re.sub(r"^\d+\s+", "", tok).strip()
-        is_nt_desc = "n-term" in cleaned.lower() or "nterm" in cleaned.lower()
-        ptm = _classify_ptm_descriptor(cleaned, is_nterm=is_nt_desc)
-        if ptm:
-            ptms.add(ptm)
-            if ptm == "nterm_acetylation":
-                sites.add("Nterm:nterm_acetylation")
-            elif (
-                ptm == "pyro_glu"
-                and pep_u[:1] in {"Q", "E"}
-                and not any(s.endswith(":pyro_glu") for s in sites)
-            ):
-                sites.add(f"{pep_u[0]}1:pyro_glu")
-
-    if not ptms:
-        ptms.add("other_ptm")
-
-    ordered_ptms = ";".join(sorted(ptms))
-    ordered_sites = ";".join(sorted(sites, key=_sort_ptm_site_key))
-    return ordered_ptms, ordered_sites, True
+    return normalize_peptide_ptms(peptide, raw_mod)
 
 
 def _apply_standardized_ptm_columns(out: pd.DataFrame) -> None:
     """Vectorized population of standardized PTM columns over unique (peptide, raw_mod) pairs (#1712)."""
     if out.empty:
         out["peptide_modifications"] = pd.Series(dtype="string")
-        out["peptide_modification_sites"] = pd.Series(dtype="string")
+        out["peptide_proforma"] = pd.Series(dtype="string")
         out["has_ptm"] = pd.Series(dtype="boolean")
+        if "peptide_modification_sites" in out.columns:
+            del out["peptide_modification_sites"]
         return
 
     pep_s = (
@@ -3090,10 +2687,16 @@ def _apply_standardized_ptm_columns(out: pd.DataFrame) -> None:
         if "peptide_modifications_raw" in out.columns
         else pd.Series("", index=out.index, dtype="string")
     )
+    # Pre-v7 migration: when legacy `peptide_modification_sites` exists without raw_mod,
+    # normalize those legacy 1-based tokens directly into canonical ProForma 2.0.
+    if "peptide_modification_sites" in out.columns:
+        legacy_sites = out["peptide_modification_sites"].astype("string").fillna("").str.strip()
+        raw_s = raw_s.where(raw_s.ne(""), legacy_sites)
+        del out["peptide_modification_sites"]
 
     n = len(out)
     ptm_arr = np.full(n, "", dtype=object)
-    site_arr = np.full(n, "", dtype=object)
+    proforma_arr = pep_s.str.upper().to_numpy(dtype=object)
     has_arr: list[Any] = [False] * n
 
     empty_pep_mask = pep_s.eq("").to_numpy(dtype=bool)
@@ -3103,6 +2706,7 @@ def _apply_standardized_ptm_columns(out: pd.DataFrame) -> None:
     na_indices = np.flatnonzero(empty_pep_mask & ~nonempty_raw_mask)
     for idx in na_indices.tolist():
         has_arr[idx] = pd.NA
+        proforma_arr[idx] = ""
 
     mod_indices = np.flatnonzero(nonempty_raw_mask)
     if len(mod_indices) > 0:
@@ -3111,21 +2715,21 @@ def _apply_standardized_ptm_columns(out: pd.DataFrame) -> None:
         packed = sub_pep + "\x1f" + sub_raw
         codes, uniques = pd.factorize(packed, sort=False)
         u_ptm = np.empty(len(uniques), dtype=object)
-        u_site = np.empty(len(uniques), dtype=object)
+        u_proforma = np.empty(len(uniques), dtype=object)
         u_has: list[Any] = [False] * len(uniques)
         for u_i, pair in enumerate(uniques.tolist()):
             p_str, r_str = str(pair).split("\x1f", 1)
-            c_ptm, c_site, c_has = parse_canonical_ptms(p_str, r_str)
+            c_ptm, c_proforma, c_has = parse_canonical_ptms(p_str, r_str)
             u_ptm[u_i] = c_ptm
-            u_site[u_i] = c_site
+            u_proforma[u_i] = c_proforma
             u_has[u_i] = pd.NA if c_has is None else c_has
         ptm_arr[mod_indices] = u_ptm[codes]
-        site_arr[mod_indices] = u_site[codes]
+        proforma_arr[mod_indices] = u_proforma[codes]
         for pos_idx, u_code in zip(mod_indices.tolist(), codes.tolist(), strict=True):
             has_arr[pos_idx] = u_has[u_code]
 
     out["peptide_modifications"] = pd.Series(ptm_arr, index=out.index, dtype="string")
-    out["peptide_modification_sites"] = pd.Series(site_arr, index=out.index, dtype="string")
+    out["peptide_proforma"] = pd.Series(proforma_arr, index=out.index, dtype="string")
     out["has_ptm"] = pd.Series(has_arr, index=out.index, dtype="boolean")
 
 
@@ -3756,10 +3360,10 @@ def load_quantitative_ms(
                     )
 
     df = pd.read_parquet(target)
-    # Backward compatibility with pre-v6 Parquet files lacking #1154/#1272/#1183/#1712 columns.
+    # Backward compatibility with pre-v7 Parquet files lacking #1154/#1272/#1183/#1712/ProForma columns.
     had_std_ptm = (
         "peptide_modifications" in df.columns
-        and "peptide_modification_sites" in df.columns
+        and "peptide_proforma" in df.columns
         and "has_ptm" in df.columns
     )
     for col in QUANTITATIVE_MS_COLUMNS:
@@ -3783,6 +3387,8 @@ def load_quantitative_ms(
                 df[col] = pd.Series("", index=df.index, dtype="string")
     if not had_std_ptm and not df.empty:
         _apply_standardized_ptm_columns(df)
+    elif "peptide_modification_sites" in df.columns:
+        del df["peptide_modification_sites"]
     if dataset_id is not None:
         ds_set = {dataset_id} if isinstance(dataset_id, str) else set(dataset_id)
         df = df[df["dataset_id"].isin(ds_set)]

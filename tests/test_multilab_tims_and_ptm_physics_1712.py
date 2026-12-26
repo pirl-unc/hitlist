@@ -46,107 +46,151 @@ from hitlist.training_corpus import _harmonize_quantitative_ms_frame
 
 
 @pytest.mark.parametrize(
-    "peptide,raw_mod,exp_ptm,exp_sites,exp_has",
+    "peptide,raw_mod,exp_ptm,exp_proforma,exp_has",
     [
         # Unmodified peptide vs protein-group empty peptide
-        ("GILGFVFTL", "", "", "", False),
-        ("GILGFVFTL", "Unmodified", "", "", False),
+        ("GILGFVFTL", "", "", "GILGFVFTL", False),
+        ("GILGFVFTL", "Unmodified", "", "GILGFVFTL", False),
         ("", "", "", "", None),
         # FragPipe Assigned Modifications
         (
             "DAHKSEVAMRFK",
             "9M(15.9949), N-term(42.0106)",
             "met_ox;nterm_acetylation",
-            "Nterm:nterm_acetylation;M9:met_ox",
+            "[Acetyl]-DAHKSEVAM[Oxidation]RFK",
             True,
         ),
-        ("AALCLRLY", "4C(119.0041)", "cys_cysteinylation", "C4:cys_cysteinylation", True),
-        ("QAAPEEASF", "1Q(-17.0265)", "pyro_glu", "Q1:pyro_glu", True),
-        ("RVSPTGVKL", "3S(79.9663)", "phospho_sty", "S3:phospho_sty", True),
+        ("AALCLRLY", "4C(119.0041)", "cys_cysteinylation", "AALC[Cysteinyl]LRLY", True),
+        ("QAAPEEASF", "1Q(-17.0265)", "pyro_glu", "Q[Gln->pyro-Glu]AAPEEASF", True),
+        ("RVSPTGVKL", "3S(79.9663)", "phospho_sty", "RVS[Phospho]PTGVKL", True),
         # DIA-NN UniMod and named inline modifications
-        ("AFMKGVFTF", "AFM(Oxidation)KGVFTF", "met_ox", "M3:met_ox", True),
-        ("AAAGPSCAL", "AAAGPSC(Cysteinyl)AL", "cys_cysteinylation", "C7:cys_cysteinylation", True),
-        ("AHVDDMPNAL", "AHVDDM(UniMod:35)PNAL", "met_ox", "M6:met_ox", True),
-        ("AAAAAAAAA", "(UniMod:1)AAAAAAAAA", "nterm_acetylation", "Nterm:nterm_acetylation", True),
+        ("AFMKGVFTF", "AFM(Oxidation)KGVFTF", "met_ox", "AFM[Oxidation]KGVFTF", True),
+        ("AAAGPSCAL", "AAAGPSC(Cysteinyl)AL", "cys_cysteinylation", "AAAGPSC[Cysteinyl]AL", True),
+        ("AHVDDMPNAL", "AHVDDM(UniMod:35)PNAL", "met_ox", "AHVDDM[Oxidation]PNAL", True),
+        ("AAAAAAAAA", "(UniMod:1)AAAAAAAAA", "nterm_acetylation", "[Acetyl]-AAAAAAAAA", True),
         # Spectrum Mill modifications + case-sensitive sequence + fixed Cys + N-term Acetyl
-        ("AAAAAAAAAAAM", "m:Oxidized methionine | AAAAAAAAAAAm", "met_ox", "M12:met_ox", True),
+        (
+            "AAAAAAAAAAAM",
+            "m:Oxidized methionine | AAAAAAAAAAAm",
+            "met_ox",
+            "AAAAAAAAAAAM[Oxidation]",
+            True,
+        ),
         (
             "AALCLLRLY",
             "c:Cysteinylation | AALcLLRLY",
             "cys_cysteinylation",
-            "C4:cys_cysteinylation",
+            "AALC[Cysteinyl]LLRLY",
             True,
         ),
         (
             "AACPDPSLSVW",
             "C:Carbamidomethylation,",
             "cys_carbamidomethyl",
-            "C3:cys_carbamidomethyl",
+            "AAC[Carbamidomethyl]PDPSLSVW",
             True,
         ),
         (
             "HQHSILACKI",
             "c:Carbamidomethylation | HQHSILAcKI",
             "cys_carbamidomethyl",
-            "C8:cys_carbamidomethyl",
+            "HQHSILAC[Carbamidomethyl]KI",
             True,
         ),
-        ("QAAPEEASFP", "q:Pyroglutamic acid | qAAPEEASFP", "pyro_glu", "Q1:pyro_glu", True),
+        (
+            "QAAPEEASFP",
+            "q:Pyroglutamic acid | qAAPEEASFP",
+            "pyro_glu",
+            "Q[Gln->pyro-Glu]AAPEEASFP",
+            True,
+        ),
         (
             "AASGDGNILAL",
             "n:Deamidated NG | AASGDGnILAL",
             "deamidation_nq",
-            "N7:deamidation_nq",
+            "AASGDGN[Deamidated]ILAL",
             True,
         ),
         (
             "AAAGVVSGC",
             "C:Carbamidomethylation,; Acetylation (N-term)",
             "cys_carbamidomethyl;nterm_acetylation",
-            "Nterm:nterm_acetylation;C9:cys_carbamidomethyl",
+            "[Acetyl]-AAAGVVSGC[Carbamidomethyl]",
             True,
         ),
-        # PEAKS summary + site-localized mass shift
-        ("AAMLDTVVFK", "Oxidation (M) | AAM(+15.99)LDTVVFK", "met_ox", "M3:met_ox", True),
-        ("AAMLDTVVFK", "Oxidation (M)", "met_ox", "", True),
-        ("AAMLDTVVFK", "Oxidation(M): AAM*LDTVVFK", "met_ox", "M3:met_ox", True),
+        # PEAKS summary + site-localized mass shift vs unlocalized summary
+        (
+            "AAMLDTVVFK",
+            "Oxidation (M) | AAM(+15.99)LDTVVFK",
+            "met_ox",
+            "AAM[Oxidation]LDTVVFK",
+            True,
+        ),
+        ("AAMLDTVVFK", "Oxidation (M)", "met_ox", "[Oxidation]?AAMLDTVVFK", True),
+        ("AAMLDTVVFK", "Oxidation(M): AAM*LDTVVFK", "met_ox", "AAM[Oxidation]LDTVVFK", True),
         # MaxQuant @pos and residue-number syntax
         (
             "MALSTYYAL",
             "Acetyl@0;Oxidation@1",
             "met_ox;nterm_acetylation",
-            "Nterm:nterm_acetylation;M1:met_ox",
+            "[Acetyl]-M[Oxidation]ALSTYYAL",
             True,
         ),
-        ("ALSTYYALM", "M9(Oxidation)", "met_ox", "M9:met_ox", True),
+        ("ALSTYYALM", "M9(Oxidation)", "met_ox", "ALSTYYALM[Oxidation]", True),
         # Proteome Discoverer multi-site bracket TMT
         (
             "KLAEIAKVK",
             "2xTMT6plex [K1; K9]; 1xTMT6plex [N-Term]",
             "tmt_label",
-            "Nterm:tmt_label;K1:tmt_label;K9:tmt_label",
+            "[TMT6plex]-K[TMT6plex]LAEIAKVK[TMT6plex]",
             True,
         ),
         # Stopfer bracketed phosphopeptide & SureQuant heavy-isotope standards
-        ("RVASPTSGVK", "RVA[S]PTSGVK", "phospho_sty", "S4:phospho_sty", True),
-        ("HVDSTLLQV", "HVDSTLL[+7]QV[+6]", "silac_heavy", "L7:silac_heavy;V9:silac_heavy", True),
+        ("RVASPTSGVK", "RVA[S]PTSGVK", "phospho_sty", "RVAS[Phospho]PTSGVK", True),
+        (
+            "HVDSTLLQV",
+            "HVDSTLL[+7]QV[+6]",
+            "silac_heavy",
+            "HVDSTLL[Label:Heavy]QV[Label:Heavy]",
+            True,
+        ),
         # PEAKS flanked modified sequence
-        ("LKQVHPDTGISSK", "V.LKQ(+.98)VHPDTGISSK.A", "deamidation_nq", "Q3:deamidation_nq", True),
+        (
+            "LKQVHPDTGISSK",
+            "V.LKQ(+.98)VHPDTGISSK.A",
+            "deamidation_nq",
+            "LKQ[Deamidated]VHPDTGISSK",
+            True,
+        ),
+        # Legacy Hitlist 1-based site tokens -> normalized into canonical ProForma 2.0
+        (
+            "MALSTYYAL",
+            "Nterm:acetyl;M1:oxidation_m",
+            "met_ox;nterm_acetylation",
+            "[Acetyl]-M[Oxidation]ALSTYYAL",
+            True,
+        ),
+        ("ASDFGHJKL", "S2:phospho_sty", "phospho_sty", "AS[Phospho]DFGHJKL", True),
     ],
 )
 def test_1712_parse_canonical_ptms_across_engines(
     peptide: str,
     raw_mod: str,
     exp_ptm: str,
-    exp_sites: str,
+    exp_proforma: str,
     exp_has: bool | None,
 ):
-    ptm, sites, has_ptm = parse_canonical_ptms(peptide, raw_mod)
+    ptm, proforma, has_ptm = parse_canonical_ptms(peptide, raw_mod)
     assert ptm == exp_ptm
-    assert sites == exp_sites
+    assert proforma == exp_proforma
     assert has_ptm is exp_has
     if ptm:
         assert set(ptm.split(";")) <= CANONICAL_PTM_VALUES
+        # Canonical ProForma 2.0 output must be strictly idempotent under re-parsing
+        rt_ptm, rt_proforma, rt_has = parse_canonical_ptms(peptide, proforma)
+        assert rt_ptm == ptm
+        assert rt_proforma == proforma
+        assert rt_has is True
     # Guard against naive substring bugs (Carbamidomethyl != methylation; SILAC != peptide letters)
     if "carbamidomethyl" in raw_mod.lower():
         assert "methylation" not in ptm.split(";")
@@ -154,16 +198,15 @@ def test_1712_parse_canonical_ptms_across_engines(
         assert "silac_heavy" not in ptm.split(";")
 
 
-def test_1712_schema_v6_dictionary_and_backward_compat_harmonization(tmp_path: Path):
-    assert SCHEMA_VERSION == 6
-    assert {"peptide_modifications", "peptide_modification_sites", "has_ptm"} <= set(
-        QUANTITATIVE_MS_COLUMNS
-    )
+def test_1712_schema_v7_dictionary_and_backward_compat_harmonization(tmp_path: Path):
+    assert SCHEMA_VERSION == 7
+    assert {"peptide_modifications", "peptide_proforma", "has_ptm"} <= set(QUANTITATIVE_MS_COLUMNS)
+    assert "peptide_modification_sites" not in QUANTITATIVE_MS_COLUMNS
 
     dictionary = load_parquet_schema_dictionary()
     fields = dictionary["fields"]
     assert fields["peptide_modifications"]["arrow_type"] == "string"
-    assert fields["peptide_modification_sites"]["arrow_type"] == "string"
+    assert fields["peptide_proforma"]["arrow_type"] == "string"
     assert fields["has_ptm"]["arrow_type"] == "bool"
     assert fields["has_ptm"]["nullable"] is True
 
@@ -213,15 +256,27 @@ def test_1712_schema_v6_dictionary_and_backward_compat_harmonization(tmp_path: P
 
     loaded = load_quantitative_ms(pq_path, verify_sha256=False)
     assert loaded.loc[0, "peptide_modifications"] == "met_ox"
-    assert loaded.loc[0, "peptide_modification_sites"] == "M3:met_ox"
+    assert loaded.loc[0, "peptide_proforma"] == "AFM[Oxidation]KGVFTF"
     assert bool(loaded.loc[0, "has_ptm"]) is True
+    assert loaded.loc[1, "peptide_proforma"] == ""
     assert pd.isna(loaded.loc[1, "has_ptm"])
 
     harm = _harmonize_quantitative_ms_frame(pre_v6)
     assert harm.loc[0, "peptide_modifications"] == "met_ox"
-    assert harm.loc[0, "peptide_modification_sites"] == "M3:met_ox"
+    assert harm.loc[0, "peptide_proforma"] == "AFM[Oxidation]KGVFTF"
     assert bool(harm.loc[0, "has_ptm"]) is True
     assert pd.isna(harm.loc[1, "has_ptm"])
+
+    # Legacy v6 Parquet carrying only peptide_modification_sites migrates cleanly to ProForma 2.0
+    v6_legacy = pre_v6.copy()
+    v6_legacy["peptide_modifications_raw"] = ["", ""]
+    v6_legacy["peptide_modification_sites"] = ["Nterm:acetyl;M3:oxidation_m", ""]
+    v6_pq = tmp_path / "v6_legacy.parquet"
+    atomic_write_parquet(v6_legacy, v6_pq)
+    migrated = load_quantitative_ms(v6_pq, verify_sha256=False)
+    assert "peptide_modification_sites" not in migrated.columns
+    assert migrated.loc[0, "peptide_proforma"] == "[Acetyl]-AFM[Oxidation]KGVFTF"
+    assert migrated.loc[0, "peptide_modifications"] == "met_ox;nterm_acetylation"
 
     # Arrow schema check on written Parquet
     out_pq = tmp_path / "harm.parquet"
@@ -331,16 +386,16 @@ def test_1712_wahle_2023_parser_dda_dia_dedup_and_donor_hla(tmp_path: Path):
     assert dda_d8["quantitative_value"] == pytest.approx(8000.0)
     assert int(dda_d8["n_supporting_psms"]) == 2
     assert dda_d8["peptide_modifications"] == "met_ox"
-    assert dda_d8["peptide_modification_sites"] == "M9:met_ox"
+    assert dda_d8["peptide_proforma"] == "DAHKSEVAM[Oxidation]RFK"
     assert "HLA-B*57:01" in dda_d8["mhc_allele_set"]  # Table S1 Donor 8
 
     # Verify folder->Table S1 HLA donor mapping: 10_opt->Donor 7, 3->Donor 6, 9optimized/cov->Donor 4
     d7 = df[df["run_id"] == "RUN_D7_FRAC1"].iloc[0]
     assert "HLA-B*07:43" in d7["mhc_allele_set"]
-    assert d7["peptide_modification_sites"] == "M3:met_ox"
+    assert d7["peptide_proforma"] == "AFM[Oxidation]KGVFTF"
     d6 = df[df["run_id"] == "RUN_D6_NEW"].iloc[0]
     assert "HLA-A*25:01" in d6["mhc_allele_set"]
-    assert d6["peptide_modification_sites"] == "M5:met_ox"
+    assert d6["peptide_proforma"] == "NLVPM[Oxidation]VATV"
     d4 = df[df["run_id"] == "RUN_D4_COV1"].iloc[0]
     assert "HLA-B*35:03" in d4["mhc_allele_set"]
     assert d4["condition_id"] == "wahle_2023_donor4_timeline_cov"
@@ -397,18 +452,18 @@ def test_1712_phulphagar_2023_parser_filters_and_precursor_im(tmp_path: Path):
     assert s3_m.iloc[0]["ion_mobility_inv_k0"] == pytest.approx(1.352)
     assert s3_m.iloc[1]["ion_mobility_inv_k0"] == pytest.approx(0.845)
     assert "HLA-B*44:03" in s3_m.iloc[0]["mhc_allele_set"]
-    assert s3_m.iloc[0]["peptide_modification_sites"] == "M10:met_ox"
+    assert s3_m.iloc[0]["peptide_proforma"] == "AAAAAAAAAM[Oxidation]"
 
     # Confirm HLA-II N-term Acetyl + fixed Cys Carbamidomethylation & blank incomplete allele set
     s6_row = df[df["measured_pool"] == "hla_class_ii_elution"].iloc[0]
     assert s6_row["mhc_allele_set"] == ""
     assert s6_row["peptide_modifications"] == "cys_carbamidomethyl;nterm_acetylation"
-    assert s6_row["peptide_modification_sites"] == "Nterm:nterm_acetylation;C16:cys_carbamidomethyl"
+    assert s6_row["peptide_proforma"] == "[Acetyl]-AAAGVVSGKIIYEQEC[Carbamidomethyl]"
 
     # Confirm CPTAC melanoma donor condition extraction & pyro-Glu
     s10_row = df[df["source_file"] == "Table_S10_peptideExport.CS.1.ssv"].iloc[0]
     assert s10_row["condition_id"] == "phulphagar_2023_c3l-02656_hla1"
-    assert s10_row["peptide_modification_sites"] == "Q1:pyro_glu"
+    assert s10_row["peptide_proforma"] == "Q[Gln->pyro-Glu]ADLINELY"
 
 
 def test_1712_hofer_2023_parser_charge_im_orbitrap_exclusion(tmp_path: Path):
@@ -460,7 +515,7 @@ def test_1712_hofer_2023_parser_charge_im_orbitrap_exclusion(tmp_path: Path):
     assert r2["ion_mobility_inv_k0"] == pytest.approx(1.32)
     assert r2["quantitative_value"] == pytest.approx(550.0)  # Area Sample 2 (Fraction=2)
     assert r2["peptide_modifications"] == "met_ox"
-    assert r2["peptide_modification_sites"] == "M1:met_ox"
+    assert r2["peptide_proforma"] == "M[Oxidation]NSFVNDIF"
     assert bool(r2["has_ptm"]) is True
 
     r3 = df[df["measured_pool"] == "hla_class_ii_elution"].iloc[0]
@@ -470,7 +525,7 @@ def test_1712_hofer_2023_parser_charge_im_orbitrap_exclusion(tmp_path: Path):
     # Full write + reload + runs summary round-trip
     out_pq = tmp_path / "qms.parquet"
     meta = write_quantitative_ms_parquet([df], out_path=out_pq)
-    assert meta["schema_version"] == 6
+    assert meta["schema_version"] == 7
     assert meta["n_ion_mobility_rows"] == 3
     assert meta["n_ptm_rows"] == 1
     assert meta["counts_by_ptm"] == {"met_ox": 1}

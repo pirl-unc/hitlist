@@ -1113,6 +1113,54 @@ def _prepare_quantitative_binding_task(
 
     reason_series = pd.Series(reasons, index=qualified.index, dtype="string")
     ok_mask = reason_series.eq("")
+    # When blank-operator IEDB rows are accepted ('preserve' or 'treat_as_exact'), exclude
+    # redundant Kim 2014 '=' rows that match those accepted blank-operator IEDB rows (#1732).
+    # Kim '>' / '<' rows stay retained because they preserve censoring IEDB dropped, and under
+    # 'exclude' the blank-operator IEDB rows are dropped so the Kim '=' rows remain retained.
+    if (
+        blank_inequality_policy in {"preserve", "treat_as_exact"}
+        and allow_censored
+        and ok_mask.any()
+        and {"source", "iedb_overlap_status", "kim2014_overlap_status", "kim2014_source_lines"}
+        <= set(qualified.columns)
+    ):
+        src_col = qualified["source"].astype("string").fillna("").str.strip()
+        k_ov = qualified["kim2014_overlap_status"].astype("string").fillna("")
+        k_lines = qualified["kim2014_source_lines"].astype("string").fillna("")
+        covered_lines: set[str] = set()
+        iedb_blank_ok = (
+            ok_mask.to_numpy(dtype=bool)
+            & src_col.ne("kim2014").to_numpy(dtype=bool)
+            & (censor_statuses == "unreported_operator_numeric")
+            & k_ov.str.contains("iedb_operator_unresolved", regex=False).to_numpy(dtype=bool)
+        )
+        for cell in k_lines.iloc[np.flatnonzero(iedb_blank_ok)].tolist():
+            for line_tok in str(cell).split(";"):
+                tok = line_tok.strip()
+                if tok:
+                    covered_lines.add(tok)
+        if covered_lines:
+            i_ov = qualified["iedb_overlap_status"].astype("string").fillna("")
+            s_lines = (
+                pd.to_numeric(qualified["source_line_number"], errors="coerce")
+                .astype("Int64")
+                .astype("string")
+                .fillna("")
+                if "source_line_number" in qualified.columns
+                else k_lines
+            )
+            kim_dup_mask = (
+                ok_mask.to_numpy(dtype=bool)
+                & src_col.eq("kim2014").to_numpy(dtype=bool)
+                & i_ov.eq("iedb_operator_unresolved").to_numpy(dtype=bool)
+                & (norm_ineqs == "=")
+                & s_lines.isin(covered_lines).to_numpy(dtype=bool)
+            )
+            if kim_dup_mask.any():
+                reason_series.iloc[np.flatnonzero(kim_dup_mask)] = (
+                    "kim2014_iedb_blank_operator_duplicate"
+                )
+                ok_mask = reason_series.eq("")
     ok_arr = ok_mask.to_numpy(dtype=bool)
     ok_positions = np.flatnonzero(ok_arr)
 

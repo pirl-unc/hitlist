@@ -155,3 +155,65 @@ def test_citrullination_proforma_tag():
     assert mods == "CITR:R6"
     assert has_ptm is True
     assert ext == "VRPSGR[Citrullination]YV"
+
+
+def test_normalize_peptide_ptms_unifies_all_formats_to_proforma():
+    """All PTM representations (IEDB, legacy site tokens, search engines, ProForma) normalize idempotently."""
+    from hitlist.peptide_modifications import normalize_peptide_ptms, to_canonical_proforma
+
+    cases = [
+        # Legacy Hitlist 1-based tokens -> ProForma 2.0
+        (
+            "ALSTYYALM",
+            "Nterm:acetyl;M9:oxidation_m",
+            "met_ox;nterm_acetylation",
+            "[Acetyl]-ALSTYYALM[Oxidation]",
+        ),
+        ("ASDFGHJKL", "S2:phospho_sty", "phospho_sty", "AS[Phospho]DFGHJKL"),
+        (
+            "AAAGVVSGC",
+            "Nterm:nterm_acetylation;C9:cys_carbamidomethyl",
+            "cys_carbamidomethyl;nterm_acetylation",
+            "[Acetyl]-AAAGVVSGC[Carbamidomethyl]",
+        ),
+        ("QAAPEEASF", "Q1:pyro_glu", "pyro_glu", "Q[Gln->pyro-Glu]AAPEEASF"),
+        # IEDB inline & MOD:Rpos -> ProForma 2.0
+        ("LQPFPQPQLPY + DEAM(Q8)", "", "deamidation_nq", "LQPFPQPQ[Deamidated]LPY"),
+        ("LQPFPQPQLPY", "DEAM:Q8", "deamidation_nq", "LQPFPQPQ[Deamidated]LPY"),
+        ("YLAGAATMV", "OX:M8", "met_ox", "YLAGAATM[Oxidation]V"),
+        ("RLPGLAS", "PHOS:S7", "phospho_sty", "RLPGLAS[Phospho]"),
+        ("VRPSGRYV", "CITR:R6", "citrullination", "VRPSGR[Citrullination]YV"),
+        ("KAVYNFATM", "ACET:K1", "other_ptm", "K[Acetyl]AVYNFATM"),
+        ("CLGGLLTMV", "MCM:G3;MCM:G4", "other_ptm", "CLG[MCM]G[MCM]LLTMV"),
+        # ProForma 2.0 UniMod, C-term amidation & short sequences -> canonical ProForma 2.0
+        (
+            "MSK",
+            "[UNIMOD:1]-M[UNIMOD:35]S[UNIMOD:21]K",
+            "met_ox;nterm_acetylation;phospho_sty",
+            "[Acetyl]-M[Oxidation]S[Phospho]K",
+        ),
+        ("GILGFVFTL", "AMID:L9", "other_ptm", "GILGFVFTL-[Amidated]"),
+        (
+            "GILGFVFTL",
+            "Nterm:acetyl;Cterm:amidated",
+            "nterm_acetylation;other_ptm",
+            "[Acetyl]-GILGFVFTL-[Amidated]",
+        ),
+        (
+            "GILGFVFTL",
+            "[Acetyl]-GILGFVFTL-[Amidated]",
+            "nterm_acetylation;other_ptm",
+            "[Acetyl]-GILGFVFTL-[Amidated]",
+        ),
+        # Unlocalized summary -> ProForma 2.0 unlocalized prefix
+        ("MMKL", "Met_ox", "met_ox", "[Oxidation]?MMKL"),
+    ]
+    for pep, raw_mod, exp_ptm, exp_pf in cases:
+        ptm, pf, has_ptm = normalize_peptide_ptms(pep, raw_mod)
+        assert ptm == exp_ptm, (pep, raw_mod, ptm)
+        assert pf == exp_pf, (pep, raw_mod, pf)
+        assert has_ptm is True
+        bare = pep.split("+", 1)[0].strip()
+        assert to_canonical_proforma(bare, pf) == exp_pf
+        rt_ptm, rt_pf, rt_has = normalize_peptide_ptms(bare, pf)
+        assert (rt_ptm, rt_pf, rt_has) == (exp_ptm, exp_pf, True)

@@ -61,6 +61,14 @@ FORMAT = "hitlist-tcell-immunogenicity-v2"
 SCHEMA_VERSION: int = 3
 TASK = "multi_modality_tcell_immunogenicity"
 
+
+def tcell_immunogenicity_path() -> Path:
+    """Default path for the locally built ``tcell_immunogenicity/training.parquet`` cache (#1731)."""
+    from .downloads import data_dir
+
+    return data_dir() / "tcell_immunogenicity" / "training.parquet"
+
+
 ANTIGEN_ORIGIN_VALUES: frozenset[str] = frozenset(
     {
         "host_self",

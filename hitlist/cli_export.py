@@ -551,9 +551,11 @@ def run_export(
             seed=args.seed,
             include_processing_assays=not args.no_processing_assays,
             include_quantitative_ms=not args.no_quantitative_ms,
+            include_tcell_immunogenicity=not args.no_tcell_immunogenicity,
             include_mappings=not args.no_mappings,
             include_expression=not args.no_expression,
             include_bulk_proteomics=not args.no_bulk_proteomics,
+            tcell_immunogenicity_file=args.tcell_path,
             allow_unpaired_class_ii_chains=args.allow_unpaired_class_ii,
             allow_modified_peptides=not args.exclude_modified_peptides,
             exclude_potential_contaminants=not args.include_contaminants,
@@ -1156,6 +1158,16 @@ def register(sub: argparse._SubParsersAction) -> None:
         "--no-quantitative-ms",
         action="store_true",
         help="Omit quantitative_ms.parquet.",
+    )
+    p_tc.add_argument(
+        "--tcell-path",
+        default=None,
+        help="Optional explicit tcell_immunogenicity.parquet / training.parquet input (#1731).",
+    )
+    p_tc.add_argument(
+        "--no-tcell-immunogenicity",
+        action="store_true",
+        help="Omit tcell_immunogenicity.parquet even when locally cached (#1731).",
     )
     p_tc.add_argument(
         "--no-mappings",

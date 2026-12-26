@@ -183,6 +183,7 @@ OBSERVATIONS_SCHEMA: pa.Schema = pa.schema(
         # Peptide, PTM, flanks, protein & RNA expression join keys
         pa.field("peptide", pa.string(), nullable=False),
         pa.field("wt_peptide", pa.string(), nullable=False),
+        pa.field("peptide_proforma", pa.string(), nullable=False),
         pa.field("peptide_modifications", pa.string(), nullable=False),
         pa.field("has_ptm", pa.bool_(), nullable=True),
         pa.field("source_n", pa.string(), nullable=False),
@@ -232,6 +233,7 @@ OBSERVATIONS_SCHEMA: pa.Schema = pa.schema(
         pa.field("ms_search_mode", pa.string(), nullable=False),
         pa.field("ms_rescoring_method", pa.string(), nullable=False),
         pa.field("ms_id_evidence", pa.string(), nullable=False),
+        pa.field("digestion_enzyme", pa.string(), nullable=False),
         # APC & perturbation machinery (#1724)
         pa.field("processing_pathway", pa.string(), nullable=False),
         pa.field("active_machinery", pa.string(), nullable=False),
@@ -247,6 +249,7 @@ OBSERVATIONS_SCHEMA: pa.Schema = pa.schema(
         pa.field("in_vivo_exposure", pa.string(), nullable=False),
         pa.field("apc_context", pa.string(), nullable=False),
         pa.field("antigen_origin", pa.string(), nullable=False),
+        pa.field("effector_tcr_name", pa.string(), nullable=False),
         pa.field("tcr_alpha", pa.string(), nullable=False),
         pa.field("tcr_beta", pa.string(), nullable=False),
         pa.field("host_mhc_genotype", pa.string(), nullable=False),
@@ -2149,19 +2152,122 @@ def export_training_export(
             tcell_path=Path(tcell_path) if tcell_path is not None else None,
             proteomes_path=Path(proteomes_path) if proteomes_path is not None else None,
             raw_dataset_dir=Path(raw_dataset_dir) if raw_dataset_dir is not None else None,
+            explicit_raw_dataset=(raw_dataset_dir is not None or corpus_dir is None),
             mhc_catalog=mhc_catalog,
+            allow_tcell_cache_fallback=(corpus_dir is None and raw_dataset_dir is None),
         )
     finally:
         if tmp_ctx is not None:
             tmp_ctx.cleanup()
 
 
-def _resolve_tcell_source(src_corpus: Path, explicit: Path | None) -> Path | None:
+def _normalize_ptm_batch(
+    peptides: list[str],
+    raw_mods: list[str] | None = None,
+    *,
+    existing_proforma: list[str] | None = None,
+    existing_has_ptm: list[Any] | None = None,
+    already_canonical: bool = False,
+    cache: dict[tuple[str, str], tuple[str, str, bool | None]] | None = None,
+) -> tuple[list[str], list[str], list[bool | None]]:
+    """Normalize any modality's PTM inputs to canonical ``CANONICAL_PTM_VALUES`` + ProForma 2.0."""
+    from .peptide_modifications import normalize_peptide_ptms
+
+    n = len(peptides)
+    if cache is None:
+        cache = {}
+    ptm_out: list[str] = []
+    pf_out: list[str] = []
+    hp_out: list[bool | None] = []
+    for i in range(n):
+        pep = peptides[i]
+        raw = raw_mods[i] if raw_mods is not None else ""
+        ehp_raw = existing_has_ptm[i] if existing_has_ptm is not None else None
+        ehp: bool | None = None if (ehp_raw is None or pd.isna(ehp_raw)) else bool(ehp_raw)
+
+        if already_canonical and existing_proforma is not None:
+            pf = existing_proforma[i]
+            if pf or not pep:
+                ptm_out.append(raw)
+                pf_out.append(pf)
+                hp_out.append(ehp)
+                continue
+
+        if not raw:
+            ptm_out.append("")
+            pf_out.append(pep.upper() if pep else "")
+            if existing_has_ptm is not None:
+                hp_out.append(ehp)
+            else:
+                hp_out.append(False if pep else None)
+            continue
+
+        key = (pep, raw)
+        hit = cache.get(key)
+        if hit is None:
+            hit = normalize_peptide_ptms(pep, raw)
+            cache[key] = hit
+        c_ptm, c_pf, c_hp = hit
+        ptm_out.append(c_ptm)
+        pf_out.append(c_pf)
+        hp_out.append(c_hp if c_hp is not None else ehp)
+    return ptm_out, pf_out, hp_out
+
+
+def _resolve_tcell_source(
+    src_corpus: Path,
+    explicit: Path | None,
+    *,
+    allow_cache_fallback: bool = False,
+) -> Path | None:
     if explicit is not None and explicit.is_file():
         return explicit
     for cand in (src_corpus / "tcell_immunogenicity.parquet", src_corpus / "training.parquet"):
         if cand.is_file():
             return cand
+    if allow_cache_fallback:
+        from .tcell_immunogenicity import tcell_immunogenicity_path
+
+        cached = tcell_immunogenicity_path()
+        if cached.is_file():
+            return cached
+    return None
+
+
+_QUALITATIVE_BINDING_POSITIVE: frozenset[str] = frozenset(
+    {"Positive", "Positive-High", "Positive-Intermediate", "Positive-Low"}
+)
+_QUALITATIVE_BINDING_VALID: frozenset[str] = _QUALITATIVE_BINDING_POSITIVE | frozenset({"Negative"})
+
+
+def _resolve_qualitative_binding_source(
+    src_corpus: Path,
+    raw_dataset_dir: Path | None,
+    *,
+    explicit_raw_dataset: bool = False,
+) -> Path | None:
+    """Resolve qualitative binding source without leaking local bundles into synthetic corpora (#1733)."""
+    direct = src_corpus / "qualitative_binding.parquet"
+    if direct.is_file():
+        return direct
+    if raw_dataset_dir is None:
+        return None
+    if explicit_raw_dataset:
+        cand = raw_dataset_dir / "binding.parquet"
+        return cand if cand.is_file() else None
+    manifest_path = src_corpus / "manifest.json"
+    if manifest_path.is_file():
+        try:
+            meta = json.loads(manifest_path.read_text(encoding="utf-8"))
+            gen = str((meta.get("source_bundle") or {}).get("generation") or "").strip()
+            if gen:
+                if gen == raw_dataset_dir.name and (raw_dataset_dir / "binding.parquet").is_file():
+                    return raw_dataset_dir / "binding.parquet"
+                sibling = raw_dataset_dir.parent / gen / "binding.parquet"
+                if sibling.is_file():
+                    return sibling
+        except Exception:
+            return None
     return None
 
 
@@ -2174,6 +2280,8 @@ def _run_training_export(
     proteomes_path: Path | None,
     raw_dataset_dir: Path | None,
     mhc_catalog: Any | None,
+    explicit_raw_dataset: bool = False,
+    allow_tcell_cache_fallback: bool = False,
 ) -> dict[str, Any]:
     # Resolve optional raw dataset directory for PMID -> reference_year enrichment
     if raw_dataset_dir is None:
@@ -2184,7 +2292,12 @@ def _run_training_export(
         except Exception:
             raw_dataset_dir = None
 
-    resolved_tcell = _resolve_tcell_source(src_corpus, tcell_path)
+    resolved_tcell = _resolve_tcell_source(
+        src_corpus, tcell_path, allow_cache_fallback=allow_tcell_cache_fallback
+    )
+    resolved_qual_binding = _resolve_qualitative_binding_source(
+        src_corpus, raw_dataset_dir, explicit_raw_dataset=explicit_raw_dataset
+    )
 
     # ── Pass 1: Collect every distinct allele set across all source tables ─
     mhc_builder = MhcCatalogBuilder(catalog=mhc_catalog)
@@ -2197,6 +2310,9 @@ def _run_training_export(
     ]
     if resolved_tcell is not None:
         allele_sources.append((resolved_tcell, "mhc_allele_set"))
+    if resolved_qual_binding is not None:
+        allele_sources.append((resolved_qual_binding, "mhc_allele_set"))
+        allele_sources.append((resolved_qual_binding, "mhc_restriction"))
 
     unique_allele_sets: set[str] = set()
     for p, col in allele_sources:
@@ -2244,6 +2360,15 @@ def _run_training_export(
     samples_path = src_corpus / "samples.parquet"
     samples_df = pd.read_parquet(samples_path) if samples_path.is_file() else pd.DataFrame()
     sample_cov_by_sid, sample_cov_by_pmid = _build_sample_covariate_tables(samples_df)
+    study_split_map: dict[str, str] = {}
+    if not samples_df.empty and {"study_id", "split_partition"} <= set(samples_df.columns):
+        for sid_v, sp_v in zip(
+            samples_df["study_id"].astype("string").fillna("").tolist(),
+            samples_df["split_partition"].astype("string").fillna("").tolist(),
+            strict=False,
+        ):
+            if sid_v and sp_v:
+                study_split_map.setdefault(sid_v, _normalize_split_label(sp_v))
     del samples_df
 
     # ── Table 3: Stream all 12 plain-English observation modalities ───────
@@ -2274,7 +2399,8 @@ def _run_training_export(
             "conserved": n_ms_in == n_ms_out,
         }
 
-    # 3.2 Binding affinity + pMHC stability -> binding_and_stability
+    # 3.2 Binding affinity + pMHC stability + qualitative binding -> binding_and_stability
+    emitted_binding_pids: set[str] = set()
     for fname, is_stab in (("binding_affinity.parquet", False), ("pmhc_stability.parquet", True)):
         p = src_corpus / fname
         if p.is_file():
@@ -2285,12 +2411,31 @@ def _run_training_export(
                 mhc_builder=mhc_builder,
                 pmid_to_year=pmid_to_year,
                 overlap_index=overlap_index,
+                emitted_provenance_ids=emitted_binding_pids,
+                study_split_map=study_split_map,
             )
             row_conservation[fname] = {
                 "n_input_rows": n_in,
                 "n_accepted_rows": n_out,
                 "n_excluded_rows": n_in - n_out,
                 "conserved": n_in == n_out,
+            }
+    if resolved_qual_binding is not None:
+        n_q_in, n_q_out = _stream_qualitative_binding(
+            path=resolved_qual_binding,
+            writer=writers["binding_and_stability"],
+            mhc_builder=mhc_builder,
+            pmid_to_year=pmid_to_year,
+            overlap_index=overlap_index,
+            emitted_provenance_ids=emitted_binding_pids,
+            study_split_map=study_split_map,
+        )
+        if n_q_in > 0:
+            row_conservation["qualitative_binding"] = {
+                "n_input_rows": n_q_in,
+                "n_accepted_rows": n_q_out,
+                "n_excluded_rows": n_q_in - n_q_out,
+                "conserved": n_q_in == n_q_out,
             }
 
     # 3.3 T-cell immunogenicity -> tcell_and_tcr
@@ -2617,6 +2762,15 @@ def _stream_ms_presentation(
             gene_name_s,
         )
 
+        pep_list = peps.tolist()
+        ms_ptm_mods, ms_proforma, ms_has_ptm = _normalize_ptm_batch(
+            pep_list,
+            df["peptide_modifications"].astype("string").fillna("").tolist()
+            if "peptide_modifications" in df.columns
+            else None,
+            existing_has_ptm=df["has_ptm"].tolist() if "has_ptm" in df.columns else None,
+        )
+
         # Build unified columns dictionary and route cleanly into 3 disjoint modalities
         all_cols: dict[str, Any] = {
             "observation_id": obs_ids,
@@ -2636,15 +2790,11 @@ def _stream_ms_presentation(
             else prov_ids,
             "split": splits,
             "unseen_study_val": unseen_val,
-            "peptide": peps.tolist(),
+            "peptide": pep_list,
             "wt_peptide": [""] * n,
-            "peptide_modifications": df["peptide_modifications"]
-            .astype("string")
-            .fillna("")
-            .tolist()
-            if "peptide_modifications" in df.columns
-            else [""] * n,
-            "has_ptm": df["has_ptm"].tolist() if "has_ptm" in df.columns else [None] * n,
+            "peptide_proforma": ms_proforma,
+            "peptide_modifications": ms_ptm_mods,
+            "has_ptm": ms_has_ptm,
             "source_n": df["n_flank"].astype("string").fillna("").tolist()
             if "n_flank" in df.columns
             else [""] * n,
@@ -2744,6 +2894,8 @@ def _stream_binding_or_stability(
     mhc_builder: MhcCatalogBuilder,
     pmid_to_year: Mapping[int, int],
     overlap_index: _ExternalOverlapIndex,
+    emitted_provenance_ids: set[str] | None = None,
+    study_split_map: dict[str, str] | None = None,
 ) -> tuple[int, int]:
     pf = pq.ParquetFile(path)
     n_in = 0
@@ -2805,6 +2957,16 @@ def _stream_binding_or_stability(
                 df["split_partition"].tolist() if "split_partition" in df.columns else ["train"] * n
             )
         ]
+        if emitted_provenance_ids is not None and "provenance_id" in df.columns:
+            for pid_v in df["provenance_id"].astype("string").fillna("").tolist():
+                if pid_v:
+                    emitted_provenance_ids.add(pid_v)
+        if study_split_map is not None and "study_id" in df.columns:
+            for sid_v, sp_v in zip(
+                df["study_id"].astype("string").fillna("").tolist(), splits, strict=False
+            ):
+                if sid_v:
+                    study_split_map.setdefault(sid_v, sp_v)
         msrc = (
             df["measurement_source"].astype("string").fillna("").str.lower().tolist()
             if "measurement_source" in df.columns
@@ -2881,6 +3043,15 @@ def _stream_binding_or_stability(
             _normalize_species_clean(v)
             for v in (df["mhc_species"].tolist() if "mhc_species" in df.columns else [""] * n)
         ]
+        b_pep_list = peps.tolist()
+        b_ptm_mods, b_proforma, b_has_ptm = _normalize_ptm_batch(
+            b_pep_list,
+            df["peptide_modifications"].astype("string").fillna("").tolist()
+            if "peptide_modifications" in df.columns
+            else None,
+            existing_has_ptm=df["has_ptm"].tolist() if "has_ptm" in df.columns else None,
+        )
+
         cols: dict[str, Any] = {
             "observation_id": obs_ids,
             "modality": ["binding_and_stability"] * n,
@@ -2906,15 +3077,11 @@ def _stream_binding_or_stability(
             else ev_ids,
             "split": splits,
             "unseen_study_val": [s == "validation" for s in splits],
-            "peptide": peps.tolist(),
+            "peptide": b_pep_list,
             "wt_peptide": [""] * n,
-            "peptide_modifications": df["peptide_modifications"]
-            .astype("string")
-            .fillna("")
-            .tolist()
-            if "peptide_modifications" in df.columns
-            else [""] * n,
-            "has_ptm": df["has_ptm"].tolist() if "has_ptm" in df.columns else [None] * n,
+            "peptide_proforma": b_proforma,
+            "peptide_modifications": b_ptm_mods,
+            "has_ptm": b_has_ptm,
             "mhc_ids": mhc_ids_list,
             "mhc_class": mhc_cls_final,
             "mhc_resolution_status": mhc_res_list,
@@ -2956,6 +3123,303 @@ def _stream_binding_or_stability(
         writer.write_table(tbl)
         n_out += tbl.num_rows
         del df, tbl
+    return n_in, n_out
+
+
+def _deterministic_study_split(study_id: str) -> str:
+    """Deterministic (0.8 / 0.1 / 0.1) study-level split fallback for qualitative-only studies."""
+    digest = hashlib.sha256(f"hitlist-training-corpus-v1:{study_id}".encode()).digest()
+    frac = int.from_bytes(digest[:8], "big") / float(1 << 64)
+    if frac < 0.8:
+        return "train"
+    if frac < 0.9:
+        return "validation"
+    return "test"
+
+
+def _parse_qual_binding_method(method_raw: str) -> tuple[str, str, str]:
+    """Derive (assay_preparation, assay_mechanism, assay_detector) from IEDB assay_method text."""
+    low = method_raw.lower()
+    if "purified" in low:
+        prep = "purified"
+    elif "cellular" in low or "cell" in low:
+        prep = "cellular"
+    elif "lysate" in low:
+        prep = "lysate"
+    else:
+        prep = "unknown"
+
+    if "competitive" in low or "competition" in low:
+        mech = "competitive"
+    elif "direct" in low:
+        mech = "direct"
+    elif "refold" in low:
+        mech = "refolding"
+    elif "exchange" in low:
+        mech = "peptide_exchange"
+    else:
+        mech = "unknown"
+
+    if "radioactiv" in low:
+        det = "radioactivity"
+    elif "fluorescen" in low:
+        det = "fluorescence"
+    elif "mass spec" in low or "lc-ms" in low or "lc/ms" in low:
+        det = "mass_spectrometry"
+    elif "elisa" in low or "absorbance" in low:
+        det = "elisa"
+    elif "luminescen" in low:
+        det = "luminescence"
+    else:
+        det = "unknown"
+    return prep, mech, det
+
+
+def _stream_qualitative_binding(
+    *,
+    path: Path,
+    writer: _ModalityStreamWriter,
+    mhc_builder: MhcCatalogBuilder,
+    pmid_to_year: Mapping[int, int],
+    overlap_index: _ExternalOverlapIndex,
+    emitted_provenance_ids: set[str],
+    study_split_map: dict[str, str],
+) -> tuple[int, int]:
+    """Stream non-quantitative IEDB/CEDAR qualitative binding rows into binding_and_stability (#1733)."""
+    pf = pq.ParquetFile(path)
+    avail = set(pf.schema_arrow.names)
+    want_cols = [
+        c
+        for c in (
+            "provenance_id",
+            "source",
+            "mhc_class",
+            "mhc_species",
+            "mhc_restriction",
+            "mhc_allele_set",
+            "peptide",
+            "peptide_modifications",
+            "has_ptm",
+            "is_non_peptide_ligand",
+            "qualitative_measurement",
+            "quantitative_value",
+            "assay_method",
+            "assay_iri",
+            "reference_iri",
+            "pmid",
+            "reference_year",
+            "benchmark_partition",
+            "split_partition",
+            "study_id",
+        )
+        if c in avail
+    ]
+    n_in = 0
+    n_out = 0
+    row_offset = 0
+    ptm_cache: dict[tuple[str, str], tuple[str, str, bool | None]] = {}
+    method_cache: dict[str, tuple[str, str, str]] = {}
+
+    for rg in range(pf.num_row_groups):
+        df = pf.read_row_group(rg, columns=want_cols).to_pandas()
+        if df.empty:
+            continue
+        mask = pd.Series(True, index=df.index, dtype=bool)
+        if "quantitative_value" in df.columns:
+            mask &= pd.to_numeric(df["quantitative_value"], errors="coerce").isna()
+        if "is_non_peptide_ligand" in df.columns:
+            mask &= ~df["is_non_peptide_ligand"].fillna(False).astype(bool)
+        if "qualitative_measurement" in df.columns:
+            q_ser = df["qualitative_measurement"].astype("string").fillna("").str.strip()
+            mask &= q_ser.isin(_QUALITATIVE_BINDING_VALID)
+        else:
+            continue
+        if "peptide" in df.columns:
+            mask &= df["peptide"].astype("string").fillna("").str.strip().ne("")
+        else:
+            continue
+        if "provenance_id" in df.columns and emitted_provenance_ids:
+            pid_ser = df["provenance_id"].astype("string").fillna("").str.strip()
+            mask &= ~pid_ser.isin(emitted_provenance_ids)
+
+        sub = df.loc[mask].reset_index(drop=True)
+        n = len(sub)
+        if n == 0:
+            continue
+        n_in += n
+
+        aset_s = (
+            sub["mhc_allele_set"].astype("string").fillna("").str.strip()
+            if "mhc_allele_set" in sub.columns
+            else pd.Series("", index=sub.index, dtype="string")
+        )
+        if "mhc_restriction" in sub.columns:
+            rest_s = sub["mhc_restriction"].astype("string").fillna("").str.strip()
+            aset_eff = aset_s.where(aset_s.ne(""), rest_s)
+        else:
+            aset_eff = aset_s
+
+        mhc_ids_list, mhc_res_list, mhc_cls_cat = _resolve_allele_column(aset_eff, mhc_builder)
+        raw_cls = (
+            sub["mhc_class"].astype("string").fillna("").tolist()
+            if "mhc_class" in sub.columns
+            else [""] * n
+        )
+        mhc_cls_final = [
+            "nonclassical"
+            if (cat_c or normalize_mhc_class_token(rc)) == "non-classical"
+            else (cat_c or normalize_mhc_class_token(rc) or "")
+            for cat_c, rc in zip(mhc_cls_cat, raw_cls, strict=False)
+        ]
+
+        pmids = [_opt_int(v) for v in sub["pmid"].tolist()] if "pmid" in sub.columns else [None] * n
+        years = _resolve_years_for_chunk(
+            sub, pmid_to_year, study_label_col=None, dataset_id_col=None
+        )
+        src_l = (
+            sub["source"].astype("string").fillna("iedb").str.lower().tolist()
+            if "source" in sub.columns
+            else ["iedb"] * n
+        )
+        ref_l = (
+            sub["reference_iri"].astype("string").fillna("").tolist()
+            if "reference_iri" in sub.columns
+            else [""] * n
+        )
+        if "study_id" in sub.columns:
+            study_ids = sub["study_id"].astype("string").fillna("").tolist()
+        else:
+            study_ids = [
+                f"pmid:{p}" if p is not None else (r or f"dataset:{s}_qualitative_binding")
+                for p, r, s in zip(pmids, ref_l, src_l, strict=False)
+            ]
+
+        if "split_partition" in sub.columns:
+            splits = [_normalize_split_label(v) for v in sub["split_partition"].tolist()]
+        else:
+            splits = []
+            for sid in study_ids:
+                sp = study_split_map.get(sid)
+                if sp is None:
+                    sp = _deterministic_study_split(sid)
+                    study_split_map[sid] = sp
+                splits.append(sp)
+
+        pids = (
+            sub["provenance_id"].astype("string").fillna("").tolist()
+            if "provenance_id" in sub.columns
+            else [""] * n
+        )
+        airis = (
+            sub["assay_iri"].astype("string").fillna("").tolist()
+            if "assay_iri" in sub.columns
+            else [""] * n
+        )
+        obs_ids = [
+            f"qba:{row_offset + i}:{pid}" if pid else f"qba:{row_offset + i}"
+            for i, pid in enumerate(pids)
+        ]
+        row_offset += n
+
+        peps = sub["peptide"].astype("string").fillna("").str.strip().str.upper()
+        pep_list = peps.tolist()
+        bp_raw = (
+            sub["benchmark_partition"].astype("string").fillna("").str.strip().tolist()
+            if "benchmark_partition" in sub.columns
+            else [""] * n
+        )
+        ov_flags = overlap_index.flags_for_peptides(peps, own_partitions=bp_raw)
+
+        qual_vals = sub["qualitative_measurement"].astype("string").fillna("").str.strip().tolist()
+        vals = np.array(
+            [1.0 if q in _QUALITATIVE_BINDING_POSITIVE else 0.0 for q in qual_vals],
+            dtype=np.float64,
+        )
+        vstat = [
+            "positive" if q in _QUALITATIVE_BINDING_POSITIVE else "negative" for q in qual_vals
+        ]
+
+        prep_vals: list[str] = []
+        mech_vals: list[str] = []
+        det_vals: list[str] = []
+        pways: list[str] = []
+        methods = (
+            sub["assay_method"].astype("string").fillna("").tolist()
+            if "assay_method" in sub.columns
+            else [""] * n
+        )
+        for m_str in methods:
+            parsed = method_cache.get(m_str)
+            if parsed is None:
+                parsed = _parse_qual_binding_method(m_str)
+                method_cache[m_str] = parsed
+            pr, mc, dt = parsed
+            prep_vals.append(pr)
+            mech_vals.append(mc)
+            det_vals.append(dt)
+            pways.append("purified_mhc_binding" if pr == "purified" else "cellular_mhc_binding")
+
+        q_ptm_mods, q_proforma, q_has_ptm = _normalize_ptm_batch(
+            pep_list,
+            sub["peptide_modifications"].astype("string").fillna("").tolist()
+            if "peptide_modifications" in sub.columns
+            else None,
+            existing_has_ptm=sub["has_ptm"].tolist() if "has_ptm" in sub.columns else None,
+            cache=ptm_cache,
+        )
+        mhc_sp = [
+            _normalize_species_clean(v)
+            for v in (sub["mhc_species"].tolist() if "mhc_species" in sub.columns else [""] * n)
+        ]
+
+        cols: dict[str, Any] = {
+            "observation_id": obs_ids,
+            "modality": ["binding_and_stability"] * n,
+            "endpoint": ["qualitative_binding"] * n,
+            "study_id": study_ids,
+            "dataset_id": [
+                f"{s}_qualitative_binding" if s else "qualitative_binding" for s in src_l
+            ],
+            "pmid": pmids,
+            "reference_year": years,
+            "benchmark_partition": bp_raw,
+            "external_overlap_flags": ov_flags,
+            "run_group_id": study_ids,
+            "source_record_id": [a or pid for a, pid in zip(airis, pids, strict=False)],
+            "split": splits,
+            "unseen_study_val": [s == "validation" for s in splits],
+            "peptide": pep_list,
+            "wt_peptide": [""] * n,
+            "peptide_proforma": q_proforma,
+            "peptide_modifications": q_ptm_mods,
+            "has_ptm": q_has_ptm,
+            "mhc_ids": mhc_ids_list,
+            "mhc_class": mhc_cls_final,
+            "mhc_resolution_status": mhc_res_list,
+            "value": vals,
+            "qualifier": ["="] * n,
+            "unit": ["binary"] * n,
+            "value_status": vstat,
+            "is_below_lod": [False] * n,
+            "lod_value": np.full(n, np.nan, dtype=np.float64),
+            "species_apc": mhc_sp,
+            "species_mhc": mhc_sp,
+            "species_antigen": [""] * n,
+            "assay_preparation": prep_vals,
+            "assay_mechanism": mech_vals,
+            "assay_detector": det_vals,
+            "delivery_mode": ["peptide"] * n,
+            "temperature_c": np.full(n, np.nan, dtype=np.float32),
+            "ph": np.full(n, np.nan, dtype=np.float32),
+            "incubation_time_min": np.full(n, np.nan, dtype=np.float32),
+            "unit_review_status": [""] * n,
+            **{ax: ["unknown"] * n for ax in MS_TEN_AXIS_COLUMNS},
+            "processing_pathway": pways,
+        }
+        tbl = _dict_to_observations_table(cols, n)
+        writer.write_table(tbl)
+        n_out += tbl.num_rows
+        del df, sub, tbl
     return n_in, n_out
 
 
@@ -3103,6 +3567,9 @@ def _stream_tcell_immunogenicity(
             "wt_peptide": df["wt_peptide"].astype("string").fillna("").tolist()
             if "wt_peptide" in df.columns
             else [""] * n,
+            "peptide_proforma": [p.upper() if p else "" for p in peps.tolist()],
+            "peptide_modifications": [""] * n,
+            "has_ptm": [False if p else None for p in peps.tolist()],
             "mhc_ids": mhc_ids_list,
             "mhc_class": mhc_cls_final,
             "mhc_resolution_status": mhc_res_list,
@@ -3159,9 +3626,14 @@ def _stream_tcell_immunogenicity(
             "antigen_origin": df["antigen_origin"].astype("string").fillna("").tolist()
             if "antigen_origin" in df.columns
             else [""] * n,
-            "tcr_alpha": [""] * n,
-            "tcr_beta": df["effector_tcr_name"].astype("string").fillna("").tolist()
+            "effector_tcr_name": df["effector_tcr_name"].astype("string").fillna("").tolist()
             if "effector_tcr_name" in df.columns
+            else [""] * n,
+            "tcr_alpha": df["tcr_alpha"].astype("string").fillna("").tolist()
+            if "tcr_alpha" in df.columns
+            else [""] * n,
+            "tcr_beta": df["tcr_beta"].astype("string").fillna("").tolist()
+            if "tcr_beta" in df.columns
             else [""] * n,
             "host_mhc_genotype": df["host_mhc_genotype"].astype("string").fillna("").tolist()
             if "host_mhc_genotype" in df.columns
@@ -3392,6 +3864,14 @@ def _stream_processing_assays(
             sid_s = df["substrate_id"].astype("string").fillna("")
             sub_prot = sub_prot.where(sub_prot.ne(""), sid_s)
 
+        pa_pep_list = peps.tolist()
+        pa_ptm_mods, pa_proforma, pa_has_ptm = _normalize_ptm_batch(
+            pa_pep_list,
+            df["peptide_modifications_raw"].astype("string").fillna("").tolist()
+            if "peptide_modifications_raw" in df.columns
+            else None,
+        )
+
         cols: dict[str, Any] = {
             "observation_id": obs_ids,
             "modality": [""] * n,
@@ -3417,22 +3897,11 @@ def _stream_processing_assays(
             "source_record_id": rec_ids,
             "split": splits,
             "unseen_study_val": [s == "validation" for s in splits],
-            "peptide": peps.tolist(),
+            "peptide": pa_pep_list,
             "wt_peptide": [""] * n,
-            "peptide_modifications": df["peptide_modifications_raw"]
-            .astype("string")
-            .fillna("")
-            .tolist()
-            if "peptide_modifications_raw" in df.columns
-            else [""] * n,
-            "has_ptm": [
-                bool(m)
-                for m in (
-                    df["peptide_modifications_raw"].astype("string").fillna("").tolist()
-                    if "peptide_modifications_raw" in df.columns
-                    else [""] * n
-                )
-            ],
+            "peptide_proforma": pa_proforma,
+            "peptide_modifications": pa_ptm_mods,
+            "has_ptm": pa_has_ptm,
             "source_n": nf_list,
             "source_c": cf_list,
             "n_terminus": df["is_substrate_n_term"].tolist()
@@ -3734,6 +4203,9 @@ def _stream_bulk_proteomics(
             "split": ["train"] * n,
             "unseen_study_val": [False] * n,
             "peptide": peps.tolist(),
+            "peptide_proforma": [p.upper() if p else "" for p in peps.tolist()],
+            "peptide_modifications": [""] * n,
+            "has_ptm": [None] * n,
             "source_protein": df["uniprot_acc"].astype("string").fillna("").tolist()
             if "uniprot_acc" in df.columns
             else [""] * n,
@@ -3756,6 +4228,24 @@ def _stream_bulk_proteomics(
             "assay_detector": ["lc_ms_ms"] * n,
             "delivery_mode": ["endogenous"] * n,
             **ms_axes,
+            "digestion_enzyme": (
+                df["digestion_enzyme"]
+                .astype("string")
+                .fillna("")
+                .where(
+                    df["digestion_enzyme"].astype("string").fillna("").ne(""),
+                    df["digestion"].astype("string").fillna("")
+                    if "digestion" in df.columns
+                    else "",
+                )
+                .tolist()
+                if "digestion_enzyme" in df.columns
+                else (
+                    df["digestion"].astype("string").fillna("").tolist()
+                    if "digestion" in df.columns
+                    else [""] * n
+                )
+            ),
             "processing_pathway": ["bulk_proteome"] * n,
             "cell_line_name": df["cell_line_name"].astype("string").fillna("").tolist()
             if "cell_line_name" in df.columns
@@ -4081,16 +4571,34 @@ def _stream_quantitative_ms(
         )
         charges = [c if (c is not None and 0 < c < 32767) else None for c in charges]
 
-        ptm_str = (
-            df["peptide_modifications"].astype("string").fillna("").tolist()
-            if "peptide_modifications" in df.columns
-            else (
+        qms_pep_list = peps.tolist()
+        if "peptide_proforma" in df.columns and "peptide_modifications" in df.columns:
+            ptm_str, qms_proforma, has_ptm = _normalize_ptm_batch(
+                qms_pep_list,
+                df["peptide_modifications"].astype("string").fillna("").tolist(),
+                existing_proforma=df["peptide_proforma"].astype("string").fillna("").tolist(),
+                existing_has_ptm=df["has_ptm"].tolist() if "has_ptm" in df.columns else None,
+                already_canonical=True,
+            )
+        else:
+            qms_raw_src = (
                 df["peptide_modifications_raw"].astype("string").fillna("").tolist()
                 if "peptide_modifications_raw" in df.columns
-                else [""] * n
+                else (
+                    df["peptide_modification_sites"].astype("string").fillna("").tolist()
+                    if "peptide_modification_sites" in df.columns
+                    else (
+                        df["peptide_modifications"].astype("string").fillna("").tolist()
+                        if "peptide_modifications" in df.columns
+                        else None
+                    )
+                )
             )
-        )
-        has_ptm = df["has_ptm"].tolist() if "has_ptm" in df.columns else [bool(p) for p in ptm_str]
+            ptm_str, qms_proforma, has_ptm = _normalize_ptm_batch(
+                qms_pep_list,
+                qms_raw_src,
+                existing_has_ptm=df["has_ptm"].tolist() if "has_ptm" in df.columns else None,
+            )
 
         qmetric = (
             df["quant_metric"].astype("string").fillna("").tolist()
@@ -4124,7 +4632,8 @@ def _stream_quantitative_ms(
             else mids,
             "split": splits,
             "unseen_study_val": unseen_val,
-            "peptide": peps.tolist(),
+            "peptide": qms_pep_list,
+            "peptide_proforma": qms_proforma,
             "peptide_modifications": ptm_str,
             "has_ptm": has_ptm,
             "source_protein": df["parent_protein_raw"].astype("string").fillna("").tolist()

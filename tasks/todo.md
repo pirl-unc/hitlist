@@ -1,5 +1,49 @@
 # Active Hitlist Tasks
 
+## #1732 Kim 2014 IEDB dedup, unified ProForma 2.0 PTMs, & #1731 tcell auto-discovery (2.211.0)
+
+- [x] Fix `#1732` in `hitlist/kim2014.py`, `hitlist/model_training.py`, &
+  `hitlist/data/evidence_revisions/kim2014_binding.json`:
+  - Recognize 3-significant-figure IEDB rounding and truncation (`round_sig(3)` / `trunc_sig(3)`)
+    plus `relative_value_tolerance=5e-3` (catching `~47k` missed Sette/Buus reciprocal `1/RB`
+    and `log50k` matches, including ~11.4k verified same-operator duplicates and ~61.9k
+    newly reverse-linked IEDB rows for benchmark exclusion).
+  - Reconcile legacy non-human aliases (`BoLA-HD6` -> `BoLA-6*013:01`, `ELA-A1` ->
+    `ELA-A1 class I`) from declarative contract data and 1-field legacy alleles (`Mamu-A1*001`
+    -> `Mamu-A1*001:01`, `Mamu-B*017` -> `Mamu-B*017:04`, etc.) cleanly without conflating
+    competing 2-field subtypes.
+  - Exclude redundant Kim 2014 `=` rows in `prepare_affinity_training_data()` when their
+    matched blank-operator IEDB row is accepted under `preserve`/`treat_as_exact`
+    (`kim2014_iedb_blank_operator_duplicate`), while retaining Kim `>`/`<` bounds that IEDB
+    dropped and keeping Kim `=` rows under `exclude`.
+- [x] Unify PTM normalization to a single canonical **ProForma 2.0** representation
+  (`peptide_proforma`) across `hitlist/peptide_modifications.py`, `hitlist/quantitative_ms.py`
+  (`SCHEMA_VERSION = 7`, retiring bespoke `peptide_modification_sites` while still parsing
+  legacy 1-based `Nterm:acetyl` / `M9:oxidation_m` / `S2:phospho_sty` tokens, MaxQuant,
+  FragPipe, Proteome Discoverer, Spectrum Mill, PEAKS, Stopfer, IEDB inline/`MOD:Rpos`, and
+  ProForma 2.0 inputs idempotently), `hitlist/training_corpus.py`, `hitlist/training_export.py`,
+  and `hitlist/data/parquet_schema_dictionary.yaml`.
+- [x] Fix `#1731` in `hitlist/tcell_immunogenicity.py`, `hitlist/training_corpus.py`,
+  `hitlist/training_export.py`, and `hitlist/cli_export.py`: add `tcell_immunogenicity_path()`,
+  auto-discover `<data_dir>/tcell_immunogenicity/training.parquet`, and add `--tcell-path` /
+  `--no-tcell-immunogenicity` to `hitlist export training-corpus`.
+- [x] Fix `#1733` in `hitlist/training_export.py` & `hitlist/data/parquet_schema_dictionary.yaml`:
+  - Stream ~560k IEDB/CEDAR qualitative-only binding rows into
+    `observations/binding_and_stability.parquet` (`endpoint="qualitative_binding"`,
+    `unit="binary"`, `value=1.0/0.0`, zero overlap against quantitative rows, deterministic
+    study-level split, canonical ProForma PTMs & pre-resolved `mhc_ids`).
+  - Preserve `digestion_enzyme` directly on `observations/bulk_proteomics.parquet`.
+  - Keep `effector_tcr_name` separate from AA `tcr_alpha`/`tcr_beta` on
+    `observations/tcell_and_tcr.parquet`.
+- [x] Fix `#1734` strict HUPO-PSI ProForma 2.0 C-terminal hyphen syntax (`PEPTIDE-[Amidated]`)
+  alongside N-terminal (`[Acetyl]-PEPTIDE`) and unlocalized (`[Oxidation]?PEPTIDE`) prefixes.
+- [x] Add unit & regression tests, bump `hitlist/version.py` -> `2.211.0`, run `./develop.sh`,
+  `./format.sh`, `./lint.sh`, and unit tests (`5,654` non-integration tests green), ship PR +
+  clean-`main` green + PyPI deploy.
+- [ ] Rebuild fresh `mhc-bundle`, `quantitative_ms.parquet`, `training_corpus/v14`, and
+  `training_export/v14` on deployed `2.211.0`, publish `ci-corpus-v14`, and bump CI workflows
+  (`2.212.0`).
+
 ## #1723, #1724, #1725, #1727 (items 3-4), #1716 Unified lossless 4-table `training_export` contract (2.210.0)
 
 - [x] Implement `hitlist/training_export.py` (`SCHEMA_VERSION = 1`) exporting the canonical

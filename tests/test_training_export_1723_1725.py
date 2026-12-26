@@ -1231,6 +1231,9 @@ def test_cli_export_training_export_and_schema_dictionary_parity(
         "reference_year",
         "external_overlap_flags",
         "source_log2_tpm",
+        "peptide_proforma",
+        "digestion_enzyme",
+        "effector_tcr_name",
         "contrast_type",
         "obs_id_a",
         "obs_id_b",
@@ -1301,3 +1304,179 @@ def test_mhc_catalog_builder_with_live_mhcseqs_if_installed() -> None:
         assert by_canon["SLA-1*04:01"]["is_mutant"] is False
         assert by_canon["SLA-1*04:01"]["mhc_id"] != by_canon["SLA-1*04:01 R156A mutant"]["mhc_id"]
         assert by_canon["SLA-1*04:01"]["groove2"] != by_canon["SLA-1*04:01 R156A mutant"]["groove2"]
+
+
+def test_training_export_proforma_normalization_and_tcell_autodiscovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify canonical ProForma 2.0 across modalities and #1731 tcell cache auto-discovery."""
+    from hitlist.tcell_immunogenicity import tcell_immunogenicity_path
+    from hitlist.training_export import _resolve_tcell_source
+
+    # 1. #1731 cache auto-discovery when data_dir() holds tcell_immunogenicity/training.parquet
+    tcell_file = tcell_immunogenicity_path()
+    tcell_file.parent.mkdir(parents=True, exist_ok=True)
+    tcell_file.write_bytes(b"placeholder")
+    empty_corpus = tmp_path / "empty_corpus"
+    empty_corpus.mkdir()
+    assert _resolve_tcell_source(empty_corpus, None, allow_cache_fallback=False) is None
+    assert _resolve_tcell_source(empty_corpus, None, allow_cache_fallback=True) == tcell_file
+
+    # 2. ProForma 2.0 normalization across MS elution, processing assays, and quantitative MS
+    corpus_dir = tmp_path / "corpus_ptm"
+    _build_synthetic_corpus(corpus_dir)
+
+    # Inject an IEDB MOD:Rpos PTM into ms_presentation and a raw Met_ox into processing_assays
+    ms_df = pd.read_parquet(corpus_dir / "ms_presentation.parquet")
+    ms_df.loc[0, "peptide"] = "YLAGAATMV"
+    ms_df.loc[0, "peptide_modifications"] = "OX:M8"
+    ms_df.loc[0, "has_ptm"] = True
+    ms_df.to_parquet(corpus_dir / "ms_presentation.parquet", index=False)
+
+    pa_df = pd.read_parquet(corpus_dir / "processing_assays.parquet")
+    pa_df["peptide_modifications_raw"] = ""
+    pa_df.loc[0, "peptide"] = "AAMLDTVVFK"
+    pa_df.loc[0, "peptide_modifications_raw"] = "Met_ox"
+    pa_df.to_parquet(corpus_dir / "processing_assays.parquet", index=False)
+
+    qms_df = pd.read_parquet(corpus_dir / "quantitative_ms.parquet")
+    qms_df["peptide_modifications_raw"] = ""
+    qms_df.loc[0, "peptide"] = "MALSTYYAL"
+    qms_df.loc[0, "peptide_modifications_raw"] = "Nterm:acetyl;M1:oxidation_m"
+    qms_df.to_parquet(corpus_dir / "quantitative_ms.parquet", index=False)
+
+    bp_df = pd.read_parquet(corpus_dir / "bulk_proteomics.parquet")
+    bp_df["digestion_enzyme"] = [
+        "Trypsin/P (cleaves K/R except before P)" for _ in range(len(bp_df))
+    ]
+    bp_df.to_parquet(corpus_dir / "bulk_proteomics.parquet", index=False)
+
+    export_dir = tmp_path / "export_ptm"
+    export_training_export(export_dir, corpus_dir=corpus_dir, mhc_catalog=_MockMhcCatalog())
+    receipt = verify_training_export(export_dir)
+    assert receipt["verified"] is True
+
+    obs = pq.read_table(export_dir / "observations")
+    assert "peptide_proforma" in obs.schema.names
+    rows = obs.to_pylist()
+    ms_row = next(r for r in rows if r["peptide"] == "YLAGAATMV")
+    assert ms_row["peptide_proforma"] == "YLAGAATM[Oxidation]V"
+    assert ms_row["peptide_modifications"] == "met_ox"
+    assert ms_row["has_ptm"] is True
+
+    pa_row = next(r for r in rows if r["peptide"] == "AAMLDTVVFK")
+    assert pa_row["peptide_proforma"] == "[Oxidation]?AAMLDTVVFK"
+    assert pa_row["peptide_modifications"] == "met_ox"
+    assert pa_row["has_ptm"] is True
+
+    qms_row = next(
+        r
+        for r in rows
+        if r["peptide"] == "MALSTYYAL" and r["modality"] == "quantitative_ms_abundance"
+    )
+    assert qms_row["peptide_proforma"] == "[Acetyl]-M[Oxidation]ALSTYYAL"
+    assert qms_row["peptide_modifications"] == "met_ox;nterm_acetylation"
+    assert qms_row["has_ptm"] is True
+
+    # 3. #1733: effector_tcr_name stays distinct from AA tcr_beta; digestion_enzyme preserved on bulk
+    tcell_rows = [r for r in rows if r["modality"] == "tcell_and_tcr"]
+    assert tcell_rows
+    assert any(r["effector_tcr_name"] == "TRBV12-3" and r["tcr_beta"] == "" for r in tcell_rows)
+    bulk_rows = [r for r in rows if r["modality"] == "bulk_proteomics"]
+    assert bulk_rows and any(r["digestion_enzyme"] for r in bulk_rows)
+
+    # 4. #1733: Qualitative binding streamed into binding_and_stability without duplicating quant rows
+    raw_dir = tmp_path / "raw_bundle"
+    raw_dir.mkdir()
+    ba_existing = pd.read_parquet(corpus_dir / "binding_affinity.parquet")
+    if "provenance_id" not in ba_existing.columns:
+        ba_existing["provenance_id"] = [f"ba_prov_{i}" for i in range(len(ba_existing))]
+        ba_existing.to_parquet(corpus_dir / "binding_affinity.parquet", index=False)
+    existing_pid = str(ba_existing.loc[0, "provenance_id"])
+    pd.DataFrame(
+        [
+            # Duplicate of existing quantitative provenance_id -> must be skipped
+            {
+                "provenance_id": existing_pid,
+                "source": "iedb",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_allele_set": "HLA-A*02:01",
+                "peptide": "GILGFVFTL",
+                "peptide_modifications": "",
+                "has_ptm": False,
+                "is_non_peptide_ligand": False,
+                "qualitative_measurement": "Positive-High",
+                "quantitative_value": float("nan"),
+                "assay_method": "purified MHC/competitive/radioactivity",
+                "assay_iri": "http://www.iedb.org/assay/dup",
+                "reference_iri": "http://www.iedb.org/reference/1",
+                "pmid": 12345678,
+                "reference_year": 2020,
+            },
+            # Qualitative-only positive Class II binding -> must be streamed
+            {
+                "provenance_id": "iedb:qual_pos_1",
+                "source": "iedb",
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "peptide": "PKYVKQNTLKLAT",
+                "peptide_modifications": "",
+                "has_ptm": False,
+                "is_non_peptide_ligand": False,
+                "qualitative_measurement": "Positive",
+                "quantitative_value": float("nan"),
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_iri": "http://www.iedb.org/assay/q1",
+                "reference_iri": "http://www.iedb.org/reference/2",
+                "pmid": 31000001,
+                "reference_year": 2022,
+            },
+            # Qualitative-only negative Class I binding -> value=0.0
+            {
+                "provenance_id": "iedb:qual_neg_1",
+                "source": "iedb",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_allele_set": "HLA-A*02:01",
+                "peptide": "AAAAAAAAA",
+                "peptide_modifications": "",
+                "has_ptm": False,
+                "is_non_peptide_ligand": False,
+                "qualitative_measurement": "Negative",
+                "quantitative_value": float("nan"),
+                "assay_method": "cellular MHC/competitive/fluorescence",
+                "assay_iri": "http://www.iedb.org/assay/q2",
+                "reference_iri": "http://www.iedb.org/reference/3",
+                "pmid": 31000002,
+                "reference_year": 2023,
+            },
+        ]
+    ).to_parquet(raw_dir / "binding.parquet", index=False)
+
+    export_qual = tmp_path / "export_qual"
+    export_training_export(
+        export_qual,
+        corpus_dir=corpus_dir,
+        raw_dataset_dir=raw_dir,
+        mhc_catalog=_MockMhcCatalog(),
+    )
+    assert verify_training_export(export_qual)["verified"] is True
+    bs_rows = pq.read_table(
+        export_qual / "observations" / "binding_and_stability.parquet"
+    ).to_pylist()
+    q_rows = [r for r in bs_rows if r["endpoint"] == "qualitative_binding"]
+    assert len(q_rows) == 2
+    by_pep = {r["peptide"]: r for r in q_rows}
+    assert by_pep["PKYVKQNTLKLAT"]["value"] == 1.0
+    assert by_pep["PKYVKQNTLKLAT"]["unit"] == "binary"
+    assert by_pep["PKYVKQNTLKLAT"]["value_status"] == "positive"
+    assert by_pep["PKYVKQNTLKLAT"]["assay_preparation"] == "purified"
+    assert by_pep["PKYVKQNTLKLAT"]["assay_detector"] == "fluorescence"
+    assert by_pep["AAAAAAAAA"]["value"] == 0.0
+    assert by_pep["AAAAAAAAA"]["value_status"] == "negative"
+    assert by_pep["AAAAAAAAA"]["assay_preparation"] == "cellular"
