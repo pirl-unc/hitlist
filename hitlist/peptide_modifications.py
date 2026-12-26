@@ -33,6 +33,24 @@ from __future__ import annotations
 
 import re
 
+#: Canonical standardized PTM type vocabulary shared across all Hitlist modalities (#1712).
+CANONICAL_PTM_VALUES: frozenset[str] = frozenset(
+    {
+        "met_ox",
+        "cys_carbamidomethyl",
+        "cys_cysteinylation",
+        "nterm_acetylation",
+        "phospho_sty",
+        "deamidation_nq",
+        "pyro_glu",
+        "tmt_label",
+        "methylation",
+        "citrullination",
+        "silac_heavy",
+        "other_ptm",
+    }
+)
+
 # IEDB format: BARE + MOD1(POSITIONS) [+ MOD2(POSITIONS) ...].
 # POSITIONS is one or more "<residue><digits>" separated by commas (with optional whitespace).
 # Examples in the corpus:
@@ -446,3 +464,675 @@ def annotate_ptm_and_contaminant_provenance(obs):
         cont_mapped.to_numpy(), categories=list(CONTAMINANT_BASIS_VALUES)
     )
     return out
+
+
+# ---------------------------------------------------------------------------
+# Unified multi-engine PTM parser & canonical ProForma 2.0 normalizer (#1712)
+# ---------------------------------------------------------------------------
+
+_UNIMOD_PTM_MAP: dict[int, str] = {
+    1: "nterm_acetylation",
+    4: "cys_carbamidomethyl",
+    7: "deamidation_nq",
+    21: "phospho_sty",
+    27: "pyro_glu",
+    28: "pyro_glu",
+    34: "methylation",
+    35: "met_ox",
+    36: "methylation",
+    37: "methylation",
+    214: "tmt_label",
+    259: "silac_heavy",
+    267: "silac_heavy",
+    312: "cys_cysteinylation",
+    737: "tmt_label",
+    2016: "tmt_label",
+}
+_CANONICAL_TO_PROFORMA_TAG: dict[str, str] = {
+    "nterm_acetylation": "Acetyl",
+    "met_ox": "Oxidation",
+    "cys_carbamidomethyl": "Carbamidomethyl",
+    "cys_cysteinylation": "Cysteinyl",
+    "phospho_sty": "Phospho",
+    "deamidation_nq": "Deamidated",
+    "pyro_glu": "Pyro-glu",
+    "citrullination": "Citrullination",
+    "methylation": "Methyl",
+    "tmt_label": "TMT6plex",
+    "silac_heavy": "Label:Heavy",
+    "other_ptm": "Other",
+}
+_IEDB_CODE_TO_CANONICAL_PTM: dict[str, str] = {
+    "OX": "met_ox",
+    "PHOS": "phospho_sty",
+    "DEAM": "deamidation_nq",
+    "CYSTL": "cys_cysteinylation",
+    "PYRE": "pyro_glu",
+    "CITR": "citrullination",
+    "METH": "methylation",
+    "ACET": "nterm_acetylation",
+}
+_HEAVY_ISOTOPE_MASS_BY_RES: dict[str, frozenset[int]] = {
+    "G": frozenset({3}),
+    "A": frozenset({4}),
+    "V": frozenset({6}),
+    "P": frozenset({6}),
+    "M": frozenset({6}),
+    "L": frozenset({7}),
+    "I": frozenset({7}),
+    "K": frozenset({8}),
+    "R": frozenset({10}),
+    "F": frozenset({10}),
+    "Y": frozenset({10}),
+}
+
+_UNIMOD_RE = re.compile(r"unimod\s*:\s*(\d+)", re.IGNORECASE)
+_FLOAT_DELTA_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$")
+_FRAGPIPE_MOD_RE = re.compile(r"^(?:(N-term)\(([^)]+)\)|(\d+)([A-Z])\(([^)]+)\))$", re.IGNORECASE)
+_POS_PAREN_MOD_RE = re.compile(r"^([A-Z])(\d+)\(([^)]+)\)$")
+_AT_POS_MOD_RE = re.compile(r"^(.+)@(\d+)$")
+_PD_MOD_RE = re.compile(r"^(?:(?:\d+x\s*)([^[\]]+?)\s+|(\d+x[^[\]]+?))\[([^\]]+)\]$", re.IGNORECASE)
+_METHYL_WORD_RE = re.compile(r"\b(?:mono|di|tri)?methyl(?:ation|ated)?\b", re.IGNORECASE)
+_INLINE_MOD_SEQ_RE = re.compile(r"^(?:[A-Z_a-z]|\([^)]+\)|\[[^\]]+\]|\*)+$")
+_INLINE_TOKEN_RE = re.compile(r"\(([^)]+)\)|\[([^\]]+)\]|([A-Za-z])(\*)?")
+_CAM_SITE_RE = re.compile(r"^CAM\(([A-Z])(\d+)\)$", re.IGNORECASE)
+_PEAKS_FLANK_RE = re.compile(r"^[A-Z-]\.(.+)\.[A-Z-]$")
+_LEGACY_NTERM_SITE_RE = re.compile(r"^(?:Nterm|N-term):([A-Za-z0-9_:>+.-]+)$", re.IGNORECASE)
+_LEGACY_RES_SITE_RE = re.compile(r"^([A-Z])(\d+):([A-Za-z0-9_:>+.-]+)$")
+_IEDB_MOD_SITE_RE = re.compile(r"^([A-Z][A-Z0-9]*):([A-Z])(\d+)$")
+_PROFORMA_UNLOC_RE = re.compile(r"^((?:\[[^\]]+\])+)\?(.+)$")
+_PROFORMA_NTERM_RE = re.compile(r"^((?:\[[^\]]+\])+)-(.+)$")
+_BRACKET_TAG_RE = re.compile(r"\[([^\]]+)\]")
+_CLEAN_TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:._+>-]*$")
+
+
+def _split_outside_brackets(text: str) -> list[str]:
+    """Split *text* on ``;`` or ``,`` only outside square brackets ``[...]``."""
+    parts: list[str] = []
+    buf: list[str] = []
+    depth = 0
+    for ch in text:
+        if ch == "[":
+            depth += 1
+            buf.append(ch)
+        elif ch == "]":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+        elif ch in ";," and depth == 0:
+            tok = "".join(buf).strip()
+            if tok:
+                parts.append(tok)
+            buf = []
+        else:
+            buf.append(ch)
+    tok = "".join(buf).strip()
+    if tok:
+        parts.append(tok)
+    return parts
+
+
+def _classify_ptm_descriptor(
+    token: str, residue: str = "", *, is_nterm: bool = False
+) -> str | None:
+    """Classify one PTM descriptor, UniMod ID, or numeric mass shift into canonical vocabulary."""
+    text = token.strip()
+    if not text:
+        return None
+    low = text.lower()
+    if low in {"unmodified", "none", "na", "n/a", "hydrogen", "-"}:
+        return None
+
+    # Exact canonical or legacy Hitlist token shortcuts
+    if low in CANONICAL_PTM_VALUES:
+        return low
+    if low in {"oxidation_m", "met_ox"}:
+        return "met_ox"
+    if low in {"label:heavy", "heavy"}:
+        return "silac_heavy"
+
+    m_um = _UNIMOD_RE.search(text)
+    if m_um:
+        return _UNIMOD_PTM_MAP.get(int(m_um.group(1)), "other_ptm")
+
+    if _FLOAT_DELTA_RE.match(text):
+        dm = float(text)
+        res_u = residue.upper()
+        if 15.5 <= dm <= 16.5 and res_u in {"M", ""}:
+            return "met_ox"
+        if 56.8 <= dm <= 57.3 and res_u in {"C", ""}:
+            return "cys_carbamidomethyl"
+        if 118.8 <= dm <= 119.3 and res_u in {"C", ""}:
+            return "cys_cysteinylation"
+        if 41.8 <= dm <= 42.025 and (is_nterm or res_u == ""):
+            return "nterm_acetylation"
+        if 79.8 <= dm <= 80.2 and res_u in {"S", "T", "Y", ""}:
+            return "phospho_sty"
+        if 0.95 <= dm <= 1.05:
+            if res_u == "R":
+                return "citrullination"
+            if res_u in {"N", "Q", ""}:
+                return "deamidation_nq"
+        if -18.2 <= dm <= -16.8:
+            return "pyro_glu"
+        if (228.8 <= dm <= 230.0) or (304.0 <= dm <= 305.0):
+            return "tmt_label"
+        if (13.9 <= dm <= 14.2) or (27.9 <= dm <= 28.2) or (42.03 <= dm <= 42.1):
+            return "methylation"
+        if (
+            res_u in _HEAVY_ISOTOPE_MASS_BY_RES
+            and abs(dm - round(dm)) < 0.05
+            and round(dm) in _HEAVY_ISOTOPE_MASS_BY_RES[res_u]
+        ):
+            return "silac_heavy"
+        return "other_ptm"
+
+    # Ordered keyword matching: carbamidomethyl/carboxymethyl MUST precede methylation.
+    if "carbamidomethyl" in low or "carboxyamidomethyl" in low:
+        return "cys_carbamidomethyl"
+    if "carboxymethyl" in low:
+        return "other_ptm"
+    if "cysteinyl" in low:
+        return "cys_cysteinylation"
+    if "pyro-glu" in low or "pyro_glu" in low or "pyroglu" in low or "pyroglutam" in low:
+        return "pyro_glu"
+    if "deamid" in low:
+        return "deamidation_nq"
+    if "phospho" in low:
+        return "phospho_sty"
+    if "tmt" in low or "itraq" in low:
+        return "tmt_label"
+    if "citrullin" in low or "deiminat" in low:
+        return "citrullination"
+    if "silac" in low or "label:13c" in low or "label:15n" in low or "13c(6)" in low:
+        return "silac_heavy"
+    if "acetyl" in low:
+        if is_nterm or "n-term" in low or "nterm" in low or residue.upper() in {"", "NTERM"}:
+            return "nterm_acetylation"
+        return "other_ptm"
+    if "oxid" in low:
+        return "met_ox" if residue.upper() in {"M", ""} else "other_ptm"
+    if _METHYL_WORD_RE.search(low):
+        return "methylation"
+    return "other_ptm"
+
+
+def _proforma_tag_for(
+    ptm: str,
+    *,
+    raw_token: str = "",
+    residue: str = "",
+) -> str:
+    """Resolve the canonical ProForma 2.0 bracket tag for a classified PTM."""
+    res_u = residue.upper()
+    if ptm == "pyro_glu":
+        if res_u == "Q":
+            return "Gln->pyro-Glu"
+        if res_u == "E":
+            return "Glu->pyro-Glu"
+        return "Pyro-glu"
+    if ptm != "other_ptm":
+        return _CANONICAL_TO_PROFORMA_TAG[ptm]
+    tok = raw_token.strip()
+    if not tok:
+        return "Other"
+    up = tok.upper()
+    if up in _PROFORMA_TAG:
+        return _PROFORMA_TAG[up]
+    low = tok.lower()
+    if "acetyl" in low:
+        return "Acetyl"
+    if "carboxymethyl" in low:
+        return "Carboxymethyl"
+    if "oxid" in low:
+        return "Oxidation"
+    if _CLEAN_TAG_RE.match(tok) and low != "other_ptm":
+        return tok
+    return "Other"
+
+
+def _parse_inline_modified_sequence(
+    mod_seq: str,
+    summary_hint: str = "",
+) -> tuple[set[str], set[str], dict[int, set[str]]]:
+    """Extract canonical PTM types, N-term ProForma tags, and 1-based residue ProForma tags."""
+    ptms: set[str] = set()
+    nterm_tags: set[str] = set()
+    pos_tags: dict[int, set[str]] = {}
+    seq_s = mod_seq.strip().strip("_")
+    if not seq_s:
+        return ptms, nterm_tags, pos_tags
+
+    # Handle explicit ProForma 2.0 N-terminal prefix "[Acetyl]-PEPTIDE"
+    m_nt = _PROFORMA_NTERM_RE.match(seq_s)
+    if m_nt:
+        for tag in _BRACKET_TAG_RE.findall(m_nt.group(1)):
+            ptm = _classify_ptm_descriptor(tag, is_nterm=True)
+            if ptm:
+                ptms.add(ptm)
+                nterm_tags.add(_proforma_tag_for(ptm, raw_token=tag))
+        seq_s = m_nt.group(2).strip()
+
+    hint_low = summary_hint.lower()
+    lower_c_ptm = (
+        "cys_cysteinylation"
+        if ("cysteinyl" in hint_low and "c:carbamidomethyl" not in hint_low)
+        else "cys_carbamidomethyl"
+    )
+    has_phospho_hint = "phospho" in hint_low
+
+    pos = 0
+    last_aa = ""
+    for m in _INLINE_TOKEN_RE.finditer(seq_s):
+        p_mod, b_mod, aa, star = m.groups()
+        if p_mod is not None:
+            is_nt = pos == 0
+            res_c = "" if is_nt else last_aa
+            ptm = _classify_ptm_descriptor(p_mod, residue=res_c, is_nterm=is_nt)
+            if ptm:
+                ptms.add(ptm)
+                tag = _proforma_tag_for(ptm, raw_token=p_mod, residue=res_c)
+                if is_nt:
+                    nterm_tags.add(tag)
+                else:
+                    pos_tags.setdefault(pos, set()).add(tag)
+        elif b_mod is not None:
+            b_clean = b_mod.strip()
+            # Stopfer 2020 hipMHC bracketed phosphoresidue syntax: RVA[S]PTSGVK
+            if len(b_clean) == 1 and b_clean in {"S", "T", "Y"}:
+                pos += 1
+                last_aa = b_clean
+                ptms.add("phospho_sty")
+                pos_tags.setdefault(pos, set()).add("Phospho")
+            else:
+                is_nt = pos == 0
+                res_c = "" if is_nt else last_aa
+                ptm = _classify_ptm_descriptor(b_clean, residue=res_c, is_nterm=is_nt)
+                if ptm:
+                    ptms.add(ptm)
+                    tag = _proforma_tag_for(ptm, raw_token=b_clean, residue=res_c)
+                    if is_nt:
+                        nterm_tags.add(tag)
+                    else:
+                        pos_tags.setdefault(pos, set()).add(tag)
+        elif aa is not None:
+            pos += 1
+            last_aa = aa.upper()
+            if star:
+                hint_ptm = _classify_ptm_descriptor(summary_hint, residue=last_aa)
+                if hint_ptm:
+                    ptms.add(hint_ptm)
+                    pos_tags.setdefault(pos, set()).add(
+                        _proforma_tag_for(hint_ptm, raw_token=summary_hint, residue=last_aa)
+                    )
+            elif aa.islower():
+                if aa == "m":
+                    ptms.add("met_ox")
+                    pos_tags.setdefault(pos, set()).add("Oxidation")
+                elif aa == "q":
+                    ptms.add("pyro_glu")
+                    pos_tags.setdefault(pos, set()).add("Gln->pyro-Glu")
+                elif aa == "n":
+                    ptms.add("deamidation_nq")
+                    pos_tags.setdefault(pos, set()).add("Deamidated")
+                elif aa == "c":
+                    ptms.add(lower_c_ptm)
+                    pos_tags.setdefault(pos, set()).add(_CANONICAL_TO_PROFORMA_TAG[lower_c_ptm])
+                elif aa in {"s", "t", "y"} and has_phospho_hint:
+                    ptms.add("phospho_sty")
+                    pos_tags.setdefault(pos, set()).add("Phospho")
+    return ptms, nterm_tags, pos_tags
+
+
+def _render_proforma(
+    pep_u: str,
+    *,
+    unlocalized_tags: set[str],
+    nterm_tags: set[str],
+    pos_tags: dict[int, set[str]],
+) -> str:
+    """Render a deterministic canonical ProForma 2.0 string."""
+    if not pep_u:
+        return ""
+    unloc_prefix = (
+        "".join(f"[{t}]" for t in sorted(unlocalized_tags)) + "?" if unlocalized_tags else ""
+    )
+    nt_prefix = "".join(f"[{t}]" for t in sorted(nterm_tags)) + "-" if nterm_tags else ""
+    chars: list[str] = []
+    for idx, ch in enumerate(pep_u, start=1):
+        tags = pos_tags.get(idx)
+        if tags:
+            chars.append(ch + "".join(f"[{t}]" for t in sorted(tags)))
+        else:
+            chars.append(ch)
+    return f"{unloc_prefix}{nt_prefix}{''.join(chars)}"
+
+
+def normalize_peptide_ptms(peptide: str, raw_mod: str = "") -> tuple[str, str, bool | None]:
+    """Parse heterogeneous PTM notations into canonical vocabulary + ProForma 2.0.
+
+    Accepts ProForma 2.0 (idempotent), IEDB inline (``PEPTIDE + DEAM(Q8)``) and
+    ``MOD:Rpos`` tokens (``DEAM:Q8;OX:M5``), legacy Hitlist 1-based site tokens
+    (``Nterm:acetyl``, ``M9:oxidation_m``, ``S2:phospho_sty``), MaxQuant, FragPipe,
+    DIA-NN, PEAKS, Proteome Discoverer, Spectrum Mill, and Stopfer bracketed formats.
+
+    Returns ``(peptide_modifications, peptide_proforma, has_ptm)``:
+    - ``peptide_modifications``: sorted semicolon-delimited :data:`CANONICAL_PTM_VALUES`
+      tokens (empty string when unmodified or inapplicable).
+    - ``peptide_proforma``: canonical ProForma 2.0 string (bare uppercase peptide when
+      unmodified; empty string when ``peptide`` is empty).
+    - ``has_ptm``: ``True`` when modified, ``False`` when confirmed unmodified, ``None``
+      when both ``peptide`` and ``raw_mod`` are empty (e.g. protein-group rows).
+    """
+    pep_raw = str(peptide or "").strip()
+    raw_s = str(raw_mod or "").strip()
+
+    # Handle IEDB inline "BARE + MOD(Rpos)" embedded directly in peptide
+    if "+" in pep_raw and not raw_s:
+        bare_iedb, mod_iedb, has_iedb, _ = parse_peptide_modifications(pep_raw)
+        if has_iedb:
+            pep_raw = bare_iedb
+            raw_s = mod_iedb
+
+    pep_u = pep_raw.upper()
+    if not raw_s or raw_s.lower() in {"unmodified", "none", "na", "n/a", "-"}:
+        if not pep_u:
+            return "", "", None
+        return "", pep_u, False
+
+    ptms: set[str] = set()
+    localized_ptms: set[str] = set()
+    nterm_tags: set[str] = set()
+    pos_tags: dict[int, set[str]] = {}
+    unlocalized_by_ptm: dict[str, set[str]] = {}
+
+    def _add_localized(
+        ptm: str, *, tag: str, pos: int | None = None, is_nterm: bool = False
+    ) -> None:
+        ptms.add(ptm)
+        localized_ptms.add(ptm)
+        if is_nterm:
+            nterm_tags.add(tag)
+        elif pos is not None and (not pep_u or 1 <= pos <= len(pep_u)):
+            pos_tags.setdefault(pos, set()).add(tag)
+
+    def _add_unlocalized(ptm: str, *, tag: str) -> None:
+        ptms.add(ptm)
+        unlocalized_by_ptm.setdefault(ptm, set()).add(tag)
+
+    # 0. Fast-path exact ProForma 2.0 input (unlocalized prefix and/or N-term prefix)
+    proforma_body = raw_s
+    m_unloc = _PROFORMA_UNLOC_RE.match(proforma_body)
+    if m_unloc:
+        for tag in _BRACKET_TAG_RE.findall(m_unloc.group(1)):
+            ptm = _classify_ptm_descriptor(tag)
+            if ptm:
+                _add_unlocalized(ptm, tag=_proforma_tag_for(ptm, raw_token=tag))
+        proforma_body = m_unloc.group(2).strip()
+        if proforma_body.upper() == pep_u and "[" not in proforma_body and "-" not in proforma_body:
+            raw_s = ""
+        else:
+            raw_s = proforma_body
+
+    # 1. Split optional pipe-delimited "<summary> | <modified_sequence>"
+    summary_part = raw_s
+    inline_seq = ""
+    if "|" in raw_s:
+        left, right = raw_s.split("|", 1)
+        summary_part = left.strip()
+        inline_seq = right.strip()
+    elif ":" in raw_s and not re.match(r"^[A-Za-z0-9_-]+:", raw_s):
+        # e.g. "Oxidation(M): M*ALSTYYAL" — never split inside ProForma "[Label:Heavy]" / "[UNIMOD:35]"
+        left, right = raw_s.split(":", 1)
+        if left.count("[") == left.count("]") and ("*" in right or "(" in right or "[" in right):
+            summary_part = left.strip()
+            inline_seq = right.strip()
+
+    if inline_seq:
+        s_ptms, s_nt, s_pos = _parse_inline_modified_sequence(inline_seq, summary_hint=summary_part)
+        ptms.update(s_ptms)
+        localized_ptms.update(s_ptms)
+        nterm_tags.update(s_nt)
+        for p_idx, tags in s_pos.items():
+            if not pep_u or 1 <= p_idx <= len(pep_u):
+                pos_tags.setdefault(p_idx, set()).update(tags)
+
+    # 2. Parse each semicolon/comma-separated token
+    raw_tokens = _split_outside_brackets(summary_part) if summary_part else []
+    for tok in raw_tokens:
+        # ProForma 2.0 N-term + inline sequence: "[Acetyl]-DAHKSEVAM[Oxidation]RFK"
+        if _PROFORMA_NTERM_RE.match(tok):
+            s_ptms, s_nt, s_pos = _parse_inline_modified_sequence(tok, summary_hint=summary_part)
+            ptms.update(s_ptms)
+            localized_ptms.update(s_ptms)
+            nterm_tags.update(s_nt)
+            for p_idx, tags in s_pos.items():
+                if not pep_u or 1 <= p_idx <= len(pep_u):
+                    pos_tags.setdefault(p_idx, set()).update(tags)
+            continue
+
+        # Legacy Hitlist N-term site token: "Nterm:acetyl", "Nterm:nterm_acetylation"
+        m_lnt = _LEGACY_NTERM_SITE_RE.match(tok)
+        if m_lnt:
+            desc = m_lnt.group(1)
+            ptm = _classify_ptm_descriptor(desc, is_nterm=True)
+            if ptm:
+                _add_localized(ptm, tag=_proforma_tag_for(ptm, raw_token=desc), is_nterm=True)
+            continue
+
+        # Legacy Hitlist 1-based residue site token: "M9:oxidation_m", "S2:phospho_sty"
+        m_lrs = _LEGACY_RES_SITE_RE.match(tok)
+        if m_lrs:
+            res_c, pos_i, desc = m_lrs.group(1).upper(), int(m_lrs.group(2)), m_lrs.group(3)
+            ptm = _classify_ptm_descriptor(desc, residue=res_c)
+            if ptm:
+                _add_localized(
+                    ptm,
+                    tag=_proforma_tag_for(ptm, raw_token=desc, residue=res_c),
+                    pos=pos_i,
+                )
+            continue
+
+        # IEDB canonical MOD:Rpos token: "DEAM:Q8", "OX:M5", "PHOS:S2", "MCM:G3"
+        m_iedb = _IEDB_MOD_SITE_RE.match(tok)
+        if m_iedb:
+            code, res_c, pos_i = (
+                m_iedb.group(1).upper(),
+                m_iedb.group(2).upper(),
+                int(m_iedb.group(3)),
+            )
+            if code == "OX":
+                ptm = "met_ox" if res_c == "M" else "other_ptm"
+            elif code == "ACET":
+                ptm = "other_ptm"
+            else:
+                ptm = _IEDB_CODE_TO_CANONICAL_PTM.get(code, "other_ptm")
+            tag = _proforma_tag_for(ptm, raw_token=code, residue=res_c)
+            if not pep_u or (1 <= pos_i <= len(pep_u) and pep_u[pos_i - 1] == res_c):
+                _add_localized(ptm, tag=tag, pos=pos_i)
+            else:
+                _add_unlocalized(ptm, tag=tag)
+            continue
+
+        # FragPipe Assigned Modifications: "9M(15.9949)", "N-term(42.0106)"
+        m_fp = _FRAGPIPE_MOD_RE.match(tok)
+        if m_fp:
+            if m_fp.group(1):
+                desc = m_fp.group(2)
+                ptm = _classify_ptm_descriptor(desc, is_nterm=True)
+                if ptm:
+                    _add_localized(ptm, tag=_proforma_tag_for(ptm, raw_token=desc), is_nterm=True)
+            else:
+                pos_i = int(m_fp.group(3))
+                res_c = m_fp.group(4).upper()
+                desc = m_fp.group(5)
+                ptm = _classify_ptm_descriptor(desc, residue=res_c)
+                if ptm:
+                    _add_localized(
+                        ptm,
+                        tag=_proforma_tag_for(ptm, raw_token=desc, residue=res_c),
+                        pos=pos_i,
+                    )
+            continue
+
+        # MaxQuant/FragPipe positional form: "M9(Oxidation)", "C4(Cysteinyl_variable)"
+        m_pp = _POS_PAREN_MOD_RE.match(tok)
+        if m_pp:
+            res_c = m_pp.group(1).upper()
+            pos_i = int(m_pp.group(2))
+            desc = m_pp.group(3)
+            ptm = _classify_ptm_descriptor(desc, residue=res_c)
+            if ptm:
+                _add_localized(
+                    ptm,
+                    tag=_proforma_tag_for(ptm, raw_token=desc, residue=res_c),
+                    pos=pos_i,
+                )
+            continue
+
+        # "@pos" positional form: "Oxidation@3", "Acetyl@0", "Gln->pyro-Glu@0"
+        m_at = _AT_POS_MOD_RE.match(tok)
+        if m_at:
+            desc = m_at.group(1).strip()
+            pos_i = int(m_at.group(2))
+            is_nt = pos_i == 0
+            res_c = pep_u[pos_i - 1] if (1 <= pos_i <= len(pep_u)) else ""
+            ptm = _classify_ptm_descriptor(desc, residue=res_c, is_nterm=is_nt)
+            if ptm:
+                if is_nt:
+                    if ptm == "pyro_glu" and pep_u[:1] in {"Q", "E"}:
+                        _add_localized(
+                            ptm,
+                            tag=_proforma_tag_for(ptm, raw_token=desc, residue=pep_u[0]),
+                            pos=1,
+                        )
+                    else:
+                        _add_localized(
+                            ptm, tag=_proforma_tag_for(ptm, raw_token=desc), is_nterm=True
+                        )
+                elif res_c:
+                    _add_localized(
+                        ptm,
+                        tag=_proforma_tag_for(ptm, raw_token=desc, residue=res_c),
+                        pos=pos_i,
+                    )
+                else:
+                    _add_unlocalized(ptm, tag=_proforma_tag_for(ptm, raw_token=desc))
+            continue
+
+        # Proteome Discoverer form: "1xTMT6plex [N-Term]", "2xTMT6plex [K1; K9]", "1xOxidation [M2]"
+        m_pd = _PD_MOD_RE.match(tok)
+        if m_pd:
+            desc = (m_pd.group(1) or m_pd.group(2) or "").strip()
+            loc_parts = [p.strip() for p in re.split(r"[;,]", m_pd.group(3)) if p.strip()]
+            for loc in loc_parts:
+                is_nt = loc.lower().replace("-", "") == "nterm"
+                m_loc = re.match(r"^([A-Z])(\d+)$", loc.upper())
+                res_c = m_loc.group(1) if m_loc else ""
+                ptm = _classify_ptm_descriptor(desc, residue=res_c, is_nterm=is_nt)
+                if ptm:
+                    if is_nt:
+                        _add_localized(
+                            ptm, tag=_proforma_tag_for(ptm, raw_token=desc), is_nterm=True
+                        )
+                    elif m_loc:
+                        _add_localized(
+                            ptm,
+                            tag=_proforma_tag_for(ptm, raw_token=desc, residue=res_c),
+                            pos=int(m_loc.group(2)),
+                        )
+                    else:
+                        _add_unlocalized(ptm, tag=_proforma_tag_for(ptm, raw_token=desc))
+            continue
+
+        # Shorthand carbamidomethyl site token: "CAM(C1)"
+        m_cam = _CAM_SITE_RE.match(tok)
+        if m_cam:
+            _add_localized("cys_carbamidomethyl", tag="Carbamidomethyl", pos=int(m_cam.group(2)))
+            continue
+
+        # Bare inline modified sequence token (has parens/brackets around mods inside AA seq,
+        # optionally flanked by PEAKS "X.<seq>.X", never English words like "Oxidation(M)")
+        cand_tok = tok
+        m_flank = _PEAKS_FLANK_RE.match(cand_tok)
+        if m_flank:
+            cand_tok = m_flank.group(1)
+        stripped_tok = re.sub(r"\([^)]*\)|\[[^\]]*\]", "", cand_tok)
+        stripped_alpha = re.sub(r"[^A-Za-z]", "", stripped_tok)
+        if (
+            ("(" in cand_tok or "[" in cand_tok)
+            and _INLINE_MOD_SEQ_RE.match(cand_tok)
+            and not re.search(r"[a-z]{3}", stripped_tok)
+            and (len(stripped_alpha) >= 5 or (bool(pep_u) and stripped_alpha.upper() == pep_u))
+        ):
+            s_ptms, s_nt, s_pos = _parse_inline_modified_sequence(
+                cand_tok, summary_hint=summary_part
+            )
+            ptms.update(s_ptms)
+            localized_ptms.update(s_ptms)
+            nterm_tags.update(s_nt)
+            for p_idx, tags in s_pos.items():
+                if not pep_u or 1 <= p_idx <= len(pep_u):
+                    pos_tags.setdefault(p_idx, set()).update(tags)
+            continue
+
+        # Spectrum Mill "C:Carbamidomethylation" / "m:Oxidized methionine" / PEAKS summary
+        sm_prefix = re.match(r"^([A-Za-z]):\s*(.+)$", tok)
+        if sm_prefix:
+            res_tok, desc = sm_prefix.group(1), sm_prefix.group(2).strip()
+            ptm = _classify_ptm_descriptor(desc, residue=res_tok.upper())
+            if ptm:
+                # Fixed uppercase C:Carbamidomethylation applies to every C in the peptide
+                if res_tok == "C" and ptm == "cys_carbamidomethyl" and pep_u:
+                    matched_c = False
+                    for idx_c, ch in enumerate(pep_u, start=1):
+                        if ch == "C":
+                            _add_localized(ptm, tag="Carbamidomethyl", pos=idx_c)
+                            matched_c = True
+                    if not matched_c:
+                        _add_unlocalized(ptm, tag="Carbamidomethyl")
+                else:
+                    _add_unlocalized(
+                        ptm, tag=_proforma_tag_for(ptm, raw_token=desc, residue=res_tok.upper())
+                    )
+            continue
+
+        # Summary token: "Oxidation (M)", "2 Oxidation (M)", "Acetylation (N-term)", "Pyro-glu from Q"
+        cleaned = re.sub(r"^\d+\s+", "", tok).strip()
+        is_nt_desc = "n-term" in cleaned.lower() or "nterm" in cleaned.lower()
+        ptm = _classify_ptm_descriptor(cleaned, is_nterm=is_nt_desc)
+        if ptm:
+            if ptm == "nterm_acetylation":
+                _add_localized(ptm, tag="Acetyl", is_nterm=True)
+            elif ptm == "pyro_glu" and pep_u[:1] in {"Q", "E"} and "pyro_glu" not in localized_ptms:
+                _add_localized(
+                    ptm,
+                    tag=_proforma_tag_for(ptm, raw_token=cleaned, residue=pep_u[0]),
+                    pos=1,
+                )
+            else:
+                _add_unlocalized(ptm, tag=_proforma_tag_for(ptm, raw_token=cleaned))
+
+    if not ptms:
+        ptms.add("other_ptm")
+        unlocalized_by_ptm.setdefault("other_ptm", set()).add("Other")
+
+    # Drop unlocalized tags for PTM types already localized on this peptide
+    final_unloc: set[str] = set()
+    for ptm_k, tags in unlocalized_by_ptm.items():
+        if ptm_k not in localized_ptms:
+            final_unloc.update(tags)
+
+    ordered_ptms = ";".join(sorted(ptms))
+    proforma = _render_proforma(
+        pep_u,
+        unlocalized_tags=final_unloc,
+        nterm_tags=nterm_tags,
+        pos_tags=pos_tags,
+    )
+    return ordered_ptms, proforma, True
+
+
+def to_canonical_proforma(peptide: str, raw_mod: str = "") -> str:
+    """Return the single canonical ProForma 2.0 string for any Hitlist peptide + PTM annotation."""
+    _, proforma, _ = normalize_peptide_ptms(peptide, raw_mod)
+    return proforma

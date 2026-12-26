@@ -1589,14 +1589,16 @@ def _harmonize_quantitative_ms_frame(
         out = quantitative_ms.backfill_quantitative_ms_sample_covariates(out, samples_df)
     quantitative_ms._apply_deconvolution_metadata_defaults(out)
 
-    # Ensure #1712 standardized PTM columns exist even on pre-v6 inputs.
+    # Ensure #1712 standardized PTM + ProForma 2.0 columns exist even on pre-v7 inputs.
     if (
         "peptide_modifications" not in out.columns
-        or "peptide_modification_sites" not in out.columns
+        or "peptide_proforma" not in out.columns
         or "has_ptm" not in out.columns
     ):
         quantitative_ms._apply_standardized_ptm_columns(out)
     else:
+        if "peptide_modification_sites" in out.columns:
+            out = out.drop(columns=["peptide_modification_sites"])
         out["has_ptm"] = quantitative_ms._coerce_nullable_bool_series(out["has_ptm"])
 
     out = project_native_quantitative_frame(out, "quantitative_ms", strict=True)
@@ -2061,11 +2063,14 @@ def export_training_corpus(
         else quantitative_ms.quantitative_ms_path()
     )
     has_qms = bool(include_quantitative_ms and qms_path.exists())
-    tcell_path = (
-        Path(tcell_immunogenicity_file)
-        if tcell_immunogenicity_file is not None
-        else (src_dir / "tcell_immunogenicity.parquet")
-    )
+    if tcell_immunogenicity_file is not None:
+        tcell_path = Path(tcell_immunogenicity_file)
+    else:
+        tcell_path = src_dir / "tcell_immunogenicity.parquet"
+        if not tcell_path.exists() and bundle_dir is None:
+            from .tcell_immunogenicity import tcell_immunogenicity_path
+
+            tcell_path = tcell_immunogenicity_path()
     has_tcell = bool(include_tcell_immunogenicity and tcell_path.exists())
 
     def _collect_split_keys(

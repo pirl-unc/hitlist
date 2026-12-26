@@ -1301,3 +1301,70 @@ def test_mhc_catalog_builder_with_live_mhcseqs_if_installed() -> None:
         assert by_canon["SLA-1*04:01"]["is_mutant"] is False
         assert by_canon["SLA-1*04:01"]["mhc_id"] != by_canon["SLA-1*04:01 R156A mutant"]["mhc_id"]
         assert by_canon["SLA-1*04:01"]["groove2"] != by_canon["SLA-1*04:01 R156A mutant"]["groove2"]
+
+
+def test_training_export_proforma_normalization_and_tcell_autodiscovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify canonical ProForma 2.0 across modalities and #1731 tcell cache auto-discovery."""
+    from hitlist.tcell_immunogenicity import tcell_immunogenicity_path
+    from hitlist.training_export import _resolve_tcell_source
+
+    # 1. #1731 cache auto-discovery when data_dir() holds tcell_immunogenicity/training.parquet
+    tcell_file = tcell_immunogenicity_path()
+    tcell_file.parent.mkdir(parents=True, exist_ok=True)
+    tcell_file.write_bytes(b"placeholder")
+    empty_corpus = tmp_path / "empty_corpus"
+    empty_corpus.mkdir()
+    assert _resolve_tcell_source(empty_corpus, None, allow_cache_fallback=False) is None
+    assert _resolve_tcell_source(empty_corpus, None, allow_cache_fallback=True) == tcell_file
+
+    # 2. ProForma 2.0 normalization across MS elution, processing assays, and quantitative MS
+    corpus_dir = tmp_path / "corpus_ptm"
+    _build_synthetic_corpus(corpus_dir)
+
+    # Inject an IEDB MOD:Rpos PTM into ms_presentation and a raw Met_ox into processing_assays
+    ms_df = pd.read_parquet(corpus_dir / "ms_presentation.parquet")
+    ms_df.loc[0, "peptide"] = "YLAGAATMV"
+    ms_df.loc[0, "peptide_modifications"] = "OX:M8"
+    ms_df.loc[0, "has_ptm"] = True
+    ms_df.to_parquet(corpus_dir / "ms_presentation.parquet", index=False)
+
+    pa_df = pd.read_parquet(corpus_dir / "processing_assays.parquet")
+    pa_df["peptide_modifications_raw"] = ""
+    pa_df.loc[0, "peptide"] = "AAMLDTVVFK"
+    pa_df.loc[0, "peptide_modifications_raw"] = "Met_ox"
+    pa_df.to_parquet(corpus_dir / "processing_assays.parquet", index=False)
+
+    qms_df = pd.read_parquet(corpus_dir / "quantitative_ms.parquet")
+    qms_df["peptide_modifications_raw"] = ""
+    qms_df.loc[0, "peptide"] = "MALSTYYAL"
+    qms_df.loc[0, "peptide_modifications_raw"] = "Nterm:acetyl;M1:oxidation_m"
+    qms_df.to_parquet(corpus_dir / "quantitative_ms.parquet", index=False)
+
+    export_dir = tmp_path / "export_ptm"
+    export_training_export(export_dir, corpus_dir=corpus_dir, mhc_catalog=_MockMhcCatalog())
+    receipt = verify_training_export(export_dir)
+    assert receipt["verified"] is True
+
+    obs = pq.read_table(export_dir / "observations")
+    assert "peptide_proforma" in obs.schema.names
+    rows = obs.to_pylist()
+    ms_row = next(r for r in rows if r["peptide"] == "YLAGAATMV")
+    assert ms_row["peptide_proforma"] == "YLAGAATM[Oxidation]V"
+    assert ms_row["peptide_modifications"] == "met_ox"
+    assert ms_row["has_ptm"] is True
+
+    pa_row = next(r for r in rows if r["peptide"] == "AAMLDTVVFK")
+    assert pa_row["peptide_proforma"] == "[Oxidation]?AAMLDTVVFK"
+    assert pa_row["peptide_modifications"] == "met_ox"
+    assert pa_row["has_ptm"] is True
+
+    qms_row = next(
+        r
+        for r in rows
+        if r["peptide"] == "MALSTYYAL" and r["modality"] == "quantitative_ms_abundance"
+    )
+    assert qms_row["peptide_proforma"] == "[Acetyl]-M[Oxidation]ALSTYYAL"
+    assert qms_row["peptide_modifications"] == "met_ox;nterm_acetylation"
+    assert qms_row["has_ptm"] is True

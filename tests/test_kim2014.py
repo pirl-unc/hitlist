@@ -361,3 +361,261 @@ def test_equal_best_assays_remain_separate_and_excludable(value, kind):
     )
     assert excluded.accepted.empty
     assert excluded.excluded.provenance_id.tolist() == ["a", "b"]
+
+
+def test_1732_sigfig_rounding_truncation_and_legacy_allele_reconciliation():
+    """#1732: 3-sig-fig IEDB rounding/truncation & legacy Mamu/BoLA-HD6/ELA-A1 aliases."""
+    from unittest.mock import Mock
+
+    kim_rows = pd.DataFrame(
+        [
+            # 1. Exact 3-sig-fig rounding match with same '=' operator -> verified duplicate
+            _measurement(
+                "=",
+                value=18834.028301,
+                peptide="AAHSARPPPY",
+                mhc_restriction="HLA-A*01:01",
+                provenance_id="kim:round3",
+                source_line_number=10,
+            ),
+            # 2. Exact 3-sig-fig truncation match (>0.5% delta: 0.83%) with same '=' operator
+            _measurement(
+                "=",
+                value=1089.004152,
+                peptide="ATSIFKLTY",
+                mhc_restriction="HLA-A*01:01",
+                provenance_id="kim:trunc3",
+                source_line_number=11,
+            ),
+            # 3. 3-sig-fig truncation match where IEDB dropped the operator (blank '') ->
+            #    operator_unresolved AND reverse-linked on IEDB row for benchmark exclusion
+            _measurement(
+                ">",
+                value=87719.298246,
+                peptide="ADAGFMKQY",
+                mhc_restriction="HLA-A*01:01",
+                provenance_id="kim:blank_op",
+                source_line_number=12,
+            ),
+            # 4. Legacy 1-field Mamu-A*01 matching modern IEDB Mamu-A1*001:01 (3-sig-fig rounded)
+            _measurement(
+                "=",
+                value=5263.157895,
+                peptide="AAPAPSSST",
+                mhc_restriction="Mamu-A*01",
+                provenance_id="kim:mamu_a01",
+                source_line_number=13,
+            ),
+            # 5. Legacy Mamu-B*17 matching modern IEDB Mamu-B*017:04
+            _measurement(
+                "=",
+                value=114.942529,
+                peptide="AAPGAATAF",
+                mhc_restriction="Mamu-B*17",
+                provenance_id="kim:mamu_b17",
+                source_line_number=14,
+            ),
+            # 6. Legacy BoLA-HD6 matching canonical IEDB BoLA-6*013:01
+            _measurement(
+                "=",
+                value=24.5,
+                peptide="ALFYKDGKL",
+                mhc_restriction="BoLA-HD6",
+                provenance_id="kim:bola_hd6",
+                source_line_number=15,
+            ),
+            # 7. Legacy ELA-A1 matching IEDB ELA-A1 class I
+            _measurement(
+                "=",
+                value=80.0,
+                peptide="YLLEMLWRL",
+                mhc_restriction="ELA-A1",
+                provenance_id="kim:ela_a1",
+                source_line_number=16,
+            ),
+            # 8. Genuinely distinct value (>5% away) on same (allele, peptide) -> stays retained
+            _measurement(
+                "=",
+                value=500.0,
+                peptide="DISTINCTV",
+                mhc_restriction="HLA-A*01:01",
+                provenance_id="kim:distinct",
+                source_line_number=17,
+            ),
+            # 9. Competing 2-field children under 1-field allele -> ambiguous, never collapses
+            _measurement(
+                "=",
+                value=100.0,
+                peptide="AMBIGUOUS",
+                mhc_restriction="Mamu-A*02",
+                provenance_id="kim:ambig_2field",
+                source_line_number=18,
+            ),
+        ]
+    )
+    iedb_rows = pd.DataFrame(
+        [
+            _measurement(
+                "=",
+                value=18800.0,
+                peptide="AAHSARPPPY",
+                mhc_restriction="HLA-A*01:01",
+                provenance_id="iedb:1",
+                assay_iri="http://www.iedb.org/assay/1001",
+            ),
+            _measurement(
+                "=",
+                value=1080.0,
+                peptide="ATSIFKLTY",
+                mhc_restriction="HLA-A*01:01",
+                provenance_id="iedb:2",
+                assay_iri="http://www.iedb.org/assay/1002",
+            ),
+            _measurement(
+                "",
+                value=87700.0,
+                peptide="ADAGFMKQY",
+                mhc_restriction="HLA-A*01:01",
+                provenance_id="iedb:3",
+                assay_iri="http://www.iedb.org/assay/1003",
+            ),
+            _measurement(
+                "=",
+                value=5260.0,
+                peptide="AAPAPSSST",
+                mhc_restriction="Mamu-A1*001:01",
+                provenance_id="iedb:4",
+                assay_iri="http://www.iedb.org/assay/1004",
+            ),
+            _measurement(
+                "=",
+                value=115.0,
+                peptide="AAPGAATAF",
+                mhc_restriction="Mamu-B*017:04",
+                provenance_id="iedb:5",
+                assay_iri="http://www.iedb.org/assay/1005",
+            ),
+            _measurement(
+                "=",
+                value=24.5,
+                peptide="ALFYKDGKL",
+                mhc_restriction="BoLA-6*013:01",
+                provenance_id="iedb:6",
+                assay_iri="http://www.iedb.org/assay/1006",
+            ),
+            _measurement(
+                "=",
+                value=80.0,
+                peptide="YLLEMLWRL",
+                mhc_restriction="ELA-A1 class I",
+                provenance_id="iedb:7",
+                assay_iri="http://www.iedb.org/assay/1007",
+            ),
+            _measurement(
+                "=",
+                value=900.0,
+                peptide="DISTINCTV",
+                mhc_restriction="HLA-A*01:01",
+                provenance_id="iedb:8",
+                assay_iri="http://www.iedb.org/assay/1008",
+            ),
+            _measurement(
+                "=",
+                value=100.0,
+                peptide="AMBIGUOUS",
+                mhc_restriction="Mamu-A1*002:01",
+                provenance_id="iedb:9a",
+                assay_iri="http://www.iedb.org/assay/1009",
+            ),
+            _measurement(
+                "=",
+                value=100.0,
+                peptide="AMBIGUOUS",
+                mhc_restriction="Mamu-A1*002:02",
+                provenance_id="iedb:9b",
+                assay_iri="http://www.iedb.org/assay/1010",
+            ),
+        ]
+    )
+
+    prov = Mock()
+    retained, summary = deduplicate_kim2014_against_binding(
+        kim_rows, iedb_rows, provenance=prov, annotate_binding=True
+    )
+    # 6 verified duplicates dropped: round3, trunc3, mamu_a01, mamu_b17, bola_hd6, ela_a1
+    assert summary["n_dropped_verified_duplicates"] == 6
+    assert summary["n_provenance_redirect_links"] == 6
+    assert set(retained["provenance_id"]) == {"kim:blank_op", "kim:distinct", "kim:ambig_2field"}
+    ret_status = retained.set_index("provenance_id")["iedb_overlap_status"].to_dict()
+    assert ret_status["kim:blank_op"] == "iedb_operator_unresolved"
+    assert ret_status["kim:distinct"] == "iedb_pmhc_different_value_or_operator"
+    assert ret_status["kim:ambig_2field"] == "iedb_multiple_candidates"
+    # Reverse linkage on IEDB blank-operator row closes benchmark leakage
+    iedb_by_pid = iedb_rows.set_index("provenance_id")
+    assert iedb_by_pid.loc["iedb:3", "kim2014_overlap_status"] == "iedb_operator_unresolved"
+    assert iedb_by_pid.loc["iedb:3", "kim2014_source_lines"] == "12"
+    assert iedb_by_pid.loc["iedb:8", "kim2014_overlap_status"] == ""
+
+    # Under blank_inequality_policy in {'preserve', 'treat_as_exact'}, redundant Kim '='
+    # overlapping an accepted blank-operator IEDB row is excluded, whereas Kim '>' (preserving
+    # lost censoring) is kept!
+    kim_eq_blank = pd.DataFrame(
+        [
+            _measurement(
+                "=",
+                value=18834.028301,
+                peptide="AAHSARPPPY",
+                mhc_restriction="HLA-A*01:01",
+                source="kim2014",
+                provenance_id="kim:eq_blank",
+                source_line_number=90,
+            ),
+            _measurement(
+                ">",
+                value=87719.298246,
+                peptide="ADAGFMKQY",
+                mhc_restriction="HLA-A*01:01",
+                source="kim2014",
+                provenance_id="kim:gt_blank",
+                source_line_number=91,
+            ),
+        ]
+    )
+    iedb_blank = pd.DataFrame(
+        [
+            _measurement(
+                "",
+                value=18800.0,
+                peptide="AAHSARPPPY",
+                mhc_restriction="HLA-A*01:01",
+                provenance_id="iedb:b1",
+                assay_iri="http://www.iedb.org/assay/2001",
+            ),
+            _measurement(
+                "",
+                value=87700.0,
+                peptide="ADAGFMKQY",
+                mhc_restriction="HLA-A*01:01",
+                provenance_id="iedb:b2",
+                assay_iri="http://www.iedb.org/assay/2002",
+            ),
+        ]
+    )
+    ret_b, _ = deduplicate_kim2014_against_binding(kim_eq_blank, iedb_blank, annotate_binding=True)
+    combined = pd.concat([iedb_blank, ret_b], ignore_index=True)
+    for policy in ("preserve", "treat_as_exact"):
+        sel_pol = prepare_affinity_training_data(
+            combined, species=None, blank_inequality_policy=policy
+        )
+        # kim:eq_blank is excluded as redundant with accepted iedb:b1; kim:gt_blank is retained!
+        assert "kim:eq_blank" not in set(sel_pol.accepted["provenance_id"])
+        assert "iedb:b1" in set(sel_pol.accepted["provenance_id"])
+        assert "kim:gt_blank" in set(sel_pol.accepted["provenance_id"])
+        excl_eq = sel_pol.excluded[sel_pol.excluded["provenance_id"] == "kim:eq_blank"]
+        assert excl_eq["exclusion_reason"].tolist() == ["kim2014_iedb_blank_operator_duplicate"]
+
+    # Under blank_inequality_policy='exclude', blank IEDB rows are excluded so kim:eq_blank stays!
+    sel_excl_blank = prepare_affinity_training_data(
+        combined, species=None, blank_inequality_policy="exclude"
+    )
+    assert set(sel_excl_blank.accepted["provenance_id"]) == {"kim:eq_blank", "kim:gt_blank"}

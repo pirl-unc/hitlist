@@ -768,21 +768,22 @@ fields:
     missingness: "Empty string '' when unmodified or inapplicable (protein-group rows); sorted semicolon-delimited canonical PTM vocabulary (met_ox, cys_carbamidomethyl, cys_cysteinylation, nterm_acetylation, phospho_sty, deamidation_nq, pyro_glu, tmt_label, methylation, citrullination, silac_heavy, other_ptm) (#1712)"
     key_scope: fact_measurement
     raw_views: [quantitative_ms.parquet]
-    exported_views: [quantitative_ms.parquet]
+    exported_views: [quantitative_ms.parquet, observations/<modality>.parquet]
     read_aliases: []
     distinct_from:
       - peptide_modifications_raw
-      - peptide_modification_sites
+      - peptide_proforma
 
-  peptide_modification_sites:
+  peptide_proforma:
     arrow_type: string
     nullable: false
-    missingness: "Empty string '' when unmodified, protein-group, or source PTM lacked residue-level localization; deterministically sorted semicolon-delimited 1-based site tokens (<RES><POS>:<ptm> or Nterm:<ptm>) (#1712)"
+    missingness: "Empty string '' when peptide is empty (protein-group rows); bare uppercase peptide sequence when unmodified; canonical ProForma 2.0 string (e.g. [Acetyl]-M[Oxidation]S[Phospho]K or [Oxidation]?PEPTIDE for unlocalized PTMs) normalized from IEDB, MaxQuant, FragPipe, DIA-NN, PEAKS, Proteome Discoverer, Spectrum Mill, Stopfer, and legacy site tokens (#1712)"
     key_scope: fact_measurement
     raw_views: [quantitative_ms.parquet]
-    exported_views: [quantitative_ms.parquet]
+    exported_views: [quantitative_ms.parquet, observations/<modality>.parquet]
     read_aliases: []
     distinct_from:
+      - peptide
       - peptide_modifications_raw
       - peptide_modifications
 

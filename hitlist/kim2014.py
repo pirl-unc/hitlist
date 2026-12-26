@@ -698,6 +698,38 @@ def _binding_candidates(frame: pd.DataFrame | None) -> dict[tuple[str, str], lis
     return groups
 
 
+def _round_sig_figs(value: float, sig_figs: int = 3) -> float:
+    """Round a positive finite float to *sig_figs* significant digits."""
+    exponent = math.floor(math.log10(abs(value)))
+    return round(value, sig_figs - 1 - exponent)
+
+
+def _trunc_sig_figs(value: float, sig_figs: int = 3) -> float:
+    """Truncate a positive finite float toward zero to *sig_figs* significant digits."""
+    exponent = math.floor(math.log10(abs(value)))
+    scale = 10.0 ** (sig_figs - 1 - exponent)
+    return math.floor(value * scale + 1e-12) / scale
+
+
+def _matches_sigfig_rounding(a: float, b: float, *, sig_figs: int = 3) -> bool:
+    """Return True when one positive value is the 3-sig-fig rounded/truncated form of the other.
+
+    IEDB historically stored Sette/Buus reciprocal relative-binding IC50 values rounded
+    or truncated to 3 significant digits (e.g. Kim ``18834.028`` vs IEDB ``18800.0``,
+    or Kim ``1089.004`` vs IEDB ``1080.0``; see #1732).
+    """
+    if a <= 0 or b <= 0 or not (math.isfinite(a) and math.isfinite(b)):
+        return False
+    for source_val, target_val in ((a, b), (b, a)):
+        for approx in (
+            _round_sig_figs(source_val, sig_figs),
+            _trunc_sig_figs(source_val, sig_figs),
+        ):
+            if abs(target_val - approx) <= max(1e-6, 1e-4 * max(target_val, approx)):
+                return True
+    return False
+
+
 def _compare_candidates(
     hits: list[_Candidate], value: float, operator: str, relative_tolerance: float
 ) -> tuple[str, str, list[_Candidate], list[_Candidate]]:
@@ -708,7 +740,11 @@ def _compare_candidates(
     same_value = False
     for hit in hits:
         delta = abs(hit.value - value)
-        if delta > max(1e-6, relative_tolerance * max(hit.value, value)):
+        within_rel = delta <= max(1e-6, relative_tolerance * max(hit.value, value))
+        within_sigfig = relative_tolerance > 0 and _matches_sigfig_rounding(
+            value, hit.value, sig_figs=3
+        )
+        if not (within_rel or within_sigfig):
             continue
         same_value = True
         if not operator or not hit.operator:
@@ -743,13 +779,17 @@ def reconcile_kim2014_with_binding(
     kim_df: pd.DataFrame,
     binding_df: pd.DataFrame | None,
     *,
-    relative_value_tolerance: float = 1e-4,
+    relative_value_tolerance: float = 5e-3,
 ) -> pd.DataFrame:
     """Compare reported or reviewed operators and values without imputing equality.
 
     Keep all matching pMHC locators for inspection. Only identical, known
     operators qualify for redirects. Numeric matches within 1e-9 nM take
-    precedence over rounded matches within max(1e-6 nM, relative tolerance).
+    precedence over rounded matches within max(1e-6 nM, relative tolerance) or
+    exact 3-significant-figure rounding/truncation (#1732). Legacy non-human
+    aliases (e.g. ``BoLA-HD6`` -> ``BoLA-6*013:01``, ``ELA-A1`` -> ``ELA-A1 class I``)
+    and 1-field legacy alleles (e.g. ``Mamu-A1*001`` -> ``Mamu-A1*001:01``) fall
+    back to canonical 2-field IEDB candidates when no exact allele match exists.
     """
     from .measurement_operators import OPERATOR_STATUS
     from .model_training import _MOLAR_FACTORS_TO_NM
@@ -769,6 +809,20 @@ def reconcile_kim2014_with_binding(
         return result
 
     groups = _binding_candidates(binding_df)
+    # Build secondary 1-field fallback index for legacy 1-field alleles (e.g. Mamu-A1*001
+    # matching Mamu-A1*001:01 in modern IEDB; #1732) without conflating distinct 2-field alleles.
+    groups_by_1field: dict[tuple[str, str], list[_Candidate]] = defaultdict(list)
+    for (g_allele, g_pep), g_hits in groups.items():
+        if "*" in g_allele and ":" in g_allele:
+            prefix = g_allele.split(":", 1)[0]
+            groups_by_1field[(prefix, g_pep)].extend(g_hits)
+    raw_aliases = kim2014_source_contract().get("legacy_allele_aliases", {})
+    legacy_aliases: dict[str, str] = {}
+    for src_a, tgt_a in raw_aliases.items():
+        src_id = resolve_allele_identity(str(src_a)) or str(src_a)
+        tgt_id = resolve_allele_identity(str(tgt_a)) or str(tgt_a)
+        legacy_aliases[src_id] = tgt_id
+
     operators = _tokens(result, "measurement_inequality").replace({"≤": "<=", "≥": ">="})
     operators = operators.where(operators.isin(OPERATOR_STATUS), "")
     numbers = pd.to_numeric(result["quantitative_value"], errors="coerce")
@@ -802,6 +856,10 @@ def reconcile_kim2014_with_binding(
             continue
         value *= factor
         hits = groups.get((allele, peptide), [])
+        if not hits and allele in legacy_aliases:
+            hits = groups.get((legacy_aliases[allele], peptide), [])
+        if not hits and "*" in allele and ":" not in allele:
+            hits = groups_by_1field.get((allele, peptide), [])
         if pd.isna(value) or not math.isfinite(value) or value <= 0:
             raise ValueError("Invalid Kim quantitative value")
         disposition, basis, matched, candidates = _compare_candidates(
@@ -845,7 +903,7 @@ def deduplicate_kim2014_against_binding(
     *,
     provenance=None,
     annotate_binding: bool = False,
-    relative_value_tolerance: float = 1e-4,
+    relative_value_tolerance: float = 5e-3,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Reconcile Kim 2014 against ``binding_df``, dropping only verified duplicates (#1167).
 
