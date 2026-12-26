@@ -30,6 +30,52 @@ wheels = [
 ]
 
 [[package]]
+name = "ahocorasick-rs"
+version = "1.0.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typing-extensions", marker = "python_full_version < '3.12'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/6a/1f/bc494e02cf00362e425834b5e4a3e34b6068e49415cf490ffa3c5dac52ba/ahocorasick_rs-1.0.4.tar.gz", hash = "sha256:835e24302e140af54a0073f9ab3131d2d1d830c1ffd709b33b8e1510f492b1d0", size = 101418, upload-time = "2026-11-22T23:10:56.079Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5b/16/9003689e5a70a2fc575754829c666fe8d4a92829a9880523014e129f4be2/ahocorasick_rs-1.0.4-cp311-cp311-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:ef5236e8a217d6acd63146bd6fa9c65b0d918ec91875f08efd368f14d2a73381", size = 692107, upload-time = "2026-11-22T23:10:06.397Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/95/e58cf512fef558f4e0860c0cd140ffd34cdddc4af91ca5d422716c721daa/ahocorasick_rs-1.0.4-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:264c5afcf5db2a65fc62e7223b3b505fe9be42b91e8be7df80ef42a9934f1edb", size = 333762, upload-time = "2026-11-22T23:10:08.043Z" },
+    { url = "https://files.pythonhosted.org/packages/62/f1/37ff177885a7d5a898efb0054a6ebfe2e932b3a2e67a7e83ce87cd2a7a86/ahocorasick_rs-1.0.4-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:a07a125c37e64d4218aae17f476103fb53d233679cb11d36b3d7af7d13c2786a", size = 355444, upload-time = "2026-11-22T23:10:09.765Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/76/494f839552d0cab1180c049558be04af59cb437af4d030aba90097a5dd6d/ahocorasick_rs-1.0.4-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:d36c0b54732c2ed594326cd5d669b2a2e7072833c92204cc22e20fd0709c60ce", size = 389161, upload-time = "2026-11-22T23:10:11.031Z" },
+    { url = "https://files.pythonhosted.org/packages/63/f3/9a8c8bab20031a4494100662b98ec44f99ccf4563205f5583fee5160ecd1/ahocorasick_rs-1.0.4-cp311-cp311-win_amd64.whl", hash = "sha256:f0737cdc02b27ec21540422d6a89a33fb0495d9b64fd2fac597de35bba66132e", size = 276317, upload-time = "2026-11-22T23:10:12.185Z" },
+    { url = "https://files.pythonhosted.org/packages/a8/79/e47640c2ed4806a1f5b7d3032273e8fc852eb1947d2da16c87bc929b13af/ahocorasick_rs-1.0.4-cp312-cp312-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:b236aae246c95fad367ce3b234f6cd9216ea2bb7553698fe052857f422e795bf", size = 692798, upload-time = "2026-11-22T23:10:13.62Z" },
+    { url = "https://files.pythonhosted.org/packages/89/86/ddb954666dad1de41fb250afce06673c6352ef2141d80231e56fa105c110/ahocorasick_rs-1.0.4-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:ef9bddb68e12a1b15f620515b211c441fa9ef4380db1cee21c3b4474de5eb62e", size = 331401, upload-time = "2026-11-22T23:10:15.147Z" },
+    { url = "https://files.pythonhosted.org/packages/46/e0/4cbee872b115eeadc493ec0a1ee6469511b61975e9c7fedfa902881c3aca/ahocorasick_rs-1.0.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:79ed585aa4a5d43690c43ba30dba369cc653054e3fbeedea8d21f76eb98e4e96", size = 352854, upload-time = "2026-11-22T23:10:16.696Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/f4/6e4a53410ded2d7d9b329b74525812ba573c44bc4138972d2c44bffaa383/ahocorasick_rs-1.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:fb04bcb52510501b27bbb45baec3de4a5108f79b7111d1c4f4ec6f18b0b2c0fe", size = 386945, upload-time = "2026-11-22T23:10:18.125Z" },
+    { url = "https://files.pythonhosted.org/packages/28/fa/19c0ee144c5ee81601058033dc5da2bb4e8b3b4d73b4b2aca5342045b637/ahocorasick_rs-1.0.4-cp312-cp312-win_amd64.whl", hash = "sha256:23b27076369b3fe423272b38f75ab416b51127425202a2d954f027614af95195", size = 273721, upload-time = "2026-11-22T23:10:19.538Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/e3/2aa034f8daa916426cdbd67e970286223afbd29c5ba28f3166a383ba9c99/ahocorasick_rs-1.0.4-cp313-cp313-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:49f6432053e9bdf3511514a44e96594f4f43be390f68d0c3e2e957495864656a", size = 693082, upload-time = "2026-11-22T23:10:20.996Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/49/63d6a054beee2ebbe9e1c0ca0a181b6c39e1ed67aca58e04c68d3c2ceb69/ahocorasick_rs-1.0.4-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:26925906e500b50fc2e6d32aaf02dd3c4519be7071cbbc05e9abfa48a9b9236b", size = 331562, upload-time = "2026-11-22T23:10:22.701Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/10/6aca0a00ddf2fba9a29e07dff078fd45f6218b79f8c44fd88348d9c59d90/ahocorasick_rs-1.0.4-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:99768317de40d5dd4aec42a189b8abf77fe11a88bff1a267851cc8640bcc037d", size = 352941, upload-time = "2026-11-22T23:10:24.077Z" },
+    { url = "https://files.pythonhosted.org/packages/eb/b8/7fb4144c34c7cd920c22a7ad78624e0ab5c6881d62e9232896d44fdbb6cb/ahocorasick_rs-1.0.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:28cd934928d03656dab7dd3aaf55b9bee43c2f6e657700de085365093a0c41f3", size = 387017, upload-time = "2026-11-22T23:10:25.54Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/47/5a58e1c17eb2385229b56eb6d635bb6775cf528f4d4ed75ab684c54d731a/ahocorasick_rs-1.0.4-cp313-cp313-win_amd64.whl", hash = "sha256:4006d31b9b58c9c29b75ec4175ffc81c860020ded99737eacbb8cb2844ea7cfa", size = 274255, upload-time = "2026-11-22T23:10:26.847Z" },
+    { url = "https://files.pythonhosted.org/packages/98/26/a379381f287ec8874b2ace98bf5f157495a996d0d6a744dc5390196d3b9a/ahocorasick_rs-1.0.4-cp314-cp314-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:2231abccacb1352c038067fb474aec4ad43a87599b83428fb929c93b0087f27e", size = 692678, upload-time = "2026-11-22T23:10:28.256Z" },
+    { url = "https://files.pythonhosted.org/packages/58/cc/360a1fa293d11ede0a88d94fdc2d6ff116b8d592742b9120654adeac82bd/ahocorasick_rs-1.0.4-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:b8d6e1921f292e717cbc25b8f3e91dfbe121128f075cbae8d205b93d6413cf80", size = 331265, upload-time = "2026-11-22T23:10:29.551Z" },
+    { url = "https://files.pythonhosted.org/packages/61/98/250baac05eed176ebdd04309b535895bbae7d85f06eeaa9fab205f9c6d0b/ahocorasick_rs-1.0.4-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:79d1b32d996c02319d6c479f6c27b4f405ba17f2b93facb1db85e5845e10b6ef", size = 353158, upload-time = "2026-11-22T23:10:31.011Z" },
+    { url = "https://files.pythonhosted.org/packages/1a/1e/79b64f657858423a5957c9f4dd078f4165000b043f64b0ab1f37802244ab/ahocorasick_rs-1.0.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:1e6f7af73d7d1b551ce4ad01d6f29f52d7e3fa5be1ad5a419169c3199a8035c3", size = 387178, upload-time = "2026-11-22T23:10:32.248Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/74/01847014cd27b5e0fbeddb1c6b14a3276e72d4bbfa3e90bda776c548b862/ahocorasick_rs-1.0.4-cp314-cp314-win_amd64.whl", hash = "sha256:e20d9096efa7239b5af616999447bda3da8257f4609569319702a07020846c51", size = 272987, upload-time = "2026-11-22T23:10:33.424Z" },
+    { url = "https://files.pythonhosted.org/packages/fe/a8/755b20d6f80c755e32ab2fdc86144fb82440e68b0080467dc1a45f9a838a/ahocorasick_rs-1.0.4-cp314-cp314t-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:9157d4007a8755e161206bba025ba06223355fb81d8f110b557deb43126facec", size = 692891, upload-time = "2026-11-22T23:10:34.758Z" },
+    { url = "https://files.pythonhosted.org/packages/5a/60/25814f93ba008cf2bed0946eeddcce5d1c76df6bf5adcb48e5ffeede0a15/ahocorasick_rs-1.0.4-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:028d360ac302dc4bb2ea546004957ff06e44c4d625e94b1fcd141a50058eecef", size = 331780, upload-time = "2026-11-22T23:10:36.069Z" },
+    { url = "https://files.pythonhosted.org/packages/d1/94/e648fc2435a8695e44220c6edd723c1b8b4ba475316d0d79e419efb55858/ahocorasick_rs-1.0.4-cp314-cp314t-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:5d1e1ef9afd8f90560cfe1d3ba17b976a9eb1ff56e82a0b66de85da78e39cb34", size = 352669, upload-time = "2026-11-22T23:10:37.579Z" },
+    { url = "https://files.pythonhosted.org/packages/95/2b/6ace48bf92d30416ac24ca47b3bc098f7e268b9b01edce45e7e785cd0301/ahocorasick_rs-1.0.4-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:30b8acb8c016c8bc7f1f110376f52d0b20a6a48b4f0f9165b6151539692053a6", size = 387824, upload-time = "2026-11-22T23:10:39.116Z" },
+    { url = "https://files.pythonhosted.org/packages/b4/42/f85295a464851498a3a33784d463fd2d3abcdf72431378862c970f7a97a4/ahocorasick_rs-1.0.4-cp314-cp314t-win_amd64.whl", hash = "sha256:21a65f92ff4c8666ee1a36348cf7fba1f5d1c5691c61fd8371413dc8022d4f1f", size = 273668, upload-time = "2026-11-22T23:10:40.253Z" },
+    { url = "https://files.pythonhosted.org/packages/63/66/499a6d9f0a8d0e83cd21e4de39936f2053037ab26ee184df2c5cc764ddf3/ahocorasick_rs-1.0.4-cp315-cp315-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:99e990f9a34dde594cd32b65e0204ac747b6420a496934ada6ecb7a02dde98a4", size = 692404, upload-time = "2026-11-22T23:10:42.148Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/03/4052a6ca11f4844299f2201e3107aef071beccd81ae94ad1df92b1513b9f/ahocorasick_rs-1.0.4-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:908ddbbdc59de420875b5398d154a13746792c9ea76668f59f6ace6ef9e3a7bf", size = 331154, upload-time = "2026-11-22T23:10:43.556Z" },
+    { url = "https://files.pythonhosted.org/packages/d4/c4/76013e1da58d96f4a2dab6ce402a3547bacd10252728422448e1688887b9/ahocorasick_rs-1.0.4-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:1e46ad90371b32ae70e0c66411d2226e3769e64d78e6979941b08373c9e7aee0", size = 352687, upload-time = "2026-11-22T23:10:45.091Z" },
+    { url = "https://files.pythonhosted.org/packages/4b/0b/57dc186df90f81d3be4230eb89975f1fd14bb94268be2a6bbc7d3c393547/ahocorasick_rs-1.0.4-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:9752456265cff9ddfec72e5f85fcda190e5887b67a8b2870fd385b100051e2ff", size = 387109, upload-time = "2026-11-22T23:10:46.611Z" },
+    { url = "https://files.pythonhosted.org/packages/8f/21/6c5976bc6d32de7836a210b7d6c3a624b3ec70f592dacccd941b3b5d081c/ahocorasick_rs-1.0.4-cp315-cp315-win_amd64.whl", hash = "sha256:442030ff5690915146f5f103a72e38c9a6b8ce25bd648e5381c1adad9134e662", size = 273038, upload-time = "2026-11-22T23:10:47.935Z" },
+    { url = "https://files.pythonhosted.org/packages/2e/5d/6d34e6c98592b73fa9a8720120bbae376e11e2b273966fe6a063e2a03cf8/ahocorasick_rs-1.0.4-cp315-cp315t-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:b5f36f5ccfb42676ffafc2f10b21fd9982c89718271f72523d5a79a16fd2e4f5", size = 692009, upload-time = "2026-11-22T23:10:49.244Z" },
+    { url = "https://files.pythonhosted.org/packages/47/6e/8fb38a6e42777ef4d3e125fd77d937ab06b61edf1abbb99510468953d92a/ahocorasick_rs-1.0.4-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:684776a6ab7f6fc0c323ada69f403c5e0705608e2d1f21210eee88d88a361fdf", size = 331386, upload-time = "2026-11-22T23:10:50.639Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/6c/90a2eb1647b3a2d2814b37dad9fed018ce06d4f23f4339b0deac7ff93ba4/ahocorasick_rs-1.0.4-cp315-cp315t-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:2f0596328bfdebdf0b797aadc9595e77c0e0f287fee9b28b6d499f960029a738", size = 353338, upload-time = "2026-11-22T23:10:51.996Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/e5/fb15261984515552a9edc6d076a77eecc62322ae05d5cedf4479ae1f2391/ahocorasick_rs-1.0.4-cp315-cp315t-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:8d67f0cbcf134dc2e5c85cf78ecbe8f845c25263e7b8d58b46fed892d0c9e7c5", size = 388305, upload-time = "2026-11-22T23:10:53.443Z" },
+    { url = "https://files.pythonhosted.org/packages/fb/00/8b53b1807c07b2d4a922325c9f9e7f0347df5425880c8efd4c14262de9ad/ahocorasick_rs-1.0.4-cp315-cp315t-win_amd64.whl", hash = "sha256:e683f3eed787ea06353f7d63b9e6269f4e58e2867ecc4f9bdcb71ea969eaecc4", size = 273193, upload-time = "2026-11-22T23:10:54.866Z" },
+]
+
+[[package]]
 name = "argcomplete"
 version = "3.8.0"
 source = { registry = "https://pypi.org/simple" }
@@ -738,6 +784,7 @@ wheels = [
 name = "hitlist"
 source = { editable = "." }
 dependencies = [
+    { name = "ahocorasick-rs" },
     { name = "datacache" },
     { name = "filelock" },
     { name = "mhcgnomes" },
@@ -770,6 +817,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "ahocorasick-rs", specifier = ">=1.0.0" },
     { name = "datacache", specifier = ">=1.27.1" },
     { name = "filelock", specifier = ">=3.13" },
     { name = "mhcgnomes", specifier = ">=3.106.0" },
@@ -2147,6 +2195,15 @@ name = "typechecks"
 version = "0.1.0"
 source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/62/21/15129201c1f52f6af1e7809e96dce46da4b406c2c07fe9425e92f51edc5c/typechecks-0.1.0.tar.gz", hash = "sha256:7d801a6018f60d2a10aa3debc3af65f590c96c455de67159f39b9b183107c83b", size = 3397, upload-time = "2018-02-23T19:02:45.854Z" }
+
+[[package]]
+name = "typing-extensions"
+version = "4.16.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/f6/cc/6253133b5bb138fc3306cebfbda2c520f545d36b5be2c7255cc528bb45d6/typing_extensions-4.16.0.tar.gz", hash = "sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5", size = 113555, upload-time = "2026-07-02T08:40:05.92Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl", hash = "sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8", size = 45571, upload-time = "2026-07-02T08:40:04.659Z" },
+]
 
 [[package]]
 name = "tzdata"
