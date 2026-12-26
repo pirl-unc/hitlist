@@ -538,10 +538,12 @@ _INLINE_TOKEN_RE = re.compile(r"\(([^)]+)\)|\[([^\]]+)\]|([A-Za-z])(\*)?")
 _CAM_SITE_RE = re.compile(r"^CAM\(([A-Z])(\d+)\)$", re.IGNORECASE)
 _PEAKS_FLANK_RE = re.compile(r"^[A-Z-]\.(.+)\.[A-Z-]$")
 _LEGACY_NTERM_SITE_RE = re.compile(r"^(?:Nterm|N-term):([A-Za-z0-9_:>+.-]+)$", re.IGNORECASE)
+_LEGACY_CTERM_SITE_RE = re.compile(r"^(?:Cterm|C-term):([A-Za-z0-9_:>+.-]+)$", re.IGNORECASE)
 _LEGACY_RES_SITE_RE = re.compile(r"^([A-Z])(\d+):([A-Za-z0-9_:>+.-]+)$")
 _IEDB_MOD_SITE_RE = re.compile(r"^([A-Z][A-Z0-9]*):([A-Z])(\d+)$")
 _PROFORMA_UNLOC_RE = re.compile(r"^((?:\[[^\]]+\])+)\?(.+)$")
 _PROFORMA_NTERM_RE = re.compile(r"^((?:\[[^\]]+\])+)-(.+)$")
+_PROFORMA_CTERM_RE = re.compile(r"^(.+)-((?:\[[^\]]+\])+)$")
 _BRACKET_TAG_RE = re.compile(r"\[([^\]]+)\]")
 _CLEAN_TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:._+>-]*$")
 
@@ -693,14 +695,15 @@ def _proforma_tag_for(
 def _parse_inline_modified_sequence(
     mod_seq: str,
     summary_hint: str = "",
-) -> tuple[set[str], set[str], dict[int, set[str]]]:
-    """Extract canonical PTM types, N-term ProForma tags, and 1-based residue ProForma tags."""
+) -> tuple[set[str], set[str], set[str], dict[int, set[str]]]:
+    """Extract canonical PTM types, N-term/C-term ProForma tags, and 1-based residue tags."""
     ptms: set[str] = set()
     nterm_tags: set[str] = set()
+    cterm_tags: set[str] = set()
     pos_tags: dict[int, set[str]] = {}
     seq_s = mod_seq.strip().strip("_")
     if not seq_s:
-        return ptms, nterm_tags, pos_tags
+        return ptms, nterm_tags, cterm_tags, pos_tags
 
     # Handle explicit ProForma 2.0 N-terminal prefix "[Acetyl]-PEPTIDE"
     m_nt = _PROFORMA_NTERM_RE.match(seq_s)
@@ -711,6 +714,16 @@ def _parse_inline_modified_sequence(
                 ptms.add(ptm)
                 nterm_tags.add(_proforma_tag_for(ptm, raw_token=tag))
         seq_s = m_nt.group(2).strip()
+
+    # Handle explicit ProForma 2.0 C-terminal suffix "PEPTIDE-[Amidated]"
+    m_ct = _PROFORMA_CTERM_RE.match(seq_s)
+    if m_ct:
+        for tag in _BRACKET_TAG_RE.findall(m_ct.group(2)):
+            ptm = _classify_ptm_descriptor(tag)
+            if ptm:
+                ptms.add(ptm)
+                cterm_tags.add(_proforma_tag_for(ptm, raw_token=tag))
+        seq_s = m_ct.group(1).strip()
 
     hint_low = summary_hint.lower()
     lower_c_ptm = (
@@ -780,7 +793,7 @@ def _parse_inline_modified_sequence(
                 elif aa in {"s", "t", "y"} and has_phospho_hint:
                     ptms.add("phospho_sty")
                     pos_tags.setdefault(pos, set()).add("Phospho")
-    return ptms, nterm_tags, pos_tags
+    return ptms, nterm_tags, cterm_tags, pos_tags
 
 
 def _render_proforma(
@@ -788,15 +801,17 @@ def _render_proforma(
     *,
     unlocalized_tags: set[str],
     nterm_tags: set[str],
+    cterm_tags: set[str],
     pos_tags: dict[int, set[str]],
 ) -> str:
-    """Render a deterministic canonical ProForma 2.0 string."""
+    """Render a deterministic canonical HUPO-PSI ProForma 2.0 string."""
     if not pep_u:
         return ""
     unloc_prefix = (
         "".join(f"[{t}]" for t in sorted(unlocalized_tags)) + "?" if unlocalized_tags else ""
     )
     nt_prefix = "".join(f"[{t}]" for t in sorted(nterm_tags)) + "-" if nterm_tags else ""
+    ct_suffix = "-" + "".join(f"[{t}]" for t in sorted(cterm_tags)) if cterm_tags else ""
     chars: list[str] = []
     for idx, ch in enumerate(pep_u, start=1):
         tags = pos_tags.get(idx)
@@ -804,7 +819,7 @@ def _render_proforma(
             chars.append(ch + "".join(f"[{t}]" for t in sorted(tags)))
         else:
             chars.append(ch)
-    return f"{unloc_prefix}{nt_prefix}{''.join(chars)}"
+    return f"{unloc_prefix}{nt_prefix}{''.join(chars)}{ct_suffix}"
 
 
 def normalize_peptide_ptms(peptide: str, raw_mod: str = "") -> tuple[str, str, bool | None]:
@@ -842,16 +857,24 @@ def normalize_peptide_ptms(peptide: str, raw_mod: str = "") -> tuple[str, str, b
     ptms: set[str] = set()
     localized_ptms: set[str] = set()
     nterm_tags: set[str] = set()
+    cterm_tags: set[str] = set()
     pos_tags: dict[int, set[str]] = {}
     unlocalized_by_ptm: dict[str, set[str]] = {}
 
     def _add_localized(
-        ptm: str, *, tag: str, pos: int | None = None, is_nterm: bool = False
+        ptm: str,
+        *,
+        tag: str,
+        pos: int | None = None,
+        is_nterm: bool = False,
+        is_cterm: bool = False,
     ) -> None:
         ptms.add(ptm)
         localized_ptms.add(ptm)
         if is_nterm:
             nterm_tags.add(tag)
+        elif is_cterm:
+            cterm_tags.add(tag)
         elif pos is not None and (not pep_u or 1 <= pos <= len(pep_u)):
             pos_tags.setdefault(pos, set()).add(tag)
 
@@ -888,10 +911,13 @@ def normalize_peptide_ptms(peptide: str, raw_mod: str = "") -> tuple[str, str, b
             inline_seq = right.strip()
 
     if inline_seq:
-        s_ptms, s_nt, s_pos = _parse_inline_modified_sequence(inline_seq, summary_hint=summary_part)
+        s_ptms, s_nt, s_ct, s_pos = _parse_inline_modified_sequence(
+            inline_seq, summary_hint=summary_part
+        )
         ptms.update(s_ptms)
         localized_ptms.update(s_ptms)
         nterm_tags.update(s_nt)
+        cterm_tags.update(s_ct)
         for p_idx, tags in s_pos.items():
             if not pep_u or 1 <= p_idx <= len(pep_u):
                 pos_tags.setdefault(p_idx, set()).update(tags)
@@ -899,24 +925,38 @@ def normalize_peptide_ptms(peptide: str, raw_mod: str = "") -> tuple[str, str, b
     # 2. Parse each semicolon/comma-separated token
     raw_tokens = _split_outside_brackets(summary_part) if summary_part else []
     for tok in raw_tokens:
-        # ProForma 2.0 N-term + inline sequence: "[Acetyl]-DAHKSEVAM[Oxidation]RFK"
-        if _PROFORMA_NTERM_RE.match(tok):
-            s_ptms, s_nt, s_pos = _parse_inline_modified_sequence(tok, summary_hint=summary_part)
+        # ProForma 2.0 N-term / C-term + inline sequence: "[Acetyl]-DAHKSEVAM[Oxidation]RFK-[Amidated]"
+        if _PROFORMA_NTERM_RE.match(tok) or _PROFORMA_CTERM_RE.match(tok):
+            s_ptms, s_nt, s_ct, s_pos = _parse_inline_modified_sequence(
+                tok, summary_hint=summary_part
+            )
             ptms.update(s_ptms)
             localized_ptms.update(s_ptms)
             nterm_tags.update(s_nt)
+            cterm_tags.update(s_ct)
             for p_idx, tags in s_pos.items():
                 if not pep_u or 1 <= p_idx <= len(pep_u):
                     pos_tags.setdefault(p_idx, set()).update(tags)
             continue
 
-        # Legacy Hitlist N-term site token: "Nterm:acetyl", "Nterm:nterm_acetylation"
+        # Legacy Hitlist N-term / C-term site tokens: "Nterm:acetyl", "Cterm:amidated"
         m_lnt = _LEGACY_NTERM_SITE_RE.match(tok)
         if m_lnt:
             desc = m_lnt.group(1)
             ptm = _classify_ptm_descriptor(desc, is_nterm=True)
             if ptm:
                 _add_localized(ptm, tag=_proforma_tag_for(ptm, raw_token=desc), is_nterm=True)
+            continue
+
+        m_lct = _LEGACY_CTERM_SITE_RE.match(tok)
+        if m_lct:
+            desc = m_lct.group(1)
+            ptm = _classify_ptm_descriptor(desc)
+            if ptm:
+                tag = (
+                    "Amidated" if "amid" in desc.lower() else _proforma_tag_for(ptm, raw_token=desc)
+                )
+                _add_localized(ptm, tag=tag, is_cterm=True)
             continue
 
         # Legacy Hitlist 1-based residue site token: "M9:oxidation_m", "S2:phospho_sty"
@@ -932,7 +972,7 @@ def normalize_peptide_ptms(peptide: str, raw_mod: str = "") -> tuple[str, str, b
                 )
             continue
 
-        # IEDB canonical MOD:Rpos token: "DEAM:Q8", "OX:M5", "PHOS:S2", "MCM:G3"
+        # IEDB canonical MOD:Rpos token: "DEAM:Q8", "OX:M5", "PHOS:S2", "AMID:Y9"
         m_iedb = _IEDB_MOD_SITE_RE.match(tok)
         if m_iedb:
             code, res_c, pos_i = (
@@ -947,7 +987,9 @@ def normalize_peptide_ptms(peptide: str, raw_mod: str = "") -> tuple[str, str, b
             else:
                 ptm = _IEDB_CODE_TO_CANONICAL_PTM.get(code, "other_ptm")
             tag = _proforma_tag_for(ptm, raw_token=code, residue=res_c)
-            if not pep_u or (1 <= pos_i <= len(pep_u) and pep_u[pos_i - 1] == res_c):
+            if code == "AMID" and pep_u and pos_i == len(pep_u) and pep_u[-1] == res_c:
+                _add_localized(ptm, tag="Amidated", is_cterm=True)
+            elif not pep_u or (1 <= pos_i <= len(pep_u) and pep_u[pos_i - 1] == res_c):
                 _add_localized(ptm, tag=tag, pos=pos_i)
             else:
                 _add_unlocalized(ptm, tag=tag)
@@ -1064,12 +1106,13 @@ def normalize_peptide_ptms(peptide: str, raw_mod: str = "") -> tuple[str, str, b
             and not re.search(r"[a-z]{3}", stripped_tok)
             and (len(stripped_alpha) >= 5 or (bool(pep_u) and stripped_alpha.upper() == pep_u))
         ):
-            s_ptms, s_nt, s_pos = _parse_inline_modified_sequence(
+            s_ptms, s_nt, s_ct, s_pos = _parse_inline_modified_sequence(
                 cand_tok, summary_hint=summary_part
             )
             ptms.update(s_ptms)
             localized_ptms.update(s_ptms)
             nterm_tags.update(s_nt)
+            cterm_tags.update(s_ct)
             for p_idx, tags in s_pos.items():
                 if not pep_u or 1 <= p_idx <= len(pep_u):
                     pos_tags.setdefault(p_idx, set()).update(tags)
@@ -1127,6 +1170,7 @@ def normalize_peptide_ptms(peptide: str, raw_mod: str = "") -> tuple[str, str, b
         pep_u,
         unlocalized_tags=final_unloc,
         nterm_tags=nterm_tags,
+        cterm_tags=cterm_tags,
         pos_tags=pos_tags,
     )
     return ordered_ptms, proforma, True

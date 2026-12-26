@@ -185,12 +185,25 @@ def test_normalize_peptide_ptms_unifies_all_formats_to_proforma():
         ("VRPSGRYV", "CITR:R6", "citrullination", "VRPSGR[Citrullination]YV"),
         ("KAVYNFATM", "ACET:K1", "other_ptm", "K[Acetyl]AVYNFATM"),
         ("CLGGLLTMV", "MCM:G3;MCM:G4", "other_ptm", "CLG[MCM]G[MCM]LLTMV"),
-        # ProForma 2.0 UniMod & short sequences -> canonical ProForma 2.0
+        # ProForma 2.0 UniMod, C-term amidation & short sequences -> canonical ProForma 2.0
         (
             "MSK",
             "[UNIMOD:1]-M[UNIMOD:35]S[UNIMOD:21]K",
             "met_ox;nterm_acetylation;phospho_sty",
             "[Acetyl]-M[Oxidation]S[Phospho]K",
+        ),
+        ("GILGFVFTL", "AMID:L9", "other_ptm", "GILGFVFTL-[Amidated]"),
+        (
+            "GILGFVFTL",
+            "Nterm:acetyl;Cterm:amidated",
+            "nterm_acetylation;other_ptm",
+            "[Acetyl]-GILGFVFTL-[Amidated]",
+        ),
+        (
+            "GILGFVFTL",
+            "[Acetyl]-GILGFVFTL-[Amidated]",
+            "nterm_acetylation;other_ptm",
+            "[Acetyl]-GILGFVFTL-[Amidated]",
         ),
         # Unlocalized summary -> ProForma 2.0 unlocalized prefix
         ("MMKL", "Met_ox", "met_ox", "[Oxidation]?MMKL"),

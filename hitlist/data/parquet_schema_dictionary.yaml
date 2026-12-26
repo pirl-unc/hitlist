@@ -921,6 +921,29 @@ fields:
     distinct_from:
       - measurement_unit
 
+  digestion_enzyme:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' for non-enzymatic-digest modalities; preserved digestion protease (e.g. Trypsin/P, Chymotrypsin, GluC, LysC) on bulk_proteomics observations (#1733)"
+    key_scope: fact_measurement
+    raw_views: [bulk_proteomics.parquet]
+    exported_views: [bulk_proteomics.parquet, observations/<modality>.parquet]
+    read_aliases: []
+    distinct_from:
+      - ms_prep_protocol
+
+  effector_tcr_name:
+    arrow_type: string
+    nullable: false
+    missingness: "Empty string '' when unreported or not a T-cell/TCR assay; human-readable TCR clone identifier (e.g. OT-I, DMF5, 1G4), kept strictly distinct from amino-acid tcr_alpha / tcr_beta sequences (#1733)"
+    key_scope: fact_measurement
+    raw_views: [tcell_immunogenicity.parquet]
+    exported_views: [tcell_immunogenicity.parquet, observations/<modality>.parquet]
+    read_aliases: []
+    distinct_from:
+      - tcr_alpha
+      - tcr_beta
+
 distinct_role_rules:
   - rule_id: quantitative_ms_sample_id_vs_fk
     fields: [sample_id, ms_sample_id]

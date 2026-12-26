@@ -27,6 +27,16 @@
   `hitlist/training_export.py`, and `hitlist/cli_export.py`: add `tcell_immunogenicity_path()`,
   auto-discover `<data_dir>/tcell_immunogenicity/training.parquet`, and add `--tcell-path` /
   `--no-tcell-immunogenicity` to `hitlist export training-corpus`.
+- [x] Fix `#1733` in `hitlist/training_export.py` & `hitlist/data/parquet_schema_dictionary.yaml`:
+  - Stream ~560k IEDB/CEDAR qualitative-only binding rows into
+    `observations/binding_and_stability.parquet` (`endpoint="qualitative_binding"`,
+    `unit="binary"`, `value=1.0/0.0`, zero overlap against quantitative rows, deterministic
+    study-level split, canonical ProForma PTMs & pre-resolved `mhc_ids`).
+  - Preserve `digestion_enzyme` directly on `observations/bulk_proteomics.parquet`.
+  - Keep `effector_tcr_name` separate from AA `tcr_alpha`/`tcr_beta` on
+    `observations/tcell_and_tcr.parquet`.
+- [x] Fix `#1734` strict HUPO-PSI ProForma 2.0 C-terminal hyphen syntax (`PEPTIDE-[Amidated]`)
+  alongside N-terminal (`[Acetyl]-PEPTIDE`) and unlocalized (`[Oxidation]?PEPTIDE`) prefixes.
 - [x] Add unit & regression tests, bump `hitlist/version.py` -> `2.211.0`, run `./develop.sh`,
   `./format.sh`, `./lint.sh`, and unit tests (`5,654` non-integration tests green), ship PR +
   clean-`main` green + PyPI deploy.
