@@ -534,11 +534,11 @@ options:
 
 ===== hitlist export --help =====
 usage: hitlist export [-h]
-                      {samples,peptide-counts,summary,alleles,data-alleles,mhc-elution,ms,observations,peptide-summary,binding,mhc-binding,cta-evidence,tissue-blacklist,bulk-proteomics,bulk,line-expression,training-corpus,counts}
+                      {samples,peptide-counts,summary,alleles,data-alleles,mhc-elution,ms,observations,peptide-summary,binding,mhc-binding,cta-evidence,tissue-blacklist,bulk-proteomics,bulk,line-expression,training-corpus,training-export,counts}
                       ...
 
 positional arguments:
-  {samples,peptide-counts,summary,alleles,data-alleles,mhc-elution,ms,observations,peptide-summary,binding,mhc-binding,cta-evidence,tissue-blacklist,bulk-proteomics,bulk,line-expression,training-corpus,counts}
+  {samples,peptide-counts,summary,alleles,data-alleles,mhc-elution,ms,observations,peptide-summary,binding,mhc-binding,cta-evidence,tissue-blacklist,bulk-proteomics,bulk,line-expression,training-corpus,training-export,counts}
     samples             DEPRECATED — use `hitlist samples`. Per-sample MS conditions table.
     peptide-counts      Count peptides per (species x class) or per (study x class x species).
     summary             DEPRECATED — use `hitlist export peptide-counts --by class`.
@@ -564,6 +564,10 @@ positional arguments:
                         processing assays, quantitative MS, samples, reference alleles, mappings,
                         RNA expression, bulk proteomics, and cross-modality lineage-grouped
                         splits).
+    training-export     Export the unified lossless 4-table native Arrow training contract
+                        (mhc_catalog.parquet, proteomes.parquet, observations/<modality>.parquet,
+                        contrasts.parquet, manifest.json) with pre-resolved mhc_ids FKs and zero
+                        export-time row caps (#1723-#1725).
     counts              DEPRECATED — use `hitlist export peptide-counts --by study`.
 
 options:
@@ -1324,6 +1328,31 @@ options:
   --include-contaminants
                         Keep MS rows flagged with is_potential_contaminant=True.
   --verify              Run verify_training_corpus() immediately after writing.
+
+===== hitlist export training-export --help =====
+usage: hitlist export training-export [-h] --output-dir OUTPUT_DIR [--corpus-dir CORPUS_DIR]
+                                      [--tcell-path TCELL_PATH] [--proteomes-path PROTEOMES_PATH]
+                                      [--species SPECIES] [--class {I,II,non-classical}]
+                                      [--split-fractions SPLIT_FRACTIONS] [--seed SEED] [--verify]
+
+options:
+  -h, --help            show this help message and exit
+  --output-dir OUTPUT_DIR, --out-dir OUTPUT_DIR, -o OUTPUT_DIR
+                        Destination directory for the 4-table training export and manifest.json.
+  --corpus-dir CORPUS_DIR
+                        Optional pre-built training_corpus directory to project directly (omits
+                        rebuilding splits when provided).
+  --tcell-path TCELL_PATH
+                        Optional explicit tcell_immunogenicity.parquet / training.parquet input.
+  --proteomes-path PROTEOMES_PATH
+                        Optional explicit host_protein_sequences.parquet input.
+  --species SPECIES     Target MHC species or 'all' when building from raw bundle (default: all).
+  --class {I,II,non-classical}
+                        Optional MHC class filter when building from raw bundle.
+  --split-fractions SPLIT_FRACTIONS
+                        Comma-separated train,val,test split fractions (default: 0.8,0.1,0.1).
+  --seed SEED           Deterministic lineage-grouped split seed when building from raw bundle.
+  --verify              Run verify_training_export() immediately after writing.
 
 ===== hitlist export counts --help =====
 usage: hitlist export counts [-h] [--source {iedb,cedar,merged,all}] [--output OUTPUT]

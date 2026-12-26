@@ -92,9 +92,25 @@ _METAVAR = r"[A-Z][A-Z0-9_]*(?: \[[A-Z0-9_]+ \.\.\.\])?"
 _REPEATED_METAVAR = re.compile(rf"(-{{1,2}}[\w-]+) ({_METAVAR}), (-{{1,2}}[\w-]+) \2")
 
 
+def _fold_section(section: str) -> str:
+    previous = section
+    while True:
+        folded = _REPEATED_METAVAR.sub(r"\1, \3 \2", previous)
+        if folded == previous:
+            return folded
+        previous = folded
+
+
 def _fold(text: str) -> str:
     folded = (" ".join(section.split()) for section in text.split("===== "))
-    return "\n".join(_REPEATED_METAVAR.sub(r"\1, \3 \2", section) for section in folded)
+    return "\n".join(_fold_section(section) for section in folded)
+
+
+def test_fold_handles_three_option_aliases():
+    assert (
+        _fold("--output-dir OUTPUT_DIR, --out-dir OUTPUT_DIR, -o OUTPUT_DIR")
+        == "--output-dir, --out-dir, -o OUTPUT_DIR"
+    )
 
 
 def test_cli_help_matches_snapshot(monkeypatch):

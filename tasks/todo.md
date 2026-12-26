@@ -1,5 +1,56 @@
 # Active Hitlist Tasks
 
+## #1723, #1724, #1725, #1727 (items 3-4), #1716 Unified lossless 4-table `training_export` contract (2.210.0)
+
+- [x] Implement `hitlist/training_export.py` (`SCHEMA_VERSION = 1`) exporting the canonical
+  4-table lossless contract + `manifest.json` with zero export-time row caps:
+  - `mhc_catalog.parquet`: pre-resolved once via `mhcseqs >= 2.63.0` (`resolve_ectodomain(...,
+    stalk_fallback=True, allow_default_dra=True)` + `binding_groove` 87 aa + `groove_surface`
+    100 aa), handling Class I, Class II heterodimers (including cis/trans DP/DQ pairing from
+    multi-allelic donor sets), non-classical (`HLA-E`/`G`/etc.), and verified mutants with
+    distinct `mhc_id` rows (`is_mutant=True`, never colliding with wild-type).
+  - `proteomes.parquet`: unified host + pathogen + processing-substrate reference proteins with
+    `sequence_length`, `gene_id`, `gene_name`, and UniProt/HPA `subcellular_localization`.
+  - `observations/<modality>.parquet`: 12 flat, identical-schema native typed Arrow Parquet
+    tables (zero `row_json`), readable directly as one unified PyArrow dataset:
+    `class1_elution_ms`, `class2_elution_ms`, `untyped_elution_ms`, `binding_and_stability`,
+    `tcell_and_tcr`, `antigen_processing`, `bulk_proteomics`, `yeast_display_binding`,
+    `nk_receptor_binding`, `quantitative_ms_abundance`, `ms_retention_time`, `ms_ion_mobility`.
+    Includes `mhc_ids: list<int32>`, `pmid: int64`, `reference_year: int32`,
+    `benchmark_partition`, `external_overlap_flags: list<string>`, `split` (`train`/`validation`/
+    `test`), `unseen_study_val: bool`, `line_key`, `parent_line_key`, `gene_id`,
+    `source_log2_tpm: float32`, physical covariates (`#1615`), full 10-axis MS protocol, APC
+    machinery, and T-cell/TCR/innate-receptor covariates (`#1722`/`#1616`) for instant
+    vectorized `pyarrow.compute.is_in` embargo filtering.
+  - `contrasts.parquet`: first-class paired contrasts (`apc_perturbation`, `dia_vs_dda`,
+    `dm_editing`, `cytokine_stimulation`, `proteasome_isoform`, `erap_allotype`) with verified
+    `obs_id_a`/`obs_id_b` FKs, `mhc_ids: list<int32>`, complete 10-axis `ms_*` protocol columns
+    (`#1727` item 3), and zero external raw-file dependencies or `_dia`/`_dda` string stripping.
+  - `manifest.json` + `verify_training_export()`: SHA-256 digests, schema validation, vectorized
+    FK verification, `100%` row conservation (`accepted + excluded == total`), and zero caps.
+- [x] Wire `hitlist export training-export` into `hitlist/cli_export.py`, regenerate
+  `tests/data/cli_help_snapshot.txt`, update `hitlist/data/parquet_schema_dictionary.yaml` and
+  `hitlist/schema_conventions.py`, and bump `hitlist/version.py` -> `2.210.0`.
+- [x] Add comprehensive tests in `tests/test_training_export_1723_1725.py` covering all 4 tables,
+  FK integrity, vectorized `pc.is_in` embargo filtering, Class II DP/DQ cis/trans expansion,
+  mutant separation, 100% conservation, `contrasts.parquet`, `source_log2_tpm`, live `mhcseqs`,
+  and CLI round-trip.
+- [x] Run live full-corpus end-to-end verification on `training_corpus/v13` (`21,997,700`
+  observations, `4,025,757` contrasts incl. `21,616` `dia_vs_dda` on `pxd051490`, `590`
+  `mhc_catalog` entries, `100%` row conservation, `2.04s` vectorized `pc.is_in` + temporal
+  embargo filtering across all 22M rows, `98.3%` `reference_year`, `5.76M` `source_log2_tpm`
+  matches, `99.99998%` typed MHC resolution, `99.0%` 10-axis MS acquisition/analyzer coverage on
+  `contrasts.parquet`).
+
+### Review (`#1723`–`#1725`, `#1727` items 3–4, `#1716`, `2.210.0`)
+- Live audit on `training_corpus/v13` caught and fixed `normalize_ms_acquisition_scheme("DDA",
+  "PEAKS_DIA_DDA_MS1_area")` preferring study-level `quant_method` over row-level `acquisition_mode`,
+  restoring all `21,616` within-sample `dia_vs_dda` pairs on `pxd051490_slp_dia_dda` without
+  any `_dia`/`_dda` string stripping.
+- Vectorized PyArrow embargo filtering (`pc.is_in` on `pmid` + `pc.greater_equal` on
+  `reference_year >= 2024`) over all `21,997,700` observations completed in **`2.04s`** (zero
+  `row_json`).
+
 ## #1711 & #1722 Negative-controlled CD8+ T-cell screens, antigen_origin, WT-mutant linkage, & #1616 writer fix (2.207.0)
 
 - [x] Fix `#1722` in `hitlist/tcell_immunogenicity.py`: unify row construction into a shared
