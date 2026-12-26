@@ -199,11 +199,11 @@ def test_worker_failure_reaps_children_and_preserves_published_output(tmp_path, 
     "available,cpus,requested,expected",
     [
         (None, 8, "2", False),
-        (59 * 1024**3, 8, "2", False),
-        (60 * 1024**3, 8, "2", True),
-        (64 * 1024**3, 1, "2", False),
-        (64 * 1024**3, 8, "1", False),
-        (64 * 1024**3, 8, "8", True),
+        (9 * 1024**3, 8, "2", False),
+        (10 * 1024**3, 8, "2", True),
+        (16 * 1024**3, 1, "2", False),
+        (16 * 1024**3, 8, "1", False),
+        (16 * 1024**3, 8, "8", True),
     ],
 )
 def test_source_worker_admission_preserves_headroom(
@@ -467,3 +467,320 @@ def test_cedar_mutation_claim_survives_early_and_parallel_dedup(tmp_path, monkey
         assert list(claimed.source) == ["iedb"]
         assert list(claimed.epitope_mutation_raw) == ["R175H"]
         assert list(claimed.cedar_parent_raw) == ["p53"]
+
+
+def test_macos_available_memory_includes_inactive_and_purgeable_pages(monkeypatch):
+    """#1737: macOS reclaimable memory must include inactive and purgeable pages."""
+    import subprocess
+
+    vm_stat_stdout = (
+        "Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
+        "Pages free:                                     1000.\n"
+        "Pages active:                                 400000.\n"
+        "Pages inactive:                               300000.\n"
+        "Pages speculative:                              2000.\n"
+        "Pages wired down:                             150000.\n"
+        "Pages purgeable:                                5000.\n"
+    )
+    monkeypatch.setattr(workers.sys, "platform", "darwin")
+    monkeypatch.setattr(workers.os, "sysconf", lambda _: 16384)
+    monkeypatch.setattr(
+        workers.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(args, 0, stdout=vm_stat_stdout),
+    )
+    assert workers._available_memory() == (1000 + 2000 + 300000 + 5000) * 16384
+
+
+@pytest.mark.parametrize(
+    "available_gib,cpus,file_mb,requested,expected",
+    [
+        (None, 8, 512, None, 1),
+        (16, 1, 512, None, 1),
+        (16, 8, 512, "1", 1),
+        (16, 8, 10, None, 1),  # below default 64 MiB chunk threshold
+        (6, 10, 10240, None, 3),  # busy 32 GiB laptop with ~6 GiB reclaimable
+        (16, 10, 10240, None, 8),  # default cap of 8 chunk workers
+        (32, 16, 10240, "12", 12),  # explicit override scales to 12
+        (3, 8, 10240, None, 1),  # tight memory falls back cleanly to serial
+    ],
+)
+def test_select_chunk_workers_scales_with_cpus_and_memory(
+    tmp_path, monkeypatch, available_gib, cpus, file_mb, requested, expected
+):
+    dummy = tmp_path / "dummy.csv"
+    dummy.write_text("h1\nh2\n")
+    real_stat = dummy.stat()
+
+    class _FakeStat:
+        st_size = file_mb * 1024**2
+        st_mode = real_stat.st_mode
+
+    monkeypatch.setattr(workers.Path, "stat", lambda self, *a, **kw: _FakeStat())
+    monkeypatch.setattr(workers.zipfile, "is_zipfile", lambda _: False)
+    monkeypatch.setattr(
+        workers,
+        "_available_memory",
+        lambda: None if available_gib is None else available_gib * 1024**3,
+    )
+    monkeypatch.setattr(workers, "_available_cpus", lambda: cpus)
+    monkeypatch.delenv("HITLIST_SCAN_WORKERS", raising=False)
+    monkeypatch.delenv("HITLIST_BUILD_WORKERS", raising=False)
+    monkeypatch.delenv("HITLIST_SCAN_CHUNK_MIN_MB", raising=False)
+    if requested is not None:
+        monkeypatch.setenv("HITLIST_SCAN_WORKERS", requested)
+    assert workers._select_chunk_workers(dummy) == expected
+
+
+@pytest.mark.parametrize("newline,bom,trailing_nl", [("\n", False, True), ("\r\n", True, False)])
+def test_plan_csv_chunks_handles_rfc4180_edge_cases_across_block_boundaries(
+    tmp_path, newline, bom, trailing_nl
+):
+    """#1737: byte-range planner must preserve exact rows + 1-based row numbers
+    across multiline quoted fields, escaped ``""``, CRLF, UTF-8 BOM, missing
+    trailing newline, and tiny read blocks that cut through quotes/CRLF.
+    """
+    import csv
+
+    from hitlist.scanner import _open_csv
+
+    path = tmp_path / "rfc4180.csv"
+    rows_in = [
+        _row("http://www.iedb.org/assay/1", 'line1\nline2 with "quotes"'),
+        _row("http://www.iedb.org/assay/2", 'escaped "" inside\r\nmultiline'),
+        _row("http://www.iedb.org/assay/3", "plain unicode café"),
+        _row("http://www.iedb.org/assay/4", "a\nb\nc"),
+        _row("http://www.iedb.org/assay/5", ""),
+        _row("http://www.iedb.org/assay/6", 'trailing ""quote""'),
+    ]
+    _write_tiny_iedb_csv(path, rows_in)
+    raw_text = path.read_text(encoding="utf-8")
+    if newline == "\r\n":
+        raw_text = raw_text.replace("\r\n", "\n").replace("\n", "\r\n")
+    if not trailing_nl:
+        raw_text = raw_text.rstrip("\r\n")
+    raw_bytes = (b"\xef\xbb\xbf" if bom else b"") + raw_text.encode("utf-8")
+    path.write_bytes(raw_bytes)
+
+    # Read reference serial rows.
+    with path.open("r", encoding="utf-8-sig", newline="") as handle:
+        reader = csv.reader(handle)
+        next(reader)
+        next(reader)
+        expected = list(enumerate(reader, 1))
+
+    # Exercise tiny block_bytes so block boundaries slice through "", \r\n, and quoted \n.
+    chunks, digest = workers._plan_csv_chunks(path, n_chunks=3, block_bytes=23)
+    assert chunks is not None
+    assert len(chunks) >= 2
+    assert digest["size_bytes"] == len(raw_bytes)
+
+    actual = []
+    for start_b, end_b, start_row in chunks:
+        reader, _, _, fh = _open_csv(path, byte_range=(start_b, end_b))
+        try:
+            for row_num, row in enumerate(reader, start_row):
+                actual.append((row_num, row))
+        finally:
+            fh.close()
+    assert actual == expected
+
+
+def test_plan_csv_chunks_falls_back_on_unclosed_quote_or_bare_cr(tmp_path):
+    unclosed = tmp_path / "unclosed.csv"
+    unclosed.write_bytes(b'cat1,cat2\nf1,f2\na,"unclosed\n')
+    chunks, _ = workers._plan_csv_chunks(unclosed, n_chunks=2, block_bytes=7)
+    assert chunks is None
+
+    bare_cr = tmp_path / "bare_cr.csv"
+    bare_cr.write_bytes(b"cat1,cat2\nf1,f2\na,b\rc,d\n")
+    chunks, _ = workers._plan_csv_chunks(bare_cr, n_chunks=2, block_bytes=7)
+    assert chunks is None
+
+
+def test_chunk_parallel_sources_match_serial_byte_for_byte_with_cross_chunk_and_cedar_dedup(
+    tmp_path, monkeypatch, capsys
+):
+    """#1737: chunk-parallel IEDB + CEDAR scan must produce byte-for-byte identical
+    MS/binding/other frames and contributor parquet vs serial mode, including:
+    - cross-chunk intra-source assay_copy duplicates in IEDB and CEDAR
+    - KnownAssayIndex persistence & early CEDAR duplicate redirection across chunks
+    - cross-chunk CEDAR duplicate of an early-skipped row (database_copy + assay_copy)
+    - CEDAR mutation claims surviving chunk-parallel early dedup
+    - non-empty binding + other partitions across chunks.
+    """
+    import csv
+
+    iedb_path = tmp_path / "iedb.csv"
+    cedar_path = tmp_path / "cedar.csv"
+
+    def _binding_row(iri: str, comment: str = ""):
+        r = _row(iri, comment)
+        r[22] = "purified MHC/competitive/fluorescence"
+        r[23] = "half maximal inhibitory concentration (IC50)"
+        return r
+
+    iedb_rows = [
+        _row("http://www.iedb.org/assay/100", "chunk0 winner"),
+        _row("http://www.iedb.org/assay/101", "chunk0 unique"),
+        _row("http://www.iedb.org/assay/102", "multiline\ncomment in chunk0"),
+        _binding_row("http://www.iedb.org/assay/200", "binding winner"),
+        _row("http://www.iedb.org/assay/103", "middle row"),
+        _row("http://www.iedb.org/assay/104", "middle row 2"),
+        _row("http://www.iedb.org/assay/100", "cross-chunk assay_copy of 100"),
+        _row("http://www.iedb.org/assay/100", "second copy in later chunk"),
+        _binding_row("http://www.iedb.org/assay/200", "cross-chunk binding assay_copy"),
+        _row("http://www.iedb.org/assay/105", "iedb-only tail"),
+        _row("", "blank iri row"),
+    ]
+    _write_tiny_iedb_csv(iedb_path, iedb_rows)
+
+    cedar_rows = [
+        _row("https://cedar.iedb.org/assay/100", "cedar early-skip first"),
+        _row("https://cedar.iedb.org/assay/101", "cedar mutation claim row"),
+        _row("https://cedar.iedb.org/assay/300", "cedar-only chunk0"),
+        _binding_row("https://cedar.iedb.org/assay/200", "cedar binding early-skip"),
+        _row("https://cedar.iedb.org/assay/301", "cedar-only middle"),
+        _row("https://cedar.iedb.org/assay/100", "cross-chunk dup of early-skipped 100"),
+        _row("https://cedar.iedb.org/assay/300", "cross-chunk dup of cedar-only 300"),
+        _row("https://cedar.iedb.org/assay/302", "cedar-only tail"),
+    ]
+    _write_tiny_iedb_csv(cedar_path, cedar_rows)
+    # Add CEDAR mutation columns on row index 1 (assay/101).
+    with cedar_path.open() as handle:
+        cat, fields, *raw_rows = csv.reader(handle)
+    width = len(fields)
+    with cedar_path.open("w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow([*cat, "Epitope", "Epitope"])
+        writer.writerow([*fields, "Mutation", "Molecule Parent"])
+        for i, r in enumerate(raw_rows):
+            writer.writerow(
+                r + [""] * (width - len(r)) + (["G12D", "KRAS"] if i == 1 else ["", ""])
+            )
+
+    paths = {"iedb": iedb_path, "cedar": cedar_path}
+
+    def _run(n_workers: int, tag: str):
+        monkeypatch.setenv("HITLIST_SCAN_WORKERS", str(n_workers))
+        monkeypatch.setenv("HITLIST_SCAN_CHUNK_MIN_MB", "0")
+        monkeypatch.setattr(workers, "_available_cpus", lambda: 8)
+        monkeypatch.setattr(workers, "_available_memory", lambda: 16 * 1024**3)
+        with ContributorCollector(
+            scratch_dir=tmp_path / f"scratch_{tag}",
+            max_scratch_bytes=64 * 1024**2,
+            min_free_bytes=0,
+        ) as collector:
+            scanned = workers.scan_sources(paths, collector)
+            assert collector.max_scratch_bytes == 64 * 1024**2
+            assert not list((tmp_path / f"scratch_{tag}").glob("hitlist-scan-*"))
+            frames = []
+            for p_idx, label in ((0, "MS"), (1, "binding"), (2, "other")):
+                tbls = [parts[p_idx] for _, parts in scanned if parts[p_idx] is not None]
+                if tbls:
+                    df = pa.concat_tables(tbls, promote_options=_CONCAT_PROMOTE_OPTIONS).to_pandas()
+                    df = _drop_duplicate_iris(df, label, provenance=collector)
+                    frames.append(df)
+                else:
+                    frames.append(pd.DataFrame())
+            collector.write(frames, tmp_path / f"{tag}.parquet")
+        return frames
+
+    serial_frames = _run(1, "chunk_serial")
+    capsys.readouterr()
+    chunk_frames = _run(3, "chunk_parallel")
+    out = capsys.readouterr().out
+    assert "chunk workers" in out
+
+    for sf, cf in zip(serial_frames, chunk_frames):
+        pd.testing.assert_frame_equal(sf, cf, check_categorical=False)
+    claimed = chunk_frames[0][chunk_frames[0]["epitope_mutation_raw"].ne("")]
+    assert list(claimed["source"]) == ["iedb"]
+    assert list(claimed["epitope_mutation_raw"]) == ["G12D"]
+    assert (tmp_path / "chunk_serial.parquet").read_bytes() == (
+        tmp_path / "chunk_parallel.parquet"
+    ).read_bytes()
+
+
+def test_chunk_parallel_scratch_exhaustion_falls_back_to_serial(tmp_path, monkeypatch, capsys):
+    """#1737: insufficient scratch budget in chunk workers falls back cleanly before import."""
+    paths = _sources(tmp_path, large=True)
+
+    def _run(n_workers: int, tag: str):
+        monkeypatch.setenv("HITLIST_SCAN_WORKERS", str(n_workers))
+        monkeypatch.setenv("HITLIST_SCAN_CHUNK_MIN_MB", "0")
+        monkeypatch.setattr(workers, "_available_cpus", lambda: 8)
+        monkeypatch.setattr(workers, "_available_memory", lambda: 16 * 1024**3)
+        with ContributorCollector(
+            scratch_dir=tmp_path / f"scratch_{tag}",
+            max_scratch_bytes=2 * 1024**2,
+            min_free_bytes=0,
+        ) as collector:
+            scanned = workers.scan_sources(paths, collector)
+            assert collector.max_scratch_bytes == 2 * 1024**2
+            tables = [parts[0] for _, parts in scanned if parts[0] is not None]
+            frame = pa.concat_tables(tables, promote_options=_CONCAT_PROMOTE_OPTIONS).to_pandas()
+            frame = _drop_duplicate_iris(frame, "MS", provenance=collector)
+            collector.write([frame], tmp_path / f"{tag}.parquet")
+        return frame
+
+    expected = _run(1, "chunk_cap_serial")
+    capsys.readouterr()
+    actual = _run(3, "chunk_cap_parallel")
+    assert "retrying" in capsys.readouterr().out
+    pd.testing.assert_frame_equal(actual, expected)
+    assert (tmp_path / "chunk_cap_serial.parquet").read_bytes() == (
+        tmp_path / "chunk_cap_parallel.parquet"
+    ).read_bytes()
+
+
+def test_parallel_aux_builds_write_staged_bulk_and_line_expression(tmp_path, monkeypatch):
+    """#1737: background aux workers activate staging and respect monkeypatch guards."""
+    from hitlist import builder
+    from hitlist.dataset import _stage, dataset_path
+    from hitlist.downloads import set_data_dir
+
+    data_root = tmp_path / "cache"
+    staging_dir = tmp_path / "staging"
+    data_root.mkdir()
+    staging_dir.mkdir()
+    set_data_dir(data_root)
+    monkeypatch.setenv("HITLIST_PARALLEL_AUX_BUILDS", "force")
+
+    # Outside staging -> never spawns background aux builds.
+    assert not builder._should_parallel_aux_builds({})
+
+    with _stage(staging_dir, data_root.absolute()):
+        assert builder._should_parallel_aux_builds({})
+        monkeypatch.setenv("HITLIST_PARALLEL_AUX_BUILDS", "0")
+        assert not builder._should_parallel_aux_builds({})
+        monkeypatch.setenv("HITLIST_PARALLEL_AUX_BUILDS", "force")
+
+        # Monkeypatched builders stay in-process so unit test stubs still work.
+        def _fake_bulk(verbose: bool = False):
+            df = pd.DataFrame({"granularity": ["protein"], "gene_symbol": ["TP53"]})
+            df.to_parquet(builder._bulk_proteomics_path(), index=False)
+            return df
+
+        def _fake_expr(verbose: bool = False):
+            df = pd.DataFrame({"line_key": ["HeLa"], "gene_name": ["TP53"], "tpm": [42.0]})
+            df.to_parquet(builder._line_expression_path(), index=False)
+            return df
+
+        monkeypatch.setattr(builder, "build_bulk_proteomics", _fake_bulk)
+        monkeypatch.setattr(builder, "build_line_expression", _fake_expr)
+        assert not builder._should_parallel_aux_builds({})
+
+    # Worker explicitly enters staging for the given staging_dir even when called outside _stage.
+    builder._build_aux_table_worker("bulk_proteomics", str(data_root), str(staging_dir))
+    builder._build_aux_table_worker("line_expression", str(data_root), str(staging_dir))
+    assert (staging_dir / "bulk_proteomics.parquet").is_file()
+    assert (staging_dir / "line_expression.parquet").is_file()
+    assert not (data_root / "bulk_proteomics.parquet").exists()
+    assert not (data_root / "line_expression.parquet").exists()
+    with _stage(staging_dir, data_root.absolute()):
+        assert dataset_path("bulk_proteomics.parquet", root=data_root) == (
+            staging_dir / "bulk_proteomics.parquet"
+        )
+        assert len(pd.read_parquet(dataset_path("bulk_proteomics.parquet", root=data_root))) == 1
+        assert len(pd.read_parquet(dataset_path("line_expression.parquet", root=data_root))) == 1

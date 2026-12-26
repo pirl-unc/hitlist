@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import array
+import hashlib
 import io
 import json
 import multiprocessing
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from bisect import bisect_left
 from pathlib import Path
 
@@ -23,11 +26,24 @@ from .provenance import (
     _record_prefix,
 )
 
+_MIB = 1024**2
 _GIB = 1024**3
 _RESULT_BYTES = 64 * 1024
 _PARTITIONS = ("ms", "binding", "other", "empty")
 _IRI_ORIGIN_RE = re.compile(r"^https?://[^/]+")
 _IEDB_OBS_PREFIX = f"observation:{_record_prefix('iedb')}"
+
+# Realistic worker memory budgets after #1222 chunked Arrow streaming (#1737).
+_WHOLE_SOURCE_HEADROOM_BYTES = 4 * _GIB
+_WHOLE_SOURCE_WORKER_MEM_BYTES = 3 * _GIB
+_CHUNK_HEADROOM_BYTES = int(1.5 * _GIB)
+_CHUNK_WORKER_MEM_BYTES = int(0.75 * _GIB)
+_CHUNK_SHARED_TABLE_CAP_BYTES = 2 * _GIB
+_DEFAULT_MAX_CHUNK_WORKERS = 8
+_DEFAULT_MIN_CHUNK_MB = 64
+_MIN_BYTES_PER_CHUNK = 16 * _MIB
+_MIN_CHUNK_QUOTA_BYTES = 256 * 1024
+_PLAN_BLOCK_BYTES = 32 * _MIB
 
 
 def _strip_iri_origin(iri: str) -> str:
@@ -141,6 +157,46 @@ class KnownAssayIndex:
 
         return cls(keys_out, rows_out, split_aids, fallback, split_fallback)
 
+    def save(self, directory: Path) -> int:
+        """Persist compact binary arrays + JSON metadata for chunk workers (#1737)."""
+        directory.mkdir(parents=True, exist_ok=True)
+        keys_path = directory / "keys.bin"
+        rows_path = directory / "rows.bin"
+        meta_path = directory / "meta.json"
+        with keys_path.open("wb") as handle:
+            self._keys.tofile(handle)
+        with rows_path.open("wb") as handle:
+            self._row_nums.tofile(handle)
+        meta = {
+            "n_keys": self._n,
+            "split_aids": sorted(self._split_aids),
+            "fallback": [[iri, bucket, pid] for (iri, bucket), pid in self._fallback.items()],
+            "split_fallback": sorted(self._split_fallback),
+        }
+        meta_path.write_text(json.dumps(meta) + "\n", encoding="utf-8")
+        return keys_path.stat().st_size + rows_path.stat().st_size + meta_path.stat().st_size
+
+    @classmethod
+    def load(cls, directory: Path) -> KnownAssayIndex:
+        """Reload an index written by :meth:`save` (#1737)."""
+        meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
+        n_keys = int(meta["n_keys"])
+        keys = array.array("Q")
+        rows = array.array("I")
+        if n_keys:
+            with (directory / "keys.bin").open("rb") as handle:
+                keys.fromfile(handle, n_keys)
+            with (directory / "rows.bin").open("rb") as handle:
+                rows.fromfile(handle, n_keys)
+        fallback = {(str(iri), int(bucket)): str(pid) for iri, bucket, pid in meta["fallback"]}
+        return cls(
+            keys,
+            rows,
+            {int(aid) for aid in meta["split_aids"]},
+            fallback,
+            {str(item) for item in meta["split_fallback"]},
+        )
+
     def lookup(self, iri: str, bucket: int) -> str | None:
         stripped = iri.strip()
         if not stripped:
@@ -238,14 +294,23 @@ def _available_memory():
             return available
         if sys.platform == "darwin":
             probe = subprocess.run(["vm_stat"], capture_output=True, text=True, check=True)
-            pages = {}
+            pages: dict[str, int] = {}
+            reclaimable_keys = {
+                "Pages free",
+                "Pages speculative",
+                "Pages inactive",
+                "Pages purgeable",
+            }
             for line in probe.stdout.splitlines():
                 name, separator, value = line.partition(":")
-                if separator and name in {"Pages free", "Pages speculative"}:
+                if separator and name in reclaimable_keys:
                     pages[name] = int(value.strip().rstrip("."))
-            return (pages["Pages free"] + pages.get("Pages speculative", 0)) * os.sysconf(
-                "SC_PAGE_SIZE"
-            )
+            return (
+                pages["Pages free"]
+                + pages.get("Pages speculative", 0)
+                + pages.get("Pages inactive", 0)
+                + pages.get("Pages purgeable", 0)
+            ) * os.sysconf("SC_PAGE_SIZE")
     except (OSError, ValueError, KeyError, IndexError, StopIteration, subprocess.SubprocessError):
         return None
     return None
@@ -274,22 +339,181 @@ def _available_cpus():
     return count
 
 
-def _admit_workers(sources):
-    requested = int(
-        os.environ.get("HITLIST_SCAN_WORKERS", os.environ.get("HITLIST_BUILD_WORKERS", "2"))
-    )
+def _requested_workers(*, default: int) -> int:
+    raw = os.environ.get("HITLIST_SCAN_WORKERS", os.environ.get("HITLIST_BUILD_WORKERS"))
+    requested = default if raw is None else int(raw)
     if requested < 1:
         raise ValueError("HITLIST_SCAN_WORKERS must be a positive integer")
+    return requested
+
+
+def _min_chunk_bytes() -> int:
+    raw = os.environ.get("HITLIST_SCAN_CHUNK_MIN_MB")
+    mb = _DEFAULT_MIN_CHUNK_MB if raw is None else float(raw)
+    if mb < 0:
+        raise ValueError("HITLIST_SCAN_CHUNK_MIN_MB must be nonnegative")
+    return int(mb * _MIB)
+
+
+def _admit_workers(sources):
+    requested = _requested_workers(default=2)
     if requested == 1 or len(sources) != 2 or _available_cpus() < 2:
         return False
     available = _available_memory()
     if available is None:
         return False
     try:
-        needed = 4 * _GIB + sum(max(28 * _GIB, 3 * path.stat().st_size) for _, path in sources)
+        needed = _WHOLE_SOURCE_HEADROOM_BYTES + sum(
+            max(_WHOLE_SOURCE_WORKER_MEM_BYTES, path.stat().st_size // 2) for _, path in sources
+        )
     except OSError:
         return False
     return available >= needed
+
+
+def _select_chunk_workers(path: Path) -> int:
+    """Select the safe chunk-worker count for one uncompressed CSV source (#1737)."""
+    cpus = _available_cpus()
+    requested = _requested_workers(default=min(cpus, _DEFAULT_MAX_CHUNK_WORKERS))
+    if requested <= 1 or cpus < 2:
+        return 1
+    try:
+        file_size = path.stat().st_size
+    except OSError:
+        return 1
+    min_chunk_bytes = _min_chunk_bytes()
+    if file_size == 0 or file_size < min_chunk_bytes or zipfile.is_zipfile(path):
+        return 1
+    available = _available_memory()
+    if available is None:
+        return 1
+    shared_table_bytes = min(_CHUNK_SHARED_TABLE_CAP_BYTES, file_size // 6)
+    free_for_workers = available - _CHUNK_HEADROOM_BYTES - shared_table_bytes
+    if free_for_workers < 2 * _CHUNK_WORKER_MEM_BYTES:
+        return 1
+    max_by_mem = int(free_for_workers // _CHUNK_WORKER_MEM_BYTES)
+    workers = min(requested, cpus, max_by_mem)
+    if min_chunk_bytes > 0:
+        workers = min(workers, max(1, file_size // _MIN_BYTES_PER_CHUNK))
+    return workers if workers >= 2 else 1
+
+
+def _plan_csv_chunks(
+    path: Path, n_chunks: int, *, block_bytes: int = _PLAN_BLOCK_BYTES
+) -> tuple[list[tuple[int, int, int]] | None, dict[str, str | int]]:
+    """Split an RFC-4180 two-header CSV into exact byte ranges + 1-based row starts (#1737).
+
+    Streams ``path`` once in ``block_bytes`` blocks with vectorized NumPy quote
+    parity and computes SHA-256 in the same pass so workers do not re-hash the
+    file. Returns ``(chunks, digest)`` where ``chunks`` is ``None`` if the file
+    contains an unclosed quote or bare unquoted ``\\r`` (signaling a safe serial
+    fallback).
+    """
+    import numpy as np
+
+    file_size = path.stat().st_size
+    hasher = hashlib.sha256()
+    if n_chunks < 2 or file_size == 0:
+        with path.open("rb") as handle:
+            while buf := handle.read(block_bytes):
+                hasher.update(buf)
+        return None, {"sha256": hasher.hexdigest(), "size_bytes": file_size}
+
+    parity = 0
+    header_newlines_seen = 0
+    data_start: int | None = None
+    data_rows_before = 0
+    targets: list[int] = []
+    target_idx = 0
+    current_start = 0
+    current_start_row = 1
+    chunks: list[tuple[int, int, int]] = []
+    pending_unquoted_cr = False
+    unsafe = False
+    block_start = 0
+
+    with path.open("rb") as handle:
+        while buf := handle.read(block_bytes):
+            hasher.update(buf)
+            if unsafe:
+                block_start += len(buf)
+                continue
+            if pending_unquoted_cr:
+                if buf[0] != 10:
+                    unsafe = True
+                    block_start += len(buf)
+                    continue
+                pending_unquoted_cr = False
+
+            arr = np.frombuffer(buf, dtype=np.uint8)
+            q_pos = np.flatnonzero(arr == 34)
+
+            if b"\r" in buf:
+                cr_pos = np.flatnonzero(arr == 13)
+                cr_idx = np.searchsorted(q_pos, cr_pos)
+                unquoted_cr = cr_pos[((cr_idx + parity) & 1) == 0]
+                if len(unquoted_cr):
+                    interior = unquoted_cr[unquoted_cr < len(arr) - 1]
+                    if len(interior) and bool(np.any(arr[interior + 1] != 10)):
+                        unsafe = True
+                        block_start += len(buf)
+                        continue
+                    if int(unquoted_cr[-1]) == len(arr) - 1:
+                        pending_unquoted_cr = True
+
+            nl_pos = np.flatnonzero(arr == 10)
+            if len(nl_pos):
+                idx = np.searchsorted(q_pos, nl_pos)
+                rec_nl = nl_pos[((idx + parity) & 1) == 0]
+            else:
+                rec_nl = nl_pos
+            parity ^= int(len(q_pos) & 1)
+
+            if len(rec_nl):
+                data_nl = rec_nl
+                if header_newlines_seen < 2:
+                    need_headers = 2 - header_newlines_seen
+                    if len(rec_nl) < need_headers:
+                        header_newlines_seen += len(rec_nl)
+                        data_nl = rec_nl[:0]
+                    else:
+                        h2_global = block_start + int(rec_nl[need_headers - 1])
+                        header_newlines_seen = 2
+                        data_start = h2_global + 1
+                        current_start = data_start
+                        current_start_row = 1
+                        payload_bytes = max(0, file_size - data_start)
+                        targets = [
+                            data_start + (payload_bytes * k) // n_chunks for k in range(1, n_chunks)
+                        ]
+                        target_idx = 0
+                        data_nl = rec_nl[need_headers:]
+
+                n_data = len(data_nl)
+                if n_data and data_start is not None:
+                    last_nl = int(data_nl[-1])
+                    while target_idx < len(targets):
+                        need = targets[target_idx] - block_start - 1
+                        if need > last_nl:
+                            break
+                        m = 0 if need <= 0 else int(np.searchsorted(data_nl, need, side="left"))
+                        cut_byte = block_start + int(data_nl[m]) + 1
+                        next_row = data_rows_before + m + 2
+                        if cut_byte > current_start and cut_byte < file_size:
+                            chunks.append((current_start, cut_byte, current_start_row))
+                            current_start = cut_byte
+                            current_start_row = next_row
+                        target_idx += 1
+                    data_rows_before += n_data
+
+            block_start += len(buf)
+
+    digest: dict[str, str | int] = {"sha256": hasher.hexdigest(), "size_bytes": file_size}
+    if unsafe or parity != 0 or pending_unquoted_cr or data_start is None:
+        return None, digest
+    if current_start < file_size:
+        chunks.append((current_start, file_size, current_start_row))
+    return chunks, digest
 
 
 class _QuotaSink(io.RawIOBase):
@@ -323,7 +547,18 @@ def _write_result(directory, result):
     (directory / "result.json").write_bytes(payload)
 
 
-def _worker(name, source, directory, quota, reserve, data_directory):
+def _worker(
+    name,
+    source,
+    directory,
+    quota,
+    reserve,
+    data_directory,
+    byte_range=None,
+    start_row_number=1,
+    source_digest=None,
+    known_assays_dir=None,
+):
     import pyarrow as pa
 
     from . import scanner
@@ -333,11 +568,24 @@ def _worker(name, source, directory, quota, reserve, data_directory):
     directory = Path(directory)
     set_data_dir(data_directory)
     scanner._tqdm = None
+    known_assays = (
+        KnownAssayIndex.load(Path(known_assays_dir)) if known_assays_dir is not None else None
+    )
     try:
         with ContributorCollector(
             scratch_dir=directory, max_scratch_bytes=quota, min_free_bytes=reserve
         ) as collector:
-            tables = list(_scan_source_tables(name, Path(source), collector))
+            tables = list(
+                _scan_source_tables(
+                    name,
+                    Path(source),
+                    collector,
+                    known_assays=known_assays,
+                    byte_range=byte_range,
+                    start_row_number=start_row_number,
+                    source_digest=source_digest,
+                )
+            )
             tables[-1] = pa.Table.from_pandas(tables[-1], preserve_index=False)
             remaining, written = [quota], []
             for partition, table in zip(_PARTITIONS, tables):
@@ -355,7 +603,12 @@ def _worker(name, source, directory, quota, reserve, data_directory):
                     writer.write_table(table)
                 written.append(partition)
             sources = collector._export_snapshot(directory / "graph.sqlite")
-            result = {"status": "success", "partitions": written, "sources": sources}
+            result = {
+                "status": "success",
+                "partitions": written,
+                "sources": sources,
+                "skipped_count": int(known_assays.skipped_count) if known_assays is not None else 0,
+            }
             collector._check_space(force=True)
             _write_result(directory, result)
     except BaseException as error:
@@ -402,6 +655,42 @@ def _stop_workers(jobs):
         process.close()
 
 
+def _validate_worker_output(directory: Path, name: str, source: Path) -> dict:
+    result = json.loads((directory / "result.json").read_text())
+    if (
+        result.get("status") != "success"
+        or set(result.get("sources", {})) != {name}
+        or result["sources"][name].get("path") != str(source)
+        or not set(result.get("partitions", ())) <= set(_PARTITIONS)
+        or "empty" not in result.get("partitions", ())
+        or len(result["partitions"]) != len(set(result["partitions"]))
+    ):
+        raise ValueError("Invalid source worker result")
+    expected_files = {"graph.sqlite", "result.json"} | {
+        f"{partition}.arrow" for partition in result["partitions"]
+    }
+    if {path.name for path in directory.iterdir()} != expected_files:
+        raise ValueError("Source worker file inventory differs from its result")
+    return result
+
+
+def _filter_cross_chunk_duplicates(table, dup_obs_prefixes: set[str]):
+    """Drop rows emitted by a later chunk whose assay IRI already appeared earlier (#1737)."""
+    if table is None or not dup_obs_prefixes or "provenance_id" not in table.column_names:
+        return table
+    import pyarrow as pa
+
+    pids = table.column("provenance_id").to_pylist()
+    keep = [
+        not (isinstance(pid, str) and pid.partition("|sample:")[0] in dup_obs_prefixes)
+        for pid in pids
+    ]
+    if all(keep):
+        return table
+    filtered = table.filter(pa.array(keep, type=pa.bool_()))
+    return filtered if filtered.num_rows > 0 else None
+
+
 def _parallel_sources(sources, provenance, quota, original_limit):
     import pyarrow as pa
 
@@ -444,21 +733,7 @@ def _parallel_sources(sources, provenance, quota, original_limit):
         parent_limit = original_limit - 4 * quota - 2 * _RESULT_BYTES
         for name, source in sources:
             directory = root / name
-            result = json.loads((directory / "result.json").read_text())
-            if (
-                result.get("status") != "success"
-                or set(result.get("sources", {})) != {name}
-                or result["sources"][name].get("path") != str(source)
-                or not set(result.get("partitions", ())) <= set(_PARTITIONS)
-                or "empty" not in result.get("partitions", ())
-                or len(result["partitions"]) != len(set(result["partitions"]))
-            ):
-                raise ValueError("Invalid source worker result")
-            expected_files = {"graph.sqlite", "result.json"} | {
-                f"{partition}.arrow" for partition in result["partitions"]
-            }
-            if {path.name for path in directory.iterdir()} != expected_files:
-                raise ValueError("Source worker file inventory differs from its result")
+            result = _validate_worker_output(directory, name, source)
             tables = []
             for partition in _PARTITIONS:
                 path = directory / f"{partition}.arrow"
@@ -482,11 +757,196 @@ def _parallel_sources(sources, provenance, quota, original_limit):
     return results
 
 
+def _parallel_chunked_source(name: str, source: Path, provenance, n_chunks: int, *, known_assays):
+    """Scan one large CSV across ``n_chunks`` byte-range workers (#1737)."""
+    import pandas as pd
+    import pyarrow as pa
+
+    from .builder import _CONCAT_PROMOTE_OPTIONS
+    from .downloads import data_dir
+
+    t0 = time.monotonic()
+    chunks, source_digest = _plan_csv_chunks(source, n_chunks)
+    if chunks is None or len(chunks) < 2:
+        return None
+    n_active = len(chunks)
+    original_limit = provenance.max_scratch_bytes
+
+    with (
+        graceful_sigterm_scope(),
+        tempfile.TemporaryDirectory(
+            prefix=f"hitlist-scan-{name}-", dir=provenance.scratch_dir
+        ) as temporary,
+    ):
+        root = Path(temporary)
+        known_assays_dir: Path | None = None
+        extra_bytes = 0
+        if known_assays is not None:
+            known_assays_dir = root / "known_assays"
+            extra_bytes = known_assays.save(known_assays_dir)
+
+        provenance._flush_payloads()
+        provenance._flush_edges()
+        provenance._flush_assays()
+        parent_used = provenance.db.execute("PRAGMA page_count").fetchone()[0] * 4096
+        free_budget = original_limit - parent_used - extra_bytes - n_active * _RESULT_BYTES
+        quota = (free_budget // (2 * n_active * 4096)) * 4096
+        if quota < _MIN_CHUNK_QUOTA_BYTES:
+            return None
+
+        parent_limit = (
+            original_limit - 2 * n_active * quota - extra_bytes - n_active * _RESULT_BYTES
+        )
+        provenance._set_scratch_limit(parent_limit)
+        print(
+            f"Scanning {name} ({source.name}) across {n_active} chunk workers "
+            f"(planned in {time.monotonic() - t0:.1f}s)..."
+        )
+        jobs = []
+        try:
+            try:
+                ctx = multiprocessing.get_context("spawn")
+                for idx, (start_byte, end_byte, start_row) in enumerate(chunks):
+                    directory = root / f"chunk-{idx:03d}"
+                    directory.mkdir()
+                    process = ctx.Process(
+                        target=_worker,
+                        args=(
+                            name,
+                            str(source),
+                            str(directory),
+                            quota,
+                            provenance.min_free_bytes,
+                            str(data_dir()),
+                            (start_byte, end_byte),
+                            start_row,
+                            source_digest,
+                            str(known_assays_dir) if known_assays_dir is not None else None,
+                        ),
+                    )
+                    process.start()
+                    jobs.append((process, directory))
+                try:
+                    _wait_workers(jobs)
+                except ProvenanceStorageError:
+                    return None
+            finally:
+                _stop_workers(jobs)
+
+            if known_assays_dir is not None and known_assays_dir.exists():
+                shutil.rmtree(known_assays_dir)
+                parent_limit += extra_bytes
+                provenance._set_scratch_limit(parent_limit)
+
+            source_scan_id = provenance.begin_scan()
+            part_lists: list[list[pa.Table]] = [[], [], []]
+            empty_schema = pd.DataFrame()
+            total_skipped = 0
+
+            for idx in range(n_active):
+                directory = root / f"chunk-{idx:03d}"
+                result = _validate_worker_output(directory, name, source)
+                total_skipped += int(result.get("skipped_count", 0))
+                chunk_tables: list[pa.Table | None] = []
+                for partition in _PARTITIONS:
+                    path = directory / f"{partition}.arrow"
+                    if partition not in result["partitions"]:
+                        chunk_tables.append(None)
+                        continue
+                    with path.open("rb") as handle:
+                        chunk_tables.append(pa.ipc.open_stream(handle).read_all())
+                    path.unlink()
+                chunk_empty = (
+                    chunk_tables[-1].to_pandas() if chunk_tables[-1] is not None else pd.DataFrame()
+                )
+                if len(chunk_empty.columns) >= len(empty_schema.columns):
+                    empty_schema = chunk_empty
+                parent_limit += quota
+                provenance._set_scratch_limit(parent_limit)
+                graph = directory / "graph.sqlite"
+                dup_record_ids = provenance._import_snapshot(
+                    graph,
+                    result["sources"],
+                    allow_same_source=True,
+                    chunk_scan_id=source_scan_id,
+                )
+                graph.unlink()
+                parent_limit += quota
+                provenance._set_scratch_limit(parent_limit)
+                dup_obs_prefixes = (
+                    {f"observation:{rid}" for rid in dup_record_ids} if dup_record_ids else set()
+                )
+                for p_idx in range(3):
+                    tbl = _filter_cross_chunk_duplicates(chunk_tables[p_idx], dup_obs_prefixes)
+                    if tbl is not None:
+                        part_lists[p_idx].append(tbl)
+        finally:
+            provenance._set_scratch_limit(original_limit)
+
+    merged: list[pa.Table | None] = []
+    for tables in part_lists:
+        if not tables:
+            merged.append(None)
+        elif len(tables) == 1:
+            merged.append(tables[0])
+        else:
+            merged.append(pa.concat_tables(tables, promote_options=_CONCAT_PROMOTE_OPTIONS))
+        tables.clear()
+    pa.default_memory_pool().release_unused()
+
+    n_ms = merged[0].num_rows if merged[0] is not None else 0
+    n_binding = merged[1].num_rows if merged[1] is not None else 0
+    n_other = merged[2].num_rows if merged[2] is not None else 0
+    elapsed = time.monotonic() - t0
+    if total_skipped:
+        print(
+            f"  {n_ms:,} MS + {n_binding:,} binding + {n_other:,} other assay rows from {name} "
+            f"(redirected {total_skipped:,} cross-source duplicates early; {elapsed:.1f}s)"
+        )
+    else:
+        print(
+            f"  {n_ms:,} MS + {n_binding:,} binding + {n_other:,} other assay rows from {name} "
+            f"({elapsed:.1f}s)"
+        )
+    return (merged[0], merged[1], merged[2], _owned_empty_schema(empty_schema))
+
+
 def scan_sources(paths, provenance):
     """Return deterministic source partitions with serial fallback before import."""
     from .builder import _scan_source_tables
 
     sources = [(name, Path(paths[name])) for name in ("iedb", "cedar") if name in paths]
+    chunk_workers = {name: _select_chunk_workers(path) for name, path in sources}
+    if any(n >= 2 for n in chunk_workers.values()):
+        results = []
+        known_assays = None
+        for name, path in sources:
+            n_chunks = chunk_workers[name]
+            chunk_result = None
+            if n_chunks >= 2:
+                chunk_result = _parallel_chunked_source(
+                    name,
+                    path,
+                    provenance,
+                    n_chunks,
+                    known_assays=known_assays if name == "cedar" else None,
+                )
+                if chunk_result is None:
+                    print(f"Chunk workers unavailable for {name}; retrying {name} scan serially.")
+            if chunk_result is not None:
+                tables = chunk_result[:3]
+                results.append((name, chunk_result))
+            else:
+                *tables, empty = _scan_source_tables(
+                    name, path, provenance, known_assays=known_assays if name == "cedar" else None
+                )
+                results.append((name, (*tables, _owned_empty_schema(empty))))
+            if name == "iedb" and len(sources) > 1:
+                known_assays = KnownAssayIndex.from_tables(*tables)
+            elif name == "cedar":
+                known_assays = None
+        return results
+
     original_limit = provenance.max_scratch_bytes
     quota = (original_limit - 2 * _RESULT_BYTES) // (5 * 4096) * 4096
     n_pages = provenance.db.execute("PRAGMA page_count").fetchone()[0]

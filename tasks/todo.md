@@ -1,5 +1,33 @@
 # Active Hitlist Tasks
 
+## #1737 Multi-core `mhc-bundle` build parallelization (2.212.0)
+
+- [x] Add RFC-4180-safe byte-range chunk scanning (`_BoundedBinaryStream`, `byte_range`,
+  `start_row_number`, `source_digest`) to `hitlist/scanner.py` and same-source chunk shard import
+  (`allow_same_source=True`, `chunk_scan_id` cross-chunk `assay_copy` reconciliation,
+  `register_source(..., digest=...)`) to `hitlist/provenance.py`.
+- [x] Upgrade `hitlist/_source_scan.py`:
+  - Fix macOS `_available_memory()` to include `Pages inactive` + `Pages purgeable` alongside
+    `Pages free` + `Pages speculative`.
+  - Replace obsolete pre-#1222 28 GiB/worker admission with chunk-streaming memory budgeting
+    (`_WHOLE_SOURCE_WORKER_MEM_BYTES = 3 GiB`, `_CHUNK_WORKER_MEM_BYTES = 0.75 GiB`), scaling up
+    to `N` chunk workers automatically.
+  - Add vectorized NumPy RFC-4180 `_plan_csv_chunks()` computing exact
+    `(start_byte, end_byte, start_row_number)` tuples + single-pass SHA-256 across multiline
+    quoted fields, escaped quotes, BOM, and CRLF (with safe serial fallback on unclosed quotes or
+    bare `\r`).
+  - Add `KnownAssayIndex.save()`/`load()` and `_parallel_chunked_source()` scanning large
+    IEDB/CEDAR CSVs across `N` parallel workers with per-worker Arrow IPC streams + per-worker
+    SQLite contributor shards + shared read-only `KnownAssayIndex` broadcast to CEDAR workers +
+    exact cross-chunk `assay_copy` dedup.
+- [x] Overlap `build_bulk_proteomics` and `build_line_expression` concurrently in staging right
+  after CSV scanning (hidden behind single-threaded dedup, proteome mapping, and parquet writes)
+  in `hitlist/builder.py`.
+- [x] Upstream `openvax/datacache#187` filed for CoW `clonefile`/`FICLONE` `.inputs-*` staging.
+- [x] Add unit & byte-for-byte parity tests in `tests/test_source_scan.py` (199/199 passed across
+  `test_source_scan`, `test_provenance`, `test_scanner`, `test_builder`); run `./develop.sh`,
+  `./format.sh`, `./lint.sh`, and unit gate, then ship PR + clean-`main` green + PyPI deploy.
+
 ## #1732 Kim 2014 IEDB dedup, unified ProForma 2.0 PTMs, & #1731 tcell auto-discovery (2.211.0)
 
 - [x] Fix `#1732` in `hitlist/kim2014.py`, `hitlist/model_training.py`, &
