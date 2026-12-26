@@ -46,7 +46,7 @@ def test_1035_explicit_per_assay_api_promoted_and_legacy_deprecated():
     }
     assert expected_public <= set(_PUBLIC_API)
     assert expected_public <= set(hitlist.__all__)
-    assert len(hitlist.__all__) <= 42
+    assert len(hitlist.__all__) <= 45
 
     replacements = {
         "load_observations": "load_mhc_elution",

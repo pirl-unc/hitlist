@@ -44,6 +44,7 @@ _PUBLIC_API: dict[str, str] = {
     "dataset_snapshot": ".dataset",
     "latest_bundle": ".dataset",
     "bundle_path": ".dataset",
+    "open_release": ".v2.release",
     "verify_package": ".observations",
     "is_offline": ".downloads",
     "set_offline": ".downloads",

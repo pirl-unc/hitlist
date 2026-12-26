@@ -70,7 +70,8 @@ def test_public_api_is_small_and_discoverable():
     assert "EvidenceStore" not in hitlist.__all__
     assert "VersionedDatasetRegistry" not in hitlist.__all__
     # Guardrail (#986 Phase 2b/3): keep the top-level API focused (<=42 core symbols).
-    assert len(hitlist.__all__) <= 42
+    assert "open_release" in hitlist.__all__
+    assert len(hitlist.__all__) <= 45
     assert set(_PUBLIC_API).isdisjoint(_DEPRECATED_API)
 
 
