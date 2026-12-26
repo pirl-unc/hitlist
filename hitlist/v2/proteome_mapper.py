@@ -38,7 +38,7 @@ import ahocorasick_rs
 import numpy as np
 import pyarrow as pa
 
-from ..proteome import ENSEMBL_CODING_GENE_BIOTYPES
+from ..proteome import DEFAULT_FLANK, ENSEMBL_CODING_GENE_BIOTYPES
 from ..subcellular_localization import (
     HpaSubcellularLookup,
     UniProtSubcellularLookup,
@@ -392,7 +392,7 @@ def map_peptides_fast(
     peptides_by_species: Mapping[str, Iterable[str]],
     proteins_table: pa.Table,
     *,
-    flank: int = 15,
+    flank: int = DEFAULT_FLANK,
     min_length: int = 7,
     max_workers: int = 8,
 ) -> pa.Table:
