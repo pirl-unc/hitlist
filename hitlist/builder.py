@@ -49,7 +49,10 @@ import contextlib
 import csv
 import hashlib
 import json
+import multiprocessing
+import os
 from collections.abc import Iterable
+from concurrent.futures import Future, ProcessPoolExecutor
 from pathlib import Path
 
 import pandas as pd
@@ -1268,11 +1271,21 @@ def build_mhc_bundle(
     )
 
 
-def _scan_source_tables(name, path, provenance, *, known_assays=None):
+def _scan_source_tables(
+    name,
+    path,
+    provenance,
+    *,
+    known_assays=None,
+    byte_range: tuple[int, int] | None = None,
+    start_row_number: int = 1,
+    source_digest: dict[str, str | int] | None = None,
+):
     """Stream-scan one source directly into partitioned Arrow Tables (#1222)."""
     from .scanner import scan_partitioned_tables
 
-    print(f"Scanning {name} ({path.name})...")
+    if byte_range is None:
+        print(f"Scanning {name} ({path.name})...")
     ms_table, binding_table, other_table, empty_schema, (n_ms, n_binding, n_other) = (
         scan_partitioned_tables(
             name,
@@ -1280,17 +1293,66 @@ def _scan_source_tables(name, path, provenance, *, known_assays=None):
             provenance=provenance,
             known_assays=known_assays,
             dictionary_columns=_SCAN_DICTIONARY_COLUMNS,
+            byte_range=byte_range,
+            start_row_number=start_row_number,
+            source_digest=source_digest,
         )
     )
-    skipped = getattr(known_assays, "skipped_count", 0) if known_assays is not None else 0
-    if skipped:
-        print(
-            f"  {n_ms:,} MS + {n_binding:,} binding + {n_other:,} other assay rows from {name} "
-            f"(redirected {skipped:,} cross-source duplicates early)"
-        )
-    else:
-        print(f"  {n_ms:,} MS + {n_binding:,} binding + {n_other:,} other assay rows from {name}")
+    if byte_range is None:
+        skipped = getattr(known_assays, "skipped_count", 0) if known_assays is not None else 0
+        if skipped:
+            print(
+                f"  {n_ms:,} MS + {n_binding:,} binding + {n_other:,} other assay rows from {name} "
+                f"(redirected {skipped:,} cross-source duplicates early)"
+            )
+        else:
+            print(
+                f"  {n_ms:,} MS + {n_binding:,} binding + {n_other:,} other assay rows from {name}"
+            )
     return (ms_table, binding_table, other_table, empty_schema)
+
+
+def _build_aux_table_worker(kind: str, data_directory: str, staging_directory: str) -> None:
+    """Build an independent bundle table inside the active staging directory (#1737)."""
+    from .dataset import _stage
+    from .downloads import set_data_dir
+
+    root = Path(data_directory).absolute()
+    set_data_dir(root)
+    with _stage(Path(staging_directory), root):
+        if kind == "bulk_proteomics":
+            build_bulk_proteomics(verbose=False)
+        elif kind == "line_expression":
+            build_line_expression(verbose=False)
+        else:
+            raise ValueError(f"Unknown auxiliary build target: {kind!r}")
+
+
+def _should_parallel_aux_builds(paths: dict[str, Path]) -> bool:
+    """Run bulk_proteomics + line_expression concurrently during large staged builds (#1737)."""
+    from ._source_scan import _available_cpus, _min_chunk_bytes
+    from .dataset import is_staging
+
+    mode = os.environ.get("HITLIST_PARALLEL_AUX_BUILDS", "auto").strip().lower()
+    if mode in {"0", "false", "no", "off"}:
+        return False
+    if not is_staging(root=data_dir()):
+        return False
+    # Preserve in-process monkeypatches used by unit tests.
+    if (
+        build_bulk_proteomics is not _ORIG_BUILD_BULK_PROTEOMICS
+        or build_line_expression is not _ORIG_BUILD_LINE_EXPRESSION
+    ):
+        return False
+    if mode == "force":
+        return True
+    if _available_cpus() < 2:
+        return False
+    total_bytes = 0
+    for p in paths.values():
+        with contextlib.suppress(OSError):
+            total_bytes += Path(p).stat().st_size
+    return total_bytes >= _min_chunk_bytes()
 
 
 def _build_observations(
@@ -1306,9 +1368,6 @@ def _build_observations(
     provenance,
 ):
     import pyarrow as pa
-
-    from .assays import ANNOTATION_COLUMNS, annotate_assays
-    from .provenance import contributors_path, file_digest
 
     # Buffer per-source partitions as pyarrow Tables, not pandas frames.
     # Two reasons:
@@ -1344,6 +1403,74 @@ def _build_observations(
                 binding_tables.append(binding_table)
             if other_table is not None:
                 other_tables.append(other_table)
+
+    # Start independent bulk_proteomics + line_expression builds right after
+    # multi-core CSV scanning so they overlap with single-threaded dedup,
+    # proteome mapping, and parquet writes without competing with scan workers (#1737).
+    aux_executor: ProcessPoolExecutor | None = None
+    aux_futures: dict[str, Future[None]] = {}
+    if _should_parallel_aux_builds(paths):
+        print(
+            "\nStarting background builds for bulk_proteomics.parquet and "
+            "line_expression.parquet..."
+        )
+        aux_executor = ProcessPoolExecutor(
+            max_workers=2, mp_context=multiprocessing.get_context("spawn")
+        )
+        root_str = str(data_dir())
+        stage_str = str(out_path.parent)
+        aux_futures["bulk_proteomics"] = aux_executor.submit(
+            _build_aux_table_worker, "bulk_proteomics", root_str, stage_str
+        )
+        aux_futures["line_expression"] = aux_executor.submit(
+            _build_aux_table_worker, "line_expression", root_str, stage_str
+        )
+
+    try:
+        return _finish_build_observations(
+            paths=paths,
+            out_path=out_path,
+            binding_out=binding_out,
+            with_flanking=with_flanking,
+            proteome_release=proteome_release,
+            force=force,
+            fetch_missing_proteomes=fetch_missing_proteomes,
+            use_uniprot_search=use_uniprot_search,
+            build_mappings=build_mappings,
+            provenance=provenance,
+            ms_tables=ms_tables,
+            binding_tables=binding_tables,
+            other_tables=other_tables,
+            empty_schema=empty_schema,
+            aux_futures=aux_futures,
+        )
+    finally:
+        if aux_executor is not None:
+            aux_executor.shutdown(wait=True, cancel_futures=True)
+
+
+def _finish_build_observations(
+    *,
+    paths,
+    out_path,
+    binding_out,
+    with_flanking,
+    proteome_release,
+    force,
+    fetch_missing_proteomes,
+    use_uniprot_search,
+    build_mappings,
+    provenance,
+    ms_tables,
+    binding_tables,
+    other_tables,
+    empty_schema,
+    aux_futures,
+):
+    import pyarrow as pa
+
+    from .assays import ANNOTATION_COLUMNS, annotate_assays
+    from .provenance import contributors_path, file_digest
 
     stab_df = pd.DataFrame()
     if "netmhcstabpan" in paths:
@@ -1848,13 +1975,29 @@ def _build_observations(
             stored["observations"] = _obs_fingerprint()
             meta_p.write_text(json.dumps(stored, indent=2, default=str) + "\n")
 
-    # --- Bulk proteomics index (non-MHC shotgun MS) ---
-    print("\nBuilding bulk_proteomics.parquet ...")
-    bulk_df = build_bulk_proteomics(verbose=True)
+    # --- Bulk proteomics + line-expression indexes ---
+    if aux_futures:
+        print("\nAwaiting background bulk_proteomics.parquet and line_expression.parquet builds...")
+        aux_futures["bulk_proteomics"].result()
+        aux_futures["line_expression"].result()
+        bulk_path = _bulk_proteomics_path()
+        line_expr_path = _line_expression_path()
+        bulk_df = pd.read_parquet(bulk_path)
+        line_expr_df = pd.read_parquet(line_expr_path)
+        print(
+            f"  bulk_proteomics: {len(bulk_df):,} rows "
+            f"({bulk_path.stat().st_size / 1e6:.1f} MB) → {bulk_path}"
+        )
+        print(
+            f"  line_expression: {len(line_expr_df):,} rows "
+            f"({line_expr_path.stat().st_size / 1e6:.1f} MB) → {line_expr_path}"
+        )
+    else:
+        print("\nBuilding bulk_proteomics.parquet ...")
+        bulk_df = build_bulk_proteomics(verbose=True)
 
-    # --- Line-expression index (per-line RNA / transcript TPM) ---
-    print("\nBuilding line_expression.parquet ...")
-    line_expr_df = build_line_expression(verbose=True)
+        print("\nBuilding line_expression.parquet ...")
+        line_expr_df = build_line_expression(verbose=True)
 
     summary_paths = write_bundle_summary_tables(
         obs,
@@ -3227,3 +3370,7 @@ def _add_flanking(
     )
 
     return obs
+
+
+_ORIG_BUILD_BULK_PROTEOMICS = build_bulk_proteomics
+_ORIG_BUILD_LINE_EXPRESSION = build_line_expression

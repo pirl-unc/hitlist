@@ -322,10 +322,22 @@ class ContributorCollector:
     def __exit__(self, exc_type, error, traceback):
         self._close()
 
-    def register_source(self, dataset: str, path: Path, *, description=""):
+    def register_source(
+        self,
+        dataset: str,
+        path: Path,
+        *,
+        description="",
+        digest: Mapping[str, str | int] | None = None,
+    ):
+        resolved_digest = (
+            {"sha256": str(digest["sha256"]), "size_bytes": int(digest["size_bytes"])}
+            if digest is not None
+            else file_digest(path)
+        )
         snapshot = {
             "path": str(path),
-            **file_digest(path),
+            **resolved_digest,
             "upstream_description": description,
             "locator_basis": "ingested_csv_logical_data_row_1_based",
             "upstream_record_locator_status": (
@@ -528,10 +540,37 @@ class ContributorCollector:
         (Path(self._temporary.name) / "records.sqlite").replace(path)
         return self.sources
 
-    def _import_snapshot(self, path, sources):
-        """Merge a private source worker's graph without changing public identities."""
-        if self.sources.keys() & sources.keys():
-            raise ValueError("Contributor snapshot repeats a source namespace")
+    def _import_snapshot(
+        self,
+        path,
+        sources,
+        *,
+        allow_same_source: bool = False,
+        chunk_scan_id: int | None = None,
+    ) -> list[str]:
+        """Merge a private source worker's graph without changing public identities.
+
+        When ``chunk_scan_id`` is provided (chunk-parallel scanning of a single
+        source, #1737), reconciles ``captured.assays`` against already-imported
+        chunks under ``chunk_scan_id``: any assay IRI already seen in an earlier
+        chunk is redirected to the earlier chunk's winning ``record_id`` with
+        ``assay_copy`` (replacing its chunk-local outgoing edges) and its
+        ``record_id`` is returned so the caller can drop its emitted table rows.
+        """
+        overlap = self.sources.keys() & sources.keys()
+        if overlap:
+            if not allow_same_source:
+                raise ValueError("Contributor snapshot repeats a source namespace")
+            for name in overlap:
+                cur = self.sources[name]
+                inc = sources[name]
+                if (cur.get("sha256"), cur.get("size_bytes")) != (
+                    inc.get("sha256"),
+                    inc.get("size_bytes"),
+                ):
+                    raise ValueError(
+                        f"Contributor chunk snapshot digest mismatch for source {name!r}"
+                    )
         db = self._require_db()
         self._flush_payloads()
         self._flush_edges()
@@ -539,6 +578,8 @@ class ContributorCollector:
         self._assay_bitset = None
         db.commit()
         self._execute("ATTACH DATABASE ? AS captured", (str(path),))
+        dup_record_ids: list[str] = []
+        created_temp = False
         try:
             next_block = self._execute(
                 "SELECT COALESCE(MAX(id) + 1, 0) FROM captured.payload_blocks"
@@ -553,9 +594,52 @@ class ContributorCollector:
                 "byte_offset, byte_length, pmid FROM captured.records",
                 (self._block_id,),
             )
-            self._execute(
-                "INSERT INTO edges SELECT source, target, relation, label FROM captured.edges"
-            )
+            if chunk_scan_id is not None:
+                cross_chunk_dups = self._execute(
+                    "SELECT ca.record_id, pa.record_id "
+                    "FROM captured.assays ca "
+                    "JOIN assays pa ON pa.scan_id = ? AND pa.iri = ca.iri",
+                    (chunk_scan_id,),
+                ).fetchall()
+                self._execute(
+                    "INSERT OR IGNORE INTO assays SELECT ?, iri, record_id FROM captured.assays",
+                    (chunk_scan_id,),
+                )
+                if cross_chunk_dups:
+                    dup_record_ids = [dup_id for dup_id, _ in cross_chunk_dups]
+                    self._execute(
+                        "CREATE TEMP TABLE IF NOT EXISTS _hitlist_chunk_dups "
+                        "(record_id TEXT PRIMARY KEY) WITHOUT ROWID"
+                    )
+                    created_temp = True
+                    self._execute("DELETE FROM temp._hitlist_chunk_dups")
+                    self._executemany(
+                        "INSERT INTO temp._hitlist_chunk_dups VALUES (?)",
+                        [(dup_id,) for dup_id in dup_record_ids],
+                    )
+                    self._execute(
+                        "INSERT INTO edges "
+                        "SELECT e.source, e.target, e.relation, e.label "
+                        "FROM captured.edges e "
+                        "LEFT JOIN temp._hitlist_chunk_dups d ON d.record_id = e.source "
+                        "WHERE d.record_id IS NULL"
+                    )
+                    self._executemany(
+                        "INSERT INTO edges VALUES (?, ?, ?, '')",
+                        [
+                            (dup_id, winner_id, RELATIONS["assay_copy"])
+                            for dup_id, winner_id in cross_chunk_dups
+                        ],
+                    )
+                else:
+                    self._execute(
+                        "INSERT INTO edges SELECT source, target, relation, label "
+                        "FROM captured.edges"
+                    )
+            else:
+                self._execute(
+                    "INSERT INTO edges SELECT source, target, relation, label FROM captured.edges"
+                )
             db.commit()
             self._block_id += next_block
             self.sources.update(sources)
@@ -564,10 +648,15 @@ class ContributorCollector:
             # The enclosing build discards this graph and never publishes it.
             with contextlib.suppress(sqlite3.Error):
                 db.rollback()
+                if created_temp:
+                    db.execute("DROP TABLE IF EXISTS temp._hitlist_chunk_dups")
                 db.execute("DETACH DATABASE captured")
             raise
         else:
+            if created_temp:
+                db.execute("DROP TABLE IF EXISTS temp._hitlist_chunk_dups")
             db.execute("DETACH DATABASE captured")
+        return dup_record_ids
 
     def observe(self, record_id: str, sample_label="") -> str:
         node = f"observation:{record_id}"

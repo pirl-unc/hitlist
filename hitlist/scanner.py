@@ -418,8 +418,46 @@ def _parse_float(value: str) -> float:
         return float("nan")
 
 
-def _open_csv(path: Path):
+class _BoundedBinaryStream(io.RawIOBase):
+    """Read-only binary slice over ``[start_offset, end_offset)`` of an open file (#1737)."""
+
+    def __init__(self, raw_fh, start_offset: int, end_offset: int):
+        self._fh = raw_fh
+        self._start = start_offset
+        self._end = end_offset
+        self._pos = start_offset
+        self._fh.seek(start_offset)
+
+    def readable(self) -> bool:
+        return True
+
+    def tell(self) -> int:
+        return self._pos - self._start
+
+    def readinto(self, b) -> int:
+        remaining = self._end - self._pos
+        if remaining <= 0:
+            return 0
+        view = memoryview(b)
+        if len(view) > remaining:
+            view = view[:remaining]
+        n = self._fh.readinto(view)
+        if n is None or n <= 0:
+            return 0
+        self._pos += n
+        return n
+
+    def close(self) -> None:
+        try:
+            self._fh.close()
+        finally:
+            super().close()
+
+
+def _open_csv(path: Path, *, byte_range: tuple[int, int] | None = None):
     if zipfile.is_zipfile(path):
+        if byte_range is not None:
+            raise ValueError(f"{path}: byte_range chunk scanning requires an uncompressed CSV")
         with zipfile.ZipFile(path) as archive:
             members = [member for member in archive.infolist() if not member.is_dir()]
             if len(members) != 1 or members[0].filename != "mhc_ligand_full.csv":
@@ -434,6 +472,15 @@ def _open_csv(path: Path):
     try:
         reader = csv.reader(fh)
         cols = _resolve_columns(next(reader, []), next(reader, []))
+        if byte_range is not None:
+            start_byte, end_byte = byte_range
+            fh.close()
+            raw_fh = open(path, "rb", buffering=0)  # noqa: SIM115
+            bounded = _BoundedBinaryStream(raw_fh, start_byte, end_byte)
+            buf_fh = io.BufferedReader(bounded, buffer_size=1024 * 1024)
+            fh = io.TextIOWrapper(buf_fh, encoding="utf-8", newline="")
+            reader = csv.reader(fh)
+            total = max(0, end_byte - start_byte)
         return reader, cols, total, fh
     except BaseException:
         fh.close()
@@ -845,6 +892,9 @@ def scan_partitioned_tables(
     known_assays=None,
     dictionary_columns: frozenset[str] = frozenset(),
     chunk_size: int = DEFAULT_SCAN_CHUNK_SIZE,
+    byte_range: tuple[int, int] | None = None,
+    start_row_number: int = 1,
+    source_digest: dict[str, str | int] | None = None,
 ):
     """Stream-scan one IEDB/CEDAR source directly into partitioned PyArrow Tables (#1222).
 
@@ -852,6 +902,10 @@ def scan_partitioned_tables(
     into compact dictionary-encoded PyArrow arrays and clears the Python buffers
     so peak scan memory stays bounded to one chunk rather than holding all 6M+
     rows in Python structures.
+
+    When ``byte_range=(start_byte, end_byte)`` and ``start_row_number`` are
+    provided (#1737), scans only that exact RFC-4180 byte slice while preserving
+    true 1-based physical ``row_number`` provenance identities.
 
     Returns ``(ms_table, binding_table, other_table, empty_schema, (n_ms, n_binding, n_other))``.
     """
@@ -867,6 +921,9 @@ def scan_partitioned_tables(
         source_name=source_name,
         dictionary_columns=dictionary_columns,
         chunk_size=chunk_size,
+        byte_range=byte_range,
+        start_row_number=start_row_number,
+        source_digest=source_digest,
     )
 
 
@@ -887,6 +944,9 @@ def _scan_sources_core(
     source_name: str | None = None,
     dictionary_columns: frozenset[str] = frozenset(),
     chunk_size: int = DEFAULT_SCAN_CHUNK_SIZE,
+    byte_range: tuple[int, int] | None = None,
+    start_row_number: int = 1,
+    source_digest: dict[str, str | int] | None = None,
 ):
     # ── Deprecation / migration for human_only ────────────────────────────
     if human_only is not None:
@@ -1069,8 +1129,8 @@ def _scan_sources_core(
             continue
         dataset = "iedb" if iedb_path is not None and source_path == Path(iedb_path) else "cedar"
         if provenance is not None:
-            provenance.register_source(dataset, source_path)
-        reader, c, source_bytes, fh = _open_csv(source_path)
+            provenance.register_source(dataset, source_path, digest=source_digest)
+        reader, c, source_bytes, fh = _open_csv(source_path, byte_range=byte_range)
         material_positions = material_indices(c)
         max_column = max(c.values())
         i_iri = c["assay_iri"]
@@ -1174,9 +1234,9 @@ def _scan_sources_core(
             else None
         )
         last_bytes = 0
-        next_update = 4096
+        next_update = start_row_number + 4096
         try:
-            for row_number, row in enumerate(reader, 1):
+            for row_number, row in enumerate(reader, start_row_number):
                 if pbar is not None and tell is not None and row_number >= next_update:
                     next_update = row_number + 4096
                     now = tell()
