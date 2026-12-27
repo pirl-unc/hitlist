@@ -1180,3 +1180,138 @@ def test_qms_technical_replicate_separates_sample_ids_1773(tmp_path: Path) -> No
     assert ms.num_rows == 2
     assert len(set(ms.column("sample_id").to_pylist())) == 2
     assert set(ms.column("lod_value").to_pylist()) == {10.0, 25.0}
+
+
+def test_v2_alkylation_tcell_pmid_and_contrast_censoring_1757_1771(tmp_path: Path) -> None:
+    """#1757 & #1771 in Hitlist v2 (SCHEMA_VERSION=4): strict PMIDs, unalkylated, T-cell delivery/class, censored contrasts."""
+    empty_bundle = tmp_path / "empty_bundle"
+    empty_bundle.mkdir()
+
+    # 1. Malformed PMID ("5.6") rejected in build_v2_release (#1757)
+    bad_qms = tmp_path / "bad_pmid_qms.parquet"
+    pd.DataFrame(
+        [
+            {
+                "dataset_id": "ds_bad",
+                "pmid": "5.6",
+                "peptide": "SLYNTVATL",
+                "measured_pool": "mhc_elution",
+            }
+        ]
+    ).to_parquet(bad_qms, index=False)
+    with pytest.raises(ValueError, match="Invalid PMID"):
+        build_v2_release(
+            tmp_path / "rel_bad_pmid",
+            bundle_dir=empty_bundle,
+            quantitative_ms_path=bad_qms,
+            proteome_sources=[],
+            mhc_catalog=_FakeMhcCatalog(),
+            verify=True,
+            verbose=False,
+        )
+
+    # 2. Unalkylated qMS + left/right-censored KO contrasts + preformed_pmhc_multimer T-cell (#1771)
+    qms_path = tmp_path / "qms_1771.parquet"
+    pd.DataFrame(
+        [
+            {
+                "dataset_id": "ds_ko",
+                "study_label": "KO2024",
+                "pmid": 990177,
+                "reference_year": 2024,
+                "species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_alleles": "HLA-A*02:01",
+                "measured_pool": "mhc_elution",
+                "peptide": "SLYNTVATL",
+                "condition_id": "wt",
+                "control_condition_id": "",
+                "biological_replicate": "rep1",
+                "quantitative_value": 1000.0,
+                "measurement_unit": "arbitrary_intensity",
+                "quantity_scale": "raw",
+                "value_status": "observed",
+                "lod_value": 10.0,
+                "lod_basis": "empirical_run_min",
+                "acquisition_mode": "DDA",
+                "alkylation_state": "unalkylated",
+            },
+            {
+                "dataset_id": "ds_ko",
+                "study_label": "KO2024",
+                "pmid": 990177,
+                "reference_year": 2024,
+                "species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_alleles": "HLA-A*02:01",
+                "measured_pool": "mhc_elution",
+                "peptide": "SLYNTVATL",
+                "condition_id": "b2m_ko",
+                "control_condition_id": "wt",
+                "biological_replicate": "rep1",
+                "quantitative_value": None,
+                "measurement_unit": "arbitrary_intensity",
+                "quantity_scale": "raw",
+                "value_status": "missing",
+                "lod_value": 10.0,
+                "lod_basis": "empirical_run_min",
+                "acquisition_mode": "DDA",
+                "alkylation_state": "unalkylated",
+            },
+        ]
+    ).to_parquet(qms_path, index=False)
+
+    tcell_path = tmp_path / "tcell_1771.parquet"
+    pd.DataFrame(
+        [
+            {
+                "example_id": "tc_multimer",
+                "peptide": "SLYNTVATL",
+                "target_value": True,
+                "antigen_delivery": "preformed_pmhc_multimer",
+                "antigen_delivery_mode": "exogenous_peptide",
+                "reported_mhc_class": "",
+                "coreceptor": "CD8",
+                "reference_pmid": "990178",
+                "is_predicted_restriction": False,
+            },
+            {
+                "example_id": "tc_cd4_pred",
+                "peptide": "GILGFVFTL",
+                "target_value": False,
+                "antigen_delivery": "exogenous_peptide",
+                "antigen_delivery_mode": "exogenous_peptide",
+                "reported_mhc_class": "",
+                "coreceptor": "CD4",
+                "reference_pmid": "990179",
+                "is_predicted_restriction": True,
+            },
+        ]
+    ).to_parquet(tcell_path, index=False)
+
+    out_dir = tmp_path / "rel_1771"
+    manifest = build_v2_release(
+        out_dir,
+        bundle_dir=empty_bundle,
+        quantitative_ms_path=qms_path,
+        tcell_path=tcell_path,
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    assert manifest["schema_version"] == 4
+    rel = hitlist.open_release(out_dir, verify_hashes=True)
+    s_df = rel.samples.to_pandas()
+    qms_s = s_df[s_df["dataset_id"] == "ds_ko"]
+    assert set(qms_s["ms_alkylation_state"].tolist()) == {"unalkylated"}
+
+    tc_s = s_df[s_df["processing_pathway"] == "tcell_immunogenicity"]
+    assert "preformed_pmhc_multimer" in set(tc_s["delivery_mode"].tolist())
+    assert set(tc_s["mhc_class"].tolist()) == {"I", "II"}
+    assert set(tc_s["has_predicted_restriction"].tolist()) == {False, True}
+
+    (ctr,) = rel.contrasts().to_pylist()
+    assert ctr["fc_censor_status"] == "left_censored"
+    assert ctr["delta_unit"] == "presence_delta"
+    assert ctr["target_log2_fc"] == pytest.approx(-6.643856, rel=1e-4)

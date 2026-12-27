@@ -1,5 +1,53 @@
 # Active Hitlist Tasks
 
+## #1775, #1771, #1756, #1757: v2 Upgrade Preflight & Export Data-Quality Cluster (2.216.0)
+
+- [x] **#1775 (`hitlist/v2/release.py`, `hitlist/v2/collate.py`)**:
+  - Update `_validate_destination()` to allow replacing complete, SHA-256-verified Hitlist v2
+    releases from older schema versions (`1 <= schema_version <= SCHEMA_VERSION`) while still
+    rejecting symlinks, unrelated files, tampered hashes, partial directories, or non-Hitlist
+    formats.
+  - Preflight `_validate_destination()` and sibling `.writer.lock` at the start of
+    `build_v2_release()` so invalid targets fail in <50 ms before reading source tables.
+- [x] **#1756 (`hitlist/training_export.py`)**:
+  - Fix `_stream_bulk_proteomics()` when all abundance scales (`log2_intensity`,
+    `abundance_log2_normalized`, `abundance_percentile`) are missing/null: emit `value=null`,
+    `unit=""`, `qualifier=""`, `value_status="missing"` (honoring reliable non-observed source
+    status when present; preserving measured `0.0` as observed with its exact unit and `=`).
+- [x] **#1757 (`hitlist/training_export.py`, `hitlist/v2/collate.py`)**:
+  - Add exact identifier parser `parse_pmid()` accepting only positive integers, exact integral
+    floats (`<= 2^53`), exact decimal integer strings (and pandas `^\d+\.0+$`), mapping absence
+    (`None`/`pd.NA`/`NaN`/blank) to `None`, and raising `ValueError` on booleans, fractions
+    (`5.6`), zero/negative IDs, and malformed strings.
+  - Replace every PMID `_opt_int` site in both `hitlist/training_export.py` and
+    `hitlist/v2/collate.py` with `parse_pmid()`.
+- [x] **#1771 (`hitlist/training_export.py`, `hitlist/v2/schema.py`, `hitlist/v2/collate.py`)**:
+  - **Item 1 (Alkylation):** Fix `normalize_ms_alkylation_state()` to pass through `"unalkylated"`
+    and map `{"unmodified", "no_alkylation"}` -> `"unalkylated"` (distinct from
+    `"open_cysteinylation"`), fixing both `training_export.py` and Hitlist v2 (`111,836` explicit
+    `"unalkylated"` qMS rows recovered).
+  - **Item 2 (Flanks):** Add `_PeptideFlankLookup` in `training_export.py` from
+    `peptide_mappings.parquet` and populate `source_n`/`source_c`/`n_terminus`/`c_terminus` on
+    `quantitative_ms_abundance`, `bulk_proteomics`, `tcell_and_tcr`, and `contrasts.parquet`.
+  - **Item 3 (T-cell delivery/splits/MHC):** Read `antigen_delivery` before `antigen_delivery_mode`
+    in both `training_export.py` and `hitlist/v2/collate.py` (preserving `51,970`
+    `preformed_pmhc_multimer` rows); assign deterministic PMID/study-grouped splits in
+    `training_export.py` when `split_partition` is absent; fall back `mhc_allele_set` ->
+    `mhc_allele` -> `host_mhc_genotype` (non-predicted) and infer `mhc_class` from `coreceptor`
+    (`CD8`->`I`, `CD4`->`II`) when blank; propagate `has_predicted_restriction` on v2 T-cell
+    samples.
+  - **Item 4 (Contrast censoring):** Add shared `_compute_contrast_censoring()` emitting explicit
+    `fc_censor_status` (`exact`, `left_censored`, `right_censored`, `both_missing`) and
+    LoD-bounded `target_log2_fc` on `contrasts.parquet` in both `training_export.py` and Hitlist
+    v2 (`SCHEMA_VERSION = 4`), validated by both verifiers.
+- [x] Add comprehensive unit & regression tests across `tests/test_export_integrity.py`,
+  `tests/test_release_integrity.py`, `tests/test_v2_phase1.py`, and `tests/test_v2_phase2.py`
+  (350/350 passed); bump `hitlist/version.py` -> `2.216.0`; pass `./develop.sh`, `./format.sh`,
+  and `./lint.sh`.
+- [ ] Ship PR, verify clean-`main` `Release build`/`Tests`/`Docs`, deploy & verify `2.216.0` on
+  PyPI, and upgrade live `/Users/iskander/.hitlist/releases/v15` in-place from `schema_version=3`
+  to `schema_version=4`.
+
 ## #1773 Expose MHC Typing Provenance, Completeness, Capture Locus, FDR, Specimen Context & MS Quality Flags in Hitlist v2 (2.215.0)
 
 - [x] Bump `SCHEMA_VERSION = 3` (`hitlist/v2/schema.py`) and add 10 sample-level metadata columns

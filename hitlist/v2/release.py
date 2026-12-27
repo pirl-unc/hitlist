@@ -59,7 +59,13 @@ def _pkg_version(name: str) -> str:
 
 
 def _validate_destination(target: Path, *, check_hashes: bool) -> dict[str, tuple[int, ...]] | None:
-    """Allow empty directories or a complete, exclusively Hitlist-owned release."""
+    """Allow empty directories or a complete, exclusively Hitlist-owned release (#1742, #1775).
+
+    Supports replacing complete, hash-verified ``hitlist-release-v2`` directories from
+    earlier schema versions (``1 <= schema_version <= SCHEMA_VERSION``) so schema
+    upgrades can replace an existing release in place while still rejecting symlinks,
+    unrelated files, partial directories, tampered hashes, or non-Hitlist formats.
+    """
     if target.is_symlink():
         raise ValueError(f"Refusing to replace a symlink: {target}")
     if not target.exists():
@@ -77,15 +83,45 @@ def _validate_destination(target: Path, *, check_hashes: bool) -> dict[str, tupl
     manifest = target / "manifest.json"
     if not manifest.is_file():
         raise ValueError(f"Refusing to replace unrelated directory contents in {target}")
-    info = json.loads(manifest.read_bytes())
+    try:
+        info = json.loads(manifest.read_bytes())
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Refusing to replace unrelated directory contents in {target}") from exc
     files = info.get("files") if isinstance(info, dict) else None
     if (
-        not isinstance(files, dict)
+        not isinstance(info, dict)
+        or info.get("format") != FORMAT_NAME
+        or not isinstance(files, dict)
         or set(files) - set(REQUIRED_TABLES) - set(OPTIONAL_TABLES)
         or set(owned) != {"manifest.json", *files}
     ):
         raise ValueError(f"Refusing to replace unrelated directory contents in {target}")
-    verify_release_dir(target, check_hashes=check_hashes, check_foreign_keys=False)
+    sv = info.get("schema_version")
+    if not isinstance(sv, int) or isinstance(sv, bool) or sv < 1 or sv > SCHEMA_VERSION:
+        raise ValueError(
+            f"Unexpected schema_version {sv!r}; expected integer in 1..{SCHEMA_VERSION}"
+        )
+    if sv == SCHEMA_VERSION:
+        verify_release_dir(target, check_hashes=check_hashes, check_foreign_keys=False)
+    else:
+        missing_required = [name for name in REQUIRED_TABLES if name not in files]
+        if missing_required:
+            raise ValueError(
+                f"Refusing to replace incomplete prior-schema release in {target}: "
+                f"missing {missing_required}"
+            )
+        for table_name, meta in files.items():
+            if not isinstance(meta, dict):
+                raise ValueError(f"Invalid manifest entry for {table_name} in {target}")
+            table_path = target / table_name
+            if check_hashes:
+                expected_sha = meta.get("sha256")
+                if not isinstance(expected_sha, str) or file_sha256(table_path) != expected_sha:
+                    raise ValueError(f"{table_name}: SHA-256 mismatch")
+                if meta.get("size_bytes") is not None and table_path.stat().st_size != int(
+                    meta["size_bytes"]
+                ):
+                    raise ValueError(f"{table_name}: byte size mismatch")
     return owned
 
 
