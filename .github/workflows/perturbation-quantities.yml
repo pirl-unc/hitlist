@@ -2,6 +2,19 @@ name: Qualify original perturbation quantities
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/perturbation-quantities.yml
+      - hitlist/perturbation_*.py
+      - hitlist/data/evidence_revisions/perturbation_quantities.json
+      - hitlist/evidence_catalog.py
+      - hitlist/evidence_bindings.py
+      - hitlist/evidence_package.py
+      - hitlist/evidence_store.py
+      - hitlist/evidence_recipe.py
+      - tests/test_perturbation_quantities*.py
   pull_request:
     paths:
       - .github/workflows/perturbation-quantities.yml
@@ -43,8 +56,20 @@ jobs:
         run: |
           python -m pip install -e '.[dev]'
           python -m pip check
+      - name: Restore perturbation source cache
+        id: source-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.HITLIST_PERTURBATION_SOURCE_DIR }}
+          key: perturbation-sources-${{ hashFiles('hitlist/data/evidence_revisions/perturbation_quantities.json') }}
       - name: Acquire checksum-pinned original workbooks
         run: |
-          python -c 'import os; from hitlist import fetch_perturbation_sources; fetch_perturbation_sources(os.environ["HITLIST_PERTURBATION_SOURCE_DIR"])'
+          python -c 'import os; from hitlist.perturbation_quantities import fetch_perturbation_sources; fetch_perturbation_sources(os.environ["HITLIST_PERTURBATION_SOURCE_DIR"])'
+      - name: Save perturbation source cache
+        if: steps.source-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.HITLIST_PERTURBATION_SOURCE_DIR }}
+          key: perturbation-sources-${{ hashFiles('hitlist/data/evidence_revisions/perturbation_quantities.json') }}
       - name: Verify source preservation and independent arithmetic
         run: ./test.sh --all -k perturbation_quantities

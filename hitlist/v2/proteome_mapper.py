@@ -216,12 +216,13 @@ def _iter_spec_records(spec: ProteomeSourceSpec) -> Iterable[ProteinRecord]:
 
 @dataclass
 class _ProteinGroup:
-    """Only release membership and background status are sequence-level unions."""
+    """Release membership, background status, and coding transcript IDs are sequence-level unions."""
 
     representative: ProteinRecord
     priority: int
     releases: set[str]
     background: bool
+    transcript_ids: set[str]
 
     @staticmethod
     def rank(priority: int, record: ProteinRecord) -> tuple:
@@ -239,6 +240,8 @@ class _ProteinGroup:
     def include(self, spec: ProteomeSourceSpec, record: ProteinRecord) -> None:
         self.releases.add(spec.release_tag)
         self.background |= spec.is_default_background
+        if record.transcript_id:
+            self.transcript_ids.add(record.transcript_id)
         if self.rank(spec.priority, record) < self.rank(self.priority, self.representative):
             self.representative = record
             self.priority = spec.priority
@@ -268,7 +271,11 @@ def build_deduplicated_proteins(
                 entries[key].include(spec, rec)
             else:
                 entries[key] = _ProteinGroup(
-                    rec, spec.priority, {spec.release_tag}, spec.is_default_background
+                    rec,
+                    spec.priority,
+                    {spec.release_tag},
+                    spec.is_default_background,
+                    {rec.transcript_id} if rec.transcript_id else set(),
                 )
 
     if not entries:
@@ -304,6 +311,7 @@ def build_deduplicated_proteins(
     gname_col: list[str] = []
     bio_col: list[str] = []
     tid_col: list[str] = []
+    tids_col: list[list[str]] = []
     canon_col: list[bool] = []
     rel_col: list[list[str]] = []
     bg_col: list[bool] = []
@@ -350,6 +358,7 @@ def build_deduplicated_proteins(
         gname_col.append(gname)
         bio_col.append(selected.gene_biotype)
         tid_col.append(tid)
+        tids_col.append(sorted(group.transcript_ids))
         canon_col.append(selected.is_canonical_transcript)
         rel_col.append(sorted(group.releases))
         bg_col.append(group.background)
@@ -368,6 +377,7 @@ def build_deduplicated_proteins(
             pa.array(gname_col, type=pa.string()),
             pa.array(bio_col, type=pa.string()),
             pa.array(tid_col, type=pa.string()),
+            pa.array(tids_col, type=pa.list_(pa.string())),
             pa.array(canon_col, type=pa.bool_()),
             pa.array(rel_col, type=pa.list_(pa.string())),
             pa.array(bg_col, type=pa.bool_()),

@@ -62,6 +62,7 @@ def test_representative_metadata_stays_together():
             "G1",
             "T1",
         )
+        assert row["transcript_ids"] == ["T1", "T2"]
         assert row["gene_name"] == row["gene_biotype"] == ""
         assert row["is_canonical_transcript"] is False
         assert row["source_releases"] == ["first", "second"]

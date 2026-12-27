@@ -1,5 +1,71 @@
 # Active Hitlist Tasks
 
+## #1778 Phase 1, `paired_comparisons` Rename, #1779, #1780 & #1782: Hitlist v2 `SCHEMA_VERSION=5` (2.218.0)
+
+- [x] **#1778 & v2 schema (`hitlist/v2/schema.py`, `hitlist/v2/proteome_mapper.py`, `hitlist/v2/release.py`)**:
+  - Bump `SCHEMA_VERSION = 5`, rename v2 `contrasts.parquet` -> `paired_comparisons.parquet`
+    (`PAIRED_COMPARISONS_SCHEMA`, `COMPARISON_TYPE_VALUES`, `comparison_id`, `comparison_type`,
+    `HitlistRelease.paired_comparisons()`), and preserve in-place upgrades from verified
+    `schema_version` 1..4 directories (`PRIOR_REQUIRED_TABLES_V1_TO_V4`).
+  - Add `transcript_ids: list<string>` sequence-level union to `PROTEINS_SCHEMA` &
+    `build_deduplicated_proteins()` (keeping coherent scalar representative `transcript_id`) so
+    Phase 2 `rna_transcript` lookup sums across all coding isoforms encoding a protein.
+  - Add `EXPRESSION_BACKEND_VALUES` (strict `"none"` sentinel) and expose
+    `expression_match_tier: int8` (`0`–`6`), `expression_backend: string`, and
+    `bulk_protein_profile_id: string` on `SAMPLES_SCHEMA` (so Tier-0 same-study RNA-seq samples
+    keep a direct FK to cell-line `bulk_protein` without duplicating expression rows).
+  - Enforce tier range, backend allowlist, strict `(expression_profile_id == "") <=> (tier == 6 & backend == "none")`,
+    and modality-aware FK checks against `expression.parquet` (for both `expression_profile_id`
+    and `bulk_protein_profile_id`) in `verify_release_dir()`.
+  - Add validated `max_expression_match_tier: int | None = None` (`0`–`6`) filter to
+    `HitlistRelease.filter_sample_ids()`.
+- [x] **#1778, #1780 & #1782 (`hitlist/v2/collate.py`, `hitlist/builder.py`, `hitlist/tcell_immunogenicity.py`, `hitlist/tcell_sources.py`)**:
+  - Normalize unperturbed human baseline `bulk_protein` profile IDs (`Bekker-Jensen_2017`,
+    `CCLE_Nusinow_2020`) via `resolve_line_key()` in `_build_expression_table()` while excluding
+    non-human and perturbed bulk rows.
+  - Build `expression_table` + `(available_rna_profiles, bulk_protein_profiles)` up front and wire
+    species-safe `resolve_sample_expression_anchor()` + `resolve_bulk_protein_profile()` across
+    `bundle` MS samples (including previously unlinked samples, cytokine/IFNγ Tier 1 -> Tier 2
+    demotion, control-token guards, priority-ordered `rna_backend_by_key`, and exact-line
+    `bulk_protein` > Tier-5 tissue precedence), fallback MS samples, `bulk_proteomics`, and
+    `quantitative_ms` (excluding both `_SYNTHETIC_POOLS` and `synthetic_ms_library`).
+  - Keep `SampleRegistry.finalize_table()` modality-consistent (`tier=6`, `backend="none"`)
+    whenever an unlinked, dangling, or modality-mismatched profile ID is cleared.
+  - **#1780**: Extract `Reference | Date` into `reference_year: int64` in
+    `tcell_immunogenicity.py` & `tcell_sources.py` (IMPROVE 2024, JCI 2024 MCC, Gartner 2021 NCI)
+    and read `reference_year` (with `pmid_to_year` & dataset-year fallbacks) in
+    `_stream_tcell_to_receptor()`.
+  - **#1782**: Discover `data_dir()` fallback assets in `_registered_asset_path()`, warn loudly
+    in `build_v2_release()` when `hpa_subcellular_location` / `uniprot_human_subcellular` are
+    missing, discover checksum-verified cached `netmhciipan43_ba` / `jappe_2020_thermostability`
+    archives in `builder._source_paths()`, and include `mhc_resolution_status` in `pmhc` sample
+    keys so `samples.mhc_resolution_status` stays faithful to row `mhc_ids`.
+- [x] **#1779 (`.github/workflows/perturbation-quantities.yml`)**:
+  - Cache `$HITLIST_PERTURBATION_SOURCE_DIR` with `actions/cache/restore@v6` and
+    `actions/cache/save@v6` keyed on `hashFiles('hitlist/data/evidence_revisions/perturbation_quantities.json')`
+    and add `push: branches: [main]` trigger so `main` warms a shared cache across PRs.
+- [x] Filed sibling & follow-up issues: `pirl-unc/mhcseqs#292` (3-digit `Mamu-B*017`/`003`/`008`/`052`/`001`),
+  `pirl-unc/hitlist#1780` (T-cell `reference_year`), `pirl-unc/hitlist#1781` (paired TCR α/β AA
+  sequences in `receptor_assays.parquet`), and `pirl-unc/hitlist#1782` (v2 release hygiene).
+- [ ] Pass `./develop.sh`, `./format.sh`, `./lint.sh`, pytest, PR CI, clean-`main` release build,
+  PyPI deploy (`2.218.0`), rebuild MHC bundle with Jappe 2020 Tm + NetMHCIIpan-4.3 Class II BA,
+  and rebuild live `~/.hitlist/releases/v15` in-place to `SCHEMA_VERSION = 5` with HPA + UniProt
+  subcellular localization!
+
+### #1778 Phase 2 Plan Notes (Follow-up)
+- **Dual-modality & scale contract**: Consumers must group/select `expression.parquet` by
+  `(modality, source_id)` rather than averaging across scales (e.g., CCLE TMT vs Bekker-Jensen
+  label-free `bulk_protein`, or mixed RNA quantifiers); decide Tier-0 RNA + cell-line
+  `bulk_protein` join strategy (`baseline_line_profile_id` / `bulk_protein_profile_id` vs RNA-only).
+- **`rna_transcript` population & ID drift**: Enable `DepMap_24Q4_transcript` + GTEx v8 transcript
+  medians + kallisto APM host transcripts; audit GENCODE v26 (`GTEx v8`) -> Ensembl 112
+  (`proteins.transcript_ids`) `ENST` match rate and enforce version stripping matching
+  `_strip_ensembl_version()`.
+- **Tier-0 paired RNA-seq access & quantifier metadata**: Audit public GEO vs controlled-access
+  subsets (`Sarkizova 2020`: public `GSE131267` vs dbGaP `phs001451`/`phs001519`; `Bassani-Sternberg
+  2016`: EGA controlled-access `EGAS00001002050`) and record quantifier / normalization / library
+  prep per `source_id` in a shared YAML/manifest metadata contract.
+
 ## #1758–#1765 Query & Aggregation Integrity Cluster (2.217.0)
 
 - [x] **#1758 (`hitlist/line_expression.py`)**: Normalize `sample_ids` once in

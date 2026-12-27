@@ -25,10 +25,10 @@ from hitlist.v2 import (
 )
 from hitlist.v2.proteome_mapper import ProteinRecord
 from hitlist.v2.schema import (
-    CONTRASTS_SCHEMA,
     EXPRESSION_SCHEMA,
     MHC_SCHEMA,
     MS_PEPTIDES_SCHEMA,
+    PAIRED_COMPARISONS_SCHEMA,
     PMHC_ASSAYS_SCHEMA,
     PROCESSING_ASSAYS_SCHEMA,
     RECEPTOR_ASSAYS_SCHEMA,
@@ -144,6 +144,9 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
             "source_tissue": "cervix",
             "disease": "healthy",
             "expression_profile_id": "HeLa",
+            "expression_match_tier": 1,
+            "expression_backend": "depmap_rna",
+            "bulk_protein_profile_id": "",
             "mhc_ids": [0, 1],
             "mhc_class": "I",
             "mhc_resolution_status": "resolved",
@@ -198,6 +201,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 reference_year=2025,
                 split="validation",
                 unseen_study_val=True,
+                expression_match_tier=2,
                 perturbation_target="ERAP1",
                 perturbation_mode="knockout",
                 absent_machinery="ERAP1",
@@ -223,6 +227,9 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 pmid=24755309,
                 reference_year=2014,
                 benchmark_partition="kim2014_bd2013",
+                expression_profile_id="",
+                expression_match_tier=6,
+                expression_backend="none",
                 mhc_ids=[],
                 ms_scope="",
                 assay_preparation="purified_mhc",
@@ -453,11 +460,11 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
         schema=RECEPTOR_ASSAYS_SCHEMA,
     )
 
-    contrasts = pa.Table.from_pylist(
+    paired_comparisons = pa.Table.from_pylist(
         [
             {
-                "contrast_id": 1,
-                "contrast_type": "apc_perturbation",
+                "comparison_id": 1,
+                "comparison_type": "apc_perturbation",
                 "sample_id_a": 0,
                 "sample_id_b": 1,
                 "obs_id_a": 100,
@@ -478,7 +485,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 "q_value": 0.01,
             }
         ],
-        schema=CONTRASTS_SCHEMA,
+        schema=PAIRED_COMPARISONS_SCHEMA,
     )
 
     return {
@@ -492,7 +499,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
         "pmhc_assays.parquet": pmhc,
         "processing_assays.parquet": processing,
         "receptor_assays.parquet": receptors,
-        "contrasts.parquet": contrasts,
+        "paired_comparisons.parquet": paired_comparisons,
     }
 
 
@@ -541,9 +548,16 @@ def test_write_verify_and_open_release_roundtrip_and_embargo_filtering(tmp_path)
     eff = rel.resolve_effective_mhc_ids(rel.mhc_ms_peptides())
     assert eff.to_pylist() == [[0, 1], [0], [0, 1]]
 
-    # Contrasts filtered by allowed sample_ids requires BOTH arms in allowed set.
-    assert rel.contrasts(sample_ids=[0]).num_rows == 0
-    assert rel.contrasts(sample_ids=[0, 1]).num_rows == 1
+    # Paired comparisons filtered by allowed sample_ids requires BOTH arms in allowed set.
+    assert rel.paired_comparisons(sample_ids=[0]).num_rows == 0
+    assert rel.paired_comparisons(sample_ids=[0, 1]).num_rows == 1
+
+    # Expression tier filtering (#1778): tier 1 = [0, 2], <=2 = [0, 1, 2], invalid raises.
+    assert rel.filter_sample_ids(max_expression_match_tier=1).to_pylist() == [0, 2]
+    assert rel.filter_sample_ids(max_expression_match_tier=2).to_pylist() == [0, 1, 2]
+    for bad_tier in (-1, 7, True):
+        with pytest.raises(ValueError, match="max_expression_match_tier"):
+            rel.filter_sample_ids(max_expression_match_tier=bad_tier)
 
 
 def test_verify_release_rejects_fk_bulk_mhc_dup_obs_and_hash_tampering(tmp_path):
@@ -585,6 +599,53 @@ def test_verify_release_rejects_fk_bulk_mhc_dup_obs_and_hash_tampering(tmp_path)
     (good_dir / "mhc.parquet").write_bytes((good_dir / "mhc.parquet").read_bytes() + b"x")
     with pytest.raises(ValueError, match=r"size mismatch|SHA-256"):
         verify_release_dir(good_dir, check_hashes=True)
+
+    # 5. Expression provenance & modality FK checks (#1778).
+    def _with_sample_col(col: str, vals: list, typ: pa.DataType) -> dict[str, pa.Table]:
+        out = dict(base)
+        s = base["samples.parquet"]
+        out["samples.parquet"] = s.set_column(
+            s.schema.get_field_index(col), col, pa.array(vals, type=typ)
+        )
+        return out
+
+    with pytest.raises(ValueError, match="expression_match_tier"):
+        write_release(
+            tmp_path / "bad_tier",
+            _with_sample_col("expression_match_tier", [9, 2, 1, 6], pa.int8()),
+        )
+    with pytest.raises(ValueError, match="expression_backend"):
+        write_release(
+            tmp_path / "bad_backend",
+            _with_sample_col(
+                "expression_backend", ["bogus", "depmap_rna", "depmap_rna", "none"], pa.string()
+            ),
+        )
+    with pytest.raises(ValueError, match=r"requires tier in 0\.\.5"):
+        write_release(
+            tmp_path / "bad_linked_tier6",
+            _with_sample_col("expression_match_tier", [6, 2, 1, 6], pa.int8()),
+        )
+    # Sample claims bulk_protein backend, but expression.parquet only has rna_gene for HeLa.
+    with pytest.raises(ValueError, match="dangling bulk_protein foreign keys"):
+        write_release(
+            tmp_path / "bad_modality_mismatch",
+            _with_sample_col(
+                "expression_backend",
+                ["bulk_protein", "depmap_rna", "depmap_rna", "none"],
+                pa.string(),
+            ),
+        )
+    # Dangling bulk_protein_profile_id FK is also caught even when expression_profile_id is RNA.
+    with pytest.raises(ValueError, match="dangling bulk_protein foreign keys"):
+        write_release(
+            tmp_path / "bad_bulk_prof_fk",
+            _with_sample_col(
+                "bulk_protein_profile_id",
+                ["HeLa", "", "", ""],
+                pa.string(),
+            ),
+        )
 
 
 def test_bronze_iedb_csv_chunked_matches_serial_with_caching_and_zip(tmp_path):
@@ -702,6 +763,7 @@ def test_deduplicated_multi_release_proteins_and_ahocorasick_rs_mapping(tmp_path
                         sequence="MEEPQSDPSVEPPLSQETFSDLWKLLPENNVLSPLPSQAM",
                         gene_id="ENSG00000141510",
                         gene_name="TP53",
+                        transcript_id="ENST00000445888",
                     ),
                 ),
             ),
@@ -725,8 +787,14 @@ def test_deduplicated_multi_release_proteins_and_ahocorasick_rs_mapping(tmp_path
         "ensembl:75",
         "uniprot:swissprot",
     ]
+    assert by_acc["ENSP00000269305"]["transcript_id"] == "ENST00000269305"
+    assert by_acc["ENSP00000269305"]["transcript_ids"] == [
+        "ENST00000269305",
+        "ENST00000445888",
+    ]
     assert by_acc["ENSP00000269305"]["is_default_background"] is True
     assert by_acc["P04637-2"]["source_releases"] == ["uniprot:swissprot"]
+    assert by_acc["P04637-2"]["transcript_ids"] == []
     assert by_acc["P04637-2"]["is_default_background"] is False
 
     # Map overlapping + shared + isoform-only + N/C-terminal peptides via ahocorasick-rs.

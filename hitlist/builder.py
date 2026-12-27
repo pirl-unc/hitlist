@@ -92,7 +92,7 @@ _OBSERVATIONS_ARTIFACT_VERSION = 12
 
 def _source_paths() -> dict[str, Path]:
     """Resolve registered IEDB, CEDAR, NetMHCstabpan, Kim 2014, NetMHCIIpan-4.3 BA, and SysteMHC Atlas paths."""
-    from .downloads import get_path
+    from .downloads import FETCHABLE_DATASETS, data_dir, get_path
 
     sources: dict[str, Path] = {}
     for name in (
@@ -108,6 +108,16 @@ def _source_paths() -> dict[str, Path]:
             p = get_path(name)
             if p.exists():
                 sources[name] = p
+                continue
+        # Discover checksum-verified optional binding archives already present in data_dir()
+        # even if manifest.json wasn't updated (#1782).
+        if name in {"netmhciipan43_ba", "jappe_2020_thermostability"}:
+            spec = FETCHABLE_DATASETS.get(name)
+            fname = spec.get("filename") if isinstance(spec, dict) else None
+            if fname:
+                cand = data_dir() / str(fname)
+                if cand.is_file():
+                    sources[name] = cand
     return sources
 
 

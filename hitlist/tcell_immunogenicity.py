@@ -115,6 +115,7 @@ _OPTIONAL_CONTEXT_FIELDS = (
     "1st in vivo Process | Process Type",
     "1st in vivo Process | Disease",
     "Effector Cell | TCR Name",
+    "Reference | Date",
 )
 
 _CEDAR_OPTIONAL_FIELDS = ("Epitope | Mutation",)
@@ -269,6 +270,7 @@ IMMUNOGENICITY_COLUMNS = (
     "source_dataset",
     "source_reference_id",
     "reference_pmid",
+    "reference_year",
     "study_group_id",
     "cedar_present",
 )
@@ -291,6 +293,7 @@ _INT_COLS = frozenset(
         "n_subjects_tested",
         "n_subjects_positive",
         "mhc_allele_set_size",
+        "reference_year",
     }
 )
 _FLOAT_COLS = frozenset({"quantitative_value", "reported_response_frequency_pct"})
@@ -1556,9 +1559,24 @@ def _build_iedb_immunogenicity_row(
         "source_dataset": "IEDB",
         "source_reference_id": metadata["source_reference_id"],
         "reference_pmid": metadata["reference_pmid"],
+        "reference_year": _parse_reference_year(cells.get("Reference | Date", "")),
         "study_group_id": metadata["source_reference_id"],
         "cedar_present": metadata["cedar_present"],
     }
+
+
+_REF_YEAR_RE = re.compile(r"\b(19[5-9]\d|20\d{2}|2100)\b")
+
+
+def _parse_reference_year(value: str) -> int | None:
+    """Extract a 4-digit publication year from IEDB/CEDAR ``Reference | Date`` (#1780)."""
+    text = (value or "").strip()
+    if not text:
+        return None
+    m = _REF_YEAR_RE.search(text)
+    if m is None:
+        return None
+    return int(m.group(1))
 
 
 def _parse_optional_int(value: str) -> tuple[int | None, bool]:

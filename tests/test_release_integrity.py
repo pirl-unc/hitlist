@@ -138,10 +138,10 @@ def test_replacement_during_read(tmp_path, monkeypatch):
         ("b", 100, "different sample"),
     ],
 )
-def test_contrast_observation_must_belong_to_arm(tmp_path, side, obs, error):
+def test_paired_comparison_observation_must_belong_to_arm(tmp_path, side, obs, error):
     tables = _sample_v2_tables()
-    tables["contrasts.parquet"] = replace_column(
-        tables["contrasts.parquet"], f"obs_id_{side}", [obs]
+    tables["paired_comparisons.parquet"] = replace_column(
+        tables["paired_comparisons.parquet"], f"obs_id_{side}", [obs]
     )
     with pytest.raises(ValueError, match=error):
         write_release(tmp_path / "release", tables)
@@ -150,7 +150,9 @@ def test_contrast_observation_must_belong_to_arm(tmp_path, side, obs, error):
 def test_nullable_endpoints_and_manifest_inventory(tmp_path):
     root = tmp_path / "release"
     tables = _sample_v2_tables()
-    tables["contrasts.parquet"] = replace_column(tables["contrasts.parquet"], "obs_id_b", [None])
+    tables["paired_comparisons.parquet"] = replace_column(
+        tables["paired_comparisons.parquet"], "obs_id_b", [None]
+    )
     tables["provenance.parquet"] = pa.concat_tables([provenance(100), provenance(None)])
     write_release(root, tables)
     assert open_release(root, verify_hashes=True).has_provenance
@@ -172,12 +174,20 @@ def test_provenance_and_profile_references(tmp_path):
     tables["samples.parquet"] = replace_column(
         tables["samples.parquet"], "expression_profile_id", [""] * 4
     )
+    with pytest.raises(ValueError, match="expression provenance"):
+        write_release(root, tables)
+    tables["samples.parquet"] = replace_column(
+        tables["samples.parquet"], "expression_match_tier", [6] * 4
+    )
+    tables["samples.parquet"] = replace_column(
+        tables["samples.parquet"], "expression_backend", ["none"] * 4
+    )
     write_release(root, tables)
     assert not open_release(root).has_provenance
 
 
 def test_replace_verified_older_schema_version_and_preflight_1775(tmp_path):
-    """#1775: write_release upgrades verified older schema_version releases; build_v2_release preflights."""
+    """#1775: write_release upgrades verified older schema_version releases (incl. v4 contrasts.parquet -> v5 paired_comparisons.parquet)."""
     import json
 
     from hitlist.v2 import build_v2_release
@@ -186,17 +196,24 @@ def test_replace_verified_older_schema_version_and_preflight_1775(tmp_path):
     write_release(root, _sample_v2_tables())
     manifest_path = root / "manifest.json"
     info = json.loads(manifest_path.read_text(encoding="utf-8"))
-    info["schema_version"] = 2
+    info["schema_version"] = 4
+    # Simulate a genuine v4 release whose paired table was named contrasts.parquet.
+    (root / "paired_comparisons.parquet").rename(root / "contrasts.parquet")
+    info["files"]["contrasts.parquet"] = info["files"].pop("paired_comparisons.parquet")
     manifest_path.write_text(json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
-    # Verified prior-schema release (all required tables present & SHA-256 intact) can be upgraded in place.
+    # Verified prior-schema release (all v4 required tables present & SHA-256 intact) upgrades cleanly in place.
     upgraded = write_release(root, _sample_v2_tables())
-    assert upgraded["schema_version"] >= 4
+    assert upgraded["schema_version"] >= 5
+    assert not (root / "contrasts.parquet").exists()
+    assert (root / "paired_comparisons.parquet").is_file()
     assert open_release(root, verify_hashes=True).samples.num_rows == 4
 
     # Tampered prior-schema release must still be rejected during hash verification.
     info = json.loads(manifest_path.read_text(encoding="utf-8"))
-    info["schema_version"] = 2
+    info["schema_version"] = 4
+    (root / "paired_comparisons.parquet").rename(root / "contrasts.parquet")
+    info["files"]["contrasts.parquet"] = info["files"].pop("paired_comparisons.parquet")
     info["files"]["mhc.parquet"]["sha256"] = "0" * 64
     manifest_path.write_text(json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="SHA-256 mismatch"):

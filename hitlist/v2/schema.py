@@ -27,7 +27,7 @@ Star-schema layout inside a single canonical release directory (``releases/vN/``
   3. ``pmhc_assays.parquet`` (quantitative affinity, qualitative binding, yeast display, stability)
   4. ``processing_assays.parquet`` (proteasome, TAP, ERAP, tapasin/TAPBPR, cathepsin)
   5. ``receptor_assays.parquet`` (T-cell, TCR, KIR, NKG2)
-  6. ``contrasts.parquet`` (paired KO/OE, DIA-vs-DDA, +/-HLA-DM, cytokine, isoform/allotype)
+  6. ``paired_comparisons.parquet`` (paired KO/OE, DIA-vs-DDA, +/-HLA-DM, cytokine, isoform/allotype)
 
 - **Optional audit sidecar:** ``provenance.parquet`` (not required for ML training).
 """
@@ -47,7 +47,7 @@ import pyarrow.parquet as pq
 pc: Any = _pa_compute
 
 FORMAT_NAME: str = "hitlist-release-v2"
-SCHEMA_VERSION: int = 4
+SCHEMA_VERSION: int = 5
 
 DIMENSION_TABLES: tuple[str, ...] = (
     "mhc.parquet",
@@ -63,7 +63,7 @@ FACT_TABLES: tuple[str, ...] = (
     "pmhc_assays.parquet",
     "processing_assays.parquet",
     "receptor_assays.parquet",
-    "contrasts.parquet",
+    "paired_comparisons.parquet",
 )
 
 OBSERVATION_FACT_TABLES: tuple[str, ...] = (
@@ -77,6 +77,14 @@ OBSERVATION_FACT_TABLES: tuple[str, ...] = (
 OPTIONAL_TABLES: tuple[str, ...] = ("provenance.parquet",)
 
 REQUIRED_TABLES: tuple[str, ...] = (*DIMENSION_TABLES, *FACT_TABLES)
+
+#: Required tables in schema versions 1..4 before ``contrasts.parquet`` was renamed to
+#: ``paired_comparisons.parquet`` in ``SCHEMA_VERSION = 5`` (#1778).
+PRIOR_REQUIRED_TABLES_V1_TO_V4: tuple[str, ...] = (
+    *DIMENSION_TABLES,
+    *OBSERVATION_FACT_TABLES,
+    "contrasts.parquet",
+)
 
 SPLIT_VALUES: frozenset[str] = frozenset({"train", "validation", "test"})
 
@@ -96,7 +104,26 @@ EXPRESSION_MODALITY_VALUES: frozenset[str] = frozenset(
     {"rna_gene", "rna_transcript", "bulk_protein"}
 )
 
-CONTRAST_TYPE_VALUES: frozenset[str] = frozenset(
+#: Allowed ``samples.expression_backend`` values (#1778).
+#: Paired with ``samples.expression_match_tier`` (``0`` = same-study/same-specimen paired RNA-seq,
+#: ``1`` = exact cell line, ``2`` = parental/engineered/perturbed baseline, ``3`` = line-family
+#: proxy, ``4`` = cancer-type surrogate, ``5`` = healthy tissue median, ``6`` = unlinked ``"none"``).
+EXPRESSION_BACKEND_VALUES: frozenset[str] = frozenset(
+    {
+        "study_rnaseq",
+        "depmap_rna",
+        "packaged_rnaseq",
+        "encode_rnaseq",
+        "gtex_rnaseq",
+        "hpa_tissue",
+        "mouse_rnaseq",
+        "pirlygenes",
+        "bulk_protein",
+        "none",
+    }
+)
+
+COMPARISON_TYPE_VALUES: frozenset[str] = frozenset(
     {
         "apc_perturbation",
         "dia_vs_dda",
@@ -144,6 +171,7 @@ PROTEINS_SCHEMA: pa.Schema = pa.schema(
         pa.field("gene_name", pa.string(), nullable=False),
         pa.field("gene_biotype", pa.string(), nullable=False),
         pa.field("transcript_id", pa.string(), nullable=False),
+        pa.field("transcript_ids", pa.list_(pa.string()), nullable=False),
         pa.field("is_canonical_transcript", pa.bool_(), nullable=False),
         pa.field("source_releases", pa.list_(pa.string()), nullable=False),
         pa.field("is_default_background", pa.bool_(), nullable=False),
@@ -201,6 +229,9 @@ SAMPLES_SCHEMA: pa.Schema = pa.schema(
         pa.field("source_tissue", pa.string(), nullable=False),
         pa.field("disease", pa.string(), nullable=False),
         pa.field("expression_profile_id", pa.string(), nullable=False),
+        pa.field("expression_match_tier", pa.int8(), nullable=False),
+        pa.field("expression_backend", pa.string(), nullable=False),
+        pa.field("bulk_protein_profile_id", pa.string(), nullable=False),
         # Host/APC MHC genotype & typing provenance (#1773)
         pa.field("mhc_ids", pa.list_(pa.int32()), nullable=False),
         pa.field("mhc_class", pa.string(), nullable=False),
@@ -342,10 +373,10 @@ RECEPTOR_ASSAYS_SCHEMA: pa.Schema = pa.schema(
     ]
 )
 
-CONTRASTS_SCHEMA: pa.Schema = pa.schema(
+PAIRED_COMPARISONS_SCHEMA: pa.Schema = pa.schema(
     [
-        pa.field("contrast_id", pa.int64(), nullable=False),
-        pa.field("contrast_type", pa.string(), nullable=False),
+        pa.field("comparison_id", pa.int64(), nullable=False),
+        pa.field("comparison_type", pa.string(), nullable=False),
         pa.field("sample_id_a", pa.int32(), nullable=False),
         pa.field("sample_id_b", pa.int32(), nullable=False),
         pa.field("obs_id_a", pa.int64(), nullable=True),
@@ -389,7 +420,7 @@ TABLE_SCHEMAS: dict[str, pa.Schema] = {
     "pmhc_assays.parquet": PMHC_ASSAYS_SCHEMA,
     "processing_assays.parquet": PROCESSING_ASSAYS_SCHEMA,
     "receptor_assays.parquet": RECEPTOR_ASSAYS_SCHEMA,
-    "contrasts.parquet": CONTRASTS_SCHEMA,
+    "paired_comparisons.parquet": PAIRED_COMPARISONS_SCHEMA,
     "provenance.parquet": PROVENANCE_SCHEMA,
 }
 
@@ -490,26 +521,78 @@ def _check_fk_list_int_column(
 
 
 def _check_expression_profiles(root: Path, samples: pa.Table) -> None:
-    """An empty profile ID means unlinked. Every other ID needs a parent."""
-    missing = set(samples["expression_profile_id"].to_pylist()) - {""}
-    if not missing:
+    """Validate expression_profile_id, bulk_protein_profile_id FKs and provenance (#1778)."""
+    profiles = samples["expression_profile_id"].to_pylist()
+    tiers = samples["expression_match_tier"].to_pylist()
+    backends = samples["expression_backend"].to_pylist()
+    bulk_profiles = samples["bulk_protein_profile_id"].to_pylist()
+
+    bad_tiers = sorted({t for t in tiers if t is None or t < 0 or t > 6})
+    if bad_tiers:
+        raise ValueError(
+            f"samples.expression_match_tier contains invalid value(s): {bad_tiers[:5]}"
+        )
+    bad_backends = sorted(set(backends) - EXPRESSION_BACKEND_VALUES)
+    if bad_backends:
+        raise ValueError(
+            f"samples.expression_backend contains invalid value(s): {bad_backends[:5]}"
+        )
+    need_rna: set[str] = set()
+    need_bulk: set[str] = {bp for bp in bulk_profiles if bp}
+    for prof, tier, backend in zip(profiles, tiers, backends, strict=True):
+        if not prof:
+            if tier != 6 or backend != "none":
+                raise ValueError(
+                    "samples.expression_profile_id is empty but expression provenance "
+                    f"reports tier={tier!r}, backend={backend!r}"
+                )
+        else:
+            if tier == 6 or backend == "none":
+                raise ValueError(
+                    f"samples.expression_profile_id={prof!r} requires tier in 0..5 and a "
+                    f"non-'none' backend (got tier={tier!r}, backend={backend!r})"
+                )
+            if backend == "bulk_protein":
+                need_bulk.add(prof)
+            else:
+                need_rna.add(prof)
+
+    if not need_rna and not need_bulk:
         return
     for batch in pq.ParquetFile(root / "expression.parquet").iter_batches(
-        columns=["expression_profile_id"]
+        columns=["expression_profile_id", "modality"]
     ):
-        missing.difference_update(pc.unique(batch.column(0)).to_pylist())
-        if not missing:
+        pairs = (
+            pa.table({"p": batch.column(0), "m": batch.column(1)})
+            .group_by(["p", "m"])
+            .aggregate([])
+        )
+        for prof, mod in zip(
+            pairs.column("p").to_pylist(), pairs.column("m").to_pylist(), strict=True
+        ):
+            if mod == "bulk_protein":
+                need_bulk.discard(prof)
+            elif mod in {"rna_gene", "rna_transcript"}:
+                need_rna.discard(prof)
+        if not need_rna and not need_bulk:
             return
-    raise ValueError(f"samples.expression_profile_id: dangling foreign keys {sorted(missing)[:5]}")
+    if need_rna:
+        raise ValueError(
+            f"samples.expression_profile_id: dangling RNA foreign keys {sorted(need_rna)[:5]}"
+        )
+    raise ValueError(
+        "samples.expression_profile_id / bulk_protein_profile_id: dangling bulk_protein "
+        f"foreign keys {sorted(need_bulk)[:5]}"
+    )
 
 
 def _check_observation_links(
     root: Path,
-    contrasts: pa.Table,
+    paired_comparisons: pa.Table,
     ids: list[np.ndarray],
     owners: list[np.ndarray],
 ) -> None:
-    """Check global ID uniqueness and the identity of each contrast endpoint."""
+    """Check global ID uniqueness and the identity of each paired-comparison endpoint."""
     all_ids = np.concatenate(ids) if ids else np.empty(0, dtype=np.int64)
     samples = np.concatenate(owners) if owners else np.empty(0, dtype=np.int32)
     order = np.argsort(all_ids)
@@ -519,15 +602,15 @@ def _check_observation_links(
 
     for side in ("a", "b"):
         name = f"obs_id_{side}"
-        linked = contrasts.filter(pc.is_valid(contrasts[name]))
+        linked = paired_comparisons.filter(pc.is_valid(paired_comparisons[name]))
         if not linked.num_rows:
             continue
         observations = linked[name]
-        _check_fk_int_column(observations, sorted_ids, label=f"contrasts.{name}")
+        _check_fk_int_column(observations, sorted_ids, label=f"paired_comparisons.{name}")
         indices = np.searchsorted(sorted_ids, observations.to_numpy(zero_copy_only=False))
         expected = linked[f"sample_id_{side}"].to_numpy(zero_copy_only=False)
         if np.any(samples[order[indices]] != expected):
-            raise ValueError(f"contrasts.{name} belongs to a different sample")
+            raise ValueError(f"paired_comparisons.{name} belongs to a different sample")
 
     provenance = root / "provenance.parquet"
     if provenance.is_file():
@@ -640,6 +723,9 @@ def verify_release_dir(
                 "mhc_ids",
                 "split",
                 "expression_profile_id",
+                "expression_match_tier",
+                "expression_backend",
+                "bulk_protein_profile_id",
                 "mhc_allele_set_completeness",
                 "mhc_typing_resolution",
             ],
@@ -710,11 +796,11 @@ def verify_release_dir(
 
                 owner_chunks.append(tbl.column("sample_id").to_numpy(zero_copy_only=False))
 
-        contrasts_tbl = pq.read_table(
-            root / "contrasts.parquet",
+        paired_tbl = pq.read_table(
+            root / "paired_comparisons.parquet",
             columns=[
-                "contrast_id",
-                "contrast_type",
+                "comparison_id",
+                "comparison_type",
                 "fc_censor_status",
                 "sample_id_a",
                 "sample_id_b",
@@ -723,27 +809,31 @@ def verify_release_dir(
                 "obs_id_b",
             ],
         )
-        _check_observation_links(root, contrasts_tbl, obs_id_chunks, owner_chunks)
-        cids = np.sort(contrasts_tbl.column("contrast_id").to_numpy(zero_copy_only=False))
+        _check_observation_links(root, paired_tbl, obs_id_chunks, owner_chunks)
+        cids = np.sort(paired_tbl.column("comparison_id").to_numpy(zero_copy_only=False))
         if len(cids) > 1 and bool(np.any(cids[1:] == cids[:-1])):
-            raise ValueError("contrasts.parquet: duplicate contrast_id primary keys")
-        bad_ctypes = set(contrasts_tbl.column("contrast_type").to_pylist()) - CONTRAST_TYPE_VALUES
+            raise ValueError("paired_comparisons.parquet: duplicate comparison_id primary keys")
+        bad_ctypes = set(paired_tbl.column("comparison_type").to_pylist()) - COMPARISON_TYPE_VALUES
         if bad_ctypes:
-            raise ValueError(f"contrasts.contrast_type invalid value(s): {sorted(bad_ctypes)}")
+            raise ValueError(
+                f"paired_comparisons.comparison_type invalid value(s): {sorted(bad_ctypes)}"
+            )
         bad_censor = (
-            set(pc.unique(contrasts_tbl.column("fc_censor_status")).to_pylist())
+            set(pc.unique(paired_tbl.column("fc_censor_status")).to_pylist())
             - FC_CENSOR_STATUS_VALUES
         )
         if bad_censor:
-            raise ValueError(f"contrasts.fc_censor_status invalid value(s): {sorted(bad_censor)}")
+            raise ValueError(
+                f"paired_comparisons.fc_censor_status invalid value(s): {sorted(bad_censor)}"
+            )
         _check_fk_int_column(
-            contrasts_tbl.column("sample_id_a"), sample_ids, label="contrasts.sample_id_a"
+            paired_tbl.column("sample_id_a"), sample_ids, label="paired_comparisons.sample_id_a"
         )
         _check_fk_int_column(
-            contrasts_tbl.column("sample_id_b"), sample_ids, label="contrasts.sample_id_b"
+            paired_tbl.column("sample_id_b"), sample_ids, label="paired_comparisons.sample_id_b"
         )
         _check_fk_list_int_column(
-            contrasts_tbl.column("mhc_ids"), mhc_ids, label="contrasts.mhc_ids"
+            paired_tbl.column("mhc_ids"), mhc_ids, label="paired_comparisons.mhc_ids"
         )
 
     return {

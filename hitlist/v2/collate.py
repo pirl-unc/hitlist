@@ -30,6 +30,7 @@ import re
 import shutil
 import tempfile
 import time
+import warnings
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from functools import lru_cache
@@ -46,6 +47,11 @@ from .. import dataset as _dataset
 from .. import downloads as _downloads
 from ..curation import normalize_mhc_class_token, normalize_species
 from ..curation_yaml import load_curation_yaml
+from ..line_expression import (
+    _curated_engineering,
+    resolve_line_key,
+    resolve_sample_expression_anchor,
+)
 from ..lineage import attach_lineage, load_lineage
 from ..peptide_modifications import normalize_peptide_ptms
 from ..proteome import DEFAULT_FLANK
@@ -79,9 +85,10 @@ from .proteome_mapper import (
 from .release import _validate_destination, write_release
 from .schema import (
     ALLELE_SET_COMPLETENESS_VALUES,
-    CONTRASTS_SCHEMA,
+    EXPRESSION_BACKEND_VALUES,
     EXPRESSION_SCHEMA,
     MS_PEPTIDES_SCHEMA,
+    PAIRED_COMPARISONS_SCHEMA,
     PMHC_ASSAYS_SCHEMA,
     PROCESSING_ASSAYS_SCHEMA,
     RECEPTOR_ASSAYS_SCHEMA,
@@ -351,15 +358,25 @@ def _resolve_proforma_cached(
 
 
 def _registered_asset_path(key: str) -> Path | None:
+    """Resolve a registered Hitlist asset from manifest.json, falling back to data_dir() (#1782)."""
     try:
         manifest = _downloads.load_manifest()
     except Exception:
-        return None
+        manifest = {}
     entry = (manifest.get("datasets") or {}).get(key)
-    if not isinstance(entry, dict) or not entry.get("path"):
-        return None
-    cand = Path(str(entry["path"]))
-    return cand if cand.is_file() else None
+    if isinstance(entry, dict) and entry.get("path"):
+        cand = Path(str(entry["path"]))
+        if cand.is_file():
+            return cand
+    spec = getattr(_downloads, "FETCHABLE_DATASETS", {}).get(key)
+    if isinstance(spec, dict) and spec.get("filename"):
+        try:
+            fallback = _downloads.data_dir() / str(spec["filename"])
+            if fallback.is_file():
+                return fallback
+        except Exception:
+            return None
+    return None
 
 
 # ── Streaming Parquet Writer ──────────────────────────────────────────────────
@@ -421,11 +438,15 @@ def _build_pmid_year_map(bundle_dir: Path | None) -> dict[int, int]:
         for p, y in zip(p_col, y_col, strict=True):
             pi = parse_pmid(p)
             yi = _opt_int(y)
-            if pi is not None and yi is not None and 1970 <= yi <= 2030 and pi not in pmid_to_year:
+            if pi is not None and yi is not None and 1950 <= yi <= 2030 and pi not in pmid_to_year:
                 pmid_to_year[pi] = yi
 
     if bundle_dir is not None:
-        for fname in ("binding.parquet", "mhc_ligand_ms_observations.parquet"):
+        for fname in (
+            "binding.parquet",
+            "mhc_ligand_ms_observations.parquet",
+            "other_assays.parquet",
+        ):
             _scan_parquet(bundle_dir / fname)
 
     data_root = Path(__file__).resolve().parent.parent / "data"
@@ -455,8 +476,10 @@ def _build_pmid_year_map(bundle_dir: Path | None) -> dict[int, int]:
                 _opt_int(item.get("reference_year"))
                 or _extract_year_from_text(_clean_str(item.get("study_label")))
                 or _extract_year_from_text(_clean_str(item.get("dataset_id")))
+                or _extract_year_from_text(_clean_str(item.get("source_dataset_label")))
+                or _extract_year_from_text(_clean_str(item.get("dataset")))
             )
-            if yr is not None and 1970 <= yr <= 2030:
+            if yr is not None and 1950 <= yr <= 2030:
                 pmid_to_year[pmid] = yr
     return pmid_to_year
 
@@ -563,6 +586,9 @@ def _default_sample_row(sample_id: int, sample_key: str) -> dict[str, Any]:
         "source_tissue": "",
         "disease": "",
         "expression_profile_id": "",
+        "expression_match_tier": 6,
+        "expression_backend": "none",
+        "bulk_protein_profile_id": "",
         "mhc_ids": [],
         "mhc_class": "",
         "mhc_resolution_status": "untyped_mhc",
@@ -606,15 +632,186 @@ def _default_sample_row(sample_id: int, sample_key: str) -> dict[str, Any]:
     }
 
 
+_RNA_BACKEND_PRIORITY: dict[str, int] = {
+    "study_rnaseq": 0,
+    "packaged_rnaseq": 1,
+    "depmap_rna": 2,
+    "encode_rnaseq": 3,
+    "mouse_rnaseq": 4,
+    "pirlygenes": 5,
+    "gtex_rnaseq": 6,
+    "hpa_tissue": 7,
+}
+
+_CONTROL_PERTURBATION_TOKENS: frozenset[str] = frozenset(
+    {
+        "",
+        "none",
+        "untreated",
+        "control",
+        "ctrl",
+        "vehicle",
+        "dmso",
+        "mock",
+        "wt",
+        "wildtype",
+        "wild-type",
+        "wild_type",
+        "baseline",
+        "unperturbed",
+        "unmodified",
+        "na",
+        "n/a",
+    }
+)
+
+
+def _is_active_perturbation(value: str) -> bool:
+    """Return True when ``value`` names an actual perturbation/stimulation rather than a control."""
+    tok = value.strip().lower()
+    return bool(tok) and tok not in _CONTROL_PERTURBATION_TOKENS
+
+
+def _is_human_species(species: str) -> bool:
+    return species.strip().lower() in {"homo sapiens", "human"}
+
+
 class SampleRegistry:
     """Interns all samples across modalities into ``int32`` ``sample_id``s with zero-leakage splits."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        available_rna_profiles: Collection[tuple[str, str]] | None = None,
+        bulk_protein_profiles: Collection[str] | None = None,
+    ) -> None:
         self._key_to_id: dict[str, int] = {}
         self._rows: list[dict[str, Any]] = []
         self.bundle_ms_sid_map: dict[str, int] = {}
         self.ms_proto_by_sid: dict[str, dict[str, str]] = {}
         self.ms_proto_by_pmid: dict[int, dict[str, str]] = {}
+        self.available_rna_profiles: frozenset[tuple[str, str]] | None = (
+            frozenset(available_rna_profiles) if available_rna_profiles is not None else None
+        )
+        self.rna_backend_by_key: dict[str, str] = {}
+        if available_rna_profiles is not None:
+            for line_key, backend in sorted(
+                available_rna_profiles,
+                key=lambda item: (_RNA_BACKEND_PRIORITY.get(item[1], 99), item[1], item[0]),
+            ):
+                if line_key and backend:
+                    self.rna_backend_by_key.setdefault(line_key, backend)
+        self.bulk_protein_profiles: frozenset[str] = (
+            frozenset(bulk_protein_profiles) if bulk_protein_profiles is not None else frozenset()
+        )
+        self._expr_cache: dict[
+            tuple[str, str, str, str, int | None, bool | None], tuple[str, int, str]
+        ] = {}
+
+    def _profile_is_available(self, profile_id: str, backend: str) -> bool:
+        if not profile_id or not backend or backend == "none":
+            return False
+        if backend == "bulk_protein":
+            return profile_id in self.bulk_protein_profiles
+        return bool(
+            self.available_rna_profiles and (profile_id, backend) in self.available_rna_profiles
+        )
+
+    def resolve_expression(
+        self,
+        *,
+        species_apc: str = "",
+        sample_label: str = "",
+        cell_line_name: str = "",
+        source_tissue: str = "",
+        pmid: int | None = None,
+        engineered: bool | None = None,
+    ) -> tuple[str, int, str]:
+        """Resolve ``(expression_profile_id, expression_match_tier, expression_backend)`` (#1778)."""
+        if not self.available_rna_profiles and not self.bulk_protein_profiles:
+            return "", 6, "none"
+
+        sp_low = species_apc.strip().lower()
+        is_human = _is_human_species(species_apc)
+        # All bundled RNA/protein references are human; never bind non-human samples to human GTEx.
+        if sp_low and not is_human:
+            return "", 6, "none"
+
+        tissue_arg = source_tissue.strip() if is_human else ""
+        label_arg = sample_label.strip() or cell_line_name.strip()
+        cell_arg = cell_line_name.strip()
+        if not label_arg and not cell_arg and not tissue_arg:
+            return "", 6, "none"
+
+        cache_key = (sp_low, label_arg, cell_arg, tissue_arg, pmid, engineered)
+        cached = self._expr_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        result: tuple[str, int, str] = ("", 6, "none")
+        if self.available_rna_profiles:
+            anchor = resolve_sample_expression_anchor(
+                label_arg,
+                cell_name=cell_arg or None,
+                pmid=pmid,
+                engineered=engineered,
+                lineage_tissue=tissue_arg or None,
+                available_profiles=self.available_rna_profiles,
+            )
+            if anchor.expression_key and anchor.expression_match_tier <= 5:
+                backend = anchor.expression_backend
+                if backend in EXPRESSION_BACKEND_VALUES and backend != "none":
+                    result = (anchor.expression_key, int(anchor.expression_match_tier), backend)
+
+        # Prefer exact-line bulk_protein (Tier 1/2) over a Tier-5 tissue median or unlinked Tier 6,
+        # while keeping Tier 0-4 line/family/cancer RNA ahead of bulk_protein.
+        if self.bulk_protein_profiles and (not result[0] or result[1] >= 5):
+            for cand in (cell_arg, label_arg):
+                if not cand:
+                    continue
+                canonical = resolve_line_key(cand) or cand
+                if canonical in self.bulk_protein_profiles:
+                    if engineered is True:
+                        demoted = True
+                    elif engineered is False:
+                        demoted = False
+                    else:
+                        eng_state, eng_lines = _curated_engineering(pmid, label_arg)
+                        demoted = eng_state == "engineered" or (
+                            eng_state == "unresolved"
+                            and any(
+                                (resolve_line_key(line) or line) == canonical for line in eng_lines
+                            )
+                        )
+                    result = (canonical, 2 if demoted else 1, "bulk_protein")
+                    break
+
+        self._expr_cache[cache_key] = result
+        return result
+
+    def resolve_bulk_protein_profile(
+        self,
+        *,
+        species_apc: str = "",
+        sample_label: str = "",
+        cell_line_name: str = "",
+        expression_profile_id: str = "",
+    ) -> str:
+        """Resolve canonical human baseline ``bulk_protein`` FK in ``expression.parquet`` (#1778)."""
+        if not self.bulk_protein_profiles:
+            return ""
+        sp_low = species_apc.strip().lower()
+        if sp_low and not _is_human_species(species_apc):
+            return ""
+        for cand in (expression_profile_id.strip(), cell_line_name.strip(), sample_label.strip()):
+            if not cand:
+                continue
+            if cand in self.bulk_protein_profiles:
+                return cand
+            canonical = resolve_line_key(cand)
+            if canonical and canonical in self.bulk_protein_profiles:
+                return canonical
+        return ""
 
     def lookup(self, sample_key: str) -> int | None:
         return self._key_to_id.get(sample_key)
@@ -726,8 +923,65 @@ class SampleRegistry:
                     )
                 )
             )
-            expr_prof = _clean_str(rec.get("line_key")) or _clean_str(
-                rec.get("expression_parent_key")
+            cytokines_val = _clean_str(rec.get("condition_cytokines"))
+            is_perturbed = any(
+                _is_active_perturbation(val) for val in (ko, kd, oe, pert_target, cytokines_val)
+            )
+            raw_line_key = _clean_str(rec.get("line_key"))
+            raw_parent_key = _clean_str(rec.get("expression_parent_key"))
+            raw_tier = _opt_int(rec.get("expression_match_tier"))
+            raw_backend = _clean_str(rec.get("expression_backend"))
+            cell_line_val = _clean_str(rec.get("cell_line_name"))
+            source_tissue_val = _clean_str(rec.get("canonical_organ") or rec.get("source_tissue"))
+            if (
+                raw_line_key
+                and raw_tier is not None
+                and 0 <= raw_tier <= 5
+                and raw_backend in EXPRESSION_BACKEND_VALUES
+                and raw_backend != "none"
+                and self._profile_is_available(raw_line_key, raw_backend)
+            ):
+                expr_prof = raw_line_key
+                expr_tier = 2 if (is_perturbed and raw_tier == 1) else raw_tier
+                expr_backend = raw_backend
+            else:
+                res_prof, res_tier, res_backend = self.resolve_expression(
+                    species_apc=sp_apc,
+                    sample_label=_clean_str(rec.get("sample_label")) or cell_line_val,
+                    cell_line_name=cell_line_val,
+                    source_tissue=source_tissue_val,
+                    pmid=pmid,
+                    engineered=True if is_perturbed else None,
+                )
+                if res_prof:
+                    expr_prof, expr_tier, expr_backend = res_prof, res_tier, res_backend
+                else:
+                    expr_prof, expr_tier, expr_backend = "", 6, "none"
+                    if not sp_apc or _is_human_species(sp_apc):
+                        for cand_raw in (raw_line_key, raw_parent_key):
+                            if not cand_raw:
+                                continue
+                            for cand in (cand_raw, resolve_line_key(cand_raw) or ""):
+                                if not cand:
+                                    continue
+                                if cand in self.rna_backend_by_key:
+                                    expr_prof = cand
+                                    expr_tier = 2 if is_perturbed else 1
+                                    expr_backend = self.rna_backend_by_key[cand]
+                                    break
+                                if cand in self.bulk_protein_profiles:
+                                    expr_prof = cand
+                                    expr_tier = 2 if is_perturbed else 1
+                                    expr_backend = "bulk_protein"
+                                    break
+                            if expr_prof:
+                                break
+
+            bulk_prof_id = self.resolve_bulk_protein_profile(
+                species_apc=sp_apc,
+                sample_label=_clean_str(rec.get("sample_label")) or cell_line_val,
+                cell_line_name=cell_line_val,
+                expression_profile_id=expr_prof,
             )
 
             is_mono_raw = rec.get("is_monoallelic")
@@ -756,10 +1010,13 @@ class SampleRegistry:
                 species_apc=sp_apc,
                 species_mhc=sp_mhc,
                 species_antigen=sp_ant,
-                cell_line_name=_clean_str(rec.get("cell_line_name")),
-                source_tissue=_clean_str(rec.get("canonical_organ") or rec.get("source_tissue")),
+                cell_line_name=cell_line_val,
+                source_tissue=source_tissue_val,
                 disease=_clean_str(rec.get("disease")),
                 expression_profile_id=expr_prof,
+                expression_match_tier=expr_tier,
+                expression_backend=expr_backend,
+                bulk_protein_profile_id=bulk_prof_id,
                 mhc_ids=mhc_ids,
                 mhc_class=mhc_cls,
                 mhc_resolution_status=res_status,
@@ -775,7 +1032,7 @@ class SampleRegistry:
                 specimen_context=_extract_specimen_context(rec),
                 processing_pathway="endogenous_mhc_presentation",
                 absent_machinery=ko,
-                cytokines=_clean_str(rec.get("condition_cytokines")),
+                cytokines=cytokines_val,
                 perturbation_target=pert_target,
                 perturbation_mode=pert_mode,
                 ms_scope="mhc_elution",
@@ -803,6 +1060,8 @@ class SampleRegistry:
         split_fractions: tuple[float, float, float] = (0.8, 0.1, 0.1),
         seed: str = "hitlist-v2-release",
         valid_expression_profiles: Collection[str] | None = None,
+        valid_rna_profiles: Collection[str] | None = None,
+        valid_bulk_profiles: Collection[str] | None = None,
     ) -> pa.Table:
         """Assign zero-leakage lineage-grouped splits across all samples and emit ``samples.parquet``."""
         n = len(self._rows)
@@ -905,16 +1164,28 @@ class SampleRegistry:
         valid_profiles_set = (
             frozenset(valid_expression_profiles) if valid_expression_profiles is not None else None
         )
+        valid_rna_set = frozenset(valid_rna_profiles) if valid_rna_profiles is not None else None
+        valid_bulk_set = frozenset(valid_bulk_profiles) if valid_bulk_profiles is not None else None
         for idx, row in enumerate(self._rows):
             sp = comp_split[find(idx)]
             row["split"] = sp
             row["unseen_study_val"] = sp == "validation"
-            if (
-                valid_profiles_set is not None
-                and row["expression_profile_id"]
-                and row["expression_profile_id"] not in valid_profiles_set
-            ):
-                row["expression_profile_id"] = ""
+            prof = row["expression_profile_id"]
+            if prof:
+                backend = row["expression_backend"]
+                if valid_profiles_set is not None and prof not in valid_profiles_set:
+                    row["expression_profile_id"] = ""
+                elif backend == "bulk_protein":
+                    if valid_bulk_set is not None and prof not in valid_bulk_set:
+                        row["expression_profile_id"] = ""
+                elif valid_rna_set is not None and prof not in valid_rna_set:
+                    row["expression_profile_id"] = ""
+            if not row["expression_profile_id"]:
+                row["expression_match_tier"] = 6
+                row["expression_backend"] = "none"
+            bp_prof = row["bulk_protein_profile_id"]
+            if bp_prof and valid_bulk_set is not None and bp_prof not in valid_bulk_set:
+                row["bulk_protein_profile_id"] = ""
 
         arrays: list[pa.Array] = []
         for field in SAMPLES_SCHEMA:
@@ -980,8 +1251,12 @@ def _build_mhc_catalog(
 # ── Unified Expression Dimension Table ────────────────────────────────────────
 
 
-def _build_expression_table(bundle_dir: Path | None) -> pa.Table:
+def _build_expression_table(
+    bundle_dir: Path | None,
+) -> tuple[pa.Table, frozenset[tuple[str, str]], frozenset[str]]:
     parts: list[pa.Table] = []
+    rna_profiles: set[tuple[str, str]] = set()
+    bulk_protein_profiles: set[str] = set()
 
     if bundle_dir is not None:
         le_path = bundle_dir / "line_expression.parquet"
@@ -1016,18 +1291,29 @@ def _build_expression_table(bundle_dir: Path | None) -> pa.Table:
                         return pa.nulls(n, type=pa.float32())
                     return pc.cast(tbl.column(name), pa.float32(), safe=False)
 
+                line_keys_arr = _str_col("line_key")
+                backends_arr = _str_col("backend", "depmap_rna")
+                prof_tbl = (
+                    pa.table({"k": line_keys_arr, "b": backends_arr})
+                    .group_by(["k", "b"])
+                    .aggregate([])
+                )
+                for lk, bk in zip(
+                    prof_tbl.column("k").to_pylist(),
+                    prof_tbl.column("b").to_pylist(),
+                    strict=True,
+                ):
+                    if lk and bk:
+                        rna_profiles.add((str(lk), str(bk)))
+
                 gran = _str_col("granularity", "gene")
                 is_tx = pc.equal(gran, "transcript")
                 modality = pc.if_else(is_tx, "rna_transcript", "rna_gene")
-                src = (
-                    _str_col("source_id")
-                    if "source_id" in tbl.column_names
-                    else _str_col("backend", "rnaseq")
-                )
+                src = _str_col("source_id") if "source_id" in tbl.column_names else backends_arr
                 parts.append(
                     pa.Table.from_arrays(
                         [
-                            _str_col("line_key"),
+                            line_keys_arr,
                             modality,
                             src,
                             _str_col("gene_id"),
@@ -1052,6 +1338,8 @@ def _build_expression_table(bundle_dir: Path | None) -> pa.Table:
                     for c in (
                         "granularity",
                         "source",
+                        "species",
+                        "perturbation",
                         "cell_line_name",
                         "sample_label",
                         "gene_symbol",
@@ -1065,6 +1353,30 @@ def _build_expression_table(bundle_dir: Path | None) -> pa.Table:
                     columns=read_cols,
                     filters=[("granularity", "==", "protein")],
                 )
+                # Keep only unperturbed human baseline protein profiles in expression.parquet.
+                if bp_tbl.num_rows > 0 and (
+                    "species" in bp_tbl.column_names or "perturbation" in bp_tbl.column_names
+                ):
+                    n_raw = bp_tbl.num_rows
+                    sp_vals = (
+                        pc.fill_null(pc.cast(bp_tbl.column("species"), pa.string()), "").to_pylist()
+                        if "species" in bp_tbl.column_names
+                        else [""] * n_raw
+                    )
+                    pert_vals = (
+                        pc.fill_null(
+                            pc.cast(bp_tbl.column("perturbation"), pa.string()), ""
+                        ).to_pylist()
+                        if "perturbation" in bp_tbl.column_names
+                        else [""] * n_raw
+                    )
+                    keep = [
+                        (not sp.strip() or _is_human_species(sp))
+                        and not _is_active_perturbation(pert)
+                        for sp, pert in zip(sp_vals, pert_vals, strict=True)
+                    ]
+                    if not all(keep):
+                        bp_tbl = bp_tbl.filter(pa.array(keep, type=pa.bool_()))
                 n = bp_tbl.num_rows
                 if n > 0:
 
@@ -1075,7 +1387,15 @@ def _build_expression_table(bundle_dir: Path | None) -> pa.Table:
 
                     cl = _bstr("cell_line_name")
                     sl = _bstr("sample_label")
-                    prof_id = pc.if_else(pc.greater(pc.utf8_length(cl), 0), cl, sl)
+                    raw_prof_arr = pc.if_else(pc.greater(pc.utf8_length(cl), 0), cl, sl)
+                    raw_prof_list = raw_prof_arr.to_pylist()
+                    canon_map = {
+                        raw: (resolve_line_key(raw) or raw) if raw else ""
+                        for raw in set(raw_prof_list)
+                    }
+                    canon_prof_list = [canon_map[raw] for raw in raw_prof_list]
+                    bulk_protein_profiles.update(k for k in canon_map.values() if k)
+                    prof_id = pa.array(canon_prof_list, type=pa.string())
                     l2 = (
                         pc.cast(bp_tbl.column("log2_intensity"), pa.float32(), safe=False)
                         if "log2_intensity" in bp_tbl.column_names
@@ -1101,10 +1421,12 @@ def _build_expression_table(bundle_dir: Path | None) -> pa.Table:
                     )
 
     if not parts:
-        return empty_table("expression.parquet")
-    if len(parts) == 1:
-        return parts[0]
-    return pa.concat_tables(parts)
+        expr_tbl = empty_table("expression.parquet")
+    elif len(parts) == 1:
+        expr_tbl = parts[0]
+    else:
+        expr_tbl = pa.concat_tables(parts)
+    return expr_tbl, frozenset(rna_profiles), frozenset(bulk_protein_profiles)
 
 
 # ── Unified Content-Deduplicated Proteome Builder ─────────────────────────────
@@ -1490,6 +1812,19 @@ def _stream_bundle_mhc_ms(
                 yr = years[i] or (pmid_to_year.get(pm) if pm is not None else None)
                 sp_mhc = _normalize_species_token(msps[i])
                 fb_key = f"ms_fallback:{srcs[i]}:{pm or 'nopmid'}:{raw_sid or aset_tok}"
+                fb_prof, fb_tier, fb_backend = samples.resolve_expression(
+                    species_apc=sp_mhc,
+                    sample_label=clines[i] or raw_sid,
+                    cell_line_name=clines[i],
+                    source_tissue=tissues[i],
+                    pmid=pm,
+                )
+                fb_bulk_prof = samples.resolve_bulk_protein_profile(
+                    species_apc=sp_mhc,
+                    sample_label=clines[i] or raw_sid,
+                    cell_line_name=clines[i],
+                    expression_profile_id=fb_prof,
+                )
                 sid = samples.get_or_add(
                     fb_key,
                     study_id=f"pmid:{pm}" if pm is not None else fb_key,
@@ -1502,6 +1837,10 @@ def _stream_bundle_mhc_ms(
                     cell_line_name=clines[i],
                     source_tissue=tissues[i],
                     disease=diseases[i],
+                    expression_profile_id=fb_prof,
+                    expression_match_tier=fb_tier,
+                    expression_backend=fb_backend,
+                    bulk_protein_profile_id=fb_bulk_prof,
                     mhc_ids=mids,
                     mhc_class=cat_cls or _normalize_mhc_class(mclss[i]),
                     mhc_resolution_status=res_stat,
@@ -1753,6 +2092,19 @@ def _stream_bulk_proteomics_peptides(
                 )
                 sp = _normalize_species_str(sps[i])
                 sch = normalize_ms_acquisition_scheme(acqs[i], quants[i])
+                bp_prof, bp_tier, bp_backend = samples.resolve_expression(
+                    species_apc=sp,
+                    sample_label=smps[i] or clines[i],
+                    cell_line_name=clines[i],
+                    pmid=pm,
+                    engineered=True if _is_active_perturbation(perts[i]) else None,
+                )
+                bp_bulk_prof = samples.resolve_bulk_protein_profile(
+                    species_apc=sp,
+                    sample_label=smps[i] or clines[i],
+                    cell_line_name=clines[i],
+                    expression_profile_id=bp_prof,
+                )
                 sid = samples.get_or_add(
                     skey,
                     study_id=f"pmid:{pm}" if pm is not None else f"bulk:{srcs[i]}",
@@ -1763,7 +2115,10 @@ def _stream_bulk_proteomics_peptides(
                     species_mhc="",
                     species_antigen=sp,
                     cell_line_name=clines[i],
-                    expression_profile_id=clines[i] or smps[i],
+                    expression_profile_id=bp_prof,
+                    expression_match_tier=bp_tier,
+                    expression_backend=bp_backend,
+                    bulk_protein_profile_id=bp_bulk_prof,
                     mhc_ids=[],
                     mhc_class="",
                     mhc_resolution_status="untyped_mhc",
@@ -2176,6 +2531,50 @@ def _stream_quantitative_ms(
                     else (["cell_line"] if clines[i] else [])
                 )
 
+                q_is_perturbed = any(
+                    _is_active_perturbation(val)
+                    for val in (
+                        perts[i],
+                        pmodes[i],
+                        abs_m[i],
+                        str(matched_row["cytokines"]) if matched_row is not None else "",
+                    )
+                )
+                if (
+                    pool.lower() in _SYNTHETIC_POOLS
+                    or pways[i].strip().lower() == "synthetic_ms_library"
+                ):
+                    q_expr_prof, q_expr_tier, q_expr_backend, q_bulk_prof = "", 6, "none", ""
+                elif matched_row is not None and matched_row["expression_profile_id"]:
+                    q_expr_prof = str(matched_row["expression_profile_id"])
+                    q_expr_tier = int(matched_row["expression_match_tier"])
+                    if q_is_perturbed and q_expr_tier == 1:
+                        q_expr_tier = 2
+                    q_expr_backend = str(matched_row["expression_backend"])
+                    q_bulk_prof = str(
+                        matched_row["bulk_protein_profile_id"]
+                    ) or samples.resolve_bulk_protein_profile(
+                        species_apc=sp_apc,
+                        sample_label=smpl_lbls[i] or clines[i] or sids_raw[i],
+                        cell_line_name=clines[i],
+                        expression_profile_id=q_expr_prof,
+                    )
+                else:
+                    q_expr_prof, q_expr_tier, q_expr_backend = samples.resolve_expression(
+                        species_apc=sp_apc,
+                        sample_label=smpl_lbls[i] or clines[i] or sids_raw[i],
+                        cell_line_name=clines[i],
+                        source_tissue=tissues[i],
+                        pmid=pm,
+                        engineered=True if q_is_perturbed else None,
+                    )
+                    q_bulk_prof = samples.resolve_bulk_protein_profile(
+                        species_apc=sp_apc,
+                        sample_label=smpl_lbls[i] or clines[i] or sids_raw[i],
+                        cell_line_name=clines[i],
+                        expression_profile_id=q_expr_prof,
+                    )
+
                 sid = samples.get_or_add(
                     skey,
                     study_id=f"pmid:{pm}" if pm is not None else f"qms:{ds}",
@@ -2187,7 +2586,10 @@ def _stream_quantitative_ms(
                     species_antigen=sp_ant,
                     cell_line_name=clines[i],
                     source_tissue=tissues[i],
-                    expression_profile_id="" if pool.lower() in _SYNTHETIC_POOLS else clines[i],
+                    expression_profile_id=q_expr_prof,
+                    expression_match_tier=q_expr_tier,
+                    expression_backend=q_expr_backend,
+                    bulk_protein_profile_id=q_bulk_prof,
                     mhc_ids=mids,
                     mhc_class=mhc_cls,
                     mhc_resolution_status=res_stat,
@@ -2539,7 +2941,7 @@ def _stream_binding_to_pmhc(
             src = srcs[i] or "iedb"
             bp = bparts[i]
             sp_mhc = _normalize_species_str(msps[i])
-            skey = f"pmhc:{src}:{pm or 'nopmid'}:{methods[i]}:{mhc_cls}:{sp_mhc}:{bp}"
+            skey = f"pmhc:{src}:{pm or 'nopmid'}:{methods[i]}:{mhc_cls}:{sp_mhc}:{bp}:{res_stat}"
             sid = samples.lookup(skey)
             if sid is None:
                 yr = years[i] or (pmid_to_year.get(pm) if pm is not None else None)
@@ -3172,6 +3574,11 @@ def _stream_tcell_to_receptor(
                 [parse_pmid(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
             )
         )
+        ryears = (
+            [_opt_int(v) for v in df["reference_year"].tolist()]
+            if "reference_year" in df.columns
+            else [None] * n
+        )
         diseases = _df_str_col(df, "disease_context")
 
         ov_flags = overlap_index.flags_for_list(peps)
@@ -3204,7 +3611,11 @@ def _stream_tcell_to_receptor(
                     mhc_cls = "II"
 
             pm = rpmids[i]
-            yr = pmid_to_year.get(pm) if pm is not None else None
+            yr = (
+                ryears[i]
+                or (pmid_to_year.get(pm) if pm is not None else None)
+                or _extract_year_from_text(sds[i])
+            )
             sp_apc = _normalize_species_token(hsps[i] or msps[i])
             sp_mhc = _normalize_species_token(msps[i] or hsps[i])
             sp_ant = _normalize_species_token(sorgs[i])
@@ -3299,13 +3710,13 @@ def _stream_tcell_to_receptor(
 # ── Contrasts Builder (Integer FKs into ``samples`` and Observation Tables) ──
 
 
-def _build_v2_contrasts(
+def _build_v2_paired_comparisons(
     contrast_records: Sequence[_QmsContrastRow | _PaContrastRow],
 ) -> pa.Table:
     if not contrast_records:
-        return empty_table("contrasts.parquet")
+        return empty_table("paired_comparisons.parquet")
 
-    cols: dict[str, list[Any]] = {f.name: [] for f in CONTRASTS_SCHEMA}
+    cols: dict[str, list[Any]] = {f.name: [] for f in PAIRED_COMPARISONS_SCHEMA}
     cid_gen = itertools.count(0)
 
     qms_by_ds: dict[str, list[_QmsContrastRow]] = defaultdict(list)
@@ -3356,8 +3767,8 @@ def _build_v2_contrasts(
             )
             pert = r.perturbation_target or r.condition_id
             ctype = _classify_contrast_type(ds_str, pert, r.condition_id, r.processing_pathway)
-            cols["contrast_id"].append(next(cid_gen))
-            cols["contrast_type"].append(ctype)
+            cols["comparison_id"].append(next(cid_gen))
+            cols["comparison_type"].append(ctype)
             cols["sample_id_a"].append(r.sample_id)
             cols["sample_id_b"].append(rb.sample_id)
             cols["obs_id_a"].append(r.obs_id)
@@ -3441,8 +3852,8 @@ def _build_v2_contrasts(
                         unit=ra.unit,
                     )
                     target_fc = (raw_bound - med) if raw_bound is not None else None
-                cols["contrast_id"].append(next(cid_gen))
-                cols["contrast_type"].append("dia_vs_dda")
+                cols["comparison_id"].append(next(cid_gen))
+                cols["comparison_type"].append("dia_vs_dda")
                 cols["sample_id_a"].append(ra.sample_id)
                 cols["sample_id_b"].append(rb.sample_id)
                 cols["obs_id_a"].append(ra.obs_id)
@@ -3491,8 +3902,8 @@ def _build_v2_contrasts(
             )
             pert = r.perturbation_target or r.arm_id
             ctype = _classify_contrast_type(ds_str, pert, r.arm_id, r.processing_pathway)
-            cols["contrast_id"].append(next(cid_gen))
-            cols["contrast_type"].append(ctype)
+            cols["comparison_id"].append(next(cid_gen))
+            cols["comparison_type"].append(ctype)
             cols["sample_id_a"].append(r.sample_id)
             cols["sample_id_b"].append(rb.sample_id)
             cols["obs_id_a"].append(r.obs_id)
@@ -3512,11 +3923,11 @@ def _build_v2_contrasts(
             cols["p_value"].append(None)
             cols["q_value"].append(r.q_value)
 
-    if not cols["contrast_id"]:
-        return empty_table("contrasts.parquet")
+    if not cols["comparison_id"]:
+        return empty_table("paired_comparisons.parquet")
 
-    arrays = [pa.array(cols[f.name], type=f.type) for f in CONTRASTS_SCHEMA]
-    return pa.Table.from_arrays(arrays, schema=CONTRASTS_SCHEMA)
+    arrays = [pa.array(cols[f.name], type=f.type) for f in PAIRED_COMPARISONS_SCHEMA]
+    return pa.Table.from_arrays(arrays, schema=PAIRED_COMPARISONS_SCHEMA)
 
 
 # ── Main Public Entry Point ───────────────────────────────────────────────────
@@ -3599,19 +4010,31 @@ def build_v2_release(
         f"mhc.parquet: {mhc_table.num_rows:,} resolved molecules ({timings['mhc_catalog_s']:.2f}s)"
     )
 
-    # 2. Build reference-year map, external benchmark overlap index, and sample registry.
+    # 2. Build unified expression.parquet (RNA TPM + canonicalized protein-level bulk proteomics)
+    #    up front so all sample registration paths can resolve available expression anchors (#1778).
+    ts = time.perf_counter()
+    expression_table, available_rna_profiles, bulk_protein_profiles = _build_expression_table(
+        resolved_bundle
+    )
+    timings["expression_s"] = round(time.perf_counter() - ts, 2)
+    _log(f"expression.parquet: {expression_table.num_rows:,} rows ({timings['expression_s']:.2f}s)")
+
+    # 3. Build reference-year map, external benchmark overlap index, and sample registry.
     ts = time.perf_counter()
     pmid_to_year = _build_pmid_year_map(resolved_bundle)
     binding_path = (resolved_bundle / "binding.parquet") if resolved_bundle is not None else None
     overlap_index = _BenchmarkOverlapIndex(binding_path)
-    samples = SampleRegistry()
+    samples = SampleRegistry(
+        available_rna_profiles=available_rna_profiles,
+        bulk_protein_profiles=bulk_protein_profiles,
+    )
     if resolved_bundle is not None:
         samples.load_bundle_ms_samples(
             resolved_bundle / "samples.parquet", mhc_builder, pmid_to_year
         )
     timings["init_lookups_s"] = round(time.perf_counter() - ts, 2)
 
-    # 3. Build content-deduplicated multi-release proteins.parquet (with HPA + UniProt subcell).
+    # 4. Build content-deduplicated multi-release proteins.parquet (with HPA + UniProt subcell).
     ts = time.perf_counter()
     resolved_hpa = (
         Path(hpa_path)
@@ -3629,6 +4052,24 @@ def build_v2_release(
             else None
         )
     )
+    if proteome_sources is None:
+        missing_subcell = [
+            key
+            for key, path in (
+                ("hpa_subcellular_location", resolved_hpa),
+                ("uniprot_human_subcellular", resolved_up),
+            )
+            if path is None
+        ]
+        if missing_subcell:
+            fetch_cmds = " && ".join(f"hitlist data fetch {key}" for key in missing_subcell)
+            msg = (
+                f"Subcellular localization asset(s) missing ({', '.join(missing_subcell)}); "
+                "proteins.parquet annotations will be incomplete/unknown. "
+                f"Run `{fetch_cmds}` before rebuilding (#1782)."
+            )
+            _log(f"WARNING: {msg}")
+            warnings.warn(msg, UserWarning, stacklevel=2)
     prot_specs = (
         list(proteome_sources)
         if proteome_sources is not None
@@ -3656,12 +4097,6 @@ def build_v2_release(
         f"proteins.parquet: {proteins_table.num_rows:,} deduplicated proteins "
         f"({timings['proteins_s']:.2f}s)"
     )
-
-    # 4. Build unified expression.parquet (RNA TPM + protein-level bulk proteomics).
-    ts = time.perf_counter()
-    expression_table = _build_expression_table(resolved_bundle)
-    timings["expression_s"] = round(time.perf_counter() - ts, 2)
-    _log(f"expression.parquet: {expression_table.num_rows:,} rows ({timings['expression_s']:.2f}s)")
 
     # 5. Stream all 5 observation fact tables into temporary zstd Parquet files (bounded RAM).
     stage_dir = Path(tempfile.mkdtemp(prefix="hitlist-v2-stage-"))
@@ -3785,27 +4220,27 @@ def build_v2_release(
         proc_file = proc_writer.close()
         receptor_file = receptor_writer.close()
 
-        # 6. Build contrasts.parquet with integer FKs into samples & observation tables.
+        # 6. Build paired_comparisons.parquet with integer FKs into samples & observation tables.
         ts = time.perf_counter()
-        contrasts_table = _build_v2_contrasts(contrast_records)
+        paired_comparisons_table = _build_v2_paired_comparisons(contrast_records)
         contrast_records.clear()
-        timings["contrasts_s"] = round(time.perf_counter() - ts, 2)
+        timings["paired_comparisons_s"] = round(time.perf_counter() - ts, 2)
         _log(
-            f"contrasts.parquet: {contrasts_table.num_rows:,} pairs ({timings['contrasts_s']:.2f}s)"
+            f"paired_comparisons.parquet: {paired_comparisons_table.num_rows:,} pairs "
+            f"({timings['paired_comparisons_s']:.2f}s)"
         )
 
         # 7. Assign zero-leakage lineage-grouped splits across all samples.
         ts = time.perf_counter()
-        valid_expr_profiles = (
-            set(pc.unique(expression_table.column("expression_profile_id")).to_pylist())
-            if expression_table.num_rows > 0
-            else set()
-        )
-        valid_expr_profiles.discard("")
+        valid_rna_profs = {k for k, _ in available_rna_profiles}
+        valid_bulk_profs = set(bulk_protein_profiles)
+        valid_expr_profiles = valid_rna_profs | valid_bulk_profs
         samples_table = samples.finalize_table(
             split_fractions=split_fractions,
             seed=seed,
             valid_expression_profiles=valid_expr_profiles,
+            valid_rna_profiles=valid_rna_profs,
+            valid_bulk_profiles=valid_bulk_profs,
         )
         timings["samples_splits_s"] = round(time.perf_counter() - ts, 2)
         _log(
@@ -3858,7 +4293,7 @@ def build_v2_release(
                 "pmhc_assays.parquet": pmhc_file,
                 "processing_assays.parquet": proc_file,
                 "receptor_assays.parquet": receptor_file,
-                "contrasts.parquet": contrasts_table,
+                "paired_comparisons.parquet": paired_comparisons_table,
             },
             metadata=metadata,
             verify=verify,
