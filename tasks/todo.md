@@ -2589,7 +2589,7 @@ public export, cache, verification and reader paths, including rejection paths.
 - [x] #1753 #1763. Use a single key policy for source sequences and observations.
   Never backfill identity-dependent fields from a different gene or transcript.
   Verify deduplication in both input orders and resolve every generated key.
-- [ ] #1743 #1748. Publish cache data and metadata as a consistent snapshot, recover
+- [x] #1743 #1748. Publish cache data and metadata as a consistent snapshot, recover
   safely from interrupted refresh, and align CSV record numbers across workers.
   Test failures, warm reads, empty and multiline records, serial, ZIP and sharded inputs.
 - [ ] #1742 #1744 #1745 #1746. Protect existing directories and reader snapshots.
