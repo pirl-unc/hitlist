@@ -368,6 +368,39 @@ def _pkg_version(name: str) -> str:
         return "unknown"
 
 
+def installed_mhcseqs_catalog_metadata(data_dir: Path | str | None = None) -> dict[str, str | None]:
+    """Return installed ``mhcseqs`` catalog version and ``mhc-full-seqs.csv`` SHA-256 (#1738)."""
+    cat_version: str | None = None
+    full_seqs_sha256: str | None = None
+    try:
+        if data_dir is not None:
+            base = Path(data_dir)
+        else:
+            import mhcseqs
+
+            base = Path(mhcseqs.default_data_dir())
+        manifest_path = base / "mhc-catalog-manifest.json"
+        if manifest_path.is_file():
+            raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                v = raw.get("version")
+                if isinstance(v, str) and v.strip():
+                    cat_version = v.strip()
+                files = raw.get("files")
+                if isinstance(files, dict):
+                    full_meta = files.get("mhc-full-seqs.csv")
+                    if isinstance(full_meta, dict):
+                        s = full_meta.get("sha256")
+                        if isinstance(s, str) and s.strip():
+                            full_seqs_sha256 = s.strip()
+    except Exception:
+        pass
+    return {
+        "mhcseqs_catalog_version": cat_version,
+        "mhc_full_seqs_sha256": full_seqs_sha256,
+    }
+
+
 def _file_digest(path: Path) -> dict[str, Any]:
     h = hashlib.sha256()
     with path.open("rb") as fh:
@@ -2868,6 +2901,7 @@ def _run_training_export(
             "mhcseqs": _pkg_version("mhcseqs"),
             "mhcgnomes": _pkg_version("mhcgnomes"),
             "pyarrow": _pkg_version("pyarrow"),
+            **installed_mhcseqs_catalog_metadata(),
         },
         "modalities": list(OBSERVATION_MODALITIES),
         "n_total_observations": total_obs_rows,

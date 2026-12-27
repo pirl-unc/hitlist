@@ -73,6 +73,8 @@ from ..training_export import (
     _is_contrast_unobserved,
     _log2_ratio,
     _parse_qual_binding_method,
+    _pkg_version,
+    installed_mhcseqs_catalog_metadata,
     normalize_ms_acquisition_scheme,
     normalize_ms_alkylation_state,
     normalize_ms_analyzer_family,
@@ -5848,6 +5850,13 @@ def build_v2_release(
             "seed": seed,
             "split_fractions": list(split_fractions),
             "ensembl_releases": [int(r) for r in ensembl_releases],
+            "software": {
+                "hitlist": _pkg_version("hitlist"),
+                "mhcseqs": _pkg_version("mhcseqs"),
+                "mhcgnomes": _pkg_version("mhcgnomes"),
+                "pyarrow": _pkg_version("pyarrow"),
+                **installed_mhcseqs_catalog_metadata(),
+            },
             "sources": {
                 "bundle_dir": str(resolved_bundle) if resolved_bundle is not None else None,
                 "quantitative_ms_path": str(resolved_qms) if resolved_qms is not None else None,

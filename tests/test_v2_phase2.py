@@ -2587,3 +2587,51 @@ def test_vdjdb_paired_tcr_and_pmid_years_cache_1780_1781(
     assert len(calls) == 1 and "111111" not in calls[0] and "222222" in calls[0]
     saved = json.loads(fetched_cache.read_text(encoding="utf-8"))
     assert saved["years"] == {"111111": 2001, "222222": 2017, "333333": 2022}
+
+
+def test_mhcseqs_catalog_metadata_recorded_in_v2_manifest_1738(tmp_path: Path) -> None:
+    """#1738: record mhcseqs catalog version and mhc-full-seqs.csv SHA-256 in manifests."""
+    import json
+
+    from hitlist.training_export import installed_mhcseqs_catalog_metadata
+
+    fake_cat_dir = tmp_path / "mhcseqs_cache"
+    fake_cat_dir.mkdir()
+    (fake_cat_dir / "mhc-catalog-manifest.json").write_text(
+        json.dumps(
+            {
+                "version": "2.63.0",
+                "files": {
+                    "mhc-full-seqs.csv": {
+                        "sha256": "5c173c027746b404089fcb1e3a4fdc7ab11f00d8fe2a60297a3849c693404c17"
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    meta = installed_mhcseqs_catalog_metadata(fake_cat_dir)
+    assert meta["mhcseqs_catalog_version"] == "2.63.0"
+    assert (
+        meta["mhc_full_seqs_sha256"]
+        == "5c173c027746b404089fcb1e3a4fdc7ab11f00d8fe2a60297a3849c693404c17"
+    )
+
+    empty_meta = installed_mhcseqs_catalog_metadata(tmp_path / "missing_cache")
+    assert empty_meta == {"mhcseqs_catalog_version": None, "mhc_full_seqs_sha256": None}
+
+    empty_bundle = tmp_path / "empty_bundle_1738"
+    empty_bundle.mkdir()
+    out_dir = tmp_path / "rel_1738"
+    manifest = build_v2_release(
+        out_dir,
+        bundle_dir=empty_bundle,
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    sw = manifest["software"]
+    assert sw["hitlist"] == hitlist.__version__
+    assert "mhcseqs" in sw and "mhcgnomes" in sw and "pyarrow" in sw
+    assert "mhcseqs_catalog_version" in sw and "mhc_full_seqs_sha256" in sw

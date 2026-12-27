@@ -1,5 +1,18 @@
 # Active Hitlist Tasks
 
+## #1720 sdist Fixtures, #1738 `mhcseqs`/`mhcgnomes` Alignment & Source-Linked Docs Refresh (2.220.0)
+
+- [x] **#1720 (`MANIFEST.in`, `tests/test_data_assets.py`)**: Ship all `tests/data/**` fixtures and
+  `docs/evidence-store.md` in PyPI sdists; verify all 21 bundled registry assets unconditionally
+  while only requiring the 5 non-bundled `#303` assets inside a full git checkout.
+- [x] **#1738 (`pyproject.toml`, `hitlist/training_export.py`, `hitlist/v2/collate.py`)**: Bump
+  `mhcgnomes>=3.107.2` and `mhcseqs>=2.63.0` floors and record `mhcseqs_catalog_version` +
+  `mhc_full_seqs_sha256` in both v2 and `training_export` manifests.
+- [x] Refresh [README.md](README.md), [docs/index.md](docs/index.md), and [pyproject.toml](pyproject.toml)
+  with the primary-literature-first description linking all sources plus Hitlist v2 quickstart.
+- [ ] Pass `./develop.sh`, `./format.sh`, `./lint.sh`, pytest, PR CI, merge, and deploy `2.220.0`
+  (once `#1788` PyPI 10 GiB quota is freed).
+
 ## #1780, #1781, #1786: Hitlist v2 `SCHEMA_VERSION = 6` — VDJdb Paired TCR α/β, Cached PMID Years & Immunological Terminology Cleanup (2.219.0)
 
 - [x] **#1781 (`hitlist/downloads.py`, `hitlist/v2/collate.py`, `hitlist/cli_build.py`)**:
