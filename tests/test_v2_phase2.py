@@ -1798,3 +1798,485 @@ def test_v2_pmhc_resolution_status_and_source_paths_discovery_1782(
     monkeypatch.setattr(downloads, "get_path", lambda name: (_ for _ in ()).throw(KeyError(name)))
     found = builder._source_paths()
     assert found.get("jappe_2020_thermostability") == jappe
+
+
+def test_vdjdb_paired_tcr_and_pmid_years_cache_1780_1781(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1781 VDJdb paired TCR alpha/beta ingestion & #1780 cached PMID-year resolution."""
+    import gzip
+    import io
+    import json
+    import urllib.request
+    import zipfile
+
+    import pyarrow as pa
+
+    from hitlist import downloads
+    from hitlist.errors import OfflineError
+    from hitlist.v2 import open_release
+    from hitlist.v2.collate import fetch_pmid_years_ncbi
+
+    # 1. VDJdb registration in FETCHABLE_DATASETS is SHA-256 pinned and non-bundled.
+    assert "vdjdb" in downloads.FETCHABLE_DATASETS
+    vdj_spec = downloads.FETCHABLE_DATASETS["vdjdb"]
+    assert vdj_spec["filename"] == "vdjdb-legacy-2026-11-06.zip"
+    assert len(vdj_spec["expected_sha256"]) == 64
+    assert vdj_spec["expected_size"] == 89_727_261
+
+    # 2. Build a synthetic VDJdb .zip archive covering MHCI, MHCII heterodimer,
+    #    monomorphic HLA-DRA*01 beta-chain fallback, 2-digit unresolved HLA,
+    #    unpaired single-chain exclusion, short CDR3 exclusion, and non-PMID refs.
+    header = [
+        "cdr3.alpha",
+        "v.alpha",
+        "j.alpha",
+        "cdr3.beta",
+        "v.beta",
+        "d.beta",
+        "j.beta",
+        "species",
+        "mhc.a",
+        "mhc.b",
+        "mhc.class",
+        "antigen.epitope",
+        "antigen.gene",
+        "antigen.species",
+        "reference.id",
+        "method.identification",
+        "method.singlecell",
+        "method.sequencing",
+        "method.verification",
+        "meta.study.id",
+        "meta.cell.subset",
+        "meta.clone.id",
+        "meta.tissue",
+        "meta.donor.MHC",
+        "vdjdb.score",
+        "TCR_hash",
+    ]
+    rows = [
+        # Paired MHCI -> tcr_cd8, PMID resolved via pmid_years.json, verified score 3
+        [
+            "CAVDANNDMRF",
+            "TRAV39*01",
+            "TRAJ43*01",
+            "CASSPSYNEQFF",
+            "TRBV12-4*01",
+            "",
+            "TRBJ2-1*01",
+            "HomoSapiens",
+            "HLA-A*02:01",
+            "B2M",
+            "MHCI",
+            "GILGFVFTL",
+            "M1",
+            "InfluenzaA",
+            "PMID:39990001",
+            "tetramer-sort",
+            "yes",
+            "rna-seq",
+            "tetramer-stain",
+            "study_a",
+            "CD8+",
+            "JM22",
+            "PBMC",
+            "HLA-A*02:01",
+            "3",
+            "hash_mhci_1",
+        ],
+        # Paired MHCII heterodimer -> tcr_cd4, unverified score 2
+        [
+            "CAAQSNMEYGNKLVF",
+            "TRAV22*01",
+            "TRAJ47*01",
+            "CASSSPDRGGTNEKLFF",
+            "TRBV5-4*01",
+            "",
+            "TRBJ1-4*01",
+            "HomoSapiens",
+            "HLA-DQA1*03:01",
+            "HLA-DQB1*03:02",
+            "MHCII",
+            "PKYVKQNTLKLAT",
+            "HA",
+            "InfluenzaA",
+            "PMID:39990002",
+            "dextramer-sort",
+            "yes",
+            "amplicon-seq",
+            "",
+            "study_b",
+            "CD4+",
+            "",
+            "PBMC",
+            "",
+            "2",
+            "hash_mhcii_1",
+        ],
+        # Paired MHCII with 2-digit monomorphic HLA-DRA*01 -> beta fallback + 10x dextramer_umi screen
+        [
+            "CAGQLSNFGNEKLTF",
+            "TRAV25*01",
+            "TRAJ48*01",
+            "CASSIRSSYEQYF",
+            "TRBV19*01",
+            "",
+            "TRBJ2-7*01",
+            "HomoSapiens",
+            "HLA-DRA*01",
+            "HLA-DRB1*07:01",
+            "MHCII",
+            "QIKVRVDMV",
+            "IE1",
+            "CMV",
+            "https://www.10xgenomics.com/resources/application-notes/a-new-way-of-exploring-immunity/#",
+            "dextramer-sort,dextramer-umi",
+            "yes",
+            "rna-seq",
+            "",
+            "",
+            "",
+            "",
+            "PBMC",
+            "",
+            "0",
+            "hash_dra_fb",
+        ],
+        # Paired MHCI with 2-digit unresolved HLA-A*02 -> separate unresolved_excluded sample
+        [
+            "CACPPGDYKLSF",
+            "TRAV24*01",
+            "TRAJ20*01",
+            "CASSLDIPSYNEQFF",
+            "TRBV7-8*01",
+            "",
+            "TRBJ2-1*01",
+            "HomoSapiens",
+            "HLA-A*02",
+            "B2M",
+            "MHCI",
+            "NLVPMVATV",
+            "pp65",
+            "CMV",
+            "PMID:39990001",
+            "tetramer-sort",
+            "",
+            "",
+            "",
+            "study_a",
+            "CD8+",
+            "",
+            "PBMC",
+            "",
+            "1",
+            "hash_unres",
+        ],
+        # Synthetic phage-display mutagenesis library -> tcr_phage_display_library
+        [
+            "CAVRPTSGGSYIPTF",
+            "TRAV21*01",
+            "TRAJ6*01",
+            "CASSNLGGGGELFF",
+            "TRBV6-5*01",
+            "",
+            "TRBJ2-2*01",
+            "HomoSapiens",
+            "HLA-A*02:01",
+            "B2M",
+            "MHCI",
+            "SLLMWITQV",
+            "NY-ESO-1",
+            "HomoSapiens",
+            "PMID:39990003",
+            "phage display, magnetic beads",
+            "",
+            "",
+            "",
+            "1G4-c50",
+            "",
+            "",
+            "",
+            "",
+            "0",
+            "hash_phage_1",
+        ],
+        # Single-chain beta-only -> MUST be excluded by paired-only default
+        [
+            "",
+            "",
+            "",
+            "CASSIRSSYEQYF",
+            "TRBV19*01",
+            "",
+            "TRBJ2-7*01",
+            "HomoSapiens",
+            "HLA-A*02:01",
+            "B2M",
+            "MHCI",
+            "GILGFVFTL",
+            "M1",
+            "InfluenzaA",
+            "PMID:39990001",
+            "tetramer-sort",
+            "",
+            "",
+            "",
+            "study_a",
+            "CD8+",
+            "",
+            "PBMC",
+            "",
+            "2",
+            "hash_beta_only",
+        ],
+        # Too-short CDR3 alpha (<6 AA) -> MUST be excluded
+        [
+            "CAVF",
+            "TRAV1*01",
+            "TRAJ1*01",
+            "CASSIRSSYEQYF",
+            "TRBV19*01",
+            "",
+            "TRBJ2-7*01",
+            "HomoSapiens",
+            "HLA-A*02:01",
+            "B2M",
+            "MHCI",
+            "GILGFVFTL",
+            "M1",
+            "InfluenzaA",
+            "PMID:39990001",
+            "tetramer-sort",
+            "",
+            "",
+            "",
+            "study_a",
+            "CD8+",
+            "",
+            "PBMC",
+            "",
+            "1",
+            "hash_short",
+        ],
+    ]
+    # Add a 55-row fixed-chain retroviral library block (1 fixed alpha x 55 unique betas)
+    aa_pad = "ACDEFGHIKLMNPQRSTVWY"
+    for k in range(55):
+        beta_var = f"CASS{aa_pad[k % 20]}{aa_pad[(k // 20) % 20]}YEQYF"
+        rows.append(
+            [
+                "CAVNDDKIIF",
+                "TRAV12-2*01",
+                "TRAJ30*01",
+                beta_var,
+                "TRBV9*01",
+                "",
+                "TRBJ2-7*01",
+                "HomoSapiens",
+                "HLA-A*02:01",
+                "B2M",
+                "MHCI",
+                "LLWNGPMAV",
+                "NS4B",
+                "YFV",
+                "PMID:39990004",
+                "tetramer-sort,cultured-T-cells",
+                "",
+                "amplicon-seq",
+                "",
+                "TCRa_LLW",
+                "CD8+",
+                "",
+                "PBMC",
+                "",
+                "0",
+                f"hash_fixed_{k}",
+            ]
+        )
+    tsv_bytes = ("\n".join("\t".join(r) for r in [header, *rows]) + "\n").encode("utf-8")
+    vdj_zip = tmp_path / "vdjdb-legacy-2026-11-06.zip"
+    with zipfile.ZipFile(vdj_zip, "w") as zf:
+        zf.writestr("vdjdb-2026-11-06/vdjdb_full.txt.gz", gzip.compress(tsv_bytes))
+
+    # Synthetic T-cell parquet missing reference_year -> resolved via pmid_years.json
+    tcell_pq = tmp_path / "tcell_training.parquet"
+    pq.write_table(
+        pa.Table.from_pydict(
+            {
+                "peptide": ["GILGFVFTL"],
+                "mhc_allele_set": ["HLA-A*02:01"],
+                "mhc_allele": ["HLA-A*02:01"],
+                "reported_mhc_class": ["I"],
+                "mhc_species": ["Homo sapiens"],
+                "host_species": ["Homo sapiens"],
+                "effector_receptor_family": ["tcr_cd8"],
+                "coreceptor": ["CD8"],
+                "assay_family": ["pmhc_multimer"],
+                "antigen_delivery": ["preformed_pmhc_multimer"],
+                "target_value": [1.0],
+                "source_dataset": ["iedb_tcell"],
+                "reference_pmid": ["39990009"],
+            }
+        ),
+        tcell_pq,
+    )
+
+    pmid_cache = tmp_path / "pmid_years.json"
+    pmid_cache.write_text(
+        json.dumps(
+            {
+                "format": "hitlist-pmid-years-v1",
+                "years": {
+                    "39990001": 2023,
+                    "39990002": 2024,
+                    "39990003": 2025,
+                    "39990004": 2026,
+                    "39990009": 2018,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "v2_vdjdb_rel"
+    manifest = build_v2_release(
+        out_dir,
+        bundle_dir=tmp_path / "no_bundle",
+        tcell_path=tcell_pq,
+        vdjdb_path=vdj_zip,
+        pmid_years_path=pmid_cache,
+        proteome_sources=[],
+        verify=True,
+        verbose=False,
+    )
+    # 1 tcell + 5 distinct VDJdb rows + 55 fixed-chain library rows = 61
+    assert manifest["files"]["receptor_assays.parquet"]["n_rows"] == 61
+
+    rel = open_release(out_dir)
+    rec = rel.read_table("receptor_assays.parquet").to_pylist()
+    samps = {r["sample_id"]: r for r in rel.read_table("samples.parquet").to_pylist()}
+
+    vdj_rows = [r for r in rec if samps[r["sample_id"]]["dataset_id"] == "vdjdb"]
+    assert len(vdj_rows) == 60
+    by_src = {r["source_record_id"]: r for r in vdj_rows}
+
+    r1 = by_src["vdjdb:1:score3:hash_mhci_1"]
+    assert r1["tcr_alpha"] == "CAVDANNDMRF"
+    assert r1["tcr_beta"] == "CASSPSYNEQFF"
+    assert r1["receptor_family"] == "tcr_cd8"
+    assert r1["coreceptor"] == "CD8"
+    assert r1["assay_family"] == "pmhc_tetramer_sort"
+    assert r1["endpoint"] == "tcr_binding"
+    assert r1["value"] == 1.0
+    assert r1["effector_tcr_name"] == "JM22"
+    assert len(r1["mhc_ids"]) == 1
+    s1 = samps[r1["sample_id"]]
+    assert s1["reference_year"] == 2023
+    assert s1["mhc_resolution_status"] == "resolved"
+    assert s1["processing_pathway"] == "tcr_recognition"
+    assert s1["fdr_tier"] == "vdjdb_score_3"
+    assert s1["fdr_level"] == "verified"
+    assert s1["assay_mechanism"] == "tetramer-sort"
+    assert s1["assay_detector"] == "tetramer-stain"
+    assert "single_cell_paired" in s1["specimen_context"]
+    assert "verified_multimer" in s1["specimen_context"]
+
+    r2 = by_src["vdjdb:2:score2:hash_mhcii_1"]
+    assert r2["receptor_family"] == "tcr_cd4"
+    assert r2["coreceptor"] == "CD4"
+    assert r2["assay_family"] == "pmhc_dextramer_sort"
+    assert len(r2["mhc_ids"]) == 1
+    s2 = samps[r2["sample_id"]]
+    assert s2["reference_year"] == 2024
+    assert s2["fdr_tier"] == "vdjdb_score_2"
+    assert s2["fdr_level"] == "unverified"
+    assert s2["processing_pathway"] == "tcr_recognition"
+
+    # Monomorphic HLA-DRA*01 fallback + 10x dextramer-UMI high-FPR screen separation
+    r3 = by_src["vdjdb:3:score0:hash_dra_fb"]
+    assert r3["receptor_family"] == "tcr_cd4"
+    assert r3["assay_family"] == "pmhc_dextramer_umi"
+    assert len(r3["mhc_ids"]) == 1
+    s3 = samps[r3["sample_id"]]
+    assert s3["reference_year"] == 2019
+    assert s3["mhc_resolution_status"] == "resolved"
+    assert s3["processing_pathway"] == "tcr_dextramer_umi_screen"
+    assert s3["fdr_tier"] == "vdjdb_score_0"
+    assert s3["fdr_level"] == "unverified"
+    assert "dextramer_umi_screen" in s3["specimen_context"]
+
+    # Unresolved 2-digit HLA-A*02 stays in its own unresolved_excluded sample
+    r4 = by_src["vdjdb:4:score1:hash_unres"]
+    assert r4["mhc_ids"] == []
+    assert samps[r4["sample_id"]]["mhc_resolution_status"] == "unresolved_excluded"
+    assert r4["sample_id"] != r1["sample_id"]
+
+    # Phage-display mutagenesis library flagged distinctly from endogenous paired TCRs
+    r5 = by_src["vdjdb:5:score0:hash_phage_1"]
+    assert r5["assay_family"] == "phage_display_tcr"
+    s5 = samps[r5["sample_id"]]
+    assert s5["processing_pathway"] == "tcr_phage_display_library"
+    assert s5["assay_preparation"] == "phage_display"
+    assert "phage_display_library" in s5["specimen_context"]
+
+    # Fixed-chain retroviral partner library (1 alpha x 55 betas) flagged distinctly
+    r_fixed = by_src["vdjdb:8:score0:hash_fixed_0"]
+    s_fixed = samps[r_fixed["sample_id"]]
+    assert s_fixed["processing_pathway"] == "tcr_fixed_chain_library"
+    assert "fixed_chain_library" in s_fixed["specimen_context"]
+    assert "cultured_t_cells" in s_fixed["specimen_context"]
+
+    # HitlistRelease.filter_sample_ids(fdr_tiers=...) cleanly isolates high-confidence VDJdb
+    hi_sids = set(rel.filter_sample_ids(fdr_tiers=["vdjdb_score_2", "vdjdb_score_3"]).to_pylist())
+    assert r1["sample_id"] in hi_sids and r2["sample_id"] in hi_sids
+    assert r3["sample_id"] not in hi_sids and r5["sample_id"] not in hi_sids
+    assert r_fixed["sample_id"] not in hi_sids
+
+    # T-cell sample received cached year from pmid_years.json
+    tcell_rows = [r for r in rec if samps[r["sample_id"]]["dataset_id"] == "iedb_tcell"]
+    assert len(tcell_rows) == 1
+    assert samps[tcell_rows[0]["sample_id"]]["reference_year"] == 2018
+
+    # 3. fetch_pmid_years_ncbi() unit test (mocked HTTP + offline guard)
+    fetched_cache = tmp_path / "fetched_pmid_years.json"
+    fetched_cache.write_text(json.dumps({"years": {"111111": 2001}}), encoding="utf-8")
+
+    with pytest.raises(OfflineError):
+        fetch_pmid_years_ncbi([111111, 222222], cache_path=fetched_cache, offline=True)
+
+    calls: list[str] = []
+
+    class _FakeResp(io.BytesIO):
+        def __enter__(self) -> _FakeResp:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            self.close()
+
+    def _fake_urlopen(req: urllib.request.Request, timeout: float = 30.0) -> _FakeResp:
+        body = req.data.decode("utf-8") if isinstance(req.data, bytes) else ""
+        calls.append(body)
+        return _FakeResp(
+            json.dumps(
+                {
+                    "result": {
+                        "222222": {"pubdate": "2017 May 15", "sortpubdate": "2017/05/15 00:00"},
+                        "333333": {"pubdate": "", "sortpubdate": "2022/01/01 00:00"},
+                    }
+                }
+            ).encode("utf-8")
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+    merged = fetch_pmid_years_ncbi(
+        [111111, 222222, 333333],
+        cache_path=fetched_cache,
+        request_delay_s=0.0,
+        offline=False,
+        verbose=False,
+    )
+    assert merged == {111111: 2001, 222222: 2017, 333333: 2022}
+    assert len(calls) == 1 and "111111" not in calls[0] and "222222" in calls[0]
+    saved = json.loads(fetched_cache.read_text(encoding="utf-8"))
+    assert saved["years"] == {"111111": 2001, "222222": 2017, "333333": 2022}

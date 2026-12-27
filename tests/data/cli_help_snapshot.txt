@@ -432,8 +432,10 @@ options:
 usage: hitlist build release [-h] --output-dir OUTPUT_DIR [--bundle-dir BUNDLE_DIR]
                              [--quantitative-ms-path QUANTITATIVE_MS_PATH]
                              [--processing-assays-path PROCESSING_ASSAYS_PATH]
-                             [--tcell-path TCELL_PATH] [--ensembl-release ENSEMBL_RELEASE]
-                             [--max-workers MAX_WORKERS] [--no-verify]
+                             [--tcell-path TCELL_PATH] [--vdjdb-path VDJDB_PATH]
+                             [--pmid-years-path PMID_YEARS_PATH]
+                             [--ensembl-release ENSEMBL_RELEASE] [--max-workers MAX_WORKERS]
+                             [--no-verify]
 
 options:
   -h, --help            show this help message and exit
@@ -450,6 +452,12 @@ options:
   --tcell-path TCELL_PATH
                         Path to tcell_immunogenicity training.parquet (default:
                         ~/.hitlist/tcell_immunogenicity/training.parquet)
+  --vdjdb-path VDJDB_PATH
+                        Path to VDJdb archive or TSV (default: registered vdjdb dataset when
+                        fetched)
+  --pmid-years-path PMID_YEARS_PATH
+                        Path to cached PMID->publication year JSON (default:
+                        <data_dir>/pmid_years.json when present)
   --ensembl-release ENSEMBL_RELEASE
                         Ensembl release(s) to include in content-deduplicated proteins.parquet
                         (repeatable; default: 112)

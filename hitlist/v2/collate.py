@@ -21,18 +21,26 @@ tables + ``manifest.json``) using pure PyArrow, NumPy, and ``ahocorasick-rs``.
 
 from __future__ import annotations
 
+import datetime
 import gc
+import gzip
 import hashlib
 import itertools
 import json
 import math
+import os
 import re
 import shutil
 import tempfile
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import warnings
+import zipfile
 from collections import defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Generator, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -423,7 +431,118 @@ class _FactParquetWriter:
 # ── Reference Year & Benchmark Overlap Helpers ────────────────────────────────
 
 
-def _build_pmid_year_map(bundle_dir: Path | None) -> dict[int, int]:
+def _load_pmid_years_cache(path: Path | None) -> dict[int, int]:
+    """Load cached ``pmid -> publication_year`` mappings from a JSON cache file (#1780)."""
+    if path is None or not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    src = raw.get("years", raw) if isinstance(raw, dict) else {}
+    if not isinstance(src, Mapping):
+        return {}
+    out: dict[int, int] = {}
+    for key, val in src.items():
+        pi = parse_pmid(key)
+        yi = _opt_int(val)
+        if pi is not None and yi is not None and 1950 <= yi <= 2030:
+            out[pi] = yi
+    return out
+
+
+def fetch_pmid_years_ncbi(
+    pmids: Iterable[int],
+    *,
+    cache_path: Path | str | None = None,
+    batch_size: int = 200,
+    request_delay_s: float = 0.35,
+    timeout_s: float = 30.0,
+    offline: bool | None = None,
+    verbose: bool = True,
+) -> dict[int, int]:
+    """Backfill publication years for PMIDs via NCBI PubMed ``esummary.fcgi`` (#1780).
+
+    Reads any existing ``cache_path`` (default ``data_dir() / 'pmid_years.json'``),
+    fetches only missing PMIDs in polite batches (<=3 req/s), atomically updates
+    the cache, and returns the merged ``pmid -> year`` mapping.
+    """
+    target = (
+        Path(cache_path) if cache_path is not None else (_downloads.data_dir() / "pmid_years.json")
+    )
+    existing = _load_pmid_years_cache(target)
+    want = sorted({int(p) for p in pmids if 1 <= int(p) <= 999_999_999} - set(existing))
+    if not want:
+        return existing
+
+    _downloads._require_online(f"{len(want)} PubMed PMID years via NCBI esummary", offline=offline)
+    step = max(1, int(batch_size))
+    fetched = 0
+    for idx in range(0, len(want), step):
+        chunk = want[idx : idx + step]
+        body = urllib.parse.urlencode(
+            {"db": "pubmed", "retmode": "json", "id": ",".join(str(p) for p in chunk)}
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi",
+            data=body,
+            headers={"User-Agent": "hitlist (https://github.com/pirl-unc/hitlist)"},
+        )
+        payload: dict[str, Any] | None = None
+        last_exc: Exception | None = None
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                break
+            except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError) as exc:
+                last_exc = exc
+                if attempt + 1 < 4:
+                    time.sleep(1.0 * (2**attempt))
+        if payload is None:
+            raise RuntimeError(
+                f"Failed to fetch PubMed esummary batch at offset {idx}: {last_exc}"
+            ) from last_exc
+        result = payload.get("result", {})
+        if isinstance(result, Mapping):
+            for pmid in chunk:
+                item = result.get(str(pmid))
+                if not isinstance(item, Mapping):
+                    continue
+                for field in ("pubdate", "sortpubdate", "epubdate"):
+                    text = str(item.get(field) or "")
+                    m = re.search(r"\b(19[5-9]\d|20[0-2]\d|2030)\b", text)
+                    if m:
+                        existing[pmid] = int(m.group(1))
+                        fetched += 1
+                        break
+        if idx + step < len(want) and request_delay_s > 0:
+            time.sleep(request_delay_s)
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    doc = {
+        "format": "hitlist-pmid-years-v1",
+        "source": "ncbi_pubmed_esummary",
+        "updated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "n_pmids": len(existing),
+        "years": {str(k): existing[k] for k in sorted(existing)},
+    }
+    tmp = target.with_suffix(target.suffix + ".tmp")
+    tmp.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, target)
+    if verbose:
+        print(
+            f"[hitlist-v2] cached {len(existing):,} PMID years in {target} (+{fetched:,} fetched)",
+            flush=True,
+        )
+    return existing
+
+
+def _build_pmid_year_map(
+    bundle_dir: Path | None,
+    *,
+    pmid_years_path: Path | None = None,
+) -> dict[int, int]:
     pmid_to_year: dict[int, int] = {}
 
     def _scan_parquet(path: Path) -> None:
@@ -481,6 +600,10 @@ def _build_pmid_year_map(bundle_dir: Path | None) -> dict[int, int]:
             )
             if yr is not None and 1950 <= yr <= 2030:
                 pmid_to_year[pmid] = yr
+
+    for pmid, yr in _load_pmid_years_cache(pmid_years_path).items():
+        if pmid not in pmid_to_year:
+            pmid_to_year[pmid] = yr
     return pmid_to_year
 
 
@@ -1223,6 +1346,7 @@ def _build_mhc_catalog(
     quantitative_ms_path: Path | None,
     processing_assays_path: Path | None,
     tcell_path: Path | None,
+    vdjdb_path: Path | None = None,
     mhc_catalog: Any | None = None,
 ) -> tuple[MhcCatalogBuilder, pa.Table]:
     builder = MhcCatalogBuilder(catalog=mhc_catalog)
@@ -1242,6 +1366,7 @@ def _build_mhc_catalog(
     tokens |= _collect_unique_strings(
         tcell_path, ("mhc_allele_set", "mhc_allele", "host_mhc_genotype")
     )
+    tokens |= _collect_vdjdb_mhc_tokens(vdjdb_path)
 
     builder.register_allele_sets(sorted(tokens))
     mhc_table = builder.finalize_table()
@@ -3707,6 +3832,544 @@ def _stream_tcell_to_receptor(
     return n_emitted
 
 
+_CANONICAL_AA_RE = re.compile(r"^[ACDEFGHIKLMNPQRSTVWY]+$")
+_VDJDB_SPECIES_MAP: dict[str, str] = {
+    "homosapiens": "Homo sapiens",
+    "musmusculus": "Mus musculus",
+    "macacamulatta": "Macaca mulatta",
+    "bostaurus": "Bos taurus",
+}
+_VDJDB_10X_APPNOTE_SUBSTR = "10xgenomics.com/resources/application-notes"
+
+
+@contextmanager
+def _open_vdjdb_lines(path: Path) -> Generator[Iterator[str], None, None]:
+    """Stream UTF-8 lines from a VDJdb archive (``.zip``) or TSV (``.txt`` / ``.txt.gz``)."""
+    name_low = path.name.lower()
+    if name_low.endswith(".zip"):
+        with zipfile.ZipFile(path) as zf:
+            members = zf.namelist()
+            target = next(
+                (m for m in members if m.endswith("vdjdb_full.txt.gz")),
+                None,
+            ) or next(
+                (m for m in members if m.endswith("vdjdb_full.txt")),
+                None,
+            )
+            if target is None:
+                raise ValueError(f"VDJdb archive {path} missing vdjdb_full.txt(.gz)")
+            with zf.open(target) as raw:
+                if target.endswith(".gz"):
+                    with gzip.GzipFile(fileobj=raw) as gz:
+                        yield (line.decode("utf-8", errors="replace") for line in gz)
+                else:
+                    yield (line.decode("utf-8", errors="replace") for line in raw)
+    elif name_low.endswith(".gz"):
+        with gzip.open(path, "rt", encoding="utf-8", errors="replace") as fh:
+            yield iter(fh)
+    else:
+        with path.open("r", encoding="utf-8", errors="replace") as fh:
+            yield iter(fh)
+
+
+def _vdjdb_mhc_candidate_tokens(mhc_class: str, mhc_a: str, mhc_b: str) -> tuple[str, ...]:
+    """Return ordered MHC resolution tokens for one VDJdb ``(mhc.class, mhc.a, mhc.b)`` row.
+
+    For Class I, ``mhc.b`` is invariant ``B2M`` so ``mhc.a`` is the sole token.
+    For Class II, try the full ``mhc.a/mhc.b`` heterodimer first; if ``mhc.a`` is
+    monomorphic ``HLA-DRA*01`` (2-digit), also permit fallback to the 4-digit beta
+    chain ``mhc.b`` (never dropping polymorphic ``DQA1``/``DPA1`` alpha chains),
+    and if ``mhc.a`` is already a mouse haplotype name (``H2-IAb`` paired with
+    ``H2-Ab1``), allow fallback to ``mhc.a``.
+    """
+    a = mhc_a.strip()
+    b = mhc_b.strip()
+    cls_up = mhc_class.strip().upper()
+    if not a and not b:
+        return ()
+    if cls_up == "MHCI" or not b or b.upper() == "B2M" or a == b:
+        return (a,) if a else (b,)
+    out: list[str] = [f"{a}/{b}" if a else b]
+    if a.upper().startswith("HLA-DRA"):
+        out.append(b)
+    elif a.upper().startswith("H2-I") and b.upper().startswith(("H2-A", "H2-E")):
+        out.append(a)
+    return tuple(out)
+
+
+def _collect_vdjdb_mhc_tokens(vdjdb_path: Path | None) -> set[str]:
+    if vdjdb_path is None or not vdjdb_path.is_file():
+        return set()
+    tokens: set[str] = set()
+    with _open_vdjdb_lines(vdjdb_path) as lines:
+        header_line = next(lines, None)
+        if header_line is None:
+            return tokens
+        hdr = header_line.rstrip("\r\n").split("\t")
+        idx = {col: i for i, col in enumerate(hdr)}
+        i_cls = idx.get("mhc.class")
+        i_a = idx.get("mhc.a")
+        i_b = idx.get("mhc.b")
+        if i_a is None:
+            return tokens
+        n_hdr = len(hdr)
+        for line in lines:
+            parts = line.rstrip("\r\n").split("\t")
+            if len(parts) < n_hdr:
+                continue
+            cls_v = parts[i_cls] if i_cls is not None else ""
+            a_v = parts[i_a]
+            b_v = parts[i_b] if i_b is not None else ""
+            for tok in _vdjdb_mhc_candidate_tokens(cls_v, a_v, b_v):
+                if tok:
+                    tokens.add(tok)
+    return tokens
+
+
+def _normalize_vdjdb_species(raw: str) -> str:
+    s = raw.strip()
+    if not s:
+        return ""
+    mapped = _VDJDB_SPECIES_MAP.get(s.lower())
+    if mapped is not None:
+        return mapped
+    spaced = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", s)
+    return _normalize_species_token(spaced)
+
+
+def _normalize_vdjdb_method_tokens(raw: str) -> str:
+    tokens = [t.strip().lower() for t in raw.split(",") if t.strip()]
+    return ",".join(dict.fromkeys(tokens))
+
+
+def _classify_vdjdb_assay_family(method_raw: str, verif_raw: str = "", ref_raw: str = "") -> str:
+    low = method_raw.strip().lower()
+    vlow = verif_raw.strip().lower()
+    rlow = ref_raw.strip().lower()
+    if "phage" in low:
+        return "phage_display_tcr"
+    if "dextramer-umi" in low or _VDJDB_10X_APPNOTE_SUBSTR in rlow:
+        return "pmhc_dextramer_umi"
+    if "dextramer" in low:
+        return "pmhc_dextramer_sort"
+    if any(tok in low for tok in ("tetramer", "multimer", "streptamer", "pentamer")):
+        return "pmhc_tetramer_sort"
+    if "structural" in low or ("structural" in vlow and not low):
+        return "structural_tcr"
+    if any(
+        tok in low
+        for tok in (
+            "antigen-expressing",
+            "antigen-loaded",
+            "peptide-stimulation",
+            "cultured-t-cells",
+            "elispot",
+            "ifng",
+            "cd137",
+            "ics",
+        )
+    ):
+        return "antigen_target_functional"
+    return "tcr_specificity"
+
+
+def _detect_vdjdb_fixed_chain_blocks(
+    vdjdb_path: Path, *, min_cdr3_len: int = 6
+) -> frozenset[tuple[str, str]]:
+    """Detect ``(reference.id, meta.study.id)`` blocks generated by fixed-chain partner libraries.
+
+    In single-chain-fixed retroviral/transgenic libraries (e.g. ``PMID:42691161``
+    ``TCRa_*`` / ``TCRb_*``) or single-clone phage-display mutagenesis screens
+    (``PMID:40498839`` ``1G4*``), one TCR chain is held fixed (<=3 unique CDR3s)
+    while the partner chain varies across >=50 unique sequences (>=50x imbalance).
+    Unlike altered-peptide-ligand scans of a single clone (``na == 1, nb == 1``),
+    these blocks exhibit extreme chain-diversity asymmetry and must be separated
+    from natural paired single-cell T-cell repertoires (#1781).
+    """
+    alphas: dict[tuple[str, str], set[str]] = defaultdict(set)
+    betas: dict[tuple[str, str], set[str]] = defaultdict(set)
+    with _open_vdjdb_lines(vdjdb_path) as lines:
+        header_line = next(lines, None)
+        if header_line is None:
+            return frozenset()
+        hdr = header_line.rstrip("\r\n").split("\t")
+        idx = {col: i for i, col in enumerate(hdr)}
+        i_a = idx.get("cdr3.alpha")
+        i_b = idx.get("cdr3.beta")
+        i_ref = idx.get("reference.id")
+        i_sid = idx.get("meta.study.id")
+        if i_a is None or i_b is None:
+            return frozenset()
+        n_hdr = len(hdr)
+        for line in lines:
+            parts = line.rstrip("\r\n").split("\t")
+            if len(parts) < n_hdr:
+                continue
+            ta = parts[i_a].strip().upper()
+            tb = parts[i_b].strip().upper()
+            if len(ta) < min_cdr3_len or len(tb) < min_cdr3_len:
+                continue
+            key = (
+                parts[i_ref].strip() if i_ref is not None else "",
+                parts[i_sid].strip() if i_sid is not None else "",
+            )
+            alphas[key].add(ta)
+            betas[key].add(tb)
+    flagged: set[tuple[str, str]] = set()
+    for key, a_set in alphas.items():
+        na = len(a_set)
+        nb = len(betas[key])
+        lo = min(na, nb)
+        hi = max(na, nb)
+        if 1 <= lo <= 3 and hi >= 50 and (hi / lo) >= 50.0:
+            flagged.add(key)
+    return frozenset(flagged)
+
+
+def _vdjdb_specimen_context(
+    *,
+    pathway: str,
+    singlecell_raw: str,
+    method_norm: str,
+    verif_norm: str,
+    sequencing_raw: str,
+) -> list[str]:
+    tags: list[str] = []
+    tags.append(
+        "single_cell_paired"
+        if singlecell_raw.strip().lower() == "yes"
+        else "non_single_cell_paired"
+    )
+    if pathway == "tcr_phage_display_library":
+        tags.append("phage_display_library")
+    elif pathway == "tcr_fixed_chain_library":
+        tags.append("fixed_chain_library")
+    elif pathway == "tcr_dextramer_umi_screen":
+        tags.append("dextramer_umi_screen")
+    if "cultured-t-cells" in method_norm:
+        tags.append("cultured_t_cells")
+    if not verif_norm:
+        tags.append("unverified")
+    else:
+        if "structural" in verif_norm:
+            tags.append("verified_structural")
+        if any(tok in verif_norm for tok in ("antigen-loaded", "antigen-expressing", "functional")):
+            tags.append("verified_functional")
+        if any(tok in verif_norm for tok in ("tetramer", "dextramer", "multimer")):
+            tags.append("verified_multimer")
+        if "direct" in verif_norm:
+            tags.append("verified_direct")
+    seq_norm = _normalize_vdjdb_method_tokens(sequencing_raw)
+    if seq_norm:
+        tags.append(f"sequencing:{seq_norm}")
+    return sorted(dict.fromkeys(tags))
+
+
+def _parse_vdjdb_reference(
+    ref_raw: str, pmid_to_year: Mapping[int, int]
+) -> tuple[int | None, str, int | None]:
+    ref = ref_raw.strip()
+    pmid: int | None = None
+    m = re.search(r"PMID:(\d+)", ref, flags=re.IGNORECASE)
+    if m:
+        pmid = parse_pmid(m.group(1))
+    if pmid is not None:
+        return pmid, f"pmid:{pmid}", pmid_to_year.get(pmid)
+    if not ref:
+        return None, "vdjdb:unspecified", None
+    yr: int | None = None
+    if _VDJDB_10X_APPNOTE_SUBSTR in ref.lower():
+        yr = 2019
+    else:
+        yr = _extract_year_from_text(ref)
+        if yr is None:
+            m_pat = re.search(r"\b(?:US|WO|EP)(19[89]\d|20[0-2]\d)\d{4,}", ref)
+            if m_pat:
+                yr = int(m_pat.group(1))
+    clean_ref = re.sub(r"^https?://", "", ref).rstrip("/#")
+    return None, f"vdjdb_ref:{clean_ref}", yr
+
+
+def _stream_vdjdb_to_receptor(
+    *,
+    vdjdb_path: Path | None,
+    writer: _FactParquetWriter,
+    samples: SampleRegistry,
+    mhc_builder: MhcCatalogBuilder,
+    pmid_to_year: Mapping[int, int],
+    overlap_index: _BenchmarkOverlapIndex,
+    obs_counter: itertools.count[int],
+    peptides_by_species: dict[str, set[str]],
+    ptm_cache: dict[tuple[str, str], str],
+    require_paired: bool = True,
+    min_cdr3_len: int = 6,
+) -> int:
+    """Stream paired TCR alpha/beta-pMHC records from VDJdb into ``receptor_assays`` (#1781).
+
+    By default (``require_paired=True``), only records with both canonical 20-AA
+    ``cdr3.alpha`` and ``cdr3.beta`` sequences of length >= ``min_cdr3_len`` are
+    emitted so single-chain positive-only repertoire clones never leak into
+    binary T-cell immunogenicity streams.
+    """
+    if vdjdb_path is None or not vdjdb_path.is_file():
+        return 0
+
+    fixed_chain_blocks = _detect_vdjdb_fixed_chain_blocks(vdjdb_path, min_cdr3_len=min_cdr3_len)
+    allele_cache: dict[tuple[str, str, str], tuple[list[int], str, str]] = {}
+    ref_cache: dict[str, tuple[int | None, str, int | None]] = {}
+    n_emitted = 0
+    chunk_size = 50_000
+
+    buf: dict[str, list[Any]] = defaultdict(list)
+
+    def _flush() -> None:
+        nonlocal n_emitted
+        m = len(buf["obs_id"])
+        if m == 0:
+            return
+        peps_chunk = buf["peptide"]
+        ov_flags = overlap_index.flags_for_list(peps_chunk)
+        tbl = pa.Table.from_arrays(
+            [
+                pa.array(buf["obs_id"], type=pa.int64()),
+                pa.array(buf["sample_id"], type=pa.int32()),
+                pa.array(peps_chunk, type=pa.string()),
+                pa.array(buf["peptide_proforma"], type=pa.string()),
+                pa.array([""] * m, type=pa.string()),
+                pa.array(buf["mhc_ids"], type=pa.list_(pa.int32())),
+                pa.array(buf["source_record_id"], type=pa.string()),
+                pa.array(ov_flags, type=pa.list_(pa.string())),
+                pa.array(buf["receptor_family"], type=pa.string()),
+                pa.array(buf["coreceptor"], type=pa.string()),
+                pa.array(buf["receptor_gene"], type=pa.string()),
+                pa.array(buf["assay_family"], type=pa.string()),
+                pa.array([""] * m, type=pa.string()),
+                pa.array([""] * m, type=pa.string()),
+                pa.array(buf["antigen_origin"], type=pa.string()),
+                pa.array(buf["effector_tcr_name"], type=pa.string()),
+                pa.array(buf["tcr_alpha"], type=pa.string()),
+                pa.array(buf["tcr_beta"], type=pa.string()),
+                pa.array(buf["host_mhc_genotype"], type=pa.string()),
+                pa.array(["tcr_binding"] * m, type=pa.string()),
+                pa.array([1.0] * m, type=pa.float64()),
+                pa.array(["="] * m, type=pa.string()),
+                pa.array(["binary"] * m, type=pa.string()),
+                pa.nulls(m, type=pa.int32()),
+                pa.nulls(m, type=pa.int32()),
+            ],
+            schema=RECEPTOR_ASSAYS_SCHEMA,
+        )
+        writer.write(tbl)
+        n_emitted += m
+        buf.clear()
+
+    with _open_vdjdb_lines(vdjdb_path) as lines:
+        header_line = next(lines, None)
+        if header_line is None:
+            return 0
+        hdr = header_line.rstrip("\r\n").split("\t")
+        idx = {col: i for i, col in enumerate(hdr)}
+        required_cols = ("cdr3.alpha", "cdr3.beta", "antigen.epitope", "mhc.a")
+        if any(c not in idx for c in required_cols):
+            raise ValueError(f"VDJdb table {vdjdb_path} missing required columns: {required_cols}")
+        n_hdr = len(hdr)
+
+        def _col(parts: list[str], name: str) -> str:
+            ci = idx.get(name)
+            return parts[ci].strip() if ci is not None and ci < len(parts) else ""
+
+        for row_num, line in enumerate(lines, start=1):
+            parts = line.rstrip("\r\n").split("\t")
+            if len(parts) < n_hdr:
+                continue
+            pep = _col(parts, "antigen.epitope").upper()
+            if len(pep) < 5 or not _CANONICAL_AA_RE.match(pep):
+                continue
+
+            ta = _col(parts, "cdr3.alpha").upper()
+            tb = _col(parts, "cdr3.beta").upper()
+            ta_ok = len(ta) >= min_cdr3_len and bool(_CANONICAL_AA_RE.match(ta))
+            tb_ok = len(tb) >= min_cdr3_len and bool(_CANONICAL_AA_RE.match(tb))
+            if require_paired:
+                if not (ta_ok and tb_ok):
+                    continue
+            elif not (ta_ok or tb_ok):
+                continue
+
+            mhc_cls_raw = _col(parts, "mhc.class")
+            mhc_a = _col(parts, "mhc.a")
+            mhc_b = _col(parts, "mhc.b")
+            akey = (mhc_cls_raw, mhc_a, mhc_b)
+            res = allele_cache.get(akey)
+            if res is None:
+                cands = _vdjdb_mhc_candidate_tokens(mhc_cls_raw, mhc_a, mhc_b)
+                mids: list[int] = []
+                res_stat = "unresolved_excluded"
+                cat_cls = ""
+                for tok in cands:
+                    mids, res_stat, cat_cls = mhc_builder.resolve_allele_set(
+                        tok, is_untyped_modality=False
+                    )
+                    if mids:
+                        break
+                res = (mids, res_stat, cat_cls)
+                allele_cache[akey] = res
+            mids, res_stat, cat_cls = res
+            mhc_cls = cat_cls or _normalize_mhc_class(mhc_cls_raw)
+
+            subset_up = _col(parts, "meta.cell.subset").upper()
+            if "CD8" in subset_up and "CD4" not in subset_up:
+                corec = "CD8"
+            elif "CD4" in subset_up and "CD8" not in subset_up:
+                corec = "CD4"
+            elif mhc_cls == "I":
+                corec = "CD8"
+            elif mhc_cls == "II":
+                corec = "CD4"
+            else:
+                corec = ""
+            rfam = "tcr_cd8" if corec == "CD8" else ("tcr_cd4" if corec == "CD4" else "tcr")
+
+            sp = _normalize_vdjdb_species(_col(parts, "species"))
+            ant_sp_raw = _col(parts, "antigen.species")
+            ant_sp = _normalize_vdjdb_species(ant_sp_raw) if ant_sp_raw else ""
+
+            ref_raw = _col(parts, "reference.id")
+            r_info = ref_cache.get(ref_raw)
+            if r_info is None:
+                r_info = _parse_vdjdb_reference(ref_raw, pmid_to_year)
+                ref_cache[ref_raw] = r_info
+            pm, study_id, yr = r_info
+
+            method_raw = _col(parts, "method.identification")
+            verif_raw = _col(parts, "method.verification")
+            singlecell_raw = _col(parts, "method.singlecell")
+            sequencing_raw = _col(parts, "method.sequencing")
+            meta_study_id = _col(parts, "meta.study.id")
+            score_tok = _col(parts, "vdjdb.score")
+
+            method_norm = _normalize_vdjdb_method_tokens(method_raw)
+            verif_norm = _normalize_vdjdb_method_tokens(verif_raw)
+            afam = _classify_vdjdb_assay_family(method_raw, verif_raw, ref_raw)
+            is_fixed_chain = (ref_raw, meta_study_id) in fixed_chain_blocks
+            if afam == "phage_display_tcr":
+                pathway = "tcr_phage_display_library"
+            elif is_fixed_chain:
+                pathway = "tcr_fixed_chain_library"
+            elif afam == "pmhc_dextramer_umi":
+                pathway = "tcr_dextramer_umi_screen"
+            else:
+                pathway = "tcr_recognition"
+
+            fdr_tier = (
+                f"vdjdb_score_{score_tok}"
+                if score_tok in {"0", "1", "2", "3"}
+                else "vdjdb_score_unknown"
+            )
+            fdr_level = "verified" if verif_norm else "unverified"
+            sc_tag = "sc" if singlecell_raw.lower() == "yes" else "nonsc"
+            prep = (
+                "phage_display"
+                if afam == "phage_display_tcr"
+                else (
+                    "purified"
+                    if afam
+                    in {
+                        "pmhc_dextramer_umi",
+                        "pmhc_dextramer_sort",
+                        "pmhc_tetramer_sort",
+                        "structural_tcr",
+                    }
+                    else "cellular"
+                )
+            )
+            deliv = (
+                "preformed_pmhc_multimer"
+                if afam in {"pmhc_dextramer_umi", "pmhc_dextramer_sort", "pmhc_tetramer_sort"}
+                else "exogenous_peptide"
+            )
+            mech_val = method_norm or "unspecified"
+            det_val = verif_norm or "unverified"
+            skey = (
+                f"vdjdb:{study_id}:{sp}:{mhc_cls}:{pathway}:{afam}:"
+                f"{fdr_tier}:{fdr_level}:{mech_val}:{det_val}:{sc_tag}:{res_stat}"
+            )
+            sid = samples.lookup(skey)
+            if sid is None:
+                sid = samples.get_or_add(
+                    skey,
+                    study_id=study_id,
+                    dataset_id="vdjdb",
+                    pmid=pm,
+                    reference_year=yr,
+                    species_apc=sp,
+                    species_mhc=sp,
+                    species_antigen=ant_sp,
+                    source_tissue=_col(parts, "meta.tissue"),
+                    mhc_ids=[],
+                    mhc_class=mhc_cls,
+                    mhc_resolution_status=res_stat,
+                    fdr_tier=fdr_tier,
+                    fdr_level=fdr_level,
+                    specimen_context=_vdjdb_specimen_context(
+                        pathway=pathway,
+                        singlecell_raw=singlecell_raw,
+                        method_norm=method_norm,
+                        verif_norm=verif_norm,
+                        sequencing_raw=sequencing_raw,
+                    ),
+                    processing_pathway=pathway,
+                    assay_preparation=prep,
+                    assay_mechanism=mech_val,
+                    assay_detector=det_val,
+                    delivery_mode=deliv,
+                )
+
+            v_a, j_a = _col(parts, "v.alpha"), _col(parts, "j.alpha")
+            v_b, d_b, j_b = _col(parts, "v.beta"), _col(parts, "d.beta"), _col(parts, "j.beta")
+            alpha_seg = ";".join(x for x in (v_a, j_a) if x)
+            beta_seg = ";".join(x for x in (v_b, d_b, j_b) if x)
+            rgene_parts: list[str] = []
+            if alpha_seg:
+                rgene_parts.append(f"TRA:{alpha_seg}")
+            if beta_seg:
+                rgene_parts.append(f"TRB:{beta_seg}")
+            rgene = "|".join(rgene_parts)
+
+            tcr_hash = _col(parts, "TCR_hash")
+            src_rec = (
+                f"vdjdb:{row_num}:score{score_tok}:{tcr_hash}"
+                if tcr_hash
+                else f"vdjdb:{row_num}:score{score_tok}"
+            )
+
+            oid = next(obs_counter)
+            buf["obs_id"].append(oid)
+            buf["sample_id"].append(sid)
+            buf["peptide"].append(pep)
+            buf["peptide_proforma"].append(_resolve_proforma_cached(pep, "", ptm_cache))
+            buf["mhc_ids"].append(mids)
+            buf["source_record_id"].append(src_rec)
+            buf["receptor_family"].append(rfam)
+            buf["coreceptor"].append(corec)
+            buf["receptor_gene"].append(rgene)
+            buf["assay_family"].append(afam)
+            buf["antigen_origin"].append(ant_sp or ant_sp_raw)
+            buf["effector_tcr_name"].append(_col(parts, "meta.clone.id"))
+            buf["tcr_alpha"].append(ta if ta_ok else "")
+            buf["tcr_beta"].append(tb if tb_ok else "")
+            buf["host_mhc_genotype"].append(_col(parts, "meta.donor.MHC"))
+            _record_peptide_species(
+                peptides_by_species, pep, ant_sp or ant_sp_raw, samples.row(sid)
+            )
+
+            if len(buf["obs_id"]) >= chunk_size:
+                _flush()
+
+    _flush()
+    return n_emitted
+
+
 # ── Contrasts Builder (Integer FKs into ``samples`` and Observation Tables) ──
 
 
@@ -3940,6 +4603,8 @@ def build_v2_release(
     quantitative_ms_path: Path | str | None = None,
     processing_assays_path: Path | str | None = None,
     tcell_path: Path | str | None = None,
+    vdjdb_path: Path | str | None = None,
+    pmid_years_path: Path | str | None = None,
     proteome_sources: Sequence[ProteomeSourceSpec] | None = None,
     ensembl_releases: Sequence[int] = (112,),
     hpa_path: Path | str | None = None,
@@ -3996,6 +4661,18 @@ def build_v2_release(
         if cand.is_file():
             resolved_tcell = cand
 
+    resolved_vdjdb: Path | None = Path(vdjdb_path) if vdjdb_path is not None else None
+    if resolved_vdjdb is None and bundle_dir is None:
+        resolved_vdjdb = _registered_asset_path("vdjdb")
+
+    resolved_pmid_years: Path | None = (
+        Path(pmid_years_path) if pmid_years_path is not None else None
+    )
+    if resolved_pmid_years is None and bundle_dir is None:
+        cand = _downloads.data_dir() / "pmid_years.json"
+        if cand.is_file():
+            resolved_pmid_years = cand
+
     # 1. Pre-resolve MHC catalog once across all sources.
     ts = time.perf_counter()
     mhc_builder, mhc_table = _build_mhc_catalog(
@@ -4003,6 +4680,7 @@ def build_v2_release(
         quantitative_ms_path=resolved_qms,
         processing_assays_path=resolved_pa,
         tcell_path=resolved_tcell,
+        vdjdb_path=resolved_vdjdb,
         mhc_catalog=mhc_catalog,
     )
     timings["mhc_catalog_s"] = round(time.perf_counter() - ts, 2)
@@ -4021,7 +4699,7 @@ def build_v2_release(
 
     # 3. Build reference-year map, external benchmark overlap index, and sample registry.
     ts = time.perf_counter()
-    pmid_to_year = _build_pmid_year_map(resolved_bundle)
+    pmid_to_year = _build_pmid_year_map(resolved_bundle, pmid_years_path=resolved_pmid_years)
     binding_path = (resolved_bundle / "binding.parquet") if resolved_bundle is not None else None
     overlap_index = _BenchmarkOverlapIndex(binding_path)
     samples = SampleRegistry(
@@ -4214,6 +4892,21 @@ def build_v2_release(
         timings["tcell_s"] = round(time.perf_counter() - ts, 2)
         _log(f"streamed tcell_immunogenicity: {n_tcell:,} rows ({timings['tcell_s']:.2f}s)")
 
+        ts = time.perf_counter()
+        n_vdjdb = _stream_vdjdb_to_receptor(
+            vdjdb_path=resolved_vdjdb,
+            writer=receptor_writer,
+            samples=samples,
+            mhc_builder=mhc_builder,
+            pmid_to_year=pmid_to_year,
+            overlap_index=overlap_index,
+            obs_counter=obs_counter,
+            peptides_by_species=peptides_by_species,
+            ptm_cache=ptm_cache,
+        )
+        timings["vdjdb_s"] = round(time.perf_counter() - ts, 2)
+        _log(f"streamed vdjdb paired TCR: {n_vdjdb:,} rows ({timings['vdjdb_s']:.2f}s)")
+
         mhc_ms_file = mhc_ms_writer.close()
         bulk_ms_file = bulk_ms_writer.close()
         pmhc_file = pmhc_writer.close()
@@ -4277,6 +4970,10 @@ def build_v2_release(
                 "quantitative_ms_path": str(resolved_qms) if resolved_qms is not None else None,
                 "processing_assays_path": str(resolved_pa) if resolved_pa is not None else None,
                 "tcell_path": str(resolved_tcell) if resolved_tcell is not None else None,
+                "vdjdb_path": str(resolved_vdjdb) if resolved_vdjdb is not None else None,
+                "pmid_years_path": (
+                    str(resolved_pmid_years) if resolved_pmid_years is not None else None
+                ),
             },
             "timings_seconds": timings,
         }

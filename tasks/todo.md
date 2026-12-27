@@ -1,5 +1,34 @@
 # Active Hitlist Tasks
 
+## #1781 VDJdb Paired TCR α/β & #1780 Cached PMID Publication-Year Backfill (2.219.0)
+
+- [x] **#1781 (`hitlist/downloads.py`, `hitlist/v2/collate.py`, `hitlist/cli_build.py`)**:
+  - Register SHA-256-pinned, non-bundled `vdjdb` (`vdjdb-legacy-2026-11-06.zip`, CC BY-NC-ND 4.0)
+    in `FETCHABLE_DATASETS`.
+  - Stream paired α/β TCR-pMHC binding records (`len(cdr3.alpha) >= 6` & `len(cdr3.beta) >= 6`,
+    canonical 20-AA) from VDJdb into `receptor_assays.parquet` (`endpoint="tcr_binding"`,
+    `value=1.0`, `unit="binary"`, `tcr_alpha`, `tcr_beta`, `receptor_family`, `coreceptor`,
+    `receptor_gene`, refined `assay_family`, `source_record_id="vdjdb:<row>:score<s>:<hash>"`) with
+    full generation/FPR stratification on `samples.parquet` (`processing_pathway` separating
+    `tcr_recognition`, `tcr_dextramer_umi_screen`, `tcr_fixed_chain_library`, and
+    `tcr_phage_display_library`; `fdr_tier="vdjdb_score_0..3"`; `fdr_level="verified"|"unverified"`;
+    normalized `assay_mechanism` & `assay_detector`; `specimen_context` single-cell/culture/library/
+    verification/sequencing tags), `MhcCatalogBuilder` pre-registration (including monomorphic
+    `HLA-DRA*01` beta-chain fallback and separate `unresolved_excluded` samples), and `--vdjdb-path`.
+- [x] **#1780 (`hitlist/v2/collate.py`, `hitlist/v2/__init__.py`, `hitlist/cli_build.py`)**:
+  - Add `_load_pmid_years_cache()` and `fetch_pmid_years_ncbi()` (polite batched NCBI PubMed
+    `esummary.fcgi` with atomic JSON cache update and offline guard) and wire cached
+    `pmid_years.json` into `_build_pmid_year_map()` and `build_v2_release()` (`--pmid-years-path`).
+  - Backfill `9,040 / 9,042` missing T-cell + VDJdb PMIDs locally into `~/.hitlist/pmid_years.json`.
+- [x] Add regression tests in `tests/test_v2_phase2.py`, regenerate `tests/data/cli_help_snapshot.txt`,
+  bump `hitlist/version.py` -> `2.219.0`, and pass `./develop.sh`, `./format.sh`, and `./lint.sh`.
+- [x] Rebuild and audit live `~/.hitlist/releases/v15` (`SCHEMA_VERSION = 5`) with Jappe 2020 Tm,
+  NetMHCIIpan-4.3 Class II BA, VDJdb paired TCR α/β, HPA/UniProt subcellular localization,
+  `#1778` expression links, `paired_comparisons`, and `#1780` T-cell `reference_year`.
+- [x] Pass full `./test.sh` (`5,737` passed, 0 failed, 86% coverage).
+- [ ] Deploy `2.218.0` to PyPI from clean `main`, ship PR 2 (`2.219.0`), pass CI, merge, and
+  deploy `2.219.0` to PyPI.
+
 ## #1778 Phase 1, `paired_comparisons` Rename, #1779, #1780 & #1782: Hitlist v2 `SCHEMA_VERSION=5` (2.218.0)
 
 - [x] **#1778 & v2 schema (`hitlist/v2/schema.py`, `hitlist/v2/proteome_mapper.py`, `hitlist/v2/release.py`)**:

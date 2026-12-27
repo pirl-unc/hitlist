@@ -736,6 +736,16 @@ FETCHABLE_DATASETS: dict[str, dict[str, Any]] = {
         "expected_size": 4_304_986,
         "expected_sha256": "3630d9209fb26d86e8e1f03dbce0a5811c15ae08a9fb83f3581f1abd1a0aeca6",
     },
+    "vdjdb": {
+        "url": "https://github.com/antigenomics/vdjdb-db/releases/download/2026-11-06/vdjdb-legacy-2026-11-06.zip",
+        "filename": "vdjdb-legacy-2026-11-06.zip",
+        "description": "VDJdb 2026-11-06 paired TCR alpha/beta-pMHC binding database (PMID 31588507)",
+        "usage": "Source-qualified paired TCR alpha/beta CDR3 AA recognition rows in Hitlist v2 receptor_assays.parquet (#1781).",
+        "terms": "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+        "min_size_bytes": 89_727_261,
+        "expected_size": 89_727_261,
+        "expected_sha256": "abf2797546753ed8a8c02c05d849a46514d903798d27ddd1ec3d38746471b82f",
+    },
     "systemhc_atlas": {
         "url": "https://github.com/openvax/mhcflurry/releases/download/pan-dev1/data_systemhcatlas.20190506.tar.bz2",
         "filename": "systemhc-atlas-180409.tar.bz2",
