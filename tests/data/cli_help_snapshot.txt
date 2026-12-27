@@ -308,10 +308,11 @@ options:
 
 ===== hitlist build --help =====
 usage: hitlist build [-h]
-                     {mhc-bundle,observations,proteomes,quantitative-ms,processing-assays} ...
+                     {mhc-bundle,observations,proteomes,quantitative-ms,processing-assays,bronze,release}
+                     ...
 
 positional arguments:
-  {mhc-bundle,observations,proteomes,quantitative-ms,processing-assays}
+  {mhc-bundle,observations,proteomes,quantitative-ms,processing-assays,bronze,release}
     mhc-bundle (observations)
                         Build the multi-table MHC evidence bundle (MS elution, binding, other,
                         samples, mappings)
@@ -320,6 +321,10 @@ positional arguments:
                         quantitative_ms.parquet
     processing-assays   Fetch, verify, and ingest registered partial-pathway antigen processing
                         assays into processing_assays.parquet
+    bronze              Ingest raw IEDB/CEDAR CSVs into raw-SHA-256-cached Hitlist v2 bronze
+                        Parquet (#1740)
+    release             Build a unified, SHA-256-verified Hitlist v2 star-schema release directory
+                        (#1740)
 
 options:
   -h, --help            show this help message and exit
@@ -407,6 +412,50 @@ options:
   --no-fetch            Skip downloading remote assets and read only pre-fetched files under
                         --source-dir
   --force, -f           Re-download remote source assets even when cached SHA-256 matches
+
+===== hitlist build bronze --help =====
+usage: hitlist build bronze [-h] [--source {iedb,cedar}] [--output-dir OUTPUT_DIR]
+                            [--max-workers MAX_WORKERS] [--force]
+
+options:
+  -h, --help            show this help message and exit
+  --source {iedb,cedar}
+                        Raw source to ingest into bronze Parquet (repeatable; default: iedb and
+                        cedar)
+  --output-dir OUTPUT_DIR
+                        Bronze cache root directory (default: ~/.hitlist/v2/bronze)
+  --max-workers MAX_WORKERS
+                        Worker threads for chunk-parallel C++ CSV parsing (default: 8)
+  --force, -f           Rebuild even if SHA-256 cache hits
+
+===== hitlist build release --help =====
+usage: hitlist build release [-h] --output-dir OUTPUT_DIR [--bundle-dir BUNDLE_DIR]
+                             [--quantitative-ms-path QUANTITATIVE_MS_PATH]
+                             [--processing-assays-path PROCESSING_ASSAYS_PATH]
+                             [--tcell-path TCELL_PATH] [--ensembl-release ENSEMBL_RELEASE]
+                             [--max-workers MAX_WORKERS] [--no-verify]
+
+options:
+  -h, --help            show this help message and exit
+  --output-dir OUTPUT_DIR
+                        Target release directory (e.g. ~/.hitlist/releases/v15)
+  --bundle-dir BUNDLE_DIR
+                        Source MHC bundle directory (default: latest built bundle)
+  --quantitative-ms-path QUANTITATIVE_MS_PATH
+                        Path to quantitative_ms.parquet (default:
+                        ~/.hitlist/quantitative_ms/quantitative_ms.parquet)
+  --processing-assays-path PROCESSING_ASSAYS_PATH
+                        Path to processing_assays.parquet (default:
+                        ~/.hitlist/processing_assays/processing_assays.parquet)
+  --tcell-path TCELL_PATH
+                        Path to tcell_immunogenicity training.parquet (default:
+                        ~/.hitlist/tcell_immunogenicity/training.parquet)
+  --ensembl-release ENSEMBL_RELEASE
+                        Ensembl release(s) to include in content-deduplicated proteins.parquet
+                        (repeatable; default: 112)
+  --max-workers MAX_WORKERS
+                        Worker threads for ahocorasick-rs peptide mapping (default: 8)
+  --no-verify           Skip post-write SHA-256 and foreign-key verification
 
 ===== hitlist evidence --help =====
 usage: hitlist evidence [-h]

@@ -1,0 +1,3594 @@
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Direct single-pass star-schema collator for Hitlist v2 releases (#1740).
+
+Collates Hitlist's cached source tables (MHC evidence bundle, quantitative MS,
+partial-pathway processing assays, T-cell immunogenicity, expression, and
+content-deduplicated multi-release proteomes) directly into a single verified
+``hitlist-release-v2`` directory (5 dimension tables + 6 physics-scoped fact
+tables + ``manifest.json``) using pure PyArrow, NumPy, and ``ahocorasick-rs``.
+"""
+
+from __future__ import annotations
+
+import gc
+import hashlib
+import itertools
+import json
+import math
+import re
+import shutil
+import tempfile
+import time
+from collections import defaultdict
+from collections.abc import Collection, Mapping, Sequence
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, NamedTuple
+
+import numpy as np
+import pandas as pd
+import pyarrow as pa
+import pyarrow.compute as _pa_compute
+import pyarrow.parquet as pq
+
+from .. import dataset as _dataset
+from .. import downloads as _downloads
+from ..curation import normalize_mhc_class_token, normalize_species
+from ..curation_yaml import load_curation_yaml
+from ..lineage import attach_lineage, load_lineage
+from ..peptide_modifications import normalize_peptide_ptms
+from ..proteome import DEFAULT_FLANK
+from ..training_export import (
+    MS_TEN_AXIS_COLUMNS,
+    MhcCatalogBuilder,
+    _classify_contrast_type,
+    _compute_contrast_delta,
+    _extract_year_from_text,
+    _parse_qual_binding_method,
+    normalize_ms_acquisition_scheme,
+    normalize_ms_alkylation_state,
+    normalize_ms_analyzer_family,
+    normalize_ms_fragmentation_mode,
+    normalize_ms_id_evidence,
+    normalize_ms_ion_mobility,
+    normalize_ms_labeling_chemistry,
+    normalize_ms_prep_protocol,
+    normalize_ms_rescoring_method,
+    normalize_ms_search_mode,
+)
+from .proteome_mapper import (
+    ProteinRecord,
+    ProteomeSourceSpec,
+    build_deduplicated_proteins,
+    map_peptides_fast,
+)
+from .release import write_release
+from .schema import (
+    CONTRASTS_SCHEMA,
+    EXPRESSION_SCHEMA,
+    MS_PEPTIDES_SCHEMA,
+    PMHC_ASSAYS_SCHEMA,
+    PROCESSING_ASSAYS_SCHEMA,
+    RECEPTOR_ASSAYS_SCHEMA,
+    SAMPLES_SCHEMA,
+    TABLE_SCHEMAS,
+    align_table_to_schema,
+    empty_table,
+)
+
+pc: Any = _pa_compute
+
+_ROW_GROUP_SIZE: int = 250_000
+
+_UNIDENTIFIED_ORGANISM_TOKENS: frozenset[str] = frozenset(
+    {
+        "",
+        "unidentified",
+        "unknown",
+        "synthetic",
+        "synthetic construct",
+        "unclassified",
+        "artificial sequences",
+        "none",
+        "n/a",
+    }
+)
+
+_BULK_OR_NON_MHC_POOLS: frozenset[str] = frozenset(
+    {
+        "matched_bulk_proteomics",
+        "bulk_proteomics",
+        "whole_cell_proteomics",
+        "proteasome_associated_peptides",
+        "mapp_capture_control",
+        "native_extracellular_lymph_peptides",
+        "surequant_internal_standard_transition",
+        "synthetic_ms_library",
+        "synthetic_peptide_standard",
+    }
+)
+
+_SYNTHETIC_POOLS: frozenset[str] = frozenset(
+    {
+        "surequant_internal_standard_transition",
+        "synthetic_ms_library",
+        "synthetic_peptide_standard",
+    }
+)
+
+_QUAL_POSITIVE: frozenset[str] = frozenset(
+    {"Positive", "Positive-High", "Positive-Intermediate", "Positive-Low"}
+)
+_QUAL_VALID: frozenset[str] = _QUAL_POSITIVE | frozenset({"Negative"})
+
+_PROCESSING_STAGE_BY_PATHWAY: dict[str, str] = {
+    "cell_free_proteasome_digest": "proteasome",
+    "cell_free_erap_digest": "erap",
+    "cell_free_endolysosomal_proteolysis": "cathepsin",
+    "purified_tap_transport": "tap",
+    "tapbpr_bound_intermediate": "tapbpr",
+    "allele_chaperone_dependence": "chaperone",
+    "endogenous_whole_cell": "endogenous_whole_cell",
+}
+
+
+# ── Small Scalar Helpers ──────────────────────────────────────────────────────
+
+
+def _df_str_col(df: pd.DataFrame, col: str, default: str = "") -> list[str]:
+    if col not in df.columns:
+        return [default] * len(df)
+    return df[col].astype("string").fillna(default).tolist()
+
+
+def _clean_str(val: object) -> str:
+    if val is None or val is pd.NA:
+        return ""
+    if isinstance(val, float) and math.isnan(val):
+        return ""
+    s = str(val).strip()
+    if s.lower() in {"nan", "none", "<na>", "null"}:
+        return ""
+    return s
+
+
+def _opt_int(val: object) -> int | None:
+    if val is None or val is pd.NA:
+        return None
+    if isinstance(val, bool):
+        return int(val)
+    if isinstance(val, (int, np.integer)):
+        return int(val)
+    if isinstance(val, (float, np.floating)):
+        f = float(val)
+        return None if (math.isnan(f) or math.isinf(f)) else round(f)
+    s = _clean_str(val)
+    if not s:
+        return None
+    try:
+        f = float(s)
+        return None if (math.isnan(f) or math.isinf(f)) else round(f)
+    except ValueError:
+        return None
+
+
+def _opt_float(val: object) -> float | None:
+    if val is None or val is pd.NA:
+        return None
+    if isinstance(val, bool):
+        return float(val)
+    if isinstance(val, (int, float, np.integer, np.floating)):
+        f = float(val)
+        return None if (math.isnan(f) or math.isinf(f)) else f
+    s = _clean_str(val)
+    if not s:
+        return None
+    try:
+        f = float(s)
+        return None if (math.isnan(f) or math.isinf(f)) else f
+    except ValueError:
+        return None
+
+
+def _parse_charge_int8(val: object) -> int | None:
+    """Parse a single precursor charge state into int8 (1..127); multi-charge strings -> None."""
+    if val is None or val is pd.NA:
+        return None
+    if isinstance(val, (int, np.integer)) and not isinstance(val, bool):
+        iv = int(val)
+        return iv if 1 <= iv <= 127 else None
+    s = _clean_str(val)
+    if not s or "," in s or ";" in s or "/" in s:
+        return None
+    try:
+        f = float(s)
+        if math.isnan(f) or math.isinf(f):
+            return None
+        iv = round(f)
+        return iv if 1 <= iv <= 127 else None
+    except ValueError:
+        return None
+
+
+def _clamp_int16(val: int | None) -> int | None:
+    if val is None:
+        return None
+    return val if -32768 <= val <= 32767 else None
+
+
+@lru_cache(maxsize=8192)
+def _normalize_species_str(s: str) -> str:
+    if not s:
+        return ""
+    norm = normalize_species(s)
+    return norm if norm else s
+
+
+def _normalize_species_token(raw: object) -> str:
+    return _normalize_species_str(_clean_str(raw))
+
+
+@lru_cache(maxsize=4096)
+def _is_unidentified_organism(raw: str) -> bool:
+    return raw.strip().casefold() in _UNIDENTIFIED_ORGANISM_TOKENS
+
+
+@lru_cache(maxsize=4096)
+def _is_bulk_or_non_mhc_pool(measured_pool: str) -> bool:
+    low = measured_pool.strip().lower()
+    if not low:
+        return False
+    if low in _BULK_OR_NON_MHC_POOLS:
+        return True
+    return any(
+        tok in low
+        for tok in (
+            "bulk",
+            "synthetic",
+            "proteasome_associated",
+            "mapp_capture",
+            "extracellular_lymph",
+        )
+    )
+
+
+@lru_cache(maxsize=1024)
+def _normalize_mhc_class_str(s: str) -> str:
+    tok = normalize_mhc_class_token(s)
+    if tok == "non-classical":
+        return "nonclassical"
+    return tok
+
+
+def _normalize_mhc_class(raw: object) -> str:
+    return _normalize_mhc_class_str(_clean_str(raw))
+
+
+class _QmsContrastRow(NamedTuple):
+    dataset_id: str
+    obs_id: int
+    sample_id: int
+    measured_pool: str
+    acquisition_mode: str
+    ms_acquisition_scheme: str
+    sample_label: str
+    biological_replicate: str
+    condition_id: str
+    control_condition_id: str
+    contrast_group_id: str
+    perturbation_target: str
+    processing_pathway: str
+    quantity_scale: str
+    unit: str
+    peptide: str
+    peptide_proforma: str
+    mhc_ids: list[int]
+    value: float | None
+    log2_fc_vs_control: float | None
+    q_value: float | None
+
+
+class _PaContrastRow(NamedTuple):
+    dataset_id: str
+    obs_id: int
+    sample_id: int
+    contrast_group_id: str
+    arm_id: str
+    control_arm_id: str
+    perturbation_target: str
+    processing_pathway: str
+    endpoint: str
+    unit: str
+    peptide: str
+    peptide_proforma: str
+    mhc_ids: list[int]
+    value: float | None
+    log2_fc_vs_control: float | None
+    q_value: float | None
+
+
+def _resolve_proforma_cached(
+    peptide: str,
+    raw_mod: str,
+    cache: dict[tuple[str, str], str],
+    *,
+    existing_proforma: str = "",
+) -> str:
+    if existing_proforma:
+        return existing_proforma
+    if not peptide:
+        return ""
+    if not raw_mod:
+        return peptide
+    key = (peptide, raw_mod)
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    _, pf, _ = normalize_peptide_ptms(peptide, raw_mod)
+    out = pf or peptide
+    cache[key] = out
+    return out
+
+
+def _registered_asset_path(key: str) -> Path | None:
+    try:
+        manifest = _downloads.load_manifest()
+    except Exception:
+        return None
+    entry = (manifest.get("datasets") or {}).get(key)
+    if not isinstance(entry, dict) or not entry.get("path"):
+        return None
+    cand = Path(str(entry["path"]))
+    return cand if cand.is_file() else None
+
+
+# ── Streaming Parquet Writer ──────────────────────────────────────────────────
+
+
+class _FactParquetWriter:
+    """Streaming schema-validated Parquet writer keeping peak RAM O(row_group_size)."""
+
+    def __init__(self, path: Path, table_name: str) -> None:
+        self.path = path
+        self.table_name = table_name
+        self.schema = TABLE_SCHEMAS[table_name]
+        self._writer: pq.ParquetWriter | None = None
+        self.n_rows: int = 0
+
+    def write(self, table: pa.Table) -> None:
+        if table.num_rows == 0:
+            return
+        aligned = align_table_to_schema(table, self.table_name)
+        if self._writer is None:
+            self._writer = pq.ParquetWriter(
+                self.path,
+                self.schema,
+                compression="zstd",
+                use_dictionary=True,
+            )
+        self._writer.write_table(aligned, row_group_size=_ROW_GROUP_SIZE)
+        self.n_rows += aligned.num_rows
+
+    def close(self) -> Path:
+        if self._writer is not None:
+            self._writer.close()
+            self._writer = None
+        else:
+            pq.write_table(
+                empty_table(self.table_name),
+                self.path,
+                compression="zstd",
+                use_dictionary=True,
+            )
+        return self.path
+
+
+# ── Reference Year & Benchmark Overlap Helpers ────────────────────────────────
+
+
+def _build_pmid_year_map(bundle_dir: Path | None) -> dict[int, int]:
+    pmid_to_year: dict[int, int] = {}
+
+    def _scan_parquet(path: Path) -> None:
+        if not path.is_file():
+            return
+        avail = set(pq.read_schema(path).names)
+        if "pmid" not in avail or "reference_year" not in avail:
+            return
+        tbl = pq.read_table(path, columns=["pmid", "reference_year"])
+        p_col = tbl.column("pmid").to_pylist()
+        y_col = tbl.column("reference_year").to_pylist()
+        for p, y in zip(p_col, y_col, strict=True):
+            pi = _opt_int(p)
+            yi = _opt_int(y)
+            if pi is not None and yi is not None and 1970 <= yi <= 2030 and pi not in pmid_to_year:
+                pmid_to_year[pi] = yi
+
+    if bundle_dir is not None:
+        for fname in ("binding.parquet", "mhc_ligand_ms_observations.parquet"):
+            _scan_parquet(bundle_dir / fname)
+
+    data_root = Path(__file__).resolve().parent.parent / "data"
+    for yaml_name in (
+        "binding_sources.yaml",
+        "tcell_sources.yaml",
+        "processing_assays.yaml",
+        "quantitative_ms.yaml",
+    ):
+        yp = data_root / yaml_name
+        if not yp.is_file():
+            continue
+        doc = load_curation_yaml(yp) or {}
+        entries: list[dict[str, Any]] = []
+        if isinstance(doc, dict):
+            for key in ("studies", "sources", "datasets"):
+                val = doc.get(key)
+                if isinstance(val, list):
+                    entries.extend(x for x in val if isinstance(x, dict))
+                elif isinstance(val, dict):
+                    entries.extend(x for x in val.values() if isinstance(x, dict))
+        for item in entries:
+            pmid = _opt_int(item.get("pmid"))
+            if pmid is None or pmid in pmid_to_year:
+                continue
+            yr = (
+                _opt_int(item.get("reference_year"))
+                or _extract_year_from_text(_clean_str(item.get("study_label")))
+                or _extract_year_from_text(_clean_str(item.get("dataset_id")))
+            )
+            if yr is not None and 1970 <= yr <= 2030:
+                pmid_to_year[pmid] = yr
+    return pmid_to_year
+
+
+class _BenchmarkOverlapIndex:
+    """Fast peptide overlap flags derived directly from ``binding.parquet`` (#1716, #1740)."""
+
+    def __init__(self, binding_path: Path | None) -> None:
+        sets: dict[str, set[str]] = defaultdict(set)
+        if binding_path is not None and binding_path.is_file():
+            avail = set(pq.read_schema(binding_path).names)
+            cols = [c for c in ("peptide", "source", "benchmark_partition") if c in avail]
+            if "peptide" in cols:
+                tbl = pq.read_table(binding_path, columns=cols)
+                peps = tbl.column("peptide").to_pylist()
+                srcs = tbl.column("source").to_pylist() if "source" in cols else [""] * tbl.num_rows
+                bparts = (
+                    tbl.column("benchmark_partition").to_pylist()
+                    if "benchmark_partition" in cols
+                    else [""] * tbl.num_rows
+                )
+                for pep_raw, src_raw, bp_raw in zip(peps, srcs, bparts, strict=True):
+                    pep = _clean_str(pep_raw).upper()
+                    if not pep:
+                        continue
+                    src = _clean_str(src_raw).lower()
+                    bp = _clean_str(bp_raw)
+                    if src == "kim2014":
+                        sets["kim2014"].add(pep)
+                    elif src == "netmhcstabpan":
+                        sets["netmhcstabpan"].add(pep)
+                    if bp:
+                        sets[bp].add(pep)
+        self._ordered: list[tuple[str, frozenset[str]]] = [
+            (name, frozenset(p_set)) for name, p_set in sorted(sets.items()) if p_set
+        ]
+        self._cache: dict[str, list[str]] = {}
+
+    def flags_for_list(self, peptides: Sequence[str]) -> list[list[str]]:
+        if not self._ordered:
+            return [[] for _ in peptides]
+        cache = self._cache
+        ordered = self._ordered
+        out: list[list[str]] = []
+        for pep in peptides:
+            hit = cache.get(pep)
+            if hit is None:
+                hit = [name for name, pset in ordered if pep in pset]
+                cache[pep] = hit
+            out.append(hit)
+        return out
+
+
+# ── Sample Registry (Unified ``samples.parquet`` Hub) ─────────────────────────
+
+
+def _default_sample_row(sample_id: int, sample_key: str) -> dict[str, Any]:
+    return {
+        "sample_id": sample_id,
+        "sample_key": sample_key,
+        "study_id": "",
+        "dataset_id": "",
+        "pmid": None,
+        "reference_year": None,
+        "benchmark_partition": "",
+        "split": "train",
+        "unseen_study_val": False,
+        "species_apc": "",
+        "species_mhc": "",
+        "species_antigen": "",
+        "cell_line_name": "",
+        "source_tissue": "",
+        "disease": "",
+        "expression_profile_id": "",
+        "mhc_ids": [],
+        "mhc_class": "",
+        "mhc_resolution_status": "untyped_mhc",
+        "processing_pathway": "",
+        "active_machinery": "",
+        "absent_machinery": "",
+        "cytokines": "",
+        "perturbation_target": "",
+        "perturbation_mode": "",
+        "ms_scope": "",
+        "ms_acquisition_scheme": "",
+        "ms_analyzer_family": "",
+        "ms_ion_mobility": "",
+        "ms_fragmentation_mode": "",
+        "ms_alkylation_state": "",
+        "ms_labeling_chemistry": "",
+        "ms_prep_protocol": "",
+        "ms_search_mode": "",
+        "ms_rescoring_method": "",
+        "ms_id_evidence": "",
+        "digestion_enzyme": "",
+        "fractionation": "",
+        "n_fractions": None,
+        "assay_preparation": "",
+        "assay_mechanism": "",
+        "assay_detector": "",
+        "delivery_mode": "",
+        "temperature_c": None,
+        "ph": None,
+        "incubation_time_min": None,
+    }
+
+
+class SampleRegistry:
+    """Interns all samples across modalities into ``int32`` ``sample_id``s with zero-leakage splits."""
+
+    def __init__(self) -> None:
+        self._key_to_id: dict[str, int] = {}
+        self._rows: list[dict[str, Any]] = []
+        self.bundle_ms_sid_map: dict[str, int] = {}
+        self.ms_proto_by_sid: dict[str, dict[str, str]] = {}
+        self.ms_proto_by_pmid: dict[int, dict[str, str]] = {}
+
+    def lookup(self, sample_key: str) -> int | None:
+        return self._key_to_id.get(sample_key)
+
+    def get_or_add(self, sample_key: str, **fields: Any) -> int:
+        existing = self._key_to_id.get(sample_key)
+        if existing is not None:
+            return existing
+        sid = len(self._rows)
+        row = _default_sample_row(sid, sample_key)
+        for k, v in fields.items():
+            if k in row and v is not None:
+                row[k] = v
+        self._rows.append(row)
+        self._key_to_id[sample_key] = sid
+        return sid
+
+    def row(self, sample_id: int) -> dict[str, Any]:
+        return self._rows[sample_id]
+
+    def load_bundle_ms_samples(
+        self,
+        samples_path: Path,
+        mhc_builder: MhcCatalogBuilder,
+        pmid_to_year: Mapping[int, int],
+    ) -> None:
+        """Pre-register all MS samples from ``bundle_dir/samples.parquet``."""
+        if not samples_path.is_file():
+            return
+        df = pd.read_parquet(samples_path)
+        if df.empty:
+            return
+        pmid_proto_votes: dict[int, dict[str, dict[str, int]]] = defaultdict(
+            lambda: defaultdict(lambda: defaultdict(int))
+        )
+
+        for rec in df.to_dict(orient="records"):
+            raw_sid = _clean_str(rec.get("sample_id"))
+            if not raw_sid:
+                continue
+            pmid = _opt_int(rec.get("pmid"))
+            yr = pmid_to_year.get(pmid) if pmid is not None else None
+            study_id = _clean_str(rec.get("study_id")) or (
+                f"pmid:{pmid}" if pmid is not None else f"ms:{raw_sid}"
+            )
+            dataset_id = _clean_str(rec.get("source")) or "iedb_ms"
+            aset = _clean_str(rec.get("mhc_allele_set"))
+            mhc_ids, res_status, cat_cls = mhc_builder.resolve_allele_set(
+                aset, is_untyped_modality=True
+            )
+            mhc_cls = cat_cls or _normalize_mhc_class(rec.get("mhc_class"))
+
+            sp_mhc = _normalize_species_token(
+                rec.get("introduced_mhc_species") or rec.get("mhc_species")
+            )
+            sp_apc = _normalize_species_token(
+                rec.get("presenting_species") or rec.get("host_species") or rec.get("mhc_species")
+            )
+            sp_ant = _normalize_species_token(rec.get("mhc_species"))
+
+            inst = _clean_str(rec.get("instrument") or rec.get("capture_instrument"))
+            inst_fam = _clean_str(rec.get("instrument_family"))
+            acq = _clean_str(rec.get("acquisition_mode"))
+            qmeth = _clean_str(rec.get("quantification_method"))
+            im = _clean_str(rec.get("ion_mobility_mode"))
+            frag = _clean_str(rec.get("fragmentation") or rec.get("capture_fragmentation"))
+            alk = _clean_str(rec.get("alkylation_state"))
+            smods = _clean_str(rec.get("search_modifications"))
+            lbl = _clean_str(rec.get("labeling") or rec.get("condition_labeling"))
+            prep = _clean_str(rec.get("prep_protocol"))
+            se = _clean_str(rec.get("search_engine") or rec.get("capture_search_engine"))
+            se_fam = _clean_str(rec.get("search_engine_family"))
+            smode = _clean_str(rec.get("search_mode"))
+
+            sch = normalize_ms_acquisition_scheme(acq, qmeth)
+            proto = {
+                "ms_acquisition_scheme": sch,
+                "ms_analyzer_family": normalize_ms_analyzer_family(inst, inst_fam),
+                "ms_ion_mobility": normalize_ms_ion_mobility(im, inst, acq),
+                "ms_fragmentation_mode": normalize_ms_fragmentation_mode(frag),
+                "ms_alkylation_state": normalize_ms_alkylation_state(alk, smods),
+                "ms_labeling_chemistry": normalize_ms_labeling_chemistry(lbl, qmeth),
+                "ms_prep_protocol": normalize_ms_prep_protocol(prep, "mhc_elution"),
+                "ms_search_mode": normalize_ms_search_mode(smode, se, sch),
+                "ms_rescoring_method": normalize_ms_rescoring_method(se, se_fam),
+                "ms_id_evidence": "unknown",
+            }
+            self.ms_proto_by_sid[raw_sid] = proto
+            if pmid is not None:
+                for ax, val in proto.items():
+                    if val and val != "unknown":
+                        pmid_proto_votes[pmid][ax][val] += 1
+
+            ko = _clean_str(rec.get("condition_knockout_genes"))
+            kd = _clean_str(rec.get("condition_knockdown_genes"))
+            oe = _clean_str(rec.get("condition_overexpression_genes"))
+            apm_genes = _clean_str(rec.get("apm_genes_perturbed"))
+            pert_target = ko or kd or oe or apm_genes or _clean_str(rec.get("perturbation"))
+            pert_mode = (
+                "knockout"
+                if ko
+                else (
+                    "knockdown"
+                    if kd
+                    else (
+                        "overexpression"
+                        if oe
+                        else ("perturbed" if _clean_str(rec.get("apm_perturbed")) else "")
+                    )
+                )
+            )
+            expr_prof = _clean_str(rec.get("line_key")) or _clean_str(
+                rec.get("expression_parent_key")
+            )
+
+            sid = self.get_or_add(
+                f"ms:{raw_sid}",
+                study_id=study_id,
+                dataset_id=dataset_id,
+                pmid=pmid,
+                reference_year=yr,
+                species_apc=sp_apc,
+                species_mhc=sp_mhc,
+                species_antigen=sp_ant,
+                cell_line_name=_clean_str(rec.get("cell_line_name")),
+                source_tissue=_clean_str(rec.get("canonical_organ") or rec.get("source_tissue")),
+                disease=_clean_str(rec.get("disease")),
+                expression_profile_id=expr_prof,
+                mhc_ids=mhc_ids,
+                mhc_class=mhc_cls,
+                mhc_resolution_status=res_status,
+                processing_pathway="endogenous_mhc_presentation",
+                absent_machinery=ko,
+                cytokines=_clean_str(rec.get("condition_cytokines")),
+                perturbation_target=pert_target,
+                perturbation_mode=pert_mode,
+                ms_scope="mhc_elution",
+                assay_preparation="cellular",
+                assay_mechanism="mass_spectrometry",
+                assay_detector="lc_ms_ms",
+                delivery_mode="endogenous",
+                **proto,
+            )
+            self.bundle_ms_sid_map[raw_sid] = sid
+
+        for pmid, ax_votes in pmid_proto_votes.items():
+            resolved: dict[str, str] = {}
+            for ax in MS_TEN_AXIS_COLUMNS:
+                votes = ax_votes.get(ax)
+                if votes:
+                    resolved[ax] = max(votes.items(), key=lambda kv: (kv[1], kv[0]))[0]
+                else:
+                    resolved[ax] = "unknown"
+            self.ms_proto_by_pmid[pmid] = resolved
+
+    def finalize_table(
+        self,
+        *,
+        split_fractions: tuple[float, float, float] = (0.8, 0.1, 0.1),
+        seed: str = "hitlist-v2-release",
+        valid_expression_profiles: Collection[str] | None = None,
+    ) -> pa.Table:
+        """Assign zero-leakage lineage-grouped splits across all samples and emit ``samples.parquet``."""
+        n = len(self._rows)
+        if n == 0:
+            return empty_table("samples.parquet")
+
+        parent = list(range(n))
+
+        def find(i: int) -> int:
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+
+        def union(a: int, b: int) -> None:
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                if ra < rb:
+                    parent[rb] = ra
+                else:
+                    parent[ra] = rb
+
+        # 1. Union samples sharing pmid or study_id across ALL modalities.
+        first_by_token: dict[str, int] = {}
+
+        def _register_token(idx: int, token: str) -> None:
+            if not token:
+                return
+            prev = first_by_token.get(token)
+            if prev is None:
+                first_by_token[token] = idx
+            else:
+                union(prev, idx)
+
+        for idx, row in enumerate(self._rows):
+            if row["pmid"] is not None:
+                _register_token(idx, f"pmid:{row['pmid']}")
+            if row["study_id"]:
+                _register_token(idx, f"study:{row['study_id']}")
+
+        # 2. Union samples sharing curated biological lineage identities
+        #    (experimental_origin, specimen, donor) so reanalyses never split.
+        try:
+            registry = load_lineage()
+            lin_input = pd.DataFrame(
+                {
+                    "pmid": [r["pmid"] for r in self._rows],
+                    "cell_line_name": [r["cell_line_name"] for r in self._rows],
+                    "sample_label": [r["sample_key"] for r in self._rows],
+                }
+            )
+            lin_df = attach_lineage(lin_input, registry=registry, copy=False)
+            for axis in ("experimental_origin", "specimen", "donor"):
+                col = f"{axis}_ids"
+                if col not in lin_df.columns:
+                    continue
+                for idx, raw_json in enumerate(lin_df[col].tolist()):
+                    if not raw_json or raw_json == "[]":
+                        continue
+                    try:
+                        ids = json.loads(raw_json)
+                    except Exception:
+                        continue
+                    for ident in ids:
+                        if isinstance(ident, str) and ident:
+                            _register_token(idx, f"lin:{axis}:{ident}")
+        except Exception:
+            # Lineage registry attachment is best-effort for synthetic tests without lineage metadata.
+            pass
+
+        # 3. Deterministic hash per connected component -> train / validation / test.
+        train_f, val_f, test_f = split_fractions
+        total_f = train_f + val_f + test_f
+        train_cut = train_f / total_f
+        val_cut = (train_f + val_f) / total_f
+
+        comp_min_key: dict[int, str] = {}
+        for idx, row in enumerate(self._rows):
+            root = find(idx)
+            ckey = (
+                f"pmid:{row['pmid']}"
+                if row["pmid"] is not None
+                else (row["study_id"] or row["sample_key"])
+            )
+            prev = comp_min_key.get(root)
+            if prev is None or ckey < prev:
+                comp_min_key[root] = ckey
+
+        comp_split: dict[int, str] = {}
+        for root, ckey in comp_min_key.items():
+            digest = hashlib.sha256(f"{seed}:{ckey}".encode()).digest()
+            u = int.from_bytes(digest[:8], "big") / float(1 << 64)
+            if u < train_cut:
+                comp_split[root] = "train"
+            elif u < val_cut:
+                comp_split[root] = "validation"
+            else:
+                comp_split[root] = "test"
+
+        valid_profiles_set = (
+            frozenset(valid_expression_profiles) if valid_expression_profiles is not None else None
+        )
+        for idx, row in enumerate(self._rows):
+            sp = comp_split[find(idx)]
+            row["split"] = sp
+            row["unseen_study_val"] = sp == "validation"
+            if (
+                valid_profiles_set is not None
+                and row["expression_profile_id"]
+                and row["expression_profile_id"] not in valid_profiles_set
+            ):
+                row["expression_profile_id"] = ""
+
+        arrays: list[pa.Array] = []
+        for field in SAMPLES_SCHEMA:
+            vals = [row[field.name] for row in self._rows]
+            arrays.append(pa.array(vals, type=field.type))
+        return pa.Table.from_arrays(arrays, schema=SAMPLES_SCHEMA)
+
+
+# ── Pass 1: Pre-Resolve MHC Catalog Across All Sources ────────────────────────
+
+
+def _collect_unique_strings(path: Path | None, columns: Sequence[str]) -> set[str]:
+    if path is None or not path.is_file():
+        return set()
+    avail = set(pq.read_schema(path).names)
+    read_cols = [c for c in columns if c in avail]
+    if not read_cols:
+        return set()
+    pf = pq.ParquetFile(path)
+    out: set[str] = set()
+    for rg in range(pf.num_row_groups):
+        tbl = pf.read_row_group(rg, columns=read_cols)
+        for col_name in read_cols:
+            uniq = pc.unique(tbl.column(col_name)).to_pylist()
+            for v in uniq:
+                s = _clean_str(v)
+                if s:
+                    out.add(s)
+    return out
+
+
+def _build_mhc_catalog(
+    *,
+    bundle_dir: Path | None,
+    quantitative_ms_path: Path | None,
+    processing_assays_path: Path | None,
+    tcell_path: Path | None,
+    mhc_catalog: Any | None = None,
+) -> tuple[MhcCatalogBuilder, pa.Table]:
+    builder = MhcCatalogBuilder(catalog=mhc_catalog)
+    tokens: set[str] = set()
+    if bundle_dir is not None:
+        tokens |= _collect_unique_strings(bundle_dir / "samples.parquet", ("mhc_allele_set",))
+        tokens |= _collect_unique_strings(
+            bundle_dir / "mhc_ligand_ms_observations.parquet",
+            ("mhc_allele_set", "mhc_restriction"),
+        )
+        tokens |= _collect_unique_strings(
+            bundle_dir / "binding.parquet",
+            ("mhc_allele_set", "mhc_restriction", "reported_mhc_construct"),
+        )
+    tokens |= _collect_unique_strings(quantitative_ms_path, ("mhc_allele_set",))
+    tokens |= _collect_unique_strings(processing_assays_path, ("mhc_allele_set", "mhc_construct"))
+    tokens |= _collect_unique_strings(tcell_path, ("mhc_allele_set", "mhc_allele"))
+
+    builder.register_allele_sets(sorted(tokens))
+    mhc_table = builder.finalize_table()
+    return builder, mhc_table
+
+
+# ── Unified Expression Dimension Table ────────────────────────────────────────
+
+
+def _build_expression_table(bundle_dir: Path | None) -> pa.Table:
+    parts: list[pa.Table] = []
+
+    if bundle_dir is not None:
+        le_path = bundle_dir / "line_expression.parquet"
+        if le_path.is_file():
+            avail = set(pq.read_schema(le_path).names)
+            read_cols = [
+                c
+                for c in (
+                    "line_key",
+                    "granularity",
+                    "backend",
+                    "source_id",
+                    "gene_id",
+                    "gene_name",
+                    "transcript_id",
+                    "tpm",
+                    "log2_tpm",
+                )
+                if c in avail
+            ]
+            tbl = pq.read_table(le_path, columns=read_cols)
+            n = tbl.num_rows
+            if n > 0:
+
+                def _str_col(name: str, default: str = "") -> pa.Array:
+                    if name not in tbl.column_names:
+                        return pa.array([default] * n, type=pa.string())
+                    return pc.fill_null(pc.cast(tbl.column(name), pa.string()), default)
+
+                def _f32_col(name: str) -> pa.Array:
+                    if name not in tbl.column_names:
+                        return pa.nulls(n, type=pa.float32())
+                    return pc.cast(tbl.column(name), pa.float32(), safe=False)
+
+                gran = _str_col("granularity", "gene")
+                is_tx = pc.equal(gran, "transcript")
+                modality = pc.if_else(is_tx, "rna_transcript", "rna_gene")
+                src = (
+                    _str_col("source_id")
+                    if "source_id" in tbl.column_names
+                    else _str_col("backend", "rnaseq")
+                )
+                parts.append(
+                    pa.Table.from_arrays(
+                        [
+                            _str_col("line_key"),
+                            modality,
+                            src,
+                            _str_col("gene_id"),
+                            _str_col("gene_name"),
+                            _str_col("transcript_id"),
+                            pa.array([""] * n, type=pa.string()),
+                            _f32_col("tpm"),
+                            _f32_col("log2_tpm"),
+                            pa.nulls(n, type=pa.float32()),
+                            pa.nulls(n, type=pa.float32()),
+                        ],
+                        schema=EXPRESSION_SCHEMA,
+                    )
+                )
+
+        bp_path = bundle_dir / "bulk_proteomics.parquet"
+        if bp_path.is_file():
+            avail = set(pq.read_schema(bp_path).names)
+            if "granularity" in avail:
+                read_cols = [
+                    c
+                    for c in (
+                        "granularity",
+                        "source",
+                        "cell_line_name",
+                        "sample_label",
+                        "gene_symbol",
+                        "uniprot_acc",
+                        "log2_intensity",
+                    )
+                    if c in avail
+                ]
+                bp_tbl = pq.read_table(
+                    bp_path,
+                    columns=read_cols,
+                    filters=[("granularity", "==", "protein")],
+                )
+                n = bp_tbl.num_rows
+                if n > 0:
+
+                    def _bstr(name: str) -> pa.Array:
+                        if name not in bp_tbl.column_names:
+                            return pa.array([""] * n, type=pa.string())
+                        return pc.fill_null(pc.cast(bp_tbl.column(name), pa.string()), "")
+
+                    cl = _bstr("cell_line_name")
+                    sl = _bstr("sample_label")
+                    prof_id = pc.if_else(pc.greater(pc.utf8_length(cl), 0), cl, sl)
+                    l2 = (
+                        pc.cast(bp_tbl.column("log2_intensity"), pa.float32(), safe=False)
+                        if "log2_intensity" in bp_tbl.column_names
+                        else pa.nulls(n, type=pa.float32())
+                    )
+                    parts.append(
+                        pa.Table.from_arrays(
+                            [
+                                prof_id,
+                                pa.array(["bulk_protein"] * n, type=pa.string()),
+                                _bstr("source"),
+                                pa.array([""] * n, type=pa.string()),
+                                _bstr("gene_symbol"),
+                                pa.array([""] * n, type=pa.string()),
+                                _bstr("uniprot_acc"),
+                                pa.nulls(n, type=pa.float32()),
+                                pa.nulls(n, type=pa.float32()),
+                                l2,
+                                pa.nulls(n, type=pa.float32()),
+                            ],
+                            schema=EXPRESSION_SCHEMA,
+                        )
+                    )
+
+    if not parts:
+        return empty_table("expression.parquet")
+    if len(parts) == 1:
+        return parts[0]
+    return pa.concat_tables(parts)
+
+
+# ── Unified Content-Deduplicated Proteome Builder ─────────────────────────────
+
+
+def _collect_default_proteome_sources(
+    *,
+    bundle_dir: Path | None,
+    processing_assays_path: Path | None,
+    ensembl_releases: Sequence[int],
+) -> list[ProteomeSourceSpec]:
+    sources: list[ProteomeSourceSpec] = []
+
+    # 1. Installed pyensembl releases for registered Ensembl species (priority 0:
+    #    richest gene_id / gene_name / biotype / transcript_id metadata).
+    ensembl_species_covered: set[str] = set()
+    if ensembl_releases:
+        try:
+            from pyensembl import EnsemblRelease
+
+            for sp_name, info in sorted(_downloads.SPECIES_PROTEOMES.items()):
+                if info.get("kind") != "ensembl":
+                    continue
+                ens_sp = str(info.get("species") or "")
+                if not ens_sp:
+                    continue
+                norm_sp = _normalize_species_token(sp_name)
+                for rel_idx, rel in enumerate(ensembl_releases):
+                    try:
+                        data = EnsemblRelease(release=int(rel), species=ens_sp)
+                        if data.required_local_files_exist():
+                            sources.append(
+                                ProteomeSourceSpec(
+                                    release_tag=f"ensembl_{int(rel)}",
+                                    species=norm_sp,
+                                    kind="ensembl",
+                                    ensembl_release=int(rel),
+                                    ensembl_species=ens_sp,
+                                    is_default_background=(rel_idx == 0),
+                                    priority=rel_idx,
+                                )
+                            )
+                            ensembl_species_covered.add(norm_sp)
+                    except Exception:
+                        continue
+        except ImportError:
+            pass
+
+    # 2. Bundle host_protein_sequences.parquet (covers all 392 mapped host + pathogen species).
+    if bundle_dir is not None:
+        hps_path = bundle_dir / "host_protein_sequences.parquet"
+        if hps_path.is_file():
+            hps_tbl = pq.read_table(hps_path, columns=["proteome_id", "protein_id", "sequence"])
+            by_species: dict[str, list[ProteinRecord]] = defaultdict(list)
+            for pid_sp, acc, seq in zip(
+                hps_tbl.column("proteome_id").to_pylist(),
+                hps_tbl.column("protein_id").to_pylist(),
+                hps_tbl.column("sequence").to_pylist(),
+                strict=True,
+            ):
+                sp_norm = _normalize_species_token(pid_sp)
+                seq_s = _clean_str(seq).upper().rstrip("*")
+                if not sp_norm or not seq_s:
+                    continue
+                by_species[sp_norm].append(
+                    ProteinRecord(
+                        accession=_clean_str(acc),
+                        sequence=seq_s,
+                        is_canonical_transcript=True,
+                    )
+                )
+            for sp_norm, recs in sorted(by_species.items()):
+                sources.append(
+                    ProteomeSourceSpec(
+                        release_tag="hitlist_bundle_proteome",
+                        species=sp_norm,
+                        kind="records",
+                        records=tuple(recs),
+                        is_default_background=(sp_norm not in ensembl_species_covered),
+                        priority=10,
+                    )
+                )
+
+    # 3. Recombinant / synthetic substrate sequences from processing_assays.parquet
+    #    (is_default_background=False so endogenous negative sampling stays clean).
+    if processing_assays_path is not None and processing_assays_path.is_file():
+        avail = set(pq.read_schema(processing_assays_path).names)
+        if "substrate_sequence" in avail:
+            read_cols = [
+                c
+                for c in (
+                    "substrate_sequence",
+                    "substrate_uniprot",
+                    "substrate_id",
+                    "source_organism",
+                    "organism_name",
+                    "mhc_species",
+                )
+                if c in avail
+            ]
+            sub_tbl = pq.read_table(processing_assays_path, columns=read_cols)
+            by_sp_sub: dict[str, dict[str, ProteinRecord]] = defaultdict(dict)
+            seqs = sub_tbl.column("substrate_sequence").to_pylist()
+            ups = (
+                sub_tbl.column("substrate_uniprot").to_pylist()
+                if "substrate_uniprot" in read_cols
+                else [""] * sub_tbl.num_rows
+            )
+            sids = (
+                sub_tbl.column("substrate_id").to_pylist()
+                if "substrate_id" in read_cols
+                else [""] * sub_tbl.num_rows
+            )
+            sorgs = (
+                sub_tbl.column("source_organism").to_pylist()
+                if "source_organism" in read_cols
+                else [""] * sub_tbl.num_rows
+            )
+            orgs = (
+                sub_tbl.column("organism_name").to_pylist()
+                if "organism_name" in read_cols
+                else [""] * sub_tbl.num_rows
+            )
+            msps = (
+                sub_tbl.column("mhc_species").to_pylist()
+                if "mhc_species" in read_cols
+                else [""] * sub_tbl.num_rows
+            )
+            for seq_r, up_r, sid_r, sorg_r, org_r, msp_r in zip(
+                seqs, ups, sids, sorgs, orgs, msps, strict=True
+            ):
+                seq_s = _clean_str(seq_r).upper().rstrip("*")
+                if not seq_s:
+                    continue
+                sp = (
+                    _normalize_species_token(sorg_r)
+                    or _normalize_species_token(org_r)
+                    or _normalize_species_token(msp_r)
+                    or "substrate"
+                )
+                if _is_unidentified_organism(sp):
+                    sp = (
+                        _normalize_species_token(msp_r)
+                        or _normalize_species_token(org_r)
+                        or "substrate"
+                    )
+                if seq_s not in by_sp_sub[sp]:
+                    acc = _clean_str(up_r) or _clean_str(sid_r) or f"substrate:{len(by_sp_sub[sp])}"
+                    by_sp_sub[sp][seq_s] = ProteinRecord(accession=acc, sequence=seq_s)
+            for sp, seq_map in sorted(by_sp_sub.items()):
+                sources.append(
+                    ProteomeSourceSpec(
+                        release_tag="processing_assay_substrate",
+                        species=sp,
+                        kind="records",
+                        records=tuple(seq_map.values()),
+                        is_default_background=False,
+                        priority=20,
+                    )
+                )
+
+    return sources
+
+
+# ── Modality Streamers & Builders ─────────────────────────────────────────────
+
+
+def _record_peptide_species(
+    peptides_by_species: dict[str, set[str]],
+    peptide: str,
+    raw_source_org: str,
+    sample_row: Mapping[str, Any],
+) -> None:
+    """Register ``peptide`` under its resolved source species, fixing the ``unidentified`` bug (#1740)."""
+    if len(peptide) < 7:
+        return
+    sp = _normalize_species_token(raw_source_org) if raw_source_org else ""
+    if _is_unidentified_organism(sp):
+        for fallback_key in ("species_antigen", "species_mhc", "species_apc"):
+            cand = str(sample_row.get(fallback_key) or "")
+            if cand and not _is_unidentified_organism(cand):
+                sp = cand
+                break
+    if sp and not _is_unidentified_organism(sp):
+        peptides_by_species[sp].add(peptide)
+
+
+def _stream_bundle_mhc_ms(
+    *,
+    ms_path: Path,
+    writer: _FactParquetWriter,
+    samples: SampleRegistry,
+    mhc_builder: MhcCatalogBuilder,
+    pmid_to_year: Mapping[int, int],
+    overlap_index: _BenchmarkOverlapIndex,
+    obs_counter: itertools.count[int],
+    peptides_by_species: dict[str, set[str]],
+    ptm_cache: dict[tuple[str, str], str],
+) -> int:
+    """Stream 100% of ``mhc_ligand_ms_observations.parquet`` (Class I + II + untyped) into ``mhc_ms_peptides``."""
+    if not ms_path.is_file():
+        return 0
+    pf = pq.ParquetFile(ms_path)
+    avail = set(pf.schema_arrow.names)
+    want = [
+        c
+        for c in (
+            "sample_id",
+            "peptide",
+            "peptide_modifications",
+            "peptide_modifications_raw",
+            "mhc_allele_set",
+            "mhc_restriction",
+            "mhc_class",
+            "mhc_species",
+            "source_organism",
+            "pmid",
+            "reference_year",
+            "source",
+            "provenance_id",
+            "assay_iri",
+            "qualitative_measurement",
+            "ms_confidence_tier",
+            "ms_psm_count",
+            "ms_qvalue",
+            "ms_pep",
+            "cell_line_name",
+            "source_tissue",
+            "disease",
+        )
+        if c in avail
+    ]
+    n_emitted = 0
+    allele_cache: dict[str, tuple[list[int], str, str]] = {}
+
+    for rg in range(pf.num_row_groups):
+        df = pf.read_row_group(rg, columns=want).to_pandas()
+        n = len(df)
+        if n == 0:
+            continue
+
+        raw_sids = (
+            df["sample_id"].astype("string").fillna("").tolist()
+            if "sample_id" in df.columns
+            else [""] * n
+        )
+        peps = df["peptide"].astype("string").fillna("").str.strip().str.upper().tolist()
+        mods = (
+            df["peptide_modifications"].astype("string").fillna("").tolist()
+            if "peptide_modifications" in df.columns
+            else (
+                df["peptide_modifications_raw"].astype("string").fillna("").tolist()
+                if "peptide_modifications_raw" in df.columns
+                else [""] * n
+            )
+        )
+        asets = (
+            df["mhc_allele_set"].astype("string").fillna("").str.strip().tolist()
+            if "mhc_allele_set" in df.columns
+            else [""] * n
+        )
+        mrests = (
+            df["mhc_restriction"].astype("string").fillna("").str.strip().tolist()
+            if "mhc_restriction" in df.columns
+            else [""] * n
+        )
+        mclss = (
+            df["mhc_class"].astype("string").fillna("").tolist()
+            if "mhc_class" in df.columns
+            else [""] * n
+        )
+        msps = (
+            df["mhc_species"].astype("string").fillna("").tolist()
+            if "mhc_species" in df.columns
+            else [""] * n
+        )
+        sorgs = (
+            df["source_organism"].astype("string").fillna("").tolist()
+            if "source_organism" in df.columns
+            else [""] * n
+        )
+        pmids = [_opt_int(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
+        years = (
+            [_opt_int(v) for v in df["reference_year"].tolist()]
+            if "reference_year" in df.columns
+            else [None] * n
+        )
+        srcs = (
+            df["source"].astype("string").fillna("iedb").tolist()
+            if "source" in df.columns
+            else ["iedb"] * n
+        )
+        provs = (
+            df["provenance_id"].astype("string").fillna("").tolist()
+            if "provenance_id" in df.columns
+            else [""] * n
+        )
+        iris = (
+            df["assay_iri"].astype("string").fillna("").tolist()
+            if "assay_iri" in df.columns
+            else [""] * n
+        )
+        quals = (
+            df["qualitative_measurement"].astype("string").fillna("").tolist()
+            if "qualitative_measurement" in df.columns
+            else [""] * n
+        )
+        tiers = (
+            df["ms_confidence_tier"].astype("string").fillna("").tolist()
+            if "ms_confidence_tier" in df.columns
+            else [""] * n
+        )
+        psms = (
+            [_opt_int(v) for v in df["ms_psm_count"].tolist()]
+            if "ms_psm_count" in df.columns
+            else [None] * n
+        )
+        qvals = (
+            [_opt_float(v) for v in df["ms_qvalue"].tolist()]
+            if "ms_qvalue" in df.columns
+            else [None] * n
+        )
+        pep_scores = (
+            [_opt_float(v) for v in df["ms_pep"].tolist()] if "ms_pep" in df.columns else [None] * n
+        )
+        clines = (
+            df["cell_line_name"].astype("string").fillna("").tolist()
+            if "cell_line_name" in df.columns
+            else [""] * n
+        )
+        tissues = (
+            df["source_tissue"].astype("string").fillna("").tolist()
+            if "source_tissue" in df.columns
+            else [""] * n
+        )
+        diseases = (
+            df["disease"].astype("string").fillna("").tolist()
+            if "disease" in df.columns
+            else [""] * n
+        )
+
+        ov_flags = overlap_index.flags_for_list(peps)
+
+        sample_ids: list[int] = []
+        proformas: list[str] = []
+        row_mhc_ids: list[list[int] | None] = []
+        src_rec_ids: list[str] = []
+        detected_col: list[bool] = []
+
+        for i in range(n):
+            pep = peps[i]
+            raw_sid = raw_sids[i]
+            sid = samples.bundle_ms_sid_map.get(raw_sid)
+            aset_tok = asets[i] or mrests[i]
+            res = allele_cache.get(aset_tok)
+            if res is None:
+                res = mhc_builder.resolve_allele_set(aset_tok, is_untyped_modality=True)
+                allele_cache[aset_tok] = res
+            mids, res_stat, cat_cls = res
+
+            if sid is None:
+                pm = pmids[i]
+                yr = years[i] or (pmid_to_year.get(pm) if pm is not None else None)
+                sp_mhc = _normalize_species_token(msps[i])
+                fb_key = f"ms_fallback:{srcs[i]}:{pm or 'nopmid'}:{raw_sid or aset_tok}"
+                sid = samples.get_or_add(
+                    fb_key,
+                    study_id=f"pmid:{pm}" if pm is not None else fb_key,
+                    dataset_id=srcs[i] or "iedb_ms",
+                    pmid=pm,
+                    reference_year=yr,
+                    species_apc=sp_mhc,
+                    species_mhc=sp_mhc,
+                    species_antigen=sp_mhc,
+                    cell_line_name=clines[i],
+                    source_tissue=tissues[i],
+                    disease=diseases[i],
+                    mhc_ids=mids,
+                    mhc_class=cat_cls or _normalize_mhc_class(mclss[i]),
+                    mhc_resolution_status=res_stat,
+                    processing_pathway="endogenous_mhc_presentation",
+                    ms_scope="mhc_elution",
+                    assay_preparation="cellular",
+                    assay_mechanism="mass_spectrometry",
+                    assay_detector="lc_ms_ms",
+                    delivery_mode="endogenous",
+                )
+            sample_row = samples.row(sid)
+            sample_ids.append(sid)
+            # Inherit samples.mhc_ids (null override) when identical; emit explicit override when differing.
+            if mids == sample_row["mhc_ids"] or not mids:
+                row_mhc_ids.append(None)
+            else:
+                row_mhc_ids.append(mids)
+
+            proformas.append(_resolve_proforma_cached(pep, mods[i], ptm_cache))
+            src_rec_ids.append(provs[i] or iris[i] or f"ms:{n_emitted + i}")
+            detected_col.append(quals[i].strip().lower() != "negative")
+            _record_peptide_species(peptides_by_species, pep, sorgs[i], sample_row)
+
+        obs_ids = [next(obs_counter) for _ in range(n)]
+        tbl = pa.Table.from_arrays(
+            [
+                pa.array(obs_ids, type=pa.int64()),
+                pa.array(sample_ids, type=pa.int32()),
+                pa.array(peps, type=pa.string()),
+                pa.array(proformas, type=pa.string()),
+                pa.array([""] * n, type=pa.string()),
+                pa.array(row_mhc_ids, type=pa.list_(pa.int32())),
+                pa.array(src_rec_ids, type=pa.string()),
+                pa.array(ov_flags, type=pa.list_(pa.string())),
+                pa.array([True] * n, type=pa.bool_()),
+                pa.array(detected_col, type=pa.bool_()),
+                pa.array(tiers, type=pa.string()),
+                pa.array(psms, type=pa.int32()),
+                pa.array(qvals, type=pa.float32()),
+                pa.array(pep_scores, type=pa.float32()),
+                pa.nulls(n, type=pa.int16()),
+                pa.nulls(n, type=pa.int16()),
+                pa.nulls(n, type=pa.float64()),
+                pa.array([""] * n, type=pa.string()),
+                pa.array([False] * n, type=pa.bool_()),
+                pa.nulls(n, type=pa.float64()),
+                pa.array([""] * n, type=pa.string()),
+                pa.nulls(n, type=pa.int8()),
+                pa.nulls(n, type=pa.float32()),
+                pa.nulls(n, type=pa.float32()),
+                pa.nulls(n, type=pa.float32()),
+                pa.nulls(n, type=pa.float32()),
+            ],
+            schema=MS_PEPTIDES_SCHEMA,
+        )
+        writer.write(tbl)
+        n_emitted += n
+        del df, tbl
+    return n_emitted
+
+
+def _stream_bulk_proteomics_peptides(
+    *,
+    bulk_path: Path,
+    writer: _FactParquetWriter,
+    samples: SampleRegistry,
+    pmid_to_year: Mapping[int, int],
+    overlap_index: _BenchmarkOverlapIndex,
+    obs_counter: itertools.count[int],
+    peptides_by_species: dict[str, set[str]],
+    ptm_cache: dict[tuple[str, str], str],
+) -> int:
+    """Stream peptide-level ``bulk_proteomics.parquet`` rows into ``bulk_ms_peptides`` (``mhc_ids=[]``)."""
+    if not bulk_path.is_file():
+        return 0
+    pf = pq.ParquetFile(bulk_path)
+    avail = set(pf.schema_arrow.names)
+    want = [
+        c
+        for c in (
+            "granularity",
+            "source",
+            "pmid",
+            "study_label",
+            "species",
+            "cell_line_name",
+            "sample_label",
+            "perturbation",
+            "peptide",
+            "log2_intensity",
+            "n_replicates_detected",
+            "n_replicates_possible",
+            "instrument",
+            "fragmentation",
+            "acquisition_mode",
+            "labeling",
+            "search_engine",
+            "digestion_enzyme",
+            "digestion",
+            "fractionation",
+            "n_fractions",
+            "modifications",
+            "quantification",
+        )
+        if c in avail
+    ]
+    n_emitted = 0
+
+    for rg in range(pf.num_row_groups):
+        df = pf.read_row_group(rg, columns=want).to_pandas()
+        if "granularity" in df.columns:
+            df = df[df["granularity"].astype("string").fillna("peptide").eq("peptide")]
+        n = len(df)
+        if n == 0:
+            continue
+
+        peps = df["peptide"].astype("string").fillna("").str.strip().str.upper().tolist()
+        srcs = (
+            df["source"].astype("string").fillna("bulk_proteomics").tolist()
+            if "source" in df.columns
+            else ["bulk_proteomics"] * n
+        )
+        pmids = [_opt_int(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
+        slabels = (
+            df["study_label"].astype("string").fillna("").tolist()
+            if "study_label" in df.columns
+            else [""] * n
+        )
+        sps = (
+            df["species"].astype("string").fillna("").tolist()
+            if "species" in df.columns
+            else [""] * n
+        )
+        clines = (
+            df["cell_line_name"].astype("string").fillna("").tolist()
+            if "cell_line_name" in df.columns
+            else [""] * n
+        )
+        smps = (
+            df["sample_label"].astype("string").fillna("").tolist()
+            if "sample_label" in df.columns
+            else [""] * n
+        )
+        perts = (
+            df["perturbation"].astype("string").fillna("").tolist()
+            if "perturbation" in df.columns
+            else [""] * n
+        )
+        l2s = (
+            [_opt_float(v) for v in df["log2_intensity"].tolist()]
+            if "log2_intensity" in df.columns
+            else [None] * n
+        )
+        rdet = (
+            [_clamp_int16(_opt_int(v)) for v in df["n_replicates_detected"].tolist()]
+            if "n_replicates_detected" in df.columns
+            else [None] * n
+        )
+        rtot = (
+            [_clamp_int16(_opt_int(v)) for v in df["n_replicates_possible"].tolist()]
+            if "n_replicates_possible" in df.columns
+            else [None] * n
+        )
+        insts = (
+            df["instrument"].astype("string").fillna("").tolist()
+            if "instrument" in df.columns
+            else [""] * n
+        )
+        frags = (
+            df["fragmentation"].astype("string").fillna("").tolist()
+            if "fragmentation" in df.columns
+            else [""] * n
+        )
+        acqs = (
+            df["acquisition_mode"].astype("string").fillna("").tolist()
+            if "acquisition_mode" in df.columns
+            else [""] * n
+        )
+        lbls = (
+            df["labeling"].astype("string").fillna("").tolist()
+            if "labeling" in df.columns
+            else [""] * n
+        )
+        ses = (
+            df["search_engine"].astype("string").fillna("").tolist()
+            if "search_engine" in df.columns
+            else [""] * n
+        )
+        denz = (
+            df["digestion_enzyme"].astype("string").fillna("").tolist()
+            if "digestion_enzyme" in df.columns
+            else [""] * n
+        )
+        digs = (
+            df["digestion"].astype("string").fillna("").tolist()
+            if "digestion" in df.columns
+            else [""] * n
+        )
+        fracs = (
+            df["fractionation"].astype("string").fillna("").tolist()
+            if "fractionation" in df.columns
+            else [""] * n
+        )
+        nfracs = (
+            [_clamp_int16(_opt_int(v)) for v in df["n_fractions"].tolist()]
+            if "n_fractions" in df.columns
+            else [None] * n
+        )
+        mods = (
+            df["modifications"].astype("string").fillna("").tolist()
+            if "modifications" in df.columns
+            else [""] * n
+        )
+        quants = (
+            df["quantification"].astype("string").fillna("").tolist()
+            if "quantification" in df.columns
+            else [""] * n
+        )
+
+        ov_flags = overlap_index.flags_for_list(peps)
+        sample_ids: list[int] = []
+        proformas: list[str] = []
+        iunits: list[str] = []
+
+        for i in range(n):
+            enzyme = denz[i] or digs[i]
+            skey = f"bulk:{srcs[i]}:{smps[i] or clines[i]}:{perts[i]}:{enzyme}:{fracs[i]}"
+            sid = samples.lookup(skey)
+            if sid is None:
+                pm = pmids[i]
+                yr = (
+                    (pmid_to_year.get(pm) if pm is not None else None)
+                    or _extract_year_from_text(slabels[i])
+                    or _extract_year_from_text(srcs[i])
+                )
+                sp = _normalize_species_str(sps[i])
+                sch = normalize_ms_acquisition_scheme(acqs[i], quants[i])
+                sid = samples.get_or_add(
+                    skey,
+                    study_id=f"pmid:{pm}" if pm is not None else f"bulk:{srcs[i]}",
+                    dataset_id=srcs[i],
+                    pmid=pm,
+                    reference_year=yr,
+                    species_apc=sp,
+                    species_mhc="",
+                    species_antigen=sp,
+                    cell_line_name=clines[i],
+                    expression_profile_id=clines[i] or smps[i],
+                    mhc_ids=[],
+                    mhc_class="",
+                    mhc_resolution_status="untyped_mhc",
+                    processing_pathway="bulk_proteome",
+                    perturbation_target=perts[i],
+                    ms_scope="bulk_shotgun",
+                    ms_acquisition_scheme=sch,
+                    ms_analyzer_family=normalize_ms_analyzer_family(insts[i]),
+                    ms_ion_mobility=normalize_ms_ion_mobility("", insts[i], acqs[i]),
+                    ms_fragmentation_mode=normalize_ms_fragmentation_mode(frags[i]),
+                    ms_alkylation_state=normalize_ms_alkylation_state("", mods[i]),
+                    ms_labeling_chemistry=normalize_ms_labeling_chemistry(lbls[i], quants[i]),
+                    ms_prep_protocol="enzymatic_digest",
+                    ms_search_mode=normalize_ms_search_mode("", ses[i], sch),
+                    ms_rescoring_method=normalize_ms_rescoring_method(ses[i]),
+                    ms_id_evidence="msms_direct",
+                    digestion_enzyme=enzyme,
+                    fractionation=fracs[i],
+                    n_fractions=nfracs[i],
+                    assay_preparation="lysate",
+                    assay_mechanism="mass_spectrometry",
+                    assay_detector="lc_ms_ms",
+                    delivery_mode="endogenous",
+                )
+            sample_row = samples.row(sid)
+            sample_ids.append(sid)
+            proformas.append(_resolve_proforma_cached(peps[i], "", ptm_cache))
+            iunits.append("log2_intensity" if l2s[i] is not None else "")
+            _record_peptide_species(
+                peptides_by_species, peps[i], sample_row["species_antigen"], sample_row
+            )
+
+        obs_ids = [next(obs_counter) for _ in range(n)]
+        tbl = pa.Table.from_arrays(
+            [
+                pa.array(obs_ids, type=pa.int64()),
+                pa.array(sample_ids, type=pa.int32()),
+                pa.array(peps, type=pa.string()),
+                pa.array(proformas, type=pa.string()),
+                pa.array([""] * n, type=pa.string()),
+                pa.array([[] for _ in range(n)], type=pa.list_(pa.int32())),
+                pa.array([f"bulk:{obs_ids[i]}" for i in range(n)], type=pa.string()),
+                pa.array(ov_flags, type=pa.list_(pa.string())),
+                pa.array([True] * n, type=pa.bool_()),
+                pa.array([True] * n, type=pa.bool_()),
+                pa.array([""] * n, type=pa.string()),
+                pa.nulls(n, type=pa.int32()),
+                pa.nulls(n, type=pa.float32()),
+                pa.nulls(n, type=pa.float32()),
+                pa.array(rdet, type=pa.int16()),
+                pa.array(rtot, type=pa.int16()),
+                pa.array(l2s, type=pa.float64()),
+                pa.array(iunits, type=pa.string()),
+                pa.array([False] * n, type=pa.bool_()),
+                pa.nulls(n, type=pa.float64()),
+                pa.array([""] * n, type=pa.string()),
+                pa.nulls(n, type=pa.int8()),
+                pa.nulls(n, type=pa.float32()),
+                pa.nulls(n, type=pa.float32()),
+                pa.nulls(n, type=pa.float32()),
+                pa.nulls(n, type=pa.float32()),
+            ],
+            schema=MS_PEPTIDES_SCHEMA,
+        )
+        writer.write(tbl)
+        n_emitted += n
+        del df, tbl
+    return n_emitted
+
+
+def _compute_primary_precursor_flags(
+    sample_ids: Sequence[int],
+    proformas: Sequence[str],
+    detected: Sequence[bool],
+    intensities: Sequence[float | None],
+    n_psms: Sequence[int | None],
+    charges: Sequence[int | None],
+    obs_ids: Sequence[int],
+) -> list[bool]:
+    """Deterministically mark exactly one primary precursor row per ``(sample_id, peptide_proforma)``."""
+    best: dict[tuple[int, str], tuple[tuple[int, float, int, int, int], int]] = {}
+    for idx in range(len(sample_ids)):
+        key = (sample_ids[idx], proformas[idx])
+        ival = intensities[idx]
+        neg_int = -ival if ival is not None else float("inf")
+        pval = n_psms[idx]
+        neg_psm = -pval if pval is not None else 1
+        cval_raw = charges[idx]
+        cval = int(cval_raw) if cval_raw is not None else 999
+        rank = (0 if detected[idx] else 1, neg_int, neg_psm, cval, obs_ids[idx])
+        prev = best.get(key)
+        if prev is None or rank < prev[0]:
+            best[key] = (rank, idx)
+    flags = [False] * len(sample_ids)
+    for _, winner_idx in best.values():
+        flags[winner_idx] = True
+    return flags
+
+
+def _stream_quantitative_ms(
+    *,
+    qms_path: Path | None,
+    mhc_writer: _FactParquetWriter,
+    bulk_writer: _FactParquetWriter,
+    samples: SampleRegistry,
+    mhc_builder: MhcCatalogBuilder,
+    pmid_to_year: Mapping[int, int],
+    overlap_index: _BenchmarkOverlapIndex,
+    obs_counter: itertools.count[int],
+    peptides_by_species: dict[str, set[str]],
+    ptm_cache: dict[tuple[str, str], str],
+    contrast_records: list[_QmsContrastRow | _PaContrastRow],
+) -> tuple[int, int]:
+    """Stream 100% of ``quantitative_ms.parquet`` into ``mhc_ms_peptides`` and ``bulk_ms_peptides``."""
+    if qms_path is None or not qms_path.is_file():
+        return 0, 0
+
+    pf = pq.ParquetFile(qms_path)
+    avail = set(pf.schema_arrow.names)
+
+    # Identify datasets that participate in APC or DIA-vs-DDA contrasts.
+    scan_cols = [
+        c
+        for c in ("dataset_id", "control_condition_id", "measured_pool", "acquisition_mode")
+        if c in avail
+    ]
+    scan_df = pd.read_parquet(qms_path, columns=scan_cols)
+    contrast_datasets: set[str] = set()
+    if not scan_df.empty and "dataset_id" in scan_df.columns:
+        if "control_condition_id" in scan_df.columns:
+            has_c = scan_df["control_condition_id"].astype("string").fillna("").str.strip().ne("")
+            contrast_datasets.update(scan_df.loc[has_c, "dataset_id"].astype(str).unique())
+        if {"measured_pool", "acquisition_mode"} <= set(scan_df.columns):
+            for (ds, _pool), grp in scan_df.groupby(["dataset_id", "measured_pool"], sort=False):
+                schemes = {
+                    normalize_ms_acquisition_scheme(a)
+                    for a in grp["acquisition_mode"].dropna().astype(str).unique()
+                }
+                if (schemes & {"dia", "dia_pasef"}) and (schemes & {"dda", "dda_pasef"}):
+                    contrast_datasets.add(str(ds))
+    del scan_df
+
+    n_mhc_out = 0
+    n_bulk_out = 0
+    allele_cache: dict[str, tuple[list[int], str, str]] = {}
+
+    for rg in range(pf.num_row_groups):
+        df = pf.read_row_group(rg).to_pandas()
+        n = len(df)
+        if n == 0:
+            continue
+
+        ds_l = _df_str_col(df, "dataset_id")
+        pmids = [_opt_int(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
+        slabels = _df_str_col(df, "study_label")
+        sids_raw = _df_str_col(df, "sample_id")
+        smpl_lbls = _df_str_col(df, "sample_label")
+        cids = _df_str_col(df, "condition_id")
+        ctrl_cids = _df_str_col(df, "control_condition_id")
+        reps = _df_str_col(df, "biological_replicate")
+        run_ids = _df_str_col(df, "run_id")
+        ms_sids = _df_str_col(df, "ms_sample_id")
+        pools = _df_str_col(df, "measured_pool")
+        asets = _df_str_col(df, "mhc_allele_set")
+        mclss = _df_str_col(df, "mhc_class")
+        peps = [p.strip().upper() for p in _df_str_col(df, "peptide")]
+        pf_existing = _df_str_col(df, "peptide_proforma")
+        mods_raw = (
+            _df_str_col(df, "peptide_modifications_raw")
+            if "peptide_modifications_raw" in df.columns
+            else _df_str_col(df, "peptide_modifications")
+        )
+        mids_rec = _df_str_col(df, "measurement_id")
+        srec_ids = _df_str_col(df, "source_record_id")
+        orgs = _df_str_col(df, "organism_name")
+        sorgs = _df_str_col(df, "source_organism")
+        msps = _df_str_col(df, "mhc_species")
+        clines = _df_str_col(df, "cell_line_name")
+        tissues = _df_str_col(df, "source_tissue")
+        pways = _df_str_col(df, "processing_pathway")
+        act_m = _df_str_col(df, "active_machinery")
+        abs_m = _df_str_col(df, "absent_machinery")
+        cgs = _df_str_col(df, "contrast_group_id")
+        perts = _df_str_col(df, "perturbation_target")
+        pmodes = _df_str_col(df, "perturbation_mode")
+        qmeths = _df_str_col(df, "quantification_method")
+        qscales = _df_str_col(df, "quantity_scale")
+        units = _df_str_col(df, "measurement_unit")
+        vstats = _df_str_col(df, "value_status", "observed")
+        lod_bases = _df_str_col(df, "lod_basis")
+        insts = _df_str_col(df, "instrument")
+        acqs = _df_str_col(df, "acquisition_mode")
+        ims = _df_str_col(df, "ion_mobility_mode")
+        frags = _df_str_col(df, "fragmentation")
+        alks = _df_str_col(df, "alkylation_state")
+        preps = _df_str_col(df, "prep_protocol")
+        ses = _df_str_col(df, "search_engine")
+        evs = _df_str_col(df, "ms_id_evidence")
+        qevs = _df_str_col(df, "quant_evidence_type")
+        fdrs = _df_str_col(df, "fdr_tier")
+        mbrs = (
+            df["is_match_between_runs"].tolist()
+            if "is_match_between_runs" in df.columns
+            else [None] * n
+        )
+        imps = df["is_imputed"].tolist() if "is_imputed" in df.columns else [None] * n
+        vals = (
+            [_opt_float(v) for v in df["quantitative_value"].tolist()]
+            if "quantitative_value" in df.columns
+            else [None] * n
+        )
+        lods = (
+            [_opt_float(v) for v in df["lod_value"].tolist()]
+            if "lod_value" in df.columns
+            else [None] * n
+        )
+        lloqs = (
+            [_opt_float(v) for v in df["lloq_value"].tolist()]
+            if "lloq_value" in df.columns
+            else [None] * n
+        )
+        charges = (
+            [_parse_charge_int8(v) for v in df["precursor_charge"].tolist()]
+            if "precursor_charge" in df.columns
+            else [None] * n
+        )
+        psms = (
+            [_opt_int(v) for v in df["n_supporting_psms"].tolist()]
+            if "n_supporting_psms" in df.columns
+            else [None] * n
+        )
+        qvals = (
+            [_opt_float(v) for v in df["identification_qvalue"].tolist()]
+            if "identification_qvalue" in df.columns
+            else [None] * n
+        )
+        rts = (
+            [_opt_float(v) for v in df["retention_time_min"].tolist()]
+            if "retention_time_min" in df.columns
+            else [None] * n
+        )
+        im_k0s = (
+            [_opt_float(v) for v in df["ion_mobility_inv_k0"].tolist()]
+            if "ion_mobility_inv_k0" in df.columns
+            else [None] * n
+        )
+        log2_fcs = (
+            [_opt_float(v) for v in df["log2_fc_vs_control"].tolist()]
+            if "log2_fc_vs_control" in df.columns
+            else [None] * n
+        )
+        adj_ps = (
+            [_opt_float(v) for v in df["adj_pvalue"].tolist()]
+            if "adj_pvalue" in df.columns
+            else [None] * n
+        )
+
+        ov_flags = overlap_index.flags_for_list(peps)
+
+        # Split rows cleanly into MHC-eluted MS vs bulk/synthetic/non-MHC MS.
+        buckets: dict[str, dict[str, list[Any]]] = {
+            "mhc": defaultdict(list),
+            "bulk": defaultdict(list),
+        }
+
+        for i in range(n):
+            pool = pools[i]
+            is_bulk = _is_bulk_or_non_mhc_pool(pool)
+            b = buckets["bulk" if is_bulk else "mhc"]
+
+            ds = ds_l[i]
+            if is_bulk:
+                mids: list[int] = []
+                res_stat = "untyped_mhc"
+                cat_cls = ""
+            else:
+                aset_tok = asets[i].strip()
+                res = allele_cache.get(aset_tok)
+                if res is None:
+                    res = mhc_builder.resolve_allele_set(aset_tok, is_untyped_modality=True)
+                    allele_cache[aset_tok] = res
+                mids, res_stat, cat_cls = res
+
+            skey = (
+                f"qms:{ds}:{sids_raw[i] or smpl_lbls[i]}:{cids[i]}:"
+                f"{run_ids[i] or reps[i]}:{pool}:{acqs[i]}"
+            )
+            sid = samples.lookup(skey)
+            if sid is None:
+                pm = pmids[i]
+                yr = (
+                    (pmid_to_year.get(pm) if pm is not None else None)
+                    or _extract_year_from_text(slabels[i])
+                    or _extract_year_from_text(ds)
+                )
+                ms_scope = (
+                    "synthetic_library"
+                    if pool.lower() in _SYNTHETIC_POOLS
+                    else ("bulk_shotgun" if is_bulk else "mhc_elution")
+                )
+                scov = samples.ms_proto_by_sid.get(ms_sids[i])
+                pcov = samples.ms_proto_by_pmid.get(pm) if pm is not None else None
+
+                def _fb(ax_name: str, val: str, _sc=scov, _pc=pcov) -> str:
+                    if val != "unknown":
+                        return val
+                    if _sc is not None and _sc.get(ax_name, "unknown") != "unknown":
+                        return _sc[ax_name]
+                    if _pc is not None and _pc.get(ax_name, "unknown") != "unknown":
+                        return _pc[ax_name]
+                    return "unknown"
+
+                sch = _fb(
+                    "ms_acquisition_scheme", normalize_ms_acquisition_scheme(acqs[i], qmeths[i])
+                )
+                an_fam = _fb("ms_analyzer_family", normalize_ms_analyzer_family(insts[i]))
+                im_mode = _fb(
+                    "ms_ion_mobility", normalize_ms_ion_mobility(ims[i], insts[i], acqs[i])
+                )
+                frag_m = _fb("ms_fragmentation_mode", normalize_ms_fragmentation_mode(frags[i]))
+                alk_s = _fb("ms_alkylation_state", normalize_ms_alkylation_state(alks[i]))
+                lbl_c = _fb("ms_labeling_chemistry", normalize_ms_labeling_chemistry("", qmeths[i]))
+                prep_p = _fb("ms_prep_protocol", normalize_ms_prep_protocol(preps[i], pool))
+                smode = _fb("ms_search_mode", normalize_ms_search_mode("", ses[i], sch))
+                rescore = _fb("ms_rescoring_method", normalize_ms_rescoring_method(ses[i]))
+                id_ev = normalize_ms_id_evidence(
+                    evs[i],
+                    quant_ev=qevs[i],
+                    is_mbr=mbrs[i],
+                    is_imputed=imps[i],
+                    value_status=vstats[i],
+                )
+                mhc_cls = "" if is_bulk else (cat_cls or _normalize_mhc_class_str(mclss[i]))
+                sp_apc = _normalize_species_str(orgs[i])
+                sp_mhc = "" if is_bulk else _normalize_species_str(msps[i] or orgs[i])
+                sp_ant = _normalize_species_str(sorgs[i] or orgs[i])
+
+                sid = samples.get_or_add(
+                    skey,
+                    study_id=f"pmid:{pm}" if pm is not None else f"qms:{ds}",
+                    dataset_id=ds,
+                    pmid=pm,
+                    reference_year=yr,
+                    species_apc=sp_apc,
+                    species_mhc=sp_mhc,
+                    species_antigen=sp_ant,
+                    cell_line_name=clines[i],
+                    source_tissue=tissues[i],
+                    expression_profile_id="" if pool.lower() in _SYNTHETIC_POOLS else clines[i],
+                    mhc_ids=mids,
+                    mhc_class=mhc_cls,
+                    mhc_resolution_status=res_stat,
+                    processing_pathway=pways[i]
+                    or ("bulk_proteome" if is_bulk else "endogenous_mhc_presentation"),
+                    active_machinery=act_m[i],
+                    absent_machinery=abs_m[i],
+                    perturbation_target=perts[i],
+                    perturbation_mode=pmodes[i],
+                    ms_scope=ms_scope,
+                    ms_acquisition_scheme=sch,
+                    ms_analyzer_family=an_fam,
+                    ms_ion_mobility=im_mode,
+                    ms_fragmentation_mode=frag_m,
+                    ms_alkylation_state=alk_s,
+                    ms_labeling_chemistry=lbl_c,
+                    ms_prep_protocol=prep_p,
+                    ms_search_mode=smode,
+                    ms_rescoring_method=rescore,
+                    ms_id_evidence=id_ev,
+                    assay_preparation="lysate" if is_bulk else "cellular",
+                    assay_mechanism="mass_spectrometry",
+                    assay_detector="lc_ms_ms",
+                    delivery_mode="synthetic" if pool.lower() in _SYNTHETIC_POOLS else "endogenous",
+                )
+            sample_row = samples.row(sid)
+            oid = next(obs_counter)
+            pep = peps[i]
+            pf_str = _resolve_proforma_cached(
+                pep, mods_raw[i], ptm_cache, existing_proforma=pf_existing[i]
+            )
+            vs_low = vstats[i].strip().lower()
+            is_det = vs_low == "observed"
+            lod_v = lods[i] if lods[i] is not None else lloqs[i]
+            is_blod = vs_low in {"below_lod", "below_lloq"} or (
+                vs_low in {"missing", "zero_reported"} and lod_v is not None
+            )
+
+            row_mhc: list[int] | None
+            if is_bulk:
+                row_mhc = []
+            elif mids == sample_row["mhc_ids"] or not mids:
+                row_mhc = None
+            else:
+                row_mhc = mids
+
+            b["obs_id"].append(oid)
+            b["sample_id"].append(sid)
+            b["peptide"].append(pep)
+            b["peptide_proforma"].append(pf_str)
+            b["mhc_ids"].append(row_mhc)
+            b["source_record_id"].append(srec_ids[i] or mids_rec[i] or f"qms:{oid}")
+            b["external_overlap_flags"].append(ov_flags[i])
+            b["detected"].append(is_det)
+            b["ms_confidence_tier"].append(fdrs[i])
+            b["n_psms"].append(psms[i])
+            b["qvalue"].append(qvals[i])
+            b["intensity"].append(vals[i])
+            b["intensity_unit"].append(units[i])
+            b["is_below_lod"].append(is_blod)
+            b["lod_value"].append(lod_v)
+            b["lod_basis"].append(lod_bases[i])
+            b["precursor_charge"].append(charges[i])
+            b["retention_time_min"].append(rts[i])
+            b["ion_mobility_inv_k0"].append(im_k0s[i])
+
+            _record_peptide_species(peptides_by_species, pep, sorgs[i], sample_row)
+
+            if ds in contrast_datasets:
+                contrast_records.append(
+                    _QmsContrastRow(
+                        dataset_id=ds,
+                        obs_id=oid,
+                        sample_id=sid,
+                        measured_pool=pool,
+                        acquisition_mode=acqs[i],
+                        ms_acquisition_scheme=str(sample_row["ms_acquisition_scheme"]),
+                        sample_label=smpl_lbls[i],
+                        biological_replicate=reps[i],
+                        condition_id=cids[i],
+                        control_condition_id=ctrl_cids[i],
+                        contrast_group_id=cgs[i],
+                        perturbation_target=perts[i],
+                        processing_pathway=pways[i],
+                        quantity_scale=qscales[i],
+                        unit=units[i],
+                        peptide=pep,
+                        peptide_proforma=pf_str,
+                        mhc_ids=mids,
+                        value=vals[i],
+                        log2_fc_vs_control=log2_fcs[i],
+                        q_value=adj_ps[i],
+                    )
+                )
+
+        for bname, target_writer in (("mhc", mhc_writer), ("bulk", bulk_writer)):
+            b = buckets[bname]
+            bn = len(b["obs_id"])
+            if bn == 0:
+                continue
+            primary_flags = _compute_primary_precursor_flags(
+                b["sample_id"],
+                b["peptide_proforma"],
+                b["detected"],
+                b["intensity"],
+                b["n_psms"],
+                b["precursor_charge"],
+                b["obs_id"],
+            )
+            tbl = pa.Table.from_arrays(
+                [
+                    pa.array(b["obs_id"], type=pa.int64()),
+                    pa.array(b["sample_id"], type=pa.int32()),
+                    pa.array(b["peptide"], type=pa.string()),
+                    pa.array(b["peptide_proforma"], type=pa.string()),
+                    pa.array([""] * bn, type=pa.string()),
+                    pa.array(b["mhc_ids"], type=pa.list_(pa.int32())),
+                    pa.array(b["source_record_id"], type=pa.string()),
+                    pa.array(b["external_overlap_flags"], type=pa.list_(pa.string())),
+                    pa.array(primary_flags, type=pa.bool_()),
+                    pa.array(b["detected"], type=pa.bool_()),
+                    pa.array(b["ms_confidence_tier"], type=pa.string()),
+                    pa.array(b["n_psms"], type=pa.int32()),
+                    pa.array(b["qvalue"], type=pa.float32()),
+                    pa.nulls(bn, type=pa.float32()),
+                    pa.nulls(bn, type=pa.int16()),
+                    pa.nulls(bn, type=pa.int16()),
+                    pa.array(b["intensity"], type=pa.float64()),
+                    pa.array(b["intensity_unit"], type=pa.string()),
+                    pa.array(b["is_below_lod"], type=pa.bool_()),
+                    pa.array(b["lod_value"], type=pa.float64()),
+                    pa.array(b["lod_basis"], type=pa.string()),
+                    pa.array(b["precursor_charge"], type=pa.int8()),
+                    pa.array(b["retention_time_min"], type=pa.float32()),
+                    pa.nulls(bn, type=pa.float32()),
+                    pa.array(b["ion_mobility_inv_k0"], type=pa.float32()),
+                    pa.nulls(bn, type=pa.float32()),
+                ],
+                schema=MS_PEPTIDES_SCHEMA,
+            )
+            target_writer.write(tbl)
+            if bname == "mhc":
+                n_mhc_out += bn
+            else:
+                n_bulk_out += bn
+        del df
+    return n_mhc_out, n_bulk_out
+
+
+def _map_binding_endpoint(
+    response_measured: str,
+    raw_unit: str,
+    quant_val: float | None,
+    qual_val: str,
+    source: str,
+) -> tuple[str, float | None, str, str]:
+    """Normalize binding.parquet row into ``(endpoint, value, unit, unit_review_status)``."""
+    rm = response_measured.strip().lower()
+    u = raw_unit.strip()
+
+    # Qualitative binding rows that carry a unitless score (e.g. % binding with empty unit)
+    # stay unified under endpoint="qualitative_binding" / unit="binary" when qual_val is valid.
+    if "qualitative" in rm and not u and qual_val in _QUAL_VALID:
+        return (
+            "qualitative_binding",
+            (1.0 if qual_val in _QUAL_POSITIVE else 0.0),
+            "binary",
+            "verified",
+        )
+
+    if quant_val is not None:
+        if "half life" in rm or source == "netmhcstabpan":
+            if u.lower() in {"min", "minute", "minutes"}:
+                return "t_half", quant_val / 60.0, "hours", "verified"
+            return "t_half", quant_val, "hours", "verified"
+        if "temperature" in rm or u in {"°C", "C"}:
+            return "tm", quant_val, "celsius", "verified"
+        if "off rate" in rm:
+            return "k_off", quant_val, u or "1/s", "verified"
+        if "on rate" in rm:
+            return "k_on", quant_val, u or "nM^-1s^-1", "verified"
+        if "ic50" in rm and "kd" in rm:
+            return "kd_ic50", quant_val, u or "nM", "verified"
+        if "ec50" in rm and "kd" in rm:
+            return "kd_ec50", quant_val, u or "nM", "verified"
+        if "ic50" in rm:
+            return "ic50", quant_val, u or "nM", "verified"
+        if "ec50" in rm:
+            return "ec50", quant_val, u or "nM", "verified"
+        if "dissociation constant" in rm or "kd" in rm:
+            return "kd", quant_val, u or "nM", "verified"
+        if "molar binding affinity" in rm or source == "kim2014":
+            return "affinity_mixed", quant_val, u or "nM", "verified"
+        norm_rm = re.sub(r"\s+", "_", rm) if rm else "binding_value"
+        return norm_rm, quant_val, u, ("verified" if u else "unreviewed")
+
+    if qual_val in _QUAL_VALID:
+        return (
+            "qualitative_binding",
+            (1.0 if qual_val in _QUAL_POSITIVE else 0.0),
+            "binary",
+            "verified",
+        )
+
+    norm_rm = re.sub(r"\s+", "_", rm) if rm else "qualitative_binding"
+    return norm_rm, None, u, "unreviewed"
+
+
+def _stream_binding_to_pmhc(
+    *,
+    binding_path: Path,
+    writer: _FactParquetWriter,
+    samples: SampleRegistry,
+    mhc_builder: MhcCatalogBuilder,
+    pmid_to_year: Mapping[int, int],
+    overlap_index: _BenchmarkOverlapIndex,
+    obs_counter: itertools.count[int],
+    peptides_by_species: dict[str, set[str]],
+    ptm_cache: dict[tuple[str, str], str],
+) -> int:
+    """Stream 100% of ``binding.parquet`` (affinity + qualitative binding + stability) into ``pmhc_assays``."""
+    if not binding_path.is_file():
+        return 0
+    pf = pq.ParquetFile(binding_path)
+    avail = set(pf.schema_arrow.names)
+    want = [
+        c
+        for c in (
+            "peptide",
+            "peptide_modifications",
+            "mhc_allele_set",
+            "mhc_restriction",
+            "reported_mhc_construct",
+            "is_mutant_mhc",
+            "mhc_class",
+            "mhc_species",
+            "source_organism",
+            "pmid",
+            "reference_year",
+            "source",
+            "provenance_id",
+            "assay_iri",
+            "source_record_id",
+            "assay_method",
+            "response_measured",
+            "measurement_units",
+            "measurement_inequality",
+            "raw_qualifier",
+            "quantitative_value",
+            "raw_stability_hours",
+            "qualitative_measurement",
+            "benchmark_partition",
+            "is_non_peptide_ligand",
+        )
+        if c in avail
+    ]
+    n_emitted = 0
+    allele_cache: dict[str, tuple[list[int], str, str]] = {}
+
+    for rg in range(pf.num_row_groups):
+        df = pf.read_row_group(rg, columns=want).to_pandas()
+        n = len(df)
+        if n == 0:
+            continue
+
+        peps = [p.strip().upper() for p in _df_str_col(df, "peptide")]
+        mods = _df_str_col(df, "peptide_modifications")
+        asets = _df_str_col(df, "mhc_allele_set")
+        mrests = _df_str_col(df, "mhc_restriction")
+        constructs = _df_str_col(df, "reported_mhc_construct")
+        is_muts = (
+            df["is_mutant_mhc"].fillna(False).astype(bool).tolist()
+            if "is_mutant_mhc" in df.columns
+            else [False] * n
+        )
+        mclss = _df_str_col(df, "mhc_class")
+        msps = _df_str_col(df, "mhc_species")
+        sorgs = _df_str_col(df, "source_organism")
+        pmids = [_opt_int(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
+        years = (
+            [_opt_int(v) for v in df["reference_year"].tolist()]
+            if "reference_year" in df.columns
+            else [None] * n
+        )
+        srcs = _df_str_col(df, "source", "iedb")
+        provs = _df_str_col(df, "provenance_id")
+        iris = _df_str_col(df, "assay_iri")
+        srecs = _df_str_col(df, "source_record_id")
+        methods = _df_str_col(df, "assay_method")
+        resps = _df_str_col(df, "response_measured")
+        munits = _df_str_col(df, "measurement_units")
+        ineqs = _df_str_col(df, "measurement_inequality")
+        raw_quals = _df_str_col(df, "raw_qualifier")
+        qvals = (
+            [_opt_float(v) for v in df["quantitative_value"].tolist()]
+            if "quantitative_value" in df.columns
+            else [None] * n
+        )
+        stab_h = (
+            [_opt_float(v) for v in df["raw_stability_hours"].tolist()]
+            if "raw_stability_hours" in df.columns
+            else [None] * n
+        )
+        quals = _df_str_col(df, "qualitative_measurement")
+        bparts = _df_str_col(df, "benchmark_partition")
+
+        ov_flags = overlap_index.flags_for_list(peps)
+
+        obs_ids: list[int] = []
+        sample_ids: list[int] = []
+        proformas: list[str] = []
+        row_mhc_ids: list[list[int] | None] = []
+        src_rec_ids: list[str] = []
+        endpoints: list[str] = []
+        values: list[float | None] = []
+        qualifiers: list[str] = []
+        units_out: list[str] = []
+        is_blods: list[bool] = []
+        lod_vals: list[float | None] = []
+        rev_stats: list[str] = []
+
+        for i in range(n):
+            pep = peps[i]
+            tok = (constructs[i] if (is_muts[i] and constructs[i]) else "") or asets[i] or mrests[i]
+            res = allele_cache.get(tok)
+            if res is None:
+                res = mhc_builder.resolve_allele_set(tok, is_untyped_modality=False)
+                allele_cache[tok] = res
+            mids, res_stat, cat_cls = res
+            mhc_cls = cat_cls or _normalize_mhc_class(mclss[i])
+
+            pm = pmids[i]
+            src = srcs[i] or "iedb"
+            bp = bparts[i]
+            sp_mhc = _normalize_species_str(msps[i])
+            skey = f"pmhc:{src}:{pm or 'nopmid'}:{methods[i]}:{mhc_cls}:{sp_mhc}:{bp}"
+            sid = samples.lookup(skey)
+            if sid is None:
+                yr = years[i] or (pmid_to_year.get(pm) if pm is not None else None)
+                prep, mech, det = _parse_qual_binding_method(methods[i])
+                sid = samples.get_or_add(
+                    skey,
+                    study_id=f"pmid:{pm}" if pm is not None else f"pmhc:{src}",
+                    dataset_id=src,
+                    pmid=pm,
+                    reference_year=yr,
+                    benchmark_partition=bp,
+                    species_apc="",
+                    species_mhc=sp_mhc,
+                    species_antigen=sp_mhc,
+                    mhc_ids=[],
+                    mhc_class=mhc_cls,
+                    mhc_resolution_status=res_stat,
+                    processing_pathway="purified_mhc_binding",
+                    assay_preparation=prep,
+                    assay_mechanism=mech,
+                    assay_detector=det,
+                    delivery_mode="exogenous_peptide",
+                )
+            qv = qvals[i] if qvals[i] is not None else stab_h[i]
+            ep, val, unit, rev = _map_binding_endpoint(resps[i], munits[i], qv, quals[i], src)
+            qual = ineqs[i] or raw_quals[i] or "="
+            is_blod = qual in {">", ">=", "<", "<="} and val is not None
+
+            oid = next(obs_counter)
+            obs_ids.append(oid)
+            sample_ids.append(sid)
+            proformas.append(_resolve_proforma_cached(pep, mods[i], ptm_cache))
+            row_mhc_ids.append(mids)
+            src_rec_ids.append(srecs[i] or provs[i] or iris[i] or f"bind:{oid}")
+            endpoints.append(ep)
+            values.append(val)
+            qualifiers.append(qual)
+            units_out.append(unit)
+            is_blods.append(is_blod)
+            lod_vals.append(val if is_blod else None)
+            rev_stats.append(rev)
+            _record_peptide_species(peptides_by_species, pep, sorgs[i], samples.row(sid))
+
+        tbl = pa.Table.from_arrays(
+            [
+                pa.array(obs_ids, type=pa.int64()),
+                pa.array(sample_ids, type=pa.int32()),
+                pa.array(peps, type=pa.string()),
+                pa.array(proformas, type=pa.string()),
+                pa.array([""] * n, type=pa.string()),
+                pa.array(row_mhc_ids, type=pa.list_(pa.int32())),
+                pa.array(src_rec_ids, type=pa.string()),
+                pa.array(ov_flags, type=pa.list_(pa.string())),
+                pa.array(endpoints, type=pa.string()),
+                pa.array(values, type=pa.float64()),
+                pa.array(qualifiers, type=pa.string()),
+                pa.array(units_out, type=pa.string()),
+                pa.array(is_blods, type=pa.bool_()),
+                pa.array(lod_vals, type=pa.float64()),
+                pa.array(rev_stats, type=pa.string()),
+            ],
+            schema=PMHC_ASSAYS_SCHEMA,
+        )
+        writer.write(tbl)
+        n_emitted += n
+        del df, tbl
+    return n_emitted
+
+
+def _stream_processing_assays(
+    *,
+    pa_path: Path | None,
+    pmhc_writer: _FactParquetWriter,
+    bulk_ms_writer: _FactParquetWriter,
+    proc_writer: _FactParquetWriter,
+    receptor_writer: _FactParquetWriter,
+    samples: SampleRegistry,
+    mhc_builder: MhcCatalogBuilder,
+    pmid_to_year: Mapping[int, int],
+    overlap_index: _BenchmarkOverlapIndex,
+    substrate_sha_to_pid: Mapping[tuple[str, str], int],
+    obs_counter: itertools.count[int],
+    peptides_by_species: dict[str, set[str]],
+    ptm_cache: dict[tuple[str, str], str],
+    contrast_records: list[_QmsContrastRow | _PaContrastRow],
+) -> dict[str, int]:
+    """Route ``processing_assays.parquet`` cleanly into ``pmhc_assays``, ``bulk_ms_peptides``,
+    ``receptor_assays``, and ``processing_assays`` (with ``substrate_protein_id`` FK)."""
+    counts = {"pmhc": 0, "bulk_ms": 0, "processing": 0, "receptor": 0}
+    if pa_path is None or not pa_path.is_file():
+        return counts
+
+    pf = pq.ParquetFile(pa_path)
+    avail = set(pf.schema_arrow.names)
+    pa_contrast_datasets: set[str] = set()
+    if {"dataset_id", "control_arm_id"} <= avail:
+        scan_tbl = pq.read_table(pa_path, columns=["dataset_id", "control_arm_id"])
+        has_ca = pc.greater(
+            pc.utf8_length(pc.fill_null(pc.cast(scan_tbl["control_arm_id"], pa.string()), "")), 0
+        )
+        if bool(pc.any(has_ca).as_py()):
+            pa_contrast_datasets = set(pc.unique(scan_tbl["dataset_id"].filter(has_ca)).to_pylist())
+    allele_cache: dict[str, tuple[list[int], str, str]] = {}
+
+    for rg in range(pf.num_row_groups):
+        df = pf.read_row_group(rg).to_pandas()
+        n = len(df)
+        if n == 0:
+            continue
+
+        rids = _df_str_col(df, "assay_record_id")
+        ds_l = _df_str_col(df, "dataset_id")
+        pmids = [_opt_int(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
+        slabels = _df_str_col(df, "study_label")
+        pways = _df_str_col(df, "processing_pathway")
+        act_m = _df_str_col(df, "active_machinery")
+        abs_m = _df_str_col(df, "absent_machinery")
+        constructs = _df_str_col(df, "mhc_construct")
+        orgs = _df_str_col(df, "organism_name")
+        sorgs = _df_str_col(df, "source_organism")
+        msps = _df_str_col(df, "mhc_species")
+        rec_fams = _df_str_col(df, "effector_receptor_family")
+        rec_names = _df_str_col(df, "effector_receptor_name")
+        corecs = _df_str_col(df, "coreceptor")
+        rec_genes = _df_str_col(df, "receptor_gene")
+        clines = _df_str_col(df, "cell_line_name")
+        tissues = _df_str_col(df, "source_tissue")
+        mclss = _df_str_col(df, "mhc_class")
+        asets = _df_str_col(df, "mhc_allele_set")
+        cgs = _df_str_col(df, "contrast_group_id")
+        arms = _df_str_col(df, "arm_id")
+        c_arms = _df_str_col(df, "control_arm_id")
+        perts = _df_str_col(df, "perturbation_target")
+        pmodes = _df_str_col(df, "perturbation_mode")
+        peps = [p.strip().upper() for p in _df_str_col(df, "peptide")]
+        precs = [p.strip().upper() for p in _df_str_col(df, "precursor_sequence")]
+        mods = _df_str_col(df, "peptide_modifications_raw")
+        sub_seqs = [p.strip().upper().rstrip("*") for p in _df_str_col(df, "substrate_sequence")]
+        starts = (
+            [_clamp_int16(_opt_int(v)) for v in df["start_pos"].tolist()]
+            if "start_pos" in df.columns
+            else [None] * n
+        )
+        temps = (
+            [_opt_float(v) for v in df["temperature_c"].tolist()]
+            if "temperature_c" in df.columns
+            else [None] * n
+        )
+        phs = [_opt_float(v) for v in df["ph"].tolist()] if "ph" in df.columns else [None] * n
+        incubs = (
+            [_opt_float(v) for v in df["incubation_time_min"].tolist()]
+            if "incubation_time_min" in df.columns
+            else [None] * n
+        )
+        insts = _df_str_col(df, "instrument")
+        acqs = _df_str_col(df, "acquisition_mode")
+        preps = _df_str_col(df, "prep_protocol")
+        ses = _df_str_col(df, "search_engine")
+        evs = _df_str_col(df, "ms_id_evidence")
+        eps = _df_str_col(df, "endpoint")
+        amethods = _df_str_col(df, "assay_method")
+        qvals = (
+            [_opt_float(v) for v in df["quant_value"].tolist()]
+            if "quant_value" in df.columns
+            else [None] * n
+        )
+        enr_scores = (
+            [_opt_float(v) for v in df["display_enrichment_score"].tolist()]
+            if "display_enrichment_score" in df.columns
+            else [None] * n
+        )
+        qunits = _df_str_col(df, "quant_unit")
+        quals = _df_str_col(df, "qualifier", "=")
+        vstats = _df_str_col(df, "value_status", "observed")
+        lods = (
+            [_opt_float(v) for v in df["lod_value"].tolist()]
+            if "lod_value" in df.columns
+            else [None] * n
+        )
+        lloqs = (
+            [_opt_float(v) for v in df["lloq_value"].tolist()]
+            if "lloq_value" in df.columns
+            else [None] * n
+        )
+        lod_bases = _df_str_col(df, "lod_basis")
+        log2_fcs = (
+            [_opt_float(v) for v in df["log2_fc_vs_control"].tolist()]
+            if "log2_fc_vs_control" in df.columns
+            else [None] * n
+        )
+        adj_ps = (
+            [_opt_float(v) for v in df["adj_pvalue"].tolist()]
+            if "adj_pvalue" in df.columns
+            else [None] * n
+        )
+
+        ov_flags = overlap_index.flags_for_list(peps)
+
+        b_pmhc: dict[str, list[Any]] = defaultdict(list)
+        b_bulk: dict[str, list[Any]] = defaultdict(list)
+        b_proc: dict[str, list[Any]] = defaultdict(list)
+        b_rec: dict[str, list[Any]] = defaultdict(list)
+
+        for i in range(n):
+            ds = ds_l[i]
+            pw = pways[i].strip().lower()
+            ep = eps[i].strip()
+            rec_fam = rec_fams[i].strip()
+            is_synth = pw == "synthetic_ms_library" or ep == "synthetic_ms1_response"
+            is_rec = pw in {"innate_receptor_binding", "innate_receptor_activation"} or bool(
+                rec_fam
+            )
+            is_pmhc = (not is_synth) and (not is_rec) and pw == "purified_mhc_binding"
+
+            if is_synth:
+                mids: list[int] = []
+                res_stat = "untyped_mhc"
+                mhc_cls = ""
+            else:
+                tok = asets[i].strip() or constructs[i].strip()
+                res = allele_cache.get(tok)
+                if res is None:
+                    res = mhc_builder.resolve_allele_set(tok, is_untyped_modality=True)
+                    allele_cache[tok] = res
+                mids, res_stat, cat_cls = res
+                mhc_cls = cat_cls or _normalize_mhc_class(mclss[i])
+
+            skey = (
+                f"proc:{ds}:{arms[i] or cgs[i]}:{pw}:{mhc_cls}:{ep}:{temps[i]}:{phs[i]}:{incubs[i]}"
+            )
+            sid = samples.lookup(skey)
+            if sid is None:
+                pm = pmids[i]
+                yr = (
+                    (pmid_to_year.get(pm) if pm is not None else None)
+                    or _extract_year_from_text(slabels[i])
+                    or _extract_year_from_text(ds)
+                )
+                sp_apc = _normalize_species_str(orgs[i])
+                sp_mhc = "" if is_synth else _normalize_species_str(msps[i] or orgs[i])
+                sp_ant = _normalize_species_str(sorgs[i] or orgs[i])
+                sch = normalize_ms_acquisition_scheme(acqs[i])
+                sid = samples.get_or_add(
+                    skey,
+                    study_id=f"pmid:{pm}" if pm is not None else f"proc:{ds}",
+                    dataset_id=ds,
+                    pmid=pm,
+                    reference_year=yr,
+                    species_apc=sp_apc,
+                    species_mhc=sp_mhc,
+                    species_antigen=sp_ant,
+                    cell_line_name=clines[i],
+                    source_tissue=tissues[i],
+                    mhc_ids=[] if is_synth else mids,
+                    mhc_class=mhc_cls,
+                    mhc_resolution_status=res_stat,
+                    processing_pathway=pw,
+                    active_machinery=act_m[i],
+                    absent_machinery=abs_m[i],
+                    perturbation_target=perts[i],
+                    perturbation_mode=pmodes[i],
+                    ms_scope="synthetic_library" if is_synth else "",
+                    ms_acquisition_scheme=sch if (insts[i] or acqs[i] or is_synth) else "",
+                    ms_analyzer_family=normalize_ms_analyzer_family(insts[i]) if insts[i] else "",
+                    ms_ion_mobility=normalize_ms_ion_mobility("", insts[i], acqs[i])
+                    if insts[i]
+                    else "",
+                    ms_prep_protocol=normalize_ms_prep_protocol(preps[i], pw)
+                    if (preps[i] or is_synth)
+                    else "",
+                    ms_search_mode=normalize_ms_search_mode("", ses[i], sch) if ses[i] else "",
+                    ms_rescoring_method=normalize_ms_rescoring_method(ses[i]) if ses[i] else "",
+                    ms_id_evidence=normalize_ms_id_evidence(evs[i], value_status=vstats[i])
+                    if evs[i]
+                    else "",
+                    assay_preparation="cell_free"
+                    if "cell_free" in pw
+                    else ("purified" if "purified" in pw else "cellular"),
+                    assay_mechanism=amethods[i] or pw,
+                    assay_detector="lc_ms_ms" if (insts[i] or is_synth) else amethods[i],
+                    delivery_mode="synthetic" if is_synth else "exogenous_peptide",
+                    temperature_c=temps[i],
+                    ph=phs[i],
+                    incubation_time_min=incubs[i],
+                )
+            sample_row = samples.row(sid)
+            oid = next(obs_counter)
+            pep = peps[i]
+            pf_str = _resolve_proforma_cached(pep, mods[i], ptm_cache)
+            val = qvals[i] if qvals[i] is not None else enr_scores[i]
+            lod_v = lods[i] if lods[i] is not None else lloqs[i]
+            vs_low = vstats[i].strip().lower()
+            is_blod = vs_low in {"below_lod", "below_lloq"} or (
+                vs_low in {"missing", "zero_reported"} and lod_v is not None
+            )
+            srec = rids[i] or f"pa:{oid}"
+            _record_peptide_species(peptides_by_species, pep, sorgs[i], sample_row)
+
+            row_mhc: list[int] | None = (
+                None if (mids == sample_row["mhc_ids"] or not mids) else mids
+            )
+
+            if is_synth:
+                b_bulk["obs_id"].append(oid)
+                b_bulk["sample_id"].append(sid)
+                b_bulk["peptide"].append(pep)
+                b_bulk["peptide_proforma"].append(pf_str)
+                b_bulk["source_record_id"].append(srec)
+                b_bulk["external_overlap_flags"].append(ov_flags[i])
+                b_bulk["detected"].append(vs_low == "observed")
+                b_bulk["intensity"].append(val)
+                b_bulk["intensity_unit"].append(qunits[i])
+                b_bulk["is_below_lod"].append(is_blod)
+                b_bulk["lod_value"].append(lod_v)
+                b_bulk["lod_basis"].append(lod_bases[i])
+            elif is_rec:
+                b_rec["obs_id"].append(oid)
+                b_rec["sample_id"].append(sid)
+                b_rec["peptide"].append(pep)
+                b_rec["peptide_proforma"].append(pf_str)
+                b_rec["mhc_ids"].append(row_mhc)
+                b_rec["source_record_id"].append(srec)
+                b_rec["external_overlap_flags"].append(ov_flags[i])
+                b_rec["receptor_family"].append(rec_fam or "nk")
+                b_rec["coreceptor"].append(corecs[i])
+                b_rec["receptor_gene"].append(rec_genes[i])
+                b_rec["assay_family"].append(amethods[i] or pw)
+                b_rec["effector_tcr_name"].append(rec_names[i])
+                b_rec["endpoint"].append(ep or pw)
+                b_rec["value"].append(val)
+                b_rec["qualifier"].append(quals[i] or "=")
+                b_rec["unit"].append(qunits[i])
+            elif is_pmhc:
+                b_pmhc["obs_id"].append(oid)
+                b_pmhc["sample_id"].append(sid)
+                b_pmhc["peptide"].append(pep)
+                b_pmhc["peptide_proforma"].append(pf_str)
+                b_pmhc["mhc_ids"].append(row_mhc)
+                b_pmhc["source_record_id"].append(srec)
+                b_pmhc["external_overlap_flags"].append(ov_flags[i])
+                b_pmhc["endpoint"].append(ep or "purified_mhc_binding")
+                b_pmhc["value"].append(val)
+                b_pmhc["qualifier"].append(quals[i] or "=")
+                b_pmhc["unit"].append(
+                    qunits[i] or ("enrichment" if enr_scores[i] is not None else "")
+                )
+                b_pmhc["is_below_lod"].append(is_blod)
+                b_pmhc["lod_value"].append(lod_v)
+                b_pmhc["unit_review_status"].append("verified")
+            else:
+                sub_pid: int | None = None
+                if sub_seqs[i]:
+                    sub_sha = hashlib.sha256(
+                        sub_seqs[i].encode("ascii", errors="ignore")
+                    ).hexdigest()
+                    sp_cand = (
+                        str(sample_row["species_antigen"])
+                        or str(sample_row["species_apc"])
+                        or str(sample_row["species_mhc"])
+                        or "substrate"
+                    )
+                    if _is_unidentified_organism(sp_cand):
+                        sp_cand = (
+                            str(sample_row["species_mhc"])
+                            or str(sample_row["species_apc"])
+                            or "substrate"
+                        )
+                    sub_pid = substrate_sha_to_pid.get((sp_cand, sub_sha))
+                    if sub_pid is None:
+                        # Fallback match by sha alone if species label varied across rows.
+                        sub_pid = substrate_sha_to_pid.get(("*", sub_sha))
+
+                b_proc["obs_id"].append(oid)
+                b_proc["sample_id"].append(sid)
+                b_proc["peptide"].append(pep)
+                b_proc["peptide_proforma"].append(pf_str)
+                b_proc["mhc_ids"].append(row_mhc)
+                b_proc["source_record_id"].append(srec)
+                b_proc["external_overlap_flags"].append(ov_flags[i])
+                b_proc["processing_stage"].append(
+                    _PROCESSING_STAGE_BY_PATHWAY.get(pw, pw or "other")
+                )
+                b_proc["substrate_protein_id"].append(sub_pid)
+                b_proc["precursor_peptide"].append(precs[i])
+                b_proc["cleavage_site"].append(starts[i])
+                b_proc["endpoint"].append(ep or pw)
+                b_proc["value"].append(val)
+                b_proc["qualifier"].append(quals[i] or "=")
+                b_proc["unit"].append(qunits[i])
+                b_proc["is_below_lod"].append(is_blod)
+                b_proc["lod_value"].append(lod_v)
+
+            if ds in pa_contrast_datasets and (c_arms[i] or arms[i]):
+                contrast_records.append(
+                    _PaContrastRow(
+                        dataset_id=ds,
+                        obs_id=oid,
+                        sample_id=sid,
+                        contrast_group_id=cgs[i],
+                        arm_id=arms[i],
+                        control_arm_id=c_arms[i],
+                        perturbation_target=perts[i],
+                        processing_pathway=pw,
+                        endpoint=ep,
+                        unit=qunits[i],
+                        peptide=pep,
+                        peptide_proforma=pf_str,
+                        mhc_ids=mids,
+                        value=val,
+                        log2_fc_vs_control=log2_fcs[i],
+                        q_value=adj_ps[i],
+                    )
+                )
+
+        if b_pmhc["obs_id"]:
+            m = len(b_pmhc["obs_id"])
+            pmhc_writer.write(
+                pa.Table.from_arrays(
+                    [
+                        pa.array(b_pmhc["obs_id"], type=pa.int64()),
+                        pa.array(b_pmhc["sample_id"], type=pa.int32()),
+                        pa.array(b_pmhc["peptide"], type=pa.string()),
+                        pa.array(b_pmhc["peptide_proforma"], type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array(b_pmhc["mhc_ids"], type=pa.list_(pa.int32())),
+                        pa.array(b_pmhc["source_record_id"], type=pa.string()),
+                        pa.array(b_pmhc["external_overlap_flags"], type=pa.list_(pa.string())),
+                        pa.array(b_pmhc["endpoint"], type=pa.string()),
+                        pa.array(b_pmhc["value"], type=pa.float64()),
+                        pa.array(b_pmhc["qualifier"], type=pa.string()),
+                        pa.array(b_pmhc["unit"], type=pa.string()),
+                        pa.array(b_pmhc["is_below_lod"], type=pa.bool_()),
+                        pa.array(b_pmhc["lod_value"], type=pa.float64()),
+                        pa.array(b_pmhc["unit_review_status"], type=pa.string()),
+                    ],
+                    schema=PMHC_ASSAYS_SCHEMA,
+                )
+            )
+            counts["pmhc"] += m
+
+        if b_bulk["obs_id"]:
+            m = len(b_bulk["obs_id"])
+            bulk_ms_writer.write(
+                pa.Table.from_arrays(
+                    [
+                        pa.array(b_bulk["obs_id"], type=pa.int64()),
+                        pa.array(b_bulk["sample_id"], type=pa.int32()),
+                        pa.array(b_bulk["peptide"], type=pa.string()),
+                        pa.array(b_bulk["peptide_proforma"], type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array([[] for _ in range(m)], type=pa.list_(pa.int32())),
+                        pa.array(b_bulk["source_record_id"], type=pa.string()),
+                        pa.array(b_bulk["external_overlap_flags"], type=pa.list_(pa.string())),
+                        pa.array([True] * m, type=pa.bool_()),
+                        pa.array(b_bulk["detected"], type=pa.bool_()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.nulls(m, type=pa.int32()),
+                        pa.nulls(m, type=pa.float32()),
+                        pa.nulls(m, type=pa.float32()),
+                        pa.nulls(m, type=pa.int16()),
+                        pa.nulls(m, type=pa.int16()),
+                        pa.array(b_bulk["intensity"], type=pa.float64()),
+                        pa.array(b_bulk["intensity_unit"], type=pa.string()),
+                        pa.array(b_bulk["is_below_lod"], type=pa.bool_()),
+                        pa.array(b_bulk["lod_value"], type=pa.float64()),
+                        pa.array(b_bulk["lod_basis"], type=pa.string()),
+                        pa.nulls(m, type=pa.int8()),
+                        pa.nulls(m, type=pa.float32()),
+                        pa.nulls(m, type=pa.float32()),
+                        pa.nulls(m, type=pa.float32()),
+                        pa.nulls(m, type=pa.float32()),
+                    ],
+                    schema=MS_PEPTIDES_SCHEMA,
+                )
+            )
+            counts["bulk_ms"] += m
+
+        if b_proc["obs_id"]:
+            m = len(b_proc["obs_id"])
+            proc_writer.write(
+                pa.Table.from_arrays(
+                    [
+                        pa.array(b_proc["obs_id"], type=pa.int64()),
+                        pa.array(b_proc["sample_id"], type=pa.int32()),
+                        pa.array(b_proc["peptide"], type=pa.string()),
+                        pa.array(b_proc["peptide_proforma"], type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array(b_proc["mhc_ids"], type=pa.list_(pa.int32())),
+                        pa.array(b_proc["source_record_id"], type=pa.string()),
+                        pa.array(b_proc["external_overlap_flags"], type=pa.list_(pa.string())),
+                        pa.array(b_proc["processing_stage"], type=pa.string()),
+                        pa.array(b_proc["substrate_protein_id"], type=pa.int32()),
+                        pa.array(b_proc["precursor_peptide"], type=pa.string()),
+                        pa.array(b_proc["cleavage_site"], type=pa.int16()),
+                        pa.array(b_proc["endpoint"], type=pa.string()),
+                        pa.array(b_proc["value"], type=pa.float64()),
+                        pa.array(b_proc["qualifier"], type=pa.string()),
+                        pa.array(b_proc["unit"], type=pa.string()),
+                        pa.array(b_proc["is_below_lod"], type=pa.bool_()),
+                        pa.array(b_proc["lod_value"], type=pa.float64()),
+                    ],
+                    schema=PROCESSING_ASSAYS_SCHEMA,
+                )
+            )
+            counts["processing"] += m
+
+        if b_rec["obs_id"]:
+            m = len(b_rec["obs_id"])
+            receptor_writer.write(
+                pa.Table.from_arrays(
+                    [
+                        pa.array(b_rec["obs_id"], type=pa.int64()),
+                        pa.array(b_rec["sample_id"], type=pa.int32()),
+                        pa.array(b_rec["peptide"], type=pa.string()),
+                        pa.array(b_rec["peptide_proforma"], type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array(b_rec["mhc_ids"], type=pa.list_(pa.int32())),
+                        pa.array(b_rec["source_record_id"], type=pa.string()),
+                        pa.array(b_rec["external_overlap_flags"], type=pa.list_(pa.string())),
+                        pa.array(b_rec["receptor_family"], type=pa.string()),
+                        pa.array(b_rec["coreceptor"], type=pa.string()),
+                        pa.array(b_rec["receptor_gene"], type=pa.string()),
+                        pa.array(b_rec["assay_family"], type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array(b_rec["effector_tcr_name"], type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array(b_rec["endpoint"], type=pa.string()),
+                        pa.array(b_rec["value"], type=pa.float64()),
+                        pa.array(b_rec["qualifier"], type=pa.string()),
+                        pa.array(b_rec["unit"], type=pa.string()),
+                        pa.nulls(m, type=pa.int32()),
+                        pa.nulls(m, type=pa.int32()),
+                    ],
+                    schema=RECEPTOR_ASSAYS_SCHEMA,
+                )
+            )
+            counts["receptor"] += m
+        del df
+    return counts
+
+
+def _stream_tcell_to_receptor(
+    *,
+    tcell_path: Path | None,
+    writer: _FactParquetWriter,
+    samples: SampleRegistry,
+    mhc_builder: MhcCatalogBuilder,
+    pmid_to_year: Mapping[int, int],
+    overlap_index: _BenchmarkOverlapIndex,
+    obs_counter: itertools.count[int],
+    peptides_by_species: dict[str, set[str]],
+    ptm_cache: dict[tuple[str, str], str],
+) -> int:
+    """Stream 100% of ``tcell_immunogenicity/training.parquet`` into ``receptor_assays``."""
+    if tcell_path is None or not tcell_path.is_file():
+        return 0
+    pf = pq.ParquetFile(tcell_path)
+    n_emitted = 0
+    allele_cache: dict[str, tuple[list[int], str, str]] = {}
+
+    for rg in range(pf.num_row_groups):
+        df = pf.read_row_group(rg).to_pandas()
+        n = len(df)
+        if n == 0:
+            continue
+
+        peps = [p.strip().upper() for p in _df_str_col(df, "peptide")]
+        wts = [p.strip().upper() for p in _df_str_col(df, "wt_peptide")]
+        asets = _df_str_col(df, "mhc_allele_set")
+        malleles = _df_str_col(df, "mhc_allele")
+        mclss = _df_str_col(df, "reported_mhc_class")
+        msps = _df_str_col(df, "mhc_species")
+        hsps = _df_str_col(df, "host_species")
+        sorgs = _df_str_col(df, "epitope_source_organism")
+        rec_fams = _df_str_col(df, "effector_receptor_family")
+        corecs = _df_str_col(df, "coreceptor")
+        rec_genes = _df_str_col(df, "receptor_gene")
+        afams = _df_str_col(df, "assay_family")
+        invivos = _df_str_col(df, "in_vivo_exposure")
+        apcs = _df_str_col(df, "apc_context")
+        ant_orgs = _df_str_col(df, "antigen_origin")
+        tcrs = _df_str_col(df, "effector_tcr_name")
+        hmhcs = _df_str_col(df, "host_mhc_genotype")
+        mods_imm = _df_str_col(df, "immunogenicity_modality")
+        resps = _df_str_col(df, "response_measured")
+        amethods = _df_str_col(df, "assay_method")
+        delivs = _df_str_col(df, "antigen_delivery_mode")
+        qvals = (
+            [_opt_float(v) for v in df["quantitative_value"].tolist()]
+            if "quantitative_value" in df.columns
+            else [None] * n
+        )
+        tvals = df["target_value"].tolist() if "target_value" in df.columns else [None] * n
+        ineqs = _df_str_col(df, "measurement_inequality")
+        munits = _df_str_col(df, "measurement_units")
+        ntest = (
+            [_opt_int(v) for v in df["n_subjects_tested"].tolist()]
+            if "n_subjects_tested" in df.columns
+            else [None] * n
+        )
+        npos = (
+            [_opt_int(v) for v in df["n_subjects_positive"].tolist()]
+            if "n_subjects_positive" in df.columns
+            else [None] * n
+        )
+        ex_ids = _df_str_col(df, "example_id")
+        saids = _df_str_col(df, "source_assay_id")
+        sds = _df_str_col(df, "source_dataset", "iedb_tcell")
+        sgids = _df_str_col(df, "study_group_id")
+        rpmids = (
+            [_opt_int(v) for v in df["reference_pmid"].tolist()]
+            if "reference_pmid" in df.columns
+            else [None] * n
+        )
+        diseases = _df_str_col(df, "disease_context")
+
+        ov_flags = overlap_index.flags_for_list(peps)
+
+        obs_ids: list[int] = []
+        sample_ids: list[int] = []
+        proformas: list[str] = []
+        row_mhc_ids: list[list[int] | None] = []
+        src_rec_ids: list[str] = []
+        rfam_out: list[str] = []
+        ep_out: list[str] = []
+        val_out: list[float | None] = []
+        qual_out: list[str] = []
+        unit_out: list[str] = []
+
+        for i in range(n):
+            tok = asets[i].strip() or malleles[i].strip()
+            res = allele_cache.get(tok)
+            if res is None:
+                res = mhc_builder.resolve_allele_set(tok, is_untyped_modality=True)
+                allele_cache[tok] = res
+            mids, res_stat, cat_cls = res
+            mhc_cls = cat_cls or _normalize_mhc_class(mclss[i])
+
+            pm = rpmids[i]
+            yr = pmid_to_year.get(pm) if pm is not None else None
+            sp_apc = _normalize_species_token(hsps[i] or msps[i])
+            sp_mhc = _normalize_species_token(msps[i] or hsps[i])
+            sp_ant = _normalize_species_token(sorgs[i])
+            study = sgids[i] or (f"pmid:{pm}" if pm is not None else f"tcell:{sds[i]}")
+            skey = f"tcell:{sds[i]}:{study}:{afams[i]}:{invivos[i]}:{apcs[i]}:{mhc_cls}"
+            sid = samples.get_or_add(
+                skey,
+                study_id=study,
+                dataset_id=sds[i] or "iedb_tcell",
+                pmid=pm,
+                reference_year=yr,
+                species_apc=sp_apc,
+                species_mhc=sp_mhc,
+                species_antigen=sp_ant,
+                disease=diseases[i],
+                mhc_ids=[],
+                mhc_class=mhc_cls,
+                mhc_resolution_status=res_stat,
+                processing_pathway="tcell_immunogenicity",
+                assay_preparation="cellular",
+                assay_mechanism=amethods[i] or afams[i],
+                assay_detector=resps[i] or afams[i],
+                delivery_mode=delivs[i],
+            )
+            oid = next(obs_counter)
+            obs_ids.append(oid)
+            sample_ids.append(sid)
+            proformas.append(_resolve_proforma_cached(peps[i], "", ptm_cache))
+            row_mhc_ids.append(mids)
+            src_rec_ids.append(saids[i] or ex_ids[i] or f"tcell:{oid}")
+            rfam_out.append(rec_fams[i] or "tcr")
+            ep_out.append(mods_imm[i] or resps[i] or "tcell_response")
+
+            if qvals[i] is not None:
+                val_out.append(qvals[i])
+                unit_out.append(munits[i])
+                qual_out.append(ineqs[i] or "=")
+            elif tvals[i] is not None and not pd.isna(tvals[i]):
+                val_out.append(1.0 if bool(tvals[i]) else 0.0)
+                unit_out.append("binary")
+                qual_out.append("=")
+            else:
+                val_out.append(None)
+                unit_out.append(munits[i])
+                qual_out.append(ineqs[i] or "=")
+
+            _record_peptide_species(peptides_by_species, peps[i], sorgs[i], samples.row(sid))
+
+        tbl = pa.Table.from_arrays(
+            [
+                pa.array(obs_ids, type=pa.int64()),
+                pa.array(sample_ids, type=pa.int32()),
+                pa.array(peps, type=pa.string()),
+                pa.array(proformas, type=pa.string()),
+                pa.array(wts, type=pa.string()),
+                pa.array(row_mhc_ids, type=pa.list_(pa.int32())),
+                pa.array(src_rec_ids, type=pa.string()),
+                pa.array(ov_flags, type=pa.list_(pa.string())),
+                pa.array(rfam_out, type=pa.string()),
+                pa.array(corecs, type=pa.string()),
+                pa.array(rec_genes, type=pa.string()),
+                pa.array(afams, type=pa.string()),
+                pa.array(invivos, type=pa.string()),
+                pa.array(apcs, type=pa.string()),
+                pa.array(ant_orgs, type=pa.string()),
+                pa.array(tcrs, type=pa.string()),
+                pa.array([""] * n, type=pa.string()),
+                pa.array([""] * n, type=pa.string()),
+                pa.array(hmhcs, type=pa.string()),
+                pa.array(ep_out, type=pa.string()),
+                pa.array(val_out, type=pa.float64()),
+                pa.array(qual_out, type=pa.string()),
+                pa.array(unit_out, type=pa.string()),
+                pa.array(ntest, type=pa.int32()),
+                pa.array(npos, type=pa.int32()),
+            ],
+            schema=RECEPTOR_ASSAYS_SCHEMA,
+        )
+        writer.write(tbl)
+        n_emitted += n
+        del df, tbl
+    return n_emitted
+
+
+# ── Contrasts Builder (Integer FKs into ``samples`` and Observation Tables) ──
+
+
+def _build_v2_contrasts(
+    contrast_records: Sequence[_QmsContrastRow | _PaContrastRow],
+) -> pa.Table:
+    if not contrast_records:
+        return empty_table("contrasts.parquet")
+
+    cols: dict[str, list[Any]] = {f.name: [] for f in CONTRASTS_SCHEMA}
+    cid_gen = itertools.count(0)
+
+    qms_by_ds: dict[str, list[_QmsContrastRow]] = defaultdict(list)
+    pa_by_ds: dict[str, list[_PaContrastRow]] = defaultdict(list)
+    for rec in contrast_records:
+        if isinstance(rec, _QmsContrastRow):
+            qms_by_ds[rec.dataset_id].append(rec)
+        else:
+            pa_by_ds[rec.dataset_id].append(rec)
+
+    # 1. Quantitative MS APC perturbations + within-sample DIA-vs-DDA pairs.
+    for ds_str, rows in sorted(qms_by_ds.items()):
+        ctrl_exact: dict[tuple[str, str, str, str, str], int] = {}
+        ctrl_fb: dict[tuple[str, str, str, str], int] = {}
+        for idx, r in enumerate(rows):
+            k_fb = (r.measured_pool, r.acquisition_mode, r.condition_id, r.peptide)
+            k_ex = (*k_fb, r.biological_replicate)
+            if k_ex not in ctrl_exact or (
+                rows[ctrl_exact[k_ex]].value is None and r.value is not None
+            ):
+                ctrl_exact[k_ex] = idx
+            if k_fb not in ctrl_fb or (rows[ctrl_fb[k_fb]].value is None and r.value is not None):
+                ctrl_fb[k_fb] = idx
+
+        for r in rows:
+            ccid = r.control_condition_id
+            if not ccid or ccid == r.condition_id:
+                continue
+            j = ctrl_exact.get(
+                (r.measured_pool, r.acquisition_mode, ccid, r.peptide, r.biological_replicate)
+            )
+            if j is None:
+                j = ctrl_fb.get((r.measured_pool, r.acquisition_mode, ccid, r.peptide))
+            if j is None:
+                continue
+            rb = rows[j]
+            va, vb = r.value, rb.value
+            dval, dunit = _compute_contrast_delta(
+                va,
+                vb,
+                reported_log2_fc=r.log2_fc_vs_control,
+                quantity_scale=r.quantity_scale,
+                unit=r.unit,
+            )
+            pert = r.perturbation_target or r.condition_id
+            ctype = _classify_contrast_type(ds_str, pert, r.condition_id, r.processing_pathway)
+            cols["contrast_id"].append(next(cid_gen))
+            cols["contrast_type"].append(ctype)
+            cols["sample_id_a"].append(r.sample_id)
+            cols["sample_id_b"].append(rb.sample_id)
+            cols["obs_id_a"].append(r.obs_id)
+            cols["obs_id_b"].append(rb.obs_id)
+            cols["peptide"].append(r.peptide)
+            cols["peptide_proforma"].append(r.peptide_proforma)
+            cols["mhc_ids"].append(r.mhc_ids or rb.mhc_ids)
+            cols["perturbation_target"].append(pert)
+            cols["condition_a"].append(r.condition_id)
+            cols["condition_b"].append(ccid)
+            cols["value_a"].append(va)
+            cols["value_b"].append(vb)
+            cols["delta_value"].append(dval)
+            cols["delta_unit"].append(dunit)
+            cols["p_value"].append(None)
+            cols["q_value"].append(r.q_value)
+
+        # Within-sample DIA-vs-DDA pairs.
+        by_ps: dict[tuple[str, str], list[int]] = defaultdict(list)
+        for idx, r in enumerate(rows):
+            if r.sample_label:
+                by_ps[(r.measured_pool, r.sample_label)].append(idx)
+        for (_pool, slbl), idxs in sorted(by_ps.items()):
+            dia_map: dict[str, int] = {}
+            dda_map: dict[str, int] = {}
+            for idx in idxs:
+                r = rows[idx]
+                sch = r.ms_acquisition_scheme
+                p = r.peptide
+                if not p:
+                    continue
+                if sch in {"dia", "dia_pasef"} and (
+                    p not in dia_map or (rows[dia_map[p]].value is None and r.value is not None)
+                ):
+                    dia_map[p] = idx
+                elif sch in {"dda", "dda_pasef"} and (
+                    p not in dda_map or (rows[dda_map[p]].value is None and r.value is not None)
+                ):
+                    dda_map[p] = idx
+            shared = sorted(set(dia_map) & set(dda_map))
+            if not shared:
+                continue
+            raw_deltas: dict[str, float] = {}
+            for p in shared:
+                ra, rb = rows[dia_map[p]], rows[dda_map[p]]
+                va, vb = ra.value, rb.value
+                if va is not None and vb is not None:
+                    sa = ra.quantity_scale.lower()
+                    sb = rb.quantity_scale.lower()
+                    if "log2" in sa and "log2" in sb:
+                        raw_deltas[p] = va - vb
+                    elif va > 0.0 and vb > 0.0:
+                        raw_deltas[p] = math.log2(va / vb)
+            med = float(np.median(list(raw_deltas.values()))) if raw_deltas else 0.0
+            for p in shared:
+                ra, rb = rows[dia_map[p]], rows[dda_map[p]]
+                dval = (raw_deltas[p] - med) if p in raw_deltas else None
+                dunit = "median_centered_log2_delta" if dval is not None else "presence_delta"
+                cols["contrast_id"].append(next(cid_gen))
+                cols["contrast_type"].append("dia_vs_dda")
+                cols["sample_id_a"].append(ra.sample_id)
+                cols["sample_id_b"].append(rb.sample_id)
+                cols["obs_id_a"].append(ra.obs_id)
+                cols["obs_id_b"].append(rb.obs_id)
+                cols["peptide"].append(p)
+                cols["peptide_proforma"].append(ra.peptide_proforma)
+                cols["mhc_ids"].append(ra.mhc_ids or rb.mhc_ids)
+                cols["perturbation_target"].append("acquisition_dia_vs_dda")
+                cols["condition_a"].append(ra.condition_id or f"{slbl}_dia")
+                cols["condition_b"].append(rb.condition_id or f"{slbl}_dda")
+                cols["value_a"].append(ra.value)
+                cols["value_b"].append(rb.value)
+                cols["delta_value"].append(dval)
+                cols["delta_unit"].append(dunit)
+                cols["p_value"].append(None)
+                cols["q_value"].append(None)
+
+    # 2. Processing assay paired contrasts (+/-HLA-DM, i20S/c20S, ERAP, TAPBPR, KIR).
+    for ds_str, rows in sorted(pa_by_ds.items()):
+        ctrl_map: dict[tuple[str, str, str], int] = {}
+        for idx, r in enumerate(rows):
+            key = (r.contrast_group_id, r.arm_id, r.peptide)
+            if key not in ctrl_map or (rows[ctrl_map[key]].value is None and r.value is not None):
+                ctrl_map[key] = idx
+        for r in rows:
+            ca = r.control_arm_id
+            if not ca or ca == r.arm_id:
+                continue
+            j = ctrl_map.get((r.contrast_group_id, ca, r.peptide))
+            if j is None:
+                continue
+            rb = rows[j]
+            va, vb = r.value, rb.value
+            dval, dunit = _compute_contrast_delta(
+                va,
+                vb,
+                reported_log2_fc=r.log2_fc_vs_control,
+                unit=r.unit,
+                endpoint=r.endpoint,
+            )
+            pert = r.perturbation_target or r.arm_id
+            ctype = _classify_contrast_type(ds_str, pert, r.arm_id, r.processing_pathway)
+            cols["contrast_id"].append(next(cid_gen))
+            cols["contrast_type"].append(ctype)
+            cols["sample_id_a"].append(r.sample_id)
+            cols["sample_id_b"].append(rb.sample_id)
+            cols["obs_id_a"].append(r.obs_id)
+            cols["obs_id_b"].append(rb.obs_id)
+            cols["peptide"].append(r.peptide)
+            cols["peptide_proforma"].append(r.peptide_proforma)
+            cols["mhc_ids"].append(r.mhc_ids or rb.mhc_ids)
+            cols["perturbation_target"].append(pert)
+            cols["condition_a"].append(r.arm_id)
+            cols["condition_b"].append(ca)
+            cols["value_a"].append(va)
+            cols["value_b"].append(vb)
+            cols["delta_value"].append(dval)
+            cols["delta_unit"].append(dunit)
+            cols["p_value"].append(None)
+            cols["q_value"].append(r.q_value)
+
+    if not cols["contrast_id"]:
+        return empty_table("contrasts.parquet")
+
+    arrays = [pa.array(cols[f.name], type=f.type) for f in CONTRASTS_SCHEMA]
+    return pa.Table.from_arrays(arrays, schema=CONTRASTS_SCHEMA)
+
+
+# ── Main Public Entry Point ───────────────────────────────────────────────────
+
+
+def build_v2_release(
+    output_dir: Path | str,
+    *,
+    bundle_dir: Path | str | None = None,
+    quantitative_ms_path: Path | str | None = None,
+    processing_assays_path: Path | str | None = None,
+    tcell_path: Path | str | None = None,
+    proteome_sources: Sequence[ProteomeSourceSpec] | None = None,
+    ensembl_releases: Sequence[int] = (112,),
+    hpa_path: Path | str | None = None,
+    uniprot_subcell_path: Path | str | None = None,
+    mhc_catalog: Any | None = None,
+    split_fractions: tuple[float, float, float] = (0.8, 0.1, 0.1),
+    seed: str = "hitlist-v2-release",
+    flank: int = DEFAULT_FLANK,
+    max_workers: int = 8,
+    verify: bool = True,
+    verbose: bool = True,
+) -> dict[str, Any]:
+    """Build a complete, SHA-256-verified Hitlist v2 star-schema release directory (#1740)."""
+    t0 = time.perf_counter()
+    timings: dict[str, float] = {}
+
+    def _log(msg: str) -> None:
+        if verbose:
+            print(f"[hitlist-v2] {msg}", flush=True)
+
+    # Auto-discover standard Hitlist caches when caller omits paths.
+    resolved_bundle: Path | None = Path(bundle_dir) if bundle_dir is not None else None
+    if resolved_bundle is None:
+        latest = _dataset.latest_bundle()
+        if latest is not None and latest.is_dir():
+            resolved_bundle = latest
+
+    resolved_qms: Path | None = (
+        Path(quantitative_ms_path) if quantitative_ms_path is not None else None
+    )
+    if resolved_qms is None and bundle_dir is None:
+        cand = Path.home() / ".hitlist" / "quantitative_ms" / "quantitative_ms.parquet"
+        if cand.is_file():
+            resolved_qms = cand
+
+    resolved_pa: Path | None = (
+        Path(processing_assays_path) if processing_assays_path is not None else None
+    )
+    if resolved_pa is None and bundle_dir is None:
+        cand = Path.home() / ".hitlist" / "processing_assays" / "processing_assays.parquet"
+        if cand.is_file():
+            resolved_pa = cand
+
+    resolved_tcell: Path | None = Path(tcell_path) if tcell_path is not None else None
+    if resolved_tcell is None and bundle_dir is None:
+        cand = Path.home() / ".hitlist" / "tcell_immunogenicity" / "training.parquet"
+        if cand.is_file():
+            resolved_tcell = cand
+
+    # 1. Pre-resolve MHC catalog once across all sources.
+    ts = time.perf_counter()
+    mhc_builder, mhc_table = _build_mhc_catalog(
+        bundle_dir=resolved_bundle,
+        quantitative_ms_path=resolved_qms,
+        processing_assays_path=resolved_pa,
+        tcell_path=resolved_tcell,
+        mhc_catalog=mhc_catalog,
+    )
+    timings["mhc_catalog_s"] = round(time.perf_counter() - ts, 2)
+    _log(
+        f"mhc.parquet: {mhc_table.num_rows:,} resolved molecules ({timings['mhc_catalog_s']:.2f}s)"
+    )
+
+    # 2. Build reference-year map, external benchmark overlap index, and sample registry.
+    ts = time.perf_counter()
+    pmid_to_year = _build_pmid_year_map(resolved_bundle)
+    binding_path = (resolved_bundle / "binding.parquet") if resolved_bundle is not None else None
+    overlap_index = _BenchmarkOverlapIndex(binding_path)
+    samples = SampleRegistry()
+    if resolved_bundle is not None:
+        samples.load_bundle_ms_samples(
+            resolved_bundle / "samples.parquet", mhc_builder, pmid_to_year
+        )
+    timings["init_lookups_s"] = round(time.perf_counter() - ts, 2)
+
+    # 3. Build content-deduplicated multi-release proteins.parquet (with HPA + UniProt subcell).
+    ts = time.perf_counter()
+    resolved_hpa = (
+        Path(hpa_path)
+        if hpa_path is not None
+        else (
+            _registered_asset_path("hpa_subcellular_location") if proteome_sources is None else None
+        )
+    )
+    resolved_up = (
+        Path(uniprot_subcell_path)
+        if uniprot_subcell_path is not None
+        else (
+            _registered_asset_path("uniprot_human_subcellular")
+            if proteome_sources is None
+            else None
+        )
+    )
+    prot_specs = (
+        list(proteome_sources)
+        if proteome_sources is not None
+        else _collect_default_proteome_sources(
+            bundle_dir=resolved_bundle,
+            processing_assays_path=resolved_pa,
+            ensembl_releases=ensembl_releases,
+        )
+    )
+    proteins_table = build_deduplicated_proteins(
+        prot_specs, hpa_path=resolved_hpa, uniprot_subcell_path=resolved_up
+    )
+    substrate_sha_to_pid: dict[tuple[str, str], int] = {}
+    if proteins_table.num_rows > 0:
+        for pid, sp, sha in zip(
+            proteins_table.column("protein_id").to_pylist(),
+            proteins_table.column("species").to_pylist(),
+            proteins_table.column("sequence_sha256").to_pylist(),
+            strict=True,
+        ):
+            substrate_sha_to_pid[(sp, sha)] = int(pid)
+            substrate_sha_to_pid.setdefault(("*", sha), int(pid))
+    timings["proteins_s"] = round(time.perf_counter() - ts, 2)
+    _log(
+        f"proteins.parquet: {proteins_table.num_rows:,} deduplicated proteins "
+        f"({timings['proteins_s']:.2f}s)"
+    )
+
+    # 4. Build unified expression.parquet (RNA TPM + protein-level bulk proteomics).
+    ts = time.perf_counter()
+    expression_table = _build_expression_table(resolved_bundle)
+    timings["expression_s"] = round(time.perf_counter() - ts, 2)
+    _log(f"expression.parquet: {expression_table.num_rows:,} rows ({timings['expression_s']:.2f}s)")
+
+    # 5. Stream all 5 observation fact tables into temporary zstd Parquet files (bounded RAM).
+    stage_dir = Path(tempfile.mkdtemp(prefix="hitlist-v2-stage-"))
+    try:
+        mhc_ms_writer = _FactParquetWriter(
+            stage_dir / "mhc_ms_peptides.parquet", "mhc_ms_peptides.parquet"
+        )
+        bulk_ms_writer = _FactParquetWriter(
+            stage_dir / "bulk_ms_peptides.parquet", "bulk_ms_peptides.parquet"
+        )
+        pmhc_writer = _FactParquetWriter(stage_dir / "pmhc_assays.parquet", "pmhc_assays.parquet")
+        proc_writer = _FactParquetWriter(
+            stage_dir / "processing_assays.parquet", "processing_assays.parquet"
+        )
+        receptor_writer = _FactParquetWriter(
+            stage_dir / "receptor_assays.parquet", "receptor_assays.parquet"
+        )
+
+        obs_counter: itertools.count[int] = itertools.count(0)
+        peptides_by_species: dict[str, set[str]] = defaultdict(set)
+        ptm_cache: dict[tuple[str, str], str] = {}
+        contrast_records: list[_QmsContrastRow | _PaContrastRow] = []
+
+        ts = time.perf_counter()
+        if resolved_bundle is not None:
+            n_ms = _stream_bundle_mhc_ms(
+                ms_path=resolved_bundle / "mhc_ligand_ms_observations.parquet",
+                writer=mhc_ms_writer,
+                samples=samples,
+                mhc_builder=mhc_builder,
+                pmid_to_year=pmid_to_year,
+                overlap_index=overlap_index,
+                obs_counter=obs_counter,
+                peptides_by_species=peptides_by_species,
+                ptm_cache=ptm_cache,
+            )
+            _log(f"streamed bundle MHC MS: {n_ms:,} rows")
+            n_bp = _stream_bulk_proteomics_peptides(
+                bulk_path=resolved_bundle / "bulk_proteomics.parquet",
+                writer=bulk_ms_writer,
+                samples=samples,
+                pmid_to_year=pmid_to_year,
+                overlap_index=overlap_index,
+                obs_counter=obs_counter,
+                peptides_by_species=peptides_by_species,
+                ptm_cache=ptm_cache,
+            )
+            _log(f"streamed bulk proteomics peptides: {n_bp:,} rows")
+            n_bind = _stream_binding_to_pmhc(
+                binding_path=resolved_bundle / "binding.parquet",
+                writer=pmhc_writer,
+                samples=samples,
+                mhc_builder=mhc_builder,
+                pmid_to_year=pmid_to_year,
+                overlap_index=overlap_index,
+                obs_counter=obs_counter,
+                peptides_by_species=peptides_by_species,
+                ptm_cache=ptm_cache,
+            )
+            _log(f"streamed binding/stability: {n_bind:,} rows")
+        timings["bundle_facts_s"] = round(time.perf_counter() - ts, 2)
+
+        ts = time.perf_counter()
+        n_qms_mhc, n_qms_bulk = _stream_quantitative_ms(
+            qms_path=resolved_qms,
+            mhc_writer=mhc_ms_writer,
+            bulk_writer=bulk_ms_writer,
+            samples=samples,
+            mhc_builder=mhc_builder,
+            pmid_to_year=pmid_to_year,
+            overlap_index=overlap_index,
+            obs_counter=obs_counter,
+            peptides_by_species=peptides_by_species,
+            ptm_cache=ptm_cache,
+            contrast_records=contrast_records,
+        )
+        timings["quantitative_ms_s"] = round(time.perf_counter() - ts, 2)
+        _log(
+            f"streamed quantitative_ms: {n_qms_mhc:,} MHC + {n_qms_bulk:,} bulk "
+            f"({timings['quantitative_ms_s']:.2f}s)"
+        )
+
+        ts = time.perf_counter()
+        pa_counts = _stream_processing_assays(
+            pa_path=resolved_pa,
+            pmhc_writer=pmhc_writer,
+            bulk_ms_writer=bulk_ms_writer,
+            proc_writer=proc_writer,
+            receptor_writer=receptor_writer,
+            samples=samples,
+            mhc_builder=mhc_builder,
+            pmid_to_year=pmid_to_year,
+            overlap_index=overlap_index,
+            substrate_sha_to_pid=substrate_sha_to_pid,
+            obs_counter=obs_counter,
+            peptides_by_species=peptides_by_species,
+            ptm_cache=ptm_cache,
+            contrast_records=contrast_records,
+        )
+        timings["processing_assays_s"] = round(time.perf_counter() - ts, 2)
+        _log(f"streamed processing_assays: {pa_counts} ({timings['processing_assays_s']:.2f}s)")
+
+        ts = time.perf_counter()
+        n_tcell = _stream_tcell_to_receptor(
+            tcell_path=resolved_tcell,
+            writer=receptor_writer,
+            samples=samples,
+            mhc_builder=mhc_builder,
+            pmid_to_year=pmid_to_year,
+            overlap_index=overlap_index,
+            obs_counter=obs_counter,
+            peptides_by_species=peptides_by_species,
+            ptm_cache=ptm_cache,
+        )
+        timings["tcell_s"] = round(time.perf_counter() - ts, 2)
+        _log(f"streamed tcell_immunogenicity: {n_tcell:,} rows ({timings['tcell_s']:.2f}s)")
+
+        mhc_ms_file = mhc_ms_writer.close()
+        bulk_ms_file = bulk_ms_writer.close()
+        pmhc_file = pmhc_writer.close()
+        proc_file = proc_writer.close()
+        receptor_file = receptor_writer.close()
+
+        # 6. Build contrasts.parquet with integer FKs into samples & observation tables.
+        ts = time.perf_counter()
+        contrasts_table = _build_v2_contrasts(contrast_records)
+        contrast_records.clear()
+        timings["contrasts_s"] = round(time.perf_counter() - ts, 2)
+        _log(
+            f"contrasts.parquet: {contrasts_table.num_rows:,} pairs ({timings['contrasts_s']:.2f}s)"
+        )
+
+        # 7. Assign zero-leakage lineage-grouped splits across all samples.
+        ts = time.perf_counter()
+        valid_expr_profiles = (
+            set(pc.unique(expression_table.column("expression_profile_id")).to_pylist())
+            if expression_table.num_rows > 0
+            else set()
+        )
+        valid_expr_profiles.discard("")
+        samples_table = samples.finalize_table(
+            split_fractions=split_fractions,
+            seed=seed,
+            valid_expression_profiles=valid_expr_profiles,
+        )
+        timings["samples_splits_s"] = round(time.perf_counter() - ts, 2)
+        _log(
+            f"samples.parquet: {samples_table.num_rows:,} samples "
+            f"({timings['samples_splits_s']:.2f}s)"
+        )
+
+        # 8. Fast peptide -> protein mapping via ahocorasick-rs across all species.
+        ts = time.perf_counter()
+        peptide_mappings_table = map_peptides_fast(
+            peptides_by_species,
+            proteins_table,
+            flank=flank,
+            max_workers=max_workers,
+        )
+        n_unique_peps_queried = len({p for s in peptides_by_species.values() for p in s})
+        peptides_by_species.clear()
+        gc.collect()
+        timings["peptide_mapping_s"] = round(time.perf_counter() - ts, 2)
+        _log(
+            f"peptide_mappings.parquet: {peptide_mappings_table.num_rows:,} hits across "
+            f"{n_unique_peps_queried:,} unique peptides ({timings['peptide_mapping_s']:.2f}s)"
+        )
+
+        # 9. Publish atomically and verify SHA-256 + exact schemas + every FK.
+        ts = time.perf_counter()
+        timings["total_before_publish_s"] = round(time.perf_counter() - t0, 2)
+        metadata: dict[str, Any] = {
+            "seed": seed,
+            "split_fractions": list(split_fractions),
+            "ensembl_releases": [int(r) for r in ensembl_releases],
+            "sources": {
+                "bundle_dir": str(resolved_bundle) if resolved_bundle is not None else None,
+                "quantitative_ms_path": str(resolved_qms) if resolved_qms is not None else None,
+                "processing_assays_path": str(resolved_pa) if resolved_pa is not None else None,
+                "tcell_path": str(resolved_tcell) if resolved_tcell is not None else None,
+            },
+            "timings_seconds": timings,
+        }
+        manifest = write_release(
+            output_dir,
+            {
+                "mhc.parquet": mhc_table,
+                "proteins.parquet": proteins_table,
+                "peptide_mappings.parquet": peptide_mappings_table,
+                "expression.parquet": expression_table,
+                "samples.parquet": samples_table,
+                "mhc_ms_peptides.parquet": mhc_ms_file,
+                "bulk_ms_peptides.parquet": bulk_ms_file,
+                "pmhc_assays.parquet": pmhc_file,
+                "processing_assays.parquet": proc_file,
+                "receptor_assays.parquet": receptor_file,
+                "contrasts.parquet": contrasts_table,
+            },
+            metadata=metadata,
+            verify=verify,
+        )
+        timings["publish_verify_s"] = round(time.perf_counter() - ts, 2)
+        timings["total_s"] = round(time.perf_counter() - t0, 2)
+        _log(f"Published & verified {output_dir} in {timings['total_s']:.2f}s")
+        return manifest
+    finally:
+        shutil.rmtree(stage_dir, ignore_errors=True)

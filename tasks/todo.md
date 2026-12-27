@@ -1,5 +1,22 @@
 # Active Hitlist Tasks
 
+## #1740 Hitlist v2 Phase 2: Direct Collator, `build bronze`/`build release` CLI & `#1749`/`#1750` Fixes (2.214.0)
+
+- [x] Implement direct star-schema collator `build_v2_release()` (`hitlist/v2/collate.py`):
+  `SampleRegistry`, `MhcCatalogBuilder`, vectorized `expression.parquet`, streaming
+  `_FactParquetWriter`, compact NamedTuple contrasts, `"unidentified"` -> `mhc_species` fallback,
+  valid `expression_profile_id` guard, and `"qualitative binding"` endpoint normalization.
+- [x] Add streaming pre-written `Path` support to `write_release()` (`hitlist/v2/release.py`) while
+  preserving `#1742`/`#1744` atomic publication & generation guards; fix `#1749`
+  (`contrasts.parquet` column projection with `sample_ids`) and `#1750` (`max_reference_year`
+  Kleene null preservation).
+- [x] Lazy-load heavy exports in `hitlist/v2/__init__.py` (`open_release()` <90 ms cold).
+- [x] Wire `hitlist build bronze` and `hitlist build release` CLI subcommands (`hitlist/cli_build.py`,
+  `tests/data/cli_help_snapshot.txt`).
+- [x] Add unit & regression tests (`tests/test_v2_phase2.py`), verify full v2 + integrity suites,
+  `./develop.sh`, `./format.sh`, `./lint.sh`, PR CI green, merge, clean-`main` release build, and
+  PyPI deploy (`2.214.0`).
+
 ## #1740 Hitlist v2 Phase 1: Normalized Star Schema, Bronze Cache, `ahocorasick-rs` Mapper & `open_release()` (2.213.0)
 
 - [x] File tracking issue `pirl-unc/hitlist#1740` and lock canonical v2 star schema (`hitlist/v2/schema.py`):
