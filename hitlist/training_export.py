@@ -107,6 +107,10 @@ CONTRAST_TYPES: frozenset[str] = frozenset(
     }
 )
 
+FC_CENSOR_STATUS_VALUES: frozenset[str] = frozenset(
+    {"exact", "left_censored", "right_censored", "both_missing"}
+)
+
 MHC_RESOLUTION_STATUS_VALUES: frozenset[str] = frozenset(
     {
         "resolved",
@@ -278,6 +282,12 @@ CONTRASTS_SCHEMA: pa.Schema = pa.schema(
         pa.field("value_b", pa.float64(), nullable=True),
         pa.field("delta_value", pa.float32(), nullable=True),
         pa.field("delta_unit", pa.string(), nullable=False),
+        pa.field("fc_censor_status", pa.string(), nullable=False),
+        pa.field("target_log2_fc", pa.float32(), nullable=True),
+        pa.field("source_n", pa.string(), nullable=False),
+        pa.field("source_c", pa.string(), nullable=False),
+        pa.field("n_terminus", pa.bool_(), nullable=True),
+        pa.field("c_terminus", pa.bool_(), nullable=True),
         pa.field("split", pa.string(), nullable=False),
         # Complete 10-axis MS protocol columns on every contrast (#1727 item 3)
         pa.field("ms_acquisition_scheme", pa.string(), nullable=False),
@@ -388,6 +398,49 @@ def _clean_str(val: object) -> str:
     if s.lower() in {"nan", "none", "<na>", "null"}:
         return ""
     return s
+
+
+_PMID_INT_RE = re.compile(r"^[0-9]+$")
+_PMID_INT_FLOAT_RE = re.compile(r"^[0-9]+\.0+$")
+_MAX_EXACT_FLOAT_INT: int = 1 << 53
+
+
+def parse_pmid(val: object) -> int | None:
+    """Parse an exact positive integer PubMed ID (#1757).
+
+    Distinguishes absence (``None``, ``pd.NA``, ``NaN``, blank/null tokens -> ``None``)
+    from malformed identifiers (booleans, fractional floats/strings like ``5.6``,
+    zero/negative numbers, or non-numeric text -> ``ValueError``) so a bad token can
+    never silently round into a different publication ID.
+    """
+    if val is None or val is pd.NA:
+        return None
+    if isinstance(val, (bool, np.bool_)):
+        raise ValueError(f"Invalid PMID value (boolean not allowed): {val!r}")
+    if isinstance(val, (int, np.integer)):
+        iv = int(val)
+        if iv <= 0:
+            raise ValueError(f"Invalid PMID value (must be positive): {val!r}")
+        return iv
+    if isinstance(val, (float, np.floating)):
+        f = float(val)
+        if math.isnan(f):
+            return None
+        if math.isinf(f) or not f.is_integer() or f <= 0 or f > _MAX_EXACT_FLOAT_INT:
+            raise ValueError(f"Invalid PMID value (non-integral or out of range): {val!r}")
+        return int(f)
+    s = _clean_str(val)
+    if not s:
+        return None
+    if _PMID_INT_RE.match(s):
+        iv = int(s)
+    elif _PMID_INT_FLOAT_RE.match(s):
+        iv = int(s.split(".", 1)[0])
+    else:
+        raise ValueError(f"Invalid PMID value: {val!r}")
+    if iv <= 0:
+        raise ValueError(f"Invalid PMID value (must be positive): {val!r}")
+    return iv
 
 
 def _opt_int(val: object) -> int | None:
@@ -567,11 +620,19 @@ def normalize_ms_fragmentation_mode(raw_frag: object) -> str:
 
 
 def normalize_ms_alkylation_state(raw_alk: object, search_mods: object = "") -> str:
+    """Normalize MS cysteine alkylation state (#1724, #1771).
+
+    Preserves explicit ``"unalkylated"`` (and synonyms ``"unmodified"``,
+    ``"no_alkylation"``) separately from ``"open_cysteinylation"``
+    (explicit cysteinylation variable-mod search). Never fabricates
+    ``"unalkylated"`` from missing/null tokens or bare ``search_modifications``
+    without cysteine tokens.
+    """
     alk = _clean_str(raw_alk).lower()
-    if alk in {"alkylated", "open_cysteinylation", "mixed"}:
+    if alk in {"alkylated", "open_cysteinylation", "unalkylated", "mixed"}:
         return alk
-    if alk in {"unmodified", "no_alkylation", "none"}:
-        return "open_cysteinylation"
+    if alk in {"unmodified", "no_alkylation"}:
+        return "unalkylated"
     mods = _clean_str(search_mods)
     if mods:
         return classify_alkylation_state(mods)
@@ -1030,7 +1091,7 @@ def _build_reference_year_map(
                 elif isinstance(val, dict):
                     entries.extend(x for x in val.values() if isinstance(x, dict))
         for item in entries:
-            pmid = _opt_int(item.get("pmid"))
+            pmid = parse_pmid(item.get("pmid"))
             if pmid is None or pmid in pmid_to_year:
                 continue
             yr = _opt_int(item.get("reference_year"))
@@ -1346,7 +1407,7 @@ def _build_sample_covariate_tables(
             "processing_pathway": _clean_str(rec.get("processing_pathway")),
         }
         by_sid[sid] = cov
-        pmid = _opt_int(rec.get("pmid"))
+        pmid = parse_pmid(rec.get("pmid"))
         if pmid is not None:
             by_pmid_rows[pmid].append(cov)
 
@@ -1701,7 +1762,7 @@ def _resolve_years_for_chunk(
     dataset_id_col: str | None = "dataset_id",
 ) -> list[int | None]:
     n = len(df)
-    pmids = [_opt_int(v) for v in df[pmid_col].tolist()] if pmid_col in df.columns else [None] * n
+    pmids = [parse_pmid(v) for v in df[pmid_col].tolist()] if pmid_col in df.columns else [None] * n
     direct = (
         [_opt_int(v) for v in df["reference_year"].tolist()]
         if "reference_year" in df.columns
@@ -1767,6 +1828,104 @@ def _classify_contrast_type(
     return "apc_perturbation"
 
 
+_LOG2_10: float = 3.321928094887362
+_UNOBSERVED_CONTRAST_STATUSES: frozenset[str] = frozenset(
+    {"missing", "zero_reported", "below_lod", "below_lloq", "unobserved"}
+)
+
+
+def _is_contrast_unobserved(
+    val: float | None,
+    *,
+    status: str = "",
+    is_log_scale: bool = False,
+    is_enrichment: bool = False,
+) -> bool:
+    if val is None or math.isnan(val) or math.isinf(val):
+        return True
+    if status.strip().lower() in _UNOBSERVED_CONTRAST_STATUSES:
+        return True
+    return not is_log_scale and not is_enrichment and val <= 0.0
+
+
+def _log2_ratio(a: float | None, b: float | None, *, is_log2: bool, is_log10: bool) -> float | None:
+    if a is None or b is None or math.isnan(a) or math.isnan(b) or math.isinf(a) or math.isinf(b):
+        return None
+    if is_log2:
+        return float(a - b)
+    if is_log10:
+        return float((a - b) * _LOG2_10)
+    if a > 0.0 and b > 0.0:
+        return float(math.log2(a / b))
+    return None
+
+
+def _compute_contrast_censoring(
+    val_a: float | None,
+    val_b: float | None,
+    *,
+    lod_a: float | None = None,
+    lod_b: float | None = None,
+    status_a: str = "",
+    status_b: str = "",
+    reported_log2_fc: float | None = None,
+    quantity_scale: str = "",
+    unit: str = "",
+    endpoint: str = "",
+) -> tuple[float | None, str, str, float | None]:
+    """Compute ``(delta_value, delta_unit, fc_censor_status, target_log2_fc)`` (#1771).
+
+    When one arm vanishes below LoD / is unobserved while the paired arm is observed,
+    emits explicit ``left_censored`` (perturbed arm A vanished, true log2 FC <= bound)
+    or ``right_censored`` (control arm B vanished, true log2 FC >= bound) along with
+    the normalized LoD-derived ``target_log2_fc`` bound when LoD is available.
+    """
+    if (
+        reported_log2_fc is not None
+        and not math.isnan(reported_log2_fc)
+        and not math.isinf(reported_log2_fc)
+    ):
+        rf = float(reported_log2_fc)
+        return rf, "log2_fold_change", "exact", rf
+
+    scale_low = quantity_scale.lower()
+    unit_low = unit.lower()
+    is_log2 = "log2" in scale_low or "log2" in unit_low
+    is_log10 = (not is_log2) and ("log10" in scale_low or "log10" in unit_low)
+    is_log = is_log2 or is_log10
+    is_enrichment = endpoint == "yeast_display_mhc_binding"
+
+    unobs_a = _is_contrast_unobserved(
+        val_a, status=status_a, is_log_scale=is_log, is_enrichment=is_enrichment
+    )
+    unobs_b = _is_contrast_unobserved(
+        val_b, status=status_b, is_log_scale=is_log, is_enrichment=is_enrichment
+    )
+
+    if unobs_a and unobs_b:
+        return None, "presence_delta", "both_missing", None
+    if unobs_a and not unobs_b:
+        bound = _log2_ratio(lod_a, val_b, is_log2=is_log2, is_log10=is_log10)
+        return None, "presence_delta", "left_censored", bound
+    if not unobs_a and unobs_b:
+        bound = _log2_ratio(val_a, lod_b, is_log2=is_log2, is_log10=is_log10)
+        return None, "presence_delta", "right_censored", bound
+
+    assert val_a is not None and val_b is not None
+    if is_log2:
+        d = float(val_a - val_b)
+        return d, "log2_fold_change", "exact", d
+    if is_log10:
+        d = float((val_a - val_b) * _LOG2_10)
+        return d, "log2_fold_change", "exact", d
+    if is_enrichment:
+        return float(val_a - val_b), "enrichment_delta", "exact", None
+    if val_a > 0.0 and val_b > 0.0:
+        d = float(math.log2(val_a / val_b))
+        return d, "log2_fold_change", "exact", d
+    return float(val_a - val_b), "enrichment_delta", "exact", None
+
+
 def _compute_contrast_delta(
     val_a: float | None,
     val_b: float | None,
@@ -1776,21 +1935,15 @@ def _compute_contrast_delta(
     unit: str = "",
     endpoint: str = "",
 ) -> tuple[float | None, str]:
-    if reported_log2_fc is not None:
-        return float(reported_log2_fc), "log2_fold_change"
-    if val_a is None or val_b is None:
-        return None, "presence_delta"
-    scale_low = quantity_scale.lower()
-    unit_low = unit.lower()
-    if "log2" in scale_low or "log2" in unit_low:
-        return float(val_a - val_b), "log2_fold_change"
-    if "log10" in scale_low or "log10" in unit_low:
-        return float((val_a - val_b) * 3.321928094887362), "log2_fold_change"
-    if endpoint == "yeast_display_mhc_binding":
-        return float(val_a - val_b), "enrichment_delta"
-    if val_a > 0.0 and val_b > 0.0:
-        return float(math.log2(val_a / val_b)), "log2_fold_change"
-    return float(val_a - val_b), "enrichment_delta"
+    dval, dunit, _, _ = _compute_contrast_censoring(
+        val_a,
+        val_b,
+        reported_log2_fc=reported_log2_fc,
+        quantity_scale=quantity_scale,
+        unit=unit,
+        endpoint=endpoint,
+    )
+    return dval, dunit
 
 
 _CONTRAST_IDENTITY = ("split", "dataset_id", "study_id", "peptide")
@@ -1812,14 +1965,58 @@ def _contrast_facts(data: _ContrastColumns, i: int, j: int, *, processing: bool)
         name: data[name][i] or ("" if processing else data[name][j]) or "unknown"
         for name in MS_TEN_AXIS_COLUMNS
     }
+    src_n = (data["source_n"][i] if "source_n" in data else "") or (
+        data["source_n"][j] if "source_n" in data else ""
+    )
+    src_c = (data["source_c"][i] if "source_c" in data else "") or (
+        data["source_c"][j] if "source_c" in data else ""
+    )
+    n_term = (
+        data["n_terminus"][i]
+        if (
+            "n_terminus" in data
+            and data["n_terminus"][i] is not None
+            and not pd.isna(data["n_terminus"][i])
+        )
+        else (
+            data["n_terminus"][j]
+            if (
+                "n_terminus" in data
+                and data["n_terminus"][j] is not None
+                and not pd.isna(data["n_terminus"][j])
+            )
+            else None
+        )
+    )
+    c_term = (
+        data["c_terminus"][i]
+        if (
+            "c_terminus" in data
+            and data["c_terminus"][i] is not None
+            and not pd.isna(data["c_terminus"][i])
+        )
+        else (
+            data["c_terminus"][j]
+            if (
+                "c_terminus" in data
+                and data["c_terminus"][j] is not None
+                and not pd.isna(data["c_terminus"][j])
+            )
+            else None
+        )
+    )
     return {
         "obs_id_a": data["observation_id"][i],
         "obs_id_b": data["observation_id"][j],
         "value_a": _opt_float(data["value"][i]),
         "value_b": _opt_float(data["value"][j]),
         "mhc_ids": data["mhc_ids"][i] or data["mhc_ids"][j],
-        "pmid": _opt_int(data["pmid"][i]),
+        "pmid": parse_pmid(data["pmid"][i]),
         "reference_year": _opt_int(data["reference_year"][i]),
+        "source_n": str(src_n or ""),
+        "source_c": str(src_c or ""),
+        "n_terminus": None if n_term is None else bool(n_term),
+        "c_terminus": None if c_term is None else bool(c_term),
         **{key: data[key][i] for key in _CONTRAST_IDENTITY},
         **axes,
     }
@@ -1840,6 +2037,8 @@ def _controlled_contrasts(data: _ContrastColumns, *, processing: bool) -> Iterab
         (scope, arms[i], controls[i], "" if processing else data["biological_replicate"][i])
         for i, scope in enumerate(scopes)
     )
+    lods = data.get("lod_value")
+    statuses = data.get("value_status")
     for i, j in pairs:
         row = _contrast_facts(data, i, j, processing=processing)
         dataset = row["dataset_id"]
@@ -1851,9 +2050,13 @@ def _controlled_contrasts(data: _ContrastColumns, *, processing: bool) -> Iterab
                 if processing
                 else f"{dataset}:{data['measured_pool'][i]}:{data['acquisition_mode'][i]}"
             )
-        delta, unit = _compute_contrast_delta(
+        delta, unit, censor_status, target_fc = _compute_contrast_censoring(
             row["value_a"],
             row["value_b"],
+            lod_a=_opt_float(lods[i]) if lods is not None else None,
+            lod_b=_opt_float(lods[j]) if lods is not None else None,
+            status_a=_clean_str(statuses[i]) if statuses is not None else "",
+            status_b=_clean_str(statuses[j]) if statuses is not None else "",
             reported_log2_fc=_opt_float(data["log2_fc_vs_control"][i]),
             quantity_scale="" if processing else data["quantity_scale"][i],
             unit=data["unit"][i],
@@ -1870,6 +2073,8 @@ def _controlled_contrasts(data: _ContrastColumns, *, processing: bool) -> Iterab
             "condition_b": arms[j],
             "delta_value": delta,
             "delta_unit": unit,
+            "fc_censor_status": censor_status,
+            "target_log2_fc": target_fc,
         }
 
 
@@ -1878,6 +2083,8 @@ def _acquisition_contrasts(data: _ContrastColumns) -> Iterable[dict[str, Any]]:
     keys = (*_QUANTITATIVE_SCOPE, "sample_label", "biological_replicate")
     peptides = data["peptide"]
     schemes = data["ms_acquisition_scheme"]
+    lods = data.get("lod_value")
+    statuses = data.get("value_status")
     groups: dict[tuple, list[int]] = defaultdict(list)
     for i, key in enumerate(zip(*(data[k] for k in keys), strict=True)):
         if data["sample_label"][i] and peptides[i]:
@@ -1894,18 +2101,50 @@ def _acquisition_contrasts(data: _ContrastColumns) -> Iterable[dict[str, Any]]:
         ratios: dict[str, float] = {}
         for peptide in shared:
             i, j = dia[peptide], dda[peptide]
+            scale_low = data["quantity_scale"][i].lower()
+            is_log2 = "log2" in scale_low
+            is_log10 = (not is_log2) and ("log10" in scale_low)
             a, b = _opt_float(data["value"][i]), _opt_float(data["value"][j])
-            if a is None or b is None:
+            sa = _clean_str(statuses[i]) if statuses is not None else ""
+            sb = _clean_str(statuses[j]) if statuses is not None else ""
+            if _is_contrast_unobserved(a, status=sa, is_log_scale=(is_log2 or is_log10)):
                 continue
-            if "log2" in data["quantity_scale"][i].lower():
-                ratios[peptide] = a - b
-            elif a > 0 and b > 0:
-                ratios[peptide] = math.log2(a / b)
+            if _is_contrast_unobserved(b, status=sb, is_log_scale=(is_log2 or is_log10)):
+                continue
+            r = _log2_ratio(a, b, is_log2=is_log2, is_log10=is_log10)
+            if r is not None:
+                ratios[peptide] = r
         median = float(np.median(list(ratios.values()))) if ratios else 0.0
         for peptide in shared:
             i, j = dia[peptide], dda[peptide]
             sample = data["sample_label"][i]
-            delta = ratios[peptide] - median if peptide in ratios else None
+            scale_low = data["quantity_scale"][i].lower()
+            is_log2 = "log2" in scale_low
+            is_log10 = (not is_log2) and ("log10" in scale_low)
+            if peptide in ratios:
+                delta: float | None = ratios[peptide] - median
+                delta_unit = "median_centered_log2_delta"
+                censor_status = "exact"
+                target_fc: float | None = delta
+            else:
+                delta = None
+                delta_unit = "presence_delta"
+                a, b = _opt_float(data["value"][i]), _opt_float(data["value"][j])
+                la = _opt_float(lods[i]) if lods is not None else None
+                lb = _opt_float(lods[j]) if lods is not None else None
+                sa = _clean_str(statuses[i]) if statuses is not None else ""
+                sb = _clean_str(statuses[j]) if statuses is not None else ""
+                _, _, censor_status, raw_bound = _compute_contrast_censoring(
+                    a,
+                    b,
+                    lod_a=la,
+                    lod_b=lb,
+                    status_a=sa,
+                    status_b=sb,
+                    quantity_scale=data["quantity_scale"][i],
+                    unit=data["unit"][i],
+                )
+                target_fc = (raw_bound - median) if raw_bound is not None else None
             yield {
                 **_contrast_facts(data, i, j, processing=False),
                 "contrast_type": "dia_vs_dda",
@@ -1914,9 +2153,9 @@ def _acquisition_contrasts(data: _ContrastColumns) -> Iterable[dict[str, Any]]:
                 "condition_a": data["condition_id"][i] or f"{sample}_dia",
                 "condition_b": data["condition_id"][j] or f"{sample}_dda",
                 "delta_value": delta,
-                "delta_unit": "median_centered_log2_delta"
-                if delta is not None
-                else "presence_delta",
+                "delta_unit": delta_unit,
+                "fc_censor_status": censor_status,
+                "target_log2_fc": target_fc,
                 "ms_acquisition_scheme": "mixed",
             }
 
@@ -2019,6 +2258,8 @@ def export_training_export(
             explicit_raw_dataset=(raw_dataset_dir is not None or corpus_dir is None),
             mhc_catalog=mhc_catalog,
             allow_tcell_cache_fallback=(corpus_dir is None and raw_dataset_dir is None),
+            split_fractions=split_fractions,
+            seed=seed,
         )
     finally:
         if tmp_ctx is not None:
@@ -2137,6 +2378,187 @@ def _resolve_qualitative_binding_source(
     return None
 
 
+class _PeptideFlankLookup:
+    """Fast canonical representative ``peptide -> (source_n, source_c, n_term, c_term, ...)`` lookup (#1771)."""
+
+    def __init__(self, mappings_path: Path | None) -> None:
+        self._by_pep_sp: dict[tuple[str, str], tuple[str, str, bool, bool, str, str, str, str]] = {}
+        self._by_pep: dict[str, tuple[str, str, bool, bool, str, str, str, str]] = {}
+        if mappings_path is None or not mappings_path.is_file():
+            return
+        avail = set(pq.read_schema(mappings_path).names)
+        if "peptide" not in avail or not ({"n_flank", "c_flank"} & avail):
+            return
+        prot_col = (
+            "proteome_id"
+            if "proteome_id" in avail
+            else ("proteome" if "proteome" in avail else None)
+        )
+        want = [
+            c
+            for c in (
+                "peptide",
+                *([] if prot_col is None else [prot_col]),
+                "protein_id",
+                "gene_id",
+                "gene_name",
+                "gene_biotype",
+                "is_canonical_transcript",
+                "position",
+                "n_flank",
+                "c_flank",
+            )
+            if c in avail
+        ]
+        mp = pd.read_parquet(mappings_path, columns=want)
+        if mp.empty:
+            return
+        if prot_col == "proteome" and "proteome_id" not in mp.columns:
+            mp = mp.rename(columns={"proteome": "proteome_id"})
+        for col in (
+            "peptide",
+            "proteome_id",
+            "protein_id",
+            "gene_id",
+            "gene_name",
+            "gene_biotype",
+            "n_flank",
+            "c_flank",
+        ):
+            if col not in mp.columns:
+                mp[col] = pd.Series("", index=mp.index, dtype="string")
+            else:
+                mp[col] = mp[col].astype("string").fillna("")
+        mp["peptide"] = mp["peptide"].str.strip().str.upper()
+        is_canon = (
+            mp["is_canonical_transcript"].fillna(False).astype(bool)
+            if "is_canonical_transcript" in mp.columns
+            else pd.Series(False, index=mp.index, dtype=bool)
+        )
+        pos_num = (
+            pd.to_numeric(mp["position"], errors="coerce").fillna(-1).astype(np.int64)
+            if "position" in mp.columns
+            else pd.Series(-1, index=mp.index, dtype=np.int64)
+        )
+        mp["_r_canon"] = (~is_canon).astype(np.int8)
+        mp["_r_coding"] = mp["gene_biotype"].ne("protein_coding").astype(np.int8)
+        mp["_r_gene"] = mp["gene_name"].eq("").astype(np.int8)
+        mp["_r_flen"] = -(
+            mp["n_flank"].str.len().to_numpy(dtype=np.int16)
+            + mp["c_flank"].str.len().to_numpy(dtype=np.int16)
+        )
+        mp["_pos"] = pos_num
+        mp = mp.sort_values(
+            ["_r_canon", "_r_coding", "_r_gene", "_r_flen", "protein_id"],
+            kind="mergesort",
+        )
+        # Keep first (canonical best) entry per (peptide, species) and per peptide.
+        for pep, pid_str, prot, gid, gname, nf, cf, pos in zip(
+            mp["peptide"].tolist(),
+            mp["proteome_id"].tolist(),
+            mp["protein_id"].tolist(),
+            mp["gene_id"].tolist(),
+            mp["gene_name"].tolist(),
+            mp["n_flank"].tolist(),
+            mp["c_flank"].tolist(),
+            mp["_pos"].tolist(),
+            strict=False,
+        ):
+            if not pep:
+                continue
+            n_term = (int(pos) == 0) if int(pos) >= 0 else (nf == "")
+            c_term = cf == ""
+            entry = (nf, cf, n_term, c_term, pid_str, prot, gid, gname)
+            if pep not in self._by_pep:
+                self._by_pep[pep] = entry
+            sp = _infer_species_from_proteome_id(pid_str)
+            if sp and (pep, sp) not in self._by_pep_sp:
+                self._by_pep_sp[(pep, sp)] = entry
+
+    @property
+    def ready(self) -> bool:
+        return bool(self._by_pep)
+
+    def lookup_batch(
+        self,
+        peptides: Sequence[str],
+        species_list: Sequence[str] | None = None,
+    ) -> tuple[
+        list[str],
+        list[str],
+        list[bool | None],
+        list[bool | None],
+        list[str],
+        list[str],
+        list[str],
+        list[str],
+    ]:
+        n = len(peptides)
+        if not self._by_pep or n == 0:
+            return (
+                [""] * n,
+                [""] * n,
+                [None] * n,
+                [None] * n,
+                [""] * n,
+                [""] * n,
+                [""] * n,
+                [""] * n,
+            )
+        sn: list[str] = []
+        sc: list[str] = []
+        nt: list[bool | None] = []
+        ct: list[bool | None] = []
+        pids: list[str] = []
+        prots: list[str] = []
+        gids: list[str] = []
+        gnames: list[str] = []
+        by_sp = self._by_pep_sp
+        by_p = self._by_pep
+        for i, pep in enumerate(peptides):
+            hit = None
+            if pep:
+                if species_list is not None and species_list[i]:
+                    hit = by_sp.get((pep, species_list[i]))
+                if hit is None:
+                    hit = by_p.get(pep)
+            if hit is None:
+                sn.append("")
+                sc.append("")
+                nt.append(None)
+                ct.append(None)
+                pids.append("")
+                prots.append("")
+                gids.append("")
+                gnames.append("")
+            else:
+                sn.append(hit[0])
+                sc.append(hit[1])
+                nt.append(hit[2])
+                ct.append(hit[3])
+                pids.append(hit[4])
+                prots.append(hit[5])
+                gids.append(hit[6])
+                gnames.append(hit[7])
+        return sn, sc, nt, ct, pids, prots, gids, gnames
+
+
+def _deterministic_split_for_group(
+    group_key: str,
+    *,
+    split_fractions: tuple[float, float, float] = (0.8, 0.1, 0.1),
+    seed: str = "hitlist-training-corpus-v1",
+) -> str:
+    train_frac, val_frac, _ = split_fractions
+    digest = hashlib.sha256(f"{seed}:{group_key}".encode()).digest()
+    bucket = int.from_bytes(digest[:8], "big") / float(1 << 64)
+    if bucket < train_frac:
+        return "train"
+    if bucket < train_frac + val_frac:
+        return "validation"
+    return "test"
+
+
 def _run_training_export(
     *,
     src_corpus: Path,
@@ -2148,6 +2570,8 @@ def _run_training_export(
     mhc_catalog: Any | None,
     explicit_raw_dataset: bool = False,
     allow_tcell_cache_fallback: bool = False,
+    split_fractions: tuple[float, float, float] = (0.8, 0.1, 0.1),
+    seed: str = "hitlist-training-corpus-v1",
 ) -> dict[str, Any]:
     # Resolve optional raw dataset directory for PMID -> reference_year enrichment
     if raw_dataset_dir is None:
@@ -2176,6 +2600,8 @@ def _run_training_export(
     ]
     if resolved_tcell is not None:
         allele_sources.append((resolved_tcell, "mhc_allele_set"))
+        allele_sources.append((resolved_tcell, "mhc_allele"))
+        allele_sources.append((resolved_tcell, "host_mhc_genotype"))
     if resolved_qual_binding is not None:
         allele_sources.append((resolved_qual_binding, "mhc_allele_set"))
         allele_sources.append((resolved_qual_binding, "mhc_restriction"))
@@ -2221,23 +2647,42 @@ def _run_training_export(
     n_proteomes_rows = proteomes_table.num_rows
     del proteomes_table
 
-    # ── Shared fast lookups (reference_year, line_expression, samples, overlaps) ─
+    # ── Shared fast lookups (reference_year, line_expression, flanks, samples, overlaps) ─
     pmid_to_year = _build_reference_year_map(src_corpus, raw_dataset_dir=raw_dataset_dir)
     expr_lookup = _LineExpressionLookup(src_corpus / "line_expression.parquet")
     overlap_index = _ExternalOverlapIndex(src_corpus)
+    pm_lookup_path: Path | None = src_corpus / "peptide_mappings.parquet"
+    if not pm_lookup_path.is_file():
+        if (
+            explicit_raw_dataset
+            and raw_dataset_dir is not None
+            and (raw_dataset_dir / "peptide_mappings.parquet").is_file()
+        ):
+            pm_lookup_path = raw_dataset_dir / "peptide_mappings.parquet"
+        else:
+            pm_lookup_path = None
+    flank_lookup = _PeptideFlankLookup(pm_lookup_path)
 
     samples_path = src_corpus / "samples.parquet"
     samples_df = pd.read_parquet(samples_path) if samples_path.is_file() else pd.DataFrame()
     sample_cov_by_sid, sample_cov_by_pmid = _build_sample_covariate_tables(samples_df)
     study_split_map: dict[str, str] = {}
-    if not samples_df.empty and {"study_id", "split_partition"} <= set(samples_df.columns):
-        for sid_v, sp_v in zip(
-            samples_df["study_id"].astype("string").fillna("").tolist(),
-            samples_df["split_partition"].astype("string").fillna("").tolist(),
-            strict=False,
-        ):
-            if sid_v and sp_v:
-                study_split_map.setdefault(sid_v, _normalize_split_label(sp_v))
+    pmid_split_map: dict[int, str] = {}
+    if not samples_df.empty and "split_partition" in samples_df.columns:
+        sp_col = samples_df["split_partition"].astype("string").fillna("").tolist()
+        if "study_id" in samples_df.columns:
+            for sid_v, sp_v in zip(
+                samples_df["study_id"].astype("string").fillna("").tolist(),
+                sp_col,
+                strict=False,
+            ):
+                if sid_v and sp_v:
+                    study_split_map.setdefault(sid_v, _normalize_split_label(sp_v))
+        if "pmid" in samples_df.columns:
+            for pm_v, sp_v in zip(samples_df["pmid"].tolist(), sp_col, strict=False):
+                pm_int = parse_pmid(pm_v)
+                if pm_int is not None and sp_v:
+                    pmid_split_map.setdefault(pm_int, _normalize_split_label(sp_v))
     del samples_df
 
     # ── Table 3: Stream all 12 plain-English observation modalities ───────
@@ -2315,6 +2760,11 @@ def _run_training_export(
             mhc_builder=mhc_builder,
             pmid_to_year=pmid_to_year,
             overlap_index=overlap_index,
+            flank_lookup=flank_lookup,
+            study_split_map=study_split_map,
+            pmid_split_map=pmid_split_map,
+            split_fractions=split_fractions,
+            seed=seed,
         )
         row_conservation[resolved_tcell.name] = {
             "n_input_rows": n_in,
@@ -2350,6 +2800,7 @@ def _run_training_export(
             writer=writers["bulk_proteomics"],
             pmid_to_year=pmid_to_year,
             overlap_index=overlap_index,
+            flank_lookup=flank_lookup,
         )
         row_conservation["bulk_proteomics.parquet"] = {
             "n_input_rows": n_in,
@@ -2370,6 +2821,7 @@ def _run_training_export(
             pmid_to_year=pmid_to_year,
             expr_lookup=expr_lookup,
             overlap_index=overlap_index,
+            flank_lookup=flank_lookup,
             contrast_collector=qms_contrast_records,
         )
         row_conservation["quantitative_ms.parquet"] = {
@@ -2507,7 +2959,7 @@ def _stream_ms_presentation(
             if "sample_id" in df.columns
             else [""] * n
         )
-        pmids = [_opt_int(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
+        pmids = [parse_pmid(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
         years = _resolve_years_for_chunk(
             df, pmid_to_year, study_label_col=None, dataset_id_col=None
         )
@@ -2806,7 +3258,7 @@ def _stream_binding_or_stability(
             for cat_c, rc in zip(mhc_cls_cat, raw_cls, strict=False)
         ]
 
-        pmids = [_opt_int(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
+        pmids = [parse_pmid(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
         years = _resolve_years_for_chunk(
             df, pmid_to_year, study_label_col=None, dataset_id_col=None
         )
@@ -3142,7 +3594,9 @@ def _stream_qualitative_binding(
             for cat_c, rc in zip(mhc_cls_cat, raw_cls, strict=False)
         ]
 
-        pmids = [_opt_int(v) for v in sub["pmid"].tolist()] if "pmid" in sub.columns else [None] * n
+        pmids = (
+            [parse_pmid(v) for v in sub["pmid"].tolist()] if "pmid" in sub.columns else [None] * n
+        )
         years = _resolve_years_for_chunk(
             sub, pmid_to_year, study_label_col=None, dataset_id_col=None
         )
@@ -3300,6 +3754,11 @@ def _stream_tcell_immunogenicity(
     mhc_builder: MhcCatalogBuilder,
     pmid_to_year: Mapping[int, int],
     overlap_index: _ExternalOverlapIndex,
+    flank_lookup: _PeptideFlankLookup | None = None,
+    study_split_map: Mapping[str, str] | None = None,
+    pmid_split_map: Mapping[int, str] | None = None,
+    split_fractions: tuple[float, float, float] = (0.8, 0.1, 0.1),
+    seed: str = "hitlist-training-corpus-v1",
 ) -> tuple[int, int]:
     pf = pq.ParquetFile(path)
     n_in = 0
@@ -3313,12 +3772,44 @@ def _stream_tcell_immunogenicity(
             continue
         n_in += n
 
-        aset_s = (
+        aset_raw = (
             df["mhc_allele_set"].astype("string").fillna("").str.strip()
             if "mhc_allele_set" in df.columns
             else pd.Series("", index=df.index, dtype="string")
         )
-        mhc_ids_list, mhc_res_list, mhc_cls_cat = _resolve_allele_column(aset_s, mhc_builder)
+        mallele_raw = (
+            df["mhc_allele"].astype("string").fillna("").str.strip()
+            if "mhc_allele" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        host_mhc_raw = (
+            df["host_mhc_genotype"].astype("string").fillna("").str.strip()
+            if "host_mhc_genotype" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        is_pred_l = (
+            _flag_values(df["is_predicted_restriction"])
+            if "is_predicted_restriction" in df.columns
+            else [False] * n
+        )
+        # Fallback chain: mhc_allele_set -> mhc_allele -> host_mhc_genotype (never promote predicted-only rows)
+        aset_eff = pd.Series(
+            [
+                a or m or ("" if pred is True else h)
+                for a, m, h, pred in zip(
+                    aset_raw.tolist(),
+                    mallele_raw.tolist(),
+                    host_mhc_raw.tolist(),
+                    is_pred_l,
+                    strict=False,
+                )
+            ],
+            index=df.index,
+            dtype="string",
+        )
+        mhc_ids_list, mhc_res_list, mhc_cls_cat = _resolve_allele_column(
+            aset_eff, mhc_builder, is_untyped_modality=True
+        )
         raw_cls = (
             df["mhc_class"].astype("string").fillna("").tolist()
             if "mhc_class" in df.columns
@@ -3328,16 +3819,25 @@ def _stream_tcell_immunogenicity(
                 else [""] * n
             )
         )
-        mhc_cls_final = [
-            "nonclassical"
-            if (cat_c or normalize_mhc_class_token(rc)) == "non-classical"
-            else (cat_c or normalize_mhc_class_token(rc) or "")
-            for cat_c, rc in zip(mhc_cls_cat, raw_cls, strict=False)
-        ]
+        corec_list = (
+            df["coreceptor"].astype("string").fillna("").tolist()
+            if "coreceptor" in df.columns
+            else [""] * n
+        )
+        mhc_cls_final: list[str] = []
+        for cat_c, rc, cr in zip(mhc_cls_cat, raw_cls, corec_list, strict=False):
+            c = cat_c or normalize_mhc_class_token(rc)
+            if not c:
+                cr_up = cr.strip().upper()
+                if cr_up == "CD8":
+                    c = "I"
+                elif cr_up == "CD4":
+                    c = "II"
+            mhc_cls_final.append("nonclassical" if c == "non-classical" else (c or ""))
 
         pmid_col = "pmid" if "pmid" in df.columns else "reference_pmid"
         pmids = (
-            [_opt_int(v) for v in df[pmid_col].tolist()] if pmid_col in df.columns else [None] * n
+            [parse_pmid(v) for v in df[pmid_col].tolist()] if pmid_col in df.columns else [None] * n
         )
         years = _resolve_years_for_chunk(
             df,
@@ -3357,17 +3857,33 @@ def _stream_tcell_immunogenicity(
         ]
         row_offset += n
 
-        splits = [
-            _normalize_split_label(v)
-            for v in (
-                df["split_partition"].tolist() if "split_partition" in df.columns else ["train"] * n
-            )
-        ]
         src_ds = (
             df["source_dataset"].astype("string").fillna("iedb_tcell").tolist()
             if "source_dataset" in df.columns
             else ["iedb_tcell"] * n
         )
+        study_ids = (
+            df["study_id"].astype("string").fillna("").tolist()
+            if "study_id" in df.columns
+            else [
+                f"pmid:{p}" if p is not None else f"dataset:{ds}"
+                for p, ds in zip(pmids, src_ds, strict=False)
+            ]
+        )
+        if "split_partition" in df.columns:
+            splits = [_normalize_split_label(v) for v in df["split_partition"].tolist()]
+        else:
+            splits = []
+            for pm, sid_v in zip(pmids, study_ids, strict=False):
+                sp_hit = (
+                    pmid_split_map.get(pm) if (pmid_split_map and pm is not None) else None
+                ) or (study_split_map.get(sid_v) if study_split_map else None)
+                if sp_hit is None:
+                    grp = f"pmid:{pm}" if pm is not None else (sid_v or "tcell")
+                    sp_hit = _deterministic_split_for_group(
+                        grp, split_fractions=split_fractions, seed=seed
+                    )
+                splits.append(sp_hit)
         bench_parts = [s.lower() if s.lower() in {"iedb", "cedar"} else s for s in src_ds]
         peps = (
             df["peptide"].astype("string").fillna("").str.strip().str.upper()
@@ -3386,24 +3902,23 @@ def _stream_tcell_immunogenicity(
             "positive" if v is True else ("negative" if v is False else "unknown") for v in tvals
         ]
 
-        study_ids = (
-            df["study_id"].astype("string").fillna("").tolist()
-            if "study_id" in df.columns
-            else [
-                f"pmid:{p}" if p is not None else f"dataset:{ds}"
-                for p, ds in zip(pmids, src_ds, strict=False)
-            ]
-        )
-        deliv_raw = (
+        deliv_primary = (
             df["antigen_delivery"].astype("string").fillna("").tolist()
             if "antigen_delivery" in df.columns
             else [""] * n
         )
+        deliv_mode = (
+            df["antigen_delivery_mode"].astype("string").fillna("").tolist()
+            if "antigen_delivery_mode" in df.columns
+            else [""] * n
+        )
+        deliv_raw = [d1 or d2 for d1, d2 in zip(deliv_primary, deliv_mode, strict=False)]
         deliv_map = {
             "preformed_pmhc_multimer": "preformed_pmhc",
             "exogenous_peptide": "peptide",
             "whole_protein_or_organism": "protein",
             "endogenous": "endogenous",
+            "endogenous_processed": "endogenous",
         }
         deliv = [deliv_map.get(d, "unknown") for d in deliv_raw]
         fam = (
@@ -3415,6 +3930,23 @@ def _stream_tcell_immunogenicity(
                 else ["tcell_immunogenicity"] * n
             )
         )
+        sp_ant = [
+            _normalize_species_clean(v)
+            for v in (
+                df["epitope_source_organism"].tolist()
+                if "epitope_source_organism" in df.columns
+                else [""] * n
+            )
+        ]
+        pep_list = peps.tolist()
+        if flank_lookup is not None and flank_lookup.ready:
+            f_sn, f_sc, f_nt, f_ct, f_pid, f_prot, f_gid, f_gname = flank_lookup.lookup_batch(
+                pep_list, sp_ant
+            )
+        else:
+            f_sn, f_sc = [""] * n, [""] * n
+            f_nt, f_ct = [None] * n, [None] * n
+            f_pid, f_prot, f_gid, f_gname = [""] * n, [""] * n, [""] * n, [""] * n
         cols: dict[str, Any] = {
             "observation_id": obs_ids,
             "modality": ["tcell_and_tcr"] * n,
@@ -3433,13 +3965,21 @@ def _stream_tcell_immunogenicity(
             else ex_ids,
             "split": splits,
             "unseen_study_val": [s == "validation" for s in splits],
-            "peptide": peps.tolist(),
+            "peptide": pep_list,
             "wt_peptide": df["wt_peptide"].astype("string").fillna("").tolist()
             if "wt_peptide" in df.columns
             else [""] * n,
-            "peptide_proforma": [p.upper() if p else "" for p in peps.tolist()],
+            "peptide_proforma": [p.upper() if p else "" for p in pep_list],
             "peptide_modifications": [""] * n,
-            "has_ptm": [False if p else None for p in peps.tolist()],
+            "has_ptm": [False if p else None for p in pep_list],
+            "source_n": f_sn,
+            "source_c": f_sc,
+            "n_terminus": f_nt,
+            "c_terminus": f_ct,
+            "proteome_id": f_pid,
+            "source_protein": f_prot,
+            "gene_id": f_gid,
+            "gene_name": f_gname,
             "mhc_ids": mhc_ids_list,
             "mhc_class": mhc_cls_final,
             "mhc_resolution_status": mhc_res_list,
@@ -3456,14 +3996,7 @@ def _stream_tcell_immunogenicity(
                 _normalize_species_clean(v)
                 for v in (df["mhc_species"].tolist() if "mhc_species" in df.columns else [""] * n)
             ],
-            "species_antigen": [
-                _normalize_species_clean(v)
-                for v in (
-                    df["epitope_source_organism"].tolist()
-                    if "epitope_source_organism" in df.columns
-                    else [""] * n
-                )
-            ],
+            "species_antigen": sp_ant,
             "assay_preparation": [
                 "purified" if d == "preformed_pmhc" else "cellular" for d in deliv
             ],
@@ -3589,7 +4122,7 @@ def _stream_processing_assays(
             for cat_c, rc in zip(mhc_cls_cat, raw_cls, strict=False)
         ]
 
-        pmids = [_opt_int(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
+        pmids = [parse_pmid(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
         years = _resolve_years_for_chunk(df, pmid_to_year)
         rec_ids = (
             df["assay_record_id"].astype("string").fillna("").tolist()
@@ -3768,10 +4301,10 @@ def _stream_processing_assays(
             "has_ptm": pa_has_ptm,
             "source_n": nf_list,
             "source_c": cf_list,
-            "n_terminus": df["is_substrate_n_term"].tolist()
+            "n_terminus": _flag_values(df["is_substrate_n_term"])
             if "is_substrate_n_term" in df.columns
             else [None] * n,
-            "c_terminus": df["is_substrate_c_term"].tolist()
+            "c_terminus": _flag_values(df["is_substrate_c_term"])
             if "is_substrate_c_term" in df.columns
             else [None] * n,
             "proteome_id": substrate_proteomes,
@@ -3902,6 +4435,17 @@ def _stream_processing_assays(
                     "value": [
                         None if math.isnan(float(vals[i])) else float(vals[i]) for i in idx_c
                     ],
+                    "lod_value": [
+                        None
+                        if (cols["lod_value"][i] is None or math.isnan(float(cols["lod_value"][i])))
+                        else float(cols["lod_value"][i])
+                        for i in idx_c
+                    ],
+                    "value_status": [cols["value_status"][i] for i in idx_c],
+                    "source_n": [cols["source_n"][i] for i in idx_c],
+                    "source_c": [cols["source_c"][i] for i in idx_c],
+                    "n_terminus": [cols["n_terminus"][i] for i in idx_c],
+                    "c_terminus": [cols["c_terminus"][i] for i in idx_c],
                     "log2_fc_vs_control": (
                         pd.to_numeric(df["log2_fc_vs_control"], errors="coerce")
                         .iloc[idx_c]
@@ -3924,6 +4468,7 @@ def _stream_bulk_proteomics(
     writer: _ModalityStreamWriter,
     pmid_to_year: Mapping[int, int],
     overlap_index: _ExternalOverlapIndex,
+    flank_lookup: _PeptideFlankLookup | None = None,
 ) -> tuple[int, int]:
     pf = pq.ParquetFile(path)
     n_in = 0
@@ -3947,7 +4492,7 @@ def _stream_bulk_proteomics(
             if "granularity" in df.columns
             else ["peptide"] * n
         )
-        pmids = [_opt_int(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
+        pmids = [parse_pmid(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
         years = _resolve_years_for_chunk(
             df, pmid_to_year, study_label_col="study_label", dataset_id_col="source"
         )
@@ -3978,22 +4523,71 @@ def _stream_bulk_proteomics(
             if "abundance_percentile" in df.columns
             else np.full(n, np.nan, dtype=np.float64)
         )
-
-        vals = np.where(
-            np.array([g == "peptide" for g in gran], dtype=bool),
-            1.0,
-            np.where(~np.isnan(log2_int), log2_int, np.where(~np.isnan(log2_norm), log2_norm, pct)),
+        src_vstat_l = (
+            df["value_status"].astype("string").fillna("").str.strip().str.lower().tolist()
+            if "value_status" in df.columns
+            else [""] * n
         )
-        units = [
-            "binary"
-            if g == "peptide"
+        src_qual_l = (
+            df["qualifier"].astype("string").fillna("").str.strip().tolist()
+            if "qualifier" in df.columns
             else (
-                "log2_intensity"
-                if not math.isnan(float(li))
-                else ("abundance_log2_normalized" if not math.isnan(float(ln)) else "percentile")
+                df["measurement_inequality"].astype("string").fillna("").str.strip().tolist()
+                if "measurement_inequality" in df.columns
+                else [""] * n
             )
-            for g, li, ln in zip(gran, log2_int, log2_norm, strict=False)
-        ]
+        )
+
+        vals_arr = np.full(n, np.nan, dtype=np.float64)
+        units: list[str] = []
+        quals: list[str] = []
+        vstats: list[str] = []
+        is_blod: list[bool] = []
+        for i in range(n):
+            sv = src_vstat_l[i]
+            sq = src_qual_l[i]
+            if gran[i] == "peptide":
+                if sv in _UNOBSERVED_CONTRAST_STATUSES:
+                    units.append("")
+                    quals.append("")
+                    vstats.append(sv)
+                    is_blod.append(sv in {"below_lod", "below_lloq"})
+                else:
+                    vals_arr[i] = 1.0
+                    units.append("binary")
+                    quals.append(sq or "=")
+                    vstats.append(sv or "observed")
+                    is_blod.append(False)
+            else:
+                li = float(log2_int[i])
+                ln = float(log2_norm[i])
+                pv = float(pct[i])
+                if math.isfinite(li):
+                    vals_arr[i] = li
+                    units.append("log2_intensity")
+                    quals.append(sq or "=")
+                    vstats.append(sv or "observed")
+                    is_blod.append(sv in {"below_lod", "below_lloq"})
+                elif math.isfinite(ln):
+                    vals_arr[i] = ln
+                    units.append("abundance_log2_normalized")
+                    quals.append(sq or "=")
+                    vstats.append(sv or "observed")
+                    is_blod.append(sv in {"below_lod", "below_lloq"})
+                elif math.isfinite(pv):
+                    vals_arr[i] = pv
+                    units.append("percentile")
+                    quals.append(sq or "=")
+                    vstats.append(sv or "observed")
+                    is_blod.append(sv in {"below_lod", "below_lloq"})
+                else:
+                    # Unavailable abundance across all scales (#1756): never fabricate observed/exact/percentile.
+                    units.append("")
+                    quals.append("")
+                    eff_vs = sv if (sv and sv != "observed") else "missing"
+                    vstats.append(eff_vs)
+                    is_blod.append(eff_vs in {"below_lod", "below_lloq"})
+        vals = vals_arr
         endpoints = [
             "bulk_peptide_detection" if g == "peptide" else "bulk_protein_abundance" for g in gran
         ]
@@ -4051,6 +4645,33 @@ def _stream_bulk_proteomics(
             ms_axes["ms_rescoring_method"].append(normalize_ms_rescoring_method(se))
             ms_axes["ms_id_evidence"].append("msms_direct")
 
+        pep_list = peps.tolist()
+        raw_prot = (
+            df["uniprot_acc"].astype("string").fillna("").tolist()
+            if "uniprot_acc" in df.columns
+            else [""] * n
+        )
+        raw_gname = (
+            df["gene_name"].astype("string").fillna("").tolist()
+            if "gene_name" in df.columns
+            else (
+                df["gene_symbol"].astype("string").fillna("").tolist()
+                if "gene_symbol" in df.columns
+                else [""] * n
+            )
+        )
+        if flank_lookup is not None and flank_lookup.ready:
+            f_sn, f_sc, f_nt, f_ct, f_pid, f_prot, f_gid, f_gname = flank_lookup.lookup_batch(
+                pep_list, sp_vals
+            )
+            prot_out = [p or fp for p, fp in zip(raw_prot, f_prot, strict=False)]
+            gname_out = [g or fg for g, fg in zip(raw_gname, f_gname, strict=False)]
+        else:
+            f_sn, f_sc = [""] * n, [""] * n
+            f_nt, f_ct = [None] * n, [None] * n
+            f_pid, f_gid = [""] * n, [""] * n
+            prot_out, gname_out = raw_prot, raw_gname
+
         cols: dict[str, Any] = {
             "observation_id": obs_ids,
             "modality": ["bulk_proteomics"] * n,
@@ -4067,24 +4688,26 @@ def _stream_bulk_proteomics(
             "source_record_id": obs_ids,
             "split": splits,
             "unseen_study_val": [split == "validation" for split in splits],
-            "peptide": peps.tolist(),
-            "peptide_proforma": [p.upper() if p else "" for p in peps.tolist()],
+            "peptide": pep_list,
+            "peptide_proforma": [p.upper() if p else "" for p in pep_list],
             "peptide_modifications": [""] * n,
             "has_ptm": [None] * n,
-            "source_protein": df["uniprot_acc"].astype("string").fillna("").tolist()
-            if "uniprot_acc" in df.columns
-            else [""] * n,
-            "gene_name": df["gene_name"].astype("string").fillna("").tolist()
-            if "gene_name" in df.columns
-            else [""] * n,
+            "source_n": f_sn,
+            "source_c": f_sc,
+            "n_terminus": f_nt,
+            "c_terminus": f_ct,
+            "proteome_id": f_pid,
+            "source_protein": prot_out,
+            "gene_id": f_gid,
+            "gene_name": gname_out,
             "mhc_ids": [[] for _ in range(n)],
             "mhc_class": [""] * n,
             "mhc_resolution_status": ["untyped_mhc"] * n,
             "value": vals,
-            "qualifier": ["="] * n,
+            "qualifier": quals,
             "unit": units,
-            "value_status": ["observed"] * n,
-            "is_below_lod": [False] * n,
+            "value_status": vstats,
+            "is_below_lod": is_blod,
             "species_apc": sp_vals,
             "species_mhc": [""] * n,
             "species_antigen": sp_vals,
@@ -4133,6 +4756,7 @@ def _stream_quantitative_ms(
     pmid_to_year: Mapping[int, int],
     expr_lookup: _LineExpressionLookup,
     overlap_index: _ExternalOverlapIndex,
+    flank_lookup: _PeptideFlankLookup | None = None,
     contrast_collector: list[pd.DataFrame],
 ) -> tuple[int, int, int, int]:
     """Stream 100% of ``quantitative_ms.parquet`` into abundance + RT + IM (zero caps)."""
@@ -4193,7 +4817,7 @@ def _stream_quantitative_ms(
             for cat_c, rc in zip(mhc_cls_cat, raw_cls, strict=False)
         ]
 
-        pmids = [_opt_int(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
+        pmids = [parse_pmid(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
         years = _resolve_years_for_chunk(df, pmid_to_year)
         mids = (
             df["measurement_id"].astype("string").fillna("").tolist()
@@ -4479,6 +5103,43 @@ def _stream_quantitative_ms(
             qm if (qm and qm != "unknown") else mk for qm, mk in zip(qmetric, mkind, strict=False)
         ]
 
+        sp_apc_qms = [
+            _normalize_species_clean(v)
+            for v in (df["organism_name"].tolist() if "organism_name" in df.columns else [""] * n)
+        ]
+        sp_mhc_qms = [
+            _normalize_species_clean(v)
+            for v in (df["mhc_species"].tolist() if "mhc_species" in df.columns else [""] * n)
+        ]
+        sp_ant_qms = [
+            _normalize_species_clean(v)
+            for v in (
+                df["source_organism"].tolist() if "source_organism" in df.columns else [""] * n
+            )
+        ]
+        sp_flank_qms = [
+            a or m or c for a, m, c in zip(sp_ant_qms, sp_mhc_qms, sp_apc_qms, strict=False)
+        ]
+        raw_src_prot = (
+            df["parent_protein_raw"].astype("string").fillna("").tolist()
+            if "parent_protein_raw" in df.columns
+            else [""] * n
+        )
+        raw_gid_l = gene_id_s.tolist()
+        raw_gname_l = gene_name_s.tolist()
+        if flank_lookup is not None and flank_lookup.ready:
+            f_sn, f_sc, f_nt, f_ct, f_pid, f_prot, f_gid, f_gname = flank_lookup.lookup_batch(
+                qms_pep_list, sp_flank_qms
+            )
+            qms_prot = [p or fp for p, fp in zip(raw_src_prot, f_prot, strict=False)]
+            qms_gid = [g or fg for g, fg in zip(raw_gid_l, f_gid, strict=False)]
+            qms_gname = [g or fg for g, fg in zip(raw_gname_l, f_gname, strict=False)]
+        else:
+            f_sn, f_sc = [""] * n, [""] * n
+            f_nt, f_ct = [None] * n, [None] * n
+            f_pid = [""] * n
+            qms_prot, qms_gid, qms_gname = raw_src_prot, raw_gid_l, raw_gname_l
+
         cols: dict[str, Any] = {
             "observation_id": obs_ids,
             "modality": ["quantitative_ms_abundance"] * n,
@@ -4501,11 +5162,14 @@ def _stream_quantitative_ms(
             "peptide_proforma": qms_proforma,
             "peptide_modifications": ptm_str,
             "has_ptm": has_ptm,
-            "source_protein": df["parent_protein_raw"].astype("string").fillna("").tolist()
-            if "parent_protein_raw" in df.columns
-            else [""] * n,
-            "gene_id": gene_id_s.tolist(),
-            "gene_name": gene_name_s.tolist(),
+            "source_n": f_sn,
+            "source_c": f_sc,
+            "n_terminus": f_nt,
+            "c_terminus": f_ct,
+            "proteome_id": f_pid,
+            "source_protein": qms_prot,
+            "gene_id": qms_gid,
+            "gene_name": qms_gname,
             "line_key": line_key_s.tolist(),
             "parent_line_key": parent_lk_s.tolist(),
             "source_log2_tpm": log2_tpm_arr,
@@ -4523,22 +5187,9 @@ def _stream_quantitative_ms(
             "is_below_lod": is_lod,
             "lod_value": lod_vals,
             "precursor_charge": charges,
-            "species_apc": [
-                _normalize_species_clean(v)
-                for v in (
-                    df["organism_name"].tolist() if "organism_name" in df.columns else [""] * n
-                )
-            ],
-            "species_mhc": [
-                _normalize_species_clean(v)
-                for v in (df["mhc_species"].tolist() if "mhc_species" in df.columns else [""] * n)
-            ],
-            "species_antigen": [
-                _normalize_species_clean(v)
-                for v in (
-                    df["source_organism"].tolist() if "source_organism" in df.columns else [""] * n
-                )
-            ],
+            "species_apc": sp_apc_qms,
+            "species_mhc": sp_mhc_qms,
+            "species_antigen": sp_ant_qms,
             "assay_preparation": ["cellular"] * n,
             "assay_mechanism": ["mass_spectrometry"] * n,
             "assay_detector": ["lc_ms_ms"] * n,
@@ -4663,6 +5314,15 @@ def _stream_quantitative_ms(
                     "value": [
                         None if math.isnan(float(vals[i])) else float(vals[i]) for i in idx_c
                     ],
+                    "lod_value": [
+                        None if math.isnan(float(lod_vals[i])) else float(lod_vals[i])
+                        for i in idx_c
+                    ],
+                    "value_status": [vstat_l[i] for i in idx_c],
+                    "source_n": [f_sn[i] for i in idx_c],
+                    "source_c": [f_sc[i] for i in idx_c],
+                    "n_terminus": [f_nt[i] for i in idx_c],
+                    "c_terminus": [f_ct[i] for i in idx_c],
                     "log2_fc_vs_control": (
                         pd.to_numeric(df["log2_fc_vs_control"], errors="coerce")
                         .iloc[idx_c]
@@ -4804,6 +5464,7 @@ def verify_training_export(export_dir: str | Path) -> dict[str, Any]:
             ctr_path,
             columns=[
                 "contrast_type",
+                "fc_censor_status",
                 "obs_id_a",
                 "obs_id_b",
                 "mhc_ids",
@@ -4816,6 +5477,13 @@ def verify_training_export(export_dir: str | Path) -> dict[str, Any]:
         if bad_types:
             raise ValueError(
                 f"contrasts.parquet contains invalid contrast_type: {sorted(bad_types)}"
+            )
+        bad_censor = (
+            set(pc.unique(ctr_tbl["fc_censor_status"]).to_pylist()) - FC_CENSOR_STATUS_VALUES
+        )
+        if bad_censor:
+            raise ValueError(
+                f"contrasts.parquet contains invalid fc_censor_status: {sorted(bad_censor)}"
             )
         bad_splits = set(pc.unique(ctr_tbl["split"]).to_pylist()) - SPLIT_VALUES
         if bad_splits:

@@ -47,7 +47,7 @@ import pyarrow.parquet as pq
 pc: Any = _pa_compute
 
 FORMAT_NAME: str = "hitlist-release-v2"
-SCHEMA_VERSION: int = 3
+SCHEMA_VERSION: int = 4
 
 DIMENSION_TABLES: tuple[str, ...] = (
     "mhc.parquet",
@@ -105,6 +105,10 @@ CONTRAST_TYPE_VALUES: frozenset[str] = frozenset(
         "proteasome_isoform",
         "erap_allotype",
     }
+)
+
+FC_CENSOR_STATUS_VALUES: frozenset[str] = frozenset(
+    {"exact", "left_censored", "right_censored", "both_missing"}
 )
 
 # ── 5 Reference / Dimension Table Schemas ────────────────────────────────────
@@ -356,6 +360,8 @@ CONTRASTS_SCHEMA: pa.Schema = pa.schema(
         pa.field("value_b", pa.float64(), nullable=True),
         pa.field("delta_value", pa.float32(), nullable=True),
         pa.field("delta_unit", pa.string(), nullable=False),
+        pa.field("fc_censor_status", pa.string(), nullable=False),
+        pa.field("target_log2_fc", pa.float32(), nullable=True),
         pa.field("p_value", pa.float32(), nullable=True),
         pa.field("q_value", pa.float32(), nullable=True),
     ]
@@ -709,6 +715,7 @@ def verify_release_dir(
             columns=[
                 "contrast_id",
                 "contrast_type",
+                "fc_censor_status",
                 "sample_id_a",
                 "sample_id_b",
                 "mhc_ids",
@@ -723,6 +730,12 @@ def verify_release_dir(
         bad_ctypes = set(contrasts_tbl.column("contrast_type").to_pylist()) - CONTRAST_TYPE_VALUES
         if bad_ctypes:
             raise ValueError(f"contrasts.contrast_type invalid value(s): {sorted(bad_ctypes)}")
+        bad_censor = (
+            set(pc.unique(contrasts_tbl.column("fc_censor_status")).to_pylist())
+            - FC_CENSOR_STATUS_VALUES
+        )
+        if bad_censor:
+            raise ValueError(f"contrasts.fc_censor_status invalid value(s): {sorted(bad_censor)}")
         _check_fk_int_column(
             contrasts_tbl.column("sample_id_a"), sample_ids, label="contrasts.sample_id_a"
         )

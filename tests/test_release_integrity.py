@@ -174,3 +174,44 @@ def test_provenance_and_profile_references(tmp_path):
     )
     write_release(root, tables)
     assert not open_release(root).has_provenance
+
+
+def test_replace_verified_older_schema_version_and_preflight_1775(tmp_path):
+    """#1775: write_release upgrades verified older schema_version releases; build_v2_release preflights."""
+    import json
+
+    from hitlist.v2 import build_v2_release
+
+    root = tmp_path / "release"
+    write_release(root, _sample_v2_tables())
+    manifest_path = root / "manifest.json"
+    info = json.loads(manifest_path.read_text(encoding="utf-8"))
+    info["schema_version"] = 2
+    manifest_path.write_text(json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    # Verified prior-schema release (all required tables present & SHA-256 intact) can be upgraded in place.
+    upgraded = write_release(root, _sample_v2_tables())
+    assert upgraded["schema_version"] >= 4
+    assert open_release(root, verify_hashes=True).samples.num_rows == 4
+
+    # Tampered prior-schema release must still be rejected during hash verification.
+    info = json.loads(manifest_path.read_text(encoding="utf-8"))
+    info["schema_version"] = 2
+    info["files"]["mhc.parquet"]["sha256"] = "0" * 64
+    manifest_path.write_text(json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        write_release(root, _sample_v2_tables())
+
+    # build_v2_release preflights unrelated non-empty destinations before reading sources.
+    unowned = tmp_path / "unowned"
+    unowned.mkdir()
+    (unowned / "notes.txt").write_text("keep", encoding="utf-8")
+    with pytest.raises(ValueError, match="unrelated"):
+        build_v2_release(unowned, bundle_dir=tmp_path / "nonexistent_bundle", verbose=False)
+    assert (unowned / "notes.txt").read_text(encoding="utf-8") == "keep"
+
+    # build_v2_release preflights an existing sibling writer lock before reading sources.
+    locked = tmp_path / "locked_release"
+    (tmp_path / ".locked_release.writer.lock").mkdir()
+    with pytest.raises(FileExistsError, match="writer lock"):
+        build_v2_release(locked, bundle_dir=tmp_path / "nonexistent_bundle", verbose=False)

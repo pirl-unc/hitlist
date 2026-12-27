@@ -472,6 +472,8 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 "value_b": 22.0,
                 "delta_value": -2.5,
                 "delta_unit": "log2_fc",
+                "fc_censor_status": "exact",
+                "target_log2_fc": -2.5,
                 "p_value": 0.001,
                 "q_value": 0.01,
             }
