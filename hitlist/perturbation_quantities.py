@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -53,10 +54,15 @@ def _inventory(directory):
 def fetch_perturbation_sources(cache_directory=None, *, force=False, verbose=True):
     """Fetch the two checksum-pinned originals through Hitlist/datacache.
 
+    Tries ``source_url`` first and falls back to any checksum-pinned
+    ``mirror_urls`` (e.g. NCBI PMC Open Access S3 for PMC7265461 when
+    ``static-content.springer.com`` returns HTTP 503, #1779).
+
     The returned basename/path mapping can be passed as ``assets`` when building
     a package. Neither original workbook is edited or recalculated.
     """
     from .downloads import data_dir, download_to_file
+    from .errors import DownloadError, InsufficientSpaceError, OfflineError
 
     directory = (
         Path(cache_directory)
@@ -71,14 +77,29 @@ def fetch_perturbation_sources(cache_directory=None, *, force=False, verbose=Tru
         _space(directory)
         path = directory / asset["filename"]
         check_cache_path(directory, path)
-        result[asset["filename"]] = download_to_file(
-            asset["source_url"],
-            path,
-            force=force,
-            verbose=verbose,
-            expected_sha256=asset["sha256"],
-            expected_size=asset["size_bytes"],
-        )
+        urls = [asset["source_url"], *asset.get("mirror_urls", ())]
+        for idx, url in enumerate(urls):
+            try:
+                result[asset["filename"]] = download_to_file(
+                    url,
+                    path,
+                    force=force,
+                    verbose=verbose,
+                    expected_sha256=asset["sha256"],
+                    expected_size=asset["size_bytes"],
+                )
+                break
+            except (OfflineError, InsufficientSpaceError):
+                raise
+            except DownloadError as exc:
+                if idx + 1 >= len(urls):
+                    raise
+                if verbose:
+                    print(
+                        f"  [{asset['filename']}] primary source unavailable ({exc}); "
+                        f"falling back to checksum-pinned mirror {urls[idx + 1]}",
+                        file=sys.stderr,
+                    )
     return result
 
 

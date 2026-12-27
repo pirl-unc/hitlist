@@ -143,6 +143,7 @@ def _base_external_row(
     source_reference_id: str,
     reference_pmid: str,
     study_group_id: str,
+    reference_year: int | None = None,
 ) -> dict[str, Any]:
     qual = "Positive" if target_value else "Negative"
     ordinal_label = "Positive-Ungraded" if target_value else "Negative"
@@ -234,6 +235,7 @@ def _base_external_row(
         "source_dataset": source_dataset,
         "source_reference_id": source_reference_id,
         "reference_pmid": reference_pmid,
+        "reference_year": reference_year,
         "study_group_id": study_group_id,
         "cedar_present": False,
     }
@@ -401,6 +403,7 @@ def iter_improve_2024_rows(
             source_dataset=dataset_label,
             source_reference_id=ref_iri,
             reference_pmid=pmid_str,
+            reference_year=2024,
             study_group_id=f"pmid:{pmid_str}",
         )
 
@@ -517,6 +520,7 @@ def iter_jci_2024_mcc_rows(
                 source_dataset=dataset_label,
                 source_reference_id=ref_iri,
                 reference_pmid=pmid_str,
+                reference_year=2024,
                 study_group_id=f"pmid:{pmid_str}",
             )
     finally:
@@ -642,6 +646,7 @@ def iter_gartner_2021_rows(
                     source_dataset=dataset_label,
                     source_reference_id=ref_iri,
                     reference_pmid=pmid_str,
+                    reference_year=2021,
                     study_group_id=f"pmid:{pmid_str}",
                 )
 

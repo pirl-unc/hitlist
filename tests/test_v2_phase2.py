@@ -845,10 +845,10 @@ def test_build_v2_release_end_to_end(tmp_path: Path) -> None:
     assert rec.num_rows == 2
     assert set(rec.column("receptor_family").to_pylist()) == {"tcr", "nkg2a_cd94"}
 
-    # 9. contrasts: ERAP1 KO (apc_perturbation) + DIA-vs-DDA + HLA-DM (dm_editing) = 3 pairs
-    ctrs = rel.contrasts()
+    # 9. paired_comparisons: ERAP1 KO (apc_perturbation) + DIA-vs-DDA + HLA-DM (dm_editing) = 3 pairs
+    ctrs = rel.paired_comparisons()
     assert ctrs.num_rows == 3
-    assert set(ctrs.column("contrast_type").to_pylist()) == {
+    assert set(ctrs.column("comparison_type").to_pylist()) == {
         "apc_perturbation",
         "dia_vs_dda",
         "dm_editing",
@@ -943,8 +943,8 @@ def test_cli_build_release_smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     verify_release_dir(out_dir, check_hashes=True, check_foreign_keys=True)
 
 
-def test_contrasts_projection_with_sample_ids_1749(tmp_path: Path) -> None:
-    """#1749: projecting non-ID columns on contrasts.parquet preserves sample_id_{a,b} filtering."""
+def test_paired_comparisons_projection_with_sample_ids_1749(tmp_path: Path) -> None:
+    """#1749: projecting non-ID columns on paired_comparisons.parquet preserves sample_id_{a,b} filtering."""
     src = _build_synthetic_sources(tmp_path / "in_1749")
     out_dir = tmp_path / "rel_1749"
     build_v2_release(
@@ -959,14 +959,16 @@ def test_contrasts_projection_with_sample_ids_1749(tmp_path: Path) -> None:
         verbose=False,
     )
     rel = hitlist.open_release(out_dir)
-    all_c = rel.contrasts()
+    all_c = rel.paired_comparisons()
     assert all_c.num_rows >= 2
     first_pair = [
         int(all_c.column("sample_id_a")[0].as_py()),
         int(all_c.column("sample_id_b")[0].as_py()),
     ]
-    projected = rel.contrasts(sample_ids=first_pair, columns=["contrast_type", "delta_value"])
-    assert projected.column_names == ["contrast_type", "delta_value"]
+    projected = rel.paired_comparisons(
+        sample_ids=first_pair, columns=["comparison_type", "delta_value"]
+    )
+    assert projected.column_names == ["comparison_type", "delta_value"]
     assert projected.num_rows >= 1
 
 
@@ -1273,6 +1275,7 @@ def test_v2_alkylation_tcell_pmid_and_contrast_censoring_1757_1771(tmp_path: Pat
                 "reported_mhc_class": "",
                 "coreceptor": "CD8",
                 "reference_pmid": "990178",
+                "reference_year": 2024,
                 "is_predicted_restriction": False,
             },
             {
@@ -1284,6 +1287,7 @@ def test_v2_alkylation_tcell_pmid_and_contrast_censoring_1757_1771(tmp_path: Pat
                 "reported_mhc_class": "",
                 "coreceptor": "CD4",
                 "reference_pmid": "990179",
+                "source_dataset": "IMPROVE_2024",
                 "is_predicted_restriction": True,
             },
         ]
@@ -1300,7 +1304,7 @@ def test_v2_alkylation_tcell_pmid_and_contrast_censoring_1757_1771(tmp_path: Pat
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 4
+    assert manifest["schema_version"] == 5
     rel = hitlist.open_release(out_dir, verify_hashes=True)
     s_df = rel.samples.to_pandas()
     qms_s = s_df[s_df["dataset_id"] == "ds_ko"]
@@ -1310,8 +1314,487 @@ def test_v2_alkylation_tcell_pmid_and_contrast_censoring_1757_1771(tmp_path: Pat
     assert "preformed_pmhc_multimer" in set(tc_s["delivery_mode"].tolist())
     assert set(tc_s["mhc_class"].tolist()) == {"I", "II"}
     assert set(tc_s["has_predicted_restriction"].tolist()) == {False, True}
+    # #1780: explicit reference_year and source_dataset fallback year both propagate to samples.
+    assert set(tc_s["reference_year"].dropna().astype(int).tolist()) == {2024}
+    assert tc_s["reference_year"].isna().sum() == 0
 
-    (ctr,) = rel.contrasts().to_pylist()
+    (ctr,) = rel.paired_comparisons().to_pylist()
     assert ctr["fc_censor_status"] == "left_censored"
     assert ctr["delta_unit"] == "presence_delta"
     assert ctr["target_log2_fc"] == pytest.approx(-6.643856, rel=1e-4)
+
+
+def test_v2_expression_coverage_provenance_and_bulk_normalization_1778(tmp_path: Path) -> None:
+    """#1778 Phase 1: expression resolution, bulk normalization/filtering, IFNg demotion & safety guards."""
+    bundle = tmp_path / "bundle_1778"
+    bundle.mkdir()
+
+    # 1. line_expression.parquet with DepMap RNA + packaged/study RNA priority + GTEx Whole Blood
+    pd.DataFrame(
+        [
+            {
+                "line_key": "JURKAT",
+                "granularity": "gene",
+                "backend": "depmap_rna",
+                "source_id": "DepMap_24Q4_gene",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 20.0,
+                "log2_tpm": 4.39,
+            },
+            {
+                "line_key": "K562",
+                "granularity": "gene",
+                "backend": "depmap_rna",
+                "source_id": "DepMap_24Q4_gene",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 15.0,
+                "log2_tpm": 4.0,
+            },
+            {
+                "line_key": "K562",
+                "granularity": "gene",
+                "backend": "study_rnaseq",
+                "source_id": "study_k562",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 18.0,
+                "log2_tpm": 4.25,
+            },
+            {
+                "line_key": "GTEx:Whole Blood",
+                "granularity": "gene",
+                "backend": "gtex_rnaseq",
+                "source_id": "GTEx_v8_tissue_median_gene",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 12.0,
+                "log2_tpm": 3.7,
+            },
+        ]
+    ).to_parquet(bundle / "line_expression.parquet", index=False)
+
+    # 2. bulk_proteomics.parquet: unnormalized names (Jurkat, MDA-MB-231, THP-1) + non-human & perturbed excluded
+    pd.DataFrame(
+        [
+            {
+                "granularity": "protein",
+                "source": "Bekker-Jensen_2017",
+                "pmid": 28601559,
+                "study_label": "Bekker-Jensen_2017",
+                "species": "Homo sapiens",
+                "cell_line_name": "Jurkat",
+                "sample_label": "Jurkat",
+                "perturbation": "",
+                "peptide": "",
+                "gene_symbol": "TP53",
+                "uniprot_acc": "P04637",
+                "log2_intensity": 25.0,
+            },
+            {
+                "granularity": "protein",
+                "source": "CCLE_Nusinow_2020",
+                "pmid": 31978347,
+                "study_label": "CCLE_Nusinow_2020",
+                "species": "Homo sapiens",
+                "cell_line_name": "MDA-MB-231",
+                "sample_label": "MDA-MB-231",
+                "perturbation": "none",
+                "peptide": "",
+                "gene_symbol": "TP53",
+                "uniprot_acc": "P04637",
+                "log2_intensity": 22.0,
+            },
+            {
+                "granularity": "protein",
+                "source": "CCLE_Nusinow_2020",
+                "pmid": 31978347,
+                "study_label": "CCLE_Nusinow_2020",
+                "species": "Homo sapiens",
+                "cell_line_name": "THP-1",
+                "sample_label": "THP-1",
+                "perturbation": "untreated",
+                "peptide": "",
+                "gene_symbol": "TP53",
+                "uniprot_acc": "P04637",
+                "log2_intensity": 21.0,
+            },
+            {
+                "granularity": "protein",
+                "source": "NonHuman_2024",
+                "pmid": 39000001,
+                "study_label": "NonHuman_2024",
+                "species": "Mus musculus",
+                "cell_line_name": "EL4",
+                "sample_label": "EL4",
+                "perturbation": "",
+                "peptide": "",
+                "gene_symbol": "Trp53",
+                "uniprot_acc": "P02340",
+                "log2_intensity": 19.0,
+            },
+            {
+                "granularity": "protein",
+                "source": "Perturbed_2024",
+                "pmid": 39000002,
+                "study_label": "Perturbed_2024",
+                "species": "Homo sapiens",
+                "cell_line_name": "A375",
+                "sample_label": "A375_IFNG",
+                "perturbation": "IFNG",
+                "peptide": "",
+                "gene_symbol": "TP53",
+                "uniprot_acc": "P04637",
+                "log2_intensity": 24.0,
+            },
+            {
+                "granularity": "peptide",
+                "source": "Bekker-Jensen_2017",
+                "pmid": 28601559,
+                "study_label": "Bekker-Jensen_2017",
+                "species": "Homo sapiens",
+                "cell_line_name": "MDA-MB-231",
+                "sample_label": "MDA-MB-231",
+                "perturbation": "untreated",
+                "peptide": "SLYNTVATL",
+                "gene_symbol": "TP53",
+                "uniprot_acc": "P04637",
+                "log2_intensity": 26.0,
+            },
+        ]
+    ).to_parquet(bundle / "bulk_proteomics.parquet", index=False)
+
+    # 3. Bundle MS samples: IFNg-stimulated K562 (demotes 1->2), unlinked blood (recovers GTEx Tier 5),
+    #    THP-1 with source_tissue="blood" (exact bulk_protein Tier 1 beats GTEx Tier 5), and Tier-0 study RNA.
+    pd.DataFrame(
+        [
+            {
+                "sample_id": "s_k562_ifng",
+                "pmid": 991001,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "cell_line_name": "K562",
+                "source_tissue": "bone marrow",
+                "line_key": "K562",
+                "expression_match_tier": 1,
+                "expression_backend": "depmap_rna",
+                "condition_cytokines": "IFNG",
+            },
+            {
+                "sample_id": "s_k562_tier0",
+                "pmid": 991002,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "cell_line_name": "K562",
+                "source_tissue": "bone marrow",
+                "line_key": "K562",
+                "expression_match_tier": 0,
+                "expression_backend": "study_rnaseq",
+                "condition_cytokines": "IFNG",
+            },
+            {
+                "sample_id": "s_blood_unlinked",
+                "pmid": 991003,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "cell_line_name": "",
+                "source_tissue": "blood",
+                "line_key": "",
+                "expression_parent_key": "",
+                "condition_cytokines": "",
+            },
+            {
+                "sample_id": "s_thp1_bulk_beats_gtex",
+                "pmid": 991004,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "cell_line_name": "THP-1",
+                "source_tissue": "blood",
+                "line_key": "",
+                "expression_parent_key": "",
+                "condition_cytokines": "",
+            },
+            {
+                "sample_id": "s_mouse_blood",
+                "pmid": 991005,
+                "source": "iedb",
+                "mhc_species": "Mus musculus",
+                "mhc_class": "I",
+                "mhc_allele_set": "",
+                "cell_line_name": "",
+                "source_tissue": "blood",
+                "line_key": "",
+                "expression_parent_key": "",
+                "condition_cytokines": "",
+            },
+        ]
+    ).to_parquet(bundle / "samples.parquet", index=False)
+
+    # 4. quantitative_ms.parquet: human Jurkat (Tier 1 RNA), Jurkat KO (Tier 2 RNA),
+    #    synthetic_ms_library (Tier 6), and mouse sample (Tier 6).
+    qms_path = tmp_path / "qms_1778.parquet"
+    pd.DataFrame(
+        [
+            {
+                "dataset_id": "ds_jurkat",
+                "pmid": 991010,
+                "species": "Homo sapiens",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "measured_pool": "hla_class_i_elution",
+                "peptide": "SLYNTVATL",
+                "cell_line_name": "Jurkat",
+                "sample_label": "Jurkat_WT",
+                "condition_id": "wt",
+                "perturbation_mode": "baseline",
+                "quantitative_value": 100.0,
+                "value_status": "observed",
+            },
+            {
+                "dataset_id": "ds_jurkat",
+                "pmid": 991010,
+                "species": "Homo sapiens",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "measured_pool": "hla_class_i_elution",
+                "peptide": "SLYNTVATL",
+                "cell_line_name": "Jurkat",
+                "sample_label": "Jurkat_KO",
+                "condition_id": "erap1_ko",
+                "perturbation_target": "ERAP1",
+                "perturbation_mode": "knockout",
+                "quantitative_value": 50.0,
+                "value_status": "observed",
+            },
+            {
+                "dataset_id": "ds_synth",
+                "pmid": 991011,
+                "species": "Homo sapiens",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "",
+                "mhc_allele_set": "",
+                "measured_pool": "matched_bulk_proteomics",
+                "processing_pathway": "synthetic_ms_library",
+                "peptide": "SLYNTVATL",
+                "cell_line_name": "Jurkat",
+                "sample_label": "Jurkat_synth",
+                "condition_id": "synth",
+                "quantitative_value": 500.0,
+                "value_status": "observed",
+            },
+            {
+                "dataset_id": "ds_mouse",
+                "pmid": 991012,
+                "species": "Mus musculus",
+                "mhc_species": "Mus musculus",
+                "mhc_class": "I",
+                "mhc_allele_set": "",
+                "measured_pool": "hla_class_i_elution",
+                "peptide": "SLYNTVATL",
+                "cell_line_name": "EL4",
+                "source_tissue": "blood",
+                "sample_label": "EL4_wt",
+                "condition_id": "wt",
+                "quantitative_value": 200.0,
+                "value_status": "observed",
+            },
+        ]
+    ).to_parquet(qms_path, index=False)
+
+    out_dir = tmp_path / "rel_1778"
+    build_v2_release(
+        out_dir,
+        bundle_dir=bundle,
+        quantitative_ms_path=qms_path,
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    rel = hitlist.open_release(out_dir, verify_hashes=True)
+
+    # Normalized human baseline bulk_protein profiles only (EL4 mouse & A375 IFNG excluded!).
+    bulk_expr_profiles = {
+        row["expression_profile_id"]
+        for row in rel.expression.to_pylist()
+        if row["modality"] == "bulk_protein"
+    }
+    assert bulk_expr_profiles == {"JURKAT", "MDAMB231", "THP1"}
+
+    by_key = {row["sample_key"]: row for row in rel.samples.to_pylist()}
+
+    # IFNg-stimulated Tier 1 bundle sample demotes to Tier 2; Tier-0 paired RNA-seq stays Tier 0.
+    assert (
+        by_key["ms:s_k562_ifng"]["expression_profile_id"],
+        by_key["ms:s_k562_ifng"]["expression_match_tier"],
+        by_key["ms:s_k562_ifng"]["expression_backend"],
+    ) == ("K562", 2, "depmap_rna")
+    assert (
+        by_key["ms:s_k562_tier0"]["expression_profile_id"],
+        by_key["ms:s_k562_tier0"]["expression_match_tier"],
+        by_key["ms:s_k562_tier0"]["expression_backend"],
+    ) == ("K562", 0, "study_rnaseq")
+
+    # Unlinked human blood bundle sample recovers GTEx:Whole Blood at Tier 5; mouse stays Tier 6.
+    assert (
+        by_key["ms:s_blood_unlinked"]["expression_profile_id"],
+        by_key["ms:s_blood_unlinked"]["expression_match_tier"],
+        by_key["ms:s_blood_unlinked"]["expression_backend"],
+    ) == ("GTEx:Whole Blood", 5, "gtex_rnaseq")
+    assert (
+        by_key["ms:s_mouse_blood"]["expression_profile_id"],
+        by_key["ms:s_mouse_blood"]["expression_match_tier"],
+        by_key["ms:s_mouse_blood"]["expression_backend"],
+    ) == ("", 6, "none")
+
+    # Exact-line bulk_protein (THP1) beats Tier-5 GTEx tissue median.
+    assert (
+        by_key["ms:s_thp1_bulk_beats_gtex"]["expression_profile_id"],
+        by_key["ms:s_thp1_bulk_beats_gtex"]["expression_match_tier"],
+        by_key["ms:s_thp1_bulk_beats_gtex"]["expression_backend"],
+    ) == ("THP1", 1, "bulk_protein")
+
+    # Bulk proteomics peptide sample with perturbation="untreated" stays Tier 1 (not falsely demoted).
+    bulk_mdamb = next(r for r in rel.samples.to_pylist() if r["dataset_id"] == "Bekker-Jensen_2017")
+    assert (
+        bulk_mdamb["expression_profile_id"],
+        bulk_mdamb["expression_match_tier"],
+        bulk_mdamb["expression_backend"],
+    ) == ("MDAMB231", 1, "bulk_protein")
+
+    # Quantitative MS samples: Jurkat WT -> Tier 1 RNA (beats bulk_protein) AND carries bulk_protein_profile_id="JURKAT",
+    # Jurkat KO -> Tier 2 RNA + bulk_protein_profile_id="JURKAT", synthetic_ms_library -> Tier 6, mouse -> Tier 6.
+    qms_rows = {r["dataset_id"] + ":" + r["perturbation_mode"]: r for r in rel.samples.to_pylist()}
+    assert (
+        qms_rows["ds_jurkat:baseline"]["expression_profile_id"],
+        qms_rows["ds_jurkat:baseline"]["expression_match_tier"],
+        qms_rows["ds_jurkat:baseline"]["expression_backend"],
+        qms_rows["ds_jurkat:baseline"]["bulk_protein_profile_id"],
+    ) == ("JURKAT", 1, "depmap_rna", "JURKAT")
+    assert (
+        qms_rows["ds_jurkat:knockout"]["expression_profile_id"],
+        qms_rows["ds_jurkat:knockout"]["expression_match_tier"],
+        qms_rows["ds_jurkat:knockout"]["expression_backend"],
+        qms_rows["ds_jurkat:knockout"]["bulk_protein_profile_id"],
+    ) == ("JURKAT", 2, "depmap_rna", "JURKAT")
+    assert (
+        qms_rows["ds_synth:"]["expression_profile_id"],
+        qms_rows["ds_synth:"]["expression_match_tier"],
+        qms_rows["ds_synth:"]["expression_backend"],
+        qms_rows["ds_synth:"]["bulk_protein_profile_id"],
+    ) == ("", 6, "none", "")
+    assert (
+        qms_rows["ds_mouse:"]["expression_profile_id"],
+        qms_rows["ds_mouse:"]["expression_match_tier"],
+        qms_rows["ds_mouse:"]["expression_backend"],
+        qms_rows["ds_mouse:"]["bulk_protein_profile_id"],
+    ) == ("", 6, "none", "")
+    assert by_key["ms:s_thp1_bulk_beats_gtex"]["bulk_protein_profile_id"] == "THP1"
+    assert bulk_mdamb["bulk_protein_profile_id"] == "MDAMB231"
+
+    # filter_sample_ids(max_expression_match_tier=...) filters cleanly across tiers.
+    tier0_ids = set(rel.filter_sample_ids(max_expression_match_tier=0).to_pylist())
+    assert tier0_ids == {by_key["ms:s_k562_tier0"]["sample_id"]}
+    tier2_ids = set(rel.filter_sample_ids(max_expression_match_tier=2).to_pylist())
+    assert by_key["ms:s_blood_unlinked"]["sample_id"] not in tier2_ids
+    assert by_key["ms:s_k562_ifng"]["sample_id"] in tier2_ids
+    assert by_key["ms:s_thp1_bulk_beats_gtex"]["sample_id"] in tier2_ids
+
+
+def test_v2_pmhc_resolution_status_and_source_paths_discovery_1782(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1782: pmhc samples separate resolved vs unresolved alleles, and _source_paths discovers cached binding archives."""
+    from hitlist import builder, downloads
+
+    # 1. Shared (pmid, method, class) binding rows with mixed resolved/unresolved alleles get separate samples.
+    bundle = tmp_path / "bundle_1782"
+    bundle.mkdir()
+    pd.DataFrame(
+        [
+            {
+                "peptide": "SLYNTVATL",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 992001,
+                "reference_year": 2020,
+                "source": "iedb",
+                "assay_method": "purified MHC/competitive/fluorescence",
+                "response_measured": "IC50",
+                "measurement_units": "nM",
+                "measurement_inequality": "=",
+                "quantitative_value": 10.0,
+                "qualitative_measurement": "Positive",
+            },
+            {
+                "peptide": "GILGFVFTL",
+                "mhc_allele_set": "HLA-A2",
+                "mhc_restriction": "HLA-A2",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 992001,
+                "reference_year": 2020,
+                "source": "iedb",
+                "assay_method": "purified MHC/competitive/fluorescence",
+                "response_measured": "IC50",
+                "measurement_units": "nM",
+                "measurement_inequality": "=",
+                "quantitative_value": 50.0,
+                "qualitative_measurement": "Positive",
+            },
+        ]
+    ).to_parquet(bundle / "binding.parquet", index=False)
+
+    out_dir = tmp_path / "rel_1782"
+    build_v2_release(
+        out_dir,
+        bundle_dir=bundle,
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    rel = hitlist.open_release(out_dir, verify_hashes=True)
+    pmhc_df = (
+        rel.pmhc_assays()
+        .to_pandas()
+        .merge(
+            rel.samples.to_pandas()[["sample_id", "mhc_resolution_status"]],
+            on="sample_id",
+        )
+    )
+    assert len(pmhc_df) == 2
+    by_pep = {row["peptide"]: row for _, row in pmhc_df.iterrows()}
+    assert len(by_pep["SLYNTVATL"]["mhc_ids"]) == 1
+    assert by_pep["SLYNTVATL"]["mhc_resolution_status"] == "resolved"
+    assert len(by_pep["GILGFVFTL"]["mhc_ids"]) == 0
+    assert by_pep["GILGFVFTL"]["mhc_resolution_status"] == "unresolved_excluded"
+
+    # 2. builder._source_paths() discovers unregistered Jappe/NetMHCIIpan archives in data_dir().
+    fake_data = tmp_path / "data_dir"
+    fake_data.mkdir()
+    jappe = fake_data / "jappe-2020-pmc7726561-supplementary.zip"
+    jappe.write_bytes(b"placeholder")
+    monkeypatch.setattr(downloads, "data_dir", lambda: fake_data)
+    monkeypatch.setattr(downloads, "get_path", lambda name: (_ for _ in ()).throw(KeyError(name)))
+    found = builder._source_paths()
+    assert found.get("jappe_2020_thermostability") == jappe

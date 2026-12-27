@@ -33,6 +33,7 @@ from .schema import (
     FORMAT_NAME,
     MS_PEPTIDES_SCHEMA,
     OPTIONAL_TABLES,
+    PRIOR_REQUIRED_TABLES_V1_TO_V4,
     REQUIRED_TABLES,
     SCHEMA_VERSION,
     TABLE_SCHEMAS,
@@ -92,8 +93,6 @@ def _validate_destination(target: Path, *, check_hashes: bool) -> dict[str, tupl
         not isinstance(info, dict)
         or info.get("format") != FORMAT_NAME
         or not isinstance(files, dict)
-        or set(files) - set(REQUIRED_TABLES) - set(OPTIONAL_TABLES)
-        or set(owned) != {"manifest.json", *files}
     ):
         raise ValueError(f"Refusing to replace unrelated directory contents in {target}")
     sv = info.get("schema_version")
@@ -101,10 +100,16 @@ def _validate_destination(target: Path, *, check_hashes: bool) -> dict[str, tupl
         raise ValueError(
             f"Unexpected schema_version {sv!r}; expected integer in 1..{SCHEMA_VERSION}"
         )
+    expected_required = REQUIRED_TABLES if sv >= 5 else PRIOR_REQUIRED_TABLES_V1_TO_V4
+    if set(files) - set(expected_required) - set(OPTIONAL_TABLES) or set(owned) != {
+        "manifest.json",
+        *files,
+    }:
+        raise ValueError(f"Refusing to replace unrelated directory contents in {target}")
     if sv == SCHEMA_VERSION:
         verify_release_dir(target, check_hashes=check_hashes, check_foreign_keys=False)
     else:
-        missing_required = [name for name in REQUIRED_TABLES if name not in files]
+        missing_required = [name for name in expected_required if name not in files]
         if missing_required:
             raise ValueError(
                 f"Refusing to replace incomplete prior-schema release in {target}: "
@@ -368,6 +373,7 @@ class HitlistRelease:
         exclude_predicted_restriction: bool = False,
         allele_set_completeness: Sequence[str] | None = None,
         fdr_tiers: Sequence[str] | None = None,
+        max_expression_match_tier: int | None = None,
     ) -> pa.Array:
         """Vectorized embargo/split filter over ``samples.parquet`` returning ``int32`` ``sample_id``s."""
         s = self.samples
@@ -450,6 +456,23 @@ class HitlistRelease:
                     value_set=pa.array(list(fdr_tiers), type=pa.string()),
                 ),
             )
+        if max_expression_match_tier is not None:
+            if (
+                isinstance(max_expression_match_tier, bool)
+                or not isinstance(max_expression_match_tier, int)
+                or not (0 <= max_expression_match_tier <= 6)
+            ):
+                raise ValueError(
+                    "max_expression_match_tier must be an integer between 0 and 6 "
+                    f"(got {max_expression_match_tier!r})"
+                )
+            mask = pc.and_(
+                mask,
+                pc.less_equal(
+                    s.column("expression_match_tier"),
+                    pa.scalar(max_expression_match_tier, type=pa.int8()),
+                ),
+            )
         return s.column("sample_id").filter(mask).combine_chunks()
 
     def read_table(
@@ -465,7 +488,7 @@ class HitlistRelease:
         if columns is not None:
             read_cols = list(columns)
             if sample_ids is not None:
-                if table_name == "contrasts.parquet":
+                if table_name == "paired_comparisons.parquet":
                     for col in ("sample_id_a", "sample_id_b"):
                         if col not in read_cols:
                             read_cols.append(col)
@@ -487,7 +510,7 @@ class HitlistRelease:
                     if isinstance(sample_ids, pa.Array)
                     else pa.array([int(x) for x in sample_ids], type=pa.int32())
                 )
-                if table_name == "contrasts.parquet":
+                if table_name == "paired_comparisons.parquet":
                     m_a = pc.is_in(tbl.column("sample_id_a"), value_set=id_arr)
                     m_b = pc.is_in(tbl.column("sample_id_b"), value_set=id_arr)
                     mask = pc.and_(m_a, m_b)
@@ -684,13 +707,14 @@ class HitlistRelease:
             exclude_overlap_flags=exclude_overlap_flags,
         )
 
-    def contrasts(
+    def paired_comparisons(
         self,
         *,
         sample_ids: pa.Array | Sequence[int] | None = None,
         columns: Sequence[str] | None = None,
     ) -> pa.Table:
-        return self.read_table("contrasts.parquet", sample_ids=sample_ids, columns=columns)
+        """Read paired within-study A-vs-B condition comparisons (KO/OE, IFNg, DIA-vs-DDA, +/-HLA-DM)."""
+        return self.read_table("paired_comparisons.parquet", sample_ids=sample_ids, columns=columns)
 
     def resolve_effective_mhc_ids(self, fact_table: pa.Table) -> pa.Array:
         """Resolve per-row MHC IDs: explicit ``fact.mhc_ids`` when non-null else ``samples.mhc_ids``."""
