@@ -25,6 +25,18 @@ def export(tmp_path, name, rows, *, group_size=None):
     return out
 
 
+def replace_claim(out, name, values):
+    """Refresh the checksum to isolate link verification from file integrity."""
+    path = out / "contrasts.parquet"
+    table = pq.read_table(path)
+    index = table.schema.get_field_index(name)
+    pq.write_table(table.set_column(index, table.schema.field(index), values), path)
+    manifest = out / "manifest.json"
+    info = json.loads(manifest.read_text())
+    info["tables"]["contrasts"].update(_file_digest(path))
+    manifest.write_text(json.dumps(info))
+
+
 def observation(name, value, **fields):
     return {
         "measurement_id": name,
@@ -100,12 +112,7 @@ def test_processing_contrasts_span_row_groups_and_verify_split(tmp_path):
             table = pq.read_table(path)
             (pair,) = table.to_pylist()
             assert (pair["value_a"], pair["value_b"]) == (2.0, 1.0)
-    index = table.schema.get_field_index("split")
-    pq.write_table(table.set_column(index, table.schema.field(index), pa.array(["test"])), path)
-    manifest = out / "manifest.json"
-    info = json.loads(manifest.read_text())
-    info["tables"]["contrasts"].update(_file_digest(path))
-    manifest.write_text(json.dumps(info))
+    replace_claim(out, "split", pa.array(["test"]))
     with pytest.raises(ValueError, match="split mismatch"):
         verify_training_export(out)
 
@@ -131,3 +138,41 @@ def test_nullable_and_required_flags(tmp_path):
     for values in ([None], ["tru"], [2]):
         with pytest.raises(ValueError):
             _dict_to_observations_table({"is_below_lod": values}, 1)
+
+
+@pytest.mark.parametrize(
+    ("other", "error"),
+    [
+        ({"study_id": "another"}, "study_id"),
+        ({"dataset_id": "another"}, "dataset_id"),
+        ({"peptide": "BBBBBBB"}, "peptide"),
+        ({"measurement_value": 99.0}, "value"),
+    ],
+)
+@pytest.mark.parametrize("side", ["a", "b"])
+def test_reassigned_endpoint_within_one_split(tmp_path, other, error, side):
+    rows = [
+        observation("control", 4.0),
+        observation("tx", 8.0, condition_id="tx", control_condition_id="control"),
+        observation("other", 8.0 if side == "a" else 4.0, condition_id="other", **other),
+    ]
+    out = export(tmp_path, "quantitative_ms", rows)
+    obs = pq.read_table(out / "observations/quantitative_ms_abundance.parquet")
+    replace_claim(out, f"obs_id_{side}", obs["observation_id"].slice(2))
+    with pytest.raises(ValueError, match=f"{error} mismatch"):
+        verify_training_export(out)
+
+
+def test_shared_control_with_null_value_and_self_link(tmp_path):
+    rows = [
+        observation("control", None),
+        observation("first", 1.0, condition_id="first", control_condition_id="control"),
+        observation("second", 2.0, condition_id="second", control_condition_id="control"),
+    ]
+    out = export(tmp_path, "quantitative_ms", rows, group_size=1)
+    contrasts = pq.read_table(out / "contrasts.parquet")
+    assert contrasts["value_b"].to_pylist() == [None, None]
+    assert len(set(contrasts["obs_id_b"].to_pylist())) == 1
+    replace_claim(out, "obs_id_a", contrasts["obs_id_b"])
+    with pytest.raises(ValueError, match="itself"):
+        verify_training_export(out)
