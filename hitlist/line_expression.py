@@ -2482,11 +2482,16 @@ def query_sample_gene_tpm(
             f"Missing sample_expression_links.parquet and samples.parquet in {root}"
         )
 
+    wanted_sids: set[str] | None = None
     if sample_ids is not None:
         wanted_sids = (
-            {str(sample_ids).strip()}
+            ({sample_ids.strip()} if sample_ids.strip() else set())
             if isinstance(sample_ids, str)
-            else {str(s).strip() for s in sample_ids if str(s).strip()}
+            else {
+                str(s).strip()
+                for s in sample_ids
+                if s is not None and not pd.isna(s) and str(s).strip()
+            }
         )
         links_df = links_df[_clean_id_series(links_df["sample_id"]).isin(wanted_sids)]
 
@@ -2518,7 +2523,7 @@ def query_sample_gene_tpm(
     return build_sample_gene_tpm_table(
         links_df,
         le_df,
-        sample_ids=sample_ids,
+        sample_ids=wanted_sids,
         gene_ids=gene_ids,
         gene_names=gene_names,
         granularity=granularity,

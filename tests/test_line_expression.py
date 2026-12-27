@@ -2073,3 +2073,75 @@ def test_hpa_v24_tissue_packaged_hek293_and_anchors(tmp_path, monkeypatch):
     lym = resolve_sample_expression_anchor("Primary biopsy", lineage_tissue="lymphoid")
     assert lym.expression_key == "HPA:lymph node"
     assert lym.source_ids == (HPA_V24_TISSUE_SOURCE_ID,)
+
+
+def test_query_sample_gene_tpm_accepts_one_shot_iterables_on_links_and_samples_fallback(tmp_path):
+    """#1758: one-shot iterables for sample_ids/gene_ids/gene_names must match list outputs."""
+    from hitlist.line_expression import SAMPLE_GENE_TPM_COLUMNS, query_sample_gene_tpm
+
+    expr_df = pd.DataFrame(
+        {
+            "line_key": ["L1", "L1", "L2"],
+            "backend": ["X", "X", "Y"],
+            "granularity": ["gene", "gene", "gene"],
+            "gene_id": ["ENSG000001.1", "ENSG000002.2", "ENSG000001.1"],
+            "gene_name": ["TP53", "MYC", "TP53"],
+            "tpm": [5.0, 12.0, 8.0],
+            "log2_tpm": [2.58, 3.70, 3.17],
+            "source_id": ["src_a", "src_a", "src_b"],
+        }
+    )
+    links_df = pd.DataFrame(
+        {
+            "sample_id": ["s1", "s2", "s3"],
+            "line_key": ["L1", "L2", "L1"],
+            "expression_backend": ["X", "Y", "X"],
+            "expression_match_tier": [1, 2, 1],
+        }
+    )
+
+    links_dir = tmp_path / "with_links"
+    links_dir.mkdir()
+    links_df.to_parquet(links_dir / "sample_expression_links.parquet", index=False)
+    expr_df.to_parquet(links_dir / "line_expression.parquet", index=False)
+
+    samples_dir = tmp_path / "samples_fallback"
+    samples_dir.mkdir()
+    links_df.to_parquet(samples_dir / "samples.parquet", index=False)
+    expr_df.to_parquet(samples_dir / "line_expression.parquet", index=False)
+
+    for root in (links_dir, samples_dir):
+        expected_two = query_sample_gene_tpm(root, sample_ids=["s1", "s2"])
+        assert len(expected_two) == 3
+        for candidate in (
+            ("s1", "s2"),
+            iter(["s1", "s2"]),
+            (sid for sid in ["s1", "s2"]),
+        ):
+            actual = query_sample_gene_tpm(root, sample_ids=candidate)
+            pd.testing.assert_frame_equal(actual, expected_two)
+
+        expected_one = query_sample_gene_tpm(root, sample_ids="s1")
+        assert len(expected_one) == 2
+        for candidate in (["s1"], iter(["s1"]), (sid for sid in ["s1"])):
+            actual = query_sample_gene_tpm(root, sample_ids=candidate)
+            pd.testing.assert_frame_equal(actual, expected_one)
+
+        # One-shot iterables on gene_ids and gene_names also match lists.
+        expected_gene = query_sample_gene_tpm(
+            root, sample_ids=["s1", "s2"], gene_ids=["ENSG000001"], gene_names=["TP53"]
+        )
+        actual_gene = query_sample_gene_tpm(
+            root,
+            sample_ids=(s for s in ["s1", "s2"]),
+            gene_ids=(g for g in ["ENSG000001"]),
+            gene_names=(n for n in ["TP53"]),
+        )
+        pd.testing.assert_frame_equal(actual_gene, expected_gene)
+        assert len(actual_gene) == 2
+
+        # Empty iterators and blank string return schema-preserving empty frames.
+        for empty_ids in ([], iter(()), (x for x in ()), "", "   "):
+            empty_out = query_sample_gene_tpm(root, sample_ids=empty_ids)
+            assert empty_out.empty
+            assert list(empty_out.columns) == list(SAMPLE_GENE_TPM_COLUMNS)

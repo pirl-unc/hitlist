@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import numbers
 import shutil
 import sqlite3
 import tempfile
@@ -278,7 +279,9 @@ def _target_type(target):
 
 
 def _missing(value):
-    return value is None or value == "" or value == []
+    if value is None or value == "" or value == []:
+        return True
+    return isinstance(value, numbers.Real) and not isinstance(value, bool) and math.isnan(value)
 
 
 def _lineage_value(row, field):

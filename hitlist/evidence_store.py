@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pyarrow as pa
+import pyarrow.compute as _pa_compute
 import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 
@@ -16,6 +18,8 @@ from .evidence_catalog import EVIDENCE, FIELDS, NULL_STATES, SCHEMA_VERSION, TAS
 from .evidence_package import adjudication_manifest_path, package_family
 from .reference_evidence import verify_reference_evidence_package
 from .supporting_numeric_evidence import verify_supporting_numeric_evidence_package
+
+pc: Any = _pa_compute
 
 
 class EvidenceQueryError(ValueError):
@@ -56,21 +60,37 @@ class _QueryPlan:
     joins: dict
     physical: tuple[str, ...]
     where: dict
-    related_keys: tuple
+    related_where: tuple
     limit: int | None
 
 
-def _predicate(expression, column, operator, value):
-    field = ds.field(column)
+_SUPPORTED_OPERATORS: frozenset[str] = frozenset(
+    {"eq", "ne", "in", "lt", "le", "gt", "ge", "is_null"}
+)
+_CONSTANT_OPERATORS: frozenset[str] = frozenset({"eq", "ne", "in", "is_null"})
+
+
+def _validate_condition(operator, value, *, is_constant: bool = False):
+    if operator not in _SUPPORTED_OPERATORS:
+        raise EvidenceQueryError(f"Unsupported predicate: {operator}")
+    if is_constant and operator not in _CONSTANT_OPERATORS:
+        raise EvidenceQueryError(f"Unsupported constant predicate: {operator}")
     if operator in {"eq", "ne"} and value is None:
         raise EvidenceQueryError("Use an explicit is_null predicate for missing values")
+    if operator == "in" and not isinstance(value, (tuple, list, set, frozenset)):
+        raise EvidenceQueryError("'in' requires a sequence of values")
+    if operator == "is_null" and not isinstance(value, bool):
+        raise EvidenceQueryError("'is_null' requires a boolean")
+
+
+def _predicate(expression, column, operator, value):
+    _validate_condition(operator, value)
+    field = ds.field(column)
     if operator == "eq":
         part = field == value
     elif operator == "ne":
         part = field != value
     elif operator == "in":
-        if not isinstance(value, (tuple, list, set, frozenset)):
-            raise EvidenceQueryError("'in' requires a sequence of values")
         # Arrow infers null type for an empty value set, which cannot bind to
         # typed columns. Empty membership is false regardless of column type.
         part = field.isin(list(value)) if value else ds.scalar(False)
@@ -83,23 +103,25 @@ def _predicate(expression, column, operator, value):
     elif operator == "ge":
         part = field >= value
     elif operator == "is_null":
-        if not isinstance(value, bool):
-            raise EvidenceQueryError("'is_null' requires a boolean")
         part = field.is_null() if value else field.is_valid()
     else:
         raise EvidenceQueryError(f"Unsupported predicate: {operator}")
     return part if expression is None else expression & part
 
 
-def _condition(value):
+def _condition(value, *, is_constant: bool = False):
     if isinstance(value, dict):
         if set(value) != {"op", "value"}:
             raise EvidenceQueryError("Predicate must have only 'op' and 'value'")
-        return value["op"], value["value"]
-    return "eq", value
+        op, operand = value["op"], value["value"]
+    else:
+        op, operand = "eq", value
+    _validate_condition(op, operand, is_constant=is_constant)
+    return op, operand
 
 
 def _constant_matches(constant, operator, value):
+    _validate_condition(operator, value, is_constant=True)
     if operator == "eq":
         return constant == value
     if operator == "ne":
@@ -109,6 +131,42 @@ def _constant_matches(constant, operator, value):
     if operator == "is_null":
         return (constant is None) == value
     raise EvidenceQueryError(f"Unsupported constant predicate: {operator}")
+
+
+def _eval_array_predicate(
+    array: pa.Array, operator: str, value: Any, *, is_constant: bool = False
+) -> pa.Array:
+    """Evaluate a validated predicate against a projected Arrow array (#1759, #1762)."""
+    _validate_condition(operator, value, is_constant=is_constant)
+    n = len(array)
+    if n == 0:
+        return pa.array([], type=pa.bool_())
+    if operator == "is_null":
+        return pc.is_null(array) if value else pc.is_valid(array)
+    if pa.types.is_null(array.type):
+        return pa.array([False] * n, type=pa.bool_())
+    if operator == "in":
+        items = [v for v in value if v is not None]
+        if not items:
+            return pa.array([False] * n, type=pa.bool_())
+        try:
+            value_set = pa.array(items, type=array.type)
+        except (pa.ArrowInvalid, pa.ArrowTypeError):
+            value_set = pa.array(items)
+        return pc.fill_null(pc.is_in(array, value_set=value_set), False)
+    try:
+        scalar = pa.scalar(value, type=array.type)
+    except (pa.ArrowInvalid, pa.ArrowTypeError):
+        scalar = pa.scalar(value)
+    op_map = {
+        "eq": pc.equal,
+        "ne": pc.not_equal,
+        "lt": pc.less,
+        "le": pc.less_equal,
+        "gt": pc.greater,
+        "ge": pc.greater_equal,
+    }
+    return pc.fill_null(op_map[operator](array, scalar), False)
 
 
 class EvidenceStore:
@@ -548,25 +606,38 @@ class EvidenceStore:
 
         return __version__
 
-    def _expression(self, name, where, related_keys=()):
+    def _expression(self, name, where):
         _, selectors, _ = self.bindings[name]
         expression = None
         for selector in selectors:
             expression = _predicate(expression, selector.column, selector.operator, selector.value)
         for field, requested in where.items():
-            operator, value = _condition(requested)
             kind, source = self._field(name, field)
+            operator, value = _condition(requested, is_constant=(kind == "constant"))
             if kind == "constant":
                 if not _constant_matches(source, operator, value):
                     return False
             else:
                 expression = _predicate(expression, source, operator, value)
-        for source_key, keys in related_keys:
-            expression = _predicate(expression, source_key, "in", keys)
         return expression
 
-    def _scan_batches(self, name, physical, where, limit, related_keys=()):
-        expression = self._expression(name, where, related_keys)
+    def _filter_batch_related(self, table: pa.Table, related_where: tuple) -> pa.Table:
+        if not related_where or table.num_rows == 0:
+            return table
+        mask: pa.Array | None = None
+        for link, related_field, operator, value, is_constant in related_where:
+            # Resolve target rows for all relevant source keys BEFORE applying the
+            # related predicate so 1:1 cardinality violations are caught (#1760) and
+            # optional-join null predicates match projected nulls (#1759).
+            projected = self._joined_values(link, related_field, table)
+            part = _eval_array_predicate(projected, operator, value, is_constant=is_constant)
+            mask = part if mask is None else pc.and_(mask, part)
+        if mask is None:
+            return table
+        return table.filter(mask)
+
+    def _scan_batches(self, name, physical, where, limit, related_where=()):
+        expression = self._expression(name, where)
         if expression is False:
             return
         item = self.bindings[name][0]
@@ -576,16 +647,27 @@ class EvidenceStore:
         )
         n_rows = 0
         for batch in scanner.to_batches():
-            if limit is not None and n_rows + batch.num_rows > limit:
-                batch = batch.slice(0, limit - n_rows)
-            if batch.num_rows:
-                yield batch
-            n_rows += batch.num_rows
+            if related_where:
+                filtered = self._filter_batch_related(pa.Table.from_batches([batch]), related_where)
+                if filtered.num_rows == 0:
+                    continue
+                if limit is not None and n_rows + filtered.num_rows > limit:
+                    filtered = filtered.slice(0, limit - n_rows)
+                for sub_batch in filtered.to_batches():
+                    if sub_batch.num_rows:
+                        yield sub_batch
+                n_rows += filtered.num_rows
+            else:
+                if limit is not None and n_rows + batch.num_rows > limit:
+                    batch = batch.slice(0, limit - n_rows)
+                if batch.num_rows:
+                    yield batch
+                n_rows += batch.num_rows
             if limit is not None and n_rows >= limit:
                 break
 
-    def _scan(self, name, physical, where, limit, related_keys=()):
-        batches = list(self._scan_batches(name, physical, where, limit, related_keys))
+    def _scan(self, name, physical, where, limit, related_where=()):
+        batches = list(self._scan_batches(name, physical, where, limit, related_where))
         schema = pa.schema([self.schemas[name].field(column) for column in physical])
         return pa.Table.from_batches(batches, schema=schema)
 
@@ -600,9 +682,16 @@ class EvidenceStore:
         plan = self._prepare_query(
             evidence_type, (f"native.{schema.names[0]}",), where, joins, None
         )
-        expression = self._expression(evidence_type, plan.where, plan.related_keys)
+        expression = self._expression(evidence_type, plan.where)
         if expression is False:
             return 0
+        if plan.related_where:
+            return sum(
+                batch.num_rows
+                for batch in self._scan_batches(
+                    evidence_type, plan.physical, plan.where, None, plan.related_where
+                )
+            )
         item = self.bindings[evidence_type][0]
         return ds.dataset(self.directory / item.materialized_artifact, format="parquet").count_rows(
             filter=expression
@@ -630,8 +719,8 @@ class EvidenceStore:
             expression = _predicate(expression, selector.column, selector.operator, selector.value)
         if where is not None:
             field, requested = where
-            operator, value = _condition(requested)
             kind, source = self._field(link.target, field)
+            operator, value = _condition(requested, is_constant=(kind == "constant"))
             if kind == "constant":
                 if not _constant_matches(source, operator, value):
                     return pa.Table.from_arrays(
@@ -649,15 +738,6 @@ class EvidenceStore:
         return ds.dataset(self.directory / item.materialized_artifact, format="parquet").to_table(
             columns=physical, filter=expression
         )
-
-    def _related_filter_keys(self, link, field, requested):
-        right = self._target_scan(link, [link.target_key], where=(field, requested))
-        if right.num_rows > 1_000_000:
-            raise EvidenceRelationshipError(
-                f"Related predicate on {link.name} matches over 1,000,000 keys; "
-                "narrow it before joining"
-            )
-        return tuple({key for key in right[link.target_key].to_pylist() if key is not None})
 
     def _joined_values(self, link, field, base):
         kind, source = self._field(link.target, field)
@@ -728,18 +808,19 @@ class EvidenceStore:
             else:
                 sources[field] = self._field(evidence_type, field)
         direct_where = {}
-        related_keys = []
+        related_where = []
         for field, requested in where.items():
             if "." in field and not field.startswith("native."):
                 relation, related_field = field.split(".", 1)
                 if relation not in join_map:
                     raise EvidenceRelationshipError(f"Name relationship in joins: {relation}")
                 link = join_map[relation]
-                self._field(link.target, related_field)
-                related_keys.append(
-                    (link.source_key, self._related_filter_keys(link, related_field, requested))
-                )
+                kind, _ = self._field(link.target, related_field)
+                operator, value = _condition(requested, is_constant=(kind == "constant"))
+                related_where.append((link, related_field, operator, value, kind == "constant"))
             else:
+                kind, _ = self._field(evidence_type, field)
+                _condition(requested, is_constant=(kind == "constant"))
                 direct_where[field] = requested
         physical: list[str] = list(
             dict.fromkeys(
@@ -760,7 +841,7 @@ class EvidenceStore:
             join_map,
             tuple(physical),
             direct_where,
-            tuple(related_keys),
+            tuple(related_where),
             limit,
         )
 
@@ -804,7 +885,7 @@ class EvidenceStore:
         evidence_type = self._canonical_evidence_type(evidence_type)
         plan = self._prepare_query(evidence_type, select, where, joins, limit)
         table = self._scan(
-            plan.evidence_type, plan.physical, plan.where, plan.limit, plan.related_keys
+            plan.evidence_type, plan.physical, plan.where, plan.limit, plan.related_where
         )
         return self._result(plan, table)
 
@@ -821,7 +902,7 @@ class EvidenceStore:
         evidence_type = self._canonical_evidence_type(evidence_type)
         plan = self._prepare_query(evidence_type, select, where, joins, limit)
         for batch in self._scan_batches(
-            plan.evidence_type, plan.physical, plan.where, plan.limit, plan.related_keys
+            plan.evidence_type, plan.physical, plan.where, plan.limit, plan.related_where
         ):
             yield self._result(plan, pa.Table.from_batches([batch]))
 
