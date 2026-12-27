@@ -60,6 +60,7 @@ import pyarrow.compute as _pa_compute
 import pyarrow.parquet as pq
 
 from . import dataset as _dataset
+from ._contrast_matching import control_pairs, unique_members
 from .bundle_tables import parse_allele_set
 from .curation import (
     classify_alkylation_state,
@@ -70,6 +71,7 @@ from .curation import (
     normalize_species,
 )
 from .curation_yaml import load_curation_yaml
+from .schema_conventions import coerce_nullable_boolean_series
 
 # pyarrow.compute exports C++ kernels dynamically at runtime, which type checkers
 # cannot resolve statically without an Any-typed module alias.
@@ -433,9 +435,11 @@ def _normalize_split_label(raw: object) -> str:
     tok = _clean_str(raw).lower()
     if tok in {"val", "validation", "dev"}:
         return "validation"
-    if tok == "test":
-        return "test"
-    return "train"
+    if tok in {"train", "test"}:
+        return tok
+    if not tok:
+        return "train"
+    raise ValueError(f"Unknown split_partition {raw!r}")
 
 
 def _extract_year_from_text(text: str) -> int | None:
@@ -1596,6 +1600,11 @@ def _empty_contrasts_table() -> pa.Table:
     )
 
 
+def _flag_values(series: pd.Series) -> list[bool | None]:
+    """Return Python scalars for consumers that distinguish True, False and None."""
+    return [None if pd.isna(v) else bool(v) for v in coerce_nullable_boolean_series(series)]
+
+
 def _dict_to_observations_table(cols: Mapping[str, Any], n_rows: int) -> pa.Table:
     """Build a strictly typed ``OBSERVATIONS_SCHEMA`` PyArrow table from column buffers."""
     if n_rows == 0:
@@ -1614,6 +1623,11 @@ def _dict_to_observations_table(cols: Mapping[str, Any], n_rows: int) -> pa.Tabl
                 arr = pa.array([False] * n_rows, type=ftype)
             else:
                 arr = pa.nulls(n_rows, type=ftype)
+        elif pa.types.is_boolean(ftype):
+            flags = coerce_nullable_boolean_series(pd.Series(raw))
+            if not field.nullable and flags.isna().any():
+                raise ValueError(f"Missing required boolean {name}")
+            arr = pa.array(flags, type=ftype)
         elif isinstance(raw, pa.Array):
             arr = raw if raw.type == ftype else pc.cast(raw, ftype)
         elif pa.types.is_string(ftype):
@@ -1621,22 +1635,6 @@ def _dict_to_observations_table(cols: Mapping[str, Any], n_rows: int) -> pa.Tabl
                 arr = pa.array(raw.astype("string").fillna("").tolist(), type=ftype)
             else:
                 arr = pa.array(["" if v is None else str(v) for v in raw], type=ftype)
-        elif pa.types.is_boolean(ftype):
-            if field.nullable:
-                arr = pa.array(
-                    [
-                        None
-                        if (v is None or v is pd.NA or (isinstance(v, float) and math.isnan(v)))
-                        else bool(v)
-                        for v in raw
-                    ],
-                    type=ftype,
-                )
-            else:
-                arr = pa.array(
-                    [bool(v) if v is not None and v is not pd.NA else False for v in raw],
-                    type=ftype,
-                )
         elif pa.types.is_floating(ftype):
             if isinstance(raw, np.ndarray):
                 arr = pa.array(
@@ -1876,6 +1874,7 @@ def _build_contrasts_table(
             perts = grp["perturbation_target"].tolist()
             pways = grp["processing_pathway"].tolist()
             qscales = grp["quantity_scale"].tolist()
+            endpoints = grp["endpoint"].tolist()
             units = grp["unit"].tolist()
             peps = grp["peptide"].tolist()
             mhc_l = grp["mhc_ids"].tolist()
@@ -1886,27 +1885,25 @@ def _build_contrasts_table(
             n_g = len(obs_ids)
 
             # 1a. APC / cytokine / DM / chaperone perturbations via control_condition_id
-            ctrl_rows = [i for i in range(n_g) if ctrl_cids[i] and ctrl_cids[i] != cids[i]]
-            if ctrl_rows:
-                ctrl_exact: dict[tuple[str, str, str, str, str], int] = {}
-                ctrl_fallback: dict[tuple[str, str, str, str], int] = {}
-                for i in range(n_g):
-                    k_fb = (pools[i], acqs[i], cids[i], peps[i])
-                    k_ex = (pools[i], acqs[i], cids[i], peps[i], reps[i])
-                    prev_ex = ctrl_exact.get(k_ex)
-                    if prev_ex is None or (vals[prev_ex] is None and vals[i] is not None):
-                        ctrl_exact[k_ex] = i
-                    prev_fb = ctrl_fallback.get(k_fb)
-                    if prev_fb is None or (vals[prev_fb] is None and vals[i] is not None):
-                        ctrl_fallback[k_fb] = i
-
-                for i in ctrl_rows:
+            scopes = list(
+                zip(
+                    study_ids,
+                    splits,
+                    cgs,
+                    pools,
+                    qscales,
+                    units,
+                    grp["measurement_kind"],
+                    strict=True,
+                )
+            )
+            if any(ctrl_cids):
+                pairs = control_pairs(
+                    ((scopes[i], endpoints[i], acqs[i], peps[i]), cids[i], ctrl_cids[i], reps[i])
+                    for i in range(n_g)
+                )
+                for i, j in pairs:
                     c_cid = ctrl_cids[i]
-                    j = ctrl_exact.get((pools[i], acqs[i], c_cid, peps[i], reps[i]))
-                    if j is None:
-                        j = ctrl_fallback.get((pools[i], acqs[i], c_cid, peps[i]))
-                    if j is None:
-                        continue
                     val_a = _opt_float(vals[i])
                     val_b = _opt_float(vals[j])
                     rep_fc = _opt_float(fcs[i])
@@ -1944,26 +1941,18 @@ def _build_contrasts_table(
 
             # 1b. Within-sample DIA-vs-DDA pairs within identical (measured_pool, sample_label)
             schemes = ax_cols["ms_acquisition_scheme"]
-            by_pool_sample: dict[tuple[str, str], list[int]] = defaultdict(list)
+            by_pool_sample: dict[tuple, list[int]] = defaultdict(list)
             for i in range(n_g):
-                if slbls[i]:
-                    by_pool_sample[(pools[i], slbls[i])].append(i)
-            for (pool, slbl), idxs in sorted(by_pool_sample.items()):
-                dia_map: dict[str, int] = {}
-                dda_map: dict[str, int] = {}
-                for i in idxs:
-                    sch = schemes[i]
-                    p = peps[i]
-                    if not p:
-                        continue
-                    if sch in {"dia", "dia_pasef"}:
-                        prev = dia_map.get(p)
-                        if prev is None or (vals[prev] is None and vals[i] is not None):
-                            dia_map[p] = i
-                    elif sch in {"dda", "dda_pasef"}:
-                        prev = dda_map.get(p)
-                        if prev is None or (vals[prev] is None and vals[i] is not None):
-                            dda_map[p] = i
+                if slbls[i] and peps[i]:
+                    by_pool_sample[(scopes[i], slbls[i], reps[i])].append(i)
+            for (_scope, slbl, _replicate), idxs in sorted(by_pool_sample.items()):
+                pool = pools[idxs[0]]
+                dia_map = unique_members(
+                    (peps[i], i) for i in idxs if schemes[i] in {"dia", "dia_pasef"}
+                )
+                dda_map = unique_members(
+                    (peps[i], i) for i in idxs if schemes[i] in {"dda", "dda_pasef"}
+                )
                 if not (dia_map and dda_map):
                     continue
                 shared_peps = sorted(set(dia_map) & set(dda_map))
@@ -2036,19 +2025,16 @@ def _build_contrasts_table(
             ax_cols = {ax: grp[ax].tolist() for ax in MS_TEN_AXIS_COLUMNS}
             n_g = len(obs_ids)
 
-            ctrl_rows = [i for i in range(n_g) if c_arms[i] and c_arms[i] != arms[i]]
-            if not ctrl_rows:
-                continue
-            ctrl_map: dict[tuple[str, str, str], int] = {}
-            for i in range(n_g):
-                key = (cgs[i], arms[i], peps[i])
-                prev = ctrl_map.get(key)
-                if prev is None or (vals[prev] is None and vals[i] is not None):
-                    ctrl_map[key] = i
-            for i in ctrl_rows:
-                j = ctrl_map.get((cgs[i], c_arms[i], peps[i]))
-                if j is None:
-                    continue
+            pairs = control_pairs(
+                (
+                    (study_ids[i], splits[i], cgs[i], peps[i], eps[i], units[i]),
+                    arms[i],
+                    c_arms[i],
+                    "",
+                )
+                for i in range(n_g)
+            )
+            for i, j in pairs:
                 val_a = _opt_float(vals[i])
                 val_b = _opt_float(vals[j])
                 rep_fc = _opt_float(fcs[i])
@@ -2112,6 +2098,16 @@ def export_training_export(
     seed: str = "hitlist-training-corpus-v1",
 ) -> dict[str, Any]:
     """Export the unified lossless 4-table ``training_export`` contract (#1723-#1725).
+
+    Supplied partitions are preserved (val/dev become validation). Unknown labels
+    raise. Unpartitioned bulk data defaults to train for compatibility. Flag columns
+    use the shared nullable boolean parser, including textual false and zero.
+
+    Contrasts require one compatible control in the same study, split, group,
+    pool and measurement context. Explicit replicate IDs must agree. Ambiguous
+    pairings warn and are omitted, while both original observations remain.
+    Processing controls are collected across the entire dataset, independently of
+    Parquet row groups.
 
     If *corpus_dir* is provided, reads directly from an existing built
     ``training_corpus`` directory (zero re-splitting). If *corpus_dir* is ``None``,
@@ -2179,6 +2175,8 @@ def _normalize_ptm_batch(
     ptm_out: list[str] = []
     pf_out: list[str] = []
     hp_out: list[bool | None] = []
+    if existing_has_ptm is not None:
+        existing_has_ptm = _flag_values(pd.Series(existing_has_ptm))
     for i in range(n):
         pep = peptides[i]
         raw = raw_mods[i] if raw_mods is not None else ""
@@ -2917,7 +2915,7 @@ def _stream_binding_or_stability(
             else pd.Series("", index=df.index, dtype="string")
         )
         if "is_mutant_mhc" in df.columns and "reported_mhc_construct" in df.columns:
-            is_mut = df["is_mutant_mhc"].fillna(False).astype(bool)
+            is_mut = coerce_nullable_boolean_series(df["is_mutant_mhc"]).fillna(False)
             mut_c = df["reported_mhc_construct"].astype("string").fillna("").str.strip()
             aset_eff = aset_s.where(~(is_mut & mut_c.ne("")), mut_c)
         else:
@@ -3228,7 +3226,7 @@ def _stream_qualitative_binding(
         if "quantitative_value" in df.columns:
             mask &= pd.to_numeric(df["quantitative_value"], errors="coerce").isna()
         if "is_non_peptide_ligand" in df.columns:
-            mask &= ~df["is_non_peptide_ligand"].fillna(False).astype(bool)
+            mask &= ~coerce_nullable_boolean_series(df["is_non_peptide_ligand"]).fillna(False)
         if "qualitative_measurement" in df.columns:
             q_ser = df["qualitative_measurement"].astype("string").fillna("").str.strip()
             mask &= q_ser.isin(_QUALITATIVE_BINDING_VALID)
@@ -4013,47 +4011,46 @@ def _stream_processing_assays(
         if "arm_id" in df.columns and "control_arm_id" in df.columns:
             ctrl_s = df["control_arm_id"].astype("string").fillna("").str.strip()
             arm_s = df["arm_id"].astype("string").fillna("").str.strip()
-            active_ds = set(ds_s.loc[ctrl_s.ne("")].unique())
-            if active_ds:
-                keep_c = ds_s.isin(active_ds) & arm_s.ne("")
-                if keep_c.any():
-                    idx_c = np.flatnonzero(keep_c.to_numpy(dtype=bool))
-                    c_dict: dict[str, Any] = {
-                        "observation_id": [obs_ids[i] for i in idx_c],
-                        "dataset_id": [ds_list[i] for i in idx_c],
-                        "study_id": [cols["study_id"][i] for i in idx_c],
-                        "pmid": [pmids[i] for i in idx_c],
-                        "reference_year": [years[i] for i in idx_c],
-                        "contrast_group_id": df["contrast_group_id"]
-                        .astype("string")
-                        .fillna("")
+            # A control may precede its treatment by any number of row groups.
+            keep_c = arm_s.ne("")
+            if keep_c.any():
+                idx_c = np.flatnonzero(keep_c.to_numpy(dtype=bool))
+                c_dict: dict[str, Any] = {
+                    "observation_id": [obs_ids[i] for i in idx_c],
+                    "dataset_id": [ds_list[i] for i in idx_c],
+                    "study_id": [cols["study_id"][i] for i in idx_c],
+                    "pmid": [pmids[i] for i in idx_c],
+                    "reference_year": [years[i] for i in idx_c],
+                    "contrast_group_id": df["contrast_group_id"]
+                    .astype("string")
+                    .fillna("")
+                    .iloc[idx_c]
+                    .tolist()
+                    if "contrast_group_id" in df.columns
+                    else [""] * len(idx_c),
+                    "arm_id": arm_s.iloc[idx_c].tolist(),
+                    "control_arm_id": ctrl_s.iloc[idx_c].tolist(),
+                    "perturbation_target": [cols["perturbation_target"][i] for i in idx_c],
+                    "processing_pathway": [pways[i] for i in idx_c],
+                    "endpoint": [cols["endpoint"][i] for i in idx_c],
+                    "unit": [cols["unit"][i] for i in idx_c],
+                    "peptide": [cols["peptide"][i] for i in idx_c],
+                    "mhc_ids": [mhc_ids_list[i] for i in idx_c],
+                    "value": [
+                        None if math.isnan(float(vals[i])) else float(vals[i]) for i in idx_c
+                    ],
+                    "log2_fc_vs_control": (
+                        pd.to_numeric(df["log2_fc_vs_control"], errors="coerce")
                         .iloc[idx_c]
                         .tolist()
-                        if "contrast_group_id" in df.columns
-                        else [""] * len(idx_c),
-                        "arm_id": arm_s.iloc[idx_c].tolist(),
-                        "control_arm_id": ctrl_s.iloc[idx_c].tolist(),
-                        "perturbation_target": [cols["perturbation_target"][i] for i in idx_c],
-                        "processing_pathway": [pways[i] for i in idx_c],
-                        "endpoint": [cols["endpoint"][i] for i in idx_c],
-                        "unit": [cols["unit"][i] for i in idx_c],
-                        "peptide": [cols["peptide"][i] for i in idx_c],
-                        "mhc_ids": [mhc_ids_list[i] for i in idx_c],
-                        "value": [
-                            None if math.isnan(float(vals[i])) else float(vals[i]) for i in idx_c
-                        ],
-                        "log2_fc_vs_control": (
-                            pd.to_numeric(df["log2_fc_vs_control"], errors="coerce")
-                            .iloc[idx_c]
-                            .tolist()
-                            if "log2_fc_vs_control" in df.columns
-                            else [None] * len(idx_c)
-                        ),
-                        "split": [splits[i] for i in idx_c],
-                    }
-                    for ax in MS_TEN_AXIS_COLUMNS:
-                        c_dict[ax] = [ms_axes[ax][i] for i in idx_c]
-                    contrast_collector.append(pd.DataFrame(c_dict))
+                        if "log2_fc_vs_control" in df.columns
+                        else [None] * len(idx_c)
+                    ),
+                    "split": [splits[i] for i in idx_c],
+                }
+                for ax in MS_TEN_AXIS_COLUMNS:
+                    c_dict[ax] = [ms_axes[ax][i] for i in idx_c]
+                contrast_collector.append(pd.DataFrame(c_dict))
         del df, full_tbl
     return n_in, n_out
 
@@ -4077,6 +4074,11 @@ def _stream_bulk_proteomics(
             continue
         n_in += n
 
+        splits = (
+            [_normalize_split_label(v) for v in df["split_partition"]]
+            if "split_partition" in df
+            else ["train"] * n
+        )
         gran = (
             df["granularity"].astype("string").fillna("peptide").tolist()
             if "granularity" in df.columns
@@ -4200,8 +4202,8 @@ def _stream_bulk_proteomics(
             if "sample_label" in df.columns
             else src_list,
             "source_record_id": obs_ids,
-            "split": ["train"] * n,
-            "unseen_study_val": [False] * n,
+            "split": splits,
+            "unseen_study_val": [split == "validation" for split in splits],
             "peptide": peps.tolist(),
             "peptide_proforma": [p.upper() if p else "" for p in peps.tolist()],
             "peptide_modifications": [""] * n,
@@ -4442,11 +4444,11 @@ def _stream_quantitative_ms(
             else [""] * n
         )
         mbr_l = (
-            df["is_match_between_runs"].tolist()
+            _flag_values(df["is_match_between_runs"])
             if "is_match_between_runs" in df.columns
             else [None] * n
         )
-        imp_l = df["is_imputed"].tolist() if "is_imputed" in df.columns else [None] * n
+        imp_l = _flag_values(df["is_imputed"]) if "is_imputed" in df.columns else [None] * n
         vstat_l = (
             df["value_status"].astype("string").fillna("observed").tolist()
             if "value_status" in df.columns
@@ -4756,6 +4758,8 @@ def _stream_quantitative_ms(
                     "study_id": [cols["study_id"][i] for i in idx_c],
                     "pmid": [pmids[i] for i in idx_c],
                     "reference_year": [years[i] for i in idx_c],
+                    "endpoint": [endpoints[i] for i in idx_c],
+                    "measurement_kind": [mkind[i] for i in idx_c],
                     "measured_pool": [pool_l[i] for i in idx_c],
                     "acquisition_mode": [acq_l[i] for i in idx_c],
                     "sample_label": [sample_labels[i] for i in idx_c],
@@ -4889,6 +4893,7 @@ def verify_training_export(export_dir: str | Path) -> dict[str, Any]:
     needed_obs_a: set[str] = set()
     needed_obs_b: set[str] = set()
     needed_obs_arrow: pa.Array | None = None
+    expected_splits: dict[str, str] = {}
     if ctr_info["n_rows"] > 0:
         ctr_tbl = pq.read_table(
             ctr_path,
@@ -4915,6 +4920,12 @@ def verify_training_export(export_dir: str | Path) -> dict[str, Any]:
         needed_obs_a = set(uniq_a.to_pylist())
         needed_obs_b = set(uniq_b.to_pylist())
         needed_obs_arrow = pc.unique(pa.concat_arrays([uniq_a, uniq_b]))
+        for endpoint in ("obs_id_a", "obs_id_b"):
+            for obs, split in zip(
+                ctr_tbl[endpoint].to_pylist(), ctr_tbl["split"].to_pylist(), strict=True
+            ):
+                if expected_splits.setdefault(obs, split) != split:
+                    raise ValueError(f"Contrasts reuse observation {obs} across splits")
         del ctr_tbl
 
     # 5. Verify all 12 observation modality files, splits, unique observation_ids, and FKs
@@ -4948,6 +4959,21 @@ def verify_training_export(export_dir: str | Path) -> dict[str, Any]:
                 )
             id_col = batch["observation_id"].combine_chunks()
             mod_id_chunks.append(id_col)
+            if needed_obs_arrow is not None and mod in {
+                "quantitative_ms_abundance",
+                "antigen_processing",
+                "yeast_display_binding",
+                "nk_receptor_binding",
+            }:
+                linked = batch.filter(pc.is_in(id_col, value_set=needed_obs_arrow))
+                for obs, split in zip(
+                    linked["observation_id"].to_pylist(), linked["split"].to_pylist(), strict=True
+                ):
+                    if obs in matched_needed_ids:
+                        raise ValueError(f"Ambiguous contrast observation {obs}")
+                    matched_needed_ids.add(obs)
+                    if expected_splits[obs] != split:
+                        raise ValueError(f"Contrast split mismatch for {obs} in {rel}")
             flat_ids = pc.list_flatten(batch["mhc_ids"])
             if len(flat_ids) > 0:
                 in_cat = pc.is_in(flat_ids, value_set=valid_mhc_ids)
@@ -4956,20 +4982,6 @@ def verify_training_export(export_dir: str | Path) -> dict[str, Any]:
         all_mod_ids = pa.chunked_array(mod_id_chunks)
         if len(pc.unique(all_mod_ids)) != int(finfo["n_rows"]):
             raise ValueError(f"Duplicate observation_id detected in {rel}")
-        if (
-            needed_obs_arrow is not None
-            and len(needed_obs_arrow) > 0
-            and mod
-            in {
-                "quantitative_ms_abundance",
-                "antigen_processing",
-                "yeast_display_binding",
-                "nk_receptor_binding",
-            }
-        ):
-            hit_mask = pc.is_in(all_mod_ids, value_set=needed_obs_arrow)
-            if pc.any(hit_mask).as_py():
-                matched_needed_ids.update(all_mod_ids.filter(hit_mask).to_pylist())
 
     if total_obs_rows != int(obs_info["n_rows"]):
         raise ValueError(
