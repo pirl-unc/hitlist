@@ -47,7 +47,7 @@ import pyarrow.parquet as pq
 pc: Any = _pa_compute
 
 FORMAT_NAME: str = "hitlist-release-v2"
-SCHEMA_VERSION: int = 5
+SCHEMA_VERSION: int = 6
 
 DIMENSION_TABLES: tuple[str, ...] = (
     "mhc.parquet",
@@ -98,6 +98,138 @@ TYPING_RESOLUTION_VALUES: frozenset[str] = frozenset(
 
 MS_SCOPE_VALUES: frozenset[str] = frozenset(
     {"mhc_elution", "bulk_shotgun", "synthetic_library", ""}
+)
+
+#: Strictly proteomics mass-spectrometry FDR tiers (empty ``""`` on all non-MS samples, #1786).
+MS_FDR_TIER_VALUES: frozenset[str] = frozenset(
+    {"strict_le_1pct", "moderate_le_5pct", "loose_gt_5pct", "unknown", ""}
+)
+
+#: Strictly proteomics mass-spectrometry FDR levels (empty ``""`` on all non-MS samples, #1786).
+MS_FDR_LEVEL_VALUES: frozenset[str] = frozenset(
+    {"psm", "peptide", "protein", "mixed", "unknown", ""}
+)
+
+#: Strict antigen processing and MHC-loading pathway vocabulary (#1786).
+PROCESSING_PATHWAY_VALUES: frozenset[str] = frozenset(
+    {
+        "endogenous_mhc_presentation",
+        "whole_antigen_uptake",
+        "exogenous_peptide_loading",
+        "cell_free_pmhc_loading",
+        "preformed_pmhc",
+        "covalent_sct_display",
+        "cell_free_proteasome_digest",
+        "intracellular_proteasome_mapp",
+        "purified_tap_transport",
+        "cell_free_erap_digest",
+        "tapbpr_bound_intermediate",
+        "allele_chaperone_dependence",
+        "cell_free_endolysosomal_proteolysis",
+        "cell_free_reconstituted_class2",
+        "none_non_mhc",
+        "unknown",
+        "",
+    }
+)
+
+#: Physical assay preparation systems (#1786).
+ASSAY_PREPARATION_VALUES: frozenset[str] = frozenset(
+    {"cellular", "purified", "cell_free", "lysate", "yeast_display", "phage_display", "unknown", ""}
+)
+
+#: Antigen/pMHC delivery format to the effector or MHC assay (#1786).
+DELIVERY_MODE_VALUES: frozenset[str] = frozenset(
+    {
+        "endogenous",
+        "exogenous_peptide",
+        "whole_protein_or_organism",
+        "preformed_pmhc_multimer",
+        "recombinant_pmhc",
+        "single_chain_trimer",
+        "synthetic_peptide_library",
+        "other",
+        "",
+    }
+)
+
+#: Strict MHC coreceptor vocabulary (never primary NK receptors like KIR or NKG2/CD94, #1786).
+CORECEPTOR_VALUES: frozenset[str] = frozenset({"CD8", "CD4", ""})
+
+#: Canonical self/foreign immunological antigen-origin taxonomy (#1711, #1786).
+ANTIGEN_ORIGIN_VALUES: frozenset[str] = frozenset(
+    {
+        "host_self",
+        "somatic_neoantigen",
+        "viral",
+        "bacterial",
+        "fungal",
+        "parasitic_or_protozoan",
+        "synthetic",
+        "other_foreign",
+        "unknown",
+        "",
+    }
+)
+
+#: Sequence provenance for ``receptor_assays.tcr_alpha`` / ``tcr_beta`` (#1781, #722).
+TCR_SEQUENCE_PROVENANCE_VALUES: frozenset[str] = frozenset(
+    {
+        "experimentally_observed_full_length",
+        "reconstructed_from_vj_cdr3",
+        "cdr3_vj_only",
+        "missing",
+    }
+)
+
+#: Biological/experimental origin of the effector receptor/TCR clone (#1781, #1786).
+RECEPTOR_ORIGIN_VALUES: frozenset[str] = frozenset(
+    {
+        "polyclonal_repertoire",
+        "tcr_clone_or_transduced",
+        "endogenous_single_cell_paired",
+        "endogenous_clone_or_bulk_paired",
+        "fixed_chain_library",
+        "phage_display_library",
+        "yeast_display_library",
+        "engineered_receptor_cell_line",
+        "unspecified",
+    }
+)
+
+#: Exact biophysical pMHC presentation format seen by the receptor (#1781, #1786).
+PMHC_PRESENTATION_FORMAT_VALUES: frozenset[str] = frozenset(
+    {
+        "endogenous_cellular_pmhc",
+        "pulsed_cellular_pmhc",
+        "whole_antigen_cellular_pmhc",
+        "pmhc_monomer",
+        "pmhc_tetramer",
+        "pmhc_dextramer",
+        "pmhc_barcoded_multimer_pool",
+        "pmhc_multimer_other",
+        "immobilized_recombinant_pmhc",
+        "yeast_sct_pmhc",
+        "structural_complex",
+        "unspecified",
+    }
+)
+
+#: Highest-tier independent confirmation assay beyond primary identification (#1781, #1786).
+VERIFICATION_ASSAY_VALUES: frozenset[str] = frozenset(
+    {
+        "structural_pdb",
+        "direct_biophysical",
+        "functional_endogenous_targets",
+        "functional_pulsed_targets",
+        "multimer_restain",
+        "none",
+    }
+)
+
+#: Ordinal source-database curation confidence rubrics (distinct from MS FDR, #1781, #1786).
+CURATION_CONFIDENCE_TIER_VALUES: frozenset[str] = frozenset(
+    {"vdjdb_score_0", "vdjdb_score_1", "vdjdb_score_2", "vdjdb_score_3", ""}
 )
 
 EXPRESSION_MODALITY_VALUES: frozenset[str] = frozenset(
@@ -363,6 +495,15 @@ RECEPTOR_ASSAYS_SCHEMA: pa.Schema = pa.schema(
         pa.field("effector_tcr_name", pa.string(), nullable=False),
         pa.field("tcr_alpha", pa.string(), nullable=False),
         pa.field("tcr_beta", pa.string(), nullable=False),
+        pa.field("tcr_cdr3_alpha", pa.string(), nullable=False),
+        pa.field("tcr_cdr3_beta", pa.string(), nullable=False),
+        pa.field("tcr_sequence_provenance", pa.string(), nullable=False),
+        pa.field("receptor_origin", pa.string(), nullable=False),
+        pa.field("pmhc_presentation_format", pa.string(), nullable=False),
+        pa.field("verification_assay", pa.string(), nullable=False),
+        pa.field("curation_confidence_tier", pa.string(), nullable=False),
+        pa.field("evidence_criteria", pa.list_(pa.string()), nullable=False),
+        pa.field("clonal_frequency", pa.float32(), nullable=True),
         pa.field("host_mhc_genotype", pa.string(), nullable=False),
         pa.field("endpoint", pa.string(), nullable=False),
         pa.field("value", pa.float64(), nullable=True),
@@ -728,6 +869,12 @@ def verify_release_dir(
                 "bulk_protein_profile_id",
                 "mhc_allele_set_completeness",
                 "mhc_typing_resolution",
+                "ms_scope",
+                "fdr_tier",
+                "fdr_level",
+                "processing_pathway",
+                "assay_preparation",
+                "delivery_mode",
             ],
         )
         _check_expression_profiles(root, samples_tbl)
@@ -754,6 +901,62 @@ def verify_release_dir(
             raise ValueError(
                 f"samples.mhc_typing_resolution contains invalid value(s): {sorted(bad_res)}"
             )
+        bad_scope = set(pc.unique(samples_tbl.column("ms_scope")).to_pylist()) - MS_SCOPE_VALUES
+        if bad_scope:
+            raise ValueError(f"samples.ms_scope contains invalid value(s): {sorted(bad_scope)}")
+        bad_pw = (
+            set(pc.unique(samples_tbl.column("processing_pathway")).to_pylist())
+            - PROCESSING_PATHWAY_VALUES
+        )
+        if bad_pw:
+            raise ValueError(
+                f"samples.processing_pathway contains invalid value(s): {sorted(bad_pw)}"
+            )
+        bad_prep = (
+            set(pc.unique(samples_tbl.column("assay_preparation")).to_pylist())
+            - ASSAY_PREPARATION_VALUES
+        )
+        if bad_prep:
+            raise ValueError(
+                f"samples.assay_preparation contains invalid value(s): {sorted(bad_prep)}"
+            )
+        bad_deliv = (
+            set(pc.unique(samples_tbl.column("delivery_mode")).to_pylist()) - DELIVERY_MODE_VALUES
+        )
+        if bad_deliv:
+            raise ValueError(
+                f"samples.delivery_mode contains invalid value(s): {sorted(bad_deliv)}"
+            )
+        bad_fdr_tier = (
+            set(pc.unique(samples_tbl.column("fdr_tier")).to_pylist()) - MS_FDR_TIER_VALUES
+        )
+        if bad_fdr_tier:
+            raise ValueError(
+                f"samples.fdr_tier contains invalid non-MS value(s): {sorted(bad_fdr_tier)}"
+            )
+        bad_fdr_level = (
+            set(pc.unique(samples_tbl.column("fdr_level")).to_pylist()) - MS_FDR_LEVEL_VALUES
+        )
+        if bad_fdr_level:
+            raise ValueError(
+                f"samples.fdr_level contains invalid non-MS value(s): {sorted(bad_fdr_level)}"
+            )
+        non_ms_mask = pc.equal(samples_tbl.column("ms_scope"), "")
+        if bool(
+            pc.any(
+                pc.and_(
+                    non_ms_mask,
+                    pc.or_(
+                        pc.not_equal(samples_tbl.column("fdr_tier"), ""),
+                        pc.not_equal(samples_tbl.column("fdr_level"), ""),
+                    ),
+                )
+            ).as_py()
+        ):
+            raise ValueError(
+                "samples.fdr_tier / fdr_level are strictly proteomics MS FDR fields and must "
+                "be empty on non-MS samples (ms_scope == '')"
+            )
 
         pm_tbl = pq.read_table(root / "peptide_mappings.parquet", columns=["protein_id"])
         _check_fk_int_column(
@@ -769,6 +972,19 @@ def verify_release_dir(
                 cols.append("substrate_protein_id")
             if fact_name == "bulk_ms_peptides.parquet":
                 cols.append("is_predicted_restriction")
+            if fact_name == "receptor_assays.parquet":
+                cols.extend(
+                    [
+                        "coreceptor",
+                        "antigen_origin",
+                        "tcr_sequence_provenance",
+                        "receptor_origin",
+                        "pmhc_presentation_format",
+                        "verification_assay",
+                        "curation_confidence_tier",
+                        "clonal_frequency",
+                    ]
+                )
             tbl = pq.read_table(root / fact_name, columns=cols)
             _check_fk_int_column(
                 tbl.column("sample_id"), sample_ids, label=f"{fact_name}.sample_id"
@@ -791,6 +1007,34 @@ def verify_release_dir(
                     label="processing_assays.substrate_protein_id",
                     allow_null=True,
                 )
+            if fact_name == "receptor_assays.parquet" and tbl.num_rows > 0:
+                for col_name, allowed in (
+                    ("coreceptor", CORECEPTOR_VALUES),
+                    ("antigen_origin", ANTIGEN_ORIGIN_VALUES),
+                    ("tcr_sequence_provenance", TCR_SEQUENCE_PROVENANCE_VALUES),
+                    ("receptor_origin", RECEPTOR_ORIGIN_VALUES),
+                    ("pmhc_presentation_format", PMHC_PRESENTATION_FORMAT_VALUES),
+                    ("verification_assay", VERIFICATION_ASSAY_VALUES),
+                    ("curation_confidence_tier", CURATION_CONFIDENCE_TIER_VALUES),
+                ):
+                    bad_vals = set(pc.unique(tbl.column(col_name)).to_pylist()) - allowed
+                    if bad_vals:
+                        raise ValueError(
+                            f"receptor_assays.{col_name} contains invalid value(s): "
+                            f"{sorted(bad_vals)}"
+                        )
+                cf = tbl.column("clonal_frequency")
+                valid_cf = pc.is_valid(cf)
+                if bool(pc.any(valid_cf).as_py()):
+                    cf_vals = pc.filter(cf, valid_cf)
+                    bad_cf = pc.or_(
+                        pc.is_nan(cf_vals),
+                        pc.or_(pc.less(cf_vals, 0.0), pc.greater(cf_vals, 1.0)),
+                    )
+                    if bool(pc.any(bad_cf).as_py()):
+                        raise ValueError(
+                            "receptor_assays.clonal_frequency must be finite and within [0.0, 1.0]"
+                        )
             if tbl.num_rows > 0:
                 obs_id_chunks.append(tbl.column("obs_id").to_numpy(zero_copy_only=False))
 

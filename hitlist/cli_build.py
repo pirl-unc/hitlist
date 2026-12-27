@@ -373,6 +373,7 @@ def _data_build_release(args: argparse.Namespace) -> None:
         processing_assays_path=args.processing_assays_path,
         tcell_path=args.tcell_path,
         vdjdb_path=args.vdjdb_path,
+        tcr_germline_path=args.tcr_germline_path,
         pmid_years_path=args.pmid_years_path,
         ensembl_releases=ensembl_rels,
         max_workers=args.max_workers,
@@ -415,6 +416,15 @@ def _add_build_release_args(p: argparse.ArgumentParser) -> None:
         "--vdjdb-path",
         default=None,
         help="Path to VDJdb archive or TSV (default: registered vdjdb dataset when fetched)",
+    )
+    p.add_argument(
+        "--tcr-germline-path",
+        default=None,
+        help=(
+            "Path to IMGT/V-QUEST cross-species germline reference zip or directory "
+            "for full TCR V-domain reconstruction (default: registered "
+            "imgt_vquest_tcr_germline dataset when fetched)"
+        ),
     )
     p.add_argument(
         "--pmid-years-path",

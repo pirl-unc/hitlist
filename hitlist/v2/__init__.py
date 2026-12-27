@@ -41,6 +41,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "map_peptides_fast": (".proteome_mapper", "map_peptides_fast"),
     "build_v2_release": (".collate", "build_v2_release"),
     "fetch_pmid_years_ncbi": (".collate", "fetch_pmid_years_ncbi"),
+    "ImgtTcrGermlineCatalog": (".collate", "ImgtTcrGermlineCatalog"),
 }
 
 
@@ -63,6 +64,7 @@ __all__ = [
     "TABLE_SCHEMAS",
     "BronzeArtifact",
     "HitlistRelease",
+    "ImgtTcrGermlineCatalog",
     "ProteomeSourceSpec",
     "align_table_to_schema",
     "bronze_root",

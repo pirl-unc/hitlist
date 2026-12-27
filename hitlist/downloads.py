@@ -746,6 +746,18 @@ FETCHABLE_DATASETS: dict[str, dict[str, Any]] = {
         "expected_size": 89_727_261,
         "expected_sha256": "abf2797546753ed8a8c02c05d849a46514d903798d27ddd1ec3d38746471b82f",
     },
+    "imgt_vquest_tcr_germline": {
+        "url": "https://www.imgt.org/download/V-QUEST/IMGT_V-QUEST_reference_directory.zip",
+        "filename": "IMGT_V-QUEST_reference_directory.zip",
+        "description": "IMGT/V-QUEST cross-species germline V/J reference directory (24+ vertebrate TR loci)",
+        "usage": (
+            "Cross-species germline TRAV/TRAJ/TRBV/TRBJ V-domain reconstruction "
+            "(FR1-CDR1-FR2-CDR2-FR3-CDR3-FR4) for paired TCRs in Hitlist v2 "
+            "receptor_assays.parquet (#1781, #1786; academic/non-commercial IMGT terms)."
+        ),
+        "terms": "https://www.imgt.org/about/warranty.php",
+        "min_size_bytes": 500_000,
+    },
     "systemhc_atlas": {
         "url": "https://github.com/openvax/mhcflurry/releases/download/pan-dev1/data_systemhcatlas.20190506.tar.bz2",
         "filename": "systemhc-atlas-180409.tar.bz2",

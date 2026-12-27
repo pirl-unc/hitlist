@@ -433,6 +433,7 @@ usage: hitlist build release [-h] --output-dir OUTPUT_DIR [--bundle-dir BUNDLE_D
                              [--quantitative-ms-path QUANTITATIVE_MS_PATH]
                              [--processing-assays-path PROCESSING_ASSAYS_PATH]
                              [--tcell-path TCELL_PATH] [--vdjdb-path VDJDB_PATH]
+                             [--tcr-germline-path TCR_GERMLINE_PATH]
                              [--pmid-years-path PMID_YEARS_PATH]
                              [--ensembl-release ENSEMBL_RELEASE] [--max-workers MAX_WORKERS]
                              [--no-verify]
@@ -455,6 +456,10 @@ options:
   --vdjdb-path VDJDB_PATH
                         Path to VDJdb archive or TSV (default: registered vdjdb dataset when
                         fetched)
+  --tcr-germline-path TCR_GERMLINE_PATH
+                        Path to IMGT/V-QUEST cross-species germline reference zip or directory for
+                        full TCR V-domain reconstruction (default: registered
+                        imgt_vquest_tcr_germline dataset when fetched)
   --pmid-years-path PMID_YEARS_PATH
                         Path to cached PMID->publication year JSON (default:
                         <data_dir>/pmid_years.json when present)

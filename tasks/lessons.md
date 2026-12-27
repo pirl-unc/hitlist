@@ -9,6 +9,28 @@ recipe so the same handoff problem cannot recur.
 
 # Lessons
 
+## 2026-12-27
+
+- Never shoehorn unrelated biological or provenance concepts into an existing schema
+  column just to avoid adding a field or bumping schema version. Keep immunological
+  and proteomics terminology strictly faithful to what domain scientists expect:
+  - `processing_pathway` must describe ONLY the antigen processing / MHC loading
+    pathway active in the assay (endogenous APM presentation, exogenous peptide
+    loading, cell-free proteasome/ERAP/cathepsin/TAP, or none/bypassed for preformed
+    recombinant pMHC / covalent SCTs) — never TCR library formats (`fixed_chain`,
+    `phage_display`, `dextramer_umi`) or assay families.
+  - `fdr_tier` and `fdr_level` are strictly proteomics mass-spectrometry FDR
+    concepts (e.g. `<=1%` PSM/peptide FDR) — never literature curation scores
+    (like `vdjdb.score`) or secondary assay confirmation flags.
+  - `antigen_origin` must use one consistent immunological origin taxonomy
+    (`host_self`, `somatic_neoantigen`, `viral`, `bacterial`, etc.) across all
+    sources — never mix raw species strings into `antigen_origin`.
+  - `coreceptor` is strictly MHC coreceptor (`CD8`, `CD4`) — never primary NK
+    receptors (`NKG2A_CD94`, `NKG2C_CD94`, `KIR*`).
+- In unit tests under `tests/test_v2_phase2.py`, always pass `mhc_catalog=_FakeMhcCatalog()`
+  to `build_v2_release()` because the `Tests/unit` CI matrix does not install the
+  external `mhcseqs` sequence CSV catalog.
+
 ## 2026-12-19
 
 - Keep assay cross-link work scoped to Hitlist. When the user identifies an
