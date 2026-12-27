@@ -28,7 +28,6 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as _pa_compute
 import pyarrow.parquet as pq
-from filelock import FileLock
 
 from .schema import (
     FORMAT_NAME,
@@ -58,19 +57,22 @@ def _pkg_version(name: str) -> str:
         return "unknown"
 
 
-def _validate_destination(target: Path, *, check_hashes: bool) -> None:
+def _validate_destination(target: Path, *, check_hashes: bool) -> dict[str, tuple[int, ...]] | None:
     """Allow empty directories or a complete, exclusively Hitlist-owned release."""
     if target.is_symlink():
         raise ValueError(f"Refusing to replace a symlink: {target}")
     if not target.exists():
-        return
+        return None
     if not target.is_dir():
         raise ValueError(f"Release destination is not a directory: {target}")
     entries = list(target.iterdir())
     if not entries:
-        return
+        return {}
     if any(p.is_symlink() or not p.is_file() for p in entries):
         raise ValueError(f"Refusing to replace unrelated directory contents in {target}")
+    # Capture exactly the entries being checked. A later directory listing may
+    # include unrelated files added during hashing, which we must never delete.
+    owned = {p.name: _identity(p.lstat()) for p in entries}
     manifest = target / "manifest.json"
     if not manifest.is_file():
         raise ValueError(f"Refusing to replace unrelated directory contents in {target}")
@@ -79,43 +81,42 @@ def _validate_destination(target: Path, *, check_hashes: bool) -> None:
     if (
         not isinstance(files, dict)
         or set(files) - set(REQUIRED_TABLES) - set(OPTIONAL_TABLES)
-        or {p.name for p in entries} != {"manifest.json", *files}
+        or set(owned) != {"manifest.json", *files}
     ):
         raise ValueError(f"Refusing to replace unrelated directory contents in {target}")
     verify_release_dir(target, check_hashes=check_hashes, check_foreign_keys=False)
+    return owned
 
 
 def _install_release(staged: Path, target: Path) -> None:
     """Recheck ownership after moving the old directory, before deleting anything."""
-    with FileLock(str(target.parent / f".{target.name}.writer.lock")):
-        _validate_destination(target, check_hashes=True)
-        if not target.exists():
+    # Exclusive creation doubles as a writer lock and a recovery location.
+    # Never open, truncate, or remove a pre-existing marker.
+    backup_root = target.parent / f".{target.name}.writer.lock"
+    backup_root.mkdir(mode=0o700)
+    old = backup_root / "original"
+    try:
+        owned = _validate_destination(target, check_hashes=True)
+        if owned is None:
             staged.rename(target)
             return
-        # The private parent avoids deleting an existing deterministic backup path.
-        owned = {p.name: _identity(p.lstat()) for p in target.iterdir()}
-        backup_root = Path(tempfile.mkdtemp(prefix=".release-backup-", dir=target.parent))
-        old = backup_root / "original"
+        target.rename(old)
         try:
-            target.rename(old)
-            try:
-                if old.is_symlink() or owned != {
-                    p.name: _identity(p.lstat()) for p in old.iterdir()
-                }:
-                    raise ValueError(f"Release destination changed during publication: {target}")
-                staged.rename(target)
-            except BaseException:
-                if not target.exists() and not target.is_symlink():
-                    old.rename(target)
-                raise
-            # Never recursively delete arbitrary additions to the previous release.
-            for name in owned:
-                (old / name).unlink()
-            old.rmdir()
-        finally:
-            # A failed rollback must leave the original available for recovery.
-            if not old.exists() and not old.is_symlink():
-                backup_root.rmdir()
+            if old.is_symlink() or owned != {p.name: _identity(p.lstat()) for p in old.iterdir()}:
+                raise ValueError(f"Release destination changed during publication: {target}")
+            staged.rename(target)
+        except BaseException:
+            if not target.exists() and not target.is_symlink():
+                old.rename(target)
+            raise
+        # Never recursively delete arbitrary additions to the previous release.
+        for name in owned:
+            (old / name).unlink()
+        old.rmdir()
+    finally:
+        # A failed rollback must leave the original available for recovery.
+        if not old.exists() and not old.is_symlink():
+            backup_root.rmdir()
 
 
 def _identity(stat: os.stat_result) -> tuple[int, ...]:
@@ -129,11 +130,15 @@ def write_release(
     metadata: Mapping[str, Any] | None = None,
     verify: bool = True,
 ) -> dict[str, Any]:
-    """Atomically write a verified Hitlist v2 star-schema release directory (#1740).
+    """Stage and install a Hitlist v2 star-schema release directory (#1740).
 
     Use a new or empty directory, or replace a verified release containing only
     its declared files. Symlinks and unrelated files cause an error even when
     verify=False. Reopen any readers after replacing a release.
+
+    A sibling directory named .<name>.writer.lock guards installation. An
+    existing marker raises FileExistsError. After an interrupted write, check
+    for an active writer and recover any "original" inside before removing it.
 
     Any omitted required table is written as an explicit 0-row table matching
     its canonical schema so readers never have to branch on missing files.

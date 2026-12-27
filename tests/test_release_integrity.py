@@ -57,6 +57,32 @@ def test_replace_only_owned_destinations(tmp_path):
     assert open_release(root).samples.num_rows == 4
 
 
+def test_addition_during_verification_is_never_owned(tmp_path, monkeypatch):
+    root = tmp_path / "release"
+    write_release(root, _sample_v2_tables())
+    verify = module.verify_release_dir
+
+    def add_file(path, **kwargs):
+        result = verify(path, **kwargs)
+        if path == root and kwargs["check_hashes"]:
+            (root / "notes").write_text("keep")
+        return result
+
+    monkeypatch.setattr(module, "verify_release_dir", add_file)
+    with pytest.raises(ValueError, match="changed during publication"):
+        write_release(root, {})
+    assert (root / "notes").read_text() == "keep"
+    assert open_release(root).samples.num_rows == 4
+
+
+def test_existing_writer_marker_is_left_alone(tmp_path):
+    marker = tmp_path / ".release.writer.lock"
+    marker.write_text("keep")
+    with pytest.raises(FileExistsError):
+        write_release(tmp_path / "release", {})
+    assert marker.read_text() == "keep"
+
+
 def test_failed_install_restores_original(tmp_path, monkeypatch):
     root = tmp_path / "release"
     write_release(root, _sample_v2_tables())

@@ -2600,6 +2600,7 @@ public export, cache, verification and reader paths, including rejection paths.
 ### Review
 
 The order, row group, cache interruption, source provenance and stale-reader fixtures
-now exercise the public APIs. Focused suite results were 19, 25, 50 and 14 passes
-respectively, including overlapping regression coverage. The publishing gate also
-runs both test phases and verifies the public distributions.
+now exercise the public APIs. Focused suite results were 19, 25, 50 and 16 passes
+respectively, including overlapping regression coverage. Writer tests include a file
+added during hashing and an existing lock path. The publishing gate also runs both
+test phases and verifies the public distributions.
