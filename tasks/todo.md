@@ -2576,3 +2576,23 @@ Record checks, corpus findings and release evidence here.
 - Six focused regression cases passed, including recursive context-package verification and modified native file rejection. Formatting and lint passed. Local full-suite preflight reported 0.24 GB available against its 2.5 GB minimum; the hosted release build runs both test phases.
 - Live TP53 R175H query returned 3 observations in 2 PMIDs, with 1 endogenous, 2 engineered and 0 healthy. The KRAS G12D 10-mer had 4 observations, and its WT counterpart had 3, including 2 healthy observations.
 - 693 selected non-integration tests passed. After CI identified a mixed-study regression, a help snapshot change and the loader/export signature distinction, all three passed in an 11-case focused run. The repository-local editable install reports 2.49.0.
+
+## Data integrity series, 26 December 2026
+
+Keep public entry points stable. Use synthetic fixtures from the audit to exercise the
+public export, cache, verification and reader paths, including rejection paths.
+
+- [x] #1751 #1752 #1754 #1755. Scope comparisons to compatible records in one split,
+  require unambiguous controls, retain controls across row groups and validate exported
+  partition links. Respect supplied bulk splits and parse boolean tokens explicitly.
+  Verify order, missing values, invalid inputs and row-group invariance.
+- [ ] #1753 #1763. Use a single key policy for source sequences and observations.
+  Never backfill identity-dependent fields from a different gene or transcript.
+  Verify deduplication in both input orders and resolve every generated key.
+- [ ] #1743 #1748. Publish cache data and metadata as a consistent snapshot, recover
+  safely from interrupted refresh, and align CSV record numbers across workers.
+  Test failures, warm reads, empty and multiline records, serial, ZIP and sharded inputs.
+- [ ] #1742 #1744 #1745 #1746. Protect existing directories and reader snapshots.
+  Reconcile the manifest including provenance and enforce observation ownership and
+  nonblank dimension references. Exercise overwrite, stale reads and broken links.
+- [ ] Run formatter, lint and tests, check CI before each merge, verify release artifacts.
