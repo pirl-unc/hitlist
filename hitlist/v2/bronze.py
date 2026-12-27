@@ -41,14 +41,17 @@ from typing import Any
 
 import numpy as np
 import pyarrow as pa
+import pyarrow.compute as _pa_compute
 import pyarrow.csv as pcsv
 import pyarrow.parquet as pq
 
 from .._source_scan import _available_cpus, _plan_csv_chunks
 from ..downloads import data_dir
-from ..scanner import _BoundedBinaryStream, _resolve_columns
+from ..scanner import _BoundedBinaryStream, _open_csv, _resolve_columns
 
-BRONZE_PARSER_VERSION: int = 1
+pc: Any = _pa_compute
+
+BRONZE_PARSER_VERSION: int = 2
 _DEFAULT_MIN_CHUNK_BYTES: int = 64 * 1024 * 1024
 _CSV_BLOCK_BYTES: int = 16 * 1024 * 1024
 _DEFAULT_MAX_WORKERS: int = 8
@@ -147,6 +150,15 @@ def _bronze_schema(canonical_to_csv: list[tuple[str, str]]) -> pa.Schema:
     )
 
 
+def _has_empty_projection(batch: pa.RecordBatch) -> bool:
+    empty = pc.equal(batch.column(0), "")
+    for column in batch.columns[1:]:
+        if not pc.any(empty).as_py():
+            return False
+        empty = pc.and_(empty, pc.equal(column, ""))
+    return bool(pc.any(empty).as_py())
+
+
 def _write_csv_stream_to_parquet(
     stream: Any,
     out_path: Path,
@@ -156,6 +168,8 @@ def _write_csv_stream_to_parquet(
     canonical_to_csv: list[tuple[str, str]],
     target_schema: pa.Schema,
     start_row: int,
+    source_path: Path,
+    byte_range: tuple[int, int] | None = None,
     skip_rows: int = 0,
     use_threads: bool = False,
 ) -> int:
@@ -165,7 +179,10 @@ def _write_csv_stream_to_parquet(
         skip_rows=skip_rows,
         column_names=all_csv_names,
     )
-    parse_opts = pcsv.ParseOptions(newlines_in_values=True)
+    # Match scanner.enumerate: a blank CSV record consumes a source position,
+    # a quoted newline does not. Arrow expands blank records into empty cells.
+    parse_opts = pcsv.ParseOptions(newlines_in_values=True, ignore_empty_lines=False)
+    blanks: set[int] | None = None
     conv_opts = pcsv.ConvertOptions(
         include_columns=selected_csv_names,
         column_types={name: pa.string() for name in selected_csv_names},
@@ -201,9 +218,20 @@ def _write_csv_stream_to_parquet(
             if batch.num_rows == 0:
                 continue
             tbl = _project_batch(batch, canonical_to_csv, cur_row, target_schema)
-            writer.write_table(tbl, row_group_size=_ROW_GROUP_SIZE)
+            # An empty projection need not be a blank record. Only pay for
+            # a CSV-aware scan of the affected shard if that ambiguity arises.
+            if blanks is None and _has_empty_projection(batch):
+                reader_csv, _, _, fh = _open_csv(source_path, byte_range=byte_range)
+                with fh:
+                    blanks = {i for i, row in enumerate(reader_csv, start_row) if not row}
+            if blanks:
+                tbl = tbl.filter(
+                    pc.invert(pc.is_in(tbl["source_row"], value_set=pa.array(sorted(blanks))))
+                )
+            if tbl.num_rows:
+                writer.write_table(tbl, row_group_size=_ROW_GROUP_SIZE)
             cur_row += batch.num_rows
-            n_written += batch.num_rows
+            n_written += tbl.num_rows
         if n_written == 0:
             writer.write_table(
                 pa.Table.from_arrays(
@@ -214,40 +242,81 @@ def _write_csv_stream_to_parquet(
     return n_written
 
 
-def _meta_matches_cache(
-    meta_path: Path,
-    dataset_dir: Path,
-    *,
-    source_path: Path,
-    parser_version: int,
-    verify_hash: bool,
-) -> dict[str, Any] | None:
-    if not meta_path.is_file() or not dataset_dir.is_dir():
-        return None
+def _source_stamp(path: Path) -> tuple[int, ...]:
+    st = path.stat()
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
+def _manifest_path(root: Path, source_id: str) -> Path:
+    if not source_id or Path(source_id).name != source_id or source_id in (".", ".."):
+        raise ValueError("source_id must be a single cache name")
+    root.mkdir(parents=True, exist_ok=True)
+    return root / f"{source_id}.meta.json"
+
+
+def _cached_artifact(
+    path: Path, source_id: str, parser_version: int, started: float
+) -> BronzeArtifact | None:
+    """Read the publication pointer once. Pre-generation metadata is a cache miss."""
     try:
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    if meta.get("parser_version") != parser_version:
-        return None
-    st = source_path.stat()
-    if meta.get("source_size_bytes") != st.st_size:
-        return None
-    if verify_hash:
-        if meta.get("source_sha256") != _streaming_sha256(source_path):
+        meta = json.loads(path.read_text(encoding="utf-8"))
+        if (
+            not isinstance(meta, dict)
+            or meta.get("source_id") != source_id
+            or meta.get("parser_version") != parser_version
+        ):
             return None
-    elif meta.get("source_mtime_ns") != st.st_mtime_ns and meta.get(
-        "source_sha256"
-    ) != _streaming_sha256(source_path):
-        # Timestamp changed (e.g. copy); verify content SHA-256 before invalidating.
-        return None
-    n_parts = int(meta.get("n_parts", 0))
-    if n_parts < 1:
-        return None
-    for idx in range(n_parts):
-        if not (dataset_dir / f"part-{idx:03d}.parquet").is_file():
+        name = meta["generation"]
+        if (
+            not isinstance(name, str)
+            or Path(name).name != name
+            or not name.startswith(f".bronze-{source_id}-")
+        ):
             return None
-    return meta
+        parts = meta["n_parts"]
+        if type(parts) is not int or parts < 1:
+            return None
+        directory = path.parent / name
+        if sorted(p.name for p in directory.iterdir()) != [
+            f"part-{i:03d}.parquet" for i in range(parts)
+        ]:
+            return None
+        return _artifact(directory, meta, started, hit=True)
+    except (OSError, KeyError, TypeError, ValueError):
+        return None
+
+
+def _artifact(
+    directory: Path, meta: dict[str, Any], started: float, *, hit: bool
+) -> BronzeArtifact:
+    return BronzeArtifact(
+        source_id=meta["source_id"],
+        path=directory,
+        source_sha256=meta["source_sha256"],
+        source_size_bytes=int(meta["source_size_bytes"]),
+        n_rows=int(meta["n_rows"]),
+        n_parts=int(meta["n_parts"]),
+        cache_hit=hit,
+        elapsed_seconds=time.monotonic() - started,
+        meta=meta,
+    )
+
+
+def _publish(
+    directory: Path, meta_path: Path, meta: dict[str, Any], started: float
+) -> BronzeArtifact:
+    """Commit the pointer last. Existing handles keep their immutable shards.
+
+    Unreferenced generations may be removed offline once readers are finished.
+    The cache never replaces an old generation in place.
+    """
+    meta["generation"] = directory.name
+    meta["built_at"] = datetime.now(timezone.utc).isoformat()
+    pending = directory / "_pending.json"
+    pending.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    artifact = _artifact(directory, meta, started, hit=False)
+    os.replace(pending, meta_path)
+    return artifact
 
 
 def ingest_iedb_cedar_bronze(
@@ -265,6 +334,11 @@ def ingest_iedb_cedar_bronze(
     Uses 8-thread C++ ``pyarrow.csv`` over RFC-4180 byte ranges computed in a
     single pass (simultaneously computing the raw file SHA-256). On warm cache
     hits, returns in milliseconds without re-reading the multi-GB CSV.
+
+    Read via the returned artifact. A successful refresh publishes a new
+    immutable shard directory. The old directory remains readable until offline
+    cleanup. source_row counts CSV records after two headers, including positions
+    of skipped blank records. Quoted newlines belong to the same record.
     """
     t0 = time.monotonic()
     src = Path(source_path).resolve(strict=True)
@@ -272,30 +346,17 @@ def ingest_iedb_cedar_bronze(
         raise FileNotFoundError(f"Source file does not exist: {src}")
 
     root = bronze_root() if cache_dir is None else Path(cache_dir)
-    root.mkdir(parents=True, exist_ok=True)
-    dataset_dir = root / source_id
-    meta_path = root / f"{source_id}.meta.json"
-
+    meta_path = _manifest_path(root, source_id)
+    stamp = _source_stamp(src)
     if not force:
-        cached = _meta_matches_cache(
-            meta_path,
-            dataset_dir,
-            source_path=src,
-            parser_version=BRONZE_PARSER_VERSION,
-            verify_hash=verify_hash,
-        )
-        if cached is not None:
-            return BronzeArtifact(
-                source_id=source_id,
-                path=dataset_dir,
-                source_sha256=str(cached["source_sha256"]),
-                source_size_bytes=int(cached["source_size_bytes"]),
-                n_rows=int(cached["n_rows"]),
-                n_parts=int(cached["n_parts"]),
-                cache_hit=True,
-                elapsed_seconds=time.monotonic() - t0,
-                meta=cached,
+        cached = _cached_artifact(meta_path, source_id, BRONZE_PARSER_VERSION, t0)
+        if cached and cached.meta.get("source_path") == str(src):
+            unchanged = cached.meta.get("source_stamp") == list(stamp)
+            matches = (unchanged and not verify_hash) or cached.source_sha256 == _streaming_sha256(
+                src
             )
+            if matches and stamp == _source_stamp(src):
+                return cached
 
     cat_header, field_header, is_zip = _read_two_row_header(src)
     all_csv_names, selected_csv_names, _, canonical_to_csv = _canonical_csv_projection(
@@ -335,6 +396,8 @@ def ingest_iedb_cedar_bronze(
                         canonical_to_csv=canonical_to_csv,
                         target_schema=target_schema,
                         start_row=start_row,
+                        source_path=src,
+                        byte_range=(start_b, end_b),
                         skip_rows=0,
                         use_threads=False,
                     )
@@ -357,6 +420,7 @@ def ingest_iedb_cedar_bronze(
                             canonical_to_csv=canonical_to_csv,
                             target_schema=target_schema,
                             start_row=1,
+                            source_path=src,
                             skip_rows=2,
                             use_threads=False,
                         )
@@ -369,58 +433,30 @@ def ingest_iedb_cedar_bronze(
                     canonical_to_csv=canonical_to_csv,
                     target_schema=target_schema,
                     start_row=1,
+                    source_path=src,
                     skip_rows=2,
                     use_threads=False,
                 )
             n_parts = 1
 
-        # Atomic swap of the shard directory.
-        old_backup: Path | None = None
-        if dataset_dir.exists():
-            old_backup = root / f".bronze-old-{source_id}-{os.getpid()}"
-            if old_backup.exists():
-                shutil.rmtree(old_backup)
-            dataset_dir.rename(old_backup)
-        try:
-            tmp_dir.rename(dataset_dir)
-        except BaseException:
-            if old_backup is not None and old_backup.exists() and not dataset_dir.exists():
-                old_backup.rename(dataset_dir)
-            raise
-        if old_backup is not None and old_backup.exists():
-            shutil.rmtree(old_backup)
-    except BaseException:
-        if tmp_dir.exists():
-            shutil.rmtree(tmp_dir, ignore_errors=True)
+        if _source_stamp(src) != stamp:
+            raise ValueError(f"Source changed during bronze ingestion: {src}")
+        meta = {
+            "source_id": source_id,
+            "source_path": str(src),
+            "source_stamp": list(stamp),
+            "source_sha256": digest_sha256,
+            "source_size_bytes": st.st_size,
+            "source_mtime_ns": st.st_mtime_ns,
+            "parser_version": BRONZE_PARSER_VERSION,
+            "n_rows": n_rows,
+            "n_parts": n_parts,
+            "columns": target_schema.names,
+        }
+        return _publish(tmp_dir, meta_path, meta, t0)
+    except Exception:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
         raise
-
-    meta = {
-        "source_id": source_id,
-        "source_path": str(src),
-        "source_sha256": digest_sha256,
-        "source_size_bytes": st.st_size,
-        "source_mtime_ns": st.st_mtime_ns,
-        "parser_version": BRONZE_PARSER_VERSION,
-        "n_rows": n_rows,
-        "n_parts": n_parts,
-        "columns": target_schema.names,
-        "built_at": datetime.now(timezone.utc).isoformat(),
-    }
-    meta_tmp = root / f".{source_id}.meta.{os.getpid()}.tmp"
-    meta_tmp.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    os.replace(meta_tmp, meta_path)
-
-    return BronzeArtifact(
-        source_id=source_id,
-        path=dataset_dir,
-        source_sha256=digest_sha256,
-        source_size_bytes=st.st_size,
-        n_rows=n_rows,
-        n_parts=n_parts,
-        cache_hit=False,
-        elapsed_seconds=time.monotonic() - t0,
-        meta=meta,
-    )
 
 
 def ensure_bronze_table(
@@ -436,9 +472,8 @@ def ensure_bronze_table(
     t0 = time.monotonic()
     resolved = [Path(p).resolve(strict=True) for p in input_paths]
     root = bronze_root() if cache_dir is None else Path(cache_dir)
-    root.mkdir(parents=True, exist_ok=True)
-    dataset_dir = root / source_id
-    meta_path = root / f"{source_id}.meta.json"
+    meta_path = _manifest_path(root, source_id)
+    stamps = [_source_stamp(p) for p in resolved]
 
     digests = [
         {"path": str(p), "size_bytes": p.stat().st_size, "sha256": _streaming_sha256(p)}
@@ -452,27 +487,15 @@ def ensure_bronze_table(
     ).hexdigest()
     total_bytes = sum(int(d["size_bytes"]) for d in digests)
 
-    if not force and meta_path.is_file() and (dataset_dir / "part-000.parquet").is_file():
-        try:
-            cached = json.loads(meta_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            cached = None
+    if not force:
+        cached = _cached_artifact(meta_path, source_id, parser_version, t0)
         if (
-            isinstance(cached, dict)
-            and cached.get("parser_version") == parser_version
-            and cached.get("source_sha256") == combined_sha
+            cached
+            and cached.source_sha256 == combined_sha
+            and cached.meta.get("inputs") == digests
+            and stamps == [_source_stamp(p) for p in resolved]
         ):
-            return BronzeArtifact(
-                source_id=source_id,
-                path=dataset_dir,
-                source_sha256=combined_sha,
-                source_size_bytes=total_bytes,
-                n_rows=int(cached["n_rows"]),
-                n_parts=1,
-                cache_hit=True,
-                elapsed_seconds=time.monotonic() - t0,
-                meta=cached,
-            )
+            return cached
 
     table = builder_fn()
     tmp_dir = Path(tempfile.mkdtemp(prefix=f".bronze-{source_id}-", dir=root))
@@ -484,48 +507,19 @@ def ensure_bronze_table(
             use_dictionary=True,
             row_group_size=_ROW_GROUP_SIZE,
         )
-        old_backup: Path | None = None
-        if dataset_dir.exists():
-            old_backup = root / f".bronze-old-{source_id}-{os.getpid()}"
-            if old_backup.exists():
-                shutil.rmtree(old_backup)
-            dataset_dir.rename(old_backup)
-        try:
-            tmp_dir.rename(dataset_dir)
-        except BaseException:
-            if old_backup is not None and old_backup.exists() and not dataset_dir.exists():
-                old_backup.rename(dataset_dir)
-            raise
-        if old_backup is not None and old_backup.exists():
-            shutil.rmtree(old_backup)
-    except BaseException:
-        if tmp_dir.exists():
-            shutil.rmtree(tmp_dir, ignore_errors=True)
+        if stamps != [_source_stamp(p) for p in resolved]:
+            raise ValueError("Source changed during bronze build")
+        meta = {
+            "source_id": source_id,
+            "inputs": digests,
+            "source_sha256": combined_sha,
+            "source_size_bytes": total_bytes,
+            "parser_version": parser_version,
+            "n_rows": table.num_rows,
+            "n_parts": 1,
+            "columns": table.column_names,
+        }
+        return _publish(tmp_dir, meta_path, meta, t0)
+    except Exception:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
         raise
-
-    meta = {
-        "source_id": source_id,
-        "inputs": digests,
-        "source_sha256": combined_sha,
-        "source_size_bytes": total_bytes,
-        "parser_version": parser_version,
-        "n_rows": table.num_rows,
-        "n_parts": 1,
-        "columns": table.column_names,
-        "built_at": datetime.now(timezone.utc).isoformat(),
-    }
-    meta_tmp = root / f".{source_id}.meta.{os.getpid()}.tmp"
-    meta_tmp.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    os.replace(meta_tmp, meta_path)
-
-    return BronzeArtifact(
-        source_id=source_id,
-        path=dataset_dir,
-        source_sha256=combined_sha,
-        source_size_bytes=total_bytes,
-        n_rows=table.num_rows,
-        n_parts=1,
-        cache_hit=False,
-        elapsed_seconds=time.monotonic() - t0,
-        meta=meta,
-    )
