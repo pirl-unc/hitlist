@@ -354,6 +354,44 @@ def test_fetch_uses_pinned_managed_downloads(original, tmp_path, monkeypatch):
     assert calls[0][2]["expected_size"] == contract["assets"][0]["size_bytes"]
 
 
+def test_fetch_falls_back_to_checksum_pinned_mirror_on_download_error(
+    original, tmp_path, monkeypatch
+):
+    from hitlist.errors import DownloadError, OfflineError
+
+    _, contract = original
+    mirror = "https://mirror.example.org/source.xlsx"
+    contract["assets"][0]["mirror_urls"] = [mirror]
+    package.CONTRACT.write_text(json.dumps(contract))
+
+    calls = []
+
+    def download(url, destination, **kwargs):
+        calls.append((url, kwargs))
+        if url == contract["assets"][0]["source_url"]:
+            raise DownloadError("HTTP 503 Backend is unhealthy")
+        return destination
+
+    monkeypatch.setattr("hitlist.downloads.download_to_file", download)
+    result = package.fetch_perturbation_sources(tmp_path / "cache", verbose=False)
+    assert set(result) == {"source.xlsx"}
+    assert [u for u, _ in calls] == [contract["assets"][0]["source_url"], mirror]
+    assert calls[1][1]["expected_sha256"] == contract["assets"][0]["sha256"]
+    assert calls[1][1]["expected_size"] == contract["assets"][0]["size_bytes"]
+
+    # OfflineError must propagate immediately without trying mirror URLs.
+    calls.clear()
+
+    def offline_download(url, destination, **kwargs):
+        calls.append(url)
+        raise OfflineError("offline")
+
+    monkeypatch.setattr("hitlist.downloads.download_to_file", offline_download)
+    with pytest.raises(OfflineError):
+        package.fetch_perturbation_sources(tmp_path / "cache2", verbose=False)
+    assert calls == [contract["assets"][0]["source_url"]]
+
+
 def test_default_contract_retains_every_admitted_comparison():
     contract = json.loads(
         (

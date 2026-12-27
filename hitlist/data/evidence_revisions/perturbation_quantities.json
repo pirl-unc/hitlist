@@ -8,6 +8,9 @@
       "filename": "41467_2020_16588_MOESM5_ESM.xlsx",
       "role": "data3",
       "source_url": "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-020-16588-9/MediaObjects/41467_2020_16588_MOESM5_ESM.xlsx",
+      "mirror_urls": [
+        "https://pmc-oa-opendata.s3.amazonaws.com/PMC7265461.1/41467_2020_16588_MOESM5_ESM.xlsx"
+      ],
       "sha256": "cb7ec2606a72becae1743f9832b0d2ef816068c642e77ce418be803580c3ca1b",
       "size_bytes": 2721067,
       "license_status": "original_publication_asset_rights_retained"
@@ -16,6 +19,9 @@
       "filename": "41467_2020_16588_MOESM7_ESM.xlsx",
       "role": "data5",
       "source_url": "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-020-16588-9/MediaObjects/41467_2020_16588_MOESM7_ESM.xlsx",
+      "mirror_urls": [
+        "https://pmc-oa-opendata.s3.amazonaws.com/PMC7265461.1/41467_2020_16588_MOESM7_ESM.xlsx"
+      ],
       "sha256": "bce668bb0d0639d36b6ce39cbc8d79a103588123b904b7211a65ea17a753be49",
       "size_bytes": 2657172,
       "license_status": "original_publication_asset_rights_retained"
