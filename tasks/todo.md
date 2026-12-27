@@ -1,5 +1,23 @@
 # Active Hitlist Tasks
 
+## #1740 Hitlist v2 Phase 1: Normalized Star Schema, Bronze Cache, `ahocorasick-rs` Mapper & `open_release()` (2.213.0)
+
+- [x] File tracking issue `pirl-unc/hitlist#1740` and lock canonical v2 star schema (`hitlist/v2/schema.py`):
+  5 dims (`mhc`, `proteins`, `peptide_mappings`, `expression`, `samples`) + 6 facts
+  (`mhc_ms_peptides`, `bulk_ms_peptides`, `pmhc_assays`, `processing_assays`, `receptor_assays`,
+  `contrasts`) + optional `provenance.parquet` + `manifest.json` + FK/PK/hash verifier.
+- [x] Build Stage 1 raw-SHA-256-cached C++ `pyarrow.csv` bronze ingestion (`hitlist/v2/bronze.py`):
+  8-thread RFC-4180 byte-range CSV -> zstd Parquet shards for IEDB/CEDAR (~20-40s cold, <5ms warm)
+  plus generic `ensure_bronze_table()` wrapper.
+- [x] Build content-deduplicated multi-release proteome pool and `ahocorasick-rs` mapper
+  (`hitlist/v2/proteome_mapper.py`, ~8s cold on 1.57M human peptides, 0 GB disk cache).
+- [x] Build atomic `write_release()` + lightweight PyArrow-only `hitlist.open_release()` reader
+  (`hitlist/v2/release.py`), exported from `hitlist/__init__.py`.
+- [x] Add unit tests (`tests/test_v2_phase1.py`, 285/285 passed), live-benchmarked
+  `ingest_iedb_cedar_bronze()` on full 10.34 GB IEDB (6,460,481 rows -> 297.5 MB zstd in 30.79s
+  cold / 0.55 ms warm) + 6.95 GB CEDAR (4,142,891 rows -> 201.7 MB zstd in 19.96s cold / 0.66 ms
+  warm), passed `./develop.sh`, `./format.sh`, and `./lint.sh` (`2.213.0`).
+
 ## #1737 Multi-core `mhc-bundle` build parallelization (2.212.0)
 
 - [x] Add RFC-4180-safe byte-range chunk scanning (`_BoundedBinaryStream`, `byte_range`,

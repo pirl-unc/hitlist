@@ -1,0 +1,470 @@
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Atomic writer and lightweight PyArrow-only reader (``hitlist.open_release``) for Hitlist v2 (#1740)."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import tempfile
+from collections.abc import Mapping, Sequence
+from datetime import datetime, timezone
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.compute as _pa_compute
+import pyarrow.parquet as pq
+
+from .schema import (
+    FORMAT_NAME,
+    MS_PEPTIDES_SCHEMA,
+    OPTIONAL_TABLES,
+    REQUIRED_TABLES,
+    SCHEMA_VERSION,
+    align_table_to_schema,
+    empty_table,
+    file_sha256,
+    verify_release_dir,
+)
+
+pc: Any = _pa_compute
+
+_ROW_GROUP_SIZE: int = 250_000
+
+
+def _pkg_version(name: str) -> str:
+    if name == "hitlist":
+        from ..version import __version__
+
+        return __version__
+    try:
+        return version(name)
+    except PackageNotFoundError:
+        return "unknown"
+
+
+def write_release(
+    output_dir: Path | str,
+    tables: Mapping[str, pa.Table],
+    *,
+    metadata: Mapping[str, Any] | None = None,
+    verify: bool = True,
+) -> dict[str, Any]:
+    """Atomically write a verified Hitlist v2 star-schema release directory (#1740).
+
+    Any omitted required table is written as an explicit 0-row table matching
+    its canonical schema so readers never have to branch on missing files.
+    """
+    target = Path(output_dir).resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    unknown = sorted(set(tables) - set(REQUIRED_TABLES) - set(OPTIONAL_TABLES))
+    if unknown:
+        raise ValueError(f"Unknown Hitlist v2 table name(s): {unknown}")
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix=f".release-{target.name}-", dir=target.parent))
+    try:
+        files_meta: dict[str, dict[str, Any]] = {}
+        write_list = list(REQUIRED_TABLES) + [n for n in OPTIONAL_TABLES if n in tables]
+        for table_name in write_list:
+            raw_tbl = tables.get(table_name)
+            aligned = (
+                empty_table(table_name)
+                if raw_tbl is None
+                else align_table_to_schema(raw_tbl, table_name)
+            )
+            out_path = tmp_dir / table_name
+            pq.write_table(
+                aligned,
+                out_path,
+                compression="zstd",
+                use_dictionary=True,
+                row_group_size=_ROW_GROUP_SIZE,
+            )
+            files_meta[table_name] = {
+                "n_rows": aligned.num_rows,
+                "size_bytes": out_path.stat().st_size,
+                "sha256": file_sha256(out_path),
+            }
+
+        manifest: dict[str, Any] = {
+            "format": FORMAT_NAME,
+            "schema_version": SCHEMA_VERSION,
+            "built_at": datetime.now(timezone.utc).isoformat(),
+            "versions": {
+                "hitlist": _pkg_version("hitlist"),
+                "mhcseqs": _pkg_version("mhcseqs"),
+                "mhcgnomes": _pkg_version("mhcgnomes"),
+                "pyarrow": pa.__version__,
+            },
+            "files": files_meta,
+            **(dict(metadata) if metadata is not None else {}),
+        }
+        (tmp_dir / "manifest.json").write_text(
+            json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        if verify:
+            verify_release_dir(tmp_dir, check_hashes=True, check_foreign_keys=True)
+
+        old_backup: Path | None = None
+        if target.exists():
+            old_backup = target.parent / f".release-old-{target.name}-{os.getpid()}"
+            if old_backup.exists():
+                shutil.rmtree(old_backup)
+            target.rename(old_backup)
+        try:
+            tmp_dir.rename(target)
+        except BaseException:
+            if old_backup is not None and old_backup.exists() and not target.exists():
+                old_backup.rename(target)
+            raise
+        if old_backup is not None and old_backup.exists():
+            shutil.rmtree(old_backup)
+    except BaseException:
+        if tmp_dir.exists():
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
+
+    return manifest
+
+
+class HitlistRelease:
+    """Lightweight, pure-PyArrow reader for a Hitlist v2 release directory (#1740).
+
+    Designed for direct use by Presto and downstream ML pipelines:
+    - Loads tiny dimension tables (``mhc``, ``samples``, ``proteins``,
+      ``peptide_mappings``, ``expression``) lazily on first access.
+    - Performs sub-millisecond embargo/split filtering on ``samples.parquet``
+      and vectorized ``pc.is_in`` ``int32`` ``sample_id`` filtering on fact tables.
+    - Presents ``mhc_ms_peptides.parquet`` + ``bulk_ms_peptides.parquet`` either
+      separately (safe MHC presentation training) or jointly via
+      :meth:`all_ms_peptides` (shared MS physics / RT / 1/K0 / detectability).
+    """
+
+    def __init__(self, path: Path | str, *, verify_hashes: bool = False):
+        self.root = Path(path).resolve()
+        manifest_path = self.root / "manifest.json"
+        if not manifest_path.is_file():
+            raise FileNotFoundError(
+                f"Not a Hitlist v2 release directory (missing manifest.json): {self.root}"
+            )
+        self.manifest: dict[str, Any] = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if self.manifest.get("format") != FORMAT_NAME:
+            raise ValueError(
+                f"Expected release format {FORMAT_NAME!r}, got {self.manifest.get('format')!r}"
+            )
+        if verify_hashes:
+            verify_release_dir(self.root, check_hashes=True, check_foreign_keys=False)
+        self._dim_cache: dict[str, pa.Table] = {}
+
+    @property
+    def has_provenance(self) -> bool:
+        return (self.root / "provenance.parquet").is_file()
+
+    def _dim(self, name: str) -> pa.Table:
+        cached = self._dim_cache.get(name)
+        if cached is None:
+            cached = pq.read_table(self.root / name)
+            self._dim_cache[name] = cached
+        return cached
+
+    @property
+    def mhc(self) -> pa.Table:
+        return self._dim("mhc.parquet")
+
+    @property
+    def proteins(self) -> pa.Table:
+        return self._dim("proteins.parquet")
+
+    @property
+    def peptide_mappings(self) -> pa.Table:
+        return self._dim("peptide_mappings.parquet")
+
+    @property
+    def expression(self) -> pa.Table:
+        return self._dim("expression.parquet")
+
+    @property
+    def samples(self) -> pa.Table:
+        return self._dim("samples.parquet")
+
+    def filter_sample_ids(
+        self,
+        *,
+        splits: Sequence[str] | None = None,
+        unseen_study_val: bool | None = None,
+        exclude_pmids: Sequence[int] | None = None,
+        max_reference_year: int | None = None,
+        exclude_benchmark_partitions: Sequence[str] | None = None,
+        exclude_study_ids: Sequence[str] | None = None,
+        exclude_dataset_ids: Sequence[str] | None = None,
+        mhc_classes: Sequence[str] | None = None,
+        ms_scopes: Sequence[str] | None = None,
+    ) -> pa.Array:
+        """Vectorized embargo/split filter over ``samples.parquet`` returning ``int32`` ``sample_id``s."""
+        s = self.samples
+        n = s.num_rows
+        if n == 0:
+            return pa.array([], type=pa.int32())
+        mask = pa.array(np.ones(n, dtype=bool))
+        if splits is not None:
+            mask = pc.and_(
+                mask,
+                pc.is_in(s.column("split"), value_set=pa.array(list(splits), type=pa.string())),
+            )
+        if unseen_study_val is not None:
+            mask = pc.and_(mask, pc.equal(s.column("unseen_study_val"), bool(unseen_study_val)))
+        if exclude_pmids is not None and len(exclude_pmids) > 0:
+            in_excl = pc.is_in(
+                s.column("pmid"),
+                value_set=pa.array([int(p) for p in exclude_pmids], type=pa.int64()),
+            )
+            mask = pc.and_(mask, pc.invert(pc.fill_null(in_excl, False)))
+        if max_reference_year is not None:
+            yr = s.column("reference_year")
+            ok_yr = pc.or_(
+                pc.is_null(yr),
+                pc.less_equal(yr, pa.scalar(int(max_reference_year), type=pa.int32())),
+            )
+            mask = pc.and_(mask, ok_yr)
+        if exclude_benchmark_partitions is not None and len(exclude_benchmark_partitions) > 0:
+            in_bp = pc.is_in(
+                s.column("benchmark_partition"),
+                value_set=pa.array(list(exclude_benchmark_partitions), type=pa.string()),
+            )
+            mask = pc.and_(mask, pc.invert(in_bp))
+        if exclude_study_ids is not None and len(exclude_study_ids) > 0:
+            in_st = pc.is_in(
+                s.column("study_id"),
+                value_set=pa.array(list(exclude_study_ids), type=pa.string()),
+            )
+            mask = pc.and_(mask, pc.invert(in_st))
+        if exclude_dataset_ids is not None and len(exclude_dataset_ids) > 0:
+            in_ds = pc.is_in(
+                s.column("dataset_id"),
+                value_set=pa.array(list(exclude_dataset_ids), type=pa.string()),
+            )
+            mask = pc.and_(mask, pc.invert(in_ds))
+        if mhc_classes is not None:
+            mask = pc.and_(
+                mask,
+                pc.is_in(
+                    s.column("mhc_class"), value_set=pa.array(list(mhc_classes), type=pa.string())
+                ),
+            )
+        if ms_scopes is not None:
+            mask = pc.and_(
+                mask,
+                pc.is_in(
+                    s.column("ms_scope"), value_set=pa.array(list(ms_scopes), type=pa.string())
+                ),
+            )
+        return s.column("sample_id").filter(mask).combine_chunks()
+
+    def read_table(
+        self,
+        table_name: str,
+        *,
+        sample_ids: pa.Array | Sequence[int] | None = None,
+        columns: Sequence[str] | None = None,
+        exclude_overlap_flags: Sequence[str] | None = None,
+    ) -> pa.Table:
+        """Read a fact table with vectorized ``int32`` ``sample_id`` & overlap-flag filtering."""
+        read_cols: list[str] | None = None
+        if columns is not None:
+            read_cols = list(columns)
+            if sample_ids is not None and "sample_id" not in read_cols:
+                read_cols.append("sample_id")
+            if exclude_overlap_flags and "external_overlap_flags" not in read_cols:
+                read_cols.append("external_overlap_flags")
+
+        tbl = pq.read_table(self.root / table_name, columns=read_cols)
+        if tbl.num_rows > 0:
+            mask: Any = None
+            if sample_ids is not None:
+                id_arr = (
+                    sample_ids
+                    if isinstance(sample_ids, pa.Array)
+                    else pa.array([int(x) for x in sample_ids], type=pa.int32())
+                )
+                if table_name == "contrasts.parquet":
+                    m_a = pc.is_in(tbl.column("sample_id_a"), value_set=id_arr)
+                    m_b = pc.is_in(tbl.column("sample_id_b"), value_set=id_arr)
+                    mask = pc.and_(m_a, m_b)
+                else:
+                    mask = pc.is_in(tbl.column("sample_id"), value_set=id_arr)
+            if exclude_overlap_flags and "external_overlap_flags" in tbl.column_names:
+                flag_set = set(exclude_overlap_flags)
+                keep_rows = [
+                    not (bool(flags) and bool(flag_set.intersection(flags)))
+                    for flags in tbl.column("external_overlap_flags").to_pylist()
+                ]
+                flag_mask = pa.array(keep_rows, type=pa.bool_())
+                mask = flag_mask if mask is None else pc.and_(mask, flag_mask)
+            if mask is not None:
+                tbl = tbl.filter(mask)
+
+        if columns is not None:
+            tbl = tbl.select(list(columns))
+        return tbl
+
+    def mhc_ms_peptides(
+        self,
+        *,
+        sample_ids: pa.Array | Sequence[int] | None = None,
+        columns: Sequence[str] | None = None,
+        primary_precursors_only: bool = False,
+        exclude_overlap_flags: Sequence[str] | None = None,
+    ) -> pa.Table:
+        """Read MHC-eluted MS peptides (presence, quant, replicates, LoD, charge, RT, 1/K0)."""
+        req_cols = list(columns) if columns is not None else None
+        if (
+            primary_precursors_only
+            and req_cols is not None
+            and "is_primary_precursor" not in req_cols
+        ):
+            req_cols.append("is_primary_precursor")
+        tbl = self.read_table(
+            "mhc_ms_peptides.parquet",
+            sample_ids=sample_ids,
+            columns=req_cols,
+            exclude_overlap_flags=exclude_overlap_flags,
+        )
+        if primary_precursors_only and tbl.num_rows > 0:
+            tbl = tbl.filter(tbl.column("is_primary_precursor"))
+        if columns is not None:
+            tbl = tbl.select(list(columns))
+        return tbl
+
+    def bulk_ms_peptides(
+        self,
+        *,
+        sample_ids: pa.Array | Sequence[int] | None = None,
+        columns: Sequence[str] | None = None,
+        exclude_overlap_flags: Sequence[str] | None = None,
+    ) -> pa.Table:
+        """Read non-MHC whole-cell shotgun & synthetic library MS peptides."""
+        return self.read_table(
+            "bulk_ms_peptides.parquet",
+            sample_ids=sample_ids,
+            columns=columns,
+            exclude_overlap_flags=exclude_overlap_flags,
+        )
+
+    def all_ms_peptides(
+        self,
+        *,
+        sample_ids: pa.Array | Sequence[int] | None = None,
+        columns: Sequence[str] | None = None,
+        exclude_overlap_flags: Sequence[str] | None = None,
+    ) -> pa.Table:
+        """Zero-copy concatenation of ``mhc_ms_peptides`` and ``bulk_ms_peptides`` (identical schema)."""
+        t_mhc = self.mhc_ms_peptides(
+            sample_ids=sample_ids,
+            columns=columns,
+            exclude_overlap_flags=exclude_overlap_flags,
+        )
+        t_bulk = self.bulk_ms_peptides(
+            sample_ids=sample_ids,
+            columns=columns,
+            exclude_overlap_flags=exclude_overlap_flags,
+        )
+        if t_mhc.num_rows == 0 and t_bulk.num_rows == 0:
+            if columns is None:
+                return pa.Table.from_arrays(
+                    [pa.array([], type=f.type) for f in MS_PEPTIDES_SCHEMA],
+                    schema=MS_PEPTIDES_SCHEMA,
+                )
+            return t_mhc
+        if t_bulk.num_rows == 0:
+            return t_mhc
+        if t_mhc.num_rows == 0:
+            return t_bulk
+        return pa.concat_tables([t_mhc, t_bulk])
+
+    def pmhc_assays(
+        self,
+        *,
+        sample_ids: pa.Array | Sequence[int] | None = None,
+        columns: Sequence[str] | None = None,
+        exclude_overlap_flags: Sequence[str] | None = None,
+    ) -> pa.Table:
+        return self.read_table(
+            "pmhc_assays.parquet",
+            sample_ids=sample_ids,
+            columns=columns,
+            exclude_overlap_flags=exclude_overlap_flags,
+        )
+
+    def processing_assays(
+        self,
+        *,
+        sample_ids: pa.Array | Sequence[int] | None = None,
+        columns: Sequence[str] | None = None,
+        exclude_overlap_flags: Sequence[str] | None = None,
+    ) -> pa.Table:
+        return self.read_table(
+            "processing_assays.parquet",
+            sample_ids=sample_ids,
+            columns=columns,
+            exclude_overlap_flags=exclude_overlap_flags,
+        )
+
+    def receptor_assays(
+        self,
+        *,
+        sample_ids: pa.Array | Sequence[int] | None = None,
+        columns: Sequence[str] | None = None,
+        exclude_overlap_flags: Sequence[str] | None = None,
+    ) -> pa.Table:
+        return self.read_table(
+            "receptor_assays.parquet",
+            sample_ids=sample_ids,
+            columns=columns,
+            exclude_overlap_flags=exclude_overlap_flags,
+        )
+
+    def contrasts(
+        self,
+        *,
+        sample_ids: pa.Array | Sequence[int] | None = None,
+        columns: Sequence[str] | None = None,
+    ) -> pa.Table:
+        return self.read_table("contrasts.parquet", sample_ids=sample_ids, columns=columns)
+
+    def resolve_effective_mhc_ids(self, fact_table: pa.Table) -> pa.Array:
+        """Resolve per-row MHC IDs: explicit ``fact.mhc_ids`` when non-null else ``samples.mhc_ids``."""
+        if fact_table.num_rows == 0:
+            return pa.array([], type=pa.list_(pa.int32()))
+        s = self.samples
+        s_ids = s.column("sample_id").to_numpy(zero_copy_only=False)
+        s_mhc = s.column("mhc_ids").to_pylist()
+        by_sample = {int(sid): mhc for sid, mhc in zip(s_ids, s_mhc, strict=True)}
+
+        row_sids = fact_table.column("sample_id").to_numpy(zero_copy_only=False)
+        row_mhc = fact_table.column("mhc_ids").to_pylist()
+        resolved = [
+            by_sample[int(sid)] if rm is None else rm
+            for sid, rm in zip(row_sids, row_mhc, strict=True)
+        ]
+        return pa.array(resolved, type=pa.list_(pa.int32()))
+
+
+def open_release(path: Path | str, *, verify_hashes: bool = False) -> HitlistRelease:
+    """Open a Hitlist v2 release directory for fast PyArrow/Presto consumption (#1740)."""
+    return HitlistRelease(path, verify_hashes=verify_hashes)
