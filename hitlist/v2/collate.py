@@ -75,6 +75,7 @@ from .proteome_mapper import (
 )
 from .release import write_release
 from .schema import (
+    ALLELE_SET_COMPLETENESS_VALUES,
     CONTRASTS_SCHEMA,
     EXPRESSION_SCHEMA,
     MS_PEPTIDES_SCHEMA,
@@ -83,6 +84,7 @@ from .schema import (
     RECEPTOR_ASSAYS_SCHEMA,
     SAMPLES_SCHEMA,
     TABLE_SCHEMAS,
+    TYPING_RESOLUTION_VALUES,
     align_table_to_schema,
     empty_table,
 )
@@ -504,6 +506,38 @@ class _BenchmarkOverlapIndex:
 # ── Sample Registry (Unified ``samples.parquet`` Hub) ─────────────────────────
 
 
+_SPECIMEN_FLAG_MAP: tuple[tuple[str, str], ...] = (
+    ("src_cancer", "cancer"),
+    ("src_adjacent_to_tumor", "adjacent_to_tumor"),
+    ("src_healthy_tissue", "healthy_tissue"),
+    ("src_healthy_thymus", "healthy_thymus"),
+    ("src_healthy_reproductive", "healthy_reproductive"),
+    ("src_cell_line", "cell_line"),
+    ("src_ebv_lcl", "ebv_lcl"),
+    ("src_ex_vivo", "ex_vivo"),
+    ("src_activated_apc", "activated_apc"),
+)
+
+
+def _extract_specimen_context(rec: Mapping[Any, Any]) -> list[str]:
+    tags: list[str] = []
+    for col, tag in _SPECIMEN_FLAG_MAP:
+        val = rec.get(col)
+        if val is True or (isinstance(val, (bool, np.bool_)) and bool(val)):
+            tags.append(tag)
+    return tags
+
+
+def _clean_completeness(raw: object) -> str:
+    tok = _clean_str(raw)
+    return tok if tok in ALLELE_SET_COMPLETENESS_VALUES else ""
+
+
+def _clean_typing_resolution(raw: object) -> str:
+    tok = _clean_str(raw)
+    return tok if tok in TYPING_RESOLUTION_VALUES else ""
+
+
 def _default_sample_row(sample_id: int, sample_key: str) -> dict[str, Any]:
     return {
         "sample_id": sample_id,
@@ -525,6 +559,16 @@ def _default_sample_row(sample_id: int, sample_key: str) -> dict[str, Any]:
         "mhc_ids": [],
         "mhc_class": "",
         "mhc_resolution_status": "untyped_mhc",
+        "is_monoallelic": False,
+        "has_predicted_restriction": False,
+        "mhc_allele_set_completeness": "",
+        "mhc_typing_resolution": "",
+        "allele_pairing_status": "",
+        "mhc_capture_locus": "",
+        "capture_clone": "",
+        "fdr_tier": "",
+        "fdr_level": "",
+        "specimen_context": [],
         "processing_pathway": "",
         "active_machinery": "",
         "absent_machinery": "",
@@ -679,6 +723,23 @@ class SampleRegistry:
                 rec.get("expression_parent_key")
             )
 
+            is_mono_raw = rec.get("is_monoallelic")
+            is_mono = (
+                bool(is_mono_raw)
+                if (is_mono_raw is not None and not pd.isna(is_mono_raw))
+                else False
+            )
+            pred_raw = rec.get("has_predicted_restriction")
+            has_pred = bool(pred_raw) if (pred_raw is not None and not pd.isna(pred_raw)) else False
+            comp_val = _clean_completeness(rec.get("mhc_allele_set_completeness"))
+            if not comp_val:
+                comp_val = "complete" if mhc_ids else "untyped"
+            res_val = _clean_typing_resolution(rec.get("mhc_typing_resolution"))
+            if not res_val and mhc_ids:
+                res_val = "single_allele" if len(mhc_ids) == 1 else "multi_allele"
+            cap_locus = _clean_str(rec.get("capture_locus") or rec.get("mhc_capture_locus"))
+            cap_clone = _clean_str(rec.get("capture_clone") or rec.get("ip_antibody"))
+
             sid = self.get_or_add(
                 f"ms:{raw_sid}",
                 study_id=study_id,
@@ -695,6 +756,16 @@ class SampleRegistry:
                 mhc_ids=mhc_ids,
                 mhc_class=mhc_cls,
                 mhc_resolution_status=res_status,
+                is_monoallelic=is_mono,
+                has_predicted_restriction=has_pred,
+                mhc_allele_set_completeness=comp_val,
+                mhc_typing_resolution=res_val,
+                allele_pairing_status=_clean_str(rec.get("allele_pairing_status")),
+                mhc_capture_locus=cap_locus,
+                capture_clone=cap_clone,
+                fdr_tier=_clean_str(rec.get("fdr_tier")),
+                fdr_level=_clean_str(rec.get("fdr_level")),
+                specimen_context=_extract_specimen_context(rec),
                 processing_pathway="endogenous_mhc_presentation",
                 absent_machinery=ko,
                 cytokines=_clean_str(rec.get("condition_cytokines")),
@@ -1248,6 +1319,9 @@ def _stream_bundle_mhc_ms(
             "assay_iri",
             "qualitative_measurement",
             "ms_confidence_tier",
+            "ms_id_evidence",
+            "is_predicted_restriction",
+            "is_potential_contaminant",
             "ms_psm_count",
             "ms_qvalue",
             "ms_pep",
@@ -1337,6 +1411,21 @@ def _stream_bundle_mhc_ms(
             if "ms_confidence_tier" in df.columns
             else [""] * n
         )
+        ms_id_evs = (
+            df["ms_id_evidence"].astype("string").fillna("").tolist()
+            if "ms_id_evidence" in df.columns
+            else [""] * n
+        )
+        pred_flags = (
+            df["is_predicted_restriction"].fillna(False).astype(bool).tolist()
+            if "is_predicted_restriction" in df.columns
+            else [False] * n
+        )
+        contam_flags = (
+            df["is_potential_contaminant"].fillna(False).astype(bool).tolist()
+            if "is_potential_contaminant" in df.columns
+            else [False] * n
+        )
         psms = (
             [_opt_int(v) for v in df["ms_psm_count"].tolist()]
             if "ms_psm_count" in df.columns
@@ -1373,6 +1462,8 @@ def _stream_bundle_mhc_ms(
         row_mhc_ids: list[list[int] | None] = []
         src_rec_ids: list[str] = []
         detected_col: list[bool] = []
+        id_ev_col: list[str] = []
+        ev_cache: dict[str, str] = {}
 
         for i in range(n):
             pep = peps[i]
@@ -1405,6 +1496,11 @@ def _stream_bundle_mhc_ms(
                     mhc_ids=mids,
                     mhc_class=cat_cls or _normalize_mhc_class(mclss[i]),
                     mhc_resolution_status=res_stat,
+                    has_predicted_restriction=bool(pred_flags[i]),
+                    mhc_allele_set_completeness="complete" if mids else "untyped",
+                    mhc_typing_resolution=(
+                        "single_allele" if len(mids) == 1 else ("multi_allele" if mids else "")
+                    ),
                     processing_pathway="endogenous_mhc_presentation",
                     ms_scope="mhc_elution",
                     assay_preparation="cellular",
@@ -1423,6 +1519,12 @@ def _stream_bundle_mhc_ms(
             proformas.append(_resolve_proforma_cached(pep, mods[i], ptm_cache))
             src_rec_ids.append(provs[i] or iris[i] or f"ms:{n_emitted + i}")
             detected_col.append(quals[i].strip().lower() != "negative")
+            raw_ev = ms_id_evs[i]
+            norm_ev = ev_cache.get(raw_ev)
+            if norm_ev is None:
+                norm_ev = normalize_ms_id_evidence(raw_ev)
+                ev_cache[raw_ev] = norm_ev
+            id_ev_col.append(norm_ev)
             _record_peptide_species(peptides_by_species, pep, sorgs[i], sample_row)
 
         obs_ids = [next(obs_counter) for _ in range(n)]
@@ -1438,6 +1540,9 @@ def _stream_bundle_mhc_ms(
                 pa.array(ov_flags, type=pa.list_(pa.string())),
                 pa.array([True] * n, type=pa.bool_()),
                 pa.array(detected_col, type=pa.bool_()),
+                pa.array(pred_flags, type=pa.bool_()),
+                pa.array(contam_flags, type=pa.bool_()),
+                pa.array(id_ev_col, type=pa.string()),
                 pa.array(tiers, type=pa.string()),
                 pa.array(psms, type=pa.int32()),
                 pa.array(qvals, type=pa.float32()),
@@ -1653,6 +1758,8 @@ def _stream_bulk_proteomics_peptides(
                     mhc_ids=[],
                     mhc_class="",
                     mhc_resolution_status="untyped_mhc",
+                    mhc_allele_set_completeness="untyped",
+                    specimen_context=["cell_line"] if clines[i] else [],
                     processing_pathway="bulk_proteome",
                     perturbation_target=perts[i],
                     ms_scope="bulk_shotgun",
@@ -1695,6 +1802,9 @@ def _stream_bulk_proteomics_peptides(
                 pa.array(ov_flags, type=pa.list_(pa.string())),
                 pa.array([True] * n, type=pa.bool_()),
                 pa.array([True] * n, type=pa.bool_()),
+                pa.array([False] * n, type=pa.bool_()),
+                pa.array([False] * n, type=pa.bool_()),
+                pa.array(["msms_direct"] * n, type=pa.string()),
                 pa.array([""] * n, type=pa.string()),
                 pa.nulls(n, type=pa.int32()),
                 pa.nulls(n, type=pa.float32()),
@@ -1810,8 +1920,10 @@ def _stream_quantitative_ms(
         cids = _df_str_col(df, "condition_id")
         ctrl_cids = _df_str_col(df, "control_condition_id")
         reps = _df_str_col(df, "biological_replicate")
+        tech_reps = _df_str_col(df, "technical_replicate")
         run_ids = _df_str_col(df, "run_id")
         ms_sids = _df_str_col(df, "ms_sample_id")
+        ip_abs = _df_str_col(df, "ip_antibody")
         pools = _df_str_col(df, "measured_pool")
         asets = _df_str_col(df, "mhc_allele_set")
         mclss = _df_str_col(df, "mhc_class")
@@ -1914,6 +2026,7 @@ def _stream_quantitative_ms(
             "mhc": defaultdict(list),
             "bulk": defaultdict(list),
         }
+        ev_cache: dict[tuple[str, str, bool, bool, str], str] = {}
 
         for i in range(n):
             pool = pools[i]
@@ -1933,10 +2046,22 @@ def _stream_quantitative_ms(
                     allele_cache[aset_tok] = res
                 mids, res_stat, cat_cls = res
 
-            skey = (
-                f"qms:{ds}:{sids_raw[i] or smpl_lbls[i]}:{cids[i]}:"
-                f"{run_ids[i] or reps[i]}:{pool}:{acqs[i]}"
-            )
+            # Include technical_replicate when run_id is absent/shared so distinct MS injections
+            # keep distinct sample_ids and LoD bounds (#1773).
+            inj_tok = run_ids[i] or (f"{reps[i]}:{tech_reps[i]}" if tech_reps[i] else reps[i])
+            skey = f"qms:{ds}:{sids_raw[i] or smpl_lbls[i]}:{cids[i]}:{inj_tok}:{pool}:{acqs[i]}"
+            ekey = (evs[i], qevs[i], mbrs[i] is True, imps[i] is True, vstats[i])
+            row_id_ev = ev_cache.get(ekey)
+            if row_id_ev is None:
+                row_id_ev = normalize_ms_id_evidence(
+                    evs[i],
+                    quant_ev=qevs[i],
+                    is_mbr=mbrs[i],
+                    is_imputed=imps[i],
+                    value_status=vstats[i],
+                )
+                ev_cache[ekey] = row_id_ev
+
             sid = samples.lookup(skey)
             if sid is None:
                 pm = pmids[i]
@@ -1975,17 +2100,72 @@ def _stream_quantitative_ms(
                 prep_p = _fb("ms_prep_protocol", normalize_ms_prep_protocol(preps[i], pool))
                 smode = _fb("ms_search_mode", normalize_ms_search_mode("", ses[i], sch))
                 rescore = _fb("ms_rescoring_method", normalize_ms_rescoring_method(ses[i]))
-                id_ev = normalize_ms_id_evidence(
-                    evs[i],
-                    quant_ev=qevs[i],
-                    is_mbr=mbrs[i],
-                    is_imputed=imps[i],
-                    value_status=vstats[i],
-                )
                 mhc_cls = "" if is_bulk else (cat_cls or _normalize_mhc_class_str(mclss[i]))
                 sp_apc = _normalize_species_str(orgs[i])
                 sp_mhc = "" if is_bulk else _normalize_species_str(msps[i] or orgs[i])
                 sp_ant = _normalize_species_str(sorgs[i] or orgs[i])
+
+                matched_bundle_sid = samples.bundle_ms_sid_map.get(ms_sids[i])
+                matched_row = (
+                    samples.row(matched_bundle_sid) if matched_bundle_sid is not None else None
+                )
+                is_mono_q = (
+                    bool(matched_row["is_monoallelic"])
+                    if (matched_row is not None and not is_bulk)
+                    else False
+                )
+                has_pred_q = (
+                    bool(matched_row["has_predicted_restriction"])
+                    if (matched_row is not None and not is_bulk)
+                    else False
+                )
+                comp_q = (
+                    "untyped"
+                    if is_bulk
+                    else (
+                        str(matched_row["mhc_allele_set_completeness"])
+                        if (matched_row is not None and matched_row["mhc_allele_set_completeness"])
+                        else ("complete" if mids else "untyped")
+                    )
+                )
+                tres_q = (
+                    ""
+                    if is_bulk
+                    else (
+                        str(matched_row["mhc_typing_resolution"])
+                        if (matched_row is not None and matched_row["mhc_typing_resolution"])
+                        else (
+                            "single_allele" if len(mids) == 1 else ("multi_allele" if mids else "")
+                        )
+                    )
+                )
+                pair_q = (
+                    ""
+                    if is_bulk
+                    else (
+                        str(matched_row["allele_pairing_status"]) if matched_row is not None else ""
+                    )
+                )
+                clocus_q = (
+                    ""
+                    if is_bulk
+                    else (str(matched_row["mhc_capture_locus"]) if matched_row is not None else "")
+                )
+                cclone_q = (
+                    ""
+                    if is_bulk
+                    else (
+                        ip_abs[i]
+                        or (str(matched_row["capture_clone"]) if matched_row is not None else "")
+                    )
+                )
+                fdr_q = fdrs[i] or (str(matched_row["fdr_tier"]) if matched_row is not None else "")
+                fdr_lvl_q = str(matched_row["fdr_level"]) if matched_row is not None else ""
+                spec_ctx_q = (
+                    list(matched_row["specimen_context"])
+                    if matched_row is not None
+                    else (["cell_line"] if clines[i] else [])
+                )
 
                 sid = samples.get_or_add(
                     skey,
@@ -2002,6 +2182,16 @@ def _stream_quantitative_ms(
                     mhc_ids=mids,
                     mhc_class=mhc_cls,
                     mhc_resolution_status=res_stat,
+                    is_monoallelic=is_mono_q,
+                    has_predicted_restriction=has_pred_q,
+                    mhc_allele_set_completeness=comp_q,
+                    mhc_typing_resolution=tres_q,
+                    allele_pairing_status=pair_q,
+                    mhc_capture_locus=clocus_q,
+                    capture_clone=cclone_q,
+                    fdr_tier=fdr_q,
+                    fdr_level=fdr_lvl_q,
+                    specimen_context=spec_ctx_q,
                     processing_pathway=pways[i]
                     or ("bulk_proteome" if is_bulk else "endogenous_mhc_presentation"),
                     active_machinery=act_m[i],
@@ -2018,7 +2208,7 @@ def _stream_quantitative_ms(
                     ms_prep_protocol=prep_p,
                     ms_search_mode=smode,
                     ms_rescoring_method=rescore,
-                    ms_id_evidence=id_ev,
+                    ms_id_evidence=row_id_ev,
                     assay_preparation="lysate" if is_bulk else "cellular",
                     assay_mechanism="mass_spectrometry",
                     assay_detector="lc_ms_ms",
@@ -2053,6 +2243,7 @@ def _stream_quantitative_ms(
             b["source_record_id"].append(srec_ids[i] or mids_rec[i] or f"qms:{oid}")
             b["external_overlap_flags"].append(ov_flags[i])
             b["detected"].append(is_det)
+            b["ms_id_evidence"].append(row_id_ev)
             b["ms_confidence_tier"].append(fdrs[i])
             b["n_psms"].append(psms[i])
             b["qvalue"].append(qvals[i])
@@ -2120,6 +2311,9 @@ def _stream_quantitative_ms(
                     pa.array(b["external_overlap_flags"], type=pa.list_(pa.string())),
                     pa.array(primary_flags, type=pa.bool_()),
                     pa.array(b["detected"], type=pa.bool_()),
+                    pa.array([False] * bn, type=pa.bool_()),
+                    pa.array([False] * bn, type=pa.bool_()),
+                    pa.array(b["ms_id_evidence"], type=pa.string()),
                     pa.array(b["ms_confidence_tier"], type=pa.string()),
                     pa.array(b["n_psms"], type=pa.int32()),
                     pa.array(b["qvalue"], type=pa.float32()),
@@ -2790,6 +2984,9 @@ def _stream_processing_assays(
                         pa.array(b_bulk["external_overlap_flags"], type=pa.list_(pa.string())),
                         pa.array([True] * m, type=pa.bool_()),
                         pa.array(b_bulk["detected"], type=pa.bool_()),
+                        pa.array([False] * m, type=pa.bool_()),
+                        pa.array([False] * m, type=pa.bool_()),
+                        pa.array(["msms_direct"] * m, type=pa.string()),
                         pa.array([""] * m, type=pa.string()),
                         pa.nulls(m, type=pa.int32()),
                         pa.nulls(m, type=pa.float32()),

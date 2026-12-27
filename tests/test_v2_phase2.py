@@ -134,6 +134,17 @@ def _build_synthetic_sources(root: Path) -> dict[str, Path]:
                 "search_engine": "MSFragger",
                 "condition_knockout_genes": "",
                 "condition_cytokines": "",
+                "is_monoallelic": True,
+                "has_predicted_restriction": False,
+                "mhc_allele_set_completeness": "complete",
+                "mhc_typing_resolution": "single_allele",
+                "allele_pairing_status": "single_chain_class_i",
+                "capture_locus": "HLA-I",
+                "capture_clone": "W6/32",
+                "fdr_tier": "strict_le_1pct",
+                "fdr_level": "peptide",
+                "src_cancer": True,
+                "src_cell_line": True,
             },
             {
                 "sample_id": "s_untyped",
@@ -155,6 +166,17 @@ def _build_synthetic_sources(root: Path) -> dict[str, Path]:
                 "search_engine": "FragPipe",
                 "condition_knockout_genes": "",
                 "condition_cytokines": "IFNG",
+                "is_monoallelic": False,
+                "has_predicted_restriction": True,
+                "mhc_allele_set_completeness": "untyped",
+                "mhc_typing_resolution": "class_only",
+                "allele_pairing_status": "untyped",
+                "capture_locus": "",
+                "capture_clone": "",
+                "fdr_tier": "moderate_le_5pct",
+                "fdr_level": "psm",
+                "src_healthy_tissue": True,
+                "src_ex_vivo": True,
             },
         ]
     ).to_parquet(bundle / "samples.parquet", index=False)
@@ -177,6 +199,9 @@ def _build_synthetic_sources(root: Path) -> dict[str, Path]:
                 "provenance_id": "prov_ms_1",
                 "qualitative_measurement": "Positive",
                 "ms_confidence_tier": "fdr_1pct",
+                "ms_id_evidence": "msms",
+                "is_predicted_restriction": False,
+                "is_potential_contaminant": False,
                 "ms_psm_count": 12,
                 "ms_qvalue": 0.002,
                 "ms_pep": 0.001,
@@ -196,6 +221,9 @@ def _build_synthetic_sources(root: Path) -> dict[str, Path]:
                 "provenance_id": "prov_ms_2",
                 "qualitative_measurement": "Positive",
                 "ms_confidence_tier": "fdr_1pct",
+                "ms_id_evidence": "match_between_runs",
+                "is_predicted_restriction": True,
+                "is_potential_contaminant": True,
                 "ms_psm_count": 5,
                 "ms_qvalue": 0.005,
                 "ms_pep": 0.004,
@@ -841,6 +869,23 @@ def test_build_v2_release_end_to_end(tmp_path: Path) -> None:
     assert len(eff) == 6
     assert len(eff[0]) == 1  # inherited HLA-A*02:01 from sample s_hla_a02!
 
+    # 13. #1773 metadata columns propagated cleanly from bundle samples + MS observations
+    mono_sids = rel.filter_sample_ids(monoallelic_only=True).to_pylist()
+    assert len(mono_sids) == 1
+    s0 = s_df[s_df["sample_id"] == mono_sids[0]].iloc[0]
+    assert s0["mhc_allele_set_completeness"] == "complete"
+    assert s0["capture_clone"] == "W6/32"
+    assert s0["fdr_tier"] == "strict_le_1pct"
+    assert set(s0["specimen_context"]) == {"cancer", "cell_line"}
+
+    clean_ms = rel.mhc_ms_peptides(
+        detected_only=True,
+        exclude_predicted_restriction=True,
+        exclude_contaminants=True,
+    )
+    assert clean_ms.num_rows == 5  # excluded the predicted + contaminant row from s_untyped
+    assert "mbr_transfer" in set(mhc_ms.column("ms_id_evidence").to_pylist())
+
 
 def test_build_v2_release_empty_inputs(tmp_path: Path) -> None:
     empty_bundle = tmp_path / "empty_bundle"
@@ -967,3 +1012,171 @@ def test_write_release_rejects_bad_prewritten_path(tmp_path: Path) -> None:
     link_path.symlink_to(bad_file)
     with pytest.raises(ValueError, match="must be a regular file"):
         write_release(tmp_path / "rel_link", {"mhc_ms_peptides.parquet": link_path}, verify=False)
+
+
+def test_v2_metadata_filters_and_invariants_1773(tmp_path: Path) -> None:
+    """#1773: sample/row metadata convenience filters & SCHEMA_VERSION=3 verifier invariants."""
+    import pyarrow as pa
+
+    from hitlist.v2 import write_release
+    from tests.test_v2_phase1 import _sample_v2_tables
+
+    root = tmp_path / "release_1773"
+    tables = _sample_v2_tables()
+
+    s = tables["samples.parquet"]
+    s = s.set_column(
+        s.schema.get_field_index("is_monoallelic"),
+        "is_monoallelic",
+        pa.array([True, False, False, False], type=pa.bool_()),
+    )
+    s = s.set_column(
+        s.schema.get_field_index("has_predicted_restriction"),
+        "has_predicted_restriction",
+        pa.array([False, True, False, False], type=pa.bool_()),
+    )
+    s = s.set_column(
+        s.schema.get_field_index("mhc_allele_set_completeness"),
+        "mhc_allele_set_completeness",
+        pa.array(["complete", "partial_subset", "untyped", "complete"], type=pa.string()),
+    )
+    s = s.set_column(
+        s.schema.get_field_index("fdr_tier"),
+        "fdr_tier",
+        pa.array(["strict_le_1pct", "loose_gt_5pct", "strict_le_1pct", ""], type=pa.string()),
+    )
+    tables["samples.parquet"] = s
+
+    f = tables["mhc_ms_peptides.parquet"]
+    f = f.set_column(
+        f.schema.get_field_index("detected"),
+        "detected",
+        pa.array([True, True, False], type=pa.bool_()),
+    )
+    f = f.set_column(
+        f.schema.get_field_index("is_predicted_restriction"),
+        "is_predicted_restriction",
+        pa.array([False, False, True], type=pa.bool_()),
+    )
+    f = f.set_column(
+        f.schema.get_field_index("is_potential_contaminant"),
+        "is_potential_contaminant",
+        pa.array([False, True, False], type=pa.bool_()),
+    )
+    f = f.set_column(
+        f.schema.get_field_index("ms_id_evidence"),
+        "ms_id_evidence",
+        pa.array(["msms_direct", "mbr_transfer", "unobserved"], type=pa.string()),
+    )
+    tables["mhc_ms_peptides.parquet"] = f
+
+    write_release(root, tables)
+    rel = hitlist.open_release(root, verify_hashes=True)
+
+    assert rel.filter_sample_ids(monoallelic_only=True).to_pylist() == [0]
+    assert rel.filter_sample_ids(exclude_predicted_restriction=True).to_pylist() == [0, 2, 3]
+    assert rel.filter_sample_ids(allele_set_completeness=["complete"]).to_pylist() == [0, 3]
+    assert rel.filter_sample_ids(fdr_tiers=["strict_le_1pct"]).to_pylist() == [0, 2]
+
+    assert rel.mhc_ms_peptides(detected_only=True, columns=["obs_id"])["obs_id"].to_pylist() == [
+        100,
+        101,
+    ]
+    assert rel.mhc_ms_peptides(
+        detected_only=True,
+        exclude_predicted_restriction=True,
+        exclude_contaminants=True,
+        columns=["obs_id", "ms_id_evidence"],
+    ).to_pylist() == [{"obs_id": 100, "ms_id_evidence": "msms_direct"}]
+
+    bad_s = s.set_column(
+        s.schema.get_field_index("mhc_allele_set_completeness"),
+        "mhc_allele_set_completeness",
+        pa.array(["bogus_value", "complete", "untyped", "complete"], type=pa.string()),
+    )
+    bad_tables = dict(tables)
+    bad_tables["samples.parquet"] = bad_s
+    with pytest.raises(ValueError, match="mhc_allele_set_completeness"):
+        write_release(tmp_path / "bad_comp", bad_tables)
+
+    bad_bulk = tables["bulk_ms_peptides.parquet"]
+    bad_bulk = bad_bulk.set_column(
+        bad_bulk.schema.get_field_index("is_predicted_restriction"),
+        "is_predicted_restriction",
+        pa.array([True], type=pa.bool_()),
+    )
+    bad_bulk_tables = dict(tables)
+    bad_bulk_tables["bulk_ms_peptides.parquet"] = bad_bulk
+    with pytest.raises(ValueError, match=r"bulk_ms_peptides\.parquet: is_predicted_restriction"):
+        write_release(tmp_path / "bad_bulk_pred", bad_bulk_tables)
+
+
+def test_qms_technical_replicate_separates_sample_ids_1773(tmp_path: Path) -> None:
+    """#1773: distinct technical_replicate injections get distinct sample_ids when run_id is blank."""
+    qms_path = tmp_path / "qms_tech.parquet"
+    pd.DataFrame(
+        [
+            {
+                "dataset_id": "ds_tech_rep",
+                "study_label": "TechRep2024",
+                "pmid": 990099,
+                "reference_year": 2024,
+                "species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_alleles": "HLA-A*02:01",
+                "measured_pool": "mhc_elution",
+                "peptide": "SLYNTVATL",
+                "condition_id": "wt",
+                "biological_replicate": "rep1",
+                "technical_replicate": "inj1",
+                "run_id": "",
+                "value": 1000.0,
+                "unit": "arbitrary_intensity",
+                "quantity_scale": "linear",
+                "is_observed": True,
+                "lod_value": 10.0,
+                "lod_basis": "empirical_run_min",
+                "acquisition_mode": "DDA",
+            },
+            {
+                "dataset_id": "ds_tech_rep",
+                "study_label": "TechRep2024",
+                "pmid": 990099,
+                "reference_year": 2024,
+                "species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_alleles": "HLA-A*02:01",
+                "measured_pool": "mhc_elution",
+                "peptide": "SLYNTVATL",
+                "condition_id": "wt",
+                "biological_replicate": "rep1",
+                "technical_replicate": "inj2",
+                "run_id": "",
+                "value": None,
+                "unit": "arbitrary_intensity",
+                "quantity_scale": "linear",
+                "is_observed": False,
+                "lod_value": 25.0,
+                "lod_basis": "empirical_run_min",
+                "acquisition_mode": "DDA",
+            },
+        ]
+    ).to_parquet(qms_path, index=False)
+
+    empty_bundle = tmp_path / "empty_bundle"
+    empty_bundle.mkdir()
+    out_dir = tmp_path / "rel_tech"
+    build_v2_release(
+        out_dir,
+        bundle_dir=empty_bundle,
+        quantitative_ms_path=qms_path,
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    rel = hitlist.open_release(out_dir, verify_hashes=True)
+    ms = rel.mhc_ms_peptides()
+    assert ms.num_rows == 2
+    assert len(set(ms.column("sample_id").to_pylist())) == 2
+    assert set(ms.column("lod_value").to_pylist()) == {10.0, 25.0}

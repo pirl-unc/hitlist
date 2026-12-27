@@ -328,6 +328,10 @@ class HitlistRelease:
         exclude_dataset_ids: Sequence[str] | None = None,
         mhc_classes: Sequence[str] | None = None,
         ms_scopes: Sequence[str] | None = None,
+        monoallelic_only: bool | None = None,
+        exclude_predicted_restriction: bool = False,
+        allele_set_completeness: Sequence[str] | None = None,
+        fdr_tiers: Sequence[str] | None = None,
     ) -> pa.Array:
         """Vectorized embargo/split filter over ``samples.parquet`` returning ``int32`` ``sample_id``s."""
         s = self.samples
@@ -390,6 +394,26 @@ class HitlistRelease:
                     s.column("ms_scope"), value_set=pa.array(list(ms_scopes), type=pa.string())
                 ),
             )
+        if monoallelic_only is not None:
+            mask = pc.and_(mask, pc.equal(s.column("is_monoallelic"), bool(monoallelic_only)))
+        if exclude_predicted_restriction:
+            mask = pc.and_(mask, pc.invert(s.column("has_predicted_restriction")))
+        if allele_set_completeness is not None:
+            mask = pc.and_(
+                mask,
+                pc.is_in(
+                    s.column("mhc_allele_set_completeness"),
+                    value_set=pa.array(list(allele_set_completeness), type=pa.string()),
+                ),
+            )
+        if fdr_tiers is not None:
+            mask = pc.and_(
+                mask,
+                pc.is_in(
+                    s.column("fdr_tier"),
+                    value_set=pa.array(list(fdr_tiers), type=pa.string()),
+                ),
+            )
         return s.column("sample_id").filter(mask).combine_chunks()
 
     def read_table(
@@ -448,46 +472,95 @@ class HitlistRelease:
             tbl = tbl.select(list(columns))
         return tbl
 
+    def _read_ms_table(
+        self,
+        table_name: str,
+        *,
+        sample_ids: pa.Array | Sequence[int] | None = None,
+        columns: Sequence[str] | None = None,
+        primary_precursors_only: bool = False,
+        detected_only: bool = False,
+        exclude_predicted_restriction: bool = False,
+        exclude_contaminants: bool = False,
+        exclude_overlap_flags: Sequence[str] | None = None,
+    ) -> pa.Table:
+        req_cols = list(columns) if columns is not None else None
+        if req_cols is not None:
+            for flag, col_name in (
+                (primary_precursors_only, "is_primary_precursor"),
+                (detected_only, "detected"),
+                (exclude_predicted_restriction, "is_predicted_restriction"),
+                (exclude_contaminants, "is_potential_contaminant"),
+            ):
+                if flag and col_name not in req_cols:
+                    req_cols.append(col_name)
+        tbl = self.read_table(
+            table_name,
+            sample_ids=sample_ids,
+            columns=req_cols,
+            exclude_overlap_flags=exclude_overlap_flags,
+        )
+        if tbl.num_rows > 0:
+            mask: Any = None
+            if primary_precursors_only:
+                m = tbl.column("is_primary_precursor")
+                mask = m if mask is None else pc.and_(mask, m)
+            if detected_only:
+                m = tbl.column("detected")
+                mask = m if mask is None else pc.and_(mask, m)
+            if exclude_predicted_restriction:
+                m = pc.invert(tbl.column("is_predicted_restriction"))
+                mask = m if mask is None else pc.and_(mask, m)
+            if exclude_contaminants:
+                m = pc.invert(tbl.column("is_potential_contaminant"))
+                mask = m if mask is None else pc.and_(mask, m)
+            if mask is not None:
+                tbl = tbl.filter(mask)
+        if columns is not None:
+            tbl = tbl.select(list(columns))
+        return tbl
+
     def mhc_ms_peptides(
         self,
         *,
         sample_ids: pa.Array | Sequence[int] | None = None,
         columns: Sequence[str] | None = None,
         primary_precursors_only: bool = False,
+        detected_only: bool = False,
+        exclude_predicted_restriction: bool = False,
+        exclude_contaminants: bool = False,
         exclude_overlap_flags: Sequence[str] | None = None,
     ) -> pa.Table:
         """Read MHC-eluted MS peptides (presence, quant, replicates, LoD, charge, RT, 1/K0)."""
-        req_cols = list(columns) if columns is not None else None
-        if (
-            primary_precursors_only
-            and req_cols is not None
-            and "is_primary_precursor" not in req_cols
-        ):
-            req_cols.append("is_primary_precursor")
-        tbl = self.read_table(
+        return self._read_ms_table(
             "mhc_ms_peptides.parquet",
             sample_ids=sample_ids,
-            columns=req_cols,
+            columns=columns,
+            primary_precursors_only=primary_precursors_only,
+            detected_only=detected_only,
+            exclude_predicted_restriction=exclude_predicted_restriction,
+            exclude_contaminants=exclude_contaminants,
             exclude_overlap_flags=exclude_overlap_flags,
         )
-        if primary_precursors_only and tbl.num_rows > 0:
-            tbl = tbl.filter(tbl.column("is_primary_precursor"))
-        if columns is not None:
-            tbl = tbl.select(list(columns))
-        return tbl
 
     def bulk_ms_peptides(
         self,
         *,
         sample_ids: pa.Array | Sequence[int] | None = None,
         columns: Sequence[str] | None = None,
+        primary_precursors_only: bool = False,
+        detected_only: bool = False,
+        exclude_contaminants: bool = False,
         exclude_overlap_flags: Sequence[str] | None = None,
     ) -> pa.Table:
         """Read non-MHC whole-cell shotgun & synthetic library MS peptides."""
-        return self.read_table(
+        return self._read_ms_table(
             "bulk_ms_peptides.parquet",
             sample_ids=sample_ids,
             columns=columns,
+            primary_precursors_only=primary_precursors_only,
+            detected_only=detected_only,
+            exclude_contaminants=exclude_contaminants,
             exclude_overlap_flags=exclude_overlap_flags,
         )
 
@@ -496,17 +569,28 @@ class HitlistRelease:
         *,
         sample_ids: pa.Array | Sequence[int] | None = None,
         columns: Sequence[str] | None = None,
+        primary_precursors_only: bool = False,
+        detected_only: bool = False,
+        exclude_predicted_restriction: bool = False,
+        exclude_contaminants: bool = False,
         exclude_overlap_flags: Sequence[str] | None = None,
     ) -> pa.Table:
         """Zero-copy concatenation of ``mhc_ms_peptides`` and ``bulk_ms_peptides`` (identical schema)."""
         t_mhc = self.mhc_ms_peptides(
             sample_ids=sample_ids,
             columns=columns,
+            primary_precursors_only=primary_precursors_only,
+            detected_only=detected_only,
+            exclude_predicted_restriction=exclude_predicted_restriction,
+            exclude_contaminants=exclude_contaminants,
             exclude_overlap_flags=exclude_overlap_flags,
         )
         t_bulk = self.bulk_ms_peptides(
             sample_ids=sample_ids,
             columns=columns,
+            primary_precursors_only=primary_precursors_only,
+            detected_only=detected_only,
+            exclude_contaminants=exclude_contaminants,
             exclude_overlap_flags=exclude_overlap_flags,
         )
         if t_mhc.num_rows == 0 and t_bulk.num_rows == 0:
