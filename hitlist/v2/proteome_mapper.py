@@ -214,6 +214,36 @@ def _iter_spec_records(spec: ProteomeSourceSpec) -> Iterable[ProteinRecord]:
     raise ValueError(f"Unsupported ProteomeSourceSpec.kind: {spec.kind!r}")
 
 
+@dataclass
+class _ProteinGroup:
+    """Only release membership and background status are sequence-level unions."""
+
+    representative: ProteinRecord
+    priority: int
+    releases: set[str]
+    background: bool
+
+    @staticmethod
+    def rank(priority: int, record: ProteinRecord) -> tuple:
+        # Break ties by source fields, never by input order.
+        return (
+            priority,
+            not record.is_canonical_transcript,
+            record.accession,
+            record.gene_id,
+            record.transcript_id,
+            record.gene_name,
+            record.gene_biotype,
+        )
+
+    def include(self, spec: ProteomeSourceSpec, record: ProteinRecord) -> None:
+        self.releases.add(spec.release_tag)
+        self.background |= spec.is_default_background
+        if self.rank(spec.priority, record) < self.rank(self.priority, self.representative):
+            self.representative = record
+            self.priority = spec.priority
+
+
 def build_deduplicated_proteins(
     sources: Sequence[ProteomeSourceSpec],
     *,
@@ -222,66 +252,24 @@ def build_deduplicated_proteins(
     hpa_lookup: HpaSubcellularLookup | None = None,
     uniprot_lookup: UniProtSubcellularLookup | None = None,
 ) -> pa.Table:
-    """Build content-deduplicated ``proteins.parquet`` across multiple releases/databases (#1740)."""
-    # Keyed by (species, sequence_sha256) -> mutable accumulator
-    entries: dict[tuple[str, str], dict[str, object]] = {}
+    """Deduplicate (species, sequence) without combining identities across records.
 
+    The lowest priority number wins, then canonical transcripts, accession and
+    stable metadata tie breakers. Blank fields remain blank on the chosen record.
+    """
+    entries: dict[tuple[str, str], _ProteinGroup] = {}
     for spec in sources:
-        species = spec.species.strip()
         for rec in _iter_spec_records(spec):
             seq = rec.sequence.strip().upper()
             if not seq:
                 continue
-            sha = hashlib.sha256(seq.encode("ascii", errors="ignore")).hexdigest()
-            key = (species, sha)
-            rank = (spec.priority, 0 if rec.is_canonical_transcript else 1, rec.accession)
-            existing = entries.get(key)
-            if existing is None:
-                entries[key] = {
-                    "species": species,
-                    "sequence": seq,
-                    "sequence_sha256": sha,
-                    "canonical_accession": rec.accession,
-                    "gene_id": rec.gene_id,
-                    "gene_name": rec.gene_name,
-                    "gene_biotype": rec.gene_biotype,
-                    "transcript_id": rec.transcript_id,
-                    "is_canonical_transcript": rec.is_canonical_transcript,
-                    "source_releases": {spec.release_tag},
-                    "is_default_background": spec.is_default_background,
-                    "best_rank": rank,
-                }
+            key = (spec.species.strip(), seq)
+            if key in entries:
+                entries[key].include(spec, rec)
             else:
-                releases_set = existing["source_releases"]
-                assert isinstance(releases_set, set)
-                releases_set.add(spec.release_tag)
-                if spec.is_default_background:
-                    existing["is_default_background"] = True
-                if rec.is_canonical_transcript:
-                    existing["is_canonical_transcript"] = True
-                best_rank = existing["best_rank"]
-                assert isinstance(best_rank, tuple)
-                if rank < best_rank:
-                    existing["best_rank"] = rank
-                    existing["canonical_accession"] = rec.accession
-                    if rec.gene_id:
-                        existing["gene_id"] = rec.gene_id
-                    if rec.gene_name:
-                        existing["gene_name"] = rec.gene_name
-                    if rec.gene_biotype:
-                        existing["gene_biotype"] = rec.gene_biotype
-                    if rec.transcript_id:
-                        existing["transcript_id"] = rec.transcript_id
-                else:
-                    # Backfill missing gene metadata from secondary releases if blank.
-                    if not existing["gene_id"] and rec.gene_id:
-                        existing["gene_id"] = rec.gene_id
-                    if not existing["gene_name"] and rec.gene_name:
-                        existing["gene_name"] = rec.gene_name
-                    if not existing["gene_biotype"] and rec.gene_biotype:
-                        existing["gene_biotype"] = rec.gene_biotype
-                    if not existing["transcript_id"] and rec.transcript_id:
-                        existing["transcript_id"] = rec.transcript_id
+                entries[key] = _ProteinGroup(
+                    rec, spec.priority, {spec.release_tag}, spec.is_default_background
+                )
 
     if not entries:
         return empty_table("proteins.parquet")
@@ -299,8 +287,11 @@ def build_deduplicated_proteins(
 
     # Deterministic ordering -> stable int32 protein_id assignment (0 .. N-1).
     ordered = sorted(
-        entries.values(),
-        key=lambda e: (str(e["species"]), str(e["canonical_accession"]), str(e["sequence_sha256"])),
+        (
+            (sp, seq, hashlib.sha256(seq.encode("ascii")).hexdigest(), group)
+            for (sp, seq), group in entries.items()
+        ),
+        key=lambda item: (item[0], item[3].representative.accession, item[2]),
     )
 
     protein_ids: list[int] = []
@@ -319,15 +310,14 @@ def build_deduplicated_proteins(
     loc_col: list[str] = []
     prim_loc_col: list[str] = []
 
-    for pid, entry in enumerate(ordered):
-        sp = str(entry["species"])
-        seq = str(entry["sequence"])
-        acc = str(entry["canonical_accession"])
-        gid = str(entry["gene_id"])
-        gname = str(entry["gene_name"])
-        tid = str(entry["transcript_id"])
-        releases_set = entry["source_releases"]
-        assert isinstance(releases_set, set)
+    for pid, (sp, seq, sha, group) in enumerate(ordered):
+        selected = group.representative
+        acc, gid, gname, tid = (
+            selected.accession,
+            selected.gene_id,
+            selected.gene_name,
+            selected.transcript_id,
+        )
 
         is_human = sp.casefold() in {"homo sapiens", "human"}
         up_ann = None
@@ -353,16 +343,16 @@ def build_deduplicated_proteins(
         protein_ids.append(pid)
         species_col.append(sp)
         seq_col.append(seq)
-        sha_col.append(str(entry["sequence_sha256"]))
+        sha_col.append(sha)
         len_col.append(len(seq))
         acc_col.append(acc)
         gid_col.append(gid)
         gname_col.append(gname)
-        bio_col.append(str(entry["gene_biotype"]))
+        bio_col.append(selected.gene_biotype)
         tid_col.append(tid)
-        canon_col.append(bool(entry["is_canonical_transcript"]))
-        rel_col.append(sorted(str(r) for r in releases_set))
-        bg_col.append(bool(entry["is_default_background"]))
+        canon_col.append(selected.is_canonical_transcript)
+        rel_col.append(sorted(group.releases))
+        bg_col.append(group.background)
         loc_col.append(loc)
         prim_loc_col.append(primary_loc)
 

@@ -61,6 +61,7 @@ import pyarrow.parquet as pq
 
 from . import dataset as _dataset
 from ._contrast_matching import control_pairs, unique_members
+from ._substrate_index import SubstrateIndex
 from .bundle_tables import parse_allele_set
 from .curation import (
     classify_alkylation_state,
@@ -1373,6 +1374,7 @@ def _build_sample_covariate_tables(
 def _build_proteomes_table(
     corpus_dir: Path,
     proteomes_path: Path | None = None,
+    substrates: SubstrateIndex | None = None,
 ) -> pa.Table:
     """Build unified ``proteomes.parquet`` from host proteins + processing substrates."""
     frames: list[pd.DataFrame] = []
@@ -1473,71 +1475,12 @@ def _build_proteomes_table(
                 )
             )
 
-    # Also capture full substrate sequences from processing_assays.parquet (proteasome/MEROPS/etc.)
-    pa_path = corpus_dir / "processing_assays.parquet"
-    if pa_path.is_file():
-        pa_avail = set(pq.read_schema(pa_path).names)
-        if "substrate_sequence" in pa_avail:
-            sub_cols = [
-                c
-                for c in (
-                    "dataset_id",
-                    "substrate_uniprot",
-                    "substrate_id",
-                    "substrate_sequence",
-                    "source_organism",
-                )
-                if c in pa_avail
-            ]
-            sdf = pd.read_parquet(pa_path, columns=sub_cols)
-            sseq = sdf["substrate_sequence"].astype("string").fillna("").str.strip()
-            sdf = sdf.loc[sseq.ne("")]
-            if not sdf.empty:
-                sdf = sdf.assign(
-                    _pid=sdf["substrate_uniprot"].astype("string").fillna("").str.strip()
-                    if "substrate_uniprot" in sdf.columns
-                    else pd.Series("", index=sdf.index, dtype="string")
-                )
-                if "substrate_id" in sdf.columns:
-                    sid_s = sdf["substrate_id"].astype("string").fillna("").str.strip()
-                    sdf["_pid"] = sdf["_pid"].where(sdf["_pid"].ne(""), sid_s)
-                sdf["_pid"] = sdf["_pid"].where(
-                    sdf["_pid"].ne(""),
-                    sdf["substrate_sequence"].map(
-                        lambda s: f"sub_{hashlib.sha256(str(s).encode()).hexdigest()[:12]}"
-                    ),
-                )
-                sdf["_prot_id"] = "processing_substrates:" + (
-                    sdf["dataset_id"].astype("string").fillna("unknown")
-                    if "dataset_id" in sdf.columns
-                    else "unknown"
-                )
-                sdf = sdf.drop_duplicates(subset=["_prot_id", "_pid"])
-                sp_s = (
-                    sdf["source_organism"].astype("string").fillna("").map(_normalize_species_clean)
-                    if "source_organism" in sdf.columns
-                    else pd.Series("", index=sdf.index, dtype="string")
-                )
-                seq_clean = sdf["substrate_sequence"].astype("string").fillna("").str.strip()
-                frames.append(
-                    pd.DataFrame(
-                        {
-                            "proteome_id": sdf["_prot_id"].astype("string"),
-                            "protein_id": sdf["_pid"].astype("string"),
-                            "species": sp_s.astype("string"),
-                            "gene_id": pd.Series("", index=sdf.index, dtype="string"),
-                            "gene_name": pd.Series("", index=sdf.index, dtype="string"),
-                            "sequence": seq_clean,
-                            "sequence_length": seq_clean.str.len().astype(np.int32),
-                            "subcellular_localization": pd.Series(
-                                "", index=sdf.index, dtype="string"
-                            ),
-                            "primary_subcellular_localization": pd.Series(
-                                "", index=sdf.index, dtype="string"
-                            ),
-                        }
-                    )
-                )
+    if substrates is None:
+        substrates = SubstrateIndex.read(corpus_dir / "processing_assays.parquet")
+    if not substrates.references.empty:
+        references = substrates.references.copy()
+        references["species"] = references["species"].map(_normalize_species_clean)
+        frames.append(references.reindex(columns=PROTEOMES_SCHEMA.names, fill_value=""))
 
     if not frames:
         return pa.Table.from_pydict(
@@ -1545,9 +1488,12 @@ def _build_proteomes_table(
             schema=PROTEOMES_SCHEMA,
         )
 
+    combined = pd.concat(frames, ignore_index=True)
+    keys = ["proteome_id", "protein_id"]
+    if combined.drop_duplicates([*keys, "sequence"]).duplicated(keys).any():
+        raise ValueError("Conflicting sequences for one (proteome_id, protein_id)")
     merged = (
-        pd.concat(frames, ignore_index=True)
-        .drop_duplicates(subset=["proteome_id", "protein_id"])
+        combined.drop_duplicates(subset=keys)
         .sort_values(["proteome_id", "protein_id"], kind="mergesort")
         .reset_index(drop=True)
     )
@@ -2343,7 +2289,10 @@ def _run_training_export(
     mhc_digest = _file_digest(mhc_out_path)
 
     # ── Table 2: Unified proteomes.parquet ────────────────────────────────
-    proteomes_table = _build_proteomes_table(src_corpus, proteomes_path=proteomes_path)
+    substrates = SubstrateIndex.read(src_corpus / "processing_assays.parquet")
+    proteomes_table = _build_proteomes_table(
+        src_corpus, proteomes_path=proteomes_path, substrates=substrates
+    )
     proteomes_out_path = out_root / "proteomes.parquet"
     _atomic_write_arrow_table(proteomes_table, proteomes_out_path)
     proteomes_digest = _file_digest(proteomes_out_path)
@@ -2462,6 +2411,7 @@ def _run_training_export(
             pmid_to_year=pmid_to_year,
             overlap_index=overlap_index,
             contrast_collector=pa_contrast_records,
+            substrates=substrates,
         )
         row_conservation["processing_assays.parquet"] = {
             "n_input_rows": n_in,
@@ -3646,6 +3596,7 @@ def _stream_tcell_immunogenicity(
 
 def _stream_processing_assays(
     *,
+    substrates: SubstrateIndex,
     path: Path,
     writers: Mapping[str, _ModalityStreamWriter],
     mhc_builder: MhcCatalogBuilder,
@@ -3853,14 +3804,7 @@ def _stream_processing_assays(
             for y, nk, sch in zip(is_yeast, is_nk, ms_axes["ms_acquisition_scheme"], strict=False)
         ]
 
-        sub_prot = (
-            df["substrate_uniprot"].astype("string").fillna("")
-            if "substrate_uniprot" in df.columns
-            else pd.Series("", index=df.index, dtype="string")
-        )
-        if "substrate_id" in df.columns:
-            sid_s = df["substrate_id"].astype("string").fillna("")
-            sub_prot = sub_prot.where(sub_prot.ne(""), sid_s)
+        substrate_proteomes, substrate_proteins = substrates.links(df)
 
         pa_pep_list = peps.tolist()
         pa_ptm_mods, pa_proforma, pa_has_ptm = _normalize_ptm_batch(
@@ -3908,11 +3852,8 @@ def _stream_processing_assays(
             "c_terminus": df["is_substrate_c_term"].tolist()
             if "is_substrate_c_term" in df.columns
             else [None] * n,
-            "proteome_id": [
-                f"processing_substrates:{d}" if sp else ""
-                for d, sp in zip(ds_list, sub_prot.tolist(), strict=False)
-            ],
-            "source_protein": sub_prot.tolist(),
+            "proteome_id": substrate_proteomes,
+            "source_protein": substrate_proteins,
             "mhc_ids": mhc_ids_list,
             "mhc_class": mhc_cls_final,
             "mhc_resolution_status": mhc_res_list,
@@ -4886,6 +4827,18 @@ def verify_training_export(export_dir: str | Path) -> dict[str, Any]:
     prot_info = tables["proteomes"]
     _verify_file_and_schema(root / prot_info["path"], prot_info, PROTEOMES_SCHEMA)
 
+    substrate_ids: set[tuple[str, str]] = set()
+    for ref_batch in pq.ParquetFile(root / prot_info["path"]).iter_batches(
+        columns=["proteome_id", "protein_id"]
+    ):
+        local = ref_batch.filter(pc.starts_with(ref_batch["proteome_id"], "processing_substrates:"))
+        for key in zip(
+            local["proteome_id"].to_pylist(), local["protein_id"].to_pylist(), strict=True
+        ):
+            if key in substrate_ids:
+                raise ValueError(f"Duplicate substrate key {key}")
+            substrate_ids.add(key)
+
     # 4. Verify contrasts.parquet schema, types, splits, mhc_ids FKs, & collect needed obs_id FKs
     ctr_info = tables["contrasts"]
     ctr_path = root / ctr_info["path"]
@@ -4946,9 +4899,26 @@ def verify_training_export(export_dir: str | Path) -> dict[str, Any]:
         pf = pq.ParquetFile(fpath)
         mod_id_chunks: list[pa.Array] = []
         for rg in range(pf.num_row_groups):
-            batch = pf.read_row_group(
-                rg, columns=["observation_id", "modality", "split", "mhc_ids"]
-            )
+            check_substrates = mod in {
+                "antigen_processing",
+                "yeast_display_binding",
+                "nk_receptor_binding",
+            }
+            columns = ["observation_id", "modality", "split", "mhc_ids"]
+            if check_substrates:
+                columns.extend(["proteome_id", "source_protein"])
+            batch = pf.read_row_group(rg, columns=columns)
+            if check_substrates:
+                keys = (
+                    batch.select(["proteome_id", "source_protein"])
+                    .group_by(["proteome_id", "source_protein"])
+                    .aggregate([])
+                )
+                for proteome, protein in zip(
+                    keys["proteome_id"].to_pylist(), keys["source_protein"].to_pylist(), strict=True
+                ):
+                    if proteome and (proteome, protein) not in substrate_ids:
+                        raise ValueError(f"Dangling substrate key {proteome}/{protein} in {rel}")
             bad_mod = pc.any(pc.not_equal(batch["modality"], mod)).as_py()
             if bad_mod:
                 raise ValueError(f"{rel} contains mismatched modality value(s)")

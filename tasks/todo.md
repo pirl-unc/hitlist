@@ -2586,7 +2586,7 @@ public export, cache, verification and reader paths, including rejection paths.
   require unambiguous controls, retain controls across row groups and validate exported
   partition links. Respect supplied bulk splits and parse boolean tokens explicitly.
   Verify order, missing values, invalid inputs and row-group invariance.
-- [ ] #1753 #1763. Use a single key policy for source sequences and observations.
+- [x] #1753 #1763. Use a single key policy for source sequences and observations.
   Never backfill identity-dependent fields from a different gene or transcript.
   Verify deduplication in both input orders and resolve every generated key.
 - [ ] #1743 #1748. Publish cache data and metadata as a consistent snapshot, recover
