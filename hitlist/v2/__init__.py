@@ -12,12 +12,11 @@
 
 """Hitlist v2: unified normalized star-schema release, SHA-256 bronze cache, and fast proteome mapping (#1740)."""
 
-from .bronze import BronzeArtifact, bronze_root, ensure_bronze_table, ingest_iedb_cedar_bronze
-from .proteome_mapper import (
-    ProteomeSourceSpec,
-    build_deduplicated_proteins,
-    map_peptides_fast,
-)
+from __future__ import annotations
+
+from importlib import import_module
+from typing import Any
+
 from .release import HitlistRelease, open_release, write_release
 from .schema import (
     DIMENSION_TABLES,
@@ -32,6 +31,28 @@ from .schema import (
     verify_release_dir,
 )
 
+_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    "BronzeArtifact": (".bronze", "BronzeArtifact"),
+    "bronze_root": (".bronze", "bronze_root"),
+    "ensure_bronze_table": (".bronze", "ensure_bronze_table"),
+    "ingest_iedb_cedar_bronze": (".bronze", "ingest_iedb_cedar_bronze"),
+    "ProteomeSourceSpec": (".proteome_mapper", "ProteomeSourceSpec"),
+    "build_deduplicated_proteins": (".proteome_mapper", "build_deduplicated_proteins"),
+    "map_peptides_fast": (".proteome_mapper", "map_peptides_fast"),
+    "build_v2_release": (".collate", "build_v2_release"),
+}
+
+
+def __getattr__(name: str) -> Any:
+    target = _LAZY_EXPORTS.get(name)
+    if target is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    mod_name, attr_name = target
+    value = getattr(import_module(mod_name, __name__), attr_name)
+    globals()[name] = value
+    return value
+
+
 __all__ = [
     "DIMENSION_TABLES",
     "FACT_TABLES",
@@ -45,6 +66,7 @@ __all__ = [
     "align_table_to_schema",
     "bronze_root",
     "build_deduplicated_proteins",
+    "build_v2_release",
     "empty_table",
     "ensure_bronze_table",
     "ingest_iedb_cedar_bronze",

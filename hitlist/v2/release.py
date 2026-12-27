@@ -35,6 +35,7 @@ from .schema import (
     OPTIONAL_TABLES,
     REQUIRED_TABLES,
     SCHEMA_VERSION,
+    TABLE_SCHEMAS,
     align_table_to_schema,
     empty_table,
     file_sha256,
@@ -125,12 +126,16 @@ def _identity(stat: os.stat_result) -> tuple[int, ...]:
 
 def write_release(
     output_dir: Path | str,
-    tables: Mapping[str, pa.Table],
+    tables: Mapping[str, pa.Table | Path],
     *,
     metadata: Mapping[str, Any] | None = None,
     verify: bool = True,
 ) -> dict[str, Any]:
     """Stage and install a Hitlist v2 star-schema release directory (#1740).
+
+    Values in ``tables`` may be either in-memory ``pa.Table`` instances or
+    pre-written zstd ``Path`` Parquet files matching the canonical schema (for
+    low-memory streaming builds).
 
     Use a new or empty directory, or replace a verified release containing only
     its declared files. Symlinks and unrelated files cause an error even when
@@ -162,21 +167,39 @@ def write_release(
         write_list = list(REQUIRED_TABLES) + [n for n in OPTIONAL_TABLES if n in tables]
         for table_name in write_list:
             raw_tbl = tables.get(table_name)
-            aligned = (
-                empty_table(table_name)
-                if raw_tbl is None
-                else align_table_to_schema(raw_tbl, table_name)
-            )
             out_path = tmp_dir / table_name
-            pq.write_table(
-                aligned,
-                out_path,
-                compression="zstd",
-                use_dictionary=True,
-                row_group_size=_ROW_GROUP_SIZE,
-            )
+            if isinstance(raw_tbl, Path):
+                if raw_tbl.is_symlink() or not raw_tbl.is_file():
+                    raise ValueError(
+                        f"{table_name}: pre-written table path must be a regular file: {raw_tbl}"
+                    )
+                shutil.copyfile(raw_tbl, out_path)
+                pf = pq.ParquetFile(out_path)
+                expected = TABLE_SCHEMAS[table_name]
+                actual = pf.schema_arrow
+                if actual.names != expected.names or any(
+                    actual.field(f.name).type != f.type for f in expected
+                ):
+                    raise ValueError(
+                        f"{table_name}: pre-written Parquet schema does not match canonical schema"
+                    )
+                n_rows = pf.metadata.num_rows
+            else:
+                aligned = (
+                    empty_table(table_name)
+                    if raw_tbl is None
+                    else align_table_to_schema(raw_tbl, table_name)
+                )
+                pq.write_table(
+                    aligned,
+                    out_path,
+                    compression="zstd",
+                    use_dictionary=True,
+                    row_group_size=_ROW_GROUP_SIZE,
+                )
+                n_rows = aligned.num_rows
             files_meta[table_name] = {
-                "n_rows": aligned.num_rows,
+                "n_rows": n_rows,
                 "size_bytes": out_path.stat().st_size,
                 "sha256": file_sha256(out_path),
             }
@@ -327,9 +350,12 @@ class HitlistRelease:
             mask = pc.and_(mask, pc.invert(pc.fill_null(in_excl, False)))
         if max_reference_year is not None:
             yr = s.column("reference_year")
-            ok_yr = pc.or_(
+            ok_yr = pc.or_kleene(
                 pc.is_null(yr),
-                pc.less_equal(yr, pa.scalar(int(max_reference_year), type=pa.int32())),
+                pc.fill_null(
+                    pc.less_equal(yr, pa.scalar(int(max_reference_year), type=pa.int32())),
+                    False,
+                ),
             )
             mask = pc.and_(mask, ok_yr)
         if exclude_benchmark_partitions is not None and len(exclude_benchmark_partitions) > 0:
@@ -378,9 +404,18 @@ class HitlistRelease:
         read_cols: list[str] | None = None
         if columns is not None:
             read_cols = list(columns)
-            if sample_ids is not None and "sample_id" not in read_cols:
-                read_cols.append("sample_id")
-            if exclude_overlap_flags and "external_overlap_flags" not in read_cols:
+            if sample_ids is not None:
+                if table_name == "contrasts.parquet":
+                    for col in ("sample_id_a", "sample_id_b"):
+                        if col not in read_cols:
+                            read_cols.append(col)
+                elif "sample_id" not in read_cols:
+                    read_cols.append("sample_id")
+            if (
+                exclude_overlap_flags
+                and "external_overlap_flags" in TABLE_SCHEMAS[table_name].names
+                and "external_overlap_flags" not in read_cols
+            ):
                 read_cols.append("external_overlap_flags")
 
         tbl = self._read_current(table_name, columns=read_cols)

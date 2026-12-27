@@ -1,0 +1,969 @@
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""End-to-end tests for Hitlist v2 Phase 2 collator & CLI (#1740)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import pandas as pd
+import pyarrow.parquet as pq
+import pytest
+
+import hitlist
+from hitlist.v2 import (
+    DIMENSION_TABLES,
+    FACT_TABLES,
+    ProteomeSourceSpec,
+    build_v2_release,
+    verify_release_dir,
+)
+from hitlist.v2.proteome_mapper import ProteinRecord
+
+
+@dataclass
+class _FakeChainEntry:
+    gene: str
+
+
+@dataclass
+class _FakeEctodomain:
+    allele: str
+    mhc_class: str
+    species: str
+    species_category: str
+    groove1: str
+    groove2: str
+    stalk1: str = "STALK1"
+    stalk2: str = "STALK2"
+    alpha_entry: _FakeChainEntry | None = None
+    beta_entry: _FakeChainEntry | None = None
+    mutations: tuple[str, ...] = ()
+
+
+class _FakeMhcCatalog:
+    """Fast offline mhcseqs stub for deterministic unit tests."""
+
+    def resolve_ectodomain(
+        self, token: str, *, stalk_fallback: bool = True, allow_default_dra: bool = True
+    ) -> _FakeEctodomain | None:
+        tok = token.strip()
+        if "A*02:01" in tok and "Y84A" in tok:
+            return _FakeEctodomain(
+                allele="HLA-A*02:01",
+                mhc_class="I",
+                species="Homo sapiens",
+                species_category="human",
+                groove1="G1MUT",
+                groove2="G2MUT",
+                alpha_entry=_FakeChainEntry(gene="A"),
+                mutations=("Y84A",),
+            )
+        if tok in {"HLA-A*02:01", "A*02:01"}:
+            return _FakeEctodomain(
+                allele="HLA-A*02:01",
+                mhc_class="I",
+                species="Homo sapiens",
+                species_category="human",
+                groove1="GSHSMRYFFTSVSRPGRGEPRFIAVGYVDDTQF",
+                groove2="GSHTVQRMYGCDVGSDWRFLRGYHQYAYDGKDY",
+                alpha_entry=_FakeChainEntry(gene="A"),
+            )
+        if tok in {"HLA-DRB1*01:01", "HLA-DRA*01:01/DRB1*01:01"}:
+            return _FakeEctodomain(
+                allele="HLA-DRA*01:01/DRB1*01:01",
+                mhc_class="II",
+                species="Homo sapiens",
+                species_category="human",
+                groove1="IKEEHVIIQAEFYLNPDQSGEFMFDFDGDEIFH",
+                groove2="GDTRPRFLWQLKFECHFFNGTERVRLLERCIYN",
+                alpha_entry=_FakeChainEntry(gene="DRA"),
+                beta_entry=_FakeChainEntry(gene="DRB1"),
+            )
+        if tok in {"HLA-E*01:01", "HLA-E*01:03"}:
+            return _FakeEctodomain(
+                allele=tok,
+                mhc_class="I",
+                species="Homo sapiens",
+                species_category="human",
+                groove1="G1E",
+                groove2="G2E",
+                alpha_entry=_FakeChainEntry(gene="E"),
+            )
+        return None
+
+    def pseudoseq(self, token: str, kind: str) -> str:
+        return "PSEUDO"
+
+
+def _build_synthetic_sources(root: Path) -> dict[str, Path]:
+    bundle = root / "bundle"
+    bundle.mkdir(parents=True)
+
+    # 1. samples.parquet (shared study PMID 990001 across bundle MS + qms + binding)
+    pd.DataFrame(
+        [
+            {
+                "sample_id": "s_hla_a02",
+                "pmid": 990001,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "cell_line_name": "K562",
+                "source_tissue": "bone marrow",
+                "disease": "CML",
+                "study_id": "study:990001",
+                "line_key": "K562",
+                "expression_parent_key": "K562",
+                "instrument": "Orbitrap Exploris 480",
+                "acquisition_mode": "DDA",
+                "fragmentation": "HCD",
+                "prep_protocol": "acid_elution_ip",
+                "search_engine": "MSFragger",
+                "condition_knockout_genes": "",
+                "condition_cytokines": "",
+            },
+            {
+                "sample_id": "s_untyped",
+                "pmid": 990002,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "",
+                "cell_line_name": "PBMC",
+                "source_tissue": "blood",
+                "disease": "healthy",
+                "study_id": "study:990002",
+                "line_key": "",
+                "expression_parent_key": "",
+                "instrument": "timsTOF Pro",
+                "acquisition_mode": "DDA-PASEF",
+                "fragmentation": "CID",
+                "prep_protocol": "acid_elution_ip",
+                "search_engine": "FragPipe",
+                "condition_knockout_genes": "",
+                "condition_cytokines": "IFNG",
+            },
+        ]
+    ).to_parquet(bundle / "samples.parquet", index=False)
+
+    # 2. mhc_ligand_ms_observations.parquet (includes "unidentified" source_organism bug test + PTM + untyped)
+    pd.DataFrame(
+        [
+            {
+                "sample_id": "s_hla_a02",
+                "peptide": "SLYNTVATL",
+                "peptide_modifications": "M:oxidation",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "unidentified",
+                "pmid": 990001,
+                "reference_year": 2022,
+                "source": "iedb",
+                "provenance_id": "prov_ms_1",
+                "qualitative_measurement": "Positive",
+                "ms_confidence_tier": "fdr_1pct",
+                "ms_psm_count": 12,
+                "ms_qvalue": 0.002,
+                "ms_pep": 0.001,
+            },
+            {
+                "sample_id": "s_untyped",
+                "peptide": "GILGFVFTL",
+                "peptide_modifications": "",
+                "mhc_allele_set": "",
+                "mhc_restriction": "HLA class I",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 990002,
+                "reference_year": 2023,
+                "source": "iedb",
+                "provenance_id": "prov_ms_2",
+                "qualitative_measurement": "Positive",
+                "ms_confidence_tier": "fdr_1pct",
+                "ms_psm_count": 5,
+                "ms_qvalue": 0.005,
+                "ms_pep": 0.004,
+            },
+        ]
+    ).to_parquet(bundle / "mhc_ligand_ms_observations.parquet", index=False)
+
+    # 3. bulk_proteomics.parquet (both peptide and protein granularity)
+    pd.DataFrame(
+        [
+            {
+                "granularity": "peptide",
+                "source": "Bekker-Jensen_2017",
+                "pmid": 28419853,
+                "study_label": "Bekker-Jensen_2017",
+                "species": "Homo sapiens",
+                "cell_line_name": "HeLa",
+                "sample_label": "HeLa_trypsin",
+                "perturbation": "",
+                "peptide": "SLYNTVATL",
+                "gene_symbol": "GAG1",
+                "uniprot_acc": "P00001",
+                "log2_intensity": 28.4,
+                "n_replicates_detected": 3,
+                "n_replicates_possible": 3,
+                "instrument": "Q Exactive HF",
+                "fragmentation": "HCD",
+                "acquisition_mode": "DDA",
+                "digestion_enzyme": "trypsin",
+                "fractionation": "high_pH_RP",
+                "n_fractions": 46,
+            },
+            {
+                "granularity": "protein",
+                "source": "CCLE_Nusinow_2020",
+                "pmid": 31978347,
+                "study_label": "CCLE_Nusinow_2020",
+                "species": "Homo sapiens",
+                "cell_line_name": "K562",
+                "sample_label": "K562",
+                "perturbation": "",
+                "peptide": "",
+                "gene_symbol": "GAG1",
+                "uniprot_acc": "P00001",
+                "log2_intensity": 14.2,
+                "n_replicates_detected": None,
+                "n_replicates_possible": None,
+                "instrument": "Orbitrap Fusion",
+                "fragmentation": "HCD",
+                "acquisition_mode": "DDA",
+                "digestion_enzyme": "trypsin",
+                "fractionation": "",
+                "n_fractions": None,
+            },
+        ]
+    ).to_parquet(bundle / "bulk_proteomics.parquet", index=False)
+
+    # 4. line_expression.parquet
+    pd.DataFrame(
+        [
+            {
+                "line_key": "K562",
+                "granularity": "gene",
+                "backend": "depmap_rna",
+                "source_id": "depmap_24q4",
+                "gene_id": "ENSG00000000001",
+                "gene_name": "GAG1",
+                "transcript_id": "",
+                "tpm": 15.0,
+                "log2_tpm": 4.0,
+            }
+        ]
+    ).to_parquet(bundle / "line_expression.parquet", index=False)
+
+    # 5. binding.parquet (affinity + qualitative binding + stability + mutant construct + kim2014 overlap)
+    pd.DataFrame(
+        [
+            {
+                "peptide": "SLYNTVATL",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_restriction": "HLA-A*02:01",
+                "reported_mhc_construct": "",
+                "is_mutant_mhc": False,
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 990001,
+                "reference_year": 2014,
+                "source": "kim2014",
+                "provenance_id": "prov_b1",
+                "assay_method": "purified MHC/competitive/radioactivity",
+                "response_measured": "half maximal inhibitory concentration (IC50)",
+                "measurement_units": "nM",
+                "measurement_inequality": "=",
+                "quantitative_value": 12.5,
+                "qualitative_measurement": "Positive-High",
+                "benchmark_partition": "kim2014_bd2013",
+            },
+            {
+                "peptide": "GILGFVFTL",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_restriction": "HLA-A*02:01",
+                "reported_mhc_construct": "",
+                "is_mutant_mhc": False,
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 990003,
+                "reference_year": 2018,
+                "source": "iedb",
+                "provenance_id": "prov_b2",
+                "assay_method": "cellular MHC/direct/fluorescence",
+                "response_measured": "qualitative binding",
+                "measurement_units": "",
+                "measurement_inequality": "",
+                "quantitative_value": 20.0,
+                "qualitative_measurement": "Positive",
+                "benchmark_partition": "",
+            },
+            {
+                "peptide": "NLVPMVATV",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_restriction": "HLA-A*02:01",
+                "reported_mhc_construct": "HLA-A*02:01 Y84A mutant",
+                "is_mutant_mhc": True,
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 990004,
+                "reference_year": 2016,
+                "source": "netmhcstabpan",
+                "provenance_id": "prov_b3",
+                "assay_method": "purified MHC/direct/scintillation",
+                "response_measured": "half life",
+                "measurement_units": "h",
+                "measurement_inequality": "=",
+                "quantitative_value": 8.2,
+                "qualitative_measurement": "Positive",
+                "benchmark_partition": "",
+            },
+        ]
+    ).to_parquet(bundle / "binding.parquet", index=False)
+
+    # 6. quantitative_ms.parquet (multi-charge +2/+3 precursors, LoD, bulk pool, KO contrast, DIA-vs-DDA contrast)
+    qms_path = root / "quantitative_ms.parquet"
+    pd.DataFrame(
+        [
+            {
+                "measurement_id": "q1",
+                "dataset_id": "ds_qms_1",
+                "pmid": 990001,
+                "study_label": "Study_2024",
+                "sample_id": "wt_r1",
+                "sample_label": "K562_rep1",
+                "condition_id": "WT",
+                "control_condition_id": "",
+                "biological_replicate": "1",
+                "run_id": "run_dia_1",
+                "organism_name": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "measured_pool": "hla_class_i_elution",
+                "quantification_method": "dia_lfq",
+                "peptide": "SLYNTVATL",
+                "peptide_proforma": "SLYNTVATL",
+                "peptide_modifications_raw": "",
+                "precursor_charge": "2",
+                "quantitative_value": 1000.0,
+                "value_status": "observed",
+                "measurement_unit": "peak_area",
+                "quantity_scale": "linear",
+                "lod_value": 10.0,
+                "lod_basis": "empirical_run_min",
+                "source_organism": "Homo sapiens",
+                "mhc_species": "Homo sapiens",
+                "cell_line_name": "K562",
+                "instrument": "timsTOF Pro",
+                "acquisition_mode": "DIA-PASEF",
+                "ion_mobility_mode": "TIMS",
+                "n_supporting_psms": 15,
+                "identification_qvalue": 0.001,
+                "retention_time_min": 42.5,
+                "ion_mobility_inv_k0": 0.91,
+            },
+            # Second charge state (+3) for same (sample_id, peptide_proforma) -> lower intensity => not primary
+            {
+                "measurement_id": "q2",
+                "dataset_id": "ds_qms_1",
+                "pmid": 990001,
+                "study_label": "Study_2024",
+                "sample_id": "wt_r1",
+                "sample_label": "K562_rep1",
+                "condition_id": "WT",
+                "control_condition_id": "",
+                "biological_replicate": "1",
+                "run_id": "run_dia_1",
+                "organism_name": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "measured_pool": "hla_class_i_elution",
+                "quantification_method": "dia_lfq",
+                "peptide": "SLYNTVATL",
+                "peptide_proforma": "SLYNTVATL",
+                "peptide_modifications_raw": "",
+                "precursor_charge": "3",
+                "quantitative_value": 250.0,
+                "value_status": "observed",
+                "measurement_unit": "peak_area",
+                "quantity_scale": "linear",
+                "lod_value": 10.0,
+                "lod_basis": "empirical_run_min",
+                "source_organism": "Homo sapiens",
+                "mhc_species": "Homo sapiens",
+                "cell_line_name": "K562",
+                "instrument": "timsTOF Pro",
+                "acquisition_mode": "DIA-PASEF",
+                "ion_mobility_mode": "TIMS",
+                "n_supporting_psms": 4,
+                "identification_qvalue": 0.004,
+                "retention_time_min": 42.6,
+                "ion_mobility_inv_k0": 0.74,
+            },
+            # Matched DDA run on same sample_label -> triggers dia_vs_dda contrast
+            {
+                "measurement_id": "q3",
+                "dataset_id": "ds_qms_1",
+                "pmid": 990001,
+                "study_label": "Study_2024",
+                "sample_id": "wt_r1_dda",
+                "sample_label": "K562_rep1",
+                "condition_id": "WT_DDA",
+                "control_condition_id": "",
+                "biological_replicate": "1",
+                "run_id": "run_dda_1",
+                "organism_name": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "measured_pool": "hla_class_i_elution",
+                "quantification_method": "dda_lfq",
+                "peptide": "SLYNTVATL",
+                "peptide_proforma": "SLYNTVATL",
+                "peptide_modifications_raw": "",
+                "precursor_charge": "2",
+                "quantitative_value": 500.0,
+                "value_status": "observed",
+                "measurement_unit": "peak_area",
+                "quantity_scale": "linear",
+                "lod_value": 10.0,
+                "lod_basis": "empirical_run_min",
+                "source_organism": "Homo sapiens",
+                "mhc_species": "Homo sapiens",
+                "cell_line_name": "K562",
+                "instrument": "timsTOF Pro",
+                "acquisition_mode": "DDA-PASEF",
+                "ion_mobility_mode": "TIMS",
+                "n_supporting_psms": 8,
+                "identification_qvalue": 0.002,
+                "retention_time_min": 42.5,
+                "ion_mobility_inv_k0": 0.91,
+            },
+            # ERAP1 KO arm -> triggers apc_perturbation contrast + missing below LoD check
+            {
+                "measurement_id": "q4",
+                "dataset_id": "ds_qms_1",
+                "pmid": 990001,
+                "study_label": "Study_2024",
+                "sample_id": "ko_r1",
+                "sample_label": "K562_ERAP1KO_rep1",
+                "condition_id": "ERAP1_KO",
+                "control_condition_id": "WT",
+                "biological_replicate": "1",
+                "run_id": "run_dia_2",
+                "organism_name": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "measured_pool": "hla_class_i_elution",
+                "quantification_method": "dia_lfq",
+                "peptide": "SLYNTVATL",
+                "peptide_proforma": "SLYNTVATL",
+                "peptide_modifications_raw": "",
+                "precursor_charge": "2,3",  # multi-charge string -> None int8
+                "quantitative_value": 250.0,
+                "value_status": "observed",
+                "measurement_unit": "peak_area",
+                "quantity_scale": "linear",
+                "lod_value": 10.0,
+                "lod_basis": "empirical_run_min",
+                "source_organism": "Homo sapiens",
+                "mhc_species": "Homo sapiens",
+                "cell_line_name": "K562",
+                "perturbation_target": "ERAP1",
+                "perturbation_mode": "knockout",
+                "instrument": "timsTOF Pro",
+                "acquisition_mode": "DIA-PASEF",
+                "ion_mobility_mode": "TIMS",
+                "n_supporting_psms": 3,
+                "identification_qvalue": 0.01,
+                "retention_time_min": 42.5,
+                "ion_mobility_inv_k0": 0.91,
+            },
+            # Bulk matched proteomics pool -> routed to bulk_ms_peptides with mhc_ids=[]
+            {
+                "measurement_id": "q5",
+                "dataset_id": "ds_qms_1",
+                "pmid": 990001,
+                "study_label": "Study_2024",
+                "sample_id": "bulk_r1",
+                "sample_label": "K562_bulk",
+                "condition_id": "WT",
+                "control_condition_id": "",
+                "biological_replicate": "1",
+                "run_id": "run_bulk_1",
+                "organism_name": "Homo sapiens",
+                "mhc_class": "",
+                "mhc_allele_set": "HLA-A*02:01",  # must be stripped to [] on bulk_ms_peptides!
+                "measured_pool": "matched_bulk_proteomics",
+                "quantification_method": "dia_lfq",
+                "peptide": "GILGFVFTL",
+                "peptide_proforma": "GILGFVFTL",
+                "peptide_modifications_raw": "",
+                "precursor_charge": "2",
+                "quantitative_value": None,
+                "value_status": "missing",
+                "measurement_unit": "peak_area",
+                "quantity_scale": "linear",
+                "lod_value": 5.0,
+                "lod_basis": "empirical_run_min",
+                "source_organism": "Homo sapiens",
+                "mhc_species": "",
+                "cell_line_name": "K562",
+                "instrument": "timsTOF Pro",
+                "acquisition_mode": "DIA-PASEF",
+                "ion_mobility_mode": "TIMS",
+                "n_supporting_psms": None,
+                "identification_qvalue": None,
+                "retention_time_min": None,
+                "ion_mobility_inv_k0": None,
+            },
+        ]
+    ).to_parquet(qms_path, index=False)
+
+    # 7. processing_assays.parquet (yeast display + synthetic MS + proteasome + NK + DM contrast)
+    pa_path = root / "processing_assays.parquet"
+    pd.DataFrame(
+        [
+            {
+                "assay_record_id": "pa_yd_neg",
+                "dataset_id": "rappazzo_2020_scmhc2_yeast",
+                "pmid": 32100001,
+                "study_label": "Rappazzo_2020",
+                "processing_pathway": "purified_mhc_binding",
+                "mhc_class": "II",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "contrast_group_id": "cg_dm_1",
+                "arm_id": "minus_dm",
+                "control_arm_id": "",
+                "peptide": "PKYVKQNTLKLAT",
+                "endpoint": "yeast_display_mhc_binding",
+                "quant_value": 1.0,
+                "quant_unit": "enrichment",
+                "qualifier": "=",
+                "value_status": "observed",
+                "source_organism": "Homo sapiens",
+                "mhc_species": "Homo sapiens",
+            },
+            {
+                "assay_record_id": "pa_yd_pos",
+                "dataset_id": "rappazzo_2020_scmhc2_yeast",
+                "pmid": 32100001,
+                "study_label": "Rappazzo_2020",
+                "processing_pathway": "purified_mhc_binding",
+                "mhc_class": "II",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "contrast_group_id": "cg_dm_1",
+                "arm_id": "plus_dm",
+                "control_arm_id": "minus_dm",
+                "perturbation_target": "HLA-DM",
+                "peptide": "PKYVKQNTLKLAT",
+                "endpoint": "yeast_display_mhc_binding",
+                "quant_value": 4.0,
+                "quant_unit": "enrichment",
+                "qualifier": "=",
+                "value_status": "observed",
+                "source_organism": "Homo sapiens",
+                "mhc_species": "Homo sapiens",
+            },
+            {
+                "assay_record_id": "pa_prot_1",
+                "dataset_id": "soh_2024_proteasome",
+                "pmid": 38000001,
+                "study_label": "Soh_2024",
+                "processing_pathway": "cell_free_proteasome_digest",
+                "mhc_class": "",
+                "mhc_allele_set": "",
+                "peptide": "SLYNTVATL",
+                "precursor_sequence": "AAASLYNTVATLKKK",
+                "substrate_sequence": "MMMMAAASLYNTVATLKKKWWWW",
+                "substrate_id": "sub_gag",
+                "start_pos": 7,
+                "temperature_c": 37.0,
+                "ph": 7.4,
+                "incubation_time_min": 60.0,
+                "endpoint": "proteasome_cleavage",
+                "quant_value": 0.42,
+                "quant_unit": "fraction",
+                "qualifier": "=",
+                "value_status": "observed",
+                "source_organism": "Homo sapiens",
+            },
+            {
+                "assay_record_id": "pa_synth_1",
+                "dataset_id": "synth_lib_2024",
+                "pmid": 38000002,
+                "study_label": "Synth_2024",
+                "processing_pathway": "synthetic_ms_library",
+                "mhc_class": "",
+                "mhc_allele_set": "",
+                "peptide": "NLVPMVATV",
+                "endpoint": "synthetic_ms1_response",
+                "quant_value": 9999.0,
+                "quant_unit": "arbitrary_intensity",
+                "qualifier": "=",
+                "value_status": "observed",
+                "source_organism": "Homo sapiens",
+            },
+            {
+                "assay_record_id": "pa_nk_1",
+                "dataset_id": "hla_e_nkg2a_2023",
+                "pmid": 37000001,
+                "study_label": "NKG2A_2023",
+                "processing_pathway": "innate_receptor_binding",
+                "effector_receptor_family": "nkg2a_cd94",
+                "effector_receptor_name": "NKG2A/CD94",
+                "receptor_gene": "KLRC1",
+                "mhc_class": "non-classical",
+                "mhc_allele_set": "HLA-E*01:03",
+                "peptide": "VMAPRTLVL",
+                "endpoint": "nkg2_cd94_binding",
+                "quant_value": 0.88,
+                "quant_unit": "binding_score",
+                "qualifier": "=",
+                "value_status": "observed",
+                "source_organism": "Homo sapiens",
+                "mhc_species": "Homo sapiens",
+            },
+        ]
+    ).to_parquet(pa_path, index=False)
+
+    # 8. tcell_immunogenicity/training.parquet
+    tcell_path = root / "training.parquet"
+    pd.DataFrame(
+        [
+            {
+                "example_id": "tc_1",
+                "target_value": True,
+                "peptide": "SLYNTVATL",
+                "wt_peptide": "SLFNTVATL",
+                "epitope_source_organism": "Homo sapiens",
+                "assay_family": "elispot",
+                "immunogenicity_modality": "ifng_elispot",
+                "assay_method": "ELISPOT",
+                "response_measured": "IFNg release",
+                "antigen_delivery_mode": "synthetic_peptide",
+                "antigen_origin": "neoantigen",
+                "in_vivo_exposure": "vaccination",
+                "apc_context": "pbmc",
+                "effector_tcr_name": "TCR-SL9",
+                "effector_receptor_family": "tcr",
+                "coreceptor": "CD8",
+                "receptor_gene": "TRAV12-2",
+                "mhc_allele": "HLA-A*02:01",
+                "mhc_allele_set": "HLA-A*02:01",
+                "reported_mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "host_species": "Homo sapiens",
+                "host_mhc_genotype": "HLA-A*02:01;HLA-B*07:02",
+                "n_subjects_tested": 10,
+                "n_subjects_positive": 7,
+                "source_assay_id": "iedb_tc_100",
+                "source_dataset": "cedar",
+                "reference_pmid": "990005",
+                "study_group_id": "pmid:990005",
+            }
+        ]
+    ).to_parquet(tcell_path, index=False)
+
+    return {
+        "bundle_dir": bundle,
+        "qms_path": qms_path,
+        "pa_path": pa_path,
+        "tcell_path": tcell_path,
+    }
+
+
+def test_build_v2_release_end_to_end(tmp_path: Path) -> None:
+    src = _build_synthetic_sources(tmp_path / "inputs")
+    out_dir = tmp_path / "release_v15"
+
+    prot_sources = [
+        ProteomeSourceSpec(
+            release_tag="ensembl_112",
+            species="Homo sapiens",
+            kind="records",
+            records=(
+                ProteinRecord(
+                    accession="ENSP000001",
+                    sequence="MKKKSLYNTVATLRRRGILGFVFTLGGG",
+                    gene_id="ENSG00000000001",
+                    gene_name="GAG1",
+                    gene_biotype="protein_coding",
+                    transcript_id="ENST000001",
+                    is_canonical_transcript=True,
+                ),
+            ),
+            is_default_background=True,
+            priority=0,
+        ),
+        ProteomeSourceSpec(
+            release_tag="processing_assay_substrate",
+            species="Homo sapiens",
+            kind="records",
+            records=(
+                ProteinRecord(
+                    accession="sub_gag",
+                    sequence="MMMMAAASLYNTVATLKKKWWWW",
+                ),
+            ),
+            is_default_background=False,
+            priority=20,
+        ),
+    ]
+
+    manifest = build_v2_release(
+        out_dir,
+        bundle_dir=src["bundle_dir"],
+        quantitative_ms_path=src["qms_path"],
+        processing_assays_path=src["pa_path"],
+        tcell_path=src["tcell_path"],
+        proteome_sources=prot_sources,
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+
+    for tbl_name in (*DIMENSION_TABLES, *FACT_TABLES):
+        assert (out_dir / tbl_name).is_file()
+        assert tbl_name in manifest["files"]
+
+    # Strict SHA-256 + schema + FK verification
+    ver = verify_release_dir(out_dir, check_hashes=True, check_foreign_keys=True)
+    assert ver["verified_hashes"] is True
+    assert ver["verified_foreign_keys"] is True
+
+    rel = hitlist.open_release(out_dir, verify_hashes=True)
+
+    # 1. mhc.parquet resolved Class I, Class II, nonclassical HLA-E, AND distinct Y84A mutant
+    mhc_alleles = set(rel.mhc.column("canonical_allele").to_pylist())
+    assert "HLA-A*02:01" in mhc_alleles
+    assert "HLA-A*02:01 Y84A mutant" in mhc_alleles
+    assert "HLA-DRA*01:01/DRB1*01:01" in mhc_alleles
+    assert "HLA-E*01:03" in mhc_alleles
+
+    # 2. "unidentified" source_organism fallback recovered SLYNTVATL -> ENSP000001!
+    mapped_peps = set(rel.peptide_mappings.column("peptide").to_pylist())
+    assert "SLYNTVATL" in mapped_peps
+    assert "GILGFVFTL" in mapped_peps
+
+    # 3. expression.parquet unified RNA TPM + protein-level bulk proteomics
+    expr_mods = set(rel.expression.column("modality").to_pylist())
+    assert expr_mods == {"rna_gene", "bulk_protein"}
+
+    # 4. mhc_ms_peptides: 2 bundle rows (incl. untyped!) + 4 MHC qms rows = 6 rows
+    mhc_ms = rel.mhc_ms_peptides()
+    assert mhc_ms.num_rows == 6
+    # Multi-charge +2/+3 on same (sample_id, peptide_proforma): primary_precursors_only drops +3!
+    prim = rel.mhc_ms_peptides(primary_precursors_only=True)
+    assert prim.num_rows == 5
+    # Multi-charge string "2,3" parsed safely as null int8
+    charges = mhc_ms.column("precursor_charge").to_pylist()
+    assert 2 in charges and 3 in charges
+    # ProForma 2.0 normalization ran on bundle MS PTM row
+    assert any(pf for pf in mhc_ms.column("peptide_proforma").to_pylist() if pf != "")
+    # External benchmark overlap flag propagated from kim2014 in binding.parquet
+    flags_sl9 = [
+        fl
+        for pep, fl in zip(
+            mhc_ms.column("peptide").to_pylist(),
+            mhc_ms.column("external_overlap_flags").to_pylist(),
+            strict=True,
+        )
+        if pep == "SLYNTVATL"
+    ]
+    assert all("kim2014" in fl for fl in flags_sl9)
+
+    # 5. bulk_ms_peptides: 1 bulk_proteomics peptide + 1 qms bulk + 1 synthetic MS = 3 rows, all mhc_ids=[]
+    bulk_ms = rel.bulk_ms_peptides()
+    assert bulk_ms.num_rows == 3
+    assert all(m == [] for m in bulk_ms.column("mhc_ids").to_pylist())
+    assert rel.all_ms_peptides().num_rows == 9
+
+    # 6. pmhc_assays: 3 binding rows (affinity + qual + stability mutant) + 2 yeast display = 5 rows
+    pmhc = rel.pmhc_assays()
+    assert pmhc.num_rows == 5
+    eps = set(pmhc.column("endpoint").to_pylist())
+    assert {"ic50", "qualitative_binding", "t_half", "yeast_display_mhc_binding"} <= eps
+    assert all(" " not in ep for ep in eps)
+
+    # 7. processing_assays: 1 proteasome row with resolved non-null substrate_protein_id FK
+    proc = rel.processing_assays()
+    assert proc.num_rows == 1
+    assert proc.column("processing_stage").to_pylist() == ["proteasome"]
+    assert proc.column("substrate_protein_id").to_pylist()[0] is not None
+
+    # 8. receptor_assays: 1 T-cell row + 1 NK/NKG2A row = 2 rows
+    rec = rel.receptor_assays()
+    assert rec.num_rows == 2
+    assert set(rec.column("receptor_family").to_pylist()) == {"tcr", "nkg2a_cd94"}
+
+    # 9. contrasts: ERAP1 KO (apc_perturbation) + DIA-vs-DDA + HLA-DM (dm_editing) = 3 pairs
+    ctrs = rel.contrasts()
+    assert ctrs.num_rows == 3
+    assert set(ctrs.column("contrast_type").to_pylist()) == {
+        "apc_perturbation",
+        "dia_vs_dda",
+        "dm_editing",
+    }
+
+    # 10. Zero split leakage across modalities sharing PMID 990001
+    s_df = rel.samples.to_pandas()
+    p990001_splits = set(s_df.loc[s_df["pmid"] == 990001, "split"].tolist())
+    assert len(p990001_splits) == 1
+
+    # 11. Fast embargo filtering excludes PMID 990001 cleanly
+    keep_sids = rel.filter_sample_ids(exclude_pmids=[990001])
+    filtered_ms = rel.mhc_ms_peptides(sample_ids=keep_sids)
+    assert filtered_ms.num_rows == 1  # only PMID 990002 untyped MS row remains!
+
+    # 12. resolve_effective_mhc_ids resolves null overrides from samples.mhc_ids
+    eff = rel.resolve_effective_mhc_ids(mhc_ms).to_pylist()
+    assert len(eff) == 6
+    assert len(eff[0]) == 1  # inherited HLA-A*02:01 from sample s_hla_a02!
+
+
+def test_build_v2_release_empty_inputs(tmp_path: Path) -> None:
+    empty_bundle = tmp_path / "empty_bundle"
+    empty_bundle.mkdir()
+    out_dir = tmp_path / "empty_release"
+    manifest = build_v2_release(
+        out_dir,
+        bundle_dir=empty_bundle,
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    assert manifest["files"]["mhc_ms_peptides.parquet"]["n_rows"] == 0
+    assert pq.ParquetFile(out_dir / "samples.parquet").metadata.num_rows == 0
+
+
+def test_cli_build_release_smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hitlist import cli
+
+    src = _build_synthetic_sources(tmp_path / "cli_in")
+    out_dir = tmp_path / "cli_out"
+
+    # Inject fake MHC catalog & empty proteome sources so CLI runs offline in <0.5s.
+    import hitlist.v2.collate as collate_mod
+
+    orig_build = collate_mod.build_v2_release
+
+    def _patched_build(*args, **kwargs):
+        kwargs["mhc_catalog"] = _FakeMhcCatalog()
+        kwargs["proteome_sources"] = []
+        return orig_build(*args, **kwargs)
+
+    monkeypatch.setattr(collate_mod, "build_v2_release", _patched_build)
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "hitlist",
+            "build",
+            "release",
+            "--output-dir",
+            str(out_dir),
+            "--bundle-dir",
+            str(src["bundle_dir"]),
+            "--quantitative-ms-path",
+            str(src["qms_path"]),
+            "--processing-assays-path",
+            str(src["pa_path"]),
+            "--tcell-path",
+            str(src["tcell_path"]),
+        ],
+    )
+    cli.main()
+    assert (out_dir / "manifest.json").is_file()
+    verify_release_dir(out_dir, check_hashes=True, check_foreign_keys=True)
+
+
+def test_contrasts_projection_with_sample_ids_1749(tmp_path: Path) -> None:
+    """#1749: projecting non-ID columns on contrasts.parquet preserves sample_id_{a,b} filtering."""
+    src = _build_synthetic_sources(tmp_path / "in_1749")
+    out_dir = tmp_path / "rel_1749"
+    build_v2_release(
+        out_dir,
+        bundle_dir=src["bundle_dir"],
+        quantitative_ms_path=src["qms_path"],
+        processing_assays_path=src["pa_path"],
+        tcell_path=src["tcell_path"],
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    rel = hitlist.open_release(out_dir)
+    all_c = rel.contrasts()
+    assert all_c.num_rows >= 2
+    first_pair = [
+        int(all_c.column("sample_id_a")[0].as_py()),
+        int(all_c.column("sample_id_b")[0].as_py()),
+    ]
+    projected = rel.contrasts(sample_ids=first_pair, columns=["contrast_type", "delta_value"])
+    assert projected.column_names == ["contrast_type", "delta_value"]
+    assert projected.num_rows >= 1
+
+
+def test_filter_sample_ids_max_reference_year_preserves_nulls_1750(tmp_path: Path) -> None:
+    """#1750: max_reference_year keeps samples with null reference_year instead of dropping them."""
+    src = _build_synthetic_sources(tmp_path / "in_1750")
+    out_dir = tmp_path / "rel_1750"
+    build_v2_release(
+        out_dir,
+        bundle_dir=src["bundle_dir"],
+        quantitative_ms_path=src["qms_path"],
+        processing_assays_path=src["pa_path"],
+        tcell_path=src["tcell_path"],
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    rel = hitlist.open_release(out_dir)
+    s_df = rel.samples.to_pandas()
+    assert s_df["reference_year"].isna().any()
+    expected_ids = set(
+        s_df.loc[s_df["reference_year"].isna() | (s_df["reference_year"] <= 2022), "sample_id"]
+        .astype(int)
+        .tolist()
+    )
+    got_ids = set(rel.filter_sample_ids(max_reference_year=2022).to_pylist())
+    assert got_ids == expected_ids
+
+
+def test_write_release_rejects_bad_prewritten_path(tmp_path: Path) -> None:
+    """Pre-written Parquet Path inputs must be regular files matching the canonical schema."""
+    import pyarrow as pa
+
+    from hitlist.v2 import write_release
+
+    bad_file = tmp_path / "bad.parquet"
+    pq.write_table(pa.table({"wrong_col": [1]}), bad_file)
+    with pytest.raises(ValueError, match="does not match canonical schema"):
+        write_release(tmp_path / "rel_bad", {"mhc_ms_peptides.parquet": bad_file}, verify=False)
+
+    link_path = tmp_path / "link.parquet"
+    link_path.symlink_to(bad_file)
+    with pytest.raises(ValueError, match="must be a regular file"):
+        write_release(tmp_path / "rel_link", {"mhc_ms_peptides.parquet": link_path}, verify=False)

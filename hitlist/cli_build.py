@@ -296,6 +296,140 @@ def _add_build_processing_assays_args(p: argparse.ArgumentParser) -> None:
     )
 
 
+def _data_build_bronze(args: argparse.Namespace) -> None:
+    """Ingest raw IEDB/CEDAR CSVs into raw-SHA-256-cached v2 bronze Parquet (#1740)."""
+    from pathlib import Path
+
+    from .downloads import load_manifest
+    from .v2.bronze import ingest_iedb_cedar_bronze
+
+    sources = tuple(args.source) if args.source else ("iedb", "cedar")
+    manifest = load_manifest()
+    datasets = manifest.get("datasets") or {}
+    key_map = {
+        "iedb": ("iedb_mhc_ligand", Path.home() / ".hitlist" / "raw" / "mhc_ligand_full.csv"),
+        "cedar": (
+            "cedar_mhc_ligand",
+            Path.home() / ".hitlist" / "raw" / "cedar_mhc_ligand_full.csv",
+        ),
+    }
+    cache_dir = Path(args.output_dir) if args.output_dir else None
+    for name in sources:
+        ds_key, fallback_path = key_map[name]
+        entry = datasets.get(ds_key)
+        src_path = (
+            Path(str(entry["path"]))
+            if isinstance(entry, dict) and entry.get("path")
+            else fallback_path
+        )
+        if not src_path.is_file():
+            print(f"{name}: source file not found ({src_path}); skipping.", file=sys.stderr)
+            continue
+        art = ingest_iedb_cedar_bronze(
+            source_id=name,
+            source_path=src_path,
+            cache_dir=cache_dir,
+            force=args.force,
+            max_workers=args.max_workers,
+        )
+        status = "cached" if art.cache_hit else "built"
+        print(
+            f"{name}: {status} {art.n_rows:,} rows in {art.path} "
+            f"(sha256={art.source_sha256[:16]}..., {art.elapsed_seconds:.2f}s)"
+        )
+
+
+def _add_build_bronze_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "--source",
+        action="append",
+        choices=("iedb", "cedar"),
+        default=[],
+        help="Raw source to ingest into bronze Parquet (repeatable; default: iedb and cedar)",
+    )
+    p.add_argument(
+        "--output-dir",
+        default=None,
+        help="Bronze cache root directory (default: ~/.hitlist/v2/bronze)",
+    )
+    p.add_argument(
+        "--max-workers",
+        type=int,
+        default=8,
+        help="Worker threads for chunk-parallel C++ CSV parsing (default: 8)",
+    )
+    p.add_argument("--force", "-f", action="store_true", help="Rebuild even if SHA-256 cache hits")
+
+
+def _data_build_release(args: argparse.Namespace) -> None:
+    """Build a unified, SHA-256-verified Hitlist v2 star-schema release directory (#1740)."""
+    from .v2.collate import build_v2_release
+
+    ensembl_rels = tuple(int(r) for r in args.ensembl_release) if args.ensembl_release else (112,)
+    manifest = build_v2_release(
+        args.output_dir,
+        bundle_dir=args.bundle_dir,
+        quantitative_ms_path=args.quantitative_ms_path,
+        processing_assays_path=args.processing_assays_path,
+        tcell_path=args.tcell_path,
+        ensembl_releases=ensembl_rels,
+        max_workers=args.max_workers,
+        verify=not args.no_verify,
+        verbose=True,
+    )
+    print(f"\nWrote Hitlist v2 release to {args.output_dir}:")
+    for fname, meta in manifest["files"].items():
+        mb = meta["size_bytes"] / (1024 * 1024)
+        print(f"  - {fname:28s} {meta['n_rows']:12,} rows  ({mb:7.1f} MB)")
+
+
+def _add_build_release_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "--output-dir",
+        required=True,
+        help="Target release directory (e.g. ~/.hitlist/releases/v15)",
+    )
+    p.add_argument(
+        "--bundle-dir",
+        default=None,
+        help="Source MHC bundle directory (default: latest built bundle)",
+    )
+    p.add_argument(
+        "--quantitative-ms-path",
+        default=None,
+        help="Path to quantitative_ms.parquet (default: ~/.hitlist/quantitative_ms/quantitative_ms.parquet)",
+    )
+    p.add_argument(
+        "--processing-assays-path",
+        default=None,
+        help="Path to processing_assays.parquet (default: ~/.hitlist/processing_assays/processing_assays.parquet)",
+    )
+    p.add_argument(
+        "--tcell-path",
+        default=None,
+        help="Path to tcell_immunogenicity training.parquet (default: ~/.hitlist/tcell_immunogenicity/training.parquet)",
+    )
+    p.add_argument(
+        "--ensembl-release",
+        action="append",
+        type=int,
+        default=[],
+        help="Ensembl release(s) to include in content-deduplicated proteins.parquet (repeatable; default: 112)",
+    )
+    p.add_argument(
+        "--max-workers",
+        type=int,
+        default=8,
+        help="Worker threads for ahocorasick-rs peptide mapping (default: 8)",
+    )
+    p.add_argument(
+        "--no-verify",
+        action="store_true",
+        default=False,
+        help="Skip post-write SHA-256 and foreign-key verification",
+    )
+
+
 def _build_top_level_build_parser(sub: argparse._SubParsersAction) -> None:
     """Register the canonical ``hitlist build`` group."""
     p_build = sub.add_parser(
@@ -337,6 +471,18 @@ def _build_top_level_build_parser(sub: argparse._SubParsersAction) -> None:
     )
     _add_build_processing_assays_args(p)
 
+    p = bs.add_parser(
+        "bronze",
+        help="Ingest raw IEDB/CEDAR CSVs into raw-SHA-256-cached Hitlist v2 bronze Parquet (#1740)",
+    )
+    _add_build_bronze_args(p)
+
+    p = bs.add_parser(
+        "release",
+        help="Build a unified, SHA-256-verified Hitlist v2 star-schema release directory (#1740)",
+    )
+    _add_build_release_args(p)
+
 
 def _handle_build(args: argparse.Namespace) -> None:
     """Dispatch ``hitlist build <subcommand>`` to the same handlers as the
@@ -357,6 +503,8 @@ def _handle_build(args: argparse.Namespace) -> None:
         "proteomes": _data_fetch_proteomes,
         "quantitative-ms": _data_build_quantitative_ms,
         "processing-assays": _data_build_processing_assays,
+        "bronze": _data_build_bronze,
+        "release": _data_build_release,
     }
     handlers[cmd](args)
 
