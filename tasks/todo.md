@@ -1,5 +1,36 @@
 # Active Hitlist Tasks
 
+## #1758–#1765 Query & Aggregation Integrity Cluster (2.217.0)
+
+- [x] **#1758 (`hitlist/line_expression.py`)**: Normalize `sample_ids` once in
+  `query_sample_gene_tpm()` so one-shot iterables/generators are never consumed twice across the
+  links filter and `build_sample_gene_tpm_table()`.
+- [x] **#1759, #1760, #1762 (`hitlist/evidence_store.py`)**:
+  - Validate predicate operators and operand types up front in `_condition()` before dispatching
+    to physical or constant filters (`#1762`: reject scalar `in` and non-boolean `is_null`
+    consistently on constant, physical, and related fields).
+  - Evaluate related predicates against exact projected `_joined_values()` arrays in
+    `_scan_batches()` / `count()` so optional-join `is_null` predicates match projected nulls
+    without joining on null identity (`#1759`) and 1:1 cardinality is strictly enforced on
+    relevant keys before related predicates discard conflicting rows (`#1760`).
+- [x] **#1761 (`hitlist/evidence_recipe.py`)**: Treat floating-point `NaN` as missing in
+  `_missing()` so `required_fields`, `grouping` (`on_missing="exclude"` / `"ambiguous"`), and
+  numeric targets handle `NaN` consistently while keeping finite `0.0` present and resolved.
+- [x] **#1764, #1765 (`hitlist/aggregate.py`)**:
+  - Detect scalar missing values (`pd.NA`, `None`, `NaN`) before string conversion in
+    `_clean_tokens()`, `_parse_allele_tokens()`, `_clean_pmid()`, and `ms_cell_lines` so missing
+    alleles/PMIDs are never counted as `<NA>`, and preserve missing `mhc_restriction` rows as a
+    distinct unassigned `""` group (sorted after assigned alleles) instead of silently dropping
+    them in `groupby`.
+  - Align `ms_pmhc_ref_count` in `aggregate_per_pmhc_with_refs()` with `aggregate_per_pmhc()`
+    (count `reference_iri` when present, keep distinct `ms_pmhc_pmid_count`, and document/test
+    the PMID fallback when `reference_iri` is absent).
+- [x] Add regression tests across `tests/test_line_expression.py`, `tests/test_evidence_store.py`,
+  and `tests/test_aggregate.py`; bump `hitlist/version.py` -> `2.217.0`; pass `./develop.sh`,
+  `./format.sh`, `./lint.sh`, and affected pytest suites.
+- [ ] Ship PR, verify clean-`main` `Release build`/`Tests`/`Docs`, and deploy & verify `2.217.0`
+  on PyPI.
+
 ## #1775, #1771, #1756, #1757: v2 Upgrade Preflight & Export Data-Quality Cluster (2.216.0)
 
 - [x] **#1775 (`hitlist/v2/release.py`, `hitlist/v2/collate.py`)**:
@@ -44,7 +75,7 @@
   `tests/test_release_integrity.py`, `tests/test_v2_phase1.py`, and `tests/test_v2_phase2.py`
   (350/350 passed); bump `hitlist/version.py` -> `2.216.0`; pass `./develop.sh`, `./format.sh`,
   and `./lint.sh`.
-- [ ] Ship PR, verify clean-`main` `Release build`/`Tests`/`Docs`, deploy & verify `2.216.0` on
+- [x] Ship PR, verify clean-`main` `Release build`/`Tests`/`Docs`, deploy & verify `2.216.0` on
   PyPI, and upgrade live `/Users/iskander/.hitlist/releases/v15` in-place from `schema_version=3`
   to `schema_version=4`.
 

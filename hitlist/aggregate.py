@@ -28,9 +28,28 @@ from .perturbation_schema import (
     resolve_observation_arm_linkage,
 )
 
+_MISSING_TOKENS: frozenset[str] = frozenset({"", "nan", "<na>", "none", "null"})
+
+
+def _is_missing_scalar(value: object) -> bool:
+    if value is None:
+        return True
+    try:
+        res = pd.isna(value)
+    except (TypeError, ValueError):
+        return False
+    return bool(res) if not hasattr(res, "__len__") else False
+
 
 def _clean_tokens(series) -> list[str]:
-    return [str(v).strip() for v in series if v is not None and str(v).strip() not in ("", "nan")]
+    out: list[str] = []
+    for v in series:
+        if _is_missing_scalar(v):
+            continue
+        text = str(v).strip()
+        if text.lower() not in _MISSING_TOKENS:
+            out.append(text)
+    return out
 
 
 def _join_unique(series) -> str:
@@ -42,12 +61,16 @@ def _count_unique(series) -> int:
 
 
 def _parse_allele_tokens(value: object) -> list[str]:
-    if value is None:
+    if _is_missing_scalar(value):
         return []
     text = str(value).strip()
-    if not text or text == "nan":
+    if text.lower() in _MISSING_TOKENS:
         return []
-    return [tok.strip() for tok in text.split(";") if tok.strip() and tok.strip() != "nan"]
+    return [
+        tok.strip()
+        for tok in text.split(";")
+        if tok.strip() and tok.strip().lower() not in _MISSING_TOKENS
+    ]
 
 
 def _join_unique_alleles(series) -> str:
@@ -82,8 +105,10 @@ def _join_restriction_sets(series) -> str:
 
 
 def _clean_pmid(value: object) -> str:
+    if _is_missing_scalar(value):
+        return ""
     text = _clean_str(value)
-    if not text:
+    if not text or text.lower() in _MISSING_TOKENS:
         return ""
     try:
         num = float(text)
@@ -94,15 +119,29 @@ def _clean_pmid(value: object) -> str:
     return text
 
 
+def _clean_pmid_tokens(series) -> list[str]:
+    out: list[str] = []
+    for v in series:
+        cleaned = _clean_pmid(v)
+        if cleaned:
+            out.append(cleaned)
+    return out
+
+
+def _count_unique_pmids(series) -> int:
+    return len(set(_clean_pmid_tokens(series)))
+
+
+def _join_unique_pmids(series) -> str:
+    return ";".join(sorted(set(_clean_pmid_tokens(series))))
+
+
 def _join_unique_numeric(series) -> str:
     """Like :func:`_join_unique` but sorts numerically — use for integer
     identifiers like PMIDs so a 9-digit PMID doesn't land before an 8-digit
     one under lexicographic ordering."""
     values: set[int] = set()
-    for v in series:
-        cleaned = _clean_pmid(v)
-        if not cleaned:
-            continue
+    for cleaned in _clean_pmid_tokens(series):
         try:
             values.add(int(cleaned))
         except (TypeError, ValueError):
@@ -110,49 +149,75 @@ def _join_unique_numeric(series) -> str:
     return ";".join(str(x) for x in sorted(values))
 
 
+def _normalize_pmhc_group_keys(hits_df: pd.DataFrame) -> pd.DataFrame:
+    """Normalize missing ``mhc_restriction`` values to ``""`` so unassigned evidence is preserved (#1764)."""
+    df = hits_df.copy()
+    df["mhc_restriction"] = [
+        "" if _is_missing_scalar(v) or str(v).strip().lower() in _MISSING_TOKENS else str(v).strip()
+        for v in df["mhc_restriction"]
+    ]
+    return df
+
+
 def _sort_pmhc_by_evidence(result: pd.DataFrame) -> pd.DataFrame:
-    """Sort pMHC summary rows within each peptide by evidence strength (#957).
+    """Sort pMHC summary rows within each peptide by evidence strength (#957, #1764, #1765).
 
     Within each peptide (ascending):
-    1. Exact single-allele restriction ahead of multi-allelic donor sets (containing ';')
-    2. Mono-allelic evidence ahead of poly-allelic-only rows
-    3. Distinct PMID/reference count descending
-    4. Hit count descending
-    5. ``mhc_restriction`` ascending for deterministic tie-breaking
+    1. Assigned restrictions ahead of unassigned (``""``) rows
+    2. Exact single-allele restriction ahead of multi-allelic donor sets (containing ';')
+    3. Mono-allelic evidence ahead of poly-allelic-only rows
+    4. Distinct reference count descending (falling back to PMID count), then PMID count descending
+    5. Hit count descending
+    6. ``mhc_restriction`` ascending for deterministic tie-breaking
     """
     if result.empty:
         return result
     df = result.copy()
+    df["_sort_is_unassigned"] = df["mhc_restriction"].fillna("").astype(str).str.strip().eq("")
     df["_sort_is_donor_set"] = df["mhc_restriction"].str.contains(";", regex=False, na=False)
     if "ms_pmhc_has_mono_evidence" in df.columns:
-        df["_sort_no_mono"] = ~df["ms_pmhc_has_mono_evidence"].astype(bool)
+        df["_sort_no_mono"] = ~df["ms_pmhc_has_mono_evidence"].fillna(False).astype(bool)
     elif "ms_pmhc_mono_hit_count" in df.columns:
         df["_sort_no_mono"] = df["ms_pmhc_mono_hit_count"].fillna(0) <= 0
     else:
         df["_sort_no_mono"] = False
 
-    if "ms_pmhc_pmid_count" in df.columns:
-        df["_sort_neg_refs"] = -df["ms_pmhc_pmid_count"].fillna(0).astype(int)
-    elif "ms_pmhc_ref_count" in df.columns:
+    if "ms_pmhc_ref_count" in df.columns:
         df["_sort_neg_refs"] = -df["ms_pmhc_ref_count"].fillna(0).astype(int)
+    elif "ms_pmhc_pmid_count" in df.columns:
+        df["_sort_neg_refs"] = -df["ms_pmhc_pmid_count"].fillna(0).astype(int)
     else:
         df["_sort_neg_refs"] = 0
+
+    if "ms_pmhc_pmid_count" in df.columns:
+        df["_sort_neg_pmids"] = -df["ms_pmhc_pmid_count"].fillna(0).astype(int)
+    else:
+        df["_sort_neg_pmids"] = 0
 
     df["_sort_neg_hits"] = -df["ms_pmhc_hit_count"].fillna(0).astype(int)
     df = df.sort_values(
         by=[
             "peptide",
+            "_sort_is_unassigned",
             "_sort_is_donor_set",
             "_sort_no_mono",
             "_sort_neg_refs",
+            "_sort_neg_pmids",
             "_sort_neg_hits",
             "mhc_restriction",
         ],
-        ascending=[True, True, True, True, True, True],
+        ascending=[True, True, True, True, True, True, True, True],
         kind="mergesort",
     )
     return df.drop(
-        columns=["_sort_is_donor_set", "_sort_no_mono", "_sort_neg_refs", "_sort_neg_hits"]
+        columns=[
+            "_sort_is_unassigned",
+            "_sort_is_donor_set",
+            "_sort_no_mono",
+            "_sort_neg_refs",
+            "_sort_neg_pmids",
+            "_sort_neg_hits",
+        ]
     ).reset_index(drop=True)
 
 
@@ -186,8 +251,8 @@ def aggregate_per_peptide(hits_df: pd.DataFrame) -> pd.DataFrame:
     if "reference_iri" in hits_df.columns:
         agg["ms_ref_count"] = ("reference_iri", _count_unique)
     if "pmid" in hits_df.columns:
-        agg["ms_pmid_count"] = ("pmid", _count_unique)
-        agg["ms_pmids"] = ("pmid", _join_unique)
+        agg["ms_pmid_count"] = ("pmid", _count_unique_pmids)
+        agg["ms_pmids"] = ("pmid", _join_unique_pmids)
 
     for flag in [
         "src_cancer",
@@ -213,7 +278,7 @@ def aggregate_per_peptide(hits_df: pd.DataFrame) -> pd.DataFrame:
     if "disease" in hits_df.columns:
         agg["ms_diseases"] = ("disease", _join_unique)
     if "cell_line_name" in hits_df.columns:
-        agg["ms_cell_lines"] = ("cell_line_name", lambda x: ";".join(sorted({v for v in x if v})))
+        agg["ms_cell_lines"] = ("cell_line_name", _join_unique)
 
     result = hits_df.groupby("peptide", as_index=False).agg(**agg)
     result["is_cancer_specific"] = result.apply(lambda r: is_cancer_specific(r.to_dict()), axis=1)
@@ -223,30 +288,40 @@ def aggregate_per_peptide(hits_df: pd.DataFrame) -> pd.DataFrame:
 def aggregate_per_pmhc(hits_df: pd.DataFrame) -> pd.DataFrame:
     """Aggregate per-row MS evidence into per-(peptide, allele) summary.
 
+    Missing ``mhc_restriction`` values are normalized to ``""`` so unassigned
+    evidence is kept as a distinct group rather than silently dropped (#1764).
     Rows within each peptide are sorted by evidence strength so exact
     single-allele and mono-allelic hits lead multi-allelic donor sets (#957).
     """
     if hits_df.empty or "mhc_restriction" not in hits_df.columns:
         return pd.DataFrame()
 
+    df = _normalize_pmhc_group_keys(hits_df)
     agg: dict = {
         "ms_pmhc_hit_count": ("peptide", "size"),
     }
-    if "reference_iri" in hits_df.columns:
+    if "reference_iri" in df.columns:
         agg["ms_pmhc_ref_count"] = ("reference_iri", _count_unique)
-    if "pmid" in hits_df.columns:
-        agg["ms_pmhc_pmid_count"] = ("pmid", _count_unique)
-        agg["ms_pmhc_pmids"] = ("pmid", _join_unique)
-    if "is_monoallelic" in hits_df.columns:
+    if "pmid" in df.columns:
+        agg["ms_pmhc_pmid_count"] = ("pmid", _count_unique_pmids)
+        agg["ms_pmhc_pmids"] = ("pmid", _join_unique_pmids)
+    if "is_monoallelic" in df.columns:
         agg["ms_pmhc_mono_hit_count"] = ("is_monoallelic", "sum")
         agg["ms_pmhc_has_mono_evidence"] = ("is_monoallelic", "any")
 
-    result = hits_df.groupby(["peptide", "mhc_restriction"], as_index=False).agg(**agg)
+    result = df.groupby(["peptide", "mhc_restriction"], as_index=False).agg(**agg)
     return _sort_pmhc_by_evidence(result)
 
 
 def aggregate_per_pmhc_with_refs(hits_df: pd.DataFrame) -> pd.DataFrame:
-    """Per-(peptide, allele) aggregation with full provenance.
+    """Per-(peptide, allele) aggregation with full provenance (#1764, #1765).
+
+    When ``reference_iri`` is present, ``ms_pmhc_ref_count`` counts distinct
+    non-missing ``reference_iri`` values (matching :func:`aggregate_per_pmhc`)
+    and ``ms_pmhc_pmid_count`` exposes the distinct PMID count separately.
+    When ``reference_iri`` is absent and ``pmid`` is present, ``ms_pmhc_ref_count``
+    falls back to the distinct PMID count. Missing ``mhc_restriction`` values
+    are preserved as a distinct unassigned ``""`` group.
 
     Rows within each peptide are sorted by evidence strength so exact
     single-allele and mono-allelic hits lead multi-allelic donor sets (#957).
@@ -257,6 +332,7 @@ def aggregate_per_pmhc_with_refs(hits_df: pd.DataFrame) -> pd.DataFrame:
         "mhc_restriction",
         "ms_pmhc_hit_count",
         "ms_pmhc_ref_count",
+        "ms_pmhc_pmid_count",
         "ms_pmhc_pmids",
         "ms_pmhc_tissues",
         "ms_pmhc_diseases",
@@ -268,24 +344,29 @@ def aggregate_per_pmhc_with_refs(hits_df: pd.DataFrame) -> pd.DataFrame:
     if hits_df.empty or "mhc_restriction" not in hits_df.columns:
         return pd.DataFrame(columns=canonical_columns)
 
+    df = _normalize_pmhc_group_keys(hits_df)
     agg: dict = {"ms_pmhc_hit_count": ("peptide", "size")}
-    if "pmid" in hits_df.columns:
-        agg["ms_pmhc_ref_count"] = ("pmid", _count_unique)
+    if "reference_iri" in df.columns:
+        agg["ms_pmhc_ref_count"] = ("reference_iri", _count_unique)
+    elif "pmid" in df.columns:
+        agg["ms_pmhc_ref_count"] = ("pmid", _count_unique_pmids)
+    if "pmid" in df.columns:
+        agg["ms_pmhc_pmid_count"] = ("pmid", _count_unique_pmids)
         agg["ms_pmhc_pmids"] = ("pmid", _join_unique_numeric)
-    if "source_tissue" in hits_df.columns:
+    if "source_tissue" in df.columns:
         agg["ms_pmhc_tissues"] = ("source_tissue", _join_unique)
-    if "disease" in hits_df.columns:
+    if "disease" in df.columns:
         agg["ms_pmhc_diseases"] = ("disease", _join_unique)
-    if "cell_line_name" in hits_df.columns:
+    if "cell_line_name" in df.columns:
         agg["ms_pmhc_cell_lines"] = ("cell_line_name", _join_unique)
-    if "src_cancer" in hits_df.columns:
+    if "src_cancer" in df.columns:
         agg["ms_pmhc_in_cancer"] = ("src_cancer", "any")
-    if "src_healthy_tissue" in hits_df.columns:
+    if "src_healthy_tissue" in df.columns:
         agg["ms_pmhc_in_healthy_tissue"] = ("src_healthy_tissue", "any")
-    if "is_monoallelic" in hits_df.columns:
+    if "is_monoallelic" in df.columns:
         agg["ms_pmhc_mono_hit_count"] = ("is_monoallelic", "sum")
 
-    result = hits_df.groupby(["peptide", "mhc_restriction"], as_index=False).agg(**agg)
+    result = df.groupby(["peptide", "mhc_restriction"], as_index=False).agg(**agg)
     result.insert(1, "length", result["peptide"].str.len())
     return _sort_pmhc_by_evidence(result)
 

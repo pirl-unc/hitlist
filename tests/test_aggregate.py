@@ -669,3 +669,136 @@ def test_attribute_peptides_demotes_predicted_restriction_and_propagates_provena
     assert summary.loc["MONOCUR", "n_predicted_restriction_observations"] == 0
     assert bool(summary.loc["MONOCUR", "has_predicted_restriction"]) is False
     assert summary.loc["MONOCUR", "restriction_evidence_values"] == "monoallelic"
+
+
+def test_aggregate_handles_nullable_missing_values_and_preserves_unassigned_pmhc():
+    """#1764: nullable pd.NA/None/NaN values are excluded from counts/lists, unassigned pMHC kept."""
+    df_nullable = pd.DataFrame(
+        {
+            "peptide": pd.array(["ABC", "ABC"], dtype="string"),
+            "mhc_restriction": pd.array(["A", pd.NA], dtype="string"),
+            "pmid": pd.array([123, pd.NA], dtype="Int64"),
+            "reference_iri": pd.array(["ref1", pd.NA], dtype="string"),
+            "source_tissue": pd.array(["Liver", pd.NA], dtype="string"),
+            "disease": pd.array(["healthy", pd.NA], dtype="string"),
+            "cell_line_name": pd.array(["K562", pd.NA], dtype="string"),
+            "is_monoallelic": pd.array([True, pd.NA], dtype="boolean"),
+        }
+    )
+    pep = aggregate_per_peptide(df_nullable).iloc[0]
+    assert int(pep["ms_hit_count"]) == 2
+    assert pep["ms_exact_alleles"] == "A"
+    assert pep["ms_alleles"] == "A"
+    assert int(pep["ms_allele_count"]) == 1
+    assert pep["ms_restriction_sets"] == "A"
+    assert pep["ms_pmids"] == "123"
+    assert int(pep["ms_pmid_count"]) == 1
+    assert int(pep["ms_ref_count"]) == 1
+    assert pep["ms_tissues"] == "Liver"
+    assert pep["ms_diseases"] == "healthy"
+    assert pep["ms_cell_lines"] == "K562"
+
+    for fn in (aggregate_per_pmhc, aggregate_per_pmhc_with_refs):
+        pmhc = fn(df_nullable)
+        assert int(pmhc["ms_pmhc_hit_count"].sum()) == 2
+        assert pmhc["mhc_restriction"].tolist() == ["A", ""]
+        assert pmhc["ms_pmhc_hit_count"].tolist() == [1, 1]
+        assert pmhc["ms_pmhc_ref_count"].tolist() == [1, 0]
+        assert pmhc["ms_pmhc_pmid_count"].tolist() == [1, 0]
+        assert pmhc["ms_pmhc_pmids"].tolist() == ["123", ""]
+
+    # Mixed None, NaN, pd.NA, blank, and literal stringified "<NA>"/"nan" sentinels.
+    df_mixed = pd.DataFrame(
+        {
+            "peptide": ["XYZ"] * 5,
+            "mhc_restriction": ["HLA-A*02:01", None, float("nan"), "", "<NA>"],
+            "pmid": [456.0, None, float("nan"), "", "<NA>"],
+            "cell_line_name": ["HeLa", None, float("nan"), "nan", "<NA>"],
+        }
+    )
+    pep_mixed = aggregate_per_peptide(df_mixed).iloc[0]
+    assert int(pep_mixed["ms_hit_count"]) == 5
+    assert pep_mixed["ms_exact_alleles"] == "HLA-A*02:01"
+    assert pep_mixed["ms_alleles"] == "HLA-A*02:01"
+    assert int(pep_mixed["ms_allele_count"]) == 1
+    assert pep_mixed["ms_pmids"] == "456"
+    assert int(pep_mixed["ms_pmid_count"]) == 1
+    assert pep_mixed["ms_cell_lines"] == "HeLa"
+
+    pmhc_mixed = aggregate_per_pmhc(df_mixed)
+    assert pmhc_mixed["mhc_restriction"].tolist() == ["HLA-A*02:01", ""]
+    assert pmhc_mixed["ms_pmhc_hit_count"].tolist() == [1, 4]
+
+
+def test_aggregate_per_pmhc_ref_count_parity_and_pmid_fallback():
+    """#1765: ms_pmhc_ref_count agrees across both pMHC aggregators when reference_iri exists."""
+    # 1. Two reference IRIs with one missing PMID -> ref_count=2, pmid_count=1 in both.
+    df_missing_pmid = pd.DataFrame(
+        {
+            "peptide": ["ABC", "ABC"],
+            "mhc_restriction": ["A", "A"],
+            "reference_iri": ["ref1", "ref2"],
+            "pmid": ["123", ""],
+        }
+    )
+    for fn in (aggregate_per_pmhc, aggregate_per_pmhc_with_refs):
+        out = fn(df_missing_pmid)
+        assert out["ms_pmhc_ref_count"].tolist() == [2]
+        assert out["ms_pmhc_pmid_count"].tolist() == [1]
+        assert out["ms_pmhc_pmids"].tolist() == ["123"]
+
+    # 2. Two distinct reference IRIs sharing one PMID -> ref_count=2, pmid_count=1.
+    df_shared_pmid = pd.DataFrame(
+        {
+            "peptide": ["ABC", "ABC"],
+            "mhc_restriction": ["A", "A"],
+            "reference_iri": ["ref1", "ref2"],
+            "pmid": [123, 123],
+        }
+    )
+    for fn in (aggregate_per_pmhc, aggregate_per_pmhc_with_refs):
+        out = fn(df_shared_pmid)
+        assert out["ms_pmhc_ref_count"].tolist() == [2]
+        assert out["ms_pmhc_pmid_count"].tolist() == [1]
+
+    # 3. Repeated rows for the same reference -> ref_count=1, pmid_count=1, hit_count=2.
+    df_repeated = pd.DataFrame(
+        {
+            "peptide": ["ABC", "ABC"],
+            "mhc_restriction": ["A", "A"],
+            "reference_iri": ["ref1", "ref1"],
+            "pmid": [123, 123],
+        }
+    )
+    for fn in (aggregate_per_pmhc, aggregate_per_pmhc_with_refs):
+        out = fn(df_repeated)
+        assert out["ms_pmhc_ref_count"].tolist() == [1]
+        assert out["ms_pmhc_pmid_count"].tolist() == [1]
+        assert out["ms_pmhc_hit_count"].tolist() == [2]
+
+    # 4. Evidence ordering agrees when reference_iri breaks a PMID tie.
+    df_order = pd.DataFrame(
+        {
+            "peptide": ["ABC"] * 4,
+            "mhc_restriction": ["HLA-A*01:01", "HLA-A*01:01", "HLA-A*02:01", "HLA-A*02:01"],
+            "reference_iri": ["ref1", "ref1", "ref2", "ref3"],
+            "pmid": [100, 100, 200, ""],
+        }
+    )
+    for fn in (aggregate_per_pmhc, aggregate_per_pmhc_with_refs):
+        out = fn(df_order)
+        assert out["mhc_restriction"].tolist() == ["HLA-A*02:01", "HLA-A*01:01"]
+        assert out["ms_pmhc_ref_count"].tolist() == [2, 1]
+        assert out["ms_pmhc_pmid_count"].tolist() == [1, 1]
+
+    # 5. Documented PMID-only fallback when reference_iri column is absent.
+    df_pmid_only = pd.DataFrame(
+        {
+            "peptide": ["ABC", "ABC"],
+            "mhc_restriction": ["A", "A"],
+            "pmid": [100, 200],
+        }
+    )
+    out_with_refs = aggregate_per_pmhc_with_refs(df_pmid_only)
+    assert out_with_refs["ms_pmhc_ref_count"].tolist() == [2]
+    assert out_with_refs["ms_pmhc_pmid_count"].tolist() == [2]

@@ -258,14 +258,24 @@ def test_join_requires_name_and_rejects_broken_one_to_one(tmp_path):
             ],
         },
     )
+    field = "reported_measurement.qualitative_result"
     with pytest.raises(EvidenceRelationshipError, match="Name relationship"):
-        store.query("mhc_positive_ms", select=["reported_measurement.qualitative_result"])
+        store.query("mhc_positive_ms", select=[field])
     with pytest.raises(EvidenceRelationshipError, match="multiple target rows"):
         store.query(
             "mhc_positive_ms",
-            select=["reported_measurement.qualitative_result"],
+            select=[field],
             joins=["reported_measurement"],
         )
+    # #1760: filtering a 1:1 join must enforce cardinality before discarding conflicting rows.
+    filtered = {"joins": ["reported_measurement"], "where": {field: "Positive"}}
+    with pytest.raises(EvidenceRelationshipError, match="multiple target rows"):
+        store.count("mhc_positive_ms", **filtered)
+    for cols in (["observation_id"], ["observation_id", field]):
+        with pytest.raises(EvidenceRelationshipError, match="multiple target rows"):
+            store.query("mhc_positive_ms", select=cols, **filtered)
+        with pytest.raises(EvidenceRelationshipError, match="multiple target rows"):
+            list(store.iter_query("mhc_positive_ms", select=cols, **filtered))
 
 
 def test_source_numeric_representations_are_distinct_measurements(tmp_path):
@@ -818,3 +828,292 @@ def test_numeric_unit_conversion_preserves_censored_values_as_ambiguous(tmp_path
     target["allowed_inequalities"] = [">"]
     with pytest.raises(RecipeError, match="Censored inequalities"):
         store.materialize(recipe, tmp_path / "invalid")
+
+
+def test_optional_join_is_null_matches_projected_values_and_covers_all_rows(tmp_path):
+    """#1759: optional-join is_null must match projected nulls without joining on null identity."""
+    store = _store(
+        tmp_path / "source",
+        {
+            "hap1_precursors": [
+                {"source_record_id": str(i), "context_id": key}
+                for i, key in enumerate([None, "absent", "ctx", "known"])
+            ],
+            "hap1_contexts": [
+                {"context_id": None, "condition_knockout_genes": "must_not_match"},
+                {"context_id": "ctx", "condition_knockout_genes": None},
+                {"context_id": "known", "condition_knockout_genes": "value"},
+            ],
+        },
+    )
+    field = "context.condition_knockout_genes"
+    select = ["source_record_id", field]
+
+    unfiltered = store.query("hap1_precursors", select=select, joins=["context"], limit=None)
+    assert unfiltered.table.to_pylist() == [
+        {"source_record_id": "0", field: None},
+        {"source_record_id": "1", field: None},
+        {"source_record_id": "2", field: None},
+        {"source_record_id": "3", field: "value"},
+    ]
+
+    null_where = {field: {"op": "is_null", "value": True}}
+    non_null_where = {field: {"op": "is_null", "value": False}}
+
+    null_rows = store.query(
+        "hap1_precursors", select=select, joins=["context"], where=null_where, limit=None
+    ).table.to_pylist()
+    non_null_rows = store.query(
+        "hap1_precursors", select=select, joins=["context"], where=non_null_where, limit=None
+    ).table.to_pylist()
+
+    assert [row["source_record_id"] for row in null_rows] == ["0", "1", "2"]
+    assert all(row[field] is None for row in null_rows)
+    assert non_null_rows == [{"source_record_id": "3", field: "value"}]
+
+    # Disjoint and complete coverage across count and iter_query as well.
+    assert store.count("hap1_precursors", joins=["context"], where=null_where) == 3
+    assert store.count("hap1_precursors", joins=["context"], where=non_null_where) == 1
+    iter_null = [
+        row
+        for batch in store.iter_query(
+            "hap1_precursors", select=select, joins=["context"], where=null_where
+        )
+        for row in batch.table.to_pylist()
+    ]
+    iter_non_null = [
+        row
+        for batch in store.iter_query(
+            "hap1_precursors", select=select, joins=["context"], where=non_null_where
+        )
+        for row in batch.table.to_pylist()
+    ]
+    assert iter_null == null_rows
+    assert iter_non_null == non_null_rows
+
+    # Recipes using the same optional-join is_null filters agree identically.
+    for label, where, expected_ids in (
+        ("null", null_where, ["hap1_precursors:0", "hap1_precursors:1", "hap1_precursors:2"]),
+        ("non_null", non_null_where, ["hap1_precursors:3"]),
+    ):
+        recipe = {
+            "schema_version": 1,
+            "name": f"opt_join_{label}",
+            "mapping_policy": "no_expansion",
+            "sources": [
+                {
+                    "evidence_type": "hap1_precursors",
+                    "row_id": "source_record_id",
+                    "joins": ["context"],
+                    "where": where,
+                    "target": {"field": "source_record_id", "mode": "category"},
+                    "grouping": {"fields": ["source_record_id"], "on_missing": "exclude"},
+                }
+            ],
+        }
+        out = tmp_path / f"recipe_{label}"
+        store.materialize(recipe, out)
+        accepted = pq.read_table(
+            out / "sources" / "hap1_precursors" / "accepted.parquet"
+        ).to_pylist()
+        assert [row["candidate_id"] for row in accepted] == expected_ids
+
+
+def test_constant_field_filters_validate_operands_consistently(tmp_path):
+    """#1762: constant fields reject scalar 'in' and non-boolean 'is_null' on direct and related filters."""
+    store = _store(
+        tmp_path,
+        {
+            "external_reference_parent": [{"number": 1}],
+            "external_quantity_measurement": [
+                {"measurement_id": "m1", "result_id": "r1"},
+            ],
+            "external_reference_result_context": [
+                {"result_id": "r1", "peptide_row_id": "p1"},
+            ],
+        },
+    )
+    name = "external_reference_parent"
+    # Scalar 'in' must raise, not perform substring matching.
+    with pytest.raises(EvidenceQueryError, match="requires a sequence"):
+        store.count(name, where={"source_dataset": {"op": "in", "value": "prefixPXD057588suffix"}})
+    with pytest.raises(EvidenceQueryError, match="requires a sequence"):
+        store.query(
+            name,
+            select=["source_dataset"],
+            where={"source_dataset": {"op": "in", "value": "prefixPXD057588suffix"}},
+        )
+    # Non-boolean 'is_null' must raise consistently.
+    for bad in ("false", "true", 0, 1):
+        with pytest.raises(EvidenceQueryError, match="requires a boolean"):
+            store.count(name, where={"source_dataset": {"op": "is_null", "value": bad}})
+    # None with eq/ne and unsupported constant operators must raise.
+    with pytest.raises(EvidenceQueryError, match="is_null"):
+        store.count(name, where={"source_dataset": None})
+    with pytest.raises(EvidenceQueryError, match="Unsupported constant predicate"):
+        store.count(name, where={"source_dataset": {"op": "lt", "value": "Z"}})
+
+    # Exact matching for proper sequences, empty membership, and valid boolean is_null.
+    assert store.count(name, where={"source_dataset": {"op": "in", "value": ["PXD057588"]}}) == 1
+    assert store.count(name, where={"source_dataset": {"op": "in", "value": ["OTHER"]}}) == 0
+    assert store.count(name, where={"source_dataset": {"op": "in", "value": []}}) == 0
+    assert store.count(name, where={"source_dataset": {"op": "is_null", "value": False}}) == 1
+    assert store.count(name, where={"source_dataset": {"op": "is_null", "value": True}}) == 0
+
+    # Same validation and exact matching for related constant fields.
+    rel = "reference_context.source_dataset"
+    with pytest.raises(EvidenceQueryError, match="requires a sequence"):
+        store.count(
+            "external_quantity_measurement",
+            joins=["reference_context"],
+            where={rel: {"op": "in", "value": "prefixPXD057588suffix"}},
+        )
+    with pytest.raises(EvidenceQueryError, match="requires a boolean"):
+        store.count(
+            "external_quantity_measurement",
+            joins=["reference_context"],
+            where={rel: {"op": "is_null", "value": "false"}},
+        )
+    assert (
+        store.count(
+            "external_quantity_measurement",
+            joins=["reference_context"],
+            where={rel: {"op": "in", "value": ["PXD057588"]}},
+        )
+        == 1
+    )
+    assert (
+        store.count(
+            "external_quantity_measurement",
+            joins=["reference_context"],
+            where={rel: {"op": "in", "value": []}},
+        )
+        == 0
+    )
+
+
+@pytest.mark.parametrize("on_missing", ["exclude", "ambiguous"])
+def test_recipe_treats_nan_as_missing_in_required_fields_and_grouping(tmp_path, on_missing):
+    """#1761: floating NaN is missing in required_fields, grouping, and target while 0.0 is valid."""
+    name = "mhc_reported_measurement"
+    store = _store(
+        tmp_path / "source",
+        {
+            name: [
+                {
+                    "measurement_id": "null_w",
+                    "observation_id": "a",
+                    "quantitative_value": 1.0,
+                    "measurement_unit": "nM",
+                    "measurement_inequality": "=",
+                    "quantitative_status": "reported",
+                    "weight": None,
+                },
+                {
+                    "measurement_id": "nan_w",
+                    "observation_id": "b",
+                    "quantitative_value": 1.0,
+                    "measurement_unit": "nM",
+                    "measurement_inequality": "=",
+                    "quantitative_status": "reported",
+                    "weight": float("nan"),
+                },
+                {
+                    "measurement_id": "zero_w",
+                    "observation_id": "c",
+                    "quantitative_value": 0.0,
+                    "measurement_unit": "nM",
+                    "measurement_inequality": "=",
+                    "quantitative_status": "reported",
+                    "weight": 0.0,
+                },
+                {
+                    "measurement_id": "pos_w",
+                    "observation_id": "d",
+                    "quantitative_value": 2.5,
+                    "measurement_unit": "nM",
+                    "measurement_inequality": "=",
+                    "quantitative_status": "reported",
+                    "weight": 2.5,
+                },
+                {
+                    "measurement_id": "nan_target",
+                    "observation_id": "e",
+                    "quantitative_value": float("nan"),
+                    "measurement_unit": "nM",
+                    "measurement_inequality": "=",
+                    "quantitative_status": "reported",
+                    "weight": 1.0,
+                },
+            ]
+        },
+    )
+    source = {
+        "evidence_type": name,
+        "row_id": "measurement_id",
+        "target": {
+            "field": "quantitative_value",
+            "mode": "numeric",
+            "unit_field": "measurement_unit",
+            "allowed_units": ["nM"],
+            "inequality_field": "measurement_inequality",
+            "allowed_inequalities": ["="],
+            "status_field": "quantitative_status",
+            "allowed_statuses": ["reported"],
+        },
+        "grouping": {"fields": ["native.weight"], "on_missing": on_missing},
+    }
+    if on_missing == "exclude":
+        source["required_fields"] = ["native.weight"]
+    recipe = {
+        "schema_version": 1,
+        "name": f"nan_policy_{on_missing}",
+        "mapping_policy": "no_expansion",
+        "sources": [source],
+    }
+    out = tmp_path / f"materialized_{on_missing}"
+    store.materialize(recipe, out)
+    report = verify_recipe_package(out)["coverage"][name]
+    base = out / "sources" / name
+    accepted = pq.read_table(base / "accepted.parquet").to_pylist()
+    lineage = {
+        row["candidate_id"]: row for row in pq.read_table(base / "lineage.parquet").to_pylist()
+    }
+
+    # Finite 0.0 and 2.5 are accepted with distinct resolved source_group IDs.
+    assert [row["candidate_id"] for row in accepted] == [f"{name}:zero_w", f"{name}:pos_w"]
+    assert lineage[f"{name}:zero_w"]["split_status"] == "source_group"
+    assert lineage[f"{name}:pos_w"]["split_status"] == "source_group"
+    assert lineage[f"{name}:zero_w"]["split_group_id"] != lineage[f"{name}:pos_w"]["split_group_id"]
+
+    # Both None and NaN fail grouping (and required_fields under exclude) as unresolved.
+    for mid in ("null_w", "nan_w"):
+        cid = f"{name}:{mid}"
+        assert lineage[cid]["split_status"] == "unresolved"
+        assert lineage[cid]["split_group_id"] is None
+
+    if on_missing == "exclude":
+        assert (report["n_accepted"], report["n_excluded"], report["n_ambiguous"]) == (2, 2, 1)
+        excluded = {
+            row["candidate_id"]: row["reason_codes"]
+            for row in pq.read_table(base / "excluded.parquet").to_pylist()
+        }
+        assert excluded == {
+            f"{name}:null_w": ["missing_required:native.weight", "split_group_unresolved"],
+            f"{name}:nan_w": ["missing_required:native.weight", "split_group_unresolved"],
+        }
+        ambiguous = pq.read_table(base / "ambiguous.parquet").to_pylist()
+        assert [(r["candidate_id"], r["reason_codes"]) for r in ambiguous] == [
+            (f"{name}:nan_target", ["missing_target"])
+        ]
+    else:
+        assert (report["n_accepted"], report["n_excluded"], report["n_ambiguous"]) == (2, 0, 3)
+        ambiguous = {
+            row["candidate_id"]: row["reason_codes"]
+            for row in pq.read_table(base / "ambiguous.parquet").to_pylist()
+        }
+        assert ambiguous == {
+            f"{name}:null_w": ["split_group_unresolved"],
+            f"{name}:nan_w": ["split_group_unresolved"],
+            f"{name}:nan_target": ["missing_target"],
+        }
