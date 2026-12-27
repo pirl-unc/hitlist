@@ -1480,7 +1480,15 @@ def _build_proteomes_table(
     if not substrates.references.empty:
         references = substrates.references.copy()
         references["species"] = references["species"].map(_normalize_species_clean)
-        frames.append(references.reindex(columns=PROTEOMES_SCHEMA.names, fill_value=""))
+        # These are substrate records, with no host-specific annotation fields.
+        frames.append(
+            references.assign(
+                gene_id="",
+                gene_name="",
+                subcellular_localization="",
+                primary_subcellular_localization="",
+            )
+        )
 
     if not frames:
         return pa.Table.from_pydict(
