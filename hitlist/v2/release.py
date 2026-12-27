@@ -28,6 +28,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as _pa_compute
 import pyarrow.parquet as pq
+from filelock import FileLock
 
 from .schema import (
     FORMAT_NAME,
@@ -57,6 +58,70 @@ def _pkg_version(name: str) -> str:
         return "unknown"
 
 
+def _validate_destination(target: Path, *, check_hashes: bool) -> None:
+    """Allow empty directories or a complete, exclusively Hitlist-owned release."""
+    if target.is_symlink():
+        raise ValueError(f"Refusing to replace a symlink: {target}")
+    if not target.exists():
+        return
+    if not target.is_dir():
+        raise ValueError(f"Release destination is not a directory: {target}")
+    entries = list(target.iterdir())
+    if not entries:
+        return
+    if any(p.is_symlink() or not p.is_file() for p in entries):
+        raise ValueError(f"Refusing to replace unrelated directory contents in {target}")
+    manifest = target / "manifest.json"
+    if not manifest.is_file():
+        raise ValueError(f"Refusing to replace unrelated directory contents in {target}")
+    info = json.loads(manifest.read_bytes())
+    files = info.get("files") if isinstance(info, dict) else None
+    if (
+        not isinstance(files, dict)
+        or set(files) - set(REQUIRED_TABLES) - set(OPTIONAL_TABLES)
+        or {p.name for p in entries} != {"manifest.json", *files}
+    ):
+        raise ValueError(f"Refusing to replace unrelated directory contents in {target}")
+    verify_release_dir(target, check_hashes=check_hashes, check_foreign_keys=False)
+
+
+def _install_release(staged: Path, target: Path) -> None:
+    """Recheck ownership after moving the old directory, before deleting anything."""
+    with FileLock(str(target.parent / f".{target.name}.writer.lock")):
+        _validate_destination(target, check_hashes=True)
+        if not target.exists():
+            staged.rename(target)
+            return
+        # The private parent avoids deleting an existing deterministic backup path.
+        owned = {p.name: _identity(p.lstat()) for p in target.iterdir()}
+        backup_root = Path(tempfile.mkdtemp(prefix=".release-backup-", dir=target.parent))
+        old = backup_root / "original"
+        try:
+            target.rename(old)
+            try:
+                if old.is_symlink() or owned != {
+                    p.name: _identity(p.lstat()) for p in old.iterdir()
+                }:
+                    raise ValueError(f"Release destination changed during publication: {target}")
+                staged.rename(target)
+            except BaseException:
+                if not target.exists() and not target.is_symlink():
+                    old.rename(target)
+                raise
+            # Never recursively delete arbitrary additions to the previous release.
+            for name in owned:
+                (old / name).unlink()
+            old.rmdir()
+        finally:
+            # A failed rollback must leave the original available for recovery.
+            if not old.exists() and not old.is_symlink():
+                backup_root.rmdir()
+
+
+def _identity(stat: os.stat_result) -> tuple[int, ...]:
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
 def write_release(
     output_dir: Path | str,
     tables: Mapping[str, pa.Table],
@@ -66,10 +131,20 @@ def write_release(
 ) -> dict[str, Any]:
     """Atomically write a verified Hitlist v2 star-schema release directory (#1740).
 
+    Use a new or empty directory, or replace a verified release containing only
+    its declared files. Symlinks and unrelated files cause an error even when
+    verify=False. Reopen any readers after replacing a release.
+
     Any omitted required table is written as an explicit 0-row table matching
     its canonical schema so readers never have to branch on missing files.
     """
-    target = Path(output_dir).resolve()
+    target = Path(output_dir).absolute()
+    _validate_destination(target, check_hashes=False)
+    reserved = {"format", "schema_version", "built_at", "versions", "files"}.intersection(
+        metadata or {}
+    )
+    if reserved:
+        raise ValueError(f"Reserved manifest metadata keys: {sorted(reserved)}")
     target.parent.mkdir(parents=True, exist_ok=True)
 
     unknown = sorted(set(tables) - set(REQUIRED_TABLES) - set(OPTIONAL_TABLES))
@@ -121,20 +196,7 @@ def write_release(
         if verify:
             verify_release_dir(tmp_dir, check_hashes=True, check_foreign_keys=True)
 
-        old_backup: Path | None = None
-        if target.exists():
-            old_backup = target.parent / f".release-old-{target.name}-{os.getpid()}"
-            if old_backup.exists():
-                shutil.rmtree(old_backup)
-            target.rename(old_backup)
-        try:
-            tmp_dir.rename(target)
-        except BaseException:
-            if old_backup is not None and old_backup.exists() and not target.exists():
-                old_backup.rename(target)
-            raise
-        if old_backup is not None and old_backup.exists():
-            shutil.rmtree(old_backup)
+        _install_release(tmp_dir, target)
     except BaseException:
         if tmp_dir.exists():
             shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -163,7 +225,10 @@ class HitlistRelease:
             raise FileNotFoundError(
                 f"Not a Hitlist v2 release directory (missing manifest.json): {self.root}"
             )
-        self.manifest: dict[str, Any] = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self._manifest_path = manifest_path
+        with manifest_path.open("rb") as source:
+            self._generation = _identity(os.fstat(source.fileno()))
+            self.manifest: dict[str, Any] = json.load(source)
         if self.manifest.get("format") != FORMAT_NAME:
             raise ValueError(
                 f"Expected release format {FORMAT_NAME!r}, got {self.manifest.get('format')!r}"
@@ -171,15 +236,35 @@ class HitlistRelease:
         if verify_hashes:
             verify_release_dir(self.root, check_hashes=True, check_foreign_keys=False)
         self._dim_cache: dict[str, pa.Table] = {}
+        self._check_generation()
+
+    def _check_generation(self) -> None:
+        """Reject path replacement before combining new facts with cached dimensions."""
+        try:
+            if _identity(self._manifest_path.stat()) == self._generation:
+                return
+        except FileNotFoundError:
+            pass
+        raise RuntimeError("Hitlist release changed. Reopen the release before reading more data.")
+
+    def _read_current(self, name: str, columns: list[str] | None = None) -> pa.Table:
+        self._check_generation()
+        if name not in self.manifest["files"]:
+            raise ValueError(f"Undeclared release table: {name}")
+        table = pq.read_table(self.root / name, columns=columns)
+        self._check_generation()
+        return table
 
     @property
     def has_provenance(self) -> bool:
-        return (self.root / "provenance.parquet").is_file()
+        self._check_generation()
+        return "provenance.parquet" in self.manifest["files"]
 
     def _dim(self, name: str) -> pa.Table:
+        self._check_generation()
         cached = self._dim_cache.get(name)
         if cached is None:
-            cached = pq.read_table(self.root / name)
+            cached = self._read_current(name)
             self._dim_cache[name] = cached
         return cached
 
@@ -293,7 +378,7 @@ class HitlistRelease:
             if exclude_overlap_flags and "external_overlap_flags" not in read_cols:
                 read_cols.append("external_overlap_flags")
 
-        tbl = pq.read_table(self.root / table_name, columns=read_cols)
+        tbl = self._read_current(table_name, columns=read_cols)
         if tbl.num_rows > 0:
             mask: Any = None
             if sample_ids is not None:
@@ -466,5 +551,8 @@ class HitlistRelease:
 
 
 def open_release(path: Path | str, *, verify_hashes: bool = False) -> HitlistRelease:
-    """Open a Hitlist v2 release directory for fast PyArrow/Presto consumption (#1740)."""
+    """Open a v2 release. If replaced, subsequent reads raise RuntimeError.
+
+    Reopen the directory and repeat the query to use the new generation.
+    """
     return HitlistRelease(path, verify_hashes=verify_hashes)

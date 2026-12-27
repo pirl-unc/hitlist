@@ -462,6 +462,57 @@ def _check_fk_list_int_column(
     _check_fk_int_column(flat, valid_ids, label=label, allow_null=False)
 
 
+def _check_expression_profiles(root: Path, samples: pa.Table) -> None:
+    """An empty profile ID means unlinked. Every other ID needs a parent."""
+    missing = set(samples["expression_profile_id"].to_pylist()) - {""}
+    if not missing:
+        return
+    for batch in pq.ParquetFile(root / "expression.parquet").iter_batches(
+        columns=["expression_profile_id"]
+    ):
+        missing.difference_update(pc.unique(batch.column(0)).to_pylist())
+        if not missing:
+            return
+    raise ValueError(f"samples.expression_profile_id: dangling foreign keys {sorted(missing)[:5]}")
+
+
+def _check_observation_links(
+    root: Path,
+    contrasts: pa.Table,
+    ids: list[np.ndarray],
+    owners: list[np.ndarray],
+) -> None:
+    """Check global ID uniqueness and the identity of each contrast endpoint."""
+    all_ids = np.concatenate(ids) if ids else np.empty(0, dtype=np.int64)
+    samples = np.concatenate(owners) if owners else np.empty(0, dtype=np.int32)
+    order = np.argsort(all_ids)
+    sorted_ids = all_ids[order]
+    if np.any(sorted_ids[1:] == sorted_ids[:-1]):
+        raise ValueError("Duplicate obs_id values across observation fact tables")
+
+    for side in ("a", "b"):
+        name = f"obs_id_{side}"
+        linked = contrasts.filter(pc.is_valid(contrasts[name]))
+        if not linked.num_rows:
+            continue
+        observations = linked[name]
+        _check_fk_int_column(observations, sorted_ids, label=f"contrasts.{name}")
+        indices = np.searchsorted(sorted_ids, observations.to_numpy(zero_copy_only=False))
+        expected = linked[f"sample_id_{side}"].to_numpy(zero_copy_only=False)
+        if np.any(samples[order[indices]] != expected):
+            raise ValueError(f"contrasts.{name} belongs to a different sample")
+
+    provenance = root / "provenance.parquet"
+    if provenance.is_file():
+        for batch in pq.ParquetFile(provenance).iter_batches(columns=["obs_id"]):
+            _check_fk_int_column(
+                pa.chunked_array([batch.column(0)]),
+                sorted_ids,
+                label="provenance.obs_id",
+                allow_null=True,
+            )
+
+
 def verify_release_dir(
     release_dir: Path | str,
     *,
@@ -484,6 +535,14 @@ def verify_release_dir(
 
     files_meta = manifest.get("files") or {}
     row_counts: dict[str, int] = {}
+
+    if not isinstance(files_meta, dict):
+        raise ValueError("Invalid release file inventory")
+    for table_name in files_meta:
+        if table_name not in TABLE_SCHEMAS:
+            raise ValueError(f"Unknown table declared in manifest: {table_name}")
+        if not (root / table_name).is_file():
+            raise FileNotFoundError(f"Missing manifest-listed table: {table_name}")
 
     for table_name in REQUIRED_TABLES:
         path = root / table_name
@@ -548,8 +607,10 @@ def verify_release_dir(
             raise ValueError("proteins.parquet: duplicate protein_id primary keys")
 
         samples_tbl = pq.read_table(
-            root / "samples.parquet", columns=["sample_id", "mhc_ids", "split"]
+            root / "samples.parquet",
+            columns=["sample_id", "mhc_ids", "split", "expression_profile_id"],
         )
+        _check_expression_profiles(root, samples_tbl)
         sample_ids = np.sort(samples_tbl.column("sample_id").to_numpy(zero_copy_only=False))
         if len(sample_ids) > 1 and bool(np.any(sample_ids[1:] == sample_ids[:-1])):
             raise ValueError("samples.parquet: duplicate sample_id primary keys")
@@ -565,6 +626,7 @@ def verify_release_dir(
 
         # Verify all 5 observation fact tables: sample_id FK, mhc_ids FK, global obs_id uniqueness.
         obs_id_chunks: list[np.ndarray] = []
+        owner_chunks: list[np.ndarray] = []
         for fact_name in OBSERVATION_FACT_TABLES:
             cols = ["obs_id", "sample_id", "mhc_ids"]
             if fact_name == "processing_assays.parquet":
@@ -590,15 +652,21 @@ def verify_release_dir(
             if tbl.num_rows > 0:
                 obs_id_chunks.append(tbl.column("obs_id").to_numpy(zero_copy_only=False))
 
-        if obs_id_chunks:
-            all_obs_ids = np.sort(np.concatenate(obs_id_chunks))
-            if len(all_obs_ids) > 1 and bool(np.any(all_obs_ids[1:] == all_obs_ids[:-1])):
-                raise ValueError("Duplicate obs_id values across observation fact tables")
+                owner_chunks.append(tbl.column("sample_id").to_numpy(zero_copy_only=False))
 
         contrasts_tbl = pq.read_table(
             root / "contrasts.parquet",
-            columns=["contrast_id", "contrast_type", "sample_id_a", "sample_id_b", "mhc_ids"],
+            columns=[
+                "contrast_id",
+                "contrast_type",
+                "sample_id_a",
+                "sample_id_b",
+                "mhc_ids",
+                "obs_id_a",
+                "obs_id_b",
+            ],
         )
+        _check_observation_links(root, contrasts_tbl, obs_id_chunks, owner_chunks)
         cids = np.sort(contrasts_tbl.column("contrast_id").to_numpy(zero_copy_only=False))
         if len(cids) > 1 and bool(np.any(cids[1:] == cids[:-1])):
             raise ValueError("contrasts.parquet: duplicate contrast_id primary keys")
