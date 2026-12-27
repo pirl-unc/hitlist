@@ -42,7 +42,6 @@ from __future__ import annotations
 
 import gc
 import hashlib
-import itertools
 import json
 import math
 import re
@@ -1547,13 +1546,6 @@ def _empty_observations_table() -> pa.Table:
     )
 
 
-def _empty_contrasts_table() -> pa.Table:
-    return pa.Table.from_pydict(
-        {field.name: pa.array([], type=field.type) for field in CONTRASTS_SCHEMA},
-        schema=CONTRASTS_SCHEMA,
-    )
-
-
 def _flag_values(series: pd.Series) -> list[bool | None]:
     """Return Python scalars for consumers that distinguish True, False and None."""
     return [None if pd.isna(v) else bool(v) for v in coerce_nullable_boolean_series(series)]
@@ -1801,238 +1793,160 @@ def _compute_contrast_delta(
     return float(val_a - val_b), "enrichment_delta"
 
 
+_CONTRAST_IDENTITY = ("split", "dataset_id", "study_id", "peptide")
+_ContrastColumns = dict[str, list[Any]]
+_QUANTITATIVE_SCOPE = (
+    "study_id",
+    "split",
+    "contrast_group_id",
+    "measured_pool",
+    "quantity_scale",
+    "unit",
+    "measurement_kind",
+)
+
+
+def _contrast_facts(data: _ContrastColumns, i: int, j: int, *, processing: bool) -> dict[str, Any]:
+    """Copy both observation identities and values together, in arm order."""
+    axes = {
+        name: data[name][i] or ("" if processing else data[name][j]) or "unknown"
+        for name in MS_TEN_AXIS_COLUMNS
+    }
+    return {
+        "obs_id_a": data["observation_id"][i],
+        "obs_id_b": data["observation_id"][j],
+        "value_a": _opt_float(data["value"][i]),
+        "value_b": _opt_float(data["value"][j]),
+        "mhc_ids": data["mhc_ids"][i] or data["mhc_ids"][j],
+        "pmid": _opt_int(data["pmid"][i]),
+        "reference_year": _opt_int(data["reference_year"][i]),
+        **{key: data[key][i] for key in _CONTRAST_IDENTITY},
+        **axes,
+    }
+
+
+def _controlled_contrasts(data: _ContrastColumns, *, processing: bool) -> Iterable[dict[str, Any]]:
+    """Match compatible controls within one dataset before computing any deltas."""
+    if processing:
+        keys = ("study_id", "split", "contrast_group_id", "peptide", "endpoint", "unit")
+        arms, controls = data["arm_id"], data["control_arm_id"]
+    else:
+        keys = (*_QUANTITATIVE_SCOPE, "endpoint", "acquisition_mode", "peptide")
+        arms, controls = data["condition_id"], data["control_condition_id"]
+    if not any(controls):
+        return
+    scopes = zip(*(data[k] for k in keys), strict=True)
+    pairs = control_pairs(
+        (scope, arms[i], controls[i], "" if processing else data["biological_replicate"][i])
+        for i, scope in enumerate(scopes)
+    )
+    for i, j in pairs:
+        row = _contrast_facts(data, i, j, processing=processing)
+        dataset = row["dataset_id"]
+        target = data["perturbation_target"][i] or arms[i]
+        group = data["contrast_group_id"][i]
+        if not group:
+            group = (
+                dataset
+                if processing
+                else f"{dataset}:{data['measured_pool'][i]}:{data['acquisition_mode'][i]}"
+            )
+        delta, unit = _compute_contrast_delta(
+            row["value_a"],
+            row["value_b"],
+            reported_log2_fc=_opt_float(data["log2_fc_vs_control"][i]),
+            quantity_scale="" if processing else data["quantity_scale"][i],
+            unit=data["unit"][i],
+            endpoint=data["endpoint"][i] if processing else "",
+        )
+        yield {
+            **row,
+            "contrast_type": _classify_contrast_type(
+                dataset, target, arms[i], data["processing_pathway"][i]
+            ),
+            "sample_group_id": group,
+            "perturbation_target": target,
+            "condition_a": arms[i],
+            "condition_b": arms[j],
+            "delta_value": delta,
+            "delta_unit": unit,
+        }
+
+
+def _acquisition_contrasts(data: _ContrastColumns) -> Iterable[dict[str, Any]]:
+    """Compare DIA to DDA, centering the log ratios within each compatible sample."""
+    keys = (*_QUANTITATIVE_SCOPE, "sample_label", "biological_replicate")
+    peptides = data["peptide"]
+    schemes = data["ms_acquisition_scheme"]
+    groups: dict[tuple, list[int]] = defaultdict(list)
+    for i, key in enumerate(zip(*(data[k] for k in keys), strict=True)):
+        if data["sample_label"][i] and peptides[i]:
+            groups[key].append(i)
+
+    for _, indices in sorted(groups.items()):
+        dia = unique_members(
+            (peptides[i], i) for i in indices if schemes[i] in {"dia", "dia_pasef"}
+        )
+        dda = unique_members(
+            (peptides[i], i) for i in indices if schemes[i] in {"dda", "dda_pasef"}
+        )
+        shared = sorted(dia.keys() & dda.keys())
+        ratios: dict[str, float] = {}
+        for peptide in shared:
+            i, j = dia[peptide], dda[peptide]
+            a, b = _opt_float(data["value"][i]), _opt_float(data["value"][j])
+            if a is None or b is None:
+                continue
+            if "log2" in data["quantity_scale"][i].lower():
+                ratios[peptide] = a - b
+            elif a > 0 and b > 0:
+                ratios[peptide] = math.log2(a / b)
+        median = float(np.median(list(ratios.values()))) if ratios else 0.0
+        for peptide in shared:
+            i, j = dia[peptide], dda[peptide]
+            sample = data["sample_label"][i]
+            delta = ratios[peptide] - median if peptide in ratios else None
+            yield {
+                **_contrast_facts(data, i, j, processing=False),
+                "contrast_type": "dia_vs_dda",
+                "sample_group_id": f"{data['dataset_id'][i]}:{data['measured_pool'][i]}:{sample}",
+                "perturbation_target": "acquisition_dia_vs_dda",
+                "condition_a": data["condition_id"][i] or f"{sample}_dia",
+                "condition_b": data["condition_id"][j] or f"{sample}_dda",
+                "delta_value": delta,
+                "delta_unit": "median_centered_log2_delta"
+                if delta is not None
+                else "presence_delta",
+                "ms_acquisition_scheme": "mixed",
+            }
+
+
 def _build_contrasts_table(
     qms_contrast_records: list[pd.DataFrame],
     pa_contrast_records: list[pd.DataFrame],
 ) -> pa.Table:
-    """Build first-class ``contrasts.parquet`` with verified FKs & 10-axis MS protocol (#1725)."""
-    col_data: dict[str, list[Any]] = {field.name: [] for field in CONTRASTS_SCHEMA}
-    contrast_counter = itertools.count(0)
+    """Serialize all three comparison types through the same schema and ID counter."""
+    columns: _ContrastColumns = {name: [] for name in CONTRASTS_SCHEMA.names}
 
-    # 1. Quantitative MS APC perturbations + within-sample DIA-vs-DDA pairs
-    if qms_contrast_records:
-        qdf = pd.concat(qms_contrast_records, ignore_index=True)
-        for ds_id, grp in qdf.groupby("dataset_id", sort=True):
-            ds_str = str(ds_id)
-            obs_ids = grp["observation_id"].tolist()
-            study_ids = grp["study_id"].tolist()
-            pmids = grp["pmid"].tolist()
-            years = grp["reference_year"].tolist()
-            pools = grp["measured_pool"].tolist()
-            acqs = grp["acquisition_mode"].tolist()
-            slbls = grp["sample_label"].tolist()
-            reps = grp["biological_replicate"].tolist()
-            cids = grp["condition_id"].tolist()
-            ctrl_cids = grp["control_condition_id"].tolist()
-            cgs = grp["contrast_group_id"].tolist()
-            perts = grp["perturbation_target"].tolist()
-            pways = grp["processing_pathway"].tolist()
-            qscales = grp["quantity_scale"].tolist()
-            endpoints = grp["endpoint"].tolist()
-            units = grp["unit"].tolist()
-            peps = grp["peptide"].tolist()
-            mhc_l = grp["mhc_ids"].tolist()
-            vals = grp["value"].tolist()
-            fcs = grp["log2_fc_vs_control"].tolist()
-            splits = grp["split"].tolist()
-            ax_cols = {ax: grp[ax].tolist() for ax in MS_TEN_AXIS_COLUMNS}
-            n_g = len(obs_ids)
+    def append(prefix: str, rows: Iterable[dict[str, Any]]) -> None:
+        for row in rows:
+            index = len(columns["contrast_id"])
+            row["contrast_id"] = f"{prefix}:{row['dataset_id']}:{index}"
+            for key, values in columns.items():
+                values.append(row[key])
 
-            # 1a. APC / cytokine / DM / chaperone perturbations via control_condition_id
-            scopes = list(
-                zip(
-                    study_ids,
-                    splits,
-                    cgs,
-                    pools,
-                    qscales,
-                    units,
-                    grp["measurement_kind"],
-                    strict=True,
-                )
+    for records, processing in ((qms_contrast_records, False), (pa_contrast_records, True)):
+        if not records:
+            continue
+        for _, group in pd.concat(records, ignore_index=True).groupby("dataset_id", sort=True):
+            data = {str(k): group[k].tolist() for k in group.columns}
+            append(
+                "ctr_pa" if processing else "ctr",
+                _controlled_contrasts(data, processing=processing),
             )
-            if any(ctrl_cids):
-                pairs = control_pairs(
-                    ((scopes[i], endpoints[i], acqs[i], peps[i]), cids[i], ctrl_cids[i], reps[i])
-                    for i in range(n_g)
-                )
-                for i, j in pairs:
-                    c_cid = ctrl_cids[i]
-                    val_a = _opt_float(vals[i])
-                    val_b = _opt_float(vals[j])
-                    rep_fc = _opt_float(fcs[i])
-                    delta_val, delta_unit = _compute_contrast_delta(
-                        val_a,
-                        val_b,
-                        reported_log2_fc=rep_fc,
-                        quantity_scale=str(qscales[i] or ""),
-                        unit=str(units[i] or ""),
-                    )
-                    pert = str(perts[i] or cids[i])
-                    ctype = _classify_contrast_type(ds_str, pert, str(cids[i]), str(pways[i] or ""))
-                    sg = str(cgs[i] or "") or f"{ds_str}:{pools[i]}:{acqs[i]}"
-                    col_data["contrast_id"].append(f"ctr:{ds_str}:{next(contrast_counter)}")
-                    col_data["contrast_type"].append(ctype)
-                    col_data["obs_id_a"].append(str(obs_ids[i]))
-                    col_data["obs_id_b"].append(str(obs_ids[j]))
-                    col_data["peptide"].append(str(peps[i]))
-                    col_data["mhc_ids"].append(mhc_l[i] or mhc_l[j])
-                    col_data["dataset_id"].append(ds_str)
-                    col_data["study_id"].append(str(study_ids[i]))
-                    col_data["pmid"].append(_opt_int(pmids[i]))
-                    col_data["reference_year"].append(_opt_int(years[i]))
-                    col_data["sample_group_id"].append(sg)
-                    col_data["perturbation_target"].append(pert)
-                    col_data["condition_a"].append(str(cids[i]))
-                    col_data["condition_b"].append(str(c_cid))
-                    col_data["value_a"].append(val_a)
-                    col_data["value_b"].append(val_b)
-                    col_data["delta_value"].append(delta_val)
-                    col_data["delta_unit"].append(delta_unit)
-                    col_data["split"].append(str(splits[i]))
-                    for ax in MS_TEN_AXIS_COLUMNS:
-                        col_data[ax].append(str(ax_cols[ax][i] or ax_cols[ax][j] or "unknown"))
-
-            # 1b. Within-sample DIA-vs-DDA pairs within identical (measured_pool, sample_label)
-            schemes = ax_cols["ms_acquisition_scheme"]
-            by_pool_sample: dict[tuple, list[int]] = defaultdict(list)
-            for i in range(n_g):
-                if slbls[i] and peps[i]:
-                    by_pool_sample[(scopes[i], slbls[i], reps[i])].append(i)
-            for (_scope, slbl, _replicate), idxs in sorted(by_pool_sample.items()):
-                pool = pools[idxs[0]]
-                dia_map = unique_members(
-                    (peps[i], i) for i in idxs if schemes[i] in {"dia", "dia_pasef"}
-                )
-                dda_map = unique_members(
-                    (peps[i], i) for i in idxs if schemes[i] in {"dda", "dda_pasef"}
-                )
-                if not (dia_map and dda_map):
-                    continue
-                shared_peps = sorted(set(dia_map) & set(dda_map))
-                if not shared_peps:
-                    continue
-                raw_deltas: dict[str, float] = {}
-                for p in shared_peps:
-                    ia, ib = dia_map[p], dda_map[p]
-                    va, vb = _opt_float(vals[ia]), _opt_float(vals[ib])
-                    if va is not None and vb is not None:
-                        sa = str(qscales[ia] or "").lower()
-                        sb = str(qscales[ib] or "").lower()
-                        if "log2" in sa and "log2" in sb:
-                            raw_deltas[p] = va - vb
-                        elif va > 0.0 and vb > 0.0:
-                            raw_deltas[p] = math.log2(va / vb)
-                med = float(np.median(list(raw_deltas.values()))) if raw_deltas else 0.0
-                for p in shared_peps:
-                    ia, ib = dia_map[p], dda_map[p]
-                    va, vb = _opt_float(vals[ia]), _opt_float(vals[ib])
-                    d_val = (raw_deltas[p] - med) if p in raw_deltas else None
-                    d_unit = "median_centered_log2_delta" if d_val is not None else "presence_delta"
-                    col_data["contrast_id"].append(f"ctr_diadda:{ds_str}:{next(contrast_counter)}")
-                    col_data["contrast_type"].append("dia_vs_dda")
-                    col_data["obs_id_a"].append(str(obs_ids[ia]))
-                    col_data["obs_id_b"].append(str(obs_ids[ib]))
-                    col_data["peptide"].append(p)
-                    col_data["mhc_ids"].append(mhc_l[ia] or mhc_l[ib])
-                    col_data["dataset_id"].append(ds_str)
-                    col_data["study_id"].append(str(study_ids[ia]))
-                    col_data["pmid"].append(_opt_int(pmids[ia]))
-                    col_data["reference_year"].append(_opt_int(years[ia]))
-                    col_data["sample_group_id"].append(f"{ds_str}:{pool}:{slbl}")
-                    col_data["perturbation_target"].append("acquisition_dia_vs_dda")
-                    col_data["condition_a"].append(str(cids[ia]) or f"{slbl}_dia")
-                    col_data["condition_b"].append(str(cids[ib]) or f"{slbl}_dda")
-                    col_data["value_a"].append(va)
-                    col_data["value_b"].append(vb)
-                    col_data["delta_value"].append(d_val)
-                    col_data["delta_unit"].append(d_unit)
-                    col_data["split"].append(str(splits[ia]))
-                    for ax in MS_TEN_AXIS_COLUMNS:
-                        col_data[ax].append(
-                            "mixed"
-                            if ax == "ms_acquisition_scheme"
-                            else str(ax_cols[ax][ia] or ax_cols[ax][ib] or "unknown")
-                        )
-
-    # 2. Processing assay within-study paired contrasts (±HLA-DM yeast, i20S/c20S, ERAP1/2, TAPBPR, KIR)
-    if pa_contrast_records:
-        pdf = pd.concat(pa_contrast_records, ignore_index=True)
-        for ds_id, grp in pdf.groupby("dataset_id", sort=True):
-            ds_str = str(ds_id)
-            obs_ids = grp["observation_id"].tolist()
-            study_ids = grp["study_id"].tolist()
-            pmids = grp["pmid"].tolist()
-            years = grp["reference_year"].tolist()
-            cgs = grp["contrast_group_id"].tolist()
-            arms = grp["arm_id"].tolist()
-            c_arms = grp["control_arm_id"].tolist()
-            perts = grp["perturbation_target"].tolist()
-            pways = grp["processing_pathway"].tolist()
-            eps = grp["endpoint"].tolist()
-            units = grp["unit"].tolist()
-            peps = grp["peptide"].tolist()
-            mhc_l = grp["mhc_ids"].tolist()
-            vals = grp["value"].tolist()
-            fcs = grp["log2_fc_vs_control"].tolist()
-            splits = grp["split"].tolist()
-            ax_cols = {ax: grp[ax].tolist() for ax in MS_TEN_AXIS_COLUMNS}
-            n_g = len(obs_ids)
-
-            pairs = control_pairs(
-                (
-                    (study_ids[i], splits[i], cgs[i], peps[i], eps[i], units[i]),
-                    arms[i],
-                    c_arms[i],
-                    "",
-                )
-                for i in range(n_g)
-            )
-            for i, j in pairs:
-                val_a = _opt_float(vals[i])
-                val_b = _opt_float(vals[j])
-                rep_fc = _opt_float(fcs[i])
-                delta_val, delta_unit = _compute_contrast_delta(
-                    val_a,
-                    val_b,
-                    reported_log2_fc=rep_fc,
-                    unit=str(units[i] or ""),
-                    endpoint=str(eps[i] or ""),
-                )
-                pert = str(perts[i] or arms[i])
-                ctype = _classify_contrast_type(ds_str, pert, str(arms[i]), str(pways[i] or ""))
-                col_data["contrast_id"].append(f"ctr_pa:{ds_str}:{next(contrast_counter)}")
-                col_data["contrast_type"].append(ctype)
-                col_data["obs_id_a"].append(str(obs_ids[i]))
-                col_data["obs_id_b"].append(str(obs_ids[j]))
-                col_data["peptide"].append(str(peps[i]))
-                col_data["mhc_ids"].append(mhc_l[i] or mhc_l[j])
-                col_data["dataset_id"].append(ds_str)
-                col_data["study_id"].append(str(study_ids[i]))
-                col_data["pmid"].append(_opt_int(pmids[i]))
-                col_data["reference_year"].append(_opt_int(years[i]))
-                col_data["sample_group_id"].append(str(cgs[i] or ds_str))
-                col_data["perturbation_target"].append(pert)
-                col_data["condition_a"].append(str(arms[i]))
-                col_data["condition_b"].append(str(c_arms[i]))
-                col_data["value_a"].append(val_a)
-                col_data["value_b"].append(val_b)
-                col_data["delta_value"].append(delta_val)
-                col_data["delta_unit"].append(delta_unit)
-                col_data["split"].append(str(splits[i]))
-                for ax in MS_TEN_AXIS_COLUMNS:
-                    col_data[ax].append(str(ax_cols[ax][i] or "unknown"))
-
-    if not col_data["contrast_id"]:
-        return _empty_contrasts_table()
-
-    arrays = [
-        pa.array(col_data[field.name], type=field.type, from_pandas=True)
-        if pa.types.is_floating(field.type) or pa.types.is_integer(field.type)
-        else pa.array(col_data[field.name], type=field.type)
-        for field in CONTRASTS_SCHEMA
-    ]
-    return pa.Table.from_arrays(arrays, schema=CONTRASTS_SCHEMA)
+            if not processing:
+                append("ctr_diadda", _acquisition_contrasts(data))
+    return pa.Table.from_pydict(columns, schema=CONTRASTS_SCHEMA)
 
 
 # ── Main Exporter Entry Point ──────────────────────────────────────────────
@@ -4795,8 +4709,40 @@ def _replace_physics_columns(
 # ── Verifier (#1723-#1725) ─────────────────────────────────────────────────
 
 
+_LINK_FIELDS = ("observation_id", *_CONTRAST_IDENTITY, "value")
+
+
+def _verify_contrast_links(contrasts: pa.Table, matches: list[pa.Table]) -> None:
+    """Resolve both arms once and compare the claims copied into each contrast.
+
+    A control may be reused by many treatments. The observation it names must
+    still be unique. Arrow equality compares null positions as well as values.
+    """
+    if not matches:
+        raise ValueError("contrasts.parquet has dangling obs_id_a and obs_id_b FKs")
+    observations = pa.concat_tables(matches)
+    ids = observations["observation_id"].combine_chunks()
+    if ids.null_count or len(pc.unique(ids)) != len(ids):
+        raise ValueError("Ambiguous contrast observation IDs")
+    if pc.any(pc.equal(contrasts["obs_id_a"], contrasts["obs_id_b"])).as_py():
+        raise ValueError("A contrast cannot link an observation to itself")
+    for side in ("a", "b"):
+        key = f"obs_id_{side}"
+        positions = pc.index_in(contrasts[key], value_set=ids)
+        if positions.null_count:
+            raise ValueError(f"contrasts.parquet has {positions.null_count} dangling {key} FK(s)")
+        for field in (*_CONTRAST_IDENTITY, "value"):
+            claim = f"value_{side}" if field == "value" else field
+            if not pc.take(observations[field], positions).equals(contrasts[claim]):
+                raise ValueError(f"Contrast {field} mismatch for {key}")
+
+
 def verify_training_export(export_dir: str | Path) -> dict[str, Any]:
-    """Verify SHA-256 digests, Arrow schemas, FK integrity, splits, and 100% row conservation."""
+    """Verify SHA-256 digests, schemas, foreign keys, splits and row conservation.
+
+    Each contrast arm must identify a distinct observation with the recorded
+    split, dataset, study, peptide and measurement (including missing values).
+    """
     root = Path(export_dir)
     manifest_path = root / "manifest.json"
     if not manifest_path.is_file():
@@ -4851,14 +4797,20 @@ def verify_training_export(export_dir: str | Path) -> dict[str, Any]:
     ctr_info = tables["contrasts"]
     ctr_path = root / ctr_info["path"]
     _verify_file_and_schema(ctr_path, ctr_info, CONTRASTS_SCHEMA)
-    needed_obs_a: set[str] = set()
-    needed_obs_b: set[str] = set()
     needed_obs_arrow: pa.Array | None = None
-    expected_splits: dict[str, str] = {}
+    ctr_tbl: pa.Table | None = None
     if ctr_info["n_rows"] > 0:
         ctr_tbl = pq.read_table(
             ctr_path,
-            columns=["contrast_id", "contrast_type", "obs_id_a", "obs_id_b", "mhc_ids", "split"],
+            columns=[
+                "contrast_type",
+                "obs_id_a",
+                "obs_id_b",
+                "mhc_ids",
+                *_CONTRAST_IDENTITY,
+                "value_a",
+                "value_b",
+            ],
         )
         bad_types = set(pc.unique(ctr_tbl["contrast_type"]).to_pylist()) - CONTRAST_TYPES
         if bad_types:
@@ -4878,21 +4830,11 @@ def verify_training_export(export_dir: str | Path) -> dict[str, Any]:
             )
         uniq_a = pc.unique(ctr_tbl["obs_id_a"])
         uniq_b = pc.unique(ctr_tbl["obs_id_b"])
-        needed_obs_a = set(uniq_a.to_pylist())
-        needed_obs_b = set(uniq_b.to_pylist())
         needed_obs_arrow = pc.unique(pa.concat_arrays([uniq_a, uniq_b]))
-        for endpoint in ("obs_id_a", "obs_id_b"):
-            for obs, split in zip(
-                ctr_tbl[endpoint].to_pylist(), ctr_tbl["split"].to_pylist(), strict=True
-            ):
-                if expected_splits.setdefault(obs, split) != split:
-                    raise ValueError(f"Contrasts reuse observation {obs} across splits")
-        del ctr_tbl
 
-    # 5. Verify all 12 observation modality files, splits, unique observation_ids, and FKs
-    # (uses vectorized Arrow pc.unique / pc.is_in so 20M+ rows verify in < 10s with O(1) RAM)
+    # 5. Keep only the linked rows and their verification fields across modalities.
     obs_info = tables["observations"]
-    matched_needed_ids: set[str] = set()
+    linked_rows: list[pa.Table] = []
     total_obs_rows = 0
     for mod in OBSERVATION_MODALITIES:
         rel = f"observations/{mod}.parquet"
@@ -4906,15 +4848,20 @@ def verify_training_export(export_dir: str | Path) -> dict[str, Any]:
             continue
         pf = pq.ParquetFile(fpath)
         mod_id_chunks: list[pa.Array] = []
+        check_substrates = mod in {
+            "antigen_processing",
+            "yeast_display_binding",
+            "nk_receptor_binding",
+        }
+        columns = ["observation_id", "modality", "split", "mhc_ids"]
+        if check_substrates:
+            columns.extend(["proteome_id", "source_protein"])
+        check_links = needed_obs_arrow is not None and (
+            check_substrates or mod == "quantitative_ms_abundance"
+        )
+        if check_links:
+            columns.extend(c for c in _LINK_FIELDS if c not in columns)
         for rg in range(pf.num_row_groups):
-            check_substrates = mod in {
-                "antigen_processing",
-                "yeast_display_binding",
-                "nk_receptor_binding",
-            }
-            columns = ["observation_id", "modality", "split", "mhc_ids"]
-            if check_substrates:
-                columns.extend(["proteome_id", "source_protein"])
             batch = pf.read_row_group(rg, columns=columns)
             if check_substrates:
                 keys = (
@@ -4937,21 +4884,12 @@ def verify_training_export(export_dir: str | Path) -> dict[str, Any]:
                 )
             id_col = batch["observation_id"].combine_chunks()
             mod_id_chunks.append(id_col)
-            if needed_obs_arrow is not None and mod in {
-                "quantitative_ms_abundance",
-                "antigen_processing",
-                "yeast_display_binding",
-                "nk_receptor_binding",
-            }:
-                linked = batch.filter(pc.is_in(id_col, value_set=needed_obs_arrow))
-                for obs, split in zip(
-                    linked["observation_id"].to_pylist(), linked["split"].to_pylist(), strict=True
-                ):
-                    if obs in matched_needed_ids:
-                        raise ValueError(f"Ambiguous contrast observation {obs}")
-                    matched_needed_ids.add(obs)
-                    if expected_splits[obs] != split:
-                        raise ValueError(f"Contrast split mismatch for {obs} in {rel}")
+            if check_links:
+                linked = batch.select(list(_LINK_FIELDS)).filter(
+                    pc.is_in(id_col, value_set=needed_obs_arrow)
+                )
+                if linked.num_rows:
+                    linked_rows.append(linked)
             flat_ids = pc.list_flatten(batch["mhc_ids"])
             if len(flat_ids) > 0:
                 in_cat = pc.is_in(flat_ids, value_set=valid_mhc_ids)
@@ -4965,18 +4903,8 @@ def verify_training_export(export_dir: str | Path) -> dict[str, Any]:
         raise ValueError(
             f"Total observation row count mismatch: {total_obs_rows} != {obs_info['n_rows']}"
         )
-    missing_a = needed_obs_a - matched_needed_ids
-    if missing_a:
-        raise ValueError(
-            f"contrasts.parquet has {len(missing_a)} dangling obs_id_a FK(s), "
-            f"e.g. {sorted(missing_a)[:5]}"
-        )
-    missing_b = needed_obs_b - matched_needed_ids
-    if missing_b:
-        raise ValueError(
-            f"contrasts.parquet has {len(missing_b)} dangling obs_id_b FK(s), "
-            f"e.g. {sorted(missing_b)[:5]}"
-        )
+    if ctr_tbl is not None:
+        _verify_contrast_links(ctr_tbl, linked_rows)
 
     return {
         "verified": True,

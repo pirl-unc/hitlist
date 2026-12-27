@@ -2597,10 +2597,15 @@ public export, cache, verification and reader paths, including rejection paths.
   nonblank dimension references. Exercise overwrite, stale reads and broken links.
 - [x] Run formatting, lint, type checking and focused tests on each branch.
 
+- [x] #1751 follow-up. Consolidate contrast serialization. Verify the dataset, study,
+  peptide, partition and value for both endpoints. Reject self-links and exercise
+  mismatched observations with recomputed hashes on both supported pandas tracks.
+
 ### Review
 
 The order, row group, cache interruption, source provenance and stale-reader fixtures
 now exercise the public APIs. Focused suite results were 19, 25, 50 and 16 passes
-respectively, including overlapping regression coverage. Writer tests include a file
+respectively, including overlapping regression coverage. The endpoint follow-up had
+34 passes on each of pandas 3.0.0 and 3.1.2. Writer tests include a file
 added during hashing and an existing lock path. The publishing gate also runs both
 test phases and verifies the public distributions.
