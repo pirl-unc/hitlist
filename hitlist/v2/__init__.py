@@ -40,6 +40,8 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "build_deduplicated_proteins": (".proteome_mapper", "build_deduplicated_proteins"),
     "map_peptides_fast": (".proteome_mapper", "map_peptides_fast"),
     "build_v2_release": (".collate", "build_v2_release"),
+    "fetch_pmid_years_ncbi": (".collate", "fetch_pmid_years_ncbi"),
+    "ImgtTcrGermlineCatalog": (".collate", "ImgtTcrGermlineCatalog"),
 }
 
 
@@ -62,6 +64,7 @@ __all__ = [
     "TABLE_SCHEMAS",
     "BronzeArtifact",
     "HitlistRelease",
+    "ImgtTcrGermlineCatalog",
     "ProteomeSourceSpec",
     "align_table_to_schema",
     "bronze_root",
@@ -69,6 +72,7 @@ __all__ = [
     "build_v2_release",
     "empty_table",
     "ensure_bronze_table",
+    "fetch_pmid_years_ncbi",
     "ingest_iedb_cedar_bronze",
     "map_peptides_fast",
     "open_release",

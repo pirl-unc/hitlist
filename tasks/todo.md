@@ -1,6 +1,63 @@
 # Active Hitlist Tasks
 
+## #1780, #1781, #1786: Hitlist v2 `SCHEMA_VERSION = 6` — VDJdb Paired TCR α/β, Cached PMID Years & Immunological Terminology Cleanup (2.219.0)
+
+- [x] **#1781 (`hitlist/downloads.py`, `hitlist/v2/collate.py`, `hitlist/cli_build.py`)**:
+  - Register SHA-256-pinned, non-bundled `vdjdb` (`vdjdb-legacy-2026-11-06.zip`, CC BY-NC-ND 4.0)
+    in `FETCHABLE_DATASETS`.
+  - Stream paired α/β TCR-pMHC binding records (`len(cdr3.alpha) >= 6` & `len(cdr3.beta) >= 6`,
+    canonical 20-AA) from VDJdb into `receptor_assays.parquet` with `MhcCatalogBuilder`
+    pre-registration (monomorphic `HLA-DRA*01` beta-chain fallback, separate `unresolved_excluded`
+    samples), single-pass fixed-chain library / cross-study replication / cross-entry confirmation
+    pre-scan, exact `antigen.species` normalization (preserving hyphenated names like `SARS-CoV-2`)
+    + canonical `classify_antigen_origin()`, `method.frequency` parsing (`%`, `/`, `//`), and
+    `--vdjdb-path`.
+- [x] **#1786 (`hitlist/v2/schema.py`, `hitlist/v2/collate.py`) — `SCHEMA_VERSION = 6` Option B**:
+  - Clean `samples.processing_pathway` strictly to antigen processing / MHC-loading physics across
+    every modality (`PROCESSING_PATHWAY_VALUES`: `endogenous_mhc_presentation`,
+    `exogenous_peptide_loading`, `exogenous_whole_antigen_uptake`, `cell_free_pmhc_loading`,
+    `preformed_pmhc`, `covalent_sct_display`, `none_non_mhc`, plus processing-stage pathways).
+  - Restrict `samples.fdr_tier` / `samples.fdr_level` strictly to proteomics MS samples (`ms_scope != ""`),
+    enforced by `verify_release_dir()`.
+  - Restrict `receptor_assays.coreceptor` strictly to `{"CD8", "CD4", ""}` (moving primary NK
+    receptors out of `coreceptor` while preserving `receptor_family`/`receptor_gene`) and
+    `receptor_assays.antigen_origin` strictly to canonical `ANTIGEN_ORIGIN_VALUES`.
+  - Add 9 first-class biological columns to `RECEPTOR_ASSAYS_SCHEMA`: `tcr_cdr3_alpha`,
+    `tcr_cdr3_beta`, `tcr_sequence_provenance`, `tcr_source_type`, `pmhc_presentation_format`
+    (unifying VDJdb `dextramer-umi` and IEDB DNA-barcoded multimers under
+    `pmhc_barcoded_multimer_pool`, plus `yeast_sct_pmhc`, `immobilized_recombinant_pmhc`,
+    `endogenous_cellular_pmhc`, `pulsed_cellular_pmhc`, etc.), `verification_assay` (replacing
+    bare `"verified"` with explicit confirmation biology: `structural_pdb`, `direct_biophysical`,
+    `functional_endogenous_targets`, `functional_pulsed_targets`, `multimer_restain`, `none`),
+    `curation_confidence_tier` (`vdjdb_score_0..3`), `evidence_criteria: list<string>`, and
+    `clonal_frequency: float32` (`[0.0, 1.0]`).
+  - Normalize redundant endpoints (`mhc_binding_ic50` -> `ic50`; `pmhc_multimer` -> `tcr_binding`).
+- [x] **#1780 (`hitlist/v2/collate.py`, `hitlist/v2/__init__.py`, `hitlist/cli_build.py`)**:
+  - Add `_load_pmid_years_cache()` and `fetch_pmid_years_ncbi()` (polite batched NCBI PubMed
+    `esummary.fcgi` with atomic JSON cache update and offline guard) and wire cached
+    `pmid_years.json` into `_build_pmid_year_map()` and `build_v2_release()` (`--pmid-years-path`).
+  - Backfill `9,040 / 9,042` missing T-cell + VDJdb PMIDs locally into `~/.hitlist/pmid_years.json`.
+- [x] Register non-bundled `imgt_vquest_tcr_germline` (`IMGT_V-QUEST_reference_directory.zip`,
+  `894 KB`, 22 vertebrate species) in `hitlist/downloads.py` and add pure-Python cross-species
+  `ImgtTcrGermlineCatalog` in `hitlist/v2/collate.py` (`--tcr-germline-path`), reconstructing
+  `198,226 / 200,063` (`99.08%`, human `99.38%`, mouse `93.22%`) VDJdb pairs into full
+  FR1–CDR1–FR2–CDR2–FR3–CDR3–FR4 V-domains (`tcr_sequence_provenance="reconstructed_from_vj_cdr3"`)
+  verified against RCSB PDB `1OGA`/`2BNR`/`1AO7` (+`0.49 MB` ZSTD Parquet delta).
+- [x] Update regression & negative verifier tests in `tests/test_v2_phase1.py` and
+  `tests/test_v2_phase2.py` (with hermetic `mhc_catalog=_FakeMhcCatalog()`), regenerate
+  `tests/data/cli_help_snapshot.txt`, bump `hitlist/version.py` -> `2.219.0`, and pass
+  `./format.sh`, `./lint.sh`, and 31/31 targeted v2 tests.
+- [x] Rebuild and audit live `~/.hitlist/releases/v15` in-place to `SCHEMA_VERSION = 6`
+  (`42,808` samples, `14.36M` MHC MS with `90.4%` expression coverage, `1.92M` pMHC,
+  `828,235` receptor rows with `198,226` full V-domains in `24.3 MB`, `99.2%` `reference_year`,
+  `0` non-MS FDR leaks, `0` NK coreceptor leaks).
+- [ ] Pass full `./test.sh`, push PR #1785, pass all CI checks, merge to `main`, run clean-`main`
+  `Release build`, and deploy & publicly verify `hitlist==2.219.0` on PyPI.
+
 ## #1778 Phase 1, `paired_comparisons` Rename, #1779, #1780 & #1782: Hitlist v2 `SCHEMA_VERSION=5` (2.218.0)
+
+- [x] **Shipped & deployed `hitlist==2.218.0` via PR #1784 (`17acf44`)** (incl. NCBI PMC Open
+  Access S3 mirror fallback for `#1779` Springer HTTP 503 outage).
 
 - [x] **#1778 & v2 schema (`hitlist/v2/schema.py`, `hitlist/v2/proteome_mapper.py`, `hitlist/v2/release.py`)**:
   - Bump `SCHEMA_VERSION = 5`, rename v2 `contrasts.parquet` -> `paired_comparisons.parquet`

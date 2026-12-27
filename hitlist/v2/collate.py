@@ -21,18 +21,26 @@ tables + ``manifest.json``) using pure PyArrow, NumPy, and ``ahocorasick-rs``.
 
 from __future__ import annotations
 
+import datetime
 import gc
+import gzip
 import hashlib
 import itertools
 import json
 import math
+import os
 import re
 import shutil
 import tempfile
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import warnings
+import zipfile
 from collections import defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Generator, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -55,6 +63,7 @@ from ..line_expression import (
 from ..lineage import attach_lineage, load_lineage
 from ..peptide_modifications import normalize_peptide_ptms
 from ..proteome import DEFAULT_FLANK
+from ..tcell_immunogenicity import classify_antigen_origin
 from ..training_export import (
     MS_TEN_AXIS_COLUMNS,
     MhcCatalogBuilder,
@@ -85,18 +94,26 @@ from .proteome_mapper import (
 from .release import _validate_destination, write_release
 from .schema import (
     ALLELE_SET_COMPLETENESS_VALUES,
+    ANTIGEN_ORIGIN_VALUES,
+    ASSAY_PREPARATION_VALUES,
+    CORECEPTOR_VALUES,
+    DELIVERY_MODE_VALUES,
     EXPRESSION_BACKEND_VALUES,
     EXPRESSION_SCHEMA,
+    MS_FDR_LEVEL_VALUES,
+    MS_FDR_TIER_VALUES,
     MS_PEPTIDES_SCHEMA,
     PAIRED_COMPARISONS_SCHEMA,
     PMHC_ASSAYS_SCHEMA,
     PROCESSING_ASSAYS_SCHEMA,
+    PROCESSING_PATHWAY_VALUES,
     RECEPTOR_ASSAYS_SCHEMA,
     SAMPLES_SCHEMA,
     TABLE_SCHEMAS,
     TYPING_RESOLUTION_VALUES,
     align_table_to_schema,
     empty_table,
+    file_sha256,
 )
 
 pc: Any = _pa_compute
@@ -151,8 +168,35 @@ _PROCESSING_STAGE_BY_PATHWAY: dict[str, str] = {
     "purified_tap_transport": "tap",
     "tapbpr_bound_intermediate": "tapbpr",
     "allele_chaperone_dependence": "chaperone",
-    "endogenous_whole_cell": "endogenous_whole_cell",
+    "endogenous_whole_cell": "endogenous_mhc_presentation",
+    "endogenous_mhc_presentation": "endogenous_mhc_presentation",
 }
+
+
+def _normalize_coreceptor(raw: str) -> str:
+    up = raw.strip().upper()
+    return up if up in CORECEPTOR_VALUES else ""
+
+
+def _normalize_antigen_origin(raw: str) -> str:
+    low = raw.strip().lower()
+    if not low:
+        return ""
+    return low if low in ANTIGEN_ORIGIN_VALUES else "unknown"
+
+
+def _normalize_ms_fdr_tier(raw: str) -> str:
+    low = raw.strip().lower()
+    if not low:
+        return ""
+    return low if low in MS_FDR_TIER_VALUES else "unknown"
+
+
+def _normalize_ms_fdr_level(raw: str) -> str:
+    low = raw.strip().lower()
+    if not low:
+        return ""
+    return low if low in MS_FDR_LEVEL_VALUES else "unknown"
 
 
 # ── Small Scalar Helpers ──────────────────────────────────────────────────────
@@ -423,7 +467,118 @@ class _FactParquetWriter:
 # ── Reference Year & Benchmark Overlap Helpers ────────────────────────────────
 
 
-def _build_pmid_year_map(bundle_dir: Path | None) -> dict[int, int]:
+def _load_pmid_years_cache(path: Path | None) -> dict[int, int]:
+    """Load cached ``pmid -> publication_year`` mappings from a JSON cache file (#1780)."""
+    if path is None or not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    src = raw.get("years", raw) if isinstance(raw, dict) else {}
+    if not isinstance(src, Mapping):
+        return {}
+    out: dict[int, int] = {}
+    for key, val in src.items():
+        pi = parse_pmid(key)
+        yi = _opt_int(val)
+        if pi is not None and yi is not None and 1950 <= yi <= 2030:
+            out[pi] = yi
+    return out
+
+
+def fetch_pmid_years_ncbi(
+    pmids: Iterable[int],
+    *,
+    cache_path: Path | str | None = None,
+    batch_size: int = 200,
+    request_delay_s: float = 0.35,
+    timeout_s: float = 30.0,
+    offline: bool | None = None,
+    verbose: bool = True,
+) -> dict[int, int]:
+    """Backfill publication years for PMIDs via NCBI PubMed ``esummary.fcgi`` (#1780).
+
+    Reads any existing ``cache_path`` (default ``data_dir() / 'pmid_years.json'``),
+    fetches only missing PMIDs in polite batches (<=3 req/s), atomically updates
+    the cache, and returns the merged ``pmid -> year`` mapping.
+    """
+    target = (
+        Path(cache_path) if cache_path is not None else (_downloads.data_dir() / "pmid_years.json")
+    )
+    existing = _load_pmid_years_cache(target)
+    want = sorted({int(p) for p in pmids if 1 <= int(p) <= 999_999_999} - set(existing))
+    if not want:
+        return existing
+
+    _downloads._require_online(f"{len(want)} PubMed PMID years via NCBI esummary", offline=offline)
+    step = max(1, int(batch_size))
+    fetched = 0
+    for idx in range(0, len(want), step):
+        chunk = want[idx : idx + step]
+        body = urllib.parse.urlencode(
+            {"db": "pubmed", "retmode": "json", "id": ",".join(str(p) for p in chunk)}
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi",
+            data=body,
+            headers={"User-Agent": "hitlist (https://github.com/pirl-unc/hitlist)"},
+        )
+        payload: dict[str, Any] | None = None
+        last_exc: Exception | None = None
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                break
+            except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError) as exc:
+                last_exc = exc
+                if attempt + 1 < 4:
+                    time.sleep(1.0 * (2**attempt))
+        if payload is None:
+            raise RuntimeError(
+                f"Failed to fetch PubMed esummary batch at offset {idx}: {last_exc}"
+            ) from last_exc
+        result = payload.get("result", {})
+        if isinstance(result, Mapping):
+            for pmid in chunk:
+                item = result.get(str(pmid))
+                if not isinstance(item, Mapping):
+                    continue
+                for field in ("pubdate", "sortpubdate", "epubdate"):
+                    text = str(item.get(field) or "")
+                    m = re.search(r"\b(19[5-9]\d|20[0-2]\d|2030)\b", text)
+                    if m:
+                        existing[pmid] = int(m.group(1))
+                        fetched += 1
+                        break
+        if idx + step < len(want) and request_delay_s > 0:
+            time.sleep(request_delay_s)
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    doc = {
+        "format": "hitlist-pmid-years-v1",
+        "source": "ncbi_pubmed_esummary",
+        "updated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "n_pmids": len(existing),
+        "years": {str(k): existing[k] for k in sorted(existing)},
+    }
+    tmp = target.with_suffix(target.suffix + ".tmp")
+    tmp.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, target)
+    if verbose:
+        print(
+            f"[hitlist-v2] cached {len(existing):,} PMID years in {target} (+{fetched:,} fetched)",
+            flush=True,
+        )
+    return existing
+
+
+def _build_pmid_year_map(
+    bundle_dir: Path | None,
+    *,
+    pmid_years_path: Path | None = None,
+) -> dict[int, int]:
     pmid_to_year: dict[int, int] = {}
 
     def _scan_parquet(path: Path) -> None:
@@ -481,6 +636,10 @@ def _build_pmid_year_map(bundle_dir: Path | None) -> dict[int, int]:
             )
             if yr is not None and 1950 <= yr <= 2030:
                 pmid_to_year[pmid] = yr
+
+    for pmid, yr in _load_pmid_years_cache(pmid_years_path).items():
+        if pmid not in pmid_to_year:
+            pmid_to_year[pmid] = yr
     return pmid_to_year
 
 
@@ -1027,8 +1186,8 @@ class SampleRegistry:
                 allele_pairing_status=_clean_str(rec.get("allele_pairing_status")),
                 mhc_capture_locus=cap_locus,
                 capture_clone=cap_clone,
-                fdr_tier=_clean_str(rec.get("fdr_tier")),
-                fdr_level=_clean_str(rec.get("fdr_level")),
+                fdr_tier=_normalize_ms_fdr_tier(_clean_str(rec.get("fdr_tier"))),
+                fdr_level=_normalize_ms_fdr_level(_clean_str(rec.get("fdr_level"))),
                 specimen_context=_extract_specimen_context(rec),
                 processing_pathway="endogenous_mhc_presentation",
                 absent_machinery=ko,
@@ -1223,6 +1382,7 @@ def _build_mhc_catalog(
     quantitative_ms_path: Path | None,
     processing_assays_path: Path | None,
     tcell_path: Path | None,
+    vdjdb_path: Path | None = None,
     mhc_catalog: Any | None = None,
 ) -> tuple[MhcCatalogBuilder, pa.Table]:
     builder = MhcCatalogBuilder(catalog=mhc_catalog)
@@ -1242,6 +1402,7 @@ def _build_mhc_catalog(
     tokens |= _collect_unique_strings(
         tcell_path, ("mhc_allele_set", "mhc_allele", "host_mhc_genotype")
     )
+    tokens |= _collect_vdjdb_mhc_tokens(vdjdb_path)
 
     builder.register_allele_sets(sorted(tokens))
     mhc_table = builder.finalize_table()
@@ -2124,7 +2285,7 @@ def _stream_bulk_proteomics_peptides(
                     mhc_resolution_status="untyped_mhc",
                     mhc_allele_set_completeness="untyped",
                     specimen_context=["cell_line"] if clines[i] else [],
-                    processing_pathway="bulk_proteome",
+                    processing_pathway="none_non_mhc",
                     perturbation_target=perts[i],
                     ms_scope="bulk_shotgun",
                     ms_acquisition_scheme=sch,
@@ -2434,9 +2595,13 @@ def _stream_quantitative_ms(
                     or _extract_year_from_text(slabels[i])
                     or _extract_year_from_text(ds)
                 )
+                q_is_synth = (
+                    pool.lower() in _SYNTHETIC_POOLS
+                    or pways[i].strip().lower() == "synthetic_ms_library"
+                )
                 ms_scope = (
                     "synthetic_library"
-                    if pool.lower() in _SYNTHETIC_POOLS
+                    if q_is_synth
                     else ("bulk_shotgun" if is_bulk else "mhc_elution")
                 )
                 scov = samples.ms_proto_by_sid.get(ms_sids[i])
@@ -2523,8 +2688,12 @@ def _stream_quantitative_ms(
                         or (str(matched_row["capture_clone"]) if matched_row is not None else "")
                     )
                 )
-                fdr_q = fdrs[i] or (str(matched_row["fdr_tier"]) if matched_row is not None else "")
-                fdr_lvl_q = str(matched_row["fdr_level"]) if matched_row is not None else ""
+                fdr_q = _normalize_ms_fdr_tier(
+                    fdrs[i] or (str(matched_row["fdr_tier"]) if matched_row is not None else "")
+                )
+                fdr_lvl_q = _normalize_ms_fdr_level(
+                    str(matched_row["fdr_level"]) if matched_row is not None else ""
+                )
                 spec_ctx_q = (
                     list(matched_row["specimen_context"])
                     if matched_row is not None
@@ -2575,6 +2744,16 @@ def _stream_quantitative_ms(
                         expression_profile_id=q_expr_prof,
                     )
 
+                raw_q_pw = pways[i].strip().lower()
+                if q_is_synth or is_bulk:
+                    q_pw = "none_non_mhc"
+                elif raw_q_pw in {"", "endogenous_whole_cell", "endogenous_mhc_presentation"}:
+                    q_pw = "endogenous_mhc_presentation"
+                elif raw_q_pw in PROCESSING_PATHWAY_VALUES:
+                    q_pw = raw_q_pw
+                else:
+                    q_pw = "endogenous_mhc_presentation"
+
                 sid = samples.get_or_add(
                     skey,
                     study_id=f"pmid:{pm}" if pm is not None else f"qms:{ds}",
@@ -2603,8 +2782,7 @@ def _stream_quantitative_ms(
                     fdr_tier=fdr_q,
                     fdr_level=fdr_lvl_q,
                     specimen_context=spec_ctx_q,
-                    processing_pathway=pways[i]
-                    or ("bulk_proteome" if is_bulk else "endogenous_mhc_presentation"),
+                    processing_pathway=q_pw,
                     active_machinery=act_m[i],
                     absent_machinery=abs_m[i],
                     perturbation_target=perts[i],
@@ -2620,10 +2798,12 @@ def _stream_quantitative_ms(
                     ms_search_mode=smode,
                     ms_rescoring_method=rescore,
                     ms_id_evidence=row_id_ev,
-                    assay_preparation="lysate" if is_bulk else "cellular",
+                    assay_preparation=(
+                        "purified" if q_is_synth else ("lysate" if is_bulk else "cellular")
+                    ),
                     assay_mechanism="mass_spectrometry",
                     assay_detector="lc_ms_ms",
-                    delivery_mode="synthetic" if pool.lower() in _SYNTHETIC_POOLS else "endogenous",
+                    delivery_mode="synthetic_peptide_library" if q_is_synth else "endogenous",
                 )
             sample_row = samples.row(sid)
             oid = next(obs_counter)
@@ -2946,6 +3126,13 @@ def _stream_binding_to_pmhc(
             if sid is None:
                 yr = years[i] or (pmid_to_year.get(pm) if pm is not None else None)
                 prep, mech, det = _parse_qual_binding_method(methods[i])
+                bind_prep = prep if prep in ASSAY_PREPARATION_VALUES else "unknown"
+                bind_pw = (
+                    "exogenous_peptide_loading"
+                    if bind_prep == "cellular"
+                    else "cell_free_pmhc_loading"
+                )
+                bind_deliv = "exogenous_peptide" if bind_prep == "cellular" else "recombinant_pmhc"
                 sid = samples.get_or_add(
                     skey,
                     study_id=f"pmid:{pm}" if pm is not None else f"pmhc:{src}",
@@ -2959,11 +3146,11 @@ def _stream_binding_to_pmhc(
                     mhc_ids=[],
                     mhc_class=mhc_cls,
                     mhc_resolution_status=res_stat,
-                    processing_pathway="purified_mhc_binding",
-                    assay_preparation=prep,
+                    processing_pathway=bind_pw,
+                    assay_preparation=bind_prep,
                     assay_mechanism=mech,
                     assay_detector=det,
-                    delivery_mode="exogenous_peptide",
+                    delivery_mode=bind_deliv,
                 )
             qv = qvals[i] if qvals[i] is not None else stab_h[i]
             ep, val, unit, rev = _map_binding_endpoint(resps[i], munits[i], qv, quals[i], src)
@@ -3169,8 +3356,81 @@ def _stream_processing_assays(
                 mids, res_stat, cat_cls = res
                 mhc_cls = cat_cls or _normalize_mhc_class(mclss[i])
 
+            if is_synth:
+                sample_pw = "none_non_mhc"
+                sample_prep = "purified"
+                sample_deliv = "synthetic_peptide_library"
+                rec_src_type = "unspecified"
+                rec_pmhc_fmt = "unspecified"
+            elif is_pmhc:
+                am_low = amethods[i].lower()
+                if ep == "yeast_display_mhc_binding" or "yeast" in am_low or "yeast" in ds.lower():
+                    sample_pw = "covalent_sct_display"
+                    sample_prep = "yeast_display"
+                    sample_deliv = "single_chain_trimer"
+                else:
+                    sample_pw = "cell_free_pmhc_loading"
+                    sample_prep = "purified"
+                    sample_deliv = "recombinant_pmhc"
+                rec_src_type = "unspecified"
+                rec_pmhc_fmt = "unspecified"
+            elif is_rec:
+                am_low = amethods[i].lower()
+                if "yeast" in am_low or "yeast" in ds.lower():
+                    sample_pw = "covalent_sct_display"
+                    sample_prep = "yeast_display"
+                    sample_deliv = "single_chain_trimer"
+                    rec_src_type = "yeast_display_library"
+                    rec_pmhc_fmt = "yeast_sct_pmhc"
+                elif "tetramer" in am_low or "multimer" in am_low:
+                    sample_pw = "preformed_pmhc"
+                    sample_prep = "cellular"
+                    sample_deliv = "preformed_pmhc_multimer"
+                    rec_src_type = "engineered_receptor_cell_line"
+                    rec_pmhc_fmt = "pmhc_tetramer"
+                elif "jurkat" in am_low or pw == "innate_receptor_activation":
+                    sample_pw = "exogenous_peptide_loading"
+                    sample_prep = "cellular"
+                    sample_deliv = "exogenous_peptide"
+                    rec_src_type = "engineered_receptor_cell_line"
+                    rec_pmhc_fmt = "pulsed_cellular_pmhc"
+                else:
+                    sample_pw = "preformed_pmhc"
+                    sample_prep = "purified"
+                    sample_deliv = "recombinant_pmhc"
+                    rec_src_type = "unspecified"
+                    rec_pmhc_fmt = "immobilized_recombinant_pmhc"
+            else:
+                sample_pw = (
+                    "endogenous_mhc_presentation"
+                    if pw == "endogenous_whole_cell"
+                    else (pw if pw in PROCESSING_PATHWAY_VALUES else "unknown")
+                )
+                sample_prep = (
+                    "cell_free"
+                    if "cell_free" in sample_pw
+                    else (
+                        "purified"
+                        if ("purified" in sample_pw or "tapbpr" in sample_pw)
+                        else "cellular"
+                    )
+                )
+                sample_deliv = (
+                    "endogenous"
+                    if sample_pw
+                    in {
+                        "endogenous_mhc_presentation",
+                        "intracellular_proteasome_mapp",
+                        "allele_chaperone_dependence",
+                    }
+                    else "exogenous_peptide"
+                )
+                rec_src_type = "unspecified"
+                rec_pmhc_fmt = "unspecified"
+
             skey = (
-                f"proc:{ds}:{arms[i] or cgs[i]}:{pw}:{mhc_cls}:{ep}:{temps[i]}:{phs[i]}:{incubs[i]}"
+                f"proc:{ds}:{arms[i] or cgs[i]}:{sample_pw}:{mhc_cls}:{ep}:"
+                f"{temps[i]}:{phs[i]}:{incubs[i]}"
             )
             sid = samples.lookup(skey)
             if sid is None:
@@ -3198,7 +3458,7 @@ def _stream_processing_assays(
                     mhc_ids=[] if is_synth else mids,
                     mhc_class=mhc_cls,
                     mhc_resolution_status=res_stat,
-                    processing_pathway=pw,
+                    processing_pathway=sample_pw,
                     active_machinery=act_m[i],
                     absent_machinery=abs_m[i],
                     perturbation_target=perts[i],
@@ -3217,12 +3477,10 @@ def _stream_processing_assays(
                     ms_id_evidence=normalize_ms_id_evidence(evs[i], value_status=vstats[i])
                     if evs[i]
                     else "",
-                    assay_preparation="cell_free"
-                    if "cell_free" in pw
-                    else ("purified" if "purified" in pw else "cellular"),
+                    assay_preparation=sample_prep,
                     assay_mechanism=amethods[i] or pw,
                     assay_detector="lc_ms_ms" if (insts[i] or is_synth) else amethods[i],
-                    delivery_mode="synthetic" if is_synth else "exogenous_peptide",
+                    delivery_mode=sample_deliv,
                     temperature_c=temps[i],
                     ph=phs[i],
                     incubation_time_min=incubs[i],
@@ -3266,15 +3524,20 @@ def _stream_processing_assays(
                 b_rec["source_record_id"].append(srec)
                 b_rec["external_overlap_flags"].append(ov_flags[i])
                 b_rec["receptor_family"].append(rec_fam or "nk")
-                b_rec["coreceptor"].append(corecs[i])
-                b_rec["receptor_gene"].append(rec_genes[i])
+                # Strictly MHC coreceptors (CD8/CD4) only; primary NK receptors stay in
+                # receptor_family / receptor_gene (#1786).
+                b_rec["coreceptor"].append(_normalize_coreceptor(corecs[i]))
+                b_rec["receptor_gene"].append(rec_genes[i] or corecs[i])
                 b_rec["assay_family"].append(amethods[i] or pw)
                 b_rec["effector_tcr_name"].append(rec_names[i])
+                b_rec["receptor_origin"].append(rec_src_type)
+                b_rec["pmhc_presentation_format"].append(rec_pmhc_fmt)
                 b_rec["endpoint"].append(ep or pw)
                 b_rec["value"].append(val)
                 b_rec["qualifier"].append(quals[i] or "=")
                 b_rec["unit"].append(qunits[i])
             elif is_pmhc:
+                pmhc_ep = "ic50" if ep == "mhc_binding_ic50" else (ep or "cell_free_pmhc_loading")
                 b_pmhc["obs_id"].append(oid)
                 b_pmhc["sample_id"].append(sid)
                 b_pmhc["peptide"].append(pep)
@@ -3282,7 +3545,7 @@ def _stream_processing_assays(
                 b_pmhc["mhc_ids"].append(row_mhc)
                 b_pmhc["source_record_id"].append(srec)
                 b_pmhc["external_overlap_flags"].append(ov_flags[i])
-                b_pmhc["endpoint"].append(ep or "purified_mhc_binding")
+                b_pmhc["endpoint"].append(pmhc_ep)
                 b_pmhc["value"].append(val)
                 b_pmhc["qualifier"].append(quals[i] or "=")
                 b_pmhc["unit"].append(
@@ -3477,6 +3740,15 @@ def _stream_processing_assays(
                         pa.array([""] * m, type=pa.string()),
                         pa.array([""] * m, type=pa.string()),
                         pa.array([""] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array(["missing"] * m, type=pa.string()),
+                        pa.array(b_rec["receptor_origin"], type=pa.string()),
+                        pa.array(b_rec["pmhc_presentation_format"], type=pa.string()),
+                        pa.array(["none"] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array([[] for _ in range(m)], type=pa.list_(pa.string())),
+                        pa.nulls(m, type=pa.float32()),
+                        pa.array([""] * m, type=pa.string()),
                         pa.array(b_rec["endpoint"], type=pa.string()),
                         pa.array(b_rec["value"], type=pa.float64()),
                         pa.array(b_rec["qualifier"], type=pa.string()),
@@ -3532,6 +3804,7 @@ def _stream_tcell_to_receptor(
         invivos = _df_str_col(df, "in_vivo_exposure")
         apcs = _df_str_col(df, "apc_context")
         ant_orgs = _df_str_col(df, "antigen_origin")
+        rep_types = _df_str_col(df, "effector_repertoire_type")
         tcrs = _df_str_col(df, "effector_tcr_name")
         hmhcs = _df_str_col(df, "host_mhc_genotype")
         mods_imm = _df_str_col(df, "immunogenicity_modality")
@@ -3580,6 +3853,11 @@ def _stream_tcell_to_receptor(
             else [None] * n
         )
         diseases = _df_str_col(df, "disease_context")
+        pmhc_bind_conf = (
+            df["pmhc_binding_confirmed"].tolist()
+            if "pmhc_binding_confirmed" in df.columns
+            else [None] * n
+        )
 
         ov_flags = overlap_index.flags_for_list(peps)
 
@@ -3589,6 +3867,11 @@ def _stream_tcell_to_receptor(
         row_mhc_ids: list[list[int] | None] = []
         src_rec_ids: list[str] = []
         rfam_out: list[str] = []
+        corec_out: list[str] = []
+        ant_orig_out: list[str] = []
+        tcr_src_out: list[str] = []
+        pmhc_fmt_out: list[str] = []
+        ev_crit_out: list[list[str]] = []
         ep_out: list[str] = []
         val_out: list[float | None] = []
         qual_out: list[str] = []
@@ -3602,13 +3885,55 @@ def _stream_tcell_to_receptor(
                 res = mhc_builder.resolve_allele_set(tok, is_untyped_modality=True)
                 allele_cache[tok] = res
             mids, res_stat, cat_cls = res
+            corec_clean = _normalize_coreceptor(corecs[i])
             mhc_cls = cat_cls or _normalize_mhc_class(mclss[i])
             if not mhc_cls:
-                cr_up = corecs[i].strip().upper()
-                if cr_up == "CD8":
+                if corec_clean == "CD8":
                     mhc_cls = "I"
-                elif cr_up == "CD4":
+                elif corec_clean == "CD4":
                     mhc_cls = "II"
+
+            deliv_raw = delivs[i].strip().lower()
+            am_low = amethods[i].strip().lower()
+            if deliv_raw in {"endogenous", "endogenous_processed"}:
+                tcell_pw = "endogenous_mhc_presentation"
+                tcell_deliv = "endogenous"
+                tcell_prep = "cellular"
+                tcell_pmhc_fmt = "endogenous_cellular_pmhc"
+            elif deliv_raw == "exogenous_peptide":
+                tcell_pw = "exogenous_peptide_loading"
+                tcell_deliv = "exogenous_peptide"
+                tcell_prep = "cellular"
+                tcell_pmhc_fmt = "pulsed_cellular_pmhc"
+            elif deliv_raw == "whole_protein_or_organism":
+                tcell_pw = "whole_antigen_uptake"
+                tcell_deliv = "whole_protein_or_organism"
+                tcell_prep = "cellular"
+                tcell_pmhc_fmt = "whole_antigen_cellular_pmhc"
+            elif deliv_raw == "preformed_pmhc_multimer":
+                tcell_pw = "preformed_pmhc"
+                tcell_deliv = "preformed_pmhc_multimer"
+                tcell_prep = "purified"
+                if "barcoded" in am_low or "umi" in am_low:
+                    tcell_pmhc_fmt = "pmhc_barcoded_multimer_pool"
+                elif "dextramer" in am_low:
+                    tcell_pmhc_fmt = "pmhc_dextramer"
+                elif "monomer" in am_low:
+                    tcell_pmhc_fmt = "pmhc_monomer"
+                else:
+                    tcell_pmhc_fmt = "pmhc_multimer_other"
+            else:
+                tcell_pw = "unknown"
+                tcell_deliv = deliv_raw if deliv_raw in DELIVERY_MODE_VALUES else "other"
+                tcell_prep = "cellular"
+                tcell_pmhc_fmt = "unspecified"
+
+            rep_raw = rep_types[i].strip().lower()
+            tcell_src_type = (
+                "tcr_clone_or_transduced"
+                if rep_raw == "tcr_clone_or_transduced"
+                else "polyclonal_repertoire"
+            )
 
             pm = rpmids[i]
             yr = (
@@ -3622,7 +3947,7 @@ def _stream_tcell_to_receptor(
             study = sgids[i] or (f"pmid:{pm}" if pm is not None else f"tcell:{sds[i]}")
             pred_tok = ":pred" if is_pred else ""
             skey = (
-                f"tcell:{sds[i]}:{study}:{afams[i]}:{delivs[i]}:{invivos[i]}:"
+                f"tcell:{sds[i]}:{study}:{afams[i]}:{tcell_deliv}:{invivos[i]}:"
                 f"{apcs[i]}:{mhc_cls}{pred_tok}"
             )
             sid = samples.get_or_add(
@@ -3639,13 +3964,11 @@ def _stream_tcell_to_receptor(
                 mhc_class=mhc_cls,
                 mhc_resolution_status=res_stat,
                 has_predicted_restriction=is_pred,
-                processing_pathway="tcell_immunogenicity",
-                assay_preparation="purified"
-                if delivs[i] == "preformed_pmhc_multimer"
-                else "cellular",
+                processing_pathway=tcell_pw,
+                assay_preparation=tcell_prep,
                 assay_mechanism=amethods[i] or afams[i],
                 assay_detector=resps[i] or afams[i],
-                delivery_mode=delivs[i],
+                delivery_mode=tcell_deliv,
             )
             oid = next(obs_counter)
             obs_ids.append(oid)
@@ -3654,7 +3977,13 @@ def _stream_tcell_to_receptor(
             row_mhc_ids.append(mids)
             src_rec_ids.append(saids[i] or ex_ids[i] or f"tcell:{oid}")
             rfam_out.append(rec_fams[i] or "tcr")
-            ep_out.append(mods_imm[i] or resps[i] or "tcell_response")
+            corec_out.append(corec_clean)
+            ant_orig_out.append(_normalize_antigen_origin(ant_orgs[i]))
+            tcr_src_out.append(tcell_src_type)
+            pmhc_fmt_out.append(tcell_pmhc_fmt)
+            ev_crit_out.append(["pmhc_binding_confirmed"] if pmhc_bind_conf[i] is True else [])
+            raw_ep = mods_imm[i] or resps[i] or "tcell_response"
+            ep_out.append("tcr_binding" if raw_ep == "pmhc_multimer" else raw_ep)
 
             if qvals[i] is not None:
                 val_out.append(qvals[i])
@@ -3682,15 +4011,24 @@ def _stream_tcell_to_receptor(
                 pa.array(src_rec_ids, type=pa.string()),
                 pa.array(ov_flags, type=pa.list_(pa.string())),
                 pa.array(rfam_out, type=pa.string()),
-                pa.array(corecs, type=pa.string()),
+                pa.array(corec_out, type=pa.string()),
                 pa.array(rec_genes, type=pa.string()),
                 pa.array(afams, type=pa.string()),
                 pa.array(invivos, type=pa.string()),
                 pa.array(apcs, type=pa.string()),
-                pa.array(ant_orgs, type=pa.string()),
+                pa.array(ant_orig_out, type=pa.string()),
                 pa.array(tcrs, type=pa.string()),
                 pa.array([""] * n, type=pa.string()),
                 pa.array([""] * n, type=pa.string()),
+                pa.array([""] * n, type=pa.string()),
+                pa.array([""] * n, type=pa.string()),
+                pa.array(["missing"] * n, type=pa.string()),
+                pa.array(tcr_src_out, type=pa.string()),
+                pa.array(pmhc_fmt_out, type=pa.string()),
+                pa.array(["none"] * n, type=pa.string()),
+                pa.array([""] * n, type=pa.string()),
+                pa.array(ev_crit_out, type=pa.list_(pa.string())),
+                pa.nulls(n, type=pa.float32()),
                 pa.array(hmhcs, type=pa.string()),
                 pa.array(ep_out, type=pa.string()),
                 pa.array(val_out, type=pa.float64()),
@@ -3705,6 +4043,1193 @@ def _stream_tcell_to_receptor(
         n_emitted += n
         del df, tbl
     return n_emitted
+
+
+_CANONICAL_AA_RE = re.compile(r"^[ACDEFGHIKLMNPQRSTVWY]+$")
+_VDJDB_SPECIES_MAP: dict[str, str] = {
+    "homosapiens": "Homo sapiens",
+    "musmusculus": "Mus musculus",
+    "macacamulatta": "Macaca mulatta",
+    "bostaurus": "Bos taurus",
+}
+_VDJDB_10X_APPNOTE_SUBSTR = "10xgenomics.com/resources/application-notes"
+
+
+@contextmanager
+def _open_vdjdb_lines(path: Path) -> Generator[Iterator[str], None, None]:
+    """Stream UTF-8 lines from a VDJdb archive (``.zip``) or TSV (``.txt`` / ``.txt.gz``)."""
+    name_low = path.name.lower()
+    if name_low.endswith(".zip"):
+        with zipfile.ZipFile(path) as zf:
+            members = zf.namelist()
+            target = next(
+                (m for m in members if m.endswith("vdjdb_full.txt.gz")),
+                None,
+            ) or next(
+                (m for m in members if m.endswith("vdjdb_full.txt")),
+                None,
+            )
+            if target is None:
+                raise ValueError(f"VDJdb archive {path} missing vdjdb_full.txt(.gz)")
+            with zf.open(target) as raw:
+                if target.endswith(".gz"):
+                    with gzip.GzipFile(fileobj=raw) as gz:
+                        yield (line.decode("utf-8", errors="replace") for line in gz)
+                else:
+                    yield (line.decode("utf-8", errors="replace") for line in raw)
+    elif name_low.endswith(".gz"):
+        with gzip.open(path, "rt", encoding="utf-8", errors="replace") as fh:
+            yield iter(fh)
+    else:
+        with path.open("r", encoding="utf-8", errors="replace") as fh:
+            yield iter(fh)
+
+
+def _vdjdb_mhc_candidate_tokens(mhc_class: str, mhc_a: str, mhc_b: str) -> tuple[str, ...]:
+    """Return ordered MHC resolution tokens for one VDJdb ``(mhc.class, mhc.a, mhc.b)`` row.
+
+    For Class I, ``mhc.b`` is invariant ``B2M`` so ``mhc.a`` is the sole token.
+    For Class II, try the full ``mhc.a/mhc.b`` heterodimer first; if ``mhc.a`` is
+    monomorphic ``HLA-DRA*01`` (2-digit), also permit fallback to the 4-digit beta
+    chain ``mhc.b`` (never dropping polymorphic ``DQA1``/``DPA1`` alpha chains),
+    and if ``mhc.a`` is already a mouse haplotype name (``H2-IAb`` paired with
+    ``H2-Ab1``), allow fallback to ``mhc.a``.
+    """
+    a = mhc_a.strip()
+    b = mhc_b.strip()
+    cls_up = mhc_class.strip().upper()
+    if not a and not b:
+        return ()
+    if cls_up == "MHCI" or not b or b.upper() == "B2M" or a == b:
+        return (a,) if a else (b,)
+    out: list[str] = [f"{a}/{b}" if a else b]
+    if a.upper().startswith("HLA-DRA"):
+        out.append(b)
+    elif a.upper().startswith("H2-I") and b.upper().startswith(("H2-A", "H2-E")):
+        out.append(a)
+    return tuple(out)
+
+
+def _collect_vdjdb_mhc_tokens(vdjdb_path: Path | None) -> set[str]:
+    if vdjdb_path is None or not vdjdb_path.is_file():
+        return set()
+    tokens: set[str] = set()
+    with _open_vdjdb_lines(vdjdb_path) as lines:
+        header_line = next(lines, None)
+        if header_line is None:
+            return tokens
+        hdr = header_line.rstrip("\r\n").split("\t")
+        idx = {col: i for i, col in enumerate(hdr)}
+        i_cls = idx.get("mhc.class")
+        i_a = idx.get("mhc.a")
+        i_b = idx.get("mhc.b")
+        if i_a is None:
+            return tokens
+        n_hdr = len(hdr)
+        for line in lines:
+            parts = line.rstrip("\r\n").split("\t")
+            if len(parts) < n_hdr:
+                continue
+            cls_v = parts[i_cls] if i_cls is not None else ""
+            a_v = parts[i_a]
+            b_v = parts[i_b] if i_b is not None else ""
+            for tok in _vdjdb_mhc_candidate_tokens(cls_v, a_v, b_v):
+                if tok:
+                    tokens.add(tok)
+    return tokens
+
+
+_VDJDB_ANTIGEN_SPECIES_MAP: dict[str, str] = {
+    "homosapiens": "Homo sapiens",
+    "musmusculus": "Mus musculus",
+    "macacamulatta": "Macaca mulatta",
+    "bostaurus": "Bos taurus",
+    "gallusgallus": "Gallus gallus",
+    "sars-cov-2": "SARS-CoV-2",
+    "sars-cov": "SARS-CoV",
+    "hiv-1": "HIV-1",
+    "htlv-1": "Human T-lymphotropic virus 1",
+    "yfv": "Yellow fever virus",
+    "cmv": "Human cytomegalovirus",
+    "mcmv": "Murine cytomegalovirus",
+    "ebv": "Epstein-Barr virus",
+    "influenzaa": "Influenza A virus",
+    "influenzab": "Influenza B virus",
+    "hcv": "Hepatitis C virus",
+    "hbv": "Hepatitis B virus",
+    "hsv-1": "Herpes simplex virus 1",
+    "hsv-2": "Herpes simplex virus 2",
+    "vzv": "Varicella-zoster virus",
+    "lcmv": "Lymphocytic choriomeningitis virus",
+    "hpv": "Human papillomavirus",
+    "hpv16": "Human papillomavirus 16",
+    "hpv18": "Human papillomavirus 18",
+    "mcpyv": "Merkel cell polyomavirus",
+    "b19": "Parvovirus B19",
+    "hhv": "Human herpesvirus",
+    "hhv8": "Human herpesvirus 8",
+    "hhv-6b": "Human herpesvirus 6B",
+    "hmpv": "Human metapneumovirus",
+    "mlv": "Murine leukemia virus",
+    "denv": "Dengue virus",
+    "hcov-hku1": "Human coronavirus HKU1",
+    "hcov-oc43": "Human coronavirus OC43",
+    "hcov-229e,hcov-nl63": "Human coronavirus 229E/NL63",
+    "hadv2": "Human adenovirus 2",
+    "hadv5": "Human adenovirus 5",
+    "adv": "Adenovirus",
+    "vsv": "Vesicular stomatitis virus",
+    "rsv": "Respiratory syncytial virus",
+    "coxsackievirusb": "Coxsackievirus B",
+    "rotavirusa": "Rotavirus A",
+    "vacciniavirus": "Vaccinia virus",
+    "murineleukemiavirus": "Murine leukemia virus",
+    "m.tuberculosis": "Mycobacterium tuberculosis",
+    "mycobacteriumtuberculosis": "Mycobacterium tuberculosis",
+    "m.avium": "Mycobacterium avium",
+    "s.pneumoniae": "Streptococcus pneumoniae",
+    "e.coli": "Escherichia coli",
+    "trypanosomacruzi": "Trypanosoma cruzi",
+    "plasmodiumfalciparum": "Plasmodium falciparum",
+    "plasmodiumberghei": "Plasmodium berghei",
+    "toxoplasmagondii": "Toxoplasma gondii",
+    "synthetic": "Synthetic",
+    "unknown": "Unknown",
+}
+
+
+def _normalize_vdjdb_species(raw: str) -> str:
+    s = raw.strip()
+    if not s:
+        return ""
+    low = s.lower()
+    mapped = _VDJDB_ANTIGEN_SPECIES_MAP.get(low) or _VDJDB_SPECIES_MAP.get(low)
+    if mapped is not None:
+        return mapped
+    if "-" in s:
+        # Preserve hyphenated pathogen identifiers like HCoV-OC43 / SARS-CoV-2 without mangling.
+        return s
+    spaced = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", s)
+    return _normalize_species_token(spaced)
+
+
+def _normalize_vdjdb_method_tokens(raw: str) -> str:
+    tokens = [t.strip().lower() for t in raw.split(",") if t.strip()]
+    return ",".join(dict.fromkeys(tokens))
+
+
+def _parse_vdjdb_frequency(raw: str) -> float | None:
+    s = raw.strip()
+    if not s:
+        return None
+    if "/" in s:
+        parts = re.split(r"/+", s, maxsplit=1)
+        if len(parts) == 2:
+            try:
+                num, den = float(parts[0]), float(parts[1])
+                if den > 0.0 and 0.0 <= num <= den:
+                    return num / den
+            except ValueError:
+                return None
+        return None
+    if s.endswith("%"):
+        try:
+            v = float(s[:-1]) / 100.0
+            return v if 0.0 <= v <= 1.0 else None
+        except ValueError:
+            return None
+    try:
+        v = float(s)
+        return v if 0.0 <= v <= 1.0 else None
+    except ValueError:
+        return None
+
+
+def _classify_vdjdb_cohort_exposure(cohort_raw: str) -> str:
+    low = cohort_raw.strip().lower()
+    if not low:
+        return ""
+    if any(tok in low for tok in ("vaccin", "yfv")):
+        return "vaccination"
+    if any(
+        tok in low
+        for tok in ("cancer", "melanoma", "tumor", "carcinoma", "leukemia", "aml", "nsclc")
+    ):
+        return "cancer"
+    if any(tok in low for tok in ("autoimm", "t1d", "celiac", "diabetes", "arthritis", "lupus")):
+        return "autoimmunity"
+    if any(
+        tok in low
+        for tok in (
+            "covid",
+            "incov",
+            "sars",
+            "hiv",
+            "cmv",
+            "ebv",
+            "hcv",
+            "hbv",
+            "flu",
+            "influenza",
+            "infect",
+            "convalescent",
+            "tuberculosis",
+        )
+    ):
+        return "infection"
+    if low in {"hd", "healthy", "healthy donor", "healthy_donor"} or "healthy" in low:
+        return "healthy_naive"
+    return ""
+
+
+def _prescan_vdjdb_metadata(
+    vdjdb_path: Path, *, min_cdr3_len: int = 6
+) -> tuple[
+    frozenset[tuple[str, str]],
+    frozenset[tuple[str, str]],
+    frozenset[tuple[str, str]],
+]:
+    """Single pre-scan of VDJdb computing fixed-chain blocks, cross-study & confirmed pairs (#1781)."""
+    alphas: dict[tuple[str, str], set[str]] = defaultdict(set)
+    betas: dict[tuple[str, str], set[str]] = defaultdict(set)
+    pair_refs: dict[tuple[str, str], set[str]] = defaultdict(set)
+    confirmed_pairs: set[tuple[str, str]] = set()
+    with _open_vdjdb_lines(vdjdb_path) as lines:
+        header_line = next(lines, None)
+        if header_line is None:
+            return frozenset(), frozenset(), frozenset()
+        hdr = header_line.rstrip("\r\n").split("\t")
+        idx = {col: i for i, col in enumerate(hdr)}
+        i_a = idx.get("cdr3.alpha")
+        i_b = idx.get("cdr3.beta")
+        i_ep = idx.get("antigen.epitope")
+        i_ref = idx.get("reference.id")
+        i_sid = idx.get("meta.study.id")
+        i_ver = idx.get("method.verification")
+        i_pdb = idx.get("meta.structure.id")
+        i_hash = idx.get("TCR_hash")
+        if i_a is None or i_b is None:
+            return frozenset(), frozenset(), frozenset()
+        n_hdr = len(hdr)
+        for line in lines:
+            parts = line.rstrip("\r\n").split("\t")
+            if len(parts) < n_hdr:
+                continue
+            ta = parts[i_a].strip().upper()
+            tb = parts[i_b].strip().upper()
+            if len(ta) < min_cdr3_len or len(tb) < min_cdr3_len:
+                continue
+            ref_v = parts[i_ref].strip() if i_ref is not None else ""
+            sid_v = parts[i_sid].strip() if i_sid is not None else ""
+            bkey = (ref_v, sid_v)
+            alphas[bkey].add(ta)
+            betas[bkey].add(tb)
+            ep_v = parts[i_ep].strip().upper() if i_ep is not None else ""
+            tcr_k = (
+                parts[i_hash].strip()
+                if (i_hash is not None and parts[i_hash].strip())
+                else f"{ta}|{tb}"
+            )
+            if ep_v:
+                pkey = (tcr_k, ep_v)
+                if ref_v:
+                    pair_refs[pkey].add(ref_v)
+                if (i_ver is not None and parts[i_ver].strip()) or (
+                    i_pdb is not None and parts[i_pdb].strip()
+                ):
+                    confirmed_pairs.add(pkey)
+    fixed_blocks: set[tuple[str, str]] = set()
+    for bkey, a_set in alphas.items():
+        na = len(a_set)
+        nb = len(betas[bkey])
+        lo = min(na, nb)
+        hi = max(na, nb)
+        if 1 <= lo <= 3 and hi >= 50 and (hi / lo) >= 50.0:
+            fixed_blocks.add(bkey)
+    cross_study = frozenset(pk for pk, refs in pair_refs.items() if len(refs) >= 2)
+    return frozenset(fixed_blocks), cross_study, frozenset(confirmed_pairs)
+
+
+def _classify_vdjdb_biology(
+    *,
+    method_norm: str,
+    verif_norm: str,
+    ref_raw: str,
+    singlecell_raw: str,
+    sequencing_raw: str,
+    pdb_id: str,
+    is_fixed_chain: bool,
+) -> tuple[str, str, str, str, str, str, str, str]:
+    """Classify one VDJdb record into strictly orthogonal immunological axes (#1781, #1786).
+
+    Returns ``(processing_pathway, delivery_mode, assay_preparation, assay_detector,
+    assay_family, receptor_origin, pmhc_presentation_format, verification_assay)``.
+    """
+    rlow = ref_raw.strip().lower()
+    sc_yes = singlecell_raw.strip().lower() == "yes"
+    seq_low = sequencing_raw.strip().lower()
+
+    # 1. TCR source type (how the effector clone/library was generated)
+    if "phage" in method_norm:
+        tcr_source = "phage_display_library"
+    elif "yamtad" in method_norm or "yeast" in method_norm:
+        tcr_source = "yeast_display_library"
+    elif is_fixed_chain:
+        tcr_source = "fixed_chain_library"
+    elif sc_yes:
+        tcr_source = "endogenous_single_cell_paired"
+    else:
+        tcr_source = "endogenous_clone_or_bulk_paired"
+
+    # 2. Antigen processing pathway, pMHC presentation format, delivery, prep, detector, assay_family
+    if "phage" in method_norm:
+        pw = "preformed_pmhc"
+        deliv = "recombinant_pmhc"
+        prep = "phage_display"
+        det = "phage_bead_panning"
+        afam = "phage_display_tcr"
+        pmhc_fmt = "immobilized_recombinant_pmhc"
+    elif "yamtad" in method_norm or "yeast" in method_norm:
+        pw = "covalent_sct_display"
+        deliv = "single_chain_trimer"
+        prep = "yeast_display"
+        det = "yeast_sct_selection"
+        afam = "yeast_display_pmhc_tcr"
+        pmhc_fmt = "yeast_sct_pmhc"
+    elif "dextramer-umi" in method_norm or _VDJDB_10X_APPNOTE_SUBSTR in rlow:
+        pw = "preformed_pmhc"
+        deliv = "preformed_pmhc_multimer"
+        prep = "purified"
+        det = "dextramer_umi_sequencing"
+        afam = "pmhc_dextramer_umi"
+        pmhc_fmt = "pmhc_barcoded_multimer_pool"
+    elif "dextramer" in method_norm:
+        pw = "preformed_pmhc"
+        deliv = "preformed_pmhc_multimer"
+        prep = "purified"
+        det = "flow_cytometry_sorting"
+        afam = "pmhc_dextramer_sort"
+        pmhc_fmt = "pmhc_dextramer"
+    elif "tetramer" in method_norm:
+        pw = "preformed_pmhc"
+        deliv = "preformed_pmhc_multimer"
+        prep = "purified"
+        det = "flow_cytometry_sorting"
+        afam = "pmhc_tetramer_sort"
+        pmhc_fmt = "pmhc_tetramer"
+    elif "monomer-sort" in method_norm:
+        pw = "preformed_pmhc"
+        deliv = "recombinant_pmhc"
+        prep = "purified"
+        det = "flow_cytometry_sorting"
+        afam = "pmhc_multimer"
+        pmhc_fmt = "pmhc_monomer"
+    elif any(tok in method_norm for tok in ("streptamer", "pentamer", "pelimer", "multimer")):
+        pw = "preformed_pmhc"
+        deliv = "preformed_pmhc_multimer"
+        prep = "purified"
+        det = "flow_cytometry_sorting"
+        afam = "pmhc_multimer"
+        pmhc_fmt = "pmhc_multimer_other"
+    elif "antigen-expressing" in method_norm or "t-scan" in method_norm:
+        pw = "endogenous_mhc_presentation"
+        deliv = "endogenous"
+        prep = "cellular"
+        det = "functional_target_activation"
+        afam = "antigen_target_functional"
+        pmhc_fmt = "endogenous_cellular_pmhc"
+    elif any(
+        tok in method_norm
+        for tok in (
+            "antigen-loaded",
+            "peptide-stimulation",
+            "peptide-restimulation",
+            "elispot",
+            "ifng",
+            "elisa",
+            "tnf",
+            "cd137",
+            "nfat",
+            "cultured-t-cells",
+            "ctl",
+            "limiting-dilution",
+        )
+    ):
+        pw = "exogenous_peptide_loading"
+        deliv = "exogenous_peptide"
+        prep = "cellular"
+        det = "nfat_luminescence" if "nfat" in method_norm else "functional_target_activation"
+        afam = "antigen_target_functional"
+        pmhc_fmt = "pulsed_cellular_pmhc"
+    elif "structural" in method_norm or (
+        not method_norm and ("structural" in verif_norm or pdb_id)
+    ):
+        pw = "preformed_pmhc"
+        deliv = "recombinant_pmhc"
+        prep = "purified"
+        det = "x_ray_or_cryoem"
+        afam = "structural_tcr"
+        pmhc_fmt = "structural_complex"
+    else:
+        pw = "unknown"
+        deliv = "other"
+        prep = "unknown"
+        det = (
+            "single_cell_rna_seq"
+            if "rna-seq" in seq_low
+            else (
+                "amplicon_seq"
+                if "amplicon" in seq_low
+                else ("sanger_seq" if "sanger" in seq_low else "unspecified")
+            )
+        )
+        afam = "tcr_specificity"
+        pmhc_fmt = "unspecified"
+
+    # 3. Highest-tier independent confirmation assay (explicit biology, not bare "verified")
+    if "structural" in verif_norm or pdb_id:
+        ver_assay = "structural_pdb"
+    elif "direct" in verif_norm:
+        ver_assay = "direct_biophysical"
+    elif "antigen-expressing" in verif_norm:
+        ver_assay = "functional_endogenous_targets"
+    elif "antigen-loaded" in verif_norm:
+        ver_assay = "functional_pulsed_targets"
+    elif any(tok in verif_norm for tok in ("tetramer", "dextramer", "pentamer", "multimer")):
+        ver_assay = "multimer_restain"
+    else:
+        ver_assay = "none"
+
+    return pw, deliv, prep, det, afam, tcr_source, pmhc_fmt, ver_assay
+
+
+def _build_vdjdb_evidence_criteria(
+    *,
+    method_norm: str,
+    verif_norm: str,
+    singlecell_raw: str,
+    sequencing_raw: str,
+    clonal_freq: float | None,
+    pdb_id: str,
+    cdr3fix_a: str,
+    cdr3fix_b: str,
+    is_cross_study: bool,
+    is_cross_entry_confirmed: bool,
+) -> list[str]:
+    crit: list[str] = []
+    # Primary selection / identification signals
+    if "dextramer-umi" in method_norm:
+        crit.append("primary:dextramer_umi")
+    elif "dextramer" in method_norm:
+        crit.append("primary:dextramer_sort")
+    if "tetramer" in method_norm:
+        crit.append("primary:tetramer_sort")
+    if "monomer-sort" in method_norm:
+        crit.append("primary:monomer_sort")
+    if any(tok in method_norm for tok in ("streptamer", "pentamer", "pelimer", "multimer")):
+        crit.append("primary:multimer_other")
+    if "phage" in method_norm:
+        crit.append("primary:phage_bead_panning")
+    if "yamtad" in method_norm or "yeast" in method_norm:
+        crit.append("primary:yeast_sct")
+    if "antigen-expressing" in method_norm:
+        crit.append("primary:functional_endogenous_targets")
+    if "antigen-loaded" in method_norm:
+        crit.append("primary:functional_pulsed_targets")
+    if "cultured-t-cells" in method_norm:
+        crit.append("primary:cultured_t_cells")
+    if "peptide-stimulation" in method_norm or "peptide-restimulation" in method_norm:
+        crit.append("primary:peptide_stimulation")
+    if "t-scan" in method_norm:
+        crit.append("primary:t_scan")
+    if "nfat" in method_norm:
+        crit.append("primary:nfat_reporter")
+    if "cd137" in method_norm:
+        crit.append("primary:cd137")
+    if any(tok in method_norm for tok in ("elispot", "ifng", "elisa", "tnf")):
+        crit.append("primary:cytokine_or_elispot")
+    if "limiting-dilution" in method_norm:
+        crit.append("primary:limiting_dilution_clone")
+    if "structural" in method_norm:
+        crit.append("primary:structural_pdb")
+
+    # Pairing & sequencing provenance
+    if singlecell_raw.strip().lower() == "yes":
+        crit.append("pairing:single_cell")
+    seq_norm = _normalize_vdjdb_method_tokens(sequencing_raw)
+    for tok in seq_norm.split(","):
+        if tok:
+            crit.append(f"seq:{tok.replace('-', '_')}")
+
+    # Independent secondary confirmation assays
+    if "structural" in verif_norm:
+        crit.append("confirmed:structural_pdb")
+    if "direct" in verif_norm:
+        crit.append("confirmed:direct_biophysical")
+    if "antigen-expressing" in verif_norm:
+        crit.append("confirmed:functional_endogenous_targets")
+    if "antigen-loaded" in verif_norm:
+        crit.append("confirmed:functional_pulsed_targets")
+    if any(tok in verif_norm for tok in ("tetramer", "dextramer", "pentamer", "multimer")):
+        crit.append("confirmed:multimer_restain")
+
+    # Quantitative clonal, cross-study, structural, and sequence-QC evidence
+    if clonal_freq is not None:
+        crit.append("clonal_frequency_reported")
+    if is_cross_study:
+        crit.append("cross_study_replicated")
+    if is_cross_entry_confirmed and not verif_norm and not pdb_id:
+        crit.append("cross_entry_confirmed_match")
+    if pdb_id:
+        crit.append(f"pdb:{pdb_id}")
+    if cdr3fix_a and ("'good': False" in cdr3fix_a or '"good": false' in cdr3fix_a):
+        crit.append("qc:cdr3fix_alpha_failed")
+    if cdr3fix_b and ("'good': False" in cdr3fix_b or '"good": false' in cdr3fix_b):
+        crit.append("qc:cdr3fix_beta_failed")
+    if (cdr3fix_a and ("'fixNeeded': True" in cdr3fix_a or '"fixNeeded": true' in cdr3fix_a)) or (
+        cdr3fix_b and ("'fixNeeded': True" in cdr3fix_b or '"fixNeeded": true' in cdr3fix_b)
+    ):
+        crit.append("qc:cdr3fix_modified")
+
+    return sorted(dict.fromkeys(crit))
+
+
+def _parse_vdjdb_reference(
+    ref_raw: str, pmid_to_year: Mapping[int, int]
+) -> tuple[int | None, str, int | None]:
+    ref = ref_raw.strip()
+    pmid: int | None = None
+    m = re.search(r"PMID:(\d+)", ref, flags=re.IGNORECASE)
+    if m:
+        pmid = parse_pmid(m.group(1))
+    if pmid is not None:
+        return pmid, f"pmid:{pmid}", pmid_to_year.get(pmid)
+    if not ref:
+        return None, "vdjdb:unspecified", None
+    yr: int | None = None
+    if _VDJDB_10X_APPNOTE_SUBSTR in ref.lower():
+        yr = 2019
+    else:
+        yr = _extract_year_from_text(ref)
+        if yr is None:
+            m_pat = re.search(r"\b(?:US|WO|EP)(19[89]\d|20[0-2]\d)\d{4,}", ref)
+            if m_pat:
+                yr = int(m_pat.group(1))
+    clean_ref = re.sub(r"^https?://", "", ref).rstrip("/#")
+    return None, f"vdjdb_ref:{clean_ref}", yr
+
+
+_STANDARD_CODON_TABLE: dict[str, str] = {
+    "TTT": "F",
+    "TTC": "F",
+    "TTA": "L",
+    "TTG": "L",
+    "CTT": "L",
+    "CTC": "L",
+    "CTA": "L",
+    "CTG": "L",
+    "ATT": "I",
+    "ATC": "I",
+    "ATA": "I",
+    "ATG": "M",
+    "GTT": "V",
+    "GTC": "V",
+    "GTA": "V",
+    "GTG": "V",
+    "TCT": "S",
+    "TCC": "S",
+    "TCA": "S",
+    "TCG": "S",
+    "AGT": "S",
+    "AGC": "S",
+    "CCT": "P",
+    "CCC": "P",
+    "CCA": "P",
+    "CCG": "P",
+    "ACT": "T",
+    "ACC": "T",
+    "ACA": "T",
+    "ACG": "T",
+    "GCT": "A",
+    "GCC": "A",
+    "GCA": "A",
+    "GCG": "A",
+    "TAT": "Y",
+    "TAC": "Y",
+    "TAA": "*",
+    "TAG": "*",
+    "CAT": "H",
+    "CAC": "H",
+    "CAA": "Q",
+    "CAG": "Q",
+    "AAT": "N",
+    "AAC": "N",
+    "AAA": "K",
+    "AAG": "K",
+    "GAT": "D",
+    "GAC": "D",
+    "GAA": "E",
+    "GAG": "E",
+    "TGT": "C",
+    "TGC": "C",
+    "TGA": "*",
+    "TGG": "W",
+    "CGT": "R",
+    "CGC": "R",
+    "CGA": "R",
+    "CGG": "R",
+    "AGA": "R",
+    "AGG": "R",
+    "GGT": "G",
+    "GGC": "G",
+    "GGA": "G",
+    "GGG": "G",
+}
+_IMGT_J_FR4_RE1 = re.compile(r"([FWCLIVY])([GA].GT[A-Z]{5,9})$")
+_IMGT_J_FR4_RE2 = re.compile(r"([FWCL])([GA].G[A-Z]{6,10})$")
+
+
+def _translate_imgt_gapped_v(nt_seq: str, frame: int) -> str:
+    s = nt_seq.upper().replace("\n", "").replace(" ", "")
+    offset = max(0, frame - 1)
+    out: list[str] = []
+    for i in range(offset, len(s) - 2, 3):
+        codon = s[i : i + 3]
+        if codon == "...":
+            out.append(".")
+        elif "." in codon or len(codon) < 3:
+            out.append("X")
+        else:
+            out.append(_STANDARD_CODON_TABLE.get(codon, "X"))
+    return "".join(out)
+
+
+def _translate_imgt_ungapped_j(nt_seq: str, frame: int) -> str:
+    s = nt_seq.upper().replace(".", "").replace("\n", "").replace(" ", "")
+    offset = max(0, frame - 1)
+    return "".join(
+        _STANDARD_CODON_TABLE.get(s[i : i + 3], "X") for i in range(offset, len(s) - 2, 3)
+    )
+
+
+def _canonicalize_imgt_species_dir(sp_dir: str) -> tuple[str, bool] | None:
+    """Map an IMGT reference folder name to ``(canonical_species, is_strain_fallback)``."""
+    raw = sp_dir.strip()
+    if not raw or raw.lower() == "nonhuman_primates":
+        return None
+    if raw.startswith("Mus_musculus_"):
+        return "Mus musculus", True
+    if raw.startswith("Homo_sapiens_"):
+        return "Homo sapiens", True
+    return raw.replace("_", " "), False
+
+
+class ImgtTcrGermlineCatalog:
+    """Cross-species IMGT/V-QUEST germline V/J catalog for full TCR V-domain reconstruction (#1781, #1786).
+
+    Loads IMGT-gapped ``TRAV``/``TRBV`` and ``TRAJ``/``TRBJ`` FASTA tables across all vertebrate
+    species in ``IMGT_V-QUEST_reference_directory.zip`` (or an unpacked directory), extracting
+    exact pre-Cys104 V prefixes (FR1-CDR1-FR2-CDR2-FR3) and post-118 J suffixes (FR4).
+    """
+
+    def __init__(self, source_path: Path | str) -> None:
+        self.source_path = Path(source_path)
+        self.source_sha256: str = (
+            file_sha256(self.source_path) if self.source_path.is_file() else ""
+        )
+        # (species, allele) -> (prefix_before_104, c104_aa, functionality, is_strain_fallback)
+        self._v_alleles: dict[tuple[str, str], tuple[str, str, str, bool]] = {}
+        self._v_genes: dict[tuple[str, str], tuple[str, str, str, bool, bool]] = {}
+        # (species, allele) -> (suffix_after_118, j118_aa, functionality, is_strain_fallback)
+        self._j_alleles: dict[tuple[str, str], tuple[str, str, str, bool]] = {}
+        self._j_genes: dict[tuple[str, str], tuple[str, str, str, bool, bool]] = {}
+        self._species_loaded: set[str] = set()
+        self._load()
+
+    @property
+    def species(self) -> tuple[str, ...]:
+        return tuple(sorted(self._species_loaded))
+
+    def _iter_tr_fastas(self) -> Iterator[tuple[str, str, str]]:
+        """Yield ``(species_dir, locus, fasta_text)`` across all TR loci."""
+        wanted_loci = {"TRAV", "TRAJ", "TRBV", "TRBJ"}
+        if self.source_path.is_dir():
+            for path in sorted(self.source_path.rglob("*.fasta")):
+                locus = path.stem.upper()
+                if locus not in wanted_loci or path.parent.name.upper() != "TR":
+                    continue
+                yield (
+                    path.parent.parent.name,
+                    locus,
+                    path.read_text(encoding="utf-8", errors="replace"),
+                )
+            return
+        with zipfile.ZipFile(self.source_path) as zf:
+            for member in sorted(zf.namelist()):
+                if not member.endswith(".fasta"):
+                    continue
+                parts = member.strip("/").split("/")
+                if len(parts) < 3 or parts[-2].upper() != "TR":
+                    continue
+                locus = Path(parts[-1]).stem.upper()
+                if locus not in wanted_loci:
+                    continue
+                yield parts[-3], locus, zf.read(member).decode("utf-8", errors="replace")
+
+    def _parse_fasta_records(self, text: str) -> Iterator[tuple[str, str]]:
+        hdr: str | None = None
+        seq_parts: list[str] = []
+        for line in text.splitlines():
+            if line.startswith(">"):
+                if hdr is not None:
+                    yield hdr, "".join(seq_parts)
+                hdr = line[1:]
+                seq_parts = []
+            elif hdr is not None:
+                seq_parts.append(line.strip())
+        if hdr is not None:
+            yield hdr, "".join(seq_parts)
+
+    def _load(self) -> None:
+        # Process primary species folders before strain fallbacks (e.g. Mus_musculus before C57BL6J).
+        entries: list[tuple[bool, str, str, str]] = []
+        for sp_dir, locus, text in self._iter_tr_fastas():
+            canon = _canonicalize_imgt_species_dir(sp_dir)
+            if canon is None:
+                continue
+            sp_name, is_strain = canon
+            entries.append((is_strain, sp_name, locus, text))
+        entries.sort(key=lambda x: (x[0], x[1], x[2]))
+
+        for is_strain, sp_name, locus, text in entries:
+            self._species_loaded.add(sp_name)
+            is_v = locus in {"TRAV", "TRBV"}
+            for hdr, nt_seq in self._parse_fasta_records(text):
+                fields = hdr.split("|")
+                if len(fields) < 8:
+                    continue
+                allele = fields[1].strip()
+                func = fields[3].strip()
+                if not allele:
+                    continue
+                try:
+                    frame = int(fields[7].strip())
+                except ValueError:
+                    frame = 1
+                gene = allele.split("*", 1)[0]
+                is_01 = allele.endswith("*01")
+                if is_v:
+                    ga = _translate_imgt_gapped_v(nt_seq, frame)
+                    if len(ga) < 104:
+                        continue
+                    pref = ga[:103].replace(".", "")
+                    c104 = ga[103]
+                    if not pref or "*" in pref or "X" in pref:
+                        continue
+                    cur = self._v_alleles.get((sp_name, allele))
+                    if cur is None or (cur[3] and not is_strain) or (cur[2] != "F" and func == "F"):
+                        self._v_alleles[(sp_name, allele)] = (pref, c104, func, is_strain)
+                    cur_g = self._v_genes.get((sp_name, gene))
+                    if cur_g is None or (
+                        not is_strain
+                        and (
+                            cur_g[3]
+                            or (is_01 and not cur_g[4])
+                            or (func == "F" and cur_g[2] != "F")
+                        )
+                    ):
+                        self._v_genes[(sp_name, gene)] = (pref, c104, func, is_strain, is_01)
+                else:
+                    aa = _translate_imgt_ungapped_j(nt_seq, frame)
+                    mt = _IMGT_J_FR4_RE1.search(aa) or _IMGT_J_FR4_RE2.search(aa)
+                    if mt is None:
+                        continue
+                    j118, suff = mt.group(1), mt.group(2)
+                    if not suff or "*" in suff or "X" in suff:
+                        continue
+                    cur = self._j_alleles.get((sp_name, allele))
+                    if cur is None or (cur[3] and not is_strain) or (cur[2] != "F" and func == "F"):
+                        self._j_alleles[(sp_name, allele)] = (suff, j118, func, is_strain)
+                    cur_g = self._j_genes.get((sp_name, gene))
+                    if cur_g is None or (
+                        not is_strain
+                        and (
+                            cur_g[3]
+                            or (is_01 and not cur_g[4])
+                            or (func == "F" and cur_g[2] != "F")
+                        )
+                    ):
+                        self._j_genes[(sp_name, gene)] = (suff, j118, func, is_strain, is_01)
+
+    def _resolve_v(self, species: str, v_tok: str) -> tuple[str, str] | None:
+        tok = v_tok.strip()
+        if not tok:
+            return None
+        hit = self._v_alleles.get((species, tok))
+        if hit is not None:
+            return hit[0], hit[1]
+        gene = tok.split("*", 1)[0]
+        ghit = self._v_genes.get((species, gene))
+        return (ghit[0], ghit[1]) if ghit is not None else None
+
+    def _resolve_j(self, species: str, j_tok: str) -> tuple[str, str] | None:
+        tok = j_tok.strip()
+        if not tok:
+            return None
+        hit = self._j_alleles.get((species, tok))
+        if hit is not None:
+            return hit[0], hit[1]
+        gene = tok.split("*", 1)[0]
+        ghit = self._j_genes.get((species, gene))
+        return (ghit[0], ghit[1]) if ghit is not None else None
+
+    def reconstruct_chain(
+        self, species: str, v_allele: str, cdr3: str, j_allele: str
+    ) -> str | None:
+        """Stitch ``FR1-CDR1-FR2-CDR2-FR3-CDR3-FR4`` when V, J, and IMGT anchors are valid."""
+        c = cdr3.strip().upper()
+        if len(c) < 6 or not _CANONICAL_AA_RE.match(c):
+            return None
+        v_hit = self._resolve_v(species, v_allele)
+        j_hit = self._resolve_j(species, j_allele)
+        if v_hit is None or j_hit is None:
+            return None
+        v_pref, v_c104 = v_hit
+        j_suff, j_118 = j_hit
+        if c[0] not in ("C", v_c104) or c[-1] not in ("F", "W", j_118):
+            return None
+        return f"{v_pref}{c}{j_suff}"
+
+
+def _stream_vdjdb_to_receptor(
+    *,
+    vdjdb_path: Path | None,
+    tcr_germline: ImgtTcrGermlineCatalog | None = None,
+    writer: _FactParquetWriter,
+    samples: SampleRegistry,
+    mhc_builder: MhcCatalogBuilder,
+    pmid_to_year: Mapping[int, int],
+    overlap_index: _BenchmarkOverlapIndex,
+    obs_counter: itertools.count[int],
+    peptides_by_species: dict[str, set[str]],
+    ptm_cache: dict[tuple[str, str], str],
+    require_paired: bool = True,
+    min_cdr3_len: int = 6,
+) -> tuple[int, int]:
+    """Stream paired TCR alpha/beta-pMHC records from VDJdb into ``receptor_assays`` (#1781, #1786).
+
+    By default (``require_paired=True``), only records with both canonical 20-AA
+    ``cdr3.alpha`` and ``cdr3.beta`` sequences of length >= ``min_cdr3_len`` are
+    emitted so single-chain positive-only repertoire clones never leak into
+    binary T-cell immunogenicity streams. When ``tcr_germline`` is supplied, paired
+    rows with valid V/J alleles and IMGT 104/118 anchors are stitched into full
+    ~110-120 AA V-domains (``tcr_sequence_provenance="reconstructed_from_vj_cdr3"``)
+    while preserving raw CDR3s in ``tcr_cdr3_alpha`` / ``tcr_cdr3_beta``.
+    """
+    if vdjdb_path is None or not vdjdb_path.is_file():
+        return 0, 0
+
+    fixed_chain_blocks, cross_study_pairs, confirmed_pairs = _prescan_vdjdb_metadata(
+        vdjdb_path, min_cdr3_len=min_cdr3_len
+    )
+    allele_cache: dict[tuple[str, str, str], tuple[list[int], str, str]] = {}
+    ref_cache: dict[str, tuple[int | None, str, int | None]] = {}
+    origin_cache: dict[tuple[str, str], str] = {}
+    chain_recon_cache: dict[tuple[str, str, str, str], str | None] = {}
+    n_emitted = 0
+    n_reconstructed = 0
+    chunk_size = 50_000
+
+    buf: dict[str, list[Any]] = defaultdict(list)
+
+    def _flush() -> None:
+        nonlocal n_emitted
+        m = len(buf["obs_id"])
+        if m == 0:
+            return
+        peps_chunk = buf["peptide"]
+        ov_flags = overlap_index.flags_for_list(peps_chunk)
+        tbl = pa.Table.from_arrays(
+            [
+                pa.array(buf["obs_id"], type=pa.int64()),
+                pa.array(buf["sample_id"], type=pa.int32()),
+                pa.array(peps_chunk, type=pa.string()),
+                pa.array(buf["peptide_proforma"], type=pa.string()),
+                pa.array([""] * m, type=pa.string()),
+                pa.array(buf["mhc_ids"], type=pa.list_(pa.int32())),
+                pa.array(buf["source_record_id"], type=pa.string()),
+                pa.array(ov_flags, type=pa.list_(pa.string())),
+                pa.array(buf["receptor_family"], type=pa.string()),
+                pa.array(buf["coreceptor"], type=pa.string()),
+                pa.array(buf["receptor_gene"], type=pa.string()),
+                pa.array(buf["assay_family"], type=pa.string()),
+                pa.array(buf["in_vivo_exposure"], type=pa.string()),
+                pa.array([""] * m, type=pa.string()),
+                pa.array(buf["antigen_origin"], type=pa.string()),
+                pa.array(buf["effector_tcr_name"], type=pa.string()),
+                pa.array(buf["tcr_alpha"], type=pa.string()),
+                pa.array(buf["tcr_beta"], type=pa.string()),
+                pa.array(buf["tcr_cdr3_alpha"], type=pa.string()),
+                pa.array(buf["tcr_cdr3_beta"], type=pa.string()),
+                pa.array(buf["tcr_sequence_provenance"], type=pa.string()),
+                pa.array(buf["receptor_origin"], type=pa.string()),
+                pa.array(buf["pmhc_presentation_format"], type=pa.string()),
+                pa.array(buf["verification_assay"], type=pa.string()),
+                pa.array(buf["curation_confidence_tier"], type=pa.string()),
+                pa.array(buf["evidence_criteria"], type=pa.list_(pa.string())),
+                pa.array(buf["clonal_frequency"], type=pa.float32()),
+                pa.array(buf["host_mhc_genotype"], type=pa.string()),
+                pa.array(["tcr_binding"] * m, type=pa.string()),
+                pa.array([1.0] * m, type=pa.float64()),
+                pa.array(["="] * m, type=pa.string()),
+                pa.array(["binary"] * m, type=pa.string()),
+                pa.nulls(m, type=pa.int32()),
+                pa.nulls(m, type=pa.int32()),
+            ],
+            schema=RECEPTOR_ASSAYS_SCHEMA,
+        )
+        writer.write(tbl)
+        n_emitted += m
+        buf.clear()
+
+    with _open_vdjdb_lines(vdjdb_path) as lines:
+        header_line = next(lines, None)
+        if header_line is None:
+            return 0, 0
+        hdr = header_line.rstrip("\r\n").split("\t")
+        idx = {col: i for i, col in enumerate(hdr)}
+        required_cols = ("cdr3.alpha", "cdr3.beta", "antigen.epitope", "mhc.a")
+        if any(c not in idx for c in required_cols):
+            raise ValueError(f"VDJdb table {vdjdb_path} missing required columns: {required_cols}")
+        n_hdr = len(hdr)
+
+        def _col(parts: list[str], name: str) -> str:
+            ci = idx.get(name)
+            return parts[ci].strip() if ci is not None and ci < len(parts) else ""
+
+        for row_num, line in enumerate(lines, start=1):
+            parts = line.rstrip("\r\n").split("\t")
+            if len(parts) < n_hdr:
+                continue
+            pep = _col(parts, "antigen.epitope").upper()
+            if len(pep) < 5 or not _CANONICAL_AA_RE.match(pep):
+                continue
+
+            ta = _col(parts, "cdr3.alpha").upper()
+            tb = _col(parts, "cdr3.beta").upper()
+            ta_ok = len(ta) >= min_cdr3_len and bool(_CANONICAL_AA_RE.match(ta))
+            tb_ok = len(tb) >= min_cdr3_len and bool(_CANONICAL_AA_RE.match(tb))
+            if require_paired:
+                if not (ta_ok and tb_ok):
+                    continue
+            elif not (ta_ok or tb_ok):
+                continue
+
+            mhc_cls_raw = _col(parts, "mhc.class")
+            mhc_a = _col(parts, "mhc.a")
+            mhc_b = _col(parts, "mhc.b")
+            akey = (mhc_cls_raw, mhc_a, mhc_b)
+            res = allele_cache.get(akey)
+            if res is None:
+                cands = _vdjdb_mhc_candidate_tokens(mhc_cls_raw, mhc_a, mhc_b)
+                mids: list[int] = []
+                res_stat = "unresolved_excluded"
+                cat_cls = ""
+                for tok in cands:
+                    mids, res_stat, cat_cls = mhc_builder.resolve_allele_set(
+                        tok, is_untyped_modality=False
+                    )
+                    if mids:
+                        break
+                res = (mids, res_stat, cat_cls)
+                allele_cache[akey] = res
+            mids, res_stat, cat_cls = res
+            mhc_cls = cat_cls or _normalize_mhc_class(mhc_cls_raw)
+
+            subset_up = _col(parts, "meta.cell.subset").upper()
+            if "CD8" in subset_up and "CD4" not in subset_up:
+                corec = "CD8"
+            elif "CD4" in subset_up and "CD8" not in subset_up:
+                corec = "CD4"
+            elif mhc_cls == "I":
+                corec = "CD8"
+            elif mhc_cls == "II":
+                corec = "CD4"
+            else:
+                corec = ""
+            rfam = "tcr_cd8" if corec == "CD8" else ("tcr_cd4" if corec == "CD4" else "tcr")
+
+            sp = _normalize_vdjdb_species(_col(parts, "species"))
+            ant_sp_raw = _col(parts, "antigen.species")
+            ant_sp = _normalize_vdjdb_species(ant_sp_raw) if ant_sp_raw else ""
+            okey = (ant_sp, sp)
+            ant_origin = origin_cache.get(okey)
+            if ant_origin is None:
+                ant_origin, _ = classify_antigen_origin(
+                    epitope_source_organism=ant_sp,
+                    host_species=sp,
+                )
+                origin_cache[okey] = ant_origin
+
+            ref_raw = _col(parts, "reference.id")
+            r_info = ref_cache.get(ref_raw)
+            if r_info is None:
+                r_info = _parse_vdjdb_reference(ref_raw, pmid_to_year)
+                ref_cache[ref_raw] = r_info
+            pm, study_id, yr = r_info
+
+            method_raw = _col(parts, "method.identification")
+            verif_raw = _col(parts, "method.verification")
+            singlecell_raw = _col(parts, "method.singlecell")
+            sequencing_raw = _col(parts, "method.sequencing")
+            meta_study_id = _col(parts, "meta.study.id")
+            pdb_id = _col(parts, "meta.structure.id")
+            score_tok = _col(parts, "vdjdb.score")
+            clonal_freq = _parse_vdjdb_frequency(_col(parts, "method.frequency"))
+            exposure = _classify_vdjdb_cohort_exposure(_col(parts, "meta.subject.cohort"))
+
+            method_norm = _normalize_vdjdb_method_tokens(method_raw)
+            verif_norm = _normalize_vdjdb_method_tokens(verif_raw)
+            is_fixed_chain = (ref_raw, meta_study_id) in fixed_chain_blocks
+            (
+                pathway,
+                deliv,
+                prep,
+                det_val,
+                afam,
+                tcr_src_type,
+                pmhc_fmt,
+                ver_assay,
+            ) = _classify_vdjdb_biology(
+                method_norm=method_norm,
+                verif_norm=verif_norm,
+                ref_raw=ref_raw,
+                singlecell_raw=singlecell_raw,
+                sequencing_raw=sequencing_raw,
+                pdb_id=pdb_id,
+                is_fixed_chain=is_fixed_chain,
+            )
+
+            mech_val = method_norm or ("structural" if pdb_id else "unspecified")
+            curation_tier = f"vdjdb_score_{score_tok}" if score_tok in {"0", "1", "2", "3"} else ""
+            tissue_val = _col(parts, "meta.tissue")
+            skey = (
+                f"vdjdb:{study_id}:{sp}:{mhc_cls}:{pathway}:{prep}:{deliv}:"
+                f"{mech_val}:{det_val}:{tissue_val}:{res_stat}"
+            )
+            sid = samples.lookup(skey)
+            if sid is None:
+                spec_tags = [f"tissue:{tissue_val.lower()}"] if tissue_val else []
+                sid = samples.get_or_add(
+                    skey,
+                    study_id=study_id,
+                    dataset_id="vdjdb",
+                    pmid=pm,
+                    reference_year=yr,
+                    species_apc=sp,
+                    species_mhc=sp,
+                    species_antigen=ant_sp,
+                    source_tissue=tissue_val,
+                    mhc_ids=[],
+                    mhc_class=mhc_cls,
+                    mhc_resolution_status=res_stat,
+                    specimen_context=spec_tags,
+                    processing_pathway=pathway,
+                    assay_preparation=prep,
+                    assay_mechanism=mech_val,
+                    assay_detector=det_val,
+                    delivery_mode=deliv,
+                )
+
+            v_a, j_a = _col(parts, "v.alpha"), _col(parts, "j.alpha")
+            v_b, d_b, j_b = _col(parts, "v.beta"), _col(parts, "d.beta"), _col(parts, "j.beta")
+            alpha_seg = ";".join(x for x in (v_a, j_a) if x)
+            beta_seg = ";".join(x for x in (v_b, d_b, j_b) if x)
+            rgene_parts: list[str] = []
+            if alpha_seg:
+                rgene_parts.append(f"TRA:{alpha_seg}")
+            if beta_seg:
+                rgene_parts.append(f"TRB:{beta_seg}")
+            rgene = "|".join(rgene_parts)
+
+            tcr_hash = _col(parts, "TCR_hash")
+            tcr_k = tcr_hash or f"{ta}|{tb}"
+            pkey = (tcr_k, pep)
+            ev_criteria = _build_vdjdb_evidence_criteria(
+                method_norm=method_norm,
+                verif_norm=verif_norm,
+                singlecell_raw=singlecell_raw,
+                sequencing_raw=sequencing_raw,
+                clonal_freq=clonal_freq,
+                pdb_id=pdb_id,
+                cdr3fix_a=_col(parts, "cdr3fix.alpha"),
+                cdr3fix_b=_col(parts, "cdr3fix.beta"),
+                is_cross_study=pkey in cross_study_pairs,
+                is_cross_entry_confirmed=pkey in confirmed_pairs,
+            )
+
+            src_rec = (
+                f"vdjdb:{row_num}:score{score_tok}:{tcr_hash}"
+                if tcr_hash
+                else f"vdjdb:{row_num}:score{score_tok}"
+            )
+
+            oid = next(obs_counter)
+            buf["obs_id"].append(oid)
+            buf["sample_id"].append(sid)
+            buf["peptide"].append(pep)
+            buf["peptide_proforma"].append(_resolve_proforma_cached(pep, "", ptm_cache))
+            buf["mhc_ids"].append(mids)
+            buf["source_record_id"].append(src_rec)
+            buf["receptor_family"].append(rfam)
+            buf["coreceptor"].append(corec)
+            buf["receptor_gene"].append(rgene)
+            buf["assay_family"].append(afam)
+            buf["in_vivo_exposure"].append(exposure)
+            buf["antigen_origin"].append(ant_origin)
+            buf["effector_tcr_name"].append(_col(parts, "meta.clone.id"))
+            full_a: str | None = None
+            full_b: str | None = None
+            if tcr_germline is not None and ta_ok and tb_ok:
+                ka = (sp, v_a, ta, j_a)
+                if ka not in chain_recon_cache:
+                    chain_recon_cache[ka] = tcr_germline.reconstruct_chain(sp, v_a, ta, j_a)
+                full_a = chain_recon_cache[ka]
+                if full_a is not None:
+                    kb = (sp, v_b, tb, j_b)
+                    if kb not in chain_recon_cache:
+                        chain_recon_cache[kb] = tcr_germline.reconstruct_chain(sp, v_b, tb, j_b)
+                    full_b = chain_recon_cache[kb]
+            if full_a is not None and full_b is not None:
+                tcr_a_out, tcr_b_out = full_a, full_b
+                tcr_prov = "reconstructed_from_vj_cdr3"
+                n_reconstructed += 1
+            else:
+                tcr_a_out = ta if ta_ok else ""
+                tcr_b_out = tb if tb_ok else ""
+                tcr_prov = "cdr3_vj_only"
+
+            buf["tcr_alpha"].append(tcr_a_out)
+            buf["tcr_beta"].append(tcr_b_out)
+            buf["tcr_cdr3_alpha"].append(ta if ta_ok else "")
+            buf["tcr_cdr3_beta"].append(tb if tb_ok else "")
+            buf["tcr_sequence_provenance"].append(tcr_prov)
+            buf["receptor_origin"].append(tcr_src_type)
+            buf["pmhc_presentation_format"].append(pmhc_fmt)
+            buf["verification_assay"].append(ver_assay)
+            buf["curation_confidence_tier"].append(curation_tier)
+            buf["evidence_criteria"].append(ev_criteria)
+            buf["clonal_frequency"].append(clonal_freq)
+            buf["host_mhc_genotype"].append(_col(parts, "meta.donor.MHC"))
+            _record_peptide_species(
+                peptides_by_species, pep, ant_sp or ant_sp_raw, samples.row(sid)
+            )
+
+            if len(buf["obs_id"]) >= chunk_size:
+                _flush()
+
+    _flush()
+    return n_emitted, n_reconstructed
 
 
 # ── Contrasts Builder (Integer FKs into ``samples`` and Observation Tables) ──
@@ -3940,6 +5465,9 @@ def build_v2_release(
     quantitative_ms_path: Path | str | None = None,
     processing_assays_path: Path | str | None = None,
     tcell_path: Path | str | None = None,
+    vdjdb_path: Path | str | None = None,
+    tcr_germline_path: Path | str | None = None,
+    pmid_years_path: Path | str | None = None,
     proteome_sources: Sequence[ProteomeSourceSpec] | None = None,
     ensembl_releases: Sequence[int] = (112,),
     hpa_path: Path | str | None = None,
@@ -3996,6 +5524,34 @@ def build_v2_release(
         if cand.is_file():
             resolved_tcell = cand
 
+    resolved_vdjdb: Path | None = Path(vdjdb_path) if vdjdb_path is not None else None
+    if resolved_vdjdb is None and bundle_dir is None:
+        resolved_vdjdb = _registered_asset_path("vdjdb")
+
+    resolved_tcr_germline: Path | None = (
+        Path(tcr_germline_path) if tcr_germline_path is not None else None
+    )
+    if resolved_tcr_germline is None and bundle_dir is None:
+        resolved_tcr_germline = _registered_asset_path("imgt_vquest_tcr_germline")
+    tcr_germline_catalog: ImgtTcrGermlineCatalog | None = (
+        ImgtTcrGermlineCatalog(resolved_tcr_germline)
+        if resolved_tcr_germline is not None and resolved_tcr_germline.exists()
+        else None
+    )
+    if tcr_germline_catalog is not None:
+        _log(
+            f"tcr germline catalog: {len(tcr_germline_catalog.species)} species loaded from "
+            f"{tcr_germline_catalog.source_path.name}"
+        )
+
+    resolved_pmid_years: Path | None = (
+        Path(pmid_years_path) if pmid_years_path is not None else None
+    )
+    if resolved_pmid_years is None and bundle_dir is None:
+        cand = _downloads.data_dir() / "pmid_years.json"
+        if cand.is_file():
+            resolved_pmid_years = cand
+
     # 1. Pre-resolve MHC catalog once across all sources.
     ts = time.perf_counter()
     mhc_builder, mhc_table = _build_mhc_catalog(
@@ -4003,6 +5559,7 @@ def build_v2_release(
         quantitative_ms_path=resolved_qms,
         processing_assays_path=resolved_pa,
         tcell_path=resolved_tcell,
+        vdjdb_path=resolved_vdjdb,
         mhc_catalog=mhc_catalog,
     )
     timings["mhc_catalog_s"] = round(time.perf_counter() - ts, 2)
@@ -4021,7 +5578,7 @@ def build_v2_release(
 
     # 3. Build reference-year map, external benchmark overlap index, and sample registry.
     ts = time.perf_counter()
-    pmid_to_year = _build_pmid_year_map(resolved_bundle)
+    pmid_to_year = _build_pmid_year_map(resolved_bundle, pmid_years_path=resolved_pmid_years)
     binding_path = (resolved_bundle / "binding.parquet") if resolved_bundle is not None else None
     overlap_index = _BenchmarkOverlapIndex(binding_path)
     samples = SampleRegistry(
@@ -4214,6 +5771,25 @@ def build_v2_release(
         timings["tcell_s"] = round(time.perf_counter() - ts, 2)
         _log(f"streamed tcell_immunogenicity: {n_tcell:,} rows ({timings['tcell_s']:.2f}s)")
 
+        ts = time.perf_counter()
+        n_vdjdb, n_vdjdb_recon = _stream_vdjdb_to_receptor(
+            vdjdb_path=resolved_vdjdb,
+            tcr_germline=tcr_germline_catalog,
+            writer=receptor_writer,
+            samples=samples,
+            mhc_builder=mhc_builder,
+            pmid_to_year=pmid_to_year,
+            overlap_index=overlap_index,
+            obs_counter=obs_counter,
+            peptides_by_species=peptides_by_species,
+            ptm_cache=ptm_cache,
+        )
+        timings["vdjdb_s"] = round(time.perf_counter() - ts, 2)
+        _log(
+            f"streamed vdjdb paired TCR: {n_vdjdb:,} rows "
+            f"({n_vdjdb_recon:,} full V-domain reconstructed, {timings['vdjdb_s']:.2f}s)"
+        )
+
         mhc_ms_file = mhc_ms_writer.close()
         bulk_ms_file = bulk_ms_writer.close()
         pmhc_file = pmhc_writer.close()
@@ -4277,6 +5853,20 @@ def build_v2_release(
                 "quantitative_ms_path": str(resolved_qms) if resolved_qms is not None else None,
                 "processing_assays_path": str(resolved_pa) if resolved_pa is not None else None,
                 "tcell_path": str(resolved_tcell) if resolved_tcell is not None else None,
+                "vdjdb_path": str(resolved_vdjdb) if resolved_vdjdb is not None else None,
+                "tcr_germline_path": (
+                    str(resolved_tcr_germline) if resolved_tcr_germline is not None else None
+                ),
+                "tcr_germline_sha256": (
+                    tcr_germline_catalog.source_sha256 if tcr_germline_catalog is not None else None
+                ),
+                "tcr_germline_species_count": (
+                    len(tcr_germline_catalog.species) if tcr_germline_catalog is not None else 0
+                ),
+                "vdjdb_reconstructed_v_domain_rows": n_vdjdb_recon,
+                "pmid_years_path": (
+                    str(resolved_pmid_years) if resolved_pmid_years is not None else None
+                ),
             },
             "timings_seconds": timings,
         }

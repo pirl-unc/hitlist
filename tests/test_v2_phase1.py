@@ -160,7 +160,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
             "fdr_tier": "strict_le_1pct",
             "fdr_level": "peptide",
             "specimen_context": ["cell_line"],
-            "processing_pathway": "endogenous_whole_cell",
+            "processing_pathway": "endogenous_mhc_presentation",
             "active_machinery": "constitutive_proteasome;TAP;ERAP1",
             "absent_machinery": "",
             "cytokines": "",
@@ -216,6 +216,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 mhc_ids=[],
                 mhc_class="",
                 mhc_resolution_status="untyped_mhc",
+                processing_pathway="none_non_mhc",
                 ms_scope="bulk_shotgun",
                 digestion_enzyme="Trypsin",
             ),
@@ -231,10 +232,14 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 expression_match_tier=6,
                 expression_backend="none",
                 mhc_ids=[],
+                fdr_tier="",
+                fdr_level="",
+                processing_pathway="cell_free_pmhc_loading",
                 ms_scope="",
-                assay_preparation="purified_mhc",
+                assay_preparation="purified",
                 assay_mechanism="competitive_binding",
                 assay_detector="fluorescence",
+                delivery_mode="recombinant_pmhc",
                 temperature_c=23.0,
                 ph=7.0,
             ),
@@ -448,8 +453,20 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 "effector_tcr_name": "DMF5",
                 "tcr_alpha": "CAVNFGGGKLIF",
                 "tcr_beta": "CASSLSFGTEAFF",
+                "tcr_cdr3_alpha": "CAVNFGGGKLIF",
+                "tcr_cdr3_beta": "CASSLSFGTEAFF",
+                "tcr_sequence_provenance": "cdr3_vj_only",
+                "receptor_origin": "endogenous_single_cell_paired",
+                "pmhc_presentation_format": "pmhc_tetramer",
+                "verification_assay": "functional_pulsed_targets",
+                "curation_confidence_tier": "vdjdb_score_2",
+                "evidence_criteria": [
+                    "confirmed:functional_pulsed_targets",
+                    "primary:tetramer_sort",
+                ],
+                "clonal_frequency": 0.12,
                 "host_mhc_genotype": "HLA-A*02:01",
-                "endpoint": "qualitative_response",
+                "endpoint": "tcr_binding",
                 "value": 1.0,
                 "qualifier": "=",
                 "unit": "binary",
@@ -645,6 +662,65 @@ def test_verify_release_rejects_fk_bulk_mhc_dup_obs_and_hash_tampering(tmp_path)
                 ["HeLa", "", "", ""],
                 pa.string(),
             ),
+        )
+
+    # 6. SCHEMA_VERSION = 6 immunological terminology & enum invariants (#1786).
+    from hitlist.tcell_immunogenicity import ANTIGEN_ORIGIN_VALUES as TCELL_ANTIGEN_ORIGINS
+    from hitlist.v2.schema import ANTIGEN_ORIGIN_VALUES as V2_ANTIGEN_ORIGINS
+
+    assert set(TCELL_ANTIGEN_ORIGINS) | {""} == V2_ANTIGEN_ORIGINS
+
+    # Non-MS sample (sample_id=3, ms_scope="") must not carry proteomics MS fdr_tier or fdr_level.
+    with pytest.raises(ValueError, match="strictly proteomics MS FDR"):
+        write_release(
+            tmp_path / "bad_nonms_fdr",
+            _with_sample_col(
+                "fdr_tier",
+                ["strict_le_1pct", "strict_le_1pct", "strict_le_1pct", "strict_le_1pct"],
+                pa.string(),
+            ),
+        )
+    # Non-pathway modality names are rejected in samples.processing_pathway.
+    with pytest.raises(ValueError, match=r"samples\.processing_pathway"):
+        write_release(
+            tmp_path / "bad_pathway",
+            _with_sample_col(
+                "processing_pathway",
+                [
+                    "tcr_phage_display_library",
+                    "endogenous_mhc_presentation",
+                    "none_non_mhc",
+                    "cell_free_pmhc_loading",
+                ],
+                pa.string(),
+            ),
+        )
+
+    def _with_rec_col(col: str, vals: list, typ: pa.DataType) -> dict[str, pa.Table]:
+        out = dict(base)
+        r = base["receptor_assays.parquet"]
+        out["receptor_assays.parquet"] = r.set_column(
+            r.schema.get_field_index(col), col, pa.array(vals, type=typ)
+        )
+        return out
+
+    # Primary NK receptors must never appear in coreceptor (CD8/CD4 only).
+    with pytest.raises(ValueError, match=r"receptor_assays\.coreceptor"):
+        write_release(
+            tmp_path / "bad_coreceptor",
+            _with_rec_col("coreceptor", ["NKG2A_CD94"], pa.string()),
+        )
+    # Raw species strings must never appear in canonical antigen_origin.
+    with pytest.raises(ValueError, match=r"receptor_assays\.antigen_origin"):
+        write_release(
+            tmp_path / "bad_ant_origin",
+            _with_rec_col("antigen_origin", ["InfluenzaA"], pa.string()),
+        )
+    # clonal_frequency must lie in [0.0, 1.0].
+    with pytest.raises(ValueError, match=r"receptor_assays\.clonal_frequency"):
+        write_release(
+            tmp_path / "bad_clonal_freq",
+            _with_rec_col("clonal_frequency", [1.5], pa.float32()),
         )
 
 
