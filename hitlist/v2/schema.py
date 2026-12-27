@@ -47,7 +47,7 @@ import pyarrow.parquet as pq
 pc: Any = _pa_compute
 
 FORMAT_NAME: str = "hitlist-release-v2"
-SCHEMA_VERSION: int = 2
+SCHEMA_VERSION: int = 3
 
 DIMENSION_TABLES: tuple[str, ...] = (
     "mhc.parquet",
@@ -79,6 +79,14 @@ OPTIONAL_TABLES: tuple[str, ...] = ("provenance.parquet",)
 REQUIRED_TABLES: tuple[str, ...] = (*DIMENSION_TABLES, *FACT_TABLES)
 
 SPLIT_VALUES: frozenset[str] = frozenset({"train", "validation", "test"})
+
+ALLELE_SET_COMPLETENESS_VALUES: frozenset[str] = frozenset(
+    {"complete", "pooled_or_over_diploid", "partial_subset", "untyped", ""}
+)
+
+TYPING_RESOLUTION_VALUES: frozenset[str] = frozenset(
+    {"single_allele", "multi_allele", "locus_only", "serotype_only", "class_only", ""}
+)
 
 MS_SCOPE_VALUES: frozenset[str] = frozenset(
     {"mhc_elution", "bulk_shotgun", "synthetic_library", ""}
@@ -189,10 +197,20 @@ SAMPLES_SCHEMA: pa.Schema = pa.schema(
         pa.field("source_tissue", pa.string(), nullable=False),
         pa.field("disease", pa.string(), nullable=False),
         pa.field("expression_profile_id", pa.string(), nullable=False),
-        # Host/APC MHC genotype
+        # Host/APC MHC genotype & typing provenance (#1773)
         pa.field("mhc_ids", pa.list_(pa.int32()), nullable=False),
         pa.field("mhc_class", pa.string(), nullable=False),
         pa.field("mhc_resolution_status", pa.string(), nullable=False),
+        pa.field("is_monoallelic", pa.bool_(), nullable=False),
+        pa.field("has_predicted_restriction", pa.bool_(), nullable=False),
+        pa.field("mhc_allele_set_completeness", pa.string(), nullable=False),
+        pa.field("mhc_typing_resolution", pa.string(), nullable=False),
+        pa.field("allele_pairing_status", pa.string(), nullable=False),
+        pa.field("mhc_capture_locus", pa.string(), nullable=False),
+        pa.field("capture_clone", pa.string(), nullable=False),
+        pa.field("fdr_tier", pa.string(), nullable=False),
+        pa.field("fdr_level", pa.string(), nullable=False),
+        pa.field("specimen_context", pa.list_(pa.string()), nullable=False),
         # APC machinery & perturbation
         pa.field("processing_pathway", pa.string(), nullable=False),
         pa.field("active_machinery", pa.string(), nullable=False),
@@ -246,6 +264,9 @@ MS_PEPTIDES_SCHEMA: pa.Schema = pa.schema(
         *_COMMON_OBS_FIELDS,
         pa.field("is_primary_precursor", pa.bool_(), nullable=False),
         pa.field("detected", pa.bool_(), nullable=False),
+        pa.field("is_predicted_restriction", pa.bool_(), nullable=False),
+        pa.field("is_potential_contaminant", pa.bool_(), nullable=False),
+        pa.field("ms_id_evidence", pa.string(), nullable=False),
         pa.field("ms_confidence_tier", pa.string(), nullable=False),
         pa.field("n_psms", pa.int32(), nullable=True),
         pa.field("qvalue", pa.float32(), nullable=True),
@@ -608,7 +629,14 @@ def verify_release_dir(
 
         samples_tbl = pq.read_table(
             root / "samples.parquet",
-            columns=["sample_id", "mhc_ids", "split", "expression_profile_id"],
+            columns=[
+                "sample_id",
+                "mhc_ids",
+                "split",
+                "expression_profile_id",
+                "mhc_allele_set_completeness",
+                "mhc_typing_resolution",
+            ],
         )
         _check_expression_profiles(root, samples_tbl)
         sample_ids = np.sort(samples_tbl.column("sample_id").to_numpy(zero_copy_only=False))
@@ -618,6 +646,22 @@ def verify_release_dir(
         bad_splits = set(samples_tbl.column("split").to_pylist()) - SPLIT_VALUES
         if bad_splits:
             raise ValueError(f"samples.split contains invalid value(s): {sorted(bad_splits)}")
+        bad_comp = (
+            set(pc.unique(samples_tbl.column("mhc_allele_set_completeness")).to_pylist())
+            - ALLELE_SET_COMPLETENESS_VALUES
+        )
+        if bad_comp:
+            raise ValueError(
+                f"samples.mhc_allele_set_completeness contains invalid value(s): {sorted(bad_comp)}"
+            )
+        bad_res = (
+            set(pc.unique(samples_tbl.column("mhc_typing_resolution")).to_pylist())
+            - TYPING_RESOLUTION_VALUES
+        )
+        if bad_res:
+            raise ValueError(
+                f"samples.mhc_typing_resolution contains invalid value(s): {sorted(bad_res)}"
+            )
 
         pm_tbl = pq.read_table(root / "peptide_mappings.parquet", columns=["protein_id"])
         _check_fk_int_column(
@@ -631,6 +675,8 @@ def verify_release_dir(
             cols = ["obs_id", "sample_id", "mhc_ids"]
             if fact_name == "processing_assays.parquet":
                 cols.append("substrate_protein_id")
+            if fact_name == "bulk_ms_peptides.parquet":
+                cols.append("is_predicted_restriction")
             tbl = pq.read_table(root / fact_name, columns=cols)
             _check_fk_int_column(
                 tbl.column("sample_id"), sample_ids, label=f"{fact_name}.sample_id"
@@ -641,6 +687,10 @@ def verify_release_dir(
                 if bool(pc.any(non_empty).as_py()):
                     raise ValueError(
                         "bulk_ms_peptides.parquet: non-empty mhc_ids found on bulk/non-MHC MS rows"
+                    )
+                if bool(pc.any(tbl.column("is_predicted_restriction")).as_py()):
+                    raise ValueError(
+                        "bulk_ms_peptides.parquet: is_predicted_restriction must be False on bulk MS rows"
                     )
             if fact_name == "processing_assays.parquet":
                 _check_fk_int_column(

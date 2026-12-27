@@ -1,5 +1,26 @@
 # Active Hitlist Tasks
 
+## #1773 Expose MHC Typing Provenance, Completeness, Capture Locus, FDR, Specimen Context & MS Quality Flags in Hitlist v2 (2.215.0)
+
+- [x] Bump `SCHEMA_VERSION = 3` (`hitlist/v2/schema.py`) and add 10 sample-level metadata columns
+  (`is_monoallelic`, `has_predicted_restriction`, `mhc_allele_set_completeness`,
+  `mhc_typing_resolution`, `allele_pairing_status`, `mhc_capture_locus`, `capture_clone`,
+  `fdr_tier`, `fdr_level`, `specimen_context: list<string>`) + 3 row-level MS quality columns
+  (`is_predicted_restriction`, `is_potential_contaminant`, `ms_id_evidence`) with strict verifier
+  checks (`ALLELE_SET_COMPLETENESS_VALUES`, `TYPING_RESOLUTION_VALUES`, and
+  `bulk_ms_peptides.is_predicted_restriction == False`).
+- [x] Add convenience filters to `HitlistRelease` (`hitlist/v2/release.py`):
+  `monoallelic_only`, `exclude_predicted_restriction`, `allele_set_completeness`, `fdr_tiers` on
+  `filter_sample_ids()`, and `detected_only`, `exclude_predicted_restriction`,
+  `exclude_contaminants` on `mhc_ms_peptides()` / `bulk_ms_peptides()` / `all_ms_peptides()`.
+- [x] Populate all `#1773` fields in `hitlist/v2/collate.py` across bundle MS, bulk proteomics,
+  quantitative MS (with bundle sample inheritance + row-level `ms_id_evidence`), and processing
+  assays; include `technical_replicate` in `qms` `sample_key` when `run_id` is absent so distinct
+  injections retain distinct `sample_id`s and `lod_value`s.
+- [x] Add regression tests (`tests/test_v2_phase1.py`, `tests/test_v2_phase2.py`), verify
+  `./develop.sh`, `./format.sh`, `./lint.sh`, full v2 + integrity suites, ship PR & PyPI deploy
+  (`2.215.0`), and rebuild live `~/.hitlist/releases/v15` on `SCHEMA_VERSION = 3`.
+
 ## #1740 Hitlist v2 Phase 2: Direct Collator, `build bronze`/`build release` CLI & `#1749`/`#1750` Fixes (2.214.0)
 
 - [x] Implement direct star-schema collator `build_v2_release()` (`hitlist/v2/collate.py`):
