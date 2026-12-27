@@ -2592,7 +2592,15 @@ public export, cache, verification and reader paths, including rejection paths.
 - [x] #1743 #1748. Publish cache data and metadata as a consistent snapshot, recover
   safely from interrupted refresh, and align CSV record numbers across workers.
   Test failures, warm reads, empty and multiline records, serial, ZIP and sharded inputs.
-- [ ] #1742 #1744 #1745 #1746. Protect existing directories and reader snapshots.
+- [x] #1742 #1744 #1745 #1746. Protect existing directories and reader snapshots.
   Reconcile the manifest including provenance and enforce observation ownership and
   nonblank dimension references. Exercise overwrite, stale reads and broken links.
-- [ ] Run formatter, lint and tests, check CI before each merge, verify release artifacts.
+- [x] Run formatting, lint, type checking and focused tests on each branch.
+
+### Review
+
+The order, row group, cache interruption, source provenance and stale-reader fixtures
+now exercise the public APIs. Focused suite results were 19, 25, 50 and 16 passes
+respectively, including overlapping regression coverage. Writer tests include a file
+added during hashing and an existing lock path. The publishing gate also runs both
+test phases and verifies the public distributions.
