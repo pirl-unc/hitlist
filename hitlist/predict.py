@@ -364,7 +364,7 @@ def reassign_class_only_alleles(
     scored["presentation_percentile"] = pd.to_numeric(
         scored["presentation_percentile"], errors="coerce"
     )
-    scored = scored[np.isfinite(scored["presentation_percentile"])]
+    scored = scored[np.isfinite(scored["presentation_percentile"].to_numpy(dtype=float))]
     ranked = candidates.merge(scored, on=["peptide", "allele"], validate="many_to_one")
     best = ranked.sort_values(["_context_id", "presentation_percentile", "allele"]).drop_duplicates(
         "_context_id"

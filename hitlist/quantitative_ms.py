@@ -2118,7 +2118,8 @@ class QuantitativeMsRunStatsAccumulator:
                         df[mf].astype("string").fillna("").str.strip().to_numpy(dtype=object)
                     )
 
-        for key_tuple, pos in grouped.items():
+        for key_tuple, raw_pos in grouped.items():
+            pos = np.asarray(raw_pos, dtype=np.intp)
             key = (
                 tuple(str(k) for k in key_tuple)
                 if isinstance(key_tuple, tuple)
