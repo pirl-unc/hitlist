@@ -27,12 +27,18 @@ studies:
       - expression_profile_id: "study:32488085:SKMEL5_DMSO"
         columns: ["d1.d6951", "d2.d6952", "d3.d6953"]
         description: "SK-MEL-5 DMSO vehicle control (n=3 biological replicates)"
-      - expression_profile_id: "study:32488085:SKMEL5_Palbociclib"
+      - expression_profile_id: "study:32488085:SKMEL5_Palbociclib_100nM"
         columns: ["P1.d6960", "P2.d6961", "P3.d6962"]
-        description: "SK-MEL-5 palbociclib CDK4/6 inhibitor (n=3 biological replicates)"
+        description: "SK-MEL-5 100 nM palbociclib CDK4/6 inhibitor 72h (n=3 biological replicates; GEO GSM4286989-GSM4286991)"
     match_rules:
-      - expression_profile_id: "study:32488085:SKMEL5_Palbociclib"
+      - expression_profile_id: "study:32488085:SKMEL5_Palbociclib_100nM"
         expression_match_tier: 0
+        cell_lines: ["SK-MEL-5", "SKMEL5"]
+        perturbation_substrings: ["palbociclib", "cdk4", "cdk6"]
+        all_perturbation_substrings: ["100"]
+        exclude_perturbation_substrings: ["ifn", "binimetinib", "trametinib", "1000", "100 u", "100u"]
+      - expression_profile_id: "study:32488085:SKMEL5_Palbociclib_100nM"
+        expression_match_tier: 2
         cell_lines: ["SK-MEL-5", "SKMEL5"]
         perturbation_substrings: ["palbociclib", "cdk4", "cdk6"]
         exclude_perturbation_substrings: ["ifn", "binimetinib", "trametinib"]
@@ -87,24 +93,21 @@ studies:
     granularity: gene
     quantifier: rsem
     normalization: tpm
-    library_prep: polyA_bulk_rnaseq
+    library_prep: ribo_depleted_total_rna
     parser_format: geo_rsem_ucsc_isoforms_tar
     arms:
       - expression_profile_id: "study:28228285:721_221_A2902"
         member_substrings: ["_A29_02."]
-        description: "721.221 monoallelic HLA-A*29:02 transfectant"
+        description: "721.221 monoallelic HLA-A*29:02 transfectant (ribo-depleted total RNA)"
       - expression_profile_id: "study:28228285:721_221_B5101"
         member_substrings: ["_B51_01."]
-        description: "721.221 monoallelic HLA-B*51:01 transfectant"
+        description: "721.221 monoallelic HLA-B*51:01 transfectant (ribo-depleted total RNA)"
       - expression_profile_id: "study:28228285:721_221_B5401"
         member_substrings: ["_B54_01."]
-        description: "721.221 monoallelic HLA-B*54:01 transfectant"
+        description: "721.221 monoallelic HLA-B*54:01 transfectant (ribo-depleted total RNA)"
       - expression_profile_id: "study:28228285:721_221_B5701"
         member_substrings: ["_B57_01."]
-        description: "721.221 monoallelic HLA-B*57:01 transfectant"
-      - expression_profile_id: "study:28228285:721_221"
-        member_substrings: ["_A29_02.", "_B51_01.", "_B54_01.", "_B57_01."]
-        description: "Abelin 2017 721.221 monoallelic panel mean (n=4 lines)"
+        description: "721.221 monoallelic HLA-B*57:01 transfectant (ribo-depleted total RNA)"
     match_rules:
       - expression_profile_id: "study:28228285:721_221_A2902"
         expression_match_tier: 0
@@ -122,6 +125,3 @@ studies:
         expression_match_tier: 0
         cell_lines: ["721.221", "B cell"]
         mhc_alleles: ["HLA-B*57:01"]
-      - expression_profile_id: "study:28228285:721_221"
-        expression_match_tier: 2
-        cell_lines: ["721.221", "B cell"]

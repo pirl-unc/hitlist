@@ -1134,6 +1134,13 @@ def resolve_study_rnaseq_anchor(
             ]
             if req_pert and not any(tok in pert_blob for tok in req_pert):
                 continue
+            req_all_pert = [
+                str(s).strip().casefold()
+                for s in (rule.get("all_perturbation_substrings") or [])
+                if s
+            ]
+            if req_all_pert and not all(tok in pert_blob for tok in req_all_pert):
+                continue
             if rule.get("require_unperturbed") and is_perturbed:
                 continue
             tier = int(rule.get("expression_match_tier", 0))
@@ -1264,29 +1271,37 @@ def resolve_sample_expression_anchor(
                     m_key = resolve_mouse_tissue_key(cand)
                     if not m_key:
                         continue
-                    m_hit = (
-                        (m_key, "mouse_rnaseq") in profiles_filter
-                        if profiles_filter is not None
-                        else any(
-                            available_sources is not None and (m_key, sid) in available_sources
-                            for sid in mouse_source_ids
+                    # Try exact mouse organ first; for secondary lymphoid organs
+                    # (lymph node / lymphoid) allow fallback to Mouse:spleen when
+                    # dedicated bulk RNA-seq lymph node is not yet available.
+                    cand_keys = [m_key]
+                    if m_key == "Mouse:lymph node":
+                        cand_keys.append("Mouse:spleen")
+                    for try_key in cand_keys:
+                        m_hit = (
+                            (try_key, "mouse_rnaseq") in profiles_filter
+                            if profiles_filter is not None
+                            else any(
+                                available_sources is not None
+                                and (try_key, sid) in available_sources
+                                for sid in mouse_source_ids
+                            )
                         )
-                    )
-                    if m_hit:
-                        matched_sids = tuple(
-                            sid
-                            for sid in mouse_source_ids
-                            if available_sources is None or (m_key, sid) in available_sources
-                        )
-                        return SampleExpressionAnchor(
-                            expression_backend="mouse_rnaseq",
-                            expression_key=m_key,
-                            expression_match_tier=5,
-                            expression_parent_key=None,
-                            source_ids=matched_sids,
-                            reason=f"mouse reference tissue surrogate via '{cand}' → '{m_key}'",
-                            matched_alias=None,
-                        )
+                        if m_hit:
+                            matched_sids = tuple(
+                                sid
+                                for sid in mouse_source_ids
+                                if available_sources is None or (try_key, sid) in available_sources
+                            )
+                            return SampleExpressionAnchor(
+                                expression_backend="mouse_rnaseq",
+                                expression_key=try_key,
+                                expression_match_tier=5,
+                                expression_parent_key=None,
+                                source_ids=matched_sids,
+                                reason=f"mouse reference tissue surrogate via '{cand}' → '{try_key}'",
+                                matched_alias=None,
+                            )
             return SampleExpressionAnchor(
                 expression_backend="none",
                 expression_key="",

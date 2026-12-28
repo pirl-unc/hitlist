@@ -820,13 +820,21 @@ FETCHABLE_DATASETS: dict[str, dict[str, Any]] = {
         "terms": "https://www.ebi.ac.uk/about/terms-of-use",
         "min_size_bytes": 8_000_000,
     },
-    "ebi_mouse_emtab3579_gene": {
-        "url": "https://ftp.ebi.ac.uk/pub/databases/microarray/data/atlas/experiments/E-MTAB-3579/E-MTAB-3579-tpms.tsv",
-        "filename": "mouse_expression/E-MTAB-3579-tpms.tsv",
-        "description": "EMBL-EBI Expression Atlas E-MTAB-3579 FANTOM5 adult mouse tissue gene TPM (17 additional organs)",
-        "usage": "Mouse reference gene RNA-seq for lymph node, pancreas, intestine, stomach, bladder, ovary, uterus, mammary gland, prostate, bone, etc. (#1778).",
+    "ebi_mouse_emtab6798_gene": {
+        "url": "https://ftp.ebi.ac.uk/pub/databases/microarray/data/atlas/experiments/E-MTAB-6798/E-MTAB-6798-tpms.tsv",
+        "filename": "mouse_expression/E-MTAB-6798-tpms.tsv",
+        "description": "EMBL-EBI Expression Atlas E-MTAB-6798 mouse bulk RNA-seq gene TPM (adult P63 ovary)",
+        "usage": "Mouse reference iRAP bulk RNA-seq supplementing E-GEOD-74747 and E-MTAB-2801 with adult ovary (#1778).",
         "terms": "https://www.ebi.ac.uk/about/terms-of-use",
-        "min_size_bytes": 25_000_000,
+        "min_size_bytes": 10_000_000,
+    },
+    "ncbi_human_gene_info": {
+        "url": "https://ftp.ncbi.nlm.nih.gov/gene/DATA/GENE_INFO/Mammalia/Homo_sapiens.gene_info.gz",
+        "filename": "study_rnaseq/Homo_sapiens.gene_info.gz",
+        "description": "NCBI Gene human symbol/synonym-to-Ensembl cross-reference (Public Domain)",
+        "usage": "Backfills ENSG gene_ids for historical HGNC symbols (PKM2, CCDC72, HBXIP, MTND5, etc.) in legacy GEO RNA-seq and DepMap matrices (#1778).",
+        "terms": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+        "min_size_bytes": 2_000_000,
     },
     "ucsc_hg19_kgxref_old6": {
         "url": "https://hgdownload.soe.ucsc.edu/goldenPath/hg19/database/kgXrefOld6.txt.gz",

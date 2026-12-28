@@ -684,61 +684,29 @@ sources:
   - Mouse:skeletal muscle
   license: EMBL-EBI Open Access (Terms of Use)
   notes: Adult C57BL/6 mouse colon (SRR594403) and skeletal muscle (SRR594407) transcript TPMs (ENSMUST, kallisto) (#1778).
-- source_id: EBI_Mouse_EMTAB3579_gene
-  pmid: null
-  reference: ArrayExpress:E-MTAB-3579 / FANTOM5 RIKEN / EMBL-EBI Expression Atlas
-  study_label: EMBL-EBI Expression Atlas E-MTAB-3579 FANTOM5 adult mouse 17-organ gene TPM
+- source_id: EBI_Mouse_EMTAB6798_gene
+  pmid: 31243369
+  reference: ArrayExpress:E-MTAB-6798 / PMID:31243369 / EMBL-EBI Expression Atlas
+  study_label: EMBL-EBI Expression Atlas E-MTAB-6798 adult P63 mouse ovary bulk RNA-seq gene TPM
   backend: mouse_rnaseq
   granularity: gene
   normalization: tpm
   quantifier: featurecounts_irap
   species: Mus musculus
   build_status: downloadable
-  download_key: ebi_mouse_emtab3579_gene
+  download_key: ebi_mouse_emtab6798_gene
   column_map:
-    g1: Mouse:lymph node
-    g2: Mouse:adrenal gland
-    g9: Mouse:aorta
-    g10: Mouse:bone
-    g18: Mouse:epididymis
-    g22: Mouse:intestine
-    g26: Mouse:ovary
-    g27: Mouse:pancreas
-    g28: Mouse:pituitary gland
-    g29: Mouse:prostate
-    g31: Mouse:spinal cord
-    g33: Mouse:stomach
-    g37: Mouse:tongue
-    g38: Mouse:urinary bladder
-    g39: Mouse:uterus
-    g40: Mouse:vagina
-    g152: Mouse:mammary gland
+    g93: Mouse:ovary
   cell_lines_covered:
-  - Mouse:lymph node
-  - Mouse:adrenal gland
-  - Mouse:aorta
-  - Mouse:bone
-  - Mouse:epididymis
-  - Mouse:intestine
   - Mouse:ovary
-  - Mouse:pancreas
-  - Mouse:pituitary gland
-  - Mouse:prostate
-  - Mouse:spinal cord
-  - Mouse:stomach
-  - Mouse:tongue
-  - Mouse:urinary bladder
-  - Mouse:uterus
-  - Mouse:vagina
-  - Mouse:mammary gland
   license: EMBL-EBI Open Access (Terms of Use)
-  notes: FANTOM5 adult mouse organs (ENSMUSG gene TPM) covering lymph node, pancreas, intestine,
-    mammary gland, bladder, ovary, uterus, prostate, bone, stomach, etc., non-overlapping with
-    E-GEOD-74747 and E-MTAB-2801 (#1778).
+  notes: Adult postnatal day 63 mouse ovary iRAP 1.0.1 bulk RNA-seq gene TPMs (ENSMUSG, sum=1e6)
+    supplementing E-GEOD-74747 and E-MTAB-2801 (#1778). Replaced E-MTAB-3579 after forensic audit
+    confirmed E-MTAB-3579 is mm9 FANTOM5 CAGE with non-1M sums (193k-4.1M).
 - source_id: GEO_GSE144373_Stopfer2020_gene
   pmid: 32488085
   reference: PMID:32488085 / GEO:GSE144373
-  study_label: Stopfer 2020 SK-MEL-5 DMSO & Palbociclib matched RNA-seq gene TPM
+  study_label: Stopfer 2020 SK-MEL-5 DMSO & 100 nM Palbociclib matched RNA-seq gene TPM
   backend: study_rnaseq
   granularity: gene
   normalization: log2_tpm_plus_1
@@ -748,11 +716,12 @@ sources:
   download_key: geo_gse144373_stopfer_l2tpm
   cell_lines_covered:
   - study:32488085:SKMEL5_DMSO
-  - study:32488085:SKMEL5_Palbociclib
+  - study:32488085:SKMEL5_Palbociclib_100nM
   license: NCBI GEO Public Data (PMID:32488085)
-  notes: Same-study SK-MEL-5 matched bulk RNA-seq (n=3 DMSO vehicle replicates, n=3 palbociclib
-    CDK4/6i replicates; ENSG log2(TPM+1) summing to 1e6 TPM per replicate). Supplies Tier-0
-    matched expression for Stopfer 2020 SK-MEL-5 untreated and CDK4/6i MS arms (#1778).
+  notes: Same-study SK-MEL-5 matched polyA bulk RNA-seq (n=3 DMSO vehicle replicates, n=3 100 nM
+    palbociclib 72h replicates; hg38/Ensembl 95 STAR+RSEM log2(TPM+1) summing to 1e6 TPM per replicate).
+    Supplies Tier-0 matched expression for SK-MEL-5 DMSO controls (and 100 nM palbociclib if present)
+    and Tier-2 same-study/same-drug expression for 1 uM / 10 uM palbociclib MS arms (#1778).
 - source_id: GEO_GSE131267_Sarkizova2020_gene
   pmid: 31844290
   reference: PMID:31844290 / GEO:GSE131267
@@ -769,13 +738,13 @@ sources:
   - study:31844290:721_221_C0701
   - study:31844290:721_221
   license: NCBI GEO Public Data (PMID:31844290)
-  notes: Same-study RSEM bulk RNA-seq of 721.221 monoallelic HLA-C*04:01 (n=4) and HLA-C*07:01 (n=4)
-    transfectants (mapped via UCSC hg19 kgXrefOld6, >98.3% TPM mass coverage). Supplies Tier-0
-    matched RNA for C*04:01/C*07:01 arms and same-study Tier-2 RNA for sibling 721.221 arms (#1778).
+  notes: Same-study polyA RSEM bulk RNA-seq of 721.221 monoallelic HLA-C*04:01 (n=4) and HLA-C*07:01 (n=4)
+    transfectants (mapped via UCSC hg19 kgXrefOld6 + NCBI gene_info aliases, >98.3% TPM mass coverage).
+    Supplies Tier-0 matched RNA for C*04:01/C*07:01 arms and same-study Tier-2 RNA for sibling 721.221 arms (#1778).
 - source_id: GEO_GSE93315_Abelin2017_gene
   pmid: 28228285
   reference: PMID:28228285 / GEO:GSE93315
-  study_label: Abelin 2017 721.221 monoallelic HLA-I matched RNA-seq gene TPM
+  study_label: Abelin 2017 721.221 monoallelic HLA-I matched ribo-depleted total RNA-seq gene TPM
   backend: study_rnaseq
   granularity: gene
   normalization: tpm
@@ -788,8 +757,9 @@ sources:
   - study:28228285:721_221_B5101
   - study:28228285:721_221_B5401
   - study:28228285:721_221_B5701
-  - study:28228285:721_221
   license: NCBI GEO Public Data (PMID:28228285)
-  notes: Same-study RSEM bulk RNA-seq of 721.221 monoallelic HLA-A*29:02, B*51:01, B*54:01, B*57:01
-    transfectants (mapped via UCSC hg19 kgXrefOld6, >99.7% TPM mass coverage). Supplies Tier-0
-    matched RNA for those 4 alleles and same-study Tier-2 RNA for sibling 721.221 arms (#1778).
+  notes: Same-study RSEM ribo-depleted total RNA-seq of 721.221 monoallelic HLA-A*29:02, B*51:01,
+    B*54:01, B*57:01 transfectants (mapped via UCSC hg19 kgXrefOld6 + NCBI gene_info aliases).
+    Note that ~51% of TPM denominator sits in Metazoa_SRP (7SL RNA) / Y_RNA / snoRNAs due to
+    ribo-depletion, so only exact allele-matched Tier-0 arms use this source while unsequenced
+    sibling 721.221 alleles retain polyA GSE228188_721_221_Cas9_sgNT_gene (#1778).

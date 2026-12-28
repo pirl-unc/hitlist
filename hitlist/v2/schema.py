@@ -735,33 +735,164 @@ def _check_expression_profiles(root: Path, samples: pa.Table) -> None:
             else:
                 need_rna.add(prof)
 
-    if not need_rna and not need_bulk:
+    expr_path = root / "expression.parquet"
+    expr_pf = pq.ParquetFile(expr_path)
+    if expr_pf.metadata.num_rows == 0:
+        if need_rna:
+            raise ValueError(
+                f"samples.expression_profile_id: dangling RNA foreign keys {sorted(need_rna)[:5]}"
+            )
+        if need_bulk:
+            raise ValueError(
+                "samples.expression_profile_id / bulk_protein_profile_id: dangling bulk_protein "
+                f"foreign keys {sorted(need_bulk)[:5]}"
+            )
         return
-    for batch in pq.ParquetFile(root / "expression.parquet").iter_batches(
-        columns=["expression_profile_id", "modality"]
-    ):
-        pairs = (
-            pa.table({"p": batch.column(0), "m": batch.column(1)})
-            .group_by(["p", "m"])
-            .aggregate([])
+
+    # Single streaming pass over expression.parquet verifying:
+    # 1. All referenced RNA & bulk_protein profiles exist with matching modality.
+    # 2. Zero duplicate logical keys (profile, modality, source, entity) via exact collision check.
+    # 3. RNA TPM mathematical consistency (tpm >= 0, log2_tpm == log2(tpm+1), sane 1M-scale sums
+    #    on full-transcriptome profiles to reject CAGE / mis-scaled matrices like E-MTAB-3579).
+    import pandas as pd
+
+    hash_chunks: list[np.ndarray] = []
+    profile_stats: dict[tuple[str, str, str], list[float]] = {}
+    expr_cols = [
+        "expression_profile_id",
+        "modality",
+        "source_id",
+        "gene_id",
+        "gene_name",
+        "transcript_id",
+        "protein_accession",
+        "tpm",
+        "log2_tpm",
+    ]
+
+    def _batch_key_frame(batch_df: pd.DataFrame) -> pd.DataFrame:
+        mod = batch_df["modality"].astype(str)
+        gid = batch_df["gene_id"].astype(str)
+        gname = batch_df["gene_name"].astype(str)
+        tid = batch_df["transcript_id"].astype(str)
+        acc = batch_df["protein_accession"].astype(str)
+        is_tx = mod == "rna_transcript"
+        is_bp = mod == "bulk_protein"
+        ent1 = np.where(is_tx, tid, np.where(is_bp, acc, np.where(gid != "", gid, gname)))
+        ent2 = np.where(is_bp, gname, "")
+        return pd.DataFrame(
+            {
+                "p": batch_df["expression_profile_id"].astype(str),
+                "m": mod,
+                "s": batch_df["source_id"].astype(str),
+                "e1": ent1,
+                "e2": ent2,
+            }
         )
-        for prof, mod in zip(
-            pairs.column("p").to_pylist(), pairs.column("m").to_pylist(), strict=True
-        ):
-            if mod == "bulk_protein":
-                need_bulk.discard(prof)
-            elif mod in {"rna_gene", "rna_transcript"}:
-                need_rna.discard(prof)
-        if not need_rna and not need_bulk:
-            return
+
+    for batch in expr_pf.iter_batches(batch_size=250_000, columns=expr_cols):
+        bdf = batch.to_pandas()
+        if bdf.empty:
+            continue
+        # 1. FK presence
+        if need_rna or need_bulk:
+            pairs = bdf[["expression_profile_id", "modality"]].drop_duplicates()
+            for prof, mod in zip(
+                pairs["expression_profile_id"].tolist(),
+                pairs["modality"].tolist(),
+                strict=True,
+            ):
+                if mod == "bulk_protein":
+                    need_bulk.discard(prof)
+                elif mod in {"rna_gene", "rna_transcript"}:
+                    need_rna.discard(prof)
+
+        # 2. Vectorized 64-bit hash for global duplicate detection (verified exactly below)
+        kdf = _batch_key_frame(bdf)
+        hash_chunks.append(
+            pd.util.hash_pandas_object(kdf, index=False).to_numpy(dtype=np.uint64, copy=False)
+        )
+
+        # 3. RNA TPM & log2_tpm sanity
+        rna_mask = bdf["modality"].isin(["rna_gene", "rna_transcript"])
+        if rna_mask.any():
+            rdf = bdf.loc[rna_mask]
+            tpm_arr = rdf["tpm"].to_numpy(dtype=np.float64, copy=False)
+            l2_arr = rdf["log2_tpm"].to_numpy(dtype=np.float64, copy=False)
+            valid_tpm = np.isfinite(tpm_arr)
+            if valid_tpm.any():
+                if bool(np.any(tpm_arr[valid_tpm] < 0.0)):
+                    raise ValueError("expression.parquet: negative TPM value(s) detected")
+                both = valid_tpm & np.isfinite(l2_arr)
+                if both.any():
+                    err = np.max(np.abs(l2_arr[both] - np.log2(tpm_arr[both] + 1.0)))
+                    if float(err) > 1e-2:
+                        raise ValueError(
+                            f"expression.parquet: log2_tpm disagrees with log2(tpm+1) "
+                            f"(max abs error={err:.4g})"
+                        )
+            grp = rdf.groupby(["source_id", "modality", "expression_profile_id"], sort=False)[
+                "tpm"
+            ].agg(["size", "sum"])
+            for (src, mod, prof), row in grp.iterrows():
+                key = (str(src), str(mod), str(prof))
+                cur = profile_stats.get(key)
+                if cur is None:
+                    profile_stats[key] = [float(row["size"]), float(row["sum"])]
+                else:
+                    cur[0] += float(row["size"])
+                    cur[1] += float(row["sum"])
+
     if need_rna:
         raise ValueError(
             f"samples.expression_profile_id: dangling RNA foreign keys {sorted(need_rna)[:5]}"
         )
-    raise ValueError(
-        "samples.expression_profile_id / bulk_protein_profile_id: dangling bulk_protein "
-        f"foreign keys {sorted(need_bulk)[:5]}"
-    )
+    if need_bulk:
+        raise ValueError(
+            "samples.expression_profile_id / bulk_protein_profile_id: dangling bulk_protein "
+            f"foreign keys {sorted(need_bulk)[:5]}"
+        )
+
+    # Verify global key uniqueness (exact collision check only if any 64-bit hash repeats).
+    if hash_chunks:
+        all_h = np.concatenate(hash_chunks) if len(hash_chunks) > 1 else hash_chunks[0]
+        if len(all_h) > 1:
+            sorted_h = np.sort(all_h)
+            dup_mask = sorted_h[1:] == sorted_h[:-1]
+            if bool(np.any(dup_mask)):
+                cand_hashes = set(sorted_h[1:][dup_mask].tolist())
+                seen_exact: set[tuple[str, str, str, str, str]] = set()
+                for batch in expr_pf.iter_batches(batch_size=250_000, columns=expr_cols):
+                    bdf = batch.to_pandas()
+                    if bdf.empty:
+                        continue
+                    kdf = _batch_key_frame(bdf)
+                    bh = pd.util.hash_pandas_object(kdf, index=False).to_numpy(
+                        dtype=np.uint64, copy=False
+                    )
+                    hit_idx = np.flatnonzero(np.isin(bh, list(cand_hashes)))
+                    for idx in hit_idx.tolist():
+                        i = int(idx)
+                        tup = (
+                            str(kdf["p"].iat[i]),
+                            str(kdf["m"].iat[i]),
+                            str(kdf["s"].iat[i]),
+                            str(kdf["e1"].iat[i]),
+                            str(kdf["e2"].iat[i]),
+                        )
+                        if tup in seen_exact:
+                            raise ValueError(f"expression.parquet: duplicate key detected {tup!r}")
+                        seen_exact.add(tup)
+
+    # Full-transcriptome RNA profiles (>= 5,000 rows) must live on a genuine 1M-scale TPM simplex
+    # (catches mislabeled CAGE / raw-count / unnormalized matrices like FANTOM5 E-MTAB-3579).
+    for (src, mod, prof), (n_rows, sum_tpm) in profile_stats.items():
+        if n_rows >= 5_000 and not (500_000.0 <= sum_tpm <= 1_150_000.0):
+            raise ValueError(
+                f"expression.parquet: full-scale RNA profile ({src}, {mod}, {prof}) has "
+                f"out-of-range sum(tpm)={sum_tpm:,.1f} across {int(n_rows):,} rows "
+                "(expected 500,000..1,150,000 for valid TPM)"
+            )
 
 
 def _check_observation_links(
@@ -913,8 +1044,19 @@ def verify_release_dir(
                 "processing_pathway",
                 "assay_preparation",
                 "delivery_mode",
+                "perturbation_mode",
             ],
         )
+        bad_pert_mode = {
+            str(v).strip().lower()
+            for v in pc.unique(samples_tbl.column("perturbation_mode")).to_pylist()
+            if str(v or "").strip().lower() in {"false", "true", "nan", "null"}
+        }
+        if bad_pert_mode:
+            raise ValueError(
+                f"samples.perturbation_mode contains invalid boolean/null literal(s): "
+                f"{sorted(bad_pert_mode)}"
+            )
         _check_expression_profiles(root, samples_tbl)
         sample_ids = np.sort(samples_tbl.column("sample_id").to_numpy(zero_copy_only=False))
         if len(sample_ids) > 1 and bool(np.any(sample_ids[1:] == sample_ids[:-1])):

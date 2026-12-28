@@ -42,7 +42,15 @@
 - [x] **Tests**: Bump `hitlist/version.py` -> `2.221.0`, add unit tests covering mouse tissue RNA-seq,
   Tier-0 GEO RNA-seq parsing/matching, DepMap transcript fast parser, species guard, and v2
   cross-species verification; `./format.sh`, `./lint.sh`, and full `./test.sh` (`5,742 passed`) green!
-- [ ] Rebuild `line_expression.parquet`, push PR, and build & audit `~/.hitlist/releases/v16`.
+- [x] **Forensic v16 audit fixes on PR #1791 (`2.221.0`)**:
+  - Fix `apm_perturbed="false"` boolean-string truthiness bug in `hitlist/v2/collate.py` (`_is_truthy_flag`, fixing 3,230 falsely `"perturbed"` baseline MS samples) and demote `is_monoallelic=True` HLA transfectants (e.g. monoallelic `C1R`) to Tier 2.
+  - Fix specific `source_tissue` > coarse `canonical_organ` precedence in `load_bundle_ms_samples()` and `resolve_expression()` (restoring 463+ specific-organ samples / 490k+ MS rows), plus guarded `_resolve_disease_organ()` fallback when `source_tissue` is generic `"other"` (never on systemic fluids like `Plasma`).
+  - Remove mm9 FANTOM5 CAGE `E-MTAB-3579` (sums 193k–4.1M) from bulk RNA-seq `tpm`, replace adult mouse ovary with `iRAP 1.0.1` `E-MTAB-6798` (`g93`), and fall back mouse `lymph node` to `Mouse:spleen` when dedicated bulk mouse lymph node is absent.
+  - Eliminate all ~83.7k duplicate expression keys: drop GENCODE `_PAR_Y` zero-masked chrY rows in `_read_gtex_median_tpm_gct()`, add `_deduplicate_line_expression_rows()` summing TPM after alias merges, filter `TiO2` phosphoproteomics & pick the deepest Trypsin run on `Bekker-Jensen_2017` `HeLa` in `_write_expression_table()`, and backfill `ENSG` `gene_id` onto `bulk_protein` rows.
+  - Correct `GEO_GSE93315_Abelin2017_gene` `library_prep: ribo_depleted_total_rna` (removing its Tier-2 sibling fallback so unsequenced Abelin 721.221 alleles keep polyA `721.221-Cas9-sgNT`), register optional `ncbi_human_gene_info` for retired HGNC symbols (`PKM2`, `CCDC72`, `HBXIP`, `MTND5`, `cytochrome b`), and tag Stopfer `GSE144373` Palbociclib accurately as `study:32488085:SKMEL5_Palbociclib_100nM` (Tier 0 for 100 nM, Tier 2 for 1/10 µM MS arms).
+  - Canonicalize `Canis lupus familiaris` -> `Canis lupus` and `Mycobacterium tuberculosis H37Rv` -> `Mycobacterium tuberculosis` in v2 `_normalize_species_str()`.
+  - Add single-pass streaming integrity guards in `verify_release_dir()` (`_check_expression_profiles`): 0 duplicate logical expression keys, RNA `tpm >= 0` & `log2_tpm == log2(tpm+1)`, full-scale RNA `sum(tpm)` in `[500_000, 1_150_000]`, and no literal boolean strings in `samples.perturbation_mode`.
+- [ ] Pass full `./test.sh`, push audit fix commit to PR [#1791](https://github.com/pirl-unc/hitlist/pull/1791), verify CI green, and rebuild & audit clean `~/.hitlist/releases/v16`.
 
 ## #1780, #1781, #1786: Hitlist v2 `SCHEMA_VERSION = 6` — VDJdb Paired TCR α/β, Cached PMID Years & Immunological Terminology Cleanup (2.219.0)
 

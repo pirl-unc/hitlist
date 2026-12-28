@@ -2658,7 +2658,7 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
                 "log2_tpm": 4.39,
             },
             {
-                "line_key": "study:32488085:SKMEL5_Palbociclib",
+                "line_key": "study:32488085:SKMEL5_Palbociclib_100nM",
                 "granularity": "gene",
                 "backend": "study_rnaseq",
                 "source_id": "GEO_GSE144373_Stopfer2020_gene",
@@ -2723,10 +2723,55 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
                 "tpm": 18.0,
                 "log2_tpm": 4.25,
             },
+            {
+                "line_key": "HPA:lymph node",
+                "granularity": "gene",
+                "backend": "hpa_tissue",
+                "source_id": "HPA_v24_tissue_gene",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 21.0,
+                "log2_tpm": 4.46,
+            },
+            {
+                "line_key": "GTEx:Brain - Cortex",
+                "granularity": "gene",
+                "backend": "gtex_rnaseq",
+                "source_id": "GTEx_v8_tissue_median_gene",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 15.0,
+                "log2_tpm": 4.0,
+            },
+            {
+                "line_key": "C1R",
+                "granularity": "gene",
+                "backend": "packaged_rnaseq",
+                "source_id": "SRP142649_C1R_parental_gene",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 19.0,
+                "log2_tpm": 4.32,
+            },
+            {
+                "line_key": "C1R",
+                "granularity": "gene",
+                "backend": "packaged_rnaseq",
+                "source_id": "SRP142649_C1R_parental_gene",
+                "gene_id": "ENSG00000166710",
+                "gene_name": "B2M",
+                "transcript_id": "",
+                "tpm": 500.0,
+                "log2_tpm": 8.97,
+            },
         ]
     ).to_parquet(bundle / "line_expression.parquet", index=False)
 
-    # 2. bulk_proteomics.parquet providing baseline SK-MEL-5 protein profile.
+    # 2. bulk_proteomics.parquet: SK-MEL-5 baseline + Bekker-Jensen HeLa multi-enzyme & TiO2 runs
+    #    (must exclude TiO2 phosphoproteomics, pick deepest Trypsin arm, and backfill ENSG).
     pd.DataFrame(
         [
             {
@@ -2736,18 +2781,96 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
                 "cell_line_name": "SK-MEL-5",
                 "sample_label": "SK-MEL-5",
                 "perturbation": "",
+                "enrichment": "none",
+                "digestion_enzyme": "Trypsin/P",
+                "n_fractions_in_run": "12",
                 "gene_symbol": "TP53",
                 "uniprot_acc": "P04637",
                 "log2_intensity": 1.2,
-            }
+            },
+            {
+                "granularity": "protein",
+                "source": "Bekker-Jensen_2017",
+                "species": "Homo sapiens",
+                "cell_line_name": "HeLa",
+                "sample_label": "HeLa",
+                "perturbation": "",
+                "enrichment": "TiO2",
+                "digestion_enzyme": "Trypsin/P",
+                "n_fractions_in_run": "12",
+                "gene_symbol": "TP53",
+                "uniprot_acc": "P04637",
+                "log2_intensity": 20.0,
+            },
+            {
+                "granularity": "protein",
+                "source": "Bekker-Jensen_2017",
+                "species": "Homo sapiens",
+                "cell_line_name": "HeLa",
+                "sample_label": "HeLa",
+                "perturbation": "",
+                "enrichment": "none",
+                "digestion_enzyme": "LysC",
+                "n_fractions_in_run": "39",
+                "gene_symbol": "TP53",
+                "uniprot_acc": "P04637",
+                "log2_intensity": 25.0,
+            },
+            {
+                "granularity": "protein",
+                "source": "Bekker-Jensen_2017",
+                "species": "Homo sapiens",
+                "cell_line_name": "HeLa",
+                "sample_label": "HeLa",
+                "perturbation": "",
+                "enrichment": "none",
+                "digestion_enzyme": "Trypsin/P",
+                "n_fractions_in_run": "14",
+                "gene_symbol": "TP53",
+                "uniprot_acc": "P04637",
+                "log2_intensity": 29.0,
+            },
+            {
+                "granularity": "protein",
+                "source": "Bekker-Jensen_2017",
+                "species": "Homo sapiens",
+                "cell_line_name": "HeLa",
+                "sample_label": "HeLa",
+                "perturbation": "",
+                "enrichment": "none",
+                "digestion_enzyme": "Trypsin/P",
+                "n_fractions_in_run": "46",
+                "gene_symbol": "TP53",
+                "uniprot_acc": "P04637",
+                "log2_intensity": 33.0,
+            },
+            {
+                "granularity": "protein",
+                "source": "Bekker-Jensen_2017",
+                "species": "Homo sapiens",
+                "cell_line_name": "HeLa",
+                "sample_label": "HeLa",
+                "perturbation": "",
+                "enrichment": "none",
+                "digestion_enzyme": "Trypsin/P",
+                "n_fractions_in_run": "46",
+                "gene_symbol": "B2M",
+                "uniprot_acc": "P61769",
+                "log2_intensity": 35.0,
+            },
         ]
     ).to_parquet(bundle / "bulk_proteomics.parquet", index=False)
 
-    # 3. Bundle MS samples:
-    #    - Stopfer 2020 SK-MEL-5 Palbociclib (upgrades from stale Tier-2 DepMap -> Tier-0 study_rnaseq + keeps SKMEL5 bulk_protein)
+    # 3. Bundle MS samples testing all Phase-2 features + audit regression fixes:
+    #    - Stopfer 2020 SK-MEL-5 10 uM Palbociclib -> Tier-2 study_rnaseq (100 nM RNA-seq) + SKMEL5 bulk_protein
     #    - Sarkizova 2020 721.221 C*04:01 -> Tier 0; sibling HLA-A*02:01 -> same-study Tier 2
-    #    - Mouse sample with STALE leaked human K562 -> must reject K562 and resolve to Mouse:spleen!
-    #    - B6.ERAAP null mouse sample -> normalizes to Mus musculus + Mouse:spleen!
+    #    - Mouse sample with STALE leaked human K562 -> reject K562 and resolve to Mouse:spleen
+    #    - B6.ERAAP null mouse sample -> Mus musculus + Mouse:spleen
+    #    - Specific source_tissue="lymph node" + coarse canonical_organ="blood_immune" -> HPA:lymph node (NOT Whole Blood!)
+    #    - apm_perturbed="false" -> perturbation_mode="" (NOT "perturbed"!)
+    #    - source_tissue="other" + disease="brain cancer" -> GTEx:Brain - Cortex; Plasma + brain cancer -> Tier 6!
+    #    - Monoallelic C1R (is_monoallelic=True) -> Tier 2 (NOT Tier 1!)
+    #    - Canis lupus familiaris -> canonicalized to Canis lupus
     pd.DataFrame(
         [
             {
@@ -2763,6 +2886,7 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
                 "expression_match_tier": 2,
                 "expression_backend": "depmap_rna",
                 "perturbation": "palbociclib (CDK4/6i), 10 uM, 72 h",
+                "apm_perturbed": "false",
             },
             {
                 "sample_id": "s_sark_c04",
@@ -2776,6 +2900,7 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
                 "line_key": "GTEx:Whole Blood",
                 "expression_match_tier": 5,
                 "expression_backend": "gtex_rnaseq",
+                "apm_perturbed": "false",
             },
             {
                 "sample_id": "s_sark_sib",
@@ -2787,6 +2912,7 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
                 "cell_line_name": "721.221",
                 "source_tissue": "blood_immune",
                 "line_key": "",
+                "apm_perturbed": "false",
             },
             {
                 "sample_id": "s_mouse_leak",
@@ -2800,6 +2926,7 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
                 "line_key": "K562",
                 "expression_match_tier": 3,
                 "expression_backend": "depmap_rna",
+                "apm_perturbed": "false",
             },
             {
                 "sample_id": "s_eraap_null",
@@ -2812,6 +2939,69 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
                 "cell_line_name": "",
                 "source_tissue": "blood_immune",
                 "line_key": "",
+                "apm_perturbed": "false",
+            },
+            {
+                "sample_id": "s_lymph_node_specific",
+                "pmid": 30000001,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "cell_line_name": "",
+                "source_tissue": "lymph node",
+                "canonical_organ": "blood_immune",
+                "line_key": "HPA:lymph node",
+                "expression_match_tier": 5,
+                "expression_backend": "hpa_tissue",
+                "apm_perturbed": "false",
+            },
+            {
+                "sample_id": "s_disease_brain",
+                "pmid": 31848261,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "cell_line_name": "",
+                "source_tissue": "other",
+                "canonical_organ": "other",
+                "disease": "brain cancer",
+                "apm_perturbed": "false",
+            },
+            {
+                "sample_id": "s_plasma_no_fake",
+                "pmid": 38043703,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "cell_line_name": "",
+                "source_tissue": "Plasma",
+                "disease": "brain cancer",
+                "apm_perturbed": "false",
+            },
+            {
+                "sample_id": "s_c1r_mono",
+                "pmid": 32357974,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "cell_line_name": "C1R",
+                "is_monoallelic": True,
+                "apm_perturbed": "false",
+            },
+            {
+                "sample_id": "s_dog_norm",
+                "pmid": 29475511,
+                "source": "iedb",
+                "mhc_species": "Canis lupus familiaris",
+                "mhc_class": "I",
+                "mhc_allele_set": "",
+                "cell_line_name": "",
+                "source_tissue": "blood",
+                "apm_perturbed": "true",
             },
         ]
     ).to_parquet(bundle / "samples.parquet", index=False)
@@ -2853,20 +3043,35 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
     rel = open_release(out_dir, verify_hashes=True)
 
     # Verify rna_transcript rows streamed cleanly alongside rna_gene & bulk_protein.
-    tx_rows = [r for r in rel.expression.to_pylist() if r["modality"] == "rna_transcript"]
+    expr_rows = rel.expression.to_pylist()
+    tx_rows = [r for r in expr_rows if r["modality"] == "rna_transcript"]
     assert {(r["expression_profile_id"], r["transcript_id"]) for r in tx_rows} == {
         ("K562", "ENST00000269305"),
         ("Mouse:spleen", "ENSMUST00000108658"),
     }
+    # Verify Bekker-Jensen HeLa kept ONLY deepest Trypsin/46f arm (2 proteins, no TiO2/LysC/14f dups)
+    # and backfilled ENSG gene_id.
+    hela_bp = [
+        r
+        for r in expr_rows
+        if r["modality"] == "bulk_protein" and r["expression_profile_id"] == "HeLa"
+    ]
+    assert len(hela_bp) == 2
+    assert {r["protein_accession"]: r["protein_log2_intensity"] for r in hela_bp} == {
+        "P04637": pytest.approx(33.0),
+        "P61769": pytest.approx(35.0),
+    }
+    assert all(r["gene_id"].startswith("ENSG") for r in hela_bp)
 
     by_key = {r["sample_key"]: r for r in rel.samples.to_pylist()}
-    # Stopfer Palbociclib upgraded to Tier 0 while retaining SKMEL5 bulk_protein FK.
+    # Stopfer 10 uM Palbociclib matches 100 nM RNA-seq at Tier 2 while retaining SKMEL5 bulk_protein FK.
     assert (
         by_key["ms:s_stopfer_palbo"]["expression_profile_id"],
         by_key["ms:s_stopfer_palbo"]["expression_match_tier"],
         by_key["ms:s_stopfer_palbo"]["expression_backend"],
         by_key["ms:s_stopfer_palbo"]["bulk_protein_profile_id"],
-    ) == ("study:32488085:SKMEL5_Palbociclib", 0, "study_rnaseq", "SKMEL5")
+        by_key["ms:s_stopfer_palbo"]["perturbation_mode"],
+    ) == ("study:32488085:SKMEL5_Palbociclib_100nM", 2, "study_rnaseq", "SKMEL5", "")
 
     # Stopfer qMS DMSO arm upgraded to Tier 0 SKMEL5_DMSO.
     q_rows = [r for k, r in by_key.items() if k.startswith("qms:stopfer_2020:")]
@@ -2890,6 +3095,37 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
         by_key["ms:s_sark_sib"]["expression_backend"],
     ) == ("study:31844290:721_221", 2, "study_rnaseq")
 
+    # Specific source_tissue="lymph node" beats coarse canonical_organ="blood_immune"!
+    assert (
+        by_key["ms:s_lymph_node_specific"]["source_tissue"],
+        by_key["ms:s_lymph_node_specific"]["expression_profile_id"],
+        by_key["ms:s_lymph_node_specific"]["expression_match_tier"],
+        by_key["ms:s_lymph_node_specific"]["expression_backend"],
+        by_key["ms:s_lymph_node_specific"]["perturbation_mode"],
+    ) == ("lymph node", "HPA:lymph node", 5, "hpa_tissue", "")
+
+    # Disease organ fallback works on generic source_tissue="other", NEVER on systemic Plasma.
+    assert (
+        by_key["ms:s_disease_brain"]["expression_profile_id"],
+        by_key["ms:s_disease_brain"]["expression_match_tier"],
+    ) == ("GTEx:Brain - Cortex", 5)
+    assert (
+        by_key["ms:s_plasma_no_fake"]["expression_profile_id"],
+        by_key["ms:s_plasma_no_fake"]["expression_match_tier"],
+    ) == ("", 6)
+
+    # Monoallelic C1R is demoted to Tier 2 (HLA-transfected parental line).
+    assert (
+        by_key["ms:s_c1r_mono"]["expression_profile_id"],
+        by_key["ms:s_c1r_mono"]["expression_match_tier"],
+    ) == ("C1R", 2)
+
+    # Canis lupus familiaris canonicalizes to Canis lupus; apm_perturbed="true" -> "perturbed".
+    assert (
+        by_key["ms:s_dog_norm"]["species_apc"],
+        by_key["ms:s_dog_norm"]["perturbation_mode"],
+    ) == ("Canis lupus", "perturbed")
+
     # Cross-species leak rejected + B6.ERAAP null normalized to Mus musculus + Mouse:spleen.
     assert (
         by_key["ms:s_mouse_leak"]["expression_profile_id"],
@@ -2903,18 +3139,84 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
         by_key["ms:s_eraap_null"]["expression_backend"],
     ) == ("Mus musculus", "Mouse:spleen", 5, "mouse_rnaseq")
 
-    # Negative verifier check: human backend on a Mus musculus sample must fail verify_release_dir().
+    # Negative verifier checks:
+    # (a) Duplicate expression key must fail verify_release_dir().
     import json
 
-    tampered = rel.samples.to_pandas()
+    from hitlist.v2.schema import EXPRESSION_SCHEMA
+
+    orig_samples_df = rel.samples.to_pandas()
+    orig_expr = pq.read_table(out_dir / "expression.parquet")
+    dup_expr = pa.concat_tables([orig_expr, orig_expr.slice(0, 1)])
+    pq.write_table(dup_expr, out_dir / "expression.parquet", compression="zstd")
+    mf_path = out_dir / "manifest.json"
+    mf_doc = json.loads(mf_path.read_text(encoding="utf-8"))
+    mf_doc["files"]["expression.parquet"]["size_bytes"] = (
+        (out_dir / "expression.parquet").stat().st_size
+    )
+    mf_doc["files"]["expression.parquet"]["n_rows"] = dup_expr.num_rows
+    mf_path.write_text(json.dumps(mf_doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicate key"):
+        verify_release_dir(out_dir, check_hashes=False, check_foreign_keys=True)
+
+    # (b) Out-of-range sum(tpm) on full-scale RNA profile (>= 5,000 rows, e.g. CAGE) must fail.
+    n_fake = 5_000
+    bad_cage = pa.Table.from_arrays(
+        [
+            pa.array(["Mouse:spleen"] * n_fake, type=pa.string()),
+            pa.array(["rna_gene"] * n_fake, type=pa.string()),
+            pa.array(["FAKE_CAGE"] * n_fake, type=pa.string()),
+            pa.array([f"ENSMUSG{i:011d}" for i in range(n_fake)], type=pa.string()),
+            pa.array([f"G{i}" for i in range(n_fake)], type=pa.string()),
+            pa.array([""] * n_fake, type=pa.string()),
+            pa.array([""] * n_fake, type=pa.string()),
+            pa.array([10.0] * n_fake, type=pa.float32()),  # sum = 50,000 << 500,000!
+            pa.array([float(__import__("math").log2(11.0))] * n_fake, type=pa.float32()),
+            pa.nulls(n_fake, type=pa.float32()),
+            pa.nulls(n_fake, type=pa.float32()),
+        ],
+        schema=EXPRESSION_SCHEMA,
+    )
+    cage_expr = pa.concat_tables([orig_expr, bad_cage])
+    pq.write_table(cage_expr, out_dir / "expression.parquet", compression="zstd")
+    mf_doc["files"]["expression.parquet"]["size_bytes"] = (
+        (out_dir / "expression.parquet").stat().st_size
+    )
+    mf_doc["files"]["expression.parquet"]["n_rows"] = cage_expr.num_rows
+    mf_path.write_text(json.dumps(mf_doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="out-of-range sum\\(tpm\\)"):
+        verify_release_dir(out_dir, check_hashes=False, check_foreign_keys=True)
+
+    # Restore clean expression.parquet before testing cross-species leak.
+    pq.write_table(orig_expr, out_dir / "expression.parquet", compression="zstd")
+    mf_doc["files"]["expression.parquet"]["size_bytes"] = (
+        (out_dir / "expression.parquet").stat().st_size
+    )
+    mf_doc["files"]["expression.parquet"]["n_rows"] = orig_expr.num_rows
+
+    # (c) Cross-species expression leak must fail verify_release_dir().
+    tampered = orig_samples_df.copy()
     tampered.loc[tampered["sample_key"] == "ms:s_mouse_leak", "expression_profile_id"] = "K562"
     tampered.loc[tampered["sample_key"] == "ms:s_mouse_leak", "expression_backend"] = "depmap_rna"
     tampered.loc[tampered["sample_key"] == "ms:s_mouse_leak", "expression_match_tier"] = 3
     tampered_tbl = pa.Table.from_pandas(tampered, schema=SAMPLES_SCHEMA, preserve_index=False)
     pq.write_table(tampered_tbl, out_dir / "samples.parquet", compression="zstd")
-    mf_path = out_dir / "manifest.json"
-    mf_doc = json.loads(mf_path.read_text(encoding="utf-8"))
     mf_doc["files"]["samples.parquet"]["size_bytes"] = (out_dir / "samples.parquet").stat().st_size
     mf_path.write_text(json.dumps(mf_doc), encoding="utf-8")
     with pytest.raises(ValueError, match="Cross-species expression leak"):
+        verify_release_dir(out_dir, check_hashes=False, check_foreign_keys=True)
+
+    # (d) Literal boolean string in samples.perturbation_mode must fail verify_release_dir().
+    tampered_pm = orig_samples_df.copy()
+    tampered_pm.loc[tampered_pm["sample_key"] == "ms:s_stopfer_palbo", "perturbation_mode"] = (
+        "false"
+    )
+    pq.write_table(
+        pa.Table.from_pandas(tampered_pm, schema=SAMPLES_SCHEMA, preserve_index=False),
+        out_dir / "samples.parquet",
+        compression="zstd",
+    )
+    mf_doc["files"]["samples.parquet"]["size_bytes"] = (out_dir / "samples.parquet").stat().st_size
+    mf_path.write_text(json.dumps(mf_doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="perturbation_mode"):
         verify_release_dir(out_dir, check_hashes=False, check_foreign_keys=True)

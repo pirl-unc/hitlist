@@ -285,12 +285,19 @@ def _clamp_int16(val: int | None) -> int | None:
     return val if -32768 <= val <= 32767 else None
 
 
+_V2_SPECIES_CANONICAL: dict[str, str] = {
+    "Canis lupus familiaris": "Canis lupus",
+    "Mycobacterium tuberculosis H37Rv": "Mycobacterium tuberculosis",
+}
+
+
 @lru_cache(maxsize=8192)
 def _normalize_species_str(s: str) -> str:
     if not s:
         return ""
     norm = canonical_binomial_species(s)
-    return norm if norm else s
+    out = norm if norm else s
+    return _V2_SPECIES_CANONICAL.get(out, out)
 
 
 def _normalize_species_token(raw: object) -> str:
@@ -827,10 +834,74 @@ _CONTROL_PERTURBATION_TOKENS: frozenset[str] = frozenset(
 )
 
 
+_BASELINE_PERTURBATION_SUBSTRINGS: tuple[str, ...] = (
+    "uninfected",
+    "unexposed",
+    "constitutive steady-state",
+    "ex vivo normal",
+    "untreated control",
+    "vehicle control",
+)
+
+_NON_ORGAN_FLUID_TISSUES: frozenset[str] = frozenset(
+    {
+        "plasma",
+        "serum",
+        "effusion_fluid",
+        "pleural effusion",
+        "ascites",
+        "synovial fluid",
+        "csf",
+        "cell-line mixture",
+    }
+)
+
+#: Strict, unambiguous organ-named disease fallbacks used ONLY when ``source_tissue`` and
+#: ``canonical_organ`` are both blank/generic (e.g. ``"other"``), never for systemic fluids (#1778).
+_DISEASE_ORGAN_FALLBACKS: tuple[tuple[str, str], ...] = (
+    ("glioblastoma", "brain"),
+    ("glioma", "brain"),
+    ("brain cancer", "brain"),
+    ("nervous system cancer", "brain"),
+    ("uterine cancer", "uterus"),
+    ("endometrial cancer", "uterus"),
+    ("ovarian cancer", "ovary"),
+    ("mantle cell lymphoma", "lymph node"),
+    ("b-cell lymphoma", "lymph node"),
+    ("follicular lymphoma", "lymph node"),
+    ("autoimmune thyroiditis", "thyroid"),
+    ("thyroid cancer", "thyroid"),
+    ("skin melanoma", "skin"),
+    ("cutaneous melanoma", "skin"),
+)
+
+
+def _is_truthy_flag(val: object) -> bool:
+    """Return True only for actual boolean True or truthy flag strings (never ``'false'``)."""
+    if val is True or (isinstance(val, (bool, np.bool_)) and bool(val)):
+        return True
+    if val is False or val is None or val is pd.NA:
+        return False
+    return _clean_str(val).lower() in {"true", "1", "yes", "t", "y"}
+
+
 def _is_active_perturbation(value: str) -> bool:
     """Return True when ``value`` names an actual perturbation/stimulation rather than a control."""
     tok = value.strip().lower()
-    return bool(tok) and tok not in _CONTROL_PERTURBATION_TOKENS
+    if not tok or tok in _CONTROL_PERTURBATION_TOKENS:
+        return False
+    return not any(sub in tok for sub in _BASELINE_PERTURBATION_SUBSTRINGS)
+
+
+def _resolve_disease_organ(disease: str) -> str:
+    """Extract an unambiguous organ label from a cancer/organ-specific disease string (#1778)."""
+    low = disease.strip().lower()
+    if not low:
+        return ""
+    for pat, organ in _DISEASE_ORGAN_FALLBACKS:
+        if pat in low:
+            return organ
+    return ""
 
 
 def _is_human_species(species: str) -> bool:
@@ -882,7 +953,7 @@ class SampleRegistry:
             frozenset(bulk_protein_profiles) if bulk_protein_profiles is not None else frozenset()
         )
         self._expr_cache: dict[
-            tuple[str, str, str, str, int | None, bool | None, tuple[str, ...], str, str],
+            tuple[str, str, str, str, str, str, int | None, bool | None, tuple[str, ...], str, str],
             tuple[str, int, str],
         ] = {}
 
@@ -902,6 +973,8 @@ class SampleRegistry:
         sample_label: str = "",
         cell_line_name: str = "",
         source_tissue: str = "",
+        fallback_tissue: str = "",
+        disease: str = "",
         pmid: int | None = None,
         engineered: bool | None = None,
         mhc_alleles: Collection[str] = (),
@@ -919,12 +992,21 @@ class SampleRegistry:
             return "", 6, "none"
 
         tissue_arg = source_tissue.strip() if (is_human or is_mouse) else ""
+        fallback_arg = fallback_tissue.strip() if (is_human or is_mouse) else ""
+        disease_arg = disease.strip() if (is_human or is_mouse) else ""
         label_arg = sample_label.strip() or cell_line_name.strip()
         cell_arg = cell_line_name.strip()
         alleles_key = tuple(sorted({str(a).strip() for a in mhc_alleles if str(a).strip()}))
         pert_arg = perturbation.strip()
         cyto_arg = cytokines.strip()
-        if not label_arg and not cell_arg and not tissue_arg and pmid is None:
+        if (
+            not label_arg
+            and not cell_arg
+            and not tissue_arg
+            and not fallback_arg
+            and not disease_arg
+            and pmid is None
+        ):
             return "", 6, "none"
 
         cache_key = (
@@ -932,6 +1014,8 @@ class SampleRegistry:
             label_arg,
             cell_arg,
             tissue_arg,
+            fallback_arg,
+            disease_arg,
             pmid,
             engineered,
             alleles_key,
@@ -967,25 +1051,46 @@ class SampleRegistry:
                 self._expr_cache[cache_key] = res_study
                 return res_study
 
+        # Ordered tissue candidates: specific source_tissue FIRST, then coarse canonical_organ
+        # fallback, then strict organ-named disease fallback (never overriding systemic fluids).
+        tissue_candidates: list[str] = []
+        if tissue_arg:
+            tissue_candidates.append(tissue_arg)
+        if fallback_arg and fallback_arg.lower() != tissue_arg.lower():
+            tissue_candidates.append(fallback_arg)
+        if (
+            disease_arg
+            and tissue_arg.lower() not in _NON_ORGAN_FLUID_TISSUES
+            and fallback_arg.lower() not in _NON_ORGAN_FLUID_TISSUES
+            and cell_arg.lower() not in _NON_ORGAN_FLUID_TISSUES
+        ):
+            dis_organ = _resolve_disease_organ(disease_arg)
+            if dis_organ and dis_organ.lower() not in {t.lower() for t in tissue_candidates}:
+                tissue_candidates.append(dis_organ)
+        if not tissue_candidates:
+            tissue_candidates.append("")
+
         result: tuple[str, int, str] = ("", 6, "none")
         if self.available_rna_profiles:
-            anchor = resolve_sample_expression_anchor(
-                label_arg,
-                cell_name=cell_arg or None,
-                pmid=pmid,
-                engineered=engineered,
-                lineage_tissue=tissue_arg or None,
-                available_profiles=self.available_rna_profiles,
-                species=species_apc or None,
-            )
-            if anchor.expression_key and anchor.expression_match_tier <= 5:
-                backend = anchor.expression_backend
-                if (
-                    backend in EXPRESSION_BACKEND_VALUES
-                    and backend != "none"
-                    and _profile_species_compatible(backend, species_apc)
-                ):
-                    result = (anchor.expression_key, int(anchor.expression_match_tier), backend)
+            for cand_tissue in tissue_candidates:
+                anchor = resolve_sample_expression_anchor(
+                    label_arg,
+                    cell_name=cell_arg or None,
+                    pmid=pmid,
+                    engineered=engineered,
+                    lineage_tissue=cand_tissue or None,
+                    available_profiles=self.available_rna_profiles,
+                    species=species_apc or None,
+                )
+                if anchor.expression_key and anchor.expression_match_tier <= 5:
+                    backend = anchor.expression_backend
+                    if (
+                        backend in EXPRESSION_BACKEND_VALUES
+                        and backend != "none"
+                        and _profile_species_compatible(backend, species_apc)
+                    ):
+                        result = (anchor.expression_key, int(anchor.expression_match_tier), backend)
+                        break
 
         # Prefer exact-line human bulk_protein (Tier 1/2) over a Tier-5 tissue median or unlinked
         # Tier 6, while keeping Tier 0-4 line/family/cancer RNA ahead of bulk_protein.
@@ -1145,7 +1250,11 @@ class SampleRegistry:
             kd = _clean_str(rec.get("condition_knockdown_genes"))
             oe = _clean_str(rec.get("condition_overexpression_genes"))
             apm_genes = _clean_str(rec.get("apm_genes_perturbed"))
-            pert_target = ko or kd or oe or apm_genes or _clean_str(rec.get("perturbation"))
+            baseline_eng = _clean_str(rec.get("condition_baseline_engineering"))
+            pert_raw = _clean_str(rec.get("perturbation"))
+            pert_target = ko or kd or oe or apm_genes or pert_raw
+            apm_pert_flag = _is_truthy_flag(rec.get("apm_perturbed"))
+            cytokines_val = _clean_str(rec.get("condition_cytokines"))
             pert_mode = (
                 "knockout"
                 if ko
@@ -1155,36 +1264,48 @@ class SampleRegistry:
                     else (
                         "overexpression"
                         if oe
-                        else ("perturbed" if _clean_str(rec.get("apm_perturbed")) else "")
+                        else (
+                            "cytokine"
+                            if _is_active_perturbation(cytokines_val)
+                            else ("perturbed" if apm_pert_flag else "")
+                        )
                     )
                 )
             )
-            cytokines_val = _clean_str(rec.get("condition_cytokines"))
-            is_perturbed = any(
-                _is_active_perturbation(val) for val in (ko, kd, oe, pert_target, cytokines_val)
+            is_mono = _is_truthy_flag(rec.get("is_monoallelic"))
+            is_perturbed = (
+                apm_pert_flag
+                or is_mono
+                or any(
+                    _is_active_perturbation(val)
+                    for val in (ko, kd, oe, pert_target, cytokines_val, baseline_eng)
+                )
             )
             raw_line_key = _clean_str(rec.get("line_key"))
             raw_parent_key = _clean_str(rec.get("expression_parent_key"))
             raw_tier = _opt_int(rec.get("expression_match_tier"))
             raw_backend = _clean_str(rec.get("expression_backend"))
             cell_line_val = _clean_str(rec.get("cell_line_name"))
-            source_tissue_val = _clean_str(rec.get("canonical_organ")) or _clean_str(
-                rec.get("source_tissue")
-            )
+            specific_tissue_val = _clean_str(rec.get("source_tissue"))
+            coarse_organ_val = _clean_str(rec.get("canonical_organ"))
+            source_tissue_val = specific_tissue_val or coarse_organ_val
+            disease_val = _clean_str(rec.get("disease"))
             sample_lbl_val = _clean_str(rec.get("sample_label"))
             sample_alleles = (
                 [mhc_id_to_allele[mid] for mid in mhc_ids if mid in mhc_id_to_allele]
                 if mhc_id_to_allele
                 else []
             )
-            # Always run species-safe, Tier-0-aware resolution first so newly added
-            # study_rnaseq / DepMap / mouse_rnaseq profiles upgrade stale bundle anchors
-            # and cross-species leaks from bundle/samples.parquet are rejected (#1778).
+            # Always run species-safe, Tier-0-aware resolution first (specific source_tissue
+            # before coarse canonical_organ) so newly added study_rnaseq / DepMap / mouse_rnaseq
+            # profiles upgrade stale bundle anchors without degrading specific organs (#1778).
             res_prof, res_tier, res_backend = self.resolve_expression(
                 species_apc=sp_apc,
                 sample_label=sample_lbl_val or cell_line_val,
                 cell_line_name=cell_line_val,
-                source_tissue=source_tissue_val,
+                source_tissue=specific_tissue_val,
+                fallback_tissue=coarse_organ_val,
+                disease=disease_val,
                 pmid=pmid,
                 engineered=True if is_perturbed else None,
                 mhc_alleles=sample_alleles,
@@ -1242,14 +1363,8 @@ class SampleRegistry:
                 expression_profile_id=expr_prof,
             )
 
-            is_mono_raw = rec.get("is_monoallelic")
-            is_mono = (
-                bool(is_mono_raw)
-                if (is_mono_raw is not None and not pd.isna(is_mono_raw))
-                else False
-            )
             pred_raw = rec.get("has_predicted_restriction")
-            has_pred = bool(pred_raw) if (pred_raw is not None and not pd.isna(pred_raw)) else False
+            has_pred = _is_truthy_flag(pred_raw)
             comp_val = _clean_completeness(rec.get("mhc_allele_set_completeness"))
             if not comp_val:
                 comp_val = "complete" if mhc_ids else "untyped"
@@ -1520,6 +1635,10 @@ def _write_expression_table(
     """Stream ``line_expression.parquet`` + canonical baseline ``bulk_proteomics`` to zstd Parquet (#1778)."""
     rna_profiles: set[tuple[str, str]] = set()
     bulk_protein_profiles: set[str] = set()
+    # Collect unambiguous human gene_name -> ENSG mappings while streaming line_expression.parquet
+    # so bulk_protein rows (Bekker-Jensen / CCLE) get ENSG gene_ids hermetically without extra I/O.
+    expr_sym_gid: dict[str, str] = {}
+    expr_sym_ambig: set[str] = set()
     total_rows = 0
 
     writer = pq.ParquetWriter(
@@ -1600,13 +1719,47 @@ def _write_expression_table(
                         is_tx = pc.equal(gran, "transcript")
                         modality = pc.if_else(is_tx, "rna_transcript", "rna_gene")
                         src = _b_str("source_id") if "source_id" in col_idx else backends_arr
+                        gids_arr = _b_str("gene_id")
+                        gnames_arr = _b_str("gene_name")
+                        # Harvest unique human gene_name -> ENSG mappings from gene-level rows.
+                        is_human_gene = pc.and_(
+                            pc.invert(is_tx),
+                            pc.and_(
+                                pc.starts_with(gids_arr, "ENSG"),
+                                pc.greater(pc.utf8_length(gnames_arr), 0),
+                            ),
+                        )
+                        if bool(pc.any(is_human_gene).as_py()):
+                            hg_tbl = (
+                                pa.table(
+                                    {
+                                        "gn": pc.filter(gnames_arr, is_human_gene),
+                                        "gid": pc.filter(gids_arr, is_human_gene),
+                                    }
+                                )
+                                .group_by(["gn", "gid"])
+                                .aggregate([])
+                            )
+                            for gn_v, gid_v in zip(
+                                hg_tbl.column("gn").to_pylist(),
+                                hg_tbl.column("gid").to_pylist(),
+                                strict=True,
+                            ):
+                                if gn_v in expr_sym_ambig:
+                                    continue
+                                prev = expr_sym_gid.get(gn_v)
+                                if prev is None:
+                                    expr_sym_gid[gn_v] = gid_v
+                                elif prev != gid_v:
+                                    expr_sym_ambig.add(gn_v)
+                                    expr_sym_gid.pop(gn_v, None)
                         chunk = pa.Table.from_arrays(
                             [
                                 line_keys_arr,
                                 modality,
                                 src,
-                                _b_str("gene_id"),
-                                _b_str("gene_name"),
+                                gids_arr,
+                                gnames_arr,
                                 _b_str("transcript_id"),
                                 pa.array([""] * n, type=pa.string()),
                                 _b_f32("tpm"),
@@ -1630,6 +1783,9 @@ def _write_expression_table(
                             "source",
                             "species",
                             "perturbation",
+                            "enrichment",
+                            "digestion_enzyme",
+                            "n_fractions_in_run",
                             "cell_line_name",
                             "sample_label",
                             "gene_symbol",
@@ -1643,74 +1799,139 @@ def _write_expression_table(
                         columns=read_cols,
                         filters=[("granularity", "==", "protein")],
                     )
-                    # Keep only unperturbed human baseline protein profiles in expression.parquet.
-                    if bp_tbl.num_rows > 0 and (
-                        "species" in bp_tbl.column_names or "perturbation" in bp_tbl.column_names
-                    ):
-                        n_raw = bp_tbl.num_rows
-                        sp_vals = (
-                            pc.fill_null(
-                                pc.cast(bp_tbl.column("species"), pa.string()), ""
-                            ).to_pylist()
-                            if "species" in bp_tbl.column_names
-                            else [""] * n_raw
-                        )
-                        pert_vals = (
-                            pc.fill_null(
-                                pc.cast(bp_tbl.column("perturbation"), pa.string()), ""
-                            ).to_pylist()
-                            if "perturbation" in bp_tbl.column_names
-                            else [""] * n_raw
-                        )
-                        keep = [
-                            (not sp.strip() or _is_human_species(sp))
-                            and not _is_active_perturbation(pert)
-                            for sp, pert in zip(sp_vals, pert_vals, strict=True)
-                        ]
-                        if not all(keep):
-                            bp_tbl = bp_tbl.filter(pa.array(keep, type=pa.bool_()))
-                    n = bp_tbl.num_rows
-                    if n > 0:
+                    if bp_tbl.num_rows > 0:
+                        bp_df = bp_tbl.to_pandas()
+                        # Keep only unperturbed, unenriched human whole-cell baseline profiles
+                        # (excludes TiO2 phosphoproteomics, non-human, and perturbed arms).
+                        keep_mask = pd.Series(True, index=bp_df.index)
+                        if "species" in bp_df.columns:
+                            sp_s = bp_df["species"].astype("string").fillna("").str.strip()
+                            keep_mask &= sp_s.eq("") | sp_s.map(_is_human_species)
+                        if "perturbation" in bp_df.columns:
+                            p_s = bp_df["perturbation"].astype("string").fillna("").str.strip()
+                            keep_mask &= ~p_s.map(_is_active_perturbation)
+                        if "enrichment" in bp_df.columns:
+                            e_s = (
+                                bp_df["enrichment"]
+                                .astype("string")
+                                .fillna("")
+                                .str.strip()
+                                .str.lower()
+                            )
+                            keep_mask &= e_s.isin(["", "none", "unmodified", "whole_cell"])
+                        bp_df = bp_df.loc[keep_mask].copy()
+                        if not bp_df.empty:
+                            cl_s = (
+                                bp_df["cell_line_name"].astype("string").fillna("").str.strip()
+                                if "cell_line_name" in bp_df.columns
+                                else pd.Series("", index=bp_df.index, dtype="string")
+                            )
+                            sl_s = (
+                                bp_df["sample_label"].astype("string").fillna("").str.strip()
+                                if "sample_label" in bp_df.columns
+                                else pd.Series("", index=bp_df.index, dtype="string")
+                            )
+                            raw_prof = cl_s.where(cl_s != "", sl_s)
+                            canon_map = {
+                                raw: (resolve_line_key(raw) or raw) if raw else ""
+                                for raw in raw_prof.unique().tolist()
+                            }
+                            bp_df["_prof"] = raw_prof.map(canon_map).astype(str)
+                            bp_df["_src"] = (
+                                bp_df["source"].astype("string").fillna("").str.strip()
+                                if "source" in bp_df.columns
+                                else pd.Series("", index=bp_df.index, dtype="string")
+                            )
+                            bp_df["_acc"] = (
+                                bp_df["uniprot_acc"].astype("string").fillna("").str.strip()
+                                if "uniprot_acc" in bp_df.columns
+                                else pd.Series("", index=bp_df.index, dtype="string")
+                            )
+                            bp_df["_gene"] = (
+                                bp_df["gene_symbol"].astype("string").fillna("").str.strip()
+                                if "gene_symbol" in bp_df.columns
+                                else pd.Series("", index=bp_df.index, dtype="string")
+                            )
+                            bp_df["_enz"] = (
+                                bp_df["digestion_enzyme"].astype("string").fillna("").str.strip()
+                                if "digestion_enzyme" in bp_df.columns
+                                else pd.Series("", index=bp_df.index, dtype="string")
+                            )
+                            bp_df["_nfrac"] = (
+                                bp_df["n_fractions_in_run"].astype("string").fillna("").str.strip()
+                                if "n_fractions_in_run" in bp_df.columns
+                                else pd.Series("", index=bp_df.index, dtype="string")
+                            )
+                            bp_df["_l2"] = (
+                                pd.to_numeric(bp_df["log2_intensity"], errors="coerce")
+                                if "log2_intensity" in bp_df.columns
+                                else np.nan
+                            )
+                            # When a (source, profile) contains multiple protease / fractionation
+                            # runs (e.g. Bekker-Jensen HeLa Trypsin 14/39/46/70f + LysC/GluC/Chymo),
+                            # select the single deepest Trypsin arm so each profile is 1:1 per protein.
+                            chosen_parts: list[pd.DataFrame] = []
+                            for (_src, _prof), grp in bp_df.groupby(["_src", "_prof"], sort=False):
+                                runs = grp.groupby(["_enz", "_nfrac"], sort=False)
+                                if runs.ngroups > 1:
+                                    scored: list[tuple[int, int, str, str, pd.DataFrame]] = []
+                                    for (enz, nfrac), rgrp in runs:
+                                        is_tryp = 1 if (not enz or "trypsin" in enz.lower()) else 0
+                                        n_uniq = int(
+                                            rgrp.drop_duplicates(["_acc", "_gene"]).shape[0]
+                                        )
+                                        scored.append((is_tryp, n_uniq, str(enz), str(nfrac), rgrp))
+                                    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+                                    grp = scored[0][4]
+                                chosen_parts.append(grp)
+                            bp_sel = pd.concat(chosen_parts, ignore_index=True)
+                            # Deduplicate any remaining ties on (profile, source, accession, gene).
+                            if bp_sel.duplicated(["_prof", "_src", "_acc", "_gene"]).any():
+                                bp_sel = bp_sel.groupby(
+                                    ["_prof", "_src", "_acc", "_gene"],
+                                    as_index=False,
+                                    sort=False,
+                                ).agg({"_l2": "median"})
+                            # Backfill unambiguous human ENSG gene_id from streamed RNA symbols
+                            # + packaged _gene_name_map() so Presto can join bulk_protein by gene_id.
+                            sym_counts: dict[str, int] = {}
+                            pkg_sym_to_gid: dict[str, str] = {}
+                            from ..line_expression import _gene_name_map
 
-                        def _bstr(name: str) -> pa.Array:
-                            if name not in bp_tbl.column_names:
-                                return pa.array([""] * n, type=pa.string())
-                            return pc.fill_null(pc.cast(bp_tbl.column(name), pa.string()), "")
-
-                        cl = _bstr("cell_line_name")
-                        sl = _bstr("sample_label")
-                        raw_prof_arr = pc.if_else(pc.greater(pc.utf8_length(cl), 0), cl, sl)
-                        raw_prof_list = raw_prof_arr.to_pylist()
-                        canon_map = {
-                            raw: (resolve_line_key(raw) or raw) if raw else ""
-                            for raw in set(raw_prof_list)
-                        }
-                        canon_prof_list = [canon_map[raw] for raw in raw_prof_list]
-                        bulk_protein_profiles.update(k for k in canon_map.values() if k)
-                        prof_id = pa.array(canon_prof_list, type=pa.string())
-                        l2 = (
-                            pc.cast(bp_tbl.column("log2_intensity"), pa.float32(), safe=False)
-                            if "log2_intensity" in bp_tbl.column_names
-                            else pa.nulls(n, type=pa.float32())
-                        )
-                        chunk = pa.Table.from_arrays(
-                            [
-                                prof_id,
-                                pa.array(["bulk_protein"] * n, type=pa.string()),
-                                _bstr("source"),
-                                pa.array([""] * n, type=pa.string()),
-                                _bstr("gene_symbol"),
-                                pa.array([""] * n, type=pa.string()),
-                                _bstr("uniprot_acc"),
-                                pa.nulls(n, type=pa.float32()),
-                                pa.nulls(n, type=pa.float32()),
-                                l2,
-                                pa.nulls(n, type=pa.float32()),
-                            ],
-                            schema=EXPRESSION_SCHEMA,
-                        )
-                        writer.write_table(chunk)
-                        total_rows += n
+                            for ensg, sym in _gene_name_map().items():
+                                if sym:
+                                    sym_counts[sym] = sym_counts.get(sym, 0) + 1
+                                    pkg_sym_to_gid[sym] = ensg
+                            sym_to_gid = dict(expr_sym_gid)
+                            for s, g in pkg_sym_to_gid.items():
+                                if sym_counts.get(s) == 1 and s not in expr_sym_ambig:
+                                    sym_to_gid.setdefault(s, g)
+                            gids = [sym_to_gid.get(s, "") for s in bp_sel["_gene"].tolist()]
+                            bulk_protein_profiles.update(
+                                p for p in bp_sel["_prof"].unique().tolist() if p
+                            )
+                            n = len(bp_sel)
+                            chunk = pa.Table.from_arrays(
+                                [
+                                    pa.array(bp_sel["_prof"].tolist(), type=pa.string()),
+                                    pa.array(["bulk_protein"] * n, type=pa.string()),
+                                    pa.array(bp_sel["_src"].tolist(), type=pa.string()),
+                                    pa.array(gids, type=pa.string()),
+                                    pa.array(bp_sel["_gene"].tolist(), type=pa.string()),
+                                    pa.array([""] * n, type=pa.string()),
+                                    pa.array(bp_sel["_acc"].tolist(), type=pa.string()),
+                                    pa.nulls(n, type=pa.float32()),
+                                    pa.nulls(n, type=pa.float32()),
+                                    pa.array(
+                                        bp_sel["_l2"].to_numpy(dtype=np.float32),
+                                        type=pa.float32(),
+                                    ),
+                                    pa.nulls(n, type=pa.float32()),
+                                ],
+                                schema=EXPRESSION_SCHEMA,
+                            )
+                            writer.write_table(chunk)
+                            total_rows += n
     finally:
         writer.close()
 

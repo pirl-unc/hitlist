@@ -2734,16 +2734,80 @@ def _fill_gene_names_via_ensembl(
     return df
 
 
+_LEGACY_MT_SYMBOL_ALIASES: dict[str, str] = {
+    "cytochrome b": "MT-CYB",
+    "MTND1": "MT-ND1",
+    "MTND2": "MT-ND2",
+    "MTND3": "MT-ND3",
+    "MTND4": "MT-ND4",
+    "MTND4L": "MT-ND4L",
+    "MTND5": "MT-ND5",
+    "MTND6": "MT-ND6",
+    "MTCO1": "MT-CO1",
+    "MTCO2": "MT-CO2",
+    "MTCO3": "MT-CO3",
+    "MTATP6": "MT-ATP6",
+    "MTATP8": "MT-ATP8",
+}
+
+
+def _load_ncbi_human_gene_info_aliases(path: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """Parse NCBI ``Homo_sapiens.gene_info.gz`` into ``(official_sym_to_ensg, synonym_to_ensg)`` (#1778).
+
+    Returns only unambiguous 1:1 mappings so retired HGNC symbols (``PKM2``, ``CCDC72``,
+    ``HBXIP``, ``C11orf10``, ``C17orf76-AS1``) resolve to canonical primary ``ENSG`` IDs.
+    """
+    import gzip
+
+    opener = gzip.open if path.suffix == ".gz" else open
+    off_counts: dict[str, int] = {}
+    off_gid: dict[str, str] = {}
+    syn_counts: dict[str, int] = {}
+    syn_gid: dict[str, str] = {}
+    with opener(path, "rt", encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            if line.startswith("#"):
+                continue
+            parts = line.rstrip("\r\n").split("\t")
+            if len(parts) < 6:
+                continue
+            sym = parts[2].strip()
+            syns = parts[4].strip()
+            dbxrefs = parts[5].strip()
+            ensgs: list[str] = []
+            for xref in dbxrefs.split("|"):
+                if xref.startswith("Ensembl:ENSG"):
+                    ensgs.append(xref.split(":", 1)[1].split(".")[0])
+            if len(ensgs) != 1:
+                continue
+            ensg = ensgs[0]
+            if sym and sym != "-":
+                off_counts[sym] = off_counts.get(sym, 0) + 1
+                off_gid[sym] = ensg
+            if syns and syns != "-":
+                for syn in syns.split("|"):
+                    s = syn.strip()
+                    if s and s != "-":
+                        syn_counts[s] = syn_counts.get(s, 0) + 1
+                        syn_gid[s] = ensg
+    official = {s: g for s, g in off_gid.items() if off_counts.get(s) == 1}
+    synonyms = {s: g for s, g in syn_gid.items() if syn_counts.get(s) == 1 and s not in official}
+    return official, synonyms
+
+
 def _fill_gene_ids_via_ensembl(
     df: pd.DataFrame,
     *,
     releases: tuple[int, ...] = (112, 75),
+    gene_info_path: Path | None = None,
     verbose: bool = False,
 ) -> pd.DataFrame:
     """Backfill blank human ``gene_id`` (ENSG) from ``transcript_id`` or unambiguous ``gene_name`` (#1778).
 
     Enables ``proteins.gene_id -> expression.gene_id`` joins across DepMap and GEO
     study RNA-seq sources that ship HGNC gene symbols or ENST transcript IDs without ENSG.
+    Uses local ``pyensembl`` releases and optional ``Homo_sapiens.gene_info.gz`` previous-symbol
+    aliases when present on disk (no network).
     """
     from .line_expression import _gene_name_map
 
@@ -2802,6 +2866,19 @@ def _fill_gene_ids_via_ensembl(
     except ImportError:
         pass
 
+    # 3. Enrich with NCBI human gene_info official symbols & retired HGNC synonyms when present.
+    if gene_info_path is not None and gene_info_path.is_file():
+        ncbi_off, ncbi_syn = _load_ncbi_human_gene_info_aliases(gene_info_path)
+        for sym, ensg in ncbi_off.items():
+            sym_to_gid.setdefault(sym, ensg)
+        for syn, ensg in ncbi_syn.items():
+            sym_to_gid.setdefault(syn, ensg)
+
+    # 4. Static legacy mitochondrial aliases from UCSC hg19 kgXref (e.g. "cytochrome b" -> MT-CYB).
+    for old_sym, canon_sym in _LEGACY_MT_SYMBOL_ALIASES.items():
+        if old_sym not in sym_to_gid and canon_sym in sym_to_gid:
+            sym_to_gid[old_sym] = sym_to_gid[canon_sym]
+
     filled = pd.Series("", index=df.index[need], dtype="object")
     if tx_to_gid and "transcript_id" in df.columns:
         tx_col = df.loc[need, "transcript_id"].astype("string").fillna("")
@@ -2822,6 +2899,100 @@ def _fill_gene_ids_via_ensembl(
     if verbose:
         print(f"  Backfilled {n_filled:,}/{int(need.sum()):,} blank human ENSG gene_ids")
     return df
+
+
+def _deduplicate_line_expression_rows(df: pd.DataFrame, *, verbose: bool = False) -> pd.DataFrame:
+    """Aggregate duplicate ``(line_key, source_id, granularity, gene_id/transcript_id)`` rows (#1778).
+
+    Merging legacy UCSC clusters or retired HGNC aliases onto canonical ``ENSG`` IDs can produce
+    multiple rows for the same ``(line_key, source_id, gene_id)``. Summing linear ``tpm`` and
+    recomputing ``log2_tpm = log2(tpm + 1)`` preserves simplex mass and guarantees 1:1 joins.
+    """
+    import numpy as np
+
+    from .line_expression import _gene_name_map
+
+    if df.empty:
+        return df
+
+    gran = df["granularity"].astype("string").fillna("")
+    gid = df["gene_id"].astype("string").fillna("")
+    gname = df["gene_name"].astype("string").fillna("")
+    tid = df["transcript_id"].astype("string").fillna("")
+
+    gene_mask = (gran == "gene") & (gid != "")
+    gene_name_only_mask = (gran == "gene") & (gid == "") & (gname != "")
+    tx_mask = (gran == "transcript") & (tid != "")
+
+    gene_dups = (
+        df.loc[gene_mask].duplicated(
+            ["line_key", "source_id", "granularity", "gene_id"], keep=False
+        )
+        if gene_mask.any()
+        else pd.Series(False, index=df.index[:0])
+    )
+    gene_name_dups = (
+        df.loc[gene_name_only_mask].duplicated(
+            ["line_key", "source_id", "granularity", "gene_name"], keep=False
+        )
+        if gene_name_only_mask.any()
+        else pd.Series(False, index=df.index[:0])
+    )
+    tx_dups = (
+        df.loc[tx_mask].duplicated(
+            ["line_key", "source_id", "granularity", "transcript_id"], keep=False
+        )
+        if tx_mask.any()
+        else pd.Series(False, index=df.index[:0])
+    )
+    if not gene_dups.any() and not gene_name_dups.any() and not tx_dups.any():
+        return df
+
+    dup_idx = (
+        gene_dups[gene_dups]
+        .index.union(gene_name_dups[gene_name_dups].index)
+        .union(tx_dups[tx_dups].index)
+    )
+    keep_part = df.drop(index=dup_idx)
+    dup_part = df.loc[dup_idx].copy()
+    dup_part["_key_entity"] = np.where(
+        dup_part["granularity"].astype(str) == "transcript",
+        dup_part["transcript_id"].astype(str),
+        np.where(
+            dup_part["gene_id"].astype(str) != "",
+            dup_part["gene_id"].astype(str),
+            dup_part["gene_name"].astype(str),
+        ),
+    )
+    # Sort descending by tpm so 'first' picks the dominant gene_name / metadata row.
+    dup_part = dup_part.sort_values("tpm", ascending=False, kind="mergesort")
+    group_cols = ["line_key", "source_id", "granularity", "_key_entity"]
+    agg_spec: dict[str, str] = {}
+    for col in df.columns:
+        if col in {"line_key", "source_id", "granularity"}:
+            continue
+        if col == "tpm":
+            agg_spec[col] = "sum"
+        else:
+            agg_spec[col] = "first"
+    merged = dup_part.groupby(group_cols, as_index=False, sort=False).agg(agg_spec)
+    merged = merged.drop(columns=["_key_entity"])
+    merged["tpm"] = np.maximum(pd.to_numeric(merged["tpm"], errors="coerce").fillna(0.0), 0.0)
+    merged["log2_tpm"] = np.log2(merged["tpm"].to_numpy(dtype=np.float64) + 1.0)
+    # Prefer canonical HGNC symbol from packaged ENSG -> symbol map when available.
+    id2name = _gene_name_map()
+    if id2name:
+        canon_names = merged["gene_id"].astype(str).map(id2name)
+        has_canon = canon_names.notna() & (canon_names != "")
+        if has_canon.any():
+            merged.loc[has_canon, "gene_name"] = canon_names[has_canon].to_numpy()
+    merged = merged[list(df.columns)]
+    out = pd.concat([keep_part, merged], ignore_index=True)
+    if verbose:
+        print(
+            f"  Aggregated {len(dup_idx):,} duplicate expression rows into {len(merged):,} unique keys"
+        )
+    return out
 
 
 def _parse_ebi_median_tpm(val: object) -> float:
@@ -3148,6 +3319,10 @@ def _read_gtex_median_tpm_gct(path: Path) -> pd.DataFrame:
     if not tissue_cols:
         return pd.DataFrame()
 
+    # Drop GENCODE chrY pseudoautosomal (_PAR_Y) zero-masked duplicates before stripping
+    # Ensembl version suffixes so chrX genes (e.g. CD99, VAMP7) never collide with 0.0 TPM rows.
+    raw_names = df["Name"].astype("string").fillna("")
+    df = df[~raw_names.str.contains("_PAR_Y", na=False)].copy()
     df = df.rename(columns={"Name": "gene_id", "Description": "gene_name"})
     df["gene_id"] = df["gene_id"].astype("string").fillna("").str.split(".").str[0].str.strip()
     df["gene_name"] = df["gene_name"].astype("string").fillna("").str.strip()
@@ -3164,12 +3339,19 @@ def _read_gtex_median_tpm_gct(path: Path) -> pd.DataFrame:
         return pd.DataFrame()
 
     long["line_key"] = "GTEx:" + long["_tissue"].astype(str).str.strip()
-    long["log2_tpm"] = np.log2(np.maximum(long["tpm"].to_numpy(dtype=np.float64), 0.0) + 1.0)
+    long = long.drop(columns=["_tissue"])
+    long = long[long["gene_id"].astype(bool) | long["gene_name"].astype(bool)]
+    # Guard against any remaining duplicate (line_key, gene_id) rows by summing linear TPM.
+    has_gid = long["gene_id"].astype(str) != ""
+    if has_gid.any() and long.loc[has_gid].duplicated(["line_key", "gene_id"]).any():
+        long = long.groupby(["line_key", "gene_id"], as_index=False, sort=False).agg(
+            {"gene_name": "first", "tpm": "sum"}
+        )
+    long["tpm"] = np.maximum(long["tpm"].to_numpy(dtype=np.float64), 0.0)
+    long["log2_tpm"] = np.log2(long["tpm"].to_numpy(dtype=np.float64) + 1.0)
     long["granularity"] = "gene"
     long["transcript_id"] = ""
     long["profile_id"] = ""
-    long = long.drop(columns=["_tissue"])
-    long = long[long["gene_id"].astype(bool) | long["gene_name"].astype(bool)]
     return long.reset_index(drop=True)
 
 
@@ -3424,11 +3606,17 @@ def build_line_expression(
         return empty
 
     # Source metadata, parent_line_key and packaged gene symbols: the shared
-    # row definition.  Then live pyensembl lookups for IDs/symbols the packaged map
-    # does not cover — a build-only backfill.
+    # row definition.  Then live pyensembl + NCBI gene_info lookups for IDs/symbols
+    # the packaged map does not cover — a build-only backfill, followed by exact key
+    # deduplication so alias merges preserve simplex mass and 1:1 joins (#1778).
     df = enrich_line_expression_rows(df)
     df = _fill_gene_names_via_ensembl(df, verbose=verbose)
-    df = _fill_gene_ids_via_ensembl(df, verbose=verbose)
+    df = _fill_gene_ids_via_ensembl(
+        df,
+        gene_info_path=_registered_path("ncbi_human_gene_info"),
+        verbose=verbose,
+    )
+    df = _deduplicate_line_expression_rows(df, verbose=verbose)
 
     out = write_line_expression_index(df)
 

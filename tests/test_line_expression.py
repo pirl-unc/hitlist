@@ -2230,14 +2230,14 @@ def test_study_rnaseq_yaml_matching_and_parsers(tmp_path):
 
     avail = {
         ("study:32488085:SKMEL5_DMSO", "study_rnaseq"),
-        ("study:32488085:SKMEL5_Palbociclib", "study_rnaseq"),
+        ("study:32488085:SKMEL5_Palbociclib_100nM", "study_rnaseq"),
         ("study:31844290:721_221_C0401", "study_rnaseq"),
         ("study:31844290:721_221", "study_rnaseq"),
         ("study:28228285:721_221_A2902", "study_rnaseq"),
-        ("study:28228285:721_221", "study_rnaseq"),
     }
 
-    # Stopfer 2020 SK-MEL-5 DMSO, Palbociclib, and IFNg (excluded from Tier-0 palbo/DMSO)
+    # Stopfer 2020 SK-MEL-5 DMSO (Tier 0), 100 nM Palbociclib (Tier 0), 10 uM Palbociclib
+    # (Tier 2 same-drug different dose), and IFNg (excluded from palbo/DMSO).
     dmso = resolve_study_rnaseq_anchor(
         pmid=32488085,
         species="Homo sapiens",
@@ -2249,16 +2249,27 @@ def test_study_rnaseq_yaml_matching_and_parsers(tmp_path):
     assert dmso.expression_key == "study:32488085:SKMEL5_DMSO"
     assert dmso.expression_match_tier == 0
 
-    palbo = resolve_study_rnaseq_anchor(
+    palbo_exact = resolve_study_rnaseq_anchor(
+        pmid=32488085,
+        species="Homo sapiens",
+        cell_line_name="SK-MEL-5",
+        perturbation="palbociclib 100 nM, 72 h",
+        available_profiles=avail,
+    )
+    assert palbo_exact is not None
+    assert palbo_exact.expression_key == "study:32488085:SKMEL5_Palbociclib_100nM"
+    assert palbo_exact.expression_match_tier == 0
+
+    palbo_10um = resolve_study_rnaseq_anchor(
         pmid=32488085,
         species="Homo sapiens",
         cell_line_name="SK-MEL-5",
         perturbation="palbociclib (CDK4/6i), 10 uM, 72 h",
         available_profiles=avail,
     )
-    assert palbo is not None
-    assert palbo.expression_key == "study:32488085:SKMEL5_Palbociclib"
-    assert palbo.expression_match_tier == 0
+    assert palbo_10um is not None
+    assert palbo_10um.expression_key == "study:32488085:SKMEL5_Palbociclib_100nM"
+    assert palbo_10um.expression_match_tier == 2
 
     ifng = resolve_study_rnaseq_anchor(
         pmid=32488085,
@@ -2303,7 +2314,9 @@ def test_study_rnaseq_yaml_matching_and_parsers(tmp_path):
         is None
     )
 
-    # Abelin 2017 exact A*29:02 (Tier 0) vs sibling (Tier 2)
+    # Abelin 2017 (ribo-depleted total RNA): exact A*29:02 -> Tier 0; unsequenced sibling
+    # returns None so it stays on clean polyA 721.221-Cas9-sgNT.
+    assert studies["GEO_GSE93315_Abelin2017_gene"]["library_prep"] == "ribo_depleted_total_rna"
     ab_exact = resolve_study_rnaseq_anchor(
         pmid=28228285,
         species="Homo sapiens",
@@ -2315,6 +2328,16 @@ def test_study_rnaseq_yaml_matching_and_parsers(tmp_path):
     assert (ab_exact.expression_key, ab_exact.expression_match_tier) == (
         "study:28228285:721_221_A2902",
         0,
+    )
+    assert (
+        resolve_study_rnaseq_anchor(
+            pmid=28228285,
+            species="Homo sapiens",
+            cell_line_name="B cell",
+            mhc_alleles=["HLA-A*02:01"],
+            available_profiles=avail,
+        )
+        is None
     )
 
     # Test EBI mouse gene & transcript TPM parsers
@@ -2348,9 +2371,9 @@ def test_study_rnaseq_yaml_matching_and_parsers(tmp_path):
     assert df144.loc[df144["line_key"] == "study:32488085:SKMEL5_DMSO", "tpm"].iloc[0] == (
         pytest.approx(7.0)
     )
-    assert df144.loc[df144["line_key"] == "study:32488085:SKMEL5_Palbociclib", "tpm"].iloc[0] == (
-        pytest.approx(15.0)
-    )
+    assert df144.loc[df144["line_key"] == "study:32488085:SKMEL5_Palbociclib_100nM", "tpm"].iloc[
+        0
+    ] == pytest.approx(15.0)
 
     # Test GSE131267 UCSC kgXrefOld6 RSEM tar parser
     xref = tmp_path / "kgXrefOld6.txt.gz"
@@ -2391,3 +2414,108 @@ def test_study_rnaseq_yaml_matching_and_parsers(tmp_path):
     assert tx_df.loc[tx_df["transcript_id"] == "ENST00000269305", "tpm"].iloc[0] == pytest.approx(
         7.0
     )
+
+
+def test_gtex_par_y_ncbi_aliases_dedup_and_no_cage_in_bulk_sources_1778(tmp_path) -> None:
+    """Regression tests for GTEx _PAR_Y dedup, NCBI aliases, CAGE removal & mouse lymph node fallback."""
+    import gzip
+
+    import pandas as pd
+    import pytest
+
+    from hitlist.builder import (
+        _deduplicate_line_expression_rows,
+        _fill_gene_ids_via_ensembl,
+        _read_gtex_median_tpm_gct,
+    )
+    from hitlist.line_expression import (
+        load_line_expression_sources,
+        resolve_sample_expression_anchor,
+    )
+
+    # 1. FANTOM5 CAGE E-MTAB-3579 must never appear in bulk RNA-seq sources; E-MTAB-6798 replaces ovary.
+    source_ids = {s["source_id"] for s in load_line_expression_sources()}
+    assert "EBI_Mouse_EMTAB3579_gene" not in source_ids
+    assert "EBI_Mouse_EMTAB6798_gene" in source_ids
+
+    # 2. Mouse lymph node falls back cleanly to Mouse:spleen when Mouse:lymph node is absent.
+    ln = resolve_sample_expression_anchor(
+        "lymph node sample",
+        lineage_tissue="Mesenteric lymph node",
+        species="Mus musculus",
+        available_profiles={("Mouse:spleen", "mouse_rnaseq")},
+    )
+    assert (ln.expression_key, ln.expression_match_tier, ln.expression_backend) == (
+        "Mouse:spleen",
+        5,
+        "mouse_rnaseq",
+    )
+
+    # 3. GTEx _PAR_Y zero-masked chrY rows are dropped before stripping version suffixes.
+    gct = tmp_path / "gtex_par_y.gct"
+    gct.write_text(
+        "#1.2\n2\t1\n"
+        "Name\tDescription\tWhole Blood\n"
+        "ENSG00000002586.17\tCD99\t65.8\n"
+        "ENSG00000002586.17_PAR_Y\tCD99\t0.0\n",
+        encoding="utf-8",
+    )
+    gtex_df = _read_gtex_median_tpm_gct(gct)
+    assert len(gtex_df) == 1
+    assert gtex_df["gene_id"].tolist() == ["ENSG00000002586"]
+    assert gtex_df["tpm"].iloc[0] == pytest.approx(65.8)
+
+    # 4. NCBI gene_info retired HGNC synonyms + MT aliases backfill ENSG, and dedup sums TPMs.
+    gi_path = tmp_path / "Homo_sapiens.gene_info.gz"
+    with gzip.open(gi_path, "wt", encoding="utf-8") as fh:
+        fh.write("#tax_id\tGeneID\tSymbol\tLocusTag\tSynonyms\tdbXrefs\n")
+        fh.write("9606\t5315\tPKM\t-\tPKM2|OIP3\tHGNC:9021|Ensembl:ENSG00000067225\n")
+        fh.write("9606\t4519\tMT-CYB\t-\tCYTB\tHGNC:7427|Ensembl:ENSG00000198727\n")
+    raw_df = pd.DataFrame(
+        [
+            {
+                "line_key": "study:31844290:721_221",
+                "source_id": "GEO_GSE131267_Sarkizova2020_gene",
+                "granularity": "gene",
+                "gene_id": "",
+                "gene_name": "PKM",
+                "transcript_id": "",
+                "species": "Homo sapiens",
+                "tpm": 100.0,
+                "log2_tpm": 6.658,
+            },
+            {
+                "line_key": "study:31844290:721_221",
+                "source_id": "GEO_GSE131267_Sarkizova2020_gene",
+                "granularity": "gene",
+                "gene_id": "",
+                "gene_name": "PKM2",
+                "transcript_id": "",
+                "species": "Homo sapiens",
+                "tpm": 50.0,
+                "log2_tpm": 5.672,
+            },
+            {
+                "line_key": "study:31844290:721_221",
+                "source_id": "GEO_GSE131267_Sarkizova2020_gene",
+                "granularity": "gene",
+                "gene_id": "",
+                "gene_name": "cytochrome b",
+                "transcript_id": "",
+                "species": "Homo sapiens",
+                "tpm": 8000.0,
+                "log2_tpm": 12.966,
+            },
+        ]
+    )
+    filled = _fill_gene_ids_via_ensembl(raw_df, releases=(), gene_info_path=gi_path)
+    assert filled["gene_id"].tolist() == [
+        "ENSG00000067225",
+        "ENSG00000067225",
+        "ENSG00000198727",
+    ]
+    deduped = _deduplicate_line_expression_rows(filled)
+    assert len(deduped) == 2
+    pkm_row = deduped[deduped["gene_id"] == "ENSG00000067225"]
+    assert pkm_row["tpm"].iloc[0] == pytest.approx(150.0)
+    assert pkm_row["log2_tpm"].iloc[0] == pytest.approx(float(__import__("math").log2(151.0)))
