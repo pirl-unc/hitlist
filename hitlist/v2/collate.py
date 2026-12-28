@@ -57,6 +57,7 @@ from ..curation import canonical_binomial_species, normalize_mhc_class_token
 from ..curation_yaml import load_curation_yaml
 from ..line_expression import (
     _curated_engineering,
+    load_expression_source_metadata,
     resolve_line_key,
     resolve_sample_expression_anchor,
     resolve_study_rnaseq_anchor,
@@ -116,6 +117,17 @@ from .schema import (
     align_table_to_schema,
     empty_table,
     file_sha256,
+)
+from .vocab import (
+    classify_disease_category,
+    normalize_assay_detector,
+    normalize_assay_mechanism,
+    normalize_capture_clone_and_locus,
+    normalize_dataset_id,
+    normalize_digestion_enzyme,
+    normalize_mhc_class_v2,
+    normalize_perturbation_mode,
+    normalize_source_tissue_and_organ,
 )
 
 pc: Any = _pa_compute
@@ -331,9 +343,7 @@ def _is_bulk_or_non_mhc_pool(measured_pool: str) -> bool:
 @lru_cache(maxsize=1024)
 def _normalize_mhc_class_str(s: str) -> str:
     tok = normalize_mhc_class_token(s)
-    if tok == "non-classical":
-        return "nonclassical"
-    return tok
+    return normalize_mhc_class_v2(tok or s)
 
 
 def _normalize_mhc_class(raw: object) -> str:
@@ -752,7 +762,9 @@ def _default_sample_row(sample_id: int, sample_key: str) -> dict[str, Any]:
         "species_antigen": "",
         "cell_line_name": "",
         "source_tissue": "",
+        "organ_system": "",
         "disease": "",
+        "disease_category": "",
         "expression_profile_id": "",
         "expression_match_tier": 6,
         "expression_backend": "none",
@@ -788,8 +800,6 @@ def _default_sample_row(sample_id: int, sample_key: str) -> dict[str, Any]:
         "ms_rescoring_method": "",
         "ms_id_evidence": "",
         "digestion_enzyme": "",
-        "fractionation": "",
-        "n_fractions": None,
         "assay_preparation": "",
         "assay_mechanism": "",
         "assay_detector": "",
@@ -805,6 +815,7 @@ _RNA_BACKEND_PRIORITY: dict[str, int] = {
     "packaged_rnaseq": 1,
     "depmap_rna": 2,
     "encode_rnaseq": 3,
+    "reference_rnaseq": 4,
     "mouse_rnaseq": 4,
     "pirlygenes": 5,
     "gtex_rnaseq": 6,
@@ -912,15 +923,22 @@ def _is_mouse_species(species: str) -> bool:
     return species.strip().lower() in {"mus musculus", "mouse"}
 
 
-def _profile_species_compatible(backend: str, species_apc: str) -> bool:
-    """Return True when ``backend`` is valid for an APC of ``species_apc`` (#1778)."""
-    sp_low = species_apc.strip().lower()
+def _profile_species_compatible(backend: str, species_apc: str, profile_id: str = "") -> bool:
+    """Return True when ``(backend, profile_id)`` is valid for an APC of ``species_apc`` (#1778)."""
+    sp_clean = species_apc.strip()
+    sp_low = sp_clean.lower()
     if not sp_low:
         return True
     if backend in HUMAN_ONLY_EXPRESSION_BACKENDS:
         return _is_human_species(species_apc)
     if backend == "mouse_rnaseq":
         return _is_mouse_species(species_apc)
+    if backend == "reference_rnaseq":
+        if _is_human_species(species_apc):
+            return False
+        if profile_id and ":" in profile_id:
+            return profile_id.startswith(f"{sp_clean}:")
+        return True
     return True
 
 
@@ -987,13 +1005,12 @@ class SampleRegistry:
 
         sp_low = species_apc.strip().lower()
         is_human = _is_human_species(species_apc)
-        is_mouse = _is_mouse_species(species_apc)
-        if sp_low and not is_human and not is_mouse:
-            return "", 6, "none"
 
-        tissue_arg = source_tissue.strip() if (is_human or is_mouse) else ""
-        fallback_arg = fallback_tissue.strip() if (is_human or is_mouse) else ""
-        disease_arg = disease.strip() if (is_human or is_mouse) else ""
+        # Require an explicit species before falling back to tissue/disease medians so an
+        # untyped non-human sample can never silently link to human GTEx/HPA tissues (#1778).
+        tissue_arg = source_tissue.strip() if sp_low else ""
+        fallback_arg = fallback_tissue.strip() if sp_low else ""
+        disease_arg = disease.strip() if sp_low else ""
         label_arg = sample_label.strip() or cell_line_name.strip()
         cell_arg = cell_line_name.strip()
         alleles_key = tuple(sorted({str(a).strip() for a in mhc_alleles if str(a).strip()}))
@@ -1087,7 +1104,7 @@ class SampleRegistry:
                     if (
                         backend in EXPRESSION_BACKEND_VALUES
                         and backend != "none"
-                        and _profile_species_compatible(backend, species_apc)
+                        and _profile_species_compatible(backend, species_apc, anchor.expression_key)
                     ):
                         result = (anchor.expression_key, int(anchor.expression_match_tier), backend)
                         break
@@ -1318,7 +1335,7 @@ class SampleRegistry:
                 and 0 <= raw_tier <= 5
                 and raw_backend in EXPRESSION_BACKEND_VALUES
                 and raw_backend != "none"
-                and _profile_species_compatible(raw_backend, sp_apc)
+                and _profile_species_compatible(raw_backend, sp_apc, raw_line_key)
                 and self._profile_is_available(raw_line_key, raw_backend)
             )
             raw_tier_eff = (
@@ -1562,6 +1579,26 @@ class SampleRegistry:
             if bp_prof and valid_bulk_set is not None and bp_prof not in valid_bulk_set:
                 row["bulk_protein_profile_id"] = ""
 
+            # Single-source-of-truth controlled-vocabulary normalization across all modalities
+            # (SCHEMA_VERSION = 7; guarantees uniform enums regardless of sample origin).
+            row["dataset_id"] = normalize_dataset_id(row["dataset_id"])
+            row["mhc_class"] = normalize_mhc_class_v2(row["mhc_class"])
+            canon_tissue, organ_sys = normalize_source_tissue_and_organ(
+                row["source_tissue"], cell_line=row["cell_line_name"]
+            )
+            row["source_tissue"] = canon_tissue
+            row["organ_system"] = organ_sys
+            row["disease_category"] = classify_disease_category(row["disease"])
+            row["perturbation_mode"] = normalize_perturbation_mode(row["perturbation_mode"])
+            row["digestion_enzyme"] = normalize_digestion_enzyme(row["digestion_enzyme"])
+            c_clone, c_locus = normalize_capture_clone_and_locus(
+                row["capture_clone"], row["mhc_capture_locus"]
+            )
+            row["capture_clone"] = c_clone
+            row["mhc_capture_locus"] = c_locus
+            row["assay_mechanism"] = normalize_assay_mechanism(row["assay_mechanism"])
+            row["assay_detector"] = normalize_assay_detector(row["assay_detector"])
+
         arrays: list[pa.Array] = []
         for field in SAMPLES_SCHEMA:
             vals = [row[field.name] for row in self._rows]
@@ -1631,10 +1668,15 @@ def _build_mhc_catalog(
 def _write_expression_table(
     bundle_dir: Path | None,
     out_path: Path,
-) -> tuple[int, frozenset[tuple[str, str]], frozenset[str]]:
+) -> tuple[int, frozenset[tuple[str, str]], frozenset[str], frozenset[str]]:
     """Stream ``line_expression.parquet`` + canonical baseline ``bulk_proteomics`` to zstd Parquet (#1778)."""
     rna_profiles: set[tuple[str, str]] = set()
     bulk_protein_profiles: set[str] = set()
+    seen_sources: set[str] = set()
+    src_qtype_map: dict[str, str] = {
+        sid: str(meta.get("quantity_type") or "tpm")
+        for sid, meta in load_expression_source_metadata().items()
+    }
     # Collect unambiguous human gene_name -> ENSG mappings while streaming line_expression.parquet
     # so bulk_protein rows (Bekker-Jensen / CCLE) get ENSG gene_ids hermetically without extra I/O.
     expr_sym_gid: dict[str, str] = {}
@@ -1719,8 +1761,13 @@ def _write_expression_table(
                         is_tx = pc.equal(gran, "transcript")
                         modality = pc.if_else(is_tx, "rna_transcript", "rna_gene")
                         src = _b_str("source_id") if "source_id" in col_idx else backends_arr
+                        seen_sources.update(
+                            s for s in pc.unique(src).to_pylist() if isinstance(s, str) and s
+                        )
                         gids_arr = _b_str("gene_id")
                         gnames_arr = _b_str("gene_name")
+                        tpm_arr = _b_f32("tpm")
+                        l2_tpm_arr = _b_f32("log2_tpm")
                         # Harvest unique human gene_name -> ENSG mappings from gene-level rows.
                         is_human_gene = pc.and_(
                             pc.invert(is_tx),
@@ -1753,17 +1800,24 @@ def _write_expression_table(
                                 elif prev != gid_v:
                                     expr_sym_ambig.add(gn_v)
                                     expr_sym_gid.pop(gn_v, None)
+                        src_vals = src.to_pylist()
+                        qtypes_arr = pa.array(
+                            [src_qtype_map.get(str(s), "tpm") for s in src_vals],
+                            type=pa.string(),
+                        )
                         chunk = pa.Table.from_arrays(
                             [
                                 line_keys_arr,
                                 modality,
                                 src,
+                                qtypes_arr,
                                 gids_arr,
                                 gnames_arr,
                                 _b_str("transcript_id"),
                                 pa.array([""] * n, type=pa.string()),
-                                _b_f32("tpm"),
-                                _b_f32("log2_tpm"),
+                                tpm_arr,
+                                tpm_arr,
+                                l2_tpm_arr,
                                 pa.nulls(n, type=pa.float32()),
                                 pa.nulls(n, type=pa.float32()),
                             ],
@@ -1910,22 +1964,26 @@ def _write_expression_table(
                             bulk_protein_profiles.update(
                                 p for p in bp_sel["_prof"].unique().tolist() if p
                             )
+                            seen_sources.update(s for s in bp_sel["_src"].unique().tolist() if s)
                             n = len(bp_sel)
+                            l2_pa = pa.array(
+                                bp_sel["_l2"].to_numpy(dtype=np.float32),
+                                type=pa.float32(),
+                            )
                             chunk = pa.Table.from_arrays(
                                 [
                                     pa.array(bp_sel["_prof"].tolist(), type=pa.string()),
                                     pa.array(["bulk_protein"] * n, type=pa.string()),
                                     pa.array(bp_sel["_src"].tolist(), type=pa.string()),
+                                    pa.array(["protein_log2_intensity"] * n, type=pa.string()),
                                     pa.array(gids, type=pa.string()),
                                     pa.array(bp_sel["_gene"].tolist(), type=pa.string()),
                                     pa.array([""] * n, type=pa.string()),
                                     pa.array(bp_sel["_acc"].tolist(), type=pa.string()),
+                                    l2_pa,
                                     pa.nulls(n, type=pa.float32()),
                                     pa.nulls(n, type=pa.float32()),
-                                    pa.array(
-                                        bp_sel["_l2"].to_numpy(dtype=np.float32),
-                                        type=pa.float32(),
-                                    ),
+                                    l2_pa,
                                     pa.nulls(n, type=pa.float32()),
                                 ],
                                 schema=EXPRESSION_SCHEMA,
@@ -1937,7 +1995,12 @@ def _write_expression_table(
 
     if total_rows == 0:
         pq.write_table(empty_table("expression.parquet"), out_path, compression="zstd")
-    return total_rows, frozenset(rna_profiles), frozenset(bulk_protein_profiles)
+    return (
+        total_rows,
+        frozenset(rna_profiles),
+        frozenset(bulk_protein_profiles),
+        frozenset(seen_sources),
+    )
 
 
 def _build_expression_table(
@@ -1946,7 +2009,7 @@ def _build_expression_table(
     """In-memory wrapper around :func:`_write_expression_table` for small/unit fixtures."""
     with tempfile.TemporaryDirectory(prefix="hitlist-expr-") as td:
         out_path = Path(td) / "expression.parquet"
-        _, rna_profs, bulk_profs = _write_expression_table(bundle_dir, out_path)
+        _, rna_profs, bulk_profs, _ = _write_expression_table(bundle_dir, out_path)
         return pq.read_table(out_path), rna_profs, bulk_profs
 
 
@@ -2000,8 +2063,103 @@ def _collect_default_proteome_sources(
                             ensembl_species_covered.add(norm_sp)
                     except Exception:
                         continue
+
+            # 1b. Supplementary local human Ensembl releases (all translated biotypes incl.
+            #     NMD / retained-intron / alt-haplotype HLA, plus historical GRCh37 Ensembl 75
+            #     & newer Ensembl 115 when locally cached) with is_default_background=False so
+            #     canonical negative sampling stays purely on Ensembl 112 protein-coding (#1778).
+            supp_human_releases = [int(r) for r in ensembl_releases] + [
+                r for r in (75, 115) if r not in {int(x) for x in ensembl_releases}
+            ]
+            for s_idx, rel in enumerate(supp_human_releases):
+                try:
+                    data = EnsemblRelease(release=rel, species="human")
+                    if data.required_local_files_exist():
+                        sources.append(
+                            ProteomeSourceSpec(
+                                release_tag=f"ensembl_{rel}_all_translated",
+                                species="Homo sapiens",
+                                kind="ensembl",
+                                ensembl_release=rel,
+                                ensembl_species="human",
+                                is_default_background=False,
+                                priority=6 + s_idx,
+                                include_all_translated=True,
+                            )
+                        )
+                except Exception:
+                    continue
         except ImportError:
             pass
+
+        # 1c. Cached vertebrate UniProt FASTA proteomes in ~/.hitlist/proteomes/ (rescues
+        #     non-Ensembl MS host species like Canis lupus, Bos taurus, Sus scrofa, Gallus
+        #     gallus, Sarcophilus harrisii, Equus caballus, Macaca mulatta) + supplementary
+        #     human IPD-IMGT/HLA (hla_prot.fasta) & UniProt human FASTAs (#1778).
+        root_dir = _downloads.data_dir()
+        prot_dir = root_dir / "proteomes"
+        vertebrate_hosts = (
+            "Anas platyrhynchos",
+            "Bos taurus",
+            "Callithrix jacchus",
+            "Canis lupus",
+            "Capra hircus",
+            "Carassius auratus",
+            "Cavia porcellus",
+            "Danio rerio",
+            "Equus caballus",
+            "Felis catus",
+            "Gallus gallus",
+            "Macaca mulatta",
+            "Oryctolagus cuniculus",
+            "Ovis aries",
+            "Pan troglodytes",
+            "Pteropus alecto",
+            "Sarcophilus harrisii",
+            "Sus scrofa",
+            "Xenopus laevis",
+        )
+        if prot_dir.is_dir():
+            for sp_name in vertebrate_hosts:
+                norm_sp = _normalize_species_token(sp_name)
+                cand = prot_dir / f"{sp_name.lower().replace(' ', '_')}.fasta"
+                if cand.is_file():
+                    sources.append(
+                        ProteomeSourceSpec(
+                            release_tag=f"uniprot_{sp_name.lower().replace(' ', '_')}",
+                            species=norm_sp,
+                            kind="fasta",
+                            path=cand,
+                            is_default_background=(norm_sp not in ensembl_species_covered),
+                            priority=5,
+                        )
+                    )
+        hla_fasta = root_dir / "hla_prot.fasta"
+        if hla_fasta.is_file():
+            sources.append(
+                ProteomeSourceSpec(
+                    release_tag="ipd_imgt_hla",
+                    species="Homo sapiens",
+                    kind="fasta",
+                    path=hla_fasta,
+                    is_default_background=False,
+                    priority=15,
+                )
+            )
+        uniprot_human_dir = root_dir / "uniprot" / "human"
+        if uniprot_human_dir.is_dir():
+            up_fastas = sorted(uniprot_human_dir.glob("*/uniprot-human-*.fasta"))
+            if up_fastas:
+                sources.append(
+                    ProteomeSourceSpec(
+                        release_tag=f"uniprot_human_{up_fastas[-1].parent.name}",
+                        species="Homo sapiens",
+                        kind="fasta",
+                        path=up_fastas[-1],
+                        is_default_background=False,
+                        priority=12,
+                    )
+                )
 
     # 2. Bundle host_protein_sequences.parquet (covers all 392 mapped host + pathogen species).
     if bundle_dir is not None:
@@ -2483,7 +2641,6 @@ def _stream_bulk_proteomics_peptides(
             "digestion_enzyme",
             "digestion",
             "fractionation",
-            "n_fractions",
             "modifications",
             "quantification",
         )
@@ -2586,11 +2743,6 @@ def _stream_bulk_proteomics_peptides(
             if "fractionation" in df.columns
             else [""] * n
         )
-        nfracs = (
-            [_clamp_int16(_opt_int(v)) for v in df["n_fractions"].tolist()]
-            if "n_fractions" in df.columns
-            else [None] * n
-        )
         mods = (
             df["modifications"].astype("string").fillna("").tolist()
             if "modifications" in df.columns
@@ -2666,8 +2818,6 @@ def _stream_bulk_proteomics_peptides(
                     ms_rescoring_method=normalize_ms_rescoring_method(ses[i]),
                     ms_id_evidence="msms_direct",
                     digestion_enzyme=enzyme,
-                    fractionation=fracs[i],
-                    n_fractions=nfracs[i],
                     assay_preparation="lysate",
                     assay_mechanism="mass_spectrometry",
                     assay_detector="lc_ms_ms",
@@ -2829,7 +2979,11 @@ def _stream_quantitative_ms(
         )
         mids_rec = _df_str_col(df, "measurement_id")
         srec_ids = _df_str_col(df, "source_record_id")
-        orgs = _df_str_col(df, "organism_name")
+        orgs = (
+            _df_str_col(df, "organism_name")
+            if "organism_name" in df.columns
+            else _df_str_col(df, "species")
+        )
         sorgs = _df_str_col(df, "source_organism")
         msps = _df_str_col(df, "mhc_species")
         clines = _df_str_col(df, "cell_line_name")
@@ -2998,9 +3152,9 @@ def _stream_quantitative_ms(
                 smode = _fb("ms_search_mode", normalize_ms_search_mode("", ses[i], sch))
                 rescore = _fb("ms_rescoring_method", normalize_ms_rescoring_method(ses[i]))
                 mhc_cls = "" if is_bulk else (cat_cls or _normalize_mhc_class_str(mclss[i]))
-                sp_apc = _normalize_species_str(orgs[i])
+                sp_apc = _normalize_species_str(orgs[i] or msps[i])
                 sp_mhc = "" if is_bulk else _normalize_species_str(msps[i] or orgs[i])
-                sp_ant = _normalize_species_str(sorgs[i] or orgs[i])
+                sp_ant = _normalize_species_str(sorgs[i] or orgs[i] or msps[i])
 
                 matched_bundle_sid = samples.bundle_ms_sid_map.get(ms_sids[i])
                 matched_row = (
@@ -3108,7 +3262,7 @@ def _stream_quantitative_ms(
                     )
                     if q_is_perturbed and m_tier == 1:
                         m_tier = 2
-                    m_ok = bool(m_prof) and _profile_species_compatible(m_backend, sp_apc)
+                    m_ok = bool(m_prof) and _profile_species_compatible(m_backend, sp_apc, m_prof)
                     if res_prof and (
                         not m_ok or res_backend == "study_rnaseq" or res_tier <= m_tier
                     ):
@@ -3631,7 +3785,11 @@ def _stream_processing_assays(
         act_m = _df_str_col(df, "active_machinery")
         abs_m = _df_str_col(df, "absent_machinery")
         constructs = _df_str_col(df, "mhc_construct")
-        orgs = _df_str_col(df, "organism_name")
+        orgs = (
+            _df_str_col(df, "organism_name")
+            if "organism_name" in df.columns
+            else _df_str_col(df, "species")
+        )
         sorgs = _df_str_col(df, "source_organism")
         msps = _df_str_col(df, "mhc_species")
         rec_fams = _df_str_col(df, "effector_receptor_family")
@@ -3673,7 +3831,10 @@ def _stream_processing_assays(
         ses = _df_str_col(df, "search_engine")
         evs = _df_str_col(df, "ms_id_evidence")
         eps = _df_str_col(df, "endpoint")
+        atypes = _df_str_col(df, "assay_type")
         amethods = _df_str_col(df, "assay_method")
+        amechs_in = _df_str_col(df, "assay_mechanism")
+        adets_in = _df_str_col(df, "assay_detector")
         qvals = (
             [_opt_float(v) for v in df["quant_value"].tolist()]
             if "quant_value" in df.columns
@@ -3717,6 +3878,12 @@ def _stream_processing_assays(
         b_rec: dict[str, list[Any]] = defaultdict(list)
 
         for i in range(n):
+            # Exclude in-silico model predictions (e.g. NetMHC predicted IC50 tables) from
+            # experimental Hitlist v2 fact tables (SCHEMA_VERSION = 7).
+            if "in_silico" in (
+                f"{amethods[i]} {eps[i]} {atypes[i]} {amechs_in[i]} {adets_in[i]}".lower()
+            ):
+                continue
             ds = ds_l[i]
             pw = pways[i].strip().lower()
             ep = eps[i].strip()
@@ -5969,9 +6136,12 @@ def build_v2_release(
         #    expression anchors with bounded memory (#1778).
         ts = time.perf_counter()
         expression_file = stage_dir / "expression.parquet"
-        n_expr_rows, available_rna_profiles, bulk_protein_profiles = _write_expression_table(
-            resolved_bundle, expression_file
-        )
+        (
+            n_expr_rows,
+            available_rna_profiles,
+            bulk_protein_profiles,
+            seen_expression_sources,
+        ) = _write_expression_table(resolved_bundle, expression_file)
         timings["expression_s"] = round(time.perf_counter() - ts, 2)
         _log(f"expression.parquet: {n_expr_rows:,} rows ({timings['expression_s']:.2f}s)")
 
@@ -6249,10 +6419,33 @@ def build_v2_release(
         # 9. Publish atomically and verify SHA-256 + exact schemas + every FK.
         ts = time.perf_counter()
         timings["total_before_publish_s"] = round(time.perf_counter() - t0, 2)
+        all_expr_source_meta = load_expression_source_metadata()
+        expr_sources_manifest: dict[str, Any] = {}
+        for sid in sorted(seen_expression_sources):
+            expr_sources_manifest[sid] = all_expr_source_meta.get(
+                sid,
+                {
+                    "species": "unknown",
+                    "backend": "unknown",
+                    "modality": "rna_gene",
+                    "assay_type": "unknown",
+                    "quantity_type": "tpm",
+                    "native_transform": "tpm",
+                    "length_normalized": True,
+                    "denominator_scope": "unknown",
+                    "quantifier": "unknown",
+                    "library_prep": "unknown",
+                    "strandedness": "unknown",
+                    "genome_build": "unknown",
+                    "reference_annotation": "unknown",
+                    "aggregation": "unknown",
+                },
+            )
         metadata: dict[str, Any] = {
             "seed": seed,
             "split_fractions": list(split_fractions),
             "ensembl_releases": [int(r) for r in ensembl_releases],
+            "expression_sources": expr_sources_manifest,
             "sources": {
                 "bundle_dir": str(resolved_bundle) if resolved_bundle is not None else None,
                 "quantitative_ms_path": str(resolved_qms) if resolved_qms is not None else None,

@@ -113,10 +113,12 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 "expression_profile_id": "HeLa",
                 "modality": "rna_gene",
                 "source_id": "DepMap_24Q4_gene",
+                "quantity_type": "ptpm",
                 "gene_id": "ENSG00000141510",
                 "gene_name": "TP53",
                 "transcript_id": "",
                 "protein_accession": "",
+                "value": 31.0,
                 "tpm": 31.0,
                 "log2_tpm": 5.0,
                 "protein_log2_intensity": None,
@@ -142,7 +144,9 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
             "species_antigen": "Homo sapiens",
             "cell_line_name": "HeLa",
             "source_tissue": "cervix",
+            "organ_system": "reproductive_female",
             "disease": "healthy",
+            "disease_category": "healthy",
             "expression_profile_id": "HeLa",
             "expression_match_tier": 1,
             "expression_backend": "depmap_rna",
@@ -165,7 +169,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
             "absent_machinery": "",
             "cytokines": "",
             "perturbation_target": "",
-            "perturbation_mode": "baseline",
+            "perturbation_mode": "none",
             "ms_scope": "mhc_elution",
             "ms_acquisition_scheme": "DIA-PASEF",
             "ms_analyzer_family": "timsTOF",
@@ -178,8 +182,6 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
             "ms_rescoring_method": "MS2Rescore",
             "ms_id_evidence": "fdr_1pct",
             "digestion_enzyme": "none",
-            "fractionation": "none",
-            "n_fractions": 1,
             "assay_preparation": "",
             "assay_mechanism": "",
             "assay_detector": "",
@@ -218,7 +220,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 mhc_resolution_status="untyped_mhc",
                 processing_pathway="none_non_mhc",
                 ms_scope="bulk_shotgun",
-                digestion_enzyme="Trypsin",
+                digestion_enzyme="trypsin",
             ),
             _sample_row(
                 sample_id=3,
@@ -238,7 +240,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 ms_scope="",
                 assay_preparation="purified",
                 assay_mechanism="competitive_binding",
-                assay_detector="fluorescence",
+                assay_detector="fluorescence_or_luminescence",
                 delivery_mode="recombinant_pmhc",
                 temperature_c=23.0,
                 ph=7.0,
@@ -723,6 +725,87 @@ def test_verify_release_rejects_fk_bulk_mhc_dup_obs_and_hash_tampering(tmp_path)
             _with_rec_col("clonal_frequency", [1.5], pa.float32()),
         )
 
+    # 7. SCHEMA_VERSION = 7 controlled vocabulary & expression unit invariants (#1778).
+    with pytest.raises(ValueError, match=r"samples\.mhc_class"):
+        write_release(
+            tmp_path / "bad_mhc_class",
+            _with_sample_col("mhc_class", ["MHCI", "I", "", "I"], pa.string()),
+        )
+    with pytest.raises(ValueError, match=r"samples\.source_tissue"):
+        write_release(
+            tmp_path / "bad_source_tissue",
+            _with_sample_col(
+                "source_tissue", ["pancrease", "cervix", "cervix", "cervix"], pa.string()
+            ),
+        )
+    with pytest.raises(ValueError, match=r"samples\.perturbation_mode"):
+        write_release(
+            tmp_path / "bad_pert_mode",
+            _with_sample_col(
+                "perturbation_mode", ["baseline", "knockout", "none", "none"], pa.string()
+            ),
+        )
+    with pytest.raises(ValueError, match=r"samples\.assay_detector"):
+        write_release(
+            tmp_path / "bad_detector",
+            _with_sample_col(
+                "assay_detector",
+                ["", "", "", "bogus_custom_detector"],
+                pa.string(),
+            ),
+        )
+    # Non-TPM quantity_type (e.g. ntpm) must NEVER populate tpm / log2_tpm.
+    bad_ntpm = dict(base)
+    e = base["expression.parquet"]
+    bad_ntpm["expression.parquet"] = e.set_column(
+        e.schema.get_field_index("quantity_type"),
+        "quantity_type",
+        pa.array(["ntpm"], type=pa.string()),
+    )
+    with pytest.raises(ValueError, match="tpm/log2_tpm must be NULL"):
+        write_release(tmp_path / "bad_ntpm_tpm", bad_ntpm)
+    # Manifest expression_sources must document every source_id present in expression.parquet.
+    with pytest.raises(ValueError, match=r"manifest\.expression_sources missing"):
+        write_release(
+            tmp_path / "bad_expr_meta",
+            base,
+            metadata={"expression_sources": {}},
+        )
+    # Generalized reference_rnaseq cross-species guard (Bos taurus profile on Gallus gallus fails).
+    bad_ref_sp = dict(base)
+    bad_ref_sp["expression.parquet"] = pa.Table.from_pylist(
+        [
+            {
+                "expression_profile_id": "Bos taurus:spleen",
+                "modality": "rna_gene",
+                "source_id": "EBI_Cattle_EMTAB2798_gene",
+                "quantity_type": "tpm",
+                "gene_id": "ENSBTAG00000000001",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "protein_accession": "",
+                "value": 31.0,
+                "tpm": 31.0,
+                "log2_tpm": 5.0,
+                "protein_log2_intensity": None,
+                "protein_ppm": None,
+            }
+        ],
+        schema=EXPRESSION_SCHEMA,
+    )
+    s_ref = base["samples.parquet"]
+    for col, vals in [
+        ("species_apc", ["Gallus gallus", "Homo sapiens", "Homo sapiens", "Homo sapiens"]),
+        ("expression_profile_id", ["Bos taurus:spleen", "", "", ""]),
+        ("expression_match_tier", [5, 6, 6, 6]),
+        ("expression_backend", ["reference_rnaseq", "none", "none", "none"]),
+    ]:
+        idx = s_ref.schema.get_field_index(col)
+        s_ref = s_ref.set_column(idx, col, pa.array(vals, type=s_ref.schema.field(idx).type))
+    bad_ref_sp["samples.parquet"] = s_ref
+    with pytest.raises(ValueError, match="Cross-species expression leak: reference_rnaseq"):
+        write_release(tmp_path / "bad_ref_species", bad_ref_sp)
+
 
 def test_bronze_iedb_csv_chunked_matches_serial_with_caching_and_zip(tmp_path):
     csv_path = tmp_path / "iedb.csv"
@@ -905,3 +988,79 @@ def test_deduplicated_multi_release_proteins_and_ahocorasick_rs_mapping(tmp_path
 
     sixmer = [r for r in rows_out if r["peptide"] == "SDPSVE"]
     assert len(sixmer) == 2
+
+
+def test_iter_ensembl_records_include_all_translated_captures_nmd_and_ig(monkeypatch):
+    """include_all_translated=True keeps NMD / IG_V translated proteins while default skips them."""
+    import sys
+    from types import SimpleNamespace
+
+    from hitlist.v2.proteome_mapper import ProteomeSourceSpec, _iter_spec_records
+
+    fake_transcripts = [
+        SimpleNamespace(
+            is_protein_coding=True,
+            protein_id="ENSP0001",
+            transcript_id="ENST0001",
+            protein_sequence="MEEPQSDPSV*",
+            gene=SimpleNamespace(gene_id="ENSG0001", gene_name="TP53", biotype="protein_coding"),
+        ),
+        SimpleNamespace(
+            is_protein_coding=False,
+            protein_id="ENSP0002",
+            transcript_id="ENST0002",
+            protein_sequence="MNMDSPECIFICSEQ",
+            gene=SimpleNamespace(
+                gene_id="ENSG0002", gene_name="NMD1", biotype="nonsense_mediated_decay"
+            ),
+        ),
+        SimpleNamespace(
+            is_protein_coding=False,
+            protein_id=None,
+            transcript_id="ENST0003",
+            protein_sequence=None,
+            gene=SimpleNamespace(gene_id="ENSG0003", gene_name="LINC1", biotype="lncRNA"),
+        ),
+    ]
+
+    class _FakeRelease:
+        def __init__(self, release: int, species: str) -> None:
+            self.release = release
+            self.species = species
+
+        def required_local_files_exist(self) -> bool:
+            return True
+
+        def transcripts(self):
+            return fake_transcripts
+
+    monkeypatch.setitem(sys.modules, "pyensembl", SimpleNamespace(EnsemblRelease=_FakeRelease))
+
+    coding_only = list(
+        _iter_spec_records(
+            ProteomeSourceSpec(
+                release_tag="ensembl:112",
+                species="Homo sapiens",
+                kind="ensembl",
+                ensembl_release=112,
+                ensembl_species="human",
+                include_all_translated=False,
+            )
+        )
+    )
+    assert [r.accession for r in coding_only] == ["ENSP0001"]
+
+    all_translated = list(
+        _iter_spec_records(
+            ProteomeSourceSpec(
+                release_tag="ensembl:112_all_translated",
+                species="Homo sapiens",
+                kind="ensembl",
+                ensembl_release=112,
+                ensembl_species="human",
+                is_default_background=False,
+                include_all_translated=True,
+            )
+        )
+    )
+    assert [r.accession for r in all_translated] == ["ENSP0001", "ENSP0002"]

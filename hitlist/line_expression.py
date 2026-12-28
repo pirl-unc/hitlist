@@ -251,111 +251,322 @@ HPA_V24_TISSUE_ALIASES: dict[str, str] = {
     "upper_aerodigestive": "HPA:tongue",
 }
 
-#: Casefolded canonical tissue / organ names → Mouse baseline ``line_key`` (``Mouse:<organ>``) (#1778).
+#: Shared casefolded anatomical organ aliases for non-human vertebrate ``reference_rnaseq``
+#: profiles keyed as ``<Binomial>:<organ>`` (e.g. ``Mus musculus:spleen``, ``Bos taurus:spleen``,
+#: ``Rattus norvegicus:thymus``, ``Gallus gallus:liver``, ``Sus scrofa:lung``) (#1778).
+SPECIES_ORGAN_ALIASES: dict[str, str] = {
+    "adrenal": "adrenal_gland",
+    "adrenal gland": "adrenal_gland",
+    "adrenal_gland": "adrenal_gland",
+    "alveolar macrophage": "lung",
+    "aorta": "aorta",
+    "artery": "aorta",
+    "avol-1": "spleen",
+    "b cell": "spleen",
+    "b-cell": "spleen",
+    "bladder": "bladder",
+    "blood": "spleen",
+    "blood vessel": "aorta",
+    "blood, b lymphocyte": "spleen",
+    "blood, lymphocyte": "spleen",
+    "blood, myeloid": "spleen",
+    "blood_immune": "spleen",
+    "bone": "bone",
+    "bone marrow": "bone",
+    "bone_marrow": "bone",
+    "bone_connective": "bone",
+    "brain": "brain",
+    "brain_cns": "brain",
+    "breast": "mammary_gland",
+    "bursa of fabricius": "spleen",
+    "bursa_of_fabricius": "spleen",
+    "cecum": "colon",
+    "central nervous system": "brain",
+    "central nervous system (cns)": "brain",
+    "cerebellum": "brain",
+    "cervical lymph node": "lymph_node",
+    "cns": "brain",
+    "colon": "colon",
+    "cortex": "brain",
+    "cutaneous melanoma": "skin",
+    "dendritic cell": "spleen",
+    "duodenum": "small_intestine",
+    "endocrine": "adrenal_gland",
+    "endometrium": "uterus",
+    "epididymis": "epididymis",
+    "gastrointestinal tract": "colon",
+    "gi_tract": "colon",
+    "heart": "heart",
+    "heart muscle": "heart",
+    "ileum": "small_intestine",
+    "immune": "spleen",
+    "inguinal lymph node": "lymph_node",
+    "intestine": "small_intestine",
+    "jejunum": "small_intestine",
+    "kidney": "kidney",
+    "kidney cortex": "kidney",
+    "lactating breast": "mammary_gland",
+    "large intestine": "colon",
+    "liver": "liver",
+    "lung": "lung",
+    "lymph node": "lymph_node",
+    "lymph_node": "lymph_node",
+    "lymphoblast": "spleen",
+    "lymphocyte": "spleen",
+    "lymphoid": "lymph_node",
+    "macrophage": "spleen",
+    "mammary gland": "mammary_gland",
+    "mammary_gland": "mammary_gland",
+    "melanoma": "skin",
+    "mesenteric lymph node": "lymph_node",
+    "mixed_lymphoid": "spleen",
+    "muscle": "skeletal_muscle",
+    "ovary": "ovary",
+    "pancreas": "pancreas",
+    "pancreatic beta cell": "pancreas",
+    "pancreatic islet": "pancreas",
+    "pbmc": "spleen",
+    "pbmcs": "spleen",
+    "pituitary": "pituitary",
+    "pituitary gland": "pituitary",
+    "pk15": "kidney",
+    "prostate": "prostate",
+    "rectum": "colon",
+    "renal cortex": "kidney",
+    "reproductive_female": "ovary",
+    "reproductive_male": "prostate",
+    "reproductive_privileged": "testis",
+    "skeletal muscle": "skeletal_muscle",
+    "skeletal_muscle": "skeletal_muscle",
+    "skin": "skin",
+    "small intestine": "small_intestine",
+    "small_intestine": "small_intestine",
+    "spinal cord": "spinal_cord",
+    "spinal_cord": "spinal_cord",
+    "spleen": "spleen",
+    "splenocyte": "spleen",
+    "stomach": "stomach",
+    "t cell": "spleen",
+    "t-cell": "spleen",
+    "testis": "testis",
+    "thymus": "thymus",
+    "tongue": "tongue",
+    "upper_aerodigestive": "tongue",
+    "urinary bladder": "bladder",
+    "uterus": "uterus",
+    "vagina": "vagina",
+    "vascular": "aorta",
+    "whole blood": "spleen",
+}
+
+#: Legacy mouse tissue alias dictionary preserved for backward compatibility.
 MOUSE_TISSUE_ALIASES: dict[str, str] = {
-    "adrenal": "Mouse:adrenal gland",
-    "adrenal gland": "Mouse:adrenal gland",
-    "aorta": "Mouse:aorta",
-    "artery": "Mouse:aorta",
-    "b cell": "Mouse:spleen",
-    "bladder": "Mouse:urinary bladder",
-    "blood": "Mouse:spleen",
-    "blood vessel": "Mouse:aorta",
-    "blood, b lymphocyte": "Mouse:spleen",
-    "blood, lymphocyte": "Mouse:spleen",
-    "blood, myeloid": "Mouse:spleen",
-    "blood_immune": "Mouse:spleen",
-    "bone": "Mouse:bone",
-    "bone marrow": "Mouse:bone",
-    "bone_connective": "Mouse:bone",
-    "brain": "Mouse:brain",
-    "brain_cns": "Mouse:brain",
-    "breast": "Mouse:mammary gland",
-    "cecum": "Mouse:colon",
-    "central nervous system": "Mouse:brain",
-    "central nervous system (cns)": "Mouse:brain",
-    "cerebellum": "Mouse:brain",
-    "cervical lymph node": "Mouse:lymph node",
-    "cns": "Mouse:brain",
-    "colon": "Mouse:colon",
-    "cortex": "Mouse:brain",
-    "cutaneous melanoma": "Mouse:skin",
-    "duodenum": "Mouse:intestine",
-    "endocrine": "Mouse:adrenal gland",
-    "endometrium": "Mouse:uterus",
-    "epididymis": "Mouse:epididymis",
-    "gastrointestinal tract": "Mouse:colon",
-    "gi_tract": "Mouse:colon",
-    "heart": "Mouse:heart",
-    "heart muscle": "Mouse:heart",
-    "ileum": "Mouse:intestine",
-    "immune": "Mouse:spleen",
-    "inguinal lymph node": "Mouse:lymph node",
-    "intestine": "Mouse:intestine",
-    "jejunum": "Mouse:intestine",
-    "kidney": "Mouse:kidney",
-    "kidney cortex": "Mouse:kidney",
-    "lactating breast": "Mouse:mammary gland",
-    "large intestine": "Mouse:colon",
-    "liver": "Mouse:liver",
-    "lung": "Mouse:lung",
-    "lymph node": "Mouse:lymph node",
-    "lymphoid": "Mouse:lymph node",
-    "mammary gland": "Mouse:mammary gland",
-    "melanoma": "Mouse:skin",
-    "mesenteric lymph node": "Mouse:lymph node",
-    "muscle": "Mouse:skeletal muscle",
-    "ovary": "Mouse:ovary",
-    "pancreas": "Mouse:pancreas",
-    "pancreatic beta cell": "Mouse:pancreas",
-    "pancreatic islet": "Mouse:pancreas",
-    "pbmc": "Mouse:spleen",
-    "pituitary": "Mouse:pituitary gland",
-    "pituitary gland": "Mouse:pituitary gland",
-    "prostate": "Mouse:prostate",
-    "rectum": "Mouse:colon",
-    "renal cortex": "Mouse:kidney",
-    "reproductive_female": "Mouse:ovary",
-    "reproductive_male": "Mouse:prostate",
-    "reproductive_privileged": "Mouse:testis",
-    "skeletal muscle": "Mouse:skeletal muscle",
-    "skin": "Mouse:skin",
-    "small intestine": "Mouse:intestine",
-    "spinal cord": "Mouse:spinal cord",
-    "spleen": "Mouse:spleen",
-    "splenocyte": "Mouse:spleen",
-    "stomach": "Mouse:stomach",
-    "t cell": "Mouse:spleen",
-    "testis": "Mouse:testis",
-    "thymus": "Mouse:thymus",
-    "tongue": "Mouse:tongue",
-    "upper_aerodigestive": "Mouse:tongue",
-    "urinary bladder": "Mouse:urinary bladder",
-    "uterus": "Mouse:uterus",
-    "vagina": "Mouse:vagina",
-    "vascular": "Mouse:aorta",
-    "whole blood": "Mouse:spleen",
+    k: f"Mus musculus:{v}" for k, v in SPECIES_ORGAN_ALIASES.items()
 }
 
 
-def resolve_mouse_tissue_key(tissue_label: str | None) -> str | None:
-    """Map a mouse tissue/organ label to a canonical ``Mouse:<organ>`` ``line_key`` (#1778)."""
+def resolve_species_tissue_key(species: str | None, tissue_label: str | None) -> str | None:
+    """Map ``(species, tissue_label)`` to a canonical ``<Binomial>:<organ>`` ``line_key`` (#1778)."""
     raw = str(tissue_label or "").strip()
-    if not raw:
+    sp_raw = str(species or "").strip()
+    if not raw or not sp_raw:
         return None
-    if raw.startswith("Mouse:"):
+    from .curation import canonical_binomial_species
+
+    sp_canon = canonical_binomial_species(sp_raw) or sp_raw
+    if sp_canon == "Canis lupus familiaris":
+        sp_canon = "Canis lupus"
+    prefix = f"{sp_canon}:"
+    if raw.startswith(prefix):
         return raw
+    if sp_canon == "Mus musculus" and raw.startswith("Mouse:"):
+        bare_m = raw[6:].strip().casefold().replace(" ", "_")
+        return f"Mus musculus:{SPECIES_ORGAN_ALIASES.get(bare_m, bare_m)}"
     low = raw.casefold()
-    if low in MOUSE_TISSUE_ALIASES:
-        return MOUSE_TISSUE_ALIASES[low]
+    organ = SPECIES_ORGAN_ALIASES.get(low) or SPECIES_ORGAN_ALIASES.get(low.replace("_", " "))
+    if organ:
+        return f"{sp_canon}:{organ}"
     for src in _load_sources_yaml():
-        if src.get("backend") == "mouse_rnaseq":
+        if src.get("backend") in {"reference_rnaseq", "mouse_rnaseq"} and (
+            canonical_binomial_species(str(src.get("species") or "")) == sp_canon
+        ):
             for cov in src.get("cell_lines_covered") or []:
                 cov_str = str(cov)
-                bare = cov_str[6:] if cov_str.startswith("Mouse:") else cov_str
-                if bare.casefold() == low:
-                    return cov_str
+                if ":" in cov_str:
+                    _, bare = cov_str.split(":", 1)
+                    if bare.casefold() in {low, low.replace(" ", "_")}:
+                        return cov_str
     return None
+
+
+def resolve_mouse_tissue_key(tissue_label: str | None) -> str | None:
+    """Map a mouse tissue/organ label to canonical ``Mus musculus:<organ>`` ``line_key`` (#1778)."""
+    return resolve_species_tissue_key("Mus musculus", tissue_label)
+
+
+def load_expression_source_metadata() -> dict[str, dict]:
+    """Return structured pipeline/reference metadata keyed by ``source_id`` for v2 manifests (#1778)."""
+    study_by_id = {
+        str(s.get("source_id") or ""): s for s in _load_study_rnaseq_yaml() if s.get("source_id")
+    }
+    out: dict[str, dict] = {}
+    for src in _load_sources_yaml():
+        sid = str(src.get("source_id") or "").strip()
+        if not sid:
+            continue
+        backend = str(src.get("backend") or "").strip()
+        gran = str(src.get("granularity") or "gene").strip()
+        norm = str(src.get("normalization") or "tpm").strip()
+        quant = str(src.get("quantifier") or "").strip()
+        study_extra = study_by_id.get(sid, {})
+        lib_prep = str(
+            src.get("library_prep")
+            or study_extra.get("library_prep")
+            or ("polyA_bulk_rnaseq" if backend != "depmap_rna" else "polyA_unstranded_rnaseq")
+        )
+        # Infer genome_build / reference_annotation / denominator_scope accurately per source family.
+        if sid.startswith("DepMap_24Q4"):
+            genome_build = "GRCh38"
+            ref_annot = "GENCODE_v38"
+            denom = "protein_coding_only" if gran == "gene" else "full_transcriptome"
+            qtype = "ptpm" if gran == "gene" else "tpm"
+            strandedness = "unstranded"
+            agg = "single_default_profile"
+        elif sid.startswith("GTEx_v8"):
+            genome_build = "GRCh38"
+            ref_annot = "GENCODE_v26"
+            denom = "full_transcriptome"
+            qtype = "tpm"
+            strandedness = "unstranded"
+            agg = "donor_median_tpm"
+        elif sid.startswith("HPA_v24"):
+            genome_build = "GRCh38"
+            ref_annot = "Ensembl_109"
+            denom = "protein_coding_subset_of_full_tpm"
+            qtype = "tpm"
+            strandedness = "mixed"
+            agg = "tissue_mean_tpm"
+        elif sid.startswith("EBI_Mouse_"):
+            genome_build = "GRCm38"
+            ref_annot = "Ensembl_97_iRAP"
+            denom = "full_transcriptome"
+            qtype = "tpm"
+            strandedness = "unstranded"
+            agg = "group_median_tpm" if gran == "gene" else "single_run_tpm"
+        elif sid.startswith("EBI_Cattle_"):
+            genome_build = "ARS-UCD1.2"
+            ref_annot = "Ensembl_iRAP"
+            denom = "full_transcriptome"
+            qtype = "tpm"
+            strandedness = "unstranded"
+            agg = "group_median_tpm" if gran == "gene" else "single_run_tpm"
+        elif sid.startswith("EBI_Chicken_"):
+            genome_build = "GRCg6a"
+            ref_annot = "Ensembl_iRAP"
+            denom = "full_transcriptome"
+            qtype = "tpm"
+            strandedness = "unstranded"
+            agg = "group_median_tpm"
+        elif sid.startswith("EBI_Rat_"):
+            genome_build = "Rnor_6.0"
+            ref_annot = "Ensembl_iRAP"
+            denom = "full_transcriptome"
+            qtype = "tpm"
+            strandedness = "unstranded"
+            agg = "adult_sex_mean_median_tpm"
+        elif sid.startswith("EBI_Pig_"):
+            genome_build = "Sscrofa11.1"
+            ref_annot = "Ensembl_iRAP"
+            denom = "full_transcriptome"
+            qtype = "tpm"
+            strandedness = "unstranded"
+            agg = "adult_sex_mean_median_tpm" if gran == "gene" else "single_run_tpm"
+        elif sid == "GEO_GSE144373_Stopfer2020_gene":
+            genome_build = "GRCh38"
+            ref_annot = "Ensembl_95"
+            denom = "full_transcriptome"
+            qtype = "tpm"
+            strandedness = "stranded"
+            agg = "replicate_mean_linear_tpm"
+        elif sid in {"GEO_GSE131267_Sarkizova2020_gene", "GEO_GSE93315_Abelin2017_gene"}:
+            genome_build = "GRCh37"
+            ref_annot = "UCSC_hg19_knownGene_old6"
+            denom = "full_transcriptome"
+            qtype = "tpm"
+            strandedness = "unstranded"
+            agg = "replicate_mean_linear_tpm"
+        else:
+            genome_build = "GRCh38"
+            ref_annot = "Ensembl_110"
+            denom = "protein_coding_subset_of_full_tpm"
+            qtype = "tpm"
+            strandedness = "stranded" if "C1R" in sid or "721_221" in sid else "unstranded"
+            agg = "replicate_mean_linear_tpm"
+        out[sid] = {
+            "species": str(src.get("species") or "Homo sapiens"),
+            "backend": backend,
+            "modality": "rna_transcript" if gran == "transcript" else "rna_gene",
+            "assay_type": "bulk_rna_seq",
+            "quantity_type": qtype,
+            "native_transform": norm,
+            "length_normalized": True,
+            "denominator_scope": denom,
+            "quantifier": quant or "unknown",
+            "library_prep": lib_prep,
+            "strandedness": strandedness,
+            "genome_build": genome_build,
+            "reference_annotation": ref_annot,
+            "aggregation": agg,
+            "pmid": src.get("pmid"),
+            "reference": str(src.get("reference") or ""),
+            "license": str(src.get("license") or ""),
+        }
+    # Bulk proteomics baselines in expression.parquet
+    out.setdefault(
+        "Bekker-Jensen_2017",
+        {
+            "species": "Homo sapiens",
+            "backend": "bulk_protein",
+            "modality": "bulk_protein",
+            "assay_type": "bulk_shotgun_proteomics",
+            "quantity_type": "protein_log2_intensity",
+            "native_transform": "log2_lfq_intensity",
+            "length_normalized": False,
+            "denominator_scope": "detected_proteome",
+            "quantifier": "maxquant_lfq",
+            "library_prep": "trypsin_high_ph_rp_46f",
+            "strandedness": "na",
+            "genome_build": "GRCh38",
+            "reference_annotation": "UniProt_human",
+            "aggregation": "deepest_trypsin_whole_cell_arm",
+            "pmid": 28434968,
+            "reference": "PMID:28434968",
+            "license": "CC BY 4.0",
+        },
+    )
+    out.setdefault(
+        "CCLE_Nusinow_2020",
+        {
+            "species": "Homo sapiens",
+            "backend": "bulk_protein",
+            "modality": "bulk_protein",
+            "assay_type": "bulk_tmt_proteomics",
+            "quantity_type": "protein_log2_intensity",
+            "native_transform": "tmt_normalized_log2_ratio",
+            "length_normalized": False,
+            "denominator_scope": "detected_proteome",
+            "quantifier": "tmt10plex_bridge_normalized",
+            "library_prep": "trypsin_basic_rp_12f",
+            "strandedness": "na",
+            "genome_build": "GRCh38",
+            "reference_annotation": "UniProt_human",
+            "aggregation": "line_protein_relative_abundance",
+            "pmid": 31978347,
+            "reference": "PMID:31978347",
+            "license": "CC BY 4.0",
+        },
+    )
+    return out
 
 
 def resolve_hpa_tissue_key(tissue_label: str | None) -> str | None:
@@ -1239,69 +1450,78 @@ def resolve_sample_expression_anchor(
     )
 
     # Species-aware guard (#1778): non-human samples must never match human cell-line
-    # or GTEx/HPA profiles. Mus musculus resolves against Mouse:<organ> reference RNA-seq.
+    # or GTEx/HPA profiles. Any non-human vertebrate species resolves against its
+    # canonical ``<Binomial>:<organ>`` profiles under ``backend="reference_rnaseq"``
+    # (with legacy ``("Mouse:<organ>", "mouse_rnaseq")`` compatibility for older fixtures).
     sp_raw = str(species or "").strip()
     if sp_raw:
         from .curation import canonical_binomial_species
 
         sp_canon = canonical_binomial_species(sp_raw)
+        if sp_canon == "Canis lupus familiaris":
+            sp_canon = "Canis lupus"
         if sp_canon != "Homo sapiens":
-            if sp_canon == "Mus musculus":
-                raw_tissue = str(lineage_tissue or "").strip()
-                mouse_candidates = [raw_tissue]
-                if cell_name and str(cell_name).strip():
-                    mouse_candidates.append(str(cell_name).strip())
-                available_sources = (
-                    _available_expression_sources() if profiles_filter is None else None
-                )
-                mouse_source_ids = tuple(
-                    str(s.get("source_id"))
-                    for s in _load_sources_yaml()
-                    if s.get("backend") == "mouse_rnaseq" and s.get("source_id")
-                )
-                for cand in mouse_candidates:
-                    if not cand or cand.lower() in {
-                        "other",
-                        "unknown",
-                        "unidentified",
-                        "n/a",
-                        "na",
-                    }:
-                        continue
-                    m_key = resolve_mouse_tissue_key(cand)
-                    if not m_key:
-                        continue
-                    # Try exact mouse organ first; for secondary lymphoid organs
-                    # (lymph node / lymphoid) allow fallback to Mouse:spleen when
-                    # dedicated bulk RNA-seq lymph node is not yet available.
-                    cand_keys = [m_key]
-                    if m_key == "Mouse:lymph node":
-                        cand_keys.append("Mouse:spleen")
-                    for try_key in cand_keys:
-                        m_hit = (
-                            (try_key, "mouse_rnaseq") in profiles_filter
-                            if profiles_filter is not None
-                            else any(
-                                available_sources is not None
-                                and (try_key, sid) in available_sources
-                                for sid in mouse_source_ids
-                            )
+            raw_tissue = str(lineage_tissue or "").strip()
+            sp_candidates = [raw_tissue]
+            if cell_name and str(cell_name).strip():
+                sp_candidates.append(str(cell_name).strip())
+            available_sources = _available_expression_sources() if profiles_filter is None else None
+            sp_source_ids = tuple(
+                str(s.get("source_id"))
+                for s in _load_sources_yaml()
+                if s.get("backend") in {"reference_rnaseq", "mouse_rnaseq"}
+                and canonical_binomial_species(str(s.get("species") or "")) == sp_canon
+                and s.get("source_id")
+            )
+            for cand in sp_candidates:
+                if not cand or cand.lower() in {
+                    "other",
+                    "unknown",
+                    "unidentified",
+                    "n/a",
+                    "na",
+                    "effusion_fluid",
+                    "plasma",
+                }:
+                    continue
+                sp_key = resolve_species_tissue_key(sp_canon, cand)
+                if not sp_key:
+                    continue
+                # Ordered candidate (key, backend) pairs: canonical <Binomial>:<organ>
+                # first; secondary lymphoid lymph_node -> spleen fallback; legacy Mouse:*
+                # fallback for older unit-test profile sets.
+                try_pairs: list[tuple[str, str]] = [(sp_key, "reference_rnaseq")]
+                if sp_key == f"{sp_canon}:lymph_node":
+                    try_pairs.append((f"{sp_canon}:spleen", "reference_rnaseq"))
+                if sp_canon == "Mus musculus":
+                    bare = sp_key.split(":", 1)[1].replace("_", " ")
+                    try_pairs.append((f"Mouse:{bare}", "mouse_rnaseq"))
+                    if bare == "lymph node":
+                        try_pairs.append(("Mouse:spleen", "mouse_rnaseq"))
+                for try_key, try_backend in try_pairs:
+                    m_hit = (
+                        (try_key, try_backend) in profiles_filter
+                        if profiles_filter is not None
+                        else any(
+                            available_sources is not None and (try_key, sid) in available_sources
+                            for sid in sp_source_ids
                         )
-                        if m_hit:
-                            matched_sids = tuple(
-                                sid
-                                for sid in mouse_source_ids
-                                if available_sources is None or (try_key, sid) in available_sources
-                            )
-                            return SampleExpressionAnchor(
-                                expression_backend="mouse_rnaseq",
-                                expression_key=try_key,
-                                expression_match_tier=5,
-                                expression_parent_key=None,
-                                source_ids=matched_sids,
-                                reason=f"mouse reference tissue surrogate via '{cand}' → '{try_key}'",
-                                matched_alias=None,
-                            )
+                    )
+                    if m_hit:
+                        matched_sids = tuple(
+                            sid
+                            for sid in sp_source_ids
+                            if available_sources is None or (try_key, sid) in available_sources
+                        )
+                        return SampleExpressionAnchor(
+                            expression_backend=try_backend,
+                            expression_key=try_key,
+                            expression_match_tier=5,
+                            expression_parent_key=None,
+                            source_ids=matched_sids,
+                            reason=f"{sp_canon} reference tissue surrogate via '{cand}' → '{try_key}'",
+                            matched_alias=None,
+                        )
             return SampleExpressionAnchor(
                 expression_backend="none",
                 expression_key="",

@@ -2925,23 +2925,17 @@ def _deduplicate_line_expression_rows(df: pd.DataFrame, *, verbose: bool = False
     tx_mask = (gran == "transcript") & (tid != "")
 
     gene_dups = (
-        df.loc[gene_mask].duplicated(
-            ["line_key", "source_id", "granularity", "gene_id"], keep=False
-        )
+        df.loc[gene_mask, ["line_key", "source_id", "gene_id"]].duplicated(keep=False)
         if gene_mask.any()
         else pd.Series(False, index=df.index[:0])
     )
     gene_name_dups = (
-        df.loc[gene_name_only_mask].duplicated(
-            ["line_key", "source_id", "granularity", "gene_name"], keep=False
-        )
+        df.loc[gene_name_only_mask, ["line_key", "source_id", "gene_name"]].duplicated(keep=False)
         if gene_name_only_mask.any()
         else pd.Series(False, index=df.index[:0])
     )
     tx_dups = (
-        df.loc[tx_mask].duplicated(
-            ["line_key", "source_id", "granularity", "transcript_id"], keep=False
-        )
+        df.loc[tx_mask, ["line_key", "source_id", "transcript_id"]].duplicated(keep=False)
         if tx_mask.any()
         else pd.Series(False, index=df.index[:0])
     )
@@ -3038,14 +3032,25 @@ def _read_ebi_atlas_gene_tpm(path: Path, column_map: dict[str, str]) -> pd.DataF
         if name_col
         else pd.Series("", index=df.index, dtype="string")
     )
-    frames: list[pd.DataFrame] = []
+    # Group columns by target line_key so multiple groups (e.g. adult male + female organs
+    # in Rat BodyMap E-GEOD-53960 or Pig E-MTAB-5895) average cleanly in linear TPM space.
+    by_target: dict[str, list[str]] = {}
     for col in present_cols:
-        lkey = column_map[col]
-        vals = np.fromiter(
-            (_parse_ebi_median_tpm(v) for v in df[col].tolist()),
-            dtype=np.float64,
-            count=len(df),
+        by_target.setdefault(column_map[col], []).append(col)
+    frames: list[pd.DataFrame] = []
+    for lkey, cols in by_target.items():
+        mat = np.column_stack(
+            [
+                np.fromiter(
+                    (_parse_ebi_median_tpm(v) for v in df[col].tolist()),
+                    dtype=np.float64,
+                    count=len(df),
+                )
+                for col in cols
+            ]
         )
+        with np.errstate(all="ignore"):
+            vals = np.nanmean(mat, axis=1)
         ok = np.isfinite(vals)
         if not ok.any():
             continue
@@ -3057,7 +3062,7 @@ def _read_ebi_atlas_gene_tpm(path: Path, column_map: dict[str, str]) -> pd.DataF
                     "gene_id": gene_ids.to_numpy()[ok],
                     "gene_name": gene_names.to_numpy()[ok],
                     "transcript_id": [""] * len(tpm),
-                    "profile_id": [""] * len(tpm),
+                    "profile_id": [",".join(cols)] * len(tpm),
                     "tpm": tpm,
                     "log2_tpm": np.log2(tpm + 1.0),
                     "granularity": ["gene"] * len(tpm),
@@ -3101,10 +3106,16 @@ def _read_ebi_atlas_transcript_tpm(path: Path, column_map: dict[str, str]) -> pd
         else pd.Series("", index=df.index, dtype="string")
     )
     tx_ids = df[tx_col].astype("string").fillna("").str.split(".").str[0].str.strip()
-    frames: list[pd.DataFrame] = []
+    by_target: dict[str, list[str]] = {}
     for col in present_cols:
-        lkey = column_map[col]
-        vals = pd.to_numeric(df[col], errors="coerce").to_numpy(dtype=np.float64)
+        by_target.setdefault(column_map[col], []).append(col)
+    frames: list[pd.DataFrame] = []
+    for lkey, cols in by_target.items():
+        mat = np.column_stack(
+            [pd.to_numeric(df[col], errors="coerce").to_numpy(dtype=np.float64) for col in cols]
+        )
+        with np.errstate(all="ignore"):
+            vals = np.nanmean(mat, axis=1)
         ok = np.isfinite(vals) & (tx_ids.to_numpy() != "")
         if not ok.any():
             continue
@@ -3116,7 +3127,7 @@ def _read_ebi_atlas_transcript_tpm(path: Path, column_map: dict[str, str]) -> pd
                     "gene_id": gene_ids.to_numpy()[ok],
                     "gene_name": gene_names.to_numpy()[ok],
                     "transcript_id": tx_ids.to_numpy()[ok],
-                    "profile_id": [col] * len(tpm),
+                    "profile_id": [",".join(cols)] * len(tpm),
                     "tpm": tpm,
                     "log2_tpm": np.log2(tpm + 1.0),
                     "granularity": ["transcript"] * len(tpm),
@@ -3559,9 +3570,11 @@ def build_line_expression(
             hpa_long["source_id"] = HPA_V24_TISSUE_SOURCE_ID
             frames.append(hpa_long)
 
-    # --- Optional EMBL-EBI Expression Atlas mouse reference RNA-seq (#1778) ---
+    # --- Optional EMBL-EBI Expression Atlas multi-species reference RNA-seq (#1778) ---
     for src in load_line_expression_sources():
-        if src.get("backend") != "mouse_rnaseq" or src.get("build_status") != "downloadable":
+        if src.get("backend") not in {"reference_rnaseq", "mouse_rnaseq"} or (
+            src.get("build_status") != "downloadable"
+        ):
             continue
         dkey = str(src.get("download_key") or "").strip()
         cmap = dict(src.get("column_map") or {})
