@@ -842,12 +842,12 @@ def test_build_v2_release_end_to_end(tmp_path: Path) -> None:
     assert 2 in charges and 3 in charges
     # ProForma 2.0 normalization ran on bundle MS PTM row
     assert any(pf for pf in mhc_ms.column("peptide_proforma").to_pylist() if pf != "")
-    # External benchmark overlap flag propagated from kim2014 in binding.parquet
+    # Training-set overlap propagated from kim2014 in binding.parquet (fallback when raw file absent)
     flags_sl9 = [
         fl
         for pep, fl in zip(
             mhc_ms.column("peptide").to_pylist(),
-            mhc_ms.column("external_overlap_flags").to_pylist(),
+            mhc_ms.column("training_set_overlap").to_pylist(),
             strict=True,
         )
         if pep == "SLYNTVATL"
@@ -1342,7 +1342,7 @@ def test_v2_alkylation_tcell_pmid_and_contrast_censoring_1757_1771(tmp_path: Pat
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 8
+    assert manifest["schema_version"] == 9
     rel = hitlist.open_release(out_dir, verify_hashes=True)
     s_df = rel.samples.to_pandas()
     qms_s = s_df[s_df["dataset_id"] == "ds_ko"]
@@ -2320,7 +2320,7 @@ def test_vdjdb_paired_tcr_and_pmid_years_cache_1780_1781(
         verbose=False,
     )
     # 1 tcell + 7 distinct VDJdb rows + 55 fixed-chain library rows = 63
-    assert manifest["schema_version"] == 8
+    assert manifest["schema_version"] == 9
     assert manifest["files"]["receptor_assays.parquet"]["n_rows"] == 63
 
     rel = open_release(out_dir)
@@ -3454,7 +3454,7 @@ def test_v2_schema_v7_vocab_multivertebrate_expression_and_insilico_filter(
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 8
+    assert manifest["schema_version"] == 9
     assert "fractionation" not in SAMPLES_SCHEMA.names
     assert "n_fractions" not in SAMPLES_SCHEMA.names
     assert {
@@ -3746,7 +3746,7 @@ def test_v2_schema_v8_chemistry_physics_splits_crystals_overlap_and_fbs(tmp_path
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 8
+    assert manifest["schema_version"] == 9
 
     rel = hitlist.open_release(out_dir, verify_hashes=True)
     s_df = rel.samples.to_pandas()
@@ -3824,13 +3824,13 @@ def test_v2_schema_v8_chemistry_physics_splits_crystals_overlap_and_fbs(tmp_path
     a02_mids = sr_df.loc[sr_df["mhc_allele"] == "HLA-A*02:01", "mhc_id"].dropna().unique().tolist()
     assert len(a02_mids) == 1
 
-    # D. External overlap flags (#1716): HLApollo & MHCPrime both populate external_overlap_flags.
-    sl9_flags = ms_df.loc[ms_df["peptide"] == "SLYNTVATL", "external_overlap_flags"].iloc[0]
-    assert "hlapollo_mhcdb" in list(sl9_flags)
-    assert "mhcprime_ms_train" in list(sl9_flags)
-    fbs_flags = ms_df.loc[ms_df["peptide"] == "LVNELTEFAK", "external_overlap_flags"].iloc[0]
-    assert "mhcprime_ms_train" in list(fbs_flags)
-    assert "hlapollo_mhcdb" not in list(fbs_flags)
+    # D. Training-set overlap (#1716, SCHEMA_VERSION = 9): HLApollo & MHCPrime populate training_set_overlap.
+    sl9_flags = ms_df.loc[ms_df["peptide"] == "SLYNTVATL", "training_set_overlap"].iloc[0]
+    assert "hlapollo" in list(sl9_flags)
+    assert "mhcprime" in list(sl9_flags)
+    fbs_flags = ms_df.loc[ms_df["peptide"] == "LVNELTEFAK", "training_set_overlap"].iloc[0]
+    assert "mhcprime" in list(fbs_flags)
+    assert "hlapollo" not in list(fbs_flags)
 
     # E. FBS Bos taurus fallback maps LVNELTEFAK honestly to Bos taurus (never mislabeled human).
     pm_df = rel.peptide_mappings.to_pandas().merge(
@@ -4095,3 +4095,205 @@ def test_v2_class2_stability_covariates_qc_and_biophysical_dm_pairs_1783(tmp_pat
     assert by_pep.loc["KPVSKMRMATPLLMQALPM", "delta_value"] == pytest.approx(
         math.log2(0.00512 / 0.000636), rel=1e-4
     )
+
+
+def test_v2_training_set_overlap_registry_parsers_and_decoy_exclusion(tmp_path: Path) -> None:
+    """SCHEMA_VERSION = 9: training_set_overlap rename, flat versioned flags, and positive-only EL filtering."""
+    import bz2
+    import io
+    import tarfile
+
+    import hitlist
+    from hitlist.v2.collate import (
+        build_v2_release,
+        load_training_set_overlap_registry,
+    )
+
+    reg = load_training_set_overlap_registry()
+    expected_keys = {
+        "mhcflurry_1",
+        "mhcflurry_2_0",
+        "mhcflurry_2_3",
+        "netmhcpan_4_0",
+        "netmhcpan_4_1",
+        "netmhcpan_4_2",
+        "netmhciipan_4_0",
+        "netmhciipan_4_1",
+        "netmhciipan_4_2",
+        "netmhciipan_4_3",
+        "netmhcstabpan_1_0",
+        "hlapollo",
+        "mhcprime",
+        "kim2014",
+    }
+    assert expected_keys <= set(reg)
+    # Flat per-version flags only (no sub-head splits).
+    assert not any(k.endswith(("_affinity", "_processing", "_finetune")) for k in reg)
+
+    # 1. Synthetic NetMHCpan-4.2 tarball (BA all rows, EL positive-only, IEDB/CEDAR fine-tune).
+    nmp42 = tmp_path / "netmhcpan_4_2.tar.gz"
+    with tarfile.open(nmp42, "w:gz") as tf:
+        for name, body in (
+            ("NetMHCpan_train/c000_ba", "NMPAPWSVL 0.85 HLA-A*02:01\nNMPANEWVL 0.00 HLA-A*02:01\n"),
+            ("NetMHCpan_train/c000_el", "NMPELPWSV 1 sample_A02\nNMPELDECY 0 sample_A02\n"),
+            ("NetMHCpan_train/c000_iedb", "NMPIEDPVL 1 HLA-A*02:01\n"),
+            ("NetMHCpan_train/c000_cedar", "NMPCEDARV 1 HLA-A*02:01\n"),
+        ):
+            raw = body.encode("utf-8")
+            ti = tarfile.TarInfo(name)
+            ti.size = len(raw)
+            tf.addfile(ti, io.BytesIO(raw))
+
+    # 2. Synthetic MHCflurry 1.2 (data_curated) & 2.0 (data_curated with expression/ skipped).
+    mf1 = tmp_path / "mhcflurry_1.tar.bz2"
+    with tarfile.open(mf1, "w:bz2") as tf:
+        raw = bz2.compress(b"allele,peptide,measurement_value\nHLA-A*02:01,MFWNEPEPV,120.0\n")
+        ti = tarfile.TarInfo("curated_training_data.with_mass_spec.csv.bz2")
+        ti.size = len(raw)
+        tf.addfile(ti, io.BytesIO(raw))
+
+    mf20 = tmp_path / "mhcflurry_2_0.tar.bz2"
+    with tarfile.open(mf20, "w:bz2") as tf:
+        for name, csv_bytes in (
+            (
+                "curated_training_data.csv.bz2",
+                (
+                    b"allele,peptide,measurement_value\n"
+                    b"HLA-A*02:01,MFTWAAAPV,50.0\n"
+                    b"HLA-DRB1*01:01,MFTWADRBV,50.0\n"
+                    b"HLA-A*02:01,MFTWALONGSIXTEEN,50.0\n"
+                ),
+            ),
+            (
+                "ms.by_pmid.csv.bz2",
+                b"pmid,peptide,format,mhc_class\n31844290,MFTWAMSPV,MONOALLELIC,I\n31495665,MFTWACLSII,MONOALLELIC,II\n",
+            ),
+            ("expression/tpms.csv.bz2", b"peptide,tpm\nSHWFLDSKP,10.0\n"),
+        ):
+            raw = bz2.compress(csv_bytes)
+            ti = tarfile.TarInfo(name)
+            ti.size = len(raw)
+            tf.addfile(ti, io.BytesIO(raw))
+
+    # 3. Synthetic MHCPrime CSV with label=1 (hit) and label=0 (synthetic decoy).
+    mhcprime_csv = tmp_path / "mhcprime.csv"
+    mhcprime_csv.write_text(
+        ",seq,allele,label\n0,PRIMEHITV,A0201,1\n1,PRIMEDECY,A0201,0\n", encoding="utf-8"
+    )
+
+    # 4. Synthetic NetMHCstabpan-1.0 Stability.txt
+    stab_txt = tmp_path / "Stability.txt"
+    stab_txt.write_text("HLA\tPep\tThalf\nHLA-A*02:01 STAPEPVLK 4.5\n", encoding="utf-8")
+
+    # 5. Build a minimal hermetic bundle containing all test peptides.
+    bundle = tmp_path / "bundle_v9"
+    bundle.mkdir()
+    test_peps = [
+        "NMPAPWSVL",
+        "NMPANEWVL",
+        "NMPELPWSV",
+        "NMPELDECY",
+        "NMPIEDPVL",
+        "NMPCEDARV",
+        "MFWNEPEPV",
+        "MFTWAAAPV",
+        "MFTWADRBV",
+        "MFTWALONGSIXTEEN",
+        "MFTWAMSPV",
+        "MFTWACLSII",
+        "SHWFLDSKP",
+        "PRIMEHITV",
+        "PRIMEDECY",
+        "STAPEPVLK",
+    ]
+    pd.DataFrame(
+        [
+            {
+                "evidence_row_id": f"iedb:{i}",
+                "source": "iedb",
+                "peptide": p,
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 31844290,
+                "reference_year": 2020,
+                "assay_method": "cellular MHC/mass spectrometry",
+                "response_measured": "ligand presentation",
+                "qualitative_measurement": "Positive",
+                "is_monoallelic": True,
+                "sample_id": "S_V9",
+            }
+            for i, p in enumerate(test_peps)
+        ]
+    ).to_parquet(bundle / "mhc_ligand_ms_observations.parquet", index=False)
+    pd.DataFrame(
+        [
+            {
+                "sample_id": "S_V9",
+                "pmid": 31844290,
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "mhc_allele_set": "HLA-A*02:01",
+                "is_monoallelic": True,
+            }
+        ]
+    ).to_parquet(bundle / "samples.parquet", index=False)
+
+    out_dir = tmp_path / "rel_v9"
+    manifest = build_v2_release(
+        out_dir,
+        bundle_dir=bundle,
+        training_set_overlaps={
+            "netmhcpan_4_2": nmp42,
+            "mhcflurry_1": mf1,
+            "mhcflurry_2_0": mf20,
+            "mhcprime": mhcprime_csv,
+            "netmhcstabpan_1_0": stab_txt,
+        },
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    assert manifest["schema_version"] == 9
+    tso_meta = manifest["training_set_overlap_sources"]
+    assert tso_meta["netmhcpan_4_2"]["status"] == "loaded"
+    assert tso_meta["netmhcpan_4_2"]["n_unique_peptides"] == 5
+    assert tso_meta["mhcflurry_1"]["status"] == "loaded"
+    assert tso_meta["mhcflurry_2_0"]["status"] == "loaded"
+    assert tso_meta["mhcflurry_2_0"]["n_unique_peptides"] == 2
+    assert tso_meta["mhcprime"]["status"] == "loaded"
+    assert tso_meta["mhcprime"]["n_unique_peptides"] == 1
+    assert tso_meta["netmhcstabpan_1_0"]["status"] == "loaded"
+    assert tso_meta["netmhcpan_4_1"]["status"] == "not_fetched"
+
+    rel = hitlist.open_release(out_dir, verify_hashes=True)
+    ms_df = rel.mhc_ms_peptides().to_pandas().set_index("peptide")
+    assert "training_set_overlap" in ms_df.columns
+    assert "external_overlap_flags" not in ms_df.columns
+    # NetMHCpan-4.2: BA pos & neg + EL pos + IEDB + CEDAR flagged; EL synthetic decoy NOT flagged!
+    for p in ("NMPAPWSVL", "NMPANEWVL", "NMPELPWSV", "NMPIEDPVL", "NMPCEDARV"):
+        assert "netmhcpan_4_2" in list(ms_df.loc[p, "training_set_overlap"])
+    assert "netmhcpan_4_2" not in list(ms_df.loc["NMPELDECY", "training_set_overlap"])
+    # MHCflurry 1.2 & 2.0: Class I 8-15mer BA+MS flagged; Class II alleles/rows, >15mers & expression/ skipped!
+    assert "mhcflurry_1" in list(ms_df.loc["MFWNEPEPV", "training_set_overlap"])
+    assert "mhcflurry_2_0" in list(ms_df.loc["MFTWAAAPV", "training_set_overlap"])
+    assert "mhcflurry_2_0" in list(ms_df.loc["MFTWAMSPV", "training_set_overlap"])
+    assert list(ms_df.loc["MFTWADRBV", "training_set_overlap"]) == []
+    assert list(ms_df.loc["MFTWALONGSIXTEEN", "training_set_overlap"]) == []
+    assert list(ms_df.loc["MFTWACLSII", "training_set_overlap"]) == []
+    assert list(ms_df.loc["SHWFLDSKP", "training_set_overlap"]) == []
+    # MHCPrime: positive hit flagged; label=0 decoy NOT flagged!
+    assert "mhcprime" in list(ms_df.loc["PRIMEHITV", "training_set_overlap"])
+    assert list(ms_df.loc["PRIMEDECY", "training_set_overlap"]) == []
+    # NetMHCstabpan-1.0 flagged
+    assert "netmhcstabpan_1_0" in list(ms_df.loc["STAPEPVLK", "training_set_overlap"])
+
+    # Vectorized exclude_training_set_overlap filter excludes all 5 NetMHCpan-4.2 peptides cleanly.
+    filtered = rel.mhc_ms_peptides(exclude_training_set_overlap=["netmhcpan_4_2"])
+    assert filtered.num_rows == len(test_peps) - 5
+    assert "NMPELDECY" in set(filtered.column("peptide").to_pylist())
+    assert "NMPELPWSV" not in set(filtered.column("peptide").to_pylist())

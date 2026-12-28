@@ -836,11 +836,22 @@ fields:
   external_overlap_flags:
     arrow_type: list<string>
     nullable: false
-    missingness: "Empty list [] when no external benchmark/predictor training-set overlap is detected; enables vectorized pyarrow.compute embargo filtering (#1716, #1723)"
+    missingness: "Empty list [] when no external benchmark/predictor training-set overlap is detected; enables vectorized pyarrow.compute embargo filtering (#1716, #1723). Renamed to training_set_overlap in Hitlist v2 SCHEMA_VERSION = 9."
     key_scope: provenance
     raw_views: []
     exported_views: [observations/<modality>.parquet]
-    read_aliases: []
+    read_aliases: [training_set_overlap]
+    distinct_from:
+      - benchmark_partition
+
+  training_set_overlap:
+    arrow_type: list<string>
+    nullable: false
+    missingness: "Empty list [] when peptide does not match any loaded external predictor training set (mhcflurry_1, mhcflurry_2_0, mhcflurry_2_3, netmhcpan_4_0..4_2, netmhciipan_4_0..4_3, netmhcstabpan_1_0, hlapollo, mhcprime, kim2014). Declared in hitlist/data/training_set_overlaps.yaml; loaded sources recorded in manifest.json['training_set_overlap_sources'] (Hitlist v2 SCHEMA_VERSION = 9, #1716)."
+    key_scope: provenance
+    raw_views: []
+    exported_views: [mhc_ms_peptides.parquet, bulk_ms_peptides.parquet, pmhc_assays.parquet, processing_assays.parquet, receptor_assays.parquet]
+    read_aliases: [external_overlap_flags]
     distinct_from:
       - benchmark_partition
 

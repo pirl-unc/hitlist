@@ -486,9 +486,22 @@ class HitlistRelease:
         *,
         sample_ids: pa.Array | Sequence[int] | None = None,
         columns: Sequence[str] | None = None,
+        exclude_training_set_overlap: Sequence[str] | None = None,
         exclude_overlap_flags: Sequence[str] | None = None,
     ) -> pa.Table:
-        """Read a fact table with vectorized ``int32`` ``sample_id`` & overlap-flag filtering."""
+        """Read a fact table with vectorized ``int32`` ``sample_id`` & training-set overlap filtering."""
+        exclude_flags: list[str] = []
+        if exclude_training_set_overlap:
+            exclude_flags.extend(str(x) for x in exclude_training_set_overlap)
+        if exclude_overlap_flags:
+            exclude_flags.extend(str(x) for x in exclude_overlap_flags)
+        overlap_col: str | None = None
+        schema_names = TABLE_SCHEMAS[table_name].names
+        if "training_set_overlap" in schema_names:
+            overlap_col = "training_set_overlap"
+        elif "external_overlap_flags" in schema_names:
+            overlap_col = "external_overlap_flags"
+
         read_cols: list[str] | None = None
         if columns is not None:
             read_cols = list(columns)
@@ -499,12 +512,8 @@ class HitlistRelease:
                             read_cols.append(col)
                 elif "sample_id" not in read_cols:
                     read_cols.append("sample_id")
-            if (
-                exclude_overlap_flags
-                and "external_overlap_flags" in TABLE_SCHEMAS[table_name].names
-                and "external_overlap_flags" not in read_cols
-            ):
-                read_cols.append("external_overlap_flags")
+            if exclude_flags and overlap_col is not None and overlap_col not in read_cols:
+                read_cols.append(overlap_col)
 
         tbl = self._read_current(table_name, columns=read_cols)
         if tbl.num_rows > 0:
@@ -521,11 +530,11 @@ class HitlistRelease:
                     mask = pc.and_(m_a, m_b)
                 else:
                     mask = pc.is_in(tbl.column("sample_id"), value_set=id_arr)
-            if exclude_overlap_flags and "external_overlap_flags" in tbl.column_names:
-                flag_set = set(exclude_overlap_flags)
+            if exclude_flags and overlap_col is not None and overlap_col in tbl.column_names:
+                flag_set = set(exclude_flags)
                 keep_rows = [
                     not (bool(flags) and bool(flag_set.intersection(flags)))
-                    for flags in tbl.column("external_overlap_flags").to_pylist()
+                    for flags in tbl.column(overlap_col).to_pylist()
                 ]
                 flag_mask = pa.array(keep_rows, type=pa.bool_())
                 mask = flag_mask if mask is None else pc.and_(mask, flag_mask)
@@ -546,6 +555,7 @@ class HitlistRelease:
         detected_only: bool = False,
         exclude_predicted_restriction: bool = False,
         exclude_contaminants: bool = False,
+        exclude_training_set_overlap: Sequence[str] | None = None,
         exclude_overlap_flags: Sequence[str] | None = None,
     ) -> pa.Table:
         req_cols = list(columns) if columns is not None else None
@@ -562,6 +572,7 @@ class HitlistRelease:
             table_name,
             sample_ids=sample_ids,
             columns=req_cols,
+            exclude_training_set_overlap=exclude_training_set_overlap,
             exclude_overlap_flags=exclude_overlap_flags,
         )
         if tbl.num_rows > 0:
@@ -593,6 +604,7 @@ class HitlistRelease:
         detected_only: bool = False,
         exclude_predicted_restriction: bool = False,
         exclude_contaminants: bool = False,
+        exclude_training_set_overlap: Sequence[str] | None = None,
         exclude_overlap_flags: Sequence[str] | None = None,
     ) -> pa.Table:
         """Read MHC-eluted MS peptides (presence, quant, replicates, LoD, charge, RT, 1/K0)."""
@@ -604,6 +616,7 @@ class HitlistRelease:
             detected_only=detected_only,
             exclude_predicted_restriction=exclude_predicted_restriction,
             exclude_contaminants=exclude_contaminants,
+            exclude_training_set_overlap=exclude_training_set_overlap,
             exclude_overlap_flags=exclude_overlap_flags,
         )
 
@@ -615,6 +628,7 @@ class HitlistRelease:
         primary_precursors_only: bool = False,
         detected_only: bool = False,
         exclude_contaminants: bool = False,
+        exclude_training_set_overlap: Sequence[str] | None = None,
         exclude_overlap_flags: Sequence[str] | None = None,
     ) -> pa.Table:
         """Read non-MHC whole-cell shotgun & synthetic library MS peptides."""
@@ -625,6 +639,7 @@ class HitlistRelease:
             primary_precursors_only=primary_precursors_only,
             detected_only=detected_only,
             exclude_contaminants=exclude_contaminants,
+            exclude_training_set_overlap=exclude_training_set_overlap,
             exclude_overlap_flags=exclude_overlap_flags,
         )
 
@@ -637,6 +652,7 @@ class HitlistRelease:
         detected_only: bool = False,
         exclude_predicted_restriction: bool = False,
         exclude_contaminants: bool = False,
+        exclude_training_set_overlap: Sequence[str] | None = None,
         exclude_overlap_flags: Sequence[str] | None = None,
     ) -> pa.Table:
         """Zero-copy concatenation of ``mhc_ms_peptides`` and ``bulk_ms_peptides`` (identical schema)."""
@@ -647,6 +663,7 @@ class HitlistRelease:
             detected_only=detected_only,
             exclude_predicted_restriction=exclude_predicted_restriction,
             exclude_contaminants=exclude_contaminants,
+            exclude_training_set_overlap=exclude_training_set_overlap,
             exclude_overlap_flags=exclude_overlap_flags,
         )
         t_bulk = self.bulk_ms_peptides(
@@ -655,6 +672,7 @@ class HitlistRelease:
             primary_precursors_only=primary_precursors_only,
             detected_only=detected_only,
             exclude_contaminants=exclude_contaminants,
+            exclude_training_set_overlap=exclude_training_set_overlap,
             exclude_overlap_flags=exclude_overlap_flags,
         )
         if t_mhc.num_rows == 0 and t_bulk.num_rows == 0:
@@ -675,12 +693,14 @@ class HitlistRelease:
         *,
         sample_ids: pa.Array | Sequence[int] | None = None,
         columns: Sequence[str] | None = None,
+        exclude_training_set_overlap: Sequence[str] | None = None,
         exclude_overlap_flags: Sequence[str] | None = None,
     ) -> pa.Table:
         return self.read_table(
             "pmhc_assays.parquet",
             sample_ids=sample_ids,
             columns=columns,
+            exclude_training_set_overlap=exclude_training_set_overlap,
             exclude_overlap_flags=exclude_overlap_flags,
         )
 
@@ -689,12 +709,14 @@ class HitlistRelease:
         *,
         sample_ids: pa.Array | Sequence[int] | None = None,
         columns: Sequence[str] | None = None,
+        exclude_training_set_overlap: Sequence[str] | None = None,
         exclude_overlap_flags: Sequence[str] | None = None,
     ) -> pa.Table:
         return self.read_table(
             "processing_assays.parquet",
             sample_ids=sample_ids,
             columns=columns,
+            exclude_training_set_overlap=exclude_training_set_overlap,
             exclude_overlap_flags=exclude_overlap_flags,
         )
 
@@ -703,12 +725,14 @@ class HitlistRelease:
         *,
         sample_ids: pa.Array | Sequence[int] | None = None,
         columns: Sequence[str] | None = None,
+        exclude_training_set_overlap: Sequence[str] | None = None,
         exclude_overlap_flags: Sequence[str] | None = None,
     ) -> pa.Table:
         return self.read_table(
             "receptor_assays.parquet",
             sample_ids=sample_ids,
             columns=columns,
+            exclude_training_set_overlap=exclude_training_set_overlap,
             exclude_overlap_flags=exclude_overlap_flags,
         )
 

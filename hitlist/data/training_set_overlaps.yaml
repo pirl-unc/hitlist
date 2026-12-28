@@ -1,0 +1,233 @@
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Canonical registry of external predictor training-set overlap sources (#1716).
+# Populates Hitlist v2 ``training_set_overlap: list<string>`` on all 5 primary
+# observation fact tables (SCHEMA_VERSION = 9) with flat, versioned model flags
+# (one flag per model version; no sub-head splits).
+#
+# Positive-only decoy policy:
+#   - Binding-affinity / stability tables include ALL experimental rows
+#     (both positive binders and experimentally measured negatives).
+#   - Mass-spectrometry eluted-ligand / processing training files (e.g. DTU
+#     c00*_el, MHCflurry processing_predictor_*_train_data, MHCPrime MS CSV)
+#     include ONLY positive experimental hits (label > 0 / hit == 1), strictly
+#     excluding synthetic random-proteome decoys (0).
+
+schema_version: 1
+revision: training_set_overlaps_v1
+sources:
+  mhcflurry_1:
+    predictor: mhcflurry
+    version: "1.2"
+    mhc_class: "I"
+    dataset_key: mhcflurry_1_train
+    filename: training_set_overlap/mhcflurry-1.2-data_curated.20180219.tar.bz2
+    parser: mhcflurry_curated_tar
+    members:
+      - curated_training_data.with_mass_spec.csv.bz2
+    pmid: 29960884
+    url: https://github.com/openvax/mhcflurry/releases/download/1.2.0/data_curated.20180219.tar.bz2
+    expected_size: 5028577
+    expected_sha256: d75d3a1e76294ee9803937350447abceb91f67bdd8677b569d86b808cd5d97bc
+    notes: >-
+      MHCflurry 1.2.x Class I allele-specific BA + MS curated training data
+      (O'Donnell et al., Cell Systems 2018; union of no_mass_spec + with_mass_spec).
+
+  mhcflurry_2_0:
+    predictor: mhcflurry
+    version: "2.0"
+    mhc_class: "I"
+    dataset_key: mhcflurry_2_0_train
+    filename: training_set_overlap/mhcflurry-2.0-data_curated.20200427.tar.bz2
+    parser: mhcflurry_curated_tar
+    members:
+      - curated_training_data.csv.bz2
+      - ms.by_pmid.csv.bz2
+    pmid: 33091335
+    url: https://github.com/openvax/mhcflurry/releases/download/pre-1.7.0/data_curated.20200427.tar.bz2
+    expected_size: 73435569
+    expected_sha256: 5ec61817b85ef5faaa1be84a07f65d9d292f601524eecf4be8d492a5029ddb72
+    notes: >-
+      MHCflurry 2.0-2.2 Class I pan-allele BA + mono/multi-allelic MS curated
+      training pool (O'Donnell et al., Cell Systems 2020).
+
+  mhcflurry_2_3:
+    predictor: mhcflurry
+    version: "2.3"
+    mhc_class: "I"
+    dataset_key: mhcflurry_2_3_train
+    filename: training_set_overlap/mhcflurry-2.3-data_curated.20231023.tar.bz2
+    parser: mhcflurry_curated_tar
+    members:
+      - curated_training_data.csv.bz2
+      - ms.by_pmid.csv.bz2
+    pmid: 33091335
+    url: https://github.com/openvax/mhcflurry/releases/download/pre-2.1/data_curated.20231023.tar.bz2
+    expected_size: 77540318
+    expected_sha256: 784dc4c9769d4c0e836f07f7d358d753af96778dd2b359d42ff7d19f983ee640
+    notes: >-
+      MHCflurry 2.3.0 Class I pan-allele BA + mono/multi-allelic MS curated
+      training pool (openvax/mhcflurry pre-2.1 / 2.3.0).
+
+  netmhcpan_4_0:
+    predictor: netmhcpan
+    version: "4.0"
+    mhc_class: "I"
+    dataset_key: netmhcpan_4_0_train
+    filename: training_set_overlap/netmhcpan-4.0-NetMHCpan_train.tar.gz
+    parser: dtu_netmhc_train_tar
+    pmid: 28978689
+    url: https://services.healthtech.dtu.dk/suppl/immunology/NetMHCpan-4.0/NetMHCpan_train.tar.gz
+    notes: >-
+      NetMHCpan-4.0 Class I BA (all rows) + EL (positive hits only, excluding
+      synthetic random decoys; Jurtz et al., J Immunol 2017).
+
+  netmhcpan_4_1:
+    predictor: netmhcpan
+    version: "4.1"
+    mhc_class: "I"
+    dataset_key: netmhcpan_4_1_train
+    filename: training_set_overlap/netmhcpan-4.1-NetMHCpan_train.tar.gz
+    parser: dtu_netmhc_train_tar
+    pmid: 32406916
+    url: https://services.healthtech.dtu.dk/suppl/immunology/NAR_NetMHCpan_NetMHCIIpan/NetMHCpan_train.tar.gz
+    notes: >-
+      NetMHCpan-4.1 Class I BA (all rows) + EL (positive hits only;
+      Reynisson et al., Nucleic Acids Res 2020).
+
+  netmhcpan_4_2:
+    predictor: netmhcpan
+    version: "4.2"
+    mhc_class: "I"
+    dataset_key: netmhcpan_4_2_train
+    filename: training_set_overlap/netmhcpan-4.2-NetMHCpan_train.tar.gz
+    parser: dtu_netmhc_train_tar
+    pmid: 40852704
+    url: https://services.healthtech.dtu.dk/suppl/immunology/NetMHCpan-4.2/NetMHCpan_train.tar.gz
+    notes: >-
+      NetMHCpan-4.2 Class I BA (all rows) + EL (positive hits only) + IEDB/CEDAR
+      fine-tuning partitions (c00*_iedb, c00*_cedar; Front Immunol 2025).
+
+  netmhciipan_4_0:
+    predictor: netmhciipan
+    version: "4.0"
+    mhc_class: "II"
+    dataset_key: netmhciipan_4_0_train
+    filename: training_set_overlap/netmhciipan-4.0-NetMHCIIpan_train.tar.gz
+    parser: dtu_netmhc_train_tar
+    pmid: 32406916
+    url: https://services.healthtech.dtu.dk/suppl/immunology/NAR_NetMHCpan_NetMHCIIpan/NetMHCIIpan_train.tar.gz
+    notes: >-
+      NetMHCIIpan-4.0 Class II BA (all rows) + EL (positive hits only;
+      Reynisson et al., Nucleic Acids Res 2020).
+
+  netmhciipan_4_1:
+    predictor: netmhciipan
+    version: "4.1"
+    mhc_class: "II"
+    dataset_key: netmhciipan_4_1_train
+    filename: training_set_overlap/netmhciipan-4.1-NetMHCIIpan_train.tar.gz
+    parser: dtu_netmhc_train_tar
+    pmid: 37085710
+    url: https://services.healthtech.dtu.dk/suppl/immunology/NetMHCIIpan-4.1/NetMHCIIpan_train.tar.gz
+    notes: >-
+      NetMHCIIpan-4.1 Class II BA (all rows) + EL (positive hits only;
+      Nilsson et al., Sci Adv 2023).
+
+  netmhciipan_4_2:
+    predictor: netmhciipan
+    version: "4.2"
+    mhc_class: "II"
+    dataset_key: netmhciipan_4_2_train
+    filename: training_set_overlap/netmhciipan-4.2-NetMHCIIpan_train.tar.gz
+    parser: dtu_netmhc_train_tar
+    pmid: 37939175
+    url: https://services.healthtech.dtu.dk/suppl/immunology/NetMHCIIpan-4.2/NetMHCIIpan_train.tar.gz
+    notes: >-
+      NetMHCIIpan-4.2 Class II BA (all rows) + EL (positive hits only;
+      Nilsson et al., 2023).
+
+  netmhciipan_4_3:
+    predictor: netmhciipan
+    version: "4.3"
+    mhc_class: "II"
+    dataset_key: netmhciipan43_ba
+    filename: netmhciipan-4.3-NetMHCIIpan_train.tar.gz
+    parser: dtu_netmhc_train_tar
+    pmid: 37939175
+    url: https://services.healthtech.dtu.dk/suppl/immunology/NetMHCIIpan-4.3/NetMHCIIpan_train.tar.gz
+    expected_size: 139429949
+    expected_sha256: 876062f827777b8a4f12d16bd8ec3e3089e4c4672eb09a41c5010a015931f94f
+    notes: >-
+      NetMHCIIpan-4.3 Class II BA (c000_ba..c004_ba, all rows) + EL
+      (c000_el..c004_el, positive hits only, excluding synthetic random decoys).
+
+  netmhcstabpan_1_0:
+    predictor: netmhcstabpan
+    version: "1.0"
+    mhc_class: "I"
+    dataset_key: netmhcstabpan
+    filename: netmhcstabpan-1.0-Stability.txt
+    parser: netmhcstabpan_txt
+    pmid: 27402703
+    url: https://services.healthtech.dtu.dk/suppl/immunology/NetMHCstabpan-1.0/Stability.txt
+    expected_size: 799880
+    expected_sha256: 5f2c6e82d198705a66974b4e42a0ed1412124c4b1e8f7033c7cd43bbdac07f67
+    notes: >-
+      NetMHCstabpan-1.0 Class I pMHC dissociation half-life training set
+      (Rasmussen et al., J Immunol 2016).
+
+  kim2014:
+    predictor: kim2014
+    version: "20130222"
+    mhc_class: "I"
+    dataset_key: kim2014
+    filename: kim2014-bdata.20130222.mhci.public.1.txt
+    parser: tabular_all
+    pmid: 25017736
+    url: https://github.com/openvax/mhcflurry/releases/download/pre-1.1/bdata.20130222.mhci.public.1.txt
+    expected_size: 8307562
+    expected_sha256: 772d4aab7a1ecfea15e908348f4c11d4214a8888c304af46dda9e13882081d0e
+    notes: >-
+      Kim et al. 2014 public IEDB Class I BA benchmark (shared training base
+      for NetMHCpan-3.0, MHCflurry 1.x, and legacy predictors; BMC Bioinformatics 2014).
+
+  hlapollo:
+    predictor: hlapollo
+    version: "1.0"
+    mhc_class: "I"
+    dataset_key: hlapollo_mhcdb
+    filename: training_set_overlap/hlapollo-dbData-corrected-cancer-type.csv
+    parser: tabular_all
+    pmid: 39737928
+    url: https://zenodo.org/api/records/7951718/files/dbData-corrected-cancer-type.csv/content
+    expected_size: 258564362
+    expected_sha256: f0e7658acf8795bb1796b368be54815852d3534e685865a6cb21389076d0e215
+    notes: >-
+      HLApollo mhcDB Class I MS eluted ligand training corpus
+      (Thrift et al., Nat Biotechnol 2024; Zenodo 7951718).
+
+  mhcprime:
+    predictor: mhcprime
+    version: "1.0"
+    mhc_class: "I"
+    dataset_key: null
+    filename: training_set_overlap/mhcprime-ms_train_data.csv.gz
+    parser: tabular_positive_if_labeled
+    pmid: null
+    url: https://drive.google.com/drive/folders/1375azHSVJdbXN9qm6U_ht0mbhFbXDJBJ
+    notes: >-
+      MHCPrime Class I MS training corpus (Chati et al. 2026; download
+      ms_train_data.csv.gz from ntranoslab/MHCPrime Drive into
+      ~/.hitlist/training_set_overlap/mhcprime-ms_train_data.csv.gz or pass
+      --training-set-overlap mhcprime=PATH).

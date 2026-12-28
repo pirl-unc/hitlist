@@ -264,7 +264,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 "wt_peptide": "",
                 "mhc_ids": None,  # inherits samples[0].mhc_ids == [0, 1]
                 "source_record_id": "record:iedb:row:1",
-                "external_overlap_flags": [],
+                "training_set_overlap": [],
                 "is_primary_precursor": True,
                 "detected": True,
                 "is_predicted_restriction": False,
@@ -295,7 +295,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 "wt_peptide": "",
                 "mhc_ids": [0],  # explicit monoallelic override
                 "source_record_id": "record:iedb:row:1:z3",
-                "external_overlap_flags": [],
+                "training_set_overlap": [],
                 "is_primary_precursor": False,
                 "detected": True,
                 "is_predicted_restriction": False,
@@ -326,7 +326,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 "wt_peptide": "",
                 "mhc_ids": None,
                 "source_record_id": "record:iedb:row:2",
-                "external_overlap_flags": ["netmhcpan_41_eval"],
+                "training_set_overlap": ["netmhcpan_4_1"],
                 "is_primary_precursor": True,
                 "detected": True,
                 "is_predicted_restriction": False,
@@ -363,7 +363,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 "wt_peptide": "",
                 "mhc_ids": [],
                 "source_record_id": "record:bj:row:1",
-                "external_overlap_flags": [],
+                "training_set_overlap": [],
                 "is_primary_precursor": True,
                 "detected": True,
                 "is_predicted_restriction": False,
@@ -400,7 +400,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 "wt_peptide": "",
                 "mhc_ids": [0],
                 "source_record_id": "record:kim2014:row:1",
-                "external_overlap_flags": [],
+                "training_set_overlap": [],
                 "endpoint": "ic50",
                 "value": 45.2,
                 "qualifier": "=",
@@ -423,7 +423,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 "wt_peptide": "",
                 "mhc_ids": [],
                 "source_record_id": "record:proc:row:1",
-                "external_overlap_flags": [],
+                "training_set_overlap": [],
                 "processing_stage": "proteasome",
                 "substrate_protein_id": 0,
                 "precursor_peptide": "SVEPPLSQETFSDL",
@@ -449,7 +449,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 "wt_peptide": "",
                 "mhc_ids": [0],
                 "source_record_id": "record:tcell:row:1",
-                "external_overlap_flags": [],
+                "training_set_overlap": [],
                 "receptor_family": "tcr",
                 "coreceptor": "CD8",
                 "receptor_gene": "",
@@ -670,9 +670,11 @@ def test_write_verify_and_open_release_roundtrip_and_embargo_filtering(tmp_path)
     all_ms = rel.all_ms_peptides(sample_ids=train_pre_2023)
     assert all_ms.num_rows == 3  # 2 MHC precursors + 1 bulk shotgun precursor
 
-    # Row-level overlap flag exclusion.
-    no_eval = rel.mhc_ms_peptides(exclude_overlap_flags=["netmhcpan_41_eval"])
+    # Row-level training_set_overlap exclusion (plus backward-compat exclude_overlap_flags alias).
+    no_eval = rel.mhc_ms_peptides(exclude_training_set_overlap=["netmhcpan_4_1"])
     assert no_eval.column("obs_id").to_pylist() == [100, 101]
+    no_eval_alias = rel.mhc_ms_peptides(exclude_overlap_flags=["netmhcpan_4_1"])
+    assert no_eval_alias.column("obs_id").to_pylist() == [100, 101]
 
     # Effective MHC resolution: null inherits samples.mhc_ids, explicit list overrides.
     eff = rel.resolve_effective_mhc_ids(rel.mhc_ms_peptides())

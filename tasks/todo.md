@@ -1,5 +1,29 @@
 # Active Hitlist Tasks
 
+## SCHEMA_VERSION = 9: Rename `external_overlap_flags` → `training_set_overlap` & Add Versioned Predictor Training Sets (2.225.0)
+
+- [x] **YAML-driven training-set overlap registry (`hitlist/data/training_set_overlaps.yaml`, `hitlist/downloads.py`)**:
+  - Declared canonical, flat per-version predictor flags (no sub-head splits):
+    - Class I MHCflurry: `mhcflurry_1`, `mhcflurry_2_0`, `mhcflurry_2_3`
+    - Class I NetMHCpan: `netmhcpan_4_0`, `netmhcpan_4_1`, `netmhcpan_4_2`
+    - Class II NetMHCIIpan: `netmhciipan_4_0`, `netmhciipan_4_1`, `netmhciipan_4_2`, `netmhciipan_4_3`
+    - Stability & other predictors / legacy benchmark: `netmhcstabpan_1_0`, `hlapollo`, `mhcprime`, `kim2014`
+  - Registered directly fetchable training archives in `hitlist/downloads.py` (`FETCHABLE_DATASETS`) with verified URLs, byte sizes, and checksums (fixed the broken 404 `hlapollo_mhcdb` URL to Zenodo `7951718` `dbData-corrected-cancer-type.csv` and removed the broken 404 `mhcprime_ms_train` GitHub URL in favor of documented cache/CLI discovery).
+  - Added `actions/cache@v6` + `push: branches: [main]` to `.github/workflows/netmhcstabpan-stability.yml` for [#1799](https://github.com/pirl-unc/hitlist/issues/1799).
+- [x] **Rename `external_overlap_flags` → `training_set_overlap` across Hitlist v2 (`hitlist/v2/schema.py`, `hitlist/v2/release.py`, `hitlist/v2/collate.py`, `hitlist/cli_build.py`)**:
+  - Bumped `SCHEMA_VERSION = 9` in `hitlist/v2/schema.py`, renamed `_COMMON_OBS_FIELDS` column `external_overlap_flags` → `training_set_overlap`, and preserved in-place upgrade from verified `schema_version` 1..8 directories.
+  - Upgraded `HitlistRelease.read_table()` and all modality readers in `hitlist/v2/release.py` with `exclude_training_set_overlap` (retaining `exclude_overlap_flags` as a backward-compatible alias).
+  - Replaced `_BenchmarkOverlapIndex` with YAML-driven `_TrainingSetOverlapIndex` in `hitlist/v2/collate.py`:
+    - Parses BA/stability files with ALL experimental rows (positives & measured negatives).
+    - Parses EL/MS/processing files (`c00*_el`, `processing_predictor_*_train_data.csv.bz2`, `ms_train_data.csv.gz`) strictly POSITIVE-ONLY (`label > 0` / `hit == 1`), excluding synthetic random proteome negatives (`6,915,338` decoys excluded on `netmhciipan_4_3`).
+    - Filters multi-class curated archives (like MHCflurry 2.0 `ms.by_pmid.csv.bz2`) by `required_mhc_class` (`"I"` / `"II"`) when `mhc_class` is present.
+    - Parses `NetMHCpan-4.2` `c00*_iedb` / `c00*_cedar` fine-tuning partitions alongside `c00*_ba` and positive `c00*_el`.
+    - Auto-discovers cached archives across `data_dir()` and `data_dir() / "training_set_overlap"`, accepts repeatable `--training-set-overlap NAME=PATH` on `hitlist build release`, and records loaded vs not-fetched predictor provenance + unique peptide counts in `manifest["training_set_overlap_sources"]`.
+- [x] **Tests, version bump (`2.225.0`), verification, live `v16` rebuild & stacked PR**:
+  - Updated existing v2/release-integrity tests and added `test_v2_training_set_overlap_registry_parsers_and_decoy_exclusion` (incl. Class II allele + >15mer filtering on MHCflurry).
+  - Bumped `hitlist/version.py` → `2.225.0`, regenerated `tests/data/cli_help_snapshot.txt`, verified `./develop.sh`, `./format.sh`, `./lint.sh`, and full `./test.sh` (`5,753 passed, 0 failed`, `86%` coverage).
+  - Rebuilt & verified `~/.hitlist/releases/v16` (`SCHEMA_VERSION = 9`, `7` live predictor sets loaded: `hlapollo=305,643`, `kim2014=42,507`, `mhcflurry_1=255,774`, `mhcflurry_2_0=427,020`, `mhcflurry_2_3=560,613`, `netmhciipan_4_3=299,287`, `netmhcstabpan_1_0=5,633`; Presto `_open_v2_release` verified).
+
 ## #1783: MHC Class II Stability Expansion, Biophysical Covariate Fidelity & Paired HLA-DM Contrasts (2.224.0)
 
 - [x] **Fix comparator-arm expansion bug & extend comparator contracts (`hitlist/binding_sources.py`, `hitlist/data/binding_sources.yaml`, `hitlist/builder.py`)**:

@@ -2,6 +2,17 @@ name: Qualify NetMHCstabpan stability source
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/netmhcstabpan-stability.yml
+      - hitlist/netmhcstabpan.py
+      - hitlist/data/evidence_revisions/netmhcstabpan_stability.json
+      - hitlist/model_training.py
+      - hitlist/builder.py
+      - hitlist/downloads.py
+      - tests/test_netmhcstabpan.py
   pull_request:
     paths:
       - .github/workflows/netmhcstabpan-stability.yml
@@ -41,8 +52,20 @@ jobs:
         run: |
           python -m pip install -e '.[dev]'
           python -m pip check
+      - name: Restore NetMHCstabpan source cache
+        id: source-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.HITLIST_NETMHCSTABPAN_SOURCE_DIR }}
+          key: netmhcstabpan-source-${{ hashFiles('hitlist/data/evidence_revisions/netmhcstabpan_stability.json') }}
       - name: Acquire checksum-pinned NetMHCstabpan Stability.txt
         run: |
           python -c 'import os; from hitlist import fetch_netmhcstabpan_source; fetch_netmhcstabpan_source(os.environ["HITLIST_NETMHCSTABPAN_SOURCE_DIR"])'
+      - name: Save NetMHCstabpan source cache
+        if: steps.source-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.HITLIST_NETMHCSTABPAN_SOURCE_DIR }}
+          key: netmhcstabpan-source-${{ hashFiles('hitlist/data/evidence_revisions/netmhcstabpan_stability.json') }}
       - name: Verify source contract, Table 2 census, and round-trip qualification
         run: ./test.sh --all tests/test_netmhcstabpan.py
