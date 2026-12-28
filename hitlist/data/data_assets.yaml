@@ -1,10 +1,12 @@
 # Registry of important data files mirrored to the GitHub "data-assets-v1"
-# release for backup + high availability (#303). Fetched on demand via datacache
-# (hitlist.downloads.fetch_data_asset). Files with bundled: false are excluded
-# from the PyPI wheel/sdist and ALWAYS fetched; bundled: true ship in the wheel
-# for out-of-box use and are mirrored here only for backup / `data fetch-all`.
+# release for backup + high availability (#303, #1788). Fetched on demand via
+# datacache (hitlist.downloads.fetch_data_asset). Files with bundled: false are
+# excluded from the PyPI wheel/sdist and ALWAYS fetched; bundled: true ship in
+# the wheel for out-of-box use and are mirrored here only for backup /
+# `data fetch-all`.
 base_url: https://github.com/pirl-unc/hitlist/releases/download/data-assets-v1
 assets:
+  # ── Bulk proteomics ───────────────────────────────────────────────────────
   - filename: bekker_jensen_2017_peptides.csv.gz
     sha256: 3ec65dd05e8ec58c3293e0fb5720570197a8b152cd14778130bae4224106e3d3
     size_bytes: 35074080
@@ -20,115 +22,281 @@ assets:
     size_bytes: 1671535
     bundled: false
     source: 'Nusinow et al. 2020, Cell — CCLE proteomics'
+
+  # ── Line expression (reference RNA-seq TPM) ───────────────────────────────
+  - filename: b721_221_gse228188_sgnt_gene_tpm.csv.gz
+    sha256: afa8402be1f4f147e50575c5e046be9942fce0ec69ce0418b30c12dce39f2752
+    size_bytes: 519917
+    bundled: false
+    source: 'GSE228188 721.221 Cas9/sgNT control RNA-seq (kallisto Ensembl 110, n=3)'
+  - filename: c1r_srp142649_gene_tpm.csv.gz
+    sha256: 4be89264a9aa55cfc966a4c51fde4d6b083931586fd4254ff93ae4be38850ca6
+    size_bytes: 503404
+    bundled: false
+    source: 'SRP142649 parental C1R poly(A)+ RNA-seq (PMID:30479382, kallisto Ensembl 110)'
   - filename: gm12878_encode_rnaseq_tpm.csv.gz
     sha256: b3d605f3426d283ecf166bd6a38006dc40d4d3aa9c4050c40f7f2101ff60d8ab
     size_bytes: 271557
-    bundled: true
+    bundled: false
     source: 'ENCODE GM12878 lymphoblastoid RNA-seq (TPM)'
+  - filename: hap1_depmap24q4_gene_tpm.csv.gz
+    sha256: 9c91022631272fdd626369b03b848162da30062004295cc7249fc3140d149918
+    size_bytes: 253816
+    bundled: false
+    source: 'DepMap 24Q4 HAP1 gene TPM (ACH-002475 / PR-QtHaIL)'
+  - filename: hek293_hpa_gene_tpm.csv.gz
+    sha256: 0204bb5b6436b4e037c930c4ed7e66cad6ea85003effe9d231e0700e6ce3dcfa
+    size_bytes: 215897
+    bundled: false
+    source: 'Human Protein Atlas v24 HEK293 gene TPM (PMID:25613900)'
+
+  # ── Per-peptide sample attributions ───────────────────────────────────────
+  - filename: bassani_sternberg_2015_cell_lines.csv.gz
+    sha256: c0b2f7c2516565b40e96a290eb322630024ef7a92983e154ca255e43ef7e6114
+    size_bytes: 138494
+    bundled: false
+    source: 'Bassani-Sternberg et al. 2015, Mol Cell Proteomics (PMID:25576301) — per-peptide cell-line attribution'
+  - filename: bassani_sternberg_2017_pxd005231.csv.gz
+    sha256: f15a0e102497c61de0499e8c3f64720e55d231fa2137c29b5ac628f459ee8719
+    size_bytes: 313361
+    bundled: false
+    source: 'Bassani-Sternberg et al. 2017, PLoS Comput Biol (PMID:28832583, PXD005231) — per-peptide sample attribution'
+  - filename: chong_2018_pxd006939.csv.gz
+    sha256: d97df0f731cf91ad41cdfc680d8eb107ab5738c7fc3e40a3f320bd08ffaed72c
+    size_bytes: 707044
+    bundled: false
+    source: 'Chong et al. 2018, Mol Cell Proteomics (PMID:29242379, PXD006939) — per-peptide sample attribution'
+  - filename: gloger_2016_melanoma_lines.csv.gz
+    sha256: 8a1c14bc9156c78c45e86de42c0d30d522d9ef2e64d4dd4920c4aa5120c1360d
+    size_bytes: 66154
+    bundled: false
+    source: 'Gloger et al. 2016, Cancer Immunol Immunother (PMID:27600516) — per-peptide melanoma line attribution'
+  - filename: hassan_2013_jy_hhc.csv.gz
+    sha256: 1d0cd64e6837886b753a2234ab983d1045dab547458c5e3a2c2f4702cf89f628
+    size_bytes: 66279
+    bundled: false
+    source: 'Hassan et al. 2013, Mol Cell Proteomics (PMID:23481700) — per-peptide JY/HHC attribution'
+  - filename: nelde_2022_pxd025716.csv.gz
+    sha256: d506a98d343c0ce5adf300cfa32d211eef8903ed1f65a5800994f8d0f2399a2d
+    size_bytes: 935184
+    bundled: false
+    source: 'Nelde et al. 2022, J Immunother Cancer (PMID:35239002, PXD025716) — per-peptide sample attribution'
   - filename: sarkizova_2020_patient_cohort.csv.gz
     sha256: 99950ebb206863c723554b12eb84e92c2a6b7f9abfc99cdd2d9f06fd8992ee16
     size_bytes: 180835
-    bundled: true
+    bundled: false
     source: 'Sarkizova et al. 2020, Nat Biotechnol — per-peptide patient attribution'
+  - filename: shraibman_2019_pxd008127.csv.gz
+    sha256: d279a9b20638336036ef13f352bd5b9e6d71356c79f4511a321fc574df7d4638
+    size_bytes: 195472
+    bundled: false
+    source: 'Shraibman et al. 2019, Mol Cell Proteomics (PMID:30975894, PXD008127) — per-peptide sample attribution'
+
+  # ── Supplementary MS & review tables ──────────────────────────────────────
   - filename: abelin_2019_dr_tissue.csv
     sha256: f95bb24097fc26a3272b3fb9942ae7dc8e4800b5a6cea2d9a6d92530d33b073c
     size_bytes: 210368
-    bundled: true
+    bundled: false
     source: 'Abelin et al. 2019, Immunity — MAPTAC immunopeptidome'
   - filename: abelin_2019_maptac_class1.csv
     sha256: 74ec46e105ae406d89971fe2c87d3e03b36c8f650f8d78695425dd467bca9c42
     size_bytes: 246822
-    bundled: true
+    bundled: false
     source: 'Abelin et al. 2019, Immunity — MAPTAC immunopeptidome'
   - filename: abelin_2019_maptac_class2.csv.gz
     sha256: 22f60c2ab4564b77ef852de8ef0c3a733b86851ad20cff1e68aaa83cc173ce81
     size_bytes: 322244
     bundled: false
     source: 'Abelin et al. 2019, Immunity — MAPTAC immunopeptidome'
+  - filename: abelin_2019_maptac_class2_dm_arms.csv.gz
+    sha256: 68f05349c5d765ac5cfd508388f5b0fd511e46dbc3c78831e324848514683951
+    size_bytes: 419578
+    bundled: false
+    source: 'Abelin et al. 2019, Immunity — MAPTAC HLA-II ±HLA-DM arms (Table S1B)'
+  - filename: bassani_sternberg_2016_melanoma.csv.gz
+    sha256: bce90b1dbed68d58d797d1528324106e7f75226e49ef963b140f0a9bb6259014
+    size_bytes: 3996896
+    bundled: false
+    source: 'Bassani-Sternberg et al. 2016, Nat Commun (PMID:27869121, PXD004894) — melanoma immunopeptidome'
   - filename: gomez_zepeda_2024_hela.csv
     sha256: 56ea133ccd210f4267b366756d2693279349b962b95087e787f2c00cdc8f6709
     size_bytes: 261764
-    bundled: true
+    bundled: false
     source: 'Gomez-Zepeda et al. 2024 — immunopeptidome'
   - filename: gomez_zepeda_2024_jy.csv
     sha256: 9eecfa2a8deeb75dc504caecfe659fb8cbbb58625180046ab2a68782d7cfa8b2
     size_bytes: 577082
-    bundled: true
+    bundled: false
     source: 'Gomez-Zepeda et al. 2024 — immunopeptidome'
   - filename: gomez_zepeda_2024_plasma.csv
     sha256: 133fa549b65cd962a10648e72c4185dd5be1e2706b1f6388067d7ffbc6048718
     size_bytes: 33847
-    bundled: true
+    bundled: false
     source: 'Gomez-Zepeda et al. 2024 — immunopeptidome'
   - filename: gomez_zepeda_2024_raji.csv
     sha256: 6e9b2d322aec33ff69a20050c842ce97111521576d0b012c206ec5507110c672
     size_bytes: 668528
-    bundled: true
+    bundled: false
     source: 'Gomez-Zepeda et al. 2024 — immunopeptidome'
   - filename: gomez_zepeda_2024_skmel37.csv
     sha256: c2d04f556f1bc39cee8856fc753a03739b5baf344e478cd973c7339496a1d207
     size_bytes: 286030
-    bundled: true
+    bundled: false
     source: 'Gomez-Zepeda et al. 2024 — immunopeptidome'
+  - filename: halabi_2021_chicken_blb_class2.csv.gz
+    sha256: 84e2b960c2cffbf407f7d9fe77ee31ffc27172e82bdda2cd88f2b7aacef6fb2b
+    size_bytes: 339170
+    bundled: false
+    source: 'Halabi et al. 2021, PLoS Biol (PMID:33901176, PXD023954) — chicken BLB2 Class II immunopeptidome'
+  - filename: harrison_2026_chicken_bf2_2101_class1.csv.gz
+    sha256: a9571c7abb6ea8a928403a09998d2991aa00ff606e6a38dbe18c67881498135f
+    size_bytes: 54703
+    bundled: false
+    source: 'Harrison et al. 2026, eLife (PMID:42970346) — chicken BF2*21:01 Class I immunopeptidome'
+  - filename: marcu_2021_hla_ligand_atlas_iedb_gap.csv.gz
+    sha256: c52502412254a64008eade6303626092ab50d64f3f32a290a79a839da54e5652
+    size_bytes: 166596
+    bundled: false
+    source: 'Marcu et al. 2021, J Immunother Cancer (PMID:33858848, PXD019643) — HLA Ligand Atlas IEDB gap recovery'
+  - filename: meurer_2021_dp_dm_dp10_a.csv.gz
+    sha256: f75037be9c7720ab395a9cd621c99e8cc818a97088c057a9929bc2c6ec0d308e
+    size_bytes: 225481
+    bundled: false
+    source: 'Meurer et al. 2021, Blood (PMID:33025005, PXD017154) — HeLa HLA-DP10 ±HLA-DM immunopeptidome'
+  - filename: meurer_2021_dp_dm_dp10_b.csv.gz
+    sha256: 426cf772fc1bd55760d450853fd5236c18f5425964cdadaeda097eb1c8ba8bed
+    size_bytes: 257922
+    bundled: false
+    source: 'Meurer et al. 2021, Blood (PMID:33025005, PXD017154) — HeLa HLA-DP10 ±HLA-DM immunopeptidome'
+  - filename: meurer_2021_dp_dm_dp10_dm_a.csv.gz
+    sha256: 9eb5768e1e49adeeb04b61161b47a9fb0965489bf37eb657e05fc2167fad9f56
+    size_bytes: 116050
+    bundled: false
+    source: 'Meurer et al. 2021, Blood (PMID:33025005, PXD017154) — HeLa HLA-DP10 +HLA-DM immunopeptidome'
+  - filename: meurer_2021_dp_dm_dp10_dm_b.csv.gz
+    sha256: 8acf7269bca17a7340b6aec0708723785ed8a522e969d97ac802f4b61d32ac1d
+    size_bytes: 118150
+    bundled: false
+    source: 'Meurer et al. 2021, Blood (PMID:33025005, PXD017154) — HeLa HLA-DP10 +HLA-DM immunopeptidome'
+  - filename: meurer_2021_dp_dm_dp401_dm_a.csv.gz
+    sha256: 430507001d7390e4873a67852316418749d1f916c7af2a18d8a192518162be89
+    size_bytes: 117790
+    bundled: false
+    source: 'Meurer et al. 2021, Blood (PMID:33025005, PXD017154) — HeLa HLA-DP401 +HLA-DM immunopeptidome'
+  - filename: meurer_2021_dp_dm_dp401_dm_b.csv.gz
+    sha256: 4a031ff2cff92e62e2f73a6d9dd5d93c6c45b515ff80684d49eb3e78479d81e9
+    size_bytes: 139870
+    bundled: false
+    source: 'Meurer et al. 2021, Blood (PMID:33025005, PXD017154) — HeLa HLA-DP401 +HLA-DM immunopeptidome'
+  - filename: meurer_2021_dp_dm_dp402_a.csv.gz
+    sha256: 89f3761fce8d419bb6d68570be24e5dc8f977c641900e55a97cf233a0a1c2da2
+    size_bytes: 223025
+    bundled: false
+    source: 'Meurer et al. 2021, Blood (PMID:33025005, PXD017154) — HeLa HLA-DP402 ±HLA-DM immunopeptidome'
+  - filename: meurer_2021_dp_dm_dp402_b.csv.gz
+    sha256: 426431316bec44860ad88514015ba50d04e95dbd5144d621ccecdec76dc36b23
+    size_bytes: 213085
+    bundled: false
+    source: 'Meurer et al. 2021, Blood (PMID:33025005, PXD017154) — HeLa HLA-DP402 ±HLA-DM immunopeptidome'
+  - filename: meurer_2021_dp_dm_dp402_dm_a.csv.gz
+    sha256: f09c09fd026ff32bddcc0641042d5ce4238292991d5f34b058cd122468f5cdb5
+    size_bytes: 108650
+    bundled: false
+    source: 'Meurer et al. 2021, Blood (PMID:33025005, PXD017154) — HeLa HLA-DP402 +HLA-DM immunopeptidome'
+  - filename: meurer_2021_dp_dm_dp402_dm_b.csv.gz
+    sha256: abf2c29e2df994f6590b04ff232aeca3882469798bf703cf9ce4626ebf82523b
+    size_bytes: 82981
+    bundled: false
+    source: 'Meurer et al. 2021, Blood (PMID:33025005, PXD017154) — HeLa HLA-DP402 +HLA-DM immunopeptidome'
+  - filename: mommen_2014_gr_ethcd.csv.gz
+    sha256: a5d9d982002905373fb4f9b5b698357fbdfc92382399e78d9b2102f628db2e28
+    size_bytes: 344708
+    bundled: false
+    source: 'Mommen et al. 2014, PNAS (PMID:24616531) — GR B-LCL EThcD immunopeptidome'
+  - filename: ms_capture_32387766.csv.gz
+    sha256: 80746974f9d01751eb00ebe54c4f2219617e71d81b77773b63b4f9c0c5e0be23
+    size_bytes: 591800
+    bundled: false
+    source: 'PMID:32387766 — curated MS capture assay membership table'
+  - filename: ms_prediction_assays_35494241.csv.gz
+    sha256: 4b14859b1b1f416ceca718d12dac7569e0cda289cd0a1f8e56b109062f4ad3e0
+    size_bytes: 162090
+    bundled: false
+    source: 'PMID:35494241 — curated MS prediction assay audit table'
+  - filename: ms_reanalysis_forms_35494241.csv.gz
+    sha256: 56f1c5bd9a62e3257e6882d06a405455c8fb67003c493b1ecc81240ce12f1759
+    size_bytes: 143560
+    bundled: false
+    source: 'PMID:35494241 — curated MS reanalysis peptidoform audit table'
+  - filename: nielsen_2018_bola_class1.csv.gz
+    sha256: 3fb60f3e917c0c26964f09a217d590415820fc4e0afa7e1207b57fd55d9efb36
+    size_bytes: 378684
+    bundled: false
+    source: 'Nielsen et al. 2018, J Proteome Res (PMID:29115832, PXD008151) — bovine BoLA-I immunopeptidome'
+  - filename: pearson_2016_bs2017_s2.csv.gz
+    sha256: f6f248a85f088a2d17289e0c9620d027edeac56ae252d8cb841d4f7577b61c72
+    size_bytes: 1287964
+    bundled: false
+    source: 'Pearson et al. 2016 (PMID:27841757, PXD004023) via Bassani-Sternberg 2017 S2 Dataset'
   - filename: shapiro_2025_hap1_b2m_ko.csv
     sha256: 5d32d27ba14100925f3647644e6cb8c9ee2024e2dd4512b5e03b685c451c4364
     size_bytes: 7650
-    bundled: true
+    bundled: false
     source: 'Shapiro et al. 2025 — HAP1 antigen-processing KO immunopeptidome'
   - filename: shapiro_2025_hap1_calr_ko.csv
     sha256: 6246a14486388806dc20f0bc7150be19653498f1fedffb6e7e45a51e4a4a0a69
     size_bytes: 232191
-    bundled: true
+    bundled: false
     source: 'Shapiro et al. 2025 — HAP1 antigen-processing KO immunopeptidome'
   - filename: shapiro_2025_hap1_canx_ko.csv
     sha256: 8672e8c0d7bc0fd637a22a5b9d19f5b3020ff5d9c5d4f8fa1eecfbe36186d96b
     size_bytes: 217182
-    bundled: true
+    bundled: false
     source: 'Shapiro et al. 2025 — HAP1 antigen-processing KO immunopeptidome'
   - filename: shapiro_2025_hap1_erap1_ko.csv
     sha256: 596a10f1eadeee71d2c24f4fa1b512862775672b2bc4999b5a726624d1d8a170
     size_bytes: 125926
-    bundled: true
+    bundled: false
     source: 'Shapiro et al. 2025 — HAP1 antigen-processing KO immunopeptidome'
   - filename: shapiro_2025_hap1_ganab_ko.csv
     sha256: 5b6cec7cafafe17e823ca9789d5859ac2877f9120fdbe18c7621a330605bf2d2
     size_bytes: 151604
-    bundled: true
+    bundled: false
     source: 'Shapiro et al. 2025 — HAP1 antigen-processing KO immunopeptidome'
   - filename: shapiro_2025_hap1_irf2_ko.csv
     sha256: 91836f74a6868cac49b5638add348792d1920521b2e701be66ced1d5adfbdab5
     size_bytes: 70407
-    bundled: true
+    bundled: false
     source: 'Shapiro et al. 2025 — HAP1 antigen-processing KO immunopeptidome'
   - filename: shapiro_2025_hap1_pdia3_ko.csv
     sha256: a24382e88da5dc06c877a5e1027db6ab26a765911840ffc173613fc2560ab608
     size_bytes: 95826
-    bundled: true
+    bundled: false
     source: 'Shapiro et al. 2025 — HAP1 antigen-processing KO immunopeptidome'
   - filename: shapiro_2025_hap1_sppl3_ko.csv
     sha256: 38d66d6ca3dd12f1e13e0e448cf06cac6b9c229ccf2682f440fe8a8fb74da4a8
     size_bytes: 199225
-    bundled: true
+    bundled: false
     source: 'Shapiro et al. 2025 — HAP1 antigen-processing KO immunopeptidome'
   - filename: shapiro_2025_hap1_tap1_ko.csv
     sha256: babd57cb0fad48365369bbcb64f6c4fcb8a372f7bce6fd1e08e9d987c0e5bb38
     size_bytes: 120243
-    bundled: true
+    bundled: false
     source: 'Shapiro et al. 2025 — HAP1 antigen-processing KO immunopeptidome'
   - filename: shapiro_2025_hap1_tap2_ko.csv
     sha256: d0163b980196dd24fbb6f8a24d026d410f049a2cd9bf7e572c97d1896ed33867
     size_bytes: 42720
-    bundled: true
+    bundled: false
     source: 'Shapiro et al. 2025 — HAP1 antigen-processing KO immunopeptidome'
   - filename: shapiro_2025_hap1_tapbp_ko.csv
     sha256: 86773579291c8fa0d51e8b5b0dbc57a2bf07646695f2eb21449f27bdcc154766
     size_bytes: 59337
-    bundled: true
+    bundled: false
     source: 'Shapiro et al. 2025 — HAP1 antigen-processing KO immunopeptidome'
   - filename: shapiro_2025_hap1_wildtype.csv
     sha256: ee2fe18ad0b10382d400670e3d2215c71714aad9234ac95b89bb9410055bdafb
     size_bytes: 250548
-    bundled: true
+    bundled: false
     source: 'Shapiro et al. 2025 — HAP1 antigen-processing KO immunopeptidome'
   - filename: strazar_2023_hla2.csv.gz
     sha256: d2420ac072c36e7afa18375d83e66c99670ea668a780d81e289bd8e8096e8219

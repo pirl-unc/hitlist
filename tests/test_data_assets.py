@@ -14,11 +14,64 @@ from hitlist import downloads
 from hitlist.errors import DownloadError, IntegrityError
 
 _EXPECTED_EXCLUDED = {
+    "abelin_2019_dr_tissue.csv",
+    "abelin_2019_maptac_class1.csv",
+    "abelin_2019_maptac_class2.csv.gz",
+    "abelin_2019_maptac_class2_dm_arms.csv.gz",
+    "b721_221_gse228188_sgnt_gene_tpm.csv.gz",
+    "bassani_sternberg_2015_cell_lines.csv.gz",
+    "bassani_sternberg_2016_melanoma.csv.gz",
+    "bassani_sternberg_2017_pxd005231.csv.gz",
     "bekker_jensen_2017_peptides.csv.gz",
     "bekker_jensen_2017_protein_abundance.csv.gz",
+    "c1r_srp142649_gene_tpm.csv.gz",
     "ccle_nusinow_2020.csv.gz",
+    "chong_2018_pxd006939.csv.gz",
+    "gloger_2016_melanoma_lines.csv.gz",
+    "gm12878_encode_rnaseq_tpm.csv.gz",
+    "gomez_zepeda_2024_hela.csv",
+    "gomez_zepeda_2024_jy.csv",
+    "gomez_zepeda_2024_plasma.csv",
+    "gomez_zepeda_2024_raji.csv",
+    "gomez_zepeda_2024_skmel37.csv",
+    "halabi_2021_chicken_blb_class2.csv.gz",
+    "hap1_depmap24q4_gene_tpm.csv.gz",
+    "harrison_2026_chicken_bf2_2101_class1.csv.gz",
+    "hassan_2013_jy_hhc.csv.gz",
+    "hek293_hpa_gene_tpm.csv.gz",
+    "marcu_2021_hla_ligand_atlas_iedb_gap.csv.gz",
+    "meurer_2021_dp_dm_dp10_a.csv.gz",
+    "meurer_2021_dp_dm_dp10_b.csv.gz",
+    "meurer_2021_dp_dm_dp10_dm_a.csv.gz",
+    "meurer_2021_dp_dm_dp10_dm_b.csv.gz",
+    "meurer_2021_dp_dm_dp401_dm_a.csv.gz",
+    "meurer_2021_dp_dm_dp401_dm_b.csv.gz",
+    "meurer_2021_dp_dm_dp402_a.csv.gz",
+    "meurer_2021_dp_dm_dp402_b.csv.gz",
+    "meurer_2021_dp_dm_dp402_dm_a.csv.gz",
+    "meurer_2021_dp_dm_dp402_dm_b.csv.gz",
+    "mommen_2014_gr_ethcd.csv.gz",
+    "ms_capture_32387766.csv.gz",
+    "ms_prediction_assays_35494241.csv.gz",
+    "ms_reanalysis_forms_35494241.csv.gz",
+    "nelde_2022_pxd025716.csv.gz",
+    "nielsen_2018_bola_class1.csv.gz",
+    "pearson_2016_bs2017_s2.csv.gz",
+    "sarkizova_2020_patient_cohort.csv.gz",
+    "shapiro_2025_hap1_b2m_ko.csv",
+    "shapiro_2025_hap1_calr_ko.csv",
+    "shapiro_2025_hap1_canx_ko.csv",
+    "shapiro_2025_hap1_erap1_ko.csv",
+    "shapiro_2025_hap1_ganab_ko.csv",
+    "shapiro_2025_hap1_irf2_ko.csv",
+    "shapiro_2025_hap1_pdia3_ko.csv",
+    "shapiro_2025_hap1_sppl3_ko.csv",
+    "shapiro_2025_hap1_tap1_ko.csv",
+    "shapiro_2025_hap1_tap2_ko.csv",
+    "shapiro_2025_hap1_tapbp_ko.csv",
+    "shapiro_2025_hap1_wildtype.csv",
+    "shraibman_2019_pxd008127.csv.gz",
     "strazar_2023_hla2.csv.gz",
-    "abelin_2019_maptac_class2.csv.gz",
 }
 _PKG_DATA = Path(__file__).resolve().parent.parent / "hitlist" / "data"
 
@@ -324,3 +377,186 @@ def test_fetch_data_asset_shows_progress_only_when_verbose(monkeypatch, tmp_path
 def test_downloads_no_longer_hand_rolls_asset_hashing():
     """The verify loop and its helper are gone, not merely unused."""
     assert not hasattr(downloads, "_sha256")
+
+
+# ── #1788: wheel/sdist exclusion sync + on-demand mirror fallbacks ──────────
+
+
+def test_excluded_assets_match_pyproject_and_manifest_in():
+    """#1788: data_assets.yaml bundled:false, pyproject exclude-package-data,
+    and MANIFEST.in exclude lines must stay in strict 1:1 sync."""
+    import tomllib
+
+    import hitlist
+
+    root = Path(hitlist.__file__).resolve().parent.parent
+    pyproject = root / "pyproject.toml"
+    manifest_in = root / "MANIFEST.in"
+    if not pyproject.is_file() or not manifest_in.is_file():
+        pytest.skip("source packaging files not present in this install")
+
+    cfg = tomllib.loads(pyproject.read_text())
+    pyproj_excluded = {
+        Path(p).name for p in cfg["tool"]["setuptools"]["exclude-package-data"]["hitlist"]
+    }
+    manifest_excluded = {
+        Path(line.removeprefix("exclude ").strip()).name
+        for line in manifest_in.read_text().splitlines()
+        if line.startswith("exclude hitlist/data/")
+    }
+    registry_excluded = {n for n, m in downloads.data_assets().items() if not m["bundled"]}
+
+    assert pyproj_excluded == registry_excluded
+    assert manifest_excluded == registry_excluded
+
+
+def test_line_expression_fingerprint_offline_matches_when_csvs_absent(monkeypatch):
+    """#1788: wheel installs without packaged *_tpm.csv.gz compute the exact same
+    line-expression fingerprint offline via pinned data_assets.yaml SHA-256."""
+    from hitlist import line_expression as le
+
+    expected = le.packaged_line_expression_fingerprint()
+    full_paths = le._packaged_input_paths()
+    # Keep YAML + ensembl symbol map; hide all externalized TPM CSVs.
+    wheel_like_paths = {
+        name: path
+        for name, path in full_paths.items()
+        if name not in downloads.EXTERNAL_DATA_ASSETS
+    }
+    assert len(wheel_like_paths) < len(full_paths)
+
+    def refuse_network(filename, **_kw):
+        raise AssertionError(f"unexpected network fetch for {filename}")
+
+    monkeypatch.setattr(le, "_packaged_input_paths", lambda: dict(wheel_like_paths))
+    monkeypatch.setattr(downloads, "packaged_or_cached", lambda _p, _n: None)
+    monkeypatch.setattr(downloads, "fetch_data_asset", refuse_network)
+
+    assert le.packaged_line_expression_fingerprint() == expected
+
+
+def test_line_expression_union_fetches_externalized_csvs(monkeypatch, tmp_path):
+    """#1788: _load_packaged_union resolves missing TPM CSVs via packaged_or_fetched."""
+    from hitlist import line_expression as le
+
+    fetched_csv = tmp_path / "gm12878_encode_rnaseq_tpm.csv.gz"
+    import gzip
+
+    with gzip.open(fetched_csv, "wt", encoding="utf-8") as fh:
+        fh.write("line_key,source_id,granularity,gene_id,gene_name,transcript_id,tpm,log2_tpm\n")
+        fh.write("GM12878,ENCODE_GM12878_polyA_rnaseq,gene,ENSG000001,GENE1,,15.0,4.0\n")
+
+    calls: list[str] = []
+
+    def fake_fetch(filename, **_kw):
+        calls.append(filename)
+        return fetched_csv
+
+    monkeypatch.setattr(
+        le,
+        "_iter_packaged_csvs",
+        lambda: [("ENCODE_GM12878_polyA_rnaseq", tmp_path / "absent" / fetched_csv.name)],
+    )
+    monkeypatch.setattr(downloads, "fetch_data_asset", fake_fetch)
+
+    df = le._load_packaged_union()
+    assert calls == ["gm12878_encode_rnaseq_tpm.csv.gz"]
+    assert len(df) == 1
+    assert df["gene_name"].tolist() == ["GENE1"]
+
+
+def test_ms_capture_and_predictions_fallback_to_mirror(monkeypatch, tmp_path):
+    """#1788: ms_capture and ms_predictions resolve externalized tables via datacache."""
+    import gzip
+
+    from hitlist import ms_capture, ms_predictions
+
+    cap_file = tmp_path / "ms_capture_32387766.csv.gz"
+    with gzip.open(cap_file, "wt", encoding="utf-8") as fh:
+        fh.write("assay_id,peptide,peptide_modifications,antibody,source_cells\n")
+        fh.write("1,SIINFEKL,,W6/32,A1\n")
+    cap_sha = _sha256(cap_file)
+
+    pred_file = tmp_path / "ms_prediction_assays_35494241.csv.gz"
+    with gzip.open(pred_file, "wt", encoding="utf-8") as fh:
+        fh.write("assay_id,val\n1,ok\n")
+    pred_sha = _sha256(pred_file)
+
+    fetched: list[str] = []
+
+    def fake_fetch(filename, **_kw):
+        fetched.append(filename)
+        return cap_file if filename == cap_file.name else pred_file
+
+    monkeypatch.setattr(downloads, "fetch_data_asset", fake_fetch)
+    monkeypatch.setattr(ms_capture, "__file__", str(tmp_path / "fake_pkg" / "ms_capture.py"))
+    monkeypatch.setattr(ms_predictions, "_DATA", tmp_path / "fake_pkg" / "data")
+    ms_capture._membership_table.cache_clear()
+    try:
+        cap_df = ms_capture._membership_table(cap_file.name, cap_sha)
+        assert cap_df.loc["1", "peptide"] == "SIINFEKL"
+
+        pred_map = ms_predictions._table({"file": pred_file.name, "sha256": pred_sha}, "assay_id")
+        assert pred_map["1"]["val"] == "ok"
+        assert fetched == [cap_file.name, pred_file.name]
+    finally:
+        ms_capture._membership_table.cache_clear()
+
+
+def test_quantitative_ms_packaged_supplements_fallback_to_mirror(monkeypatch, tmp_path):
+    """#1788: quantitative_ms packaged supplementary parsers fetch externalized files."""
+    import gzip
+
+    from hitlist import quantitative_ms as qms
+
+    fetched_nielsen = tmp_path / "nielsen_2018_bola_class1.csv.gz"
+    with gzip.open(fetched_nielsen, "wt", encoding="utf-8") as fh:
+        fh.write(
+            "peptide,attributed_sample_label,host_mhc_types,source_file,"
+            "n_supporting_psms,max_peaks_score\n"
+            "SIINFEKLL,BoLA-A18,BoLA-6*013:01,run1.mzid,5,99.0\n"
+        )
+
+    fetched_meurer = tmp_path / "meurer_2021_dp_dm_dp10_a.csv.gz"
+    with gzip.open(fetched_meurer, "wt", encoding="utf-8") as fh:
+        fh.write(
+            "peptide,attributed_sample_label,mhc_restriction,n_supporting_psms,"
+            "native_target_fpr_high,source_acquisitions,native_protein_annotations,"
+            "peptide_modifications\n"
+            "ACDEFGHIKLMN,DP10_A,HLA-DPA1*02:01/HLA-DPB1*10:01,3,0.01,acq1,P12345,\n"
+        )
+
+    # Non-packaged empty directory must still raise FileNotFoundError without fetching.
+    empty_custom = tmp_path / "custom_empty"
+    empty_custom.mkdir()
+    with pytest.raises(FileNotFoundError):
+        qms.parse_nielsen_2018_bola_supplement(empty_custom)
+    with pytest.raises(FileNotFoundError):
+        qms.parse_meurer_2021_dp_dm_supplements(empty_custom)
+
+    # Simulate an empty packaged supplementary dir on a wheel install.
+    fake_supp = tmp_path / "wheel_supp"
+    fake_supp.mkdir()
+    fetched: list[str] = []
+
+    def fake_fetch(filename, **_kw):
+        fetched.append(filename)
+        if filename == "nielsen_2018_bola_class1.csv.gz":
+            return fetched_nielsen
+        return fetched_meurer
+
+    monkeypatch.setattr(qms, "_is_packaged_supplementary_dir", lambda d: Path(d) == fake_supp)
+    monkeypatch.setattr(downloads, "fetch_data_asset", fake_fetch)
+
+    nielsen_df = qms.parse_nielsen_2018_bola_supplement(fake_supp)
+    assert len(nielsen_df) == 1
+    assert fetched == ["nielsen_2018_bola_class1.csv.gz"]
+
+    fetched.clear()
+    monkeypatch.setattr(
+        "hitlist.supplement.load_supplementary_manifest",
+        lambda: [{"pmid": 33025005, "file": "meurer_2021_dp_dm_dp10_a.csv.gz"}],
+    )
+    meurer_df = qms.parse_meurer_2021_dp_dm_supplements(fake_supp)
+    assert len(meurer_df) == 1
+    assert fetched == ["meurer_2021_dp_dm_dp10_a.csv.gz"]

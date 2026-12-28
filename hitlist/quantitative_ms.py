@@ -8043,10 +8043,45 @@ _GOMEZ_2024_USECOLS: frozenset[str] = frozenset(
 )
 
 
+def _is_packaged_supplementary_dir(source_dir: str | Path) -> bool:
+    packaged = (Path(__file__).parent / "data" / "supplementary").resolve()
+    try:
+        return Path(source_dir).resolve() == packaged
+    except OSError:
+        return False
+
+
+def _resolve_packaged_supplementary_file(source_dir: str | Path, filename: str) -> Path:
+    """Resolve a supplementary CSV locally or via the data-assets mirror when externalized (#1788)."""
+    path = Path(source_dir) / filename
+    if path.is_file():
+        return path
+    if _is_packaged_supplementary_dir(source_dir):
+        from .downloads import EXTERNAL_DATA_ASSETS, packaged_or_fetched
+
+        if filename in EXTERNAL_DATA_ASSETS:
+            return packaged_or_fetched(path, filename)
+    return path
+
+
 def parse_meurer_2021_dp_dm_supplements(source_dir: str | Path) -> pd.DataFrame:
     """Parse packaged Meurer 2021 HLA-DP (±HLA-DM) PSM-count supplements (#895, #1155)."""
     root = Path(source_dir)
     files = sorted(root.glob("meurer_2021_dp_dm_dp*.csv.gz"))
+    if not files and _is_packaged_supplementary_dir(root):
+        from .supplement import load_supplementary_manifest
+
+        manifest_names = sorted(
+            str(entry["file"])
+            for entry in load_supplementary_manifest()
+            if int(entry.get("pmid") or 0) == 33025005
+            and str(entry.get("file") or "").startswith("meurer_2021_dp_dm_dp")
+        )
+        files = [
+            resolved
+            for fname in manifest_names
+            if (resolved := _resolve_packaged_supplementary_file(root, fname)).is_file()
+        ]
     if not files:
         raise FileNotFoundError(f"No meurer_2021_dp_dm_dp*.csv.gz files found in {root}")
 
@@ -8140,7 +8175,7 @@ def parse_meurer_2021_dp_dm_supplements(source_dir: str | Path) -> pd.DataFrame:
 
 def parse_nielsen_2018_bola_supplement(source_dir: str | Path) -> pd.DataFrame:
     """Parse packaged Nielsen 2018 bovine BoLA-I PSM-count supplement (#980, #1155)."""
-    path = Path(source_dir) / "nielsen_2018_bola_class1.csv.gz"
+    path = _resolve_packaged_supplementary_file(source_dir, "nielsen_2018_bola_class1.csv.gz")
     if not path.is_file():
         raise FileNotFoundError(f"Nielsen 2018 BoLA supplement not found: {path}")
     df = pd.read_csv(path)
@@ -8208,7 +8243,7 @@ def parse_nielsen_2018_bola_supplement(source_dir: str | Path) -> pd.DataFrame:
 
 def parse_motz_2022_pig_sla_supplement(source_dir: str | Path) -> pd.DataFrame:
     """Parse packaged Mötz 2022 porcine SLA-I PSM-count supplement (#980, #1155)."""
-    path = Path(source_dir) / "motz_2022_pig_sla_class1.csv.gz"
+    path = _resolve_packaged_supplementary_file(source_dir, "motz_2022_pig_sla_class1.csv.gz")
     if not path.is_file():
         raise FileNotFoundError(f"Mötz 2022 pig SLA supplement not found: {path}")
     df = pd.read_csv(path)

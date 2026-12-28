@@ -145,8 +145,8 @@ hitlist = [
     "data/peptide_attributions/*.csv.gz",
 ]
 
-# Large paper-derived data files (#303) are NOT shipped in the wheel — together
-# they blew the PyPI project size quota.  They are hosted on the GitHub
+# Large paper-derived data files (#303, #1788) are NOT shipped in the wheel —
+# together they blew the PyPI project size quota.  They are hosted on the GitHub
 # "data-assets-v1" release and fetched on demand via datacache (see
 # hitlist.downloads.EXTERNAL_DATA_ASSETS).  Kept in the git tree for development;
 # the matching MANIFEST.in `exclude` lines drop them from the sdist too.
@@ -155,8 +155,61 @@ hitlist = [
     "data/bulk_proteomics/bekker_jensen_2017_peptides.csv.gz",
     "data/bulk_proteomics/bekker_jensen_2017_protein_abundance.csv.gz",
     "data/bulk_proteomics/ccle_nusinow_2020.csv.gz",
-    "data/supplementary/strazar_2023_hla2.csv.gz",
+    "data/line_expression/b721_221_gse228188_sgnt_gene_tpm.csv.gz",
+    "data/line_expression/c1r_srp142649_gene_tpm.csv.gz",
+    "data/line_expression/gm12878_encode_rnaseq_tpm.csv.gz",
+    "data/line_expression/hap1_depmap24q4_gene_tpm.csv.gz",
+    "data/line_expression/hek293_hpa_gene_tpm.csv.gz",
+    "data/peptide_attributions/bassani_sternberg_2015_cell_lines.csv.gz",
+    "data/peptide_attributions/bassani_sternberg_2017_pxd005231.csv.gz",
+    "data/peptide_attributions/chong_2018_pxd006939.csv.gz",
+    "data/peptide_attributions/gloger_2016_melanoma_lines.csv.gz",
+    "data/peptide_attributions/hassan_2013_jy_hhc.csv.gz",
+    "data/peptide_attributions/nelde_2022_pxd025716.csv.gz",
+    "data/peptide_attributions/sarkizova_2020_patient_cohort.csv.gz",
+    "data/peptide_attributions/shraibman_2019_pxd008127.csv.gz",
+    "data/supplementary/abelin_2019_dr_tissue.csv",
+    "data/supplementary/abelin_2019_maptac_class1.csv",
     "data/supplementary/abelin_2019_maptac_class2.csv.gz",
+    "data/supplementary/abelin_2019_maptac_class2_dm_arms.csv.gz",
+    "data/supplementary/bassani_sternberg_2016_melanoma.csv.gz",
+    "data/supplementary/gomez_zepeda_2024_hela.csv",
+    "data/supplementary/gomez_zepeda_2024_jy.csv",
+    "data/supplementary/gomez_zepeda_2024_plasma.csv",
+    "data/supplementary/gomez_zepeda_2024_raji.csv",
+    "data/supplementary/gomez_zepeda_2024_skmel37.csv",
+    "data/supplementary/halabi_2021_chicken_blb_class2.csv.gz",
+    "data/supplementary/harrison_2026_chicken_bf2_2101_class1.csv.gz",
+    "data/supplementary/marcu_2021_hla_ligand_atlas_iedb_gap.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp10_a.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp10_b.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp10_dm_a.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp10_dm_b.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp401_dm_a.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp401_dm_b.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp402_a.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp402_b.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp402_dm_a.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp402_dm_b.csv.gz",
+    "data/supplementary/mommen_2014_gr_ethcd.csv.gz",
+    "data/supplementary/ms_capture_32387766.csv.gz",
+    "data/supplementary/ms_prediction_assays_35494241.csv.gz",
+    "data/supplementary/ms_reanalysis_forms_35494241.csv.gz",
+    "data/supplementary/nielsen_2018_bola_class1.csv.gz",
+    "data/supplementary/pearson_2016_bs2017_s2.csv.gz",
+    "data/supplementary/shapiro_2025_hap1_b2m_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_calr_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_canx_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_erap1_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_ganab_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_irf2_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_pdia3_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_sppl3_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_tap1_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_tap2_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_tapbp_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_wildtype.csv",
+    "data/supplementary/strazar_2023_hla2.csv.gz",
 ]
 
 [tool.ruff]

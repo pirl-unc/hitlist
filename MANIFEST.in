@@ -8,11 +8,64 @@ include scripts/verify_canine_peptide_evidence.py
 recursive-include tests/data/canine_orfdata *.md *.json *.tsv *.fasta
 recursive-include tests/data/canine_peptide_evidence *.md *.json *.gz
 
-# Large paper-derived data files (#303) are fetched on demand via datacache,
-# not shipped in the sdist (they blew the PyPI project size quota).  Kept in
-# git for development; hosted on the GitHub "data-assets-v1" release.
+# Large paper-derived data files (#303, #1788) are fetched on demand via
+# datacache, not shipped in the sdist (they blew the PyPI project size quota).
+# Kept in git for development; hosted on the GitHub "data-assets-v1" release.
 exclude hitlist/data/bulk_proteomics/bekker_jensen_2017_peptides.csv.gz
 exclude hitlist/data/bulk_proteomics/bekker_jensen_2017_protein_abundance.csv.gz
 exclude hitlist/data/bulk_proteomics/ccle_nusinow_2020.csv.gz
-exclude hitlist/data/supplementary/strazar_2023_hla2.csv.gz
+exclude hitlist/data/line_expression/b721_221_gse228188_sgnt_gene_tpm.csv.gz
+exclude hitlist/data/line_expression/c1r_srp142649_gene_tpm.csv.gz
+exclude hitlist/data/line_expression/gm12878_encode_rnaseq_tpm.csv.gz
+exclude hitlist/data/line_expression/hap1_depmap24q4_gene_tpm.csv.gz
+exclude hitlist/data/line_expression/hek293_hpa_gene_tpm.csv.gz
+exclude hitlist/data/peptide_attributions/bassani_sternberg_2015_cell_lines.csv.gz
+exclude hitlist/data/peptide_attributions/bassani_sternberg_2017_pxd005231.csv.gz
+exclude hitlist/data/peptide_attributions/chong_2018_pxd006939.csv.gz
+exclude hitlist/data/peptide_attributions/gloger_2016_melanoma_lines.csv.gz
+exclude hitlist/data/peptide_attributions/hassan_2013_jy_hhc.csv.gz
+exclude hitlist/data/peptide_attributions/nelde_2022_pxd025716.csv.gz
+exclude hitlist/data/peptide_attributions/sarkizova_2020_patient_cohort.csv.gz
+exclude hitlist/data/peptide_attributions/shraibman_2019_pxd008127.csv.gz
+exclude hitlist/data/supplementary/abelin_2019_dr_tissue.csv
+exclude hitlist/data/supplementary/abelin_2019_maptac_class1.csv
 exclude hitlist/data/supplementary/abelin_2019_maptac_class2.csv.gz
+exclude hitlist/data/supplementary/abelin_2019_maptac_class2_dm_arms.csv.gz
+exclude hitlist/data/supplementary/bassani_sternberg_2016_melanoma.csv.gz
+exclude hitlist/data/supplementary/gomez_zepeda_2024_hela.csv
+exclude hitlist/data/supplementary/gomez_zepeda_2024_jy.csv
+exclude hitlist/data/supplementary/gomez_zepeda_2024_plasma.csv
+exclude hitlist/data/supplementary/gomez_zepeda_2024_raji.csv
+exclude hitlist/data/supplementary/gomez_zepeda_2024_skmel37.csv
+exclude hitlist/data/supplementary/halabi_2021_chicken_blb_class2.csv.gz
+exclude hitlist/data/supplementary/harrison_2026_chicken_bf2_2101_class1.csv.gz
+exclude hitlist/data/supplementary/marcu_2021_hla_ligand_atlas_iedb_gap.csv.gz
+exclude hitlist/data/supplementary/meurer_2021_dp_dm_dp10_a.csv.gz
+exclude hitlist/data/supplementary/meurer_2021_dp_dm_dp10_b.csv.gz
+exclude hitlist/data/supplementary/meurer_2021_dp_dm_dp10_dm_a.csv.gz
+exclude hitlist/data/supplementary/meurer_2021_dp_dm_dp10_dm_b.csv.gz
+exclude hitlist/data/supplementary/meurer_2021_dp_dm_dp401_dm_a.csv.gz
+exclude hitlist/data/supplementary/meurer_2021_dp_dm_dp401_dm_b.csv.gz
+exclude hitlist/data/supplementary/meurer_2021_dp_dm_dp402_a.csv.gz
+exclude hitlist/data/supplementary/meurer_2021_dp_dm_dp402_b.csv.gz
+exclude hitlist/data/supplementary/meurer_2021_dp_dm_dp402_dm_a.csv.gz
+exclude hitlist/data/supplementary/meurer_2021_dp_dm_dp402_dm_b.csv.gz
+exclude hitlist/data/supplementary/mommen_2014_gr_ethcd.csv.gz
+exclude hitlist/data/supplementary/ms_capture_32387766.csv.gz
+exclude hitlist/data/supplementary/ms_prediction_assays_35494241.csv.gz
+exclude hitlist/data/supplementary/ms_reanalysis_forms_35494241.csv.gz
+exclude hitlist/data/supplementary/nielsen_2018_bola_class1.csv.gz
+exclude hitlist/data/supplementary/pearson_2016_bs2017_s2.csv.gz
+exclude hitlist/data/supplementary/shapiro_2025_hap1_b2m_ko.csv
+exclude hitlist/data/supplementary/shapiro_2025_hap1_calr_ko.csv
+exclude hitlist/data/supplementary/shapiro_2025_hap1_canx_ko.csv
+exclude hitlist/data/supplementary/shapiro_2025_hap1_erap1_ko.csv
+exclude hitlist/data/supplementary/shapiro_2025_hap1_ganab_ko.csv
+exclude hitlist/data/supplementary/shapiro_2025_hap1_irf2_ko.csv
+exclude hitlist/data/supplementary/shapiro_2025_hap1_pdia3_ko.csv
+exclude hitlist/data/supplementary/shapiro_2025_hap1_sppl3_ko.csv
+exclude hitlist/data/supplementary/shapiro_2025_hap1_tap1_ko.csv
+exclude hitlist/data/supplementary/shapiro_2025_hap1_tap2_ko.csv
+exclude hitlist/data/supplementary/shapiro_2025_hap1_tapbp_ko.csv
+exclude hitlist/data/supplementary/shapiro_2025_hap1_wildtype.csv
+exclude hitlist/data/supplementary/strazar_2023_hla2.csv.gz

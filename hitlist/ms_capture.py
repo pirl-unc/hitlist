@@ -171,8 +171,15 @@ def _reviews():
 
 @lru_cache(maxsize=4)
 def _membership_table(filename, digest):
+    if Path(filename).name != filename:
+        raise ValueError(f"Invalid MS capture membership checksum for {filename}")
     path = Path(__file__).with_name("data") / "supplementary" / filename
-    if Path(filename).name != filename or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+    if not path.is_file():
+        from .downloads import EXTERNAL_DATA_ASSETS, packaged_or_fetched
+
+        if filename in EXTERNAL_DATA_ASSETS:
+            path = packaged_or_fetched(path, filename)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
         raise ValueError(f"Invalid MS capture membership checksum for {filename}")
     table = pd.read_csv(path, dtype="string", keep_default_na=False).set_index("assay_id")
     if not table.index.is_unique:

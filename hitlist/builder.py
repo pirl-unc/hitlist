@@ -287,11 +287,17 @@ def _source_fingerprints(paths: dict[str, Path], *, fetch_missing_assets: bool =
     if mp.exists():
         fp["supplementary_manifest"] = _content_fingerprint(mp)
         # Also fingerprint each referenced CSV so edits invalidate cache
+        from .downloads import packaged_or_cached
+
         supp_dir = mp.parent / "supplementary"
         for entry in load_supplementary_manifest():
             for asset in (entry, entry.get("source_memberships")):
-                if asset and (csv_path := supp_dir / asset["file"]).exists():
-                    fp[f"supplementary_csv:{asset['file']}"] = _content_fingerprint(csv_path)
+                if not asset:
+                    continue
+                fname = asset["file"]
+                csv_path = packaged_or_cached(supp_dir / fname, fname)
+                if csv_path is not None:
+                    fp[f"supplementary_csv:{fname}"] = _content_fingerprint(csv_path)
 
     from .binding_sources import CONTRACT_PATH as binding_sources_contract
 
