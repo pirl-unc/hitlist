@@ -3,9 +3,17 @@
 [![Tests](https://github.com/pirl-unc/hitlist/actions/workflows/tests.yml/badge.svg)](https://github.com/pirl-unc/hitlist/actions/workflows/tests.yml)
 [![PyPI](https://img.shields.io/pypi/v/hitlist.svg)](https://pypi.org/project/hitlist/)
 
-A curated, harmonized, **ML-training-ready** MHC ligand mass-spectrometry dataset,
-built from [IEDB](https://www.iedb.org/), [CEDAR](https://cedar.iedb.org/), and
-paper supplementary tables.
+A curated, harmonized, **ML-training-ready** dataset spanning antigen
+processing, MHC binding and stability, immunopeptidomics, paired perturbation
+experiments, and T-cell, NK-receptor, and TCR–pMHC recognition — built
+primarily from published literature and proteomics repositories
+([PRIDE](https://www.ebi.ac.uk/pride/), [MassIVE](https://massive.ucsd.edu/))
+alongside [IEDB](https://www.iedb.org/), [CEDAR](https://cedar.iedb.org/),
+[VDJdb](https://vdjdb.cdr3.net/), and reference proteome and expression atlases
+([Ensembl](https://www.ensembl.org/), [UniProt](https://www.uniprot.org/),
+[IMGT](https://www.imgt.org/), [DepMap](https://depmap.org/),
+[GTEx](https://gtexportal.org/), [HPA](https://www.proteinatlas.org/),
+[ENCODE](https://www.encodeproject.org/)).
 
 hitlist scans the raw exports, **fills missing provenance** and **corrects
 mislabels** from expert per-study curation, **classifies every observation by

@@ -91,22 +91,47 @@ def test_registry_well_formed():
         assert meta["sha256"] and len(meta["sha256"]) == 64
         assert meta["url"].endswith(name)
         assert meta["source"]
-    # the five large files must be flagged for exclusion from the wheel
+    # Large paper-derived data CSVs must be flagged for exclusion from the wheel (#303, #1788)
     excluded = {n for n, m in assets.items() if not m["bundled"]}
     assert excluded == _EXPECTED_EXCLUDED
 
 
 def test_registry_sha256_matches_packaged_files():
     """Every registry sha256 must match the file currently in the source tree —
-    catches registry drift / a forgotten regen after editing a data CSV."""
+    catches registry drift / a forgotten regen after editing a data CSV.
+
+    In a PyPI sdist (which intentionally excludes large #303/#1788 assets),
+    every bundled asset must still be present and hash-verified; in a git
+    checkout, all registry entries (bundled and non-bundled) are checked (#1720).
+    """
     assets = downloads.data_assets()
-    checked = 0
+    checked: set[str] = set()
     for sub in ("bulk_proteomics", "line_expression", "peptide_attributions", "supplementary"):
         for p in (_PKG_DATA / sub).glob("*.csv*"):
             if p.name in assets:
                 assert _sha256(p) == assets[p.name]["sha256"], f"sha256 drift for {p.name}"
-                checked += 1
-    assert checked >= 26
+                checked.add(p.name)
+
+    expected_bundled = {name for name, meta in assets.items() if meta["bundled"]}
+    assert expected_bundled <= checked, (
+        f"Missing bundled assets: {sorted(expected_bundled - checked)}"
+    )
+    repo_root = _PKG_DATA.parent.parent
+    if (repo_root / ".git").exists():
+        assert len(checked) == len(assets)
+    else:
+        assert len(checked) >= len(expected_bundled)
+
+
+def test_sdist_manifest_includes_test_fixtures_and_docs_1720():
+    """#1720: MANIFEST.in must ship all tests/data fixtures and docs/evidence-store.md in sdists."""
+    repo_root = _PKG_DATA.parent.parent
+    manifest_in = repo_root / "MANIFEST.in"
+    if not manifest_in.is_file():
+        pytest.skip("MANIFEST.in not present in wheel-only install")
+    text = manifest_in.read_text(encoding="utf-8")
+    assert "recursive-include tests/data *" in text
+    assert "include docs/evidence-store.md" in text
 
 
 def test_view_membership():

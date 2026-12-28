@@ -151,7 +151,19 @@
   - Correct `GEO_GSE93315_Abelin2017_gene` `library_prep: ribo_depleted_total_rna` (removing its Tier-2 sibling fallback so unsequenced Abelin 721.221 alleles keep polyA `721.221-Cas9-sgNT`), register optional `ncbi_human_gene_info` for retired HGNC symbols (`PKM2`, `CCDC72`, `HBXIP`, `MTND5`, `cytochrome b`), and tag Stopfer `GSE144373` Palbociclib accurately as `study:32488085:SKMEL5_Palbociclib_100nM` (Tier 0 for 100 nM, Tier 2 for 1/10 µM MS arms).
   - Canonicalize `Canis lupus familiaris` -> `Canis lupus` and `Mycobacterium tuberculosis H37Rv` -> `Mycobacterium tuberculosis` in v2 `_normalize_species_str()`.
   - Add single-pass streaming integrity guards in `verify_release_dir()` (`_check_expression_profiles`): 0 duplicate logical expression keys, RNA `tpm >= 0` & `log2_tpm == log2(tpm+1)`, full-scale RNA `sum(tpm)` in `[500_000, 1_150_000]`, and no literal boolean strings in `samples.perturbation_mode`.
-- [ ] Pass full `./test.sh`, push audit fix commit to PR [#1791](https://github.com/pirl-unc/hitlist/pull/1791), verify CI green, and rebuild & audit clean `~/.hitlist/releases/v16`.
+- [x] Passed full `./test.sh` & CI green on PR [#1791](https://github.com/pirl-unc/hitlist/pull/1791).
+
+## #1720 sdist Fixtures, #1738 `mhcseqs`/`mhcgnomes` Alignment & Source-Linked Docs Refresh (2.220.0)
+
+- [x] **#1720 (`MANIFEST.in`, `tests/test_data_assets.py`)**: Ship all `tests/data/**` fixtures and
+  `docs/evidence-store.md` in PyPI sdists; verify all bundled registry assets unconditionally
+  while only requiring non-bundled `#303`/`#1788` assets inside a full git checkout.
+- [x] **#1738 (`pyproject.toml`, `hitlist/training_export.py`, `hitlist/v2/collate.py`)**: Bump
+  `mhcgnomes>=3.107.2` and `mhcseqs>=2.63.0` floors and record `mhcseqs_catalog_version` +
+  `mhc_full_seqs_sha256` in both v2 and `training_export` manifests.
+- [x] Refresh [README.md](README.md), [docs/index.md](docs/index.md), and [pyproject.toml](pyproject.toml)
+  with the primary-literature-first description linking all sources plus Hitlist v2 quickstart.
+- [x] Merged into `2.226.0` (`#1788`) for combined clean-main PyPI deploy.
 
 ## #1780, #1781, #1786: Hitlist v2 `SCHEMA_VERSION = 6` — VDJdb Paired TCR α/β, Cached PMID Years & Immunological Terminology Cleanup (2.219.0)
 

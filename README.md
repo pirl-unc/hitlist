@@ -1,18 +1,47 @@
 # hitlist
 
-Hitlist 2.0 is a verified evidence store for immune and nonimmune training data.
-The [evidence store guide](https://github.com/pirl-unc/hitlist/blob/main/docs/evidence-store.md) describes one catalog, query
-and recipe API across MHC, T-cell, bulk MS, expression, source claims and lineage.
-Assay results, numeric measurements and contextual claims keep their own grains.
-
 [![Tests](https://github.com/pirl-unc/hitlist/actions/workflows/tests.yml/badge.svg)](https://github.com/pirl-unc/hitlist/actions/workflows/tests.yml)
 [![PyPI](https://img.shields.io/pypi/v/hitlist.svg)](https://pypi.org/project/hitlist/)
 
-A curated, source-preserving evidence system for model training.
+A curated, harmonized, ML-training-ready dataset spanning antigen processing,
+MHC binding and stability, immunopeptidomics, paired perturbation experiments,
+and T-cell, NK-receptor, and TCR–pMHC recognition — built primarily from
+published literature and proteomics repositories
+([PRIDE](https://www.ebi.ac.uk/pride/), [MassIVE](https://massive.ucsd.edu/))
+alongside [IEDB](https://www.iedb.org/), [CEDAR](https://cedar.iedb.org/),
+[VDJdb](https://vdjdb.cdr3.net/), and reference proteome and expression atlases
+([Ensembl](https://www.ensembl.org/), [UniProt](https://www.uniprot.org/),
+[IMGT](https://www.imgt.org/), [DepMap](https://depmap.org/),
+[GTEx](https://gtexportal.org/), [HPA](https://www.proteinatlas.org/),
+[ENCODE](https://www.encodeproject.org/)).
 
 Requires Python 3.11+ and pandas 3+. Hitlist uses pandas' default string dtype
 without changing global pandas options. CI checks both pandas 3.0.0 and current
 compatible releases.
+
+## Hitlist v2 release API
+
+Build a unified Parquet release (`mhc`, `proteins`, `peptide_mappings`,
+`expression`, `samples`, `mhc_ms_peptides`, `bulk_ms_peptides`, `pmhc_assays`,
+`processing_assays`, `receptor_assays`, and `paired_comparisons`) with
+`hitlist build release --output-dir /path/to/releases/v15`, and query it
+directly via `hitlist.open_release`:
+
+```python
+import hitlist
+
+rel = hitlist.open_release("/path/to/releases/v15")
+train_sids = rel.filter_sample_ids(splits=["train"], max_reference_year=2024)
+ms = rel.mhc_ms_peptides(sample_ids=train_sids, primary_precursors_only=True)
+pairs = rel.paired_comparisons(sample_ids=train_sids)
+receptors = rel.receptor_assays(sample_ids=train_sids)
+```
+
+## Verified evidence store API
+
+The [evidence store guide](https://github.com/pirl-unc/hitlist/blob/main/docs/evidence-store.md)
+describes the source-preserving catalog, query, and recipe API across MHC,
+T-cell, bulk MS, expression, source claims, and lineage:
 
 ```python
 from hitlist import EvidenceStore

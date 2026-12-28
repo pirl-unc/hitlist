@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "hitlist"
 dynamic = ["version"]
-description = "Verified, source-preserving evidence for immune and nonimmune training data"
+description = "Curated, harmonized, ML-training-ready antigen presentation, immunopeptidomics, and T-cell/TCR recognition dataset"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -76,7 +76,9 @@ dependencies = [
     # expanded non-model vertebrate allele/haplotype resolution (#980).
     # 3.106.0 adds Carassius gibelio (CaraGibe-DDA/DFA), H2-Ab shorthand,
     # prefix provenance, and combined SLA Class I + Class II haplotypes (Hp/Lr-X.Y).
-    "mhcgnomes>=3.106.0",
+    # 3.107.2 (#1738) speeds up cold scalar parsing and shares compact HLA /
+    # extended numeric Class I parses.
+    "mhcgnomes>=3.107.2",
     # Non-model vertebrate MHC groove sequences and allele/accession
     # normalization across 223+ vertebrate species (#980); imported lazily.
     # >=2.49.0 (pirl-unc/mhcseqs#245-#256) adds RT1-A*a, H2-EB*u, H2-EA*r/EB*r,
@@ -84,7 +86,9 @@ dependencies = [
     # resolution, and strict wild-type residue validation on mutations (#1077, #1078).
     # >=2.56.3 adds Saha-I, Carassius gibelio II/B2M, shifted Class II alpha
     # recovery, and 288-species B2M coverage.
-    "mhcseqs>=2.56.3",
+    # >=2.63.0 (#1738) adds binding_groove/groove_surface pseudoseq kinds
+    # (introduced in 2.62.0) and the 56,696-representative verified catalog.
+    "mhcseqs>=2.63.0",
     # Screened multi-species antigen catalogs (oncoref.antigens: human, dog, mouse;
     # CTA, sex/origin subsets, CA, RA); imported lazily (#1274).
     "oncoref>=1.67.15,<2.0.0",
