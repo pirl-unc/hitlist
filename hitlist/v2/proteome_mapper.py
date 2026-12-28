@@ -84,6 +84,7 @@ class ProteomeSourceSpec:
     records: tuple[ProteinRecord, ...] = ()
     is_default_background: bool = True
     priority: int = 0
+    include_all_translated: bool = False
 
 
 def _parse_fasta_header(header: str) -> tuple[str, str, str, str, str]:
@@ -153,11 +154,11 @@ def _iter_ensembl_records(
     release: int,
     ensembl_species: str,
     *,
-    biotypes: Collection[str] = ENSEMBL_CODING_GENE_BIOTYPES,
+    biotypes: Collection[str] | None = ENSEMBL_CODING_GENE_BIOTYPES,
 ) -> Iterable[ProteinRecord]:
     from pyensembl import EnsemblRelease
 
-    biotype_set = frozenset(biotypes)
+    biotype_set = frozenset(biotypes) if biotypes is not None else None
     data = EnsemblRelease(release=release, species=ensembl_species)
     if not data.required_local_files_exist():
         raise FileNotFoundError(
@@ -165,11 +166,16 @@ def _iter_ensembl_records(
         )
     by_gene: dict[str, list[tuple[int, ProteinRecord]]] = {}
     for transcript in data.transcripts():
-        if not transcript.is_protein_coding:
-            continue
-        gene = transcript.gene
-        if gene.biotype not in biotype_set:
-            continue
+        if biotype_set is not None:
+            if not transcript.is_protein_coding:
+                continue
+            gene = transcript.gene
+            if gene.biotype not in biotype_set:
+                continue
+        else:
+            if not transcript.protein_id:
+                continue
+            gene = transcript.gene
         seq = (transcript.protein_sequence or "").upper().rstrip("*")
         if not seq:
             continue
@@ -210,7 +216,11 @@ def _iter_spec_records(spec: ProteomeSourceSpec) -> Iterable[ProteinRecord]:
     if spec.kind == "ensembl":
         if spec.ensembl_release is None or not spec.ensembl_species:
             raise ValueError(f"{spec.release_tag}: ensembl spec requires release and species")
-        return _iter_ensembl_records(spec.ensembl_release, spec.ensembl_species)
+        return _iter_ensembl_records(
+            spec.ensembl_release,
+            spec.ensembl_species,
+            biotypes=None if spec.include_all_translated else ENSEMBL_CODING_GENE_BIOTYPES,
+        )
     raise ValueError(f"Unsupported ProteomeSourceSpec.kind: {spec.kind!r}")
 
 

@@ -582,7 +582,7 @@ sources:
   pmid: null
   reference: ArrayExpress:E-GEOD-74747 / EMBL-EBI Expression Atlas
   study_label: EMBL-EBI Expression Atlas E-GEOD-74747 adult C57BL/6 mouse 9-organ gene TPM
-  backend: mouse_rnaseq
+  backend: reference_rnaseq
   granularity: gene
   normalization: tpm
   quantifier: featurecounts_irap
@@ -590,33 +590,33 @@ sources:
   build_status: downloadable
   download_key: ebi_mouse_egeod74747_gene
   column_map:
-    g1: Mouse:brain
-    g2: Mouse:heart
-    g3: Mouse:kidney
-    g4: Mouse:liver
-    g5: Mouse:lung
-    g6: Mouse:skin
-    g7: Mouse:spleen
-    g8: Mouse:testis
-    g9: Mouse:thymus
+    g1: Mus musculus:brain
+    g2: Mus musculus:heart
+    g3: Mus musculus:kidney
+    g4: Mus musculus:liver
+    g5: Mus musculus:lung
+    g6: Mus musculus:skin
+    g7: Mus musculus:spleen
+    g8: Mus musculus:testis
+    g9: Mus musculus:thymus
   cell_lines_covered:
-  - Mouse:brain
-  - Mouse:heart
-  - Mouse:kidney
-  - Mouse:liver
-  - Mouse:lung
-  - Mouse:skin
-  - Mouse:spleen
-  - Mouse:testis
-  - Mouse:thymus
+  - Mus musculus:brain
+  - Mus musculus:heart
+  - Mus musculus:kidney
+  - Mus musculus:liver
+  - Mus musculus:lung
+  - Mus musculus:skin
+  - Mus musculus:spleen
+  - Mus musculus:testis
+  - Mus musculus:thymus
   license: EMBL-EBI Open Access (Terms of Use)
   notes: Adult C57BL/6 mouse baseline gene TPMs (ENSMUSG, Ensembl 97 iRAP/FeatureCounts, median
-    of 5-number summary per group) across 9 core organs (#1778).
+    of 5-number summary per group, sum=1e6) across 9 core organs (#1778).
 - source_id: EBI_Mouse_EGEOD74747_transcript
   pmid: null
   reference: ArrayExpress:E-GEOD-74747 / EMBL-EBI Expression Atlas
   study_label: EMBL-EBI Expression Atlas E-GEOD-74747 adult C57BL/6 mouse 9-organ transcript TPM
-  backend: mouse_rnaseq
+  backend: reference_rnaseq
   granularity: transcript
   normalization: tpm
   quantifier: kallisto
@@ -624,32 +624,32 @@ sources:
   build_status: downloadable
   download_key: ebi_mouse_egeod74747_transcript
   column_map:
-    SRR2927735: Mouse:brain
-    SRR2927736: Mouse:heart
-    SRR2927737: Mouse:kidney
-    SRR2927738: Mouse:liver
-    SRR2927739: Mouse:lung
-    SRR2927740: Mouse:skin
-    SRR2927741: Mouse:spleen
-    SRR2927742: Mouse:testis
-    SRR2927743: Mouse:thymus
+    SRR2927735: Mus musculus:brain
+    SRR2927736: Mus musculus:heart
+    SRR2927737: Mus musculus:kidney
+    SRR2927738: Mus musculus:liver
+    SRR2927739: Mus musculus:lung
+    SRR2927740: Mus musculus:skin
+    SRR2927741: Mus musculus:spleen
+    SRR2927742: Mus musculus:testis
+    SRR2927743: Mus musculus:thymus
   cell_lines_covered:
-  - Mouse:brain
-  - Mouse:heart
-  - Mouse:kidney
-  - Mouse:liver
-  - Mouse:lung
-  - Mouse:skin
-  - Mouse:spleen
-  - Mouse:testis
-  - Mouse:thymus
+  - Mus musculus:brain
+  - Mus musculus:heart
+  - Mus musculus:kidney
+  - Mus musculus:liver
+  - Mus musculus:lung
+  - Mus musculus:skin
+  - Mus musculus:spleen
+  - Mus musculus:testis
+  - Mus musculus:thymus
   license: EMBL-EBI Open Access (Terms of Use)
-  notes: Adult C57BL/6 mouse baseline transcript TPMs (ENSMUST, kallisto 0.42.4) across 9 core organs (#1778).
+  notes: Adult C57BL/6 mouse baseline transcript TPMs (ENSMUST, kallisto 0.42.4, sum=1e6) across 9 core organs (#1778).
 - source_id: EBI_Mouse_EMTAB2801_gene
   pmid: null
   reference: ArrayExpress:E-MTAB-2801 / EMBL-EBI Expression Atlas
   study_label: EMBL-EBI Expression Atlas E-MTAB-2801 adult C57BL/6 mouse colon & skeletal muscle gene TPM
-  backend: mouse_rnaseq
+  backend: reference_rnaseq
   granularity: gene
   normalization: tpm
   quantifier: featurecounts_irap
@@ -657,19 +657,19 @@ sources:
   build_status: downloadable
   download_key: ebi_mouse_emtab2801_gene
   column_map:
-    g19: Mouse:colon
-    g9: Mouse:skeletal muscle
+    g19: Mus musculus:colon
+    g9: Mus musculus:skeletal_muscle
   cell_lines_covered:
-  - Mouse:colon
-  - Mouse:skeletal muscle
+  - Mus musculus:colon
+  - Mus musculus:skeletal_muscle
   license: EMBL-EBI Open Access (Terms of Use)
-  notes: Adult C57BL/6 mouse colon (g19) and skeletal muscle (g9) gene TPMs (ENSMUSG) supplementing
+  notes: Adult C57BL/6 mouse colon (g19) and skeletal muscle (g9) gene TPMs (ENSMUSG, sum=1e6) supplementing
     E-GEOD-74747 without duplicating overlapping organs (#1778).
 - source_id: EBI_Mouse_EMTAB2801_transcript
   pmid: null
   reference: ArrayExpress:E-MTAB-2801 / EMBL-EBI Expression Atlas
   study_label: EMBL-EBI Expression Atlas E-MTAB-2801 adult C57BL/6 mouse colon & skeletal muscle transcript TPM
-  backend: mouse_rnaseq
+  backend: reference_rnaseq
   granularity: transcript
   normalization: tpm
   quantifier: kallisto
@@ -677,18 +677,18 @@ sources:
   build_status: downloadable
   download_key: ebi_mouse_emtab2801_transcript
   column_map:
-    SRR594403: Mouse:colon
-    SRR594407: Mouse:skeletal muscle
+    SRR594403: Mus musculus:colon
+    SRR594407: Mus musculus:skeletal_muscle
   cell_lines_covered:
-  - Mouse:colon
-  - Mouse:skeletal muscle
+  - Mus musculus:colon
+  - Mus musculus:skeletal_muscle
   license: EMBL-EBI Open Access (Terms of Use)
   notes: Adult C57BL/6 mouse colon (SRR594403) and skeletal muscle (SRR594407) transcript TPMs (ENSMUST, kallisto) (#1778).
 - source_id: EBI_Mouse_EMTAB6798_gene
   pmid: 31243369
   reference: ArrayExpress:E-MTAB-6798 / PMID:31243369 / EMBL-EBI Expression Atlas
   study_label: EMBL-EBI Expression Atlas E-MTAB-6798 adult P63 mouse ovary bulk RNA-seq gene TPM
-  backend: mouse_rnaseq
+  backend: reference_rnaseq
   granularity: gene
   normalization: tpm
   quantifier: featurecounts_irap
@@ -696,13 +696,240 @@ sources:
   build_status: downloadable
   download_key: ebi_mouse_emtab6798_gene
   column_map:
-    g93: Mouse:ovary
+    g93: Mus musculus:ovary
   cell_lines_covered:
-  - Mouse:ovary
+  - Mus musculus:ovary
   license: EMBL-EBI Open Access (Terms of Use)
   notes: Adult postnatal day 63 mouse ovary iRAP 1.0.1 bulk RNA-seq gene TPMs (ENSMUSG, sum=1e6)
-    supplementing E-GEOD-74747 and E-MTAB-2801 (#1778). Replaced E-MTAB-3579 after forensic audit
-    confirmed E-MTAB-3579 is mm9 FANTOM5 CAGE with non-1M sums (193k-4.1M).
+    supplementing E-GEOD-74747 and E-MTAB-2801 (#1778).
+- source_id: EBI_Cattle_EMTAB2798_gene
+  pmid: 23258890
+  reference: ArrayExpress:E-MTAB-2798 / PMID:23258890 / EMBL-EBI Expression Atlas
+  study_label: EMBL-EBI Expression Atlas E-MTAB-2798 Bos taurus 9-organ bulk RNA-seq gene TPM
+  backend: reference_rnaseq
+  granularity: gene
+  normalization: tpm
+  quantifier: featurecounts_irap
+  species: Bos taurus
+  build_status: downloadable
+  download_key: ebi_cattle_emtab2798_gene
+  column_map:
+    g1: Bos taurus:skeletal_muscle
+    g2: Bos taurus:heart
+    g3: Bos taurus:brain
+    g4: Bos taurus:lung
+    g5: Bos taurus:kidney
+    g6: Bos taurus:colon
+    g7: Bos taurus:liver
+    g8: Bos taurus:testis
+    g9: Bos taurus:spleen
+  cell_lines_covered:
+  - Bos taurus:brain
+  - Bos taurus:colon
+  - Bos taurus:heart
+  - Bos taurus:kidney
+  - Bos taurus:liver
+  - Bos taurus:lung
+  - Bos taurus:skeletal_muscle
+  - Bos taurus:spleen
+  - Bos taurus:testis
+  license: EMBL-EBI Open Access (Terms of Use)
+  notes: Adult Bos taurus (cattle) iRAP 1.0.1 bulk RNA-seq gene TPMs (ENSBTAG, sum=893k-984k) across 9 organs (#1778).
+- source_id: EBI_Cattle_EMTAB2798_transcript
+  pmid: 23258890
+  reference: ArrayExpress:E-MTAB-2798 / PMID:23258890 / EMBL-EBI Expression Atlas
+  study_label: EMBL-EBI Expression Atlas E-MTAB-2798 Bos taurus 9-organ kallisto transcript TPM
+  backend: reference_rnaseq
+  granularity: transcript
+  normalization: tpm
+  quantifier: kallisto
+  species: Bos taurus
+  build_status: downloadable
+  download_key: ebi_cattle_emtab2798_transcript
+  column_map:
+    SRR594479: Bos taurus:skeletal_muscle
+    SRR594475: Bos taurus:heart
+    SRR594482: Bos taurus:brain
+    SRR594496: Bos taurus:lung
+    SRR594476: Bos taurus:kidney
+    SRR594492: Bos taurus:colon
+    SRR594486: Bos taurus:liver
+    SRR594490: Bos taurus:testis
+    SRR594489: Bos taurus:spleen
+  cell_lines_covered:
+  - Bos taurus:brain
+  - Bos taurus:colon
+  - Bos taurus:heart
+  - Bos taurus:kidney
+  - Bos taurus:liver
+  - Bos taurus:lung
+  - Bos taurus:skeletal_muscle
+  - Bos taurus:spleen
+  - Bos taurus:testis
+  license: EMBL-EBI Open Access (Terms of Use)
+  notes: Adult Bos taurus kallisto 0.42.4 transcript TPMs (ENSBTAT, sum=999.6k-999.9k) across 9 organs (#1778).
+- source_id: EBI_Chicken_EMTAB2797_gene
+  pmid: 23258890
+  reference: ArrayExpress:E-MTAB-2797 / PMID:23258890 / EMBL-EBI Expression Atlas
+  study_label: EMBL-EBI Expression Atlas E-MTAB-2797 Gallus gallus 9-organ bulk RNA-seq gene TPM
+  backend: reference_rnaseq
+  granularity: gene
+  normalization: tpm
+  quantifier: featurecounts_irap
+  species: Gallus gallus
+  build_status: downloadable
+  download_key: ebi_chicken_emtab2797_gene
+  column_map:
+    g1: Gallus gallus:skeletal_muscle
+    g2: Gallus gallus:heart
+    g3: Gallus gallus:brain
+    g4: Gallus gallus:lung
+    g5: Gallus gallus:kidney
+    g6: Gallus gallus:colon
+    g7: Gallus gallus:testis
+    g8: Gallus gallus:liver
+    g9: Gallus gallus:spleen
+  cell_lines_covered:
+  - Gallus gallus:brain
+  - Gallus gallus:colon
+  - Gallus gallus:heart
+  - Gallus gallus:kidney
+  - Gallus gallus:liver
+  - Gallus gallus:lung
+  - Gallus gallus:skeletal_muscle
+  - Gallus gallus:spleen
+  - Gallus gallus:testis
+  license: EMBL-EBI Open Access (Terms of Use)
+  notes: Adult Gallus gallus (chicken) iRAP 0.8.5p3 bulk RNA-seq gene TPMs (ENSGALG, sum=905k-1.00M) across 9 organs (#1778).
+- source_id: EBI_Rat_EGEOD53960_gene
+  pmid: 25150648
+  reference: ArrayExpress:E-GEOD-53960 / PMID:25150648 / EMBL-EBI Expression Atlas
+  study_label: EMBL-EBI Expression Atlas E-GEOD-53960 Rattus norvegicus Rat BodyMap adult 11-organ gene TPM
+  backend: reference_rnaseq
+  granularity: gene
+  normalization: tpm
+  quantifier: featurecounts_irap
+  species: Rattus norvegicus
+  build_status: downloadable
+  download_key: ebi_rat_egeod53960_gene
+  column_map:
+    g7: Rattus norvegicus:uterus
+    g14: Rattus norvegicus:adrenal_gland
+    g36: Rattus norvegicus:adrenal_gland
+    g20: Rattus norvegicus:liver
+    g46: Rattus norvegicus:liver
+    g23: Rattus norvegicus:thymus
+    g59: Rattus norvegicus:thymus
+    g24: Rattus norvegicus:testis
+    g26: Rattus norvegicus:lung
+    g51: Rattus norvegicus:lung
+    g32: Rattus norvegicus:brain
+    g76: Rattus norvegicus:brain
+    g34: Rattus norvegicus:spleen
+    g44: Rattus norvegicus:spleen
+    g57: Rattus norvegicus:kidney
+    g65: Rattus norvegicus:kidney
+    g60: Rattus norvegicus:heart
+    g80: Rattus norvegicus:heart
+    g68: Rattus norvegicus:skeletal_muscle
+    g70: Rattus norvegicus:skeletal_muscle
+  cell_lines_covered:
+  - Rattus norvegicus:adrenal_gland
+  - Rattus norvegicus:brain
+  - Rattus norvegicus:heart
+  - Rattus norvegicus:kidney
+  - Rattus norvegicus:liver
+  - Rattus norvegicus:lung
+  - Rattus norvegicus:skeletal_muscle
+  - Rattus norvegicus:spleen
+  - Rattus norvegicus:testis
+  - Rattus norvegicus:thymus
+  - Rattus norvegicus:uterus
+  license: EMBL-EBI Open Access (Terms of Use)
+  notes: Adult Rattus norvegicus (Rat BodyMap, 21-week male+female mean in linear TPM) iRAP 1.0.1
+    bulk RNA-seq gene TPMs (ENSRNOG, sum=960k-1.00M) across 11 adult organs (#1778).
+- source_id: EBI_Pig_EMTAB5895_gene
+  pmid: 30089496
+  reference: ArrayExpress:E-MTAB-5895 / PMID:30089496 / EMBL-EBI Expression Atlas
+  study_label: EMBL-EBI Expression Atlas E-MTAB-5895 Sus scrofa adult 12-organ bulk RNA-seq gene TPM
+  backend: reference_rnaseq
+  granularity: gene
+  normalization: tpm
+  quantifier: featurecounts_irap
+  species: Sus scrofa
+  build_status: downloadable
+  download_key: ebi_pig_emtab5895_gene
+  column_map:
+    g1: Sus scrofa:lung
+    g2: Sus scrofa:lung
+    g11: Sus scrofa:colon
+    g12: Sus scrofa:colon
+    g15: Sus scrofa:kidney
+    g16: Sus scrofa:kidney
+    g22: Sus scrofa:brain
+    g23: Sus scrofa:brain
+    g24: Sus scrofa:heart
+    g25: Sus scrofa:heart
+    g28: Sus scrofa:small_intestine
+    g29: Sus scrofa:small_intestine
+    g32: Sus scrofa:lymph_node
+    g39: Sus scrofa:pituitary
+    g43: Sus scrofa:skeletal_muscle
+    g45: Sus scrofa:spleen
+    g47: Sus scrofa:stomach
+    g50: Sus scrofa:uterus
+  cell_lines_covered:
+  - Sus scrofa:brain
+  - Sus scrofa:colon
+  - Sus scrofa:heart
+  - Sus scrofa:kidney
+  - Sus scrofa:lung
+  - Sus scrofa:lymph_node
+  - Sus scrofa:pituitary
+  - Sus scrofa:skeletal_muscle
+  - Sus scrofa:small_intestine
+  - Sus scrofa:spleen
+  - Sus scrofa:stomach
+  - Sus scrofa:uterus
+  license: EMBL-EBI Open Access (Terms of Use)
+  notes: Adult Sus scrofa (pig) iRAP 1.0.1 bulk RNA-seq gene TPMs (ENSSSCG, sum=963k-999k) across 12 adult organs (#1778).
+- source_id: EBI_Pig_EMTAB5895_transcript
+  pmid: 30089496
+  reference: ArrayExpress:E-MTAB-5895 / PMID:30089496 / EMBL-EBI Expression Atlas
+  study_label: EMBL-EBI Expression Atlas E-MTAB-5895 Sus scrofa adult 11-organ kallisto transcript TPM
+  backend: reference_rnaseq
+  granularity: transcript
+  normalization: tpm
+  quantifier: kallisto
+  species: Sus scrofa
+  build_status: downloadable
+  download_key: ebi_pig_emtab5895_transcript
+  column_map:
+    ERR1824292: Sus scrofa:kidney
+    ERR1824343: Sus scrofa:spleen
+    ERR1824277: Sus scrofa:lymph_node
+    ERR1824490: Sus scrofa:colon
+    ERR1824413: Sus scrofa:small_intestine
+    ERR1824415: Sus scrofa:stomach
+    ERR1824334: Sus scrofa:heart
+    ERR1824512: Sus scrofa:brain
+    ERR1824340: Sus scrofa:skeletal_muscle
+    ERR1824392: Sus scrofa:uterus
+    ERR1824290: Sus scrofa:pituitary
+  cell_lines_covered:
+  - Sus scrofa:brain
+  - Sus scrofa:colon
+  - Sus scrofa:heart
+  - Sus scrofa:kidney
+  - Sus scrofa:lymph_node
+  - Sus scrofa:pituitary
+  - Sus scrofa:skeletal_muscle
+  - Sus scrofa:small_intestine
+  - Sus scrofa:spleen
+  - Sus scrofa:stomach
+  - Sus scrofa:uterus
+  license: EMBL-EBI Open Access (Terms of Use)
+  notes: Adult Sus scrofa kallisto 0.42.4 transcript TPMs (ENSSSCT, sum=990k-1.00M) across 11 organs (#1778).
 - source_id: GEO_GSE144373_Stopfer2020_gene
   pmid: 32488085
   reference: PMID:32488085 / GEO:GSE144373

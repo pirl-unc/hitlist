@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -47,7 +48,7 @@ import pyarrow.parquet as pq
 pc: Any = _pa_compute
 
 FORMAT_NAME: str = "hitlist-release-v2"
-SCHEMA_VERSION: int = 6
+SCHEMA_VERSION: int = 7
 
 DIMENSION_TABLES: tuple[str, ...] = (
     "mhc.parquet",
@@ -236,6 +237,211 @@ EXPRESSION_MODALITY_VALUES: frozenset[str] = frozenset(
     {"rna_gene", "rna_transcript", "bulk_protein"}
 )
 
+#: Allowed ``samples.mhc_class`` values (strictly canonicalized in ``SCHEMA_VERSION = 7``).
+MHC_CLASS_VALUES: frozenset[str] = frozenset({"I", "II", "nonclassical", "mixed", ""})
+
+#: Allowed ``samples.source_tissue`` anatomical tissue categories (``SCHEMA_VERSION = 7``).
+ANATOMICAL_TISSUE_VALUES: frozenset[str] = frozenset(
+    {
+        "blood",
+        "pbmc",
+        "lymph_node",
+        "spleen",
+        "bone_marrow",
+        "thymus",
+        "tonsil",
+        "bursa_of_fabricius",
+        "mixed_lymphoid",
+        "skin",
+        "colon",
+        "small_intestine",
+        "esophagus",
+        "stomach",
+        "gallbladder",
+        "liver",
+        "pancreas",
+        "tongue",
+        "oral_mucosa",
+        "salivary_gland",
+        "lung",
+        "trachea",
+        "bronchoalveolar_lavage",
+        "kidney",
+        "bladder",
+        "brain",
+        "cerebellum",
+        "spinal_cord",
+        "peripheral_nerve",
+        "adrenal_gland",
+        "thyroid",
+        "pituitary",
+        "heart",
+        "vascular",
+        "skeletal_muscle",
+        "bone_connective",
+        "adipose",
+        "breast",
+        "ovary",
+        "uterus",
+        "cervix",
+        "prostate",
+        "testis",
+        "placenta",
+        "embryo",
+        "plasma",
+        "effusion_fluid",
+        "csf",
+        "cell_line_mixture",
+        "other",
+        "",
+    }
+)
+
+#: Allowed ``samples.organ_system`` coarse anatomical systems (``SCHEMA_VERSION = 7``).
+ORGAN_SYSTEM_VALUES: frozenset[str] = frozenset(
+    {
+        "hematopoietic_immune",
+        "skin_integument",
+        "gastrointestinal",
+        "hepatobiliary",
+        "respiratory",
+        "nervous_cns",
+        "nervous_pns",
+        "renal_urinary",
+        "endocrine",
+        "cardiovascular",
+        "musculoskeletal",
+        "reproductive_female",
+        "reproductive_male",
+        "systemic_fluid",
+        "mixed_or_other",
+        "",
+    }
+)
+
+#: Allowed ``samples.disease_category`` values (``SCHEMA_VERSION = 7``).
+DISEASE_CATEGORY_VALUES: frozenset[str] = frozenset(
+    {
+        "healthy",
+        "cancer",
+        "infectious_viral",
+        "infectious_bacterial",
+        "infectious_fungal",
+        "infectious_parasitic",
+        "infectious_other",
+        "autoimmune",
+        "allergy",
+        "transplant_or_graft",
+        "metabolic_or_inflammatory",
+        "other",
+        "",
+    }
+)
+
+#: Allowed ``samples.perturbation_mode`` values (``SCHEMA_VERSION = 7``).
+PERTURBATION_MODE_VALUES: frozenset[str] = frozenset(
+    {
+        "none",
+        "knockout",
+        "knockdown",
+        "overexpression",
+        "cytokine",
+        "inhibitor",
+        "drug",
+        "infection_or_antigen_pulse",
+        "allotype_variant",
+        "transfection",
+        "other",
+        "",
+    }
+)
+
+#: Allowed ``samples.digestion_enzyme`` values (``SCHEMA_VERSION = 7``).
+DIGESTION_ENZYME_VALUES: frozenset[str] = frozenset(
+    {"trypsin", "chymotrypsin", "gluc", "lysc", "lysn", "aspn", "none", ""}
+)
+
+#: Allowed ``samples.assay_mechanism`` values (``SCHEMA_VERSION = 7``).
+ASSAY_MECHANISM_VALUES: frozenset[str] = frozenset(
+    {
+        "mass_spectrometry",
+        "elispot",
+        "elisa",
+        "ics",
+        "multimer_binding",
+        "multimer_sort",
+        "proliferation_assay",
+        "cytotoxicity_assay",
+        "in_vivo_challenge",
+        "in_vivo_skin_test",
+        "direct_biophysical_binding",
+        "competitive_binding",
+        "yeast_display_sort",
+        "phage_display_panning",
+        "proteasome_digest",
+        "endolysosomal_digest",
+        "erap_digest",
+        "tap_transport",
+        "chaperone_exchange",
+        "functional_target_assay",
+        "structural_determination",
+        "reporter_assay",
+        "flow_cytometry",
+        "rna_dna_detection",
+        "other",
+        "unknown",
+        "",
+    }
+)
+
+#: Allowed ``samples.assay_detector`` values (``SCHEMA_VERSION = 7``).
+ASSAY_DETECTOR_VALUES: frozenset[str] = frozenset(
+    {
+        "lc_ms_ms",
+        "ifng_release",
+        "il2_release",
+        "tnf_release",
+        "th2_cytokine_release",
+        "il10_release",
+        "il17_release",
+        "chemokine_or_other_cytokine",
+        "proliferation",
+        "cytotoxicity_or_degranulation",
+        "tcell_activation_or_reporter",
+        "in_vivo_disease_or_burden",
+        "flow_cytometry",
+        "barcoded_multimer_sequencing",
+        "fluorescence_or_luminescence",
+        "radiometric",
+        "spr_bli_itc",
+        "x_ray_or_cryoem",
+        "phage_sequencing",
+        "yeast_sequencing",
+        "nucleic_acid_sequencing",
+        "qualitative_binding",
+        "other",
+        "unknown",
+        "",
+    }
+)
+
+#: Allowed ``expression.quantity_type`` units (``SCHEMA_VERSION = 7``).
+EXPRESSION_QUANTITY_TYPE_VALUES: frozenset[str] = frozenset(
+    {
+        "tpm",
+        "ptpm",
+        "ntpm",
+        "sc_ntpm",
+        "sc_cpm",
+        "fpkm",
+        "cpm",
+        "raw_counts",
+        "normalized_counts",
+        "protein_log2_intensity",
+        "protein_ppm",
+    }
+)
+
 #: Allowed ``samples.expression_backend`` values (#1778).
 #: Paired with ``samples.expression_match_tier`` (``0`` = same-study/same-specimen paired RNA-seq,
 #: ``1`` = exact cell line, ``2`` = parental/engineered/perturbed baseline, ``3`` = line-family
@@ -248,6 +454,7 @@ EXPRESSION_BACKEND_VALUES: frozenset[str] = frozenset(
         "encode_rnaseq",
         "gtex_rnaseq",
         "hpa_tissue",
+        "reference_rnaseq",
         "mouse_rnaseq",
         "pirlygenes",
         "bulk_protein",
@@ -343,10 +550,12 @@ EXPRESSION_SCHEMA: pa.Schema = pa.schema(
         pa.field("expression_profile_id", pa.string(), nullable=False),
         pa.field("modality", pa.string(), nullable=False),
         pa.field("source_id", pa.string(), nullable=False),
+        pa.field("quantity_type", pa.string(), nullable=False),
         pa.field("gene_id", pa.string(), nullable=False),
         pa.field("gene_name", pa.string(), nullable=False),
         pa.field("transcript_id", pa.string(), nullable=False),
         pa.field("protein_accession", pa.string(), nullable=False),
+        pa.field("value", pa.float32(), nullable=True),
         pa.field("tpm", pa.float32(), nullable=True),
         pa.field("log2_tpm", pa.float32(), nullable=True),
         pa.field("protein_log2_intensity", pa.float32(), nullable=True),
@@ -372,7 +581,9 @@ SAMPLES_SCHEMA: pa.Schema = pa.schema(
         pa.field("species_antigen", pa.string(), nullable=False),
         pa.field("cell_line_name", pa.string(), nullable=False),
         pa.field("source_tissue", pa.string(), nullable=False),
+        pa.field("organ_system", pa.string(), nullable=False),
         pa.field("disease", pa.string(), nullable=False),
+        pa.field("disease_category", pa.string(), nullable=False),
         pa.field("expression_profile_id", pa.string(), nullable=False),
         pa.field("expression_match_tier", pa.int8(), nullable=False),
         pa.field("expression_backend", pa.string(), nullable=False),
@@ -398,7 +609,7 @@ SAMPLES_SCHEMA: pa.Schema = pa.schema(
         pa.field("cytokines", pa.string(), nullable=False),
         pa.field("perturbation_target", pa.string(), nullable=False),
         pa.field("perturbation_mode", pa.string(), nullable=False),
-        # 10-axis MS protocol + digestion/fractionation
+        # 10-axis MS protocol + canonical protease
         pa.field("ms_scope", pa.string(), nullable=False),
         pa.field("ms_acquisition_scheme", pa.string(), nullable=False),
         pa.field("ms_analyzer_family", pa.string(), nullable=False),
@@ -411,8 +622,6 @@ SAMPLES_SCHEMA: pa.Schema = pa.schema(
         pa.field("ms_rescoring_method", pa.string(), nullable=False),
         pa.field("ms_id_evidence", pa.string(), nullable=False),
         pa.field("digestion_enzyme", pa.string(), nullable=False),
-        pa.field("fractionation", pa.string(), nullable=False),
-        pa.field("n_fractions", pa.int16(), nullable=True),
         # Physical assay context
         pa.field("assay_preparation", pa.string(), nullable=False),
         pa.field("assay_mechanism", pa.string(), nullable=False),
@@ -674,8 +883,13 @@ def _check_fk_list_int_column(
     _check_fk_int_column(flat, valid_ids, label=label, allow_null=False)
 
 
-def _check_expression_profiles(root: Path, samples: pa.Table) -> None:
-    """Validate expression_profile_id, bulk_protein_profile_id FKs, provenance & species (#1778)."""
+def _check_expression_profiles(
+    root: Path,
+    samples: pa.Table,
+    *,
+    manifest: Mapping[str, Any] | None = None,
+) -> None:
+    """Validate expression FKs, quantity_type/TPM invariants, uniqueness & multi-species rules (#1778)."""
     profiles = samples["expression_profile_id"].to_pylist()
     tiers = samples["expression_match_tier"].to_pylist()
     backends = samples["expression_backend"].to_pylist()
@@ -701,7 +915,8 @@ def _check_expression_profiles(root: Path, samples: pa.Table) -> None:
     for prof, tier, backend, bp_prof, sp_raw in zip(
         profiles, tiers, backends, bulk_profiles, species_list, strict=True
     ):
-        sp_low = str(sp_raw or "").strip().lower()
+        sp_clean = str(sp_raw or "").strip()
+        sp_low = sp_clean.lower()
         is_human = sp_low in {"", "homo sapiens", "human"}
         is_mouse = sp_low in {"", "mus musculus", "mouse"}
         if bp_prof and not is_human:
@@ -730,6 +945,11 @@ def _check_expression_profiles(root: Path, samples: pa.Table) -> None:
                     f"Cross-species expression leak: mouse_rnaseq profile {prof!r} "
                     f"linked to non-mouse species_apc={sp_raw!r}"
                 )
+            if backend == "reference_rnaseq" and sp_clean and not prof.startswith(f"{sp_clean}:"):
+                raise ValueError(
+                    f"Cross-species expression leak: reference_rnaseq profile {prof!r} "
+                    f"does not match species_apc={sp_clean!r}"
+                )
             if backend == "bulk_protein":
                 need_bulk.add(prof)
             else:
@@ -752,16 +972,18 @@ def _check_expression_profiles(root: Path, samples: pa.Table) -> None:
     # Single streaming pass over expression.parquet verifying:
     # 1. All referenced RNA & bulk_protein profiles exist with matching modality.
     # 2. Zero duplicate logical keys (profile, modality, source, entity) via exact collision check.
-    # 3. RNA TPM mathematical consistency (tpm >= 0, log2_tpm == log2(tpm+1), sane 1M-scale sums
-    #    on full-transcriptome profiles to reject CAGE / mis-scaled matrices like E-MTAB-3579).
+    # 3. quantity_type allowlist & strict TPM-only population rules + 1M-scale simplex bounds
+    #    on full-transcriptome TPM/pTPM profiles (catches CAGE / mis-scaled matrices).
     import pandas as pd
 
     hash_chunks: list[np.ndarray] = []
     profile_stats: dict[tuple[str, str, str], list[float]] = {}
+    seen_sources: set[str] = set()
     expr_cols = [
         "expression_profile_id",
         "modality",
         "source_id",
+        "quantity_type",
         "gene_id",
         "gene_name",
         "transcript_id",
@@ -794,6 +1016,14 @@ def _check_expression_profiles(root: Path, samples: pa.Table) -> None:
         bdf = batch.to_pandas()
         if bdf.empty:
             continue
+        seen_sources.update(bdf["source_id"].astype(str).unique().tolist())
+        bad_qtypes = set(bdf["quantity_type"].astype(str).unique().tolist()) - (
+            EXPRESSION_QUANTITY_TYPE_VALUES
+        )
+        if bad_qtypes:
+            raise ValueError(
+                f"expression.quantity_type contains invalid value(s): {sorted(bad_qtypes)[:5]}"
+            )
         # 1. FK presence
         if need_rna or need_bulk:
             pairs = bdf[["expression_profile_id", "modality"]].drop_duplicates()
@@ -813,10 +1043,18 @@ def _check_expression_profiles(root: Path, samples: pa.Table) -> None:
             pd.util.hash_pandas_object(kdf, index=False).to_numpy(dtype=np.uint64, copy=False)
         )
 
-        # 3. RNA TPM & log2_tpm sanity
-        rna_mask = bdf["modality"].isin(["rna_gene", "rna_transcript"])
-        if rna_mask.any():
-            rdf = bdf.loc[rna_mask]
+        # 3. quantity_type <-> tpm/log2_tpm strict unit segregation & simplex bounds
+        is_tpm_qt = bdf["quantity_type"].isin(["tpm", "ptpm"])
+        if (~is_tpm_qt).any():
+            non_tpm = bdf.loc[~is_tpm_qt]
+            if non_tpm["tpm"].notna().any() or non_tpm["log2_tpm"].notna().any():
+                raise ValueError(
+                    "expression.parquet: tpm/log2_tpm must be NULL when quantity_type is not "
+                    "'tpm' or 'ptpm'"
+                )
+        rna_tpm_mask = bdf["modality"].isin(["rna_gene", "rna_transcript"]) & is_tpm_qt
+        if rna_tpm_mask.any():
+            rdf = bdf.loc[rna_tpm_mask]
             tpm_arr = rdf["tpm"].to_numpy(dtype=np.float64, copy=False)
             l2_arr = rdf["log2_tpm"].to_numpy(dtype=np.float64, copy=False)
             valid_tpm = np.isfinite(tpm_arr)
@@ -852,6 +1090,15 @@ def _check_expression_profiles(root: Path, samples: pa.Table) -> None:
             "samples.expression_profile_id / bulk_protein_profile_id: dangling bulk_protein "
             f"foreign keys {sorted(need_bulk)[:5]}"
         )
+    if manifest is not None and "expression_sources" in manifest:
+        declared_sources = manifest.get("expression_sources")
+        if not isinstance(declared_sources, dict):
+            raise ValueError("manifest.expression_sources must be a JSON object")
+        undocumented = sorted(seen_sources - set(declared_sources))
+        if undocumented:
+            raise ValueError(
+                f"manifest.expression_sources missing metadata for source_id(s): {undocumented[:5]}"
+            )
 
     # Verify global key uniqueness (exact collision check only if any 64-bit hash repeats).
     if hash_chunks:
@@ -1030,8 +1277,12 @@ def verify_release_dir(
             columns=[
                 "sample_id",
                 "mhc_ids",
+                "mhc_class",
                 "split",
                 "species_apc",
+                "source_tissue",
+                "organ_system",
+                "disease_category",
                 "expression_profile_id",
                 "expression_match_tier",
                 "expression_backend",
@@ -1043,21 +1294,29 @@ def verify_release_dir(
                 "fdr_level",
                 "processing_pathway",
                 "assay_preparation",
+                "assay_mechanism",
+                "assay_detector",
                 "delivery_mode",
                 "perturbation_mode",
+                "digestion_enzyme",
             ],
         )
-        bad_pert_mode = {
-            str(v).strip().lower()
-            for v in pc.unique(samples_tbl.column("perturbation_mode")).to_pylist()
-            if str(v or "").strip().lower() in {"false", "true", "nan", "null"}
-        }
-        if bad_pert_mode:
-            raise ValueError(
-                f"samples.perturbation_mode contains invalid boolean/null literal(s): "
-                f"{sorted(bad_pert_mode)}"
-            )
-        _check_expression_profiles(root, samples_tbl)
+        for col_name, allowed in (
+            ("mhc_class", MHC_CLASS_VALUES),
+            ("source_tissue", ANATOMICAL_TISSUE_VALUES),
+            ("organ_system", ORGAN_SYSTEM_VALUES),
+            ("disease_category", DISEASE_CATEGORY_VALUES),
+            ("perturbation_mode", PERTURBATION_MODE_VALUES),
+            ("digestion_enzyme", DIGESTION_ENZYME_VALUES),
+            ("assay_mechanism", ASSAY_MECHANISM_VALUES),
+            ("assay_detector", ASSAY_DETECTOR_VALUES),
+        ):
+            bad_vals = set(pc.unique(samples_tbl.column(col_name)).to_pylist()) - allowed
+            if bad_vals:
+                raise ValueError(
+                    f"samples.{col_name} contains invalid value(s): {sorted(bad_vals)[:5]}"
+                )
+        _check_expression_profiles(root, samples_tbl, manifest=manifest)
         sample_ids = np.sort(samples_tbl.column("sample_id").to_numpy(zero_copy_only=False))
         if len(sample_ids) > 1 and bool(np.any(sample_ids[1:] == sample_ids[:-1])):
             raise ValueError("samples.parquet: duplicate sample_id primary keys")

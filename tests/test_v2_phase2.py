@@ -1342,7 +1342,7 @@ def test_v2_alkylation_tcell_pmid_and_contrast_censoring_1757_1771(tmp_path: Pat
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 6
+    assert manifest["schema_version"] == 7
     rel = hitlist.open_release(out_dir, verify_hashes=True)
     s_df = rel.samples.to_pandas()
     qms_s = s_df[s_df["dataset_id"] == "ds_ko"]
@@ -1725,10 +1725,10 @@ def test_v2_expression_coverage_provenance_and_bulk_normalization_1778(tmp_path:
     # Jurkat KO -> Tier 2 RNA + bulk_protein_profile_id="JURKAT", synthetic_ms_library -> Tier 6, mouse -> Tier 6.
     qms_rows = {r["dataset_id"] + ":" + r["perturbation_mode"]: r for r in rel.samples.to_pylist()}
     assert (
-        qms_rows["ds_jurkat:baseline"]["expression_profile_id"],
-        qms_rows["ds_jurkat:baseline"]["expression_match_tier"],
-        qms_rows["ds_jurkat:baseline"]["expression_backend"],
-        qms_rows["ds_jurkat:baseline"]["bulk_protein_profile_id"],
+        qms_rows["ds_jurkat:none"]["expression_profile_id"],
+        qms_rows["ds_jurkat:none"]["expression_match_tier"],
+        qms_rows["ds_jurkat:none"]["expression_backend"],
+        qms_rows["ds_jurkat:none"]["bulk_protein_profile_id"],
     ) == ("JURKAT", 1, "depmap_rna", "JURKAT")
     assert (
         qms_rows["ds_jurkat:knockout"]["expression_profile_id"],
@@ -2320,7 +2320,7 @@ def test_vdjdb_paired_tcr_and_pmid_years_cache_1780_1781(
         verbose=False,
     )
     # 1 tcell + 7 distinct VDJdb rows + 55 fixed-chain library rows = 63
-    assert manifest["schema_version"] == 6
+    assert manifest["schema_version"] == 7
     assert manifest["files"]["receptor_assays.parquet"]["n_rows"] == 63
 
     rel = open_release(out_dir)
@@ -2368,8 +2368,8 @@ def test_vdjdb_paired_tcr_and_pmid_years_cache_1780_1781(
     assert s1["processing_pathway"] == "preformed_pmhc"
     assert s1["delivery_mode"] == "preformed_pmhc_multimer"
     assert s1["assay_preparation"] == "purified"
-    assert s1["assay_mechanism"] == "tetramer-sort"
-    assert s1["assay_detector"] == "flow_cytometry_sorting"
+    assert s1["assay_mechanism"] == "multimer_sort"
+    assert s1["assay_detector"] == "flow_cytometry"
 
     # 2. Endogenous antigen-expressing targets + unverified score 2 explained by cross_entry_confirmed_match
     r2_endog = by_src["vdjdb:2:score2:hash_mhci_1"]
@@ -2415,7 +2415,7 @@ def test_vdjdb_paired_tcr_and_pmid_years_cache_1780_1781(
     assert s4_umi["reference_year"] == 2019
     assert s4_umi["mhc_resolution_status"] == "resolved"
     assert s4_umi["processing_pathway"] == "preformed_pmhc"
-    assert s4_umi["assay_detector"] == "dextramer_umi_sequencing"
+    assert s4_umi["assay_detector"] == "barcoded_multimer_sequencing"
 
     # 5. Unresolved 2-digit HLA-A*02 stays in its own unresolved_excluded sample
     r5_unres = by_src["vdjdb:5:score1:hash_unres"]
@@ -2603,7 +2603,6 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
     """#1778 Phase 2: Tier-0 GEO study_rnaseq, mouse_rnaseq, rna_transcript & species guard."""
     import pyarrow as pa
 
-    from hitlist.v2.release import open_release
     from hitlist.v2.schema import SAMPLES_SCHEMA
 
     bundle = tmp_path / "bundle_1778_p2"
@@ -3040,7 +3039,7 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
         verify=True,
         verbose=False,
     )
-    rel = open_release(out_dir, verify_hashes=True)
+    rel = hitlist.open_release(out_dir, verify_hashes=True)
 
     # Verify rna_transcript rows streamed cleanly alongside rna_gene & bulk_protein.
     expr_rows = rel.expression.to_pylist()
@@ -3102,7 +3101,7 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
         by_key["ms:s_lymph_node_specific"]["expression_match_tier"],
         by_key["ms:s_lymph_node_specific"]["expression_backend"],
         by_key["ms:s_lymph_node_specific"]["perturbation_mode"],
-    ) == ("lymph node", "HPA:lymph node", 5, "hpa_tissue", "")
+    ) == ("lymph_node", "HPA:lymph node", 5, "hpa_tissue", "")
 
     # Disease organ fallback works on generic source_tissue="other", NEVER on systemic Plasma.
     assert (
@@ -3120,11 +3119,11 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
         by_key["ms:s_c1r_mono"]["expression_match_tier"],
     ) == ("C1R", 2)
 
-    # Canis lupus familiaris canonicalizes to Canis lupus; apm_perturbed="true" -> "perturbed".
+    # Canis lupus familiaris canonicalizes to Canis lupus; apm_perturbed="true" -> "other".
     assert (
         by_key["ms:s_dog_norm"]["species_apc"],
         by_key["ms:s_dog_norm"]["perturbation_mode"],
-    ) == ("Canis lupus", "perturbed")
+    ) == ("Canis lupus", "other")
 
     # Cross-species leak rejected + B6.ERAAP null normalized to Mus musculus + Mouse:spleen.
     assert (
@@ -3166,10 +3165,12 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
             pa.array(["Mouse:spleen"] * n_fake, type=pa.string()),
             pa.array(["rna_gene"] * n_fake, type=pa.string()),
             pa.array(["FAKE_CAGE"] * n_fake, type=pa.string()),
+            pa.array(["tpm"] * n_fake, type=pa.string()),
             pa.array([f"ENSMUSG{i:011d}" for i in range(n_fake)], type=pa.string()),
             pa.array([f"G{i}" for i in range(n_fake)], type=pa.string()),
             pa.array([""] * n_fake, type=pa.string()),
             pa.array([""] * n_fake, type=pa.string()),
+            pa.array([10.0] * n_fake, type=pa.float32()),
             pa.array([10.0] * n_fake, type=pa.float32()),  # sum = 50,000 << 500,000!
             pa.array([float(__import__("math").log2(11.0))] * n_fake, type=pa.float32()),
             pa.nulls(n_fake, type=pa.float32()),
@@ -3183,9 +3184,11 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
         (out_dir / "expression.parquet").stat().st_size
     )
     mf_doc["files"]["expression.parquet"]["n_rows"] = cage_expr.num_rows
+    mf_doc.setdefault("expression_sources", {})["FAKE_CAGE"] = {"quantity_type": "tpm"}
     mf_path.write_text(json.dumps(mf_doc), encoding="utf-8")
     with pytest.raises(ValueError, match="out-of-range sum\\(tpm\\)"):
         verify_release_dir(out_dir, check_hashes=False, check_foreign_keys=True)
+    mf_doc["expression_sources"].pop("FAKE_CAGE", None)
 
     # Restore clean expression.parquet before testing cross-species leak.
     pq.write_table(orig_expr, out_dir / "expression.parquet", compression="zstd")
@@ -3220,3 +3223,289 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
     mf_path.write_text(json.dumps(mf_doc), encoding="utf-8")
     with pytest.raises(ValueError, match="perturbation_mode"):
         verify_release_dir(out_dir, check_hashes=False, check_foreign_keys=True)
+
+
+def test_v2_schema_v7_vocab_multivertebrate_expression_and_insilico_filter(
+    tmp_path: Path,
+) -> None:
+    """SCHEMA_VERSION=7: controlled vocab, 5-species reference_rnaseq, ptpm, manifest & in_silico filter."""
+    from hitlist.v2.schema import SAMPLES_SCHEMA
+    from hitlist.v2.vocab import (
+        classify_disease_category,
+        normalize_assay_detector,
+        normalize_assay_mechanism,
+        normalize_capture_clone_and_locus,
+        normalize_dataset_id,
+        normalize_digestion_enzyme,
+        normalize_mhc_class_v2,
+        normalize_perturbation_mode,
+        normalize_source_tissue_and_organ,
+    )
+
+    # 1. Single-source-of-truth controlled vocabulary normalizers
+    assert normalize_dataset_id("IEDB") == "iedb"
+    assert normalize_dataset_id("VDJdb") == "vdjdb"
+    assert normalize_mhc_class_v2("MHCI") == "I"
+    assert normalize_mhc_class_v2("MHCII") == "II"
+    assert normalize_source_tissue_and_organ("pancrease") == ("pancreas", "endocrine")
+    assert normalize_source_tissue_and_organ("sinovial_fluid") == (
+        "effusion_fluid",
+        "systemic_fluid",
+    )
+    assert normalize_source_tissue_and_organ("Melanoma") == ("skin", "skin_integument")
+    assert normalize_source_tissue_and_organ("EBV-LCL") == ("blood", "hematopoietic_immune")
+    assert classify_disease_category("Aspergillosis") == "infectious_fungal"
+    assert classify_disease_category("Plasmodium falciparum malaria") == "infectious_parasitic"
+    assert classify_disease_category("Autoimmune hepatitis") == "autoimmune"
+    assert classify_disease_category("Cutaneous melanoma") == "cancer"
+    assert normalize_perturbation_mode("baseline") == "none"
+    assert normalize_perturbation_mode("drug_or_inhibitor") == "inhibitor"
+    assert normalize_perturbation_mode("false") == ""
+    assert normalize_digestion_enzyme("Trypsin/P") == "trypsin"
+    assert normalize_capture_clone_and_locus("HB-95; W6/32 (pan-HLA-I)", "") == ("W6/32", "HLA-I")
+    assert normalize_capture_clone_and_locus("L243;HB-55;Tü39", "") == ("L243;Tu39", "HLA-II")
+    assert normalize_capture_clone_and_locus("PT85A", "") == ("PT85A", "SLA-I")
+    assert normalize_capture_clone_and_locus("IL-A88", "") == ("IL-A88", "BoLA-I")
+    assert normalize_assay_mechanism("tetramer-sort") == "multimer_sort"
+    assert normalize_assay_detector("dextramer_umi_sequencing") == "barcoded_multimer_sequencing"
+
+    # 2. End-to-end v7 release: 5-species reference_rnaseq + ptpm + manifest["expression_sources"]
+    #    + in_silico NetMHC predictions excluded from processing_assays.
+    bundle = tmp_path / "bundle_v7"
+    bundle.mkdir()
+    pd.DataFrame(
+        [
+            {
+                "line_key": "HeLa",
+                "granularity": "gene",
+                "backend": "depmap_rna",
+                "source_id": "DepMap_24Q4_gene",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 31.0,
+                "log2_tpm": 5.0,
+            },
+            {
+                "line_key": "Bos taurus:spleen",
+                "granularity": "gene",
+                "backend": "reference_rnaseq",
+                "source_id": "EBI_Cattle_EMTAB2798_gene",
+                "gene_id": "ENSBTAG00000001069",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 15.0,
+                "log2_tpm": 4.0,
+            },
+            {
+                "line_key": "Gallus gallus:spleen",
+                "granularity": "gene",
+                "backend": "reference_rnaseq",
+                "source_id": "EBI_Chicken_EMTAB2797_gene",
+                "gene_id": "ENSGALG00000000001",
+                "gene_name": "BF2",
+                "transcript_id": "",
+                "tpm": 63.0,
+                "log2_tpm": 6.0,
+            },
+            {
+                "line_key": "Rattus norvegicus:spleen",
+                "granularity": "gene",
+                "backend": "reference_rnaseq",
+                "source_id": "EBI_Rat_EGEOD53960_gene",
+                "gene_id": "ENSRNOG00000000001",
+                "gene_name": "Tp53",
+                "transcript_id": "",
+                "tpm": 7.0,
+                "log2_tpm": 3.0,
+            },
+            {
+                "line_key": "Sus scrofa:spleen",
+                "granularity": "gene",
+                "backend": "reference_rnaseq",
+                "source_id": "EBI_Pig_EMTAB5895_gene",
+                "gene_id": "ENSSSCG00000000001",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 3.0,
+                "log2_tpm": 2.0,
+            },
+        ]
+    ).to_parquet(bundle / "line_expression.parquet", index=False)
+
+    pd.DataFrame(
+        [
+            {
+                "sample_id": "s_cow",
+                "study_key": "cow_study",
+                "source": "IEDB",
+                "pmid": 30000001,
+                "reference_year": 2022,
+                "host_species": "Bos taurus",
+                "mhc_species": "Bos taurus",
+                "cell_line_name": "",
+                "source_tissue": "Lymph node",
+                "disease": "Theileria parva infection",
+                "mhc_class": "MHCI",
+                "mhc_allele_set": "HLA-A*02:01",
+                "capture_clone": "IL-A88",
+            },
+            {
+                "sample_id": "s_chicken",
+                "study_key": "chicken_study",
+                "source": "IEDB",
+                "pmid": 30000002,
+                "reference_year": 2023,
+                "host_species": "Gallus gallus",
+                "mhc_species": "Gallus gallus",
+                "cell_line_name": "",
+                "source_tissue": "Blood",
+                "disease": "Healthy",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "capture_clone": "",
+            },
+            {
+                "sample_id": "s_rat",
+                "study_key": "rat_study",
+                "source": "IEDB",
+                "pmid": 30000003,
+                "reference_year": 2021,
+                "host_species": "Rattus norvegicus",
+                "mhc_species": "Rattus norvegicus",
+                "cell_line_name": "",
+                "source_tissue": "Spleen",
+                "disease": "Healthy",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "capture_clone": "",
+            },
+            {
+                "sample_id": "s_pig",
+                "study_key": "pig_study",
+                "source": "IEDB",
+                "pmid": 30000004,
+                "reference_year": 2024,
+                "host_species": "Sus scrofa",
+                "mhc_species": "Sus scrofa",
+                "cell_line_name": "",
+                "source_tissue": "PBMC",
+                "disease": "Influenza A",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "capture_clone": "PT85A",
+            },
+        ]
+    ).to_parquet(bundle / "samples.parquet", index=False)
+
+    pd.DataFrame(
+        [
+            {"sample_id": sid, "peptide": f"SLYNTVAT{c}"}
+            for sid, c in [
+                ("s_cow", "A"),
+                ("s_chicken", "C"),
+                ("s_rat", "D"),
+                ("s_pig", "E"),
+            ]
+        ]
+    ).to_parquet(bundle / "observations.parquet", index=False)
+
+    pa_path = tmp_path / "processing_assays.parquet"
+    pd.DataFrame(
+        [
+            {
+                "source_dataset": "marijt_2018_teipp_panel",
+                "pmid": 30327441,
+                "reference_year": 2018,
+                "species": "Homo sapiens",
+                "peptide": "SLYNTVATL",
+                "mhc_allele": "HLA-A*02:01",
+                "mhc_class": "I",
+                "assay_type": "in_silico_netmhc_predicted_hla_a2_ic50",
+                "assay_mechanism": "in_silico_netmhc_prediction",
+                "assay_detector": "netmhcpan",
+                "value": 12.0,
+                "unit": "nM",
+            },
+            {
+                "source_dataset": "real_tap_panel",
+                "pmid": 30327442,
+                "reference_year": 2020,
+                "species": "Homo sapiens",
+                "peptide": "GILGFVFTL",
+                "mhc_allele": "HLA-A*02:01",
+                "mhc_class": "I",
+                "assay_type": "tap_ic50",
+                "assay_mechanism": "tap_transport",
+                "assay_detector": "fluorescence",
+                "value": 25.0,
+                "unit": "nM",
+            },
+        ]
+    ).to_parquet(pa_path, index=False)
+
+    out_dir = tmp_path / "rel_v7"
+    manifest = build_v2_release(
+        out_dir,
+        bundle_dir=bundle,
+        processing_assays_path=pa_path,
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    assert manifest["schema_version"] == 7
+    assert "fractionation" not in SAMPLES_SCHEMA.names
+    assert "n_fractions" not in SAMPLES_SCHEMA.names
+    assert {
+        "DepMap_24Q4_gene",
+        "EBI_Cattle_EMTAB2798_gene",
+        "EBI_Chicken_EMTAB2797_gene",
+        "EBI_Rat_EGEOD53960_gene",
+        "EBI_Pig_EMTAB5895_gene",
+    } <= set(manifest["expression_sources"])
+    assert manifest["expression_sources"]["DepMap_24Q4_gene"]["quantity_type"] == "ptpm"
+
+    rel = hitlist.open_release(out_dir, verify_hashes=True)
+    # in_silico NetMHC row was excluded; only real TAP row survives.
+    proc_rows = rel.processing_assays().to_pylist()
+    assert len(proc_rows) == 1
+    assert proc_rows[0]["peptide"] == "GILGFVFTL"
+
+    # Check DepMap gene rows got quantity_type="ptpm" and EBI non-human rows got "tpm".
+    expr_df = rel.read_table("expression.parquet").to_pandas()
+    assert set(expr_df.loc[expr_df["source_id"] == "DepMap_24Q4_gene", "quantity_type"]) == {"ptpm"}
+    assert set(
+        expr_df.loc[expr_df["source_id"] == "EBI_Cattle_EMTAB2798_gene", "quantity_type"]
+    ) == {"tpm"}
+
+    # Check all 4 non-human vertebrate species linked cleanly to reference_rnaseq + vocab!
+    by_key = {r["sample_key"]: r for r in rel.samples.to_pylist()}
+    assert (
+        by_key["ms:s_cow"]["dataset_id"],
+        by_key["ms:s_cow"]["mhc_class"],
+        by_key["ms:s_cow"]["source_tissue"],
+        by_key["ms:s_cow"]["organ_system"],
+        by_key["ms:s_cow"]["disease_category"],
+        by_key["ms:s_cow"]["capture_clone"],
+        by_key["ms:s_cow"]["mhc_capture_locus"],
+        by_key["ms:s_cow"]["expression_profile_id"],
+        by_key["ms:s_cow"]["expression_backend"],
+    ) == (
+        "iedb",
+        "I",
+        "lymph_node",
+        "hematopoietic_immune",
+        "infectious_parasitic",
+        "IL-A88",
+        "BoLA-I",
+        "Bos taurus:spleen",
+        "reference_rnaseq",
+    )
+    assert by_key["ms:s_chicken"]["expression_profile_id"] == "Gallus gallus:spleen"
+    assert by_key["ms:s_rat"]["expression_profile_id"] == "Rattus norvegicus:spleen"
+    assert (
+        by_key["ms:s_pig"]["expression_profile_id"],
+        by_key["ms:s_pig"]["mhc_capture_locus"],
+        by_key["ms:s_pig"]["disease_category"],
+    ) == ("Sus scrofa:spleen", "SLA-I", "infectious_viral")

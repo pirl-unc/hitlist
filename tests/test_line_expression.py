@@ -2153,25 +2153,36 @@ def test_query_sample_gene_tpm_accepts_one_shot_iterables_on_links_and_samples_f
 def test_mouse_tissue_resolution_and_cross_species_isolation():
     from hitlist.curation import normalize_species
     from hitlist.line_expression import (
+        load_expression_source_metadata,
         resolve_mouse_tissue_key,
         resolve_sample_expression_anchor,
+        resolve_species_tissue_key,
     )
 
     assert normalize_species("B6.ERAAP null") == "Mus musculus"
-    assert resolve_mouse_tissue_key("blood_immune") == "Mouse:spleen"
-    assert resolve_mouse_tissue_key("Mesenteric lymph node") == "Mouse:lymph node"
-    assert resolve_mouse_tissue_key("Melanoma") == "Mouse:skin"
-    assert resolve_mouse_tissue_key("Colon") == "Mouse:colon"
-    assert resolve_mouse_tissue_key("Mouse:thymus") == "Mouse:thymus"
+    assert resolve_mouse_tissue_key("blood_immune") == "Mus musculus:spleen"
+    assert resolve_mouse_tissue_key("Mesenteric lymph node") == "Mus musculus:lymph_node"
+    assert resolve_mouse_tissue_key("Melanoma") == "Mus musculus:skin"
+    assert resolve_mouse_tissue_key("Colon") == "Mus musculus:colon"
+    assert resolve_mouse_tissue_key("Mouse:thymus") == "Mus musculus:thymus"
     assert resolve_mouse_tissue_key("nonexistent organ xyz") is None
+
+    # Generalized multi-species vertebrate tissue keys
+    assert resolve_species_tissue_key("Bos taurus", "Lymph node") == "Bos taurus:lymph_node"
+    assert resolve_species_tissue_key("Gallus gallus", "Bursa of Fabricius") == (
+        "Gallus gallus:spleen"
+    )
+    assert resolve_species_tissue_key("Sus scrofa", "PBMC") == "Sus scrofa:spleen"
+    assert resolve_species_tissue_key("Rattus norvegicus", "Liver") == "Rattus norvegicus:liver"
 
     avail = {
         ("K562", "depmap_rna"),
         ("GTEx:Whole Blood", "gtex_rnaseq"),
         ("Mouse:spleen", "mouse_rnaseq"),
         ("Mouse:colon", "mouse_rnaseq"),
+        ("Bos taurus:spleen", "reference_rnaseq"),
     }
-    # Mouse sample must resolve to Mouse:* and never borrow human K562 / GTEx.
+    # Legacy Mouse:* / mouse_rnaseq profiles stay backward-compatible when canonical keys absent.
     m_hit = resolve_sample_expression_anchor(
         "K562-like mouse splenocyte",
         lineage_tissue="blood_immune",
@@ -2193,16 +2204,34 @@ def test_mouse_tissue_resolution_and_cross_species_isolation():
     assert mc38.expression_backend == "mouse_rnaseq"
     assert mc38.expression_key == "Mouse:colon"
 
-    # Cattle (unsupported non-human species) must return Tier-6 none.
+    # Cattle resolves cleanly to reference_rnaseq when Bos taurus:* is present, and never leaks human.
     cow = resolve_sample_expression_anchor(
         "BoLA PBMC",
         lineage_tissue="blood",
         species="Bos taurus",
         available_profiles=avail,
     )
-    assert cow.expression_backend == "none"
-    assert cow.expression_key == ""
-    assert cow.expression_match_tier == 6
+    assert cow.expression_backend == "reference_rnaseq"
+    assert cow.expression_key == "Bos taurus:spleen"
+    assert cow.expression_match_tier == 5
+
+    # Unsupported species with no reference_rnaseq profile returns Tier-6 none.
+    horse = resolve_sample_expression_anchor(
+        "ELA PBMC",
+        lineage_tissue="blood",
+        species="Equus caballus",
+        available_profiles=avail,
+    )
+    assert horse.expression_backend == "none"
+    assert horse.expression_key == ""
+    assert horse.expression_match_tier == 6
+
+    # Expression source metadata dictionary covers all registered human & non-human atlases.
+    meta = load_expression_source_metadata()
+    assert meta["DepMap_24Q4_gene"]["quantity_type"] == "ptpm"
+    assert meta["DepMap_24Q4_transcript"]["quantity_type"] == "tpm"
+    assert meta["EBI_Cattle_EMTAB2798_gene"]["species"] == "Bos taurus"
+    assert meta["EBI_Pig_EMTAB5895_gene"]["species"] == "Sus scrofa"
 
 
 def test_study_rnaseq_yaml_matching_and_parsers(tmp_path):
@@ -2340,15 +2369,24 @@ def test_study_rnaseq_yaml_matching_and_parsers(tmp_path):
         is None
     )
 
-    # Test EBI mouse gene & transcript TPM parsers
+    # Test EBI multi-column gene (averaging duplicate line_keys in linear TPM) & transcript parsers
     ebi_gene = tmp_path / "E-GEOD-74747-tpms.tsv"
     ebi_gene.write_text(
-        "GeneID\tGene Name\tg7\tg9\nENSMUSG00000000001\tGnai3\t10,20,30,40,50\t5,5,5,5,5\n",
+        "GeneID\tGene Name\tg7\tg8\tg9\n"
+        "ENSMUSG00000000001\tGnai3\t10,20,30,40,50\t20,40,50,60,80\t5,5,5,5,5\n",
         encoding="utf-8",
     )
-    mg = _read_ebi_atlas_gene_tpm(ebi_gene, {"g7": "Mouse:spleen", "g9": "Mouse:thymus"})
-    assert set(mg["line_key"]) == {"Mouse:spleen", "Mouse:thymus"}
-    assert mg.loc[mg["line_key"] == "Mouse:spleen", "tpm"].iloc[0] == pytest.approx(30.0)
+    mg = _read_ebi_atlas_gene_tpm(
+        ebi_gene,
+        {
+            "g7": "Mus musculus:spleen",
+            "g8": "Mus musculus:spleen",
+            "g9": "Mus musculus:thymus",
+        },
+    )
+    assert set(mg["line_key"]) == {"Mus musculus:spleen", "Mus musculus:thymus"}
+    # Linear mean of medians (30.0 and 50.0) = 40.0
+    assert mg.loc[mg["line_key"] == "Mus musculus:spleen", "tpm"].iloc[0] == pytest.approx(40.0)
 
     ebi_tx = tmp_path / "E-GEOD-74747-transcripts-tpms.tsv"
     ebi_tx.write_text(
