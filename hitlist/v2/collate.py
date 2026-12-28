@@ -21,10 +21,13 @@ tables + ``manifest.json``) using pure PyArrow, NumPy, and ``ahocorasick-rs``.
 
 from __future__ import annotations
 
+import bz2
+import csv
 import datetime
 import gc
 import gzip
 import hashlib
+import io
 import itertools
 import json
 import math
@@ -696,36 +699,322 @@ def _build_pmid_year_map(
     return pmid_to_year
 
 
+_TRAINING_SET_OVERLAPS_YAML_PATH = (
+    Path(__file__).resolve().parent.parent / "data" / "training_set_overlaps.yaml"
+)
 _EXTERNAL_BENCHMARK_PEP_COLS: frozenset[str] = frozenset(
     {"peptide", "peptides", "sequence", "seq", "epitope", "ligand", "pep"}
 )
-_PEP_AA_RE = re.compile(r"^[ACDEFGHIKLMNPQRSTVWY]{7,30}$")
+_POSITIVE_LABEL_COLS: frozenset[str] = frozenset(
+    {"label", "hit", "is_hit", "target", "y", "bind", "positive"}
+)
+_PEP_AA_RE = re.compile(r"^[ACDEFGHIKLMNPQRSTVWY]{5,50}$")
+_CLASS2_ALLELE_RE = re.compile(
+    r"(?:^|[-*/_])(?:DR[AB]\d*|DQ[AB]\d*|DP[AB]\d*|IA[AB]?|IE[AB]?|BLB\d*|BLA\d*)",
+    re.IGNORECASE,
+)
+_DTU_BA_RE = re.compile(r"^[cf]\d+_ba(?:\.txt)?$", re.IGNORECASE)
+_DTU_EL_RE = re.compile(r"^[cf]\d+_el(?:\.txt)?$", re.IGNORECASE)
+_DTU_FINETUNE_RE = re.compile(r"^[cf]\d+_(?:iedb|cedar)(?:\.txt)?$", re.IGNORECASE)
 
 
-def _extract_peptides_from_dataframe(df: pd.DataFrame) -> set[str]:
+@lru_cache(maxsize=1)
+def load_training_set_overlap_registry() -> dict[str, dict[str, Any]]:
+    """Load the YAML-declared external predictor training-set registry (#1716)."""
+    doc = load_curation_yaml(_TRAINING_SET_OVERLAPS_YAML_PATH)
+    if not isinstance(doc, Mapping):
+        return {}
+    raw_sources = doc.get("sources")
+    if not isinstance(raw_sources, Mapping):
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for flag_name, spec in raw_sources.items():
+        if isinstance(spec, Mapping):
+            out[str(flag_name)] = dict(spec)
+    return out
+
+
+def _is_positive_label_token(raw: object) -> bool:
+    s = str(raw if raw is not None else "").strip().lower()
+    if not s or s in {"0", "0.0", "false", "no", "negative", "neg", "nan", "none", "null"}:
+        return False
+    if s in {"1", "1.0", "true", "yes", "positive", "pos"}:
+        return True
+    try:
+        v = float(s)
+        return math.isfinite(v) and v > 0.0
+    except ValueError:
+        return False
+
+
+def _extract_peptides_from_csv_stream(
+    text_stream: Iterable[str],
+    *,
+    delimiter: str = ",",
+    positive_only_if_labeled: bool = False,
+    required_mhc_class: str | None = None,
+    min_len: int | None = None,
+    max_len: int | None = None,
+) -> set[str]:
+    """Stream unique canonical AA peptides from a CSV/TSV text iterator with bounded RAM."""
+    out: set[str] = set()
+    reader = csv.reader(text_stream, delimiter=delimiter)
+    header = next(reader, None)
+    if not header:
+        return out
+    low_cols = [c.strip().lower() for c in header]
+    pep_idxs = [i for i, c in enumerate(low_cols) if c in _EXTERNAL_BENCHMARK_PEP_COLS]
+    label_idx: int | None = None
+    if positive_only_if_labeled:
+        for i, c in enumerate(low_cols):
+            if c in _POSITIVE_LABEL_COLS:
+                label_idx = i
+                break
+    cls_idx: int | None = None
+    allele_idx: int | None = None
+    req_cls = (required_mhc_class or "").strip().upper()
+    if req_cls in {"I", "II"}:
+        for i, c in enumerate(low_cols):
+            if c == "mhc_class" and cls_idx is None:
+                cls_idx = i
+            elif c in {"allele", "mhc", "hla"} and allele_idx is None:
+                allele_idx = i
+
+    if not pep_idxs:
+        # Single-column headerless peptide list fallback
+        if len(header) == 1:
+            p0 = header[0].strip().upper()
+            if (
+                _PEP_AA_RE.match(p0)
+                and (min_len is None or len(p0) >= min_len)
+                and (max_len is None or len(p0) <= max_len)
+            ):
+                out.add(p0)
+            for row in reader:
+                if row:
+                    p = row[0].strip().upper()
+                    if (
+                        _PEP_AA_RE.match(p)
+                        and (min_len is None or len(p) >= min_len)
+                        and (max_len is None or len(p) <= max_len)
+                    ):
+                        out.add(p)
+        return out
+
+    for row in reader:
+        if label_idx is not None and (
+            label_idx >= len(row) or not _is_positive_label_token(row[label_idx])
+        ):
+            continue
+        if cls_idx is not None and cls_idx < len(row):
+            row_cls = row[cls_idx].strip().upper()
+            if row_cls and row_cls != req_cls:
+                continue
+        if req_cls == "I" and allele_idx is not None and allele_idx < len(row):
+            al = row[allele_idx].strip()
+            if al and _CLASS2_ALLELE_RE.search(al):
+                continue
+        for idx in pep_idxs:
+            if idx < len(row):
+                p = row[idx].strip().upper()
+                if (
+                    p
+                    and _PEP_AA_RE.match(p)
+                    and (min_len is None or len(p) >= min_len)
+                    and (max_len is None or len(p) <= max_len)
+                ):
+                    out.add(p)
+    return out
+
+
+def _extract_peptides_from_dataframe(
+    df: pd.DataFrame, *, positive_only_if_labeled: bool = False
+) -> set[str]:
     out: set[str] = set()
     pep_cols = [c for c in df.columns if str(c).strip().lower() in _EXTERNAL_BENCHMARK_PEP_COLS]
+    if not pep_cols:
+        return out
+    sub = df
+    if positive_only_if_labeled:
+        label_cols = [c for c in df.columns if str(c).strip().lower() in _POSITIVE_LABEL_COLS]
+        if label_cols:
+            mask = df[label_cols[0]].map(_is_positive_label_token)
+            sub = df.loc[mask]
     for col in pep_cols:
-        for val in df[col].dropna().astype(str).tolist():
+        for val in sub[col].dropna().astype(str).tolist():
             p = val.strip().upper()
             if _PEP_AA_RE.match(p):
                 out.add(p)
     return out
 
 
-def _load_external_benchmark_peptides(path: Path | None) -> set[str]:
-    """Load unique peptide sequences from an external benchmark parquet/csv/tsv/zip asset (#1716)."""
+def _extract_peptides_dtu_netmhc_tar(path: Path) -> set[str]:
+    """Stream DTU NetMHCpan/NetMHCIIpan training tarballs (BA all rows; EL positive-only; IEDB/CEDAR all)."""
+    out: set[str] = set()
+
+    def _scan_lines(lines: Iterable[bytes], *, positive_only: bool) -> None:
+        for raw in lines:
+            parts = raw.decode("utf-8", errors="replace").split()
+            if not parts:
+                continue
+            pep = parts[0].strip().upper()
+            if not _PEP_AA_RE.match(pep):
+                continue
+            if positive_only and (len(parts) < 2 or not _is_positive_label_token(parts[1])):
+                continue
+            out.add(pep)
+
+    suffixes = [s.lower() for s in path.suffixes]
+    if ".tar" in suffixes or any(s in {".tgz", ".txz"} for s in suffixes):
+        with tarfile.open(path, "r:*") as tf:
+            for member in tf.getmembers():
+                if not member.isfile():
+                    continue
+                base = Path(member.name).name
+                if base.startswith("._"):
+                    continue
+                if _DTU_BA_RE.match(base) or _DTU_FINETUNE_RE.match(base):
+                    fh = tf.extractfile(member)
+                    if fh is not None:
+                        with fh:
+                            _scan_lines(fh, positive_only=False)
+                elif _DTU_EL_RE.match(base):
+                    fh = tf.extractfile(member)
+                    if fh is not None:
+                        with fh:
+                            _scan_lines(fh, positive_only=True)
+    else:
+        # Plain text/gzipped partition fallback
+        if suffixes and suffixes[-1] == ".gz":
+            with gzip.open(path, "rb") as fh:
+                _scan_lines(fh, positive_only=("_el" in path.name.lower()))
+        else:
+            with path.open("rb") as fh:
+                _scan_lines(fh, positive_only=("_el" in path.name.lower()))
+    return out
+
+
+def _extract_peptides_mhcflurry_tar(
+    path: Path,
+    members: Sequence[str] | None = None,
+    *,
+    required_mhc_class: str | None = "I",
+) -> set[str]:
+    """Stream MHCflurry ``data_curated`` or ``models_class1_presentation`` tar.bz2 training sets."""
+    out: set[str] = set()
+    wanted = {Path(m).name.lower() for m in (members or ())}
+    with tarfile.open(path, "r:*") as tf:
+        for member in tf.getmembers():
+            if not member.isfile():
+                continue
+            base = Path(member.name).name.lower()
+            if base.startswith("._"):
+                continue
+            pos_only = False
+            if wanted:
+                if base not in wanted:
+                    continue
+            else:
+                # Support passing models_class1_presentation.*.tar.bz2 directly as well
+                if base in {
+                    "affinity_predictor_train_data.csv.bz2",
+                    "curated_training_data.csv.bz2",
+                    "curated_training_data.with_mass_spec.csv.bz2",
+                    "ms.by_pmid.csv.bz2",
+                }:
+                    pos_only = False
+                elif base.startswith("processing_predictor_") and base.endswith(
+                    "_train_data.csv.bz2"
+                ):
+                    pos_only = True
+                else:
+                    continue
+            fh = tf.extractfile(member)
+            if fh is None:
+                continue
+            with fh:
+                # MHCflurry 1.x/2.x architectures strictly train on 8-15mer Class I peptides.
+                if base.endswith(".bz2"):
+                    with bz2.open(fh, "rt", encoding="utf-8", errors="replace") as txt:
+                        out |= _extract_peptides_from_csv_stream(
+                            txt,
+                            delimiter=",",
+                            positive_only_if_labeled=pos_only,
+                            required_mhc_class=required_mhc_class,
+                            min_len=8,
+                            max_len=15,
+                        )
+                elif base.endswith(".gz"):
+                    with gzip.open(fh, "rt", encoding="utf-8", errors="replace") as txt:
+                        out |= _extract_peptides_from_csv_stream(
+                            txt,
+                            delimiter=",",
+                            positive_only_if_labeled=pos_only,
+                            required_mhc_class=required_mhc_class,
+                            min_len=8,
+                            max_len=15,
+                        )
+                else:
+                    txt = io.TextIOWrapper(fh, encoding="utf-8", errors="replace")
+                    out |= _extract_peptides_from_csv_stream(
+                        txt,
+                        delimiter=",",
+                        positive_only_if_labeled=pos_only,
+                        required_mhc_class=required_mhc_class,
+                        min_len=8,
+                        max_len=15,
+                    )
+    return out
+
+
+def _extract_peptides_netmhcstabpan_txt(path: Path) -> set[str]:
+    """Stream NetMHCstabpan-1.0 ``Stability.txt`` (``HLA Pep Thalf`` whitespace rows)."""
+    out: set[str] = set()
+    with path.open("rt", encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            parts = line.split()
+            if len(parts) < 2:
+                continue
+            pep = parts[1].strip().upper()
+            if _PEP_AA_RE.match(pep):
+                out.add(pep)
+    return out
+
+
+def _load_training_set_peptides(
+    path: Path | None,
+    *,
+    parser: str = "tabular_positive_if_labeled",
+    members: Sequence[str] | None = None,
+    required_mhc_class: str | None = None,
+) -> set[str]:
+    """Load unique experimental training peptides from a predictor archive/table (#1716)."""
     if path is None or not path.is_file():
         return set()
-    suffixes = [s.lower() for s in path.suffixes]
-    out: set[str] = set()
     try:
+        if parser == "dtu_netmhc_train_tar":
+            return _extract_peptides_dtu_netmhc_tar(path)
+        if parser == "mhcflurry_curated_tar":
+            return _extract_peptides_mhcflurry_tar(
+                path, members=members, required_mhc_class=required_mhc_class or "I"
+            )
+        if parser == "netmhcstabpan_txt":
+            return _extract_peptides_netmhcstabpan_txt(path)
+        pos_only = parser == "tabular_positive_if_labeled"
+        suffixes = [s.lower() for s in path.suffixes]
+        out: set[str] = set()
         if ".parquet" in suffixes:
             avail = pq.read_schema(path).names
-            cols = [c for c in avail if c.strip().lower() in _EXTERNAL_BENCHMARK_PEP_COLS]
-            if cols:
+            want = [
+                c
+                for c in avail
+                if c.strip().lower() in _EXTERNAL_BENCHMARK_PEP_COLS
+                or (pos_only and c.strip().lower() in _POSITIVE_LABEL_COLS)
+            ]
+            if want:
                 out |= _extract_peptides_from_dataframe(
-                    pq.read_table(path, columns=cols).to_pandas()
+                    pq.read_table(path, columns=want).to_pandas(),
+                    positive_only_if_labeled=pos_only,
                 )
         elif ".tar" in suffixes or any(s in {".tgz", ".txz"} for s in suffixes):
             with tarfile.open(path, "r:*") as tf:
@@ -740,12 +1029,37 @@ def _load_external_benchmark_peptides(path: Path | None) -> set[str]:
                         continue
                     with fh:
                         if low.endswith(".parquet"):
-                            out |= _extract_peptides_from_dataframe(pd.read_parquet(fh))
-                        elif low.endswith((".csv", ".tsv", ".txt", ".csv.gz", ".tsv.gz")):
-                            sep = "\t" if ".tsv" in low else ","
-                            comp = "gzip" if low.endswith(".gz") else None
-                            df = pd.read_csv(fh, sep=sep, compression=comp, low_memory=False)
-                            out |= _extract_peptides_from_dataframe(df)
+                            out |= _extract_peptides_from_dataframe(
+                                pd.read_parquet(fh), positive_only_if_labeled=pos_only
+                            )
+                        elif low.endswith(
+                            (".csv", ".tsv", ".txt", ".csv.gz", ".tsv.gz", ".csv.bz2", ".tsv.bz2")
+                        ):
+                            sep = "\t" if (".tsv" in low or low.endswith(".txt")) else ","
+                            if low.endswith(".gz"):
+                                with gzip.open(fh, "rt", encoding="utf-8", errors="replace") as txt:
+                                    out |= _extract_peptides_from_csv_stream(
+                                        txt,
+                                        delimiter=sep,
+                                        positive_only_if_labeled=pos_only,
+                                        required_mhc_class=required_mhc_class,
+                                    )
+                            elif low.endswith(".bz2"):
+                                with bz2.open(fh, "rt", encoding="utf-8", errors="replace") as txt:
+                                    out |= _extract_peptides_from_csv_stream(
+                                        txt,
+                                        delimiter=sep,
+                                        positive_only_if_labeled=pos_only,
+                                        required_mhc_class=required_mhc_class,
+                                    )
+                            else:
+                                txt = io.TextIOWrapper(fh, encoding="utf-8", errors="replace")
+                                out |= _extract_peptides_from_csv_stream(
+                                    txt,
+                                    delimiter=sep,
+                                    positive_only_if_labeled=pos_only,
+                                    required_mhc_class=required_mhc_class,
+                                )
         elif ".zip" in suffixes:
             with zipfile.ZipFile(path) as zf:
                 for name in zf.namelist():
@@ -754,46 +1068,100 @@ def _load_external_benchmark_peptides(path: Path | None) -> set[str]:
                         continue
                     if low.endswith(".parquet"):
                         with zf.open(name) as fh:
-                            out |= _extract_peptides_from_dataframe(pd.read_parquet(fh))
+                            out |= _extract_peptides_from_dataframe(
+                                pd.read_parquet(fh), positive_only_if_labeled=pos_only
+                            )
                     elif low.endswith((".csv", ".tsv", ".txt")):
-                        sep = "\t" if low.endswith(".tsv") else ","
+                        sep = "\t" if (".tsv" in low or low.endswith(".txt")) else ","
                         with zf.open(name) as fh:
-                            df = pd.read_csv(fh, sep=sep, low_memory=False)
-                        hits = _extract_peptides_from_dataframe(df)
-                        if hits:
-                            out |= hits
-                        elif len(df.columns) == 1:
-                            for val in [str(df.columns[0]), *df.iloc[:, 0].dropna().astype(str)]:
-                                p = val.strip().upper()
-                                if _PEP_AA_RE.match(p):
-                                    out.add(p)
+                            txt = io.TextIOWrapper(fh, encoding="utf-8", errors="replace")
+                            out |= _extract_peptides_from_csv_stream(
+                                txt,
+                                delimiter=sep,
+                                positive_only_if_labeled=pos_only,
+                                required_mhc_class=required_mhc_class,
+                            )
         elif any(s in suffixes for s in (".csv", ".tsv", ".txt")):
-            sep = "\t" if ".tsv" in suffixes else ","
-            df = pd.read_csv(path, sep=sep, low_memory=False)
-            hits = _extract_peptides_from_dataframe(df)
-            if hits:
-                out |= hits
-            elif len(df.columns) == 1:
-                for val in [str(df.columns[0]), *df.iloc[:, 0].dropna().astype(str)]:
-                    p = val.strip().upper()
-                    if _PEP_AA_RE.match(p):
-                        out.add(p)
+            sep = "\t" if any(s in suffixes for s in (".tsv", ".txt")) else ","
+            if suffixes[-1] == ".gz":
+                with gzip.open(path, "rt", encoding="utf-8", errors="replace") as txt:
+                    out |= _extract_peptides_from_csv_stream(
+                        txt,
+                        delimiter=sep,
+                        positive_only_if_labeled=pos_only,
+                        required_mhc_class=required_mhc_class,
+                    )
+            elif suffixes[-1] == ".bz2":
+                with bz2.open(path, "rt", encoding="utf-8", errors="replace") as txt:
+                    out |= _extract_peptides_from_csv_stream(
+                        txt,
+                        delimiter=sep,
+                        positive_only_if_labeled=pos_only,
+                        required_mhc_class=required_mhc_class,
+                    )
+            else:
+                with path.open("rt", encoding="utf-8", errors="replace") as txt:
+                    out |= _extract_peptides_from_csv_stream(
+                        txt,
+                        delimiter=sep,
+                        positive_only_if_labeled=pos_only,
+                        required_mhc_class=required_mhc_class,
+                    )
+        return out
     except Exception:
         return set()
-    return out
 
 
-class _BenchmarkOverlapIndex:
-    """Fast peptide overlap flags derived from ``binding.parquet`` & external sets (#1716, #1740)."""
+class _TrainingSetOverlapIndex:
+    """Fast peptide overlap index against versioned external predictor training sets (#1716, #1740)."""
 
     def __init__(
         self,
         binding_path: Path | None,
         *,
-        hlapollo_path: Path | None = None,
-        mhcprime_path: Path | None = None,
+        source_paths: Mapping[str, Path | None] | None = None,
+        registry: Mapping[str, Mapping[str, Any]] | None = None,
     ) -> None:
+        reg = dict(registry) if registry is not None else load_training_set_overlap_registry()
+        resolved_paths = dict(source_paths or {})
         sets: dict[str, set[str]] = defaultdict(set)
+        source_manifest: dict[str, dict[str, Any]] = {}
+
+        # 1. Load every explicitly resolved / cached predictor training archive directly
+        #    (captures 100% of peptides, including rows deduplicated against IEDB in binding.parquet).
+        all_names = sorted(set(reg) | set(resolved_paths))
+        for flag_name in all_names:
+            spec = reg.get(flag_name, {})
+            path = resolved_paths.get(flag_name)
+            parser = str(spec.get("parser") or "tabular_positive_if_labeled")
+            members = spec.get("members")
+            member_seq = (
+                tuple(str(m) for m in members) if isinstance(members, (list, tuple)) else None
+            )
+            entry: dict[str, Any] = {
+                "predictor": str(spec.get("predictor") or flag_name),
+                "version": str(spec.get("version") or ""),
+                "mhc_class": str(spec.get("mhc_class") or ""),
+                "status": "not_fetched",
+                "n_unique_peptides": 0,
+                "path": None,
+            }
+            if path is not None and path.is_file():
+                peps = _load_training_set_peptides(
+                    path,
+                    parser=parser,
+                    members=member_seq,
+                    required_mhc_class=str(spec.get("mhc_class") or "") or None,
+                )
+                if peps:
+                    sets[flag_name].update(peps)
+                    entry["status"] = "loaded"
+                    entry["n_unique_peptides"] = len(peps)
+                    entry["path"] = str(path)
+            source_manifest[flag_name] = entry
+
+        # 2. Bundle fallback for kim2014 / netmhcstabpan_1_0 / netmhciipan_4_3 (and any custom
+        #    benchmark_partition) when the raw archive was not supplied on disk (e.g. hermetic tests).
         if binding_path is not None and binding_path.is_file():
             avail = set(pq.read_schema(binding_path).names)
             cols = [c for c in ("peptide", "source", "benchmark_partition") if c in avail]
@@ -806,24 +1174,41 @@ class _BenchmarkOverlapIndex:
                     if "benchmark_partition" in cols
                     else [""] * tbl.num_rows
                 )
+                fallback_sets: dict[str, set[str]] = defaultdict(set)
                 for pep_raw, src_raw, bp_raw in zip(peps, srcs, bparts, strict=True):
                     pep = _clean_str(pep_raw).upper()
                     if not pep:
                         continue
                     src = _clean_str(src_raw).lower()
                     bp = _clean_str(bp_raw)
-                    if src == "kim2014":
-                        sets["kim2014"].add(pep)
+                    if src == "kim2014" or bp == "kim2014_public_training":
+                        fallback_sets["kim2014"].add(pep)
                     elif src == "netmhcstabpan":
-                        sets["netmhcstabpan"].add(pep)
-                    if bp:
-                        sets[bp].add(pep)
-        hlapollo_peps = _load_external_benchmark_peptides(hlapollo_path)
-        if hlapollo_peps:
-            sets["hlapollo_mhcdb"].update(hlapollo_peps)
-        mhcprime_peps = _load_external_benchmark_peptides(mhcprime_path)
-        if mhcprime_peps:
-            sets["mhcprime_ms_train"].update(mhcprime_peps)
+                        fallback_sets["netmhcstabpan_1_0"].add(pep)
+                    elif src == "netmhciipan43_ba" or bp == "netmhciipan43_public_ba_training":
+                        fallback_sets["netmhciipan_4_3"].add(pep)
+                    elif bp:
+                        fallback_sets[bp].add(pep)
+                for flag_name, fpeps in fallback_sets.items():
+                    if not fpeps:
+                        continue
+                    if not sets.get(flag_name):
+                        sets[flag_name].update(fpeps)
+                        if flag_name in source_manifest:
+                            source_manifest[flag_name]["status"] = "bundle_fallback"
+                            source_manifest[flag_name]["n_unique_peptides"] = len(fpeps)
+                            source_manifest[flag_name]["path"] = str(binding_path)
+                        else:
+                            source_manifest[flag_name] = {
+                                "predictor": flag_name,
+                                "version": "",
+                                "mhc_class": "",
+                                "status": "bundle_fallback",
+                                "n_unique_peptides": len(fpeps),
+                                "path": str(binding_path),
+                            }
+
+        self.source_manifest: dict[str, dict[str, Any]] = source_manifest
         self._ordered: list[tuple[str, frozenset[str]]] = [
             (name, frozenset(p_set)) for name, p_set in sorted(sets.items()) if p_set
         ]
@@ -2639,7 +3024,7 @@ def _stream_bundle_mhc_ms(
     samples: SampleRegistry,
     mhc_builder: MhcCatalogBuilder,
     pmid_to_year: Mapping[int, int],
-    overlap_index: _BenchmarkOverlapIndex,
+    overlap_index: _TrainingSetOverlapIndex,
     obs_counter: itertools.count[int],
     peptides_by_species: dict[str, set[str]],
     ptm_cache: dict[tuple[str, str], str],
@@ -2946,7 +3331,7 @@ def _stream_bulk_proteomics_peptides(
     writer: _FactParquetWriter,
     samples: SampleRegistry,
     pmid_to_year: Mapping[int, int],
-    overlap_index: _BenchmarkOverlapIndex,
+    overlap_index: _TrainingSetOverlapIndex,
     obs_counter: itertools.count[int],
     peptides_by_species: dict[str, set[str]],
     ptm_cache: dict[tuple[str, str], str],
@@ -3250,7 +3635,7 @@ def _stream_quantitative_ms(
     mhc_builder: MhcCatalogBuilder,
     mhc_id_to_allele: Mapping[int, str] | None = None,
     pmid_to_year: Mapping[int, int],
-    overlap_index: _BenchmarkOverlapIndex,
+    overlap_index: _TrainingSetOverlapIndex,
     obs_counter: itertools.count[int],
     peptides_by_species: dict[str, set[str]],
     ptm_cache: dict[tuple[str, str], str],
@@ -3723,7 +4108,7 @@ def _stream_quantitative_ms(
             b["peptide_proforma"].append(pf_str)
             b["mhc_ids"].append(row_mhc)
             b["source_record_id"].append(srec_ids[i] or mids_rec[i] or f"qms:{oid}")
-            b["external_overlap_flags"].append(ov_flags[i])
+            b["training_set_overlap"].append(ov_flags[i])
             b["detected"].append(is_det)
             b["ms_id_evidence"].append(row_id_ev)
             b["ms_confidence_tier"].append(fdrs[i])
@@ -3800,7 +4185,7 @@ def _stream_quantitative_ms(
                     pa.array([""] * bn, type=pa.string()),
                     pa.array(b["mhc_ids"], type=pa.list_(pa.int32())),
                     pa.array(b["source_record_id"], type=pa.string()),
-                    pa.array(b["external_overlap_flags"], type=pa.list_(pa.string())),
+                    pa.array(b["training_set_overlap"], type=pa.list_(pa.string())),
                     pa.array(primary_flags, type=pa.bool_()),
                     pa.array(b["detected"], type=pa.bool_()),
                     pa.array([False] * bn, type=pa.bool_()),
@@ -3981,7 +4366,7 @@ def _stream_binding_to_pmhc(
     samples: SampleRegistry,
     mhc_builder: MhcCatalogBuilder,
     pmid_to_year: Mapping[int, int],
-    overlap_index: _BenchmarkOverlapIndex,
+    overlap_index: _TrainingSetOverlapIndex,
     obs_counter: itertools.count[int],
     peptides_by_species: dict[str, set[str]],
     ptm_cache: dict[tuple[str, str], str],
@@ -4322,7 +4707,7 @@ def _stream_processing_assays(
     samples: SampleRegistry,
     mhc_builder: MhcCatalogBuilder,
     pmid_to_year: Mapping[int, int],
-    overlap_index: _BenchmarkOverlapIndex,
+    overlap_index: _TrainingSetOverlapIndex,
     substrate_sha_to_pid: Mapping[tuple[str, str], int],
     obs_counter: itertools.count[int],
     peptides_by_species: dict[str, set[str]],
@@ -4637,7 +5022,7 @@ def _stream_processing_assays(
                 b_bulk["peptide"].append(pep)
                 b_bulk["peptide_proforma"].append(pf_str)
                 b_bulk["source_record_id"].append(srec)
-                b_bulk["external_overlap_flags"].append(ov_flags[i])
+                b_bulk["training_set_overlap"].append(ov_flags[i])
                 b_bulk["detected"].append(vs_low == "observed")
                 b_bulk["intensity"].append(val)
                 b_bulk["intensity_unit"].append(qunits[i])
@@ -4651,7 +5036,7 @@ def _stream_processing_assays(
                 b_rec["peptide_proforma"].append(pf_str)
                 b_rec["mhc_ids"].append(row_mhc)
                 b_rec["source_record_id"].append(srec)
-                b_rec["external_overlap_flags"].append(ov_flags[i])
+                b_rec["training_set_overlap"].append(ov_flags[i])
                 b_rec["receptor_family"].append(rec_fam or "nk")
                 # Strictly MHC coreceptors (CD8/CD4) only; primary NK receptors stay in
                 # receptor_family / receptor_gene (#1786).
@@ -4673,7 +5058,7 @@ def _stream_processing_assays(
                 b_pmhc["peptide_proforma"].append(pf_str)
                 b_pmhc["mhc_ids"].append(row_mhc)
                 b_pmhc["source_record_id"].append(srec)
-                b_pmhc["external_overlap_flags"].append(ov_flags[i])
+                b_pmhc["training_set_overlap"].append(ov_flags[i])
                 b_pmhc["endpoint"].append(pmhc_ep)
                 b_pmhc["value"].append(val)
                 b_pmhc["qualifier"].append(quals[i] or "=")
@@ -4712,7 +5097,7 @@ def _stream_processing_assays(
                 b_proc["peptide_proforma"].append(pf_str)
                 b_proc["mhc_ids"].append(row_mhc)
                 b_proc["source_record_id"].append(srec)
-                b_proc["external_overlap_flags"].append(ov_flags[i])
+                b_proc["training_set_overlap"].append(ov_flags[i])
                 b_proc["processing_stage"].append(
                     _PROCESSING_STAGE_BY_PATHWAY.get(pw, pw or "other")
                 )
@@ -4762,7 +5147,7 @@ def _stream_processing_assays(
                         pa.array([""] * m, type=pa.string()),
                         pa.array(b_pmhc["mhc_ids"], type=pa.list_(pa.int32())),
                         pa.array(b_pmhc["source_record_id"], type=pa.string()),
-                        pa.array(b_pmhc["external_overlap_flags"], type=pa.list_(pa.string())),
+                        pa.array(b_pmhc["training_set_overlap"], type=pa.list_(pa.string())),
                         pa.array(b_pmhc["endpoint"], type=pa.string()),
                         pa.array(b_pmhc["value"], type=pa.float64()),
                         pa.array(b_pmhc["qualifier"], type=pa.string()),
@@ -4788,7 +5173,7 @@ def _stream_processing_assays(
                         pa.array([""] * m, type=pa.string()),
                         pa.array([[] for _ in range(m)], type=pa.list_(pa.int32())),
                         pa.array(b_bulk["source_record_id"], type=pa.string()),
-                        pa.array(b_bulk["external_overlap_flags"], type=pa.list_(pa.string())),
+                        pa.array(b_bulk["training_set_overlap"], type=pa.list_(pa.string())),
                         pa.array([True] * m, type=pa.bool_()),
                         pa.array(b_bulk["detected"], type=pa.bool_()),
                         pa.array([False] * m, type=pa.bool_()),
@@ -4828,7 +5213,7 @@ def _stream_processing_assays(
                         pa.array([""] * m, type=pa.string()),
                         pa.array(b_proc["mhc_ids"], type=pa.list_(pa.int32())),
                         pa.array(b_proc["source_record_id"], type=pa.string()),
-                        pa.array(b_proc["external_overlap_flags"], type=pa.list_(pa.string())),
+                        pa.array(b_proc["training_set_overlap"], type=pa.list_(pa.string())),
                         pa.array(b_proc["processing_stage"], type=pa.string()),
                         pa.array(b_proc["substrate_protein_id"], type=pa.int32()),
                         pa.array(b_proc["precursor_peptide"], type=pa.string()),
@@ -4857,7 +5242,7 @@ def _stream_processing_assays(
                         pa.array([""] * m, type=pa.string()),
                         pa.array(b_rec["mhc_ids"], type=pa.list_(pa.int32())),
                         pa.array(b_rec["source_record_id"], type=pa.string()),
-                        pa.array(b_rec["external_overlap_flags"], type=pa.list_(pa.string())),
+                        pa.array(b_rec["training_set_overlap"], type=pa.list_(pa.string())),
                         pa.array(b_rec["receptor_family"], type=pa.string()),
                         pa.array(b_rec["coreceptor"], type=pa.string()),
                         pa.array(b_rec["receptor_gene"], type=pa.string()),
@@ -4900,7 +5285,7 @@ def _stream_tcell_to_receptor(
     samples: SampleRegistry,
     mhc_builder: MhcCatalogBuilder,
     pmid_to_year: Mapping[int, int],
-    overlap_index: _BenchmarkOverlapIndex,
+    overlap_index: _TrainingSetOverlapIndex,
     obs_counter: itertools.count[int],
     peptides_by_species: dict[str, set[str]],
     ptm_cache: dict[tuple[str, str], str],
@@ -6038,7 +6423,7 @@ def _stream_vdjdb_to_receptor(
     samples: SampleRegistry,
     mhc_builder: MhcCatalogBuilder,
     pmid_to_year: Mapping[int, int],
-    overlap_index: _BenchmarkOverlapIndex,
+    overlap_index: _TrainingSetOverlapIndex,
     obs_counter: itertools.count[int],
     peptides_by_species: dict[str, set[str]],
     ptm_cache: dict[tuple[str, str], str],
@@ -6772,6 +7157,7 @@ def build_v2_release(
     tcr_germline_path: Path | str | None = None,
     pmid_years_path: Path | str | None = None,
     structural_registers_path: Path | str | None = None,
+    training_set_overlaps: Mapping[str, Path | str] | None = None,
     hlapollo_path: Path | str | None = None,
     mhcprime_path: Path | str | None = None,
     proteome_sources: Sequence[ProteomeSourceSpec] | None = None,
@@ -6866,13 +7252,32 @@ def build_v2_release(
     else:
         resolved_structural = Path(structural_registers_path)
 
-    resolved_hlapollo: Path | None = Path(hlapollo_path) if hlapollo_path is not None else None
-    if resolved_hlapollo is None and bundle_dir is None:
-        resolved_hlapollo = _registered_asset_path("hlapollo_mhcdb")
-
-    resolved_mhcprime: Path | None = Path(mhcprime_path) if mhcprime_path is not None else None
-    if resolved_mhcprime is None and bundle_dir is None:
-        resolved_mhcprime = _registered_asset_path("mhcprime_ms_train")
+    overlap_registry = load_training_set_overlap_registry()
+    resolved_overlap_paths: dict[str, Path | None] = {}
+    if bundle_dir is None:
+        ddir = _downloads.data_dir()
+        for flag_name, spec in overlap_registry.items():
+            cand_path: Path | None = None
+            ds_key = spec.get("dataset_key")
+            if ds_key:
+                cand_path = _registered_asset_path(str(ds_key))
+            if cand_path is None:
+                rel_fname = spec.get("filename")
+                if rel_fname:
+                    cand = ddir / str(rel_fname)
+                    if cand.is_file():
+                        cand_path = cand
+            resolved_overlap_paths[flag_name] = cand_path
+    if hlapollo_path is not None:
+        resolved_overlap_paths["hlapollo"] = Path(hlapollo_path)
+    if mhcprime_path is not None:
+        resolved_overlap_paths["mhcprime"] = Path(mhcprime_path)
+    if training_set_overlaps is not None:
+        for flag_name, raw_p in training_set_overlaps.items():
+            key = str(flag_name).strip()
+            if not key:
+                continue
+            resolved_overlap_paths[key] = Path(raw_p) if str(raw_p).strip() else None
 
     # 1. Pre-resolve MHC catalog once across all sources, plus curated PDB structural registers.
     ts = time.perf_counter()
@@ -6925,11 +7330,18 @@ def build_v2_release(
         binding_path = (
             (resolved_bundle / "binding.parquet") if resolved_bundle is not None else None
         )
-        overlap_index = _BenchmarkOverlapIndex(
+        overlap_index = _TrainingSetOverlapIndex(
             binding_path,
-            hlapollo_path=resolved_hlapollo,
-            mhcprime_path=resolved_mhcprime,
+            source_paths=resolved_overlap_paths,
+            registry=overlap_registry,
         )
+        loaded_ov = [
+            f"{k}={v['n_unique_peptides']:,}"
+            for k, v in sorted(overlap_index.source_manifest.items())
+            if v.get("status") != "not_fetched"
+        ]
+        if loaded_ov:
+            _log(f"training_set_overlap sources: {', '.join(loaded_ov)}")
         samples = SampleRegistry(
             available_rna_profiles=available_rna_profiles,
             bulk_protein_profiles=bulk_protein_profiles,
@@ -7309,6 +7721,7 @@ def build_v2_release(
             "split_fractions": list(split_fractions),
             "ensembl_releases": [int(r) for r in ensembl_releases],
             "expression_sources": expr_sources_manifest,
+            "training_set_overlap_sources": overlap_index.source_manifest,
             "sources": {
                 "bundle_dir": str(resolved_bundle) if resolved_bundle is not None else None,
                 "quantitative_ms_path": str(resolved_qms) if resolved_qms is not None else None,
@@ -7330,12 +7743,6 @@ def build_v2_release(
                 ),
                 "structural_registers_path": (
                     str(resolved_structural) if resolved_structural is not None else None
-                ),
-                "hlapollo_path": (
-                    str(resolved_hlapollo) if resolved_hlapollo is not None else None
-                ),
-                "mhcprime_path": (
-                    str(resolved_mhcprime) if resolved_mhcprime is not None else None
                 ),
             },
             "timings_seconds": timings,

@@ -48,7 +48,7 @@ import pyarrow.parquet as pq
 pc: Any = _pa_compute
 
 FORMAT_NAME: str = "hitlist-release-v2"
-SCHEMA_VERSION: int = 8
+SCHEMA_VERSION: int = 9
 
 _BASE_DIMENSION_TABLES_V1_TO_V7: tuple[str, ...] = (
     "mhc.parquet",
@@ -667,7 +667,7 @@ _COMMON_OBS_FIELDS: tuple[pa.Field, ...] = (
     # Nullable override: null => inherit samples.mhc_ids[sample_id].
     pa.field("mhc_ids", pa.list_(pa.int32()), nullable=True),
     pa.field("source_record_id", pa.string(), nullable=False),
-    pa.field("external_overlap_flags", pa.list_(pa.string()), nullable=False),
+    pa.field("training_set_overlap", pa.list_(pa.string()), nullable=False),
 )
 
 #: Identical schema shared by ``mhc_ms_peptides.parquet`` and ``bulk_ms_peptides.parquet``.
@@ -1322,6 +1322,19 @@ def verify_release_dir(
             f"Unexpected schema_version {manifest.get('schema_version')!r}; "
             f"expected {SCHEMA_VERSION}"
         )
+    tso_sources = manifest.get("training_set_overlap_sources")
+    if tso_sources is not None:
+        if not isinstance(tso_sources, dict):
+            raise ValueError("manifest.json: training_set_overlap_sources must be a mapping")
+        for key, entry in tso_sources.items():
+            if not isinstance(entry, dict) or entry.get("status") not in {
+                "loaded",
+                "bundle_fallback",
+                "not_fetched",
+            }:
+                raise ValueError(
+                    f"manifest.json: invalid training_set_overlap_sources[{key!r}] entry"
+                )
 
     files_meta = manifest.get("files") or {}
     row_counts: dict[str, int] = {}

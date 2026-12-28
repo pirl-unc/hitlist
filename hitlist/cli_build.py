@@ -366,6 +366,16 @@ def _data_build_release(args: argparse.Namespace) -> None:
     from .v2.collate import build_v2_release
 
     ensembl_rels = tuple(int(r) for r in args.ensembl_release) if args.ensembl_release else (112,)
+    overlap_overrides: dict[str, str] | None = None
+    if args.training_set_overlap:
+        overlap_overrides = {}
+        for spec in args.training_set_overlap:
+            if "=" not in spec:
+                raise SystemExit(
+                    f"--training-set-overlap must be NAME=PATH (e.g. netmhcpan_4_2=/path/to/archive), got {spec!r}"
+                )
+            k, v = spec.split("=", 1)
+            overlap_overrides[k.strip()] = v.strip()
     manifest = build_v2_release(
         args.output_dir,
         bundle_dir=args.bundle_dir,
@@ -375,6 +385,7 @@ def _data_build_release(args: argparse.Namespace) -> None:
         vdjdb_path=args.vdjdb_path,
         tcr_germline_path=args.tcr_germline_path,
         pmid_years_path=args.pmid_years_path,
+        training_set_overlaps=overlap_overrides,
         ensembl_releases=ensembl_rels,
         max_workers=args.max_workers,
         verify=not args.no_verify,
@@ -430,6 +441,16 @@ def _add_build_release_args(p: argparse.ArgumentParser) -> None:
         "--pmid-years-path",
         default=None,
         help="Path to cached PMID->publication year JSON (default: <data_dir>/pmid_years.json when present)",
+    )
+    p.add_argument(
+        "--training-set-overlap",
+        action="append",
+        default=[],
+        metavar="NAME=PATH",
+        help=(
+            "Override or add an external predictor training-set archive for training_set_overlap "
+            "flagging (repeatable, e.g. netmhcpan_4_2=/path/to/NetMHCpan_train.tar.gz)"
+        ),
     )
     p.add_argument(
         "--ensembl-release",

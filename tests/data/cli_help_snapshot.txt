@@ -435,6 +435,7 @@ usage: hitlist build release [-h] --output-dir OUTPUT_DIR [--bundle-dir BUNDLE_D
                              [--tcell-path TCELL_PATH] [--vdjdb-path VDJDB_PATH]
                              [--tcr-germline-path TCR_GERMLINE_PATH]
                              [--pmid-years-path PMID_YEARS_PATH]
+                             [--training-set-overlap NAME=PATH]
                              [--ensembl-release ENSEMBL_RELEASE] [--max-workers MAX_WORKERS]
                              [--no-verify]
 
@@ -463,6 +464,10 @@ options:
   --pmid-years-path PMID_YEARS_PATH
                         Path to cached PMID->publication year JSON (default:
                         <data_dir>/pmid_years.json when present)
+  --training-set-overlap NAME=PATH
+                        Override or add an external predictor training-set archive for
+                        training_set_overlap flagging (repeatable, e.g.
+                        netmhcpan_4_2=/path/to/NetMHCpan_train.tar.gz)
   --ensembl-release ENSEMBL_RELEASE
                         Ensembl release(s) to include in content-deduplicated proteins.parquet
                         (repeatable; default: 112)
