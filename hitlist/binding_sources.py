@@ -890,6 +890,8 @@ def _build_binding_row(
     source_sha256: str,
     pinned_verified: bool,
     source_line_number: int,
+    is_mutant_mhc: bool = False,
+    reported_mhc_construct: str | None = None,
 ) -> dict[str, Any]:
     annot = resolve_mhc_annotation(mhc_restriction, mhc_class_hint, mhc_species_hint)
     annot_fields = annot.as_record_fields()
@@ -940,6 +942,11 @@ def _build_binding_row(
         qualitative_measurement="Positive",
     )
     val_str = f"{quantitative_value:g}"
+    rep_construct = (
+        str(reported_mhc_construct).strip()
+        if reported_mhc_construct is not None and str(reported_mhc_construct).strip()
+        else mhc_restriction
+    )
     row: dict[str, Any] = {
         "evidence_row_id": evidence_row_id,
         "source": source,
@@ -949,9 +956,11 @@ def _build_binding_row(
         "is_modified_peptide": bool(is_mod),
         "is_non_peptide_ligand": bool(is_non_peptide_ligand(peptide)),
         "mhc_restriction": mhc_res,
-        "reported_mhc_construct": mhc_restriction,
-        "construct_resolution_status": "resolved_canonical_mhc",
-        "is_mutant_mhc": False,
+        "reported_mhc_construct": rep_construct,
+        "construct_resolution_status": (
+            "resolved_mutant_mhc" if is_mutant_mhc else "resolved_canonical_mhc"
+        ),
+        "is_mutant_mhc": bool(is_mutant_mhc),
         "mhc_class": mhc_cls,
         "mhc_class_reported": mhc_class_hint,
         "mhc_class_source": annot_fields["mhc_class_source"],
@@ -1181,19 +1190,44 @@ def scan_jappe_2020_thermostability(
     return df_out
 
 
+def _clean_nonempty_token(value: object) -> str:
+    """Return stripped non-missing string token, mapping None/NaN/'nan' to ''."""
+    if value is None:
+        return ""
+    try:
+        if bool(pd.isna(value)):
+            return ""
+    except (TypeError, ValueError):
+        pass
+    s = str(value).strip()
+    if s.casefold() in {"", "nan", "none", "<na>"}:
+        return ""
+    return s
+
+
+def _convert_time_to_minutes(val: float, raw_unit: str) -> float:
+    u = raw_unit.strip().casefold()
+    if u in {"h", "hr", "hrs", "hour", "hours"}:
+        return val * 60.0
+    if u in {"s", "sec", "secs", "second", "seconds"}:
+        return val / 60.0
+    return val
+
+
 def expand_stability_comparator_arms(
     binding_df: pd.DataFrame,
     *,
     contract_path: Path | None = None,
 ) -> pd.DataFrame:
-    """Idempotently expand verified paired +HLA-DM comparator arms from IEDB comments (#1242, #1709).
+    """Idempotently expand verified paired comparator arms from IEDB comments (#1242, #1709, #1783).
 
     For declarative contracts under ``stability_comparator_arms`` in
-    ``hitlist/data/binding_sources.yaml`` (starting with PMID 22966084 /
-    PMC3466378 Table II, 87 paired ``+1.0 uM HLA-DM`` half-lives), emits one
-    explicit ``+HLA-DM`` stability record per verified intrinsic row while
-    leaving the primary intrinsic row unmodified and skipping any arm already
-    present in ``binding_df``.
+    ``hitlist/data/binding_sources.yaml`` (such as PMID 22966084 / PMC3466378
+    Table II 87 paired ``+1.0 uM HLA-DM`` half-lives, PMID 25413013 ``+HLA-DM``
+    pairs, and PMID 15766274 / 16464085 paired pH 5.5 vs 7.3 arms), emits one
+    explicit comparator stability record per verified primary row while leaving
+    the primary row unmodified and skipping any arm already present in
+    ``binding_df``.
     """
     if binding_df.empty:
         return binding_df
@@ -1208,7 +1242,17 @@ def expand_stability_comparator_arms(
 
     existing_ids: set[str] = set()
     if "evidence_row_id" in binding_df.columns:
-        existing_ids = set(binding_df["evidence_row_id"].astype("string").fillna("").tolist())
+        existing_ids.update(
+            tok
+            for tok in (_clean_nonempty_token(v) for v in binding_df["evidence_row_id"].tolist())
+            if tok
+        )
+    if "assay_iri" in binding_df.columns:
+        existing_ids.update(
+            tok
+            for tok in (_clean_nonempty_token(v) for v in binding_df["assay_iri"].tolist())
+            if tok
+        )
 
     pmid_num = (
         pd.to_numeric(binding_df["pmid"], errors="coerce")
@@ -1230,6 +1274,11 @@ def expand_stability_comparator_arms(
         if "assay_location_in_reference" in binding_df.columns
         else pd.Series("", index=binding_df.index, dtype="string")
     )
+    srcs = (
+        binding_df["source"].astype("string").fillna("").str.strip().str.casefold()
+        if "source" in binding_df.columns
+        else pd.Series("iedb", index=binding_df.index, dtype="string")
+    )
     comments = binding_df["assay_comments"].astype("string").fillna("")
 
     new_rows: list[dict[str, Any]] = []
@@ -1239,16 +1288,30 @@ def expand_stability_comparator_arms(
         exp_resp = str(spec.get("expected_response_measured") or "half life").strip().casefold()
         exp_locs = {str(x).strip() for x in (spec.get("expected_intrinsic_locations") or ())}
         pat = re.compile(str(spec["comment_pattern"]), re.IGNORECASE)
-        conc_um = float(spec["emitted_catalyst_conc_um"])
-        ph = float(spec["emitted_assay_ph"])
-        temp_c = float(spec["emitted_assay_temperature_c"])
-        salt_mm = float(spec["emitted_salt_mm"])
+        arm_suffix = str(spec.get("arm_suffix") or "hla_dm_arm").strip()
+        catalyst_ctx = str(spec.get("emitted_catalyst_context") or "hla_dm").strip()
+        conc_um = (
+            float(spec["emitted_catalyst_conc_um"])
+            if spec.get("emitted_catalyst_conc_um") is not None
+            else None
+        )
+        ph = float(spec["emitted_assay_ph"]) if spec.get("emitted_assay_ph") is not None else None
+        temp_c = (
+            float(spec["emitted_assay_temperature_c"])
+            if spec.get("emitted_assay_temperature_c") is not None
+            else None
+        )
+        salt_mm = (
+            float(spec["emitted_salt_mm"]) if spec.get("emitted_salt_mm") is not None else None
+        )
         locator = str(spec["source_locator"])
         unit = str(spec.get("expected_measurement_unit") or "min")
 
         mask = (
-            pmid_num.eq(float(target_pmid)) | (target_ref != "" and refs.eq(target_ref))
-        ) & resps.eq(exp_resp)
+            (pmid_num.eq(float(target_pmid)) | (target_ref != "" and refs.eq(target_ref)))
+            & resps.eq(exp_resp)
+            & srcs.ne("iedb_comparator_arm")
+        )
         if exp_locs and "assay_location_in_reference" in binding_df.columns:
             mask = mask & (locs.isin(exp_locs) | locs.eq(""))
         if not mask.any():
@@ -1260,26 +1323,44 @@ def expand_stability_comparator_arms(
             match = pat.search(comment_text)
             if match is None:
                 continue
-            dm_val = float(match.group("value"))
+            gd = match.groupdict()
+            raw_val_tok = gd.get("value") or gd.get("value2")
+            if not raw_val_tok:
+                continue
+            dm_val = float(raw_val_tok)
             if not math.isfinite(dm_val) or dm_val <= 0.0:
                 continue
-            orig_id = str(
-                src_row.get("evidence_row_id") or src_row.get("assay_iri") or f"{arm_name}:{pos}"
-            ).strip()
-            arm_row_id = f"{orig_id}:hla_dm_arm"
-            if arm_row_id in existing_ids:
+            raw_unit_tok = gd.get("unit") or gd.get("unit2") or unit
+            if unit == "min":
+                dm_val = _convert_time_to_minutes(dm_val, raw_unit_tok)
+            raw_ineq = str(gd.get("ineq") or "=").strip()
+            emitted_ineq = (
+                ">" if raw_ineq in {">", ">>"} else ("<" if raw_ineq in {"<", "<<"} else raw_ineq)
+            )
+
+            orig_id = (
+                _clean_nonempty_token(src_row.get("evidence_row_id"))
+                or _clean_nonempty_token(src_row.get("assay_iri"))
+                or _clean_nonempty_token(src_row.get("provenance_id"))
+                or f"{arm_name}:{pos}"
+            )
+            orig_iri = _clean_nonempty_token(src_row.get("assay_iri"))
+            arm_row_id = f"{orig_id}:{arm_suffix}"
+            arm_iri = f"{orig_iri}#{arm_suffix}" if orig_iri else ""
+            if arm_row_id in existing_ids or (arm_iri and arm_iri in existing_ids):
                 continue
             existing_ids.add(arm_row_id)
+            if arm_iri:
+                existing_ids.add(arm_iri)
+
             row_dict: dict[str, Any] = {str(k): v for k, v in src_row.to_dict().items()}
-            orig_val_str = str(
-                src_row.get("quantitative_measurement") or src_row.get("quantitative_value") or ""
-            ).strip()
+            orig_val_str = _clean_nonempty_token(
+                src_row.get("quantitative_measurement")
+            ) or _clean_nonempty_token(src_row.get("quantitative_value"))
             row_dict["evidence_row_id"] = arm_row_id
             row_dict["source"] = "iedb_comparator_arm"
             if "assay_iri" in row_dict:
-                row_dict["assay_iri"] = (
-                    f"{src_row.get('assay_iri', '')}#hla_dm_arm" if src_row.get("assay_iri") else ""
-                )
+                row_dict["assay_iri"] = arm_iri
             if "quantitative_measurement" in row_dict:
                 row_dict["quantitative_measurement"] = f"{dm_val:g}"
             if "quantitative_value" in row_dict:
@@ -1287,16 +1368,40 @@ def expand_stability_comparator_arms(
             if "measurement_units" in row_dict:
                 row_dict["measurement_units"] = unit
             if "measurement_inequality" in row_dict:
-                row_dict["measurement_inequality"] = "="
+                row_dict["measurement_inequality"] = emitted_ineq
             if "assay_location_in_reference" in row_dict:
                 row_dict["assay_location_in_reference"] = locator
-            row_dict["assay_comments"] = (
-                f"Paired {conc_um:g} uM HLA-DM catalyzed dissociation half-life (t1/2DM) "
-                f"measured in the presence of {conc_um:g} uM HLA-DM at pH {ph:g}, {temp_c:g} °C, "
-                f"{salt_mm:g} mM NaCl ({locator}); paired intrinsic t1/2in = {orig_val_str} {unit}."
-            )
-            if row_dict.get("provenance_id"):
-                row_dict["provenance_id"] = f"{row_dict['provenance_id']}:hla_dm_arm"
+
+            cond_parts: list[str] = []
+            if catalyst_ctx == "hla_dm":
+                if conc_um is not None:
+                    cond_parts.append(f"in the presence of {conc_um:g} uM HLA-DM")
+                else:
+                    cond_parts.append("in the presence of HLA-DM")
+            elif catalyst_ctx == "none":
+                cond_parts.append("without HLA-DM")
+            if ph is not None:
+                cond_parts.append(f"at pH {ph:g}")
+            if temp_c is not None:
+                cond_parts.append(f"{temp_c:g} °C")
+            if salt_mm is not None:
+                cond_parts.append(f"{salt_mm:g} mM NaCl")
+            cond_clause = ", ".join(cond_parts)
+            if catalyst_ctx == "hla_dm":
+                conc_prefix = f"{conc_um:g} uM " if conc_um is not None else ""
+                row_dict["assay_comments"] = (
+                    f"Paired {conc_prefix}HLA-DM catalyzed dissociation half-life (t1/2DM) "
+                    f"measured {cond_clause} ({locator}); paired intrinsic t1/2in = "
+                    f"{orig_val_str} {unit}."
+                )
+            else:
+                row_dict["assay_comments"] = (
+                    f"Paired comparator-condition dissociation half-life measured "
+                    f"{cond_clause} ({locator}); paired primary t1/2 = {orig_val_str} {unit}."
+                )
+            orig_prov = _clean_nonempty_token(row_dict.get("provenance_id"))
+            if orig_prov:
+                row_dict["provenance_id"] = f"{orig_prov}:{arm_suffix}"
             new_rows.append(row_dict)
 
     if not new_rows:
@@ -1326,7 +1431,7 @@ def load_pmc_open_stability_tables(
     contract_path: Path | None = None,
     provenance=None,
 ) -> pd.DataFrame:
-    """Load CC-BY 4.0 PMC open-access stability tables declared in binding_sources.yaml (#1709)."""
+    """Load CC-BY 4.0 PMC open-access stability tables declared in binding_sources.yaml (#1709, #1783)."""
     contract = external_binding_sources_contract(
         CONTRACT_PATH if contract_path is None else contract_path
     )
@@ -1350,23 +1455,56 @@ def load_pmc_open_stability_tables(
         mhc_cls = str(spec["mhc_class"])
         mhc_sp = str(spec["mhc_species"])
         default_allele = str(spec.get("mhc_restriction") or "")
-        resp = str(spec["response_measured"])
-        unit = str(spec["measurement_units"])
-        method = str(spec["assay_method"])
-        base_comment = str(spec.get("assay_comments") or "")
-        if not base_comment:
-            parts = [f"Open-access CC-BY 4.0 table ({locator})"]
-            if spec.get("assay_ph") is not None:
-                parts.append(f"pH {spec['assay_ph']}")
-            if spec.get("assay_temperature_c") is not None:
-                parts.append(f"{spec['assay_temperature_c']} °C")
-            if spec.get("catalyst_context") == "none":
+        default_resp = str(spec["response_measured"])
+        default_unit = str(spec["measurement_units"])
+        default_method = str(spec["assay_method"])
+        default_comment = str(spec.get("assay_comments") or "")
+
+        def _format_comment(
+            raw_comment: str,
+            *,
+            ph_val: float | int | None,
+            temp_val: float | int | None,
+            salt_val: float | int | None,
+            cat_val: object,
+            cat_conc: float | int | None,
+            loc_str: str,
+        ) -> str:
+            if raw_comment:
+                return raw_comment
+            parts = [f"Open-access CC-BY 4.0 table ({loc_str})"]
+            if ph_val is not None:
+                parts.append(f"pH {ph_val}")
+            if temp_val is not None:
+                parts.append(f"{temp_val} °C")
+            if salt_val is not None:
+                parts.append(f"{float(salt_val):g} mM NaCl")
+            if cat_val == "none":
                 parts.append("without HLA-DM")
-            base_comment = "; ".join(parts) + "."
+            elif cat_val == "hla_dm":
+                if cat_conc is not None:
+                    parts.append(f"in the presence of {float(cat_conc):g} uM HLA-DM")
+                else:
+                    parts.append("in the presence of HLA-DM")
+            return "; ".join(parts) + "."
 
         for idx, row_spec in enumerate(spec.get("rows") or (), start=1):
             rec_id = str(row_spec["source_record_id"])
             allele = str(row_spec.get("mhc_restriction") or default_allele)
+            is_mut = bool(row_spec.get("is_mutant_mhc", spec.get("is_mutant_mhc", False)))
+            rep_construct = row_spec.get("reported_mhc_construct") or allele
+            resp = str(row_spec.get("response_measured") or default_resp)
+            unit = str(row_spec.get("measurement_units") or default_unit)
+            method = str(row_spec.get("assay_method") or default_method)
+            row_comment = _format_comment(
+                str(row_spec.get("assay_comments") or default_comment),
+                ph_val=row_spec.get("assay_ph", spec.get("assay_ph")),
+                temp_val=row_spec.get("assay_temperature_c", spec.get("assay_temperature_c")),
+                salt_val=row_spec.get("salt_mm", spec.get("salt_mm")),
+                cat_val=row_spec.get("catalyst_context", spec.get("catalyst_context")),
+                cat_conc=row_spec.get("catalyst_conc_um", spec.get("catalyst_conc_um")),
+                loc_str=locator,
+            )
             rec = _build_binding_row(
                 source="pmc_open_stability",
                 evidence_row_id=rec_id,
@@ -1380,7 +1518,7 @@ def load_pmc_open_stability_tables(
                 measurement_units=unit,
                 measurement_inequality=str(row_spec.get("measurement_inequality") or "="),
                 assay_method=method,
-                assay_comments=base_comment,
+                assay_comments=row_comment,
                 assay_location=locator,
                 pmid=pmid,
                 reference_iri=ref_iri,
@@ -1391,6 +1529,8 @@ def load_pmc_open_stability_tables(
                 source_sha256="",
                 pinned_verified=True,
                 source_line_number=idx,
+                is_mutant_mhc=is_mut,
+                reported_mhc_construct=str(rep_construct),
             )
             records.append(rec)
 

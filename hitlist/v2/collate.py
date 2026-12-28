@@ -54,6 +54,7 @@ import pyarrow.parquet as pq
 
 from .. import dataset as _dataset
 from .. import downloads as _downloads
+from ..binding_assay_context import review_binding_targets, review_binding_units
 from ..curation import (
     canonical_binomial_species,
     load_ms_acquisition,
@@ -70,6 +71,10 @@ from ..line_expression import (
 from ..lineage import attach_lineage, load_lineage
 from ..peptide_modifications import normalize_peptide_ptms
 from ..proteome import DEFAULT_FLANK
+from ..stability_context import (
+    attach_physical_assay_covariates,
+    extract_biophysical_covariates,
+)
 from ..tcell_immunogenicity import classify_antigen_origin
 from ..training_export import (
     MS_TEN_AXIS_COLUMNS,
@@ -404,6 +409,26 @@ class _PaContrastRow(NamedTuple):
     value_status: str
     log2_fc_vs_control: float | None
     q_value: float | None
+
+
+class _PmhcContrastRow(NamedTuple):
+    study_key: str
+    obs_id: int
+    sample_id: int
+    mhc_ids: list[int]
+    peptide: str
+    peptide_proforma: str
+    endpoint: str
+    unit: str
+    ph_round: float | None
+    temp_round: float | None
+    is_plus_dm: bool
+    condition_label: str
+    value: float
+    qualifier: str
+
+
+_ContrastRecord = _QmsContrastRow | _PaContrastRow | _PmhcContrastRow
 
 
 def _resolve_proforma_cached(
@@ -3229,7 +3254,7 @@ def _stream_quantitative_ms(
     obs_counter: itertools.count[int],
     peptides_by_species: dict[str, set[str]],
     ptm_cache: dict[tuple[str, str], str],
-    contrast_records: list[_QmsContrastRow | _PaContrastRow],
+    contrast_records: list[_ContrastRecord],
 ) -> tuple[int, int]:
     """Stream 100% of ``quantitative_ms.parquet`` into ``mhc_ms_peptides`` and ``bulk_ms_peptides``."""
     if qms_path is None or not qms_path.is_file():
@@ -3809,21 +3834,94 @@ def _stream_quantitative_ms(
     return n_mhc_out, n_bulk_out
 
 
+_STABILITY_RM_HINT_RE = re.compile(
+    r"half\s*life|temperature|off\s*rate|on\s*rate|dissociation\s*rate|association\s*rate|sds",
+    re.IGNORECASE,
+)
+_DM_COMMENT_HINT_RE = re.compile(r"\b(?:hla-?dm|h2-?dm|\bdm\b|hla-?do|tapbpr|tapasin)\b", re.I)
+
+
+def _catalyst_to_machinery(catalyst_context: str, mhc_class: str) -> tuple[str, str]:
+    """Map biophysical ``catalyst_context`` to ``(active_machinery, absent_machinery)``."""
+    ctx = catalyst_context.strip().lower()
+    if ctx == "hla_dm":
+        return "HLA-DM", ""
+    if ctx == "hla_dm_do":
+        return "HLA-DM;HLA-DO", ""
+    if ctx == "tapbpr":
+        return "TAPBPR", ""
+    if ctx == "tapasin":
+        return "TAPBP", ""
+    if ctx == "none" and mhc_class == "II":
+        return "", "HLA-DM"
+    return "", ""
+
+
 def _map_binding_endpoint(
     response_measured: str,
     raw_unit: str,
     quant_val: float | None,
     qual_val: str,
     source: str,
+    *,
+    measured_complex_target: str = "",
+    reviewed_unit_status: str = "",
 ) -> tuple[str, float | None, str, str]:
     """Normalize binding.parquet row into ``(endpoint, value, unit, unit_review_status)``."""
     rm = response_measured.strip().lower()
     u = raw_unit.strip()
+    u_low = u.lower()
+    target = measured_complex_target.strip().lower()
+    qc_override = (
+        reviewed_unit_status.strip()
+        if reviewed_unit_status.strip() not in {"", "not_unit_reviewed", "verified"}
+        else ""
+    )
+
+    def _finish(
+        ep: str, val: float | None, unit: str, status: str
+    ) -> tuple[str, float | None, str, str]:
+        return ep, val, unit, (qc_override or status)
+
+    # Target-review overrides (#1223, #1718): never mix association on-rate half-times
+    # (inverted sign, PMID 22394599) or TCR pentamer staining decay (PMID 22737070)
+    # into pMHC dissociation half-life ``t_half``.
+    if target == "pmhc_association_on_rate_half_time":
+        if quant_val is not None:
+            h_val = quant_val / 60.0 if u_low in {"min", "minute", "minutes"} else quant_val
+            return _finish("t_half_association", h_val, "hours", "verified")
+        if qual_val in _QUAL_VALID:
+            return _finish(
+                "t_half_association",
+                (1.0 if qual_val in _QUAL_POSITIVE else 0.0),
+                "binary",
+                "verified",
+            )
+    if target == "tcr_pmhc_avidity_pentamer_staining" and quant_val is not None:
+        h_val = quant_val / 60.0 if u_low in {"min", "minute", "minutes"} else quant_val
+        return (
+            "tcr_multimer_decay_t_half",
+            h_val,
+            "hours",
+            qc_override or "non_pmhc_stability_target_excluded",
+        )
+
+    # Distinct SDS-PAGE dimer stability endpoint (#1783) — never merged into t_half or tm.
+    if "sds" in rm and any(tok in rm for tok in ("dimer", "stabil", "resist")):
+        if quant_val is not None:
+            return _finish("sds_dimer_stability", quant_val, u or "fraction_sds_stable", "verified")
+        if qual_val in _QUAL_VALID:
+            return _finish(
+                "sds_dimer_stability",
+                (1.0 if qual_val in _QUAL_POSITIVE else 0.0),
+                "binary",
+                "verified",
+            )
 
     # Qualitative binding rows that carry a unitless score (e.g. % binding with empty unit)
     # stay unified under endpoint="qualitative_binding" / unit="binary" when qual_val is valid.
     if "qualitative" in rm and not u and qual_val in _QUAL_VALID:
-        return (
+        return _finish(
             "qualitative_binding",
             (1.0 if qual_val in _QUAL_POSITIVE else 0.0),
             "binary",
@@ -3831,33 +3929,41 @@ def _map_binding_endpoint(
         )
 
     if quant_val is not None:
-        if "half life" in rm or source == "netmhcstabpan":
-            if u.lower() in {"min", "minute", "minutes"}:
-                return "t_half", quant_val / 60.0, "hours", "verified"
-            return "t_half", quant_val, "hours", "verified"
+        if "half life" in rm or "half-life" in rm or source == "netmhcstabpan":
+            if u_low in {"min", "minute", "minutes"}:
+                return _finish("t_half", quant_val / 60.0, "hours", "verified")
+            if u_low in {"s", "sec", "secs", "second", "seconds"}:
+                return _finish("t_half", quant_val / 3600.0, "hours", "verified")
+            return _finish("t_half", quant_val, "hours", "verified")
         if "temperature" in rm or u in {"°C", "C"}:
-            return "tm", quant_val, "celsius", "verified"
-        if "off rate" in rm:
-            return "k_off", quant_val, u or "1/s", "verified"
-        if "on rate" in rm:
-            return "k_on", quant_val, u or "nM^-1s^-1", "verified"
+            return _finish("tm", quant_val, "celsius", "verified")
+        if "off rate" in rm or "dissociation rate" in rm:
+            if u_low in {"min^-1", "min-1", "1/min", "/min"}:
+                return _finish("k_off", quant_val / 60.0, "1/s", "verified")
+            if u_low in {"h^-1", "hr^-1", "1/h", "1/hr", "/h", "/hr"}:
+                return _finish("k_off", quant_val / 3600.0, "1/s", "verified")
+            if u_low in {"s^-1", "s-1", "1/s", "sec^-1", "1/sec", "/s", ""}:
+                return _finish("k_off", quant_val, "1/s", "verified")
+            return _finish("k_off", quant_val, u, "verified")
+        if "on rate" in rm or "association rate" in rm:
+            return _finish("k_on", quant_val, u or "nM^-1s^-1", "verified")
         if "ic50" in rm and "kd" in rm:
-            return "kd_ic50", quant_val, u or "nM", "verified"
+            return _finish("kd_ic50", quant_val, u or "nM", "verified")
         if "ec50" in rm and "kd" in rm:
-            return "kd_ec50", quant_val, u or "nM", "verified"
+            return _finish("kd_ec50", quant_val, u or "nM", "verified")
         if "ic50" in rm:
-            return "ic50", quant_val, u or "nM", "verified"
+            return _finish("ic50", quant_val, u or "nM", "verified")
         if "ec50" in rm:
-            return "ec50", quant_val, u or "nM", "verified"
+            return _finish("ec50", quant_val, u or "nM", "verified")
         if "dissociation constant" in rm or "kd" in rm:
-            return "kd", quant_val, u or "nM", "verified"
+            return _finish("kd", quant_val, u or "nM", "verified")
         if "molar binding affinity" in rm or source == "kim2014":
-            return "affinity_mixed", quant_val, u or "nM", "verified"
+            return _finish("affinity_mixed", quant_val, u or "nM", "verified")
         norm_rm = re.sub(r"\s+", "_", rm) if rm else "binding_value"
-        return norm_rm, quant_val, u, ("verified" if u else "unreviewed")
+        return _finish(norm_rm, quant_val, u, ("verified" if u else "unreviewed"))
 
     if qual_val in _QUAL_VALID:
-        return (
+        return _finish(
             "qualitative_binding",
             (1.0 if qual_val in _QUAL_POSITIVE else 0.0),
             "binary",
@@ -3865,7 +3971,7 @@ def _map_binding_endpoint(
         )
 
     norm_rm = re.sub(r"\s+", "_", rm) if rm else "qualitative_binding"
-    return norm_rm, None, u, "unreviewed"
+    return _finish(norm_rm, None, u, "unreviewed")
 
 
 def _stream_binding_to_pmhc(
@@ -3879,6 +3985,7 @@ def _stream_binding_to_pmhc(
     obs_counter: itertools.count[int],
     peptides_by_species: dict[str, set[str]],
     ptm_cache: dict[tuple[str, str], str],
+    contrast_records: list[_ContrastRecord] | None = None,
 ) -> int:
     """Stream 100% of ``binding.parquet`` (affinity + qualitative binding + stability) into ``pmhc_assays``."""
     if not binding_path.is_file():
@@ -3888,6 +3995,7 @@ def _stream_binding_to_pmhc(
     want = [
         c
         for c in (
+            "evidence_row_id",
             "peptide",
             "peptide_modifications",
             "mhc_allele_set",
@@ -3898,12 +4006,16 @@ def _stream_binding_to_pmhc(
             "mhc_species",
             "source_organism",
             "pmid",
+            "reference_iri",
+            "submission_id",
             "reference_year",
             "source",
             "provenance_id",
             "assay_iri",
             "source_record_id",
             "assay_method",
+            "assay_comments",
+            "assay_location_in_reference",
             "response_measured",
             "measurement_units",
             "measurement_inequality",
@@ -3924,6 +4036,13 @@ def _stream_binding_to_pmhc(
         n = len(df)
         if n == 0:
             continue
+
+        # Target & unit QC reviews (#1142, #1223, #1243, #1459, #1718, #1783).
+        target_rev = review_binding_targets(df)
+        unit_rev = review_binding_units(df)
+        measured_targets = _df_str_col(target_rev, "measured_complex_target")
+        unit_rev_statuses = _df_str_col(unit_rev, "unit_review_status")
+        del target_rev, unit_rev
 
         peps = [p.strip().upper() for p in _df_str_col(df, "peptide")]
         mods = _df_str_col(df, "peptide_modifications")
@@ -3949,6 +4068,7 @@ def _stream_binding_to_pmhc(
         iris = _df_str_col(df, "assay_iri")
         srecs = _df_str_col(df, "source_record_id")
         methods = _df_str_col(df, "assay_method")
+        comments = _df_str_col(df, "assay_comments")
         resps = _df_str_col(df, "response_measured")
         munits = _df_str_col(df, "measurement_units")
         ineqs = _df_str_col(df, "measurement_inequality")
@@ -3965,6 +4085,56 @@ def _stream_binding_to_pmhc(
         )
         quals = _df_str_col(df, "qualitative_measurement")
         bparts = _df_str_col(df, "benchmark_partition")
+
+        # Biophysical covariate extraction (#1783): run full stability covariate + study
+        # backfill on stability/kinetic rows, and strict no-default parsing on non-stability
+        # rows whose assay_comments mention HLA-DM/chaperones (e.g. IC50 +/- HLA-DM).
+        ph_vals: list[float | None] = [None] * n
+        temp_vals: list[float | None] = [None] * n
+        incub_vals: list[float | None] = [None] * n
+        cat_ctxs: list[str] = [""] * n
+        cat_concs: list[float | None] = [None] * n
+
+        stab_positions: list[int] = []
+        dm_other_positions: list[int] = []
+        for idx in range(n):
+            if _STABILITY_RM_HINT_RE.search(resps[idx]) or srcs[idx] == "netmhcstabpan":
+                stab_positions.append(idx)
+            elif comments[idx] and _DM_COMMENT_HINT_RE.search(comments[idx]):
+                dm_other_positions.append(idx)
+
+        if stab_positions:
+            stab_sub = attach_physical_assay_covariates(df.iloc[stab_positions], is_stability=True)
+            sub_phs = stab_sub["assay_ph"].tolist()
+            sub_temps = stab_sub["assay_temperature_c"].tolist()
+            sub_incubs = stab_sub["incubation_time_min"].tolist()
+            sub_cats = stab_sub["catalyst_context"].astype("string").fillna("").tolist()
+            sub_concs = stab_sub["catalyst_conc_um"].tolist()
+            for pos, pv, tv, iv, cc, cconc in zip(
+                stab_positions, sub_phs, sub_temps, sub_incubs, sub_cats, sub_concs, strict=True
+            ):
+                ph_vals[pos] = _opt_float(pv)
+                temp_vals[pos] = _opt_float(tv)
+                incub_vals[pos] = _opt_float(iv)
+                cat_ctxs[pos] = str(cc)
+                cat_concs[pos] = _opt_float(cconc)
+            del stab_sub
+
+        if dm_other_positions:
+            for pos in dm_other_positions:
+                cov = extract_biophysical_covariates(
+                    assay_method=methods[pos],
+                    response_measured=resps[pos],
+                    assay_comments=comments[pos],
+                    source=srcs[pos],
+                    mhc_class=mclss[pos],
+                    allow_protocol_defaults=False,
+                )
+                ph_vals[pos] = cov.assay_ph
+                temp_vals[pos] = cov.assay_temperature_c
+                incub_vals[pos] = cov.incubation_time_min
+                cat_ctxs[pos] = cov.catalyst_context
+                cat_concs[pos] = cov.catalyst_conc_um
 
         ov_flags = overlap_index.flags_for_list(peps)
 
@@ -3995,7 +4165,22 @@ def _stream_binding_to_pmhc(
             src = srcs[i] or "iedb"
             bp = bparts[i]
             sp_mhc = _normalize_species_str(msps[i])
-            skey = f"pmhc:{src}:{pm or 'nopmid'}:{methods[i]}:{mhc_cls}:{sp_mhc}:{bp}:{res_stat}"
+            act_mach, abs_mach = _catalyst_to_machinery(cat_ctxs[i], mhc_cls)
+            ph_v = ph_vals[i]
+            temp_v = temp_vals[i]
+            incub_v = incub_vals[i]
+            ph_tok = f"{round(ph_v, 2):g}" if ph_v is not None else ""
+            temp_tok = f"{round(temp_v, 2):g}" if temp_v is not None else ""
+            incub_tok = f"{round(incub_v, 2):g}" if incub_v is not None else ""
+            cond_suffix = (
+                f":cond={act_mach}|{abs_mach}|{ph_tok}|{temp_tok}|{incub_tok}"
+                if (act_mach or abs_mach or ph_tok or temp_tok or incub_tok)
+                else ""
+            )
+            skey = (
+                f"pmhc:{src}:{pm or 'nopmid'}:{methods[i]}:{mhc_cls}:{sp_mhc}:"
+                f"{bp}:{res_stat}{cond_suffix}"
+            )
             sid = samples.lookup(skey)
             if sid is None:
                 yr = years[i] or (pmid_to_year.get(pm) if pm is not None else None)
@@ -4021,20 +4206,34 @@ def _stream_binding_to_pmhc(
                     mhc_class=mhc_cls,
                     mhc_resolution_status=res_stat,
                     processing_pathway=bind_pw,
+                    active_machinery=act_mach,
+                    absent_machinery=abs_mach,
                     assay_preparation=bind_prep,
                     assay_mechanism=mech,
                     assay_detector=det,
                     delivery_mode=bind_deliv,
+                    temperature_c=temp_v,
+                    ph=ph_v,
+                    incubation_time_min=incub_v,
                 )
             qv = qvals[i] if qvals[i] is not None else stab_h[i]
-            ep, val, unit, rev = _map_binding_endpoint(resps[i], munits[i], qv, quals[i], src)
+            ep, val, unit, rev = _map_binding_endpoint(
+                resps[i],
+                munits[i],
+                qv,
+                quals[i],
+                src,
+                measured_complex_target=measured_targets[i],
+                reviewed_unit_status=unit_rev_statuses[i],
+            )
             qual = ineqs[i] or raw_quals[i] or "="
             is_blod = qual in {">", ">=", "<", "<="} and val is not None
 
             oid = next(obs_counter)
+            pf_seq = _resolve_proforma_cached(pep, mods[i], ptm_cache)
             obs_ids.append(oid)
             sample_ids.append(sid)
-            proformas.append(_resolve_proforma_cached(pep, mods[i], ptm_cache))
+            proformas.append(pf_seq)
             row_mhc_ids.append(mids)
             src_rec_ids.append(srecs[i] or provs[i] or iris[i] or f"bind:{oid}")
             endpoints.append(ep)
@@ -4045,6 +4244,47 @@ def _stream_binding_to_pmhc(
             lod_vals.append(val if is_blod else None)
             rev_stats.append(rev)
             _record_peptide_species(peptides_by_species, pep, sorgs[i], samples.row(sid))
+
+            if (
+                contrast_records is not None
+                and pm is not None
+                and mids
+                and pep
+                and ep in {"t_half", "k_off", "ic50", "tm"}
+                and val is not None
+                and math.isfinite(val)
+                and val > 0.0
+                and rev == "verified"
+                and (act_mach == "HLA-DM" or (act_mach == "" and abs_mach == "HLA-DM"))
+            ):
+                is_plus = act_mach == "HLA-DM"
+                if is_plus:
+                    if cat_concs[i] is not None:
+                        cond_lbl = f"plus_hla_dm_{cat_concs[i]:g}uM"
+                    elif "saturating" in comments[i].lower():
+                        cond_lbl = "plus_hla_dm_saturating"
+                    else:
+                        cond_lbl = "plus_hla_dm"
+                else:
+                    cond_lbl = "intrinsic_no_dm"
+                contrast_records.append(
+                    _PmhcContrastRow(
+                        study_key=f"pmid:{pm}",
+                        obs_id=oid,
+                        sample_id=sid,
+                        mhc_ids=mids,
+                        peptide=pep,
+                        peptide_proforma=pf_seq,
+                        endpoint=ep,
+                        unit=unit,
+                        ph_round=(round(ph_v, 2) if ph_v is not None else None),
+                        temp_round=(round(temp_v, 2) if temp_v is not None else None),
+                        is_plus_dm=is_plus,
+                        condition_label=cond_lbl,
+                        value=float(val),
+                        qualifier=qual,
+                    )
+                )
 
         tbl = pa.Table.from_arrays(
             [
@@ -4087,7 +4327,7 @@ def _stream_processing_assays(
     obs_counter: itertools.count[int],
     peptides_by_species: dict[str, set[str]],
     ptm_cache: dict[tuple[str, str], str],
-    contrast_records: list[_QmsContrastRow | _PaContrastRow],
+    contrast_records: list[_ContrastRecord],
 ) -> dict[str, int]:
     """Route ``processing_assays.parquet`` cleanly into ``pmhc_assays``, ``bulk_ms_peptides``,
     ``receptor_assays``, and ``processing_assays`` (with ``substrate_protein_id`` FK)."""
@@ -6125,7 +6365,7 @@ def _stream_vdjdb_to_receptor(
 
 
 def _build_v2_paired_comparisons(
-    contrast_records: Sequence[_QmsContrastRow | _PaContrastRow],
+    contrast_records: Sequence[_ContrastRecord],
 ) -> pa.Table:
     if not contrast_records:
         return empty_table("paired_comparisons.parquet")
@@ -6135,11 +6375,14 @@ def _build_v2_paired_comparisons(
 
     qms_by_ds: dict[str, list[_QmsContrastRow]] = defaultdict(list)
     pa_by_ds: dict[str, list[_PaContrastRow]] = defaultdict(list)
+    pmhc_rows: list[_PmhcContrastRow] = []
     for rec in contrast_records:
         if isinstance(rec, _QmsContrastRow):
             qms_by_ds[rec.dataset_id].append(rec)
-        else:
+        elif isinstance(rec, _PaContrastRow):
             pa_by_ds[rec.dataset_id].append(rec)
+        else:
+            pmhc_rows.append(rec)
 
     # 1. Quantitative MS APC perturbations + within-sample DIA-vs-DDA pairs.
     for ds_str, rows in sorted(qms_by_ds.items()):
@@ -6336,6 +6579,87 @@ def _build_v2_paired_comparisons(
             cols["target_log2_fc"].append(target_fc)
             cols["p_value"].append(None)
             cols["q_value"].append(r.q_value)
+
+    # 3. Direct biophysical pMHC +HLA-DM vs -HLA-DM kinetic/affinity pairs (#1783).
+    if pmhc_rows:
+        pmhc_groups: dict[
+            tuple[str, tuple[int, ...], str, str, str, float | None, float | None],
+            tuple[list[_PmhcContrastRow], list[_PmhcContrastRow]],
+        ] = defaultdict(lambda: ([], []))
+        for rec in pmhc_rows:
+            gkey = (
+                rec.study_key,
+                tuple(rec.mhc_ids),
+                rec.peptide,
+                rec.endpoint,
+                rec.unit,
+                rec.ph_round,
+                rec.temp_round,
+            )
+            plus_list, minus_list = pmhc_groups[gkey]
+            if rec.is_plus_dm:
+                plus_list.append(rec)
+            else:
+                minus_list.append(rec)
+
+        for gkey in sorted(
+            pmhc_groups,
+            key=lambda k: (
+                k[0],
+                k[1],
+                k[2],
+                k[3],
+                k[4],
+                k[5] if k[5] is not None else -1.0,
+                k[6] if k[6] is not None else -1.0,
+            ),
+        ):
+            plus_list, minus_list = pmhc_groups[gkey]
+            if not plus_list or not minus_list:
+                continue
+            rb = minus_list[0]
+            for ra in plus_list:
+                qa = ra.qualifier
+                qb = rb.qualifier
+                l2 = float(math.log2(ra.value / rb.value))
+                if qa == "=" and qb == "=":
+                    dval: float | None = l2
+                    censor_status = "exact"
+                    target_fc: float | None = l2
+                elif (qa in {"<", "<="} and qb in {"=", ">", ">="}) or (
+                    qa == "=" and qb in {">", ">="}
+                ):
+                    dval = None
+                    censor_status = "left_censored"
+                    target_fc = l2
+                elif (qa in {">", ">="} and qb in {"=", "<", "<="}) or (
+                    qa == "=" and qb in {"<", "<="}
+                ):
+                    dval = None
+                    censor_status = "right_censored"
+                    target_fc = l2
+                else:
+                    continue
+                cols["comparison_id"].append(next(cid_gen))
+                cols["comparison_type"].append("dm_editing_kinetics")
+                cols["sample_id_a"].append(ra.sample_id)
+                cols["sample_id_b"].append(rb.sample_id)
+                cols["obs_id_a"].append(ra.obs_id)
+                cols["obs_id_b"].append(rb.obs_id)
+                cols["peptide"].append(ra.peptide)
+                cols["peptide_proforma"].append(ra.peptide_proforma)
+                cols["mhc_ids"].append(ra.mhc_ids)
+                cols["perturbation_target"].append("HLA-DM")
+                cols["condition_a"].append(ra.condition_label)
+                cols["condition_b"].append(rb.condition_label)
+                cols["value_a"].append(ra.value)
+                cols["value_b"].append(rb.value)
+                cols["delta_value"].append(dval)
+                cols["delta_unit"].append(f"log2_{ra.endpoint}_ratio")
+                cols["fc_censor_status"].append(censor_status)
+                cols["target_log2_fc"].append(target_fc)
+                cols["p_value"].append(None)
+                cols["q_value"].append(None)
 
     if not cols["comparison_id"]:
         return empty_table("paired_comparisons.parquet")
@@ -6713,7 +7037,7 @@ def build_v2_release(
         obs_counter: itertools.count[int] = itertools.count(0)
         peptides_by_species: dict[str, set[str]] = defaultdict(set)
         ptm_cache: dict[tuple[str, str], str] = {}
-        contrast_records: list[_QmsContrastRow | _PaContrastRow] = []
+        contrast_records: list[_ContrastRecord] = []
 
         ts = time.perf_counter()
         if resolved_bundle is not None:
@@ -6750,6 +7074,7 @@ def build_v2_release(
                 obs_counter=obs_counter,
                 peptides_by_species=peptides_by_species,
                 ptm_cache=ptm_cache,
+                contrast_records=contrast_records,
             )
             _log(f"streamed binding/stability: {n_bind:,} rows")
         timings["bundle_facts_s"] = round(time.perf_counter() - ts, 2)

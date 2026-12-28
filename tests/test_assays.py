@@ -190,7 +190,7 @@ def test_supporting_methods_are_review_leads_only():
 def test_build_partitions_retains_all_source_contributors(
     tmp_path, monkeypatch, _isolated_curation_root
 ):
-    from hitlist import builder, downloads, mappings, supplement
+    from hitlist import binding_sources, builder, downloads, mappings, supplement
     from hitlist.observations import load_all_evidence, load_observations, load_other_assays
     from hitlist.provenance import load_contributors
     from tests.test_provenance import _row
@@ -220,6 +220,9 @@ def test_build_partitions_retains_all_source_contributors(
     _write_tiny_iedb_csv(source, [*rows, rows[3]], extra_fields=["Assay | IRI"])
     downloads.register("iedb", source)
     monkeypatch.setattr(supplement, "scan_supplementary", lambda **kw: pd.DataFrame())
+    monkeypatch.setattr(
+        binding_sources, "load_pmc_open_stability_tables", lambda **kw: pd.DataFrame()
+    )
 
     def empty(path):
         frame = pd.DataFrame()

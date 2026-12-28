@@ -54,11 +54,12 @@ studies:
     endpoints: ["thermal_stability"]
     thermal_endpoint_subtype: "tm_dsf"
     assay_protocol: "dsf_tm"
+    assay_ph: 5.8
     catalyst_context: "none"
     source_locator: "PMC5105163 (Wieczorek et al., Nat Commun 2016), Methods (Thermofluor / SYPRO Orange)"
     source_excerpt: >-
       Thermal stability of HLA-DR1 complexes measured by Thermofluor (SYPRO
-      Orange) differential scanning fluorimetry.
+      Orange) differential scanning fluorimetry in PBS buffer, pH 5.8.
 
   - study_key: "pmid_24983460_chaves_2014_dr4_kinetics"
     pmid: 24983460
@@ -138,3 +139,52 @@ studies:
     source_excerpt: >-
       HLA-E*01:03 peptide complex melting temperatures (Tm) measured by
       Prometheus nanoDSF in pH 8.0 buffer.
+
+  - study_key: "pmid_25002586_yin_2014_dr1_kinetics"
+    pmid: 25002586
+    endpoints: ["half_life"]
+    assay_ph: 5.5
+    assay_temperature_c: 37.0
+    catalyst_context: "none"
+    source_locator: "PMC4156084 (Yin et al., J Biol Chem 2014), Experimental Procedures"
+    source_excerpt: >-
+      Peptide dissociation kinetics was measured by europium time-resolved
+      fluorescence at 37 C in pH 5.5 binding buffer (intrinsic without HLA-DM).
+
+  - study_key: "pmid_15766274_xia_2005_dq2_primary_ph73"
+    pmid: 15766274
+    expected_source: "iedb"
+    override_ambiguous_primary: true
+    endpoints: ["half_life"]
+    assay_ph: 7.3
+    assay_temperature_c: 37.0
+    catalyst_context: "none"
+    source_locator: "PMID 15766274 Table 1 & IEDB primary deposit (pH 7.3 vs pH 5.5 comparator)"
+    source_excerpt: >-
+      IEDB primary half-life rows for PMID 15766274 store the pH 7.3 overall
+      t1/2 while assay_comments also report the paired pH 5.5 half-life.
+
+  - study_key: "pmid_16464085_xia_2006_dq2_primary_ph55"
+    pmid: 16464085
+    expected_source: "iedb"
+    override_ambiguous_primary: true
+    endpoints: ["half_life"]
+    assay_ph: 5.5
+    assay_temperature_c: 37.0
+    catalyst_context: "none"
+    source_locator: "PMID 16464085 Tables 1-2 & IEDB primary deposit (pH 5.5 vs pH 7.3 comparator)"
+    source_excerpt: >-
+      IEDB primary half-life rows for PMID 16464085 store the pH 5.5 apparent
+      t1/2 while assay_comments also report the paired pH 7.3 half-life.
+
+  - study_key: "pmid_25413013_dr1_primary_no_dm"
+    pmid: 25413013
+    expected_source: "iedb"
+    override_ambiguous_primary: true
+    endpoints: ["half_life"]
+    assay_temperature_c: 37.0
+    catalyst_context: "none"
+    source_locator: "PMID 25413013 Figures 2G/2H/3 & IEDB primary deposit (-HLA-DM vs +HLA-DM comparator)"
+    source_excerpt: >-
+      IEDB primary half-life rows for PMID 25413013 store the intrinsic (-HLA-DM)
+      dissociation time while assay_comments also report the paired +HLA-DM time.

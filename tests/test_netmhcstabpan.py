@@ -289,13 +289,16 @@ def test_fetch_source_and_offline_loader_guards(tmp_path, monkeypatch):
 def test_end_to_end_builder_contributors_bundle_and_model_training_round_trip(
     tmp_path, monkeypatch
 ):
-    from hitlist import builder, downloads, supplement
+    from hitlist import binding_sources, builder, downloads, supplement
     from hitlist.downloads import register
     from hitlist.parquet_io import atomic_write_parquet
 
     data_root = tmp_path / "data"
     monkeypatch.setattr(downloads, "_override_data_dir", data_root)
     monkeypatch.setattr(supplement, "scan_supplementary", lambda **kw: pd.DataFrame())
+    monkeypatch.setattr(
+        binding_sources, "load_pmc_open_stability_tables", lambda **kw: pd.DataFrame()
+    )
 
     def _empty_parquet(path: Path) -> pd.DataFrame:
         frame = pd.DataFrame()

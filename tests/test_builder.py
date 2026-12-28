@@ -116,9 +116,12 @@ def test_cache_tracks_new_attribution_reference(isolated_curation):
 @pytest.fixture
 def isolated_build(isolated_curation, monkeypatch):
     """Exercise scan, deduplication, QC and publication without other modalities."""
-    from hitlist import builder, supplement
+    from hitlist import binding_sources, builder, supplement
 
     monkeypatch.setattr(supplement, "scan_supplementary", lambda **kwargs: pd.DataFrame())
+    monkeypatch.setattr(
+        binding_sources, "load_pmc_open_stability_tables", lambda **kwargs: pd.DataFrame()
+    )
 
     def write_empty_index(path):
         frame = pd.DataFrame()

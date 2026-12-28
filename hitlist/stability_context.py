@@ -499,6 +499,15 @@ def _extract_catalyst_context(
             return "none", "reported_intrinsic_with_comparator"
     has_dm = bool(re.search(r"\b(hla-?dm|h2-?dm|\bdm\b)\b", lowered))
     has_do = bool(re.search(r"\b(hla-?do|h2-?do|\bdo\b)\b", lowered))
+    # Comments describing equivalence across both arms (e.g. Yin 2014 IC50:
+    # "Equilibrium levels were similar in the absence or presence of HLA-DM")
+    # must stay unknown rather than being mislabeled as +HLA-DM (#1783).
+    if re.search(
+        r"\b(?:absence\s+or\s+presence|presence\s+or\s+absence|with\s+or\s+without)\s+"
+        r"(?:of\s+)?(?:hla-?dm|h2-?dm|\bdm\b)",
+        lowered,
+    ):
+        return "unknown", "ambiguous_both_arms"
     without_dm = bool(
         re.search(
             r"(?:\b(?:without|no|minus)\s+|(?:^|[\s,(])-\s*)(?:hla-?dm|h2-?dm|\bdm\b)",
@@ -821,6 +830,11 @@ def _apply_stability_study_covariates(out: pd.DataFrame) -> None:
         if "reference_iri" in out.columns
         else pd.Series("", index=out.index, dtype="string")
     )
+    srcs = (
+        out["source"].astype("string").fillna("").str.strip().str.casefold()
+        if "source" in out.columns
+        else pd.Series("", index=out.index, dtype="string")
+    )
     families = _endpoint_family_series(out)
 
     for entry in doc["studies"]:
@@ -832,12 +846,21 @@ def _apply_stability_study_covariates(out: pd.DataFrame) -> None:
             mask = mask | refs.eq(ref_iri)
         if not mask.any():
             continue
+        expected_src = str(entry.get("expected_source") or "").strip().casefold()
+        if expected_src and "source" in out.columns:
+            mask = mask & srcs.eq(expected_src)
+        if not mask.any():
+            continue
         endpoints = {str(ep).casefold() for ep in (entry.get("endpoints") or ())}
         if endpoints:
             mask = mask & families.isin(endpoints)
         if not mask.any():
             continue
 
+        override_ambig = bool(entry.get("override_ambiguous_primary", False))
+        eligible_statuses = (
+            ["unreported", "ambiguous_multiple"] if override_ambig else ["unreported"]
+        )
         for val_col, status_col in (
             ("assay_ph", "assay_ph_status"),
             ("assay_temperature_c", "assay_temperature_status"),
@@ -847,13 +870,18 @@ def _apply_stability_study_covariates(out: pd.DataFrame) -> None:
         ):
             if entry.get(val_col) is None or val_col not in out.columns:
                 continue
-            unrep = mask & out[status_col].astype("string").eq("unreported")
+            unrep = mask & out[status_col].astype("string").isin(eligible_statuses)
             if unrep.any():
                 out.loc[unrep, val_col] = float(entry[val_col])
                 out.loc[unrep, status_col] = "reported_study_scope"
 
         if entry.get("catalyst_context") and "catalyst_context" in out.columns:
-            unrep_cat = mask & out["catalyst_context_status"].astype("string").eq("unreported")
+            cat_eligible = (
+                ["unreported", "ambiguous_multiple", "reported"]
+                if override_ambig
+                else ["unreported"]
+            )
+            unrep_cat = mask & out["catalyst_context_status"].astype("string").isin(cat_eligible)
             if unrep_cat.any():
                 out.loc[unrep_cat, "catalyst_context"] = str(entry["catalyst_context"])
                 out.loc[unrep_cat, "catalyst_context_status"] = "reported_study_scope"

@@ -500,6 +500,7 @@ COMPARISON_TYPE_VALUES: frozenset[str] = frozenset(
         "apc_perturbation",
         "dia_vs_dda",
         "dm_editing",
+        "dm_editing_kinetics",
         "cytokine_stimulation",
         "proteasome_isoform",
         "erap_allotype",

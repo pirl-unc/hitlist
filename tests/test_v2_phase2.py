@@ -3841,3 +3841,257 @@ def test_v2_schema_v8_chemistry_physics_splits_crystals_overlap_and_fbs(tmp_path
     assert set(pm_df.loc[pm_df["peptide"] == "SLYNTVATL", "species"]) == {"Homo sapiens"}
     assert set(pm_df.loc[pm_df["peptide"] == "LVNELTEFAK", "species"]) == {"Bos taurus"}
     assert set(pm_df.loc[pm_df["peptide"] == "LVNELTEFAK", "canonical_accession"]) == {"P02769"}
+
+
+def test_v2_class2_stability_covariates_qc_and_biophysical_dm_pairs_1783(tmp_path: Path) -> None:
+    """#1783: v2 target/unit QC routing, SDS endpoint, biophysical covariates & DM pairs."""
+    bundle = tmp_path / "bundle_1783"
+    bundle.mkdir()
+    pd.DataFrame(
+        [
+            # 1. Yin 2012 intrinsic (-HLA-DM) + expanded (+1.0 uM HLA-DM) half-life pair
+            {
+                "evidence_row_id": "iedb:2008709",
+                "source": "iedb",
+                "peptide": "ARHYGVNLNTLPLPNVDL",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Vaccinia virus",
+                "pmid": 22966084,
+                "reference_iri": "http://www.iedb.org/reference/1026928",
+                "assay_iri": "http://www.iedb.org/assay/2008709",
+                "source_record_id": "iedb:2008709",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": (
+                    "The dissociation rate changed to 109 in the presence of HLA-DM."
+                ),
+                "response_measured": "half life",
+                "measurement_units": "min",
+                "measurement_inequality": "=",
+                "quantitative_value": 256.0,
+                "qualitative_measurement": "Positive",
+            },
+            {
+                "evidence_row_id": "iedb:2008709:hla_dm_arm",
+                "source": "iedb_comparator_arm",
+                "peptide": "ARHYGVNLNTLPLPNVDL",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Vaccinia virus",
+                "pmid": 22966084,
+                "reference_iri": "http://www.iedb.org/reference/1026928",
+                "assay_iri": "http://www.iedb.org/assay/2008709#hla_dm_arm",
+                "source_record_id": "iedb:2008709:hla_dm_arm",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": (
+                    "Paired 1 uM HLA-DM catalyzed dissociation half-life measured "
+                    "in the presence of 1 uM HLA-DM at pH 5.5, 37 °C, 50 mM NaCl."
+                ),
+                "response_measured": "half life",
+                "measurement_units": "min",
+                "measurement_inequality": "=",
+                "quantitative_value": 109.0,
+                "qualitative_measurement": "Positive",
+            },
+            # 2. Abualrous 2023 paired k_off (min^-1 -> 1/s) -DM vs +150 nM DM
+            {
+                "evidence_row_id": "PMC10522485:ST1:DRB1_0101:koff_no_dm",
+                "source": "pmc_open_stability",
+                "peptide": "KPVSKMRMATPLLMQALPM",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRA*01:01/DRB1*01:01",
+                "mhc_restriction": "HLA-DRA*01:01/DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRA*01:01/DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 37142807,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/37142807/",
+                "assay_iri": "",
+                "source_record_id": "PMC10522485:ST1:DRB1_0101:koff_no_dm",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": (
+                    "Intrinsic peptide dissociation off-rate at pH 5.2, 37 °C, without HLA-DM."
+                ),
+                "response_measured": "off rate",
+                "measurement_units": "min^-1",
+                "measurement_inequality": "=",
+                "quantitative_value": 0.000636,
+                "qualitative_measurement": "Positive",
+            },
+            {
+                "evidence_row_id": "PMC10522485:ST1:DRB1_0101:koff_150nm_dm",
+                "source": "pmc_open_stability",
+                "peptide": "KPVSKMRMATPLLMQALPM",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRA*01:01/DRB1*01:01",
+                "mhc_restriction": "HLA-DRA*01:01/DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRA*01:01/DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 37142807,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/37142807/",
+                "assay_iri": "",
+                "source_record_id": "PMC10522485:ST1:DRB1_0101:koff_150nm_dm",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": (
+                    "HLA-DM catalyzed dissociation off-rate at pH 5.2, 37 °C, "
+                    "in the presence of 150 nM HLA-DM."
+                ),
+                "response_measured": "off rate",
+                "measurement_units": "min^-1",
+                "measurement_inequality": "=",
+                "quantitative_value": 0.00512,
+                "qualitative_measurement": "Positive",
+            },
+            # 3. PMID 22394599 ProImmune REVEAL inverted t1/2_on -> routed to t_half_association!
+            {
+                "evidence_row_id": "iedb:1957061",
+                "source": "iedb",
+                "peptide": "AWPKMHTVNGYVNRS",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 22394599,
+                "reference_iri": "http://www.iedb.org/reference/1025139",
+                "assay_iri": "http://www.iedb.org/assay/1957061",
+                "source_record_id": "iedb:1957061",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": "",
+                "response_measured": "half life",
+                "measurement_units": "min",
+                "measurement_inequality": "=",
+                "quantitative_value": 25.8,
+                "qualitative_measurement": "Positive-High",
+            },
+            # 4. PMID 21257290 Table 4 k_off 3600x conflict -> unit_review_status propagated
+            {
+                "evidence_row_id": "iedb:1820994",
+                "source": "iedb",
+                "peptide": "NFFRMVISNPAATHQ",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 21257290,
+                "reference_iri": "http://www.iedb.org/reference/1021697",
+                "assay_iri": "http://www.iedb.org/assay/1820994",
+                "source_record_id": "iedb:1820994",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": "",
+                "response_measured": "off rate",
+                "measurement_units": "1/s",
+                "measurement_inequality": "=",
+                "quantitative_value": 10.8,
+                "qualitative_measurement": "Positive",
+            },
+            # 5. Gentle SDS-PAGE dimer stability -> distinct sds_dimer_stability endpoint
+            {
+                "evidence_row_id": "sds:test:1",
+                "source": "pmc_open_stability",
+                "peptide": "PKYVKQNTLKLAT",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Influenza A virus",
+                "pmid": 99999901,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/99999901/",
+                "assay_iri": "",
+                "source_record_id": "sds:test:1",
+                "assay_method": "purified MHC/direct/gel",
+                "assay_comments": "Gentle SDS-PAGE dimer stability at pH 7.4, without HLA-DM.",
+                "response_measured": "SDS dimer stability",
+                "measurement_units": "fraction_sds_stable",
+                "measurement_inequality": "=",
+                "quantitative_value": 0.92,
+                "qualitative_measurement": "Positive",
+            },
+        ]
+    ).to_parquet(bundle / "binding.parquet", index=False)
+
+    out_dir = tmp_path / "rel_1783"
+    build_v2_release(
+        out_dir,
+        bundle_dir=bundle,
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    rel = hitlist.open_release(out_dir, verify_hashes=True)
+    pmhc = rel.pmhc_assays().to_pandas().set_index("source_record_id")
+    samps = rel.samples.to_pandas().set_index("sample_id")
+    pairs = rel.paired_comparisons().to_pandas()
+
+    # Target QC routing (#1718): PMID 22394599 routed out of dissociation t_half!
+    assert pmhc.loc["iedb:1957061", "endpoint"] == "t_half_association"
+    assert pmhc.loc["iedb:1957061", "value"] == pytest.approx(25.8 / 60.0)
+    # Unit QC propagation (#1243): PMID 21257290 3600x conflict preserved as non-verified!
+    assert pmhc.loc["iedb:1820994", "unit_review_status"] == "unit_suspect_rate_scale_conflict"
+    # SDS-PAGE dimer stability stays distinct from t_half & tm (#1783)
+    assert pmhc.loc["sds:test:1", "endpoint"] == "sds_dimer_stability"
+    assert pmhc.loc["sds:test:1", "unit"] == "fraction_sds_stable"
+    assert pmhc.loc["sds:test:1", "value"] == pytest.approx(0.92)
+    # k_off min^-1 standardized to 1/s
+    assert pmhc.loc["PMC10522485:ST1:DRB1_0101:koff_no_dm", "unit"] == "1/s"
+    assert pmhc.loc["PMC10522485:ST1:DRB1_0101:koff_no_dm", "value"] == pytest.approx(
+        0.000636 / 60.0
+    )
+
+    # Biophysical covariates propagated onto distinct +HLA-DM vs -HLA-DM samples!
+    sid_yin_no = int(pmhc.loc["iedb:2008709", "sample_id"])
+    sid_yin_dm = int(pmhc.loc["iedb:2008709:hla_dm_arm", "sample_id"])
+    assert sid_yin_no != sid_yin_dm
+    assert samps.loc[sid_yin_no, "active_machinery"] == ""
+    assert samps.loc[sid_yin_no, "absent_machinery"] == "HLA-DM"
+    assert samps.loc[sid_yin_no, "ph"] == pytest.approx(5.5)
+    assert samps.loc[sid_yin_no, "temperature_c"] == pytest.approx(37.0)
+    assert samps.loc[sid_yin_dm, "active_machinery"] == "HLA-DM"
+    assert samps.loc[sid_yin_dm, "absent_machinery"] == ""
+    assert samps.loc[sid_yin_dm, "ph"] == pytest.approx(5.5)
+
+    # Biophysical +HLA-DM / -HLA-DM pairs emitted cleanly under dm_editing_kinetics
+    # with explicit physical ratio units (so k_off & t_half signs never mix with cellular MS)!
+    assert len(pairs) == 2
+    assert set(pairs["comparison_type"]) == {"dm_editing_kinetics"}
+    assert set(pairs["perturbation_target"]) == {"HLA-DM"}
+    by_pep = pairs.set_index("peptide")
+    assert by_pep.loc["ARHYGVNLNTLPLPNVDL", "condition_a"] == "plus_hla_dm_1uM"
+    assert by_pep.loc["ARHYGVNLNTLPLPNVDL", "condition_b"] == "intrinsic_no_dm"
+    assert by_pep.loc["ARHYGVNLNTLPLPNVDL", "delta_unit"] == "log2_t_half_ratio"
+    import math
+
+    assert by_pep.loc["ARHYGVNLNTLPLPNVDL", "delta_value"] == pytest.approx(
+        math.log2(109.0 / 256.0), rel=1e-4
+    )
+    assert by_pep.loc["KPVSKMRMATPLLMQALPM", "condition_a"] == "plus_hla_dm_0.15uM"
+    assert by_pep.loc["KPVSKMRMATPLLMQALPM", "delta_unit"] == "log2_k_off_ratio"
+    assert by_pep.loc["KPVSKMRMATPLLMQALPM", "delta_value"] == pytest.approx(
+        math.log2(0.00512 / 0.000636), rel=1e-4
+    )
