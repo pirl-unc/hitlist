@@ -197,23 +197,38 @@ def test_replace_verified_older_schema_version_and_preflight_1775(tmp_path):
     manifest_path = root / "manifest.json"
     info = json.loads(manifest_path.read_text(encoding="utf-8"))
     info["schema_version"] = 4
-    # Simulate a genuine v4 release whose paired table was named contrasts.parquet.
+    # Simulate a genuine v4 release (contrasts.parquet, no structural_registers.parquet).
     (root / "paired_comparisons.parquet").rename(root / "contrasts.parquet")
     info["files"]["contrasts.parquet"] = info["files"].pop("paired_comparisons.parquet")
+    (root / "structural_registers.parquet").unlink()
+    info["files"].pop("structural_registers.parquet")
     manifest_path.write_text(json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
-    # Verified prior-schema release (all v4 required tables present & SHA-256 intact) upgrades cleanly in place.
+    # Verified prior-schema v4 release (all v4 required tables present & SHA-256 intact) upgrades cleanly in place.
     upgraded = write_release(root, _sample_v2_tables())
-    assert upgraded["schema_version"] >= 5
+    assert upgraded["schema_version"] >= 8
     assert not (root / "contrasts.parquet").exists()
     assert (root / "paired_comparisons.parquet").is_file()
+    assert (root / "structural_registers.parquet").is_file()
     assert open_release(root, verify_hashes=True).samples.num_rows == 4
+
+    # Verified prior-schema v7 release (paired_comparisons.parquet, no structural_registers.parquet) also upgrades cleanly.
+    info = json.loads(manifest_path.read_text(encoding="utf-8"))
+    info["schema_version"] = 7
+    (root / "structural_registers.parquet").unlink()
+    info["files"].pop("structural_registers.parquet")
+    manifest_path.write_text(json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    upgraded_v7 = write_release(root, _sample_v2_tables())
+    assert upgraded_v7["schema_version"] == 8
+    assert (root / "structural_registers.parquet").is_file()
 
     # Tampered prior-schema release must still be rejected during hash verification.
     info = json.loads(manifest_path.read_text(encoding="utf-8"))
     info["schema_version"] = 4
     (root / "paired_comparisons.parquet").rename(root / "contrasts.parquet")
     info["files"]["contrasts.parquet"] = info["files"].pop("paired_comparisons.parquet")
+    (root / "structural_registers.parquet").unlink()
+    info["files"].pop("structural_registers.parquet")
     info["files"]["mhc.parquet"]["sha256"] = "0" * 64
     manifest_path.write_text(json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="SHA-256 mismatch"):

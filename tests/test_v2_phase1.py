@@ -33,6 +33,7 @@ from hitlist.v2.schema import (
     PROCESSING_ASSAYS_SCHEMA,
     RECEPTOR_ASSAYS_SCHEMA,
     SAMPLES_SCHEMA,
+    STRUCTURAL_REGISTERS_SCHEMA,
 )
 from tests.test_provenance import _row
 from tests.test_scanner import _write_tiny_iedb_csv
@@ -176,6 +177,8 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
             "ms_ion_mobility": "TIMS",
             "ms_fragmentation_mode": "CID",
             "ms_alkylation_state": "carbamidomethyl",
+            "ms_reduction_reagent": "tcep",
+            "ms_alkylation_timing": "post_elution",
             "ms_labeling_chemistry": "label_free",
             "ms_prep_protocol": "acid_elution_ip",
             "ms_search_mode": "database",
@@ -238,6 +241,8 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 fdr_level="",
                 processing_pathway="cell_free_pmhc_loading",
                 ms_scope="",
+                ms_reduction_reagent="",
+                ms_alkylation_timing="",
                 assay_preparation="purified",
                 assay_mechanism="competitive_binding",
                 assay_detector="fluorescence_or_luminescence",
@@ -507,12 +512,118 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
         schema=PAIRED_COMPARISONS_SCHEMA,
     )
 
+    structural_registers = pa.Table.from_pylist(
+        [
+            {
+                "register_id": 0,
+                "pdb_id": "1DUZ",
+                "mhc_id": 0,
+                "mhc_class": "I",
+                "species": "Homo sapiens",
+                "mhc_allele": "HLA-A*02:01",
+                "groove1": "GSHSMRYF",
+                "groove2": "GSHTVQRMY",
+                "alpha_chain": "A",
+                "beta_chain": "",
+                "peptide_chain": "C",
+                "peptide": "EPPLSQETF",
+                "core_start": 0,
+                "core_9mer": "EPPLSQETF",
+                "binding_span": "EPPLSQETF",
+                "p2_pos": 1,
+                "p_omega_pos": 8,
+                "bulge_len": 0,
+                "n_pfr_len": 0,
+                "c_pfr_len": 0,
+                "d_p1_a": None,
+                "d_p4_a": None,
+                "d_p6_a": None,
+                "d_p9_a": None,
+                "d_p2_a": 5.2,
+                "d_p_omega_a": 5.4,
+                "margin_a": 4.1,
+                "is_tethered": False,
+                "resolution_a": 1.8,
+                "release_date": "2000-01-01",
+                "split": "train",
+            },
+            {
+                "register_id": 1,
+                "pdb_id": "1DLH",
+                "mhc_id": None,
+                "mhc_class": "II",
+                "species": "Homo sapiens",
+                "mhc_allele": "HLA-DRA*01:01/HLA-DRB1*01:01",
+                "groove1": "IKEEHVIIQ",
+                "groove2": "GDTRPRFLW",
+                "alpha_chain": "A",
+                "beta_chain": "B",
+                "peptide_chain": "C",
+                "peptide": "PKYVKQNTLKLAT",
+                "core_start": 2,
+                "core_9mer": "YVKQNTLKL",
+                "binding_span": "YVKQNTLKL",
+                "p2_pos": None,
+                "p_omega_pos": None,
+                "bulge_len": None,
+                "n_pfr_len": 2,
+                "c_pfr_len": 2,
+                "d_p1_a": 6.1,
+                "d_p4_a": 6.2,
+                "d_p6_a": 5.8,
+                "d_p9_a": 6.3,
+                "d_p2_a": None,
+                "d_p_omega_a": None,
+                "margin_a": 6.4,
+                "is_tethered": False,
+                "resolution_a": 2.8,
+                "release_date": "1994-01-01",
+                "split": "validation",
+            },
+            {
+                "register_id": 2,
+                "pdb_id": "1BX2",
+                "mhc_id": None,
+                "mhc_class": "II",
+                "species": "Homo sapiens",
+                "mhc_allele": "HLA-DRA*01:01/HLA-DRB1*15:01",
+                "groove1": "IKEEHVIIQ",
+                "groove2": "GDTRPRFLQ",
+                "alpha_chain": "A",
+                "beta_chain": "B",
+                "peptide_chain": "C",
+                "peptide": "ENPVVHFFKNIVTPR",
+                "core_start": 4,
+                "core_9mer": "VHFFKNIVT",
+                "binding_span": "VHFFKNIVT",
+                "p2_pos": None,
+                "p_omega_pos": None,
+                "bulge_len": None,
+                "n_pfr_len": 4,
+                "c_pfr_len": 2,
+                "d_p1_a": 6.0,
+                "d_p4_a": 6.1,
+                "d_p6_a": 5.9,
+                "d_p9_a": 6.2,
+                "d_p2_a": None,
+                "d_p_omega_a": None,
+                "margin_a": 5.8,
+                "is_tethered": False,
+                "resolution_a": 2.6,
+                "release_date": "1998-01-01",
+                "split": "test",
+            },
+        ],
+        schema=STRUCTURAL_REGISTERS_SCHEMA,
+    )
+
     return {
         "mhc.parquet": mhc,
         "proteins.parquet": proteins,
         "peptide_mappings.parquet": peptide_mappings,
         "expression.parquet": expression,
         "samples.parquet": samples,
+        "structural_registers.parquet": structural_registers,
         "mhc_ms_peptides.parquet": mhc_ms,
         "bulk_ms_peptides.parquet": bulk_ms,
         "pmhc_assays.parquet": pmhc,
@@ -577,6 +688,11 @@ def test_write_verify_and_open_release_roundtrip_and_embargo_filtering(tmp_path)
     for bad_tier in (-1, 7, True):
         with pytest.raises(ValueError, match="max_expression_match_tier"):
             rel.filter_sample_ids(max_expression_match_tier=bad_tier)
+
+    # First-class structural pMHC binding registers (#1795).
+    assert rel.structural_registers().num_rows == 3
+    assert rel.structural_registers(split="validation").column("pdb_id").to_pylist() == ["1DLH"]
+    assert rel.structural_registers(mhc_class="II").num_rows == 2
 
 
 def test_verify_release_rejects_fk_bulk_mhc_dup_obs_and_hash_tampering(tmp_path):
@@ -806,6 +922,71 @@ def test_verify_release_rejects_fk_bulk_mhc_dup_obs_and_hash_tampering(tmp_path)
     with pytest.raises(ValueError, match="Cross-species expression leak: reference_rnaseq"):
         write_release(tmp_path / "bad_ref_species", bad_ref_sp)
 
+    # 8. SCHEMA_VERSION = 8 MS cysteine chemistry & structural register invariants (#1792, #1795).
+    with pytest.raises(ValueError, match=r"samples\.ms_reduction_reagent"):
+        write_release(
+            tmp_path / "bad_red_reagent",
+            _with_sample_col(
+                "ms_reduction_reagent", ["bme_invalid", "tcep", "tcep", ""], pa.string()
+            ),
+        )
+    with pytest.raises(ValueError, match=r"samples\.ms_alkylation_timing"):
+        write_release(
+            tmp_path / "bad_alk_timing",
+            _with_sample_col(
+                "ms_alkylation_timing",
+                ["pre_culture", "post_elution", "post_elution", ""],
+                pa.string(),
+            ),
+        )
+    with pytest.raises(ValueError, match="strictly MS preparation"):
+        write_release(
+            tmp_path / "bad_nonms_red",
+            _with_sample_col("ms_reduction_reagent", ["tcep", "tcep", "tcep", "dtt"], pa.string()),
+        )
+
+    sr = base["structural_registers.parquet"]
+    bad_sr_core = dict(base)
+    bad_sr_core["structural_registers.parquet"] = sr.set_column(
+        sr.schema.get_field_index("core_9mer"),
+        "core_9mer",
+        pa.array(["AAAAAAAAA", "YVKQNTLKL", "VHFFKNIVT"], type=pa.string()),
+    )
+    with pytest.raises(ValueError, match="does not match peptide"):
+        write_release(tmp_path / "bad_sr_core", bad_sr_core)
+
+    bad_sr_leak = dict(base)
+    # Swap I->L on validation peptide so I/L-collapsed core_9mer collides with train!
+    bad_sr_leak["structural_registers.parquet"] = sr.set_column(
+        sr.schema.get_field_index("peptide"),
+        "peptide",
+        pa.array(["EPPLSQETF", "PKYVKQNTLKLAT", "ENPVVHFFKNLVTPR"], type=pa.string()),
+    )
+    # Now put an I/L-equivalent copy of train's core_9mer into validation
+    bad_sr_leak["structural_registers.parquet"] = sr.set_column(
+        sr.schema.get_field_index("peptide"),
+        "peptide",
+        pa.array(["EPPLSQETF", "AAEPPISQETFAA", "ENPVVHFFKNIVTPR"], type=pa.string()),
+    )
+    bad_sr_leak["structural_registers.parquet"] = bad_sr_leak[
+        "structural_registers.parquet"
+    ].set_column(
+        sr.schema.get_field_index("core_9mer"),
+        "core_9mer",
+        pa.array(["EPPLSQETF", "EPPISQETF", "VHFFKNIVT"], type=pa.string()),
+    )
+    with pytest.raises(ValueError, match="I/L-collapsed"):
+        write_release(tmp_path / "bad_sr_leak", bad_sr_leak)
+
+    bad_sr_mhc = dict(base)
+    bad_sr_mhc["structural_registers.parquet"] = sr.set_column(
+        sr.schema.get_field_index("mhc_id"),
+        "mhc_id",
+        pa.array([999, None, None], type=pa.int32()),
+    )
+    with pytest.raises(ValueError, match=r"structural_registers\.mhc_id"):
+        write_release(tmp_path / "bad_sr_mhc", bad_sr_mhc)
+
 
 def test_bronze_iedb_csv_chunked_matches_serial_with_caching_and_zip(tmp_path):
     csv_path = tmp_path / "iedb.csv"
@@ -956,13 +1137,15 @@ def test_deduplicated_multi_release_proteins_and_ahocorasick_rs_mapping(tmp_path
     assert by_acc["P04637-2"]["transcript_ids"] == []
     assert by_acc["P04637-2"]["is_default_background"] is False
 
-    # Map overlapping + shared + isoform-only + N/C-terminal peptides via ahocorasick-rs.
-    mappings = map_peptides_fast(
+    # Default staged mapping (supplementary_fallback_only=True): Stage 1 maps canonical
+    # background peptides without scanning supplementary isoforms; Stage 2 rescues unmapped
+    # isoform-only peptides (QETFXYZ).
+    mappings_staged = map_peptides_fast(
         {
             "Homo sapiens": [
                 "MEEPQSDPS",  # N-terminal in canonical
                 "EPPLSQETF",  # present in BOTH canonical (default bg) and isoform 2
-                "QETFXYZ",  # C-terminal in isoform 2 ONLY
+                "QETFXYZ",  # C-terminal in isoform 2 ONLY (rescued in Stage 2)
                 "SDPSVE",  # 6-mer (verify min_length=6 works!)
             ]
         },
@@ -970,24 +1153,37 @@ def test_deduplicated_multi_release_proteins_and_ahocorasick_rs_mapping(tmp_path
         flank=4,
         min_length=6,
     )
-    rows_out = mappings.to_pylist()
-    shared = [r for r in rows_out if r["peptide"] == "EPPLSQETF"]
-    assert len(shared) == 2
-    # Primary mapping prefers is_default_background=True (ENSP00000269305).
-    primary_shared = [r for r in shared if r["is_primary"]]
-    assert len(primary_shared) == 1
-    assert primary_shared[0]["protein_id"] == by_acc["ENSP00000269305"]["protein_id"]
-    assert primary_shared[0]["n_flank"] == "DPSV"
-    assert primary_shared[0]["c_flank"] == "SDLW"
+    rows_staged = mappings_staged.to_pylist()
+    shared_staged = [r for r in rows_staged if r["peptide"] == "EPPLSQETF"]
+    assert len(shared_staged) == 1
+    assert shared_staged[0]["protein_id"] == by_acc["ENSP00000269305"]["protein_id"]
+    assert shared_staged[0]["is_primary"] is True
+    assert shared_staged[0]["n_flank"] == "DPSV"
+    assert shared_staged[0]["c_flank"] == "SDLW"
 
-    nterm = next(r for r in rows_out if r["peptide"] == "MEEPQSDPS")
+    nterm = next(r for r in rows_staged if r["peptide"] == "MEEPQSDPS")
     assert nterm["n_terminus"] is True and nterm["c_terminus"] is False and nterm["n_flank"] == ""
 
-    cterm = next(r for r in rows_out if r["peptide"] == "QETFXYZ")
+    cterm = next(r for r in rows_staged if r["peptide"] == "QETFXYZ")
     assert cterm["c_terminus"] is True and cterm["c_flank"] == ""
+    assert cterm["protein_id"] == by_acc["P04637-2"]["protein_id"]
+    assert cterm["is_primary"] is True
 
-    sixmer = [r for r in rows_out if r["peptide"] == "SDPSVE"]
-    assert len(sixmer) == 2
+    # Opt-out supplementary_fallback_only=False still returns both canonical & supplementary hits.
+    mappings_all = map_peptides_fast(
+        {"Homo sapiens": ["EPPLSQETF", "SDPSVE"]},
+        proteins,
+        flank=4,
+        min_length=6,
+        supplementary_fallback_only=False,
+    )
+    rows_all = mappings_all.to_pylist()
+    shared_all = [r for r in rows_all if r["peptide"] == "EPPLSQETF"]
+    assert len(shared_all) == 2
+    primary_shared = [r for r in shared_all if r["is_primary"]]
+    assert len(primary_shared) == 1
+    assert primary_shared[0]["protein_id"] == by_acc["ENSP00000269305"]["protein_id"]
+    assert len([r for r in rows_all if r["peptide"] == "SDPSVE"]) == 2
 
 
 def test_iter_ensembl_records_include_all_translated_captures_nmd_and_ig(monkeypatch):
@@ -1064,3 +1260,78 @@ def test_iter_ensembl_records_include_all_translated_captures_nmd_and_ig(monkeyp
         )
     )
     assert [r.accession for r in all_translated] == ["ENSP0001", "ENSP0002"]
+
+
+def test_rescue_unmapped_peptides_from_supplementary_keeps_only_matching_proteins():
+    """Supplementary rescue retains ONLY matching proteins and offsets protein_id cleanly."""
+    from hitlist.v2.proteome_mapper import rescue_unmapped_peptides_from_supplementary
+
+    core = build_deduplicated_proteins(
+        [
+            ProteomeSourceSpec(
+                release_tag="ensembl_112",
+                species="Homo sapiens",
+                kind="records",
+                is_default_background=True,
+                priority=0,
+                records=(
+                    ProteinRecord(
+                        accession="ENSP0001",
+                        sequence="MEEPQSDPSVEPPLSQETF",
+                        is_canonical_transcript=True,
+                    ),
+                ),
+            )
+        ]
+    )
+    supp_specs = [
+        ProteomeSourceSpec(
+            release_tag="uniprot_2026",
+            species="Homo sapiens",
+            kind="records",
+            is_default_background=False,
+            priority=11,
+            records=(
+                ProteinRecord(accession="TR_UNMATCHED_1", sequence="MMMMMMMMMKKKKKKKKK"),
+                ProteinRecord(accession="TR_RESCUE_1", sequence="GGGGQRSLYNTVATLPPPP"),
+                ProteinRecord(accession="TR_UNMATCHED_2", sequence="WWWWWWWWWDDDDDDDDD"),
+            ),
+        )
+    ]
+    existing = set(
+        zip(
+            core.column("species").to_pylist(),
+            core.column("sequence_sha256").to_pylist(),
+            strict=True,
+        )
+    )
+    supp_prots, supp_maps = rescue_unmapped_peptides_from_supplementary(
+        {"Homo sapiens": ["SLYNTVATL"]},
+        supp_specs,
+        existing_species_sha256=existing,
+        id_offset=core.num_rows,
+        flank=4,
+    )
+    assert supp_prots.num_rows == 1
+    assert supp_prots.column("protein_id").to_pylist() == [1]
+    assert supp_prots.column("canonical_accession").to_pylist() == ["TR_RESCUE_1"]
+    assert supp_prots.column("is_default_background").to_pylist() == [False]
+    # Exact schema (including non-null protein_id) must concatenate cleanly onto core proteins!
+    combined = pa.concat_tables([core, supp_prots])
+    assert combined.num_rows == 2
+    assert combined.column("protein_id").to_pylist() == [0, 1]
+    assert supp_maps.num_rows == 1
+    row = supp_maps.to_pylist()[0]
+    assert (
+        row["peptide"],
+        row["protein_id"],
+        row["n_flank"],
+        row["c_flank"],
+        row["is_primary"],
+    ) == (
+        "SLYNTVATL",
+        1,
+        "GGQR",
+        "PPPP",
+        True,
+    )

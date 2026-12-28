@@ -190,6 +190,8 @@ PMID_ENTRY_FIELDS = MappingProxyType(
         "search_mode": "study default peptide identification search mode (database_search/de_novo/hybrid/unknown); per-sample values override it (#1037)",
         "search_modifications": "study default variable PTM list searched (e.g. ['OX:M', 'DEAM:NQ']); per-sample values override it (#1037)",
         "alkylation_state": "optional explicit cysteine alkylation state (alkylated/open_cysteinylation/unalkylated/mixed/unknown); otherwise derived from search_modifications (#1063)",
+        "reduction_reagent": "optional post-elution disulfide reduction reagent (tcep/dtt/none/unknown) (#1792)",
+        "alkylation_timing": "optional alkylation timing relative to MHC elution (post_elution/lysis_only/none/unknown) (#1792)",
         "labeling": "study default labeling; per-sample values override it",
         "search_engine": "study default search engine; per-sample values override it",
         "fdr": "study default false discovery rate; per-sample values override it",
@@ -335,6 +337,8 @@ MS_SAMPLE_FIELDS = MappingProxyType(
         "search_mode": "peptide identification search mode; overrides the study-level value (#1037)",
         "search_modifications": "variable PTM list searched; overrides the study-level value (#1037)",
         "alkylation_state": "cysteine alkylation state override; overrides the study-level / search_modifications-derived value (#1063)",
+        "reduction_reagent": "post-elution disulfide reduction reagent override (tcep/dtt/none/unknown) (#1792)",
+        "alkylation_timing": "alkylation timing override (post_elution/lysis_only/none/unknown) (#1792)",
         "labeling": "labeling scheme; overrides the study-level value",
         "search_engine": "search engine; overrides the study-level value",
         "fdr": "false discovery rate; overrides the study-level value",
@@ -406,6 +410,22 @@ ALKYLATION_STATE_VALUES: tuple[str, ...] = (
     "open_cysteinylation",
     "unalkylated",
     "mixed",
+    "unknown",
+)
+
+#: Normalized post-elution disulfide reduction reagents (#1792).
+REDUCTION_REAGENT_VALUES: tuple[str, ...] = (
+    "tcep",
+    "dtt",
+    "none",
+    "unknown",
+)
+
+#: Normalized alkylation timing relative to MHC peptide elution (#1792).
+ALKYLATION_TIMING_VALUES: tuple[str, ...] = (
+    "post_elution",
+    "lysis_only",
+    "none",
     "unknown",
 )
 
@@ -482,6 +502,8 @@ MS_ACQUISITION_FIELDS: frozenset[str] = frozenset(
         "search_mode",
         "search_modifications",
         "alkylation_state",
+        "reduction_reagent",
+        "alkylation_timing",
         "fdr",
         "fdr_level",
         "proteomics_accessions",
@@ -926,6 +948,8 @@ def _validate_ms_acquisition_entry(label: str, entry: dict) -> dict:
         ("search_mode", SEARCH_MODE_VALUES),
         ("fdr_level", FDR_LEVEL_VALUES),
         ("alkylation_state", ALKYLATION_STATE_VALUES),
+        ("reduction_reagent", REDUCTION_REAGENT_VALUES),
+        ("alkylation_timing", ALKYLATION_TIMING_VALUES),
         ("ion_mobility_mode", ION_MOBILITY_MODE_VALUES),
     ):
         val = entry.get(field_name)
@@ -1326,6 +1350,8 @@ def load_pmid_overrides() -> dict[int, dict]:
                 ("search_mode", SEARCH_MODE_VALUES),
                 ("fdr_level", FDR_LEVEL_VALUES),
                 ("alkylation_state", ALKYLATION_STATE_VALUES),
+                ("reduction_reagent", REDUCTION_REAGENT_VALUES),
+                ("alkylation_timing", ALKYLATION_TIMING_VALUES),
             ):
                 val = sample.get(field_name)
                 if val is not None and val not in allowed:
@@ -1352,6 +1378,8 @@ def load_pmid_overrides() -> dict[int, dict]:
             ("search_mode", SEARCH_MODE_VALUES),
             ("fdr_level", FDR_LEVEL_VALUES),
             ("alkylation_state", ALKYLATION_STATE_VALUES),
+            ("reduction_reagent", REDUCTION_REAGENT_VALUES),
+            ("alkylation_timing", ALKYLATION_TIMING_VALUES),
         ):
             val = e.get(field_name)
             if val is not None and val not in allowed:

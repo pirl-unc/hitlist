@@ -124,6 +124,7 @@ include = ["hitlist*"]
 [tool.setuptools.package-data]
 hitlist = [
     "data/*.yaml",
+    "data/*.csv.gz",
     "data/evidence_revisions/*.yaml",
     "data/evidence_revisions/*.json",
     "data/supplementary/*.yaml",
@@ -215,6 +216,7 @@ include = [
     "scripts/verify_canine_peptide_evidence.py",
     "scripts/verify_gomez_source_lineage.py",
     "scripts/curate_meurer_dp_dm.py",
+    "scripts/build_structural_pmhc_registers.py",
 ]
 
 [tool.ruff.lint]

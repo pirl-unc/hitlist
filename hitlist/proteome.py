@@ -56,11 +56,13 @@ import tempfile
 import warnings
 from collections import OrderedDict
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import cached_property, lru_cache
 from itertools import pairwise
 from pathlib import Path
 
+import ahocorasick_rs
 import numpy as np
 import pandas as pd
 
@@ -1444,8 +1446,21 @@ class ProteomeIndex:
         peptides: list[str] | set[str],
         flank: int = DEFAULT_FLANK,
         verbose: bool = True,
+        *,
+        trembl_fallback_only: bool = True,
+        max_workers: int = 8,
     ) -> pd.DataFrame:
-        """Map peptides to source proteins with flanking context.
+        """Map peptides to source proteins with flanking context via ``ahocorasick-rs``.
+
+        Uses staged Rust ``ContiguousNFA`` scanning (matching :func:`hitlist.v2.map_peptides_fast`)
+        so large UniProt FASTAs that mix reviewed Swiss-Prot (``sp|``) and unreviewed TrEMBL
+        (``tr|``) entries never explode RAM:
+
+        - **Stage 1:** Scan all eligible peptides (``len(p) >= min(self.lengths)``) against
+          reviewed/primary proteins (Ensembl or non-``tr|`` sequences).
+        - **Stage 2:** When ``trembl_fallback_only=True`` (default) and both primary and
+          ``tr|`` sequences are present, scan ``tr|`` proteins ONLY against peptides that
+          remained unmapped after Stage 1.
 
         Parameters
         ----------
@@ -1458,7 +1473,13 @@ class ProteomeIndex:
             within ``flank`` residues of an end -- not that context is
             missing.  Every row in the returned frame is a real mapping.
         verbose
-            Show progress bar.
+            Show progress bar (retained for backward compatibility).
+        trembl_fallback_only
+            If True (default) and the index contains both reviewed/Ensembl and
+            unreviewed TrEMBL (``tr|``) protein IDs, scan ``tr|`` proteins only
+            for peptides unmapped by the primary set.
+        max_workers
+            Worker threads for parallel ``ahocorasick-rs`` protein scanning.
 
         Returns
         -------
@@ -1471,14 +1492,16 @@ class ProteomeIndex:
             ``unique_n_flank`` (set if all sources have same n_flank, else ""),
             ``unique_c_flank`` (same for c_flank).
         """
-        peptide_list = list(set(peptides))
-        if not peptide_list or not self.lengths:
+        if not peptides or not self.lengths or not self.proteins:
             return pd.DataFrame(columns=list(_MAP_PEPTIDES_COLUMNS))
 
-        # Pre-index per-protein sequence + metadata by integer prot_idx once
-        # so the inner loop avoids repeated dict lookups and avoids building
-        # millions of per-row dicts (#63).
-        protein_ids_arr = self._protein_ids
+        min_seed = min(self.lengths)
+        eligible_peps = sorted({p for p in peptides if isinstance(p, str) and len(p) >= min_seed})
+        if not eligible_peps:
+            return pd.DataFrame(columns=list(_MAP_PEPTIDES_COLUMNS))
+
+        # Pre-index per-protein sequence + metadata by integer prot_idx once.
+        protein_ids_arr = self._protein_ids if self._protein_ids else list(self.proteins.keys())
         proteins_dict = self.proteins
         protein_meta_dict = self.protein_meta
         prot_seqs = [proteins_dict[pid] for pid in protein_ids_arr]
@@ -1502,6 +1525,83 @@ class ProteomeIndex:
                 prot_transcript_ids.append("")
                 prot_is_canon.append(False)
 
+        def _scan_proteins_ac(
+            target_peps: list[str],
+            target_indices: list[int],
+        ) -> list[tuple[str, int, int, str, str]]:
+            if not target_peps or not target_indices:
+                return []
+            ac = ahocorasick_rs.AhoCorasick(
+                target_peps,
+                implementation=ahocorasick_rs.Implementation.ContiguousNFA,
+                store_patterns=False,
+            )
+
+            def _scan_slice(
+                idx_slice: list[int],
+                *,
+                _ac: ahocorasick_rs.AhoCorasick = ac,
+                _peps: list[str] = target_peps,
+                _flank: int = flank,
+            ) -> list[tuple[str, int, int, str, str]]:
+                hits: list[tuple[str, int, int, str, str]] = []
+                for prot_idx in idx_slice:
+                    seq = prot_seqs[prot_idx]
+                    seq_len = len(seq)
+                    for pat_idx, start, end in _ac.find_matches_as_indexes(seq, overlapping=True):
+                        n_fl = seq[max(0, start - _flank) : start] if _flank > 0 else ""
+                        c_fl = seq[end : min(seq_len, end + _flank)] if _flank > 0 else ""
+                        hits.append((_peps[pat_idx], prot_idx, start, n_fl, c_fl))
+                return hits
+
+            n_threads = min(max(1, max_workers), len(target_indices))
+            if n_threads > 1 and len(target_indices) >= 256:
+                slices = [target_indices[i::n_threads] for i in range(n_threads)]
+                with ThreadPoolExecutor(max_workers=n_threads) as pool:
+                    batches = list(pool.map(_scan_slice, slices))
+                merged_hits: list[tuple[str, int, int, str, str]] = []
+                for batch in batches:
+                    merged_hits.extend(batch)
+                return merged_hits
+            return _scan_slice(target_indices)
+
+        primary_indices: list[int] = []
+        trembl_indices: list[int] = []
+        if trembl_fallback_only:
+            for i, pid in enumerate(protein_ids_arr):
+                if pid.startswith("tr|"):
+                    trembl_indices.append(i)
+                else:
+                    primary_indices.append(i)
+
+        if trembl_fallback_only and primary_indices and trembl_indices:
+            all_hits = _scan_proteins_ac(eligible_peps, primary_indices)
+            matched_peps = {h[0] for h in all_hits}
+            still_unmapped = [p for p in eligible_peps if p not in matched_peps]
+            if still_unmapped:
+                all_hits.extend(_scan_proteins_ac(still_unmapped, trembl_indices))
+        else:
+            all_hits = _scan_proteins_ac(eligible_peps, list(range(len(protein_ids_arr))))
+
+        if not all_hits:
+            return pd.DataFrame(columns=list(_MAP_PEPTIDES_COLUMNS))
+
+        # Preserve deterministic ordering by (peptide, prot_idx, pos) and compute exact
+        # per-peptide n_sources / unique_n_flank / unique_c_flank aggregates.
+        all_hits.sort(key=lambda h: (h[0], h[1], h[2]))
+
+        pep_prots: dict[str, set[int]] = {}
+        pep_nflanks: dict[str, set[str]] = {}
+        pep_cflanks: dict[str, set[str]] = {}
+        for pep, prot_idx, _pos, n_fl, c_fl in all_hits:
+            pep_prots.setdefault(pep, set()).add(prot_idx)
+            pep_nflanks.setdefault(pep, set()).add(n_fl)
+            pep_cflanks.setdefault(pep, set()).add(c_fl)
+
+        n_sources_map = {pep: len(s) for pep, s in pep_prots.items()}
+        uniq_n_map = {pep: (next(iter(s)) if len(s) == 1 else "") for pep, s in pep_nflanks.items()}
+        uniq_c_map = {pep: (next(iter(s)) if len(s) == 1 else "") for pep, s in pep_cflanks.items()}
+
         out_peptide: list[str] = []
         out_protein_id: list[str] = []
         out_gene_name: list[str] = []
@@ -1516,135 +1616,20 @@ class ProteomeIndex:
         unique_n_flanks: list[str] = []
         unique_c_flanks: list[str] = []
 
-        # Fast batch seed-lookup path when backed by _PackedIndex (#63):
-        # group peptides by their chosen seed length k = max(L <= len(pep))
-        # and run one vectorized np.searchsorted per seed length instead of
-        # millions of scalar searchsorted calls.
-        if isinstance(self.index, _PackedIndex):
-            sorted_lengths = tuple(sorted(self.lengths))
-            min_seed = sorted_lengths[0]
-            if len(sorted_lengths) == 1:
-                peps_by_k: dict[int, list[str]] = {
-                    min_seed: [p for p in peptide_list if p and len(p) >= min_seed]
-                }
-            else:
-                peps_by_k = {L: [] for L in sorted_lengths}
-                for p in peptide_list:
-                    if not p or len(p) < min_seed:
-                        continue
-                    lp = len(p)
-                    chosen_k = min_seed
-                    for L in sorted_lengths:
-                        if lp >= L:
-                            chosen_k = L
-                        else:
-                            break
-                    peps_by_k[chosen_k].append(p)
-
-            pos_mask = _POS_MASK
-            prot_bits = _PROT_BITS
-            for k, k_peps in peps_by_k.items():
-                if not k_peps:
-                    continue
-                seeds = [p[:k] for p in k_peps]
-                code_indices = self.index.batch_locate_seeds(seeds, k)
-                offsets = self.index.offsets[k]
-                values = self.index.values[k]
-                hit_positions = np.flatnonzero(code_indices >= 0)
-                if hit_positions.size == 0:
-                    continue
-                iter_positions = (
-                    _tqdm(hit_positions.tolist(), desc="Mapping peptides", leave=False)
-                    if (_tqdm and verbose)
-                    else hit_positions.tolist()
-                )
-                for idx_i in iter_positions:
-                    pep = k_peps[idx_i]
-                    span = len(pep)
-                    ci = int(code_indices[idx_i])
-                    start_off = int(offsets[ci])
-                    end_off = int(offsets[ci + 1])
-                    first_row = len(out_peptide)
-                    protein_ids_seen: set[int] = set()
-                    n_flanks_seen: set[str] = set()
-                    c_flanks_seen: set[str] = set()
-                    for packed in values[start_off:end_off].tolist():
-                        prot_idx = packed >> prot_bits
-                        pos = packed & pos_mask
-                        seq = prot_seqs[prot_idx]
-                        if seq[pos : pos + span] != pep:
-                            continue
-                        n_flank = seq[pos - flank : pos] if pos >= flank else seq[:pos]
-                        c_flank = seq[pos + span : pos + span + flank]
-                        protein_ids_seen.add(prot_idx)
-                        n_flanks_seen.add(n_flank)
-                        c_flanks_seen.add(c_flank)
-                        out_peptide.append(pep)
-                        out_protein_id.append(protein_ids_arr[prot_idx])
-                        out_gene_name.append(prot_gene_names[prot_idx])
-                        out_gene_id.append(prot_gene_ids[prot_idx])
-                        out_gene_biotype.append(prot_gene_biotypes[prot_idx])
-                        out_transcript_id.append(prot_transcript_ids[prot_idx])
-                        out_is_canon.append(prot_is_canon[prot_idx])
-                        out_position.append(pos)
-                        out_n_flank.append(n_flank)
-                        out_c_flank.append(c_flank)
-                    n_occurrences = len(out_peptide) - first_row
-                    if n_occurrences:
-                        source_counts.extend([len(protein_ids_seen)] * n_occurrences)
-                        unique_n_flanks.extend(
-                            [next(iter(n_flanks_seen)) if len(n_flanks_seen) == 1 else ""]
-                            * n_occurrences
-                        )
-                        unique_c_flanks.extend(
-                            [next(iter(c_flanks_seen)) if len(c_flanks_seen) == 1 else ""]
-                            * n_occurrences
-                        )
-        else:
-            pep_iter = (
-                _tqdm(peptide_list, desc="Mapping peptides", leave=False)
-                if (_tqdm and verbose)
-                else peptide_list
-            )
-            prot_to_idx_map = {pid: i for i, pid in enumerate(protein_ids_arr)}
-            for pep in pep_iter:
-                hits = self.lookup(pep)
-                if not hits:
-                    continue
-                span = len(pep)
-                protein_ids_seen_s: set[str] = set()
-                n_flanks_seen = set()
-                c_flanks_seen = set()
-                first_row = len(out_peptide)
-                for prot_id, pos in hits:
-                    prot_idx = prot_to_idx_map[prot_id]
-                    seq = prot_seqs[prot_idx]
-                    n_flank = seq[pos - flank : pos] if pos >= flank else seq[:pos]
-                    c_flank = seq[pos + span : pos + span + flank]
-                    protein_ids_seen_s.add(prot_id)
-                    n_flanks_seen.add(n_flank)
-                    c_flanks_seen.add(c_flank)
-                    out_peptide.append(pep)
-                    out_protein_id.append(prot_id)
-                    out_gene_name.append(prot_gene_names[prot_idx])
-                    out_gene_id.append(prot_gene_ids[prot_idx])
-                    out_gene_biotype.append(prot_gene_biotypes[prot_idx])
-                    out_transcript_id.append(prot_transcript_ids[prot_idx])
-                    out_is_canon.append(prot_is_canon[prot_idx])
-                    out_position.append(pos)
-                    out_n_flank.append(n_flank)
-                    out_c_flank.append(c_flank)
-                n_occurrences = len(out_peptide) - first_row
-                source_counts.extend([len(protein_ids_seen_s)] * n_occurrences)
-                unique_n_flanks.extend(
-                    [next(iter(n_flanks_seen)) if len(n_flanks_seen) == 1 else ""] * n_occurrences
-                )
-                unique_c_flanks.extend(
-                    [next(iter(c_flanks_seen)) if len(c_flanks_seen) == 1 else ""] * n_occurrences
-                )
-
-        if not out_peptide:
-            return pd.DataFrame(columns=list(_MAP_PEPTIDES_COLUMNS))
+        for pep, prot_idx, pos, n_fl, c_fl in all_hits:
+            out_peptide.append(pep)
+            out_protein_id.append(protein_ids_arr[prot_idx])
+            out_gene_name.append(prot_gene_names[prot_idx])
+            out_gene_id.append(prot_gene_ids[prot_idx])
+            out_gene_biotype.append(prot_gene_biotypes[prot_idx])
+            out_transcript_id.append(prot_transcript_ids[prot_idx])
+            out_is_canon.append(prot_is_canon[prot_idx])
+            out_position.append(pos)
+            out_n_flank.append(n_fl)
+            out_c_flank.append(c_fl)
+            source_counts.append(n_sources_map[pep])
+            unique_n_flanks.append(uniq_n_map[pep])
+            unique_c_flanks.append(uniq_c_map[pep])
 
         return pd.DataFrame(
             {

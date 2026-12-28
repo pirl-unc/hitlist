@@ -1342,7 +1342,7 @@ def test_v2_alkylation_tcell_pmid_and_contrast_censoring_1757_1771(tmp_path: Pat
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 7
+    assert manifest["schema_version"] == 8
     rel = hitlist.open_release(out_dir, verify_hashes=True)
     s_df = rel.samples.to_pandas()
     qms_s = s_df[s_df["dataset_id"] == "ds_ko"]
@@ -2320,7 +2320,7 @@ def test_vdjdb_paired_tcr_and_pmid_years_cache_1780_1781(
         verbose=False,
     )
     # 1 tcell + 7 distinct VDJdb rows + 55 fixed-chain library rows = 63
-    assert manifest["schema_version"] == 7
+    assert manifest["schema_version"] == 8
     assert manifest["files"]["receptor_assays.parquet"]["n_rows"] == 63
 
     rel = open_release(out_dir)
@@ -3454,7 +3454,7 @@ def test_v2_schema_v7_vocab_multivertebrate_expression_and_insilico_filter(
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 7
+    assert manifest["schema_version"] == 8
     assert "fractionation" not in SAMPLES_SCHEMA.names
     assert "n_fractions" not in SAMPLES_SCHEMA.names
     assert {
@@ -3509,3 +3509,335 @@ def test_v2_schema_v7_vocab_multivertebrate_expression_and_insilico_filter(
         by_key["ms:s_pig"]["mhc_capture_locus"],
         by_key["ms:s_pig"]["disease_category"],
     ) == ("Sus scrofa:spleen", "SLA-I", "infectious_viral")
+
+
+def test_v2_schema_v8_chemistry_physics_splits_crystals_overlap_and_fbs(tmp_path: Path):
+    """End-to-end SCHEMA_VERSION = 8 check (#1792, #1793, #1794, #1795, #1716, FBS fallback)."""
+    bundle = tmp_path / "bundle_v8"
+    bundle.mkdir()
+
+    # 1. Curated cysteine chemistry studies in bundle/samples.parquet:
+    #    - 33858848 (curated unalkylated/none/none overriding stale 'unknown')
+    #    - 31844290 (Sarkizova 2020: mixed/none/lysis_only -> per-sample CAM vs Cysteinyl refinement!)
+    pd.DataFrame(
+        [
+            {
+                "sample_id": "s_33858848",
+                "pmid": 33858848,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "alkylation_state": "unknown",
+            },
+            {
+                "sample_id": "s_sark_cysmod",
+                "pmid": 31844290,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "alkylation_state": "mixed",
+            },
+            {
+                "sample_id": "s_sark_cam",
+                "pmid": 31844290,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "alkylation_state": "mixed",
+            },
+        ]
+    ).to_parquet(bundle / "samples.parquet", index=False)
+
+    ms_obs_rows: list[dict[str, object]] = [
+        {
+            "sample_id": "s_33858848",
+            "peptide": "SLYNTVATL",
+            "peptide_modifications": "",
+            "mhc_allele_set": "HLA-A*02:01",
+            "mhc_class": "I",
+            "mhc_species": "Homo sapiens",
+            "source_organism": "Homo sapiens",
+            "pmid": 33858848,
+            "source": "iedb",
+        },
+        # FBS bovine contaminant peptide present only in Bos taurus serum albumin (not human)
+        {
+            "sample_id": "s_33858848",
+            "peptide": "LVNELTEFAK",
+            "peptide_modifications": "",
+            "mhc_allele_set": "HLA-A*02:01",
+            "mhc_class": "I",
+            "mhc_species": "Homo sapiens",
+            "source_organism": "Homo sapiens",
+            "pmid": 33858848,
+            "source": "iedb",
+        },
+    ]
+    for k in range(12):
+        ms_obs_rows.append(
+            {
+                "sample_id": "s_sark_cysmod",
+                "peptide": f"CAAAAAAAA{chr(65 + k)}",
+                "peptide_modifications": "CYSTL:C1",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 31844290,
+                "source": "iedb",
+            }
+        )
+        ms_obs_rows.append(
+            {
+                "sample_id": "s_sark_cam",
+                "peptide": f"CBBBBBBBB{chr(65 + k)}",
+                "peptide_modifications": "C:Carbamidomethyl",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 31844290,
+                "source": "iedb",
+            }
+        )
+    pd.DataFrame(ms_obs_rows).to_parquet(bundle / "mhc_ligand_ms_observations.parquet", index=False)
+
+    # 2. Quantitative MS:
+    #    - PMID 40113210 (Shapiro 2025): mhc_elution gets alkylated/none/lysis_only while its
+    #      matched_bulk_proteomics arm stays unknown/unknown (no lysis-only bleed!).
+    #    - 4 distinct RT+IM studies (1 large + 3 smaller) and 4 distinct RT-only studies to
+    #      verify stratified unseen-study validation & test MS physics coverage (#1794).
+    qms_rows: list[dict[str, object]] = [
+        {
+            "measurement_id": "shapiro_mhc",
+            "dataset_id": "shapiro_2025_hap1",
+            "pmid": 40113210,
+            "sample_id": "hap1_mhc",
+            "sample_label": "HAP1_WT",
+            "condition_id": "WT",
+            "measured_pool": "hla_class_i",
+            "mhc_allele_set": "HLA-A*02:01",
+            "mhc_class": "I",
+            "organism_name": "Homo sapiens",
+            "peptide": "SLYNTVATL",
+            "alkylation_state": "alkylated",
+            "value_status": "observed",
+            "quantitative_value": 20.0,
+        },
+        {
+            "measurement_id": "shapiro_bulk",
+            "dataset_id": "shapiro_2025_hap1",
+            "pmid": 40113210,
+            "sample_id": "hap1_bulk",
+            "sample_label": "HAP1_WCP",
+            "condition_id": "WT",
+            "measured_pool": "matched_bulk_proteomics",
+            "mhc_allele_set": "",
+            "mhc_class": "",
+            "organism_name": "Homo sapiens",
+            "peptide": "SLYNTVATL",
+            "alkylation_state": "alkylated",
+            "value_status": "observed",
+            "quantitative_value": 25.0,
+        },
+    ]
+    # 4 RT+IM cohorts: PMID 880001 has 25 rows (largest -> must stay in train!), 880002..880004 have 3 rows each
+    for pmid_val, n_rows in ((880001, 25), (880002, 3), (880003, 3), (880004, 3)):
+        for r_i in range(n_rows):
+            qms_rows.append(
+                {
+                    "measurement_id": f"rtim_{pmid_val}_{r_i}",
+                    "dataset_id": f"ds_rtim_{pmid_val}",
+                    "pmid": pmid_val,
+                    "sample_id": f"s_{pmid_val}",
+                    "sample_label": f"lbl_{pmid_val}",
+                    "condition_id": "WT",
+                    "measured_pool": "hla_class_i",
+                    "mhc_allele_set": "HLA-A*02:01",
+                    "mhc_class": "I",
+                    "organism_name": "Homo sapiens",
+                    "peptide": f"GILGFVF{chr(65 + (r_i % 20))}{chr(65 + (pmid_val % 20))}",
+                    "value_status": "observed",
+                    "quantitative_value": 18.0 + r_i,
+                    "retention_time_min": 30.0 + r_i,
+                    "ion_mobility_inv_k0": 0.85 + 0.01 * r_i,
+                }
+            )
+    # 4 RT-only cohorts: PMID 890001 has 25 rows (largest -> must stay in train!), 890002..890004 have 3 rows each
+    for pmid_val, n_rows in ((890001, 25), (890002, 3), (890003, 3), (890004, 3)):
+        for r_i in range(n_rows):
+            qms_rows.append(
+                {
+                    "measurement_id": f"rt_{pmid_val}_{r_i}",
+                    "dataset_id": f"ds_rt_{pmid_val}",
+                    "pmid": pmid_val,
+                    "sample_id": f"s_{pmid_val}",
+                    "sample_label": f"lbl_{pmid_val}",
+                    "condition_id": "WT",
+                    "measured_pool": "hla_class_i",
+                    "mhc_allele_set": "HLA-A*02:01",
+                    "mhc_class": "I",
+                    "organism_name": "Homo sapiens",
+                    "peptide": f"NLVPMVA{chr(65 + (r_i % 20))}{chr(65 + (pmid_val % 20))}",
+                    "value_status": "observed",
+                    "quantitative_value": 19.0 + r_i,
+                    "retention_time_min": 40.0 + r_i,
+                    "ion_mobility_inv_k0": None,
+                }
+            )
+    qms_path = tmp_path / "qms_v8.parquet"
+    pd.DataFrame(qms_rows).to_parquet(qms_path, index=False)
+
+    # 3. External benchmark overlap sets (#1716): HLApollo CSV + MHCPrime TSV.
+    hlapollo_csv = tmp_path / "hlapollo.csv"
+    hlapollo_csv.write_text("peptide,allele\nSLYNTVATL,HLA-A*02:01\n", encoding="utf-8")
+    mhcprime_tsv = tmp_path / "mhcprime.tsv"
+    mhcprime_tsv.write_text("sequence\tlabel\nSLYNTVATL\t1\nLVNELTEFAK\t1\n", encoding="utf-8")
+
+    # 4. Proteomes: 1 human protein (with SLYNTVATL) + 1 Bos taurus protein (with LVNELTEFAK).
+    prot_sources = [
+        ProteomeSourceSpec(
+            release_tag="ensembl_112",
+            species="Homo sapiens",
+            kind="records",
+            is_default_background=True,
+            priority=0,
+            records=(
+                ProteinRecord(
+                    accession="ENSP000001",
+                    sequence="AAAAASLYNTVATLGGGGG",
+                    gene_id="ENSG000001",
+                    gene_name="GAG1",
+                    transcript_id="ENST000001",
+                    is_canonical_transcript=True,
+                ),
+            ),
+        ),
+        ProteomeSourceSpec(
+            release_tag="uniprot_bos_taurus",
+            species="Bos taurus",
+            kind="records",
+            is_default_background=True,
+            priority=5,
+            records=(
+                ProteinRecord(
+                    accession="P02769",
+                    sequence="MKWVTFISLLLLFSSAYSLVNELTEFAKTCVADESHAGCEK",
+                    gene_id="ENSBTAG000001",
+                    gene_name="ALB",
+                    is_canonical_transcript=True,
+                ),
+            ),
+        ),
+    ]
+
+    out_dir = tmp_path / "rel_v8"
+    manifest = build_v2_release(
+        out_dir,
+        bundle_dir=bundle,
+        quantitative_ms_path=qms_path,
+        hlapollo_path=hlapollo_csv,
+        mhcprime_path=mhcprime_tsv,
+        proteome_sources=prot_sources,
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    assert manifest["schema_version"] == 8
+
+    rel = hitlist.open_release(out_dir, verify_hashes=True)
+    s_df = rel.samples.to_pandas()
+    by_key = {r["sample_key"]: r for r in rel.samples.to_pylist()}
+
+    # A. Cysteine chemistry curation + per-sample refinement + bulk-arm isolation (#1792, #1793).
+    assert (
+        by_key["ms:s_33858848"]["ms_alkylation_state"],
+        by_key["ms:s_33858848"]["ms_reduction_reagent"],
+        by_key["ms:s_33858848"]["ms_alkylation_timing"],
+    ) == ("unalkylated", "none", "none")
+    assert (
+        by_key["ms:s_sark_cysmod"]["ms_alkylation_state"],
+        by_key["ms:s_sark_cysmod"]["ms_reduction_reagent"],
+        by_key["ms:s_sark_cysmod"]["ms_alkylation_timing"],
+    ) == ("open_cysteinylation", "none", "none")
+    assert (
+        by_key["ms:s_sark_cam"]["ms_alkylation_state"],
+        by_key["ms:s_sark_cam"]["ms_reduction_reagent"],
+        by_key["ms:s_sark_cam"]["ms_alkylation_timing"],
+    ) == ("alkylated", "none", "lysis_only")
+
+    shapiro_mhc = s_df[(s_df["pmid"] == 40113210) & (s_df["ms_scope"] == "mhc_elution")].iloc[0]
+    shapiro_bulk = s_df[(s_df["pmid"] == 40113210) & (s_df["ms_scope"] == "bulk_shotgun")].iloc[0]
+    assert (
+        shapiro_mhc["ms_alkylation_state"],
+        shapiro_mhc["ms_reduction_reagent"],
+        shapiro_mhc["ms_alkylation_timing"],
+    ) == ("alkylated", "none", "lysis_only")
+    assert (
+        shapiro_bulk["ms_reduction_reagent"],
+        shapiro_bulk["ms_alkylation_timing"],
+    ) == ("unknown", "unknown")
+
+    # B. Stratified MS-physics splits (#1794): largest cohorts stay train, validation & test
+    #    both receive unseen-study RT and TIMS 1/K0 rows with zero study leakage!
+    rtim_splits = (
+        s_df[s_df["pmid"].isin([880001, 880002, 880003, 880004])]
+        .set_index("pmid")["split"]
+        .to_dict()
+    )
+    assert rtim_splits[880001] == "train"
+    assert set(rtim_splits.values()) == {"train", "validation", "test"}
+
+    rt_splits = (
+        s_df[s_df["pmid"].isin([890001, 890002, 890003, 890004])]
+        .set_index("pmid")["split"]
+        .to_dict()
+    )
+    assert rt_splits[890001] == "train"
+    assert set(rt_splits.values()) == {"train", "validation", "test"}
+
+    ms_df = (
+        rel.mhc_ms_peptides()
+        .to_pandas()
+        .merge(s_df[["sample_id", "split"]], on="sample_id", how="left")
+    )
+    for sp in ("train", "validation", "test"):
+        sub = ms_df[ms_df["split"] == sp]
+        assert int(sub["retention_time_min"].notna().sum()) > 0
+        assert int(sub["ion_mobility_inv_k0"].notna().sum()) > 0
+
+    # C. First-class structural_registers.parquet auto-loaded from packaged CC0 PDB table (#1795).
+    sr_all = rel.structural_registers()
+    assert sr_all.num_rows >= 600
+    sr_df = sr_all.to_pandas()
+    assert "Gorilla gorilla" not in set(sr_df["species"].tolist())
+    for mcls in ("I", "II"):
+        assert set(sr_df.loc[sr_df["mhc_class"] == mcls, "split"]) == {
+            "train",
+            "validation",
+            "test",
+        }
+    # HLA-A*02:01 in structural_registers links to mhc_id in mhc.parquet!
+    a02_mids = sr_df.loc[sr_df["mhc_allele"] == "HLA-A*02:01", "mhc_id"].dropna().unique().tolist()
+    assert len(a02_mids) == 1
+
+    # D. External overlap flags (#1716): HLApollo & MHCPrime both populate external_overlap_flags.
+    sl9_flags = ms_df.loc[ms_df["peptide"] == "SLYNTVATL", "external_overlap_flags"].iloc[0]
+    assert "hlapollo_mhcdb" in list(sl9_flags)
+    assert "mhcprime_ms_train" in list(sl9_flags)
+    fbs_flags = ms_df.loc[ms_df["peptide"] == "LVNELTEFAK", "external_overlap_flags"].iloc[0]
+    assert "mhcprime_ms_train" in list(fbs_flags)
+    assert "hlapollo_mhcdb" not in list(fbs_flags)
+
+    # E. FBS Bos taurus fallback maps LVNELTEFAK honestly to Bos taurus (never mislabeled human).
+    pm_df = rel.peptide_mappings.to_pandas().merge(
+        rel.proteins.to_pandas()[["protein_id", "species", "canonical_accession"]],
+        on="protein_id",
+        how="left",
+    )
+    assert set(pm_df.loc[pm_df["peptide"] == "SLYNTVATL", "species"]) == {"Homo sapiens"}
+    assert set(pm_df.loc[pm_df["peptide"] == "LVNELTEFAK", "species"]) == {"Bos taurus"}
+    assert set(pm_df.loc[pm_df["peptide"] == "LVNELTEFAK", "canonical_accession"]) == {"P02769"}

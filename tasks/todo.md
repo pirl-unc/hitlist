@@ -1,5 +1,29 @@
 # Active Hitlist Tasks
 
+## SCHEMA_VERSION = 8: Cysteine Chemistry (#1792/#1793), Stratified MS-Physics Splits (#1794), PDB Structural Registers (#1795) & Proteome Flanking Push (2.223.0)
+
+- [x] **Cysteine chemistry curation & reduction/timing schema (`#1792`, `#1793`)**:
+  - Add `ms_reduction_reagent` (`tcep`/`dtt`/`none`/`unknown`, `""` on non-MS) and `ms_alkylation_timing` (`post_elution`/`lysis_only`/`none`/`unknown`, `""` on non-MS) to `hitlist/curation.py`, `hitlist/v2/schema.py` (`SCHEMA_VERSION = 8`), and `hitlist/v2/collate.py`.
+  - Curate primary-Methods-verified cysteine chemistry in `hitlist/data/ms_acquisition.yaml` across 18 audited high-volume studies (`shapiro_2025_hap1` `40113210` `lysis_only` IAA without reduction, `sarkizova_2020` `31844290`, `strazar_2023` `37301199`, `phulphagar_2023` `37142057`, `olsson_2022` `35085787` `open_cysteinylation`, `wahle_2023` `38043703`, `gomez_zepeda_2024` `38480730`, plus 9 verified `unalkylated` cohorts `33858848`, `35239002`, `39827205`, `29557506`, `36185575`, `32488085`, `37978195`, `27869121`, `31154438`).
+  - Isolate `mhc_elution` curated chemistry from matched `bulk_shotgun` tryptic whole-proteome arms and add per-sample observed-PTM (`C[Carbamidomethyl]` vs `C[Cysteinyl]`) refinement for `mixed`/`unknown` `mhc_elution` samples in `SampleRegistry.finalize_table()`.
+- [x] **Stratified MS-physics splits (`#1794`)**:
+  - Stratify lineage-connected sample components in `SampleRegistry.finalize_table()` across `rt_im`, `rt_only`, and `default`, protecting the largest component per physics stratum in `train` while guaranteeing unseen-study `retention_time_min` and `ion_mobility_inv_k0` coverage in both `validation` and `test` with zero lineage leakage.
+- [x] **First-class experimental PDB structural registers (`#1795`)**:
+  - Add `scripts/build_structural_pmhc_registers.py` and packaged CC0 1.0 `hitlist/data/structural_pmhc_registers.csv.gz` (668 deduplicated `<= 3.5 Å` Class I & Class II experimental PDB complexes with IMGT-anchored 3D pocket verification, `100%` agreement with Presto's `crystal-registers-v41`, `HLA-`/`H2-` priority & beta-matched species tie-breaking, and verified zero I/L-collapsed `peptide`/`core_9mer` split overlap).
+  - Add `STRUCTURAL_REGISTERS_SCHEMA` (`structural_registers.parquet`), `_check_structural_registers()` verifier, `HitlistRelease.structural_registers()`, and automatic ingestion in `build_v2_release()`.
+- [x] **External-overlap registry (`#1716`, `#1792`) & proteome flanking push**:
+  - Register `hlapollo_mhcdb` (Zenodo 7951717), `mhcprime_ms_train` (`ntranoslab/MHCPrime`), and 2026 UniProt human/mouse/rat FASTAs (`uniprot_human_reference`, `uniprot_mouse_reference`, `uniprot_rat_reference`) in `hitlist/downloads.py` and wire `.tar.gz`/`.zip`/`.csv`/`.tsv`/`.parquet` overlap scanning into `_BenchmarkOverlapIndex`.
+  - Expand `all_translated` (`is_default_background=False`) to mouse & rat Ensembl, load registered UniProt 2026 human/mouse/rat proteomes (`is_default_background=False`), and add honestly species-labeled `Bos taurus` FBS fallback mapping for still-unmapped `Homo sapiens` peptides.
+- [x] **Unified staged `ahocorasick-rs` peptide mapping across v1 & v2 (`hitlist/v2/proteome_mapper.py`, `hitlist/proteome.py`)**:
+  - Upgrade `map_peptides_fast()` to default 2-stage canonical (`is_default_background=True`) → supplementary rescue (`is_default_background=False` only for unmapped peptides) + optional Stage 3 `cross_species_fallbacks` (e.g. `Bos taurus` FBS), plus `rescue_unmapped_peptides_from_supplementary()` streaming Ensembl `.pep.all.fa.gz` and UniProt 2026 FASTAs so `proteins.parquet` retains only matching supplementary proteins.
+  - Upgrade `ProteomeIndex.map_peptides()` to the same multi-threaded `ahocorasick-rs` `ContiguousNFA` engine with automatic Swiss-Prot/primary → TrEMBL (`tr|`) fallback (`trembl_fallback_only=True`).
+- [x] **Rebuilt & forensically audited `~/.hitlist/releases/v16` at `SCHEMA_VERSION = 8` (`hitlist 2.223.0`, `1,261.5 MB`)**:
+  - `#1792`/`#1793`: `unalkylated` jumped `0.89%` (1 study) → `19.51%` (`2.80M` rows, `1,275` samples, `9` studies, `0.52%` Cys); `open_cysteinylation` `19.80%` (`2.84M`, `3.90%` Cys; verified `none`/`none` `4.71%` Cys); `alkylated` (`lysis_only`/`none`) `19.97%` (`2.87M`, `2.26%` Cys); `Shapiro 2025` `mhc_elution` (`lysis_only`) cleanly isolated from `bulk_shotgun` (`unknown`); `Presto` `HitlistMSProtocolNormalizer` auto-retired (`0` remapped rows across `2.14M` val rows) and `46/46` `_SAMPLE_JOIN_COLS` intact.
+  - `#1794`: `validation` has `806,965` RT + `558,387` TIMS `1/K0` rows (`pmid:37142057`, `pmid:39827205`); `test` has `310,537` RT + `111,836` TIMS `1/K0` rows (`pmid:36185575`, `pmid:37978195`); `train` has `2,121,585` RT + `882,393` IM rows; `0` PMIDs span >1 split.
+  - `#1795`: `structural_registers.parquet` ships `668` verified PDB complexes (`581/668 = 87.0%` linked by `mhc_id`, Class I `315/70/71`, Class II `148/32/32`, `0` Gorilla false hits, `0` I/L-collapsed split leakage).
+  - Flanking mapping coverage rose to `98.01%` (`Homo sapiens` `98.26%`, `+21,229` supplementary + `+5,793` `Bos taurus` FBS unique peptides) while canonical human `is_default_background=True` stayed strictly `77,789`.
+- [x] Passed `./format.sh`, `./lint.sh` (`ruff` + `ty`), and full `./test.sh` (`5,748 passed, 0 failed`, 86% coverage); committed & pushed `feat/v2-schema-v8-alkylation-physics-crystals-proteomes` (`2.223.0`).
+
 ## SCHEMA_VERSION = 7: Controlled Sample Vocabularies, Hardened Expression Units/Manifest & Multi-Vertebrate Support (2.222.0)
 
 - [x] **Controlled single-source-of-truth vocabularies (`hitlist/v2/vocab.py`, `hitlist/v2/schema.py`, `hitlist/v2/collate.py`)**:

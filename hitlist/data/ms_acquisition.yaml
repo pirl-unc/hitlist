@@ -581,6 +581,8 @@ pmids:
     ip_antibody: SPV-L3
     search_engine: MaxQuant;Andromeda
     search_mode: database_search
+    reduction_reagent: none
+    alkylation_timing: lysis_only
     proteomics_accessions: PXD001205
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC4297300
@@ -992,6 +994,9 @@ pmids:
     search_engine: MaxQuant;Andromeda
     search_mode: database_search
     search_modifications: M:Oxidation;N-term:Acetylation;S/T/Y:Phosphorylation
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: lysis_only
     proteomics_accessions: PXD004894
     search_database_scope: somatic_variant_db;canonical_reference
     genomics_accessions: EGAS00001002050
@@ -1340,6 +1345,9 @@ pmids:
     search_engine: MaxQuant;Andromeda
     search_mode: database_search
     search_modifications: M:Oxidation;C:Carbamidomethyl;N-term:Acetylation
+    alkylation_state: alkylated
+    reduction_reagent: none
+    alkylation_timing: lysis_only
     proteomics_accessions: PXD006939
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC5836376
@@ -1443,6 +1451,10 @@ pmids:
     ip_antibody: W6/32
     search_engine: SEQUEST;Proteome Discoverer
     search_mode: database_search
+    search_modifications: M:Oxidation
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
     source: primary_methods:doi:10.1007/s00401-018-1836-9
   29567779:
     instrument: Orbitrap Fusion
@@ -1757,7 +1769,10 @@ pmids:
     ip_antibody: W6/32
     search_engine: MaxQuant;Andromeda
     search_mode: database_search
-    search_modifications: M:Oxidation;C:Carbamidomethyl;N-term:Acetylation
+    search_modifications: M:Oxidation;N-term:Acetylation
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: lysis_only
     fdr: "5% HLA peptide; 1% tryptic protein"
     proteomics_accessions: PXD008127
     search_database_scope: canonical_reference
@@ -1917,6 +1932,9 @@ pmids:
     search_engine: Spectrum Mill
     search_mode: database_search
     search_modifications: M:Oxidation;C:Cysteinylation;C:Carbamidomethyl
+    alkylation_state: mixed
+    reduction_reagent: none
+    alkylation_timing: lysis_only
     fdr: 1%
     proteomics_accessions: MSV000080527;MSV000084172;MSV000084442
     genomics_accessions: GSE131267;phs001451;phs001519
@@ -2116,6 +2134,9 @@ pmids:
     search_engine: Proteome Discoverer;Mascot
     search_mode: database_search
     search_modifications: M:Oxidation
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
     proteomics_accessions: PXD017407
     search_database_scope: canonical_reference
     genomics_accessions: GSE144373
@@ -2450,6 +2471,9 @@ pmids:
     search_engine: PEAKS;Comet
     search_mode: hybrid
     search_modifications: M:Oxidation
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
     fdr: 1%;10%
     proteomics_accessions: PXD019643;PXD020186
     search_database_scope: noncanonical_orf_db
@@ -2804,6 +2828,16 @@ pmids:
     search_database_scope: noncanonical_orf_db
     genomics_accessions: GSE127825;GSE127826;GSE58135;GSE74246
     source: europepmc_xml:PMC8791462
+  35085787:
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    search_engine: SEQUEST;PEAKS
+    search_mode: database_search
+    search_modifications: C:Cysteinylation;M:Oxidation
+    alkylation_state: open_cysteinylation
+    reduction_reagent: none
+    alkylation_timing: none
+    source: europepmc_xml:PMC10329146
   35154160:
     instrument: TripleTOF 5600
     fragmentation: CID
@@ -2826,6 +2860,9 @@ pmids:
     search_engine: Proteome Discoverer;SEQUEST;MaxQuant;Andromeda;Mascot
     search_mode: database_search
     search_modifications: S/T/Y:Phosphorylation
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
     fdr: 5%
     proteomics_accessions: PXD004894;PXD007635;PXD025716
     search_database_scope: canonical_reference
@@ -3036,6 +3073,9 @@ pmids:
     acquisition_mode: DDA
     search_engine: PEAKS
     search_mode: hybrid
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
     proteomics_accessions: PXD023143
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC9523389
@@ -3160,6 +3200,18 @@ pmids:
     proteomics_accessions: PXD037837;PXD037843
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC10159623
+  37142057:
+    instrument: timsTOF Pro
+    acquisition_mode: DDA
+    ion_mobility_mode: TIMS
+    prep_protocol: acid_elution_ip
+    search_engine: Spectrum Mill
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Cysteinylation;C:Carbamidomethyl
+    alkylation_state: mixed
+    reduction_reagent: none
+    alkylation_timing: lysis_only
+    source: europepmc_xml:PMC10326702
   37301199:
     instrument: Orbitrap Exploris 480;Q Exactive
     fragmentation: HCD
@@ -3169,6 +3221,9 @@ pmids:
     search_engine: Spectrum Mill
     search_mode: hybrid
     search_modifications: M:Oxidation;N/Q:Deamidation;C:Cysteinylation;C:Carbamidomethyl
+    alkylation_state: mixed
+    reduction_reagent: none
+    alkylation_timing: lysis_only
     fdr: 1%;1.0%
     proteomics_accessions: MSV000083991;MSV000089225;PXD012308
     search_database_scope: canonical_reference
@@ -3244,6 +3299,31 @@ pmids:
     proteomics_accessions: PXD027182
     search_database_scope: somatic_variant_db;canonical_reference
     source: europepmc_xml:PMC10665195
+  37978195:
+    instrument: timsTOF Pro
+    acquisition_mode: DDA
+    ion_mobility_mode: TIMS
+    prep_protocol: acid_elution_ip
+    search_engine: PEAKS
+    search_mode: database_search
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
+    source: europepmc_xml:PMC10656517
+  38043703:
+    instrument: timsTOF SCP
+    acquisition_mode: DIA;DDA
+    ion_mobility_mode: TIMS
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: FragPipe/MSFragger;DIA-NN
+    search_mode: database_search
+    search_modifications: C:Cysteinylation;M:Oxidation
+    alkylation_state: open_cysteinylation
+    reduction_reagent: none
+    alkylation_timing: none
+    fdr: "1%"
+    source: europepmc_xml:PMC10765297
   38117652:
     instrument: Orbitrap Exploris 480;Q Exactive
     fragmentation: HCD
@@ -3294,6 +3374,11 @@ pmids:
   38480730:
     instrument: timsTOF
     acquisition_mode: DDA
+    ion_mobility_mode: TIMS
+    search_modifications: C:Cysteinylation;M:Oxidation
+    alkylation_state: open_cysteinylation
+    reduction_reagent: none
+    alkylation_timing: none
     source: pubmed_abstract
   38684663:
     instrument: Q Exactive Plus;Q Exactive
@@ -3461,6 +3546,9 @@ pmids:
     ip_antibody: W6/32;HB-95
     search_engine: PEAKS
     search_mode: database_search
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
     proteomics_accessions: PXD051490
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC11742953
@@ -3518,6 +3606,9 @@ pmids:
     search_engine: FragPipe/MSFragger;DIA-NN
     search_mode: database_search
     search_modifications: M:Oxidation;C:Carbamidomethyl;N-term:Acetylation
+    alkylation_state: alkylated
+    reduction_reagent: none
+    alkylation_timing: lysis_only
     proteomics_accessions: PXD056426
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC12090245
