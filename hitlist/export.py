@@ -96,6 +96,8 @@ _ACQUISITION_FIELDS = (
     "search_mode",
     "search_modifications",
     "alkylation_state",
+    "reduction_reagent",
+    "alkylation_timing",
     "labeling",
     "search_engine",
     "fdr",
@@ -112,6 +114,8 @@ _UNKNOWN_DEFAULT_ACQUISITION_FIELDS: frozenset[str] = frozenset(
         "search_mode",
         "search_engine_family",
         "alkylation_state",
+        "reduction_reagent",
+        "alkylation_timing",
         "ion_mobility_mode",
         "fdr_tier",
         "fdr_level",
@@ -157,6 +161,8 @@ _CATEGORICAL_EXPORT_METADATA_COLS: tuple[str, ...] = (
     "search_mode",
     "search_modifications",
     "alkylation_state",
+    "reduction_reagent",
+    "alkylation_timing",
     "labeling",
     "ip_antibody",
     "search_engine",
@@ -356,6 +362,8 @@ _TRAINING_DEFAULTS = {
     "search_mode": "unknown",
     "search_modifications": "",
     "alkylation_state": "unknown",
+    "reduction_reagent": "unknown",
+    "alkylation_timing": "unknown",
     "labeling": "",
     "ip_antibody": "",
     "search_engine": "",
@@ -1486,6 +1494,8 @@ def _acq_record(primary: dict, fallback: dict) -> dict | None:
         "search_mode": _pick("search_mode", "unknown"),
         "search_modifications": s_mods,
         "alkylation_state": alk_state,
+        "reduction_reagent": _pick("reduction_reagent", "unknown"),
+        "alkylation_timing": _pick("alkylation_timing", "unknown"),
         "fdr": fdr_raw,
         "fdr_min_pct": float("nan") if fdr_min is None else fdr_min,
         "fdr_max_pct": float("nan") if fdr_max is None else fdr_max,
@@ -1844,6 +1854,18 @@ def generate_ms_samples_table(
             row["alkylation_state"] = classify_alkylation_state(
                 row["search_modifications"], explicit_state=explicit_alk
             )
+            row["reduction_reagent"] = (
+                sample.get("reduction_reagent")
+                or entry.get("reduction_reagent")
+                or acq_entry.get("reduction_reagent")
+                or "unknown"
+            )
+            row["alkylation_timing"] = (
+                sample.get("alkylation_timing")
+                or entry.get("alkylation_timing")
+                or acq_entry.get("alkylation_timing")
+                or "unknown"
+            )
             explicit_fdr_lvl = (
                 sample.get("fdr_level") or entry.get("fdr_level") or acq_entry.get("fdr_level")
             )
@@ -1984,6 +2006,8 @@ def _run_curated_sample_attribution(
         "search_mode",
         "search_modifications",
         "alkylation_state",
+        "reduction_reagent",
+        "alkylation_timing",
         "labeling",
         "ip_antibody",
         "search_engine",
@@ -3502,6 +3526,8 @@ def _run_curated_sample_attribution(
             "search_mode",
             "search_modifications",
             "alkylation_state",
+            "reduction_reagent",
+            "alkylation_timing",
             "fdr",
             "fdr_min_pct",
             "fdr_max_pct",

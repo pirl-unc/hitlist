@@ -48,14 +48,19 @@ import pyarrow.parquet as pq
 pc: Any = _pa_compute
 
 FORMAT_NAME: str = "hitlist-release-v2"
-SCHEMA_VERSION: int = 7
+SCHEMA_VERSION: int = 8
 
-DIMENSION_TABLES: tuple[str, ...] = (
+_BASE_DIMENSION_TABLES_V1_TO_V7: tuple[str, ...] = (
     "mhc.parquet",
     "proteins.parquet",
     "peptide_mappings.parquet",
     "expression.parquet",
     "samples.parquet",
+)
+
+DIMENSION_TABLES: tuple[str, ...] = (
+    *_BASE_DIMENSION_TABLES_V1_TO_V7,
+    "structural_registers.parquet",
 )
 
 FACT_TABLES: tuple[str, ...] = (
@@ -82,9 +87,16 @@ REQUIRED_TABLES: tuple[str, ...] = (*DIMENSION_TABLES, *FACT_TABLES)
 #: Required tables in schema versions 1..4 before ``contrasts.parquet`` was renamed to
 #: ``paired_comparisons.parquet`` in ``SCHEMA_VERSION = 5`` (#1778).
 PRIOR_REQUIRED_TABLES_V1_TO_V4: tuple[str, ...] = (
-    *DIMENSION_TABLES,
+    *_BASE_DIMENSION_TABLES_V1_TO_V7,
     *OBSERVATION_FACT_TABLES,
     "contrasts.parquet",
+)
+
+#: Required tables in schema versions 5..7 before ``structural_registers.parquet`` was added
+#: in ``SCHEMA_VERSION = 8`` (#1795).
+PRIOR_REQUIRED_TABLES_V5_TO_V7: tuple[str, ...] = (
+    *_BASE_DIMENSION_TABLES_V1_TO_V7,
+    *FACT_TABLES,
 )
 
 SPLIT_VALUES: frozenset[str] = frozenset({"train", "validation", "test"})
@@ -109,6 +121,14 @@ MS_FDR_TIER_VALUES: frozenset[str] = frozenset(
 #: Strictly proteomics mass-spectrometry FDR levels (empty ``""`` on all non-MS samples, #1786).
 MS_FDR_LEVEL_VALUES: frozenset[str] = frozenset(
     {"psm", "peptide", "protein", "mixed", "unknown", ""}
+)
+
+#: Post-elution disulfide reduction reagent chemistry (empty ``""`` on non-MS samples, #1792).
+MS_REDUCTION_REAGENT_VALUES: frozenset[str] = frozenset({"tcep", "dtt", "none", "unknown", ""})
+
+#: Cysteine alkylation timing relative to MHC peptide elution (empty ``""`` on non-MS, #1792).
+MS_ALKYLATION_TIMING_VALUES: frozenset[str] = frozenset(
+    {"post_elution", "lysis_only", "none", "unknown", ""}
 )
 
 #: Strict antigen processing and MHC-loading pathway vocabulary (#1786).
@@ -616,6 +636,8 @@ SAMPLES_SCHEMA: pa.Schema = pa.schema(
         pa.field("ms_ion_mobility", pa.string(), nullable=False),
         pa.field("ms_fragmentation_mode", pa.string(), nullable=False),
         pa.field("ms_alkylation_state", pa.string(), nullable=False),
+        pa.field("ms_reduction_reagent", pa.string(), nullable=False),
+        pa.field("ms_alkylation_timing", pa.string(), nullable=False),
         pa.field("ms_labeling_chemistry", pa.string(), nullable=False),
         pa.field("ms_prep_protocol", pa.string(), nullable=False),
         pa.field("ms_search_mode", pa.string(), nullable=False),
@@ -761,6 +783,42 @@ PAIRED_COMPARISONS_SCHEMA: pa.Schema = pa.schema(
     ]
 )
 
+STRUCTURAL_REGISTERS_SCHEMA: pa.Schema = pa.schema(
+    [
+        pa.field("register_id", pa.int32(), nullable=False),
+        pa.field("pdb_id", pa.string(), nullable=False),
+        pa.field("mhc_id", pa.int32(), nullable=True),
+        pa.field("mhc_class", pa.string(), nullable=False),
+        pa.field("species", pa.string(), nullable=False),
+        pa.field("mhc_allele", pa.string(), nullable=False),
+        pa.field("groove1", pa.string(), nullable=False),
+        pa.field("groove2", pa.string(), nullable=False),
+        pa.field("alpha_chain", pa.string(), nullable=False),
+        pa.field("beta_chain", pa.string(), nullable=False),
+        pa.field("peptide_chain", pa.string(), nullable=False),
+        pa.field("peptide", pa.string(), nullable=False),
+        pa.field("core_start", pa.int16(), nullable=False),
+        pa.field("core_9mer", pa.string(), nullable=False),
+        pa.field("binding_span", pa.string(), nullable=False),
+        pa.field("p2_pos", pa.int16(), nullable=True),
+        pa.field("p_omega_pos", pa.int16(), nullable=True),
+        pa.field("bulge_len", pa.int16(), nullable=True),
+        pa.field("n_pfr_len", pa.int16(), nullable=False),
+        pa.field("c_pfr_len", pa.int16(), nullable=False),
+        pa.field("d_p1_a", pa.float32(), nullable=True),
+        pa.field("d_p4_a", pa.float32(), nullable=True),
+        pa.field("d_p6_a", pa.float32(), nullable=True),
+        pa.field("d_p9_a", pa.float32(), nullable=True),
+        pa.field("d_p2_a", pa.float32(), nullable=True),
+        pa.field("d_p_omega_a", pa.float32(), nullable=True),
+        pa.field("margin_a", pa.float32(), nullable=True),
+        pa.field("is_tethered", pa.bool_(), nullable=False),
+        pa.field("resolution_a", pa.float32(), nullable=True),
+        pa.field("release_date", pa.string(), nullable=False),
+        pa.field("split", pa.string(), nullable=False),
+    ]
+)
+
 PROVENANCE_SCHEMA: pa.Schema = pa.schema(
     [
         pa.field("source_record_id", pa.string(), nullable=False),
@@ -778,6 +836,7 @@ TABLE_SCHEMAS: dict[str, pa.Schema] = {
     "peptide_mappings.parquet": PEPTIDE_MAPPINGS_SCHEMA,
     "expression.parquet": EXPRESSION_SCHEMA,
     "samples.parquet": SAMPLES_SCHEMA,
+    "structural_registers.parquet": STRUCTURAL_REGISTERS_SCHEMA,
     "mhc_ms_peptides.parquet": MS_PEPTIDES_SCHEMA,
     "bulk_ms_peptides.parquet": MS_PEPTIDES_SCHEMA,
     "pmhc_assays.parquet": PMHC_ASSAYS_SCHEMA,
@@ -1142,6 +1201,70 @@ def _check_expression_profiles(
             )
 
 
+def _check_structural_registers(root: Path, valid_mhc_ids: np.ndarray) -> None:
+    """Validate ``structural_registers.parquet`` FKs, slice invariants & I/L-disjoint splits (#1795)."""
+    path = root / "structural_registers.parquet"
+    tbl = pq.read_table(
+        path,
+        columns=[
+            "register_id",
+            "mhc_id",
+            "mhc_class",
+            "peptide",
+            "core_start",
+            "core_9mer",
+            "split",
+        ],
+    )
+    if tbl.num_rows == 0:
+        return
+    rids = np.sort(tbl.column("register_id").to_numpy(zero_copy_only=False))
+    if len(rids) > 1 and bool(np.any(rids[1:] == rids[:-1])):
+        raise ValueError("structural_registers.parquet: duplicate register_id primary keys")
+    _check_fk_int_column(
+        tbl.column("mhc_id"), valid_mhc_ids, label="structural_registers.mhc_id", allow_null=True
+    )
+    bad_cls = set(pc.unique(tbl.column("mhc_class")).to_pylist()) - {"I", "II"}
+    if bad_cls:
+        raise ValueError(f"structural_registers.mhc_class invalid value(s): {sorted(bad_cls)}")
+    bad_sp = set(pc.unique(tbl.column("split")).to_pylist()) - SPLIT_VALUES
+    if bad_sp:
+        raise ValueError(f"structural_registers.split invalid value(s): {sorted(bad_sp)}")
+
+    peps = tbl.column("peptide").to_pylist()
+    starts = tbl.column("core_start").to_pylist()
+    cores = tbl.column("core_9mer").to_pylist()
+    splits = tbl.column("split").to_pylist()
+    peps_by_split: dict[str, set[str]] = {}
+    cores_by_split: dict[str, set[str]] = {}
+    for pep, st, core, sp in zip(peps, starts, cores, splits, strict=True):
+        if core:
+            if len(core) != 9 or st < 0 or pep[st : st + 9] != core:
+                raise ValueError(
+                    f"structural_registers.parquet: core_9mer={core!r} does not match "
+                    f"peptide[{st}:{st + 9}] for peptide={pep!r}"
+                )
+            cores_by_split.setdefault(sp, set()).add(core.upper().replace("I", "L"))
+        peps_by_split.setdefault(sp, set()).add(pep.upper().replace("I", "L"))
+
+    split_names = sorted(peps_by_split)
+    for i in range(len(split_names)):
+        for j in range(i + 1, len(split_names)):
+            s1, s2 = split_names[i], split_names[j]
+            ov_p = peps_by_split[s1] & peps_by_split[s2]
+            if ov_p:
+                raise ValueError(
+                    f"structural_registers.parquet: I/L-collapsed peptide leakage between "
+                    f"{s1!r} and {s2!r}: {sorted(ov_p)[:5]}"
+                )
+            ov_c = cores_by_split.get(s1, set()) & cores_by_split.get(s2, set())
+            if ov_c:
+                raise ValueError(
+                    f"structural_registers.parquet: I/L-collapsed core_9mer leakage between "
+                    f"{s1!r} and {s2!r}: {sorted(ov_c)[:5]}"
+                )
+
+
 def _check_observation_links(
     root: Path,
     paired_comparisons: pa.Table,
@@ -1290,6 +1413,8 @@ def verify_release_dir(
                 "mhc_allele_set_completeness",
                 "mhc_typing_resolution",
                 "ms_scope",
+                "ms_reduction_reagent",
+                "ms_alkylation_timing",
                 "fdr_tier",
                 "fdr_level",
                 "processing_pathway",
@@ -1310,6 +1435,8 @@ def verify_release_dir(
             ("digestion_enzyme", DIGESTION_ENZYME_VALUES),
             ("assay_mechanism", ASSAY_MECHANISM_VALUES),
             ("assay_detector", ASSAY_DETECTOR_VALUES),
+            ("ms_reduction_reagent", MS_REDUCTION_REAGENT_VALUES),
+            ("ms_alkylation_timing", MS_ALKYLATION_TIMING_VALUES),
         ):
             bad_vals = set(pc.unique(samples_tbl.column(col_name)).to_pylist()) - allowed
             if bad_vals:
@@ -1396,6 +1523,23 @@ def verify_release_dir(
                 "samples.fdr_tier / fdr_level are strictly proteomics MS FDR fields and must "
                 "be empty on non-MS samples (ms_scope == '')"
             )
+        if bool(
+            pc.any(
+                pc.and_(
+                    non_ms_mask,
+                    pc.or_(
+                        pc.not_equal(samples_tbl.column("ms_reduction_reagent"), ""),
+                        pc.not_equal(samples_tbl.column("ms_alkylation_timing"), ""),
+                    ),
+                )
+            ).as_py()
+        ):
+            raise ValueError(
+                "samples.ms_reduction_reagent / ms_alkylation_timing are strictly MS preparation "
+                "fields and must be empty on non-MS samples (ms_scope == '')"
+            )
+
+        _check_structural_registers(root, mhc_ids)
 
         pm_tbl = pq.read_table(root / "peptide_mappings.parquet", columns=["protein_id"])
         _check_fk_int_column(

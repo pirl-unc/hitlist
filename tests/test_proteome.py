@@ -122,6 +122,38 @@ def test_mapping_aggregates_match_pandas_with_repeated_and_terminal_hits(flank):
     assert repeated[repeated["protein_id"] == "P1"]["position"].tolist() == [0, 3]
 
 
+def test_map_peptides_stages_trembl_as_fallback_for_unmapped_only():
+    """Unreviewed tr| proteins are scanned only for peptides not mapped to sp|/primary proteins."""
+    idx = ProteomeIndex._build(
+        {
+            "sp|P04637|P53_HUMAN": "MEEPQSDPSVEPPLSQETF",
+            "tr|A0A087|FRAG_HUMAN": "AAEPPLSQETFZZSLYNTVATLQQ",
+        },
+        {
+            "sp|P04637|P53_HUMAN": {"gene_name": "TP53", "gene_id": "ENSG1"},
+            "tr|A0A087|FRAG_HUMAN": {"gene_name": "TP53_TR", "gene_id": ""},
+        },
+        lengths=(9,),
+        verbose=False,
+    )
+    # Default trembl_fallback_only=True: EPPLSQETF maps ONLY to sp|, SLYNTVATL rescued by tr|.
+    staged = idx.map_peptides(["EPPLSQETF", "SLYNTVATL"], flank=2, verbose=False)
+    ep_rows = staged[staged["peptide"] == "EPPLSQETF"]
+    assert ep_rows["protein_id"].tolist() == ["sp|P04637|P53_HUMAN"]
+    sl_rows = staged[staged["peptide"] == "SLYNTVATL"]
+    assert sl_rows["protein_id"].tolist() == ["tr|A0A087|FRAG_HUMAN"]
+    assert (sl_rows["n_flank"].iat[0], sl_rows["c_flank"].iat[0]) == ("ZZ", "QQ")
+
+    # Opt-out trembl_fallback_only=False returns both sp| and tr| hits for EPPLSQETF.
+    both = idx.map_peptides(
+        ["EPPLSQETF", "SLYNTVATL"], flank=2, verbose=False, trembl_fallback_only=False
+    )
+    assert set(both.loc[both["peptide"] == "EPPLSQETF", "protein_id"]) == {
+        "sp|P04637|P53_HUMAN",
+        "tr|A0A087|FRAG_HUMAN",
+    }
+
+
 def test_merge():
     proteins_a = {"PROT_A": "ACDEFGHIKLMN"}
     meta_a = {"PROT_A": {"gene_name": "GENE_A", "gene_id": "A1"}}

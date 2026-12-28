@@ -941,6 +941,61 @@ FETCHABLE_DATASETS: dict[str, dict[str, Any]] = {
         "terms": "https://www.uniprot.org/help/license",
         "min_size_bytes": 500_000,
     },
+    "uniprot_human_reference": {
+        "url": (
+            "https://rest.uniprot.org/uniprotkb/stream?compressed=true"
+            "&format=fasta&includeIsoform=true&query=(proteome:UP000005640)"
+        ),
+        "filename": "proteomes/homo_sapiens_uniprot_2026.fasta",
+        "proteome_id": "UP000005640",
+        "expected_taxon_id": 9606,
+        "description": "UniProtKB Homo sapiens reference proteome + isoforms (UP000005640, CC BY 4.0)",
+        "usage": "Supplementary human isoform flanking proteome (is_default_background=False) for Hitlist v2.",
+        "terms": "https://www.uniprot.org/help/license",
+        "min_size_bytes": 20_000_000,
+    },
+    "uniprot_mouse_reference": {
+        "url": (
+            "https://rest.uniprot.org/uniprotkb/stream?compressed=true"
+            "&format=fasta&includeIsoform=true&query=(proteome:UP000000589)"
+        ),
+        "filename": "proteomes/mus_musculus_uniprot.fasta",
+        "proteome_id": "UP000000589",
+        "expected_taxon_id": 10090,
+        "description": "UniProtKB Mus musculus reference proteome + isoforms (UP000000589, CC BY 4.0)",
+        "usage": "Supplementary mouse isoform flanking proteome (is_default_background=False) for Hitlist v2.",
+        "terms": "https://www.uniprot.org/help/license",
+        "min_size_bytes": 20_000_000,
+    },
+    "uniprot_rat_reference": {
+        "url": (
+            "https://rest.uniprot.org/uniprotkb/stream?compressed=true"
+            "&format=fasta&includeIsoform=true&query=(proteome:UP000002494)"
+        ),
+        "filename": "proteomes/rattus_norvegicus_uniprot.fasta",
+        "proteome_id": "UP000002494",
+        "expected_taxon_id": 10116,
+        "description": "UniProtKB Rattus norvegicus reference proteome + isoforms (UP000002494, CC BY 4.0)",
+        "usage": "Supplementary rat isoform flanking proteome (is_default_background=False) for Hitlist v2.",
+        "terms": "https://www.uniprot.org/help/license",
+        "min_size_bytes": 10_000_000,
+    },
+    "hlapollo_mhcdb": {
+        "url": "https://zenodo.org/records/7951717/files/mhcDB.tar.gz?download=1",
+        "filename": "external_overlap/hlapollo_mhcdb.tar.gz",
+        "description": "HLApollo mhcDB external-predictor training corpus (Thrift et al. 2024, Zenodo 7951717)",
+        "usage": "Optional external-predictor overlap flagging (external_overlap_flags='hlapollo_mhcdb') (#1716, #1792).",
+        "terms": "https://zenodo.org/records/7951717",
+        "min_size_bytes": 1_000_000,
+    },
+    "mhcprime_ms_train": {
+        "url": "https://github.com/ntranoslab/MHCPrime/raw/main/data/ms_train_data.csv.gz",
+        "filename": "external_overlap/mhcprime_ms_train_data.csv.gz",
+        "description": "MHCPrime MS training corpus (Chati et al. 2026, ntranoslab/MHCPrime)",
+        "usage": "Optional external-predictor overlap flagging (external_overlap_flags='mhcprime_ms_train') (#1716, #1792).",
+        "terms": "https://github.com/ntranoslab/MHCPrime",
+        "min_size_bytes": 1_000_000,
+    },
 }
 
 # Immutable files from doi:10.25452/figshare.plus.27993248.v1 (CC BY 4.0).

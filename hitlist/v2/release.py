@@ -34,6 +34,7 @@ from .schema import (
     MS_PEPTIDES_SCHEMA,
     OPTIONAL_TABLES,
     PRIOR_REQUIRED_TABLES_V1_TO_V4,
+    PRIOR_REQUIRED_TABLES_V5_TO_V7,
     REQUIRED_TABLES,
     SCHEMA_VERSION,
     TABLE_SCHEMAS,
@@ -100,7 +101,11 @@ def _validate_destination(target: Path, *, check_hashes: bool) -> dict[str, tupl
         raise ValueError(
             f"Unexpected schema_version {sv!r}; expected integer in 1..{SCHEMA_VERSION}"
         )
-    expected_required = REQUIRED_TABLES if sv >= 5 else PRIOR_REQUIRED_TABLES_V1_TO_V4
+    expected_required = (
+        REQUIRED_TABLES
+        if sv >= 8
+        else (PRIOR_REQUIRED_TABLES_V5_TO_V7 if sv >= 5 else PRIOR_REQUIRED_TABLES_V1_TO_V4)
+    )
     if set(files) - set(expected_required) - set(OPTIONAL_TABLES) or set(owned) != {
         "manifest.json",
         *files,
@@ -715,6 +720,38 @@ class HitlistRelease:
     ) -> pa.Table:
         """Read paired within-study A-vs-B condition comparisons (KO/OE, IFNg, DIA-vs-DDA, +/-HLA-DM)."""
         return self.read_table("paired_comparisons.parquet", sample_ids=sample_ids, columns=columns)
+
+    def structural_registers(
+        self,
+        *,
+        split: str | Sequence[str] | None = None,
+        mhc_class: str | Sequence[str] | None = None,
+        columns: Sequence[str] | None = None,
+    ) -> pa.Table:
+        """Read experimental PDB Class I & Class II pMHC binding registers (#1795)."""
+        req_cols: list[str] | None = None
+        if columns is not None:
+            req_cols = list(columns)
+            if split is not None and "split" not in req_cols:
+                req_cols.append("split")
+            if mhc_class is not None and "mhc_class" not in req_cols:
+                req_cols.append("mhc_class")
+        tbl = self.read_table("structural_registers.parquet", columns=req_cols)
+        if tbl.num_rows > 0:
+            mask: Any = None
+            if split is not None:
+                vals = [split] if isinstance(split, str) else list(split)
+                m = pc.is_in(tbl.column("split"), value_set=pa.array(vals, type=pa.string()))
+                mask = m if mask is None else pc.and_(mask, m)
+            if mhc_class is not None:
+                vals = [mhc_class] if isinstance(mhc_class, str) else list(mhc_class)
+                m = pc.is_in(tbl.column("mhc_class"), value_set=pa.array(vals, type=pa.string()))
+                mask = m if mask is None else pc.and_(mask, m)
+            if mask is not None:
+                tbl = tbl.filter(mask)
+        if columns is not None:
+            tbl = tbl.select(list(columns))
+        return tbl
 
     def resolve_effective_mhc_ids(self, fact_table: pa.Table) -> pa.Array:
         """Resolve per-row MHC IDs: explicit ``fact.mhc_ids`` when non-null else ``samples.mhc_ids``."""
