@@ -88,6 +88,8 @@ from ..training_export import (
     _is_contrast_unobserved,
     _log2_ratio,
     _parse_qual_binding_method,
+    _pkg_version,
+    installed_mhcseqs_catalog_metadata,
     normalize_ms_acquisition_scheme,
     normalize_ms_alkylation_state,
     normalize_ms_analyzer_family,
@@ -7720,6 +7722,13 @@ def build_v2_release(
             "seed": seed,
             "split_fractions": list(split_fractions),
             "ensembl_releases": [int(r) for r in ensembl_releases],
+            "software": {
+                "hitlist": _pkg_version("hitlist"),
+                "mhcseqs": _pkg_version("mhcseqs"),
+                "mhcgnomes": _pkg_version("mhcgnomes"),
+                "pyarrow": _pkg_version("pyarrow"),
+                **installed_mhcseqs_catalog_metadata(),
+            },
             "expression_sources": expr_sources_manifest,
             "training_set_overlap_sources": overlap_index.source_manifest,
             "sources": {

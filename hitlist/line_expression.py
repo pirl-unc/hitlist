@@ -1729,13 +1729,25 @@ def _load_packaged_csv(path_str: str) -> pd.DataFrame:
     return df
 
 
+def _resolve_packaged_csv(path: Path) -> Path | None:
+    """Return local packaged CSV, or fetch externalized copy via datacache (#1788)."""
+    if path.is_file():
+        return path
+    from .downloads import EXTERNAL_DATA_ASSETS, packaged_or_fetched
+
+    if path.name in EXTERNAL_DATA_ASSETS:
+        return packaged_or_fetched(path, path.name)
+    return None
+
+
 def _load_packaged_union() -> pd.DataFrame:
     """Concatenate every packaged CSV into one long-form frame."""
     frames: list[pd.DataFrame] = []
     for source_id, path in _iter_packaged_csvs():
-        if not path.exists():
+        resolved = _resolve_packaged_csv(path)
+        if resolved is None or not resolved.exists():
             continue
-        df = _load_packaged_csv(str(path)).copy()
+        df = _load_packaged_csv(str(resolved)).copy()
         # Guarantee the source_id column even if a CSV omits it.
         if "source_id" not in df.columns or df["source_id"].isna().all():
             df["source_id"] = source_id
@@ -1903,8 +1915,19 @@ def _fingerprint_of(paths: dict[str, Path]) -> str:
 
 
 @lru_cache(maxsize=4)
-def _fingerprint_at(stats: tuple[tuple[str, str, int, int, int], ...]) -> str:
-    return _fingerprint_of({name: Path(path) for name, path, *_stat in stats})
+def _fingerprint_at(stats: tuple[tuple[str, str, str, int, int, int], ...]) -> str:
+    digest = hashlib.sha256()
+    for name, kind, value, *_stat in sorted(stats):
+        digest.update(f"{name}\0".encode())
+        if kind == "sha256":
+            digest.update(bytes.fromhex(value))
+        else:
+            content = hashlib.sha256()
+            with open(value, "rb") as stream:
+                for chunk in iter(lambda: stream.read(1 << 20), b""):
+                    content.update(chunk)
+            digest.update(content.digest())
+    return digest.hexdigest()
 
 
 def packaged_line_expression_fingerprint() -> str:
@@ -1917,12 +1940,40 @@ def packaged_line_expression_fingerprint() -> str:
     so contents are re-read only when one of them changes — an in-process edit
     to a packaged input still invalidates everything keyed on this value,
     including the observations cache (#577).
+
+    When a packaged source CSV is externalized from the PyPI wheel (#1788) and
+    absent locally, a cached datacache copy is hashed if present; otherwise its
+    pinned SHA-256 digest from ``data_assets.yaml`` is folded in directly so
+    offline wheel installs compute the exact same fingerprint without network
+    access.
     """
-    stats = []
-    for name, path in sorted(_packaged_input_paths().items()):
-        stat = path.stat()
-        stats.append((name, str(path), stat.st_ino, stat.st_mtime_ns, stat.st_size))
-    return _fingerprint_at(tuple(stats))
+    from .downloads import data_assets, packaged_or_cached
+
+    paths = dict(_packaged_input_paths())
+    pinned_digests: dict[str, str] = {}
+    data = Path(str(files(_DATA_MODULE)))
+    assets = data_assets()
+    for source in _load_sources_yaml():
+        if source.get("build_status") != "packaged":
+            continue
+        fname = str(source.get("file") or "")
+        if not fname or fname in paths:
+            continue
+        cached = packaged_or_cached(data / fname, fname)
+        if cached is not None:
+            paths[fname] = cached
+        elif fname in assets:
+            pinned_digests[fname] = str(assets[fname]["sha256"])
+
+    entries: list[tuple[str, str, str, int, int, int]] = []
+    for name in sorted(set(paths) | set(pinned_digests)):
+        if name in paths:
+            path = paths[name]
+            stat = path.stat()
+            entries.append((name, "path", str(path), stat.st_ino, stat.st_mtime_ns, stat.st_size))
+        else:
+            entries.append((name, "sha256", pinned_digests[name], 0, 0, 0))
+    return _fingerprint_at(tuple(entries))
 
 
 def line_expression_index_stamp() -> dict:

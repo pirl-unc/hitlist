@@ -84,7 +84,13 @@ def _table(spec, key):
     name = spec["file"]
     if Path(name).name != name:
         raise ValueError("Expected a bundled prediction table")
-    raw = (_DATA / "supplementary" / name).read_bytes()
+    path = _DATA / "supplementary" / name
+    if not path.is_file():
+        from .downloads import EXTERNAL_DATA_ASSETS, packaged_or_fetched
+
+        if name in EXTERNAL_DATA_ASSETS:
+            path = packaged_or_fetched(path, name)
+    raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() != spec["sha256"]:
         raise ValueError(f"MS prediction checksum mismatch for {name}")
     frame = pd.read_csv(

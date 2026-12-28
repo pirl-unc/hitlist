@@ -1,5 +1,21 @@
 # Active Hitlist Tasks
 
+## #1788: Offload Paper-Derived CSV Data Assets to `data-assets-v1` & Slim PyPI Wheel/Sdist (2.226.0)
+
+- [x] **Audit wheel/sdist byte budget & every direct data loader**:
+  - Measured pre-slimming distribution size (`18.06 MB` wheel + `19.36 MB` sdist = `37.41 MB`), identifying `~15.1 MB` of paper-derived `.csv`/`.csv.gz` assets across `supplementary/`, `peptide_attributions/`, and `line_expression/`.
+  - Audited every Python loader reading those directories (`curation._asset_path`, `supplement.scan_supplementary`, `line_expression`, `quantitative_ms`, `ms_capture`, `ms_predictions`, `builder._source_fingerprints`).
+- [x] **Mirror 32 new paper-derived assets to GitHub `data-assets-v1` & sync packaging metadata**:
+  - Uploaded all 32 newly offloaded assets to `data-assets-v1` alongside the 26 already mirrored (58 total `bundled: false` entries in `hitlist/data/data_assets.yaml`), keeping tiny metadata tables (`< 50 KB` CSVs, `ensembl_gene_id_symbol.csv`, `structural_pmhc_registers.csv.gz`, and all YAML/JSON configs) bundled.
+  - Added all 58 exclusions identically in `pyproject.toml` `[tool.setuptools.exclude-package-data]` and `MANIFEST.in`.
+- [x] **Wire `packaged_or_fetched()` / `packaged_or_cached()` fallbacks & offline-exact fingerprinting**:
+  - `hitlist/line_expression.py`: resolve missing packaged TPM CSVs via `packaged_or_fetched()` in `_load_packaged_union()` and fold pinned `data_assets.yaml` SHA-256 digests into `packaged_line_expression_fingerprint()` when absent/uncached so offline wheel installs produce bit-for-bit identical index stamps.
+  - `hitlist/ms_capture.py`, `hitlist/ms_predictions.py`, `hitlist/quantitative_ms.py`, `hitlist/builder.py`: resolve externalized supplementary tables via `packaged_or_fetched()` / `packaged_or_cached()`.
+- [x] **Build & verify slimmed wheel + sdist (`< 8 MB` combined), clean-wheel smoke test, `./develop.sh`, `./format.sh`, `./lint.sh`, full `./test.sh`**:
+  - Measured `hitlist-2.226.0`: wheel **`2.90 MB`** (`3,036,993` bytes) + sdist **`4.16 MB`** (`4,360,873` bytes) = **`7.06 MB`** combined (down 81.1% from `37.41 MB`, fitting inside PyPI's remaining `~9 MB` project quota!).
+  - Verified `scripts/check_distribution_license.py`, `twine check`, isolated offline wheel smoke test (bit-for-bit identical `packaged_line_expression_fingerprint()`), and live GitHub `data-assets-v1` mirror fetches + `quantitative_ms` wheel fallback.
+  - Run full `./test.sh`, open stacked PR (`2.226.0`), merge stack cleanly to `main`, run clean-`main` `Release build`, and deploy `hitlist==2.226.0` to PyPI.
+
 ## SCHEMA_VERSION = 9: Rename `external_overlap_flags` → `training_set_overlap` & Add Versioned Predictor Training Sets (2.225.0)
 
 - [x] **YAML-driven training-set overlap registry (`hitlist/data/training_set_overlaps.yaml`, `hitlist/downloads.py`)**:
@@ -135,7 +151,19 @@
   - Correct `GEO_GSE93315_Abelin2017_gene` `library_prep: ribo_depleted_total_rna` (removing its Tier-2 sibling fallback so unsequenced Abelin 721.221 alleles keep polyA `721.221-Cas9-sgNT`), register optional `ncbi_human_gene_info` for retired HGNC symbols (`PKM2`, `CCDC72`, `HBXIP`, `MTND5`, `cytochrome b`), and tag Stopfer `GSE144373` Palbociclib accurately as `study:32488085:SKMEL5_Palbociclib_100nM` (Tier 0 for 100 nM, Tier 2 for 1/10 µM MS arms).
   - Canonicalize `Canis lupus familiaris` -> `Canis lupus` and `Mycobacterium tuberculosis H37Rv` -> `Mycobacterium tuberculosis` in v2 `_normalize_species_str()`.
   - Add single-pass streaming integrity guards in `verify_release_dir()` (`_check_expression_profiles`): 0 duplicate logical expression keys, RNA `tpm >= 0` & `log2_tpm == log2(tpm+1)`, full-scale RNA `sum(tpm)` in `[500_000, 1_150_000]`, and no literal boolean strings in `samples.perturbation_mode`.
-- [ ] Pass full `./test.sh`, push audit fix commit to PR [#1791](https://github.com/pirl-unc/hitlist/pull/1791), verify CI green, and rebuild & audit clean `~/.hitlist/releases/v16`.
+- [x] Passed full `./test.sh` & CI green on PR [#1791](https://github.com/pirl-unc/hitlist/pull/1791).
+
+## #1720 sdist Fixtures, #1738 `mhcseqs`/`mhcgnomes` Alignment & Source-Linked Docs Refresh (2.220.0)
+
+- [x] **#1720 (`MANIFEST.in`, `tests/test_data_assets.py`)**: Ship all `tests/data/**` fixtures and
+  `docs/evidence-store.md` in PyPI sdists; verify all bundled registry assets unconditionally
+  while only requiring non-bundled `#303`/`#1788` assets inside a full git checkout.
+- [x] **#1738 (`pyproject.toml`, `hitlist/training_export.py`, `hitlist/v2/collate.py`)**: Bump
+  `mhcgnomes>=3.107.2` and `mhcseqs>=2.63.0` floors and record `mhcseqs_catalog_version` +
+  `mhc_full_seqs_sha256` in both v2 and `training_export` manifests.
+- [x] Refresh [README.md](README.md), [docs/index.md](docs/index.md), and [pyproject.toml](pyproject.toml)
+  with the primary-literature-first description linking all sources plus Hitlist v2 quickstart.
+- [x] Merged into `2.226.0` (`#1788`) for combined clean-main PyPI deploy.
 
 ## #1780, #1781, #1786: Hitlist v2 `SCHEMA_VERSION = 6` — VDJdb Paired TCR α/β, Cached PMID Years & Immunological Terminology Cleanup (2.219.0)
 

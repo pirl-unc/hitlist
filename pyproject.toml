@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "hitlist"
 dynamic = ["version"]
-description = "Verified, source-preserving evidence for immune and nonimmune training data"
+description = "Curated, harmonized, ML-training-ready antigen presentation, immunopeptidomics, and T-cell/TCR recognition dataset"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -76,7 +76,9 @@ dependencies = [
     # expanded non-model vertebrate allele/haplotype resolution (#980).
     # 3.106.0 adds Carassius gibelio (CaraGibe-DDA/DFA), H2-Ab shorthand,
     # prefix provenance, and combined SLA Class I + Class II haplotypes (Hp/Lr-X.Y).
-    "mhcgnomes>=3.106.0",
+    # 3.107.2 (#1738) speeds up cold scalar parsing and shares compact HLA /
+    # extended numeric Class I parses.
+    "mhcgnomes>=3.107.2",
     # Non-model vertebrate MHC groove sequences and allele/accession
     # normalization across 223+ vertebrate species (#980); imported lazily.
     # >=2.49.0 (pirl-unc/mhcseqs#245-#256) adds RT1-A*a, H2-EB*u, H2-EA*r/EB*r,
@@ -84,7 +86,9 @@ dependencies = [
     # resolution, and strict wild-type residue validation on mutations (#1077, #1078).
     # >=2.56.3 adds Saha-I, Carassius gibelio II/B2M, shifted Class II alpha
     # recovery, and 288-species B2M coverage.
-    "mhcseqs>=2.56.3",
+    # >=2.63.0 (#1738) adds binding_groove/groove_surface pseudoseq kinds
+    # (introduced in 2.62.0) and the 56,696-representative verified catalog.
+    "mhcseqs>=2.63.0",
     # Screened multi-species antigen catalogs (oncoref.antigens: human, dog, mouse;
     # CTA, sex/origin subsets, CA, RA); imported lazily (#1274).
     "oncoref>=1.67.15,<2.0.0",
@@ -145,8 +149,8 @@ hitlist = [
     "data/peptide_attributions/*.csv.gz",
 ]
 
-# Large paper-derived data files (#303) are NOT shipped in the wheel — together
-# they blew the PyPI project size quota.  They are hosted on the GitHub
+# Large paper-derived data files (#303, #1788) are NOT shipped in the wheel —
+# together they blew the PyPI project size quota.  They are hosted on the GitHub
 # "data-assets-v1" release and fetched on demand via datacache (see
 # hitlist.downloads.EXTERNAL_DATA_ASSETS).  Kept in the git tree for development;
 # the matching MANIFEST.in `exclude` lines drop them from the sdist too.
@@ -155,8 +159,61 @@ hitlist = [
     "data/bulk_proteomics/bekker_jensen_2017_peptides.csv.gz",
     "data/bulk_proteomics/bekker_jensen_2017_protein_abundance.csv.gz",
     "data/bulk_proteomics/ccle_nusinow_2020.csv.gz",
-    "data/supplementary/strazar_2023_hla2.csv.gz",
+    "data/line_expression/b721_221_gse228188_sgnt_gene_tpm.csv.gz",
+    "data/line_expression/c1r_srp142649_gene_tpm.csv.gz",
+    "data/line_expression/gm12878_encode_rnaseq_tpm.csv.gz",
+    "data/line_expression/hap1_depmap24q4_gene_tpm.csv.gz",
+    "data/line_expression/hek293_hpa_gene_tpm.csv.gz",
+    "data/peptide_attributions/bassani_sternberg_2015_cell_lines.csv.gz",
+    "data/peptide_attributions/bassani_sternberg_2017_pxd005231.csv.gz",
+    "data/peptide_attributions/chong_2018_pxd006939.csv.gz",
+    "data/peptide_attributions/gloger_2016_melanoma_lines.csv.gz",
+    "data/peptide_attributions/hassan_2013_jy_hhc.csv.gz",
+    "data/peptide_attributions/nelde_2022_pxd025716.csv.gz",
+    "data/peptide_attributions/sarkizova_2020_patient_cohort.csv.gz",
+    "data/peptide_attributions/shraibman_2019_pxd008127.csv.gz",
+    "data/supplementary/abelin_2019_dr_tissue.csv",
+    "data/supplementary/abelin_2019_maptac_class1.csv",
     "data/supplementary/abelin_2019_maptac_class2.csv.gz",
+    "data/supplementary/abelin_2019_maptac_class2_dm_arms.csv.gz",
+    "data/supplementary/bassani_sternberg_2016_melanoma.csv.gz",
+    "data/supplementary/gomez_zepeda_2024_hela.csv",
+    "data/supplementary/gomez_zepeda_2024_jy.csv",
+    "data/supplementary/gomez_zepeda_2024_plasma.csv",
+    "data/supplementary/gomez_zepeda_2024_raji.csv",
+    "data/supplementary/gomez_zepeda_2024_skmel37.csv",
+    "data/supplementary/halabi_2021_chicken_blb_class2.csv.gz",
+    "data/supplementary/harrison_2026_chicken_bf2_2101_class1.csv.gz",
+    "data/supplementary/marcu_2021_hla_ligand_atlas_iedb_gap.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp10_a.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp10_b.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp10_dm_a.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp10_dm_b.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp401_dm_a.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp401_dm_b.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp402_a.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp402_b.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp402_dm_a.csv.gz",
+    "data/supplementary/meurer_2021_dp_dm_dp402_dm_b.csv.gz",
+    "data/supplementary/mommen_2014_gr_ethcd.csv.gz",
+    "data/supplementary/ms_capture_32387766.csv.gz",
+    "data/supplementary/ms_prediction_assays_35494241.csv.gz",
+    "data/supplementary/ms_reanalysis_forms_35494241.csv.gz",
+    "data/supplementary/nielsen_2018_bola_class1.csv.gz",
+    "data/supplementary/pearson_2016_bs2017_s2.csv.gz",
+    "data/supplementary/shapiro_2025_hap1_b2m_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_calr_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_canx_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_erap1_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_ganab_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_irf2_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_pdia3_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_sppl3_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_tap1_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_tap2_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_tapbp_ko.csv",
+    "data/supplementary/shapiro_2025_hap1_wildtype.csv",
+    "data/supplementary/strazar_2023_hla2.csv.gz",
 ]
 
 [tool.ruff]
