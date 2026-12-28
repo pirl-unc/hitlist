@@ -293,6 +293,11 @@ def _source_fingerprints(paths: dict[str, Path], *, fetch_missing_assets: bool =
                 if asset and (csv_path := supp_dir / asset["file"]).exists():
                     fp[f"supplementary_csv:{asset['file']}"] = _content_fingerprint(csv_path)
 
+    from .binding_sources import CONTRACT_PATH as binding_sources_contract
+
+    if binding_sources_contract.exists():
+        fp["binding_sources_contract"] = _content_fingerprint(binding_sources_contract)
+
     # ── Line-expression cache fingerprints (issue #150, #577) ───────────
     # The stamp a built line-expression index carries: a content hash of
     # every packaged build input (anchor registry, sources.yaml, packaged
@@ -1659,21 +1664,25 @@ def _finish_build_observations(
         binding = expand_stability_comparator_arms(binding)
         added_arms = len(binding) - before_arms
         if added_arms:
-            print(f"  Expanded {added_arms:,} paired +HLA-DM comparator stability arms (#1242)")
-        if "jappe_2020_thermostability" in paths:
-            pmc_open_df = load_pmc_open_stability_tables(provenance=provenance)
-            if not pmc_open_df.empty:
-                existing_eids = (
-                    set(binding["evidence_row_id"].astype("string").fillna("").tolist())
-                    if "evidence_row_id" in binding.columns
-                    else set()
+            print(f"  Expanded {added_arms:,} paired stability comparator arms (#1242, #1783)")
+        pmc_open_df = load_pmc_open_stability_tables(provenance=provenance)
+        if not pmc_open_df.empty:
+            existing_eids = (
+                set(binding["evidence_row_id"].astype("string").fillna("").tolist())
+                if "evidence_row_id" in binding.columns
+                else set()
+            )
+            if "source_record_id" in binding.columns:
+                existing_eids.update(
+                    binding["source_record_id"].astype("string").fillna("").tolist()
                 )
-                pmc_new = pmc_open_df[~pmc_open_df["evidence_row_id"].isin(existing_eids)]
-                if not pmc_new.empty:
-                    print(
-                        f"  {len(pmc_new):,} rows from pmc_open_stability (CC-BY 4.0 Class II & HLA-E stability)"
-                    )
-                    binding = _concat_preserving_categoricals(binding, pmc_new)
+            existing_eids.discard("")
+            pmc_new = pmc_open_df[~pmc_open_df["evidence_row_id"].isin(existing_eids)]
+            if not pmc_new.empty:
+                print(
+                    f"  {len(pmc_new):,} rows from pmc_open_stability (CC-BY 4.0 Class II & HLA-E stability)"
+                )
+                binding = _concat_preserving_categoricals(binding, pmc_new)
         _compress_categoricals(binding)
 
     if other_tables:

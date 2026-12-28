@@ -151,3 +151,21 @@ reviews:
       separates the 58 non-binding table zeros (48 source blanks + 10 literal zeros,
       e.g. assay/21969786 and assay/21969770), which remain outside positive numeric
       training. Preserved verbatim without conversion and flagged (#1243).
+
+  - review_id: "iedb:pmid25413013:dr1_180h_deposited_as_108000min:v1"
+    issue: "pirl-unc/hitlist#1783"
+    unit_qc_flag: "unit_suspect_10x_scale_conflict"
+    unit_review_status: "unit_suspect_10x_scale_conflict"
+    expected_source: "iedb"
+    expected_response_measured: "half life"
+    expected_measurement_kind: "half_life"
+    expected_measurement_unit: "min"
+    reference_iri: "http://www.iedb.org/reference/1030275"
+    assay_ids: [3134885]
+    source_locator: "PMID 25413013 Figures 2H & 3 (IEDB assay/3134885)"
+    conversion_policy: "preserve_raw_do_not_convert"
+    rationale: >
+      IEDB assay/3134885 (PMID 25413013, AGFKGEQGPKGEPGP on HLA-DR1) reports
+      assay_comments 'absence (180 hrs) of DM' (180 h = 10,800 min) while the
+      deposited quantitative_value is 108,000 min (10x higher, 1,800 h).
+      Preserved verbatim without silent rescaling and flagged for unit QC (#1783).

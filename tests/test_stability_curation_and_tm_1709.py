@@ -308,11 +308,22 @@ def test_thermal_subtypes_study_covariates_and_pmc_open_stability_tables() -> No
     assert len(study_reg["studies"]) >= 10
 
     pmc_df = load_pmc_open_stability_tables()
-    assert len(pmc_df) == 12
+    # 12 baseline (Baumgartner 2012 + HLA-E 2023) + 105 Class II (#1783: Abualrous 2023 36,
+    # Reyes-Vargas 2020 60, Nguyen 2020 6, Halabi 2021 3) = 117 rows.
+    assert len(pmc_df) == 117
+    assert pmc_df["evidence_row_id"].nunique() == 117
     sel = prepare_stability_training_data(
         pmc_df, endpoints=KINETIC_STABILITY_ENDPOINTS, species="all"
     )
-    assert len(sel.accepted) == 12
+    # 92 canonical stability/kinetic rows accepted; 25 explicitly routed to excluded
+    # (4 Nguyen IC50, 12 mutant DR1, 6 N-truncated <12-aa Class II, 3 unpaired chicken BLB2).
+    assert len(sel.accepted) == 92
+    assert sel.summary["by_exclusion_reason"] == {
+        "endpoint_not_selected:ic50": 4,
+        "mutant_mhc_construct_excluded": 12,
+        "short_class_ii_binding_review": 6,
+        "unpaired_class_ii_chain": 3,
+    }
     acc = sel.accepted.set_index("evidence_row_id")
     # Baumgartner 2012 pH 7.4 I-Ad half-lives converted h -> min
     assert acc.loc["PMC3471970:T2:LACK_WT", "measurement_value"] == pytest.approx(4200.0)
@@ -322,6 +333,195 @@ def test_thermal_subtypes_study_covariates_and_pmc_open_stability_tables() -> No
     assert acc.loc["PMC10552778:T1:pp65_85_99", "measurement_value"] == pytest.approx(62.1)
     assert acc.loc["PMC10552778:T1:pp65_85_99", "thermal_endpoint_subtype"] == "tm_dsf"
     assert acc.loc["PMC10552778:T1:pp65_85_99", "assay_ph"] == pytest.approx(8.0)
+    # Abualrous 2023 (PMC10522485) DSF Tm + paired k_off (min^-1 -> s^-1) across 12 DRB1 alleles
+    assert acc.loc["PMC10522485:ST1:DRB1_0102:tm", "measurement_value"] == pytest.approx(87.3)
+    assert acc.loc["PMC10522485:ST1:DRB1_0102:tm", "thermal_endpoint_subtype"] == "tm_dsf"
+    assert acc.loc["PMC10522485:ST1:DRB1_0102:tm", "assay_ph"] == pytest.approx(5.8)
+    assert acc.loc["PMC10522485:ST1:DRB1_0401:koff_no_dm", "measurement_value"] == pytest.approx(
+        0.00254 / 60.0
+    )
+    assert acc.loc["PMC10522485:ST1:DRB1_0401:koff_no_dm", "catalyst_context"] == "none"
+    assert acc.loc["PMC10522485:ST1:DRB1_0401:koff_150nm_dm", "measurement_value"] == pytest.approx(
+        0.0871 / 60.0
+    )
+    assert acc.loc["PMC10522485:ST1:DRB1_0401:koff_150nm_dm", "catalyst_context"] == "hla_dm"
+    assert acc.loc["PMC10522485:ST1:DRB1_0401:koff_150nm_dm", "catalyst_conc_um"] == pytest.approx(
+        0.15
+    )
+    # Reyes-Vargas 2020 (PMC7062162) intrinsic k_in vs saturating HLA-DM k_cat at pH 5.0, 37 C
+    assert acc.loc["PMC7062162:SF3:HA:kin", "measurement_value"] == pytest.approx(6.165e-8)
+    assert acc.loc["PMC7062162:SF3:HA:kin", "catalyst_context"] == "none"
+    assert acc.loc["PMC7062162:SF3:HA:kcat", "measurement_value"] == pytest.approx(3.737e-6)
+    assert acc.loc["PMC7062162:SF3:HA:kcat", "catalyst_context"] == "hla_dm"
+    assert acc.loc["PMC7062162:SF3:HA:kcat", "assay_ph"] == pytest.approx(5.0)
+    # Nguyen 2020 (PMC7582474) DR1 & DR11 RQ13 DSF Tm at pH 8.0
+    assert acc.loc["PMC7582474:T2:DR11_RQ13:tm", "measurement_value"] == pytest.approx(64.1)
+    assert acc.loc["PMC7582474:T2:DR11_RQ13:tm", "thermal_endpoint_subtype"] == "tm_dsf"
+    # Halabi 2021 (PMC8101999) non-human chicken BL2*02:01 DSF Tm
+    ch = pmc_df[pmc_df["evidence_row_id"].str.startswith("PMC8101999:")]
+    assert len(ch) == 3
+    assert set(ch["mhc_species"].tolist()) == {"Gallus gallus"}
+
+
+def test_comparator_arm_nan_evidence_row_id_regression_and_ph_dm_arms_1783() -> None:
+    """#1783: NaN evidence_row_id never collides on 'nan:hla_dm_arm'; pH & DM comparators expand."""
+    raw = pd.DataFrame(
+        [
+            # Two Yin 2012 Table II rows with NaN evidence_row_id (real builder.py state!)
+            {
+                "evidence_row_id": float("nan"),
+                "source": "iedb",
+                "peptide": "ARHYGVNLNTLPLPNVDL",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "response_measured": "half life",
+                "quantitative_measurement": "256",
+                "quantitative_value": 256.0,
+                "measurement_units": "min",
+                "measurement_inequality": "=",
+                "pmid": 22966084,
+                "reference_iri": "http://www.iedb.org/reference/1026928",
+                "assay_iri": "http://www.iedb.org/assay/2008709",
+                "assay_location_in_reference": "Table II",
+                "assay_comments": "The dissociation rate changed to 109 in the presence of HLA-DM.",
+            },
+            {
+                "evidence_row_id": float("nan"),
+                "source": "iedb",
+                "peptide": "MNFCISMRYQSLIPRLVD",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "response_measured": "half life",
+                "quantitative_measurement": "2440",
+                "quantitative_value": 2440.0,
+                "measurement_units": "min",
+                "measurement_inequality": "=",
+                "pmid": 22966084,
+                "reference_iri": "http://www.iedb.org/reference/1026928",
+                "assay_iri": "http://www.iedb.org/assay/2008724",
+                "assay_location_in_reference": "Figure 2 and Table II",
+                "assay_comments": "The dissociation rate changed to 1510 in the presence of HLA-DM.",
+            },
+            # PMID 25413013 +HLA-DM comparator (hr -> min conversion) + 10x unit QC on 3134885
+            {
+                "evidence_row_id": float("nan"),
+                "source": "iedb",
+                "peptide": "AGFKGEQGPKGEPGP",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "response_measured": "half life",
+                "quantitative_measurement": "108000",
+                "quantitative_value": 108000.0,
+                "measurement_units": "min",
+                "measurement_inequality": "=",
+                "pmid": 25413013,
+                "reference_iri": "http://www.iedb.org/reference/1030275",
+                "assay_iri": "http://www.iedb.org/assay/3134885",
+                "assay_location_in_reference": "Figures 2H and 3",
+                "assay_comments": (
+                    "Peptide/DR1 complex dissociation times were determined in the "
+                    "presence (1 hr) and absence (180 hrs) of DM."
+                ),
+            },
+            # PMID 15766274 DQ2 pH 7.3 primary -> pH 5.5 comparator arm
+            {
+                "evidence_row_id": float("nan"),
+                "source": "iedb",
+                "peptide": "LQPFPQPQLPY",
+                "mhc_restriction": "HLA-DQA1*05:01/DQB1*02:01",
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "response_measured": "half life",
+                "quantitative_measurement": "230",
+                "quantitative_value": 230.0,
+                "measurement_units": "min",
+                "measurement_inequality": "=",
+                "pmid": 15766274,
+                "reference_iri": "http://www.iedb.org/reference/1009999",
+                "assay_iri": "http://www.iedb.org/assay/22908824",
+                "assay_location_in_reference": "Table 1",
+                "assay_comments": "The overall t 1/2 = 230 min at pH 7.3 and 560 min at pH5.5.",
+            },
+            # PMID 16464085 DQ2 pH 5.5 primary -> pH 7.3 comparator arm (h -> min)
+            {
+                "evidence_row_id": float("nan"),
+                "source": "iedb",
+                "peptide": "LQLQPFPQPELPYPQ",
+                "mhc_restriction": "HLA-DQA1*05:01/DQB1*02:01",
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "response_measured": "half life",
+                "quantitative_measurement": "48",
+                "quantitative_value": 48.0,
+                "measurement_units": "min",
+                "measurement_inequality": "=",
+                "pmid": 16464085,
+                "reference_iri": "http://www.iedb.org/reference/1009998",
+                "assay_iri": "http://www.iedb.org/assay/1504034",
+                "assay_location_in_reference": "Tables 1 and 2",
+                "assay_comments": (
+                    "Dissociation kinetics at pH5.5 were biphasic with an apparent half-life of "
+                    "0.8 h. Dissociation kinetics at pH7.3 were monophasic with a half-life of 34.6 h."
+                ),
+            },
+        ]
+    )
+    expanded = expand_stability_comparator_arms(raw)
+    assert len(expanded) == 10
+    # Strict idempotency even when primary rows have NaN evidence_row_id.
+    assert len(expand_stability_comparator_arms(expanded)) == 10
+
+    arms = expanded[expanded["source"] == "iedb_comparator_arm"].set_index("assay_iri")
+    assert set(arms.index) == {
+        "http://www.iedb.org/assay/2008709#hla_dm_arm",
+        "http://www.iedb.org/assay/2008724#hla_dm_arm",
+        "http://www.iedb.org/assay/3134885#hla_dm_arm",
+        "http://www.iedb.org/assay/22908824#ph55_arm",
+        "http://www.iedb.org/assay/1504034#ph73_arm",
+    }
+    assert arms.loc[
+        "http://www.iedb.org/assay/2008709#hla_dm_arm", "quantitative_value"
+    ] == pytest.approx(109.0)
+    assert arms.loc[
+        "http://www.iedb.org/assay/2008724#hla_dm_arm", "quantitative_value"
+    ] == pytest.approx(1510.0)
+    assert arms.loc[
+        "http://www.iedb.org/assay/3134885#hla_dm_arm", "quantitative_value"
+    ] == pytest.approx(60.0)
+    assert arms.loc[
+        "http://www.iedb.org/assay/22908824#ph55_arm", "quantitative_value"
+    ] == pytest.approx(560.0)
+    assert arms.loc[
+        "http://www.iedb.org/assay/1504034#ph73_arm", "quantitative_value"
+    ] == pytest.approx(34.6 * 60.0)
+
+    # Check primary pH/DM study overrides & 10x unit QC review on assay/3134885
+    qual = qualify_stability_and_kinetics(expanded)
+    by_iri = qual.set_index("assay_iri")
+    assert by_iri.loc["http://www.iedb.org/assay/22908824", "assay_ph"] == pytest.approx(7.3)
+    assert by_iri.loc["http://www.iedb.org/assay/22908824#ph55_arm", "assay_ph"] == pytest.approx(
+        5.5
+    )
+    assert by_iri.loc["http://www.iedb.org/assay/1504034", "assay_ph"] == pytest.approx(5.5)
+    assert by_iri.loc["http://www.iedb.org/assay/1504034#ph73_arm", "assay_ph"] == pytest.approx(
+        7.3
+    )
+    assert by_iri.loc["http://www.iedb.org/assay/3134885", "catalyst_context"] == "none"
+    assert (
+        by_iri.loc["http://www.iedb.org/assay/3134885#hla_dm_arm", "catalyst_context"] == "hla_dm"
+    )
+    assert (
+        by_iri.loc["http://www.iedb.org/assay/3134885", "unit_review_status"]
+        == "unit_suspect_10x_scale_conflict"
+    )
 
 
 def test_jappe_2020_contract_and_synthetic_zip_scanner(tmp_path: Path) -> None:
@@ -394,3 +594,16 @@ def test_jappe_2020_contract_and_synthetic_zip_scanner(tmp_path: Path) -> None:
     assert len(c04_outlier) == 2
     assert c04_outlier["assay_comments"].str.contains("Supplementary Table 1").all()
     assert hashlib.sha256(zip_path.read_bytes()).hexdigest() != ""
+
+    # Ambiguous "absence or presence of HLA-DM" notes stay unknown (#1783)
+    from hitlist.stability_context import extract_biophysical_covariates
+
+    ambig_cov = extract_biophysical_covariates(
+        assay_method="purified MHC/competitive/fluorescence",
+        response_measured="half maximal inhibitory concentration (IC50)",
+        assay_comments="Equilibrium levels were similar in the absence or presence of HLA-DM.",
+        mhc_class="II",
+        allow_protocol_defaults=False,
+    )
+    assert ambig_cov.catalyst_context == "unknown"
+    assert ambig_cov.catalyst_context_status == "ambiguous_both_arms"

@@ -186,6 +186,56 @@ stability_comparator_arms:
       Expanding the verified comparator arm produces 87 paired +HLA-DM rows while
       keeping all 87 primary rows intrinsic (catalyst_context='none', #1242, #1709).
 
+  pmid_25413013_dr1_hla_dm:
+    issue: "pirl-unc/hitlist#1783"
+    pmid: 25413013
+    arm_suffix: "hla_dm_arm"
+    source_locator: "PMID 25413013 (Figures 2G/2H/3 & S2, +HLA-DM comparator arm)"
+    expected_response_measured: "half life"
+    expected_measurement_unit: "min"
+    comment_pattern: 'in the presence \((?P<value>\d+(?:\.\d+)?)\s*(?P<unit>hrs?|h|mins?|minutes?)\)\s+and absence'
+    emitted_catalyst_context: "hla_dm"
+    emitted_assay_temperature_c: 37.0
+    expected_n_pairs: 2
+    rationale: >-
+      Both PMID 25413013 HLA-DR1 dissociation rows deposit the intrinsic (-HLA-DM)
+      dissociation time as primary and report the paired +HLA-DM dissociation time
+      verbatim in assay_comments (1 hr and 13 min, #1783).
+
+  pmid_15766274_dq2_ph55:
+    issue: "pirl-unc/hitlist#1783"
+    pmid: 15766274
+    arm_suffix: "ph55_arm"
+    source_locator: "PMID 15766274 (Table 1 & Figure 6, pH 5.5 comparator arm)"
+    expected_response_measured: "half life"
+    expected_measurement_unit: "min"
+    comment_pattern: '(?:and\s+(?P<value>\d+(?:\.\d+)?)\s*(?P<unit>min)\s+at\s+pH\s*5\.5|t\s*1/2\s*(?P<ineq>>>|>)\s*(?P<value2>\d+(?:\.\d+)?)\s*(?P<unit2>min)\s+at\s+pH\s*7\.3\s+or\s+at\s+pH\s*5\.5)'
+    emitted_catalyst_context: "none"
+    emitted_assay_ph: 5.5
+    emitted_assay_temperature_c: 37.0
+    expected_n_pairs: 7
+    rationale: >-
+      All 7 PMID 15766274 HLA-DQ2.5 dissociation rows deposit the pH 7.3 overall
+      t1/2 as primary and report the paired endosomal pH 5.5 t1/2 verbatim in
+      assay_comments (#1783).
+
+  pmid_16464085_dq2_ph73:
+    issue: "pirl-unc/hitlist#1783"
+    pmid: 16464085
+    arm_suffix: "ph73_arm"
+    source_locator: "PMID 16464085 (Tables 1 & 2, pH 7.3 comparator arm)"
+    expected_response_measured: "half life"
+    expected_measurement_unit: "min"
+    comment_pattern: 'at\s+pH\s*7\.3\s+were\s+monophasic\s+with\s+a\s+half-life\s+of\s+(?P<value>\d+(?:\.\d+)?)\s*(?P<unit>h|hrs?|min)'
+    emitted_catalyst_context: "none"
+    emitted_assay_ph: 7.3
+    emitted_assay_temperature_c: 37.0
+    expected_n_pairs: 3
+    rationale: >-
+      All 3 PMID 16464085 HLA-DQ2.5 dissociation rows deposit the pH 5.5 apparent
+      t1/2 as primary and report the paired neutral pH 7.3 monophasic half-life
+      verbatim in assay_comments (#1783).
+
 pmc_open_stability_tables:
   baumgartner_2012_iad_ph74:
     issue: "pirl-unc/hitlist#1709"
@@ -282,3 +332,628 @@ pmc_open_stability_tables:
         quantitative_value: 54.1
         measurement_inequality: "="
         source_record_id: "PMC10552778:T1:pp65_405_413_p2M_p9L"
+
+  abualrous_2023_drb1_clip_dsf_tm:
+    issue: "pirl-unc/hitlist#1783"
+    pmid: 37142807
+    pmcid: PMC10522485
+    reference_iri: "https://pubmed.ncbi.nlm.nih.gov/37142807/"
+    reference_title: >-
+      MHC-II dynamics are maintained in HLA-DR allotypes to ensure catalyzed
+      peptide exchange
+    reference_journal: Nature Chemical Biology
+    reference_year: 2023
+    license_status: cc_by_4_0
+    table_id: "Supplementary Table 1"
+    source_locator: "PMC10522485 Supplementary Table 1 (12 natural HLA-DRB1 allotypes CLIP102-120 DSF Tm)"
+    mhc_class: "II"
+    mhc_species: "Homo sapiens"
+    response_measured: "50% dissociation temperature"
+    measurement_units: "°C"
+    assay_method: "purified MHC/direct/fluorescence"
+    assay_comments: >-
+      Thermal stability (Tm) of thrombin-cleaved monomeric HLA-DR/CLIP102-120
+      complexes measured by Thermofluor SYPRO Orange differential scanning
+      fluorimetry (2 C/min, Mx3005P) in PBS buffer at pH 5.8 without HLA-DM
+      (PMC10522485 Supplementary Table 1).
+    assay_ph: 5.8
+    catalyst_context: "none"
+    rows:
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*01:01"
+        quantitative_value: 82.1
+        source_record_id: "PMC10522485:ST1:DRB1_0101:tm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*01:02"
+        quantitative_value: 87.3
+        source_record_id: "PMC10522485:ST1:DRB1_0102:tm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*03:01"
+        quantitative_value: 73.6
+        source_record_id: "PMC10522485:ST1:DRB1_0301:tm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*04:01"
+        quantitative_value: 64.2
+        source_record_id: "PMC10522485:ST1:DRB1_0401:tm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*04:04"
+        quantitative_value: 59.5
+        source_record_id: "PMC10522485:ST1:DRB1_0404:tm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*07:01"
+        quantitative_value: 64.1
+        source_record_id: "PMC10522485:ST1:DRB1_0701:tm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*08:01"
+        quantitative_value: 65.0
+        source_record_id: "PMC10522485:ST1:DRB1_0801:tm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*08:02"
+        quantitative_value: 72.1
+        source_record_id: "PMC10522485:ST1:DRB1_0802:tm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*13:01"
+        quantitative_value: 73.5
+        source_record_id: "PMC10522485:ST1:DRB1_1301:tm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*13:02"
+        quantitative_value: 80.9
+        source_record_id: "PMC10522485:ST1:DRB1_1302:tm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*14:01"
+        quantitative_value: 69.6
+        source_record_id: "PMC10522485:ST1:DRB1_1401:tm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*15:01"
+        quantitative_value: 74.2
+        source_record_id: "PMC10522485:ST1:DRB1_1501:tm"
+
+  abualrous_2023_drb1_clip_koff_intrinsic:
+    issue: "pirl-unc/hitlist#1783"
+    pmid: 37142807
+    pmcid: PMC10522485
+    reference_iri: "https://pubmed.ncbi.nlm.nih.gov/37142807/"
+    reference_title: >-
+      MHC-II dynamics are maintained in HLA-DR allotypes to ensure catalyzed
+      peptide exchange
+    reference_journal: Nature Chemical Biology
+    reference_year: 2023
+    license_status: cc_by_4_0
+    table_id: "Supplementary Table 1"
+    source_locator: "PMC10522485 Supplementary Table 1 (12 HLA-DRB1 allotypes intrinsic CLIP102-120 k_off)"
+    mhc_class: "II"
+    mhc_species: "Homo sapiens"
+    response_measured: "off rate"
+    measurement_units: "min^-1"
+    assay_method: "purified MHC/direct/fluorescence"
+    assay_comments: >-
+      Intrinsic peptide dissociation off-rate (k_off, no DM) of 100 nM
+      HLA-DR/CLIP102-120-FITC with 20 uM unlabeled competitor measured by
+      fluorescence polarization in phosphate/citrate buffer at pH 5.2, 37 °C,
+      without HLA-DM (PMC10522485 Supplementary Table 1).
+    assay_ph: 5.2
+    assay_temperature_c: 37.0
+    catalyst_context: "none"
+    rows:
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*01:01"
+        quantitative_value: 0.000636
+        source_record_id: "PMC10522485:ST1:DRB1_0101:koff_no_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*01:02"
+        quantitative_value: 0.00147
+        source_record_id: "PMC10522485:ST1:DRB1_0102:koff_no_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*03:01"
+        quantitative_value: 0.0190
+        source_record_id: "PMC10522485:ST1:DRB1_0301:koff_no_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*04:01"
+        quantitative_value: 0.00254
+        source_record_id: "PMC10522485:ST1:DRB1_0401:koff_no_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*04:04"
+        quantitative_value: 0.00193
+        source_record_id: "PMC10522485:ST1:DRB1_0404:koff_no_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*07:01"
+        quantitative_value: 0.00195
+        source_record_id: "PMC10522485:ST1:DRB1_0701:koff_no_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*08:01"
+        quantitative_value: 0.00413
+        source_record_id: "PMC10522485:ST1:DRB1_0801:koff_no_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*08:02"
+        quantitative_value: 0.000603
+        source_record_id: "PMC10522485:ST1:DRB1_0802:koff_no_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*13:01"
+        quantitative_value: 0.00474
+        source_record_id: "PMC10522485:ST1:DRB1_1301:koff_no_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*13:02"
+        quantitative_value: 0.00886
+        source_record_id: "PMC10522485:ST1:DRB1_1302:koff_no_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*14:01"
+        quantitative_value: 0.00376
+        source_record_id: "PMC10522485:ST1:DRB1_1401:koff_no_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*15:01"
+        quantitative_value: 0.0134
+        source_record_id: "PMC10522485:ST1:DRB1_1501:koff_no_dm"
+
+  abualrous_2023_drb1_clip_koff_hla_dm:
+    issue: "pirl-unc/hitlist#1783"
+    pmid: 37142807
+    pmcid: PMC10522485
+    reference_iri: "https://pubmed.ncbi.nlm.nih.gov/37142807/"
+    reference_title: >-
+      MHC-II dynamics are maintained in HLA-DR allotypes to ensure catalyzed
+      peptide exchange
+    reference_journal: Nature Chemical Biology
+    reference_year: 2023
+    license_status: cc_by_4_0
+    table_id: "Supplementary Table 1"
+    source_locator: "PMC10522485 Supplementary Table 1 (12 HLA-DRB1 allotypes +150 nM HLA-DM CLIP102-120 k_off)"
+    mhc_class: "II"
+    mhc_species: "Homo sapiens"
+    response_measured: "off rate"
+    measurement_units: "min^-1"
+    assay_method: "purified MHC/direct/fluorescence"
+    assay_comments: >-
+      HLA-DM catalyzed peptide dissociation off-rate (k_off, 150 nM DM) of 100 nM
+      HLA-DR/CLIP102-120-FITC with 20 uM unlabeled competitor measured by
+      fluorescence polarization in phosphate/citrate buffer at pH 5.2, 37 °C,
+      in the presence of 150 nM HLA-DM (PMC10522485 Supplementary Table 1).
+    assay_ph: 5.2
+    assay_temperature_c: 37.0
+    catalyst_context: "hla_dm"
+    catalyst_conc_um: 0.15
+    rows:
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*01:01"
+        quantitative_value: 0.00512
+        source_record_id: "PMC10522485:ST1:DRB1_0101:koff_150nm_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*01:02"
+        quantitative_value: 0.0214
+        source_record_id: "PMC10522485:ST1:DRB1_0102:koff_150nm_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*03:01"
+        quantitative_value: 0.103
+        source_record_id: "PMC10522485:ST1:DRB1_0301:koff_150nm_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*04:01"
+        quantitative_value: 0.0871
+        source_record_id: "PMC10522485:ST1:DRB1_0401:koff_150nm_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*04:04"
+        quantitative_value: 0.0580
+        source_record_id: "PMC10522485:ST1:DRB1_0404:koff_150nm_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*07:01"
+        quantitative_value: 0.00840
+        source_record_id: "PMC10522485:ST1:DRB1_0701:koff_150nm_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*08:01"
+        quantitative_value: 0.0119
+        source_record_id: "PMC10522485:ST1:DRB1_0801:koff_150nm_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*08:02"
+        quantitative_value: 0.00467
+        source_record_id: "PMC10522485:ST1:DRB1_0802:koff_150nm_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*13:01"
+        quantitative_value: 0.0140
+        source_record_id: "PMC10522485:ST1:DRB1_1301:koff_150nm_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*13:02"
+        quantitative_value: 0.0261
+        source_record_id: "PMC10522485:ST1:DRB1_1302:koff_150nm_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*14:01"
+        quantitative_value: 0.0673
+        source_record_id: "PMC10522485:ST1:DRB1_1401:koff_150nm_dm"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*15:01"
+        quantitative_value: 0.0566
+        source_record_id: "PMC10522485:ST1:DRB1_1501:koff_150nm_dm"
+
+  reyes_vargas_2020_dr1_koff_intrinsic:
+    issue: "pirl-unc/hitlist#1783"
+    pmid: 31969393
+    pmcid: PMC7062162
+    reference_iri: "https://pubmed.ncbi.nlm.nih.gov/31969393/"
+    reference_title: >-
+      HLA-DM catalytically enhances peptide dissociation by sensing
+      peptide-MHC class II interactions throughout the peptide-binding cleft
+    reference_journal: Journal of Biological Chemistry
+    reference_year: 2020
+    license_status: cc_by_4_0
+    table_id: "Supplemental Figure 3"
+    source_locator: "PMC7062162 Supplemental Figure 3 (30 HLA-DR1 WT & mutant intrinsic k_in)"
+    mhc_class: "II"
+    mhc_species: "Homo sapiens"
+    mhc_restriction: "HLA-DRA*01:01/DRB1*01:01"
+    response_measured: "off rate"
+    measurement_units: "1/s"
+    assay_method: "purified MHC/direct/fluorescence"
+    assay_comments: >-
+      Intrinsic peptide dissociation rate constant (k_in, without HLA-DM) of
+      50 nM N-terminally acetylated Alexa Fluor 488-labeled peptide/HLA-DR1
+      complexes with 20 uM unlabeled competitor measured by fluorescence
+      anisotropy in 250 mM citrate/phosphate buffer, 150 mM NaCl, pH 5.0,
+      37 °C, without HLA-DM (PMC7062162 Supplemental Figure 3).
+    assay_ph: 5.0
+    assay_temperature_c: 37.0
+    salt_mm: 150.0
+    catalyst_context: "none"
+    rows:
+      - peptide: "PGYRAGNAVRIK"
+        quantitative_value: 7.698e-7
+        source_record_id: "PMC7062162:SF3:0410:kin"
+      - peptide: "PGARAGNAVRIK"
+        quantitative_value: 1.125e-3
+        source_record_id: "PMC7062162:SF3:0410_P1A:kin"
+      - peptide: "PGYRAGNAVREK"
+        quantitative_value: 1.026e-6
+        source_record_id: "PMC7062162:SF3:0410_P9E:kin"
+      - peptide: "YRAGNAVRIK"
+        quantitative_value: 1.169e-8
+        source_record_id: "PMC7062162:SF3:0410_dN:kin"
+      - peptide: "AGFKGEQGPRGE"
+        quantitative_value: 8.003e-6
+        source_record_id: "PMC7062162:SF3:CII:kin"
+      - peptide: "VSKMRMATPLLMQ"
+        quantitative_value: 1.682e-5
+        source_record_id: "PMC7062162:SF3:CLIP:kin"
+      - peptide: "PRFVKQNTLRLAT"
+        quantitative_value: 6.165e-8
+        source_record_id: "PMC7062162:SF3:HA:kin"
+      - peptide: "FVKQNTLRLAT"
+        quantitative_value: 9.114e-8
+        source_record_id: "PMC7062162:SF3:HA_dN:kin"
+      - peptide: "KGYRALGGSSGG"
+        quantitative_value: 1.072e-6
+        source_record_id: "PMC7062162:SF3:KG12:kin"
+      - peptide: "KGYRAGNAVRIR"
+        quantitative_value: 1.635e-7
+        source_record_id: "PMC7062162:SF3:KR1:kin"
+      - peptide: "KGIRAGNAVRIR"
+        quantitative_value: 1.344e-6
+        source_record_id: "PMC7062162:SF3:KR1_P1I:kin"
+      - peptide: "KGYRAGNAVRER"
+        quantitative_value: 2.398e-6
+        source_record_id: "PMC7062162:SF3:KR1_P9E:kin"
+      - peptide: "KGYRAGNAVRFR"
+        quantitative_value: 1.144e-6
+        source_record_id: "PMC7062162:SF3:KR1_P9F:kin"
+      - peptide: "KGYRALNGVRIR"
+        quantitative_value: 4.263e-8
+        source_record_id: "PMC7062162:SF3:KR2:kin"
+      - peptide: "KGYRARNAVRIR"
+        quantitative_value: 8.230e-7
+        source_record_id: "PMC7062162:SF3:KR4:kin"
+      - peptide: "KGYRALNEVRIR"
+        quantitative_value: 5.573e-8
+        source_record_id: "PMC7062162:SF3:KR5:kin"
+      - peptide: "KGYRALNAVRER"
+        quantitative_value: 1.479e-7
+        source_record_id: "PMC7062162:SF3:KR6:kin"
+      - peptide: "SGPLKAEIAQRLE"
+        quantitative_value: 2.334e-6
+        source_record_id: "PMC7062162:SF3:MAT:kin"
+      - peptide: "HFFKNIVTPRTP"
+        quantitative_value: 1.642e-5
+        source_record_id: "PMC7062162:SF3:MBP:kin"
+      - peptide: "KGARALNAVRIR"
+        quantitative_value: 6.668e-6
+        source_record_id: "PMC7062162:SF3:OPT2:kin"
+      - peptide: "ADLIAYLKQATA"
+        quantitative_value: 6.442e-6
+        source_record_id: "PMC7062162:SF3:PCC:kin"
+      - peptide: "LGFKVLDGSPIS"
+        quantitative_value: 2.015e-6
+        source_record_id: "PMC7062162:SF3:VV18R:kin"
+      - peptide: "FKVLDGSPIS"
+        quantitative_value: 5.065e-6
+        source_record_id: "PMC7062162:SF3:VV18R_dN:kin"
+      - peptide: "SNMLILNPTKSD"
+        quantitative_value: 1.557e-5
+        source_record_id: "PMC7062162:SF3:VVB16R:kin"
+      - peptide: "VSKMRMATPLLMQ"
+        mhc_restriction: "HLA-DRB1*01:01 H81A mutant"
+        is_mutant_mhc: true
+        quantitative_value: 1.490e-7
+        source_record_id: "PMC7062162:SF3:CLIP_H81A:kin"
+      - peptide: "VSKMRMATPLLMQ"
+        mhc_restriction: "HLA-DRB1*01:01 W61A mutant"
+        is_mutant_mhc: true
+        quantitative_value: 6.831e-7
+        source_record_id: "PMC7062162:SF3:CLIP_W61A:kin"
+      - peptide: "PRFVKQNTLRLAT"
+        mhc_restriction: "HLA-DRB1*01:01 H81A mutant"
+        is_mutant_mhc: true
+        quantitative_value: 1.621e-7
+        source_record_id: "PMC7062162:SF3:HA_H81A:kin"
+      - peptide: "PRFVKQNTLRLAT"
+        mhc_restriction: "HLA-DRB1*01:01 N82A mutant"
+        is_mutant_mhc: true
+        quantitative_value: 5.618e-4
+        source_record_id: "PMC7062162:SF3:HA_N82A:kin"
+      - peptide: "PRFVKQNTLRLAT"
+        mhc_restriction: "HLA-DRB1*01:01 W61A mutant"
+        is_mutant_mhc: true
+        quantitative_value: 1.056e-6
+        source_record_id: "PMC7062162:SF3:HA_W61A:kin"
+      - peptide: "PRFVKQNTLRLAT"
+        mhc_restriction: "HLA-DRB1*01:01 W61A N82A mutant"
+        is_mutant_mhc: true
+        quantitative_value: 8.237e-3
+        source_record_id: "PMC7062162:SF3:HA_W61A_N82A:kin"
+
+  reyes_vargas_2020_dr1_koff_hla_dm_kcat:
+    issue: "pirl-unc/hitlist#1783"
+    pmid: 31969393
+    pmcid: PMC7062162
+    reference_iri: "https://pubmed.ncbi.nlm.nih.gov/31969393/"
+    reference_title: >-
+      HLA-DM catalytically enhances peptide dissociation by sensing
+      peptide-MHC class II interactions throughout the peptide-binding cleft
+    reference_journal: Journal of Biological Chemistry
+    reference_year: 2020
+    license_status: cc_by_4_0
+    table_id: "Supplemental Figure 3"
+    source_locator: "PMC7062162 Supplemental Figure 3 (30 HLA-DR1 WT & mutant saturating HLA-DM k_cat)"
+    mhc_class: "II"
+    mhc_species: "Homo sapiens"
+    mhc_restriction: "HLA-DRA*01:01/DRB1*01:01"
+    response_measured: "off rate"
+    measurement_units: "1/s"
+    assay_method: "purified MHC/direct/fluorescence"
+    assay_comments: >-
+      Saturating HLA-DM catalytic turnover peptide dissociation rate constant
+      (k_cat, Michaelis-Menten upper rate limit in the presence of HLA-DM) of
+      50 nM N-terminally acetylated Alexa Fluor 488-labeled peptide/HLA-DR1
+      complexes with 20 uM unlabeled competitor measured by fluorescence
+      anisotropy in 250 mM citrate/phosphate buffer, 150 mM NaCl, pH 5.0,
+      37 °C, in the presence of saturating HLA-DM (PMC7062162 Supplemental Figure 3).
+    assay_ph: 5.0
+    assay_temperature_c: 37.0
+    salt_mm: 150.0
+    catalyst_context: "hla_dm"
+    rows:
+      - peptide: "PGYRAGNAVRIK"
+        quantitative_value: 6.827e-4
+        source_record_id: "PMC7062162:SF3:0410:kcat"
+      - peptide: "PGARAGNAVRIK"
+        quantitative_value: 5.209e-3
+        source_record_id: "PMC7062162:SF3:0410_P1A:kcat"
+      - peptide: "PGYRAGNAVREK"
+        quantitative_value: 1.882e-4
+        source_record_id: "PMC7062162:SF3:0410_P9E:kcat"
+      - peptide: "YRAGNAVRIK"
+        quantitative_value: 6.235e-5
+        source_record_id: "PMC7062162:SF3:0410_dN:kcat"
+      - peptide: "AGFKGEQGPRGE"
+        quantitative_value: 1.384e-3
+        source_record_id: "PMC7062162:SF3:CII:kcat"
+      - peptide: "VSKMRMATPLLMQ"
+        quantitative_value: 8.926e-4
+        source_record_id: "PMC7062162:SF3:CLIP:kcat"
+      - peptide: "PRFVKQNTLRLAT"
+        quantitative_value: 3.737e-6
+        source_record_id: "PMC7062162:SF3:HA:kcat"
+      - peptide: "FVKQNTLRLAT"
+        quantitative_value: 1.928e-5
+        source_record_id: "PMC7062162:SF3:HA_dN:kcat"
+      - peptide: "KGYRALGGSSGG"
+        quantitative_value: 6.583e-4
+        source_record_id: "PMC7062162:SF3:KG12:kcat"
+      - peptide: "KGYRAGNAVRIR"
+        quantitative_value: 7.146e-5
+        source_record_id: "PMC7062162:SF3:KR1:kcat"
+      - peptide: "KGIRAGNAVRIR"
+        quantitative_value: 1.301e-3
+        source_record_id: "PMC7062162:SF3:KR1_P1I:kcat"
+      - peptide: "KGYRAGNAVRER"
+        quantitative_value: 7.349e-4
+        source_record_id: "PMC7062162:SF3:KR1_P9E:kcat"
+      - peptide: "KGYRAGNAVRFR"
+        quantitative_value: 7.051e-4
+        source_record_id: "PMC7062162:SF3:KR1_P9F:kcat"
+      - peptide: "KGYRALNGVRIR"
+        quantitative_value: 1.200e-6
+        source_record_id: "PMC7062162:SF3:KR2:kcat"
+      - peptide: "KGYRARNAVRIR"
+        quantitative_value: 7.706e-4
+        source_record_id: "PMC7062162:SF3:KR4:kcat"
+      - peptide: "KGYRALNEVRIR"
+        quantitative_value: 1.220e-4
+        source_record_id: "PMC7062162:SF3:KR5:kcat"
+      - peptide: "KGYRALNAVRER"
+        quantitative_value: 1.427e-6
+        source_record_id: "PMC7062162:SF3:KR6:kcat"
+      - peptide: "SGPLKAEIAQRLE"
+        quantitative_value: 6.622e-4
+        source_record_id: "PMC7062162:SF3:MAT:kcat"
+      - peptide: "HFFKNIVTPRTP"
+        quantitative_value: 1.618e-3
+        source_record_id: "PMC7062162:SF3:MBP:kcat"
+      - peptide: "KGARALNAVRIR"
+        quantitative_value: 1.543e-3
+        source_record_id: "PMC7062162:SF3:OPT2:kcat"
+      - peptide: "ADLIAYLKQATA"
+        quantitative_value: 9.322e-5
+        source_record_id: "PMC7062162:SF3:PCC:kcat"
+      - peptide: "LGFKVLDGSPIS"
+        quantitative_value: 4.809e-4
+        source_record_id: "PMC7062162:SF3:VV18R:kcat"
+      - peptide: "FKVLDGSPIS"
+        quantitative_value: 2.557e-4
+        source_record_id: "PMC7062162:SF3:VV18R_dN:kcat"
+      - peptide: "SNMLILNPTKSD"
+        quantitative_value: 1.805e-3
+        source_record_id: "PMC7062162:SF3:VVB16R:kcat"
+      - peptide: "VSKMRMATPLLMQ"
+        mhc_restriction: "HLA-DRB1*01:01 H81A mutant"
+        is_mutant_mhc: true
+        quantitative_value: 2.301e-5
+        source_record_id: "PMC7062162:SF3:CLIP_H81A:kcat"
+      - peptide: "VSKMRMATPLLMQ"
+        mhc_restriction: "HLA-DRB1*01:01 W61A mutant"
+        is_mutant_mhc: true
+        quantitative_value: 3.225e-4
+        source_record_id: "PMC7062162:SF3:CLIP_W61A:kcat"
+      - peptide: "PRFVKQNTLRLAT"
+        mhc_restriction: "HLA-DRB1*01:01 H81A mutant"
+        is_mutant_mhc: true
+        quantitative_value: 1.929e-5
+        source_record_id: "PMC7062162:SF3:HA_H81A:kcat"
+      - peptide: "PRFVKQNTLRLAT"
+        mhc_restriction: "HLA-DRB1*01:01 N82A mutant"
+        is_mutant_mhc: true
+        quantitative_value: 1.350e-2
+        source_record_id: "PMC7062162:SF3:HA_N82A:kcat"
+      - peptide: "PRFVKQNTLRLAT"
+        mhc_restriction: "HLA-DRB1*01:01 W61A mutant"
+        is_mutant_mhc: true
+        quantitative_value: 2.622e-5
+        source_record_id: "PMC7062162:SF3:HA_W61A:kcat"
+      - peptide: "PRFVKQNTLRLAT"
+        mhc_restriction: "HLA-DRB1*01:01 W61A N82A mutant"
+        is_mutant_mhc: true
+        quantitative_value: 2.978e-2
+        source_record_id: "PMC7062162:SF3:HA_W61A_N82A:kcat"
+
+  nguyen_2020_dr1_dr11_rq13_dsf_tm:
+    issue: "pirl-unc/hitlist#1783"
+    pmid: 32992915
+    pmcid: PMC7582474
+    reference_iri: "https://pubmed.ncbi.nlm.nih.gov/32992915/"
+    reference_title: >-
+      Impact of HLA-DR Antigen Binding Cleft Rigidity on T Cell Recognition
+    reference_journal: International Journal of Molecular Sciences
+    reference_year: 2020
+    license_status: cc_by_4_0
+    table_id: "Table 2"
+    source_locator: "PMC7582474 Table 2 (HLA-DR1 & HLA-DR11 Gag RQ13 DSF Tm)"
+    mhc_class: "II"
+    mhc_species: "Homo sapiens"
+    response_measured: "50% dissociation temperature"
+    measurement_units: "°C"
+    assay_method: "purified MHC/direct/fluorescence"
+    assay_comments: >-
+      Thermal stability (Tm) of HLA-DR/HIV Gag RQ13 complexes measured by SYPRO
+      Orange thermal shift assay (0.5 C/min, Rotor-Gene Q) in 10 mM Tris-HCl
+      pH 8.0, 150 mM NaCl, without HLA-DM (PMC7582474 Table 2).
+    assay_ph: 8.0
+    salt_mm: 150.0
+    catalyst_context: "none"
+    rows:
+      - peptide: "RFYKTLRAEQASQ"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*01:01"
+        quantitative_value: 81.3
+        source_record_id: "PMC7582474:T2:DR1_RQ13:tm"
+      - peptide: "RFYKTLRAEQASQ"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*11:01"
+        quantitative_value: 64.1
+        source_record_id: "PMC7582474:T2:DR11_RQ13:tm"
+
+  nguyen_2020_dr1_dr11_rq13_ic50_dm:
+    issue: "pirl-unc/hitlist#1783"
+    pmid: 32992915
+    pmcid: PMC7582474
+    reference_iri: "https://pubmed.ncbi.nlm.nih.gov/32992915/"
+    reference_title: >-
+      Impact of HLA-DR Antigen Binding Cleft Rigidity on T Cell Recognition
+    reference_journal: International Journal of Molecular Sciences
+    reference_year: 2020
+    license_status: cc_by_4_0
+    table_id: "Table 3"
+    source_locator: "PMC7582474 Table 3 (HLA-DR1 & HLA-DR11 Gag RQ13 IC50 +/- 20 nM HLA-DM)"
+    mhc_class: "II"
+    mhc_species: "Homo sapiens"
+    response_measured: "half maximal inhibitory concentration (IC50)"
+    measurement_units: "nM"
+    assay_method: "purified MHC/competitive/fluorescence"
+    assay_ph: 5.4
+    assay_temperature_c: 37.0
+    rows:
+      - peptide: "RFYKTLRAEQASQ"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*01:01"
+        quantitative_value: 204.0
+        catalyst_context: "none"
+        assay_comments: >-
+          Competitive fluorescence polarization IC50 of HIV Gag RQ13 against
+          20 nM AF488-HA306-318 on 100 nM HLA-DR1 in citrate buffer pH 5.4,
+          37 °C (24 h), without HLA-DM (PMC7582474 Table 3).
+        source_record_id: "PMC7582474:T3:DR1_RQ13:ic50_no_dm"
+      - peptide: "RFYKTLRAEQASQ"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*01:01"
+        quantitative_value: 307.0
+        catalyst_context: "hla_dm"
+        catalyst_conc_um: 0.02
+        assay_comments: >-
+          Competitive fluorescence polarization IC50 of HIV Gag RQ13 against
+          20 nM AF488-HA306-318 on 100 nM HLA-DR1 in citrate buffer pH 5.4,
+          37 °C (24 h), in the presence of 20 nM HLA-DM (PMC7582474 Table 3).
+        source_record_id: "PMC7582474:T3:DR1_RQ13:ic50_20nm_dm"
+      - peptide: "RFYKTLRAEQASQ"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*11:01"
+        quantitative_value: 180.0
+        catalyst_context: "none"
+        assay_comments: >-
+          Competitive fluorescence polarization IC50 of HIV Gag RQ13 against
+          20 nM AF488-HA306-318 on 100 nM HLA-DR11 in citrate buffer pH 5.4,
+          37 °C (24 h), without HLA-DM (PMC7582474 Table 3).
+        source_record_id: "PMC7582474:T3:DR11_RQ13:ic50_no_dm"
+      - peptide: "RFYKTLRAEQASQ"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*11:01"
+        quantitative_value: 35.0
+        catalyst_context: "hla_dm"
+        catalyst_conc_um: 0.02
+        assay_comments: >-
+          Competitive fluorescence polarization IC50 of HIV Gag RQ13 against
+          20 nM AF488-HA306-318 on 100 nM HLA-DR11 in citrate buffer pH 5.4,
+          37 °C (24 h), in the presence of 20 nM HLA-DM (PMC7582474 Table 3).
+        source_record_id: "PMC7582474:T3:DR11_RQ13:ic50_20nm_dm"
+
+  halabi_2021_chicken_bl2_dsf_tm:
+    issue: "pirl-unc/hitlist#1783"
+    pmid: 33901176
+    pmcid: PMC8101999
+    reference_iri: "https://pubmed.ncbi.nlm.nih.gov/33901176/"
+    reference_title: >-
+      The dominantly expressed class II molecule from a resistant MHC haplotype
+      presents only a few Marek's disease virus peptides by using an
+      unprecedented binding mode
+    reference_journal: PLoS Biology
+    reference_year: 2021
+    license_status: cc_by_4_0
+    table_id: "Figure 2"
+    source_locator: "PMC8101999 Results & Methods (chicken BL2*02 MDV peptide SYPRO Orange DSF Tm)"
+    mhc_class: "II"
+    mhc_species: "Gallus gallus"
+    mhc_restriction: "Gaga-BLB2*02:01"
+    response_measured: "50% dissociation temperature"
+    measurement_units: "°C"
+    assay_method: "purified MHC/direct/fluorescence"
+    assay_comments: >-
+      Thermal denaturation melting temperature (Tm) of chicken MHC class II
+      BL2*02:01 complexes with Marek's disease virus peptides measured by SYPRO
+      Orange DSF in 25 mM TrisCl pH 8.0 without HLA-DM (PMC8101999).
+    assay_ph: 8.0
+    catalyst_context: "none"
+    rows:
+      - peptide: "GVLFYMPTSHVQQMTF"
+        quantitative_value: 69.0
+        source_record_id: "PMC8101999:F2:MDV_gH:tm"
+      - peptide: "QIESLSLNGVPNIFLSTKA"
+        quantitative_value: 75.0
+        source_record_id: "PMC8101999:F2:MDV_gE:tm"
+      - peptide: "SSEVLTSIGKPAQFIFA"
+        quantitative_value: 78.0
+        source_record_id: "PMC8101999:F2:MDV_UL43:tm"

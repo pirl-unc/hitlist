@@ -116,6 +116,9 @@ _ENDPOINT_MAP: dict[str, str] = {
     "association rate": "on_rate",
     "off rate": "off_rate",
     "dissociation rate": "off_rate",
+    "sds dimer stability": "sds_dimer_stability",
+    "sds-page dimer stability": "sds_dimer_stability",
+    "sds stability": "sds_dimer_stability",
     "qualitative binding": "qualitative_binding",
     "mhc binding": "mhc_binding_unspecified",
 }
