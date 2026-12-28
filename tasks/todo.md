@@ -1,5 +1,49 @@
 # Active Hitlist Tasks
 
+## #1778 Phase 2: Mouse Reference RNA-seq, Tier-0 Paired GEO RNA-seq, `rna_transcript` & Species Fixes (2.221.0)
+
+- [x] **Species & proteome hygiene (`hitlist/curation.py`, `hitlist/v2/collate.py`)**:
+  - Normalize mouse strain tokens (`"B6.ERAAP null"`, `"C57BL/6"`, etc.) to `"Mus musculus"` in
+    `hitlist/curation.py` (`_SPECIES_ALIASES`) and promote genus-only species tokens via
+    `canonical_binomial_species()` in `hitlist/v2/collate.py` (`_normalize_species_str`),
+    deduplicating `(norm_sp, rel)` in `_collect_default_proteome_sources()` so `"Rattus sp."`
+    no longer duplicates 44,006 Ensembl 112 `Rattus norvegicus` proteins.
+- [x] **YAML-driven data sources & downloads (`hitlist/downloads.py`, `hitlist/data/line_expression/sources.yaml`, `hitlist/data/line_expression/study_rnaseq.yaml`, `hitlist/data/line_expression_anchors.yaml`)**:
+  - Register open EMBL-EBI Expression Atlas mouse baseline gene (`ENSMUSG`) + transcript (`ENSMUST`)
+    TPM matrices (`ebi_mouse_egeod74747_gene/transcript`, `ebi_mouse_emtab2801_gene/transcript`,
+    `ebi_mouse_emtab3579_gene`) covering 28 adult mouse organs (`Mouse:<organ>`, `backend: mouse_rnaseq`).
+  - Create `#986`-compliant declarative `hitlist/data/line_expression/study_rnaseq.yaml` recording
+    quantifier, normalization, library prep, arm column/member selectors, and sample matching rules
+    for Tier-0/same-study GEO cohorts: `GSE144373` (Stopfer 2020 `PMID 32488085`, SK-MEL-5 DMSO &
+    Palbociclib CDK4/6i `log2(TPM+1)`), `GSE131267` (Sarkizova 2020 `PMID 31844290`, 721.221
+    `C*04:01`/`C*07:01` + 8-rep mean), and `GSE93315` (Abelin 2017 `PMID 28228285`, 721.221
+    `A*29:02`/`B*51:01`/`B*54:01`/`B*57:01` + 4-rep mean), backed by Public Domain UCSC
+    `kgXrefOld6.txt.gz` (`98.4%–99.7%` TPM mass coverage).
+  - Fix `depmap_default_profiles` `min_size_bytes` (`50_000` for 90 KB `OmicsDefaultModelProfiles.csv`),
+    add `NCI-H1650` (`NCIH1650`) + `"rpmi-8226"`/`"hcc 1599"`/`"mkn-1"` aliases, and add missing
+    canonical organ/clinical tissue aliases in `GTEX_V8_TISSUE_ALIASES` / `HPA_V24_TISSUE_ALIASES` /
+    `MOUSE_TISSUE_ALIASES`.
+- [x] **Builder & line_expression (`hitlist/line_expression.py`, `hitlist/builder.py`)**:
+  - Add `resolve_mouse_tissue_key()`, `load_study_rnaseq_studies()`, `resolve_study_rnaseq_anchor()`,
+    and species-aware `resolve_sample_expression_anchor(species=...)`.
+  - Add shared parsers (`_read_ebi_atlas_gene_tpm`, `_read_ebi_atlas_transcript_tpm`,
+    `_read_study_rnaseq_entry`) and optimize `_read_depmap_csv()` to parse feature headers once
+    so `DepMap_24Q4_transcript` (~116 lines x ~190k transcripts) builds fast with low RAM.
+  - Backfill missing human `ENSG` `gene_id` from `transcript_id` or primary-chromosome unique
+    `gene_name` via packaged/Ensembl maps so `proteins.gene_id -> expression.gene_id` joins cleanly.
+- [x] **v2 Collate & Schema (`hitlist/v2/collate.py`, `hitlist/v2/schema.py`)**:
+  - Stream `expression.parquet` row-group by row-group to `stage_dir / "expression.parquet"` so
+    `~30M`-row transcript-inclusive `expression.parquet` builds with bounded peak RAM.
+  - Fix `load_bundle_ms_samples()` (including 9 `NaN`-short-circuit `rec.get(...) or rec.get(...)`
+    bugs!) and `_stream_quantitative_ms()` so `resolve_expression()` runs first (supporting Tier-0
+    `study_rnaseq`, `mouse_rnaseq`, and upgrading stale Tier-5 bundle anchors without leaking human
+    profiles onto non-human APCs).
+  - Enforce cross-species expression consistency in `verify_release_dir()` (`_check_expression_profiles`).
+- [x] **Tests**: Bump `hitlist/version.py` -> `2.221.0`, add unit tests covering mouse tissue RNA-seq,
+  Tier-0 GEO RNA-seq parsing/matching, DepMap transcript fast parser, species guard, and v2
+  cross-species verification; `./format.sh`, `./lint.sh`, and full `./test.sh` (`5,742 passed`) green!
+- [ ] Rebuild `line_expression.parquet`, push PR, and build & audit `~/.hitlist/releases/v16`.
+
 ## #1780, #1781, #1786: Hitlist v2 `SCHEMA_VERSION = 6` — VDJdb Paired TCR α/β, Cached PMID Years & Immunological Terminology Cleanup (2.219.0)
 
 - [x] **#1781 (`hitlist/downloads.py`, `hitlist/v2/collate.py`, `hitlist/cli_build.py`)**:

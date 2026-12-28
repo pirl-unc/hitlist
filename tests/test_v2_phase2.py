@@ -80,6 +80,16 @@ class _FakeMhcCatalog:
                 groove2="GSHTVQRMYGCDVGSDWRFLRGYHQYAYDGKDY",
                 alpha_entry=_FakeChainEntry(gene="A"),
             )
+        if tok in {"HLA-C*04:01", "C*04:01"}:
+            return _FakeEctodomain(
+                allele="HLA-C*04:01",
+                mhc_class="I",
+                species="Homo sapiens",
+                species_category="human",
+                groove1="GSHSMRYFSTSVSWPGRGEPRFIAVGYVDDTQF",
+                groove2="GSHTLQRMYGCDVGPDGRLLRGYNQFAYDGKDY",
+                alpha_entry=_FakeChainEntry(gene="C"),
+            )
         if tok in {"HLA-DRB1*01:01", "HLA-DRA*01:01/DRB1*01:01"}:
             return _FakeEctodomain(
                 allele="HLA-DRA*01:01/DRB1*01:01",
@@ -2587,3 +2597,324 @@ def test_vdjdb_paired_tcr_and_pmid_years_cache_1780_1781(
     assert len(calls) == 1 and "111111" not in calls[0] and "222222" in calls[0]
     saved = json.loads(fetched_cache.read_text(encoding="utf-8"))
     assert saved["years"] == {"111111": 2001, "222222": 2017, "333333": 2022}
+
+
+def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp_path):
+    """#1778 Phase 2: Tier-0 GEO study_rnaseq, mouse_rnaseq, rna_transcript & species guard."""
+    import pyarrow as pa
+
+    from hitlist.v2.release import open_release
+    from hitlist.v2.schema import SAMPLES_SCHEMA
+
+    bundle = tmp_path / "bundle_1778_p2"
+    bundle.mkdir()
+
+    # 1. line_expression.parquet with human rna_gene + rna_transcript, Tier-0 study_rnaseq,
+    #    and Mus musculus mouse_rnaseq (gene + transcript).
+    pd.DataFrame(
+        [
+            {
+                "line_key": "K562",
+                "granularity": "gene",
+                "backend": "depmap_rna",
+                "source_id": "DepMap_24Q4_gene",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 15.0,
+                "log2_tpm": 4.0,
+            },
+            {
+                "line_key": "K562",
+                "granularity": "transcript",
+                "backend": "depmap_rna",
+                "source_id": "DepMap_24Q4_transcript",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "ENST00000269305",
+                "tpm": 12.0,
+                "log2_tpm": 3.7,
+            },
+            {
+                "line_key": "SKMEL5",
+                "granularity": "gene",
+                "backend": "depmap_rna",
+                "source_id": "DepMap_24Q4_gene",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 10.0,
+                "log2_tpm": 3.46,
+            },
+            {
+                "line_key": "study:32488085:SKMEL5_DMSO",
+                "granularity": "gene",
+                "backend": "study_rnaseq",
+                "source_id": "GEO_GSE144373_Stopfer2020_gene",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 20.0,
+                "log2_tpm": 4.39,
+            },
+            {
+                "line_key": "study:32488085:SKMEL5_Palbociclib",
+                "granularity": "gene",
+                "backend": "study_rnaseq",
+                "source_id": "GEO_GSE144373_Stopfer2020_gene",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 40.0,
+                "log2_tpm": 5.36,
+            },
+            {
+                "line_key": "study:31844290:721_221_C0401",
+                "granularity": "gene",
+                "backend": "study_rnaseq",
+                "source_id": "GEO_GSE131267_Sarkizova2020_gene",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 25.0,
+                "log2_tpm": 4.7,
+            },
+            {
+                "line_key": "study:31844290:721_221",
+                "granularity": "gene",
+                "backend": "study_rnaseq",
+                "source_id": "GEO_GSE131267_Sarkizova2020_gene",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 22.0,
+                "log2_tpm": 4.52,
+            },
+            {
+                "line_key": "Mouse:spleen",
+                "granularity": "gene",
+                "backend": "mouse_rnaseq",
+                "source_id": "EBI_Mouse_EGEOD74747_gene",
+                "gene_id": "ENSMUSG00000059552",
+                "gene_name": "Trp53",
+                "transcript_id": "",
+                "tpm": 30.0,
+                "log2_tpm": 4.95,
+            },
+            {
+                "line_key": "Mouse:spleen",
+                "granularity": "transcript",
+                "backend": "mouse_rnaseq",
+                "source_id": "EBI_Mouse_EGEOD74747_transcript",
+                "gene_id": "ENSMUSG00000059552",
+                "gene_name": "Trp53",
+                "transcript_id": "ENSMUST00000108658",
+                "tpm": 28.0,
+                "log2_tpm": 4.86,
+            },
+            {
+                "line_key": "GTEx:Whole Blood",
+                "granularity": "gene",
+                "backend": "gtex_rnaseq",
+                "source_id": "GTEx_v8_tissue_median_gene",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 18.0,
+                "log2_tpm": 4.25,
+            },
+        ]
+    ).to_parquet(bundle / "line_expression.parquet", index=False)
+
+    # 2. bulk_proteomics.parquet providing baseline SK-MEL-5 protein profile.
+    pd.DataFrame(
+        [
+            {
+                "granularity": "protein",
+                "source": "CCLE_Nusinow_2020",
+                "species": "Homo sapiens",
+                "cell_line_name": "SK-MEL-5",
+                "sample_label": "SK-MEL-5",
+                "perturbation": "",
+                "gene_symbol": "TP53",
+                "uniprot_acc": "P04637",
+                "log2_intensity": 1.2,
+            }
+        ]
+    ).to_parquet(bundle / "bulk_proteomics.parquet", index=False)
+
+    # 3. Bundle MS samples:
+    #    - Stopfer 2020 SK-MEL-5 Palbociclib (upgrades from stale Tier-2 DepMap -> Tier-0 study_rnaseq + keeps SKMEL5 bulk_protein)
+    #    - Sarkizova 2020 721.221 C*04:01 -> Tier 0; sibling HLA-A*02:01 -> same-study Tier 2
+    #    - Mouse sample with STALE leaked human K562 -> must reject K562 and resolve to Mouse:spleen!
+    #    - B6.ERAAP null mouse sample -> normalizes to Mus musculus + Mouse:spleen!
+    pd.DataFrame(
+        [
+            {
+                "sample_id": "s_stopfer_palbo",
+                "pmid": 32488085,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "cell_line_name": "SK-MEL-5",
+                "source_tissue": "skin",
+                "line_key": "SKMEL5",
+                "expression_match_tier": 2,
+                "expression_backend": "depmap_rna",
+                "perturbation": "palbociclib (CDK4/6i), 10 uM, 72 h",
+            },
+            {
+                "sample_id": "s_sark_c04",
+                "pmid": 31844290,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-C*04:01",
+                "cell_line_name": "721.221",
+                "source_tissue": "blood_immune",
+                "line_key": "GTEx:Whole Blood",
+                "expression_match_tier": 5,
+                "expression_backend": "gtex_rnaseq",
+            },
+            {
+                "sample_id": "s_sark_sib",
+                "pmid": 31844290,
+                "source": "iedb",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "cell_line_name": "721.221",
+                "source_tissue": "blood_immune",
+                "line_key": "",
+            },
+            {
+                "sample_id": "s_mouse_leak",
+                "pmid": 9064319,
+                "source": "iedb",
+                "mhc_species": "Mus musculus",
+                "mhc_class": "I",
+                "mhc_allele_set": "",
+                "cell_line_name": "B cell",
+                "source_tissue": "blood_immune",
+                "line_key": "K562",
+                "expression_match_tier": 3,
+                "expression_backend": "depmap_rna",
+            },
+            {
+                "sample_id": "s_eraap_null",
+                "pmid": 27371725,
+                "source": "iedb",
+                "presenting_species": "B6.ERAAP null",
+                "mhc_species": "Mus musculus",
+                "mhc_class": "I",
+                "mhc_allele_set": "",
+                "cell_line_name": "",
+                "source_tissue": "blood_immune",
+                "line_key": "",
+            },
+        ]
+    ).to_parquet(bundle / "samples.parquet", index=False)
+
+    # 4. quantitative_ms.parquet: Stopfer 2020 SK-MEL-5 DMSO arm upgrades to Tier-0 SKMEL5_DMSO.
+    qms_path = tmp_path / "qms_1778_p2.parquet"
+    pd.DataFrame(
+        [
+            {
+                "dataset_id": "stopfer_2020",
+                "pmid": 32488085,
+                "species": "Homo sapiens",
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "measured_pool": "hla_class_i_elution",
+                "peptide": "SLYNTVATL",
+                "cell_line_name": "SK-MEL-5",
+                "sample_label": "SKMEL5_DMSO",
+                "condition_id": "dmso",
+                "perturbation_target": "",
+                "perturbation_mode": "baseline",
+                "quantitative_value": 100.0,
+                "value_status": "observed",
+            }
+        ]
+    ).to_parquet(qms_path, index=False)
+
+    out_dir = tmp_path / "rel_1778_p2"
+    build_v2_release(
+        out_dir,
+        bundle_dir=bundle,
+        quantitative_ms_path=qms_path,
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    rel = open_release(out_dir, verify_hashes=True)
+
+    # Verify rna_transcript rows streamed cleanly alongside rna_gene & bulk_protein.
+    tx_rows = [r for r in rel.expression.to_pylist() if r["modality"] == "rna_transcript"]
+    assert {(r["expression_profile_id"], r["transcript_id"]) for r in tx_rows} == {
+        ("K562", "ENST00000269305"),
+        ("Mouse:spleen", "ENSMUST00000108658"),
+    }
+
+    by_key = {r["sample_key"]: r for r in rel.samples.to_pylist()}
+    # Stopfer Palbociclib upgraded to Tier 0 while retaining SKMEL5 bulk_protein FK.
+    assert (
+        by_key["ms:s_stopfer_palbo"]["expression_profile_id"],
+        by_key["ms:s_stopfer_palbo"]["expression_match_tier"],
+        by_key["ms:s_stopfer_palbo"]["expression_backend"],
+        by_key["ms:s_stopfer_palbo"]["bulk_protein_profile_id"],
+    ) == ("study:32488085:SKMEL5_Palbociclib", 0, "study_rnaseq", "SKMEL5")
+
+    # Stopfer qMS DMSO arm upgraded to Tier 0 SKMEL5_DMSO.
+    q_rows = [r for k, r in by_key.items() if k.startswith("qms:stopfer_2020:")]
+    assert len(q_rows) == 1
+    assert (
+        q_rows[0]["expression_profile_id"],
+        q_rows[0]["expression_match_tier"],
+        q_rows[0]["expression_backend"],
+        q_rows[0]["bulk_protein_profile_id"],
+    ) == ("study:32488085:SKMEL5_DMSO", 0, "study_rnaseq", "SKMEL5")
+
+    # Sarkizova exact C*04:01 -> Tier 0; sibling allele -> same-study Tier 2.
+    assert (
+        by_key["ms:s_sark_c04"]["expression_profile_id"],
+        by_key["ms:s_sark_c04"]["expression_match_tier"],
+        by_key["ms:s_sark_c04"]["expression_backend"],
+    ) == ("study:31844290:721_221_C0401", 0, "study_rnaseq")
+    assert (
+        by_key["ms:s_sark_sib"]["expression_profile_id"],
+        by_key["ms:s_sark_sib"]["expression_match_tier"],
+        by_key["ms:s_sark_sib"]["expression_backend"],
+    ) == ("study:31844290:721_221", 2, "study_rnaseq")
+
+    # Cross-species leak rejected + B6.ERAAP null normalized to Mus musculus + Mouse:spleen.
+    assert (
+        by_key["ms:s_mouse_leak"]["expression_profile_id"],
+        by_key["ms:s_mouse_leak"]["expression_match_tier"],
+        by_key["ms:s_mouse_leak"]["expression_backend"],
+    ) == ("Mouse:spleen", 5, "mouse_rnaseq")
+    assert (
+        by_key["ms:s_eraap_null"]["species_apc"],
+        by_key["ms:s_eraap_null"]["expression_profile_id"],
+        by_key["ms:s_eraap_null"]["expression_match_tier"],
+        by_key["ms:s_eraap_null"]["expression_backend"],
+    ) == ("Mus musculus", "Mouse:spleen", 5, "mouse_rnaseq")
+
+    # Negative verifier check: human backend on a Mus musculus sample must fail verify_release_dir().
+    import json
+
+    tampered = rel.samples.to_pandas()
+    tampered.loc[tampered["sample_key"] == "ms:s_mouse_leak", "expression_profile_id"] = "K562"
+    tampered.loc[tampered["sample_key"] == "ms:s_mouse_leak", "expression_backend"] = "depmap_rna"
+    tampered.loc[tampered["sample_key"] == "ms:s_mouse_leak", "expression_match_tier"] = 3
+    tampered_tbl = pa.Table.from_pandas(tampered, schema=SAMPLES_SCHEMA, preserve_index=False)
+    pq.write_table(tampered_tbl, out_dir / "samples.parquet", compression="zstd")
+    mf_path = out_dir / "manifest.json"
+    mf_doc = json.loads(mf_path.read_text(encoding="utf-8"))
+    mf_doc["files"]["samples.parquet"]["size_bytes"] = (out_dir / "samples.parquet").stat().st_size
+    mf_path.write_text(json.dumps(mf_doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="Cross-species expression leak"):
+        verify_release_dir(out_dir, check_hashes=False, check_foreign_keys=True)

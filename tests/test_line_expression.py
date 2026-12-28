@@ -2145,3 +2145,249 @@ def test_query_sample_gene_tpm_accepts_one_shot_iterables_on_links_and_samples_f
             empty_out = query_sample_gene_tpm(root, sample_ids=empty_ids)
             assert empty_out.empty
             assert list(empty_out.columns) == list(SAMPLE_GENE_TPM_COLUMNS)
+
+
+# ── #1778 Phase 2: Mouse RNA-seq, Tier-0 GEO RNA-seq & Fast DepMap Parser ────
+
+
+def test_mouse_tissue_resolution_and_cross_species_isolation():
+    from hitlist.curation import normalize_species
+    from hitlist.line_expression import (
+        resolve_mouse_tissue_key,
+        resolve_sample_expression_anchor,
+    )
+
+    assert normalize_species("B6.ERAAP null") == "Mus musculus"
+    assert resolve_mouse_tissue_key("blood_immune") == "Mouse:spleen"
+    assert resolve_mouse_tissue_key("Mesenteric lymph node") == "Mouse:lymph node"
+    assert resolve_mouse_tissue_key("Melanoma") == "Mouse:skin"
+    assert resolve_mouse_tissue_key("Colon") == "Mouse:colon"
+    assert resolve_mouse_tissue_key("Mouse:thymus") == "Mouse:thymus"
+    assert resolve_mouse_tissue_key("nonexistent organ xyz") is None
+
+    avail = {
+        ("K562", "depmap_rna"),
+        ("GTEx:Whole Blood", "gtex_rnaseq"),
+        ("Mouse:spleen", "mouse_rnaseq"),
+        ("Mouse:colon", "mouse_rnaseq"),
+    }
+    # Mouse sample must resolve to Mouse:* and never borrow human K562 / GTEx.
+    m_hit = resolve_sample_expression_anchor(
+        "K562-like mouse splenocyte",
+        lineage_tissue="blood_immune",
+        species="Mus musculus",
+        available_profiles=avail,
+    )
+    assert m_hit.expression_backend == "mouse_rnaseq"
+    assert m_hit.expression_key == "Mouse:spleen"
+    assert m_hit.expression_match_tier == 5
+
+    # Mouse tumor line with tissue falls back to mouse organ, never human cell line.
+    mc38 = resolve_sample_expression_anchor(
+        "MC38",
+        cell_name="MC38",
+        lineage_tissue="Colon",
+        species="Mus musculus",
+        available_profiles=avail,
+    )
+    assert mc38.expression_backend == "mouse_rnaseq"
+    assert mc38.expression_key == "Mouse:colon"
+
+    # Cattle (unsupported non-human species) must return Tier-6 none.
+    cow = resolve_sample_expression_anchor(
+        "BoLA PBMC",
+        lineage_tissue="blood",
+        species="Bos taurus",
+        available_profiles=avail,
+    )
+    assert cow.expression_backend == "none"
+    assert cow.expression_key == ""
+    assert cow.expression_match_tier == 6
+
+
+def test_study_rnaseq_yaml_matching_and_parsers(tmp_path):
+    import gzip
+    import io
+    import tarfile
+
+    from hitlist.builder import (
+        _read_depmap_csv,
+        _read_ebi_atlas_gene_tpm,
+        _read_ebi_atlas_transcript_tpm,
+        _read_study_rnaseq_entry,
+    )
+    from hitlist.line_expression import (
+        load_study_rnaseq_studies,
+        resolve_study_rnaseq_anchor,
+    )
+
+    studies = {s["source_id"]: s for s in load_study_rnaseq_studies()}
+    assert {
+        "GEO_GSE144373_Stopfer2020_gene",
+        "GEO_GSE131267_Sarkizova2020_gene",
+        "GEO_GSE93315_Abelin2017_gene",
+    } <= set(studies)
+
+    avail = {
+        ("study:32488085:SKMEL5_DMSO", "study_rnaseq"),
+        ("study:32488085:SKMEL5_Palbociclib", "study_rnaseq"),
+        ("study:31844290:721_221_C0401", "study_rnaseq"),
+        ("study:31844290:721_221", "study_rnaseq"),
+        ("study:28228285:721_221_A2902", "study_rnaseq"),
+        ("study:28228285:721_221", "study_rnaseq"),
+    }
+
+    # Stopfer 2020 SK-MEL-5 DMSO, Palbociclib, and IFNg (excluded from Tier-0 palbo/DMSO)
+    dmso = resolve_study_rnaseq_anchor(
+        pmid=32488085,
+        species="Homo sapiens",
+        cell_line_name="SK-MEL-5",
+        perturbation="DMSO",
+        available_profiles=avail,
+    )
+    assert dmso is not None
+    assert dmso.expression_key == "study:32488085:SKMEL5_DMSO"
+    assert dmso.expression_match_tier == 0
+
+    palbo = resolve_study_rnaseq_anchor(
+        pmid=32488085,
+        species="Homo sapiens",
+        cell_line_name="SK-MEL-5",
+        perturbation="palbociclib (CDK4/6i), 10 uM, 72 h",
+        available_profiles=avail,
+    )
+    assert palbo is not None
+    assert palbo.expression_key == "study:32488085:SKMEL5_Palbociclib"
+    assert palbo.expression_match_tier == 0
+
+    ifng = resolve_study_rnaseq_anchor(
+        pmid=32488085,
+        species="Homo sapiens",
+        cell_line_name="SK-MEL-5",
+        perturbation="ifn_gamma",
+        cytokines="IFNG",
+        available_profiles=avail,
+    )
+    assert ifng is None
+
+    # Sarkizova 2020 exact C*04:01 (Tier 0) vs sibling 721.221 allele (Tier 2) vs non-721.221 tissue
+    s_c04 = resolve_study_rnaseq_anchor(
+        pmid=31844290,
+        species="Homo sapiens",
+        cell_line_name="721.221",
+        mhc_alleles=["HLA-C*04:01"],
+        available_profiles=avail,
+    )
+    assert s_c04 is not None
+    assert (s_c04.expression_key, s_c04.expression_match_tier) == (
+        "study:31844290:721_221_C0401",
+        0,
+    )
+    s_sib = resolve_study_rnaseq_anchor(
+        pmid=31844290,
+        species="Homo sapiens",
+        cell_line_name="B cell",
+        mhc_alleles=["HLA-A*02:01"],
+        available_profiles=avail,
+    )
+    assert s_sib is not None
+    assert (s_sib.expression_key, s_sib.expression_match_tier) == ("study:31844290:721_221", 2)
+    assert (
+        resolve_study_rnaseq_anchor(
+            pmid=31844290,
+            species="Homo sapiens",
+            cell_line_name="glial cell",
+            mhc_alleles=["HLA-C*04:01"],
+            available_profiles=avail,
+        )
+        is None
+    )
+
+    # Abelin 2017 exact A*29:02 (Tier 0) vs sibling (Tier 2)
+    ab_exact = resolve_study_rnaseq_anchor(
+        pmid=28228285,
+        species="Homo sapiens",
+        cell_line_name="B cell",
+        mhc_alleles=["HLA-A*29:02"],
+        available_profiles=avail,
+    )
+    assert ab_exact is not None
+    assert (ab_exact.expression_key, ab_exact.expression_match_tier) == (
+        "study:28228285:721_221_A2902",
+        0,
+    )
+
+    # Test EBI mouse gene & transcript TPM parsers
+    ebi_gene = tmp_path / "E-GEOD-74747-tpms.tsv"
+    ebi_gene.write_text(
+        "GeneID\tGene Name\tg7\tg9\nENSMUSG00000000001\tGnai3\t10,20,30,40,50\t5,5,5,5,5\n",
+        encoding="utf-8",
+    )
+    mg = _read_ebi_atlas_gene_tpm(ebi_gene, {"g7": "Mouse:spleen", "g9": "Mouse:thymus"})
+    assert set(mg["line_key"]) == {"Mouse:spleen", "Mouse:thymus"}
+    assert mg.loc[mg["line_key"] == "Mouse:spleen", "tpm"].iloc[0] == pytest.approx(30.0)
+
+    ebi_tx = tmp_path / "E-GEOD-74747-transcripts-tpms.tsv"
+    ebi_tx.write_text(
+        "Gene ID\tGene Name\tGeneID\tSRR2927741\n"
+        "ENSMUSG00000000001\tGnai3\tENSMUST00000000001\t15.0\n",
+        encoding="utf-8",
+    )
+    mt = _read_ebi_atlas_transcript_tpm(ebi_tx, {"SRR2927741": "Mouse:spleen"})
+    assert mt["transcript_id"].tolist() == ["ENSMUST00000000001"]
+    assert mt["tpm"].iloc[0] == pytest.approx(15.0)
+    assert mt["granularity"].tolist() == ["transcript"]
+
+    # Test GSE144373 log2(TPM+1) parser
+    gse144 = tmp_path / "GSE144373_lstopfer_l2tpm.txt.gz"
+    with gzip.open(gse144, "wt", encoding="utf-8") as fh:
+        fh.write("gene_id\td1.d6951\td2.d6952\td3.d6953\tP1.d6960\tP2.d6961\tP3.d6962\n")
+        # log2(7+1)=3.0, log2(15+1)=4.0
+        fh.write("ENSG00000141510\t3.0\t3.0\t3.0\t4.0\t4.0\t4.0\n")
+    df144 = _read_study_rnaseq_entry(studies["GEO_GSE144373_Stopfer2020_gene"], gse144)
+    assert df144.loc[df144["line_key"] == "study:32488085:SKMEL5_DMSO", "tpm"].iloc[0] == (
+        pytest.approx(7.0)
+    )
+    assert df144.loc[df144["line_key"] == "study:32488085:SKMEL5_Palbociclib", "tpm"].iloc[0] == (
+        pytest.approx(15.0)
+    )
+
+    # Test GSE131267 UCSC kgXrefOld6 RSEM tar parser
+    xref = tmp_path / "kgXrefOld6.txt.gz"
+    with gzip.open(xref, "wt", encoding="utf-8") as fh:
+        fh.write("uc001aaa.3\tNM_1\t\t\tTP53\t\t\t\n")
+        fh.write("uc001bbb.1\tNM_2\t\t\tTP53\t\t\t\n")
+    tar_path = tmp_path / "GSE131267_RAW.tar"
+    with tarfile.open(tar_path, "w") as tf:
+        payload = gzip.compress(
+            b"transcript_id\tgene_id\tlength\teffective_length\texpected_count\tTPM\tFPKM\tIsoPct\n"
+            b"uc001aaa.3\t1\t1000\t900\t50\t12.5\t10\t50\n"
+            b"uc001bbb.2\t1\t1000\t900\t50\t7.5\t6\t50\n"
+        )
+        ti = tarfile.TarInfo("GSM3768244_C0401_A01.isoforms.results.txt.gz")
+        ti.size = len(payload)
+        tf.addfile(ti, io.BytesIO(payload))
+    df131 = _read_study_rnaseq_entry(
+        studies["GEO_GSE131267_Sarkizova2020_gene"], tar_path, xref_path=xref
+    )
+    # Isoforms summed per symbol (12.5 + 7.5 = 20.0) across both exact and base uc fallback.
+    c04_row = df131[df131["line_key"] == "study:31844290:721_221_C0401"]
+    assert c04_row["gene_name"].tolist() == ["TP53"]
+    assert c04_row["tpm"].iloc[0] == pytest.approx(20.0)
+
+    # Fast header-once DepMap transcript parser check
+    dm_tx = tmp_path / "depmap_tx.csv"
+    dm_tx.write_text(
+        ",TP53 (ENST00000269305.9),MYC (ENST00000377970)\nPR-1,3.0,4.0\n",
+        encoding="utf-8",
+    )
+    tx_df = _read_depmap_csv(
+        dm_tx,
+        granularity="transcript",
+        line_keys={"ACH-1": "HeLa"},
+        profiles={"PR-1": "ACH-1"},
+    )
+    assert set(tx_df["transcript_id"]) == {"ENST00000269305", "ENST00000377970"}
+    assert tx_df.loc[tx_df["transcript_id"] == "ENST00000269305", "tpm"].iloc[0] == pytest.approx(
+        7.0
+    )

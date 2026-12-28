@@ -255,6 +255,19 @@ EXPRESSION_BACKEND_VALUES: frozenset[str] = frozenset(
     }
 )
 
+#: Backends whose indexed profiles are strictly human (``Homo sapiens``) (#1778).
+HUMAN_ONLY_EXPRESSION_BACKENDS: frozenset[str] = frozenset(
+    {
+        "depmap_rna",
+        "packaged_rnaseq",
+        "encode_rnaseq",
+        "gtex_rnaseq",
+        "hpa_tissue",
+        "pirlygenes",
+        "bulk_protein",
+    }
+)
+
 COMPARISON_TYPE_VALUES: frozenset[str] = frozenset(
     {
         "apc_perturbation",
@@ -662,11 +675,16 @@ def _check_fk_list_int_column(
 
 
 def _check_expression_profiles(root: Path, samples: pa.Table) -> None:
-    """Validate expression_profile_id, bulk_protein_profile_id FKs and provenance (#1778)."""
+    """Validate expression_profile_id, bulk_protein_profile_id FKs, provenance & species (#1778)."""
     profiles = samples["expression_profile_id"].to_pylist()
     tiers = samples["expression_match_tier"].to_pylist()
     backends = samples["expression_backend"].to_pylist()
     bulk_profiles = samples["bulk_protein_profile_id"].to_pylist()
+    species_list = (
+        samples["species_apc"].to_pylist()
+        if "species_apc" in samples.column_names
+        else [""] * len(profiles)
+    )
 
     bad_tiers = sorted({t for t in tiers if t is None or t < 0 or t > 6})
     if bad_tiers:
@@ -680,7 +698,16 @@ def _check_expression_profiles(root: Path, samples: pa.Table) -> None:
         )
     need_rna: set[str] = set()
     need_bulk: set[str] = {bp for bp in bulk_profiles if bp}
-    for prof, tier, backend in zip(profiles, tiers, backends, strict=True):
+    for prof, tier, backend, bp_prof, sp_raw in zip(
+        profiles, tiers, backends, bulk_profiles, species_list, strict=True
+    ):
+        sp_low = str(sp_raw or "").strip().lower()
+        is_human = sp_low in {"", "homo sapiens", "human"}
+        is_mouse = sp_low in {"", "mus musculus", "mouse"}
+        if bp_prof and not is_human:
+            raise ValueError(
+                f"samples.bulk_protein_profile_id={bp_prof!r} linked to non-human species_apc={sp_raw!r}"
+            )
         if not prof:
             if tier != 6 or backend != "none":
                 raise ValueError(
@@ -692,6 +719,16 @@ def _check_expression_profiles(root: Path, samples: pa.Table) -> None:
                 raise ValueError(
                     f"samples.expression_profile_id={prof!r} requires tier in 0..5 and a "
                     f"non-'none' backend (got tier={tier!r}, backend={backend!r})"
+                )
+            if backend in HUMAN_ONLY_EXPRESSION_BACKENDS and not is_human:
+                raise ValueError(
+                    f"Cross-species expression leak: human backend {backend!r} "
+                    f"(profile={prof!r}) linked to non-human species_apc={sp_raw!r}"
+                )
+            if backend == "mouse_rnaseq" and not is_mouse:
+                raise ValueError(
+                    f"Cross-species expression leak: mouse_rnaseq profile {prof!r} "
+                    f"linked to non-mouse species_apc={sp_raw!r}"
                 )
             if backend == "bulk_protein":
                 need_bulk.add(prof)
@@ -863,6 +900,7 @@ def verify_release_dir(
                 "sample_id",
                 "mhc_ids",
                 "split",
+                "species_apc",
                 "expression_profile_id",
                 "expression_match_tier",
                 "expression_backend",
