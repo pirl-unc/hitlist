@@ -2473,16 +2473,47 @@ def _read_depmap_csv(
     ``tpm = 2**log2_tpm - 1`` so downstream joins can compare across
     sources that ship raw TPM.
     """
-    # The transcript matrix is over 4 GB. Select input rows before numeric
-    # parsing/expansion; retaining every model before melt exhausts memory.
-    frames = []
+    import numpy as np
+
+    # The transcript matrix is over 4 GB. Parse feature column headers ONCE and
+    # select matching model rows before numeric expansion so peak memory stays small (#1778).
+    frames: list[pd.DataFrame] = []
     with path.open(newline="") as handle:
         reader = csv.reader(handle)
         header = next(reader, [])
+        if len(header) < 2:
+            return pd.DataFrame()
+        raw_cols = pd.Series(header[1:], dtype="string")
+        if granularity == "gene":
+            parsed = raw_cols.str.extract(r"^(?P<gene_name>[^(]+?)\s*(?:\([^)]+\))?\s*$")
+            feat_gene = parsed["gene_name"].fillna("").str.strip().to_numpy(dtype=object)
+            feat_tx = np.full(len(feat_gene), "", dtype=object)
+            valid_idx = np.flatnonzero(feat_gene != "")
+        else:
+            parsed = raw_cols.str.extract(
+                r"^(?P<gene_name>.+?)\s*\((?P<transcript_id>ENST\d+)(?:\.\d+)?\)\s*$"
+            )
+            legacy = raw_cols.str.extract(
+                r"^(?P<transcript_id>ENST\d+)"
+                r"(?:\.\d+)?"
+                r"\s*\((?P<gene_name>[^)]+)\)\s*$"
+            )
+            parsed = parsed.combine_first(legacy)
+            feat_tx = parsed["transcript_id"].fillna("").to_numpy(dtype=object)
+            feat_gene = parsed["gene_name"].fillna("").str.strip().to_numpy(dtype=object)
+            valid_idx = np.flatnonzero(feat_tx != "")
+
+        if len(valid_idx) == 0:
+            return pd.DataFrame()
+        valid_genes = feat_gene[valid_idx]
+        valid_txs = feat_tx[valid_idx]
+        idx_list = valid_idx.tolist()
+
         for row in reader:
             if not row:
                 continue
-            model_id = row[0]
+            raw_id = row[0]
+            model_id = raw_id
             if model_id.startswith("PR-") and line_keys is not None:
                 if profiles is None:
                     raise ValueError(
@@ -2495,47 +2526,38 @@ def _read_depmap_csv(
                     model_id = model_id.casefold()
                 if model_id not in line_keys:
                     continue
-            frame = pd.DataFrame({"_label": header[1:], "log2_tpm": row[1:]})
-            frame["log2_tpm"] = pd.to_numeric(frame["log2_tpm"].replace("", float("nan")))
-            frame["line_key"] = line_keys[model_id] if line_keys is not None else model_id
-            frame["profile_id"] = row[0] if row[0].startswith("PR-") else ""
-            frames.append(frame)
+            row_vals = row[1:]
+            n_row = len(row_vals)
+            vals = np.fromiter(
+                (float(row_vals[j]) if (j < n_row and row_vals[j]) else np.nan for j in idx_list),
+                dtype=np.float64,
+                count=len(idx_list),
+            )
+            ok = np.isfinite(vals)
+            if not ok.any():
+                continue
+            l2 = vals[ok]
+            tpm = np.maximum(np.power(2.0, l2) - 1.0, 0.0)
+            n_ok = len(l2)
+            lkey = line_keys[model_id] if line_keys is not None else model_id
+            prof_val = raw_id if raw_id.startswith("PR-") else ""
+            frames.append(
+                pd.DataFrame(
+                    {
+                        "line_key": [lkey] * n_ok,
+                        "profile_id": [prof_val] * n_ok,
+                        "gene_id": [""] * n_ok,
+                        "gene_name": valid_genes[ok],
+                        "transcript_id": valid_txs[ok],
+                        "log2_tpm": l2,
+                        "tpm": tpm,
+                        "granularity": [granularity] * n_ok,
+                    }
+                )
+            )
     if not frames:
         return pd.DataFrame()
-    long = pd.concat(frames, ignore_index=True)
-    long = long.dropna(subset=["log2_tpm"])
-
-    if granularity == "gene":
-        # Labels: "GENE (entrez)" — Entrez ID is not used here.
-        parsed = long["_label"].str.extract(r"^(?P<gene_name>[^(]+?)\s*(?:\([^)]+\))?\s*$")
-        long["gene_name"] = parsed["gene_name"].str.strip()
-        long["gene_id"] = ""
-        long["transcript_id"] = ""
-    else:
-        parsed = long["_label"].str.extract(
-            r"^(?P<gene_name>.+?)\s*\((?P<transcript_id>ENST\d+)(?:\.\d+)?\)\s*$"
-        )
-        legacy = long["_label"].str.extract(
-            r"^(?P<transcript_id>ENST\d+)"
-            r"(?:\.\d+)?"
-            r"\s*\((?P<gene_name>[^)]+)\)\s*$"
-        )
-        parsed = parsed.combine_first(legacy)
-        long["transcript_id"] = parsed["transcript_id"].fillna("")
-        long["gene_name"] = parsed["gene_name"].fillna("").str.strip()
-        long["gene_id"] = ""
-
-    long = long.drop(columns=["_label"], errors="ignore")
-    long["tpm"] = 2.0 ** long["log2_tpm"].astype(float) - 1.0
-    long["granularity"] = granularity
-
-    # Drop rows where we couldn't parse an identifier.
-    if granularity == "gene":
-        long = long[long["gene_name"].astype(bool)]
-    else:
-        long = long[long["transcript_id"].astype(bool)]
-
-    return long.reset_index(drop=True)
+    return pd.concat(frames, ignore_index=True)
 
 
 def _load_depmap_model_lookup(model_csv_path: Path | None) -> dict[str, str]:
@@ -2712,6 +2734,545 @@ def _fill_gene_names_via_ensembl(
     return df
 
 
+_LEGACY_MT_SYMBOL_ALIASES: dict[str, str] = {
+    "cytochrome b": "MT-CYB",
+    "MTND1": "MT-ND1",
+    "MTND2": "MT-ND2",
+    "MTND3": "MT-ND3",
+    "MTND4": "MT-ND4",
+    "MTND4L": "MT-ND4L",
+    "MTND5": "MT-ND5",
+    "MTND6": "MT-ND6",
+    "MTCO1": "MT-CO1",
+    "MTCO2": "MT-CO2",
+    "MTCO3": "MT-CO3",
+    "MTATP6": "MT-ATP6",
+    "MTATP8": "MT-ATP8",
+}
+
+
+def _load_ncbi_human_gene_info_aliases(path: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """Parse NCBI ``Homo_sapiens.gene_info.gz`` into ``(official_sym_to_ensg, synonym_to_ensg)`` (#1778).
+
+    Returns only unambiguous 1:1 mappings so retired HGNC symbols (``PKM2``, ``CCDC72``,
+    ``HBXIP``, ``C11orf10``, ``C17orf76-AS1``) resolve to canonical primary ``ENSG`` IDs.
+    """
+    import gzip
+
+    opener = gzip.open if path.suffix == ".gz" else open
+    off_counts: dict[str, int] = {}
+    off_gid: dict[str, str] = {}
+    syn_counts: dict[str, int] = {}
+    syn_gid: dict[str, str] = {}
+    with opener(path, "rt", encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            if line.startswith("#"):
+                continue
+            parts = line.rstrip("\r\n").split("\t")
+            if len(parts) < 6:
+                continue
+            sym = parts[2].strip()
+            syns = parts[4].strip()
+            dbxrefs = parts[5].strip()
+            ensgs: list[str] = []
+            for xref in dbxrefs.split("|"):
+                if xref.startswith("Ensembl:ENSG"):
+                    ensgs.append(xref.split(":", 1)[1].split(".")[0])
+            if len(ensgs) != 1:
+                continue
+            ensg = ensgs[0]
+            if sym and sym != "-":
+                off_counts[sym] = off_counts.get(sym, 0) + 1
+                off_gid[sym] = ensg
+            if syns and syns != "-":
+                for syn in syns.split("|"):
+                    s = syn.strip()
+                    if s and s != "-":
+                        syn_counts[s] = syn_counts.get(s, 0) + 1
+                        syn_gid[s] = ensg
+    official = {s: g for s, g in off_gid.items() if off_counts.get(s) == 1}
+    synonyms = {s: g for s, g in syn_gid.items() if syn_counts.get(s) == 1 and s not in official}
+    return official, synonyms
+
+
+def _fill_gene_ids_via_ensembl(
+    df: pd.DataFrame,
+    *,
+    releases: tuple[int, ...] = (112, 75),
+    gene_info_path: Path | None = None,
+    verbose: bool = False,
+) -> pd.DataFrame:
+    """Backfill blank human ``gene_id`` (ENSG) from ``transcript_id`` or unambiguous ``gene_name`` (#1778).
+
+    Enables ``proteins.gene_id -> expression.gene_id`` joins across DepMap and GEO
+    study RNA-seq sources that ship HGNC gene symbols or ENST transcript IDs without ENSG.
+    Uses local ``pyensembl`` releases and optional ``Homo_sapiens.gene_info.gz`` previous-symbol
+    aliases when present on disk (no network).
+    """
+    from .line_expression import _gene_name_map
+
+    if "gene_id" not in df.columns or "gene_name" not in df.columns:
+        return df
+    gid = df["gene_id"].astype("string").fillna("")
+    sp = (
+        df["species"].astype("string").fillna("")
+        if "species" in df.columns
+        else pd.Series("Homo sapiens", index=df.index, dtype="string")
+    )
+    need = (gid.str.strip() == "") & ((sp == "Homo sapiens") | (sp == ""))
+    if not need.any():
+        return df
+
+    # 1. Start from unambiguous packaged symbol -> ENSG map (only 1:1 symbols).
+    sym_counts: dict[str, int] = {}
+    sym_to_gid: dict[str, str] = {}
+    for ensg, sym in _gene_name_map().items():
+        if not sym:
+            continue
+        sym_counts[sym] = sym_counts.get(sym, 0) + 1
+        sym_to_gid[sym] = ensg
+    sym_to_gid = {sym: ensg for sym, ensg in sym_to_gid.items() if sym_counts.get(sym) == 1}
+    tx_to_gid: dict[str, str] = {}
+
+    # 2. Enrich from installed local pyensembl human releases (no network), restricting
+    #    gene-symbol backfill to unique symbols on primary nuclear/MT chromosomes so
+    #    MHC/alt-haplotype scaffolds never shadow canonical chr6 ENSG IDs.
+    primary_contigs = {str(i) for i in range(1, 23)} | {"X", "Y", "MT"}
+    try:
+        from pyensembl import EnsemblRelease
+
+        for release in releases:
+            try:
+                data = EnsemblRelease(release, species="human")
+                if not data.required_local_files_exist():
+                    continue
+                rel_counts: dict[str, int] = {}
+                rel_gid: dict[str, str] = {}
+                for g in data.genes():
+                    if g.gene_name and str(g.contig) in primary_contigs:
+                        rel_counts[g.gene_name] = rel_counts.get(g.gene_name, 0) + 1
+                        rel_gid[g.gene_name] = g.gene_id
+                for sym, ensg in rel_gid.items():
+                    if rel_counts.get(sym) == 1 and sym not in sym_to_gid:
+                        sym_to_gid[sym] = ensg
+                if "transcript_id" in df.columns:
+                    tids_need = df.loc[need, "transcript_id"].astype("string").fillna("")
+                    if (tids_need != "").any():
+                        for tx in data.transcripts():
+                            if tx.transcript_id not in tx_to_gid:
+                                tx_to_gid[tx.transcript_id] = tx.gene_id
+            except Exception:
+                continue
+    except ImportError:
+        pass
+
+    # 3. Enrich with NCBI human gene_info official symbols & retired HGNC synonyms when present.
+    if gene_info_path is not None and gene_info_path.is_file():
+        ncbi_off, ncbi_syn = _load_ncbi_human_gene_info_aliases(gene_info_path)
+        for sym, ensg in ncbi_off.items():
+            sym_to_gid.setdefault(sym, ensg)
+        for syn, ensg in ncbi_syn.items():
+            sym_to_gid.setdefault(syn, ensg)
+
+    # 4. Static legacy mitochondrial aliases from UCSC hg19 kgXref (e.g. "cytochrome b" -> MT-CYB).
+    for old_sym, canon_sym in _LEGACY_MT_SYMBOL_ALIASES.items():
+        if old_sym not in sym_to_gid and canon_sym in sym_to_gid:
+            sym_to_gid[old_sym] = sym_to_gid[canon_sym]
+
+    filled = pd.Series("", index=df.index[need], dtype="object")
+    if tx_to_gid and "transcript_id" in df.columns:
+        tx_col = df.loc[need, "transcript_id"].astype("string").fillna("")
+        tx_mapped = tx_col.map(
+            lambda t: tx_to_gid.get(t.split(".")[0], "") if isinstance(t, str) and t else ""
+        )
+        filled = tx_mapped.astype(object)
+    still = filled == ""
+    if still.any() and sym_to_gid:
+        gn_col = df.loc[filled.index[still], "gene_name"].astype("string").fillna("").str.strip()
+        filled.loc[still] = gn_col.map(
+            lambda s: sym_to_gid.get(s, "") if isinstance(s, str) and s else ""
+        ).to_numpy()
+
+    n_filled = int((filled != "").sum())
+    if n_filled:
+        df.loc[need, "gene_id"] = filled.to_numpy()
+    if verbose:
+        print(f"  Backfilled {n_filled:,}/{int(need.sum()):,} blank human ENSG gene_ids")
+    return df
+
+
+def _deduplicate_line_expression_rows(df: pd.DataFrame, *, verbose: bool = False) -> pd.DataFrame:
+    """Aggregate duplicate ``(line_key, source_id, granularity, gene_id/transcript_id)`` rows (#1778).
+
+    Merging legacy UCSC clusters or retired HGNC aliases onto canonical ``ENSG`` IDs can produce
+    multiple rows for the same ``(line_key, source_id, gene_id)``. Summing linear ``tpm`` and
+    recomputing ``log2_tpm = log2(tpm + 1)`` preserves simplex mass and guarantees 1:1 joins.
+    """
+    import numpy as np
+
+    from .line_expression import _gene_name_map
+
+    if df.empty:
+        return df
+
+    gran = df["granularity"].astype("string").fillna("")
+    gid = df["gene_id"].astype("string").fillna("")
+    gname = df["gene_name"].astype("string").fillna("")
+    tid = df["transcript_id"].astype("string").fillna("")
+
+    gene_mask = (gran == "gene") & (gid != "")
+    gene_name_only_mask = (gran == "gene") & (gid == "") & (gname != "")
+    tx_mask = (gran == "transcript") & (tid != "")
+
+    gene_dups = (
+        df.loc[gene_mask].duplicated(
+            ["line_key", "source_id", "granularity", "gene_id"], keep=False
+        )
+        if gene_mask.any()
+        else pd.Series(False, index=df.index[:0])
+    )
+    gene_name_dups = (
+        df.loc[gene_name_only_mask].duplicated(
+            ["line_key", "source_id", "granularity", "gene_name"], keep=False
+        )
+        if gene_name_only_mask.any()
+        else pd.Series(False, index=df.index[:0])
+    )
+    tx_dups = (
+        df.loc[tx_mask].duplicated(
+            ["line_key", "source_id", "granularity", "transcript_id"], keep=False
+        )
+        if tx_mask.any()
+        else pd.Series(False, index=df.index[:0])
+    )
+    if not gene_dups.any() and not gene_name_dups.any() and not tx_dups.any():
+        return df
+
+    dup_idx = (
+        gene_dups[gene_dups]
+        .index.union(gene_name_dups[gene_name_dups].index)
+        .union(tx_dups[tx_dups].index)
+    )
+    keep_part = df.drop(index=dup_idx)
+    dup_part = df.loc[dup_idx].copy()
+    dup_part["_key_entity"] = np.where(
+        dup_part["granularity"].astype(str) == "transcript",
+        dup_part["transcript_id"].astype(str),
+        np.where(
+            dup_part["gene_id"].astype(str) != "",
+            dup_part["gene_id"].astype(str),
+            dup_part["gene_name"].astype(str),
+        ),
+    )
+    # Sort descending by tpm so 'first' picks the dominant gene_name / metadata row.
+    dup_part = dup_part.sort_values("tpm", ascending=False, kind="mergesort")
+    group_cols = ["line_key", "source_id", "granularity", "_key_entity"]
+    agg_spec: dict[str, str] = {}
+    for col in df.columns:
+        if col in {"line_key", "source_id", "granularity"}:
+            continue
+        if col == "tpm":
+            agg_spec[col] = "sum"
+        else:
+            agg_spec[col] = "first"
+    merged = dup_part.groupby(group_cols, as_index=False, sort=False).agg(agg_spec)
+    merged = merged.drop(columns=["_key_entity"])
+    merged["tpm"] = np.maximum(pd.to_numeric(merged["tpm"], errors="coerce").fillna(0.0), 0.0)
+    merged["log2_tpm"] = np.log2(merged["tpm"].to_numpy(dtype=np.float64) + 1.0)
+    # Prefer canonical HGNC symbol from packaged ENSG -> symbol map when available.
+    id2name = _gene_name_map()
+    if id2name:
+        canon_names = merged["gene_id"].astype(str).map(id2name)
+        has_canon = canon_names.notna() & (canon_names != "")
+        if has_canon.any():
+            merged.loc[has_canon, "gene_name"] = canon_names[has_canon].to_numpy()
+    merged = merged[list(df.columns)]
+    out = pd.concat([keep_part, merged], ignore_index=True)
+    if verbose:
+        print(
+            f"  Aggregated {len(dup_idx):,} duplicate expression rows into {len(merged):,} unique keys"
+        )
+    return out
+
+
+def _parse_ebi_median_tpm(val: object) -> float:
+    """Parse EMBL-EBI Expression Atlas 5-number summary ``min,q1,median,q3,max`` or scalar TPM."""
+    if val is None or pd.isna(val):
+        return float("nan")
+    s = str(val).strip()
+    if not s:
+        return float("nan")
+    if "," in s:
+        parts = s.split(",")
+        tok = parts[len(parts) // 2].strip()
+        try:
+            return float(tok)
+        except ValueError:
+            return float("nan")
+    try:
+        return float(s)
+    except ValueError:
+        return float("nan")
+
+
+def _read_ebi_atlas_gene_tpm(path: Path, column_map: dict[str, str]) -> pd.DataFrame:
+    """Parse an EMBL-EBI Expression Atlas ``*-tpms.tsv`` gene matrix into long form (#1778)."""
+    import numpy as np
+
+    if not column_map:
+        return pd.DataFrame()
+    with path.open("r", encoding="utf-8", errors="replace") as fh:
+        hdr = fh.readline().rstrip("\r\n").split("\t")
+    id_col = "GeneID" if "GeneID" in hdr else ("Gene ID" if "Gene ID" in hdr else "")
+    name_col = "Gene Name" if "Gene Name" in hdr else ""
+    present_cols = [c for c in column_map if c in hdr]
+    if not id_col or not present_cols:
+        return pd.DataFrame()
+    usecols = [id_col] + ([name_col] if name_col else []) + present_cols
+    df = pd.read_csv(path, sep="\t", usecols=usecols, dtype=str, low_memory=False)
+    if df.empty:
+        return pd.DataFrame()
+    gene_ids = df[id_col].fillna("").str.split(".").str[0].str.strip()
+    gene_names = (
+        df[name_col].fillna("").str.strip()
+        if name_col
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    frames: list[pd.DataFrame] = []
+    for col in present_cols:
+        lkey = column_map[col]
+        vals = np.fromiter(
+            (_parse_ebi_median_tpm(v) for v in df[col].tolist()),
+            dtype=np.float64,
+            count=len(df),
+        )
+        ok = np.isfinite(vals)
+        if not ok.any():
+            continue
+        tpm = np.maximum(vals[ok], 0.0)
+        frames.append(
+            pd.DataFrame(
+                {
+                    "line_key": [lkey] * len(tpm),
+                    "gene_id": gene_ids.to_numpy()[ok],
+                    "gene_name": gene_names.to_numpy()[ok],
+                    "transcript_id": [""] * len(tpm),
+                    "profile_id": [""] * len(tpm),
+                    "tpm": tpm,
+                    "log2_tpm": np.log2(tpm + 1.0),
+                    "granularity": ["gene"] * len(tpm),
+                }
+            )
+        )
+    if not frames:
+        return pd.DataFrame()
+    out = pd.concat(frames, ignore_index=True)
+    out = out[out["gene_id"].astype(bool) | out["gene_name"].astype(bool)]
+    return out.reset_index(drop=True)
+
+
+def _read_ebi_atlas_transcript_tpm(path: Path, column_map: dict[str, str]) -> pd.DataFrame:
+    """Parse an EMBL-EBI Expression Atlas ``*-transcripts-tpms.tsv`` matrix into long form (#1778)."""
+    import numpy as np
+
+    if not column_map:
+        return pd.DataFrame()
+    with path.open("r", encoding="utf-8", errors="replace") as fh:
+        hdr = fh.readline().rstrip("\r\n").split("\t")
+    gene_col = "Gene ID" if "Gene ID" in hdr else ""
+    name_col = "Gene Name" if "Gene Name" in hdr else ""
+    # EMBL-EBI transcript TPM TSV headers label the ENSMUST column ``GeneID``.
+    tx_col = "Transcript ID" if "Transcript ID" in hdr else ("GeneID" if "GeneID" in hdr else "")
+    present_cols = [c for c in column_map if c in hdr]
+    if not tx_col or not present_cols:
+        return pd.DataFrame()
+    usecols = [c for c in (gene_col, name_col, tx_col) if c] + present_cols
+    df = pd.read_csv(path, sep="\t", usecols=usecols, low_memory=False)
+    if df.empty:
+        return pd.DataFrame()
+    gene_ids = (
+        df[gene_col].astype("string").fillna("").str.split(".").str[0].str.strip()
+        if gene_col
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    gene_names = (
+        df[name_col].astype("string").fillna("").str.strip()
+        if name_col
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    tx_ids = df[tx_col].astype("string").fillna("").str.split(".").str[0].str.strip()
+    frames: list[pd.DataFrame] = []
+    for col in present_cols:
+        lkey = column_map[col]
+        vals = pd.to_numeric(df[col], errors="coerce").to_numpy(dtype=np.float64)
+        ok = np.isfinite(vals) & (tx_ids.to_numpy() != "")
+        if not ok.any():
+            continue
+        tpm = np.maximum(vals[ok], 0.0)
+        frames.append(
+            pd.DataFrame(
+                {
+                    "line_key": [lkey] * len(tpm),
+                    "gene_id": gene_ids.to_numpy()[ok],
+                    "gene_name": gene_names.to_numpy()[ok],
+                    "transcript_id": tx_ids.to_numpy()[ok],
+                    "profile_id": [col] * len(tpm),
+                    "tpm": tpm,
+                    "log2_tpm": np.log2(tpm + 1.0),
+                    "granularity": ["transcript"] * len(tpm),
+                }
+            )
+        )
+    if not frames:
+        return pd.DataFrame()
+    return pd.concat(frames, ignore_index=True)
+
+
+def _load_ucsc_kgxref_symbol_map(path: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """Load UCSC hg19 ``kgXrefOld6.txt.gz`` into ``(exact_uc_to_sym, base_uc_to_sym)`` (#1778)."""
+    import gzip
+
+    opener = gzip.open if path.suffix == ".gz" else open
+    exact: dict[str, str] = {}
+    base: dict[str, str] = {}
+    with opener(path, "rt", encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            parts = line.rstrip("\r\n").split("\t")
+            if len(parts) < 5:
+                continue
+            uc_id = parts[0].strip()
+            sym = parts[4].strip()
+            if uc_id and sym:
+                exact[uc_id] = sym
+                base.setdefault(uc_id.split(".")[0], sym)
+    return exact, base
+
+
+def _read_study_rnaseq_entry(
+    entry: dict,
+    data_path: Path,
+    *,
+    xref_path: Path | None = None,
+) -> pd.DataFrame:
+    """Parse a declarative ``study_rnaseq.yaml`` entry into canonical long-form rows (#1778)."""
+    import gzip
+    import io
+    import tarfile
+
+    import numpy as np
+
+    fmt = str(entry.get("parser_format") or "").strip()
+    gran = str(entry.get("granularity") or "gene").strip()
+    arms = list(entry.get("arms") or [])
+    if not arms:
+        return pd.DataFrame()
+
+    frames: list[pd.DataFrame] = []
+    if fmt == "geo_ensg_log2_tpm_tsv":
+        df = pd.read_csv(data_path, sep="\t", low_memory=False)
+        if df.empty or "gene_id" not in df.columns:
+            return pd.DataFrame()
+        gids = df["gene_id"].astype("string").fillna("").str.split(".").str[0].str.strip()
+        for arm in arms:
+            prof_id = str(arm.get("expression_profile_id") or "").strip()
+            cols = [c for c in (arm.get("columns") or []) if c in df.columns]
+            if not prof_id or not cols:
+                continue
+            mat = df[cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float64)
+            # Reconstruct raw TPM per replicate from log2(TPM+1) and average across replicates.
+            raw_tpm = np.maximum(np.power(2.0, mat) - 1.0, 0.0)
+            with np.errstate(all="ignore"):
+                mean_tpm = np.nanmean(raw_tpm, axis=1)
+            ok = np.isfinite(mean_tpm) & (gids.to_numpy() != "")
+            if not ok.any():
+                continue
+            tpm = np.maximum(mean_tpm[ok], 0.0)
+            frames.append(
+                pd.DataFrame(
+                    {
+                        "line_key": [prof_id] * len(tpm),
+                        "gene_id": gids.to_numpy()[ok],
+                        "gene_name": [""] * len(tpm),
+                        "transcript_id": [""] * len(tpm),
+                        "profile_id": [",".join(cols)] * len(tpm),
+                        "tpm": tpm,
+                        "log2_tpm": np.log2(tpm + 1.0),
+                        "granularity": [gran] * len(tpm),
+                    }
+                )
+            )
+    elif fmt == "geo_rsem_ucsc_isoforms_tar":
+        if xref_path is None or not xref_path.is_file():
+            return pd.DataFrame()
+        exact_map, base_map = _load_ucsc_kgxref_symbol_map(xref_path)
+        rep_gene_tpms: dict[str, dict[str, float]] = {}
+        with tarfile.open(data_path, "r:*") as tf:
+            for member in tf.getmembers():
+                if not member.isfile():
+                    continue
+                extracted = tf.extractfile(member)
+                if extracted is None:
+                    continue
+                raw_bytes = extracted.read()
+                if member.name.endswith(".gz"):
+                    text = gzip.decompress(raw_bytes).decode("utf-8", errors="replace")
+                else:
+                    text = raw_bytes.decode("utf-8", errors="replace")
+                gene_sums: dict[str, float] = {}
+                reader = csv.DictReader(io.StringIO(text), delimiter="\t")
+                for row in reader:
+                    uc = (row.get("transcript_id") or "").strip()
+                    tpm_raw = row.get("TPM") or row.get("tpm") or ""
+                    if not uc or not tpm_raw:
+                        continue
+                    sym = exact_map.get(uc) or base_map.get(uc.split(".")[0], "")
+                    if not sym:
+                        continue
+                    try:
+                        val = float(tpm_raw)
+                    except ValueError:
+                        continue
+                    if np.isfinite(val):
+                        gene_sums[sym] = gene_sums.get(sym, 0.0) + max(val, 0.0)
+                if gene_sums:
+                    rep_gene_tpms[member.name] = gene_sums
+
+        for arm in arms:
+            prof_id = str(arm.get("expression_profile_id") or "").strip()
+            subs = [str(s) for s in (arm.get("member_substrings") or []) if s]
+            matched_reps = [
+                (name, sums)
+                for name, sums in sorted(rep_gene_tpms.items())
+                if any(sub in name for sub in subs)
+            ]
+            if not prof_id or not matched_reps:
+                continue
+            all_syms = sorted({sym for _, sums in matched_reps for sym in sums})
+            n_reps = float(len(matched_reps))
+            tpms = np.fromiter(
+                (sum(sums.get(sym, 0.0) for _, sums in matched_reps) / n_reps for sym in all_syms),
+                dtype=np.float64,
+                count=len(all_syms),
+            )
+            frames.append(
+                pd.DataFrame(
+                    {
+                        "line_key": [prof_id] * len(all_syms),
+                        "gene_id": [""] * len(all_syms),
+                        "gene_name": all_syms,
+                        "transcript_id": [""] * len(all_syms),
+                        "profile_id": [",".join(n for n, _ in matched_reps)] * len(all_syms),
+                        "tpm": tpms,
+                        "log2_tpm": np.log2(tpms + 1.0),
+                        "granularity": [gran] * len(all_syms),
+                    }
+                )
+            )
+    if not frames:
+        return pd.DataFrame()
+    return pd.concat(frames, ignore_index=True)
+
+
 def _depmap_default_rna_profiles(
     profiles_path: Path | None, defaults_path: Path | None
 ) -> dict[str, str] | None:
@@ -2758,6 +3319,10 @@ def _read_gtex_median_tpm_gct(path: Path) -> pd.DataFrame:
     if not tissue_cols:
         return pd.DataFrame()
 
+    # Drop GENCODE chrY pseudoautosomal (_PAR_Y) zero-masked duplicates before stripping
+    # Ensembl version suffixes so chrX genes (e.g. CD99, VAMP7) never collide with 0.0 TPM rows.
+    raw_names = df["Name"].astype("string").fillna("")
+    df = df[~raw_names.str.contains("_PAR_Y", na=False)].copy()
     df = df.rename(columns={"Name": "gene_id", "Description": "gene_name"})
     df["gene_id"] = df["gene_id"].astype("string").fillna("").str.split(".").str[0].str.strip()
     df["gene_name"] = df["gene_name"].astype("string").fillna("").str.strip()
@@ -2774,12 +3339,19 @@ def _read_gtex_median_tpm_gct(path: Path) -> pd.DataFrame:
         return pd.DataFrame()
 
     long["line_key"] = "GTEx:" + long["_tissue"].astype(str).str.strip()
-    long["log2_tpm"] = np.log2(np.maximum(long["tpm"].to_numpy(dtype=np.float64), 0.0) + 1.0)
+    long = long.drop(columns=["_tissue"])
+    long = long[long["gene_id"].astype(bool) | long["gene_name"].astype(bool)]
+    # Guard against any remaining duplicate (line_key, gene_id) rows by summing linear TPM.
+    has_gid = long["gene_id"].astype(str) != ""
+    if has_gid.any() and long.loc[has_gid].duplicated(["line_key", "gene_id"]).any():
+        long = long.groupby(["line_key", "gene_id"], as_index=False, sort=False).agg(
+            {"gene_name": "first", "tpm": "sum"}
+        )
+    long["tpm"] = np.maximum(long["tpm"].to_numpy(dtype=np.float64), 0.0)
+    long["log2_tpm"] = np.log2(long["tpm"].to_numpy(dtype=np.float64) + 1.0)
     long["granularity"] = "gene"
     long["transcript_id"] = ""
     long["profile_id"] = ""
-    long = long.drop(columns=["_tissue"])
-    long = long[long["gene_id"].astype(bool) | long["gene_name"].astype(bool)]
     return long.reset_index(drop=True)
 
 
@@ -2874,6 +3446,8 @@ def build_line_expression(
         _load_packaged_union,
         enrich_line_expression_rows,
         load_line_expression_anchors,
+        load_line_expression_sources,
+        load_study_rnaseq_studies,
         resolve_line_key,
         write_line_expression_index,
     )
@@ -2882,17 +3456,24 @@ def build_line_expression(
     frames: list[pd.DataFrame] = [_load_packaged_union()]
 
     # --- Optional DepMap gene / transcript matrices ---
-    from .downloads import load_manifest
+    from .downloads import FETCHABLE_DATASETS, data_dir, load_manifest
 
     manifest = load_manifest()
     registered = manifest.get("datasets", {}) or {}
+    root_dir = data_dir()
 
     def _registered_path(key: str) -> Path | None:
         entry = registered.get(key)
-        if not entry or "path" not in entry:
-            return None
-        p = Path(entry["path"])
-        return p if p.exists() else None
+        if entry and "path" in entry:
+            p = Path(entry["path"])
+            if p.exists():
+                return p
+        spec = FETCHABLE_DATASETS.get(key)
+        if spec and "filename" in spec:
+            cand = root_dir / str(spec["filename"])
+            if cand.exists():
+                return cand
+        return None
 
     # ModelID → display-name table, shared across gene + transcript matrices.
     model_csv = _registered_path("depmap_models")
@@ -2978,6 +3559,44 @@ def build_line_expression(
             hpa_long["source_id"] = HPA_V24_TISSUE_SOURCE_ID
             frames.append(hpa_long)
 
+    # --- Optional EMBL-EBI Expression Atlas mouse reference RNA-seq (#1778) ---
+    for src in load_line_expression_sources():
+        if src.get("backend") != "mouse_rnaseq" or src.get("build_status") != "downloadable":
+            continue
+        dkey = str(src.get("download_key") or "").strip()
+        cmap = dict(src.get("column_map") or {})
+        m_path = _registered_path(dkey) if dkey else None
+        if m_path is None or not cmap:
+            continue
+        if verbose:
+            print(f"  Reading {src['source_id']} ({dkey}) from {m_path}")
+        if src.get("granularity") == "transcript":
+            m_long = _read_ebi_atlas_transcript_tpm(m_path, cmap)
+        else:
+            m_long = _read_ebi_atlas_gene_tpm(m_path, cmap)
+        if not m_long.empty:
+            m_long["source_id"] = str(src["source_id"])
+            frames.append(m_long)
+
+    # --- Optional Tier-0 / same-study paired GEO RNA-seq cohorts (#1778) ---
+    for study in load_study_rnaseq_studies():
+        dkey = str(study.get("download_key") or "").strip()
+        s_path = _registered_path(dkey) if dkey else None
+        if s_path is None:
+            continue
+        xkey = str(study.get("xref_download_key") or "").strip()
+        x_path = _registered_path(xkey) if xkey else None
+        if xkey and x_path is None:
+            if verbose:
+                print(f"  Skipping {study['source_id']} ({dkey}): missing xref dataset '{xkey}'")
+            continue
+        if verbose:
+            print(f"  Reading {study['source_id']} ({dkey}) from {s_path}")
+        s_long = _read_study_rnaseq_entry(study, s_path, xref_path=x_path)
+        if not s_long.empty:
+            s_long["source_id"] = str(study["source_id"])
+            frames.append(s_long)
+
     df = concat_non_empty(frames, LINE_EXPRESSION_COLUMNS, sort=False)
     if df.empty:
         empty = pd.DataFrame(columns=list(LINE_EXPRESSION_COLUMNS))
@@ -2987,10 +3606,17 @@ def build_line_expression(
         return empty
 
     # Source metadata, parent_line_key and packaged gene symbols: the shared
-    # row definition.  Then a live pyensembl lookup for IDs the packaged map
-    # does not cover (e.g. newly-added genes) — a build-only backfill.
+    # row definition.  Then live pyensembl + NCBI gene_info lookups for IDs/symbols
+    # the packaged map does not cover — a build-only backfill, followed by exact key
+    # deduplication so alias merges preserve simplex mass and 1:1 joins (#1778).
     df = enrich_line_expression_rows(df)
     df = _fill_gene_names_via_ensembl(df, verbose=verbose)
+    df = _fill_gene_ids_via_ensembl(
+        df,
+        gene_info_path=_registered_path("ncbi_human_gene_info"),
+        verbose=verbose,
+    )
+    df = _deduplicate_line_expression_rows(df, verbose=verbose)
 
     out = write_line_expression_index(df)
 

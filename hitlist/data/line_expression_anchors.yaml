@@ -488,7 +488,7 @@ lines:
     notes: "DepMap 24Q4 ACH-000392 (Lung / Non-Small Cell Lung Cancer); 6,391 MS rows in corpus."
 
   - name: "RPMI 8226"
-    aliases: ["rpmi 8226", "rpmi8226"]
+    aliases: ["rpmi 8226", "rpmi-8226", "rpmi8226"]
     parent_line: null
     line_family: tumor_line
     lineage_tissue: "blood, lymphocyte"
@@ -1269,7 +1269,7 @@ lines:
     notes: "DepMap 24Q4 ACH-000295 (Myeloid / Myeloproliferative Neoplasms); 1 MS rows in corpus."
 
   - name: "HCC1599"
-    aliases: ["hcc1599"]
+    aliases: ["hcc1599", "hcc 1599", "hcc-1599"]
     parent_line: null
     line_family: tumor_line
     lineage_tissue: "breast"
@@ -1302,7 +1302,7 @@ lines:
     notes: "DepMap 24Q4 ACH-000498 (Myeloid / Acute Myeloid Leukemia); 1 MS rows in corpus."
 
   - name: "MKN1"
-    aliases: ["mkn1"]
+    aliases: ["mkn1", "mkn-1", "mkn 1"]
     parent_line: null
     line_family: tumor_line
     lineage_tissue: "stomach"
@@ -1531,6 +1531,17 @@ lines:
     expression_key: "UWB1289"
     source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
     notes: "DepMap 24Q4 ACH-001418 (Ovary/Fallopian Tube / Ovarian Epithelial Tumor); curated reference cell line."
+
+  - name: "NCI-H1650"
+    aliases: ["nci-h1650", "ncih1650", "h1650"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "lung"
+    cancer_type: "non-small cell lung cancer"
+    expression_backend: depmap_rna
+    expression_key: "NCIH1650"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000035 (Lung / Non-Small Cell Lung Cancer); verified present in DepMap 24Q4 expression matrix (#1778)."
 
   - name: "MUTZ-3"
     aliases: ["mutz-3", "mutz3"]

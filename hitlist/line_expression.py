@@ -159,27 +159,35 @@ GTEX_V8_TISSUE_ALIASES: dict[str, str] = {
     "aorta": "GTEx:Artery - Aorta",
     "artery": "GTEx:Artery - Aorta",
     "blood vessel": "GTEx:Artery - Aorta",
+    "vascular": "GTEx:Artery - Aorta",
     "bladder": "GTEx:Bladder",
     "urinary bladder": "GTEx:Bladder",
     "blood": "GTEx:Whole Blood",
+    "blood_immune": "GTEx:Whole Blood",
     "whole blood": "GTEx:Whole Blood",
     "blood, myeloid": "GTEx:Whole Blood",
     "blood, lymphocyte": "GTEx:Whole Blood",
     "blood, b lymphocyte": "GTEx:Cells - EBV-transformed lymphocytes",
+    "melanoma til": "GTEx:Whole Blood",
+    "t-all": "GTEx:Whole Blood",
     "pbmc": "GTEx:Whole Blood",
     "brain": "GTEx:Brain - Cortex",
+    "brain_cns": "GTEx:Brain - Cortex",
     "central nervous system": "GTEx:Brain - Cortex",
     "central nervous system (cns)": "GTEx:Brain - Cortex",
     "cns": "GTEx:Brain - Cortex",
     "cerebellum": "GTEx:Brain - Cerebellum",
+    "meningioma": "GTEx:Brain - Cortex",
     "breast": "GTEx:Breast - Mammary Tissue",
     "mammary gland": "GTEx:Breast - Mammary Tissue",
     "cervix": "GTEx:Cervix - Ectocervix",
     "cervix, uterine": "GTEx:Cervix - Ectocervix",
     "colon": "GTEx:Colon - Transverse",
+    "gi_tract": "GTEx:Colon - Transverse",
     "gastrointestinal tract": "GTEx:Colon - Transverse",
     "large intestine": "GTEx:Colon - Transverse",
     "ebv-lcl": "GTEx:Cells - EBV-transformed lymphocytes",
+    "endocrine": "GTEx:Thyroid",
     "endometrium": "GTEx:Uterus",
     "esophagus": "GTEx:Esophagus - Mucosa",
     "fallopian tube": "GTEx:Fallopian Tube",
@@ -192,12 +200,18 @@ GTEX_V8_TISSUE_ALIASES: dict[str, str] = {
     "skeletal muscle": "GTEx:Muscle - Skeletal",
     "nerve": "GTEx:Nerve - Tibial",
     "peripheral nervous system": "GTEx:Nerve - Tibial",
+    "peripheral_nervous": "GTEx:Nerve - Tibial",
     "ovary": "GTEx:Ovary",
     "pancreas": "GTEx:Pancreas",
     "pituitary": "GTEx:Pituitary",
     "prostate": "GTEx:Prostate",
+    "reproductive_female": "GTEx:Ovary",
+    "reproductive_male": "GTEx:Prostate",
+    "reproductive_privileged": "GTEx:Testis",
     "salivary gland": "GTEx:Minor Salivary Gland",
     "skin": "GTEx:Skin - Not Sun Exposed (Suprapubic)",
+    "cutaneous melanoma": "GTEx:Skin - Sun Exposed (Lower leg)",
+    "melanoma": "GTEx:Skin - Sun Exposed (Lower leg)",
     "small intestine": "GTEx:Small Intestine - Terminal Ileum",
     "spinal cord": "GTEx:Brain - Spinal cord (cervical c-1)",
     "spleen": "GTEx:Spleen",
@@ -217,12 +231,14 @@ HPA_V24_TISSUE_SOURCE_ID = "HPA_v24_tissue_gene"
 HPA_V24_TISSUE_ALIASES: dict[str, str] = {
     "appendix": "HPA:appendix",
     "bone marrow": "HPA:bone marrow",
+    "cervical lymph node": "HPA:lymph node",
     "choroid plexus": "HPA:choroid plexus",
     "duodenum": "HPA:duodenum",
     "epididymis": "HPA:epididymis",
     "gallbladder": "HPA:gallbladder",
     "lymph node": "HPA:lymph node",
     "lymphoid": "HPA:lymph node",
+    "mesenteric lymph node": "HPA:lymph node",
     "parathyroid": "HPA:parathyroid gland",
     "parathyroid gland": "HPA:parathyroid gland",
     "placenta": "HPA:placenta",
@@ -232,7 +248,114 @@ HPA_V24_TISSUE_ALIASES: dict[str, str] = {
     "thymus": "HPA:thymus",
     "tongue": "HPA:tongue",
     "tonsil": "HPA:tonsil",
+    "upper_aerodigestive": "HPA:tongue",
 }
+
+#: Casefolded canonical tissue / organ names → Mouse baseline ``line_key`` (``Mouse:<organ>``) (#1778).
+MOUSE_TISSUE_ALIASES: dict[str, str] = {
+    "adrenal": "Mouse:adrenal gland",
+    "adrenal gland": "Mouse:adrenal gland",
+    "aorta": "Mouse:aorta",
+    "artery": "Mouse:aorta",
+    "b cell": "Mouse:spleen",
+    "bladder": "Mouse:urinary bladder",
+    "blood": "Mouse:spleen",
+    "blood vessel": "Mouse:aorta",
+    "blood, b lymphocyte": "Mouse:spleen",
+    "blood, lymphocyte": "Mouse:spleen",
+    "blood, myeloid": "Mouse:spleen",
+    "blood_immune": "Mouse:spleen",
+    "bone": "Mouse:bone",
+    "bone marrow": "Mouse:bone",
+    "bone_connective": "Mouse:bone",
+    "brain": "Mouse:brain",
+    "brain_cns": "Mouse:brain",
+    "breast": "Mouse:mammary gland",
+    "cecum": "Mouse:colon",
+    "central nervous system": "Mouse:brain",
+    "central nervous system (cns)": "Mouse:brain",
+    "cerebellum": "Mouse:brain",
+    "cervical lymph node": "Mouse:lymph node",
+    "cns": "Mouse:brain",
+    "colon": "Mouse:colon",
+    "cortex": "Mouse:brain",
+    "cutaneous melanoma": "Mouse:skin",
+    "duodenum": "Mouse:intestine",
+    "endocrine": "Mouse:adrenal gland",
+    "endometrium": "Mouse:uterus",
+    "epididymis": "Mouse:epididymis",
+    "gastrointestinal tract": "Mouse:colon",
+    "gi_tract": "Mouse:colon",
+    "heart": "Mouse:heart",
+    "heart muscle": "Mouse:heart",
+    "ileum": "Mouse:intestine",
+    "immune": "Mouse:spleen",
+    "inguinal lymph node": "Mouse:lymph node",
+    "intestine": "Mouse:intestine",
+    "jejunum": "Mouse:intestine",
+    "kidney": "Mouse:kidney",
+    "kidney cortex": "Mouse:kidney",
+    "lactating breast": "Mouse:mammary gland",
+    "large intestine": "Mouse:colon",
+    "liver": "Mouse:liver",
+    "lung": "Mouse:lung",
+    "lymph node": "Mouse:lymph node",
+    "lymphoid": "Mouse:lymph node",
+    "mammary gland": "Mouse:mammary gland",
+    "melanoma": "Mouse:skin",
+    "mesenteric lymph node": "Mouse:lymph node",
+    "muscle": "Mouse:skeletal muscle",
+    "ovary": "Mouse:ovary",
+    "pancreas": "Mouse:pancreas",
+    "pancreatic beta cell": "Mouse:pancreas",
+    "pancreatic islet": "Mouse:pancreas",
+    "pbmc": "Mouse:spleen",
+    "pituitary": "Mouse:pituitary gland",
+    "pituitary gland": "Mouse:pituitary gland",
+    "prostate": "Mouse:prostate",
+    "rectum": "Mouse:colon",
+    "renal cortex": "Mouse:kidney",
+    "reproductive_female": "Mouse:ovary",
+    "reproductive_male": "Mouse:prostate",
+    "reproductive_privileged": "Mouse:testis",
+    "skeletal muscle": "Mouse:skeletal muscle",
+    "skin": "Mouse:skin",
+    "small intestine": "Mouse:intestine",
+    "spinal cord": "Mouse:spinal cord",
+    "spleen": "Mouse:spleen",
+    "splenocyte": "Mouse:spleen",
+    "stomach": "Mouse:stomach",
+    "t cell": "Mouse:spleen",
+    "testis": "Mouse:testis",
+    "thymus": "Mouse:thymus",
+    "tongue": "Mouse:tongue",
+    "upper_aerodigestive": "Mouse:tongue",
+    "urinary bladder": "Mouse:urinary bladder",
+    "uterus": "Mouse:uterus",
+    "vagina": "Mouse:vagina",
+    "vascular": "Mouse:aorta",
+    "whole blood": "Mouse:spleen",
+}
+
+
+def resolve_mouse_tissue_key(tissue_label: str | None) -> str | None:
+    """Map a mouse tissue/organ label to a canonical ``Mouse:<organ>`` ``line_key`` (#1778)."""
+    raw = str(tissue_label or "").strip()
+    if not raw:
+        return None
+    if raw.startswith("Mouse:"):
+        return raw
+    low = raw.casefold()
+    if low in MOUSE_TISSUE_ALIASES:
+        return MOUSE_TISSUE_ALIASES[low]
+    for src in _load_sources_yaml():
+        if src.get("backend") == "mouse_rnaseq":
+            for cov in src.get("cell_lines_covered") or []:
+                cov_str = str(cov)
+                bare = cov_str[6:] if cov_str.startswith("Mouse:") else cov_str
+                if bare.casefold() == low:
+                    return cov_str
+    return None
 
 
 def resolve_hpa_tissue_key(tissue_label: str | None) -> str | None:
@@ -319,6 +442,13 @@ def _load_sources_yaml() -> list[dict]:
     return list(data.get("sources", []) or [])
 
 
+@lru_cache(maxsize=1)
+def _load_study_rnaseq_yaml() -> list[dict]:
+    path = files(_DATA_MODULE) / "study_rnaseq.yaml"
+    data = load_curation_yaml(path)
+    return list(data.get("studies", []) or [])
+
+
 def load_line_expression_anchors() -> list[dict]:
     """Return the line-expression anchor registry (one dict per line)."""
     # Defensive copy so callers mutating the dicts never corrupt the cache.
@@ -328,6 +458,11 @@ def load_line_expression_anchors() -> list[dict]:
 def load_line_expression_sources() -> list[dict]:
     """Return per-source metadata from ``line_expression/sources.yaml``."""
     return [dict(entry) for entry in _load_sources_yaml()]
+
+
+def load_study_rnaseq_studies() -> list[dict]:
+    """Return declarative Tier-0/same-study RNA-seq contracts from ``study_rnaseq.yaml`` (#1778)."""
+    return [dict(entry) for entry in _load_study_rnaseq_yaml()]
 
 
 @lru_cache(maxsize=1)
@@ -881,6 +1016,146 @@ def _tier_source_ids(
     )
 
 
+_STUDY_CONTROL_TOKENS: frozenset[str] = frozenset(
+    {
+        "",
+        "none",
+        "untreated",
+        "control",
+        "ctrl",
+        "vehicle",
+        "dmso",
+        "mock",
+        "wt",
+        "wildtype",
+        "wild-type",
+        "wild_type",
+        "baseline",
+        "unperturbed",
+        "unmodified",
+        "na",
+        "n/a",
+    }
+)
+
+
+def _study_cell_line_matches(
+    rule_lines: Sequence[str], *, cell_line_name: str, sample_label: str
+) -> bool:
+    if not rule_lines:
+        return True
+    cl_low = cell_line_name.strip().casefold()
+    cl_compact = _compact_line_token(cell_line_name)
+    lbl_low = sample_label.strip().casefold()
+    for target in rule_lines:
+        t_low = str(target).strip().casefold()
+        if not t_low:
+            continue
+        t_compact = _compact_line_token(t_low)
+        if cl_low and (cl_low == t_low or (t_compact and cl_compact == t_compact)):
+            return True
+        if lbl_low:
+            pos = lbl_low.find(t_low)
+            if pos >= 0 and _is_alias_boundary_ok(t_low, lbl_low, pos):
+                return True
+    return False
+
+
+def resolve_study_rnaseq_anchor(
+    *,
+    pmid: int | None,
+    species: str = "",
+    cell_line_name: str = "",
+    sample_label: str = "",
+    mhc_alleles: Collection[str] = (),
+    perturbation: str = "",
+    cytokines: str = "",
+    available_profiles: Collection[tuple[str, str]] | None = None,
+) -> SampleExpressionAnchor | None:
+    """Resolve same-study paired RNA-seq (Tier 0 or same-study Tier 2) from ``study_rnaseq.yaml`` (#1778)."""
+    if pmid is None or pd.isna(pmid):
+        return None
+    pmid_int = int(pmid)
+    sp_canon = ""
+    if species and str(species).strip():
+        from .curation import canonical_binomial_species
+
+        sp_canon = canonical_binomial_species(str(species))
+    profiles_filter: frozenset[tuple[str, str]] | None = (
+        frozenset(available_profiles) if available_profiles is not None else None
+    )
+    available_sources = _available_expression_sources() if profiles_filter is None else None
+
+    alleles_cf = {str(a).strip().casefold() for a in mhc_alleles if str(a).strip()}
+    pert_clean = str(perturbation or "").strip()
+    cyto_clean = str(cytokines or "").strip()
+    lbl_clean = str(sample_label or "").strip()
+    pert_blob = f"{pert_clean} {cyto_clean} {lbl_clean}".casefold()
+    is_perturbed = (bool(pert_clean) and pert_clean.casefold() not in _STUDY_CONTROL_TOKENS) or (
+        bool(cyto_clean) and cyto_clean.casefold() not in _STUDY_CONTROL_TOKENS
+    )
+
+    for study in _load_study_rnaseq_yaml():
+        if study.get("pmid") != pmid_int:
+            continue
+        study_sp = str(study.get("species") or "").strip()
+        if sp_canon and study_sp and sp_canon != study_sp:
+            continue
+        source_id = str(study.get("source_id") or "").strip()
+        for rule in study.get("match_rules") or []:
+            prof_id = str(rule.get("expression_profile_id") or "").strip()
+            if not prof_id:
+                continue
+            has_profile = (
+                (prof_id, "study_rnaseq") in profiles_filter
+                if profiles_filter is not None
+                else bool(available_sources and (prof_id, source_id) in available_sources)
+            )
+            if not has_profile:
+                continue
+            if not _study_cell_line_matches(
+                rule.get("cell_lines") or (),
+                cell_line_name=cell_line_name,
+                sample_label=lbl_clean,
+            ):
+                continue
+            req_alleles = [str(a).strip().casefold() for a in (rule.get("mhc_alleles") or []) if a]
+            if req_alleles and not any(a in alleles_cf for a in req_alleles):
+                continue
+            excl = [
+                str(s).strip().casefold()
+                for s in (rule.get("exclude_perturbation_substrings") or [])
+                if s
+            ]
+            if excl and any(tok in pert_blob for tok in excl):
+                continue
+            req_pert = [
+                str(s).strip().casefold() for s in (rule.get("perturbation_substrings") or []) if s
+            ]
+            if req_pert and not any(tok in pert_blob for tok in req_pert):
+                continue
+            req_all_pert = [
+                str(s).strip().casefold()
+                for s in (rule.get("all_perturbation_substrings") or [])
+                if s
+            ]
+            if req_all_pert and not all(tok in pert_blob for tok in req_all_pert):
+                continue
+            if rule.get("require_unperturbed") and is_perturbed:
+                continue
+            tier = int(rule.get("expression_match_tier", 0))
+            return SampleExpressionAnchor(
+                expression_backend="study_rnaseq",
+                expression_key=prof_id,
+                expression_match_tier=tier,
+                expression_parent_key=None if tier == 0 else prof_id,
+                source_ids=(source_id,) if source_id else (),
+                reason=f"same-study paired RNA-seq ({study.get('geo_accession') or source_id}) → '{prof_id}'",
+                matched_alias=None,
+            )
+    return None
+
+
 def resolve_sample_expression_anchor(
     sample_label: str,
     *,
@@ -892,6 +1167,7 @@ def resolve_sample_expression_anchor(
     cancer_type: str | None = None,
     cancer_type_backend: Callable[[str], dict] | None = None,
     available_profiles: frozenset[tuple[str, str]] | set[tuple[str, str]] | None = None,
+    species: str | None = None,
 ) -> SampleExpressionAnchor:
     """Resolve a sample to its best available expression anchor.
 
@@ -961,6 +1237,80 @@ def resolve_sample_expression_anchor(
     profiles_filter: frozenset[tuple[str, str]] | None = (
         frozenset(available_profiles) if available_profiles is not None else None
     )
+
+    # Species-aware guard (#1778): non-human samples must never match human cell-line
+    # or GTEx/HPA profiles. Mus musculus resolves against Mouse:<organ> reference RNA-seq.
+    sp_raw = str(species or "").strip()
+    if sp_raw:
+        from .curation import canonical_binomial_species
+
+        sp_canon = canonical_binomial_species(sp_raw)
+        if sp_canon != "Homo sapiens":
+            if sp_canon == "Mus musculus":
+                raw_tissue = str(lineage_tissue or "").strip()
+                mouse_candidates = [raw_tissue]
+                if cell_name and str(cell_name).strip():
+                    mouse_candidates.append(str(cell_name).strip())
+                available_sources = (
+                    _available_expression_sources() if profiles_filter is None else None
+                )
+                mouse_source_ids = tuple(
+                    str(s.get("source_id"))
+                    for s in _load_sources_yaml()
+                    if s.get("backend") == "mouse_rnaseq" and s.get("source_id")
+                )
+                for cand in mouse_candidates:
+                    if not cand or cand.lower() in {
+                        "other",
+                        "unknown",
+                        "unidentified",
+                        "n/a",
+                        "na",
+                    }:
+                        continue
+                    m_key = resolve_mouse_tissue_key(cand)
+                    if not m_key:
+                        continue
+                    # Try exact mouse organ first; for secondary lymphoid organs
+                    # (lymph node / lymphoid) allow fallback to Mouse:spleen when
+                    # dedicated bulk RNA-seq lymph node is not yet available.
+                    cand_keys = [m_key]
+                    if m_key == "Mouse:lymph node":
+                        cand_keys.append("Mouse:spleen")
+                    for try_key in cand_keys:
+                        m_hit = (
+                            (try_key, "mouse_rnaseq") in profiles_filter
+                            if profiles_filter is not None
+                            else any(
+                                available_sources is not None
+                                and (try_key, sid) in available_sources
+                                for sid in mouse_source_ids
+                            )
+                        )
+                        if m_hit:
+                            matched_sids = tuple(
+                                sid
+                                for sid in mouse_source_ids
+                                if available_sources is None or (try_key, sid) in available_sources
+                            )
+                            return SampleExpressionAnchor(
+                                expression_backend="mouse_rnaseq",
+                                expression_key=try_key,
+                                expression_match_tier=5,
+                                expression_parent_key=None,
+                                source_ids=matched_sids,
+                                reason=f"mouse reference tissue surrogate via '{cand}' → '{try_key}'",
+                                matched_alias=None,
+                            )
+            return SampleExpressionAnchor(
+                expression_backend="none",
+                expression_key="",
+                expression_match_tier=6,
+                expression_parent_key=None,
+                source_ids=(),
+                reason=f"no expression anchor available for species '{sp_canon}'",
+                matched_alias=None,
+            )
 
     if match is not None:
         entry, matched_alias = match
@@ -1312,6 +1662,7 @@ def _packaged_input_paths() -> dict[str, Path]:
     paths = {
         _ANCHORS_FILE: Path(str(files(_ANCHORS_RESOURCE) / _ANCHORS_FILE)),
         "sources.yaml": data / "sources.yaml",
+        "study_rnaseq.yaml": data / "study_rnaseq.yaml",
     }
     for csv in sorted(data.glob("*.csv*")):
         paths[csv.name] = csv

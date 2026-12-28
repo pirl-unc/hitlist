@@ -1,0 +1,127 @@
+# Declarative contract for same-study / same-specimen paired RNA-seq (Tier 0 &
+# same-study sibling Tier 2, backend="study_rnaseq") (#1778, #986).
+#
+# Each entry declares:
+#   - Source provenance, quantifier, normalization, and library_prep metadata
+#     so downstream models (e.g. Presto) can account for RNA-seq pipeline
+#     differences across cohorts.
+#   - ``parser_format`` and ``arms``: how raw GEO supplementary files map to
+#     canonical ``expression_profile_id`` values (``study:<pmid>:<arm_slug>``).
+#   - ``match_rules``: ordered (most-specific first) predicates mapping MS
+#     samples of that PMID onto the study's profiles with explicit match tier
+#     (0 = exact same-condition / same-allele sequenced aliquot; 2 = sibling
+#     transfectant / baseline arm from the same study's parental cell stock).
+
+studies:
+  - source_id: GEO_GSE144373_Stopfer2020_gene
+    pmid: 32488085
+    geo_accession: GSE144373
+    download_key: geo_gse144373_stopfer_l2tpm
+    species: Homo sapiens
+    granularity: gene
+    quantifier: rsem
+    normalization: log2_tpm_plus_1
+    library_prep: polyA_bulk_rnaseq
+    parser_format: geo_ensg_log2_tpm_tsv
+    arms:
+      - expression_profile_id: "study:32488085:SKMEL5_DMSO"
+        columns: ["d1.d6951", "d2.d6952", "d3.d6953"]
+        description: "SK-MEL-5 DMSO vehicle control (n=3 biological replicates)"
+      - expression_profile_id: "study:32488085:SKMEL5_Palbociclib_100nM"
+        columns: ["P1.d6960", "P2.d6961", "P3.d6962"]
+        description: "SK-MEL-5 100 nM palbociclib CDK4/6 inhibitor 72h (n=3 biological replicates; GEO GSM4286989-GSM4286991)"
+    match_rules:
+      - expression_profile_id: "study:32488085:SKMEL5_Palbociclib_100nM"
+        expression_match_tier: 0
+        cell_lines: ["SK-MEL-5", "SKMEL5"]
+        perturbation_substrings: ["palbociclib", "cdk4", "cdk6"]
+        all_perturbation_substrings: ["100"]
+        exclude_perturbation_substrings: ["ifn", "binimetinib", "trametinib", "1000", "100 u", "100u"]
+      - expression_profile_id: "study:32488085:SKMEL5_Palbociclib_100nM"
+        expression_match_tier: 2
+        cell_lines: ["SK-MEL-5", "SKMEL5"]
+        perturbation_substrings: ["palbociclib", "cdk4", "cdk6"]
+        exclude_perturbation_substrings: ["ifn", "binimetinib", "trametinib"]
+      - expression_profile_id: "study:32488085:SKMEL5_DMSO"
+        expression_match_tier: 0
+        cell_lines: ["SK-MEL-5", "SKMEL5"]
+        require_unperturbed: true
+
+  - source_id: GEO_GSE131267_Sarkizova2020_gene
+    pmid: 31844290
+    geo_accession: GSE131267
+    download_key: geo_gse131267_sarkizova_raw
+    xref_download_key: ucsc_hg19_kgxref_old6
+    species: Homo sapiens
+    granularity: gene
+    quantifier: rsem
+    normalization: tpm
+    library_prep: polyA_bulk_rnaseq
+    parser_format: geo_rsem_ucsc_isoforms_tar
+    arms:
+      - expression_profile_id: "study:31844290:721_221_C0401"
+        member_substrings: ["_C0401_"]
+        description: "721.221 monoallelic HLA-C*04:01 transfectant (n=4 replicates)"
+      - expression_profile_id: "study:31844290:721_221_C0701"
+        member_substrings: ["_C0701_"]
+        description: "721.221 monoallelic HLA-C*07:01 transfectant (n=4 replicates)"
+      - expression_profile_id: "study:31844290:721_221"
+        member_substrings: ["_C0401_", "_C0701_"]
+        description: "Sarkizova 2020 721.221 monoallelic panel mean (n=8 replicates)"
+    match_rules:
+      - expression_profile_id: "study:31844290:721_221_C0401"
+        expression_match_tier: 0
+        cell_lines: ["721.221", "B cell"]
+        mhc_alleles: ["HLA-C*04:01"]
+        exclude_perturbation_substrings: ["ifn"]
+      - expression_profile_id: "study:31844290:721_221_C0701"
+        expression_match_tier: 0
+        cell_lines: ["721.221", "B cell"]
+        mhc_alleles: ["HLA-C*07:01"]
+        exclude_perturbation_substrings: ["ifn"]
+      - expression_profile_id: "study:31844290:721_221"
+        expression_match_tier: 2
+        cell_lines: ["721.221", "B cell"]
+        exclude_perturbation_substrings: ["ifn"]
+
+  - source_id: GEO_GSE93315_Abelin2017_gene
+    pmid: 28228285
+    geo_accession: GSE93315
+    download_key: geo_gse93315_abelin_raw
+    xref_download_key: ucsc_hg19_kgxref_old6
+    species: Homo sapiens
+    granularity: gene
+    quantifier: rsem
+    normalization: tpm
+    library_prep: ribo_depleted_total_rna
+    parser_format: geo_rsem_ucsc_isoforms_tar
+    arms:
+      - expression_profile_id: "study:28228285:721_221_A2902"
+        member_substrings: ["_A29_02."]
+        description: "721.221 monoallelic HLA-A*29:02 transfectant (ribo-depleted total RNA)"
+      - expression_profile_id: "study:28228285:721_221_B5101"
+        member_substrings: ["_B51_01."]
+        description: "721.221 monoallelic HLA-B*51:01 transfectant (ribo-depleted total RNA)"
+      - expression_profile_id: "study:28228285:721_221_B5401"
+        member_substrings: ["_B54_01."]
+        description: "721.221 monoallelic HLA-B*54:01 transfectant (ribo-depleted total RNA)"
+      - expression_profile_id: "study:28228285:721_221_B5701"
+        member_substrings: ["_B57_01."]
+        description: "721.221 monoallelic HLA-B*57:01 transfectant (ribo-depleted total RNA)"
+    match_rules:
+      - expression_profile_id: "study:28228285:721_221_A2902"
+        expression_match_tier: 0
+        cell_lines: ["721.221", "B cell"]
+        mhc_alleles: ["HLA-A*29:02"]
+      - expression_profile_id: "study:28228285:721_221_B5101"
+        expression_match_tier: 0
+        cell_lines: ["721.221", "B cell"]
+        mhc_alleles: ["HLA-B*51:01"]
+      - expression_profile_id: "study:28228285:721_221_B5401"
+        expression_match_tier: 0
+        cell_lines: ["721.221", "B cell"]
+        mhc_alleles: ["HLA-B*54:01"]
+      - expression_profile_id: "study:28228285:721_221_B5701"
+        expression_match_tier: 0
+        cell_lines: ["721.221", "B cell"]
+        mhc_alleles: ["HLA-B*57:01"]

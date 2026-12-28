@@ -168,6 +168,7 @@ sources:
   - SKOV3
   - SW480
   - UWB1289
+  - NCIH1650
   license: CC BY 4.0 (Broad DepMap)
   notes: 'OmicsExpressionProteinCodingGenesTPMLogp1.csv from DepMap 24Q4. `hitlist data fetch depmap`
     downloads the matrices and mapping companions and builds the line index. Values are log2(TPM+1), not
@@ -304,6 +305,7 @@ sources:
   - SKOV3
   - SW480
   - UWB1289
+  - NCIH1650
   license: CC BY 4.0 (Broad DepMap)
   notes: 'OmicsExpressionTranscriptsTPMLogp1Profile.csv from DepMap 24Q4. RSEM unstranded processing.
     ProfileID rows join through OmicsProfiles.csv and OmicsDefaultModelProfiles.csv; use one default RNA
@@ -576,3 +578,188 @@ sources:
   notes: rna_tissue_hpa.tsv.zip (20,162 Ensembl genes x 40 normal human tissues, SHA-256 275225cf5f2425ce...).
     Supplies Tier-5 normal-tissue TPM for key immunological/epithelial organs absent from GTEx v8
     (lymph node, thymus, bone marrow, tongue, gallbladder, tonsil, appendix, placenta) (#56).
+- source_id: EBI_Mouse_EGEOD74747_gene
+  pmid: null
+  reference: ArrayExpress:E-GEOD-74747 / EMBL-EBI Expression Atlas
+  study_label: EMBL-EBI Expression Atlas E-GEOD-74747 adult C57BL/6 mouse 9-organ gene TPM
+  backend: mouse_rnaseq
+  granularity: gene
+  normalization: tpm
+  quantifier: featurecounts_irap
+  species: Mus musculus
+  build_status: downloadable
+  download_key: ebi_mouse_egeod74747_gene
+  column_map:
+    g1: Mouse:brain
+    g2: Mouse:heart
+    g3: Mouse:kidney
+    g4: Mouse:liver
+    g5: Mouse:lung
+    g6: Mouse:skin
+    g7: Mouse:spleen
+    g8: Mouse:testis
+    g9: Mouse:thymus
+  cell_lines_covered:
+  - Mouse:brain
+  - Mouse:heart
+  - Mouse:kidney
+  - Mouse:liver
+  - Mouse:lung
+  - Mouse:skin
+  - Mouse:spleen
+  - Mouse:testis
+  - Mouse:thymus
+  license: EMBL-EBI Open Access (Terms of Use)
+  notes: Adult C57BL/6 mouse baseline gene TPMs (ENSMUSG, Ensembl 97 iRAP/FeatureCounts, median
+    of 5-number summary per group) across 9 core organs (#1778).
+- source_id: EBI_Mouse_EGEOD74747_transcript
+  pmid: null
+  reference: ArrayExpress:E-GEOD-74747 / EMBL-EBI Expression Atlas
+  study_label: EMBL-EBI Expression Atlas E-GEOD-74747 adult C57BL/6 mouse 9-organ transcript TPM
+  backend: mouse_rnaseq
+  granularity: transcript
+  normalization: tpm
+  quantifier: kallisto
+  species: Mus musculus
+  build_status: downloadable
+  download_key: ebi_mouse_egeod74747_transcript
+  column_map:
+    SRR2927735: Mouse:brain
+    SRR2927736: Mouse:heart
+    SRR2927737: Mouse:kidney
+    SRR2927738: Mouse:liver
+    SRR2927739: Mouse:lung
+    SRR2927740: Mouse:skin
+    SRR2927741: Mouse:spleen
+    SRR2927742: Mouse:testis
+    SRR2927743: Mouse:thymus
+  cell_lines_covered:
+  - Mouse:brain
+  - Mouse:heart
+  - Mouse:kidney
+  - Mouse:liver
+  - Mouse:lung
+  - Mouse:skin
+  - Mouse:spleen
+  - Mouse:testis
+  - Mouse:thymus
+  license: EMBL-EBI Open Access (Terms of Use)
+  notes: Adult C57BL/6 mouse baseline transcript TPMs (ENSMUST, kallisto 0.42.4) across 9 core organs (#1778).
+- source_id: EBI_Mouse_EMTAB2801_gene
+  pmid: null
+  reference: ArrayExpress:E-MTAB-2801 / EMBL-EBI Expression Atlas
+  study_label: EMBL-EBI Expression Atlas E-MTAB-2801 adult C57BL/6 mouse colon & skeletal muscle gene TPM
+  backend: mouse_rnaseq
+  granularity: gene
+  normalization: tpm
+  quantifier: featurecounts_irap
+  species: Mus musculus
+  build_status: downloadable
+  download_key: ebi_mouse_emtab2801_gene
+  column_map:
+    g19: Mouse:colon
+    g9: Mouse:skeletal muscle
+  cell_lines_covered:
+  - Mouse:colon
+  - Mouse:skeletal muscle
+  license: EMBL-EBI Open Access (Terms of Use)
+  notes: Adult C57BL/6 mouse colon (g19) and skeletal muscle (g9) gene TPMs (ENSMUSG) supplementing
+    E-GEOD-74747 without duplicating overlapping organs (#1778).
+- source_id: EBI_Mouse_EMTAB2801_transcript
+  pmid: null
+  reference: ArrayExpress:E-MTAB-2801 / EMBL-EBI Expression Atlas
+  study_label: EMBL-EBI Expression Atlas E-MTAB-2801 adult C57BL/6 mouse colon & skeletal muscle transcript TPM
+  backend: mouse_rnaseq
+  granularity: transcript
+  normalization: tpm
+  quantifier: kallisto
+  species: Mus musculus
+  build_status: downloadable
+  download_key: ebi_mouse_emtab2801_transcript
+  column_map:
+    SRR594403: Mouse:colon
+    SRR594407: Mouse:skeletal muscle
+  cell_lines_covered:
+  - Mouse:colon
+  - Mouse:skeletal muscle
+  license: EMBL-EBI Open Access (Terms of Use)
+  notes: Adult C57BL/6 mouse colon (SRR594403) and skeletal muscle (SRR594407) transcript TPMs (ENSMUST, kallisto) (#1778).
+- source_id: EBI_Mouse_EMTAB6798_gene
+  pmid: 31243369
+  reference: ArrayExpress:E-MTAB-6798 / PMID:31243369 / EMBL-EBI Expression Atlas
+  study_label: EMBL-EBI Expression Atlas E-MTAB-6798 adult P63 mouse ovary bulk RNA-seq gene TPM
+  backend: mouse_rnaseq
+  granularity: gene
+  normalization: tpm
+  quantifier: featurecounts_irap
+  species: Mus musculus
+  build_status: downloadable
+  download_key: ebi_mouse_emtab6798_gene
+  column_map:
+    g93: Mouse:ovary
+  cell_lines_covered:
+  - Mouse:ovary
+  license: EMBL-EBI Open Access (Terms of Use)
+  notes: Adult postnatal day 63 mouse ovary iRAP 1.0.1 bulk RNA-seq gene TPMs (ENSMUSG, sum=1e6)
+    supplementing E-GEOD-74747 and E-MTAB-2801 (#1778). Replaced E-MTAB-3579 after forensic audit
+    confirmed E-MTAB-3579 is mm9 FANTOM5 CAGE with non-1M sums (193k-4.1M).
+- source_id: GEO_GSE144373_Stopfer2020_gene
+  pmid: 32488085
+  reference: PMID:32488085 / GEO:GSE144373
+  study_label: Stopfer 2020 SK-MEL-5 DMSO & 100 nM Palbociclib matched RNA-seq gene TPM
+  backend: study_rnaseq
+  granularity: gene
+  normalization: log2_tpm_plus_1
+  quantifier: rsem
+  species: Homo sapiens
+  build_status: downloadable
+  download_key: geo_gse144373_stopfer_l2tpm
+  cell_lines_covered:
+  - study:32488085:SKMEL5_DMSO
+  - study:32488085:SKMEL5_Palbociclib_100nM
+  license: NCBI GEO Public Data (PMID:32488085)
+  notes: Same-study SK-MEL-5 matched polyA bulk RNA-seq (n=3 DMSO vehicle replicates, n=3 100 nM
+    palbociclib 72h replicates; hg38/Ensembl 95 STAR+RSEM log2(TPM+1) summing to 1e6 TPM per replicate).
+    Supplies Tier-0 matched expression for SK-MEL-5 DMSO controls (and 100 nM palbociclib if present)
+    and Tier-2 same-study/same-drug expression for 1 uM / 10 uM palbociclib MS arms (#1778).
+- source_id: GEO_GSE131267_Sarkizova2020_gene
+  pmid: 31844290
+  reference: PMID:31844290 / GEO:GSE131267
+  study_label: Sarkizova 2020 721.221 monoallelic HLA-C*04:01/C*07:01 matched RNA-seq gene TPM
+  backend: study_rnaseq
+  granularity: gene
+  normalization: tpm
+  quantifier: rsem
+  species: Homo sapiens
+  build_status: downloadable
+  download_key: geo_gse131267_sarkizova_raw
+  cell_lines_covered:
+  - study:31844290:721_221_C0401
+  - study:31844290:721_221_C0701
+  - study:31844290:721_221
+  license: NCBI GEO Public Data (PMID:31844290)
+  notes: Same-study polyA RSEM bulk RNA-seq of 721.221 monoallelic HLA-C*04:01 (n=4) and HLA-C*07:01 (n=4)
+    transfectants (mapped via UCSC hg19 kgXrefOld6 + NCBI gene_info aliases, >98.3% TPM mass coverage).
+    Supplies Tier-0 matched RNA for C*04:01/C*07:01 arms and same-study Tier-2 RNA for sibling 721.221 arms (#1778).
+- source_id: GEO_GSE93315_Abelin2017_gene
+  pmid: 28228285
+  reference: PMID:28228285 / GEO:GSE93315
+  study_label: Abelin 2017 721.221 monoallelic HLA-I matched ribo-depleted total RNA-seq gene TPM
+  backend: study_rnaseq
+  granularity: gene
+  normalization: tpm
+  quantifier: rsem
+  species: Homo sapiens
+  build_status: downloadable
+  download_key: geo_gse93315_abelin_raw
+  cell_lines_covered:
+  - study:28228285:721_221_A2902
+  - study:28228285:721_221_B5101
+  - study:28228285:721_221_B5401
+  - study:28228285:721_221_B5701
+  license: NCBI GEO Public Data (PMID:28228285)
+  notes: Same-study RSEM ribo-depleted total RNA-seq of 721.221 monoallelic HLA-A*29:02, B*51:01,
+    B*54:01, B*57:01 transfectants (mapped via UCSC hg19 kgXrefOld6 + NCBI gene_info aliases).
+    Note that ~51% of TPM denominator sits in Metazoa_SRP (7SL RNA) / Y_RNA / snoRNAs due to
+    ribo-depletion, so only exact allele-matched Tier-0 arms use this source while unsequenced
+    sibling 721.221 alleles retain polyA GSE228188_721_221_Cas9_sgNT_gene (#1778).
