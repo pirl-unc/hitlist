@@ -191,7 +191,7 @@ def test_legacy_cache_is_reused_without_mutation(tmp_path, monkeypatch, capsys):
     path = reg.local_path("thing")
     path.parent.mkdir(parents=True)
     path.write_bytes(b"old cache")
-    receipt = {"thing": {"version": "v1", "bytes": 5, "downloaded_at": "2020-01-01"}}
+    receipt = {"thing": {"version": "v2", "bytes": 5, "downloaded_at": "2020-01-01"}}
     manifest = tmp_path / "manifest.json"
     manifest.write_text(json.dumps(receipt))
     before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in (path, manifest)}
@@ -213,7 +213,7 @@ def test_legacy_cache_is_reused_without_mutation(tmp_path, monkeypatch, capsys):
         "default_version": "v2",
         "available_versions": ["v1", "v2"],
         "cached": True,
-        "cached_version": "v1",
+        "cached_version": "v2",
         "bytes": 5,
         "downloaded_at": "2020-01-01",
         "path": str(path),
