@@ -4345,3 +4345,829 @@ def test_mhcseqs_catalog_metadata_recorded_in_v2_manifest_1738(tmp_path: Path) -
     assert sw["hitlist"] == hitlist.__version__
     assert "mhcseqs" in sw and "mhcgnomes" in sw and "pyarrow" in sw
     assert "mhcseqs_catalog_version" in sw and "mhc_full_seqs_sha256" in sw
+
+
+def test_abundance_vocabulary_1802_transforms_and_guards() -> None:
+    """#1802: explicit scale-prefixed TE transforms, MRL non-exponentiation & 'te' rejection."""
+    import numpy as np
+
+    from hitlist.schema_conventions import load_parquet_schema_dictionary
+    from hitlist.v2 import (
+        BIOPHYSICAL_QUANTITY_VALUES,
+        EXPRESSION_MODALITY_VALUES,
+        MRNA_ABUNDANCE_COLUMNS,
+        PROTEIN_ABUNDANCE_COLUMNS,
+        PROTEIN_SYNTHESIS_RATE_COLUMNS,
+        TRANSLATION_EFFICIENCY_SPECS,
+        translation_efficiency_to_multiplier,
+        validate_translation_efficiency_quantity_type,
+    )
+
+    assert {
+        "mrna_abundance",
+        "translation_efficiency",
+        "protein_synthesis_rate",
+        "protein_abundance",
+    } == BIOPHYSICAL_QUANTITY_VALUES
+    assert {
+        "rna_gene",
+        "rna_transcript",
+        "translation_efficiency",
+        "protein_synthesis_rate",
+        "bulk_protein",
+    } == EXPRESSION_MODALITY_VALUES
+    assert {"tpm", "gene_tpm", "transcript_tpm", "peptide_tpm", "alt_tpm"} == set(
+        MRNA_ABUNDANCE_COLUMNS
+    )
+    assert {
+        "protein_synthesis_rate",
+        "alt_protein_synthesis_rate",
+        "relative_protein_synthesis_rate",
+    } == set(PROTEIN_SYNTHESIS_RATE_COLUMNS)
+    assert "protein_abundance" in PROTEIN_ABUNDANCE_COLUMNS
+    assert set(TRANSLATION_EFFICIENCY_SPECS) == {
+        "ln_translation_efficiency_residual",
+        "ln_translation_efficiency",
+        "log2_translation_efficiency",
+        "translation_rate",
+        "linear_mean_ribosome_load",
+    }
+
+    # Abbreviated 'te' / unprefixed names must be rejected.
+    for bad in ("te", "TE", "predicted_te", "mean_te", "mrl", "protein_abundance", ""):
+        with pytest.raises(ValueError, match="abbreviated 'te'"):
+            validate_translation_efficiency_quantity_type(bad)
+
+    # 1. ln_translation_efficiency_residual -> exp(score), relative_protein_synthesis_rate
+    mult, mcol, scol = translation_efficiency_to_multiplier(
+        [0.0, np.log(2.0), float("nan")], "ln_translation_efficiency_residual"
+    )
+    assert (mcol, scol) == ("relative_translation_weight", "relative_protein_synthesis_rate")
+    assert mult[0] == pytest.approx(1.0)
+    assert mult[1] == pytest.approx(2.0)
+    assert np.isnan(mult[2])
+    with pytest.raises(ValueError, match="calibrated log-scale"):
+        translation_efficiency_to_multiplier([0.5], "ln_translation_efficiency_residual", alpha=0.5)
+
+    # 2. ln_translation_efficiency -> exp(alpha * score), protein_synthesis_rate
+    mult, mcol, scol = translation_efficiency_to_multiplier(
+        [0.0, 1.0, float("nan")], "ln_translation_efficiency", alpha=2.0
+    )
+    assert (mcol, scol) == ("translation_rate", "protein_synthesis_rate")
+    assert mult[0] == pytest.approx(1.0)
+    assert mult[1] == pytest.approx(np.exp(2.0))
+    assert np.isnan(mult[2])
+
+    # 3. log2_translation_efficiency -> 2^(alpha * score), protein_synthesis_rate
+    mult, mcol, scol = translation_efficiency_to_multiplier(
+        [0.0, 3.0, -1.0], "log2_translation_efficiency", alpha=0.5
+    )
+    assert (mcol, scol) == ("translation_rate", "protein_synthesis_rate")
+    assert mult[0] == pytest.approx(1.0)
+    assert mult[1] == pytest.approx(2.0**1.5)
+    assert mult[2] == pytest.approx(2.0**-0.5)
+
+    # 4. translation_rate -> linear (>= 0), protein_synthesis_rate
+    mult, mcol, scol = translation_efficiency_to_multiplier(
+        [0.0, 4.5, float("nan")], "translation_rate"
+    )
+    assert (mcol, scol) == ("translation_rate", "protein_synthesis_rate")
+    assert mult[0] == pytest.approx(0.0)
+    assert mult[1] == pytest.approx(4.5)
+    assert np.isnan(mult[2])
+    with pytest.raises(ValueError, match="negative linear"):
+        translation_efficiency_to_multiplier([-0.1], "translation_rate")
+
+    # 5. linear_mean_ribosome_load -> linear (NEVER exponentiated!), relative_protein_synthesis_rate
+    mult, mcol, scol = translation_efficiency_to_multiplier(
+        [1.0, 5.5, float("nan")], "linear_mean_ribosome_load"
+    )
+    assert (mcol, scol) == ("linear_mean_ribosome_load", "relative_protein_synthesis_rate")
+    assert mult[0] == pytest.approx(1.0)
+    assert mult[1] == pytest.approx(5.5)  # not exp(5.5) or 2**5.5!
+    assert np.isnan(mult[2])
+    with pytest.raises(ValueError, match="negative linear"):
+        translation_efficiency_to_multiplier([-1.0], "linear_mean_ribosome_load")
+    with pytest.raises(ValueError, match="calibrated log-scale"):
+        translation_efficiency_to_multiplier([2.0], "linear_mean_ribosome_load", alpha=0.7)
+
+    # Schema dictionary codifies #1802 boundary & distinct-role rule.
+    d = load_parquet_schema_dictionary()
+    assert "abundance_vocabulary_1802" in d["boundaries"]
+    for col in (
+        "gene_tpm",
+        "transcript_tpm",
+        "peptide_tpm",
+        "ln_translation_efficiency_residual",
+        "ln_translation_efficiency",
+        "log2_translation_efficiency",
+        "translation_rate",
+        "linear_mean_ribosome_load",
+        "protein_synthesis_rate",
+        "relative_protein_synthesis_rate",
+        "protein_abundance",
+    ):
+        assert col in d["fields"]
+
+
+def _sample_row_1802(sid: int, prof: str, bk: str, bp: str) -> dict[str, object]:
+    return {
+        "sample_id": sid,
+        "sample_key": f"s{sid}",
+        "study_id": "pmid:1802",
+        "dataset_id": "iedb",
+        "pmid": 1802,
+        "reference_year": 2025,
+        "benchmark_partition": "open",
+        "split": "train",
+        "unseen_study_val": False,
+        "species_apc": "Homo sapiens",
+        "species_mhc": "Homo sapiens",
+        "species_antigen": "Homo sapiens",
+        "cell_line_name": prof,
+        "source_tissue": "cervix",
+        "organ_system": "reproductive_female",
+        "disease": "cervical carcinoma",
+        "disease_category": "cancer",
+        "expression_profile_id": prof,
+        "expression_match_tier": 1 if prof else 6,
+        "expression_backend": bk,
+        "bulk_protein_profile_id": bp,
+        "mhc_ids": [],
+        "mhc_class": "I",
+        "mhc_resolution_status": "resolved",
+        "is_monoallelic": False,
+        "has_predicted_restriction": False,
+        "mhc_allele_set_completeness": "complete",
+        "mhc_typing_resolution": "multi_allele",
+        "allele_pairing_status": "native_endogenous",
+        "mhc_capture_locus": "HLA-I",
+        "capture_clone": "W6/32",
+        "fdr_tier": "strict_le_1pct",
+        "fdr_level": "peptide",
+        "specimen_context": [],
+        "processing_pathway": "endogenous_mhc_presentation",
+        "active_machinery": "",
+        "absent_machinery": "",
+        "cytokines": "",
+        "perturbation_target": "",
+        "perturbation_mode": "none",
+        "ms_scope": "mhc_elution",
+        "ms_acquisition_scheme": "dda",
+        "ms_analyzer_family": "orbitrap",
+        "ms_ion_mobility": "none",
+        "ms_fragmentation_mode": "hcd",
+        "ms_alkylation_state": "unalkylated",
+        "ms_reduction_reagent": "none",
+        "ms_alkylation_timing": "none",
+        "ms_labeling_chemistry": "label_free",
+        "ms_prep_protocol": "acid_elution_ip",
+        "ms_search_mode": "canonical",
+        "ms_rescoring_method": "none",
+        "ms_id_evidence": "unreported",
+        "digestion_enzyme": "",
+        "assay_preparation": "cellular",
+        "assay_mechanism": "mass_spectrometry",
+        "assay_detector": "lc_ms_ms",
+        "delivery_mode": "endogenous",
+        "temperature_c": None,
+        "ph": None,
+        "incubation_time_min": None,
+    }
+
+
+def test_v2_expression_verifier_enforces_1802_modality_segregation(tmp_path: Path) -> None:
+    """#1802: verify_release_dir enforces strict modality <-> quantity_type <-> column rules."""
+    import numpy as np
+    import pyarrow as pa
+
+    from hitlist.v2.release import write_release
+    from hitlist.v2.schema import (
+        EXPRESSION_SCHEMA,
+        SAMPLES_SCHEMA,
+        verify_release_dir,
+    )
+
+    def _make_expr_table(rows: list[dict[str, object]]) -> pa.Table:
+        cols = {f.name: [r.get(f.name) for r in rows] for f in EXPRESSION_SCHEMA}
+        return pa.Table.from_pydict(cols, schema=EXPRESSION_SCHEMA)
+
+    row1 = _sample_row_1802(1, "HeLa", "depmap_rna", "HeLa")
+    base_sample = pa.Table.from_pydict(
+        {f.name: [row1[f.name]] for f in SAMPLES_SCHEMA},
+        schema=SAMPLES_SCHEMA,
+    )
+
+    valid_rows: list[dict[str, object]] = [
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "rna_transcript",
+            "source_id": "DepMap_24Q4_transcript",
+            "quantity_type": "tpm",
+            "gene_id": "ENSG000001",
+            "gene_name": "GENE1",
+            "transcript_id": "ENST000001",
+            "protein_accession": "",
+            "value": 10.0,
+            "tpm": 10.0,
+            "log2_tpm": float(np.log2(11.0)),
+            "protein_log2_intensity": None,
+            "protein_ppm": None,
+        },
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "translation_efficiency",
+            "source_id": "RiboNN_v1",
+            "quantity_type": "ln_translation_efficiency_residual",
+            "gene_id": "ENSG000001",
+            "gene_name": "GENE1",
+            "transcript_id": "ENST000001",
+            "protein_accession": "",
+            "value": -0.25,
+            "tpm": None,
+            "log2_tpm": None,
+            "protein_log2_intensity": None,
+            "protein_ppm": None,
+        },
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "translation_efficiency",
+            "source_id": "RiboNN_v1",
+            "quantity_type": "ln_translation_efficiency_residual",
+            "gene_id": "ENSG000001",
+            "gene_name": "GENE1",
+            "transcript_id": "ENST000002",
+            "protein_accession": "",
+            "value": 0.4,
+            "tpm": None,
+            "log2_tpm": None,
+            "protein_log2_intensity": None,
+            "protein_ppm": None,
+        },
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "protein_synthesis_rate",
+            "source_id": "RiboSeq_HeLa",
+            "quantity_type": "protein_synthesis_rate",
+            "gene_id": "ENSG000001",
+            "gene_name": "GENE1",
+            "transcript_id": "ENST000001",
+            "protein_accession": "",
+            "value": 25.0,
+            "tpm": None,
+            "log2_tpm": None,
+            "protein_log2_intensity": None,
+            "protein_ppm": None,
+        },
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "bulk_protein",
+            "source_id": "Bekker-Jensen_2017",
+            "quantity_type": "protein_log2_intensity",
+            "gene_id": "ENSG000001",
+            "gene_name": "GENE1",
+            "transcript_id": "",
+            "protein_accession": "P12345",
+            "value": 28.5,
+            "tpm": None,
+            "log2_tpm": None,
+            "protein_log2_intensity": 28.5,
+            "protein_ppm": None,
+        },
+    ]
+
+    ok_dir = tmp_path / "rel_1802_ok"
+    write_release(
+        ok_dir,
+        {"samples.parquet": base_sample, "expression.parquet": _make_expr_table(valid_rows)},
+        metadata={
+            "expression_sources": {
+                "DepMap_24Q4_transcript": {"biophysical_quantity": "mrna_abundance"},
+                "RiboNN_v1": {"biophysical_quantity": "translation_efficiency"},
+                "RiboSeq_HeLa": {"biophysical_quantity": "protein_synthesis_rate"},
+                "Bekker-Jensen_2017": {"biophysical_quantity": "protein_abundance"},
+            }
+        },
+        verify=True,
+    )
+    verify_release_dir(ok_dir, check_hashes=True, check_foreign_keys=True)
+
+    # Illegal: RNA row using protein_abundance
+    bad_rna = dict(valid_rows[0], quantity_type="protein_abundance", tpm=None, log2_tpm=None)
+    with pytest.raises(ValueError, match="forbids quantity_type"):
+        write_release(
+            tmp_path / "rel_bad_rna",
+            {
+                "samples.parquet": base_sample,
+                "expression.parquet": _make_expr_table([bad_rna, valid_rows[4]]),
+            },
+            verify=True,
+        )
+
+    # Illegal: bulk_protein row using protein_synthesis_rate
+    bad_bp = dict(
+        valid_rows[4], quantity_type="protein_synthesis_rate", protein_log2_intensity=None
+    )
+    with pytest.raises(ValueError, match="forbids quantity_type"):
+        write_release(
+            tmp_path / "rel_bad_bp",
+            {
+                "samples.parquet": base_sample,
+                "expression.parquet": _make_expr_table([valid_rows[0], bad_bp]),
+            },
+            verify=True,
+        )
+
+    # Illegal: translation_efficiency row leaking into protein_log2_intensity
+    bad_te_col = dict(valid_rows[1], protein_log2_intensity=12.0)
+    with pytest.raises(ValueError, match="protein_log2_intensity/protein_ppm must be NULL"):
+        write_release(
+            tmp_path / "rel_bad_te_col",
+            {
+                "samples.parquet": base_sample,
+                "expression.parquet": _make_expr_table([valid_rows[0], bad_te_col, valid_rows[4]]),
+            },
+            verify=True,
+        )
+
+    # Illegal: negative linear protein_synthesis_rate
+    bad_neg = dict(valid_rows[3], value=-1.0)
+    with pytest.raises(ValueError, match="negative value"):
+        write_release(
+            tmp_path / "rel_bad_neg",
+            {
+                "samples.parquet": base_sample,
+                "expression.parquet": _make_expr_table([valid_rows[0], bad_neg, valid_rows[4]]),
+            },
+            verify=True,
+        )
+
+
+def test_v2_release_1802_tpm_synthesis_rate_and_protein_abundance_joins(tmp_path: Path) -> None:
+    """#1802: HitlistRelease joins expose gene_tpm, transcript_tpm, peptide_tpm,
+    calibrated vs relative protein_synthesis_rate, and strictly isolated bulk protein_abundance."""
+    import numpy as np
+    import pyarrow as pa
+
+    from hitlist.v2.release import open_release, write_release
+    from hitlist.v2.schema import (
+        EXPRESSION_SCHEMA,
+        PEPTIDE_MAPPINGS_SCHEMA,
+        PROTEINS_SCHEMA,
+        SAMPLES_SCHEMA,
+    )
+
+    s_rows = [
+        _sample_row_1802(
+            1, "HeLa", "depmap_rna", "HeLa"
+        ),  # rna_transcript + rna_gene + bulk_protein
+        _sample_row_1802(2, "C1R", "packaged_rnaseq", ""),  # gene-only RNA, NO bulk_protein!
+    ]
+    samples_tbl = pa.Table.from_pydict(
+        {f.name: [r[f.name] for r in s_rows] for f in SAMPLES_SCHEMA},
+        schema=SAMPLES_SCHEMA,
+    )
+
+    p_rows = [
+        {
+            "protein_id": 10,
+            "species": "Homo sapiens",
+            "sequence": "MASIINFEKLAAA",
+            "sequence_sha256": "a" * 64,
+            "sequence_length": 13,
+            "canonical_accession": "P10001",
+            "gene_id": "ENSG000010",
+            "gene_name": "GENEA",
+            "gene_biotype": "protein_coding",
+            "transcript_id": "ENST0000101",
+            "transcript_ids": ["ENST0000101", "ENST0000102"],  # two synonymous-CDS isoforms!
+            "is_canonical_transcript": True,
+            "source_releases": ["ensembl_112"],
+            "is_default_background": True,
+            "subcellular_localization": "cytosol",
+            "primary_subcellular_localization": "cytosol",
+        },
+        {
+            "protein_id": 20,
+            "species": "Homo sapiens",
+            "sequence": "MASIINFEKLBBB",
+            "sequence_sha256": "b" * 64,
+            "sequence_length": 13,
+            "canonical_accession": "P20002",
+            "gene_id": "ENSG000020",
+            "gene_name": "GENEB",
+            "gene_biotype": "protein_coding",
+            "transcript_id": "ENST0000201",
+            "transcript_ids": ["ENST0000102", "ENST0000201"],  # overlaps ENST0000102 -> deduped!
+            "is_canonical_transcript": True,
+            "source_releases": ["ensembl_112"],
+            "is_default_background": True,
+            "subcellular_localization": "cytosol",
+            "primary_subcellular_localization": "cytosol",
+        },
+    ]
+    proteins_tbl = pa.Table.from_pydict(
+        {f.name: [r[f.name] for r in p_rows] for f in PROTEINS_SCHEMA},
+        schema=PROTEINS_SCHEMA,
+    )
+
+    pm_rows = [
+        {
+            "peptide": "SIINFEKL",
+            "protein_id": 10,
+            "start_pos": 2,
+            "n_flank": "MA",
+            "c_flank": "AAA",
+            "n_terminus": False,
+            "c_terminus": False,
+            "is_primary": True,
+        },
+        {
+            "peptide": "SIINFEKL",
+            "protein_id": 20,
+            "start_pos": 2,
+            "n_flank": "MA",
+            "c_flank": "BBB",
+            "n_terminus": False,
+            "c_terminus": False,
+            "is_primary": False,
+        },
+        {
+            "peptide": "UNMAPPEDP",
+            "protein_id": 10,
+            "start_pos": 0,
+            "n_flank": "",
+            "c_flank": "",
+            "n_terminus": True,
+            "c_terminus": False,
+            "is_primary": True,
+        },
+    ]
+    # Keep UNMAPPEDP truly unmapped (only SIINFEKL mapped)
+    pm_rows = pm_rows[:2]
+    pm_tbl = pa.Table.from_pydict(
+        {f.name: [r[f.name] for r in pm_rows] for f in PEPTIDE_MAPPINGS_SCHEMA},
+        schema=PEPTIDE_MAPPINGS_SCHEMA,
+    )
+
+    e_rows: list[dict[str, object]] = [
+        # HeLa rna_transcript: 3 unique encoding transcripts (10 + 20 + 30 = 60 TPM)
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "rna_transcript",
+            "source_id": "DepMap_tx",
+            "quantity_type": "tpm",
+            "gene_id": "ENSG000010",
+            "gene_name": "GENEA",
+            "transcript_id": "ENST0000101",
+            "protein_accession": "",
+            "value": 10.0,
+            "tpm": 10.0,
+            "log2_tpm": float(np.log2(11.0)),
+            "protein_log2_intensity": None,
+            "protein_ppm": None,
+        },
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "rna_transcript",
+            "source_id": "DepMap_tx",
+            "quantity_type": "tpm",
+            "gene_id": "ENSG000010",
+            "gene_name": "GENEA",
+            "transcript_id": "ENST0000102",
+            "protein_accession": "",
+            "value": 20.0,
+            "tpm": 20.0,
+            "log2_tpm": float(np.log2(21.0)),
+            "protein_log2_intensity": None,
+            "protein_ppm": None,
+        },
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "rna_transcript",
+            "source_id": "DepMap_tx",
+            "quantity_type": "tpm",
+            "gene_id": "ENSG000020",
+            "gene_name": "GENEB",
+            "transcript_id": "ENST0000201",
+            "protein_accession": "",
+            "value": 30.0,
+            "tpm": 30.0,
+            "log2_tpm": float(np.log2(31.0)),
+            "protein_log2_intensity": None,
+            "protein_ppm": None,
+        },
+        # HeLa rna_gene
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "rna_gene",
+            "source_id": "DepMap_g",
+            "quantity_type": "ptpm",
+            "gene_id": "ENSG000010",
+            "gene_name": "GENEA",
+            "transcript_id": "",
+            "protein_accession": "",
+            "value": 40.0,
+            "tpm": 40.0,
+            "log2_tpm": float(np.log2(41.0)),
+            "protein_log2_intensity": None,
+            "protein_ppm": None,
+        },
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "rna_gene",
+            "source_id": "DepMap_g",
+            "quantity_type": "ptpm",
+            "gene_id": "ENSG000020",
+            "gene_name": "GENEB",
+            "transcript_id": "",
+            "protein_accession": "",
+            "value": 50.0,
+            "tpm": 50.0,
+            "log2_tpm": float(np.log2(51.0)),
+            "protein_log2_intensity": None,
+            "protein_ppm": None,
+        },
+        # C1R rna_gene ONLY (no rna_transcript, no bulk_protein!)
+        {
+            "expression_profile_id": "C1R",
+            "modality": "rna_gene",
+            "source_id": "SRP_C1R",
+            "quantity_type": "tpm",
+            "gene_id": "ENSG000010",
+            "gene_name": "GENEA",
+            "transcript_id": "",
+            "protein_accession": "",
+            "value": 15.0,
+            "tpm": 15.0,
+            "log2_tpm": float(np.log2(16.0)),
+            "protein_log2_intensity": None,
+            "protein_ppm": None,
+        },
+        # HeLa steady-state bulk_protein (two distinct sources: linear protein_abundance + log2)
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "bulk_protein",
+            "source_id": "Bekker-Jensen_2017",
+            "quantity_type": "protein_log2_intensity",
+            "gene_id": "ENSG000010",
+            "gene_name": "GENEA",
+            "transcript_id": "",
+            "protein_accession": "P10001",
+            "value": 24.0,
+            "tpm": None,
+            "log2_tpm": None,
+            "protein_log2_intensity": 24.0,
+            "protein_ppm": None,
+        },
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "bulk_protein",
+            "source_id": "Bekker-Jensen_2017",
+            "quantity_type": "protein_log2_intensity",
+            "gene_id": "ENSG000020",
+            "gene_name": "GENEB",
+            "transcript_id": "",
+            "protein_accession": "P20002",
+            "value": 27.5,
+            "tpm": None,
+            "log2_tpm": None,
+            "protein_log2_intensity": 27.5,
+            "protein_ppm": None,
+        },
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "bulk_protein",
+            "source_id": "PaxDb_Linear",
+            "quantity_type": "protein_abundance",
+            "gene_id": "ENSG000010",
+            "gene_name": "GENEA",
+            "transcript_id": "",
+            "protein_accession": "P10001",
+            "value": 1200.0,
+            "tpm": None,
+            "log2_tpm": None,
+            "protein_log2_intensity": None,
+            "protein_ppm": None,
+        },
+        # In-table translation_efficiency for HeLa (calibrated log2_translation_efficiency)
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "translation_efficiency",
+            "source_id": "RiboSeq_HeLa",
+            "quantity_type": "log2_translation_efficiency",
+            "gene_id": "ENSG000010",
+            "gene_name": "GENEA",
+            "transcript_id": "ENST0000101",
+            "protein_accession": "",
+            "value": 1.0,
+            "tpm": None,
+            "log2_tpm": None,
+            "protein_log2_intensity": None,
+            "protein_ppm": None,
+        },
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "translation_efficiency",
+            "source_id": "RiboSeq_HeLa",
+            "quantity_type": "log2_translation_efficiency",
+            "gene_id": "ENSG000010",
+            "gene_name": "GENEA",
+            "transcript_id": "ENST0000102",
+            "protein_accession": "",
+            "value": 0.0,
+            "tpm": None,
+            "log2_tpm": None,
+            "protein_log2_intensity": None,
+            "protein_ppm": None,
+        },
+        {
+            "expression_profile_id": "HeLa",
+            "modality": "translation_efficiency",
+            "source_id": "RiboSeq_HeLa",
+            "quantity_type": "log2_translation_efficiency",
+            "gene_id": "ENSG000020",
+            "gene_name": "GENEB",
+            "transcript_id": "ENST0000201",
+            "protein_accession": "",
+            "value": -1.0,
+            "tpm": None,
+            "log2_tpm": None,
+            "protein_log2_intensity": None,
+            "protein_ppm": None,
+        },
+    ]
+    expr_tbl = pa.Table.from_pydict(
+        {f.name: [r[f.name] for r in e_rows] for f in EXPRESSION_SCHEMA},
+        schema=EXPRESSION_SCHEMA,
+    )
+
+    rel_dir = tmp_path / "rel_1802_joins"
+    write_release(
+        rel_dir,
+        {
+            "samples.parquet": samples_tbl,
+            "proteins.parquet": proteins_tbl,
+            "peptide_mappings.parquet": pm_tbl,
+            "expression.parquet": expr_tbl,
+        },
+        verify=True,
+    )
+    rel = open_release(rel_dir, verify_hashes=True)
+
+    # 1. sample_gene_tpm & sample_transcript_tpm
+    gt = rel.sample_gene_tpm(sample_ids=[1, 2], gene_ids=["ENSG000010.5"]).to_pandas()
+    assert list(gt["gene_tpm"]) == [40.0, 15.0]
+    assert "protein_abundance" not in gt.columns
+
+    tt = rel.sample_transcript_tpm(
+        sample_ids=[1, 2], transcript_ids=["ENST0000101.9", "ENST0000201"]
+    ).to_pandas()
+    assert set(tt["sample_id"]) == {1}  # C1R has no rna_transcript
+    assert dict(zip(tt["transcript_id"], tt["transcript_tpm"])) == {
+        "ENST0000101": 10.0,
+        "ENST0000201": 30.0,
+    }
+
+    # 2. sample_protein_abundance strictly steady-state bulk_protein (C1R excluded!)
+    pa_df = rel.sample_protein_abundance(sample_ids=[1, 2]).to_pandas()
+    assert set(pa_df["sample_id"]) == {1}
+    bj_rows = pa_df[pa_df["source_id"] == "Bekker-Jensen_2017"]
+    assert (
+        bj_rows["protein_abundance"].isna().all()
+    )  # log2 intensity never mislabeled as linear protein_abundance
+    assert set(bj_rows["protein_log2_intensity"]) == {24.0, 27.5}
+    lin_rows = pa_df[pa_df["source_id"] == "PaxDb_Linear"]
+    assert lin_rows["protein_abundance"].tolist() == [1200.0]
+
+    # 3. peptide_expression_features using in-table calibrated log2_translation_efficiency
+    # HeLa SIINFEKL: 10*2^1 + 20*2^0 + 30*2^-1 = 20 + 20 + 15 = 55.0 (ENST0000102 counted ONCE!)
+    feat = rel.peptide_expression_features(
+        sample_ids=[1, 2, 1],
+        peptides=["SIINFEKL", "SIINFEKL", "UNMAPPEDP"],
+    ).to_pandas()
+    # Row 0: HeLa SIINFEKL
+    assert feat.loc[0, "peptide_tpm"] == pytest.approx(60.0)
+    assert feat.loc[0, "gene_tpm"] == pytest.approx(90.0)
+    assert feat.loc[0, "peptide_tpm_resolution"] == "transcript_isoform_sum"
+    assert feat.loc[0, "n_encoding_transcripts"] == 3
+    assert feat.loc[0, "n_tpm_transcripts"] == 3
+    assert feat.loc[0, "n_te_scored_transcripts"] == 3
+    assert feat.loc[0, "translation_efficiency_quantity_type"] == "log2_translation_efficiency"
+    assert feat.loc[0, "protein_synthesis_rate"] == pytest.approx(55.0)
+    assert pd.isna(feat.loc[0, "relative_protein_synthesis_rate"])
+    assert feat.loc[0, "protein_abundance_source_id"] == "Bekker-Jensen_2017"
+    assert feat.loc[0, "protein_log2_intensity"] == pytest.approx(27.5)
+    assert pd.isna(feat.loc[0, "protein_abundance"])
+
+    # Row 1: C1R SIINFEKL (gene_sum fallback, NO synthesis rate, NO protein_abundance!)
+    assert feat.loc[1, "peptide_tpm"] == pytest.approx(15.0)
+    assert feat.loc[1, "peptide_tpm_resolution"] == "gene_sum"
+    assert pd.isna(feat.loc[1, "protein_synthesis_rate"])
+    assert pd.isna(feat.loc[1, "relative_protein_synthesis_rate"])
+    assert pd.isna(feat.loc[1, "protein_abundance"])
+    assert pd.isna(feat.loc[1, "protein_log2_intensity"])
+
+    # Row 2: HeLa UNMAPPEDP -> NULL (never 0.0!)
+    assert feat.loc[2, "peptide_tpm_resolution"] == "missing"
+    assert pd.isna(feat.loc[2, "peptide_tpm"])
+    assert pd.isna(feat.loc[2, "protein_synthesis_rate"])
+    assert pd.isna(feat.loc[2, "protein_abundance"])
+
+    # 4. Explicit uncalibrated residual + partial missingness (require_complete_te=True vs False)
+    partial_res = {"ENST0000101": 0.0, "ENST0000102": float(np.log(2.0))}  # missing ENST0000201!
+    feat_strict = rel.peptide_expression_features(
+        sample_ids=[1],
+        peptides=["SIINFEKL"],
+        translation_efficiency=partial_res,
+        translation_efficiency_quantity_type="ln_translation_efficiency_residual",
+        require_complete_te=True,
+        bulk_protein_source_id="PaxDb_Linear",
+    ).to_pandas()
+    assert pd.isna(feat_strict.loc[0, "protein_synthesis_rate"])
+    assert pd.isna(
+        feat_strict.loc[0, "relative_protein_synthesis_rate"]
+    )  # missing positive isoform -> NaN!
+    assert feat_strict.loc[0, "protein_abundance"] == pytest.approx(
+        1200.0
+    )  # strictly steady-state PaxDb!
+
+    feat_partial = rel.peptide_expression_features(
+        sample_ids=[1],
+        peptides=["SIINFEKL"],
+        translation_efficiency=partial_res,
+        translation_efficiency_quantity_type="ln_translation_efficiency_residual",
+        require_complete_te=False,
+    ).to_pandas()
+    assert pd.isna(
+        feat_partial.loc[0, "protein_synthesis_rate"]
+    )  # residual NEVER populates calibrated column
+    assert feat_partial.loc[0, "relative_protein_synthesis_rate"] == pytest.approx(
+        10.0 * 1.0 + 20.0 * 2.0
+    )
+
+    # 5. Linear polysome MRL (never exponentiated!) -> relative_protein_synthesis_rate
+    feat_mrl = rel.peptide_expression_features(
+        sample_ids=[1],
+        peptides=["SIINFEKL"],
+        translation_efficiency={"ENST0000101": 2.0, "ENST0000102": 3.0, "ENST0000201": 4.0},
+        translation_efficiency_quantity_type="linear_mean_ribosome_load",
+    ).to_pandas()
+    assert pd.isna(feat_mrl.loc[0, "protein_synthesis_rate"])
+    assert feat_mrl.loc[0, "relative_protein_synthesis_rate"] == pytest.approx(
+        10.0 * 2.0 + 20.0 * 3.0 + 30.0 * 4.0
+    )
+
+    # 6. Chicken ENSGALG... gene IDs must NEVER collide with human ENSG0... during bulk_protein backfill!
+    from hitlist.v2.collate import _build_expression_table
+
+    chicken_bundle = tmp_path / "chicken_ensgalg_bundle"
+    chicken_bundle.mkdir()
+    pd.DataFrame(
+        [
+            {
+                "line_key": "HeLa",
+                "granularity": "gene",
+                "backend": "depmap_rna",
+                "source_id": "DepMap_24Q4_gene",
+                "gene_id": "ENSG00000075624",
+                "gene_name": "ACTB",
+                "transcript_id": "",
+                "tpm": 100.0,
+                "log2_tpm": float(np.log2(101.0)),
+            },
+            {
+                "line_key": "Gallus gallus:liver",
+                "granularity": "gene",
+                "backend": "reference_rnaseq",
+                "source_id": "EBI_Chicken_EMTAB2797_gene",
+                "gene_id": "ENSGALG00000009621",
+                "gene_name": "ACTB",
+                "transcript_id": "",
+                "tpm": 200.0,
+                "log2_tpm": float(np.log2(201.0)),
+            },
+        ]
+    ).to_parquet(chicken_bundle / "line_expression.parquet", index=False)
+    pd.DataFrame(
+        [
+            {
+                "granularity": "protein",
+                "source": "Bekker-Jensen_2017",
+                "species": "Homo sapiens",
+                "perturbation": "",
+                "enrichment": "",
+                "digestion_enzyme": "Trypsin",
+                "n_fractions_in_run": "46",
+                "cell_line_name": "HeLa",
+                "sample_label": "HeLa",
+                "gene_symbol": "ACTB",
+                "uniprot_acc": "P60709",
+                "log2_intensity": 34.5,
+            }
+        ]
+    ).to_parquet(chicken_bundle / "bulk_proteomics.parquet", index=False)
+    built_expr, _, _ = _build_expression_table(chicken_bundle)
+    bp_built = built_expr.to_pandas()
+    bp_row = bp_built[bp_built["modality"] == "bulk_protein"].iloc[0]
+    assert bp_row["gene_id"] == "ENSG00000075624"

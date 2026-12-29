@@ -19,16 +19,31 @@ from typing import Any
 
 from .release import HitlistRelease, open_release, write_release
 from .schema import (
+    BIOPHYSICAL_QUANTITY_VALUES,
     DIMENSION_TABLES,
+    EXPRESSION_MODALITY_VALUES,
+    EXPRESSION_QUANTITY_TYPE_VALUES,
     FACT_TABLES,
     FORMAT_NAME,
+    MRNA_ABUNDANCE_COLUMNS,
     OPTIONAL_TABLES,
+    PROTEIN_ABUNDANCE_COLUMNS,
+    PROTEIN_ABUNDANCE_QUANTITY_TYPES,
+    PROTEIN_SYNTHESIS_RATE_COLUMNS,
+    PROTEIN_SYNTHESIS_RATE_QUANTITY_TYPES,
+    RNA_EXPRESSION_QUANTITY_TYPES,
     SCHEMA_VERSION,
     TABLE_SCHEMAS,
+    TRANSLATION_EFFICIENCY_QUANTITY_TYPES,
     align_table_to_schema,
     empty_table,
     validate_table_schema,
     verify_release_dir,
+)
+from .vocab import (
+    TRANSLATION_EFFICIENCY_SPECS,
+    translation_efficiency_to_multiplier,
+    validate_translation_efficiency_quantity_type,
 )
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
@@ -56,12 +71,23 @@ def __getattr__(name: str) -> Any:
 
 
 __all__ = [
+    "BIOPHYSICAL_QUANTITY_VALUES",
     "DIMENSION_TABLES",
+    "EXPRESSION_MODALITY_VALUES",
+    "EXPRESSION_QUANTITY_TYPE_VALUES",
     "FACT_TABLES",
     "FORMAT_NAME",
+    "MRNA_ABUNDANCE_COLUMNS",
     "OPTIONAL_TABLES",
+    "PROTEIN_ABUNDANCE_COLUMNS",
+    "PROTEIN_ABUNDANCE_QUANTITY_TYPES",
+    "PROTEIN_SYNTHESIS_RATE_COLUMNS",
+    "PROTEIN_SYNTHESIS_RATE_QUANTITY_TYPES",
+    "RNA_EXPRESSION_QUANTITY_TYPES",
     "SCHEMA_VERSION",
     "TABLE_SCHEMAS",
+    "TRANSLATION_EFFICIENCY_QUANTITY_TYPES",
+    "TRANSLATION_EFFICIENCY_SPECS",
     "BronzeArtifact",
     "HitlistRelease",
     "ImgtTcrGermlineCatalog",
@@ -76,7 +102,9 @@ __all__ = [
     "ingest_iedb_cedar_bronze",
     "map_peptides_fast",
     "open_release",
+    "translation_efficiency_to_multiplier",
     "validate_table_schema",
+    "validate_translation_efficiency_quantity_type",
     "verify_release_dir",
     "write_release",
 ]

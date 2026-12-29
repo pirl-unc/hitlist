@@ -2700,7 +2700,7 @@ def _fill_gene_names_via_ensembl(
         return df
     gn = df["gene_name"].astype("string").fillna("")
     gid = df["gene_id"].astype("string").fillna("")
-    need = (gn.str.strip() == "") & gid.str.startswith("ENSG")  # human Ensembl IDs only
+    need = (gn.str.strip() == "") & gid.str.match(r"^ENSG[0-9]", na=False)  # human Ensembl IDs only
     if not need.any():
         return df
     want = sorted({g.split(".")[0] for g in gid[need]})

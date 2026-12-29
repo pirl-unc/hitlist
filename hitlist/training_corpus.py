@@ -1834,7 +1834,7 @@ def _human_mapping_symbol_to_ensg(mappings_path: Path) -> dict[str, set[str]]:
         return {}
     gids = hs["gene_id"].astype("string").fillna("").str.strip().str.split(".", n=1).str[0]
     gnames = hs["gene_name"].astype("string").fillna("").str.strip()
-    valid = gids.str.startswith("ENSG") & gnames.ne("")
+    valid = gids.str.match(r"^ENSG[0-9]", na=False) & gnames.ne("")
     if not valid.any():
         return {}
     pairs = (

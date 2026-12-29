@@ -539,6 +539,33 @@ and `hitlist.line_expression.query_sample_gene_tpm()`:
   using PyArrow predicate pushdown without materializing a dense
   `sample_id x gene_id` Cartesian table.
 
+### Cross-repo abundance & synthesis vocabulary in Hitlist v2 (`#1802`)
+
+Hitlist v2 (`expression.parquet` and `HitlistRelease` join helpers) enforces the
+standardized OpenVax / PIRL-UNC biophysical separation across mRNA abundance,
+translation efficiency, turnover-free nascent synthesis, and steady-state MS
+proteomics:
+
+- **mRNA abundance (linear TPM >= 0):** `tpm`, `gene_tpm`, `transcript_tpm`,
+  `peptide_tpm`, `alt_tpm` (queried via `rel.sample_gene_tpm()`,
+  `rel.sample_transcript_tpm()`, and `rel.peptide_expression_features()`).
+- **Per-transcript translation efficiency / rate (explicit scale prefix; never
+  abbreviated `te`):**
+  - `ln_translation_efficiency_residual` (`exp(score)` → `relative_translation_weight`)
+  - `ln_translation_efficiency` (`exp(alpha * score)` → `translation_rate`)
+  - `log2_translation_efficiency` (`2 ** (alpha * score)` → `translation_rate`)
+  - `translation_rate` (linear `RPF / mRNA` or pulse-SILAC, `>= 0`)
+  - `linear_mean_ribosome_load` (linear polysome MRL, `>= 0`, never exponentiated)
+- **Nascent protein synthesis rate (turnover-free production rate per unit time):**
+  `protein_synthesis_rate` (calibrated `sum_t transcript_tpm(t) * translation_rate(t)`)
+  and `relative_protein_synthesis_rate` (uncalibrated residual/MRL ranking proxy),
+  computed via `rel.peptide_expression_features(...)` while preserving `NaN`
+  missingness whenever encoding transcripts lack TPM or translation annotations.
+- **Steady-state protein abundance (MS proteomics, includes turnover/half-life):**
+  `protein_abundance`, `protein_log2_intensity`, and `protein_ppm`, reserved
+  strictly for `modality == "bulk_protein"` (`rel.sample_protein_abundance()`)
+  and never populated from RNA TPM or nascent `protein_synthesis_rate`.
+
 ## Auditing MHCflurry 2.3.0 training sources
 
 The [input manifest](https://github.com/pirl-unc/hitlist/blob/main/hitlist/data/mhcflurry_training_sources.yaml)

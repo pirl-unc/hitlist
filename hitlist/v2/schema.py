@@ -254,7 +254,47 @@ CURATION_CONFIDENCE_TIER_VALUES: frozenset[str] = frozenset(
 )
 
 EXPRESSION_MODALITY_VALUES: frozenset[str] = frozenset(
-    {"rna_gene", "rna_transcript", "bulk_protein"}
+    {
+        "rna_gene",
+        "rna_transcript",
+        "translation_efficiency",
+        "protein_synthesis_rate",
+        "bulk_protein",
+    }
+)
+
+#: Canonical biophysical quantity categories across OpenVax / PIRL-UNC (#1802).
+BIOPHYSICAL_QUANTITY_VALUES: frozenset[str] = frozenset(
+    {
+        "mrna_abundance",
+        "translation_efficiency",
+        "protein_synthesis_rate",
+        "protein_abundance",
+    }
+)
+
+#: Canonical mRNA abundance column names (linear TPM >= 0, #1802).
+MRNA_ABUNDANCE_COLUMNS: tuple[str, ...] = (
+    "tpm",
+    "gene_tpm",
+    "transcript_tpm",
+    "peptide_tpm",
+    "alt_tpm",
+)
+
+#: Canonical nascent protein synthesis rate column names (turnover-free, #1802).
+PROTEIN_SYNTHESIS_RATE_COLUMNS: tuple[str, ...] = (
+    "protein_synthesis_rate",
+    "alt_protein_synthesis_rate",
+    "relative_protein_synthesis_rate",
+)
+
+#: Canonical steady-state MS proteomics column names (includes degradation/half-life, #1802).
+PROTEIN_ABUNDANCE_COLUMNS: tuple[str, ...] = (
+    "protein_abundance",
+    "protein_log2_intensity",
+    "protein_ppm",
+    "protein_abundance_percentile",
 )
 
 #: Allowed ``samples.mhc_class`` values (strictly canonicalized in ``SCHEMA_VERSION = 7``).
@@ -445,8 +485,8 @@ ASSAY_DETECTOR_VALUES: frozenset[str] = frozenset(
     }
 )
 
-#: Allowed ``expression.quantity_type`` units (``SCHEMA_VERSION = 7``).
-EXPRESSION_QUANTITY_TYPE_VALUES: frozenset[str] = frozenset(
+#: Allowed RNA ``expression.quantity_type`` units (#1778, #1802).
+RNA_EXPRESSION_QUANTITY_TYPES: frozenset[str] = frozenset(
     {
         "tpm",
         "ptpm",
@@ -457,9 +497,65 @@ EXPRESSION_QUANTITY_TYPE_VALUES: frozenset[str] = frozenset(
         "cpm",
         "raw_counts",
         "normalized_counts",
+    }
+)
+
+#: Allowed per-transcript translation efficiency / rate ``quantity_type`` units (#1802).
+#: Explicit scale prefixes are mandatory — abbreviated ``te`` names are rejected.
+TRANSLATION_EFFICIENCY_QUANTITY_TYPES: frozenset[str] = frozenset(
+    {
+        "ln_translation_efficiency_residual",
+        "ln_translation_efficiency",
+        "log2_translation_efficiency",
+        "translation_rate",
+        "linear_mean_ribosome_load",
+    }
+)
+
+#: Allowed turnover-free nascent protein synthesis rate ``quantity_type`` units (#1802).
+PROTEIN_SYNTHESIS_RATE_QUANTITY_TYPES: frozenset[str] = frozenset(
+    {
+        "protein_synthesis_rate",
+        "relative_protein_synthesis_rate",
+    }
+)
+
+#: Allowed steady-state MS proteomics ``quantity_type`` units (#1802).
+PROTEIN_ABUNDANCE_QUANTITY_TYPES: frozenset[str] = frozenset(
+    {
+        "protein_abundance",
         "protein_log2_intensity",
         "protein_ppm",
     }
+)
+
+#: Strict modality -> allowed ``quantity_type`` mapping (#1802).
+EXPRESSION_MODALITY_ALLOWED_QUANTITY_TYPES: dict[str, frozenset[str]] = {
+    "rna_gene": RNA_EXPRESSION_QUANTITY_TYPES,
+    "rna_transcript": RNA_EXPRESSION_QUANTITY_TYPES,
+    "translation_efficiency": TRANSLATION_EFFICIENCY_QUANTITY_TYPES,
+    "protein_synthesis_rate": PROTEIN_SYNTHESIS_RATE_QUANTITY_TYPES,
+    "bulk_protein": PROTEIN_ABUNDANCE_QUANTITY_TYPES,
+}
+
+#: Linear non-negative ``expression.value`` quantity types (rejecting values < 0, #1802).
+_NONNEGATIVE_VALUE_QUANTITY_TYPES: frozenset[str] = frozenset(
+    {
+        "translation_rate",
+        "linear_mean_ribosome_load",
+        "protein_synthesis_rate",
+        "relative_protein_synthesis_rate",
+        "protein_abundance",
+        "protein_ppm",
+    }
+)
+
+#: Allowed ``expression.quantity_type`` units (``SCHEMA_VERSION >= 7``, extended in #1802).
+EXPRESSION_QUANTITY_TYPE_VALUES: frozenset[str] = (
+    RNA_EXPRESSION_QUANTITY_TYPES
+    | TRANSLATION_EFFICIENCY_QUANTITY_TYPES
+    | PROTEIN_SYNTHESIS_RATE_QUANTITY_TYPES
+    | PROTEIN_ABUNDANCE_QUANTITY_TYPES
 )
 
 #: Allowed ``samples.expression_backend`` values (#1778).
@@ -1048,8 +1144,11 @@ def _check_expression_profiles(
         "gene_name",
         "transcript_id",
         "protein_accession",
+        "value",
         "tpm",
         "log2_tpm",
+        "protein_log2_intensity",
+        "protein_ppm",
     ]
 
     def _batch_key_frame(batch_df: pd.DataFrame) -> pd.DataFrame:
@@ -1060,7 +1159,12 @@ def _check_expression_profiles(
         acc = batch_df["protein_accession"].astype(str)
         is_tx = mod == "rna_transcript"
         is_bp = mod == "bulk_protein"
-        ent1 = np.where(is_tx, tid, np.where(is_bp, acc, np.where(gid != "", gid, gname)))
+        is_te_or_syn = mod.isin(["translation_efficiency", "protein_synthesis_rate"])
+        gene_or_sym = np.where(gid != "", gid, gname)
+        te_ent = np.where(tid != "", tid, gene_or_sym)
+        ent1 = np.where(
+            is_tx, tid, np.where(is_bp, acc, np.where(is_te_or_syn, te_ent, gene_or_sym))
+        )
         ent2 = np.where(is_bp, gname, "")
         return pd.DataFrame(
             {
@@ -1077,13 +1181,50 @@ def _check_expression_profiles(
         if bdf.empty:
             continue
         seen_sources.update(bdf["source_id"].astype(str).unique().tolist())
-        bad_qtypes = set(bdf["quantity_type"].astype(str).unique().tolist()) - (
-            EXPRESSION_QUANTITY_TYPE_VALUES
-        )
+        mod_vals = bdf["modality"].astype(str)
+        qtype_vals = bdf["quantity_type"].astype(str)
+        bad_mods = set(mod_vals.unique().tolist()) - EXPRESSION_MODALITY_VALUES
+        if bad_mods:
+            raise ValueError(
+                f"expression.modality contains invalid value(s): {sorted(bad_mods)[:5]}"
+            )
+        bad_qtypes = set(qtype_vals.unique().tolist()) - EXPRESSION_QUANTITY_TYPE_VALUES
         if bad_qtypes:
             raise ValueError(
                 f"expression.quantity_type contains invalid value(s): {sorted(bad_qtypes)[:5]}"
             )
+        # Strict cross-repo biophysical segregation (#1802): modality <-> quantity_type
+        for mod_name, allowed_qtypes in EXPRESSION_MODALITY_ALLOWED_QUANTITY_TYPES.items():
+            m_mask = mod_vals == mod_name
+            if m_mask.any():
+                illegal_q = set(qtype_vals.loc[m_mask].unique().tolist()) - allowed_qtypes
+                if illegal_q:
+                    raise ValueError(
+                        f"expression.parquet: modality={mod_name!r} forbids quantity_type="
+                        f"{sorted(illegal_q)[:5]} (allowed: {sorted(allowed_qtypes)})"
+                    )
+        # Steady-state proteomics columns must be NULL on non-bulk_protein rows (#1802)
+        non_bp = mod_vals != "bulk_protein"
+        if non_bp.any():
+            non_bp_df = bdf.loc[non_bp]
+            if (
+                non_bp_df["protein_log2_intensity"].notna().any()
+                or non_bp_df["protein_ppm"].notna().any()
+            ):
+                raise ValueError(
+                    "expression.parquet: protein_log2_intensity/protein_ppm must be NULL "
+                    "unless modality == 'bulk_protein'"
+                )
+        # Non-negative linear biophysical quantities (#1802)
+        nonneg_mask = qtype_vals.isin(_NONNEGATIVE_VALUE_QUANTITY_TYPES)
+        if nonneg_mask.any():
+            v_arr = bdf.loc[nonneg_mask, "value"].to_numpy(dtype=np.float64, copy=False)
+            v_fin = np.isfinite(v_arr)
+            if v_fin.any() and bool(np.any(v_arr[v_fin] < 0.0)):
+                raise ValueError(
+                    "expression.parquet: negative value(s) detected for linear non-negative "
+                    "quantity_type"
+                )
         # 1. FK presence
         if need_rna or need_bulk:
             pairs = bdf[["expression_profile_id", "modality"]].drop_duplicates()
@@ -1159,6 +1300,14 @@ def _check_expression_profiles(
             raise ValueError(
                 f"manifest.expression_sources missing metadata for source_id(s): {undocumented[:5]}"
             )
+        for sid, smeta in declared_sources.items():
+            if isinstance(smeta, dict) and "biophysical_quantity" in smeta:
+                bq = smeta["biophysical_quantity"]
+                if bq not in BIOPHYSICAL_QUANTITY_VALUES:
+                    raise ValueError(
+                        f"manifest.expression_sources[{sid!r}].biophysical_quantity={bq!r} "
+                        f"invalid (allowed: {sorted(BIOPHYSICAL_QUANTITY_VALUES)})"
+                    )
 
     # Verify global key uniqueness (exact collision check only if any 64-bit hash repeats).
     if hash_chunks:
