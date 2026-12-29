@@ -112,6 +112,28 @@ class _FakeMhcCatalog:
                 alpha_entry=_FakeChainEntry(gene="DRA"),
                 beta_entry=_FakeChainEntry(gene="DRB1"),
             )
+        if tok in {
+            "HLA-DRB1*15:02",
+            "HLA-DRA*01:01/DRB1*15:02",
+            "HLA-DRB1*03:01",
+            "HLA-DRA*01:01/DRB1*03:01",
+            "HLA-DRA*01:01/DRB3*01:01",
+            "HLA-DQA1*05:01/DQB1*02:01",
+            "HLA-DPA1*02:01/DPB1*01:01",
+        }:
+            canon = tok if "/" in tok else f"HLA-DRA*01:01/{tok.removeprefix('HLA-')}"
+            a_gene = canon.split("/")[0].removeprefix("HLA-").split("*")[0]
+            b_gene = canon.split("/")[1].removeprefix("HLA-").split("*")[0]
+            return _FakeEctodomain(
+                allele=canon,
+                mhc_class="II",
+                species="Homo sapiens",
+                species_category="human",
+                groove1=f"G1_{a_gene}",
+                groove2=f"G2_{b_gene}_{canon[-5:]}",
+                alpha_entry=_FakeChainEntry(gene=a_gene),
+                beta_entry=_FakeChainEntry(gene=b_gene),
+            )
         if tok in {"HLA-DQA1*03:01/HLA-DQB1*03:02", "HLA-DQA1*03:01/DQB1*03:02"}:
             return _FakeEctodomain(
                 allele="HLA-DQA1*03:01/DQB1*03:02",
@@ -5171,3 +5193,278 @@ def test_v2_release_1802_tpm_synthesis_rate_and_protein_abundance_joins(tmp_path
     bp_built = built_expr.to_pandas()
     bp_row = bp_built[bp_built["modality"] == "bulk_protein"].iloc[0]
     assert bp_row["gene_id"] == "ENSG00000075624"
+
+
+def test_lannan_2025_monoallelic_hladr_parser_and_v2_integration(tmp_path: Path) -> None:
+    """Lannan 2025 (MSV000094594) PEAKS HLA-DRB1 & matched moDC parser + v2 collation (#1717)."""
+    import numpy as np
+
+    from hitlist.line_expression import resolve_sample_expression_anchor
+    from hitlist.quantitative_ms import parse_lannan_2025_monoallelic_hladr
+    from hitlist.v2.collate import _TrainingSetOverlapIndex, build_v2_release
+
+    src = tmp_path / "lannan_src"
+    src.mkdir()
+
+    # 1. Monoallelic Raji B-cell PEAKS export (with homolog duplication, open Cys/Trp PTMs,
+    #    angiotensin I filter spike-in, and D1502-Q replicate).
+    pd.DataFrame(
+        [
+            {
+                "Protein Group": 1,
+                "Accession": "Q5E965|C56D2_BOVIN",
+                "Top": False,
+                "Peptide": "Q.EPYFGYSGAFKC(+119.00)W(+3.99).L",
+                "Unique": "Y",
+                "-10LgP": 85.4,
+                "Mass": 1620.7,
+                "Length": 13,
+                "ppm": 0.8,
+                "m/z": 811.35,
+                "z": 2,
+                "RT": 31.25,
+                "Area PCSK9_bococizumab-10_D0101-5_20220507_IBA324_1_Lumos1-ES_20220516_15": 1.25e6,
+                "Area PCSK9_bococizumab_D1502-Q_20220321_IBA324_1_Lumos2-ES_20220401_10": np.nan,
+                "#Spec PCSK9_bococizumab-10_D0101-5_20220507_IBA324_1_Lumos1-ES_20220516_15": 3,
+                "#Spec PCSK9_bococizumab_D1502-Q_20220321_IBA324_1_Lumos2-ES_20220401_10": 0,
+                "Source File": "PCSK9_bococizumab-10_D0101-5_20220507_IBA324_1_Lumos1-ES_20220516_15.raw",
+                "Scan": 1001,
+                "PTM": "Cysteinylation; Tryptophan oxidation to kynurenin",
+            },
+            {
+                "Protein Group": 1,
+                "Accession": "O14569|C56D2_HUMAN",
+                "Top": True,
+                "Peptide": "Q.EPYFGYSGAFKC(+119.00)W(+3.99).L",
+                "Unique": "Y",
+                "-10LgP": 85.4,
+                "Mass": 1620.7,
+                "Length": 13,
+                "ppm": 0.8,
+                "m/z": 811.35,
+                "z": 2,
+                "RT": 31.25,
+                "Area PCSK9_bococizumab-10_D0101-5_20220507_IBA324_1_Lumos1-ES_20220516_15": 1.25e6,
+                "Area PCSK9_bococizumab_D1502-Q_20220321_IBA324_1_Lumos2-ES_20220401_10": np.nan,
+                "#Spec PCSK9_bococizumab-10_D0101-5_20220507_IBA324_1_Lumos1-ES_20220516_15": 3,
+                "#Spec PCSK9_bococizumab_D1502-Q_20220321_IBA324_1_Lumos2-ES_20220401_10": 0,
+                "Source File": "PCSK9_bococizumab-10_D0101-5_20220507_IBA324_1_Lumos1-ES_20220516_15.raw",
+                "Scan": 1001,
+                "PTM": "Cysteinylation; Tryptophan oxidation to kynurenin",
+            },
+            {
+                "Protein Group": 2,
+                "Accession": "PCSK9_Bococizumab_HC_INN",
+                "Top": True,
+                "Peptide": "A.Q(-17.03)VQLVQSGAEVKKC(+305.07)PG.A",
+                "Unique": "Y",
+                "-10LgP": 92.1,
+                "Mass": 1950.2,
+                "Length": 16,
+                "ppm": 0.5,
+                "m/z": 651.07,
+                "z": 3,
+                "RT": 42.10,
+                "Area PCSK9_bococizumab-10_D0101-5_20220507_IBA324_1_Lumos1-ES_20220516_15": 5.5e5,
+                "Area PCSK9_bococizumab_D1502-Q_20220321_IBA324_1_Lumos2-ES_20220401_10": 8.1e5,
+                "#Spec PCSK9_bococizumab-10_D0101-5_20220507_IBA324_1_Lumos1-ES_20220516_15": 0,
+                "#Spec PCSK9_bococizumab_D1502-Q_20220321_IBA324_1_Lumos2-ES_20220401_10": 2,
+                "Source File": "PCSK9_bococizumab_D1502-Q_20220321_IBA324_1_Lumos2-ES_20220401_10.raw",
+                "Scan": 2002,
+                "PTM": "Pyro-glu from Q; Glutathione disulfide",
+            },
+            {
+                # Filter-passivation spike-in angiotensin I must be excluded!
+                "Protein Group": 3,
+                "Accession": "P01019|ANGT_HUMAN",
+                "Top": True,
+                "Peptide": "R.DRVYIHPFHL.V",
+                "Unique": "Y",
+                "-10LgP": 99.0,
+                "Mass": 1295.6,
+                "Length": 10,
+                "ppm": 0.2,
+                "m/z": 432.89,
+                "z": 3,
+                "RT": 18.0,
+                "Area PCSK9_bococizumab-10_D0101-5_20220507_IBA324_1_Lumos1-ES_20220516_15": 9.9e7,
+                "Area PCSK9_bococizumab_D1502-Q_20220321_IBA324_1_Lumos2-ES_20220401_10": 9.9e7,
+                "#Spec PCSK9_bococizumab-10_D0101-5_20220507_IBA324_1_Lumos1-ES_20220516_15": 50,
+                "#Spec PCSK9_bococizumab_D1502-Q_20220321_IBA324_1_Lumos2-ES_20220401_10": 50,
+                "Source File": "PCSK9_bococizumab-10_D0101-5_20220507_IBA324_1_Lumos1-ES_20220516_15.raw",
+                "Scan": 3003,
+                "PTM": "",
+            },
+            {
+                # Protein C-terminal peptide (single leading flank dot) + C(+31.99) Dioxidation vs C(+47.98) Trioxidation
+                "Protein Group": 4,
+                "Accession": "P61769|B2MG_HUMAN",
+                "Top": True,
+                "Peptide": "R.LGC(+31.99)IKIAAC(+47.98)LKGI",
+                "Unique": "Y",
+                "-10LgP": 88.0,
+                "Mass": 1410.7,
+                "Length": 13,
+                "ppm": 0.4,
+                "m/z": 706.35,
+                "z": 2,
+                "RT": 29.1,
+                "Area PCSK9_bococizumab-10_D0101-5_20220507_IBA324_1_Lumos1-ES_20220516_15": 4.2e5,
+                "Area PCSK9_bococizumab_D1502-Q_20220321_IBA324_1_Lumos2-ES_20220401_10": np.nan,
+                "#Spec PCSK9_bococizumab-10_D0101-5_20220507_IBA324_1_Lumos1-ES_20220516_15": 2,
+                "#Spec PCSK9_bococizumab_D1502-Q_20220321_IBA324_1_Lumos2-ES_20220401_10": 0,
+                "Source File": "PCSK9_bococizumab-10_D0101-5_20220507_IBA324_1_Lumos1-ES_20220516_15.raw",
+                "Scan": 4004,
+                "PTM": "oxidation of C to sulfinic acid; oxidation of C to cysteic acid",
+            },
+        ]
+    ).to_csv(src / "Boco-titration_peaks_ptm.protein-peptides.csv", index=False)
+
+    # 2. Matched human donor moDC L243 (DR-only) & Tu39 (pan-HLA-II) exports.
+    for fname, ab_tag in (
+        ("ATR107-DC-DR_peaks_ptm.protein-peptides.csv", "IBA324"),
+        ("ATR107-DC-pan_peaks_ptm.protein-peptides.csv", "IBA266"),
+    ):
+        run = f"IL21R_IBA422_64980_20210506_{ab_tag}_1_Lumos-ES_20220503_32"
+        pd.DataFrame(
+            [
+                {
+                    "Protein Group": 1,
+                    "Accession": "P61769|B2MG_HUMAN",
+                    "Top": True,
+                    "Peptide": "K.VEHSDLSFSKDWSF.Y",
+                    "Unique": "Y",
+                    "-10LgP": 75.0,
+                    "Mass": 1668.8,
+                    "Length": 14,
+                    "ppm": 0.4,
+                    "m/z": 835.4,
+                    "z": 2,
+                    "RT": 28.5,
+                    f"Area {run}": 3.2e5,
+                    f"#Spec {run}": 4,
+                    "Source File": f"{run}.raw",
+                    "Scan": 500,
+                    "PTM": "",
+                }
+            ]
+        ).to_csv(src / fname, index=False)
+
+    df = parse_lannan_2025_monoallelic_hladr(src)
+    assert "DRVYIHPFHL" not in set(df["peptide"])
+    # 4 monoallelic observations + 2 moDC rows = 6
+    assert len(df) == 6
+    cterm_row = df[df["peptide"] == "LGCIKIAACLKGI"].iloc[0]
+    assert cterm_row["peptide_proforma"] == "LGC[Dioxidation]IKIAAC[Trioxidation]LKGI"
+
+    # Check homolog deduplication & ProForma preservation
+    cys_row = df[df["peptide"] == "EPYFGYSGAFKCW"].iloc[0]
+    assert cys_row["peptide_proforma"] == "EPYFGYSGAFKC[Cysteinyl]W[Trp->Kynurenin]"
+    assert cys_row["parent_protein_raw"] == "O14569|C56D2_HUMAN;Q5E965|C56D2_BOVIN"
+    assert cys_row["mhc_allele_set"] == "HLA-DRA*01:01/DRB1*01:01"
+    assert cys_row["condition_id"] == "raji_17g10_drb1_01_01_bococizumab_10ugml"
+    assert cys_row["retention_time_min"] == pytest.approx(31.25)
+    assert cys_row["precursor_charge"] == "2"
+
+    # Check Source File anchoring (MBR row on D0101 does NOT copy D1502-Q's RT/charge!)
+    boco_rows = df[df["peptide"] == "QVQLVQSGAEVKKCPG"].set_index("mhc_allele_set")
+    assert (
+        boco_rows.loc["HLA-DRA*01:01/DRB1*15:02", "peptide_proforma"]
+        == "Q[Gln->pyro-Glu]VQLVQSGAEVKKC[Glutathione]PG"
+    )
+    assert boco_rows.loc["HLA-DRA*01:01/DRB1*15:02", "ms_id_evidence"] == "msms"
+    assert boco_rows.loc["HLA-DRA*01:01/DRB1*15:02", "retention_time_min"] == pytest.approx(42.10)
+    assert boco_rows.loc["HLA-DRA*01:01/DRB1*01:01", "ms_id_evidence"] == "match_between_runs"
+    assert pd.isna(boco_rows.loc["HLA-DRA*01:01/DRB1*01:01", "retention_time_min"])
+
+    # Check moDC L243 (DR-only) vs Tu39 (pan-HLA-II) donor 64980 genotypes
+    dc_dr = df[df["measured_pool"] == "mddc_hla_dr_elution"].iloc[0]
+    dc_pan = df[df["measured_pool"] == "mddc_pan_hla_ii_elution"].iloc[0]
+    assert dc_dr["mhc_allele_set"] == "HLA-DRA*01:01/DRB1*03:01;HLA-DRA*01:01/DRB3*01:01"
+    assert dc_dr["ip_antibody"] == "L243"
+    assert "HLA-DQA1*05:01/DQB1*02:01" in dc_pan["mhc_allele_set"]
+    assert "HLA-DPA1*02:01/DPB1*01:01" in dc_pan["mhc_allele_set"]
+    assert dc_pan["ip_antibody"] == "Tu39"
+
+    # Verify MOLT-4 resolves via same-patient sibling MOLT-3 at Tier 2.
+    anchor = resolve_sample_expression_anchor(
+        "MOLT-4 Control rep 1.1",
+        cell_name="MOLT-4",
+        available_profiles={("MOLT3", "depmap_rna")},
+    )
+    assert anchor.expression_key == "MOLT3"
+    assert anchor.expression_match_tier == 2
+    assert anchor.expression_backend == "depmap_rna"
+
+    # Verify multi-file additional_sources union in _TrainingSetOverlapIndex (deeptap_2023 + tlstab_2024).
+    ov_cla = tmp_path / "deeptap_cla.csv"
+    ov_reg = tmp_path / "deeptap_reg.csv"
+    ov_stab = tmp_path / "tlstab.csv"
+    pd.DataFrame({"peptide": ["SIINFEKL", "GILGFVFTL"], "label": [1, 0]}).to_csv(
+        ov_cla, index=False
+    )
+    pd.DataFrame({"peptide": ["GILGFVFTL", "NLVPMVATV"], "label": [0.5, 0.2]}).to_csv(
+        ov_reg, index=False
+    )
+    pd.DataFrame(
+        {"allele": ["HLA-A*02:01"], "peptide": ["NLVPMVATV"], "measurement_value": [0.8]}
+    ).to_csv(ov_stab, index=False)
+    ov = _TrainingSetOverlapIndex(
+        None,
+        source_paths={
+            "deeptap_2023": (ov_cla, ov_reg),
+            "tlstab_2024": ov_stab,
+        },
+    )
+    assert ov.source_manifest["deeptap_2023"]["n_unique_peptides"] == 3
+    assert ov.source_manifest["tlstab_2024"]["n_unique_peptides"] == 1
+    assert ov.flags_for_list(["SIINFEKL", "NLVPMVATV", "EPYFGYSGAFKCW"]) == [
+        ["deeptap_2023"],
+        ["deeptap_2023", "tlstab_2024"],
+        [],
+    ]
+
+    # End-to-end v2 collation & strict schema verification on Lannan 2025 output!
+    qms_pq = tmp_path / "quantitative_ms.parquet"
+    df.to_parquet(qms_pq, index=False)
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    pd.DataFrame(
+        [
+            {
+                "line_key": "RAJI",
+                "granularity": "gene",
+                "backend": "depmap_rna",
+                "source_id": "DepMap_24Q4_gene",
+                "gene_id": "ENSG00000166710",
+                "gene_name": "B2M",
+                "transcript_id": "",
+                "tpm": 500.0,
+                "log2_tpm": float(np.log2(501.0)),
+            }
+        ]
+    ).to_parquet(bundle / "line_expression.parquet", index=False)
+    out_dir = tmp_path / "rel_lannan"
+    build_v2_release(
+        out_dir,
+        bundle_dir=bundle,
+        quantitative_ms_path=qms_pq,
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    rel = hitlist.open_release(out_dir, verify_hashes=True)
+    s_df = rel.samples.to_pandas()
+    mono_s = s_df[s_df["cell_line_name"] == "Raji"]
+    assert len(mono_s) == 2
+    assert all(mono_s["is_monoallelic"])
+    assert set(mono_s["ms_alkylation_state"]) == {"open_cysteinylation"}
+    assert set(mono_s["ms_reduction_reagent"]) == {"none"}
+    assert set(mono_s["ms_alkylation_timing"]) == {"none"}
+    assert set(mono_s["expression_profile_id"]) == {"RAJI"}
+    assert set(mono_s["expression_match_tier"]) == {2}
+    dc_s = s_df[s_df["source_tissue"] == "pbmc"]
+    assert len(dc_s) == 2
+    assert set(dc_s["capture_clone"]) == {"L243", "Tu39"}
+    assert set(dc_s["mhc_capture_locus"]) == {"HLA-DR", "HLA-II"}

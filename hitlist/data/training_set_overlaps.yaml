@@ -114,6 +114,8 @@ sources:
     parser: dtu_netmhc_train_tar
     pmid: 40852704
     url: https://services.healthtech.dtu.dk/suppl/immunology/NetMHCpan-4.2/NetMHCpan_train.tar.gz
+    expected_size: 269075958
+    expected_sha256: 243a3075887fef3c975da232a87e8d1e17b1aafbf7dba4e52180361d657b5d14
     notes: >-
       NetMHCpan-4.2 Class I BA (all rows) + EL (positive hits only) + IEDB/CEDAR
       fine-tuning partitions (c00*_iedb, c00*_cedar; Front Immunol 2025).
@@ -231,3 +233,51 @@ sources:
       ms_train_data.csv.gz from ntranoslab/MHCPrime Drive into
       ~/.hitlist/training_set_overlap/mhcprime-ms_train_data.csv.gz or pass
       --training-set-overlap mhcprime=PATH).
+
+  tlstab_2024:
+    predictor: tlstab
+    version: "2024"
+    mhc_class: "I"
+    dataset_key: tlstab_2024_train
+    filename: training_set_overlap/tlstab-2024-cleaned_train_data.csv
+    parser: tabular_all
+    pmid: null
+    url: https://raw.githubusercontent.com/KavrakiLab/TL-MHC/master/TLStab/misc/datasets/training_data/cleaned_data/cleaned_train_data.csv
+    expected_size: 237419
+    expected_sha256: 2d2c2a8ed0319ade9ec8657cbc4246d38924d0b21b33717b2ef7887e7f238fa7
+    notes: >-
+      TLStab Class I pMHC stability transfer-learning training table (6,297 rows /
+      4,445 unique peptides; KavrakiLab/TL-MHC, ImmunoInformatics 2024).
+
+  tlimm_2024:
+    predictor: tlimm
+    version: "2024"
+    mhc_class: "I"
+    dataset_key: tlimm_2024_train
+    filename: training_set_overlap/tlimm-2024-Bin_train_data.csv
+    parser: tabular_all
+    pmid: null
+    url: https://raw.githubusercontent.com/KavrakiLab/TL-MHC/master/TLImm/misc/training_data/cleaned_data/Bin_train_data.csv
+    expected_size: 227782
+    expected_sha256: a87990bf4a3cd6a00a04704ea0c068eb74dd58f4fd69813ca7569d5043baa37a
+    notes: >-
+      TLImm Class I T-cell immunogenicity training table (9,377 rows /
+      8,756 unique peptides; KavrakiLab/TL-MHC, ImmunoInformatics 2024).
+
+  deeptap_2023:
+    predictor: deeptap
+    version: "2023"
+    mhc_class: "I"
+    dataset_key: deeptap_2023_cla_train
+    filename: training_set_overlap/deeptap-2023-classification_train.csv
+    additional_sources:
+      - dataset_key: deeptap_2023_reg_train
+        filename: training_set_overlap/deeptap-2023-regression_train.csv
+    parser: tabular_all
+    pmid: 37336108
+    url: https://raw.githubusercontent.com/zjupgx/DeepTAP/main/data/cla_data/classification_train.csv
+    expected_size: 18934
+    expected_sha256: 75019c12676594a94b472a1000780368ee73b31cc8a92a2e09e215e456d0f829
+    notes: >-
+      DeepTAP TAP-transport classification + regression training union (797 unique
+      peptides across DS868/DS613; zjupgx/DeepTAP, Apache-2.0, 2023).

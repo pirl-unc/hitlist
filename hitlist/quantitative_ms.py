@@ -1048,12 +1048,12 @@ def _apply_partial_pathway_defaults(out: pd.DataFrame) -> None:
                 or ""
             )
         if not cell_vals[i]:
-            cell_vals[i] = str(
-                arm_ov.get("cell_line_name")
-                or pool_ov.get("cell_line_name")
-                or entry.get("cell_line_name")
-                or ""
-            )
+            if "cell_line_name" in arm_ov:
+                cell_vals[i] = str(arm_ov.get("cell_line_name") or "")
+            elif "cell_line_name" in pool_ov:
+                cell_vals[i] = str(pool_ov.get("cell_line_name") or "")
+            else:
+                cell_vals[i] = str(entry.get("cell_line_name") or "")
         if not tis_vals[i]:
             tis_vals[i] = str(
                 arm_ov.get("source_tissue")
@@ -11880,6 +11880,434 @@ def parse_hofer_2023_tofims_pasef(source_dir: str | Path) -> pd.DataFrame:
     return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
 
 
+_LANNAN_2025_PEAKS_MOD_MAP: dict[tuple[str, str], str] = {
+    ("M", "+15.99"): "Oxidation",
+    ("W", "+15.99"): "Oxidation",
+    ("H", "+15.99"): "Oxidation",
+    ("C", "+15.99"): "Oxidation",
+    ("C", "+31.99"): "Dioxidation",
+    ("C", "+47.98"): "Trioxidation",
+    ("C", "+119.00"): "Cysteinyl",
+    ("C", "+305.07"): "Glutathione",
+    ("C", "-1.01"): "Dehydro",
+    ("Q", "-17.03"): "Gln->pyro-Glu",
+    ("E", "-18.01"): "Glu->pyro-Glu",
+    ("N", "+0.98"): "Deamidated",
+    ("Q", "+0.98"): "Deamidated",
+    ("W", "+3.99"): "Trp->Kynurenin",
+    ("W", "+19.99"): "Trp->Hydroxykynurenin",
+}
+
+_LANNAN_2025_PEAKS_MOD_RE = re.compile(r"([A-Z])\(([^)]+)\)")
+_LANNAN_2025_ALLELE_RE = re.compile(r"_D(\d{2})(\d{2})(?:-[A-Za-z0-9]+)?_")
+_LANNAN_2025_DONOR_RE = re.compile(r"_(\d{5})_")
+_LANNAN_2025_BOCO_DOSE_RE = re.compile(r"bococizumab-(\d+)_", re.IGNORECASE)
+_LANNAN_2025_SPIKEIN_PEPTIDES: frozenset[str] = frozenset({"DRVYIHPFHL"})
+_LANNAN_2025_CANONICAL_AAS: frozenset[str] = frozenset("ACDEFGHIKLMNPQRSTVWY")
+
+# Verified 4-digit donor HLA Class II typing from PMC12365056 Supplementary Table 3 (MOESM2_ESM.pdf).
+_LANNAN_2025_MDDC_DONOR_HLA: dict[str, dict[str, tuple[str, ...]]] = {
+    "64980": {
+        "drb": ("DRB1*03:01", "DRB3*01:01"),
+        "dqa1": ("DQA1*05:01",),
+        "dqb1": ("DQB1*02:01",),
+        "dpa1": ("DPA1*02:01",),
+        "dpb1": ("DPB1*01:01",),
+    },
+    "64983": {
+        "drb": ("DRB1*01:01", "DRB1*04:01", "DRB4*01:03"),
+        "dqa1": ("DQA1*01:01", "DQA1*03:03"),
+        "dqb1": ("DQB1*03:01", "DQB1*05:01"),
+        "dpa1": ("DPA1*01:03",),
+        "dpb1": ("DPB1*03:01", "DPB1*04:01"),
+    },
+    "64985": {
+        "drb": ("DRB1*07:01", "DRB1*15:01", "DRB4*01:01", "DRB5*01:01"),
+        "dqa1": ("DQA1*01:02", "DQA1*02:01"),
+        "dqb1": ("DQB1*02:02", "DQB1*06:02"),
+        "dpa1": ("DPA1*01:03", "DPA1*02:01"),
+        "dpb1": ("DPB1*03:01", "DPB1*11:01"),
+    },
+    "64987": {
+        "drb": ("DRB1*07:01", "DRB1*08:01", "DRB4*01:03"),
+        "dqa1": ("DQA1*02:01", "DQA1*04:01"),
+        "dqb1": ("DQB1*02:02", "DQB1*04:02"),
+        "dpa1": ("DPA1*01:03",),
+        "dpb1": ("DPB1*03:01", "DPB1*04:01"),
+    },
+    "82278": {
+        "drb": ("DRB1*04:07", "DRB1*15:01", "DRB4*01:03", "DRB5*01:01"),
+        "dqa1": ("DQA1*01:02", "DQA1*03:03"),
+        "dqb1": ("DQB1*03:01", "DQB1*06:02"),
+        "dpa1": ("DPA1*01:03",),
+        "dpb1": ("DPB1*02:01", "DPB1*04:01"),
+    },
+    "82280": {
+        "drb": ("DRB1*04:01", "DRB1*11:01", "DRB3*02:02", "DRB4*01:03"),
+        "dqa1": ("DQA1*03:01", "DQA1*05:05"),
+        "dqb1": ("DQB1*03:01", "DQB1*03:02"),
+        "dpa1": ("DPA1*01:03",),
+        "dpb1": ("DPB1*04:01", "DPB1*06:01"),
+    },
+    "82282": {
+        "drb": ("DRB1*13:01", "DRB1*13:02", "DRB3*01:01", "DRB3*03:01"),
+        "dqa1": ("DQA1*01:02", "DQA1*01:03"),
+        "dqb1": ("DQB1*06:03", "DQB1*06:04"),
+        "dpa1": ("DPA1*01:03",),
+        "dpb1": ("DPB1*03:01", "DPB1*04:01"),
+    },
+    "82284": {
+        "drb": ("DRB1*04:04", "DRB1*11:04", "DRB3*02:02", "DRB4*01:03"),
+        "dqa1": ("DQA1*03:01", "DQA1*05:05"),
+        "dqb1": ("DQB1*03:01", "DQB1*03:02"),
+        "dpa1": ("DPA1*01:03", "DPA1*02:01"),
+        "dpb1": ("DPB1*04:01", "DPB1*13:01"),
+    },
+    "91097": {
+        "drb": ("DRB1*07:01", "DRB1*15:01", "DRB4*01:03", "DRB5*01:01"),
+        "dqa1": ("DQA1*01:02", "DQA1*02:01"),
+        "dqb1": ("DQB1*02:02", "DQB1*06:02"),
+        "dpa1": ("DPA1*01:03",),
+        "dpb1": ("DPB1*04:01", "DPB1*04:02"),
+    },
+    "91368": {
+        "drb": ("DRB1*01:01", "DRB1*03:01", "DRB3*01:01"),
+        "dqa1": ("DQA1*01:01", "DQA1*05:01"),
+        "dqb1": ("DQB1*02:01", "DQB1*05:01"),
+        "dpa1": ("DPA1*01:03",),
+        "dpb1": ("DPB1*04:01", "DPB1*04:02"),
+    },
+}
+
+
+def _lannan_donor_allele_set(donor_id: str, *, pan_hla_ii: bool) -> str:
+    typing = _LANNAN_2025_MDDC_DONOR_HLA.get(donor_id)
+    if not typing:
+        return ""
+    alleles: list[str] = [f"HLA-DRA*01:01/{drb}" for drb in typing["drb"]]
+    if pan_hla_ii:
+        for dqa in typing["dqa1"]:
+            for dqb in typing["dqb1"]:
+                alleles.append(f"HLA-{dqa}/{dqb}")
+        for dpa in typing["dpa1"]:
+            for dpb in typing["dpb1"]:
+                alleles.append(f"HLA-{dpa}/{dpb}")
+    return ";".join(alleles)
+
+
+def _lannan_peaks_peptide_to_proforma(raw_pep: str) -> tuple[str, str]:
+    """Strip PEAKS flanking residues and map verified variable PTMs to ProForma 2.0."""
+    s = str(raw_pep or "").strip()
+    if len(s) >= 2 and s[1] == ".":
+        s = s[2:]
+    if len(s) >= 2 and s[-2] == ".":
+        s = s[:-2]
+    if not s:
+        return "", ""
+
+    def _repl(match: re.Match[str]) -> str:
+        aa, delta = match.group(1), match.group(2).strip()
+        name = _LANNAN_2025_PEAKS_MOD_MAP.get((aa, delta))
+        return f"{aa}[{name}]" if name else f"{aa}[{delta}]"
+
+    proforma = _LANNAN_2025_PEAKS_MOD_RE.sub(_repl, s)
+    bare = _NON_AA_RE.sub("", _LANNAN_2025_PEAKS_MOD_RE.sub(r"\1", s).upper())
+    return bare, proforma
+
+
+def _lannan_infer_test_article(fname: str, run_id: str) -> tuple[str, str]:
+    """Return ``(test_article_slug, dose_ug_ml_or_empty)`` for a Lannan 2025 run."""
+    low = run_id.lower()
+    m_dose = _LANNAN_2025_BOCO_DOSE_RE.search(run_id)
+    if m_dose:
+        return "bococizumab", m_dose.group(1)
+    if "3015014" in low or "frovocimab" in low:
+        return "frovocimab", ""
+    if "alirocumab" in low:
+        return "alirocumab", ""
+    if "bococizumab" in low:
+        return "bococizumab", ""
+    if "evolocumab" in low:
+        return "evolocumab", ""
+    if "adalimumab" in low:
+        return "adalimumab", ""
+    if "golimumab" in low:
+        return "golimumab", ""
+    if "atr-107" in low or "atr107" in fname.lower() or "il21r" in low or "il-21r" in low:
+        return "atr107", ""
+    return "unspecified", ""
+
+
+def _lannan_accession_priority(acc: str, is_top: bool) -> tuple[int, int, str]:
+    acc_s = str(acc or "").strip()
+    top_rank = 0 if is_top else 1
+    up = acc_s.upper()
+    if up.endswith("_HUMAN") or (
+        "|" not in acc_s and not up.endswith(("_BOVIN", "_MOUSE", "_RABIT", "_CAPHI"))
+    ):
+        sp_rank = 0
+    elif up.endswith("_BOVIN"):
+        sp_rank = 2
+    else:
+        sp_rank = 1
+    return (top_rank, sp_rank, acc_s)
+
+
+def parse_lannan_2025_monoallelic_hladr(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Lannan & Siegel 2025 (PMID 40830406 / MSV000094594) PEAKS HLA-II CSVs (#1717)."""
+    root = Path(source_dir)
+    csv_files = sorted(
+        p for p in root.glob("*.csv") if p.is_file() and "protein-peptides" in p.name.lower()
+    )
+    if not csv_files:
+        raise FileNotFoundError(f"No Lannan 2025 PEAKS protein-peptides CSVs found under {root}")
+
+    reg = load_quantitative_ms_registry().get("lannan_2025_monoallelic_hladr", {})
+    pmid = int(reg.get("pmid", 40830406))
+    study_label = str(
+        reg.get("study_label")
+        or "Lannan & Siegel 2025 — 15 monoallelic HLA-DRB1 Raji B-cell & matched donor moDC MAPPs (MSV000094594)"
+    )
+    conflict_note = str(reg.get("source_conflict_note") or "").strip()
+
+    parts: list[pd.DataFrame] = []
+    for csv_path in csv_files:
+        fname = csv_path.name
+        low_fn = fname.lower()
+        is_dc_dr = "dc-dr" in low_fn
+        is_dc_pan = "dc-pan" in low_fn
+        is_dc = is_dc_dr or is_dc_pan
+
+        df = pd.read_csv(csv_path, low_memory=False)
+        if df.empty or "Peptide" not in df.columns:
+            continue
+
+        area_cols = [c for c in df.columns if str(c).startswith("Area ")]
+        if not area_cols:
+            continue
+
+        # Strip flanking residues, convert PEAKS PTMs to ProForma 2.0, filter spike-ins / short seqs.
+        parsed_peps = [
+            _lannan_peaks_peptide_to_proforma(str(v))
+            for v in df["Peptide"].astype("string").fillna("").tolist()
+        ]
+        bare_list = [p[0] for p in parsed_peps]
+        pf_list = [p[1] for p in parsed_peps]
+        keep_mask = [
+            len(b) >= 7
+            and b not in _LANNAN_2025_SPIKEIN_PEPTIDES
+            and not bool(set(b) - _LANNAN_2025_CANONICAL_AAS)
+            for b in bare_list
+        ]
+        if not any(keep_mask):
+            continue
+
+        work = df.loc[keep_mask].copy().reset_index(drop=True)
+        work["_bare_pep"] = [b for b, ok in zip(bare_list, keep_mask, strict=True) if ok]
+        work["_proforma"] = [pf for pf, ok in zip(pf_list, keep_mask, strict=True) if ok]
+
+        # Deduplicate PEAKS homolog protein-group rows by exact modified peptide sequence:
+        # prioritize Top=True and human/test-article accessions, join all distinct parent accessions.
+        acc_vals = (
+            work["Accession"].astype("string").fillna("").tolist()
+            if "Accession" in work.columns
+            else [""] * len(work)
+        )
+        top_vals = (
+            work["Top"].astype("string").fillna("").str.lower().eq("true").tolist()
+            if "Top" in work.columns
+            else [False] * len(work)
+        )
+        work["_prio"] = [
+            _lannan_accession_priority(a, t) for a, t in zip(acc_vals, top_vals, strict=True)
+        ]
+        work = work.sort_values("_prio", kind="mergesort").reset_index(drop=True)
+
+        # Build deduplicated parent accession map per modified peptide sequence.
+        parent_map: dict[str, list[str]] = {}
+        for pf_key, acc_raw in zip(
+            work["_proforma"].tolist(),
+            work["Accession"].astype("string").fillna("").tolist()
+            if "Accession" in work.columns
+            else [""] * len(work),
+            strict=True,
+        ):
+            acc_s = str(acc_raw).strip()
+            bucket = parent_map.setdefault(pf_key, [])
+            if acc_s and acc_s not in bucket:
+                bucket.append(acc_s)
+
+        dedup = work.drop_duplicates(subset=["_proforma"], keep="first").reset_index(drop=True)
+        dedup_bare = dedup["_bare_pep"].astype("string").tolist()
+        dedup_pf = dedup["_proforma"].astype("string").tolist()
+        dedup_mods = [pf if "[" in pf else "" for pf in dedup_pf]
+        dedup_parents = [";".join(parent_map.get(pf, [])) for pf in dedup_pf]
+        src_stems = (
+            dedup["Source File"]
+            .astype("string")
+            .fillna("")
+            .str.strip()
+            .str.replace(r"\.raw$", "", regex=True)
+            .tolist()
+            if "Source File" in dedup.columns
+            else [""] * len(dedup)
+        )
+        rt_arr = (
+            pd.to_numeric(dedup["RT"], errors="coerce").to_numpy(dtype="float64")
+            if "RT" in dedup.columns
+            else np.full(len(dedup), np.nan, dtype="float64")
+        )
+        z_arr = (
+            pd.to_numeric(dedup["z"], errors="coerce").to_numpy(dtype="float64")
+            if "z" in dedup.columns
+            else np.full(len(dedup), np.nan, dtype="float64")
+        )
+        cohort_slug = re.sub(r"[^a-z0-9]+", "_", csv_path.stem.lower()).strip("_")
+
+        for area_col in area_cols:
+            run_id = str(area_col)[5:].strip()
+            spec_col = f"#Spec {run_id}"
+            area_vals = pd.to_numeric(dedup[area_col], errors="coerce").to_numpy(dtype="float64")
+            if spec_col in dedup.columns:
+                spec_vals = (
+                    pd.to_numeric(dedup[spec_col], errors="coerce")
+                    .fillna(0)
+                    .to_numpy(dtype="int64")
+                )
+            else:
+                spec_vals = np.zeros(len(dedup), dtype="int64")
+
+            has_area = np.isfinite(area_vals) & (area_vals > 0.0)
+            has_spec = spec_vals > 0
+            keep_idx = np.flatnonzero(has_area | has_spec)
+            if len(keep_idx) == 0:
+                continue
+
+            drug_slug, dose_ug_ml = _lannan_infer_test_article(fname, run_id)
+            if is_dc:
+                m_donor = _LANNAN_2025_DONOR_RE.search(run_id)
+                donor_id = m_donor.group(1) if m_donor else run_id
+                alleles = _lannan_donor_allele_set(donor_id, pan_hla_ii=is_dc_pan)
+                pool = "mddc_pan_hla_ii_elution" if is_dc_pan else "mddc_hla_dr_elution"
+                antibody = "Tu39" if is_dc_pan else "L243"
+                cell_line = ""
+                tissue = "Monocyte-derived dendritic cell"
+                mhc_construct = "native_endogenous"
+                ip_tag = "pan_hlaii" if is_dc_pan else "hladr"
+                cond_id = f"mddc_{donor_id}_{ip_tag}_{drug_slug}"
+                sample_lbl = f"moDC donor {donor_id} ({antibody}, {drug_slug})"
+                pert_target = drug_slug if drug_slug != "unspecified" else ""
+                pert_mode = "drug" if pert_target else "none"
+            else:
+                m_al = _LANNAN_2025_ALLELE_RE.search(run_id)
+                if not m_al:
+                    continue
+                aa, bb = m_al.group(1), m_al.group(2)
+                alleles = f"HLA-DRA*01:01/DRB1*{aa}:{bb}"
+                pool = "hla_class_ii_elution"
+                antibody = "L243"
+                cell_line = "Raji"
+                tissue = "B-cell"
+                mhc_construct = "mhc_transfectant"
+                dose_suffix = f"_{dose_ug_ml}ugml" if dose_ug_ml else ""
+                cond_id = f"raji_17g10_drb1_{aa}_{bb}_{drug_slug}{dose_suffix}"
+                dose_lbl = f" {dose_ug_ml} ug/mL" if dose_ug_ml else ""
+                sample_lbl = f"Raji-17g10 HLA-DRB1*{aa}:{bb} ({drug_slug}{dose_lbl})"
+                pert_target = drug_slug if drug_slug != "unspecified" else ""
+                pert_mode = "drug" if pert_target else "none"
+
+            sample_id_val = f"lannan2025:{cohort_slug}:{run_id}"
+            idx_list = keep_idx.tolist()
+            n_keep = len(idx_list)
+            row_idx = pd.Series(np.arange(1, n_keep + 1), dtype="string")
+
+            out_area = [float(area_vals[k]) if has_area[k] else np.nan for k in idx_list]
+            out_raw = [f"{area_vals[k]:.6g}" if has_area[k] else "" for k in idx_list]
+            out_status = ["observed" if has_area[k] else "missing" for k in idx_list]
+            out_ev = ["msms" if has_spec[k] else "match_between_runs" for k in idx_list]
+            out_qev = ["msms_direct" if has_spec[k] else "mbr_transfer" for k in idx_list]
+            out_mbr = [bool(not has_spec[k]) for k in idx_list]
+            out_psms = [int(spec_vals[k]) if has_spec[k] else pd.NA for k in idx_list]
+            out_rt = [
+                float(rt_arr[k]) if src_stems[k] == run_id and np.isfinite(rt_arr[k]) else np.nan
+                for k in idx_list
+            ]
+            out_z = [
+                str(round(float(z_arr[k])))
+                if src_stems[k] == run_id and np.isfinite(z_arr[k]) and z_arr[k] >= 1
+                else ""
+                for k in idx_list
+            ]
+
+            parts.append(
+                pd.DataFrame(
+                    {
+                        "measurement_id": f"qms:lannan2025:{cohort_slug}:{run_id}:" + row_idx,
+                        "dataset_id": "lannan_2025_monoallelic_hladr",
+                        "pmid": pmid,
+                        "study_label": study_label,
+                        "source_accession": "MSV000094594;PMC12365056",
+                        "source_record_id": f"{fname}:{run_id}:" + row_idx,
+                        "source_file": fname,
+                        "source_locator": f"file={fname};col={area_col}",
+                        "sample_id": sample_id_val,
+                        "sample_label": sample_lbl,
+                        "condition_id": cond_id,
+                        "control_condition_id": "",
+                        "biological_replicate": "",
+                        "technical_replicate": "",
+                        "run_id": run_id,
+                        "organism_name": "Homo sapiens",
+                        "source_organism": "Homo sapiens",
+                        "mhc_species": "Homo sapiens",
+                        "cell_line_name": cell_line,
+                        "source_tissue": tissue,
+                        "mhc_class": "II",
+                        "mhc_allele_set": alleles,
+                        "mhc_construct": mhc_construct,
+                        "measured_pool": pool,
+                        "quantification_method": "DDA_PEAKS_MS1_area",
+                        "peptide": [dedup_bare[k] for k in idx_list],
+                        "peptide_modifications_raw": [dedup_mods[k] for k in idx_list],
+                        "parent_protein_raw": [dedup_parents[k] for k in idx_list],
+                        "precursor_charge": out_z,
+                        "quantity_kind": "area",
+                        "quantitative_value": pd.Series(out_area, dtype="float64"),
+                        "quantitative_raw": pd.Series(out_raw, dtype="string"),
+                        "value_status": pd.Series(out_status, dtype="string"),
+                        "measurement_unit": "peak_area",
+                        "quantity_scale": "raw",
+                        "normalization_method": "",
+                        "eligibility_status": "admitted",
+                        "source_conflict_note": conflict_note,
+                        "ip_antibody": antibody,
+                        "instrument": "Orbitrap Fusion Lumos",
+                        "fragmentation": "EThcD",
+                        "acquisition_mode": "DDA",
+                        "alkylation_state": "open_cysteinylation",
+                        "fdr_tier": "strict_le_1pct",
+                        "prep_protocol": "acid_elution_ip",
+                        "search_engine": "PEAKS Online X v1.5",
+                        "processing_pathway": "endogenous_whole_cell",
+                        "perturbation_target": pert_target,
+                        "perturbation_mode": pert_mode,
+                        "quantification_level": "peptide",
+                        "is_imputed": pd.Series(False, index=range(n_keep), dtype="boolean"),
+                        "is_match_between_runs": pd.Series(out_mbr, dtype="boolean"),
+                        "ms_id_evidence": pd.Series(out_ev, dtype="string"),
+                        "n_supporting_psms": pd.Series(out_psms, dtype="Int64"),
+                        "retention_time_min": pd.Series(out_rt, dtype="float64"),
+                        "quant_metric": "ms1_area",
+                        "quant_evidence_type": pd.Series(out_qev, dtype="string"),
+                    }
+                )
+            )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
 def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered quantitative MS study from verified source files."""
     src = Path(source_dir)
@@ -12093,6 +12521,9 @@ def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> p
 
     if dataset_id == "hofer_2023_tofims_pasef":
         return parse_hofer_2023_tofims_pasef(src)
+
+    if dataset_id == "lannan_2025_monoallelic_hladr":
+        return parse_lannan_2025_monoallelic_hladr(src)
 
     raise ValueError(
         f"No quantitative MS ingestion adapter registered for dataset_id={dataset_id!r}"

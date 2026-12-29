@@ -1121,7 +1121,7 @@ class _TrainingSetOverlapIndex:
         self,
         binding_path: Path | None,
         *,
-        source_paths: Mapping[str, Path | None] | None = None,
+        source_paths: Mapping[str, Path | Sequence[Path] | None] | None = None,
         registry: Mapping[str, Mapping[str, Any]] | None = None,
     ) -> None:
         reg = dict(registry) if registry is not None else load_training_set_overlap_registry()
@@ -1134,7 +1134,18 @@ class _TrainingSetOverlapIndex:
         all_names = sorted(set(reg) | set(resolved_paths))
         for flag_name in all_names:
             spec = reg.get(flag_name, {})
-            path = resolved_paths.get(flag_name)
+            raw_path_spec = resolved_paths.get(flag_name)
+            path_list: list[Path] = []
+            if isinstance(raw_path_spec, Path):
+                if raw_path_spec.is_file():
+                    path_list.append(raw_path_spec)
+            elif isinstance(raw_path_spec, Sequence) and not isinstance(
+                raw_path_spec, (str, bytes)
+            ):
+                for item in raw_path_spec:
+                    p = Path(item)
+                    if p.is_file():
+                        path_list.append(p)
             parser = str(spec.get("parser") or "tabular_positive_if_labeled")
             members = spec.get("members")
             member_seq = (
@@ -1148,18 +1159,25 @@ class _TrainingSetOverlapIndex:
                 "n_unique_peptides": 0,
                 "path": None,
             }
-            if path is not None and path.is_file():
+            loaded_paths: list[str] = []
+            union_peps: set[str] = set()
+            for p in path_list:
                 peps = _load_training_set_peptides(
-                    path,
+                    p,
                     parser=parser,
                     members=member_seq,
                     required_mhc_class=str(spec.get("mhc_class") or "") or None,
                 )
                 if peps:
-                    sets[flag_name].update(peps)
-                    entry["status"] = "loaded"
-                    entry["n_unique_peptides"] = len(peps)
-                    entry["path"] = str(path)
+                    union_peps.update(peps)
+                    loaded_paths.append(str(p))
+            if union_peps:
+                sets[flag_name].update(union_peps)
+                entry["status"] = "loaded"
+                entry["n_unique_peptides"] = len(union_peps)
+                entry["path"] = (
+                    loaded_paths[0] if len(loaded_paths) == 1 else ";".join(loaded_paths)
+                )
             source_manifest[flag_name] = entry
 
         # 2. Bundle fallback for kim2014 / netmhcstabpan_1_0 / netmhciipan_4_3 (and any custom
@@ -3724,6 +3742,7 @@ def _stream_quantitative_ms(
         pools = _df_str_col(df, "measured_pool")
         asets = _df_str_col(df, "mhc_allele_set")
         mclss = _df_str_col(df, "mhc_class")
+        mcons = _df_str_col(df, "mhc_construct")
         peps = [p.strip().upper() for p in _df_str_col(df, "peptide")]
         pf_existing = _df_str_col(df, "peptide_proforma")
         mods_raw = (
@@ -3925,10 +3944,19 @@ def _stream_quantitative_ms(
                 matched_row = (
                     samples.row(matched_bundle_sid) if matched_bundle_sid is not None else None
                 )
+                q_is_mono_construct = mcons[i].strip().lower() in {
+                    "mhc_transfectant",
+                    "soluble_mhc",
+                    "single_chain_trimer",
+                }
                 is_mono_q = (
-                    bool(matched_row["is_monoallelic"])
-                    if (matched_row is not None and not is_bulk)
-                    else False
+                    False
+                    if is_bulk
+                    else (
+                        bool(matched_row["is_monoallelic"])
+                        if matched_row is not None
+                        else (len(mids) == 1 and q_is_mono_construct)
+                    )
                 )
                 has_pred_q = (
                     bool(matched_row["has_predicted_restriction"])
@@ -3988,7 +4016,7 @@ def _stream_quantitative_ms(
                 )
 
                 q_cyto = str(matched_row["cytokines"]) if matched_row is not None else ""
-                q_is_perturbed = any(
+                q_is_perturbed = q_is_mono_construct or any(
                     _is_active_perturbation(val) for val in (perts[i], pmodes[i], abs_m[i], q_cyto)
                 )
                 if (
@@ -7282,21 +7310,39 @@ def build_v2_release(
         resolved_structural = Path(structural_registers_path)
 
     overlap_registry = load_training_set_overlap_registry()
-    resolved_overlap_paths: dict[str, Path | None] = {}
+    resolved_overlap_paths: dict[str, Path | Sequence[Path] | None] = {}
     if bundle_dir is None:
         ddir = _downloads.data_dir()
+
+        def _resolve_one_overlap(ds_key_raw: Any, rel_fname_raw: Any) -> Path | None:
+            cand_p: Path | None = None
+            if ds_key_raw:
+                cand_p = _registered_asset_path(str(ds_key_raw))
+            if cand_p is None and rel_fname_raw:
+                c = ddir / str(rel_fname_raw)
+                if c.is_file():
+                    cand_p = c
+            return cand_p
+
         for flag_name, spec in overlap_registry.items():
-            cand_path: Path | None = None
-            ds_key = spec.get("dataset_key")
-            if ds_key:
-                cand_path = _registered_asset_path(str(ds_key))
-            if cand_path is None:
-                rel_fname = spec.get("filename")
-                if rel_fname:
-                    cand = ddir / str(rel_fname)
-                    if cand.is_file():
-                        cand_path = cand
-            resolved_overlap_paths[flag_name] = cand_path
+            found_paths: list[Path] = []
+            primary_p = _resolve_one_overlap(spec.get("dataset_key"), spec.get("filename"))
+            if primary_p is not None:
+                found_paths.append(primary_p)
+            extra = spec.get("additional_sources")
+            if isinstance(extra, list):
+                for item in extra:
+                    if not isinstance(item, Mapping):
+                        continue
+                    extra_p = _resolve_one_overlap(item.get("dataset_key"), item.get("filename"))
+                    if extra_p is not None and extra_p not in found_paths:
+                        found_paths.append(extra_p)
+            if not found_paths:
+                resolved_overlap_paths[flag_name] = None
+            elif len(found_paths) == 1:
+                resolved_overlap_paths[flag_name] = found_paths[0]
+            else:
+                resolved_overlap_paths[flag_name] = tuple(found_paths)
     if hlapollo_path is not None:
         resolved_overlap_paths["hlapollo"] = Path(hlapollo_path)
     if mhcprime_path is not None:

@@ -811,8 +811,10 @@ studies:
     source_tissue: "T-ALL"
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
-    instrument: "Q Exactive"
+    instrument: "Q Exactive HF-X"
+    fragmentation: "HCD"
     acquisition_mode: "DDA"
+    alkylation_state: "unalkylated"
     prep_protocol: "acid_elution_ip"
     ip_antibody: "W6/32"
     search_engine: "MaxQuant"
@@ -3539,3 +3541,108 @@ studies:
       PEAKS Studio 10.6 at 1% FDR; Orbitrap control files strictly excluded). Precursor charge is
       reconstructed exactly from Mass / (m/z - H+) and ion_mobility_inv_k0 is the midpoint of the
       measured 1/k0 Range anchored to each row's Source File and Fraction (#1712).
+
+  - dataset_id: lannan_2025_monoallelic_hladr
+    pmid: 40830406
+    study_label: "Lannan & Siegel 2025 — 15 monoallelic HLA-DRB1 Raji B-cell & matched donor moDC MAPPs (MSV000094594)"
+    source_adapter: lannan_2025_monoallelic_hladr
+    ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "Raji"
+    source_tissue: "B-cell"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Fusion Lumos"
+    fragmentation: "EThcD"
+    acquisition_mode: "DDA"
+    alkylation_state: "open_cysteinylation"
+    fdr_tier: "strict_le_1pct"
+    ms1_resolution_tier: "high_res"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "L243"
+    search_engine: "PEAKS Online X v1.5"
+    pool_overrides:
+      mddc_hla_dr_elution:
+        mhc_construct: "native_endogenous"
+        cell_line_name: ""
+        source_tissue: "Monocyte-derived dendritic cell"
+        ip_antibody: "L243"
+      mddc_pan_hla_ii_elution:
+        mhc_construct: "native_endogenous"
+        cell_line_name: ""
+        source_tissue: "Monocyte-derived dendritic cell"
+        ip_antibody: "Tu39"
+    source_accessions:
+      - MSV000094594
+      - PMC12365056
+    organism_name: "Homo sapiens"
+    mhc_class: "II"
+    quantification_method: "DDA_PEAKS_MS1_area"
+    measured_pools:
+      - hla_class_ii_elution
+      - mddc_hla_dr_elution
+      - mddc_pan_hla_ii_elution
+    quantity_kinds:
+      - area
+    measurement_units:
+      - peak_area
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc0_1_0_public_massive_deposit"
+    source_assets:
+      - filename: "ATR107-BC-DR_peaks_ptm.protein-peptides.csv"
+        role: "monoallelic_raji_hladr_atr107"
+        url: "ftps://massive-ftp.ucsd.edu/v07/MSV000094594/search/ATR107-BC-DR_peaks_ptm.protein-peptides.csv"
+        sha256: "09a8f66af91f3fb990389a5ad2e9d213fef934c1e748ee4f8a1f043fccf2de50"
+        size_bytes: 10921600
+      - filename: "PCSK9_peaks_ptm.protein-peptides.csv"
+        role: "monoallelic_raji_hladr_pcsk9_mabs"
+        url: "ftps://massive-ftp.ucsd.edu/v07/MSV000094594/search/PCSK9_peaks_ptm.protein-peptides.csv"
+        sha256: "60cbf2ded217c680e0ac41666ffebee01a4aa0b5c8dc7e371c5a19899cc013e0"
+        size_bytes: 31290487
+      - filename: "adalimumab_peaks_ptm.protein-peptides.csv"
+        role: "monoallelic_raji_hladr_adalimumab"
+        url: "ftps://massive-ftp.ucsd.edu/v07/MSV000094594/search/adalimumab_peaks_ptm.protein-peptides.csv"
+        sha256: "a9ee153e30eeb7e99fd405fe0f4dff279f32ef5a75e28543f74846a74ff9a429"
+        size_bytes: 9517641
+      - filename: "golimumab_peaks_ptm.protein-peptides.csv"
+        role: "monoallelic_raji_hladr_golimumab"
+        url: "ftps://massive-ftp.ucsd.edu/v07/MSV000094594/search/golimumab_peaks_ptm.protein-peptides.csv"
+        sha256: "f77ef24e5978d1d8848b22dc0cfb9f83bfea5301405d5ea3f37c4fbd10966592"
+        size_bytes: 4118805
+      - filename: "Boco-titration_peaks_ptm.protein-peptides.csv"
+        role: "monoallelic_raji_hladr_bococizumab_titration"
+        url: "ftps://massive-ftp.ucsd.edu/v07/MSV000094594/search/Boco-titration_peaks_ptm.protein-peptides.csv"
+        sha256: "f43e9b4edd8e8ffdfd67ed85f0e7187fabbb4086d8b24ccfe4b7219131151cac"
+        size_bytes: 5209300
+      - filename: "ATR107-DC-DR_peaks_ptm.protein-peptides.csv"
+        role: "mddc_hla_dr_atr107"
+        url: "ftps://massive-ftp.ucsd.edu/v07/MSV000094594/search/ATR107-DC-DR_peaks_ptm.protein-peptides.csv"
+        sha256: "2d27c709425cd58c7f6d41cc8fd10d14e0df43a52f29db6206efd12c1de7a4f7"
+        size_bytes: 4177859
+      - filename: "ATR107-DC-pan_peaks_ptm.protein-peptides.csv"
+        role: "mddc_pan_hla_ii_atr107"
+        url: "ftps://massive-ftp.ucsd.edu/v07/MSV000094594/search/ATR107-DC-pan_peaks_ptm.protein-peptides.csv"
+        sha256: "df1fe231278c89c452c0f6a0e38a632f4f7f9b5fba25c3b7741ad042b69126a4"
+        size_bytes: 5796657
+    source_conflict_note: >
+      PEAKS protein-peptides.csv exports repeat identical modified peptide rows once per matching
+      protein accession (e.g. UniProt HUMAN + BOVIN homologs); rows are deduplicated per exact
+      modified peptide sequence (prioritizing Top=True and human/test-article accessions while
+      preserving all parent accessions). Filter-passivation spike-in angiotensin I (DRVYIHPFHL)
+      is excluded. Per PMC12365056 Supplementary Fig. 1, Raji clone 1E6 disrupts endogenous
+      HLA-DRB1*03:01, DRB1*10:01, and DRB3*02:02, making L243 IPs strictly monoallelic HLA-DRB1.
+    notes: >
+      Lannan, Siegel et al., Communications Biology 2025 (PMID 40830406, PMC12365056,
+      doi:10.1038/s42003-025-08692-7, MassIVE MSV000094594 CC0 1.0). Post-NetMHCIIpan-4.3
+      monoallelic HLA-DRB1 panel in universal-BCR Raji-1E6/17g10 B cells across 15 HLA-DRB1
+      allotypes (01:01, 03:01, 04:01, 04:04, 04:05, 07:01, 08:01, 08:03, 09:01, 11:01, 12:01,
+      13:01, 13:02, 15:01, 15:02) dosed with 7 therapeutic mAbs (ATR-107, adalimumab, golimumab,
+      alirocumab, bococizumab + 1/10/100 ug/mL titration, evolocumab, frovocimab/LY3015014),
+      plus 10 matched 4-digit genotyped healthy human moDC donors (L243 vs Tu39) with Orbitrap
+      Fusion Lumos EThcD MS1 peak areas, RT, spectral counts, and open cysteine PTMs (#1717).
