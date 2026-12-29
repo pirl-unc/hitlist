@@ -603,6 +603,7 @@ EXPRESSION_BACKEND_VALUES: frozenset[str] = frozenset(
         "study_rnaseq",
         "depmap_rna",
         "packaged_rnaseq",
+        "hpa_cell_line",
         "encode_rnaseq",
         "gtex_rnaseq",
         "hpa_tissue",
@@ -619,6 +620,7 @@ HUMAN_ONLY_EXPRESSION_BACKENDS: frozenset[str] = frozenset(
     {
         "depmap_rna",
         "packaged_rnaseq",
+        "hpa_cell_line",
         "encode_rnaseq",
         "gtex_rnaseq",
         "hpa_tissue",

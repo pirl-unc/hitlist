@@ -28,7 +28,7 @@ _EXPECTED_EXCLUDED = {
     "ccle_nusinow_2020.csv.gz",
     "chong_2018_pxd006939.csv.gz",
     "gloger_2016_melanoma_lines.csv.gz",
-    "gm12878_encode_rnaseq_tpm.csv.gz",
+    "gm12878_encode_encsr000aef_gene_tpm.csv.gz",
     "gomez_zepeda_2024_hela.csv",
     "gomez_zepeda_2024_jy.csv",
     "gomez_zepeda_2024_plasma.csv",
@@ -464,7 +464,7 @@ def test_line_expression_union_fetches_externalized_csvs(monkeypatch, tmp_path):
     """#1788: _load_packaged_union resolves missing TPM CSVs via packaged_or_fetched."""
     from hitlist import line_expression as le
 
-    fetched_csv = tmp_path / "gm12878_encode_rnaseq_tpm.csv.gz"
+    fetched_csv = tmp_path / "gm12878_encode_encsr000aef_gene_tpm.csv.gz"
     import gzip
 
     with gzip.open(fetched_csv, "wt", encoding="utf-8") as fh:
@@ -485,7 +485,7 @@ def test_line_expression_union_fetches_externalized_csvs(monkeypatch, tmp_path):
     monkeypatch.setattr(downloads, "fetch_data_asset", fake_fetch)
 
     df = le._load_packaged_union()
-    assert calls == ["gm12878_encode_rnaseq_tpm.csv.gz"]
+    assert calls == ["gm12878_encode_encsr000aef_gene_tpm.csv.gz"]
     assert len(df) == 1
     assert df["gene_name"].tolist() == ["GENE1"]
 

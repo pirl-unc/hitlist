@@ -33,12 +33,12 @@ assets:
     sha256: 4be89264a9aa55cfc966a4c51fde4d6b083931586fd4254ff93ae4be38850ca6
     size_bytes: 503404
     bundled: false
-    source: 'SRP142649 parental C1R poly(A)+ RNA-seq (PMID:30479382, kallisto Ensembl 110)'
-  - filename: gm12878_encode_rnaseq_tpm.csv.gz
-    sha256: b3d605f3426d283ecf166bd6a38006dc40d4d3aa9c4050c40f7f2101ff60d8ab
-    size_bytes: 271557
+    source: 'SRP142649 parental C1R poly(A)+ RNA-seq (BioProject:PRJNA453631, kallisto Ensembl 110)'
+  - filename: gm12878_encode_encsr000aef_gene_tpm.csv.gz
+    sha256: 9c5c7635b6249f5db50d456f513d7c7a91896a3084b556abb7576c04b81dc214
+    size_bytes: 558728
     bundled: false
-    source: 'ENCODE GM12878 lymphoblastoid RNA-seq (TPM)'
+    source: 'ENCODE ENCSR000AEF whole-cell GM12878 poly(A)+ RNA-seq (RSEM GENCODE v29, n=2 reps)'
   - filename: hap1_depmap24q4_gene_tpm.csv.gz
     sha256: 9c91022631272fdd626369b03b848162da30062004295cc7249fc3140d149918
     size_bytes: 253816

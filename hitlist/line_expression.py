@@ -229,6 +229,12 @@ GTEX_V8_TISSUE_ALIASES: dict[str, str] = {
 #: Source ID for the Human Protein Atlas v24 40-tissue gene TPM matrix (#56).
 HPA_V24_TISSUE_SOURCE_ID = "HPA_v24_tissue_gene"
 
+#: Source ID for the Human Protein Atlas v24 human cell-line gene TPM matrix (#1818, #1821).
+HPA_V24_CELL_LINE_SOURCE_ID = "HPA_v24_cell_line_gene"
+
+#: Exact-name catalog covering all DepMap 24Q4 RNA-seq and non-DepMap HPA human cell lines.
+_CELL_LINE_CATALOG_FILE = "cell_line_catalog.yaml"
+
 #: Casefolded canonical tissue / lineage names → HPA v24 ``line_key`` (``HPA:<tissue>``).
 HPA_V24_TISSUE_ALIASES: dict[str, str] = {
     "appendix": "HPA:appendix",
@@ -407,7 +413,13 @@ def resolve_mouse_tissue_key(tissue_label: str | None) -> str | None:
 
 
 def load_expression_source_metadata() -> dict[str, dict]:
-    """Return structured pipeline/reference metadata keyed by ``source_id`` for v2 manifests (#1778)."""
+    """Return declarative pipeline/reference metadata keyed by ``source_id`` for v2 manifests (#1778, #1821).
+
+    Reads all RNA-seq pipeline/reference fields directly from
+    ``hitlist/data/line_expression/sources.yaml`` (with ``study_rnaseq.yaml``
+    fallback for study-level ``library_prep``) and bulk proteomics provenance
+    from ``hitlist/data/bulk_proteomics/sources.yaml``.
+    """
     study_by_id = {
         str(s.get("source_id") or ""): s for s in _load_study_rnaseq_yaml() if s.get("source_id")
     }
@@ -422,88 +434,16 @@ def load_expression_source_metadata() -> dict[str, dict]:
         quant = str(src.get("quantifier") or "").strip()
         study_extra = study_by_id.get(sid, {})
         lib_prep = str(
-            src.get("library_prep")
-            or study_extra.get("library_prep")
-            or ("polyA_bulk_rnaseq" if backend != "depmap_rna" else "polyA_unstranded_rnaseq")
+            src.get("library_prep") or study_extra.get("library_prep") or "polyA_bulk_rnaseq"
         )
-        # Infer genome_build / reference_annotation / denominator_scope accurately per source family.
-        if sid.startswith("DepMap_24Q4"):
-            genome_build = "GRCh38"
-            ref_annot = "GENCODE_v38"
-            denom = "protein_coding_only" if gran == "gene" else "full_transcriptome"
-            qtype = "ptpm" if gran == "gene" else "tpm"
-            strandedness = "unstranded"
-            agg = "single_default_profile"
-        elif sid.startswith("GTEx_v8"):
-            genome_build = "GRCh38"
-            ref_annot = "GENCODE_v26"
-            denom = "full_transcriptome"
-            qtype = "tpm"
-            strandedness = "unstranded"
-            agg = "donor_median_tpm"
-        elif sid.startswith("HPA_v24"):
-            genome_build = "GRCh38"
-            ref_annot = "Ensembl_109"
-            denom = "protein_coding_subset_of_full_tpm"
-            qtype = "tpm"
-            strandedness = "mixed"
-            agg = "tissue_mean_tpm"
-        elif sid.startswith("EBI_Mouse_"):
-            genome_build = "GRCm38"
-            ref_annot = "Ensembl_97_iRAP"
-            denom = "full_transcriptome"
-            qtype = "tpm"
-            strandedness = "unstranded"
-            agg = "group_median_tpm" if gran == "gene" else "single_run_tpm"
-        elif sid.startswith("EBI_Cattle_"):
-            genome_build = "ARS-UCD1.2"
-            ref_annot = "Ensembl_iRAP"
-            denom = "full_transcriptome"
-            qtype = "tpm"
-            strandedness = "unstranded"
-            agg = "group_median_tpm" if gran == "gene" else "single_run_tpm"
-        elif sid.startswith("EBI_Chicken_"):
-            genome_build = "GRCg6a"
-            ref_annot = "Ensembl_iRAP"
-            denom = "full_transcriptome"
-            qtype = "tpm"
-            strandedness = "unstranded"
-            agg = "group_median_tpm"
-        elif sid.startswith("EBI_Rat_"):
-            genome_build = "Rnor_6.0"
-            ref_annot = "Ensembl_iRAP"
-            denom = "full_transcriptome"
-            qtype = "tpm"
-            strandedness = "unstranded"
-            agg = "adult_sex_mean_median_tpm"
-        elif sid.startswith("EBI_Pig_"):
-            genome_build = "Sscrofa11.1"
-            ref_annot = "Ensembl_iRAP"
-            denom = "full_transcriptome"
-            qtype = "tpm"
-            strandedness = "unstranded"
-            agg = "adult_sex_mean_median_tpm" if gran == "gene" else "single_run_tpm"
-        elif sid == "GEO_GSE144373_Stopfer2020_gene":
-            genome_build = "GRCh38"
-            ref_annot = "Ensembl_95"
-            denom = "full_transcriptome"
-            qtype = "tpm"
-            strandedness = "stranded"
-            agg = "replicate_mean_linear_tpm"
-        elif sid in {"GEO_GSE131267_Sarkizova2020_gene", "GEO_GSE93315_Abelin2017_gene"}:
-            genome_build = "GRCh37"
-            ref_annot = "UCSC_hg19_knownGene_old6"
-            denom = "full_transcriptome"
-            qtype = "tpm"
-            strandedness = "unstranded"
-            agg = "replicate_mean_linear_tpm"
-        else:
-            genome_build = "GRCh38"
-            ref_annot = "Ensembl_110"
-            denom = "protein_coding_subset_of_full_tpm"
-            qtype = "tpm"
-            strandedness = "stranded" if "C1R" in sid or "721_221" in sid else "unstranded"
-            agg = "replicate_mean_linear_tpm"
+        qtype = str(src.get("quantity_type") or ("fpkm" if norm == "fpkm" else "tpm"))
+        denom = str(src.get("denominator_scope") or "full_transcriptome")
+        strandedness = str(src.get("strandedness") or "unknown")
+        genome_build = str(src.get("genome_build") or "unknown")
+        ref_annot = str(src.get("reference_annotation") or "unknown")
+        agg = str(src.get("aggregation") or "unknown")
+        quant_version = str(src.get("quantifier_version") or quant or "unknown")
+        zeros_retained = src.get("zeros_retained")
         out[sid] = {
             "species": str(src.get("species") or "Homo sapiens"),
             "backend": backend,
@@ -515,20 +455,33 @@ def load_expression_source_metadata() -> dict[str, dict]:
             "length_normalized": True,
             "denominator_scope": denom,
             "quantifier": quant or "unknown",
+            "quantifier_version": quant_version,
             "library_prep": lib_prep,
             "strandedness": strandedness,
             "genome_build": genome_build,
             "reference_annotation": ref_annot,
             "aggregation": agg,
+            "zeros_retained": zeros_retained,
             "pmid": src.get("pmid"),
             "reference": str(src.get("reference") or ""),
             "license": str(src.get("license") or ""),
         }
-    # Bulk proteomics baselines in expression.parquet
+    # Bulk proteomics baselines in expression.parquet (authoritative PMID/reference
+    # sourced from hitlist/data/bulk_proteomics/sources.yaml; #1821).
+    bulk_sources_by_id: dict[str, dict] = {}
+    bulk_yaml_path = Path(str(files("hitlist.data.bulk_proteomics") / "sources.yaml"))
+    if bulk_yaml_path.is_file():
+        bulk_doc = load_curation_yaml(bulk_yaml_path) or {}
+        for bs in bulk_doc.get("sources") or []:
+            bsid = str(bs.get("source_id") or "").strip()
+            if bsid:
+                bulk_sources_by_id[bsid] = bs
+
+    bj_meta = bulk_sources_by_id.get("Bekker-Jensen_2017", {})
     out.setdefault(
         "Bekker-Jensen_2017",
         {
-            "species": "Homo sapiens",
+            "species": str(bj_meta.get("species") or "Homo sapiens"),
             "backend": "bulk_protein",
             "modality": "bulk_protein",
             "biophysical_quantity": "protein_abundance",
@@ -538,20 +491,23 @@ def load_expression_source_metadata() -> dict[str, dict]:
             "length_normalized": False,
             "denominator_scope": "detected_proteome",
             "quantifier": "maxquant_lfq",
+            "quantifier_version": str(bj_meta.get("search_engine") or "MaxQuant 1.5.3.19"),
             "library_prep": "trypsin_high_ph_rp_46f",
             "strandedness": "na",
             "genome_build": "GRCh38",
             "reference_annotation": "UniProt_human",
             "aggregation": "deepest_trypsin_whole_cell_arm",
-            "pmid": 28434968,
-            "reference": "PMID:28434968",
+            "zeros_retained": False,
+            "pmid": bj_meta.get("pmid", 28601559),
+            "reference": str(bj_meta.get("reference") or "PMID:28601559"),
             "license": "CC BY 4.0",
         },
     )
+    ccle_meta = bulk_sources_by_id.get("CCLE_Nusinow_2020", {})
     out.setdefault(
         "CCLE_Nusinow_2020",
         {
-            "species": "Homo sapiens",
+            "species": str(ccle_meta.get("species") or "Homo sapiens"),
             "backend": "bulk_protein",
             "modality": "bulk_protein",
             "biophysical_quantity": "protein_abundance",
@@ -561,13 +517,15 @@ def load_expression_source_metadata() -> dict[str, dict]:
             "length_normalized": False,
             "denominator_scope": "detected_proteome",
             "quantifier": "tmt10plex_bridge_normalized",
+            "quantifier_version": str(ccle_meta.get("search_engine") or "COMET + Mascot"),
             "library_prep": "trypsin_basic_rp_12f",
             "strandedness": "na",
             "genome_build": "GRCh38",
             "reference_annotation": "UniProt_human",
             "aggregation": "line_protein_relative_abundance",
-            "pmid": 31978347,
-            "reference": "PMID:31978347",
+            "zeros_retained": False,
+            "pmid": ccle_meta.get("pmid", 31978347),
+            "reference": str(ccle_meta.get("reference") or "PMID:31978347"),
             "license": "CC BY 4.0",
         },
     )
@@ -665,10 +623,24 @@ def _load_study_rnaseq_yaml() -> list[dict]:
     return list(data.get("studies", []) or [])
 
 
+@lru_cache(maxsize=1)
+def _load_cell_line_catalog_yaml() -> list[dict]:
+    path = Path(str(files(_DATA_MODULE) / _CELL_LINE_CATALOG_FILE))
+    if not path.is_file():
+        return []
+    data = load_curation_yaml(path)
+    return list((data or {}).get("lines", []) or [])
+
+
 def load_line_expression_anchors() -> list[dict]:
     """Return the line-expression anchor registry (one dict per line)."""
     # Defensive copy so callers mutating the dicts never corrupt the cache.
     return [dict(entry) for entry in _load_anchors_yaml()]
+
+
+def load_cell_line_expression_catalog() -> list[dict]:
+    """Return exact-match cell-line expression catalog entries (DepMap 24Q4 + non-DepMap HPA) (#1818)."""
+    return [dict(entry) for entry in _load_cell_line_catalog_yaml()]
 
 
 def load_line_expression_sources() -> list[dict]:
@@ -682,13 +654,70 @@ def load_study_rnaseq_studies() -> list[dict]:
 
 
 @lru_cache(maxsize=1)
+def _cell_line_catalog_index() -> tuple[dict[str, dict], dict[str, dict]]:
+    """O(1) exact-name index over ``cell_line_catalog.yaml`` (never used for prose substring scans)."""
+    exact: dict[str, dict] = {}
+    compact_hits: dict[str, list[dict]] = {}
+    for entry in _load_cell_line_catalog_yaml():
+        key = str(entry.get("expression_key") or "").strip()
+        backend = str(entry.get("expression_backend") or "").strip()
+        if not key or not backend or backend == "none":
+            continue
+        tokens = [
+            str(entry.get("name") or "").strip(),
+            key,
+            *(str(a).strip() for a in (entry.get("aliases") or [])),
+        ]
+        seen_compact: set[str] = set()
+        for tok in tokens:
+            if not tok:
+                continue
+            low = tok.casefold()
+            exact.setdefault(low, entry)
+            comp = _compact_line_token(low)
+            if len(comp) >= 4 and not comp.isdigit() and comp not in seen_compact:
+                seen_compact.add(comp)
+                compact_hits.setdefault(comp, []).append(entry)
+    compact_unique = {k: v[0] for k, v in compact_hits.items() if len(v) == 1}
+    return exact, compact_unique
+
+
+def _lookup_catalog_entry_exact(label: str | None) -> tuple[dict, str] | None:
+    """Resolve an exact cell-line identifier against ``cell_line_catalog.yaml`` (#1818)."""
+    raw = str(label or "").strip()
+    if not raw:
+        return None
+    exact_idx, compact_idx = _cell_line_catalog_index()
+    # Try raw label and minimal cell-suffix stripping only (never arbitrary prose substrings).
+    candidates = [raw]
+    stripped_cells = re.sub(r"\s+cells?$", "", raw, flags=re.IGNORECASE).strip()
+    if stripped_cells and stripped_cells != raw:
+        candidates.append(stripped_cells)
+    no_paren = re.sub(r"\s*\([^)]*\)\s*$", "", stripped_cells or raw).strip()
+    if no_paren and no_paren not in candidates:
+        candidates.append(no_paren)
+    for cand in candidates:
+        low = cand.casefold()
+        hit = exact_idx.get(low)
+        if hit is not None:
+            return hit, cand
+    for cand in candidates:
+        comp = _compact_line_token(cand)
+        if comp:
+            hit = compact_idx.get(comp)
+            if hit is not None:
+                return hit, cand
+    return None
+
+
+@lru_cache(maxsize=1)
 def _alias_to_expression_key() -> dict[str, str]:
     """Casefolded alias / canonical-name → ``expression_key`` lookup.
 
     Used by the builder to harmonize external line identifiers (e.g. DepMap
-    ``StrippedCellLineName``) onto the stable keys the registry expects.
-    Entries with ``expression_backend == "none"`` are skipped — they carry no
-    data and shouldn't claim a ``line_key``.
+    ``StrippedCellLineName``, HPA cell-line names) onto the stable keys the
+    registry expects. Entries with ``expression_backend == "none"`` are
+    skipped — they carry no data and shouldn't claim a ``line_key``.
     """
     m: dict[str, str] = {}
     for entry in _load_anchors_yaml():
@@ -709,6 +738,25 @@ def _alias_to_expression_key() -> dict[str, str]:
             stripped = "".join(c for c in str(name) if c.isalnum()).casefold()
             if stripped:
                 m.setdefault(stripped, str(key))
+    # Extend with O(1) exact catalog lines (DepMap 24Q4 + non-DepMap HPA),
+    # never overriding curated anchor keys.
+    for entry in _load_cell_line_catalog_yaml():
+        key = str(entry.get("expression_key") or "").strip()
+        backend = str(entry.get("expression_backend") or "").strip()
+        if not key or not backend or backend == "none":
+            continue
+        for tok in (
+            str(entry.get("name") or "").strip(),
+            key,
+            *(str(a).strip() for a in (entry.get("aliases") or [])),
+        ):
+            if not tok:
+                continue
+            low = tok.casefold()
+            m.setdefault(low, key)
+            stripped = "".join(c for c in low if c.isalnum())
+            if len(stripped) >= 4 and not stripped.isdigit():
+                m.setdefault(stripped, key)
     return m
 
 
@@ -1058,11 +1106,19 @@ def _resolve_single_line_anchor(
         names = ", ".join(sorted({_reference_line(e) for e, _ in cell_hits}))
         return None, f"ambiguous multi-line cell_name ({names})"
 
-    # Unmatched cell_name: if it explicitly names a distinct registered cell
-    # line in cell_lines.yaml (e.g. an unprofiled tumor line), never steal
-    # another cell line's profile from a comparator/group sample_label.
+    # Unmatched by curated anchors: check exact-name cell_line_catalog.yaml on
+    # explicit cell_name first (never substring-scanning free-text prose!).
     if cell_str:
         parsed_line = parse_cell_name(cell_str).cell_line_name.strip()
+        for cand in (parsed_line, cell_str):
+            if not cand:
+                continue
+            cat_hit = _lookup_catalog_entry_exact(cand)
+            if cat_hit is not None:
+                return cat_hit, None
+        # If cell_name explicitly names a distinct registered cell line in
+        # cell_lines.yaml without an expression anchor or catalog entry, refuse
+        # to steal another cell line's profile from a comparator/group sample_label.
         if parsed_line and registry_verdict(parsed_line) is not None:
             return None, f"registered cell line '{parsed_line}' has no exact expression anchor"
 
@@ -1071,6 +1127,14 @@ def _resolve_single_line_anchor(
     if len(label_hits) > 1:
         names = ", ".join(sorted({_reference_line(e) for e, _ in label_hits}))
         return None, f"ambiguous multi-line sample_label ({names}); refusing arbitrary line anchor"
+
+    # Finally, allow an exact full-string match of sample_label against
+    # cell_line_catalog.yaml (e.g. resolve_sample_expression_anchor("NCI-H460")
+    # or "BT-474 cells"), without ever substring-matching inside free-text prose.
+    if label_str:
+        cat_label_hit = _lookup_catalog_entry_exact(label_str)
+        if cat_label_hit is not None:
+            return cat_label_hit, None
     return None, None
 
 
@@ -1801,11 +1865,19 @@ def _source_stamp(source: dict) -> dict:
 
 def _parent_line_lookup() -> dict[str, str]:
     """Map each ``expression_key`` to the registry's canonical line name."""
-    return {
+    out = {
         str(entry.get("expression_key")): str(entry.get("name", ""))
-        for entry in _load_anchors_yaml()
+        for entry in _load_cell_line_catalog_yaml()
         if entry.get("expression_key")
     }
+    out.update(
+        {
+            str(entry.get("expression_key")): str(entry.get("name", ""))
+            for entry in _load_anchors_yaml()
+            if entry.get("expression_key")
+        }
+    )
+    return out
 
 
 @lru_cache(maxsize=1)
@@ -1901,6 +1973,9 @@ def _packaged_input_paths() -> dict[str, Path]:
         "sources.yaml": data / "sources.yaml",
         "study_rnaseq.yaml": data / "study_rnaseq.yaml",
     }
+    cat_path = data / _CELL_LINE_CATALOG_FILE
+    if cat_path.is_file():
+        paths[_CELL_LINE_CATALOG_FILE] = cat_path
     for csv in sorted(data.glob("*.csv*")):
         paths[csv.name] = csv
     return paths
@@ -2294,15 +2369,26 @@ def line_expression_index_is_current(path: Path | None = None) -> bool:
 
 
 def _registered_pairs() -> frozenset[tuple[str, str]]:
-    """Every (line_key, source_id) pair listed by the anchor or tissue registries."""
+    """Every (line_key, source_id) pair listed by the anchor, catalog, or tissue registries."""
     pairs = {
         (str(entry["expression_key"]), str(source_id))
         for entry in _load_anchors_yaml()
         if entry.get("expression_key")
         for source_id in entry.get("source_ids") or []
     }
+    for entry in _load_cell_line_catalog_yaml():
+        ek = str(entry.get("expression_key") or "").strip()
+        if not ek:
+            continue
+        for source_id in entry.get("source_ids") or []:
+            pairs.add((ek, str(source_id)))
     for src in _load_sources_yaml():
-        if src.get("backend") in {"gtex_rnaseq", "hpa_tissue"} and src.get("source_id"):
+        if src.get("backend") in {
+            "gtex_rnaseq",
+            "hpa_tissue",
+            "reference_rnaseq",
+            "study_rnaseq",
+        } and src.get("source_id"):
             sid = str(src["source_id"])
             for cov in src.get("cell_lines_covered") or []:
                 pairs.add((str(cov), sid))
