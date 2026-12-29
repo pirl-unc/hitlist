@@ -1,5 +1,13 @@
 # Active Hitlist Tasks
 
+## #1813 & #1805: UTF-8 BOM Predictor Overlap Fix, Streaming Line Expression & MS-Only Bundle Builds (2.231.0)
+
+- [x] **#1813 (`hitlist/v2/collate.py`)**: Strip UTF-8 BOM (`\ufeff`) in `_extract_peptides_from_csv_stream()` and open tabular predictor archives/CSVs with `encoding="utf-8-sig"` in `_load_training_set_peptides()` / `_extract_peptides_mhcflurry_tar()` so `deeptap_2023` loads all `797` unique peptides (up from `490`).
+- [x] **#1805 (`hitlist/builder.py`, `hitlist/line_expression.py`, `hitlist/bundle_tables.py`, `hitlist/dataset.py`, `hitlist/observations.py`, `hitlist/cli_build.py`, `docs/model-training.md`)**:
+  - Replaced full-table in-memory `build_line_expression()` concatenation + 29M-call Python lambda Ensembl backfill + 14 GB `pd.read_parquet` reload in `build_observations()`/`build_bundle_tables()` with per-source/16-line-batch streaming (`_iter_depmap_csv_batches`, `write_line_expression_index_streaming`), unique-key `pd.factorize` Ensembl backfill (`_map_unique_strings`), and lightweight streaming `(line_key, backend)` summary (`summarize_line_expression_index`).
+  - Added documented, independently verifiable MS-only bundle build option (`--no-line-expression` / `include_line_expression=False`) writing an explicitly stamped 0-row `line_expression.parquet` (`omitted: true`), plus standalone `hitlist build line-expression` streaming upgrade without rescanning IEDB/CEDAR.
+- [x] Regenerate `tests/data/cli_help_snapshot.txt`, pass `./develop.sh`, `./format.sh`, `./lint.sh`, full `./test.sh` (`5,774 passed, 0 failed`), open PR (`2.231.0`), and merge.
+
 ## #1790 Phase 1: PTM Chemical Monomer Vocabulary & PROSPECT PTMs iRT Optional v2 Tables (2.230.0)
 
 - [x] **RDKit-verified chemical monomer & PTM vocabulary (`hitlist/data/monomer_chemistry.yaml`, `hitlist/v2/peptide_properties.py`)**:

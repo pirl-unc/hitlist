@@ -79,7 +79,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import tempfile
 import warnings
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -1993,6 +1995,198 @@ def line_expression_index_stamp() -> dict:
     }
 
 
+def _line_expression_arrow_schema(metadata: dict[bytes, bytes] | None = None):
+    """Canonical PyArrow schema for ``line_expression.parquet`` (#1805)."""
+    import pyarrow as pa
+
+    int_cols = {"pmid", "species_taxon_id"}
+    float_cols = {"tpm", "log2_tpm"}
+    fields = [
+        pa.field(
+            col,
+            pa.int64() if col in int_cols else (pa.float64() if col in float_cols else pa.string()),
+            nullable=True,
+        )
+        for col in LINE_EXPRESSION_COLUMNS
+    ]
+    return pa.schema(fields, metadata=metadata)
+
+
+def _df_to_line_expression_arrow_table(frame: pd.DataFrame, schema):
+    """Convert an enriched line-expression chunk DataFrame into a schema-aligned Arrow Table."""
+    import pyarrow as pa
+
+    int_cols = {"pmid", "species_taxon_id"}
+    float_cols = {"tpm", "log2_tpm"}
+    arrays = []
+    for field in schema:
+        col = field.name
+        if col in int_cols:
+            vals = pd.to_numeric(frame[col], errors="coerce").astype("Int64")
+            arrays.append(pa.array(vals, type=pa.int64(), from_pandas=True))
+        elif col in float_cols:
+            vals = pd.to_numeric(frame[col], errors="coerce").to_numpy(dtype="float64", copy=False)
+            arrays.append(pa.array(vals, type=pa.float64(), from_pandas=True))
+        else:
+            vals = frame[col].astype("string").fillna("")
+            arrays.append(pa.array(vals, type=pa.string(), from_pandas=True))
+    return pa.Table.from_arrays(arrays, schema=schema)
+
+
+def summarize_line_expression_index(path: Path) -> tuple[int, int, pd.DataFrame]:
+    """Stream row count, distinct line count, and unique ``(line_key, backend)`` pairs (#1805).
+
+    Reads only ``line_key`` and ``backend`` in row-group batches so callers like
+    ``build_observations()`` and ``build_bundle_tables()`` never load tens of
+    millions of transcript TPM rows into memory just to compute sample availability.
+    """
+    import pyarrow.parquet as pq
+
+    p = Path(path)
+    if not p.is_file():
+        return 0, 0, pd.DataFrame(columns=["line_key", "backend"])
+    pf = pq.ParquetFile(p)
+    n_rows = int(pf.metadata.num_rows) if pf.metadata is not None else 0
+    avail = set(pf.schema_arrow.names)
+    read_cols = [c for c in ("line_key", "backend") if c in avail]
+    if not read_cols or n_rows == 0:
+        return n_rows, 0, pd.DataFrame(columns=["line_key", "backend"])
+    pairs: set[tuple[str, str]] = set()
+    lines: set[str] = set()
+    has_backend = "backend" in read_cols
+    for batch in pf.iter_batches(batch_size=262_144, columns=read_cols):
+        df_b = batch.to_pandas()
+        if df_b.empty:
+            continue
+        if has_backend:
+            dedup = df_b[["line_key", "backend"]].drop_duplicates()
+            for lk_raw, be_raw in zip(
+                dedup["line_key"].astype("string").fillna("").str.strip().tolist(),
+                dedup["backend"].astype("string").fillna("").str.strip().tolist(),
+            ):
+                if lk_raw:
+                    lines.add(lk_raw)
+                if lk_raw or be_raw:
+                    pairs.add((lk_raw, be_raw))
+        else:
+            for lk_raw in (
+                df_b["line_key"].astype("string").fillna("").str.strip().unique().tolist()
+            ):
+                if lk_raw:
+                    lines.add(lk_raw)
+                    pairs.add((lk_raw, ""))
+    summary_df = pd.DataFrame(sorted(pairs), columns=["line_key", "backend"])
+    return n_rows, len(lines), summary_df
+
+
+def write_line_expression_index_streaming(
+    chunks: Iterable[pd.DataFrame],
+    *,
+    path: Path | None = None,
+    omitted: bool = False,
+    already_enriched: bool = False,
+    sources_updates: dict[str, Any] | None = None,
+) -> tuple[Path, int, int, pd.DataFrame]:
+    """Stream canonical chunks into ``line_expression.parquet`` with bounded RAM (#1805).
+
+    Writes each chunk directly to a single ZSTD ``ParquetWriter`` without
+    concatenating the full multi-million-row table in memory. When ``omitted=True``,
+    writes a valid 0-row schema-aligned Parquet stamped with ``{"omitted": True}``
+    so MS-only bundles remain hash-verifiable while ``line_expression_index_is_current()``
+    honestly reports ``False``.
+    """
+    import pyarrow.parquet as pq
+
+    from .dataset import STORE_NAME, update_dataset
+    from .downloads import data_dir
+
+    stamp_doc = line_expression_index_stamp()
+    if omitted:
+        stamp_doc["omitted"] = True
+    stamp = json.dumps(stamp_doc, sort_keys=True).encode()
+    schema = _line_expression_arrow_schema(metadata={INDEX_STAMP_METADATA_KEY: stamp})
+
+    def _stream_to(target: Path) -> tuple[Path, int, int, pd.DataFrame]:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix=".line_expr_", suffix=".parquet", dir=target.parent)
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        n_rows = 0
+        pairs: set[tuple[str, str]] = set()
+        lines: set[str] = set()
+        try:
+            with pq.ParquetWriter(tmp_path, schema, compression="zstd") as writer:
+                wrote_any = False
+                for raw_chunk in chunks:
+                    if raw_chunk is None or raw_chunk.empty:
+                        continue
+                    chunk = (
+                        raw_chunk if already_enriched else enrich_line_expression_rows(raw_chunk)
+                    )
+                    if chunk.empty:
+                        continue
+                    dedup = chunk[["line_key", "backend"]].drop_duplicates()
+                    for lk_raw, be_raw in zip(
+                        dedup["line_key"].astype("string").fillna("").str.strip().tolist(),
+                        dedup["backend"].astype("string").fillna("").str.strip().tolist(),
+                    ):
+                        if lk_raw:
+                            lines.add(lk_raw)
+                        if lk_raw or be_raw:
+                            pairs.add((lk_raw, be_raw))
+                    tbl = _df_to_line_expression_arrow_table(chunk, schema)
+                    writer.write_table(tbl)
+                    n_rows += tbl.num_rows
+                    wrote_any = True
+                if not wrote_any:
+                    empty = enrich_line_expression_rows(
+                        pd.DataFrame(columns=list(LINE_EXPRESSION_COLUMNS))
+                    )
+                    writer.write_table(_df_to_line_expression_arrow_table(empty, schema))
+            os.replace(tmp_path, target)
+        except BaseException:
+            if tmp_path.exists():
+                tmp_path.unlink(missing_ok=True)
+            raise
+        summary_df = pd.DataFrame(sorted(pairs), columns=["line_key", "backend"])
+        return target, n_rows, len(lines), summary_df
+
+    if path is not None:
+        out = Path(path)
+        managed = data_dir().absolute() / STORE_NAME / "bundles"
+        if managed not in out.absolute().parents:
+            return _stream_to(out)
+        if out.absolute() != line_expression_path().absolute():
+            raise ValueError(
+                "Published dataset generations are immutable; rebuild the current index"
+            )
+
+    stats_box: list[tuple[int, int, pd.DataFrame]] = []
+
+    def write() -> Path:
+        written_path, n_rows, n_lines, summary_df = _stream_to(line_expression_path())
+        stats_box.append((n_rows, n_lines, summary_df))
+        return written_path
+
+    meta_updates: dict[str, Any] = {"include_line_expression": not omitted}
+
+    def _write_with_meta() -> Path:
+        p = write()
+        n_rows, n_lines, _ = stats_box[-1]
+        meta_updates["n_line_expression_rows"] = n_rows
+        meta_updates["n_line_expression_lines"] = n_lines
+        return p
+
+    published_path = update_dataset(
+        ("line_expression.parquet",),
+        _write_with_meta,
+        metadata_updates=meta_updates,
+        sources_updates=sources_updates,
+    )
+    n_rows, n_lines, summary_df = stats_box[-1]
+    return published_path, n_rows, n_lines, summary_df
+
+
 def write_line_expression_index(df: pd.DataFrame, path: Path | None = None) -> Path:
     """Write ``df`` as a line-expression index stamped for this release.
 
@@ -2067,6 +2261,8 @@ def _index_status(
         return ("legacy", "")
     if not isinstance(stamp, dict):
         return ("unreadable", f"its build stamp is not a JSON object: {raw!r}")
+    if stamp.get("omitted"):
+        return ("omitted", "built with --no-line-expression")
     if stamp.get("build_version") != LINE_EXPRESSION_BUILD_VERSION:
         return (
             "other_version",
@@ -2247,6 +2443,15 @@ def _warn_about_index(path: str, signature, fingerprint: str) -> None:
         message = (
             f"Failed to read built line expression parquet at {path}; "
             f"falling back to packaged sources. {detail}"
+        )
+        warnings.warn(message, RuntimeWarning, stacklevel=4)
+        return
+    if state == "omitted":
+        message = (
+            f"Line expression index at {path} was omitted during an MS-only bundle build "
+            f"(--no-line-expression); reads use this release's packaged sources. "
+            f"Run `hitlist build line-expression` or {_LOCAL_REBUILD} to materialize "
+            "registered RNA-seq expression."
         )
         warnings.warn(message, RuntimeWarning, stacklevel=4)
         return

@@ -764,7 +764,7 @@ def _extract_peptides_from_csv_stream(
     header = next(reader, None)
     if not header:
         return out
-    low_cols = [c.strip().lower() for c in header]
+    low_cols = [c.lstrip("\ufeff").strip().lower() for c in header]
     pep_idxs = [i for i, c in enumerate(low_cols) if c in _EXTERNAL_BENCHMARK_PEP_COLS]
     label_idx: int | None = None
     if positive_only_if_labeled:
@@ -785,7 +785,7 @@ def _extract_peptides_from_csv_stream(
     if not pep_idxs:
         # Single-column headerless peptide list fallback
         if len(header) == 1:
-            p0 = header[0].strip().upper()
+            p0 = header[0].lstrip("\ufeff").strip().upper()
             if (
                 _PEP_AA_RE.match(p0)
                 and (min_len is None or len(p0) >= min_len)
@@ -937,7 +937,7 @@ def _extract_peptides_mhcflurry_tar(
             with fh:
                 # MHCflurry 1.x/2.x architectures strictly train on 8-15mer Class I peptides.
                 if base.endswith(".bz2"):
-                    with bz2.open(fh, "rt", encoding="utf-8", errors="replace") as txt:
+                    with bz2.open(fh, "rt", encoding="utf-8-sig", errors="replace") as txt:
                         out |= _extract_peptides_from_csv_stream(
                             txt,
                             delimiter=",",
@@ -947,7 +947,7 @@ def _extract_peptides_mhcflurry_tar(
                             max_len=15,
                         )
                 elif base.endswith(".gz"):
-                    with gzip.open(fh, "rt", encoding="utf-8", errors="replace") as txt:
+                    with gzip.open(fh, "rt", encoding="utf-8-sig", errors="replace") as txt:
                         out |= _extract_peptides_from_csv_stream(
                             txt,
                             delimiter=",",
@@ -957,7 +957,7 @@ def _extract_peptides_mhcflurry_tar(
                             max_len=15,
                         )
                 else:
-                    txt = io.TextIOWrapper(fh, encoding="utf-8", errors="replace")
+                    txt = io.TextIOWrapper(fh, encoding="utf-8-sig", errors="replace")
                     out |= _extract_peptides_from_csv_stream(
                         txt,
                         delimiter=",",
@@ -1039,7 +1039,9 @@ def _load_training_set_peptides(
                         ):
                             sep = "\t" if (".tsv" in low or low.endswith(".txt")) else ","
                             if low.endswith(".gz"):
-                                with gzip.open(fh, "rt", encoding="utf-8", errors="replace") as txt:
+                                with gzip.open(
+                                    fh, "rt", encoding="utf-8-sig", errors="replace"
+                                ) as txt:
                                     out |= _extract_peptides_from_csv_stream(
                                         txt,
                                         delimiter=sep,
@@ -1047,7 +1049,9 @@ def _load_training_set_peptides(
                                         required_mhc_class=required_mhc_class,
                                     )
                             elif low.endswith(".bz2"):
-                                with bz2.open(fh, "rt", encoding="utf-8", errors="replace") as txt:
+                                with bz2.open(
+                                    fh, "rt", encoding="utf-8-sig", errors="replace"
+                                ) as txt:
                                     out |= _extract_peptides_from_csv_stream(
                                         txt,
                                         delimiter=sep,
@@ -1055,7 +1059,7 @@ def _load_training_set_peptides(
                                         required_mhc_class=required_mhc_class,
                                     )
                             else:
-                                txt = io.TextIOWrapper(fh, encoding="utf-8", errors="replace")
+                                txt = io.TextIOWrapper(fh, encoding="utf-8-sig", errors="replace")
                                 out |= _extract_peptides_from_csv_stream(
                                     txt,
                                     delimiter=sep,
@@ -1076,7 +1080,7 @@ def _load_training_set_peptides(
                     elif low.endswith((".csv", ".tsv", ".txt")):
                         sep = "\t" if (".tsv" in low or low.endswith(".txt")) else ","
                         with zf.open(name) as fh:
-                            txt = io.TextIOWrapper(fh, encoding="utf-8", errors="replace")
+                            txt = io.TextIOWrapper(fh, encoding="utf-8-sig", errors="replace")
                             out |= _extract_peptides_from_csv_stream(
                                 txt,
                                 delimiter=sep,
@@ -1086,7 +1090,7 @@ def _load_training_set_peptides(
         elif any(s in suffixes for s in (".csv", ".tsv", ".txt")):
             sep = "\t" if any(s in suffixes for s in (".tsv", ".txt")) else ","
             if suffixes[-1] == ".gz":
-                with gzip.open(path, "rt", encoding="utf-8", errors="replace") as txt:
+                with gzip.open(path, "rt", encoding="utf-8-sig", errors="replace") as txt:
                     out |= _extract_peptides_from_csv_stream(
                         txt,
                         delimiter=sep,
@@ -1094,7 +1098,7 @@ def _load_training_set_peptides(
                         required_mhc_class=required_mhc_class,
                     )
             elif suffixes[-1] == ".bz2":
-                with bz2.open(path, "rt", encoding="utf-8", errors="replace") as txt:
+                with bz2.open(path, "rt", encoding="utf-8-sig", errors="replace") as txt:
                     out |= _extract_peptides_from_csv_stream(
                         txt,
                         delimiter=sep,
@@ -1102,7 +1106,7 @@ def _load_training_set_peptides(
                         required_mhc_class=required_mhc_class,
                     )
             else:
-                with path.open("rt", encoding="utf-8", errors="replace") as txt:
+                with path.open("rt", encoding="utf-8-sig", errors="replace") as txt:
                     out |= _extract_peptides_from_csv_stream(
                         txt,
                         delimiter=sep,

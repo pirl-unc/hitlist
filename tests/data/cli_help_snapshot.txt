@@ -256,7 +256,7 @@ options:
 ===== hitlist data build --help =====
 usage: hitlist data build [-h] [--no-mappings] [--with-flanking]
                           [--proteome-release PROTEOME_RELEASE] [--no-fetch-proteomes]
-                          [--use-uniprot] [--force]
+                          [--use-uniprot] [--no-line-expression] [--force]
 
 options:
   -h, --help            show this help message and exit
@@ -270,6 +270,10 @@ options:
   --no-fetch-proteomes  Do not auto-fetch missing proteomes when --with-flanking is set
   --use-uniprot         Query UniProt REST for organisms not in the curated registry. Required to
                         map peptides from rare/pathogen source proteomes.
+  --no-line-expression  Skip materializing line_expression.parquet during an MS-only bundle build
+                        (#1805). Publishes a complete, hash-verifiable generation with an
+                        explicitly omitted 0-row line_expression.parquet; run `hitlist build line-
+                        expression` later to add RNA-seq.
   --force, -f           Rebuild even if cached
 
 ===== hitlist data fetch-proteomes --help =====
@@ -308,14 +312,16 @@ options:
 
 ===== hitlist build --help =====
 usage: hitlist build [-h]
-                     {mhc-bundle,observations,proteomes,quantitative-ms,processing-assays,bronze,release}
+                     {mhc-bundle,observations,line-expression,proteomes,quantitative-ms,processing-assays,bronze,release}
                      ...
 
 positional arguments:
-  {mhc-bundle,observations,proteomes,quantitative-ms,processing-assays,bronze,release}
+  {mhc-bundle,observations,line-expression,proteomes,quantitative-ms,processing-assays,bronze,release}
     mhc-bundle (observations)
                         Build the multi-table MHC evidence bundle (MS elution, binding, other,
                         samples, mappings)
+    line-expression     Build or refresh line_expression.parquet in a streaming bounded-RAM pass
+                        (#1805)
     proteomes           Auto-fetch reference proteomes for species present in MHC elution data
     quantitative-ms     Fetch, verify, and ingest registered quantitative MS tables into
                         quantitative_ms.parquet
@@ -332,7 +338,7 @@ options:
 ===== hitlist build mhc-bundle --help =====
 usage: hitlist build mhc-bundle [-h] [--no-mappings] [--with-flanking]
                                 [--proteome-release PROTEOME_RELEASE] [--no-fetch-proteomes]
-                                [--use-uniprot] [--force]
+                                [--use-uniprot] [--no-line-expression] [--force]
 
 options:
   -h, --help            show this help message and exit
@@ -346,12 +352,16 @@ options:
   --no-fetch-proteomes  Do not auto-fetch missing proteomes when --with-flanking is set
   --use-uniprot         Query UniProt REST for organisms not in the curated registry. Required to
                         map peptides from rare/pathogen source proteomes.
+  --no-line-expression  Skip materializing line_expression.parquet during an MS-only bundle build
+                        (#1805). Publishes a complete, hash-verifiable generation with an
+                        explicitly omitted 0-row line_expression.parquet; run `hitlist build line-
+                        expression` later to add RNA-seq.
   --force, -f           Rebuild even if cached
 
 ===== hitlist build observations --help =====
 usage: hitlist build mhc-bundle [-h] [--no-mappings] [--with-flanking]
                                 [--proteome-release PROTEOME_RELEASE] [--no-fetch-proteomes]
-                                [--use-uniprot] [--force]
+                                [--use-uniprot] [--no-line-expression] [--force]
 
 options:
   -h, --help            show this help message and exit
@@ -365,7 +375,19 @@ options:
   --no-fetch-proteomes  Do not auto-fetch missing proteomes when --with-flanking is set
   --use-uniprot         Query UniProt REST for organisms not in the curated registry. Required to
                         map peptides from rare/pathogen source proteomes.
+  --no-line-expression  Skip materializing line_expression.parquet during an MS-only bundle build
+                        (#1805). Publishes a complete, hash-verifiable generation with an
+                        explicitly omitted 0-row line_expression.parquet; run `hitlist build line-
+                        expression` later to add RNA-seq.
   --force, -f           Rebuild even if cached
+
+===== hitlist build line-expression --help =====
+usage: hitlist build line-expression [-h] [--include-all-depmap-lines]
+
+options:
+  -h, --help            show this help message and exit
+  --include-all-depmap-lines
+                        Include all DepMap gene-TPM models instead of only curated corpus anchors
 
 ===== hitlist build proteomes --help =====
 usage: hitlist build proteomes [-h] [--min-observations MIN_OBSERVATIONS] [--use-uniprot]

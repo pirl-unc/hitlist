@@ -272,11 +272,45 @@ def _sources_match(
     )
 
 
-def _source_fingerprints(paths: dict[str, Path], *, fetch_missing_assets: bool = True) -> dict:
+def _line_expression_source_fingerprints() -> dict:
+    """Line-expression input fingerprints included in ``observations_meta.json`` (#150, #577, #1805)."""
+    from .downloads import load_manifest
+    from .line_expression import line_expression_index_stamp
+
+    fp: dict = {"line_expression_index": line_expression_index_stamp()}
+    manifest = load_manifest()
+    registered = manifest.get("datasets", {}) or {}
+    for key in (
+        "depmap_rna",
+        "depmap_rna_transcript",
+        "depmap_models",
+        "gtex_v8_tissue_median_tpm",
+        "hpa_v24_tissue_rna",
+    ):
+        entry = registered.get(key)
+        if not entry:
+            continue
+        path_str = entry.get("path")
+        if not path_str:
+            continue
+        p = Path(path_str)
+        if p.exists():
+            fp[f"line_expression_input:{key}"] = _stat_fingerprint(p)
+    return fp
+
+
+def _source_fingerprints(
+    paths: dict[str, Path],
+    *,
+    fetch_missing_assets: bool = True,
+    include_line_expression: bool = True,
+) -> dict:
     """File identity for cache invalidation.
 
     ``fetch_missing_assets=False`` keeps this free of network side effects
     for the cache-validity predicate (#448); see :func:`_curation_fingerprints`.
+    ``include_line_expression=False`` omits line-expression fingerprints for
+    MS-only bundle builds (#1805).
     """
     fp = {name: _stat_fingerprint(p) for name, p in paths.items()}
     fp.update(_curation_fingerprints(fetch_missing_assets=fetch_missing_assets))
@@ -313,41 +347,9 @@ def _source_fingerprints(paths: dict[str, Path], *, fetch_missing_assets: bool =
     if binding_sources_contract.exists():
         fp["binding_sources_contract"] = _content_fingerprint(binding_sources_contract)
 
-    # ── Line-expression cache fingerprints (issue #150, #577) ───────────
-    # The stamp a built line-expression index carries: a content hash of
-    # every packaged build input (anchor registry, sources.yaml, packaged
-    # CSVs, the ENSG -> symbol map) plus the index build version.  Recording
-    # the same mapping here means the rebuild a stale-index warning asks for
-    # is one this cache agrees is needed, from the same evidence.  A
-    # content hash also replaces the per-file stat entries it supersedes:
-    # sizes and timestamps can survive an install that changed the bytes.
-    from .line_expression import line_expression_index_stamp
-
-    fp["line_expression_index"] = line_expression_index_stamp()
-
-    # DepMap inputs are registered via downloads.py and live outside the
-    # repo; fingerprint by registered path so a re-register / re-download
-    # forces a line-expression rebuild.
-    from .downloads import load_manifest
-
-    manifest = load_manifest()
-    registered = manifest.get("datasets", {}) or {}
-    for key in (
-        "depmap_rna",
-        "depmap_rna_transcript",
-        "depmap_models",
-        "gtex_v8_tissue_median_tpm",
-        "hpa_v24_tissue_rna",
-    ):
-        entry = registered.get(key)
-        if not entry:
-            continue
-        path_str = entry.get("path")
-        if not path_str:
-            continue
-        p = Path(path_str)
-        if p.exists():
-            fp[f"line_expression_input:{key}"] = _stat_fingerprint(p)
+    # ── Line-expression cache fingerprints (issue #150, #577, #1805) ────
+    if include_line_expression:
+        fp.update(_line_expression_source_fingerprints())
 
     return fp
 
@@ -449,7 +451,11 @@ def _parquet_fingerprints() -> dict:
 
 @dataset_cache_check
 def _cache_is_valid(
-    paths: dict[str, Path], with_flanking: bool = False, *, fetch_missing_assets: bool = True
+    paths: dict[str, Path],
+    with_flanking: bool = False,
+    *,
+    fetch_missing_assets: bool = True,
+    include_line_expression: bool | None = None,
 ) -> bool:
     """Check if the cached indexes are still valid for the requested build.
 
@@ -494,9 +500,19 @@ def _cache_is_valid(
         return False
     if not {"contributors", "indexes", "sources"} <= contract.keys():
         return False
+    stored_include_le = bool(stored.get("include_line_expression", True))
+    if include_line_expression is not None and stored_include_le != bool(include_line_expression):
+        return False
+    effective_include_le = (
+        stored_include_le if include_line_expression is None else bool(include_line_expression)
+    )
     if not _sources_match(
         stored.get("sources"),
-        _source_fingerprints(paths, fetch_missing_assets=fetch_missing_assets),
+        _source_fingerprints(
+            paths,
+            fetch_missing_assets=fetch_missing_assets,
+            include_line_expression=effective_include_le,
+        ),
         contract.get("sources"),
     ):
         return False
@@ -1122,6 +1138,7 @@ def build_observations(
     fetch_missing_proteomes: bool = True,
     use_uniprot_search: bool = False,
     build_mappings: bool = True,
+    include_line_expression: bool = True,
 ) -> Path:
     """Build the unified observations table from IEDB + CEDAR.
 
@@ -1177,7 +1194,11 @@ def build_observations(
             "No IEDB/CEDAR data registered. Use: hitlist data register iedb /path/to/file.csv"
         )
 
-    if not force and _cache_is_valid(paths, with_flanking=with_flanking):
+    if not force and _cache_is_valid(
+        paths,
+        with_flanking=with_flanking,
+        include_line_expression=include_line_expression,
+    ):
         out_path = _observations_path()
         binding_out = _binding_path()
         if build_mappings:
@@ -1223,7 +1244,7 @@ def build_observations(
             )
         resolved_paths[name] = resolved
 
-    fingerprints = _source_fingerprints(paths)
+    fingerprints = _source_fingerprints(paths, include_line_expression=include_line_expression)
     sources = {
         name: {
             "path": str(resolved),
@@ -1246,8 +1267,12 @@ def build_observations(
                 use_uniprot_search,
                 build_mappings,
                 provenance,
+                include_line_expression=include_line_expression,
             )
-        if _source_fingerprints(paths) != fingerprints:
+        if (
+            _source_fingerprints(paths, include_line_expression=include_line_expression)
+            != fingerprints
+        ):
             raise RuntimeError("Dataset inputs changed during the build; retry with stable sources")
         # The scanner reads datacache-owned copies. Freshness and source locators
         # refer to the registered originals, never deleted staging paths.
@@ -1273,6 +1298,7 @@ def build_observations(
             "build_mappings": build_mappings,
             "fetch_missing_proteomes": fetch_missing_proteomes,
             "use_uniprot_search": use_uniprot_search,
+            "include_line_expression": include_line_expression,
         },
     )
     print(f"Published complete dataset: {published[MS_LIGAND_FILE].parent}")
@@ -1286,6 +1312,7 @@ def build_mhc_bundle(
     fetch_missing_proteomes: bool = True,
     use_uniprot_search: bool = False,
     build_mappings: bool = True,
+    include_line_expression: bool = True,
 ) -> Path:
     """Build the multi-table MHC evidence bundle (MS elution, binding, other, samples, mappings) (#1035).
 
@@ -1298,6 +1325,7 @@ def build_mhc_bundle(
         fetch_missing_proteomes=fetch_missing_proteomes,
         use_uniprot_search=use_uniprot_search,
         build_mappings=build_mappings,
+        include_line_expression=include_line_expression,
     )
 
 
@@ -1353,7 +1381,10 @@ def _build_aux_table_worker(kind: str, data_directory: str, staging_directory: s
         if kind == "bulk_proteomics":
             build_bulk_proteomics(verbose=False)
         elif kind == "line_expression":
-            build_line_expression(verbose=False)
+            if build_line_expression is _ORIG_BUILD_LINE_EXPRESSION:
+                _build_line_expression_streaming(verbose=False)
+            else:
+                build_line_expression(verbose=False)
         else:
             raise ValueError(f"Unknown auxiliary build target: {kind!r}")
 
@@ -1396,6 +1427,8 @@ def _build_observations(
     use_uniprot_search,
     build_mappings,
     provenance,
+    *,
+    include_line_expression: bool = True,
 ):
     import pyarrow as pa
 
@@ -1440,21 +1473,26 @@ def _build_observations(
     aux_executor: ProcessPoolExecutor | None = None
     aux_futures: dict[str, Future[None]] = {}
     if _should_parallel_aux_builds(paths):
-        print(
-            "\nStarting background builds for bulk_proteomics.parquet and "
-            "line_expression.parquet..."
-        )
+        if include_line_expression:
+            print(
+                "\nStarting background builds for bulk_proteomics.parquet and "
+                "line_expression.parquet..."
+            )
+        else:
+            print("\nStarting background build for bulk_proteomics.parquet...")
         aux_executor = ProcessPoolExecutor(
-            max_workers=2, mp_context=multiprocessing.get_context("spawn")
+            max_workers=2 if include_line_expression else 1,
+            mp_context=multiprocessing.get_context("spawn"),
         )
         root_str = str(data_dir())
         stage_str = str(out_path.parent)
         aux_futures["bulk_proteomics"] = aux_executor.submit(
             _build_aux_table_worker, "bulk_proteomics", root_str, stage_str
         )
-        aux_futures["line_expression"] = aux_executor.submit(
-            _build_aux_table_worker, "line_expression", root_str, stage_str
-        )
+        if include_line_expression:
+            aux_futures["line_expression"] = aux_executor.submit(
+                _build_aux_table_worker, "line_expression", root_str, stage_str
+            )
 
     try:
         return _finish_build_observations(
@@ -1473,6 +1511,7 @@ def _build_observations(
             other_tables=other_tables,
             empty_schema=empty_schema,
             aux_futures=aux_futures,
+            include_line_expression=include_line_expression,
         )
     finally:
         if aux_executor is not None:
@@ -1496,6 +1535,7 @@ def _finish_build_observations(
     other_tables,
     empty_schema,
     aux_futures,
+    include_line_expression: bool = True,
 ):
     import pyarrow as pa
 
@@ -2009,29 +2049,61 @@ def _finish_build_observations(
             stored["observations"] = _obs_fingerprint()
             meta_p.write_text(json.dumps(stored, indent=2, default=str) + "\n")
 
-    # --- Bulk proteomics + line-expression indexes ---
+    # --- Bulk proteomics + line-expression indexes (#1805: stream & avoid 14 GB reload) ---
+    from .line_expression import (
+        summarize_line_expression_index,
+        write_line_expression_index_streaming,
+    )
+
     if aux_futures:
-        print("\nAwaiting background bulk_proteomics.parquet and line_expression.parquet builds...")
+        if "line_expression" in aux_futures:
+            print(
+                "\nAwaiting background bulk_proteomics.parquet and line_expression.parquet builds..."
+            )
+        else:
+            print("\nAwaiting background bulk_proteomics.parquet build...")
         aux_futures["bulk_proteomics"].result()
-        aux_futures["line_expression"].result()
         bulk_path = _bulk_proteomics_path()
-        line_expr_path = _line_expression_path()
         bulk_df = pd.read_parquet(bulk_path)
-        line_expr_df = pd.read_parquet(line_expr_path)
         print(
             f"  bulk_proteomics: {len(bulk_df):,} rows "
             f"({bulk_path.stat().st_size / 1e6:.1f} MB) → {bulk_path}"
         )
-        print(
-            f"  line_expression: {len(line_expr_df):,} rows "
-            f"({line_expr_path.stat().st_size / 1e6:.1f} MB) → {line_expr_path}"
-        )
+        if "line_expression" in aux_futures:
+            aux_futures["line_expression"].result()
+            line_expr_path = _line_expression_path()
+            n_le_rows, n_le_lines, line_expr_summary_df = summarize_line_expression_index(
+                line_expr_path
+            )
+            print(
+                f"  line_expression: {n_le_rows:,} rows across {n_le_lines} lines "
+                f"({line_expr_path.stat().st_size / 1e6:.1f} MB) → {line_expr_path}"
+            )
+        else:
+            print("\nSkipping line_expression.parquet (--no-line-expression MS-only bundle; #1805)")
+            _, n_le_rows, n_le_lines, line_expr_summary_df = write_line_expression_index_streaming(
+                (), omitted=True
+            )
     else:
         print("\nBuilding bulk_proteomics.parquet ...")
         bulk_df = build_bulk_proteomics(verbose=True)
 
-        print("\nBuilding line_expression.parquet ...")
-        line_expr_df = build_line_expression(verbose=True)
+        if not include_line_expression:
+            print("\nSkipping line_expression.parquet (--no-line-expression MS-only bundle; #1805)")
+            _, n_le_rows, n_le_lines, line_expr_summary_df = write_line_expression_index_streaming(
+                (), omitted=True
+            )
+        elif build_line_expression is _ORIG_BUILD_LINE_EXPRESSION:
+            print("\nBuilding line_expression.parquet (streaming) ...")
+            _, n_le_rows, n_le_lines, line_expr_summary_df = _build_line_expression_streaming(
+                verbose=True
+            )
+        else:
+            print("\nBuilding line_expression.parquet ...")
+            line_expr_df = build_line_expression(verbose=True)
+            n_le_rows = len(line_expr_df)
+            n_le_lines = int(line_expr_df["line_key"].nunique()) if n_le_rows else 0
+            line_expr_summary_df = line_expr_df
 
     summary_paths = write_bundle_summary_tables(
         obs,
@@ -2041,7 +2113,7 @@ def _finish_build_observations(
         alleles_out=dataset_path("alleles.parquet", root=data_dir()),
         primary_flanks=primary_flanks_df,
         bulk_proteomics=bulk_df,
-        line_expression=line_expr_df,
+        line_expression=line_expr_summary_df,
         _precomputed_attribution=precomputed_attribution,
     )
     print(
@@ -2060,7 +2132,7 @@ def _finish_build_observations(
         # the observation. Recording it makes a rebuild that silently changes
         # 1.6M serotype values attributable (#458).
         "mhcgnomes_version": _mhcgnomes_version(),
-        "sources": _source_fingerprints(paths),
+        "sources": _source_fingerprints(paths, include_line_expression=include_line_expression),
         "parquets": _parquet_fingerprints(),
         "n_rows": len(obs),
         "n_peptides": int(obs["peptide"].nunique()) if len(obs) else 0,
@@ -2076,10 +2148,9 @@ def _finish_build_observations(
         "n_bulk_peptide_rows": int((bulk_df["granularity"] == "peptide").sum())
         if len(bulk_df)
         else 0,
-        "n_line_expression_rows": len(line_expr_df),
-        "n_line_expression_lines": int(line_expr_df["line_key"].nunique())
-        if len(line_expr_df)
-        else 0,
+        "n_line_expression_rows": n_le_rows,
+        "n_line_expression_lines": n_le_lines,
+        "include_line_expression": include_line_expression,
         "with_flanking": with_flanking,
         "with_mappings": build_mappings,
     }
@@ -2475,38 +2546,36 @@ def _line_expression_path() -> Path:
     return dataset_path("line_expression.parquet", root=data_dir())
 
 
-def _read_depmap_csv(
+def _iter_depmap_csv_batches(
     path: Path,
     granularity: str,
     *,
     line_keys: dict[str, str] | None = None,
     profiles: dict[str, str] | None = None,
-) -> pd.DataFrame:
-    """Parse a DepMap log2(TPM+1) matrix into long-form.
+    batch_lines: int = 16,
+) -> Iterable[pd.DataFrame]:
+    """Stream a DepMap log2(TPM+1) matrix in small cell-line batches (#1805).
 
-    Gene rows use ``ModelID`` (ACH-...), whereas the official transcript
-    matrix uses ``ProfileID`` (PR-...). ``profiles`` selects the release's
-    default RNA profile per model, and ``line_keys`` maps models
-    to registered systems before expansion. Omitting both mappings retains
-    input identifiers for standalone parsing.
-
-    Feature headers are ``TP53 (7157)`` or ``TP53 (ENST00000269305)``.
-    Previously supported ``ENST00000269305.9 (TP53)`` headers remain valid.
-
-    DepMap normalization is log2(TPM+1); raw TPM is reconstituted via
-    ``tpm = 2**log2_tpm - 1`` so downstream joins can compare across
-    sources that ship raw TPM.
+    Keeps any duplicate ``line_key`` targets in one final deferred batch so
+    per-batch deduplication matches global deduplication identically while
+    bounding peak RAM on the 4 GB transcript matrix to a few hundred MB.
     """
     import numpy as np
 
-    # The transcript matrix is over 4 GB. Parse feature column headers ONCE and
-    # select matching model rows before numeric expansion so peak memory stays small (#1778).
-    frames: list[pd.DataFrame] = []
+    dup_target_keys: set[str] = set()
+    if line_keys is not None:
+        key_counts: dict[str, int] = {}
+        for target in line_keys.values():
+            key_counts[target] = key_counts.get(target, 0) + 1
+        dup_target_keys = {k for k, cnt in key_counts.items() if cnt > 1}
+
+    batch_frames: list[pd.DataFrame] = []
+    deferred_frames: list[pd.DataFrame] = []
     with path.open(newline="") as handle:
         reader = csv.reader(handle)
         header = next(reader, [])
         if len(header) < 2:
-            return pd.DataFrame()
+            return
         raw_cols = pd.Series(header[1:], dtype="string")
         if granularity == "gene":
             parsed = raw_cols.str.extract(r"^(?P<gene_name>[^(]+?)\s*(?:\([^)]+\))?\s*$")
@@ -2528,7 +2597,7 @@ def _read_depmap_csv(
             valid_idx = np.flatnonzero(feat_tx != "")
 
         if len(valid_idx) == 0:
-            return pd.DataFrame()
+            return
         valid_genes = feat_gene[valid_idx]
         valid_txs = feat_tx[valid_idx]
         idx_list = valid_idx.tolist()
@@ -2565,20 +2634,62 @@ def _read_depmap_csv(
             n_ok = len(l2)
             lkey = line_keys[model_id] if line_keys is not None else model_id
             prof_val = raw_id if raw_id.startswith("PR-") else ""
-            frames.append(
-                pd.DataFrame(
-                    {
-                        "line_key": [lkey] * n_ok,
-                        "profile_id": [prof_val] * n_ok,
-                        "gene_id": [""] * n_ok,
-                        "gene_name": valid_genes[ok],
-                        "transcript_id": valid_txs[ok],
-                        "log2_tpm": l2,
-                        "tpm": tpm,
-                        "granularity": [granularity] * n_ok,
-                    }
-                )
+            frame = pd.DataFrame(
+                {
+                    "line_key": [lkey] * n_ok,
+                    "profile_id": [prof_val] * n_ok,
+                    "gene_id": [""] * n_ok,
+                    "gene_name": valid_genes[ok],
+                    "transcript_id": valid_txs[ok],
+                    "log2_tpm": l2,
+                    "tpm": tpm,
+                    "granularity": [granularity] * n_ok,
+                }
             )
+            if lkey in dup_target_keys:
+                deferred_frames.append(frame)
+            else:
+                batch_frames.append(frame)
+                if len(batch_frames) >= batch_lines:
+                    yield pd.concat(batch_frames, ignore_index=True)
+                    batch_frames.clear()
+    if batch_frames:
+        yield pd.concat(batch_frames, ignore_index=True)
+    if deferred_frames:
+        yield pd.concat(deferred_frames, ignore_index=True)
+
+
+def _read_depmap_csv(
+    path: Path,
+    granularity: str,
+    *,
+    line_keys: dict[str, str] | None = None,
+    profiles: dict[str, str] | None = None,
+) -> pd.DataFrame:
+    """Parse a DepMap log2(TPM+1) matrix into long-form.
+
+    Gene rows use ``ModelID`` (ACH-...), whereas the official transcript
+    matrix uses ``ProfileID`` (PR-...). ``profiles`` selects the release's
+    default RNA profile per model, and ``line_keys`` maps models
+    to registered systems before expansion. Omitting both mappings retains
+    input identifiers for standalone parsing.
+
+    Feature headers are ``TP53 (7157)`` or ``TP53 (ENST00000269305)``.
+    Previously supported ``ENST00000269305.9 (TP53)`` headers remain valid.
+
+    DepMap normalization is log2(TPM+1); raw TPM is reconstituted via
+    ``tpm = 2**log2_tpm - 1`` so downstream joins can compare across
+    sources that ship raw TPM.
+    """
+    frames = list(
+        _iter_depmap_csv_batches(
+            path,
+            granularity,
+            line_keys=line_keys,
+            profiles=profiles,
+            batch_lines=64,
+        )
+    )
     if not frames:
         return pd.DataFrame()
     return pd.concat(frames, ignore_index=True)
@@ -2689,11 +2800,61 @@ def _harmonize_depmap_line_keys(
 _GENE_NAME_FILL_RELEASES: tuple[int, ...] = (75, 112)
 
 
+def _map_unique_strings(
+    series: pd.Series,
+    lookup: dict[str, str],
+    *,
+    strip_version: bool = False,
+    strip_ws: bool = False,
+):
+    """Map a string Series through ``lookup`` by resolving each unique value once (#1805)."""
+    import numpy as np
+
+    codes, uniques = pd.factorize(series, sort=False)
+    mapped_uniques = np.empty(len(uniques), dtype=object)
+    for idx, val in enumerate(uniques):
+        if isinstance(val, str) and val:
+            key = val.split(".", 1)[0] if strip_version else val
+            if strip_ws:
+                key = key.strip()
+            mapped_uniques[idx] = lookup.get(key, "")
+        else:
+            mapped_uniques[idx] = ""
+    out = np.full(len(codes), "", dtype=object)
+    valid = codes >= 0
+    if valid.any():
+        out[valid] = mapped_uniques[codes[valid]]
+    return out
+
+
+def _build_ensembl_gene_name_map(
+    releases: tuple[int, ...] = _GENE_NAME_FILL_RELEASES,
+) -> dict[str, str]:
+    """Build full local Ensembl ``gene_id -> gene_name`` map once for streaming builds (#1805)."""
+    id2name: dict[str, str] = {}
+    try:
+        from pyensembl import EnsemblRelease
+    except ImportError:
+        return id2name
+    for release in releases:
+        try:
+            data = EnsemblRelease(release)
+            if not data.required_local_files_exist():
+                continue
+            for g in data.genes():
+                if g.gene_id and g.gene_name and g.gene_id not in id2name:
+                    id2name[g.gene_id] = g.gene_name
+        except Exception:
+            continue
+    return id2name
+
+
 def _fill_gene_names_via_ensembl(
     df: pd.DataFrame,
     *,
     releases: tuple[int, ...] = _GENE_NAME_FILL_RELEASES,
     verbose: bool = False,
+    precomputed_id2name: dict[str, str] | None = None,
 ) -> pd.DataFrame:
     """Fill empty ``gene_name`` from the Ensembl gene ID via pyensembl.
 
@@ -2712,37 +2873,40 @@ def _fill_gene_names_via_ensembl(
     need = (gn.str.strip() == "") & gid.str.match(r"^ENSG[0-9]", na=False)  # human Ensembl IDs only
     if not need.any():
         return df
-    want = sorted({g.split(".")[0] for g in gid[need]})
+    want = sorted({g.split(".")[0] for g in gid[need].unique().tolist()})
 
-    id2name: dict[str, str] = {}
-    for release in releases:
-        remaining = [i for i in want if i not in id2name]
-        if not remaining:
-            break
-        try:
-            from pyensembl import EnsemblRelease
-        except ImportError as e:  # pyensembl not installed at all
-            if verbose:
-                print(f"  gene_name fill skipped — pyensembl unavailable ({e})")
-            return df
-        try:
-            data = EnsemblRelease(release)
-            # gene_ids() enters PyEnsembl's lazy DB initializer, which otherwise
-            # downloads missing GTF/FASTA files even for this optional backfill.
-            if not data.required_local_files_exist():
-                continue
-            present = set(data.gene_ids())  # raises if this release's DB isn't built
-        except Exception:  # this release's data not installed/indexed — try the next
-            continue
-        for i in remaining:
-            if i not in present:  # absent from this release — a later one may have it
-                continue
+    if precomputed_id2name is not None:
+        id2name = {i: precomputed_id2name[i] for i in want if i in precomputed_id2name}
+    else:
+        id2name = {}
+        for release in releases:
+            remaining = [i for i in want if i not in id2name]
+            if not remaining:
+                break
             try:
-                nm = data.gene_name_of_gene_id(i)
-            except Exception:
+                from pyensembl import EnsemblRelease
+            except ImportError as e:  # pyensembl not installed at all
+                if verbose:
+                    print(f"  gene_name fill skipped — pyensembl unavailable ({e})")
+                return df
+            try:
+                data = EnsemblRelease(release)
+                # gene_ids() enters PyEnsembl's lazy DB initializer, which otherwise
+                # downloads missing GTF/FASTA files even for this optional backfill.
+                if not data.required_local_files_exist():
+                    continue
+                present = set(data.gene_ids())  # raises if this release's DB isn't built
+            except Exception:  # this release's data not installed/indexed — try the next
                 continue
-            if nm:
-                id2name[i] = nm
+            for i in remaining:
+                if i not in present:  # absent from this release — a later one may have it
+                    continue
+                try:
+                    nm = data.gene_name_of_gene_id(i)
+                except Exception:
+                    continue
+                if nm:
+                    id2name[i] = nm
 
     n_need_rows = int(need.sum())
     if not id2name:
@@ -2752,8 +2916,8 @@ def _fill_gene_names_via_ensembl(
                 f"{n_need_rows:,} rows ({len(want):,} distinct Ensembl IDs) kept blank"
             )
         return df
-    filled = gid[need].map(lambda g: id2name.get(g.split(".")[0], "") if isinstance(g, str) else "")
-    df.loc[need, "gene_name"] = filled.to_numpy()
+    filled = _map_unique_strings(gid[need], id2name, strip_version=True)
+    df.loc[need, "gene_name"] = filled
     if verbose:
         n_filled_rows = int((filled != "").sum())
         print(
@@ -2825,35 +2989,15 @@ def _load_ncbi_human_gene_info_aliases(path: Path) -> tuple[dict[str, str], dict
     return official, synonyms
 
 
-def _fill_gene_ids_via_ensembl(
-    df: pd.DataFrame,
+def _build_ensembl_gene_id_maps(
     *,
     releases: tuple[int, ...] = (112, 75),
     gene_info_path: Path | None = None,
-    verbose: bool = False,
-) -> pd.DataFrame:
-    """Backfill blank human ``gene_id`` (ENSG) from ``transcript_id`` or unambiguous ``gene_name`` (#1778).
-
-    Enables ``proteins.gene_id -> expression.gene_id`` joins across DepMap and GEO
-    study RNA-seq sources that ship HGNC gene symbols or ENST transcript IDs without ENSG.
-    Uses local ``pyensembl`` releases and optional ``Homo_sapiens.gene_info.gz`` previous-symbol
-    aliases when present on disk (no network).
-    """
+    include_transcripts: bool = True,
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Build human ``(sym_to_gid, tx_to_gid)`` backfill lookup tables once (#1778, #1805)."""
     from .line_expression import _gene_name_map
 
-    if "gene_id" not in df.columns or "gene_name" not in df.columns:
-        return df
-    gid = df["gene_id"].astype("string").fillna("")
-    sp = (
-        df["species"].astype("string").fillna("")
-        if "species" in df.columns
-        else pd.Series("Homo sapiens", index=df.index, dtype="string")
-    )
-    need = (gid.str.strip() == "") & ((sp == "Homo sapiens") | (sp == ""))
-    if not need.any():
-        return df
-
-    # 1. Start from unambiguous packaged symbol -> ENSG map (only 1:1 symbols).
     sym_counts: dict[str, int] = {}
     sym_to_gid: dict[str, str] = {}
     for ensg, sym in _gene_name_map().items():
@@ -2864,9 +3008,6 @@ def _fill_gene_ids_via_ensembl(
     sym_to_gid = {sym: ensg for sym, ensg in sym_to_gid.items() if sym_counts.get(sym) == 1}
     tx_to_gid: dict[str, str] = {}
 
-    # 2. Enrich from installed local pyensembl human releases (no network), restricting
-    #    gene-symbol backfill to unique symbols on primary nuclear/MT chromosomes so
-    #    MHC/alt-haplotype scaffolds never shadow canonical chr6 ENSG IDs.
     primary_contigs = {str(i) for i in range(1, 23)} | {"X", "Y", "MT"}
     try:
         from pyensembl import EnsemblRelease
@@ -2885,18 +3026,15 @@ def _fill_gene_ids_via_ensembl(
                 for sym, ensg in rel_gid.items():
                     if rel_counts.get(sym) == 1 and sym not in sym_to_gid:
                         sym_to_gid[sym] = ensg
-                if "transcript_id" in df.columns:
-                    tids_need = df.loc[need, "transcript_id"].astype("string").fillna("")
-                    if (tids_need != "").any():
-                        for tx in data.transcripts():
-                            if tx.transcript_id not in tx_to_gid:
-                                tx_to_gid[tx.transcript_id] = tx.gene_id
+                if include_transcripts:
+                    for tx in data.transcripts():
+                        if tx.transcript_id not in tx_to_gid:
+                            tx_to_gid[tx.transcript_id] = tx.gene_id
             except Exception:
                 continue
     except ImportError:
         pass
 
-    # 3. Enrich with NCBI human gene_info official symbols & retired HGNC synonyms when present.
     if gene_info_path is not None and gene_info_path.is_file():
         ncbi_off, ncbi_syn = _load_ncbi_human_gene_info_aliases(gene_info_path)
         for sym, ensg in ncbi_off.items():
@@ -2904,28 +3042,69 @@ def _fill_gene_ids_via_ensembl(
         for syn, ensg in ncbi_syn.items():
             sym_to_gid.setdefault(syn, ensg)
 
-    # 4. Static legacy mitochondrial aliases from UCSC hg19 kgXref (e.g. "cytochrome b" -> MT-CYB).
     for old_sym, canon_sym in _LEGACY_MT_SYMBOL_ALIASES.items():
         if old_sym not in sym_to_gid and canon_sym in sym_to_gid:
             sym_to_gid[old_sym] = sym_to_gid[canon_sym]
 
-    filled = pd.Series("", index=df.index[need], dtype="object")
-    if tx_to_gid and "transcript_id" in df.columns:
-        tx_col = df.loc[need, "transcript_id"].astype("string").fillna("")
-        tx_mapped = tx_col.map(
-            lambda t: tx_to_gid.get(t.split(".")[0], "") if isinstance(t, str) and t else ""
+    return sym_to_gid, tx_to_gid
+
+
+def _fill_gene_ids_via_ensembl(
+    df: pd.DataFrame,
+    *,
+    releases: tuple[int, ...] = (112, 75),
+    gene_info_path: Path | None = None,
+    verbose: bool = False,
+    precomputed_maps: tuple[dict[str, str], dict[str, str]] | None = None,
+) -> pd.DataFrame:
+    """Backfill blank human ``gene_id`` (ENSG) from ``transcript_id`` or unambiguous ``gene_name`` (#1778, #1805).
+
+    Enables ``proteins.gene_id -> expression.gene_id`` joins across DepMap and GEO
+    study RNA-seq sources that ship HGNC gene symbols or ENST transcript IDs without ENSG.
+    Uses local ``pyensembl`` releases and optional ``Homo_sapiens.gene_info.gz`` previous-symbol
+    aliases when present on disk (no network). Maps over unique keys so multi-million-row
+    transcript batches backfill with bounded RAM and ~100x fewer Python lookups.
+    """
+    import numpy as np
+
+    if "gene_id" not in df.columns or "gene_name" not in df.columns:
+        return df
+    gid = df["gene_id"].astype("string").fillna("")
+    sp = (
+        df["species"].astype("string").fillna("")
+        if "species" in df.columns
+        else pd.Series("Homo sapiens", index=df.index, dtype="string")
+    )
+    need = (gid.str.strip() == "") & ((sp == "Homo sapiens") | (sp == ""))
+    if not need.any():
+        return df
+
+    if precomputed_maps is not None:
+        sym_to_gid, tx_to_gid = precomputed_maps
+    else:
+        has_tx = bool(
+            "transcript_id" in df.columns
+            and (df.loc[need, "transcript_id"].astype("string").fillna("") != "").any()
         )
-        filled = tx_mapped.astype(object)
+        sym_to_gid, tx_to_gid = _build_ensembl_gene_id_maps(
+            releases=releases,
+            gene_info_path=gene_info_path,
+            include_transcripts=has_tx,
+        )
+
+    need_idx = df.index[need]
+    filled = np.full(len(need_idx), "", dtype=object)
+    if tx_to_gid and "transcript_id" in df.columns:
+        tx_col = df.loc[need_idx, "transcript_id"].astype("string").fillna("")
+        filled = _map_unique_strings(tx_col, tx_to_gid, strip_version=True)
     still = filled == ""
     if still.any() and sym_to_gid:
-        gn_col = df.loc[filled.index[still], "gene_name"].astype("string").fillna("").str.strip()
-        filled.loc[still] = gn_col.map(
-            lambda s: sym_to_gid.get(s, "") if isinstance(s, str) and s else ""
-        ).to_numpy()
+        gn_col = df.loc[need_idx[still], "gene_name"].astype("string").fillna("")
+        filled[still] = _map_unique_strings(gn_col, sym_to_gid, strip_ws=True)
 
     n_filled = int((filled != "").sum())
     if n_filled:
-        df.loc[need, "gene_id"] = filled.to_numpy()
+        df.loc[need, "gene_id"] = filled
     if verbose:
         print(f"  Backfilled {n_filled:,}/{int(need.sum()):,} blank human ENSG gene_ids")
     return df
@@ -3443,6 +3622,253 @@ def _read_hpa_tissue_tpm_zip(path: Path) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
+def _build_line_expression_streaming(
+    verbose: bool = False,
+    *,
+    include_all_depmap_lines: bool = False,
+) -> tuple[Path, int, int, pd.DataFrame]:
+    """Stream all registered expression sources directly to ``line_expression.parquet`` (#1805).
+
+    Processes one source (and one 16-line DepMap batch) at a time with prebuilt
+    Ensembl lookup maps so peak RAM stays bounded (~500 MB) even across 37M+
+    gene and transcript TPM rows.
+    """
+    from .downloads import FETCHABLE_DATASETS, data_dir, load_manifest
+    from .line_expression import (
+        GTEX_V8_SOURCE_ID,
+        HPA_V24_TISSUE_SOURCE_ID,
+        _alias_to_expression_key,
+        _load_packaged_union,
+        enrich_line_expression_rows,
+        load_line_expression_anchors,
+        load_line_expression_sources,
+        load_study_rnaseq_studies,
+        resolve_line_key,
+        write_line_expression_index_streaming,
+    )
+
+    manifest = load_manifest()
+    registered = manifest.get("datasets", {}) or {}
+    root_dir = data_dir()
+
+    def _registered_path(key: str) -> Path | None:
+        entry = registered.get(key)
+        if entry and "path" in entry:
+            p = Path(entry["path"])
+            if p.exists():
+                return p
+        spec = FETCHABLE_DATASETS.get(key)
+        if spec and "filename" in spec:
+            cand = root_dir / str(spec["filename"])
+            if cand.exists():
+                return cand
+        return None
+
+    # Lazily build Ensembl lookup maps on the first chunk that actually needs
+    # backfill, then reuse them across all remaining streamed chunks (#1805).
+    id2name_map: dict[str, str] | None = None
+    gene_id_maps: tuple[dict[str, str], dict[str, str]] | None = None
+    ncbi_gene_info_path = _registered_path("ncbi_human_gene_info")
+    has_tx_matrix = _registered_path("depmap_rna_transcript") is not None
+
+    n_gene_total = 0
+    n_tx_total = 0
+
+    def _prepare(raw: pd.DataFrame) -> pd.DataFrame:
+        nonlocal id2name_map, gene_id_maps, n_gene_total, n_tx_total
+        if raw.empty:
+            return raw
+        chunk = enrich_line_expression_rows(raw)
+        if "gene_name" in chunk.columns and "gene_id" in chunk.columns:
+            gn_blank = chunk["gene_name"].astype("string").fillna("").str.strip() == ""
+            gid_s = chunk["gene_id"].astype("string").fillna("")
+            if (gn_blank & gid_s.str.match(r"^ENSG[0-9]", na=False)).any():
+                if id2name_map is None:
+                    id2name_map = _build_ensembl_gene_name_map()
+                chunk = _fill_gene_names_via_ensembl(
+                    chunk,
+                    verbose=False,
+                    precomputed_id2name=id2name_map,
+                )
+            sp_s = (
+                chunk["species"].astype("string").fillna("")
+                if "species" in chunk.columns
+                else pd.Series("Homo sapiens", index=chunk.index, dtype="string")
+            )
+            if ((gid_s.str.strip() == "") & ((sp_s == "Homo sapiens") | (sp_s == ""))).any():
+                if gene_id_maps is None:
+                    chunk_has_tx = bool(
+                        has_tx_matrix
+                        or (
+                            "transcript_id" in chunk.columns
+                            and (chunk["transcript_id"].astype("string").fillna("") != "").any()
+                        )
+                    )
+                    gene_id_maps = _build_ensembl_gene_id_maps(
+                        gene_info_path=ncbi_gene_info_path,
+                        include_transcripts=chunk_has_tx,
+                    )
+                chunk = _fill_gene_ids_via_ensembl(
+                    chunk,
+                    verbose=False,
+                    precomputed_maps=gene_id_maps,
+                )
+        chunk = _deduplicate_line_expression_rows(chunk, verbose=False)
+        if not chunk.empty:
+            n_gene_total += int((chunk["granularity"] == "gene").sum())
+            n_tx_total += int((chunk["granularity"] == "transcript").sum())
+        return chunk
+
+    def _iter_chunks() -> Iterable[pd.DataFrame]:
+        # --- Packaged CSVs ---
+        pkg = _load_packaged_union()
+        if not pkg.empty:
+            yield _prepare(pkg)
+
+        # --- Optional DepMap gene / transcript matrices (streamed in batches) ---
+        model_csv = _registered_path("depmap_models")
+        model_lookup = _load_depmap_model_lookup(model_csv)
+        line_keys = {
+            model_id: key
+            for model_id, name in model_lookup.items()
+            if (key := resolve_line_key(name)) is not None
+        }
+        aliases = _alias_to_expression_key()
+        line_keys.update(aliases)
+        line_keys.update({key: key for key in aliases.values()})
+        profiles = _depmap_default_rna_profiles(
+            _registered_path("depmap_profiles"), _registered_path("depmap_default_profiles")
+        )
+        if verbose and model_csv is not None:
+            print(f"  Loaded DepMap Model.csv lookup ({len(model_lookup):,} ModelIDs)")
+
+        for key, source_id, granularity, batch_sz in (
+            ("depmap_rna", "DepMap_24Q4_gene", "gene", 64),
+            ("depmap_rna_transcript", "DepMap_24Q4_transcript", "transcript", 16),
+        ):
+            p = _registered_path(key)
+            if p is None:
+                continue
+            if verbose:
+                print(f"  Reading {key} from {p}")
+            eligible = {
+                entry.get("expression_key")
+                for entry in load_line_expression_anchors()
+                if source_id in (entry.get("source_ids") or [])
+            }
+            selected_keys = {
+                label: value for label, value in line_keys.items() if value in eligible
+            }
+            if include_all_depmap_lines and granularity == "gene":
+                packaged_keys = {
+                    entry.get("expression_key")
+                    for entry in load_line_expression_anchors()
+                    if entry.get("expression_key")
+                    and source_id not in (entry.get("source_ids") or [])
+                    and any(
+                        sid.startswith("DepMap_") and sid.endswith("_gene")
+                        for sid in (entry.get("source_ids") or [])
+                    )
+                }
+                for model_id, name in model_lookup.items():
+                    if model_id in selected_keys:
+                        continue
+                    resolved = resolve_line_key(name)
+                    if resolved in packaged_keys:
+                        continue
+                    selected_keys[model_id] = resolved or name
+            for batch in _iter_depmap_csv_batches(
+                p,
+                granularity=granularity,
+                line_keys=selected_keys,
+                profiles=profiles,
+                batch_lines=batch_sz,
+            ):
+                if batch.empty:
+                    continue
+                batch["source_id"] = source_id
+                yield _prepare(batch)
+
+        # --- Optional GTEx v8 54-tissue median gene TPM matrix (#56) ---
+        gtex_path = _registered_path("gtex_v8_tissue_median_tpm")
+        if gtex_path is not None:
+            if verbose:
+                print(f"  Reading gtex_v8_tissue_median_tpm from {gtex_path}")
+            gtex_long = _read_gtex_median_tpm_gct(gtex_path)
+            if not gtex_long.empty:
+                gtex_long["source_id"] = GTEX_V8_SOURCE_ID
+                yield _prepare(gtex_long)
+
+        # --- Optional Human Protein Atlas v24 40-tissue gene TPM matrix (#56) ---
+        hpa_path = _registered_path("hpa_v24_tissue_rna")
+        if hpa_path is not None:
+            if verbose:
+                print(f"  Reading hpa_v24_tissue_rna from {hpa_path}")
+            hpa_long = _read_hpa_tissue_tpm_zip(hpa_path)
+            if not hpa_long.empty:
+                hpa_long["source_id"] = HPA_V24_TISSUE_SOURCE_ID
+                yield _prepare(hpa_long)
+
+        # --- Optional EMBL-EBI Expression Atlas multi-species reference RNA-seq (#1778) ---
+        for src in load_line_expression_sources():
+            if src.get("backend") not in {"reference_rnaseq", "mouse_rnaseq"} or (
+                src.get("build_status") != "downloadable"
+            ):
+                continue
+            dkey = str(src.get("download_key") or "").strip()
+            cmap = dict(src.get("column_map") or {})
+            m_path = _registered_path(dkey) if dkey else None
+            if m_path is None or not cmap:
+                continue
+            if verbose:
+                print(f"  Reading {src['source_id']} ({dkey}) from {m_path}")
+            if src.get("granularity") == "transcript":
+                m_long = _read_ebi_atlas_transcript_tpm(m_path, cmap)
+            else:
+                m_long = _read_ebi_atlas_gene_tpm(m_path, cmap)
+            if not m_long.empty:
+                m_long["source_id"] = str(src["source_id"])
+                yield _prepare(m_long)
+
+        # --- Optional Tier-0 / same-study paired GEO RNA-seq cohorts (#1778) ---
+        for study in load_study_rnaseq_studies():
+            dkey = str(study.get("download_key") or "").strip()
+            s_path = _registered_path(dkey) if dkey else None
+            if s_path is None:
+                continue
+            xkey = str(study.get("xref_download_key") or "").strip()
+            x_path = _registered_path(xkey) if xkey else None
+            if xkey and x_path is None:
+                if verbose:
+                    print(
+                        f"  Skipping {study['source_id']} ({dkey}): missing xref dataset '{xkey}'"
+                    )
+                continue
+            if verbose:
+                print(f"  Reading {study['source_id']} ({dkey}) from {s_path}")
+            s_long = _read_study_rnaseq_entry(study, s_path, xref_path=x_path)
+            if not s_long.empty:
+                s_long["source_id"] = str(study["source_id"])
+                yield _prepare(s_long)
+
+    out, n_rows, n_lines, summary_df = write_line_expression_index_streaming(
+        _iter_chunks(),
+        already_enriched=True,
+        sources_updates=_line_expression_source_fingerprints(),
+    )
+    if verbose:
+        if n_rows == 0:
+            print(f"  No line-expression sources present — wrote empty {out}")
+        else:
+            size_mb = out.stat().st_size / 1e6
+            print(
+                f"  {n_rows:,} rows ({n_gene_total:,} gene + {n_tx_total:,} transcript) "
+                f"across {n_lines} lines → {size_mb:.1f} MB"
+            )
+            print(f"  Wrote {out}")
+    return out, n_rows, n_lines, summary_df
+
+
 def build_line_expression(
     verbose: bool = False,
     *,
@@ -3463,14 +3889,9 @@ def build_line_expression(
       ``gtex_v8_tissue_median_tpm`` is registered via :mod:`hitlist.downloads`
       (#56).
 
-    Writes a long-form parquet keyed by ``(line_key, source_id,
-    granularity, gene_id/transcript_id)``.  Rows are shaped by
-    :func:`hitlist.line_expression.enrich_line_expression_rows` — the same
-    function readers apply to the packaged sources when no current index
-    exists — then gene symbols still blank get an optional pyensembl
-    backfill.  Written through
-    :func:`hitlist.line_expression.write_line_expression_index`, which
-    stamps the index for this release and renames atomically.
+    Streams each source batch through enrichment, Ensembl backfill, and exact
+    key deduplication into a single ZSTD ``ParquetWriter`` (#1805) so peak RAM
+    stays bounded even across 37M+ transcript TPM rows.
 
     Returns
     -------
@@ -3479,201 +3900,15 @@ def build_line_expression(
         contain shippable data (packaged CSVs all missing AND no DepMap/GTEx
         dataset registered).
     """
-    from .line_expression import (
-        GTEX_V8_SOURCE_ID,
-        HPA_V24_TISSUE_SOURCE_ID,
-        LINE_EXPRESSION_COLUMNS,
-        _alias_to_expression_key,
-        _load_packaged_union,
-        enrich_line_expression_rows,
-        load_line_expression_anchors,
-        load_line_expression_sources,
-        load_study_rnaseq_studies,
-        resolve_line_key,
-        write_line_expression_index,
-    )
-
-    # --- Packaged CSVs (already long-form) ---
-    frames: list[pd.DataFrame] = [_load_packaged_union()]
-
-    # --- Optional DepMap gene / transcript matrices ---
-    from .downloads import FETCHABLE_DATASETS, data_dir, load_manifest
-
-    manifest = load_manifest()
-    registered = manifest.get("datasets", {}) or {}
-    root_dir = data_dir()
-
-    def _registered_path(key: str) -> Path | None:
-        entry = registered.get(key)
-        if entry and "path" in entry:
-            p = Path(entry["path"])
-            if p.exists():
-                return p
-        spec = FETCHABLE_DATASETS.get(key)
-        if spec and "filename" in spec:
-            cand = root_dir / str(spec["filename"])
-            if cand.exists():
-                return cand
-        return None
-
-    # ModelID → display-name table, shared across gene + transcript matrices.
-    model_csv = _registered_path("depmap_models")
-    model_lookup = _load_depmap_model_lookup(model_csv)
-    # Resolve the small metadata table before touching wide expression rows.
-    line_keys = {
-        model_id: key
-        for model_id, name in model_lookup.items()
-        if (key := resolve_line_key(name)) is not None
-    }
-    # Previously registered matrices can already use canonical line names.
-    aliases = _alias_to_expression_key()
-    line_keys.update(aliases)
-    line_keys.update({key: key for key in aliases.values()})
-    profiles = _depmap_default_rna_profiles(
-        _registered_path("depmap_profiles"), _registered_path("depmap_default_profiles")
-    )
-    if verbose and model_csv is not None:
-        print(f"  Loaded DepMap Model.csv lookup ({len(model_lookup):,} ModelIDs)")
-
-    for key, source_id, granularity in (
-        ("depmap_rna", "DepMap_24Q4_gene", "gene"),
-        ("depmap_rna_transcript", "DepMap_24Q4_transcript", "transcript"),
-    ):
-        p = _registered_path(key)
-        if p is None:
-            continue
-        if verbose:
-            print(f"  Reading {key} from {p}")
-        # The registry chooses the source for each line. In particular, the
-        # complete packaged HAP1 gene profile replaces its downloadable copy.
-        eligible = {
-            entry.get("expression_key")
-            for entry in load_line_expression_anchors()
-            if source_id in (entry.get("source_ids") or [])
-        }
-        selected_keys = {label: value for label, value in line_keys.items() if value in eligible}
-        if include_all_depmap_lines and granularity == "gene":
-            # Include all remaining DepMap models under their StrippedCellLineName,
-            # still excluding lines whose gene profile ships packaged (e.g. HAP1).
-            packaged_keys = {
-                entry.get("expression_key")
-                for entry in load_line_expression_anchors()
-                if entry.get("expression_key")
-                and source_id not in (entry.get("source_ids") or [])
-                and any(
-                    sid.startswith("DepMap_") and sid.endswith("_gene")
-                    for sid in (entry.get("source_ids") or [])
-                )
-            }
-            for model_id, name in model_lookup.items():
-                if model_id in selected_keys:
-                    continue
-                resolved = resolve_line_key(name)
-                if resolved in packaged_keys:
-                    continue
-                selected_keys[model_id] = resolved or name
-        long = _read_depmap_csv(
-            p, granularity=granularity, line_keys=selected_keys, profiles=profiles
-        )
-        if long.empty:
-            continue
-        long["source_id"] = source_id
-        frames.append(long)
-
-    # --- Optional GTEx v8 54-tissue median gene TPM matrix (#56) ---
-    gtex_path = _registered_path("gtex_v8_tissue_median_tpm")
-    if gtex_path is not None:
-        if verbose:
-            print(f"  Reading gtex_v8_tissue_median_tpm from {gtex_path}")
-        gtex_long = _read_gtex_median_tpm_gct(gtex_path)
-        if not gtex_long.empty:
-            gtex_long["source_id"] = GTEX_V8_SOURCE_ID
-            frames.append(gtex_long)
-
-    # --- Optional Human Protein Atlas v24 40-tissue gene TPM matrix (#56) ---
-    hpa_path = _registered_path("hpa_v24_tissue_rna")
-    if hpa_path is not None:
-        if verbose:
-            print(f"  Reading hpa_v24_tissue_rna from {hpa_path}")
-        hpa_long = _read_hpa_tissue_tpm_zip(hpa_path)
-        if not hpa_long.empty:
-            hpa_long["source_id"] = HPA_V24_TISSUE_SOURCE_ID
-            frames.append(hpa_long)
-
-    # --- Optional EMBL-EBI Expression Atlas multi-species reference RNA-seq (#1778) ---
-    for src in load_line_expression_sources():
-        if src.get("backend") not in {"reference_rnaseq", "mouse_rnaseq"} or (
-            src.get("build_status") != "downloadable"
-        ):
-            continue
-        dkey = str(src.get("download_key") or "").strip()
-        cmap = dict(src.get("column_map") or {})
-        m_path = _registered_path(dkey) if dkey else None
-        if m_path is None or not cmap:
-            continue
-        if verbose:
-            print(f"  Reading {src['source_id']} ({dkey}) from {m_path}")
-        if src.get("granularity") == "transcript":
-            m_long = _read_ebi_atlas_transcript_tpm(m_path, cmap)
-        else:
-            m_long = _read_ebi_atlas_gene_tpm(m_path, cmap)
-        if not m_long.empty:
-            m_long["source_id"] = str(src["source_id"])
-            frames.append(m_long)
-
-    # --- Optional Tier-0 / same-study paired GEO RNA-seq cohorts (#1778) ---
-    for study in load_study_rnaseq_studies():
-        dkey = str(study.get("download_key") or "").strip()
-        s_path = _registered_path(dkey) if dkey else None
-        if s_path is None:
-            continue
-        xkey = str(study.get("xref_download_key") or "").strip()
-        x_path = _registered_path(xkey) if xkey else None
-        if xkey and x_path is None:
-            if verbose:
-                print(f"  Skipping {study['source_id']} ({dkey}): missing xref dataset '{xkey}'")
-            continue
-        if verbose:
-            print(f"  Reading {study['source_id']} ({dkey}) from {s_path}")
-        s_long = _read_study_rnaseq_entry(study, s_path, xref_path=x_path)
-        if not s_long.empty:
-            s_long["source_id"] = str(study["source_id"])
-            frames.append(s_long)
-
-    df = concat_non_empty(frames, LINE_EXPRESSION_COLUMNS, sort=False)
-    if df.empty:
-        empty = pd.DataFrame(columns=list(LINE_EXPRESSION_COLUMNS))
-        out = write_line_expression_index(empty)
-        if verbose:
-            print(f"  No line-expression sources present — wrote empty {out}")
-        return empty
-
-    # Source metadata, parent_line_key and packaged gene symbols: the shared
-    # row definition.  Then live pyensembl + NCBI gene_info lookups for IDs/symbols
-    # the packaged map does not cover — a build-only backfill, followed by exact key
-    # deduplication so alias merges preserve simplex mass and 1:1 joins (#1778).
-    df = enrich_line_expression_rows(df)
-    df = _fill_gene_names_via_ensembl(df, verbose=verbose)
-    df = _fill_gene_ids_via_ensembl(
-        df,
-        gene_info_path=_registered_path("ncbi_human_gene_info"),
+    out, n_rows, _, _ = _build_line_expression_streaming(
         verbose=verbose,
+        include_all_depmap_lines=include_all_depmap_lines,
     )
-    df = _deduplicate_line_expression_rows(df, verbose=verbose)
+    if n_rows == 0:
+        from .line_expression import LINE_EXPRESSION_COLUMNS
 
-    out = write_line_expression_index(df)
-
-    if verbose:
-        n_gene = int((df["granularity"] == "gene").sum())
-        n_tx = int((df["granularity"] == "transcript").sum())
-        n_lines = int(df["line_key"].nunique())
-        size_mb = out.stat().st_size / 1e6
-        print(
-            f"  {len(df):,} rows ({n_gene:,} gene + {n_tx:,} transcript) "
-            f"across {n_lines} lines → {size_mb:.1f} MB"
-        )
-        print(f"  Wrote {out}")
-    return df
+        return pd.DataFrame(columns=list(LINE_EXPRESSION_COLUMNS))
+    return pd.read_parquet(out)
 
 
 #: Columns selected from ``ProteomeIndex.map_peptides`` output, in its
