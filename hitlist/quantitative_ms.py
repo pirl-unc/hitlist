@@ -1402,6 +1402,10 @@ def _apply_shotgun_metadata_defaults(out: pd.DataFrame) -> None:
             qlevel.loc[qlevel.eq("")] = "unknown"
     out["quantification_level"] = qlevel
 
+    # Project nullable is_match_between_runs from row-level ms_id_evidence first (#1295)
+    # so direct MS/MS or explicit MBR row evidence always takes precedence over study defaults.
+    project_match_between_runs_flag(out)
+
     # Populate nullable boolean study defaults only where explicitly declared in YAML.
     for bool_col in ("is_imputed", "is_match_between_runs"):
         ser = _coerce_nullable_bool_series(out[bool_col])
@@ -1414,9 +1418,6 @@ def _apply_shotgun_metadata_defaults(out: pd.DataFrame) -> None:
                     if fill_mask.any():
                         ser.loc[fill_mask] = reg_val
         out[bool_col] = ser
-
-    # Project nullable is_match_between_runs consistently from ms_id_evidence (#1295).
-    project_match_between_runs_flag(out)
 
     # Backfill n_supporting_psms on psm_count rows where exact non-negative integer count is known.
     psm_na = out["n_supporting_psms"].isna()

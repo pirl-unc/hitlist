@@ -4623,21 +4623,31 @@ def _stream_binding_to_pmhc(
                 if (act_mach or abs_mach or ph_tok or temp_tok or incub_tok)
                 else ""
             )
+            covalent_hint = (
+                f"{constructs[i]} {comments[i]}".lower() if (constructs[i] or comments[i]) else ""
+            )
+            is_covalent_tether = "covalent" in covalent_hint and any(
+                k in covalent_hint for k in ("tether", "linker", "single-chain", "g4s")
+            )
+            cov_suffix = ":covalent_tether" if is_covalent_tether else ""
             skey = (
                 f"pmhc:{src}:{pm or 'nopmid'}:{methods[i]}:{mhc_cls}:{sp_mhc}:"
-                f"{bp}:{res_stat}{cond_suffix}"
+                f"{bp}:{res_stat}{cond_suffix}{cov_suffix}"
             )
             sid = samples.lookup(skey)
             if sid is None:
                 yr = years[i] or (pmid_to_year.get(pm) if pm is not None else None)
                 prep, mech, det = _parse_qual_binding_method(methods[i])
                 bind_prep = prep if prep in ASSAY_PREPARATION_VALUES else "unknown"
-                bind_pw = (
-                    "exogenous_peptide_loading"
-                    if bind_prep == "cellular"
-                    else "cell_free_pmhc_loading"
-                )
-                bind_deliv = "exogenous_peptide" if bind_prep == "cellular" else "recombinant_pmhc"
+                if is_covalent_tether:
+                    bind_pw = "covalent_sct_display"
+                    bind_deliv = "single_chain_trimer"
+                elif bind_prep == "cellular":
+                    bind_pw = "exogenous_peptide_loading"
+                    bind_deliv = "exogenous_peptide"
+                else:
+                    bind_pw = "cell_free_pmhc_loading"
+                    bind_deliv = "recombinant_pmhc"
                 sid = samples.get_or_add(
                     skey,
                     study_id=f"pmid:{pm}" if pm is not None else f"pmhc:{src}",
@@ -4696,7 +4706,7 @@ def _stream_binding_to_pmhc(
                 and pm is not None
                 and mids
                 and pep
-                and ep in {"t_half", "k_off", "ic50", "tm"}
+                and ep in {"t_half", "k_off", "ic50", "kd", "tm"}
                 and val is not None
                 and math.isfinite(val)
                 and val > 0.0

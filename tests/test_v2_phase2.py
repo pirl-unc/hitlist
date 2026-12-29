@@ -4054,6 +4054,80 @@ def test_v2_class2_stability_covariates_qc_and_biophysical_dm_pairs_1783(tmp_pat
                 "quantitative_value": 0.92,
                 "qualitative_measurement": "Positive",
             },
+            # 6. Covalently tethered peptide-(G4S)3-beta construct -> covalent_sct_display (#1783 audit)
+            {
+                "evidence_row_id": "PMC8101999:F2:MDV_gH:tm",
+                "source": "pmc_open_stability",
+                "peptide": "GVLFYMPTSHVQQMTF",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "Gaga-BLB2*02:01 covalent peptide-(G4S)3-beta single-chain construct",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Marek's disease virus",
+                "pmid": 33901176,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/33901176/",
+                "assay_iri": "",
+                "source_record_id": "PMC8101999:F2:MDV_gH:tm",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": "Tm of covalently tethered (G4S)3 single-chain construct in pH 8.0 buffer without HLA-DM.",
+                "response_measured": "50% dissociation temperature",
+                "measurement_units": "°C",
+                "measurement_inequality": "=",
+                "quantitative_value": 69.0,
+                "qualitative_measurement": "Positive",
+            },
+            # 7. Parra-Lopez 2014 paired +/- HLA-DM Kd -> dm_editing_kinetics log2_kd_ratio (#1783 audit)
+            {
+                "evidence_row_id": "PMC4077652:T2:QNT5:kd_no_dm",
+                "source": "pmc_open_stability",
+                "peptide": "QNSLSTEWSPCSVT",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Plasmodium falciparum",
+                "pmid": 24983460,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/24983460/",
+                "assay_iri": "",
+                "source_record_id": "PMC4077652:T2:QNT5:kd_no_dm",
+                "assay_method": "purified MHC/direct/ELISA",
+                "assay_comments": "Apparent Kd at 37 °C, pH 5.4, without HLA-DM (PMC4077652 Table 2).",
+                "response_measured": "dissociation constant KD",
+                "measurement_units": "nM",
+                "measurement_inequality": "=",
+                "quantitative_value": 504.23,
+                "qualitative_measurement": "Positive",
+            },
+            {
+                "evidence_row_id": "PMC4077652:T2:QNT5:kd_dm",
+                "source": "pmc_open_stability",
+                "peptide": "QNSLSTEWSPCSVT",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Plasmodium falciparum",
+                "pmid": 24983460,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/24983460/",
+                "assay_iri": "",
+                "source_record_id": "PMC4077652:T2:QNT5:kd_dm",
+                "assay_method": "purified MHC/direct/ELISA",
+                "assay_comments": "Apparent Kd at 37 °C, pH 5.4, in the presence of HLA-DM (PMC4077652 Table 2).",
+                "response_measured": "dissociation constant KD",
+                "measurement_units": "nM",
+                "measurement_inequality": "=",
+                "quantitative_value": 714.1,
+                "qualitative_measurement": "Positive",
+            },
         ]
     ).to_parquet(bundle / "binding.parquet", index=False)
 
@@ -4080,6 +4154,11 @@ def test_v2_class2_stability_covariates_qc_and_biophysical_dm_pairs_1783(tmp_pat
     assert pmhc.loc["sds:test:1", "endpoint"] == "sds_dimer_stability"
     assert pmhc.loc["sds:test:1", "unit"] == "fraction_sds_stable"
     assert pmhc.loc["sds:test:1", "value"] == pytest.approx(0.92)
+    # Covalently tethered peptide-beta construct routed to covalent_sct_display / single_chain_trimer
+    sid_cov = int(pmhc.loc["PMC8101999:F2:MDV_gH:tm", "sample_id"])
+    assert samps.loc[sid_cov, "processing_pathway"] == "covalent_sct_display"
+    assert samps.loc[sid_cov, "delivery_mode"] == "single_chain_trimer"
+    assert samps.loc[sid_cov, "assay_preparation"] == "purified"
     # k_off min^-1 standardized to 1/s
     assert pmhc.loc["PMC10522485:ST1:DRB1_0101:koff_no_dm", "unit"] == "1/s"
     assert pmhc.loc["PMC10522485:ST1:DRB1_0101:koff_no_dm", "value"] == pytest.approx(
@@ -4099,8 +4178,8 @@ def test_v2_class2_stability_covariates_qc_and_biophysical_dm_pairs_1783(tmp_pat
     assert samps.loc[sid_yin_dm, "ph"] == pytest.approx(5.5)
 
     # Biophysical +HLA-DM / -HLA-DM pairs emitted cleanly under dm_editing_kinetics
-    # with explicit physical ratio units (so k_off & t_half signs never mix with cellular MS)!
-    assert len(pairs) == 2
+    # with explicit physical ratio units (so k_off, kd & t_half signs never mix with cellular MS)!
+    assert len(pairs) == 3
     assert set(pairs["comparison_type"]) == {"dm_editing_kinetics"}
     assert set(pairs["perturbation_target"]) == {"HLA-DM"}
     by_pep = pairs.set_index("peptide")
@@ -4116,6 +4195,10 @@ def test_v2_class2_stability_covariates_qc_and_biophysical_dm_pairs_1783(tmp_pat
     assert by_pep.loc["KPVSKMRMATPLLMQALPM", "delta_unit"] == "log2_k_off_ratio"
     assert by_pep.loc["KPVSKMRMATPLLMQALPM", "delta_value"] == pytest.approx(
         math.log2(0.00512 / 0.000636), rel=1e-4
+    )
+    assert by_pep.loc["QNSLSTEWSPCSVT", "delta_unit"] == "log2_kd_ratio"
+    assert by_pep.loc["QNSLSTEWSPCSVT", "delta_value"] == pytest.approx(
+        math.log2(714.1 / 504.23), rel=1e-4
     )
 
 

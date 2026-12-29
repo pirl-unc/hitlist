@@ -1516,13 +1516,16 @@ pmids:
     search_database_scope: canonical_reference
     source: pride_verified:PXD007679
   29774024:
-    instrument: LTQ Orbitrap Velos;Q Exactive
+    instrument: LTQ Orbitrap Velos
+    acquisition_mode: DDA
     prep_protocol: acid_elution_ip
     ip_antibody: L243
     search_engine: MaxQuant;Andromeda
-    search_mode: hybrid
-    search_modifications: C:Carbamidomethyl
-    proteomics_accessions: PXD001205;PXD008775
+    search_mode: database_search
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: PXD008775
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC5943503
     fdr: "1%"
@@ -4040,6 +4043,71 @@ pmids:
     alkylation_timing: none
     proteomics_accessions: MSV000094594
     source: ncbi_pmc_xml:PMC12365056
+  34129938:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: HCD
+    acquisition_mode: TOMAHAQ;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3;28-14-8S
+    labeling: TMT
+    search_engine: PEAKS;Proteome Discoverer
+    search_mode: database_search
+    search_modifications: C:Carbamidomethyl;M:Oxidation
+    fdr: "1%"
+    alkylation_state: alkylated
+    reduction_reagent: tcep
+    alkylation_timing: post_elution
+    proteomics_accessions: MSV000086582
+    source: pmc_oa_s3:PMC8255936
+  34497125:
+    instrument: Orbitrap Exploris 480
+    acquisition_mode: SureQuant;DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    labeling: TMT
+    search_engine: Skyline
+    search_mode: database_search
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: PXD024917
+    source: pmc_oa_s3:PMC8449407
+  37737643:
+    instrument: Q Exactive HF
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS
+    search_mode: database_search
+    search_modifications: M:Oxidation;N-term:Acetylation;C:Carbamidomethyl;C:Cysteinylation
+    fdr: "1%"
+    alkylation_state: mixed
+    reduction_reagent: none
+    alkylation_timing: lysis_only
+    proteomics_accessions: PXD046825
+    source: pmc_oa_s3:PMC10592002
+  40189142:
+    instrument: Q Exactive HF-X
+    acquisition_mode: DIA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Spectronaut;DIA-NN
+    search_mode: database_search
+    fdr: "5%"
+    proteomics_accessions: PXD054494;PXD054491;PXD060572;PXD060575
+    source: pmc_oa_s3:PMC12136889
+  42064070:
+    instrument: Orbitrap Fusion Lumos
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: Y-3;B22-249
+    search_engine: Proteome Discoverer
+    search_mode: database_search
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: PXD068540
+    source: pmc_oa_s3:PMC13124576
 submissions:
   '1000565':
     linked_pmid: 24714562
