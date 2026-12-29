@@ -73,6 +73,17 @@ NETMHCIIPAN43_BA_DATASET = "netmhciipan43_ba"
 NETMHCIIPAN43_BA_PARTITION = "netmhciipan43_public_ba_training"
 JAPPE_2020_DATASET = "jappe_2020_thermostability"
 CONTRACT_PATH = Path(__file__).parent / "data" / "binding_sources.yaml"
+NETMHCIIPAN43_EL_CROSSWALK_PATH = (
+    Path(__file__).parent / "data" / "netmhciipan43_el_sample_crosswalk.yaml"
+)
+NETMHCIIPAN43_EL_RECONCILIATION_STATUSES: tuple[str, ...] = (
+    "confirmed_primary_measurement",
+    "peptide_only_exact_candidate",
+    "il_collapsed_candidate",
+    "documented_exclusion",
+    "ambiguous_sample_token",
+    "unresolved_source_gap",
+)
 _MIN_FREE_BYTES = 1024**3
 _PLAIN_AA_RE = re.compile(r"^[ACDEFGHIKLMNPQRSTVWY]+$")
 _LOG50K_BASE = 50000.0
@@ -338,7 +349,9 @@ def scan_netmhciipan43_ba_binding(
     reference_journal = str(spec["reference_journal"])
     reference_year = int(spec["reference_year"])
     pmid = int(spec["pmid"])
-    assay_method = "purified MHC/mixed/affinity benchmark"
+    # Mixed benchmark compilation (cellular + purified IEDB assays; no per-row method,
+    # preparation, mechanism, or detector is reported — matches Kim 2014 contract, #1814).
+    assay_method = ""
     response_measured = "molar binding affinity (mixed IC50/EC50/KD)"
     reported_units = "nM"
     assay_comments = (
@@ -1573,3 +1586,522 @@ def load_pmc_open_stability_tables(
             "verified_source_row", index=df_out.index, dtype="string"
         )
     return df_out
+
+
+# ── NetMHCIIpan-4.3 BA Archive Index (#1816) & EL Reconciliation (#1815) ────
+
+
+def scan_netmhciipan43_ba_archive_index(
+    tar_path: str | Path,
+    *,
+    verify_pinned_digest: bool = True,
+) -> dict[str, Any]:
+    """Enumerate every ``c00*_ba`` source ID and unique ``(peptide, mhc)`` pair (#1816).
+
+    Lightweight audit helper used by Hitlist v2 release disposition accounting without
+    exposing protected records or altering ``scan_netmhciipan43_ba_binding()``.
+    """
+    path = Path(tar_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"NetMHCIIpan-4.3 BA archive not found: {path}")
+
+    spec = netmhciipan43_ba_source_contract()
+    digest = file_digest(path)
+    pinned_verified = (
+        digest["size_bytes"] == spec["size_bytes"] and digest["sha256"] == spec["sha256"]
+    )
+    if verify_pinned_digest and not pinned_verified:
+        raise ValueError(
+            f"Pinned NetMHCIIpan-4.3 BA digest mismatch for {path}: "
+            f"got {digest['sha256']} ({digest['size_bytes']} bytes), "
+            f"expected {spec['sha256']} ({spec['size_bytes']} bytes)"
+        )
+
+    expected_members = {m["member"]: m for m in spec["ba_members"]}
+    source_records: dict[str, tuple[int, tuple[str, str]]] = {}
+    unique_pairs: set[tuple[str, str]] = set()
+    by_fold: dict[int, int] = defaultdict(int)
+
+    with tarfile.open(path, "r:gz") as tf:
+        members_by_name = {m.name: m for m in tf.getmembers() if m.isfile()}
+        resolved_members: list[tuple[int, str, tarfile.TarInfo, dict[str, Any] | None]] = []
+        for entry in spec["ba_members"]:
+            name = str(entry["member"])
+            info = members_by_name.get(name)
+            if info is not None:
+                resolved_members.append((int(entry["fold"]), name, info, entry))
+        if not resolved_members:
+            if verify_pinned_digest:
+                raise ValueError(f"NetMHCIIpan-4.3 BA members missing from {path}")
+            for name, info in sorted(members_by_name.items()):
+                base = Path(name).name
+                m_fold = re.match(r"^c00(\d+)_ba$", base)
+                if m_fold:
+                    resolved_members.append(
+                        (int(m_fold.group(1)), name, info, expected_members.get(name))
+                    )
+        if not resolved_members:
+            raise ValueError(f"No c00*_ba members found in {path}")
+
+        for fold, member_name, info, expected_entry in resolved_members:
+            extracted = tf.extractfile(info)
+            if extracted is None:
+                continue
+            raw_bytes = extracted.read()
+            if verify_pinned_digest and expected_entry is not None:
+                member_sha = hashlib.sha256(raw_bytes).hexdigest()
+                if (
+                    len(raw_bytes) != expected_entry["size_bytes"]
+                    or member_sha != expected_entry["sha256"]
+                ):
+                    raise ValueError(
+                        f"Pinned member digest mismatch for {member_name}: "
+                        f"got {member_sha} ({len(raw_bytes)} bytes)"
+                    )
+            member_base = Path(member_name).name
+            for line_number, raw_line in enumerate(raw_bytes.decode("utf-8").splitlines(), start=1):
+                stripped = raw_line.strip()
+                if not stripped:
+                    continue
+                parts = stripped.split()
+                if len(parts) < 3:
+                    raise ValueError(
+                        f"Malformed NetMHCIIpan BA line at {member_name}:{line_number}: {stripped!r}"
+                    )
+                raw_seq, raw_mhc = parts[0].strip().upper(), parts[2].strip()
+                rid = f"{NETMHCIIPAN43_BA_DATASET}:{member_base}:line:{line_number}"
+                pair = (raw_seq, raw_mhc)
+                source_records[rid] = (fold, pair)
+                unique_pairs.add(pair)
+                by_fold[fold] += 1
+
+    return {
+        "archive_sha256": digest["sha256"],
+        "archive_size_bytes": digest["size_bytes"],
+        "pinned_source_verified": pinned_verified,
+        "n_input_source_records": len(source_records),
+        "n_unique_input_pairs": len(unique_pairs),
+        "by_fold_count": {str(k): int(v) for k, v in sorted(by_fold.items())},
+        "source_records": source_records,
+    }
+
+
+def load_netmhciipan43_el_crosswalk(
+    path: Path = NETMHCIIPAN43_EL_CROSSWALK_PATH,
+) -> dict[str, Any]:
+    """Load the reviewed sample-token crosswalk for NetMHCIIpan-4.3 EL folds (#1815)."""
+    doc = load_curation_yaml(path)
+    if doc.get("schema_version") != 1 or not isinstance(doc.get("study_prefixes"), dict):
+        raise ValueError(f"Invalid NetMHCIIpan-4.3 EL crosswalk YAML: {path}")
+    return doc
+
+
+def resolve_netmhciipan43_el_token(
+    sample_token: str,
+    crosswalk: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Map an EL sample token to its curated study prefix, PMIDs, and status (#1815)."""
+    cw = load_netmhciipan43_el_crosswalk() if crosswalk is None else crosswalk
+    tok = str(sample_token).strip()
+    overrides = cw.get("token_overrides") or {}
+    prefixes = cw.get("study_prefixes") or {}
+    prefix = tok.split("_", 1)[0] if "_" in tok else tok
+    base = dict(prefixes[prefix]) if prefix in prefixes else None
+    override = dict(overrides[tok]) if tok in overrides else None
+
+    if override is not None:
+        merged = dict(base or {})
+        merged.update(override)
+        merged["sample_token"] = tok
+        merged["study_prefix"] = str(merged.get("study_prefix") or prefix)
+        merged["mapped"] = True
+        return merged
+    if base is not None:
+        base["sample_token"] = tok
+        base["study_prefix"] = prefix
+        base["mapped"] = True
+        return base
+    return {
+        "sample_token": tok,
+        "study_prefix": prefix,
+        "study_label": "",
+        "primary_pmids": [],
+        "host_species": "unknown",
+        "corpus_status": "ambiguous_sample_token",
+        "gap_reason": "Sample token prefix absent from netmhciipan43_el_sample_crosswalk.yaml",
+        "mapped": False,
+    }
+
+
+def _parse_netmhciipan_allelelist(raw_bytes: bytes) -> dict[str, tuple[str, ...]]:
+    """Parse ``NetMHCIIpan_train/allelelist`` preserving full multi-allelic bags intact."""
+    mapping: dict[str, tuple[str, ...]] = {}
+    for raw_line in raw_bytes.decode("utf-8").splitlines():
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        parts = stripped.split()
+        if len(parts) < 2:
+            continue
+        token = parts[0].strip()
+        alleles = tuple(a.strip() for a in parts[1].split(",") if a.strip())
+        if token:
+            mapping[token] = alleles
+    return mapping
+
+
+def scan_netmhciipan43_el_positives(
+    tar_path: str | Path,
+    *,
+    verify_pinned_digest: bool = True,
+) -> dict[str, Any]:
+    """Stream ONLY the five ``c00*_el`` EL folds from ``NetMHCIIpan_train.tar.gz`` (#1815).
+
+    Strictly separates positive MS eluted-ligand rows (``label > 0``) from
+    generated negative rows (``label <= 0``, counted separately and NEVER emitted
+    as measured negatives), and preserves multi-allelic ``allelelist`` bags intact.
+    Does not touch ``c00*_ba`` or modify ``scan_netmhciipan43_ba_binding()``.
+    """
+    path = Path(tar_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"NetMHCIIpan-4.3 archive not found: {path}")
+
+    spec = netmhciipan43_ba_source_contract()
+    digest = file_digest(path)
+    pinned_verified = (
+        digest["size_bytes"] == spec["size_bytes"] and digest["sha256"] == spec["sha256"]
+    )
+    if verify_pinned_digest and not pinned_verified:
+        raise ValueError(
+            f"Pinned NetMHCIIpan-4.3 digest mismatch for {path}: "
+            f"got {digest['sha256']} ({digest['size_bytes']} bytes), "
+            f"expected {spec['sha256']} ({spec['size_bytes']} bytes)"
+        )
+
+    allelelist: dict[str, tuple[str, ...]] = {}
+    positive_rows: list[tuple[int, int, str, str]] = []
+    n_zero_rows = 0
+    by_fold: dict[str, dict[str, int]] = {}
+    distinct_peptides: set[str] = set()
+    distinct_pairs: set[tuple[str, str]] = set()
+    distinct_tokens: set[str] = set()
+
+    with tarfile.open(path, "r:gz") as tf:
+        members_by_name = {m.name: m for m in tf.getmembers() if m.isfile()}
+        for name, info in members_by_name.items():
+            if Path(name).name == "allelelist":
+                extracted = tf.extractfile(info)
+                if extracted is not None:
+                    allelelist = _parse_netmhciipan_allelelist(extracted.read())
+                break
+
+        el_members: list[tuple[int, str, tarfile.TarInfo]] = []
+        for name, info in sorted(members_by_name.items()):
+            m_fold = re.match(r"^c00(\d+)_el$", Path(name).name)
+            if m_fold:
+                el_members.append((int(m_fold.group(1)), name, info))
+        if not el_members:
+            raise ValueError(f"No c00*_el members found in {path}")
+
+        for fold, member_name, info in el_members:
+            extracted = tf.extractfile(info)
+            if extracted is None:
+                continue
+            fold_pos = 0
+            fold_zero = 0
+            fold_peps: set[str] = set()
+            fold_pairs: set[tuple[str, str]] = set()
+            for line_number, raw_line in enumerate(
+                extracted.read().decode("utf-8").splitlines(), start=1
+            ):
+                stripped = raw_line.strip()
+                if not stripped:
+                    continue
+                parts = stripped.split()
+                if len(parts) < 3:
+                    raise ValueError(
+                        f"Malformed NetMHCIIpan EL line at {member_name}:{line_number}: {stripped!r}"
+                    )
+                pep = parts[0].strip().upper()
+                try:
+                    label = float(parts[1])
+                except ValueError as err:
+                    raise ValueError(
+                        f"Non-numeric EL label at {member_name}:{line_number}: {parts[1]!r}"
+                    ) from err
+                token = parts[2].strip()
+                if label > 0.0:
+                    fold_pos += 1
+                    positive_rows.append((fold, line_number, pep, token))
+                    distinct_peptides.add(pep)
+                    distinct_pairs.add((pep, token))
+                    distinct_tokens.add(token)
+                    fold_peps.add(pep)
+                    fold_pairs.add((pep, token))
+                else:
+                    fold_zero += 1
+            n_zero_rows += fold_zero
+            by_fold[str(fold)] = {
+                "n_positive_rows": fold_pos,
+                "n_zero_rows_excluded": fold_zero,
+                "n_distinct_peptides": len(fold_peps),
+                "n_distinct_peptide_sample_pairs": len(fold_pairs),
+            }
+
+    return {
+        "archive_sha256": digest["sha256"],
+        "archive_size_bytes": digest["size_bytes"],
+        "pinned_source_verified": pinned_verified,
+        "n_positive_rows": len(positive_rows),
+        "n_zero_rows_excluded": n_zero_rows,
+        "n_distinct_peptides": len(distinct_peptides),
+        "n_distinct_peptide_sample_pairs": len(distinct_pairs),
+        "n_distinct_tokens": len(distinct_tokens),
+        "by_fold": by_fold,
+        "allelelist": allelelist,
+        "positive_rows": positive_rows,
+    }
+
+
+def reconcile_netmhciipan43_el_with_corpus(
+    tar_path: str | Path,
+    *,
+    bundle_dir: str | Path | None = None,
+    release_dir: str | Path | None = None,
+    verify_pinned_digest: bool = True,
+    crosswalk_path: Path = NETMHCIIPAN43_EL_CROSSWALK_PATH,
+) -> dict[str, Any]:
+    """Reconcile positive NetMHCIIpan-4.3 EL rows against open Hitlist corpus tables (#1815).
+
+    Reads only pre-split bundle tables (``mhc_ligand_ms_observations.parquet``,
+    ``binding.parquet``) and open release partitions (``split in {"train", "validation"}``)
+    — NEVER querying ``split == "test"`` and NEVER emitting protected sequences/labels.
+    Generated archive zero rows are counted separately and never treated as negatives.
+    """
+    import pyarrow as _pa
+    import pyarrow.compute as _pa_compute
+    import pyarrow.parquet as _pq
+
+    _pc: Any = _pa_compute
+
+    crosswalk = load_netmhciipan43_el_crosswalk(crosswalk_path)
+    scan = scan_netmhciipan43_el_positives(tar_path, verify_pinned_digest=verify_pinned_digest)
+
+    corpus_exact: set[str] = set()
+    corpus_il: set[str] = set()
+    corpus_pmids: set[int] = set()
+    pmid_peptides: dict[int, set[str]] = defaultdict(set)
+
+    def _absorb_peptides(peps: list[Any], pmids: list[Any] | None = None) -> None:
+        if pmids is None:
+            for raw_p in peps:
+                if raw_p:
+                    p = str(raw_p).strip().upper()
+                    if p:
+                        corpus_exact.add(p)
+                        corpus_il.add(p.replace("I", "L"))
+        else:
+            for raw_p, raw_pm in zip(peps, pmids, strict=True):
+                if not raw_p:
+                    continue
+                p = str(raw_p).strip().upper()
+                if not p:
+                    continue
+                corpus_exact.add(p)
+                corpus_il.add(p.replace("I", "L"))
+                if raw_pm is not None and not pd.isna(raw_pm):
+                    try:
+                        pm_int = int(raw_pm)
+                    except (TypeError, ValueError):
+                        continue
+                    corpus_pmids.add(pm_int)
+                    pmid_peptides[pm_int].add(p)
+
+    if bundle_dir is not None:
+        bdir = Path(bundle_dir)
+        for fname in ("mhc_ligand_ms_observations.parquet", "binding.parquet"):
+            fpath = bdir / fname
+            if not fpath.is_file():
+                continue
+            pf = _pq.ParquetFile(fpath)
+            avail = set(pf.schema_arrow.names)
+            cols = ["peptide"] + (["pmid"] if "pmid" in avail else [])
+            for batch in pf.iter_batches(columns=cols, batch_size=200_000):
+                p_list = batch.column("peptide").to_pylist()
+                pm_list = batch.column("pmid").to_pylist() if "pmid" in cols else None
+                _absorb_peptides(p_list, pm_list)
+
+    if release_dir is not None:
+        rdir = Path(release_dir)
+        samples_path = rdir / "samples.parquet"
+        ms_path = rdir / "mhc_ms_peptides.parquet"
+        if samples_path.is_file() and ms_path.is_file():
+            s_tbl = _pq.read_table(samples_path, columns=["sample_id", "split", "pmid"])
+            # Strictly open partitions only — NEVER read split == "test" (#1815).
+            open_mask = _pc.is_in(
+                s_tbl.column("split"),
+                value_set=_pa.array(["train", "validation"], type=_pa.string()),
+            )
+            open_s = s_tbl.filter(open_mask)
+            open_sid_to_pmid: dict[int, int | None] = {}
+            for sid, pm in zip(
+                open_s.column("sample_id").to_pylist(),
+                open_s.column("pmid").to_pylist(),
+                strict=True,
+            ):
+                open_sid_to_pmid[int(sid)] = int(pm) if pm is not None else None
+            open_sids = _pa.array(sorted(open_sid_to_pmid), type=_pa.int32())
+            if len(open_sids) > 0:
+                pf_ms = _pq.ParquetFile(ms_path)
+                for batch in pf_ms.iter_batches(
+                    columns=["sample_id", "peptide"], batch_size=200_000
+                ):
+                    m = _pc.is_in(batch.column("sample_id"), value_set=open_sids)
+                    sub = batch.filter(m)
+                    if sub.num_rows == 0:
+                        continue
+                    sids_b = sub.column("sample_id").to_pylist()
+                    peps_b = sub.column("peptide").to_pylist()
+                    pms_b = [open_sid_to_pmid.get(int(s)) for s in sids_b]
+                    _absorb_peptides(peps_b, pms_b)
+
+    allelelist: dict[str, tuple[str, ...]] = scan["allelelist"]
+    token_meta_cache: dict[str, dict[str, Any]] = {}
+
+    def _classify_pair(pep: str, token: str) -> tuple[str, str, dict[str, Any]]:
+        tmeta = token_meta_cache.get(token)
+        if tmeta is None:
+            tmeta = resolve_netmhciipan43_el_token(token, crosswalk)
+            token_meta_cache[token] = tmeta
+        mapped = bool(tmeta.get("mapped"))
+        status_hint = str(tmeta.get("corpus_status") or "")
+        primary_pmids = [int(p) for p in (tmeta.get("primary_pmids") or ()) if p is not None]
+        if status_hint == "documented_exclusion":
+            return (
+                "documented_exclusion",
+                str(tmeta.get("gap_reason") or "documented_exclusion"),
+                tmeta,
+            )
+        if not mapped or (allelelist and token not in allelelist):
+            reason = (
+                "token_missing_from_allelelist"
+                if (allelelist and token not in allelelist)
+                else "unmapped_sample_token"
+            )
+            return "ambiguous_sample_token", reason, tmeta
+        if pep in corpus_exact:
+            if any(pep in pmid_peptides.get(pm, ()) for pm in primary_pmids):
+                return (
+                    "confirmed_primary_measurement",
+                    "exact_peptide_and_primary_pmid_match",
+                    tmeta,
+                )
+            return "peptide_only_exact_candidate", "exact_peptide_in_other_study_or_arm", tmeta
+        if pep.replace("I", "L") in corpus_il:
+            return "il_collapsed_candidate", "il_isobaric_candidate_only", tmeta
+        return (
+            "unresolved_source_gap",
+            str(tmeta.get("gap_reason") or "absent_from_open_primary_corpus"),
+            tmeta,
+        )
+
+    by_status_rows: dict[str, int] = defaultdict(int)
+    by_status_pairs: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    by_fold_status: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    study_raw: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    study_pairs: dict[str, dict[str, set[tuple[str, str]]]] = defaultdict(lambda: defaultdict(set))
+    token_raw: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    token_pairs: dict[str, dict[str, set[tuple[str, str]]]] = defaultdict(lambda: defaultdict(set))
+    unmatched_exact_peps: set[str] = set()
+    unmatched_il_peps: set[str] = set()
+
+    pair_decision_cache: dict[tuple[str, str], tuple[str, str, dict[str, Any]]] = {}
+    for fold, _line_no, pep, token in scan["positive_rows"]:
+        pair = (pep, token)
+        dec = pair_decision_cache.get(pair)
+        if dec is None:
+            dec = _classify_pair(pep, token)
+            pair_decision_cache[pair] = dec
+            if pep not in corpus_exact:
+                unmatched_exact_peps.add(pep)
+                if pep.replace("I", "L") not in corpus_il:
+                    unmatched_il_peps.add(pep)
+        status, _reason, tmeta = dec
+        prefix = str(tmeta.get("study_prefix") or token)
+        by_status_rows[status] += 1
+        by_status_pairs[status].add(pair)
+        by_fold_status[str(fold)][status] += 1
+        study_raw[prefix][status] += 1
+        study_pairs[prefix][status].add(pair)
+        token_raw[token][status] += 1
+        token_pairs[token][status].add(pair)
+
+    by_status = {
+        st: {
+            "n_positive_rows": int(by_status_rows.get(st, 0)),
+            "n_distinct_peptide_sample_pairs": len(by_status_pairs.get(st, set())),
+        }
+        for st in NETMHCIIPAN43_EL_RECONCILIATION_STATUSES
+        if by_status_rows.get(st, 0) > 0
+    }
+
+    by_study_prefix: dict[str, dict[str, Any]] = {}
+    for prefix in sorted(study_raw):
+        p_meta = (crosswalk.get("study_prefixes") or {}).get(prefix) or {}
+        by_study_prefix[prefix] = {
+            "study_label": str(p_meta.get("study_label") or ""),
+            "primary_pmids": list(p_meta.get("primary_pmids") or ()),
+            "host_species": str(p_meta.get("host_species") or "unknown"),
+            "corpus_status": str(p_meta.get("corpus_status") or "ambiguous_sample_token"),
+            "n_positive_rows": int(sum(study_raw[prefix].values())),
+            "n_distinct_peptide_sample_pairs": len(
+                set().union(*study_pairs[prefix].values()) if study_pairs[prefix] else set()
+            ),
+            "by_status_rows": dict(sorted(study_raw[prefix].items())),
+            "by_status_pairs": {st: len(ps) for st, ps in sorted(study_pairs[prefix].items())},
+        }
+
+    by_sample_token: dict[str, dict[str, Any]] = {}
+    for tok in sorted(token_raw):
+        tmeta = token_meta_cache[tok]
+        alleles = allelelist.get(tok, ())
+        by_sample_token[tok] = {
+            "study_prefix": str(tmeta.get("study_prefix") or tok),
+            "primary_pmids": list(tmeta.get("primary_pmids") or ()),
+            "n_coexpressed_alleles": len(alleles),
+            "alleles": list(alleles),
+            "is_multiallelic": len(alleles) > 1,
+            "n_positive_rows": int(sum(token_raw[tok].values())),
+            "n_distinct_peptide_sample_pairs": len(
+                set().union(*token_pairs[tok].values()) if token_pairs[tok] else set()
+            ),
+            "by_status_rows": dict(sorted(token_raw[tok].items())),
+            "by_status_pairs": {st: len(ps) for st, ps in sorted(token_pairs[tok].items())},
+        }
+
+    return {
+        "schema_version": 1,
+        "archive_dataset": NETMHCIIPAN43_BA_DATASET,
+        "archive_sha256": scan["archive_sha256"],
+        "pinned_source_verified": scan["pinned_source_verified"],
+        "mapping_revision": str(crosswalk.get("revision") or "unknown"),
+        "protected_splits_excluded": ["test"],
+        "n_positive_rows": scan["n_positive_rows"],
+        "n_zero_rows_excluded": scan["n_zero_rows_excluded"],
+        "n_distinct_peptides": scan["n_distinct_peptides"],
+        "n_distinct_peptide_sample_pairs": scan["n_distinct_peptide_sample_pairs"],
+        "n_distinct_tokens": scan["n_distinct_tokens"],
+        "n_unmatched_exact_peptides": len(unmatched_exact_peps),
+        "n_unmatched_il_peptides": len(unmatched_il_peps),
+        "all_positives_accounted_for": sum(by_status_rows.values()) == scan["n_positive_rows"],
+        "by_status": by_status,
+        "by_fold": {
+            fk: {
+                **scan["by_fold"][fk],
+                "by_status_rows": dict(sorted(by_fold_status[fk].items())),
+            }
+            for fk in sorted(scan["by_fold"])
+        },
+        "by_study_prefix": by_study_prefix,
+        "by_sample_token": by_sample_token,
+    }

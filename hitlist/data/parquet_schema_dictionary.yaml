@@ -870,6 +870,18 @@ fields:
     distinct_from:
       - benchmark_partition
 
+  qualifier_provenance:
+    arrow_type: string
+    nullable: true
+    missingness: "Null only on non-quantitative/qualitative rows without a numeric operator. Distinguishes reported_exact / reported_inequality / reported_in_source_table from source_transform_omits_operator, log50k_floor_clamped_ge_50000nm, log50k_ceiling_clamped_le_1nm, and unreported_in_source_table (Hitlist v2 SCHEMA_VERSION = 10, #1814). Legacy schema <= 9 releases synthesize 'unknown' in HitlistRelease.pmhc_assays()."
+    key_scope: provenance
+    raw_views: [binding.parquet]
+    exported_views: [pmhc_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - qualifier
+      - is_below_lod
+
   source_log2_tpm:
     arrow_type: float32
     nullable: true

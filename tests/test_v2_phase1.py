@@ -408,6 +408,7 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 "is_below_lod": False,
                 "lod_value": None,
                 "unit_review_status": "verified",
+                "qualifier_provenance": "reported_exact",
             }
         ],
         schema=PMHC_ASSAYS_SCHEMA,
@@ -1437,3 +1438,365 @@ def test_overlap_exclusions_on_schema_8_and_missing_column_1808(tmp_path):
             rel_v7.mhc_ms_peptides(columns=cols, exclude_overlap_flags=["netmhcpan_4_1"])
         with pytest.raises(ValueError, match="training_set_overlap"):
             rel_v7.mhc_ms_peptides(columns=cols, exclude_training_set_overlap=["netmhcpan_4_1"])
+
+
+def test_legacy_schema_9_qualifier_provenance_and_disposition_unavailable_1814_1816(
+    tmp_path,
+):
+    """#1814 & #1816: legacy schema <= 9 releases synthesize unknown provenance & unavailable disposition."""
+    import json
+    import shutil
+
+    import pyarrow.parquet as pq
+
+    from hitlist.v2 import open_release, write_release
+    from hitlist.v2.schema import file_sha256
+
+    v10_dir = tmp_path / "release_v10"
+    write_release(v10_dir, _sample_v2_tables(), verify=True)
+
+    # Synthesize a real schema-9 release on disk without qualifier_provenance or disposition metadata.
+    v9_dir = tmp_path / "release_v9"
+    shutil.copytree(v10_dir, v9_dir)
+    manifest_v9 = json.loads((v9_dir / "manifest.json").read_text(encoding="utf-8"))
+    manifest_v9["schema_version"] = 9
+    manifest_v9.pop("binding_source_disposition", None)
+    p_pmhc = v9_dir / "pmhc_assays.parquet"
+    tbl_v9 = pq.read_table(p_pmhc).drop(["qualifier_provenance"])
+    pq.write_table(tbl_v9, p_pmhc)
+    manifest_v9["files"]["pmhc_assays.parquet"]["size_bytes"] = p_pmhc.stat().st_size
+    manifest_v9["files"]["pmhc_assays.parquet"]["sha256"] = file_sha256(p_pmhc)
+    (v9_dir / "manifest.json").write_text(json.dumps(manifest_v9, indent=2), encoding="utf-8")
+
+    rel_v9 = open_release(v9_dir)
+    pmhc_all = rel_v9.pmhc_assays()
+    assert "qualifier_provenance" in pmhc_all.column_names
+    assert pmhc_all.column("qualifier_provenance").to_pylist() == ["unknown"]
+    pmhc_proj = rel_v9.pmhc_assays(columns=["obs_id", "qualifier_provenance"])
+    assert pmhc_proj.column_names == ["obs_id", "qualifier_provenance"]
+    assert pmhc_proj.column("qualifier_provenance").to_pylist() == ["unknown"]
+
+    disp = rel_v9.binding_source_disposition()
+    assert disp["status"] == "unavailable"
+    assert disp["reason"] == "missing_from_manifest"
+    disp_n43 = rel_v9.binding_source_disposition("netmhciipan43_ba")
+    assert disp_n43["status"] == "unavailable"
+
+
+def test_internal_class2_affinity_overlap_audit_and_filter_1817(tmp_path):
+    """#1817: deterministic internal Class II train/val overlap separate from external exclusions."""
+    import pandas as pd
+
+    from hitlist.v2 import open_release, write_release
+
+    tables = _sample_v2_tables()
+    sample_base = tables["samples.parquet"].to_pylist()[3]
+    # Build 3 distinct Class II heterodimers (including two sharing beta chain with different alpha).
+    mhc = pa.Table.from_pylist(
+        [
+            {
+                "mhc_id": 0,
+                "canonical_allele": "HLA-DQA1*01:02/DQB1*06:02",
+                "mhc_class": "II",
+                "gene": "HLA-DQ",
+                "species": "Homo sapiens",
+                "species_category": "human",
+                "is_mutant": False,
+                "groove1": "EDIVADHVASCGVNLYQFYGPSGQYTHEFDGDEQFYVDLERKETAWRWPEFSKFGGFDPQGALRNMAVAKHNLNIMIKRYNSTAATN",
+                "groove2": "RDSPEDFVFQFKGMCYFTNGTERVRLVTRYIYNREEYARFDSDVGVYRAVTPQGRPDAEYWNSQKEVLEGTRAELDTVCRHNYEVAFRGILQRRV",
+                "stalk1": "",
+                "stalk2": "",
+                "binding_groove": "G1|G2",
+                "groove_surface": "S1",
+                "aliases": "DQ0602_A0102",
+            },
+            {
+                "mhc_id": 1,
+                "canonical_allele": "HLA-DQA1*05:01/DQB1*06:02",
+                "mhc_class": "II",
+                "gene": "HLA-DQ",
+                "species": "Homo sapiens",
+                "species_category": "human",
+                "is_mutant": False,
+                "groove1": "EDIVADHVASYGVNLYQSYGPSGQYTHEFDGDEQFYVDLGRKETVWCLPVLRQFRFDPQFALTNIAVLKHNLNSLIKRSNSTAATN",
+                "groove2": "RDSPEDFVFQFKGMCYFTNGTERVRLVTRYIYNREEYARFDSDVGVYRAVTPQGRPDAEYWNSQKEVLEGTRAELDTVCRHNYEVAFRGILQRRV",
+                "stalk1": "",
+                "stalk2": "",
+                "binding_groove": "G1B|G2",
+                "groove_surface": "S2",
+                "aliases": "DQ0602_A0501",
+            },
+            {
+                "mhc_id": 2,
+                "canonical_allele": "HLA-DRA*01:01/DRB1*01:01",
+                "mhc_class": "II",
+                "gene": "HLA-DR",
+                "species": "Homo sapiens",
+                "species_category": "human",
+                "is_mutant": False,
+                "groove1": "IKEEHVIIQAEFYLNPDQSGEFMFDFDGDEIFHVDMAKKETVWRLEEFGRFASFEAQGALANIAVDKANLEIMTKRSNYTPITN",
+                "groove2": "GDTRPRFLWQLKFECHFFNGTERVRLLERCIYNQEESVRFDSDVGEYRAVTELGRPDAEYWNSQKDLLEQRRAAVDTYCRHNYGVGESFTVQRRV",
+                "stalk1": "",
+                "stalk2": "",
+                "binding_groove": "DR1",
+                "groove_surface": "S3",
+                "aliases": "DRB1*01:01",
+            },
+        ],
+        schema=MHC_SCHEMA,
+    )
+
+    def _srow(sid: int, study: str, split: str, mids: list[int]) -> dict:
+        row = dict(sample_base)
+        row.update(
+            {
+                "sample_id": sid,
+                "sample_key": f"s_{sid}_{study}",
+                "study_id": study,
+                "dataset_id": "iedb",
+                "mhc_ids": mids,
+                "mhc_class": "II",
+                "split": split,
+                "unseen_study_val": split == "validation",
+                "processing_pathway": "cell_free_pmhc_loading",
+                "assay_preparation": "purified",
+                "delivery_mode": "recombinant_pmhc",
+            }
+        )
+        return row
+
+    samples = pa.Table.from_pylist(
+        [
+            _srow(0, "study_train_1", "train", [0]),
+            _srow(1, "study_val_1", "validation", [0]),
+            _srow(2, "study_val_untyped", "validation", []),
+            _srow(3, "study_test_sealed", "test", [2]),
+        ],
+        schema=SAMPLES_SCHEMA,
+    )
+
+    def _prow(
+        oid: int,
+        sid: int,
+        pep: str,
+        pf: str,
+        mids: list[int],
+        *,
+        ep: str = "ic50",
+        qual: str = "=",
+        ov: list[str] | None = None,
+    ) -> dict:
+        return {
+            "obs_id": oid,
+            "sample_id": sid,
+            "peptide": pep,
+            "peptide_proforma": pf,
+            "wt_peptide": "",
+            "mhc_ids": mids,
+            "source_record_id": f"rec:{oid}",
+            "training_set_overlap": ov or [],
+            "endpoint": ep,
+            "value": 100.0,
+            "qualifier": qual,
+            "unit": "nM",
+            "is_below_lod": qual in {">", ">=", "<", "<="},
+            "lod_value": 100.0 if qual in {">", ">=", "<", "<="} else None,
+            "unit_review_status": "verified",
+            "qualifier_provenance": "reported_exact" if qual == "=" else "reported_inequality",
+        }
+
+    pmhc = pa.Table.from_pylist(
+        [
+            # Train rows:
+            # 1) Exact match row (also carries external flag -> external filter MUST NOT shrink train index!)
+            _prow(
+                1,
+                0,
+                "AAKFTVFEAAFNKAI",
+                "AAKFTVFEAAFNKAI",
+                [0],
+                ep="affinity_mixed",
+                ov=["netmhciipan_4_3"],
+            ),
+            # 2) Train row inherited via sample_id=0 (fact mhc_ids=[])
+            _prow(2, 0, "PKYVKQNTLKLATAA", "PKYVKQNTLKLATAA", [], ep="ic50"),
+            # Sealed TEST row (must NEVER enter train index or leak into validation masks!)
+            _prow(99, 3, "TESTONLYSECRETPP", "TESTONLYSECRETPP", [2], ep="ic50"),
+            # Validation rows (ordered intentionally to verify order preservation):
+            # 101: internal-only match via explicit fact override [0] (same peptide + both chains)
+            _prow(101, 1, "AAKFTVFEAAFNKAI", "AAKFTVFEAAFNKAI", [0], ep="ic50", qual=">"),
+            # 102: substituted alpha chain [1] (same peptide + same beta DQB1*06:02, different alpha!)
+            _prow(102, 1, "AAKFTVFEAAFNKAI", "AAKFTVFEAAFNKAI", [1], ep="ic50"),
+            # 103: modified chemical form on same restriction [0]
+            _prow(103, 1, "AAKFTVFEAAFNKAI", "AAKFT[Phospho]VFEAAFNKAI", [0], ep="ic50"),
+            # 104: inherited restriction from sample 1 ([0]) matching train row 2 (double match: internal + external!)
+            _prow(
+                104,
+                1,
+                "PKYVKQNTLKLATAA",
+                "PKYVKQNTLKLATAA",
+                [],
+                ep="kd_ic50",
+                ov=["netmhciipan_4_3"],
+            ),
+            # 105: external-only match (clean internally, flagged externally)
+            _prow(
+                105,
+                1,
+                "CLEANINTEXTONLY",
+                "CLEANINTEXTONLY",
+                [2],
+                ep="ic50",
+                ov=["netmhciipan_4_3"],
+            ),
+            # 106: clean observation (also matches TESTONLYSECRETPP to prove test split is NEVER read!)
+            _prow(106, 1, "TESTONLYSECRETPP", "TESTONLYSECRETPP", [2], ep="ic50", qual=">="),
+            # 107: repeated clean measurement (censored, same peptide as 106 -> preserved intact!)
+            _prow(107, 1, "TESTONLYSECRETPP", "TESTONLYSECRETPP", [2], ep="kd", qual="="),
+            # 108: ambiguous multi-allele restriction [0, 1] -> excluded from joint disjointness!
+            _prow(108, 1, "AMBIGUOUSPEPTID", "AMBIGUOUSPEPTID", [0, 1], ep="ic50"),
+            # 109: unresolved restriction (sample 2 has [] and fact has []) -> excluded!
+            _prow(109, 2, "UNRESOLVEDPEPTI", "UNRESOLVEDPEPTI", [], ep="ic50"),
+            # 110: I/L-equivalent & unknown modification status
+            _prow(110, 1, "AAKFTVFEAAFNKAL", "", [0], ep="ic50"),
+        ],
+        schema=PMHC_ASSAYS_SCHEMA,
+    )
+
+    tables["mhc.parquet"] = mhc
+    tables["samples.parquet"] = samples
+    tables["mhc_ms_peptides.parquet"] = empty_table("mhc_ms_peptides.parquet")
+    tables["bulk_ms_peptides.parquet"] = empty_table("bulk_ms_peptides.parquet")
+    tables["pmhc_assays.parquet"] = pmhc
+    tables["processing_assays.parquet"] = empty_table("processing_assays.parquet")
+    tables["receptor_assays.parquet"] = empty_table("receptor_assays.parquet")
+    tables["paired_comparisons.parquet"] = empty_table("paired_comparisons.parquet")
+    tables["structural_registers.parquet"] = empty_table("structural_registers.parquet")
+    tables["expression.parquet"] = empty_table("expression.parquet")
+    tables["peptide_mappings.parquet"] = empty_table("peptide_mappings.parquet")
+
+    rel_dir = tmp_path / "rel_1817"
+    write_release(
+        rel_dir,
+        tables,
+        metadata={
+            "training_set_overlap_sources": {
+                "netmhciipan_4_3": {"status": "loaded", "n_unique_peptides": 100}
+            }
+        },
+        verify=True,
+    )
+    rel = open_release(rel_dir)
+
+    audit = rel.audit_internal_affinity_overlap(
+        mhc_class="II",
+        external_predictors=["netmhciipan_4_3"],
+        overlap_level="peptide_restriction",
+        include_il_equivalent=True,
+        include_shared_substring_length=9,
+    )
+    assert audit["normalization_version"] == "internal_affinity_overlap_v1"
+    assert audit["reference_population"]["split"] == "train"
+    assert audit["reference_population"]["protected_splits_queried"] == []
+    assert audit["reference_population"]["external_filter_applied"] is False
+    assert audit["reference_population"]["n_rows"] == 2
+    assert audit["target_population"]["n_rows"] == 10
+    assert audit["target_population"]["n_resolved_restriction_rows"] == 8
+    assert audit["target_population"]["n_ambiguous_restriction_rows"] == 1
+    assert audit["target_population"]["n_unresolved_restriction_rows"] == 1
+    assert audit["target_population"]["n_unknown_modification_rows"] == 1
+    assert audit["external_comparison"]["status"] == "available"
+
+    masks = audit["masks"].to_pandas().set_index("obs_id")
+    # Row order preserved exactly
+    assert list(masks.index) == [101, 102, 103, 104, 105, 106, 107, 108, 109, 110]
+
+    # 101: internal-only match (same peptide + both chains, even though train row had external flag!)
+    assert bool(masks.loc[101, "in_train_peptide"]) is True
+    assert bool(masks.loc[101, "in_train_peptide_restriction"]) is True
+    assert bool(masks.loc[101, "in_train_proforma_restriction"]) is True
+    assert bool(masks.loc[101, "in_external_overlap"]) is False
+    assert bool(masks.loc[101, "is_internal_disjoint"]) is False
+
+    # 102: substituted alpha chain -> peptide matches, restriction does NOT!
+    assert bool(masks.loc[102, "in_train_peptide"]) is True
+    assert bool(masks.loc[102, "in_train_peptide_restriction"]) is False
+    assert bool(masks.loc[102, "in_train_proforma_restriction"]) is False
+    assert bool(masks.loc[102, "is_jointly_disjoint"]) is True
+
+    # 103: modified form on same restriction -> peptide+restriction True, proforma+restriction False!
+    assert bool(masks.loc[103, "in_train_peptide"]) is True
+    assert bool(masks.loc[103, "in_train_peptide_restriction"]) is True
+    assert bool(masks.loc[103, "in_train_proforma_restriction"]) is False
+
+    # 104: inherited restriction double match (internal + external)
+    assert bool(masks.loc[104, "in_train_peptide_restriction"]) is True
+    assert bool(masks.loc[104, "in_external_overlap"]) is True
+    assert bool(masks.loc[104, "is_jointly_disjoint"]) is False
+
+    # 105: external-only match
+    assert bool(masks.loc[105, "in_train_peptide"]) is False
+    assert bool(masks.loc[105, "in_train_peptide_restriction"]) is False
+    assert bool(masks.loc[105, "in_external_overlap"]) is True
+    assert bool(masks.loc[105, "is_internal_disjoint"]) is True
+    assert bool(masks.loc[105, "is_jointly_disjoint"]) is False
+
+    # 106 & 107: clean observations (sealed test row 99 NEVER leaked into train index!)
+    for oid in (106, 107):
+        assert bool(masks.loc[oid, "in_train_peptide"]) is False
+        assert bool(masks.loc[oid, "in_train_peptide_restriction"]) is False
+        assert bool(masks.loc[oid, "is_jointly_disjoint"]) is True
+
+    # 108 & 109: ambiguous and unresolved restrictions strictly excluded from disjointness!
+    assert masks.loc[108, "restriction_status"] == "ambiguous"
+    assert pd.isna(masks.loc[108, "in_train_peptide_restriction"])
+    assert bool(masks.loc[108, "is_internal_disjoint"]) is False
+    assert bool(masks.loc[108, "is_jointly_disjoint"]) is False
+    assert masks.loc[109, "restriction_status"] == "unresolved"
+    assert pd.isna(masks.loc[109, "in_train_peptide_restriction"])
+    assert bool(masks.loc[109, "is_jointly_disjoint"]) is False
+
+    # 110: I/L equivalent + unknown modification status
+    assert masks.loc[110, "modification_status"] == "unknown"
+    assert pd.isna(masks.loc[110, "in_train_proforma_restriction"])
+    assert bool(masks.loc[110, "in_train_peptide"]) is False
+    assert bool(masks.loc[110, "in_train_peptide_il"]) is True
+    assert bool(masks.loc[110, "in_train_peptide_il_restriction"]) is True
+    assert bool(masks.loc[110, "in_train_shared_substring_9mer"]) is True
+
+    # Filtering BEFORE column projection returns identical obs_ids in exact order (preserving censored + repeats)
+    joint_full = rel.filter_validation_pmhc_assays(
+        mhc_class="II",
+        exclude_internal_overlap="peptide_restriction",
+        exclude_training_set_overlap=["netmhciipan_4_3"],
+    )
+    joint_obs_only = rel.filter_validation_pmhc_assays(
+        mhc_class="II",
+        exclude_internal_overlap="peptide_restriction",
+        exclude_training_set_overlap=["netmhciipan_4_3"],
+        columns=["obs_id"],
+    )
+    assert joint_full.column("obs_id").to_pylist() == [102, 106, 107, 110]
+    assert joint_obs_only.column("obs_id").to_pylist() == [102, 106, 107, 110]
+    assert joint_full.column("qualifier").to_pylist() == ["=", ">=", "=", "="]
+    assert audit["subsets"]["jointly_disjoint"]["n_rows"] == 4
+    assert audit["subsets"]["jointly_disjoint"]["by_endpoint_qualifier"] == {
+        "ic50": {"=": 2, ">=": 1},
+        "kd": {"=": 1},
+    }
+    # Original validation sample IDs untouched
+    assert rel.filter_sample_ids(splits=["validation"]).to_pylist() == [1, 2]
+
+    # Requesting an unavailable external predictor marks comparison unavailable (never certifies clean!)
+    audit_unavail = rel.audit_internal_affinity_overlap(
+        mhc_class="II",
+        external_predictors=["unloaded_predictor_x"],
+    )
+    assert audit_unavail["external_comparison"]["status"] == "unavailable"
+    assert audit_unavail["subsets"]["external_only_excluded"]["status"] == "unavailable"
+    assert audit_unavail["subsets"]["jointly_disjoint"]["status"] == "unavailable"
+    with pytest.raises(ValueError, match="unavailable predictor"):
+        rel.filter_validation_pmhc_assays(
+            mhc_class="II",
+            exclude_training_set_overlap=["unloaded_predictor_x"],
+        )

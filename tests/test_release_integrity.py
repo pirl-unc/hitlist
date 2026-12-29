@@ -219,7 +219,7 @@ def test_replace_verified_older_schema_version_and_preflight_1775(tmp_path):
     info["files"].pop("structural_registers.parquet")
     manifest_path.write_text(json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     upgraded_v7 = write_release(root, _sample_v2_tables())
-    assert upgraded_v7["schema_version"] == 9
+    assert upgraded_v7["schema_version"] == 10
     assert (root / "structural_registers.parquet").is_file()
 
     # Tampered prior-schema release must still be rejected during hash verification.

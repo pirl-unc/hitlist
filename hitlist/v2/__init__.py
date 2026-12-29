@@ -17,7 +17,12 @@ from __future__ import annotations
 from importlib import import_module
 from typing import Any
 
-from .release import HitlistRelease, open_release, write_release
+from .release import (
+    QUANTITATIVE_AFFINITY_ENDPOINTS,
+    HitlistRelease,
+    open_release,
+    write_release,
+)
 from .schema import (
     BIOPHYSICAL_QUANTITY_VALUES,
     DIMENSION_TABLES,
@@ -37,6 +42,7 @@ from .schema import (
     PROTEIN_ABUNDANCE_QUANTITY_TYPES,
     PROTEIN_SYNTHESIS_RATE_COLUMNS,
     PROTEIN_SYNTHESIS_RATE_QUANTITY_TYPES,
+    QUALIFIER_PROVENANCE_VALUES,
     RNA_EXPRESSION_QUANTITY_TYPES,
     SCHEMA_VERSION,
     SMILES_SCOPE_VALUES,
@@ -103,6 +109,8 @@ __all__ = [
     "PROTEIN_ABUNDANCE_QUANTITY_TYPES",
     "PROTEIN_SYNTHESIS_RATE_COLUMNS",
     "PROTEIN_SYNTHESIS_RATE_QUANTITY_TYPES",
+    "QUALIFIER_PROVENANCE_VALUES",
+    "QUANTITATIVE_AFFINITY_ENDPOINTS",
     "RNA_EXPRESSION_QUANTITY_TYPES",
     "SCHEMA_VERSION",
     "SMILES_SCOPE_VALUES",

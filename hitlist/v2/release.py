@@ -14,11 +14,13 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
 import shutil
 import tempfile
+from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
@@ -51,6 +53,23 @@ from .vocab import (
 pc: Any = _pa_compute
 
 _ROW_GROUP_SIZE: int = 250_000
+
+#: Default quantitative pMHC binding affinity endpoints audited symmetrically across
+#: train and validation splits by :meth:`HitlistRelease.audit_internal_affinity_overlap`
+#: (#1814, #1817).
+QUANTITATIVE_AFFINITY_ENDPOINTS: tuple[str, ...] = (
+    "ic50",
+    "kd_ic50",
+    "kd_ec50",
+    "ec50",
+    "kd",
+    "affinity_mixed",
+)
+
+_INTERNAL_OVERLAP_NORMALIZATION_VERSION: str = "internal_affinity_overlap_v1"
+_INTERNAL_OVERLAP_LEVELS: frozenset[str] = frozenset(
+    {"peptide", "peptide_restriction", "proforma_restriction"}
+)
 
 
 def _normalize_str_values(
@@ -782,13 +801,673 @@ class HitlistRelease:
         exclude_training_set_overlap: Iterable[str] | None = None,
         exclude_overlap_flags: Iterable[str] | None = None,
     ) -> pa.Table:
-        return self.read_table(
+        """Read ``pmhc_assays.parquet`` with legacy ``qualifier_provenance`` fallback (#1814).
+
+        On legacy releases (``schema_version <= 9``) that lack a stored
+        ``qualifier_provenance`` column, ``qualifier_provenance`` is populated
+        with ``"unknown"`` whenever requested or when reading all columns.
+        """
+        requested_cols = _normalize_str_values(columns, param="columns")
+        stored_cols = self._table_columns("pmhc_assays.parquet")
+        missing_qprov = "qualifier_provenance" not in stored_cols
+        want_synth_qprov = missing_qprov and (
+            requested_cols is None or "qualifier_provenance" in requested_cols
+        )
+        read_cols = (
+            [c for c in requested_cols if c != "qualifier_provenance"]
+            if (want_synth_qprov and requested_cols is not None)
+            else requested_cols
+        )
+        tbl = self.read_table(
             "pmhc_assays.parquet",
             sample_ids=sample_ids,
-            columns=columns,
+            columns=read_cols,
             exclude_training_set_overlap=exclude_training_set_overlap,
             exclude_overlap_flags=exclude_overlap_flags,
         )
+        if want_synth_qprov:
+            tbl = tbl.append_column(
+                "qualifier_provenance",
+                pa.array(["unknown"] * tbl.num_rows, type=pa.string()),
+            )
+            if requested_cols is not None:
+                tbl = tbl.select(requested_cols)
+        return tbl
+
+    def binding_source_disposition(self, source: str | None = None) -> dict[str, Any]:
+        """Return aggregate public binding-archive disposition metadata from ``manifest.json`` (#1816).
+
+        Returns ``{"status": "unavailable", ...}`` on legacy releases that do not
+        record ``binding_source_disposition`` (never reporting ``0`` missing records).
+        Never exposes protected split record IDs, sequences, alleles, or labels.
+        """
+        raw = self.manifest.get("binding_source_disposition")
+        if not isinstance(raw, Mapping):
+            return {
+                "status": "unavailable",
+                "reason": "missing_from_manifest",
+                "schema_version": self.manifest.get("schema_version"),
+            }
+        if source is None:
+            out = copy.deepcopy(dict(raw))
+            out["status"] = "available"
+            return out
+        sources = raw.get("sources")
+        if (
+            isinstance(sources, Mapping)
+            and source in sources
+            and isinstance(sources[source], Mapping)
+        ):
+            out = copy.deepcopy(dict(sources[source]))
+            out["status"] = "available"
+            out["source"] = source
+            return out
+        return {
+            "status": "unavailable",
+            "source": source,
+            "reason": "source_not_in_manifest",
+            "schema_version": self.manifest.get("schema_version"),
+        }
+
+    def audit_internal_affinity_overlap(
+        self,
+        *,
+        mhc_class: str | Iterable[str] | None = "II",
+        endpoints: Iterable[str] | None = QUANTITATIVE_AFFINITY_ENDPOINTS,
+        external_predictors: Iterable[str] | None = ("netmhciipan_4_3",),
+        overlap_level: str = "peptide_restriction",
+        include_il_equivalent: bool = False,
+        include_shared_substring_length: int | None = None,
+    ) -> dict[str, Any]:
+        """Audit internal train-vs-validation quantitative affinity overlap separately from external tags (#1817).
+
+        - Builds the reference index from ALL ``split == "train"`` rows matching
+          ``(mhc_class, endpoints)`` **before** applying any external-predictor filter.
+        - Evaluates strictly against ``split == "validation"`` and NEVER reads or
+          queries ``split == "test"``.
+        - Resolves each row's effective restriction from nonempty fact-level
+          ``mhc_ids`` falling back to ``samples.mhc_ids[sample_id]``, preserving full
+          Class II alpha/beta heterodimer and mutant construct identity via ``mhc.parquet``.
+        - Unresolved (0 alleles) and ambiguous (>1 alleles) restrictions are counted
+          explicitly and excluded from any claim of ``jointly_disjoint``.
+        - Unmodified peptides are represented by canonical uppercase bare sequence
+          (``peptide_proforma == peptide``); empty or unresolved modification strings
+          are marked ``modification_status == "unknown"`` with ``None`` chemical-overlap flag.
+        - If any requested external predictor is absent from
+          ``manifest["training_set_overlap_sources"]``, external comparison is marked
+          ``"unavailable"`` rather than certifying zero external overlap.
+        """
+        if overlap_level not in _INTERNAL_OVERLAP_LEVELS:
+            raise ValueError(
+                f"overlap_level must be one of {sorted(_INTERNAL_OVERLAP_LEVELS)}, "
+                f"got {overlap_level!r}"
+            )
+        if include_shared_substring_length is not None and (
+            isinstance(include_shared_substring_length, bool)
+            or int(include_shared_substring_length) < 1
+        ):
+            raise ValueError("include_shared_substring_length must be a positive integer or None")
+
+        ep_list = (
+            _normalize_str_values(endpoints, param="endpoints", dedup_strip=True)
+            if endpoints is not None
+            else list(QUANTITATIVE_AFFINITY_ENDPOINTS)
+        )
+        ep_set = set(ep_list or ())
+        ext_list = (
+            _normalize_str_values(
+                external_predictors, param="external_predictors", dedup_strip=True
+            )
+            if external_predictors is not None
+            else []
+        )
+        ext_set = set(ext_list or ())
+
+        if mhc_class is None:
+            cls_set: set[str] | None = None
+        elif isinstance(mhc_class, str):
+            cls_set = {mhc_class}
+        else:
+            cls_vals = _normalize_str_values(mhc_class, param="mhc_class", dedup_strip=True)
+            cls_set = set(cls_vals or ())
+
+        # Strictly open splits only — NEVER query split == "test" (#1817).
+        s_tbl = self.samples
+        s_ids_all = s_tbl.column("sample_id").to_pylist()
+        s_splits_all = s_tbl.column("split").to_pylist()
+        s_mhc_cls_all = s_tbl.column("mhc_class").to_pylist()
+        s_mhc_ids_all = s_tbl.column("mhc_ids").to_pylist()
+        s_study_all = s_tbl.column("study_id").to_pylist()
+
+        train_sids: list[int] = []
+        val_sids: list[int] = []
+        sample_mhc_map: dict[int, list[int]] = {}
+        sample_study_map: dict[int, str] = {}
+        for sid, sp, mcls, mids, st_id in zip(
+            s_ids_all, s_splits_all, s_mhc_cls_all, s_mhc_ids_all, s_study_all, strict=True
+        ):
+            if sp not in {"train", "validation"}:
+                continue
+            if cls_set is not None and str(mcls or "") not in cls_set:
+                continue
+            sid_i = int(sid)
+            sample_mhc_map[sid_i] = [int(x) for x in (mids or ())]
+            sample_study_map[sid_i] = str(st_id or "")
+            if sp == "train":
+                train_sids.append(sid_i)
+            else:
+                val_sids.append(sid_i)
+
+        # Build canonical MHC identity table preserving full Class II alpha/beta & mutant identity.
+        mhc_tbl = self.mhc
+        mhc_key_by_id: dict[int, tuple[str, bool, str, str]] = {}
+        mhc_label_by_id: dict[int, str] = {}
+        if mhc_tbl.num_rows > 0:
+            for mid, allele, is_mut, g1, g2 in zip(
+                mhc_tbl.column("mhc_id").to_pylist(),
+                mhc_tbl.column("canonical_allele").to_pylist(),
+                mhc_tbl.column("is_mutant").to_pylist(),
+                mhc_tbl.column("groove1").to_pylist(),
+                mhc_tbl.column("groove2").to_pylist(),
+                strict=True,
+            ):
+                mid_i = int(mid)
+                al_s = str(allele or f"mhc_id:{mid_i}")
+                mhc_key_by_id[mid_i] = (al_s, bool(is_mut), str(g1 or ""), str(g2 or ""))
+                mhc_label_by_id[mid_i] = al_s
+
+        stored_cols = self._table_columns("pmhc_assays.parquet")
+        overlap_col = (
+            "training_set_overlap"
+            if "training_set_overlap" in stored_cols
+            else ("external_overlap_flags" if "external_overlap_flags" in stored_cols else None)
+        )
+        req_read_cols = [
+            "obs_id",
+            "sample_id",
+            "peptide",
+            "peptide_proforma",
+            "mhc_ids",
+            "endpoint",
+            "qualifier",
+        ]
+        if overlap_col is not None:
+            req_read_cols.append(overlap_col)
+
+        def _classify_mod_status(pep_u: str, raw_pf: Any) -> tuple[str, str]:
+            pf_s = str(raw_pf or "").strip()
+            if not pf_s:
+                return "unknown", ""
+            low = pf_s.lower()
+            if (
+                "?" in pf_s
+                or "[unknown" in low
+                or "[unresolved" in low
+                or low in {"unknown", "unresolved"}
+            ):
+                return "unknown", ""
+            if pf_s.upper() == pep_u:
+                return "unmodified", pep_u
+            return "modified", pf_s
+
+        def _resolve_row_restriction(
+            sid_i: int, fact_mids: Sequence[int] | None
+        ) -> tuple[str, tuple[str, bool, str, str] | None, str]:
+            eff = (
+                [int(x) for x in fact_mids]
+                if (fact_mids is not None and len(fact_mids) > 0)
+                else sample_mhc_map.get(sid_i, [])
+            )
+            if len(eff) == 0:
+                return "unresolved", None, ""
+            if len(eff) > 1:
+                return "ambiguous", None, ""
+            mid_i = eff[0]
+            rkey = mhc_key_by_id.get(mid_i)
+            if rkey is None:
+                return "unresolved", None, ""
+            return "resolved", rkey, mhc_label_by_id.get(mid_i, rkey[0])
+
+        # 1. Build ALL-train reference index BEFORE any external filter (#1817).
+        train_peptides: set[str] = set()
+        train_peptides_il: set[str] = set()
+        train_pep_rest: set[tuple[str, tuple[str, bool, str, str]]] = set()
+        train_pep_il_rest: set[tuple[str, tuple[str, bool, str, str]]] = set()
+        train_pf_rest: set[tuple[str, tuple[str, bool, str, str]]] = set()
+        train_substrings: set[str] = set()
+        sub_k = (
+            int(include_shared_substring_length)
+            if include_shared_substring_length is not None
+            else None
+        )
+
+        n_train_rows = 0
+        n_train_resolved = 0
+        n_train_unresolved = 0
+        n_train_ambiguous = 0
+
+        if train_sids:
+            train_tbl = self.read_table(
+                "pmhc_assays.parquet",
+                sample_ids=train_sids,
+                columns=req_read_cols,
+            )
+            if train_tbl.num_rows > 0 and ep_set:
+                ep_mask = pc.is_in(
+                    train_tbl.column("endpoint"),
+                    value_set=pa.array(sorted(ep_set), type=pa.string()),
+                )
+                train_tbl = train_tbl.filter(ep_mask)
+            n_train_rows = train_tbl.num_rows
+            if n_train_rows > 0:
+                for sid_v, pep_v, pf_v, mids_v in zip(
+                    train_tbl.column("sample_id").to_pylist(),
+                    train_tbl.column("peptide").to_pylist(),
+                    train_tbl.column("peptide_proforma").to_pylist(),
+                    train_tbl.column("mhc_ids").to_pylist(),
+                    strict=True,
+                ):
+                    pep_u = str(pep_v or "").strip().upper()
+                    if not pep_u:
+                        continue
+                    train_peptides.add(pep_u)
+                    if include_il_equivalent:
+                        train_peptides_il.add(pep_u.replace("I", "L"))
+                    if sub_k is not None and len(pep_u) >= sub_k:
+                        for j in range(len(pep_u) - sub_k + 1):
+                            train_substrings.add(pep_u[j : j + sub_k])
+                    r_stat, r_key, _r_lbl = _resolve_row_restriction(int(sid_v), mids_v)
+                    if r_stat == "resolved" and r_key is not None:
+                        n_train_resolved += 1
+                        train_pep_rest.add((pep_u, r_key))
+                        if include_il_equivalent:
+                            train_pep_il_rest.add((pep_u.replace("I", "L"), r_key))
+                        m_stat, pf_key = _classify_mod_status(pep_u, pf_v)
+                        if m_stat != "unknown" and pf_key:
+                            train_pf_rest.add((pf_key, r_key))
+                    elif r_stat == "ambiguous":
+                        n_train_ambiguous += 1
+                    else:
+                        n_train_unresolved += 1
+
+        # 2. Check external predictor index availability in manifest (#1817).
+        manifest_ov = self.manifest.get("training_set_overlap_sources")
+        loaded_ext_sources: set[str] = set()
+        if isinstance(manifest_ov, Mapping):
+            for k, v in manifest_ov.items():
+                if isinstance(v, Mapping):
+                    if v.get("status") != "not_fetched":
+                        loaded_ext_sources.add(str(k))
+                elif v:
+                    loaded_ext_sources.add(str(k))
+        missing_ext = sorted(ext_set - loaded_ext_sources) if ext_set else []
+        if not ext_set:
+            ext_comp_status = "not_requested"
+        elif overlap_col is None or missing_ext:
+            ext_comp_status = "unavailable"
+        else:
+            ext_comp_status = "available"
+
+        # 3. Evaluate strictly against split == "validation" preserving row order.
+        pmhc_schema = TABLE_SCHEMAS["pmhc_assays.parquet"]
+        if val_sids:
+            val_tbl = self.read_table(
+                "pmhc_assays.parquet", sample_ids=val_sids, columns=req_read_cols
+            )
+        else:
+            empty_cols: dict[str, pa.Array] = {}
+            for col in req_read_cols:
+                if col in pmhc_schema.names:
+                    col_type = pmhc_schema.field(col).type
+                elif col == "external_overlap_flags":
+                    col_type = pa.list_(pa.string())
+                else:
+                    col_type = pa.string()
+                empty_cols[col] = pa.array([], type=col_type)
+            val_tbl = pa.table(empty_cols)
+        if val_tbl.num_rows > 0 and ep_set:
+            ep_mask = pc.is_in(
+                val_tbl.column("endpoint"),
+                value_set=pa.array(sorted(ep_set), type=pa.string()),
+            )
+            val_tbl = val_tbl.filter(ep_mask)
+
+        out_obs_id: list[int] = []
+        out_sample_id: list[int] = []
+        out_endpoint: list[str] = []
+        out_qualifier: list[str] = []
+        out_rest_status: list[str] = []
+        out_mod_status: list[str] = []
+        out_in_pep: list[bool] = []
+        out_in_pep_rest: list[bool | None] = []
+        out_in_pf_rest: list[bool | None] = []
+        out_in_ext: list[bool | None] = []
+        out_internal_disjoint: list[bool] = []
+        out_joint_disjoint: list[bool | None] = []
+        out_in_pep_il: list[bool] = []
+        out_in_pep_il_rest: list[bool | None] = []
+        out_in_sub: list[bool] = []
+
+        # Receipt accumulators
+        subset_names = (
+            "full_validation",
+            "external_only_excluded",
+            "internal_only_excluded",
+            "jointly_disjoint",
+        )
+        sub_rows: dict[str, int] = dict.fromkeys(subset_names, 0)
+        sub_peps: dict[str, set[str]] = {k: set() for k in subset_names}
+        sub_rests: dict[str, set[str]] = {k: set() for k in subset_names}
+        sub_studies: dict[str, set[str]] = {k: set() for k in subset_names}
+        sub_ep_qual: dict[str, dict[str, dict[str, int]]] = {
+            k: defaultdict(lambda: defaultdict(int)) for k in subset_names
+        }
+
+        n_val_resolved = 0
+        n_val_unresolved = 0
+        n_val_ambiguous = 0
+        n_val_unknown_mod = 0
+
+        if val_tbl.num_rows > 0:
+            ov_col_vals = (
+                val_tbl.column(overlap_col).to_pylist()
+                if overlap_col is not None and overlap_col in val_tbl.column_names
+                else [None] * val_tbl.num_rows
+            )
+            for oid_v, sid_v, pep_v, pf_v, mids_v, ep_v, qual_v, flags_v in zip(
+                val_tbl.column("obs_id").to_pylist(),
+                val_tbl.column("sample_id").to_pylist(),
+                val_tbl.column("peptide").to_pylist(),
+                val_tbl.column("peptide_proforma").to_pylist(),
+                val_tbl.column("mhc_ids").to_pylist(),
+                val_tbl.column("endpoint").to_pylist(),
+                val_tbl.column("qualifier").to_pylist(),
+                ov_col_vals,
+                strict=True,
+            ):
+                oid_i = int(oid_v)
+                sid_i = int(sid_v)
+                pep_u = str(pep_v or "").strip().upper()
+                ep_s = str(ep_v or "")
+                qual_s = str(qual_v or "")
+                r_stat, r_key, r_lbl = _resolve_row_restriction(sid_i, mids_v)
+                m_stat, pf_key = _classify_mod_status(pep_u, pf_v)
+
+                if r_stat == "resolved":
+                    n_val_resolved += 1
+                elif r_stat == "ambiguous":
+                    n_val_ambiguous += 1
+                else:
+                    n_val_unresolved += 1
+                if m_stat == "unknown":
+                    n_val_unknown_mod += 1
+
+                in_pep = pep_u in train_peptides
+                if r_stat == "resolved" and r_key is not None:
+                    in_pr: bool | None = (pep_u, r_key) in train_pep_rest
+                    if m_stat != "unknown" and pf_key:
+                        in_pfr: bool | None = (pf_key, r_key) in train_pf_rest
+                    else:
+                        in_pfr = None
+                else:
+                    in_pr = None
+                    in_pfr = None
+
+                if include_il_equivalent:
+                    pep_il = pep_u.replace("I", "L")
+                    out_in_pep_il.append(pep_il in train_peptides_il)
+                    out_in_pep_il_rest.append(
+                        ((pep_il, r_key) in train_pep_il_rest)
+                        if (r_stat == "resolved" and r_key is not None)
+                        else None
+                    )
+                if sub_k is not None:
+                    has_sub = len(pep_u) >= sub_k and any(
+                        pep_u[j : j + sub_k] in train_substrings
+                        for j in range(len(pep_u) - sub_k + 1)
+                    )
+                    out_in_sub.append(has_sub)
+
+                if ext_comp_status == "available":
+                    in_ext: bool | None = bool(flags_v) and bool(ext_set.intersection(flags_v))
+                elif ext_comp_status == "not_requested":
+                    in_ext = False
+                else:
+                    in_ext = None
+
+                # Internal disjointness strictly requires resolved restriction (and resolved
+                # modification when overlap_level == "proforma_restriction").
+                if overlap_level == "peptide":
+                    int_disjoint = (r_stat == "resolved") and (not in_pep)
+                elif overlap_level == "proforma_restriction":
+                    int_disjoint = (r_stat == "resolved") and (in_pfr is False)
+                else:
+                    int_disjoint = (r_stat == "resolved") and (in_pr is False)
+
+                if ext_comp_status == "unavailable":
+                    joint_disjoint: bool | None = None
+                else:
+                    joint_disjoint = int_disjoint and (in_ext is False)
+
+                out_obs_id.append(oid_i)
+                out_sample_id.append(sid_i)
+                out_endpoint.append(ep_s)
+                out_qualifier.append(qual_s)
+                out_rest_status.append(r_stat)
+                out_mod_status.append(m_stat)
+                out_in_pep.append(in_pep)
+                out_in_pep_rest.append(in_pr)
+                out_in_pf_rest.append(in_pfr)
+                out_in_ext.append(in_ext)
+                out_internal_disjoint.append(int_disjoint)
+                out_joint_disjoint.append(joint_disjoint)
+
+                st_id = sample_study_map.get(sid_i, "")
+                targets = ["full_validation"]
+                if ext_comp_status != "unavailable" and in_ext is False:
+                    targets.append("external_only_excluded")
+                if int_disjoint:
+                    targets.append("internal_only_excluded")
+                if joint_disjoint is True:
+                    targets.append("jointly_disjoint")
+                for subset_name in targets:
+                    sub_rows[subset_name] += 1
+                    if pep_u:
+                        sub_peps[subset_name].add(pep_u)
+                    if r_lbl:
+                        sub_rests[subset_name].add(r_lbl)
+                    if st_id:
+                        sub_studies[subset_name].add(st_id)
+                    sub_ep_qual[subset_name][ep_s][qual_s] += 1
+
+        mask_cols: dict[str, pa.Array] = {
+            "obs_id": pa.array(out_obs_id, type=pa.int64()),
+            "sample_id": pa.array(out_sample_id, type=pa.int32()),
+            "endpoint": pa.array(out_endpoint, type=pa.string()),
+            "qualifier": pa.array(out_qualifier, type=pa.string()),
+            "restriction_status": pa.array(out_rest_status, type=pa.string()),
+            "modification_status": pa.array(out_mod_status, type=pa.string()),
+            "in_train_peptide": pa.array(out_in_pep, type=pa.bool_()),
+            "in_train_peptide_restriction": pa.array(out_in_pep_rest, type=pa.bool_()),
+            "in_train_proforma_restriction": pa.array(out_in_pf_rest, type=pa.bool_()),
+            "in_external_overlap": pa.array(out_in_ext, type=pa.bool_()),
+            "is_internal_disjoint": pa.array(out_internal_disjoint, type=pa.bool_()),
+            "is_jointly_disjoint": pa.array(out_joint_disjoint, type=pa.bool_()),
+        }
+        if include_il_equivalent:
+            mask_cols["in_train_peptide_il"] = pa.array(out_in_pep_il, type=pa.bool_())
+            mask_cols["in_train_peptide_il_restriction"] = pa.array(
+                out_in_pep_il_rest, type=pa.bool_()
+            )
+        if sub_k is not None:
+            mask_cols[f"in_train_shared_substring_{sub_k}mer"] = pa.array(
+                out_in_sub, type=pa.bool_()
+            )
+
+        masks_table = pa.table(mask_cols)
+
+        def _format_subset(name: str) -> dict[str, Any]:
+            if name in {"external_only_excluded", "jointly_disjoint"} and (
+                ext_comp_status == "unavailable"
+            ):
+                return {
+                    "status": "unavailable",
+                    "reason": "requested_external_predictor_not_loaded",
+                    "missing_external_predictors": missing_ext,
+                }
+            return {
+                "status": "available",
+                "n_rows": sub_rows[name],
+                "n_distinct_peptides": len(sub_peps[name]),
+                "n_distinct_restrictions": len(sub_rests[name]),
+                "n_distinct_studies": len(sub_studies[name]),
+                "by_endpoint_qualifier": {
+                    ep: dict(sorted(qmap.items())) for ep, qmap in sorted(sub_ep_qual[name].items())
+                },
+            }
+
+        manifest_sha = file_sha256(self.root / "manifest.json")
+        files_meta = self.manifest.get("files") or {}
+        return {
+            "normalization_version": _INTERNAL_OVERLAP_NORMALIZATION_VERSION,
+            "dataset_digest": {
+                "manifest_sha256": manifest_sha,
+                "pmhc_assays_sha256": (files_meta.get("pmhc_assays.parquet") or {}).get("sha256"),
+                "samples_sha256": (files_meta.get("samples.parquet") or {}).get("sha256"),
+                "mhc_sha256": (files_meta.get("mhc.parquet") or {}).get("sha256"),
+            },
+            "key_definitions": {
+                "overlap_level": overlap_level,
+                "peptide": "Uppercase stripped base amino acid sequence.",
+                "restriction": (
+                    "Single resolved effective mhc_id (nonempty fact.mhc_ids else "
+                    "samples.mhc_ids) mapped to (canonical_allele, is_mutant, groove1, groove2) "
+                    "preserving full Class II alpha/beta and mutant construct identity; "
+                    "unresolved (0 alleles) and ambiguous (>1 alleles) rows are excluded "
+                    "from disjointness claims."
+                ),
+                "proforma": (
+                    "Unmodified peptides are represented by canonical uppercase bare sequence "
+                    "(peptide_proforma == peptide); empty or unresolved modification strings "
+                    "are treated as unknown (in_train_proforma_restriction = None)."
+                ),
+                "include_il_equivalent": bool(include_il_equivalent),
+                "include_shared_substring_length": sub_k,
+            },
+            "reference_population": {
+                "split": "train",
+                "protected_splits_queried": [],
+                "external_filter_applied": False,
+                "mhc_class": sorted(cls_set) if cls_set is not None else "all",
+                "endpoints": sorted(ep_set),
+                "n_rows": n_train_rows,
+                "n_resolved_restriction_rows": n_train_resolved,
+                "n_unresolved_restriction_rows": n_train_unresolved,
+                "n_ambiguous_restriction_rows": n_train_ambiguous,
+                "n_distinct_peptides": len(train_peptides),
+                "n_distinct_peptide_restriction_keys": len(train_pep_rest),
+                "n_distinct_proforma_restriction_keys": len(train_pf_rest),
+            },
+            "target_population": {
+                "split": "validation",
+                "n_rows": val_tbl.num_rows,
+                "n_resolved_restriction_rows": n_val_resolved,
+                "n_unresolved_restriction_rows": n_val_unresolved,
+                "n_ambiguous_restriction_rows": n_val_ambiguous,
+                "n_unknown_modification_rows": n_val_unknown_mod,
+            },
+            "external_comparison": {
+                "status": ext_comp_status,
+                "requested_predictors": sorted(ext_set),
+                "loaded_predictors": sorted(loaded_ext_sources),
+                "missing_predictors": missing_ext,
+            },
+            "subsets": {name: _format_subset(name) for name in subset_names},
+            "masks": masks_table,
+        }
+
+    def filter_validation_pmhc_assays(
+        self,
+        *,
+        mhc_class: str | Iterable[str] | None = "II",
+        endpoints: Iterable[str] | None = QUANTITATIVE_AFFINITY_ENDPOINTS,
+        exclude_internal_overlap: str | None = "peptide_restriction",
+        exclude_training_set_overlap: Iterable[str] | None = None,
+        columns: Iterable[str] | None = None,
+    ) -> pa.Table:
+        """Filter validation quantitative ``pmhc_assays`` by internal and/or external overlap (#1817).
+
+        Applies overlap filtering **before** projecting requested ``columns``, preserves
+        validation row order, censored rows, and repeated measurements, and never
+        queries ``split == "test"`` or mutates split assignments.
+        """
+        requested_cols = _normalize_str_values(columns, param="columns")
+        cls_list: list[str] | None = (
+            [mhc_class]
+            if isinstance(mhc_class, str)
+            else _normalize_str_values(mhc_class, param="mhc_class", dedup_strip=True)
+        )
+        ext_list = (
+            _normalize_str_values(
+                exclude_training_set_overlap,
+                param="exclude_training_set_overlap",
+                dedup_strip=True,
+            )
+            if exclude_training_set_overlap is not None
+            else None
+        )
+        level = exclude_internal_overlap or "peptide_restriction"
+        audit = self.audit_internal_affinity_overlap(
+            mhc_class=cls_list,
+            endpoints=endpoints,
+            external_predictors=ext_list,
+            overlap_level=level,
+        )
+        if ext_list and audit["external_comparison"]["status"] == "unavailable":
+            missing = audit["external_comparison"]["missing_predictors"]
+            raise ValueError(
+                f"Cannot certify external overlap exclusion for unavailable predictor(s): {missing}"
+            )
+        masks_tbl = audit["masks"]
+        if masks_tbl.num_rows == 0:
+            keep_ids: set[int] = set()
+        else:
+            obs_ids_m = masks_tbl.column("obs_id").to_pylist()
+            if exclude_internal_overlap is not None and ext_list:
+                flags_m = masks_tbl.column("is_jointly_disjoint").to_pylist()
+                keep_ids = {
+                    int(oid) for oid, ok in zip(obs_ids_m, flags_m, strict=True) if ok is True
+                }
+            elif exclude_internal_overlap is not None:
+                flags_m = masks_tbl.column("is_internal_disjoint").to_pylist()
+                keep_ids = {
+                    int(oid) for oid, ok in zip(obs_ids_m, flags_m, strict=True) if ok is True
+                }
+            elif ext_list:
+                flags_m = masks_tbl.column("in_external_overlap").to_pylist()
+                keep_ids = {
+                    int(oid) for oid, hit in zip(obs_ids_m, flags_m, strict=True) if hit is False
+                }
+            else:
+                keep_ids = {int(oid) for oid in obs_ids_m}
+
+        val_sids = self.filter_sample_ids(
+            splits=["validation"],
+            mhc_classes=cls_list,
+        )
+        read_cols = (
+            list(dict.fromkeys([*requested_cols, "obs_id"])) if requested_cols is not None else None
+        )
+        tbl = self.pmhc_assays(sample_ids=val_sids, columns=read_cols)
+        if tbl.num_rows > 0:
+            keep_mask = pa.array(
+                [int(oid) in keep_ids for oid in tbl.column("obs_id").to_pylist()],
+                type=pa.bool_(),
+            )
+            tbl = tbl.filter(keep_mask)
+        if requested_cols is not None:
+            tbl = tbl.select(requested_cols)
+        return tbl
 
     def processing_assays(
         self,
@@ -828,7 +1507,16 @@ class HitlistRelease:
         sample_ids: pa.Array | Iterable[int] | None = None,
         columns: Iterable[str] | None = None,
     ) -> pa.Table:
-        """Read paired within-study A-vs-B condition comparisons (KO/OE, IFNg, DIA-vs-DDA, +/-HLA-DM)."""
+        """Read paired within-study A-vs-B condition comparisons (KO/OE, IFNg, DIA-vs-DDA, +/-HLA-DM).
+
+        When ``sample_ids`` is given, BOTH ``sample_id_a`` and ``sample_id_b`` must be
+        in ``sample_ids`` (preventing cross-split pairing). For direct biophysical
+        ``comparison_type == "dm_editing_kinetics"`` pairs (#1783):
+        - Arm A (``sample_id_a``, ``obs_id_a``, ``value_a``) is ``+HLA-DM``.
+        - Arm B (``sample_id_b``, ``obs_id_b``, ``value_b``) is intrinsic (``-HLA-DM``).
+        - ``delta_value`` / ``target_log2_fc`` is ``log2(value_a / value_b)`` under
+          ``delta_unit = f"log2_{endpoint}_ratio"``.
+        """
         return self.read_table("paired_comparisons.parquet", sample_ids=sample_ids, columns=columns)
 
     def structural_registers(
