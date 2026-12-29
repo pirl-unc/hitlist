@@ -51,7 +51,7 @@ import hashlib
 import json
 import multiprocessing
 import os
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from concurrent.futures import Future, ProcessPoolExecutor
 from pathlib import Path
 
@@ -286,6 +286,7 @@ def _line_expression_source_fingerprints() -> dict:
         "depmap_models",
         "gtex_v8_tissue_median_tpm",
         "hpa_v24_tissue_rna",
+        "hpa_v24_cell_line_rna",
     ):
         entry = registered.get(key)
         if not entry:
@@ -3622,6 +3623,102 @@ def _read_hpa_tissue_tpm_zip(path: Path) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
+def _iter_hpa_cell_line_tpm_batches(
+    path: Path,
+    *,
+    eligible_hpa_names: Mapping[str, str],
+    chunksize: int = 500_000,
+) -> Iterable[pd.DataFrame]:
+    """Stream Human Protein Atlas ``rna_celline.tsv.zip`` (or plain TSV) into canonical gene TPM batches.
+
+    Reads strictly the raw linear ``TPM`` column (never ``pTPM`` or ``nTPM``), retains
+    measured zeros, and yields filtered batches for cell lines present in
+    ``eligible_hpa_names`` (mapping casefolded HPA ``Cell line`` name -> canonical
+    ``line_key``, e.g. ``HPA_CELL:624-mel``) (#1818, #1821).
+    """
+    import zipfile
+
+    import numpy as np
+
+    if not eligible_hpa_names:
+        return
+    eligible_cf = {
+        str(k).casefold().strip(): str(v) for k, v in eligible_hpa_names.items() if k and v
+    }
+
+    def _emit_chunks(reader: Iterable[pd.DataFrame]) -> Iterable[pd.DataFrame]:
+        for df in reader:
+            if (
+                df.empty
+                or "Gene" not in df.columns
+                or "Cell line" not in df.columns
+                or "TPM" not in df.columns
+            ):
+                continue
+            cl_cf = df["Cell line"].astype("string").fillna("").str.strip().str.casefold()
+            mapped = cl_cf.map(eligible_cf)
+            keep = mapped.notna()
+            if not keep.any():
+                continue
+            sub = df.loc[keep]
+            tpm = pd.to_numeric(sub["TPM"], errors="coerce")
+            valid = tpm.notna()
+            if not valid.any():
+                continue
+            sub = sub.loc[valid]
+            tpm_arr = np.maximum(tpm.loc[valid].to_numpy(dtype=np.float64), 0.0)
+            out = pd.DataFrame(
+                {
+                    "gene_id": sub["Gene"]
+                    .astype("string")
+                    .fillna("")
+                    .str.split(".")
+                    .str[0]
+                    .str.strip(),
+                    "gene_name": (
+                        sub["Gene name"].astype("string").fillna("").str.strip()
+                        if "Gene name" in sub.columns
+                        else pd.Series("", index=sub.index, dtype="string")
+                    ),
+                    "line_key": mapped.loc[keep].loc[valid].astype(str).to_numpy(),
+                    "tpm": tpm_arr,
+                    "log2_tpm": np.log2(tpm_arr + 1.0),
+                    "granularity": "gene",
+                    "transcript_id": "",
+                    "profile_id": "",
+                }
+            )
+            out = out[out["gene_id"].astype(bool) | out["gene_name"].astype(bool)]
+            if not out.empty:
+                yield out.reset_index(drop=True)
+
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as zf:
+            tsv_members = [n for n in zf.namelist() if n.endswith(".tsv")]
+            if not tsv_members:
+                return
+            with zf.open(tsv_members[0]) as fh:
+                yield from _emit_chunks(
+                    pd.read_csv(
+                        fh,
+                        sep="\t",
+                        usecols=lambda c: c in {"Gene", "Gene name", "Cell line", "TPM"},
+                        chunksize=chunksize,
+                        low_memory=False,
+                    )
+                )
+    else:
+        yield from _emit_chunks(
+            pd.read_csv(
+                path,
+                sep="\t",
+                usecols=lambda c: c in {"Gene", "Gene name", "Cell line", "TPM"},
+                chunksize=chunksize,
+                low_memory=False,
+            )
+        )
+
+
 def _build_line_expression_streaming(
     verbose: bool = False,
     *,
@@ -3629,17 +3726,19 @@ def _build_line_expression_streaming(
 ) -> tuple[Path, int, int, pd.DataFrame]:
     """Stream all registered expression sources directly to ``line_expression.parquet`` (#1805).
 
-    Processes one source (and one 16-line DepMap batch) at a time with prebuilt
-    Ensembl lookup maps so peak RAM stays bounded (~500 MB) even across 37M+
+    Processes one source (and one DepMap/HPA batch) at a time with prebuilt
+    Ensembl lookup maps so peak RAM stays bounded (~500 MB) even across 65M+
     gene and transcript TPM rows.
     """
     from .downloads import FETCHABLE_DATASETS, data_dir, load_manifest
     from .line_expression import (
         GTEX_V8_SOURCE_ID,
+        HPA_V24_CELL_LINE_SOURCE_ID,
         HPA_V24_TISSUE_SOURCE_ID,
         _alias_to_expression_key,
         _load_packaged_union,
         enrich_line_expression_rows,
+        load_cell_line_expression_catalog,
         load_line_expression_anchors,
         load_line_expression_sources,
         load_study_rnaseq_studies,
@@ -3756,6 +3855,14 @@ def _build_line_expression_streaming(
                 for entry in load_line_expression_anchors()
                 if source_id in (entry.get("source_ids") or [])
             }
+            if granularity == "gene":
+                # Include all verified DepMap 24Q4 RNA-seq lines from cell_line_catalog.yaml
+                # (excluding HAP1 which ships packaged as DepMap_24Q4_HAP1_gene) (#1818).
+                for cat_entry in load_cell_line_expression_catalog():
+                    if source_id in (cat_entry.get("source_ids") or []):
+                        ek = cat_entry.get("expression_key")
+                        if ek:
+                            eligible.add(ek)
             selected_keys = {
                 label: value for label, value in line_keys.items() if value in eligible
             }
@@ -3808,6 +3915,35 @@ def _build_line_expression_streaming(
             if not hpa_long.empty:
                 hpa_long["source_id"] = HPA_V24_TISSUE_SOURCE_ID
                 yield _prepare(hpa_long)
+
+        # --- Optional Human Protein Atlas v24 non-DepMap cell-line gene TPM (#1818, #1821) ---
+        hpa_cell_path = _registered_path("hpa_v24_cell_line_rna")
+        if hpa_cell_path is not None:
+            if verbose:
+                print(f"  Reading hpa_v24_cell_line_rna from {hpa_cell_path}")
+            eligible_hpa: dict[str, str] = {}
+            for entry in (*load_line_expression_anchors(), *load_cell_line_expression_catalog()):
+                if HPA_V24_CELL_LINE_SOURCE_ID not in (entry.get("source_ids") or []):
+                    continue
+                ek = str(entry.get("expression_key") or "").strip()
+                hpa_nm = str(
+                    entry.get("hpa_cell_line")
+                    or (
+                        ek.removeprefix("HPA_CELL:")
+                        if ek.startswith("HPA_CELL:")
+                        else entry.get("name") or ""
+                    )
+                ).strip()
+                if ek and hpa_nm and hpa_nm.casefold() != "hek293":
+                    eligible_hpa[hpa_nm] = ek
+            for batch in _iter_hpa_cell_line_tpm_batches(
+                hpa_cell_path,
+                eligible_hpa_names=eligible_hpa,
+            ):
+                if batch.empty:
+                    continue
+                batch["source_id"] = HPA_V24_CELL_LINE_SOURCE_ID
+                yield _prepare(batch)
 
         # --- Optional EMBL-EBI Expression Atlas multi-species reference RNA-seq (#1778) ---
         for src in load_line_expression_sources():

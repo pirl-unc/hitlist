@@ -116,6 +116,9 @@ class GenotypeMatch:
     mhc_null_class_i: bool = False
     low_endogenous_class_i: bool = False
     endogenous_mhc_ko: bool = False
+    cvcl: str = ""
+    typing_method: str = ""
+    typing_confidence: str = ""
 
 
 @dataclass(frozen=True)
@@ -345,14 +348,27 @@ def load_reference_mhc_genotypes(registry_path: Path | None = None) -> dict:
 
 
 @cache
-def _cell_line_index(registry_path: Path | None = None) -> dict[str, tuple[str, dict]]:
+def _cell_line_index(
+    registry_path: Path | None = None,
+) -> tuple[dict[str, tuple[str, dict]], dict[str, tuple[str, dict]]]:
     data = load_reference_mhc_genotypes(registry_path)
-    index: dict[str, tuple[str, dict]] = {}
-    for canonical, entry in data["cell_lines"].items():
+    exact_index: dict[str, tuple[str, dict]] = {}
+    compact_hits: dict[str, list[tuple[str, dict]]] = {}
+    for raw_canonical, entry in data["cell_lines"].items():
+        canonical = str(raw_canonical)
         keys = [canonical, *(entry.get("synonyms") or ())]
+        seen_compact: set[str] = set()
         for alias in keys:
-            index[str(alias).strip().casefold()] = (canonical, entry)
-    return index
+            key = str(alias).strip().casefold()
+            if not key:
+                continue
+            exact_index[key] = (canonical, entry)
+            compact = re.sub(r"[^a-z0-9]+", "", key)
+            if len(compact) >= 3 and compact not in seen_compact:
+                seen_compact.add(compact)
+                compact_hits.setdefault(compact, []).append((canonical, entry))
+    compact_unique = {k: v[0] for k, v in compact_hits.items() if len(v) == 1}
+    return exact_index, compact_unique
 
 
 @cache
@@ -400,7 +416,7 @@ def lookup_cell_line_genotype(
     """
     if not cell_name:
         return None
-    index = _cell_line_index(registry_path)
+    exact_index, compact_index = _cell_line_index(registry_path)
     raw = str(cell_name).strip()
     candidates = [raw]
     parsed = parse_cell_name(raw)
@@ -416,10 +432,17 @@ def lookup_cell_line_genotype(
 
     hit: tuple[str, dict] | None = None
     for candidate in candidates:
-        found = index.get(candidate.casefold())
+        found = exact_index.get(candidate.casefold())
         if found is not None:
             hit = found
             break
+    if hit is None:
+        for candidate in candidates:
+            compact = re.sub(r"[^a-z0-9]+", "", candidate.casefold())
+            found = compact_index.get(compact) if compact else None
+            if found is not None:
+                hit = found
+                break
     if hit is None:
         return None
 
@@ -430,7 +453,7 @@ def lookup_cell_line_genotype(
         and hint in {None, "I"}
         and (hint == "I" or not entry.get("class_ii_alleles"))
     ):
-        # K562 / 721.221: never impute endogenous Class I; allow Class II if explicitly requested.
+        # K562 / 721.221 / B2M-null hosts: never impute endogenous Class I; allow Class II if explicitly requested.
         return None
     if entry.get("low_endogenous_class_i") and hint in {None, "I"} and not allow_low_endogenous:
         return None
@@ -448,6 +471,9 @@ def lookup_cell_line_genotype(
         evidence_reference=str(entry.get("evidence_reference", "")),
         mhc_null_class_i=bool(entry.get("mhc_null_class_i", False)),
         low_endogenous_class_i=bool(entry.get("low_endogenous_class_i", False)),
+        cvcl=str(entry.get("cvcl", "") or ""),
+        typing_method=str(entry.get("typing_method", "") or ""),
+        typing_confidence=str(entry.get("typing_confidence", "") or ""),
     )
 
 

@@ -32,6 +32,32 @@
 # truth — when IEDB's coarse lineage suffix disagrees, the registry wins.
 
 cell_lines:
+  10-15:
+    synonyms:
+    - 10-15
+    cell_type: Epithelial cell
+    tissue: Lung
+    species: Homo sapiens
+    sex: Male
+    cvcl: CVCL_D1H0
+    disease: NUT carcinoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: NUT carcinoma cell line (PMID 41644270) (#1818).
+  '14169':
+    synonyms:
+    - '14169'
+    cell_type: Epithelial cell
+    tissue: Lung
+    species: Homo sapiens
+    sex: Male
+    cvcl: CVCL_C9CL
+    disease: NUT carcinoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: NUT carcinoma cell line (PMID 41644270) (#1818).
   31227ABO:
     synonyms:
     - 31227 ABO
@@ -63,6 +89,20 @@ cell_lines:
     notes: Tasmanian devil (marsupial) contagious cancer DFT1 cell line; egPMID 33460454 / refs PMID 23479617
       study MHC down-regulation in DFTD. DFT1 is of Schwann-cell (peripheral nerve / glial) origin, so
       corpus 'Glial cell' lineage is correct. Cellosaurus lists no derived-from site (tissue unknown).
+  4T1:
+    synonyms:
+    - 4T1
+    - 4T-1
+    cell_type: Epithelial cell
+    tissue: Mammary gland
+    species: Mus musculus
+    sex: Female
+    cvcl: CVCL_0125
+    disease: Mammary gland carcinoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: BALB/cfC3H (H2-d) murine mammary carcinoma line.
   624-mel:
     synonyms:
     - 624-MEL
@@ -93,8 +133,7 @@ cell_lines:
     category: Transformed cell line
     is_cancer: false
     is_ebv_lcl: true
-    notes: HLA-class-I-deficient EBV-transformed B-LCL; common host for mono-allelic HLA panels.
-      Not cancer.
+    notes: HLA-class-I-deficient EBV-transformed B-LCL; common host for mono-allelic HLA panels. Not cancer.
   A-375:
     synonyms:
     - '375'
@@ -130,6 +169,21 @@ cell_lines:
     is_cancer: true
     is_ebv_lcl: false
     notes: Epidermoid (squamous cell) carcinoma of skin, epithelial. Matches corpus hint.
+  A20:
+    synonyms:
+    - A20
+    - A-20
+    - A20.2J
+    cell_type: B-cell
+    tissue: Lymphoid
+    species: Mus musculus
+    sex: ''
+    cvcl: CVCL_1940
+    disease: B-cell lymphoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: BALB/cAnN (H2-d) murine B-cell lymphoma line.
   A2058:
     synonyms:
     - A 2058
@@ -520,9 +574,26 @@ cell_lines:
     category: Cancer cell line
     is_cancer: true
     is_ebv_lcl: false
-    notes: Children's Oncology Group pediatric neuroblastoma line (Childhood Cancer Repository).
-      Catalogued in Cellosaurus under the full name 'COG-N-471nb' (CVCL_LF60); origin ref Harenza
-      et al. 2017 Sci Data (PMID 28350380). Sex/derived-from site not recorded in Cellosaurus.
+    notes: Children's Oncology Group pediatric neuroblastoma line (Childhood Cancer Repository). Catalogued
+      in Cellosaurus under the full name 'COG-N-471nb' (CVCL_LF60); origin ref Harenza et al. 2017 Sci
+      Data (PMID 28350380). Sex/derived-from site not recorded in Cellosaurus.
+  COLO 829:
+    synonyms:
+    - COLO 829
+    - COLO-829
+    - COLO829
+    - Colo-829
+    - Colo829
+    cell_type: Melanocyte
+    tissue: Skin
+    species: Homo sapiens
+    sex: Male
+    cvcl: CVCL_1137
+    disease: Melanoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: SEQC2 benchmark cutaneous melanoma cell line (DepMap ACH-000644) (#1818).
   COV362.4:
     synonyms:
     - COV-362.4
@@ -539,6 +610,20 @@ cell_lines:
     is_ebv_lcl: false
     notes: High-grade serous ovarian carcinoma (clone of COV362). Derived from pleural effusion metastasis
       (corpus said Ovary, the primary site). Epithelial lineage correct.
+  CT26:
+    synonyms:
+    - CT26
+    - CT-26
+    cell_type: Epithelial cell
+    tissue: Colon
+    species: Mus musculus
+    sex: Female
+    cvcl: CVCL_7254
+    disease: Colon carcinoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: BALB/c (H2-d) murine colon carcinoma line.
   CT26.WT:
     synonyms:
     - CT-26 WT
@@ -602,6 +687,20 @@ cell_lines:
     is_ebv_lcl: true
     notes: EBV-transformed B-LCL from 10th International Histocompatibility Workshop (IHW09052). is_ebv_lcl
       true.
+  DC2.4:
+    synonyms:
+    - DC2.4
+    - DC 2.4
+    cell_type: Dendritic cell
+    tissue: Bone marrow
+    species: Mus musculus
+    sex: ''
+    cvcl: CVCL_J409
+    disease: ''
+    category: Transformed cell line
+    is_cancer: false
+    is_ebv_lcl: false
+    notes: C57BL/6 (H2-b) immortalized murine dendritic cell line.
   DFT2.RV:
     synonyms:
     - 202T2
@@ -716,6 +815,22 @@ cell_lines:
     is_ebv_lcl: false
     notes: DLBCL GCB-type, EBV-transformant but a bona fide lymphoma cell line (not an EBV-LCL). B-cell
       lineage matches corpus hint.
+  E.G7-OVA:
+    synonyms:
+    - E.G7-OVA
+    - EG7-OVA
+    - EG.7-OVA
+    - E.G7
+    cell_type: T-cell
+    tissue: Lymphoid
+    species: Mus musculus
+    sex: ''
+    cvcl: CVCL_3505
+    disease: T-cell lymphoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: C57BL/6N (H2-b) OVA-expressing EL-4 derivative.
   EFM192A:
     synonyms:
     - EFM-192A
@@ -764,6 +879,20 @@ cell_lines:
     is_ebv_lcl: false
     notes: Chronic myelogenous leukemia, BCR-ABL1 positive (blast crisis) - myeloid lineage. Corpus hint
       Lymphoblast is WRONG; corrected to Myeloblast. Tissue is bone marrow (corpus said generic Lymphoid).
+  EMT6:
+    synonyms:
+    - EMT6
+    - EMT-6
+    cell_type: Epithelial cell
+    tissue: Mammary gland
+    species: Mus musculus
+    sex: Female
+    cvcl: CVCL_1923
+    disease: Mammary gland carcinoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: BALB/c (H2-d) murine mammary carcinoma line.
   Expi293F:
     synonyms:
     - Expi293
@@ -790,6 +919,20 @@ cell_lines:
     is_cancer: false
     is_ebv_lcl: true
     notes: EBV-transformed B-LCL from peripheral blood. Not cancer; is_ebv_lcl true.
+  GL261:
+    synonyms:
+    - GL261
+    - GL-261
+    cell_type: Glial cell
+    tissue: Brain
+    species: Mus musculus
+    sex: ''
+    cvcl: CVCL_Y003
+    disease: Glioma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: C57BL/6 (H2-b) murine glioma line.
   HAP1:
     synonyms:
     - HAP-1
@@ -1126,6 +1269,24 @@ cell_lines:
     is_cancer: true
     is_ebv_lcl: false
     notes: Cervical adenocarcinoma.
+  Hep-G2:
+    synonyms:
+    - Hep-G2
+    - HepG2
+    - Hep G2
+    - HEPG2
+    - HEP-G2
+    cell_type: Hepatocyte
+    tissue: Liver
+    species: Homo sapiens
+    sex: Male
+    cvcl: CVCL_0027
+    disease: Hepatoblastoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: Human hepatoblastoma cell line (originally misclassified as HCC, PubMed=19751877; DepMap ACH-000739)
+      (#1818).
   Hep-G2/2.2.15:
     synonyms:
     - 2.2.15
@@ -1163,6 +1324,20 @@ cell_lines:
     is_cancer: true
     is_ebv_lcl: false
     notes: Breast carcinoma, epithelial, in situ breast origin. Corpus lineage and tissue confirmed.
+  ID8:
+    synonyms:
+    - ID8
+    - ID-8
+    cell_type: Epithelial cell
+    tissue: Ovary
+    species: Mus musculus
+    sex: Female
+    cvcl: CVCL_IU14
+    disease: Ovarian carcinoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: C57BL/6 (H2-b) murine ovarian surface epithelial carcinoma line.
   IPC-298:
     synonyms:
     - IPC 298
@@ -1178,6 +1353,22 @@ cell_lines:
     is_cancer: true
     is_ebv_lcl: false
     notes: Cutaneous melanoma (NRAS-mutant). Melanocyte lineage. Hints correct.
+  J774A1:
+    synonyms:
+    - J774A1
+    - J774A.1
+    - J774.A1
+    - J774
+    cell_type: Macrophage
+    tissue: Ascites
+    species: Mus musculus
+    sex: Female
+    cvcl: CVCL_0358
+    disease: Reticulum cell sarcoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: BALB/cN (H2-d) murine macrophage cell line.
   JAWS II:
     synonyms:
     - JAWS II
@@ -1281,6 +1472,22 @@ cell_lines:
       L-929, CVCL_0462), whose synonyms include ''L''/''L cell''/''Earle''s L cells''. Mouse + fibroblast
       matches corpus hint. The Ltk- transfectant host variant is L-M(TK-) CVCL_4536; if the egPMID 1281216
       used the TK-negative transfectant line specifically, use CVCL_4536 instead. C3H/An strain.'
+  LL/2:
+    synonyms:
+    - LL/2
+    - LLC
+    - LLC1
+    - LL/2 (LLC1)
+    cell_type: Epithelial cell
+    tissue: Lung
+    species: Mus musculus
+    sex: ''
+    cvcl: CVCL_4358
+    disease: Lung carcinoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: C57BL (H2-b) murine Lewis lung carcinoma line.
   LM-MEL-33:
     synonyms:
     - LM-MEL-33
@@ -1343,6 +1550,20 @@ cell_lines:
     is_cancer: true
     is_ebv_lcl: false
     notes: Mantle cell lymphoma line.
+  MB49:
+    synonyms:
+    - MB49
+    - MB-49
+    cell_type: Epithelial cell
+    tissue: Urinary bladder
+    species: Mus musculus
+    sex: Male
+    cvcl: CVCL_7076
+    disease: Bladder carcinoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: C57BL (H2-b) murine urothelial carcinoma line.
   MC38:
     synonyms:
     - C38
@@ -1514,6 +1735,35 @@ cell_lines:
     is_ebv_lcl: false
     notes: Multiple myeloma (plasma cell), glucocorticoid-sensitive subclone of MM.1. Corpus 'B cell'
       refined to Plasma cell. CVCL_8792 is the parent line (CVCL_8794 is sibling MM1.R).
+  MOLT-3:
+    synonyms:
+    - MOLT-3
+    - MOLT3
+    cell_type: T-lymphoblast
+    tissue: Peripheral blood
+    species: Homo sapiens
+    sex: Male
+    cvcl: CVCL_0624
+    disease: Acute T-cell lymphoblastic leukemia
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: Human T-ALL line (DepMap ACH-000964, patient PT-1559gB; same-patient sibling of MOLT-4).
+  MOLT-4:
+    synonyms:
+    - MOLT-4
+    - MOLT4
+    cell_type: T-lymphoblast
+    tissue: Peripheral blood
+    species: Homo sapiens
+    sex: Male
+    cvcl: CVCL_0013
+    disease: Acute T-cell lymphoblastic leukemia
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: Human T-ALL line (DepMap ACH-001127, patient PT-1559gB; HLA-A*01:01, A*25:01, B*18:01, B*57:01,
+      C*06:02, C*12:03; Temponeras 2022 ERAP2 inhibitor DG011A host).
   MOU:
     synonyms:
     - GM08605
@@ -1763,6 +2013,20 @@ cell_lines:
     notes: 'Corpus tissue ''Lung'' is WRONG: NCI-H660 is a prostate small-cell (neuroendocrine) carcinoma,
       metastatic to cervical lymph node. Originally misclassified as SCLC, now established as prostate
       NEPC.'
+  NIT-1:
+    synonyms:
+    - NIT-1
+    - NIT1
+    cell_type: Endocrine cell
+    tissue: Pancreas
+    species: Mus musculus
+    sex: ''
+    cvcl: CVCL_3561
+    disease: Insulinoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: NOD/Lt (H2-g7) murine pancreatic beta-cell line.
   Namalwa:
     synonyms:
     - NAMALWA
@@ -1880,6 +2144,20 @@ cell_lines:
     is_ebv_lcl: false
     notes: High-grade serous ovarian carcinoma (BRCA2), from ascites; epithelial. Corpus tissue '?' resolved
       to ovary/ascites.
+  PER-403:
+    synonyms:
+    - PER-403
+    - PER403
+    cell_type: Epithelial cell
+    tissue: Thymus
+    species: Homo sapiens
+    sex: Male
+    cvcl: CVCL_C8YK
+    disease: NUT carcinoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: NUT carcinoma cell line (PMID 41644270) (#1818).
   Panc 06.03:
     synonyms:
     - PL-?
@@ -1914,6 +2192,22 @@ cell_lines:
     is_cancer: true
     is_ebv_lcl: false
     notes: Pancreatic ductal adenocarcinoma epithelial line. Hints correct.
+  Panc02:
+    synonyms:
+    - Panc02
+    - Panc 02
+    - Pan02
+    - Panc-02
+    cell_type: Epithelial cell
+    tissue: Pancreas
+    species: Mus musculus
+    sex: Male
+    cvcl: CVCL_D627
+    disease: Pancreatic ductal adenocarcinoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: C57BL/6 (H2-b) murine pancreatic ductal adenocarcinoma line.
   RA957:
     synonyms:
     - RA957
@@ -1928,6 +2222,21 @@ cell_lines:
     notes: EBV-transformed lymphoblastoid line from Ludwig Institute Lausanne (HLA peptidomics reference).
       Transformant=EBV, derived from peripheral blood. Corpus hint B cell correct but it is an EBV-LCL,
       not cancer.
+  RAW 264.7:
+    synonyms:
+    - RAW 264.7
+    - RAW264.7
+    - RAW-264.7
+    cell_type: Macrophage
+    tissue: Ascites
+    species: Mus musculus
+    sex: Male
+    cvcl: CVCL_0493
+    disease: Abelson murine leukemia virus-induced tumor
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: BALB/c (H2-d) murine macrophage cell line.
   RKO:
     synonyms:
     - RKO
@@ -1974,35 +2283,6 @@ cell_lines:
     is_ebv_lcl: false
     notes: Multiple myeloma. Cellosaurus cell type Plasma cell, not generic Lymphoblast (corpus hint).
       Corrected lineage to Plasma cell.
-  MOLT-3:
-    synonyms:
-    - MOLT-3
-    - MOLT3
-    cell_type: T-lymphoblast
-    tissue: Peripheral blood
-    species: Homo sapiens
-    sex: Male
-    cvcl: CVCL_0624
-    disease: Acute T-cell lymphoblastic leukemia
-    category: Cancer cell line
-    is_cancer: true
-    is_ebv_lcl: false
-    notes: Human T-ALL line (DepMap ACH-000964, patient PT-1559gB; same-patient sibling of MOLT-4).
-  MOLT-4:
-    synonyms:
-    - MOLT-4
-    - MOLT4
-    cell_type: T-lymphoblast
-    tissue: Peripheral blood
-    species: Homo sapiens
-    sex: Male
-    cvcl: CVCL_0013
-    disease: Acute T-cell lymphoblastic leukemia
-    category: Cancer cell line
-    is_cancer: true
-    is_ebv_lcl: false
-    notes: Human T-ALL line (DepMap ACH-001127, patient PT-1559gB; HLA-A*01:01, A*25:01, B*18:01,
-      B*57:01, C*06:02, C*12:03; Temponeras 2022 ERAP2 inhibitor DG011A host).
   Raji:
     synonyms:
     - GM04671
@@ -2019,6 +2299,21 @@ cell_lines:
     is_cancer: true
     is_ebv_lcl: false
     notes: Burkitt lymphoma line; EBV+.
+  RenCa:
+    synonyms:
+    - RenCa
+    - Renca
+    - RENCA
+    cell_type: Epithelial cell
+    tissue: Kidney
+    species: Mus musculus
+    sex: Male
+    cvcl: CVCL_2174
+    disease: Renal adenocarcinoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: BALB/c (H2-d) murine renal adenocarcinoma line.
   SCHU:
     synonyms:
     - SCHU
@@ -2309,6 +2604,34 @@ cell_lines:
       Human hybrid (HI parent T1/CEM, T-cell ALL). Corpus mhc_species 'Homo sapiens/Mus musculus' is WRONG
       - it is a human-human hybrid, no mouse. Cancer-derived (leukemic parent) but Cellosaurus category
       is Hybrid cell line; no DI assigned so disease left blank.
+  TC-1:
+    synonyms:
+    - TC-1
+    - TC1
+    cell_type: Epithelial cell
+    tissue: Lung
+    species: Mus musculus
+    sex: ''
+    cvcl: CVCL_4699
+    disease: Transformed lung epithelial cell
+    category: Transformed cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: C57BL/6 (H2-b) HPV16 E6/E7-transformed murine lung epithelial line.
+  TC-797:
+    synonyms:
+    - TC-797
+    - TC797
+    cell_type: Epithelial cell
+    tissue: Thymus
+    species: Homo sapiens
+    sex: Male
+    cvcl: CVCL_C8YZ
+    disease: NUT carcinoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: NUT carcinoma cell line (PMID 41644270) (#1818).
   THP-1:
     synonyms:
     - THP 1
@@ -2324,10 +2647,11 @@ cell_lines:
     category: Cancer cell line
     is_cancer: true
     is_ebv_lcl: false
-    notes: >
-      Acute monocytic leukemia. HLA typing varies by source/sub-line: Nicholas 2022 reports
-      homozygous class-I typing, while DSMZ ACC-16 and Ghosh 2020 report heterozygous typing.
-      Use each PMID's ms_samples typing rather than a registry-wide genotype.
+    notes: 'Acute monocytic leukemia. HLA typing varies by source/sub-line: Nicholas 2022 reports homozygous
+      class-I typing, while DSMZ ACC-16 and Ghosh 2020 report heterozygous typing. Use each PMID''s ms_samples
+      typing rather than a registry-wide genotype.
+
+      '
   TPC-1:
     synonyms:
     - TPC-1
@@ -2453,6 +2777,20 @@ cell_lines:
     is_ebv_lcl: true
     notes: 'EBV-transformed B-lymphoblastoid cell line (10IHW panel). Transformant: Epstein-Barr virus.
       Not cancer. Hint B cell correct.'
+  YAC-1:
+    synonyms:
+    - YAC-1
+    - YAC1
+    cell_type: T-cell
+    tissue: Lymphoid
+    species: Mus musculus
+    sex: ''
+    cvcl: CVCL_2244
+    disease: Lymphoma
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: A/Sn (H2-a) murine T-cell lymphoma line.
   ZR-75-30:
     synonyms:
     - ZR 7530
@@ -2487,12 +2825,12 @@ engineering_systems:
     - sHLA
     - sHLA (VLDLr-tagged, secreted)
     - sHLA (secreted, W6/32-purified)
-    notes: >
-      Soluble HLA construct, secreted into culture supernatant and purified
-      from it.  Mono-allelic because only the secreted chain is recovered —
-      endogenous membrane HLA stays on the cell.  Two variants: the
-      VLDLr-tagged form captured via its tag, and the untagged form of
-      Prilliman 1997 (PMID 9089095) recovered with pan-class-I W6/32.
+    notes: 'Soluble HLA construct, secreted into culture supernatant and purified from it.  Mono-allelic
+      because only the secreted chain is recovered — endogenous membrane HLA stays on the cell.  Two variants:
+      the VLDLr-tagged form captured via its tag, and the untagged form of Prilliman 1997 (PMID 9089095)
+      recovered with pan-class-I W6/32.
+
+      '
   HLA-ABC-CRISPR-KO:
     synonyms:
     - HLA-ABC CRISPR knockout + single-allele transduction

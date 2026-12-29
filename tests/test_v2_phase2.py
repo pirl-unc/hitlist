@@ -3486,7 +3486,7 @@ def test_v2_schema_v7_vocab_multivertebrate_expression_and_insilico_filter(
         "EBI_Rat_EGEOD53960_gene",
         "EBI_Pig_EMTAB5895_gene",
     } <= set(manifest["expression_sources"])
-    assert manifest["expression_sources"]["DepMap_24Q4_gene"]["quantity_type"] == "ptpm"
+    assert manifest["expression_sources"]["DepMap_24Q4_gene"]["quantity_type"] == "tpm"
 
     rel = hitlist.open_release(out_dir, verify_hashes=True)
     # in_silico NetMHC row was excluded; only real TAP row survives.
@@ -3494,9 +3494,10 @@ def test_v2_schema_v7_vocab_multivertebrate_expression_and_insilico_filter(
     assert len(proc_rows) == 1
     assert proc_rows[0]["peptide"] == "GILGFVFTL"
 
-    # Check DepMap gene rows got quantity_type="ptpm" and EBI non-human rows got "tpm".
+    # Check DepMap gene rows got quantity_type="tpm" (full-transcriptome denominator, #1821)
+    # and EBI non-human rows got "tpm".
     expr_df = rel.read_table("expression.parquet").to_pandas()
-    assert set(expr_df.loc[expr_df["source_id"] == "DepMap_24Q4_gene", "quantity_type"]) == {"ptpm"}
+    assert set(expr_df.loc[expr_df["source_id"] == "DepMap_24Q4_gene", "quantity_type"]) == {"tpm"}
     assert set(
         expr_df.loc[expr_df["source_id"] == "EBI_Cattle_EMTAB2798_gene", "quantity_type"]
     ) == {"tpm"}

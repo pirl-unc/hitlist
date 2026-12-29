@@ -1404,12 +1404,13 @@ _RNA_BACKEND_PRIORITY: dict[str, int] = {
     "study_rnaseq": 0,
     "packaged_rnaseq": 1,
     "depmap_rna": 2,
-    "encode_rnaseq": 3,
-    "reference_rnaseq": 4,
-    "mouse_rnaseq": 4,
-    "pirlygenes": 5,
-    "gtex_rnaseq": 6,
-    "hpa_tissue": 7,
+    "hpa_cell_line": 3,
+    "encode_rnaseq": 4,
+    "reference_rnaseq": 5,
+    "mouse_rnaseq": 5,
+    "pirlygenes": 6,
+    "gtex_rnaseq": 7,
+    "hpa_tissue": 8,
 }
 
 _CONTROL_PERTURBATION_TOKENS: frozenset[str] = frozenset(
@@ -2408,6 +2409,7 @@ def _write_expression_table(
             "GTEx_v8_tissue_median_gene",
             "HPA_v24_tissue_gene",
             "HPA_v24_HEK293_gene",
+            "HPA_v24_cell_line_gene",
             "ENCODE_GM12878_polyA_rnaseq",
         }
     )
@@ -7841,11 +7843,13 @@ def build_v2_release(
                     "length_normalized": True,
                     "denominator_scope": "unknown",
                     "quantifier": "unknown",
+                    "quantifier_version": "unknown",
                     "library_prep": "unknown",
                     "strandedness": "unknown",
                     "genome_build": "unknown",
                     "reference_annotation": "unknown",
                     "aggregation": "unknown",
+                    "zeros_retained": None,
                 },
             )
         metadata: dict[str, Any] = {

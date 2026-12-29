@@ -788,6 +788,20 @@ FETCHABLE_DATASETS: dict[str, dict[str, Any]] = {
         "expected_size": 6_653_963,
         "expected_sha256": "275225cf5f2425ce71c574cd1b3f3debea1a5d4069728d8fef0c320e40138832",
     },
+    "hpa_v24_cell_line_rna": {
+        "url": "https://www.proteinatlas.org/download/tsv/rna_celline.tsv.zip",
+        "filename": "rna_celline.tsv.zip",
+        "description": "Human Protein Atlas (HPA v24) RNA-seq gene TPM across 1,206 human cell lines (PMID 25613900)",
+        "usage": (
+            "Cell-line RNA-seq gene TPM (raw linear TPM, Ensembl 109) supplementing DepMap 24Q4 "
+            "with non-DepMap human cell lines (624-mel, 888-mel, 537-mel, BJ, HBEC3-KT, etc.) "
+            "in line_expression.parquet (#1818, #1821)."
+        ),
+        "terms": "https://www.proteinatlas.org/about/licence",
+        "min_size_bytes": 205_861_141,
+        "expected_size": 205_861_141,
+        "expected_sha256": "e5b11779308c2720cfe89d9cb19932ad4c0c3fea0fa37e8c61a14d501995852a",
+    },
     "ebi_mouse_egeod74747_gene": {
         "url": "https://ftp.ebi.ac.uk/pub/databases/microarray/data/atlas/experiments/E-GEOD-74747/E-GEOD-74747-tpms.tsv",
         "filename": "mouse_expression/E-GEOD-74747-tpms.tsv",
