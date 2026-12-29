@@ -19,7 +19,7 @@ import math
 import os
 import shutil
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -32,7 +32,6 @@ import pyarrow.parquet as pq
 
 from .schema import (
     FORMAT_NAME,
-    MS_PEPTIDES_SCHEMA,
     OPTIONAL_TABLES,
     PRIOR_REQUIRED_TABLES_V1_TO_V4,
     PRIOR_REQUIRED_TABLES_V5_TO_V7,
@@ -52,6 +51,31 @@ from .vocab import (
 pc: Any = _pa_compute
 
 _ROW_GROUP_SIZE: int = 250_000
+
+
+def _normalize_str_values(
+    values: Iterable[str] | None,
+    *,
+    param: str,
+    dedup_strip: bool = False,
+    strip_version: bool = False,
+) -> list[str] | None:
+    """Materialize a string iterable once, rejecting bare strings/bytes (#1808, #1809)."""
+    if values is None:
+        return None
+    if isinstance(values, (str, bytes)):
+        raise TypeError(f"{param} must be an iterable of strings, not {type(values).__name__}")
+    if dedup_strip or strip_version:
+        cleaned: set[str] = set()
+        for raw in values:
+            text = str(raw)
+            if strip_version:
+                text = text.split(".", 1)[0]
+            text = text.strip()
+            if text:
+                cleaned.add(text)
+        return sorted(cleaned)
+    return [str(v) for v in values]
 
 
 def _pkg_version(name: str) -> str:
@@ -315,6 +339,7 @@ class HitlistRelease:
         if verify_hashes:
             verify_release_dir(self.root, check_hashes=True, check_foreign_keys=False)
         self._dim_cache: dict[str, pa.Table] = {}
+        self._table_columns_cache: dict[str, tuple[str, ...]] = {}
         self._check_generation()
 
     def _check_generation(self) -> None:
@@ -325,6 +350,18 @@ class HitlistRelease:
         except FileNotFoundError:
             pass
         raise RuntimeError("Hitlist release changed. Reopen the release before reading more data.")
+
+    def _table_columns(self, name: str) -> tuple[str, ...]:
+        """Return stored Parquet column names for ``name``, generation-guarded (#1808)."""
+        self._check_generation()
+        if name not in self.manifest["files"]:
+            raise ValueError(f"Undeclared release table: {name}")
+        cached = self._table_columns_cache.get(name)
+        if cached is None:
+            cached = tuple(pq.read_schema(self.root / name).names)
+            self._check_generation()
+            self._table_columns_cache[name] = cached
+        return cached
 
     def _read_current(
         self,
@@ -495,27 +532,40 @@ class HitlistRelease:
         self,
         table_name: str,
         *,
-        sample_ids: pa.Array | Sequence[int] | None = None,
-        columns: Sequence[str] | None = None,
-        exclude_training_set_overlap: Sequence[str] | None = None,
-        exclude_overlap_flags: Sequence[str] | None = None,
+        sample_ids: pa.Array | Iterable[int] | None = None,
+        columns: Iterable[str] | None = None,
+        exclude_training_set_overlap: Iterable[str] | None = None,
+        exclude_overlap_flags: Iterable[str] | None = None,
     ) -> pa.Table:
         """Read a fact table with vectorized ``int32`` ``sample_id`` & training-set overlap filtering."""
+        requested_cols = _normalize_str_values(columns, param="columns")
         exclude_flags: list[str] = []
-        if exclude_training_set_overlap:
-            exclude_flags.extend(str(x) for x in exclude_training_set_overlap)
-        if exclude_overlap_flags:
-            exclude_flags.extend(str(x) for x in exclude_overlap_flags)
+        excl_tso = _normalize_str_values(
+            exclude_training_set_overlap, param="exclude_training_set_overlap"
+        )
+        if excl_tso:
+            exclude_flags.extend(excl_tso)
+        excl_of = _normalize_str_values(exclude_overlap_flags, param="exclude_overlap_flags")
+        if excl_of:
+            exclude_flags.extend(excl_of)
         overlap_col: str | None = None
-        schema_names = TABLE_SCHEMAS[table_name].names
-        if "training_set_overlap" in schema_names:
-            overlap_col = "training_set_overlap"
-        elif "external_overlap_flags" in schema_names:
-            overlap_col = "external_overlap_flags"
+        if exclude_flags:
+            stored_cols = self._table_columns(table_name)
+            if "training_set_overlap" in stored_cols:
+                overlap_col = "training_set_overlap"
+            elif "external_overlap_flags" in stored_cols:
+                overlap_col = "external_overlap_flags"
+            else:
+                raise ValueError(
+                    f"Cannot apply overlap exclusion on {table_name!r} "
+                    f"(schema_version={self.manifest.get('schema_version')!r}): "
+                    "stored table has neither 'training_set_overlap' nor "
+                    "'external_overlap_flags'"
+                )
 
         read_cols: list[str] | None = None
-        if columns is not None:
-            read_cols = list(columns)
+        if requested_cols is not None:
+            read_cols = list(requested_cols)
             if sample_ids is not None:
                 if table_name == "paired_comparisons.parquet":
                     for col in ("sample_id_a", "sample_id_b"):
@@ -541,7 +591,11 @@ class HitlistRelease:
                     mask = pc.and_(m_a, m_b)
                 else:
                     mask = pc.is_in(tbl.column("sample_id"), value_set=id_arr)
-            if exclude_flags and overlap_col is not None and overlap_col in tbl.column_names:
+            if exclude_flags:
+                if overlap_col is None or overlap_col not in tbl.column_names:
+                    raise ValueError(
+                        f"Overlap exclusion column {overlap_col!r} missing from {table_name!r}"
+                    )
                 flag_set = set(exclude_flags)
                 keep_rows = [
                     not (bool(flags) and bool(flag_set.intersection(flags)))
@@ -552,24 +606,25 @@ class HitlistRelease:
             if mask is not None:
                 tbl = tbl.filter(mask)
 
-        if columns is not None:
-            tbl = tbl.select(list(columns))
+        if requested_cols is not None:
+            tbl = tbl.select(requested_cols)
         return tbl
 
     def _read_ms_table(
         self,
         table_name: str,
         *,
-        sample_ids: pa.Array | Sequence[int] | None = None,
-        columns: Sequence[str] | None = None,
+        sample_ids: pa.Array | Iterable[int] | None = None,
+        columns: Iterable[str] | None = None,
         primary_precursors_only: bool = False,
         detected_only: bool = False,
         exclude_predicted_restriction: bool = False,
         exclude_contaminants: bool = False,
-        exclude_training_set_overlap: Sequence[str] | None = None,
-        exclude_overlap_flags: Sequence[str] | None = None,
+        exclude_training_set_overlap: Iterable[str] | None = None,
+        exclude_overlap_flags: Iterable[str] | None = None,
     ) -> pa.Table:
-        req_cols = list(columns) if columns is not None else None
+        requested_cols = _normalize_str_values(columns, param="columns")
+        req_cols = list(requested_cols) if requested_cols is not None else None
         if req_cols is not None:
             for flag, col_name in (
                 (primary_precursors_only, "is_primary_precursor"),
@@ -602,21 +657,21 @@ class HitlistRelease:
                 mask = m if mask is None else pc.and_(mask, m)
             if mask is not None:
                 tbl = tbl.filter(mask)
-        if columns is not None:
-            tbl = tbl.select(list(columns))
+        if requested_cols is not None:
+            tbl = tbl.select(requested_cols)
         return tbl
 
     def mhc_ms_peptides(
         self,
         *,
-        sample_ids: pa.Array | Sequence[int] | None = None,
-        columns: Sequence[str] | None = None,
+        sample_ids: pa.Array | Iterable[int] | None = None,
+        columns: Iterable[str] | None = None,
         primary_precursors_only: bool = False,
         detected_only: bool = False,
         exclude_predicted_restriction: bool = False,
         exclude_contaminants: bool = False,
-        exclude_training_set_overlap: Sequence[str] | None = None,
-        exclude_overlap_flags: Sequence[str] | None = None,
+        exclude_training_set_overlap: Iterable[str] | None = None,
+        exclude_overlap_flags: Iterable[str] | None = None,
     ) -> pa.Table:
         """Read MHC-eluted MS peptides (presence, quant, replicates, LoD, charge, RT, 1/K0)."""
         return self._read_ms_table(
@@ -634,13 +689,13 @@ class HitlistRelease:
     def bulk_ms_peptides(
         self,
         *,
-        sample_ids: pa.Array | Sequence[int] | None = None,
-        columns: Sequence[str] | None = None,
+        sample_ids: pa.Array | Iterable[int] | None = None,
+        columns: Iterable[str] | None = None,
         primary_precursors_only: bool = False,
         detected_only: bool = False,
         exclude_contaminants: bool = False,
-        exclude_training_set_overlap: Sequence[str] | None = None,
-        exclude_overlap_flags: Sequence[str] | None = None,
+        exclude_training_set_overlap: Iterable[str] | None = None,
+        exclude_overlap_flags: Iterable[str] | None = None,
     ) -> pa.Table:
         """Read non-MHC whole-cell shotgun & synthetic library MS peptides."""
         return self._read_ms_table(
@@ -657,41 +712,46 @@ class HitlistRelease:
     def all_ms_peptides(
         self,
         *,
-        sample_ids: pa.Array | Sequence[int] | None = None,
-        columns: Sequence[str] | None = None,
+        sample_ids: pa.Array | Iterable[int] | None = None,
+        columns: Iterable[str] | None = None,
         primary_precursors_only: bool = False,
         detected_only: bool = False,
         exclude_predicted_restriction: bool = False,
         exclude_contaminants: bool = False,
-        exclude_training_set_overlap: Sequence[str] | None = None,
-        exclude_overlap_flags: Sequence[str] | None = None,
+        exclude_training_set_overlap: Iterable[str] | None = None,
+        exclude_overlap_flags: Iterable[str] | None = None,
     ) -> pa.Table:
         """Zero-copy concatenation of ``mhc_ms_peptides`` and ``bulk_ms_peptides`` (identical schema)."""
+        id_arr = (
+            sample_ids
+            if sample_ids is None or isinstance(sample_ids, pa.Array)
+            else pa.array([int(x) for x in sample_ids], type=pa.int32())
+        )
+        requested_cols = _normalize_str_values(columns, param="columns")
+        excl_tso = _normalize_str_values(
+            exclude_training_set_overlap, param="exclude_training_set_overlap"
+        )
+        excl_of = _normalize_str_values(exclude_overlap_flags, param="exclude_overlap_flags")
         t_mhc = self.mhc_ms_peptides(
-            sample_ids=sample_ids,
-            columns=columns,
+            sample_ids=id_arr,
+            columns=requested_cols,
             primary_precursors_only=primary_precursors_only,
             detected_only=detected_only,
             exclude_predicted_restriction=exclude_predicted_restriction,
             exclude_contaminants=exclude_contaminants,
-            exclude_training_set_overlap=exclude_training_set_overlap,
-            exclude_overlap_flags=exclude_overlap_flags,
+            exclude_training_set_overlap=excl_tso,
+            exclude_overlap_flags=excl_of,
         )
         t_bulk = self.bulk_ms_peptides(
-            sample_ids=sample_ids,
-            columns=columns,
+            sample_ids=id_arr,
+            columns=requested_cols,
             primary_precursors_only=primary_precursors_only,
             detected_only=detected_only,
             exclude_contaminants=exclude_contaminants,
-            exclude_training_set_overlap=exclude_training_set_overlap,
-            exclude_overlap_flags=exclude_overlap_flags,
+            exclude_training_set_overlap=excl_tso,
+            exclude_overlap_flags=excl_of,
         )
         if t_mhc.num_rows == 0 and t_bulk.num_rows == 0:
-            if columns is None:
-                return pa.Table.from_arrays(
-                    [pa.array([], type=f.type) for f in MS_PEPTIDES_SCHEMA],
-                    schema=MS_PEPTIDES_SCHEMA,
-                )
             return t_mhc
         if t_bulk.num_rows == 0:
             return t_mhc
@@ -702,10 +762,10 @@ class HitlistRelease:
     def pmhc_assays(
         self,
         *,
-        sample_ids: pa.Array | Sequence[int] | None = None,
-        columns: Sequence[str] | None = None,
-        exclude_training_set_overlap: Sequence[str] | None = None,
-        exclude_overlap_flags: Sequence[str] | None = None,
+        sample_ids: pa.Array | Iterable[int] | None = None,
+        columns: Iterable[str] | None = None,
+        exclude_training_set_overlap: Iterable[str] | None = None,
+        exclude_overlap_flags: Iterable[str] | None = None,
     ) -> pa.Table:
         return self.read_table(
             "pmhc_assays.parquet",
@@ -718,10 +778,10 @@ class HitlistRelease:
     def processing_assays(
         self,
         *,
-        sample_ids: pa.Array | Sequence[int] | None = None,
-        columns: Sequence[str] | None = None,
-        exclude_training_set_overlap: Sequence[str] | None = None,
-        exclude_overlap_flags: Sequence[str] | None = None,
+        sample_ids: pa.Array | Iterable[int] | None = None,
+        columns: Iterable[str] | None = None,
+        exclude_training_set_overlap: Iterable[str] | None = None,
+        exclude_overlap_flags: Iterable[str] | None = None,
     ) -> pa.Table:
         return self.read_table(
             "processing_assays.parquet",
@@ -734,10 +794,10 @@ class HitlistRelease:
     def receptor_assays(
         self,
         *,
-        sample_ids: pa.Array | Sequence[int] | None = None,
-        columns: Sequence[str] | None = None,
-        exclude_training_set_overlap: Sequence[str] | None = None,
-        exclude_overlap_flags: Sequence[str] | None = None,
+        sample_ids: pa.Array | Iterable[int] | None = None,
+        columns: Iterable[str] | None = None,
+        exclude_training_set_overlap: Iterable[str] | None = None,
+        exclude_overlap_flags: Iterable[str] | None = None,
     ) -> pa.Table:
         return self.read_table(
             "receptor_assays.parquet",
@@ -750,8 +810,8 @@ class HitlistRelease:
     def paired_comparisons(
         self,
         *,
-        sample_ids: pa.Array | Sequence[int] | None = None,
-        columns: Sequence[str] | None = None,
+        sample_ids: pa.Array | Iterable[int] | None = None,
+        columns: Iterable[str] | None = None,
     ) -> pa.Table:
         """Read paired within-study A-vs-B condition comparisons (KO/OE, IFNg, DIA-vs-DDA, +/-HLA-DM)."""
         return self.read_table("paired_comparisons.parquet", sample_ids=sample_ids, columns=columns)
@@ -759,14 +819,15 @@ class HitlistRelease:
     def structural_registers(
         self,
         *,
-        split: str | Sequence[str] | None = None,
-        mhc_class: str | Sequence[str] | None = None,
-        columns: Sequence[str] | None = None,
+        split: str | Iterable[str] | None = None,
+        mhc_class: str | Iterable[str] | None = None,
+        columns: Iterable[str] | None = None,
     ) -> pa.Table:
         """Read experimental PDB Class I & Class II pMHC binding registers (#1795)."""
+        requested_cols = _normalize_str_values(columns, param="columns")
         req_cols: list[str] | None = None
-        if columns is not None:
-            req_cols = list(columns)
+        if requested_cols is not None:
+            req_cols = list(requested_cols)
             if split is not None and "split" not in req_cols:
                 req_cols.append("split")
             if mhc_class is not None and "mhc_class" not in req_cols:
@@ -784,8 +845,8 @@ class HitlistRelease:
                 mask = m if mask is None else pc.and_(mask, m)
             if mask is not None:
                 tbl = tbl.filter(mask)
-        if columns is not None:
-            tbl = tbl.select(list(columns))
+        if requested_cols is not None:
+            tbl = tbl.select(requested_cols)
         return tbl
 
     def resolve_effective_mhc_ids(self, fact_table: pa.Table) -> pa.Array:
@@ -809,7 +870,7 @@ class HitlistRelease:
 
     def _sample_expression_links(
         self,
-        sample_ids: pa.Array | Sequence[int] | None,
+        sample_ids: pa.Array | Iterable[int] | None,
     ) -> list[tuple[int, str, int, str, str]]:
         """Return ``(sample_id, expression_profile_id, match_tier, backend, bulk_protein_profile_id)``."""
         s = self.samples
@@ -857,10 +918,10 @@ class HitlistRelease:
     def sample_gene_tpm(
         self,
         *,
-        sample_ids: pa.Array | Sequence[int] | None = None,
-        gene_ids: Sequence[str] | None = None,
-        gene_names: Sequence[str] | None = None,
-        source_ids: Sequence[str] | None = None,
+        sample_ids: pa.Array | Iterable[int] | None = None,
+        gene_ids: Iterable[str] | None = None,
+        gene_names: Iterable[str] | None = None,
+        source_ids: Iterable[str] | None = None,
     ) -> pa.Table:
         """Join samples to gene-level mRNA TPM (``gene_tpm`` / ``log2_gene_tpm``, #1802)."""
         schema = pa.schema(
@@ -877,6 +938,9 @@ class HitlistRelease:
                 pa.field("log2_gene_tpm", pa.float32(), nullable=True),
             ]
         )
+        gids = _normalize_str_values(gene_ids, param="gene_ids", strip_version=True)
+        gnames = _normalize_str_values(gene_names, param="gene_names", dedup_strip=True)
+        sids = _normalize_str_values(source_ids, param="source_ids", dedup_strip=True)
         links = [
             rec
             for rec in self._sample_expression_links(sample_ids)
@@ -891,29 +955,19 @@ class HitlistRelease:
             ("expression_profile_id", "in", profiles),
             ("quantity_type", "in", ["tpm", "ptpm"]),
         ]
-        if gene_ids is not None:
-            gids = sorted({str(g).split(".", 1)[0].strip() for g in gene_ids if str(g).strip()})
+        if gids is not None:
             if not gids:
                 return pa.Table.from_arrays(
                     [pa.array([], type=f.type) for f in schema], schema=schema
                 )
             filters.append(("gene_id", "in", gids))
-        if gene_names is not None:
-            gnames = sorted({str(g).strip() for g in gene_names if str(g).strip()})
+        if gnames is not None:
             if not gnames:
                 return pa.Table.from_arrays(
                     [pa.array([], type=f.type) for f in schema], schema=schema
                 )
             filters.append(("gene_name", "in", gnames))
-        if gene_names is not None:
-            gnames = sorted({str(g).strip() for g in gene_names if str(g).strip()})
-            if not gnames:
-                return pa.Table.from_arrays(
-                    [pa.array([], type=f.type) for f in schema], schema=schema
-                )
-            filters.append(("gene_name", "in", gnames))
-        if source_ids is not None:
-            sids = sorted({str(s).strip() for s in source_ids if str(s).strip()})
+        if sids is not None:
             if not sids:
                 return pa.Table.from_arrays(
                     [pa.array([], type=f.type) for f in schema], schema=schema
@@ -993,11 +1047,11 @@ class HitlistRelease:
     def sample_transcript_tpm(
         self,
         *,
-        sample_ids: pa.Array | Sequence[int] | None = None,
-        transcript_ids: Sequence[str] | None = None,
-        gene_ids: Sequence[str] | None = None,
-        gene_names: Sequence[str] | None = None,
-        source_ids: Sequence[str] | None = None,
+        sample_ids: pa.Array | Iterable[int] | None = None,
+        transcript_ids: Iterable[str] | None = None,
+        gene_ids: Iterable[str] | None = None,
+        gene_names: Iterable[str] | None = None,
+        source_ids: Iterable[str] | None = None,
     ) -> pa.Table:
         """Join samples to isoform-level mRNA TPM (``transcript_tpm`` / ``log2_transcript_tpm``, #1802)."""
         schema = pa.schema(
@@ -1015,6 +1069,10 @@ class HitlistRelease:
                 pa.field("log2_transcript_tpm", pa.float32(), nullable=True),
             ]
         )
+        tids = _normalize_str_values(transcript_ids, param="transcript_ids", strip_version=True)
+        gids = _normalize_str_values(gene_ids, param="gene_ids", strip_version=True)
+        gnames = _normalize_str_values(gene_names, param="gene_names", dedup_strip=True)
+        sids = _normalize_str_values(source_ids, param="source_ids", dedup_strip=True)
         links = [
             rec
             for rec in self._sample_expression_links(sample_ids)
@@ -1029,31 +1087,25 @@ class HitlistRelease:
             ("expression_profile_id", "in", profiles),
             ("quantity_type", "in", ["tpm", "ptpm"]),
         ]
-        if transcript_ids is not None:
-            tids = sorted(
-                {str(t).split(".", 1)[0].strip() for t in transcript_ids if str(t).strip()}
-            )
+        if tids is not None:
             if not tids:
                 return pa.Table.from_arrays(
                     [pa.array([], type=f.type) for f in schema], schema=schema
                 )
             filters.append(("transcript_id", "in", tids))
-        if gene_ids is not None:
-            gids = sorted({str(g).split(".", 1)[0].strip() for g in gene_ids if str(g).strip()})
+        if gids is not None:
             if not gids:
                 return pa.Table.from_arrays(
                     [pa.array([], type=f.type) for f in schema], schema=schema
                 )
             filters.append(("gene_id", "in", gids))
-        if gene_names is not None:
-            gnames = sorted({str(g).strip() for g in gene_names if str(g).strip()})
+        if gnames is not None:
             if not gnames:
                 return pa.Table.from_arrays(
                     [pa.array([], type=f.type) for f in schema], schema=schema
                 )
             filters.append(("gene_name", "in", gnames))
-        if source_ids is not None:
-            sids = sorted({str(s).strip() for s in source_ids if str(s).strip()})
+        if sids is not None:
             if not sids:
                 return pa.Table.from_arrays(
                     [pa.array([], type=f.type) for f in schema], schema=schema
@@ -1138,11 +1190,11 @@ class HitlistRelease:
     def sample_protein_abundance(
         self,
         *,
-        sample_ids: pa.Array | Sequence[int] | None = None,
-        gene_ids: Sequence[str] | None = None,
-        gene_names: Sequence[str] | None = None,
-        protein_accessions: Sequence[str] | None = None,
-        source_ids: Sequence[str] | None = None,
+        sample_ids: pa.Array | Iterable[int] | None = None,
+        gene_ids: Iterable[str] | None = None,
+        gene_names: Iterable[str] | None = None,
+        protein_accessions: Iterable[str] | None = None,
+        source_ids: Iterable[str] | None = None,
     ) -> pa.Table:
         """Join samples strictly to steady-state MS proteomics (``modality == 'bulk_protein'``, #1802).
 
@@ -1164,6 +1216,12 @@ class HitlistRelease:
                 pa.field("protein_ppm", pa.float32(), nullable=True),
             ]
         )
+        gids = _normalize_str_values(gene_ids, param="gene_ids", strip_version=True)
+        gnames = _normalize_str_values(gene_names, param="gene_names", dedup_strip=True)
+        accs = _normalize_str_values(
+            protein_accessions, param="protein_accessions", dedup_strip=True
+        )
+        sids = _normalize_str_values(source_ids, param="source_ids", dedup_strip=True)
         links = [rec for rec in self._sample_expression_links(sample_ids) if rec[4]]
         if not links:
             return pa.Table.from_arrays([pa.array([], type=f.type) for f in schema], schema=schema)
@@ -1173,29 +1231,25 @@ class HitlistRelease:
             ("modality", "==", "bulk_protein"),
             ("expression_profile_id", "in", profiles),
         ]
-        if gene_ids is not None:
-            gids = sorted({str(g).split(".", 1)[0].strip() for g in gene_ids if str(g).strip()})
+        if gids is not None:
             if not gids:
                 return pa.Table.from_arrays(
                     [pa.array([], type=f.type) for f in schema], schema=schema
                 )
             filters.append(("gene_id", "in", gids))
-        if gene_names is not None:
-            gnames = sorted({str(g).strip() for g in gene_names if str(g).strip()})
+        if gnames is not None:
             if not gnames:
                 return pa.Table.from_arrays(
                     [pa.array([], type=f.type) for f in schema], schema=schema
                 )
             filters.append(("gene_name", "in", gnames))
-        if protein_accessions is not None:
-            accs = sorted({str(a).strip() for a in protein_accessions if str(a).strip()})
+        if accs is not None:
             if not accs:
                 return pa.Table.from_arrays(
                     [pa.array([], type=f.type) for f in schema], schema=schema
                 )
             filters.append(("protein_accession", "in", accs))
-        if source_ids is not None:
-            sids = sorted({str(s).strip() for s in source_ids if str(s).strip()})
+        if sids is not None:
             if not sids:
                 return pa.Table.from_arrays(
                     [pa.array([], type=f.type) for f in schema], schema=schema
@@ -1408,7 +1462,7 @@ class HitlistRelease:
 
         pid_info: dict[int, tuple[str, str, str, tuple[str, ...]]] = {}
         if needed_pids:
-            prot_schema_names = set(pq.read_schema(self.root / "proteins.parquet").names)
+            prot_schema_names = set(self._table_columns("proteins.parquet"))
             prot_cols = [
                 "protein_id",
                 "canonical_accession",

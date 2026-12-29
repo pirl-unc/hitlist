@@ -416,3 +416,149 @@ def test_experiment_level_ms_metadata_complete_for_curated_cohorts():
         entry = ov[pmid]
         missing = [f for f in required if not entry.get(f)]
         assert not missing, f"PMID {pmid} missing experiment-level MS metadata: {missing}"
+
+
+def test_packaged_or_cached_honors_openvax_data_cache_and_cold_wheel_build_1803(
+    tmp_path, monkeypatch
+):
+    """#1803: packaged_or_cached and _source_fingerprints honor OPENVAX_DATA_CACHE
+    and keep pre/post fingerprints consistent across cold wheel builds."""
+    import datacache
+
+    shared_root = tmp_path / "openvax_shared"
+    platform_root = tmp_path / "platform_cache" / "hitlist"
+    platform_root.mkdir(parents=True)
+    missing_packaged = tmp_path / "wheel_site" / "sarkizova_2020_patient_cohort.csv.gz"
+    fname = "sarkizova_2020_patient_cohort.csv.gz"
+
+    # Seed ONLY the platform default cache first and point datacache's default subdir there.
+    (platform_root / fname).write_bytes(b"platform-copy")
+    real_expected_path = datacache.expected_path
+
+    def fake_expected_path(*, filename, subdir=None, cache_root=None, **kw):
+        if cache_root is not None:
+            return real_expected_path(filename=filename, cache_root=cache_root, **kw)
+        assert subdir == "hitlist"
+        return str(platform_root / filename)
+
+    monkeypatch.setattr(datacache, "expected_path", fake_expected_path)
+
+    # Without OPENVAX_DATA_CACHE, platform cache is found.
+    monkeypatch.delenv("OPENVAX_DATA_CACHE", raising=False)
+    assert downloads.packaged_or_cached(missing_packaged, fname) == platform_root / fname
+
+    # With OPENVAX_DATA_CACHE set, absent shared cache returns None without mkdir or fallback.
+    monkeypatch.setenv("OPENVAX_DATA_CACHE", str(shared_root))
+    assert downloads.packaged_or_cached(missing_packaged, fname) is None
+    assert not shared_root.exists()
+
+    # Once cached under $OPENVAX_DATA_CACHE/hitlist, packaged_or_cached resolves it cleanly.
+    shared_hitlist = shared_root / "hitlist"
+    shared_hitlist.mkdir(parents=True)
+    shared_file = shared_hitlist / fname
+    shared_file.write_bytes(b"shared-verified-copy")
+    assert downloads.packaged_or_cached(missing_packaged, fname) == shared_file
+
+    # Curation fingerprint & observations_cache_is_current() see the shared-root asset offline.
+    data_root = tmp_path / "wheel_data"
+    data_root.mkdir()
+    (data_root / "pmid_overrides.yaml").write_text(
+        "- pmid: 31844290\n"
+        "  restriction_evidence: experimental\n"
+        f"  peptide_attributions: peptide_attributions/{fname}\n"
+    )
+    (data_root / "tissue_categories.yaml").write_text("categories: {}\n")
+    (data_root / "monoallelic_lines.yaml").write_text("lines: []\n")
+    (data_root / "cell_lines.yaml").write_text("lines: []\n")
+
+    from hitlist import cell_name_parser, curation, supplement
+
+    monkeypatch.setattr(curation, "_data_path", lambda rel: str(data_root / rel))
+    monkeypatch.setattr(cell_name_parser, "_registry_path", lambda: data_root / "cell_lines.yaml")
+    monkeypatch.setattr(
+        downloads,
+        "fetch_data_asset",
+        lambda name, **_kw: (_ for _ in ()).throw(AssertionError(f"unexpected fetch: {name}")),
+    )
+
+    cur_fp = builder._curation_fingerprints(fetch_missing_assets=False)
+    entry_fp = cur_fp[f"curation:peptide_attributions/{fname}"]
+    assert entry_fp != {"missing": True}
+    assert entry_fp["path"] == str(shared_file)
+    assert "sha256" in entry_fp
+
+    # Cold wheel build: externalized supplementary CSV absent from wheel and cache.
+    supp_fname = next(
+        name
+        for name, meta in downloads.data_assets().items()
+        if not meta["bundled"] and name != fname
+    )
+    supp_manifest = data_root / "supplementary.yaml"
+    supp_manifest.write_text(f"- pmid: 12345678\n  file: {supp_fname}\n")
+    monkeypatch.setattr(supplement, "manifest_path", lambda: supp_manifest)
+    monkeypatch.setattr(
+        supplement,
+        "load_supplementary_manifest",
+        lambda: [{"pmid": 12345678, "file": supp_fname}],
+    )
+    monkeypatch.setattr(downloads, "_override_data_dir", tmp_path / "obs_store")
+    (tmp_path / "obs_store").mkdir()
+    src_file = tmp_path / "iedb.csv"
+    src_file.write_text("source")
+    paths = {"iedb": src_file}
+
+    # Read-only check records missing without touching network.
+    fp_ro = builder._source_fingerprints(paths, fetch_missing_assets=False)
+    assert fp_ro[f"supplementary_csv:{supp_fname}"] == {"missing": True}
+
+    # Build check (fetch_missing_assets=True) fetches into shared root before scan;
+    # post-build fingerprint matches pre-build fingerprint identically.
+    fetched: list[str] = []
+
+    def fake_fetch(name, **_kw):
+        fetched.append(name)
+        dest = shared_hitlist / name
+        if not dest.exists():
+            dest.write_bytes(b"peptide\nSIINFEKL\n")
+        return dest
+
+    monkeypatch.setattr(downloads, "fetch_data_asset", fake_fetch)
+    fp_before = builder._source_fingerprints(paths, fetch_missing_assets=True)
+    assert supp_fname in fetched
+    assert fp_before[f"supplementary_csv:{supp_fname}"]["path"] == str(shared_hitlist / supp_fname)
+
+    # Simulate scan_supplementary reading the cached asset, then verify post-build equality.
+    assert (shared_hitlist / supp_fname).is_file()
+    fp_after = builder._source_fingerprints(paths, fetch_missing_assets=True)
+    assert fp_after == fp_before
+
+    # Also test a cold-wheel build where OPENVAX_DATA_CACHE is unset (platform cache).
+    monkeypatch.delenv("OPENVAX_DATA_CACHE", raising=False)
+    plat_supp_before = downloads.packaged_or_cached(
+        data_root / "supplementary" / supp_fname, supp_fname
+    )
+    assert plat_supp_before is None
+    plat_fetched: list[str] = []
+
+    def fake_platform_fetch(name, **_kw):
+        plat_fetched.append(name)
+        dest = platform_root / name
+        if not dest.exists():
+            dest.write_bytes(b"peptide\nSIINFEKL\n")
+        return dest
+
+    monkeypatch.setattr(downloads, "fetch_data_asset", fake_platform_fetch)
+    plat_fp_before = builder._source_fingerprints(paths, fetch_missing_assets=True)
+    assert supp_fname in plat_fetched
+    plat_fp_after = builder._source_fingerprints(paths, fetch_missing_assets=True)
+    assert plat_fp_after == plat_fp_before
+
+    # Switch back to OPENVAX_DATA_CACHE and verify read-only check resolves offline and matches!
+    monkeypatch.setenv("OPENVAX_DATA_CACHE", str(shared_root))
+    monkeypatch.setattr(
+        downloads,
+        "fetch_data_asset",
+        lambda name, **_kw: (_ for _ in ()).throw(AssertionError(f"unexpected fetch: {name}")),
+    )
+    fp_ro_after = builder._source_fingerprints(paths, fetch_missing_assets=False)
+    assert fp_ro_after == fp_before

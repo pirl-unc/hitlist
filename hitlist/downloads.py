@@ -2978,22 +2978,27 @@ def packaged_or_cached(packaged_path, filename: str) -> Path | None:
     """Like :func:`packaged_or_fetched`, but never downloads.
 
     Returns the packaged file, else the copy a previous
-    :func:`fetch_data_asset` left in the datacache dir, else ``None``. For
-    callers that must not reach the network: the cache-validity predicates
-    (#448) resolve every fingerprinted input through here.
+    :func:`fetch_data_asset` left in the active asset cache dir (honoring
+    ``$OPENVAX_DATA_CACHE/hitlist`` when set, else datacache's platform
+    cache), else ``None``. For callers that must not reach the network: the
+    cache-validity predicates (#448, #1803) resolve every fingerprinted input
+    through here without filesystem mutations.
     """
     p = Path(str(packaged_path))
     if p.is_file():
         return p
-    # The same path fetch_data_asset's ``datacache.fetch_file(..., subdir="hitlist")``
-    # writes to, asked of datacache itself so the two cannot drift.
-    # ``expected_path`` (datacache >= 1.11.1) is documented to resolve the fetch
-    # destination "without filesystem access or mutations", so — unlike
-    # ``datacache.build_path``, which still creates the parent — it leaves the
-    # filesystem alone.
+    # Match fetch_data_asset() exactly: when OPENVAX_DATA_CACHE is set it writes
+    # directly into ``$OPENVAX_DATA_CACHE/hitlist/<filename>``, otherwise into
+    # ``datacache.expected_path(filename=..., subdir="hitlist")``.
+    # ``expected_path`` (datacache >= 1.11.1) performs no filesystem mutations,
+    # so — unlike ``datacache.build_path`` — it leaves missing dirs uncreated.
     from datacache import expected_path
 
-    cached = Path(expected_path(filename=filename, subdir="hitlist"))
+    openvax = _resolve_openvax_cache_dir()
+    if openvax is not None:
+        cached = Path(expected_path(filename=filename, cache_root=str(openvax)))
+    else:
+        cached = Path(expected_path(filename=filename, subdir="hitlist"))
     return cached if cached.is_file() else None
 
 

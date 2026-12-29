@@ -5468,3 +5468,93 @@ def test_lannan_2025_monoallelic_hladr_parser_and_v2_integration(tmp_path: Path)
     assert len(dc_s) == 2
     assert set(dc_s["capture_clone"]) == {"L243", "Tu39"}
     assert set(dc_s["mhc_capture_locus"]) == {"HLA-DR", "HLA-II"}
+
+
+def test_sample_gene_tpm_one_shot_iterators_and_empty_inputs_1809(tmp_path):
+    """#1809: sample_gene_tpm (and sibling joins) normalize filter iterables once."""
+    from hitlist.v2 import open_release
+
+    test_v2_release_1802_tpm_synthesis_rate_and_protein_abundance_joins(tmp_path)
+    rel = open_release(tmp_path / "rel_1802_joins")
+
+    expected = rel.sample_gene_tpm(gene_names=["GENEA"]).to_pydict()
+    assert expected["gene_name"] == ["GENEA", "GENEA"]
+    assert expected["sample_id"] == [1, 2]
+
+    for names in (("GENEA",), iter(["GENEA"])):
+        got = rel.sample_gene_tpm(gene_names=names).to_pydict()
+        assert got == expected
+
+    # Empty / whitespace-only inputs (list, tuple, exhausted/empty iterator) return empty table.
+    for empty_names in ([], (), iter([]), ["   "]):
+        empty_tbl = rel.sample_gene_tpm(gene_names=empty_names)
+        assert empty_tbl.num_rows == 0
+        assert empty_tbl.column_names == list(expected.keys())
+
+    # Bare string is rejected rather than iterated character-by-character.
+    with pytest.raises(TypeError, match="gene_names"):
+        rel.sample_gene_tpm(gene_names="GENEA")
+
+    # One-shot iterators also work across gene_ids, source_ids, sample_ids & sibling joins.
+    gt_iter = rel.sample_gene_tpm(
+        sample_ids=iter([1, 2]),
+        gene_ids=iter(["ENSG000010.5"]),
+        source_ids=iter(["DepMap_g", "SRP_C1R"]),
+    )
+    assert gt_iter.column("gene_tpm").to_pylist() == [40.0, 15.0]
+
+    tt_iter = rel.sample_transcript_tpm(
+        sample_ids=iter([1, 2]),
+        transcript_ids=iter(["ENST0000101.9", "ENST0000201"]),
+        gene_names=iter(["GENEA", "GENEB"]),
+    )
+    assert tt_iter.column("transcript_id").to_pylist() == ["ENST0000101", "ENST0000201"]
+
+    pa_iter = rel.sample_protein_abundance(
+        sample_ids=iter([1, 2]),
+        gene_names=iter(["GENEA"]),
+        protein_accessions=iter(["P10001"]),
+    )
+    assert pa_iter.column("protein_accession").to_pylist() == ["P10001", "P10001"]
+
+
+def test_fill_gene_names_via_ensembl_logs_row_denominator_1804(monkeypatch, capsys):
+    """#1804: backfill log denominator counts blank rows, not distinct Ensembl IDs."""
+    import sys
+    import types
+
+    from hitlist.builder import _fill_gene_names_via_ensembl
+
+    class _FakeEnsemblRelease:
+        def __init__(self, release: int):
+            self.release = release
+
+        def required_local_files_exist(self) -> bool:
+            return True
+
+        def gene_ids(self) -> list[str]:
+            return ["ENSG00000000003"]
+
+        def gene_name_of_gene_id(self, gene_id: str) -> str:
+            return "TSPAN6" if gene_id == "ENSG00000000003" else ""
+
+    fake_mod = types.SimpleNamespace(EnsemblRelease=_FakeEnsemblRelease)
+    monkeypatch.setitem(sys.modules, "pyensembl", fake_mod)
+
+    df = pd.DataFrame(
+        {
+            "gene_id": [
+                "ENSG00000000003.14",
+                "ENSG00000000003.14",
+                "ENSG00000000003.15",
+                "ENSG99999999999.1",
+                "ENSG99999999999.2",
+                "ENSG00000000005.1",
+            ],
+            "gene_name": ["", "", "", "", "", "TNMD"],
+        }
+    )
+    out = _fill_gene_names_via_ensembl(df, releases=(112,), verbose=True)
+    captured = capsys.readouterr().out
+    assert out["gene_name"].tolist() == ["TSPAN6", "TSPAN6", "TSPAN6", "", "", "TNMD"]
+    assert "Filled 3/5 blank gene_name rows (1/2 distinct Ensembl IDs; releases 112)" in captured

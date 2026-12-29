@@ -1,5 +1,13 @@
 # Active Hitlist Tasks
 
+## #1808, #1809, #1804 & #1803: v2 Reader Overlap/Iterator Fixes, Backfill Logging & `OPENVAX_DATA_CACHE` Resolution (2.229.0)
+
+- [x] **#1808 (`hitlist/v2/release.py`)**: Detect stored overlap column (`training_set_overlap` vs `external_overlap_flags`) directly from on-disk Parquet schema via generation-guarded `_table_columns()`; fail loudly with `ValueError` instead of silently skipping exclusions when neither column exists; materialize filter/column iterables once across `read_table()`, `_read_ms_table()`, `all_ms_peptides()`, and `structural_registers()`.
+- [x] **#1809 (`hitlist/v2/release.py`)**: Remove duplicate `gene_names` filter block in `sample_gene_tpm()` and normalize iterable filter arguments once (accepting lists/tuples/one-shot iterators, rejecting bare strings) across `sample_gene_tpm()`, `sample_transcript_tpm()`, and `sample_protein_abundance()`.
+- [x] **#1804 (`hitlist/builder.py`)**: Report blank `gene_name` row count as the denominator in `_fill_gene_names_via_ensembl()`, alongside distinct resolved Ensembl IDs.
+- [x] **#1803 (`hitlist/downloads.py`, `hitlist/builder.py`)**: Honor `$OPENVAX_DATA_CACHE/hitlist` in `packaged_or_cached()` without filesystem mutations, and fetch missing externalized `supplementary.yaml` CSVs before pre-build fingerprinting when `fetch_missing_assets=True` (recording `{"missing": True}` offline when `fetch_missing_assets=False`) so cold wheel builds pass pre/post fingerprint verification.
+- [x] Pass `./develop.sh`, `./format.sh`, `./lint.sh`, full `./test.sh` (`5,768 passed, 0 failed`), open PR (`2.229.0`), merge to `main`, and rebase/ship `#1790` (`2.230.0`).
+
 ## #1717 / #1716: Post-2024 Monoallelic HLA-DRB1 MS (MSV000094594), MOLT-4/ERAP2i Curation & Predictor Training-Set Overlaps (2.228.0)
 
 - [x] **Lannan & Siegel 2025 (`PMID 40830406`, `PMC12365056`, *Commun Biol* Aug 2025, `MSV000094594` CC0 1.0) monoallelic HLA-DRB1 & matched moDC MAPPs (`hitlist/data/quantitative_ms.yaml`, `hitlist/quantitative_ms.py`, `hitlist/data/ms_acquisition.yaml`, `hitlist/v2/vocab.py`)**:
