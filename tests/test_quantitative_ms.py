@@ -404,6 +404,7 @@ def test_ingestible_registry_lists_public_studies():
         "wahle_2023_imbas_diapasef",
         "phulphagar_2023_timstof_pasef",
         "hofer_2023_tofims_pasef",
+        "lannan_2025_monoallelic_hladr",
     }
     reg = load_quantitative_ms_registry()
     assert reg["wu_2019_lc_mrm"]["organism_name"] == "Mus musculus"

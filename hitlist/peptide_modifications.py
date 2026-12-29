@@ -685,6 +685,10 @@ def _proforma_tag_for(
         return "Acetyl"
     if "carboxymethyl" in low:
         return "Carboxymethyl"
+    if "trioxid" in low or "cysteic" in low:
+        return "Trioxidation"
+    if "dioxid" in low or "sulfin" in low:
+        return "Dioxidation"
     if "oxid" in low:
         return "Oxidation"
     if _CLEAN_TAG_RE.match(tok) and low != "other_ptm":

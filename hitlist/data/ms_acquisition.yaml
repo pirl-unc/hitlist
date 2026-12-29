@@ -4013,6 +4013,33 @@ pmids:
     fdr: 1%
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC13727077
+  35163832:
+    instrument: Q Exactive HF-X
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: MaxQuant
+    search_mode: database_search
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: PXD029895
+    source: ncbi_pmc_xml:PMC8836666
+  40830406:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: EThcD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243;Tu39
+    search_engine: PEAKS Online X v1.5
+    search_mode: database_search
+    fdr: 1%
+    alkylation_state: open_cysteinylation
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: MSV000094594
+    source: ncbi_pmc_xml:PMC12365056
 submissions:
   '1000565':
     linked_pmid: 24714562

@@ -169,6 +169,7 @@ sources:
   - SW480
   - UWB1289
   - NCIH1650
+  - MOLT3
   license: CC BY 4.0 (Broad DepMap)
   notes: 'OmicsExpressionProteinCodingGenesTPMLogp1.csv from DepMap 24Q4. `hitlist data fetch depmap`
     downloads the matrices and mapping companions and builds the line index. Values are log2(TPM+1), not
@@ -306,6 +307,7 @@ sources:
   - SW480
   - UWB1289
   - NCIH1650
+  - MOLT3
   license: CC BY 4.0 (Broad DepMap)
   notes: 'OmicsExpressionTranscriptsTPMLogp1Profile.csv from DepMap 24Q4. RSEM unstranded processing.
     ProfileID rows join through OmicsProfiles.csv and OmicsDefaultModelProfiles.csv; use one default RNA

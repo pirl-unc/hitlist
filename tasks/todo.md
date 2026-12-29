@@ -1,5 +1,17 @@
 # Active Hitlist Tasks
 
+## #1717 / #1716: Post-2024 Monoallelic HLA-DRB1 MS (MSV000094594), MOLT-4/ERAP2i Curation & Predictor Training-Set Overlaps (2.228.0)
+
+- [x] **Lannan & Siegel 2025 (`PMID 40830406`, `PMC12365056`, *Commun Biol* Aug 2025, `MSV000094594` CC0 1.0) monoallelic HLA-DRB1 & matched moDC MAPPs (`hitlist/data/quantitative_ms.yaml`, `hitlist/quantitative_ms.py`, `hitlist/data/ms_acquisition.yaml`, `hitlist/v2/vocab.py`)**:
+  - Registered all 7 SHA-256-pinned MassIVE FTPS PEAKS `.protein-peptides.csv` exports spanning 15 true monoallelic `HLA-DRA*01:01/DRB1*XX:YY` Raji-1E6/17g10 B-cell lines (CRISPR-KO of endogenous `DRB1*03:01`, `DRB1*10:01`, `DRB3*02:02`) across 7 therapeutic antibodies (incl. 1/10/100 µg/mL bococizumab titration), plus 10 matched 4-digit genotyped human moDC donors (`L243` DR-only vs `Tu39` pan-HLA-II from `MOESM2_ESM.pdf` Supp Table 3).
+  - Implemented `parse_lannan_2025_monoallelic_hladr()` with exact PEAKS PTM → ProForma 2.0 conversion (preserving `C[Cysteinyl]`, `C[Glutathione]`, `C[Trioxidation]`, `C[Dioxidation]`, `C[Dehydro]`, `W[Trp->Kynurenin]`, `W[Trp->Hydroxykynurenin]`, `Q[Gln->pyro-Glu]`, `E[Glu->pyro-Glu]`, `N/Q[Deamidated]`, `M/W/H/C[Oxidation]`), homolog protein-group deduplication (`Top=True` / human prioritized), angiotensin I filter-passivation spike-in exclusion, `Source File`-anchored RT/charge, and `open_cysteinylation` / `EThcD` / `Orbitrap Fusion Lumos` acquisition curation.
+- [x] **ERAP2i (`temponeras_2022_erap2i`) & `MOLT-4` metadata upgrades (`hitlist/data/cell_lines.yaml`, `hitlist/data/line_expression_anchors.yaml`, `hitlist/data/ms_acquisition.yaml`, `hitlist/data/quantitative_ms.yaml`)**:
+  - Added `MOLT-3` (`ACH-000964`, DepMap 24Q4 gene + transcript RNA-seq) and same-patient T-ALL sibling `MOLT-4` (`ACH-001127`, `CVCL_0013`, resolving to `MOLT3` at Tier 2 rather than healthy GTEx Whole Blood), and curated `PMID 35163832` (`PXD029895`) as `unalkylated` (`none`/`none`, `Q Exactive HF-X`, `HCD`).
+- [x] **External predictor `training_set_overlap` pinning & expansion (`hitlist/data/training_set_overlaps.yaml`, `hitlist/downloads.py`, `hitlist/v2/collate.py`)**:
+  - Pinned verified `netmhcpan_4_2` archive size & SHA-256 (`269,075,958` bytes).
+  - Added `tlstab_2024` (`KavrakiLab/TL-MHC`, `4,445` unique peptides), `tlimm_2024` (`KavrakiLab/TL-MHC`, `8,756` unique peptides), and multi-file `deeptap_2023` (`zjupgx/DeepTAP` Apache-2.0 classification + regression union = `797` unique peptides via `additional_sources` support in `_TrainingSetOverlapIndex`).
+- [x] **Lint, tests, PR (`2.228.0`), merge to `main`, and local `v16` refresh**.
+
 ## #1802: Cross-Repo Biophysical Abundance & Translation-Efficiency Vocabulary Alignment (2.227.0)
 
 - [x] **Canonical vocabulary constants & transform validator (`hitlist/v2/schema.py`, `hitlist/v2/vocab.py`, `hitlist/v2/__init__.py`)**:

@@ -1553,3 +1553,24 @@ lines:
     expression_key: ""
     source_ids: []
     notes: "Human AML-derived dendritic-cell precursor line (DSMZ ACC-295, DepMap ACH-000084); registered without exact-line RNA so multi-line group labels like 'MUTZ3 dendritic cells and THP1 macrophages' are recognized as multi-line and never receive THP1 Tier 1 RNA (#1232)."
+
+  - name: "MOLT-3"
+    aliases: ["molt-3", "molt3"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "t-lymphoblastic leukemia"
+    expression_backend: depmap_rna
+    expression_key: "MOLT3"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "DepMap 24Q4 ACH-000964 (patient PT-1559gB, CVCL_0624, T-ALL); exact DepMap RNA-seq + transcript TPM and same-patient sibling anchor for MOLT-4 (#1717)."
+
+  - name: "MOLT-4"
+    aliases: ["molt-4", "molt4"]
+    parent_line: "MOLT-3"
+    line_family: tumor_line
+    lineage_tissue: "blood, lymphocyte"
+    cancer_type: "t-lymphoblastic leukemia"
+    expression_backend: none
+    source_ids: []
+    notes: "Human T-ALL line (CVCL_0013, DepMap ACH-001127 DNA-only without DepMap RNA-seq). Same-patient sibling of MOLT-3 (PT-1559gB); resolves to MOLT3 RNA at Tier 2 rather than healthy GTEx Whole Blood (#1717)."

@@ -1974,6 +1974,35 @@ cell_lines:
     is_ebv_lcl: false
     notes: Multiple myeloma. Cellosaurus cell type Plasma cell, not generic Lymphoblast (corpus hint).
       Corrected lineage to Plasma cell.
+  MOLT-3:
+    synonyms:
+    - MOLT-3
+    - MOLT3
+    cell_type: T-lymphoblast
+    tissue: Peripheral blood
+    species: Homo sapiens
+    sex: Male
+    cvcl: CVCL_0624
+    disease: Acute T-cell lymphoblastic leukemia
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: Human T-ALL line (DepMap ACH-000964, patient PT-1559gB; same-patient sibling of MOLT-4).
+  MOLT-4:
+    synonyms:
+    - MOLT-4
+    - MOLT4
+    cell_type: T-lymphoblast
+    tissue: Peripheral blood
+    species: Homo sapiens
+    sex: Male
+    cvcl: CVCL_0013
+    disease: Acute T-cell lymphoblastic leukemia
+    category: Cancer cell line
+    is_cancer: true
+    is_ebv_lcl: false
+    notes: Human T-ALL line (DepMap ACH-001127, patient PT-1559gB; HLA-A*01:01, A*25:01, B*18:01,
+      B*57:01, C*06:02, C*12:03; Temponeras 2022 ERAP2 inhibitor DG011A host).
   Raji:
     synonyms:
     - GM04671
