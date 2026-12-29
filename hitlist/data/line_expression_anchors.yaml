@@ -1445,7 +1445,7 @@ lines:
     notes: "DepMap 24Q4 ACH-000073 (Lymphoid / Mature B-Cell Neoplasms); curated reference cell line."
 
   - name: "Hep G2"
-    aliases: ["hep g2", "hepg2"]
+    aliases: ["hep g2", "hep-g2", "hepg2"]
     parent_line: null
     line_family: tumor_line
     lineage_tissue: "liver"
@@ -1574,3 +1574,67 @@ lines:
     expression_backend: none
     source_ids: []
     notes: "Human T-ALL line (CVCL_0013, DepMap ACH-001127 DNA-only without DepMap RNA-seq). Same-patient sibling of MOLT-3 (PT-1559gB); resolves to MOLT3 RNA at Tier 2 rather than healthy GTEx Whole Blood (#1717)."
+
+  - name: "COLO 829"
+    aliases: ["colo 829", "colo-829", "colo829"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "skin"
+    cancer_type: "cutaneous melanoma"
+    expression_backend: depmap_rna
+    expression_key: "COLO829"
+    source_ids: ["DepMap_24Q4_gene", "DepMap_24Q4_transcript"]
+    notes: "SEQC2 benchmark melanoma cell line (CVCL_1137, DepMap 24Q4 ACH-000644; gene + transcript TPM) (#1818)."
+
+  - name: "624-mel"
+    aliases: ["624-mel", "624mel", "mel-624", "mel624"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "skin"
+    cancer_type: "cutaneous melanoma"
+    expression_backend: hpa_cell_line
+    expression_key: "HPA_CELL:624-mel"
+    source_ids: ["HPA_v24_cell_line_gene"]
+    notes: "NCI/Rosenberg metastatic melanoma line (CVCL_8054); absent from DepMap 24Q4, exact RNA-seq in HPA v24 rna_celline.tsv.zip (#1818)."
+
+  - name: "888-mel"
+    aliases: ["888-mel", "888mel", "mel-888", "mel888"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "skin"
+    cancer_type: "cutaneous melanoma"
+    expression_backend: hpa_cell_line
+    expression_key: "HPA_CELL:888-mel"
+    source_ids: ["HPA_v24_cell_line_gene"]
+    notes: "NCI/Rosenberg metastatic melanoma line (CVCL_4632); absent from DepMap 24Q4, exact RNA-seq in HPA v24 rna_celline.tsv.zip (#1818)."
+
+  - name: "537-mel"
+    aliases: ["537-mel", "537mel", "mel-537", "mel537"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "skin"
+    cancer_type: "cutaneous melanoma"
+    expression_backend: hpa_cell_line
+    expression_key: "HPA_CELL:537-mel"
+    source_ids: ["HPA_v24_cell_line_gene"]
+    notes: "NCI/Rosenberg metastatic melanoma line (CVCL_8052); absent from DepMap 24Q4, exact RNA-seq in HPA v24 rna_celline.tsv.zip (#1818)."
+
+  - name: "TC-797"
+    aliases: ["tc-797", "tc797"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "thymus"
+    cancer_type: "nut carcinoma"
+    expression_backend: none
+    source_ids: []
+    notes: "NUT carcinoma benchmark line (CVCL_C8YZ, PMID 41644270); no public DepMap/HPA RNA-seq (#1818)."
+
+  - name: "PER-403"
+    aliases: ["per-403", "per403"]
+    parent_line: null
+    line_family: tumor_line
+    lineage_tissue: "thymus"
+    cancer_type: "nut carcinoma"
+    expression_backend: none
+    source_ids: []
+    notes: "NUT carcinoma benchmark line (CVCL_C8YK, PMID 41644270); no public DepMap/HPA RNA-seq (#1818)."

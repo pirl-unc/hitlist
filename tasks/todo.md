@@ -1,5 +1,25 @@
 # Active Hitlist Tasks
 
+## #1818 & #1821: Cell-Line HLA Genotypes, Broad Expression Catalog & Source Metadata Audit (2.233.0)
+
+- [x] **Verified cell-line HLA genotypes (`hitlist/data/reference_mhc_genotypes.yaml`, `hitlist/mhc_genotypes.py`, `hitlist/data/cell_lines.yaml`)**:
+  - Expanded from `39` to `1,561` verified cell lines (`1,538` human + `23` inbred-strain murine) + `17` animal strains, preserving all 39 existing curated lines (with 4 IPD-IMGT/DSMZ gold upgrades and `THP-1` subline LOH note), adding all 7 `#1818` benchmark lines + ENCODE `GM12878`, `1,497` clean non-contaminated Cellosaurus 57.0 human lines, and `17` murine benchmark lines.
+  - Enforced 100% `mhcgnomes` + `mhcseqs` allele validation (rejecting 21 invalid CLS/legacy alleles and recovering clean partner loci), zero single-study RNA-seq Class II ingestion, `mhc_null_class_i` flagging on `B2M`-null/Class-I-null lines, and 32 contaminated/misidentified exclusions.
+- [x] **Whole-cell GM12878 replacement, `#1821` declarative source metadata & 1,838-line expression catalog (`hitlist/data/line_expression/sources.yaml`, `cell_line_catalog.yaml`, `hitlist/downloads.py`, `hitlist/line_expression.py`, `hitlist/builder.py`, `hitlist/v2/schema.py`, `hitlist/v2/collate.py`)**:
+  - Replaced mislabeled nucleolus-fraction `ENCSR000CVT` GM12878 CSV with genuine whole-cell poly(A)+ `ENCSR000AEF` (`ENCFF866QJL` + `ENCFF431UBR`, `gm12878_encode_encsr000aef_gene_tpm.csv.gz`, mirrored to `data-assets-v1`).
+  - Moved all pipeline/methods metadata declaratively into `sources.yaml` and fixed all 7 `#1821` primary-source metadata bugs (PMIDs, DepMap GENCODE v29 / `protein_coding_subset_of_full_tpm`, EBI Chicken `htseq_irap` / Ensembl 95, EBI Rat `mRatBN7.2` / Ensembl 105, EBI strandedness including `EMTAB5895`).
+  - Added O(1) exact-match `cell_line_catalog.yaml` (`1,673` DepMap 24Q4 + `165` non-DepMap HPA v24 = `1,838` human cell lines) and streaming `HPA_v24_cell_line_gene` (`hpa_cell_line`) builder reading strictly raw linear `TPM`.
+- [x] **Audit tests, `./develop.sh`, `./format.sh`, `./lint.sh`, and full `./test.sh` (`2.233.0`)**.
+
+## #1814–#1817 & #1783: Mixed-Affinity Routing, Qualifier Provenance, Disposition/Overlap Audits & DM Pairing (2.234.0)
+
+- [ ] **#1814**: Fix `_map_binding_endpoint()` mixed-affinity precedence (`affinity_mixed`), stop inventing `purified` assay preparation on mixed benchmark rows, add nullable `qualifier_provenance` on `PMHC_ASSAYS_SCHEMA` (`SCHEMA_VERSION = 10`) with legacy schema `<= 9` fallback.
+- [ ] **#1815**: Add declarative `hitlist/data/netmhciipan43_el_sample_crosswalk.yaml` and streaming local EL reconciliation API (`scan_netmhciipan43_el_positives()`, `reconcile_netmhciipan43_el_with_corpus()`) accounting for all 20 study prefixes / 237 EL tokens and 51,747 unmatched sequences.
+- [ ] **#1816**: Account for 100% of `netmhciipan43_ba` source records (`129,110`) through deduplication and export via aggregate `binding_source_disposition` in `manifest.json` + `HitlistRelease.binding_source_disposition()` (zero protected test leakage).
+- [ ] **#1817**: Add deterministic `HitlistRelease.audit_internal_affinity_overlap()` distinguishing internal Class II train/validation overlap from external predictor `training_set_overlap` exclusions without schema bump.
+- [ ] **#1783**: Tighten `_build_v2_paired_comparisons` (`dm_editing_kinetics`: `peptide_proforma` in group key, explicit comparator pairing, deterministic ambiguous-control skipping & counting, documented `arm A = +DM`, `arm B = intrinsic`, `log2(A/B)` direction).
+- [ ] Pass `./develop.sh`, `./format.sh`, `./lint.sh`, full `./test.sh`, open PR (`2.234.0`), merge to `main`, and rebuild + verify local bundle & `~/.hitlist/releases/v16`.
+
 ## Source-Paper Curation Correctness Audit & #1783 Class II Stability Expansion (2.232.0)
 
 - [x] **Source-paper curation audit across 28 PMC XMLs & supplementary PDFs (`stability_study_covariates.yaml`, `binding_unit_reviews.yaml`, `binding_sources.yaml`, `ms_acquisition.yaml`, `quantitative_ms.yaml`, `hitlist/binding_sources.py`, `hitlist/v2/collate.py`)**:

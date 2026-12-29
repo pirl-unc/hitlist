@@ -1582,25 +1582,33 @@ def isolated_index(tmp_path, monkeypatch):
 def test_packaged_rows_are_enriched_without_an_index(isolated_index):
     """No index: readers get the rows a build writes, not raw CSV rows.
 
-    39% of GM12878's packaged rows carry no symbol of their own; the packaged
-    ENSG -> HGNC map fills nearly all of them.  A raw read left those genes
-    unreachable by ``gene_name`` and absent from peptide-origin TPM.
+    Without a built index, ``load_line_expression`` enriches packaged CSV rows
+    with source metadata (``backend``, ``parent_line_key``) and fills any blank
+    ``gene_name`` values from the packaged ENSG -> HGNC map.
     """
-    from hitlist.line_expression import _gene_name_map, _load_packaged_union
+    from hitlist.line_expression import (
+        _gene_name_map,
+        _load_packaged_union,
+        enrich_line_expression_rows,
+    )
 
     raw = _load_packaged_union()
     raw = raw[raw.line_key.eq("GM12878")]
-    blank = raw.gene_name.fillna("").eq("")
-    mapped = raw.gene_id.fillna("").str.split(".").str[0].map(_gene_name_map()).fillna("")
-    covered = blank & mapped.ne("")
-    assert covered.sum() > 9000
-
     rows = load_line_expression(line_key="GM12878")
     assert len(rows) == len(raw)
-    by_id = dict(zip(rows.gene_id, rows.gene_name))
-    assert all(by_id[gid] == name for gid, name in zip(raw.gene_id[covered], mapped[covered]))
     assert set(rows.backend) == {"encode_rnaseq"}
     assert set(rows.parent_line_key) == {"GM12878"}
+    assert rows.gene_name.fillna("").ne("").sum() > 40_000
+
+    # Verify the packaged ENSG -> HGNC backfill populates blank gene_name rows.
+    blanked = raw.copy()
+    blanked["gene_name"] = ""
+    mapped = blanked.gene_id.fillna("").str.split(".").str[0].map(_gene_name_map()).fillna("")
+    covered = mapped.ne("")
+    assert covered.sum() > 9000
+    enriched = enrich_line_expression_rows(blanked)
+    by_id = dict(zip(enriched.gene_id, enriched.gene_name))
+    assert all(by_id[gid] == name for gid, name in zip(blanked.gene_id[covered], mapped[covered]))
     symbol = mapped[covered].iloc[0]
     assert not load_line_expression(line_key="GM12878", gene_name=symbol).empty
 
@@ -2228,7 +2236,9 @@ def test_mouse_tissue_resolution_and_cross_species_isolation():
 
     # Expression source metadata dictionary covers all registered human & non-human atlases.
     meta = load_expression_source_metadata()
-    assert meta["DepMap_24Q4_gene"]["quantity_type"] == "ptpm"
+    assert meta["DepMap_24Q4_gene"]["quantity_type"] == "tpm"
+    assert meta["DepMap_24Q4_gene"]["denominator_scope"] == "protein_coding_subset_of_full_tpm"
+    assert meta["DepMap_24Q4_gene"]["reference_annotation"] == "GENCODE_v29"
     assert meta["DepMap_24Q4_transcript"]["quantity_type"] == "tpm"
     assert meta["EBI_Cattle_EMTAB2798_gene"]["species"] == "Bos taurus"
     assert meta["EBI_Pig_EMTAB5895_gene"]["species"] == "Sus scrofa"

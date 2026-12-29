@@ -16,7 +16,7 @@ exclude hitlist/data/bulk_proteomics/bekker_jensen_2017_protein_abundance.csv.gz
 exclude hitlist/data/bulk_proteomics/ccle_nusinow_2020.csv.gz
 exclude hitlist/data/line_expression/b721_221_gse228188_sgnt_gene_tpm.csv.gz
 exclude hitlist/data/line_expression/c1r_srp142649_gene_tpm.csv.gz
-exclude hitlist/data/line_expression/gm12878_encode_rnaseq_tpm.csv.gz
+exclude hitlist/data/line_expression/gm12878_encode_encsr000aef_gene_tpm.csv.gz
 exclude hitlist/data/line_expression/hap1_depmap24q4_gene_tpm.csv.gz
 exclude hitlist/data/line_expression/hek293_hpa_gene_tpm.csv.gz
 exclude hitlist/data/peptide_attributions/bassani_sternberg_2015_cell_lines.csv.gz
