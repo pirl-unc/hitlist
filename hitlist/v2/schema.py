@@ -80,7 +80,43 @@ OBSERVATION_FACT_TABLES: tuple[str, ...] = (
     "receptor_assays.parquet",
 )
 
-OPTIONAL_TABLES: tuple[str, ...] = ("provenance.parquet",)
+OPTIONAL_TABLES: tuple[str, ...] = (
+    "provenance.parquet",
+    "monomer_chemistry.parquet",
+    "peptide_properties.parquet",
+)
+
+#: Allowed ``monomer_chemistry.kind`` values (#1790).
+MONOMER_KIND_VALUES: frozenset[str] = frozenset({"amino_acid", "ptm", "ncaa"})
+
+#: Allowed ``monomer_chemistry.smiles_scope`` values (#1790).
+SMILES_SCOPE_VALUES: frozenset[str] = frozenset({"free_monomer", "substituent", "modified_residue"})
+
+#: Allowed ``peptide_properties.topology`` values (#1790).
+PEPTIDE_TOPOLOGY_VALUES: frozenset[str] = frozenset(
+    {"linear", "head_to_tail_cyclic", "disulfide_cyclic", "stapled", "branched"}
+)
+
+#: Allowed ``peptide_properties.property_name`` values (#1790).
+PEPTIDE_PROPERTY_NAME_VALUES: frozenset[str] = frozenset(
+    {
+        "irt",
+        "rt_min",
+        "ccs_a2",
+        "inv_k0",
+        "logp",
+        "pampa_log_peff",
+        "caco2_log_papp",
+        "mdck_log_papp",
+        "solubility_score",
+        "aggregation_binary",
+    }
+)
+
+#: Allowed ``peptide_properties.eval_regime`` values (#1790).
+PEPTIDE_PROPERTY_EVAL_REGIME_VALUES: frozenset[str] = frozenset(
+    {"in_distribution", "zero_shot_ptm_holdout"}
+)
 
 REQUIRED_TABLES: tuple[str, ...] = (*DIMENSION_TABLES, *FACT_TABLES)
 
@@ -927,6 +963,66 @@ PROVENANCE_SCHEMA: pa.Schema = pa.schema(
     ]
 )
 
+MONOMER_CHEMISTRY_SCHEMA: pa.Schema = pa.schema(
+    [
+        pa.field("monomer_id", pa.string(), nullable=False),
+        pa.field("kind", pa.string(), nullable=False),
+        pa.field("name", pa.string(), nullable=False),
+        pa.field("proforma_tag", pa.string(), nullable=False),
+        pa.field("ptm_family", pa.string(), nullable=False),
+        pa.field("target_residues", pa.string(), nullable=False),
+        pa.field("is_isotopic_label", pa.bool_(), nullable=False),
+        pa.field("delta_c", pa.int16(), nullable=False),
+        pa.field("delta_h", pa.int16(), nullable=False),
+        pa.field("delta_n", pa.int16(), nullable=False),
+        pa.field("delta_o", pa.int16(), nullable=False),
+        pa.field("delta_s", pa.int16(), nullable=False),
+        pa.field("delta_p", pa.int16(), nullable=False),
+        pa.field("delta_f", pa.int16(), nullable=False),
+        pa.field("delta_c13", pa.int16(), nullable=False),
+        pa.field("delta_n15", pa.int16(), nullable=False),
+        pa.field("monoisotopic_mass_delta_da", pa.float64(), nullable=False),
+        pa.field("formal_charge_ph74", pa.float32(), nullable=False),
+        pa.field("smiles", pa.string(), nullable=False),
+        pa.field("smiles_scope", pa.string(), nullable=False),
+        pa.field("logp_crippen", pa.float32(), nullable=False),
+        pa.field("tpsa_a2", pa.float32(), nullable=False),
+        pa.field("hbd", pa.int16(), nullable=False),
+        pa.field("hba", pa.int16(), nullable=False),
+        pa.field("heavy_atom_count", pa.int16(), nullable=False),
+        pa.field("rotatable_bonds", pa.int16(), nullable=False),
+    ]
+)
+
+PEPTIDE_PROPERTIES_SCHEMA: pa.Schema = pa.schema(
+    [
+        pa.field("obs_id", pa.int64(), nullable=False),
+        pa.field("dataset_id", pa.string(), nullable=False),
+        pa.field("source_record_id", pa.string(), nullable=False),
+        pa.field("raw_file", pa.string(), nullable=False),
+        pa.field("scan_number", pa.int64(), nullable=True),
+        pa.field("package_name", pa.string(), nullable=False),
+        pa.field("split", pa.string(), nullable=False),
+        pa.field("eval_regime", pa.string(), nullable=False),
+        pa.field("peptide", pa.string(), nullable=False),
+        pa.field("peptide_proforma", pa.string(), nullable=False),
+        pa.field("chem_notation", pa.string(), nullable=False),
+        pa.field("topology", pa.string(), nullable=False),
+        pa.field("is_tmt_labeled", pa.bool_(), nullable=False),
+        pa.field("has_biological_ptm", pa.bool_(), nullable=False),
+        pa.field("ptm_unimod_ids", pa.list_(pa.string()), nullable=False),
+        pa.field("precursor_charge", pa.int8(), nullable=True),
+        pa.field("property_name", pa.string(), nullable=False),
+        pa.field("value", pa.float64(), nullable=False),
+        pa.field("retention_time_min", pa.float32(), nullable=True),
+        pa.field("qualifier", pa.string(), nullable=False),
+        pa.field("unit", pa.string(), nullable=False),
+        pa.field("solvent_or_ph", pa.string(), nullable=False),
+        pa.field("matched_unmodified_obs_id", pa.int64(), nullable=True),
+        pa.field("delta_vs_unmodified", pa.float64(), nullable=True),
+    ]
+)
+
 TABLE_SCHEMAS: dict[str, pa.Schema] = {
     "mhc.parquet": MHC_SCHEMA,
     "proteins.parquet": PROTEINS_SCHEMA,
@@ -941,6 +1037,8 @@ TABLE_SCHEMAS: dict[str, pa.Schema] = {
     "receptor_assays.parquet": RECEPTOR_ASSAYS_SCHEMA,
     "paired_comparisons.parquet": PAIRED_COMPARISONS_SCHEMA,
     "provenance.parquet": PROVENANCE_SCHEMA,
+    "monomer_chemistry.parquet": MONOMER_CHEMISTRY_SCHEMA,
+    "peptide_properties.parquet": PEPTIDE_PROPERTIES_SCHEMA,
 }
 
 
@@ -1452,6 +1550,183 @@ def _check_observation_links(
             )
 
 
+_IUPAC_MONOISOTOPIC_MASS: dict[str, float] = {
+    "delta_c": 12.0,
+    "delta_h": 1.00782503223,
+    "delta_n": 14.00307400443,
+    "delta_o": 15.99491461957,
+    "delta_s": 31.9720711744,
+    "delta_p": 30.97376199842,
+    "delta_f": 18.99840316273,
+    "delta_c13": 1.00335483507,
+    "delta_n15": 0.9970348934,
+}
+
+
+def _check_monomer_chemistry(root: Path) -> set[str] | None:
+    """Validate optional ``monomer_chemistry.parquet`` PKs, enums, and formula masses (#1790)."""
+    path = root / "monomer_chemistry.parquet"
+    if not path.is_file():
+        return None
+    tbl = pq.read_table(path)
+    mids = tbl.column("monomer_id").to_pylist()
+    if len(mids) != len(set(mids)):
+        raise ValueError("monomer_chemistry.parquet: duplicate monomer_id primary keys")
+    if any(not str(m).strip() for m in mids):
+        raise ValueError("monomer_chemistry.parquet: empty monomer_id detected")
+    bad_kinds = set(tbl.column("kind").to_pylist()) - MONOMER_KIND_VALUES
+    if bad_kinds:
+        raise ValueError(f"monomer_chemistry.kind invalid value(s): {sorted(bad_kinds)}")
+    bad_scopes = set(tbl.column("smiles_scope").to_pylist()) - SMILES_SCOPE_VALUES
+    if bad_scopes:
+        raise ValueError(f"monomer_chemistry.smiles_scope invalid value(s): {sorted(bad_scopes)}")
+    if tbl.num_rows > 0:
+        calc_mass = np.zeros(tbl.num_rows, dtype=np.float64)
+        for col_name, weight in _IUPAC_MONOISOTOPIC_MASS.items():
+            calc_mass += (
+                tbl.column(col_name).to_numpy(zero_copy_only=False).astype(np.float64) * weight
+            )
+        declared = tbl.column("monoisotopic_mass_delta_da").to_numpy(zero_copy_only=False)
+        max_err = float(np.max(np.abs(calc_mass - declared)))
+        if not np.isfinite(max_err) or max_err > 1e-2:
+            raise ValueError(
+                "monomer_chemistry.parquet: formula atomic composition disagrees with "
+                f"monoisotopic_mass_delta_da (max abs error={max_err:.4g} Da)"
+            )
+    return set(mids)
+
+
+def _check_peptide_properties(
+    root: Path,
+    *,
+    known_monomer_ids: set[str] | None = None,
+) -> None:
+    """Validate optional ``peptide_properties.parquet`` PKs, enums, and matched ±PTM FKs (#1790)."""
+    path = root / "peptide_properties.parquet"
+    if not path.is_file():
+        return
+    pf = pq.ParquetFile(path)
+    if pf.metadata.num_rows == 0:
+        return
+
+    obs_chunks: list[np.ndarray] = []
+    val_chunks: list[np.ndarray] = []
+    split_chunks: list[np.ndarray] = []
+    pep_chunks: list[np.ndarray] = []
+    tmt_chunks: list[np.ndarray] = []
+    matched_chunks: list[np.ndarray] = []
+    delta_chunks: list[np.ndarray] = []
+    seen_unimods: set[str] = set()
+
+    cols = [
+        "obs_id",
+        "split",
+        "eval_regime",
+        "topology",
+        "property_name",
+        "peptide",
+        "is_tmt_labeled",
+        "ptm_unimod_ids",
+        "value",
+        "matched_unmodified_obs_id",
+        "delta_vs_unmodified",
+    ]
+    for batch in pf.iter_batches(batch_size=250_000, columns=cols):
+        bad_splits = set(pc.unique(batch.column("split")).to_pylist()) - SPLIT_VALUES
+        if bad_splits:
+            raise ValueError(f"peptide_properties.split invalid value(s): {sorted(bad_splits)}")
+        bad_reg = (
+            set(pc.unique(batch.column("eval_regime")).to_pylist())
+            - PEPTIDE_PROPERTY_EVAL_REGIME_VALUES
+        )
+        if bad_reg:
+            raise ValueError(f"peptide_properties.eval_regime invalid value(s): {sorted(bad_reg)}")
+        bad_topo = set(pc.unique(batch.column("topology")).to_pylist()) - PEPTIDE_TOPOLOGY_VALUES
+        if bad_topo:
+            raise ValueError(f"peptide_properties.topology invalid value(s): {sorted(bad_topo)}")
+        bad_prop = (
+            set(pc.unique(batch.column("property_name")).to_pylist()) - PEPTIDE_PROPERTY_NAME_VALUES
+        )
+        if bad_prop:
+            raise ValueError(
+                f"peptide_properties.property_name invalid value(s): {sorted(bad_prop)}"
+            )
+        vals = batch.column("value").to_numpy(zero_copy_only=False)
+        if not bool(np.all(np.isfinite(vals))):
+            raise ValueError("peptide_properties.value must be finite on all rows")
+        if known_monomer_ids is not None:
+            flat_u = pc.list_flatten(batch.column("ptm_unimod_ids"))
+            if len(flat_u) > 0:
+                seen_unimods.update(pc.unique(flat_u).to_pylist())
+
+        obs_chunks.append(batch.column("obs_id").to_numpy(zero_copy_only=False))
+        val_chunks.append(vals)
+        split_chunks.append(batch.column("split").to_numpy(zero_copy_only=False))
+        pep_chunks.append(batch.column("peptide").to_numpy(zero_copy_only=False))
+        tmt_chunks.append(batch.column("is_tmt_labeled").to_numpy(zero_copy_only=False))
+        matched_chunks.append(
+            batch.column("matched_unmodified_obs_id").to_pandas().to_numpy(dtype=object)
+        )
+        delta_chunks.append(batch.column("delta_vs_unmodified").to_numpy(zero_copy_only=False))
+
+    if known_monomer_ids is not None:
+        unknown_u = sorted(seen_unimods - known_monomer_ids)
+        if unknown_u:
+            raise ValueError(
+                f"peptide_properties.ptm_unimod_ids unknown monomer_id(s): {unknown_u[:5]}"
+            )
+
+    all_obs = np.concatenate(obs_chunks)
+    order = np.argsort(all_obs)
+    sorted_obs = all_obs[order]
+    if len(sorted_obs) > 1 and bool(np.any(sorted_obs[1:] == sorted_obs[:-1])):
+        raise ValueError("peptide_properties.parquet: duplicate obs_id primary keys")
+
+    all_matched_obj = np.concatenate(matched_chunks)
+    has_match = np.array(
+        [v is not None and not (isinstance(v, float) and np.isnan(v)) for v in all_matched_obj],
+        dtype=bool,
+    )
+    if bool(np.any(has_match)):
+        matched_ids = all_matched_obj[has_match].astype(np.int64)
+        idx = np.searchsorted(sorted_obs, matched_ids)
+        in_bounds = idx < len(sorted_obs)
+        ok = np.zeros(len(matched_ids), dtype=bool)
+        ok[in_bounds] = sorted_obs[idx[in_bounds]] == matched_ids[in_bounds]
+        if not bool(np.all(ok)):
+            bad = matched_ids[~ok][:5].tolist()
+            raise ValueError(f"peptide_properties.matched_unmodified_obs_id dangling FK(s): {bad}")
+
+        ref_pos = order[idx]
+        all_splits = np.concatenate(split_chunks)
+        all_peps = np.concatenate(pep_chunks)
+        all_tmt = np.concatenate(tmt_chunks)
+        all_vals = np.concatenate(val_chunks)
+        all_deltas = np.concatenate(delta_chunks)
+
+        if bool(np.any(all_splits[has_match] != all_splits[ref_pos])):
+            raise ValueError(
+                "peptide_properties.matched_unmodified_obs_id crosses split boundaries"
+            )
+        if bool(np.any(all_peps[has_match] != all_peps[ref_pos])):
+            raise ValueError(
+                "peptide_properties.matched_unmodified_obs_id points to a different base peptide"
+            )
+        if bool(np.any(all_tmt[has_match] != all_tmt[ref_pos])):
+            raise ValueError(
+                "peptide_properties.matched_unmodified_obs_id mixes TMT and non-TMT backbones"
+            )
+        expected_delta = all_vals[has_match] - all_vals[ref_pos]
+        obs_delta = all_deltas[has_match]
+        if (
+            not bool(np.all(np.isfinite(obs_delta)))
+            or float(np.max(np.abs(obs_delta - expected_delta))) > 1e-4
+        ):
+            raise ValueError(
+                "peptide_properties.delta_vs_unmodified disagrees with value - matched_unmodified.value"
+            )
+
+
 def verify_release_dir(
     release_dir: Path | str,
     *,
@@ -1825,6 +2100,8 @@ def verify_release_dir(
         _check_fk_list_int_column(
             paired_tbl.column("mhc_ids"), mhc_ids, label="paired_comparisons.mhc_ids"
         )
+        known_monomer_ids = _check_monomer_chemistry(root)
+        _check_peptide_properties(root, known_monomer_ids=known_monomer_ids)
 
     return {
         "format": FORMAT_NAME,

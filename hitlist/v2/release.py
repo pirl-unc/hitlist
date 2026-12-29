@@ -382,6 +382,21 @@ class HitlistRelease:
         self._check_generation()
         return "provenance.parquet" in self.manifest["files"]
 
+    @property
+    def has_monomer_chemistry(self) -> bool:
+        self._check_generation()
+        return "monomer_chemistry.parquet" in self.manifest["files"]
+
+    @property
+    def has_peptide_properties(self) -> bool:
+        self._check_generation()
+        return "peptide_properties.parquet" in self.manifest["files"]
+
+    @property
+    def monomer_chemistry(self) -> pa.Table:
+        """Compact chemical monomer & UniMod PTM table (optional, #1790)."""
+        return self._dim("monomer_chemistry.parquet")
+
     def _dim(self, name: str) -> pa.Table:
         self._check_generation()
         cached = self._dim_cache.get(name)
@@ -1891,6 +1906,56 @@ class HitlistRelease:
             ],
             schema=schema,
         )
+
+    def peptide_properties(
+        self,
+        *,
+        splits: Iterable[str] | None = None,
+        eval_regime: str | None = None,
+        property_name: str | None = None,
+        paired_only: bool = False,
+        exclude_tmt: bool = False,
+        unimod_id: str | None = None,
+        columns: Iterable[str] | None = None,
+    ) -> pa.Table:
+        """Read optional ``peptide_properties.parquet`` with predicate pushdown (#1790)."""
+        filters: list[tuple[str, str, Any]] = []
+        split_list = _normalize_str_values(splits, param="splits")
+        if split_list is not None:
+            filters.append(("split", "in", split_list))
+        if eval_regime is not None:
+            filters.append(("eval_regime", "==", str(eval_regime)))
+        if property_name is not None:
+            filters.append(("property_name", "==", str(property_name)))
+        if exclude_tmt:
+            filters.append(("is_tmt_labeled", "==", False))
+
+        req_cols = _normalize_str_values(columns, param="columns")
+        extra_cols: list[str] = []
+        if req_cols is not None:
+            if paired_only and "matched_unmodified_obs_id" not in req_cols:
+                extra_cols.append("matched_unmodified_obs_id")
+            if unimod_id is not None and "ptm_unimod_ids" not in req_cols:
+                extra_cols.append("ptm_unimod_ids")
+        read_cols = (req_cols + extra_cols) if req_cols is not None else None
+
+        tbl = self._read_current(
+            "peptide_properties.parquet",
+            columns=read_cols,
+            filters=filters or None,
+        )
+        if tbl.num_rows > 0 and paired_only:
+            tbl = tbl.filter(pc.is_valid(tbl.column("matched_unmodified_obs_id")))
+        if tbl.num_rows > 0 and unimod_id is not None:
+            target_u = str(unimod_id).strip()
+            mask = pa.array(
+                [target_u in (vals or ()) for vals in tbl.column("ptm_unimod_ids").to_pylist()],
+                type=pa.bool_(),
+            )
+            tbl = tbl.filter(mask)
+        if req_cols is not None and extra_cols:
+            tbl = tbl.select(req_cols)
+        return tbl
 
 
 def open_release(path: Path | str, *, verify_hashes: bool = False) -> HitlistRelease:

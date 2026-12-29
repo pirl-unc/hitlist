@@ -7217,6 +7217,8 @@ def build_v2_release(
     training_set_overlaps: Mapping[str, Path | str] | None = None,
     hlapollo_path: Path | str | None = None,
     mhcprime_path: Path | str | None = None,
+    include_monomer_chemistry: bool = False,
+    prospect_ptms_dir: Path | str | None = None,
     proteome_sources: Sequence[ProteomeSourceSpec] | None = None,
     ensembl_releases: Sequence[int] = (112,),
     hpa_path: Path | str | None = None,
@@ -7766,7 +7768,47 @@ def build_v2_release(
             f"{n_unique_peps_queried:,} unique peptides ({timings['peptide_mapping_s']:.2f}s)"
         )
 
-        # 9. Publish atomically and verify SHA-256 + exact schemas + every FK.
+        # 9. Optional PTM-aware monomer chemistry & PROSPECT peptide properties (#1790).
+        optional_tables: dict[str, pa.Table | Path] = {}
+        monomer_chem_meta: dict[str, Any] | None = None
+        peptide_prop_meta: dict[str, Any] | None = None
+        resolved_prospect_dir: Path | None = None
+        if prospect_ptms_dir is not None and str(prospect_ptms_dir).strip():
+            resolved_prospect_dir = Path(prospect_ptms_dir)
+        want_monomer_chem = bool(include_monomer_chemistry or resolved_prospect_dir is not None)
+        if want_monomer_chem:
+            from .peptide_properties import (
+                build_monomer_chemistry_table,
+                build_peptide_properties_from_prospect,
+                summarize_monomer_chemistry_manifest,
+            )
+
+            ts = time.perf_counter()
+            monomer_table = build_monomer_chemistry_table()
+            optional_tables["monomer_chemistry.parquet"] = monomer_table
+            monomer_chem_meta = dict(summarize_monomer_chemistry_manifest(monomer_table))
+            timings["monomer_chemistry_s"] = round(time.perf_counter() - ts, 2)
+            _log(
+                f"monomer_chemistry.parquet: {monomer_table.num_rows:,} monomers "
+                f"({timings['monomer_chemistry_s']:.2f}s)"
+            )
+            if resolved_prospect_dir is not None:
+                ts = time.perf_counter()
+                peptide_props_file = stage_dir / "peptide_properties.parquet"
+                peptide_prop_meta = build_peptide_properties_from_prospect(
+                    resolved_prospect_dir,
+                    peptide_props_file,
+                    monomer_ids=frozenset(monomer_table.column("monomer_id").to_pylist()),
+                )
+                optional_tables["peptide_properties.parquet"] = peptide_props_file
+                timings["peptide_properties_s"] = round(time.perf_counter() - ts, 2)
+                _log(
+                    f"peptide_properties.parquet: {peptide_prop_meta['n_rows']:,} rows "
+                    f"({peptide_prop_meta['n_paired_ptm_rows']:,} matched ±PTM pairs, "
+                    f"{timings['peptide_properties_s']:.2f}s)"
+                )
+
+        # 10. Publish atomically and verify SHA-256 + exact schemas + every FK.
         ts = time.perf_counter()
         timings["total_before_publish_s"] = round(time.perf_counter() - t0, 2)
         all_expr_source_meta = load_expression_source_metadata()
@@ -7827,9 +7869,18 @@ def build_v2_release(
                 "structural_registers_path": (
                     str(resolved_structural) if resolved_structural is not None else None
                 ),
+                "prospect_ptms_dir": (
+                    str(resolved_prospect_dir) if resolved_prospect_dir is not None else None
+                ),
             },
             "timings_seconds": timings,
         }
+        if monomer_chem_meta is not None:
+            metadata["monomer_chemistry"] = monomer_chem_meta
+        if peptide_prop_meta is not None:
+            metadata["peptide_properties"] = {
+                k: v for k, v in peptide_prop_meta.items() if k != "out_path"
+            }
         manifest = write_release(
             output_dir,
             {
@@ -7845,6 +7896,7 @@ def build_v2_release(
                 "processing_assays.parquet": proc_file,
                 "receptor_assays.parquet": receptor_file,
                 "paired_comparisons.parquet": paired_comparisons_table,
+                **optional_tables,
             },
             metadata=metadata,
             verify=verify,
