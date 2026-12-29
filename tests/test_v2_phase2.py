@@ -1364,7 +1364,7 @@ def test_v2_alkylation_tcell_pmid_and_contrast_censoring_1757_1771(tmp_path: Pat
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 9
+    assert manifest["schema_version"] == 10
     rel = hitlist.open_release(out_dir, verify_hashes=True)
     s_df = rel.samples.to_pandas()
     qms_s = s_df[s_df["dataset_id"] == "ds_ko"]
@@ -2342,7 +2342,7 @@ def test_vdjdb_paired_tcr_and_pmid_years_cache_1780_1781(
         verbose=False,
     )
     # 1 tcell + 7 distinct VDJdb rows + 55 fixed-chain library rows = 63
-    assert manifest["schema_version"] == 9
+    assert manifest["schema_version"] == 10
     assert manifest["files"]["receptor_assays.parquet"]["n_rows"] == 63
 
     rel = open_release(out_dir)
@@ -3476,7 +3476,7 @@ def test_v2_schema_v7_vocab_multivertebrate_expression_and_insilico_filter(
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 9
+    assert manifest["schema_version"] == 10
     assert "fractionation" not in SAMPLES_SCHEMA.names
     assert "n_fractions" not in SAMPLES_SCHEMA.names
     assert {
@@ -3769,7 +3769,7 @@ def test_v2_schema_v8_chemistry_physics_splits_crystals_overlap_and_fbs(tmp_path
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 9
+    assert manifest["schema_version"] == 10
 
     rel = hitlist.open_release(out_dir, verify_hashes=True)
     s_df = rel.samples.to_pandas()
@@ -4129,6 +4129,298 @@ def test_v2_class2_stability_covariates_qc_and_biophysical_dm_pairs_1783(tmp_pat
                 "quantitative_value": 714.1,
                 "qualitative_measurement": "Positive",
             },
+            # 8. Modified vs unmodified chemical form (#1783): MUST NOT cross-pair!
+            {
+                "evidence_row_id": "dm_chem:unmod:no_dm",
+                "source": "pmc_open_stability",
+                "peptide": "PKYVKQNTLKLAT",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Influenza A virus",
+                "pmid": 99999902,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/99999902/",
+                "assay_iri": "",
+                "source_record_id": "dm_chem:unmod:no_dm",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": "Intrinsic half-life at pH 5.5, 37 °C, without HLA-DM.",
+                "response_measured": "half life",
+                "measurement_units": "h",
+                "measurement_inequality": "=",
+                "quantitative_value": 8.0,
+                "qualitative_measurement": "Positive",
+            },
+            {
+                "evidence_row_id": "dm_chem:unmod:plus_dm",
+                "source": "pmc_open_stability",
+                "peptide": "PKYVKQNTLKLAT",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Influenza A virus",
+                "pmid": 99999902,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/99999902/",
+                "assay_iri": "",
+                "source_record_id": "dm_chem:unmod:plus_dm",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": "Half-life at pH 5.5, 37 °C, in the presence of 1 uM HLA-DM.",
+                "response_measured": "half life",
+                "measurement_units": "h",
+                "measurement_inequality": "=",
+                "quantitative_value": 2.0,
+                "qualitative_measurement": "Positive",
+            },
+            {
+                "evidence_row_id": "dm_chem:mod:plus_dm",
+                "source": "pmc_open_stability",
+                "peptide": "PKYVKQNTLKLAT",
+                "peptide_modifications": "Oxidation@M1",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Influenza A virus",
+                "pmid": 99999902,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/99999902/",
+                "assay_iri": "",
+                "source_record_id": "dm_chem:mod:plus_dm",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": "Half-life at pH 5.5, 37 °C, in the presence of 1 uM HLA-DM.",
+                "response_measured": "half life",
+                "measurement_units": "h",
+                "measurement_inequality": "=",
+                "quantitative_value": 4.0,
+                "qualitative_measurement": "Positive",
+            },
+            # 9. Swapped exact values (A=8, B=2 -> +2.0) on IC50 +HLA-DM vs -HLA-DM
+            {
+                "evidence_row_id": "dm_ic50:no_dm",
+                "source": "pmc_open_stability",
+                "peptide": "GELIGILNAAKVPAD",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 99999903,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/99999903/",
+                "assay_iri": "",
+                "source_record_id": "dm_ic50:no_dm",
+                "assay_method": "purified MHC/competitive/fluorescence",
+                "assay_comments": "IC50 at pH 5.5, 37 °C, without HLA-DM.",
+                "response_measured": "half maximal inhibitory concentration (IC50)",
+                "measurement_units": "nM",
+                "measurement_inequality": "=",
+                "quantitative_value": 2.0,
+                "qualitative_measurement": "Positive",
+            },
+            {
+                "evidence_row_id": "dm_ic50:plus_dm",
+                "source": "pmc_open_stability",
+                "peptide": "GELIGILNAAKVPAD",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 99999903,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/99999903/",
+                "assay_iri": "",
+                "source_record_id": "dm_ic50:plus_dm",
+                "assay_method": "purified MHC/competitive/fluorescence",
+                "assay_comments": "IC50 at pH 5.5, 37 °C, in the presence of 1 uM HLA-DM.",
+                "response_measured": "half maximal inhibitory concentration (IC50)",
+                "measurement_units": "nM",
+                "measurement_inequality": "=",
+                "quantitative_value": 8.0,
+                "qualitative_measurement": "Positive",
+            },
+            # 10. One-sided censored ratios (left_censored + right_censored)
+            {
+                "evidence_row_id": "dm_censor_left:no_dm",
+                "source": "pmc_open_stability",
+                "peptide": "CENSORLEFTPEPTI",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 99999904,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/99999904/",
+                "assay_iri": "",
+                "source_record_id": "dm_censor_left:no_dm",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": "Intrinsic half-life at pH 5.5, 37 °C, without HLA-DM.",
+                "response_measured": "half life",
+                "measurement_units": "h",
+                "measurement_inequality": "=",
+                "quantitative_value": 8.0,
+                "qualitative_measurement": "Positive",
+            },
+            {
+                "evidence_row_id": "dm_censor_left:plus_dm",
+                "source": "pmc_open_stability",
+                "peptide": "CENSORLEFTPEPTI",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 99999904,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/99999904/",
+                "assay_iri": "",
+                "source_record_id": "dm_censor_left:plus_dm",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": "Half-life at pH 5.5, 37 °C, in the presence of 1 uM HLA-DM.",
+                "response_measured": "half life",
+                "measurement_units": "h",
+                "measurement_inequality": "<",
+                "quantitative_value": 2.0,
+                "qualitative_measurement": "Positive",
+            },
+            {
+                "evidence_row_id": "dm_censor_right:no_dm",
+                "source": "pmc_open_stability",
+                "peptide": "CENSORRIGHTPEPT",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 99999904,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/99999904/",
+                "assay_iri": "",
+                "source_record_id": "dm_censor_right:no_dm",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": "Intrinsic half-life at pH 5.5, 37 °C, without HLA-DM.",
+                "response_measured": "half life",
+                "measurement_units": "h",
+                "measurement_inequality": "=",
+                "quantitative_value": 2.0,
+                "qualitative_measurement": "Positive",
+            },
+            {
+                "evidence_row_id": "dm_censor_right:plus_dm",
+                "source": "pmc_open_stability",
+                "peptide": "CENSORRIGHTPEPT",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 99999904,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/99999904/",
+                "assay_iri": "",
+                "source_record_id": "dm_censor_right:plus_dm",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": "Half-life at pH 5.5, 37 °C, in the presence of 1 uM HLA-DM.",
+                "response_measured": "half life",
+                "measurement_units": "h",
+                "measurement_inequality": ">",
+                "quantitative_value": 8.0,
+                "qualitative_measurement": "Positive",
+            },
+            # 11. Ambiguous incompatible intrinsic controls (two distinct -DM values, no explicit link) -> skipped & counted!
+            {
+                "evidence_row_id": "ambig_ctrl_1",
+                "source": "pmc_open_stability",
+                "peptide": "AMBIGUOUSDMCTRL",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 99999905,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/99999905/",
+                "assay_iri": "",
+                "source_record_id": "ambig_ctrl_1",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": "Intrinsic half-life at pH 5.5, 37 °C, without HLA-DM.",
+                "response_measured": "half life",
+                "measurement_units": "h",
+                "measurement_inequality": "=",
+                "quantitative_value": 10.0,
+                "qualitative_measurement": "Positive",
+            },
+            {
+                "evidence_row_id": "ambig_ctrl_2",
+                "source": "pmc_open_stability",
+                "peptide": "AMBIGUOUSDMCTRL",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 99999905,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/99999905/",
+                "assay_iri": "",
+                "source_record_id": "ambig_ctrl_2",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": "Intrinsic half-life at pH 5.5, 37 °C, without HLA-DM.",
+                "response_measured": "half life",
+                "measurement_units": "h",
+                "measurement_inequality": "=",
+                "quantitative_value": 40.0,
+                "qualitative_measurement": "Positive",
+            },
+            {
+                "evidence_row_id": "ambig_plus_dm",
+                "source": "pmc_open_stability",
+                "peptide": "AMBIGUOUSDMCTRL",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-DRB1*01:01",
+                "mhc_restriction": "HLA-DRB1*01:01",
+                "reported_mhc_construct": "HLA-DRB1*01:01",
+                "is_mutant_mhc": False,
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 99999905,
+                "reference_iri": "https://pubmed.ncbi.nlm.nih.gov/99999905/",
+                "assay_iri": "",
+                "source_record_id": "ambig_plus_dm",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "assay_comments": "Half-life at pH 5.5, 37 °C, in the presence of 1 uM HLA-DM.",
+                "response_measured": "half life",
+                "measurement_units": "h",
+                "measurement_inequality": "=",
+                "quantitative_value": 5.0,
+                "qualitative_measurement": "Positive",
+            },
         ]
     ).to_parquet(bundle / "binding.parquet", index=False)
 
@@ -4179,10 +4471,15 @@ def test_v2_class2_stability_covariates_qc_and_biophysical_dm_pairs_1783(tmp_pat
     assert samps.loc[sid_yin_dm, "ph"] == pytest.approx(5.5)
 
     # Biophysical +HLA-DM / -HLA-DM pairs emitted cleanly under dm_editing_kinetics
-    # with explicit physical ratio units (so k_off, kd & t_half signs never mix with cellular MS)!
-    assert len(pairs) == 3
+    # with explicit physical ratio units (so k_off, kd, ic50 & t_half signs never mix with cellular MS)!
+    assert len(pairs) == 7
     assert set(pairs["comparison_type"]) == {"dm_editing_kinetics"}
     assert set(pairs["perturbation_target"]) == {"HLA-DM"}
+    # Ambiguous incompatible intrinsic controls skipped & counted cleanly (#1783)
+    assert "AMBIGUOUSDMCTRL" not in set(pairs["peptide"])
+    assert rel.manifest["paired_comparisons_summary"]["n_dm_skipped_ambiguous_controls"] == 1
+    assert rel.manifest["paired_comparisons_summary"]["n_dm_editing_kinetics_pairs"] == 7
+
     by_pep = pairs.set_index("peptide")
     assert by_pep.loc["ARHYGVNLNTLPLPNVDL", "condition_a"] == "plus_hla_dm_1uM"
     assert by_pep.loc["ARHYGVNLNTLPLPNVDL", "condition_b"] == "intrinsic_no_dm"
@@ -4201,6 +4498,81 @@ def test_v2_class2_stability_covariates_qc_and_biophysical_dm_pairs_1783(tmp_pat
     assert by_pep.loc["QNSLSTEWSPCSVT", "delta_value"] == pytest.approx(
         math.log2(714.1 / 504.23), rel=1e-4
     )
+
+    # Chemical identity respected: only unmodified PKYVKQNTLKLAT pairs (A=2, B=8 -> -2.0);
+    # modified Oxidation@M1 +DM row never cross-pairs with unmodified intrinsic control!
+    assert by_pep.loc["PKYVKQNTLKLAT", "peptide_proforma"] == "PKYVKQNTLKLAT"
+    assert by_pep.loc["PKYVKQNTLKLAT", "delta_value"] == pytest.approx(-2.0)
+    assert by_pep.loc["PKYVKQNTLKLAT", "fc_censor_status"] == "exact"
+
+    # Swapped exact values on IC50 pair: A=8, B=2 -> +2.0 under log2_ic50_ratio
+    assert by_pep.loc["GELIGILNAAKVPAD", "delta_unit"] == "log2_ic50_ratio"
+    assert by_pep.loc["GELIGILNAAKVPAD", "delta_value"] == pytest.approx(2.0)
+    assert by_pep.loc["GELIGILNAAKVPAD", "fc_censor_status"] == "exact"
+
+    # Censored one-sided ratios preserve exact censor direction
+    assert by_pep.loc["CENSORLEFTPEPTI", "fc_censor_status"] == "left_censored"
+    assert pd.isna(by_pep.loc["CENSORLEFTPEPTI", "delta_value"])
+    assert by_pep.loc["CENSORLEFTPEPTI", "target_log2_fc"] == pytest.approx(-2.0)
+    assert by_pep.loc["CENSORRIGHTPEPT", "fc_censor_status"] == "right_censored"
+    assert pd.isna(by_pep.loc["CENSORRIGHTPEPT", "delta_value"])
+    assert by_pep.loc["CENSORRIGHTPEPT", "target_log2_fc"] == pytest.approx(2.0)
+
+    # Both arm obs_ids resolve back to matching endpoints in pmhc_assays
+    pmhc_by_oid = rel.pmhc_assays().to_pandas().set_index("obs_id")
+    for _, prow in pairs.iterrows():
+        ep_a = pmhc_by_oid.loc[int(prow["obs_id_a"]), "endpoint"]
+        ep_b = pmhc_by_oid.loc[int(prow["obs_id_b"]), "endpoint"]
+        assert ep_a == ep_b
+        assert prow["delta_unit"] == f"log2_{ep_a}_ratio"
+
+    # Split/sample filter excludes a pair whenever either arm is outside requested sample_ids
+    only_a = rel.paired_comparisons(sample_ids=[int(by_pep.loc["PKYVKQNTLKLAT", "sample_id_a"])])
+    assert only_a.num_rows == 0
+    both_ab = rel.paired_comparisons(
+        sample_ids=[
+            int(by_pep.loc["PKYVKQNTLKLAT", "sample_id_a"]),
+            int(by_pep.loc["PKYVKQNTLKLAT", "sample_id_b"]),
+        ]
+    )
+    assert both_ab.num_rows == 1
+
+    # Reversing input row order produces deterministic identical paired comparisons!
+    bundle_rev = tmp_path / "bundle_1783_rev"
+    bundle_rev.mkdir()
+    orig_df = pd.read_parquet(bundle / "binding.parquet")
+    orig_df.iloc[::-1].reset_index(drop=True).to_parquet(
+        bundle_rev / "binding.parquet", index=False
+    )
+    out_rev = tmp_path / "rel_1783_rev"
+    build_v2_release(
+        out_rev,
+        bundle_dir=bundle_rev,
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    rel_rev = hitlist.open_release(out_rev, verify_hashes=True)
+    pairs_rev = rel_rev.paired_comparisons().to_pandas()
+    compare_cols = [
+        "comparison_type",
+        "peptide",
+        "peptide_proforma",
+        "condition_a",
+        "condition_b",
+        "value_a",
+        "value_b",
+        "delta_value",
+        "delta_unit",
+        "fc_censor_status",
+        "target_log2_fc",
+    ]
+    pd.testing.assert_frame_equal(
+        pairs[compare_cols].reset_index(drop=True),
+        pairs_rev[compare_cols].reset_index(drop=True),
+    )
+    assert rel_rev.manifest["paired_comparisons_summary"]["n_dm_skipped_ambiguous_controls"] == 1
 
 
 def test_v2_training_set_overlap_registry_parsers_and_decoy_exclusion(tmp_path: Path) -> None:
@@ -4364,7 +4736,7 @@ def test_v2_training_set_overlap_registry_parsers_and_decoy_exclusion(tmp_path: 
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 9
+    assert manifest["schema_version"] == 10
     tso_meta = manifest["training_set_overlap_sources"]
     assert tso_meta["netmhcpan_4_2"]["status"] == "loaded"
     assert tso_meta["netmhcpan_4_2"]["n_unique_peptides"] == 5
@@ -5924,3 +6296,515 @@ def test_training_set_overlap_handles_utf8_bom_csv_1813(tmp_path: Path) -> None:
         ["deeptap_2023"],
         ["deeptap_2023"],
     ]
+
+
+def test_v2_mixed_affinity_qualifier_provenance_and_ba_disposition_1814_1816(
+    tmp_path: Path,
+) -> None:
+    """#1814 & #1816: affinity_mixed routing, qualifier_provenance, and aggregate BA disposition."""
+    import io
+    import json
+    import math
+    import tarfile
+
+    from hitlist.binding_sources import (
+        NETMHCIIPAN43_BA_DATASET,
+        NETMHCIIPAN43_BA_PARTITION,
+        scan_netmhciipan43_ba_binding,
+    )
+
+    # 1. Build a compact synthetic NetMHCIIpan-4.3 archive covering:
+    #    - all 3 log50k regimes (0.0 >= 50000, 0.5 ~ 223.606798, 1.0 <= 1.0)
+    #    - many-to-one redirected records (2 archive lines -> 1 primary IEDB row)
+    #    - one-to-many redirected record (1 archive line -> 2 primary IEDB rows)
+    #    - withheld test-only record
+    #    - released + withheld dual-linked record (must report ONLY represented!)
+    #    - excluded non-peptide record
+    #    - unresolved allele record
+    c000_ba = "\n".join(
+        [
+            "FLOORCLAMPEDPEP 0.0 DRB1_0101 XXXXXXXXXXXX",  # line 1: direct floor clamp
+            "INTERIORVALUEPP 0.5 DRB1_0101 XXXXXXXXXXXX",  # line 2: direct interior
+            "CEILINGCLAMPPEP 1.0 DRB1_0101 XXXXXXXXXXXX",  # line 3: direct ceiling clamp
+            "MANYTOONEPEPPAA 0.4 DRB1_0101 XXXXXXXXXXXX",  # line 4: many-to-one primary
+            "MANYTOONEPEPPAA 0.45 DRB1_0101 XXXXXXXXXXXX",  # line 5: many-to-one primary
+            "ONETOMANYPEPPBB 0.6 DRB1_0101 XXXXXXXXXXXX",  # line 6: one-to-many primary
+            "WITHHELDTESTPPP 0.5 DRB1_0101 XXXXXXXXXXXX",  # line 7: test-only withheld
+            "DUALLINKEDPEPPP 0.5 DRB1_0101 XXXXXXXXXXXX",  # line 8: train + test dual link
+            "EXCLNONPEPTIDEP 0.5 DRB1_0101 XXXXXXXXXXXX",  # line 9: excluded non-peptide
+            "UNRESOLVEDMHCPE 0.5 BOGUS_UNRESOLVED_MHC XXXXXXXXXXXX",  # line 10: failed allele
+        ]
+    ).encode("utf-8")
+    c001_ba = b"FOLDONEEXTRAROW 0.5 DRB1_0101 XXXXXXXXXXXX\n"  # fold 1 line 1
+
+    tar_path = tmp_path / "n43_1814_1816.tar.gz"
+    with tarfile.open(tar_path, "w:gz") as tf:
+        for name, payload in (
+            ("NetMHCIIpan_train/c000_ba", c000_ba),
+            ("NetMHCIIpan_train/c001_ba", c001_ba),
+        ):
+            info = tarfile.TarInfo(name=name)
+            info.size = len(payload)
+            tf.addfile(info, io.BytesIO(payload))
+
+    scanned = scan_netmhciipan43_ba_binding(tar_path, verify_pinned_digest=False)
+    assert len(scanned) == 11
+
+    # Direct rows retained for lines 1, 2, 3, 9 (marked non-peptide), 10 (unresolved), and fold1:1
+    direct_keep = scanned[
+        scanned["source_record_id"].isin(
+            {
+                "netmhciipan43_ba:c000_ba:line:1",
+                "netmhciipan43_ba:c000_ba:line:2",
+                "netmhciipan43_ba:c000_ba:line:3",
+                "netmhciipan43_ba:c000_ba:line:9",
+                "netmhciipan43_ba:c000_ba:line:10",
+                "netmhciipan43_ba:c001_ba:line:1",
+            }
+        )
+    ].copy()
+    direct_keep.loc[
+        direct_keep["source_record_id"] == "netmhciipan43_ba:c000_ba:line:9",
+        "is_non_peptide_ligand",
+    ] = True
+    # Force legacy assay_method on one row to verify collate never fabricates purified prep
+    direct_keep.loc[
+        direct_keep["source_record_id"] == "netmhciipan43_ba:c000_ba:line:1",
+        "assay_method",
+    ] = "purified MHC/mixed/affinity benchmark"
+
+    # Find deterministic PMIDs that land in train vs test under split_fractions=(0.5, 0.25, 0.25)
+    import hashlib
+
+    def _hash_split(ckey: str, seed_s: str, fracs: tuple[float, float, float]) -> str:
+        tf, vf, test_f = fracs
+        tot = tf + vf + test_f
+        u = int.from_bytes(hashlib.sha256(f"{seed_s}:{ckey}".encode()).digest()[:8], "big") / float(
+            1 << 64
+        )
+        return "train" if u < (tf / tot) else ("validation" if u < ((tf + vf) / tot) else "test")
+
+    seed_use = "seed-1816"
+    for cand_i in range(200):
+        cand_s = f"seed-1816-{cand_i}"
+        if _hash_split("pmid:37939175", cand_s, (0.5, 0.25, 0.25)) == "train":
+            seed_use = cand_s
+            break
+    train_pmid = next(
+        p
+        for p in range(100001, 100500)
+        if _hash_split(f"pmid:{p}", seed_use, (0.5, 0.25, 0.25)) == "train"
+    )
+    test_pmid = next(
+        p
+        for p in range(100001, 100500)
+        if _hash_split(f"pmid:{p}", seed_use, (0.5, 0.25, 0.25)) == "test"
+    )
+
+    def _iedb_row(
+        rec_id: str,
+        pep: str,
+        resp: str,
+        val: float,
+        ineq: str,
+        pmid: int,
+        n43_links: str = "",
+    ) -> dict[str, object]:
+        return {
+            "evidence_row_id": rec_id,
+            "source": "iedb",
+            "source_sha256": "",
+            "peptide": pep,
+            "peptide_modifications": "",
+            "mhc_allele_set": "HLA-DRB1*01:01",
+            "mhc_restriction": "HLA-DRB1*01:01",
+            "reported_mhc_construct": "HLA-DRB1*01:01",
+            "is_mutant_mhc": False,
+            "mhc_class": "II",
+            "mhc_species": "Homo sapiens",
+            "source_organism": "Homo sapiens",
+            "pmid": pmid,
+            "reference_iri": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
+            "assay_iri": f"http://www.iedb.org/assay/{rec_id}",
+            "source_record_id": rec_id,
+            "assay_method": "purified MHC/competitive/radioactivity",
+            "assay_comments": "",
+            "response_measured": resp,
+            "measurement_units": "nM",
+            "measurement_inequality": ineq,
+            "raw_qualifier": ineq,
+            "qualifier_provenance": "",
+            "censoring_evidence_status": "",
+            "quantitative_value": val,
+            "qualitative_measurement": "Positive",
+            "benchmark_partition": "",
+            "is_non_peptide_ligand": False,
+            "netmhciipan_cv_fold": pd.NA,
+            "netmhciipan43_source_records": n43_links,
+            "netmhciipan43_overlap_status": "confirmed_iedb_exact_match" if n43_links else "",
+        }
+
+    # Named assay controls (all 5) + redirected primary rows (many-to-one, one-to-many,
+    # duplicate link, withheld test-only, and dual train+test linked!)
+    primary_rows = pd.DataFrame(
+        [
+            # 5 named assay controls (including an IEDB primary with a DTU link keeping ic50!)
+            _iedb_row(
+                "iedb:ctrl_ic50_linked",
+                "MANYTOONEPEPPAA",
+                "half maximal inhibitory concentration (IC50)",
+                400.0,
+                "=",
+                train_pmid,
+                # Many-to-one + duplicate link!
+                "netmhciipan43_ba:c000_ba:line:4;netmhciipan43_ba:c000_ba:line:5;netmhciipan43_ba:c000_ba:line:4",
+            ),
+            _iedb_row(
+                "iedb:ctrl_ec50",
+                "NAMEDEC50PEPTID",
+                "half maximal effective concentration (EC50)",
+                150.0,
+                "=",
+                train_pmid,
+            ),
+            _iedb_row(
+                "iedb:ctrl_kd",
+                "NAMEDKDPEPTIDEA",
+                "dissociation constant KD",
+                80.0,
+                "=",
+                train_pmid,
+            ),
+            _iedb_row(
+                "iedb:ctrl_kd_ic50",
+                "NAMEDKDIC50PEPT",
+                "dissociation constant KD (~IC50)",
+                120.0,
+                "=",
+                train_pmid,
+            ),
+            _iedb_row(
+                "iedb:ctrl_kd_ec50",
+                "NAMEDKDEC50PEPT",
+                "dissociation constant KD (~EC50)",
+                200.0,
+                ">",
+                train_pmid,
+            ),
+            # One-to-many: line 6 redirected to TWO distinct primary IEDB rows
+            _iedb_row(
+                "iedb:one_to_many_1",
+                "ONETOMANYPEPPBB",
+                "half maximal inhibitory concentration (IC50)",
+                65.0,
+                "=",
+                train_pmid,
+                "netmhciipan43_ba:c000_ba:line:6",
+            ),
+            _iedb_row(
+                "iedb:one_to_many_2",
+                "ONETOMANYPEPPBB",
+                "dissociation constant KD",
+                70.0,
+                "=",
+                train_pmid,
+                "netmhciipan43_ba:c000_ba:line:6",
+            ),
+            # Withheld test-only row (line 7)
+            _iedb_row(
+                "iedb:withheld_test_only",
+                "WITHHELDTESTPPP",
+                "half maximal inhibitory concentration (IC50)",
+                223.6,
+                "=",
+                test_pmid,
+                "netmhciipan43_ba:c000_ba:line:7",
+            ),
+            # Dual-linked (line 8 in BOTH train and test -> MUST report represented only!)
+            _iedb_row(
+                "iedb:dual_train",
+                "DUALLINKEDPEPPP",
+                "half maximal inhibitory concentration (IC50)",
+                223.6,
+                "=",
+                train_pmid,
+                "netmhciipan43_ba:c000_ba:line:8",
+            ),
+            _iedb_row(
+                "iedb:dual_test",
+                "DUALLINKEDPEPPP",
+                "half maximal inhibitory concentration (IC50)",
+                225.0,
+                "=",
+                test_pmid,
+                "netmhciipan43_ba:c000_ba:line:8",
+            ),
+        ]
+    )
+
+    class _Cat1814(_FakeMhcCatalog):
+        def lookup(self, allele: str):  # type: ignore[override]
+            if "BOGUS" in allele:
+                return None
+            return super().lookup(allele)
+
+    combined = pd.concat([direct_keep, primary_rows], ignore_index=True)
+    bundle = tmp_path / "bundle_1814"
+    bundle.mkdir()
+    combined.to_parquet(bundle / "binding.parquet", index=False)
+
+    out_dir = tmp_path / "rel_1814"
+    manifest = build_v2_release(
+        out_dir,
+        bundle_dir=bundle,
+        netmhciipan43_tar_path=tar_path,
+        proteome_sources=[],
+        mhc_catalog=_Cat1814(),
+        split_fractions=(0.5, 0.25, 0.25),
+        seed=seed_use,
+        verify=True,
+        verbose=False,
+    )
+    rel = hitlist.open_release(out_dir, verify_hashes=True)
+    pmhc = rel.pmhc_assays().to_pandas().set_index("source_record_id")
+    samps = rel.samples.to_pandas().set_index("sample_id")
+
+    # #1814: All 3 NetMHCIIpan-4.3 BA regimes -> affinity_mixed + honest qualifier_provenance + unknown prep
+    assert pmhc.loc["netmhciipan43_ba:c000_ba:line:1", "endpoint"] == "affinity_mixed"
+    assert pmhc.loc["netmhciipan43_ba:c000_ba:line:1", "value"] == pytest.approx(50000.0)
+    assert pmhc.loc["netmhciipan43_ba:c000_ba:line:1", "qualifier"] == ">="
+    assert (
+        pmhc.loc["netmhciipan43_ba:c000_ba:line:1", "qualifier_provenance"]
+        == "log50k_floor_clamped_ge_50000nm"
+    )
+    assert pmhc.loc["netmhciipan43_ba:c000_ba:line:2", "endpoint"] == "affinity_mixed"
+    assert pmhc.loc["netmhciipan43_ba:c000_ba:line:2", "value"] == pytest.approx(
+        math.sqrt(50000.0), rel=1e-5
+    )
+    assert (
+        pmhc.loc["netmhciipan43_ba:c000_ba:line:2", "qualifier_provenance"]
+        == "source_transform_omits_operator"
+    )
+    assert pmhc.loc["netmhciipan43_ba:c000_ba:line:3", "endpoint"] == "affinity_mixed"
+    assert pmhc.loc["netmhciipan43_ba:c000_ba:line:3", "value"] == pytest.approx(1.0)
+    assert pmhc.loc["netmhciipan43_ba:c000_ba:line:3", "qualifier"] == "<="
+    assert (
+        pmhc.loc["netmhciipan43_ba:c000_ba:line:3", "qualifier_provenance"]
+        == "log50k_ceiling_clamped_le_1nm"
+    )
+
+    for rid in ("netmhciipan43_ba:c000_ba:line:1", "netmhciipan43_ba:c000_ba:line:2"):
+        sid = int(pmhc.loc[rid, "sample_id"])
+        assert samps.loc[sid, "assay_preparation"] == "unknown"
+        assert samps.loc[sid, "assay_mechanism"] == "unknown"
+        assert samps.loc[sid, "assay_detector"] == "unknown"
+        assert samps.loc[sid, "processing_pathway"] == "unknown"
+        assert samps.loc[sid, "benchmark_partition"] == NETMHCIIPAN43_BA_PARTITION
+
+    # All 5 named assay controls + DTU-linked primary IEDB row keep exact named endpoints!
+    assert pmhc.loc["iedb:ctrl_ic50_linked", "endpoint"] == "ic50"
+    assert pmhc.loc["iedb:ctrl_ic50_linked", "qualifier_provenance"] == "reported_exact"
+    assert pmhc.loc["iedb:ctrl_ec50", "endpoint"] == "ec50"
+    assert pmhc.loc["iedb:ctrl_kd", "endpoint"] == "kd"
+    assert pmhc.loc["iedb:ctrl_kd_ic50", "endpoint"] == "kd_ic50"
+    assert pmhc.loc["iedb:ctrl_kd_ec50", "endpoint"] == "kd_ec50"
+    assert pmhc.loc["iedb:ctrl_kd_ec50", "qualifier_provenance"] == "reported_inequality"
+
+    # #1816: Aggregate disposition accounts for all 11 input source records & 11 unique pairs!
+    disp_all = rel.binding_source_disposition()
+    assert disp_all["status"] == "available"
+    disp = rel.binding_source_disposition(NETMHCIIPAN43_BA_DATASET)
+    assert disp["status"] == "available"
+    assert disp["n_input_source_records"] == 11
+    assert disp["n_unique_input_pairs"] == 10  # lines 4 & 5 share (MANYTOONEPEPPAA, DRB1_0101)
+    assert disp["outcomes"] == {
+        "represented": 8,  # direct: 1,2,3,fold1:1 (4) + redirected: 4,5,6,8 (4)
+        "withheld": 1,  # line 7 only! (line 8 counted strictly as represented!)
+        "excluded": 1,  # line 9 (non_peptide_ligand)
+        "unresolved": 1,  # line 10 (failed_allele_resolution)
+    }
+    assert sum(disp["outcomes"].values()) == 11
+    assert disp["representation_breakdown"]["direct"] == 4
+    assert disp["representation_breakdown"]["redirected_primary"] == 4
+    assert disp["representation_breakdown"]["n_many_to_one_primary_rows"] == 1
+    assert disp["representation_breakdown"]["n_one_to_many_source_records"] == 2  # lines 6 & 8
+    assert disp["excluded_by_reason"] == {"non_peptide_ligand": 1}
+    assert disp["unresolved_by_reason"] == {"failed_allele_resolution": 1}
+    assert disp["reconciled"] is False
+
+    # Privacy guarantee: zero protected IDs, sequences, alleles, or values in public report!
+    disp_json = json.dumps(manifest["binding_source_disposition"])
+    for secret in ("WITHHELDTESTPPP", "iedb:withheld_test_only", "c000_ba:line:7", str(test_pmid)):
+        assert secret not in disp_json
+
+    # Reordering input rows preserves identical aggregate counts & primary measurements!
+    bundle_rev = tmp_path / "bundle_1814_rev"
+    bundle_rev.mkdir()
+    combined.iloc[::-1].reset_index(drop=True).to_parquet(
+        bundle_rev / "binding.parquet", index=False
+    )
+    out_rev = tmp_path / "rel_1814_rev"
+    build_v2_release(
+        out_rev,
+        bundle_dir=bundle_rev,
+        netmhciipan43_tar_path=tar_path,
+        proteome_sources=[],
+        mhc_catalog=_Cat1814(),
+        split_fractions=(0.5, 0.25, 0.25),
+        seed=seed_use,
+        verify=True,
+        verbose=False,
+    )
+    assert (
+        hitlist.open_release(out_rev).binding_source_disposition(NETMHCIIPAN43_BA_DATASET) == disp
+    )
+
+    # Deliberately dropping a source ID from binding.parquet MUST be caught as missing_from_export!
+    bundle_drop = tmp_path / "bundle_1814_drop"
+    bundle_drop.mkdir()
+    dropped = combined[combined["source_record_id"] != "netmhciipan43_ba:c001_ba:line:1"]
+    dropped.to_parquet(bundle_drop / "binding.parquet", index=False)
+    out_drop = tmp_path / "rel_1814_drop"
+    build_v2_release(
+        out_drop,
+        bundle_dir=bundle_drop,
+        netmhciipan43_tar_path=tar_path,
+        proteome_sources=[],
+        mhc_catalog=_Cat1814(),
+        split_fractions=(0.5, 0.25, 0.25),
+        seed=seed_use,
+        verify=True,
+        verbose=False,
+    )
+    disp_drop = hitlist.open_release(out_drop).binding_source_disposition(NETMHCIIPAN43_BA_DATASET)
+    assert disp_drop["reconciled"] is False
+    assert disp_drop["unresolved_by_reason"]["missing_from_export"] == 1
+    assert disp_drop["outcomes"]["unresolved"] == 2  # line 10 failed allele + fold1:1 dropped!
+
+
+def test_v2_el_reconciliation_multiallelic_and_split_protection_1815(tmp_path: Path) -> None:
+    """#1815: v2 release EL reconciliation honors open-split boundary, multi-allelic bags & zero exclusion."""
+    import hashlib
+    import io
+    import tarfile
+
+    from hitlist.binding_sources import reconcile_netmhciipan43_el_with_corpus
+
+    def _hash_split(ckey: str, seed_s: str, fracs: tuple[float, float, float]) -> str:
+        tf, vf, test_f = fracs
+        tot = tf + vf + test_f
+        u = int.from_bytes(hashlib.sha256(f"{seed_s}:{ckey}".encode()).digest()[:8], "big") / float(
+            1 << 64
+        )
+        return "train" if u < (tf / tot) else ("validation" if u < ((tf + vf) / tot) else "test")
+
+    train_pmid = 31611696  # Racle 2019
+    seed_use = "seed-1815"
+    for cand_i in range(200):
+        cand_s = f"seed-1815-{cand_i}"
+        if (
+            _hash_split(f"pmid:{train_pmid}", cand_s, (0.5, 0.25, 0.25)) == "train"
+            and _hash_split("pmid:35154160", cand_s, (0.5, 0.25, 0.25)) == "validation"
+            and _hash_split("pmid:28467828", cand_s, (0.5, 0.25, 0.25)) == "test"
+        ):
+            seed_use = cand_s
+            break
+
+    bundle = tmp_path / "bundle_el_v2"
+    bundle.mkdir()
+    pd.DataFrame(
+        [
+            # Already present in train (Racle primary)
+            {
+                "sample_key": "racle_train_s1",
+                "pmid": train_pmid,
+                "mhc_allele_set": "HLA-DRB1*01:01;HLA-DRB1*15:01",
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "species": "Homo sapiens",
+            },
+            # Legitimate new observation in validation (Saghar primary)
+            {
+                "sample_key": "saghar_val_s1",
+                "pmid": 35154160,
+                "mhc_allele_set": "HLA-DQA1*01:02/DQB1*06:02",
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "species": "Homo sapiens",
+            },
+            # Sealed TEST observation (Ooi) — MUST NEVER match in EL reconciliation!
+            {
+                "sample_key": "ooi_test_s1",
+                "pmid": 28467828,
+                "mhc_allele_set": "HLA-DRB1*15:01",
+                "mhc_class": "II",
+                "mhc_species": "Homo sapiens",
+                "species": "Homo sapiens",
+            },
+        ]
+    ).to_parquet(bundle / "samples.parquet", index=False)
+    pd.DataFrame(
+        [
+            {"sample_key": "racle_train_s1", "peptide": "TRAINRACLEPEPTI", "pmid": train_pmid},
+            {"sample_key": "saghar_val_s1", "peptide": "VALSAGHARPEPTID", "pmid": 35154160},
+            {"sample_key": "ooi_test_s1", "peptide": "TESTSEALEDPEPTI", "pmid": 28467828},
+        ]
+    ).to_parquet(bundle / "mhc_ligand_ms_observations.parquet", index=False)
+
+    rel_dir = tmp_path / "rel_el_v2"
+    build_v2_release(
+        rel_dir,
+        bundle_dir=bundle,
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        split_fractions=(0.5, 0.25, 0.25),
+        seed=seed_use,
+        verify=True,
+        verbose=False,
+    )
+
+    tar_path = tmp_path / "el_v2.tar.gz"
+    with tarfile.open(tar_path, "w:gz") as tf:
+        for name, payload in (
+            (
+                "NetMHCIIpan_train/allelelist",
+                (
+                    b"Racle_S1 DRB1_0101,DRB1_1501\n"
+                    b"Saghar_9090_DQ HLA-DQA10102-DQB10602\n"
+                    b"Ooi__DR15_mouse DRB1_1501,DRB5_0101\n"
+                ),
+            ),
+            (
+                "NetMHCIIpan_train/c000_el",
+                (
+                    b"TRAINRACLEPEPTI 1 Racle_S1\n"
+                    b"VALSAGHARPEPTID 1 Saghar_9090_DQ\n"
+                    b"TESTSEALEDPEPTI 1 Ooi__DR15_mouse\n"
+                    b"UNMAPPEDTOKPEPP 1 UnmappedCohort_1\n"
+                    b"ARCHIVEZERONEGG 0 Racle_S1\n"
+                ),
+            ),
+        ):
+            info = tarfile.TarInfo(name=name)
+            info.size = len(payload)
+            tf.addfile(info, io.BytesIO(payload))
+
+    rep1 = reconcile_netmhciipan43_el_with_corpus(
+        tar_path, release_dir=rel_dir, verify_pinned_digest=False
+    )
+    rep2 = reconcile_netmhciipan43_el_with_corpus(
+        tar_path, release_dir=rel_dir, verify_pinned_digest=False
+    )
+    assert rep1 == rep2  # idempotent & deterministic
+    assert rep1["n_positive_rows"] == 4
+    assert rep1["n_zero_rows_excluded"] == 1
+    assert rep1["protected_splits_excluded"] == ["test"]
+    assert rep1["by_status"]["confirmed_primary_measurement"]["n_positive_rows"] == 2
+    # Sealed test peptide MUST remain unresolved_source_gap (NEVER matched from split=='test'!)
+    assert rep1["by_status"]["unresolved_source_gap"]["n_positive_rows"] == 1
+    assert rep1["by_status"]["ambiguous_sample_token"]["n_positive_rows"] == 1
+    assert rep1["by_sample_token"]["Racle_S1"]["alleles"] == ["DRB1_0101", "DRB1_1501"]
+    assert rep1["by_sample_token"]["Racle_S1"]["is_multiallelic"] is True
+    # Zero archive negatives ever entered the release
+    rel = hitlist.open_release(rel_dir)
+    assert "ARCHIVEZERONEGG" not in set(rel.mhc_ms_peptides().column("peptide").to_pylist())

@@ -1,0 +1,207 @@
+# Reviewed sample-token crosswalk for the 5 public NetMHCIIpan-4.3 EL folds
+# (c000_el..c004_el, 237 sample tokens across 20 published cohorts; #1815, #986).
+#
+# Purpose: maps public DTU EL sample-token prefixes/tokens to their primary
+# publication, host species, expected primary-source ingestion status, and
+# reconciliation notes without bundling or redistributing DTU sequences/labels.
+# Multi-allelic bags from ``NetMHCIIpan_train/allelelist`` are always preserved
+# intact and never collapsed to guessed single alleles.
+
+schema_version: 1
+revision: netmhciipan43_el_crosswalk_v1
+archive_dataset: netmhciipan43_ba
+archive_sha256: 876062f827777b8a4f12d16bd8ec3e3089e4c4672eb09a41c5010a015931f94f
+
+study_prefixes:
+  Racle:
+    study_label: "Racle 2019 (MixMHC2pred / Bassani-Sternberg lab HLA-II)"
+    primary_pmids: [31611696, 29242379]
+    host_species: "Homo sapiens"
+    corpus_status: "partial_primary_coverage"
+    gap_reason: >-
+      Shared Bassani-Sternberg lab B-LCL samples (CM467/CM647, CD165, RA957, PD42)
+      are ingested via Chong 2018 (PMID 29242379); Racle 2019 novel donor/tumor
+      Class II samples (PMID 31611696) are not yet deposited in IEDB.
+
+  PvanBalen:
+    study_label: "van Balen 2020 / 2022 (K562-HLA-DPB1 & B-LCL HLA-DP)"
+    primary_pmids: [32350084, 35251023]
+    host_species: "Homo sapiens"
+    corpus_status: "partial_primary_coverage"
+    gap_reason: >-
+      Majority of HLA-DP ligands (>96%) are ingested via IEDB PMIDs 32350084 and
+      35251023; residual unmatched peptides concentrate in K562-DPB1 monoallelic
+      transfectant arms (e.g. PvanBalen_DP_K562-DPB1_10:01..19:01) absent from IEDB.
+
+  Abelin:
+    study_label: "Abelin 2019 (MAPTAC monoallelic & tissue HLA-II)"
+    primary_pmids: [31495665]
+    host_species: "Homo sapiens"
+    corpus_status: "partial_primary_coverage"
+    gap_reason: >-
+      Curated Data S1B supplement covers 20 core MAPTAC Class II / +/-HLA-DM arms
+      and DR tissue groups; remaining MAPTAC alleles (including DQ/DP heterodimers
+      such as Abelin__MAPTAC_HLA_DQB10602_DQA10102) are genuine supplementary gaps.
+
+  Saghar:
+    study_label: "Kaabinejadian / Saghar 2022 (10IHW B-LCL HLA-DR & HLA-DQ)"
+    primary_pmids: [35154160]
+    host_species: "Homo sapiens"
+    corpus_status: "partial_primary_coverage"
+    gap_reason: >-
+      HLA-DR arms of 10IHW reference B-LCLs are ingested via IEDB PMID 35154160;
+      paired HLA-DQ arms (e.g. Saghar_9090_DQ, Saghar_9013_DQ) were not deposited
+      in IEDB and remain a primary-source supplement gap.
+
+  Fisch:
+    study_label: "Fisch 2021 (Bos taurus BoLA-DRB3 immunopeptidome)"
+    primary_pmids: [33789985]
+    host_species: "Bos taurus"
+    corpus_status: "complete_primary_coverage"
+    gap_reason: "Fully reconciled in IEDB PMID 33789985."
+
+  Khoda:
+    study_label: "Khodadoust 2017 (Mantle cell lymphoma HLA-DR)"
+    primary_pmids: [28297716]
+    host_species: "Homo sapiens"
+    corpus_status: "partial_primary_coverage"
+    gap_reason: >-
+      Mantle cell lymphoma patient/cell-line HLA-DR ligands (PMID 28297716);
+      partial overlap with other Class II cohorts while primary study is not
+      fully deposited as open IEDB MS elution.
+
+  Ooi:
+    study_label: "Ooi 2017 (HLA-DR1 / HLA-DR15 EBV-LCL & Tg mouse)"
+    primary_pmids: [28467828]
+    host_species: "Homo sapiens / Mus musculus (HLA-DR Tg)"
+    corpus_status: "partial_primary_coverage"
+    gap_reason: >-
+      IEDB PMID 28467828 deposited human IHW09004 (JESTHOM DR1) and IHW09013
+      (SCHU DR15/DR51) EBV-LCL arms, but omitted the humanized HLA-DR1/DR15
+      transgenic mouse splenocyte arms (Ooi__DR15_mouse, Ooi__DR1_mouse).
+
+  Bergseng:
+    study_label: "Bergseng 2015 (10IHW B-LCL HLA-DQ immunopeptidome)"
+    primary_pmids: [25502872]
+    host_species: "Homo sapiens"
+    corpus_status: "complete_primary_coverage"
+    gap_reason: "Fully reconciled in Bergseng 2015 primary supplement & IEDB PMID 25502872."
+
+  Ritz:
+    study_label: "Ritz 2018 (MAVER-1 & DOHH-2 HLA-DR/DQ)"
+    primary_pmids: [29314611]
+    host_species: "Homo sapiens"
+    corpus_status: "complete_primary_coverage"
+    gap_reason: "Fully reconciled in IEDB PMID 29314611."
+
+  Nelde:
+    study_label: "Nelde 2018 (CLL UPN1-3 HLA-DR)"
+    primary_pmids: [29632711]
+    host_species: "Homo sapiens"
+    corpus_status: "complete_primary_coverage"
+    gap_reason: "Fully reconciled in IEDB PMID 29632711."
+
+  Sofron:
+    study_label: "Sofron 2016 (Mouse A20, BALB/c, C57BL/6 H-2 Class II)"
+    primary_pmids: [26495903]
+    host_species: "Mus musculus"
+    corpus_status: "complete_primary_coverage"
+    gap_reason: "Fully reconciled in IEDB PMID 26495903."
+
+  Nanaware:
+    study_label: "Nanaware 2019 (Mouse H-2-IAb & HLA-DR1 Class II)"
+    primary_pmids: [30573663]
+    host_species: "Mus musculus / Homo sapiens"
+    corpus_status: "complete_primary_coverage"
+    gap_reason: "Fully reconciled in IEDB PMID 30573663."
+
+  HFX231:
+    study_label: "HFX231 Bos taurus BoLA-DRB3 (Babesia bovis / bovine Class II)"
+    primary_pmids: []
+    host_species: "Bos taurus"
+    corpus_status: "unresolved_source_gap"
+    gap_reason: >-
+      Bovine BoLA-DRB3*018:01/026:01 sample (HFX231_IPP_RP_BBOVIS) not yet
+      deposited in public IEDB; retained as unresolved source gap.
+
+  Wang:
+    study_label: "Wang 2017 (Human lung/rheumatoid arthritis HLA-DR)"
+    primary_pmids: [27726376]
+    host_species: "Homo sapiens"
+    corpus_status: "partial_primary_coverage"
+    gap_reason: "Near-complete coverage in IEDB PMID 27726376 (>95.8% matched)."
+
+  Scally:
+    study_label: "Scally 2013 (HLA-DRB1*04:01 / *04:02 / *04:04)"
+    primary_pmids: [24190431]
+    host_species: "Homo sapiens"
+    corpus_status: "partial_primary_coverage"
+    gap_reason: >-
+      Partial primary deposition in IEDB PMID 24190431; remaining peptides from
+      Scally 2013 supplemental HLA-DR4 elution tables not fully deposited in IEDB.
+
+  Clement:
+    study_label: "Clement 2016 (HLA-DRB1*01:01 immunopeptidome)"
+    primary_pmids: [26740625]
+    host_species: "Homo sapiens"
+    corpus_status: "complete_primary_coverage"
+    gap_reason: "Reconciled in IEDB PMID 26740625 (99.6% exact match)."
+
+  Ting:
+    study_label: "Ting 2018 (T2-DRB1*04:05 immunopeptidome)"
+    primary_pmids: [29317506]
+    host_species: "Homo sapiens"
+    corpus_status: "complete_primary_coverage"
+    gap_reason: "Fully reconciled in IEDB PMID 29317506."
+
+  Karuna:
+    study_label: "Karunakaran 2016 (Mouse H-2-IAb immunopeptidome)"
+    primary_pmids: [27802388]
+    host_species: "Mus musculus"
+    corpus_status: "complete_primary_coverage"
+    gap_reason: "Fully reconciled in IEDB PMID 27802388."
+
+  Benito:
+    study_label: "Alvaro-Benito 2018 (T2-HLA-DR3 immunopeptidome)"
+    primary_pmids: [29622726]
+    host_species: "Homo sapiens"
+    corpus_status: "partial_primary_coverage"
+    gap_reason: "T2-DR3 arm partially absent from open IEDB MS elution."
+
+  Heyder:
+    study_label: "Heyder 2016 (Sarcoidosis BAL & B-cell HLA-DR)"
+    primary_pmids: [27452731]
+    host_species: "Homo sapiens"
+    corpus_status: "complete_primary_coverage"
+    gap_reason: "Fully reconciled in IEDB PMID 27452731."
+
+token_overrides:
+  Ooi__DR15_mouse:
+    study_prefix: Ooi
+    primary_pmids: [28467828]
+    host_species: "Mus musculus"
+    mhc_species: "Homo sapiens"
+    is_chimeric_mhc_host: true
+    corpus_status: "unresolved_source_gap"
+    gap_reason: "Humanized HLA-DR15/DR51 transgenic mouse arm of Ooi 2017 (PMID 28467828) omitted from IEDB."
+  Ooi__DR1_mouse:
+    study_prefix: Ooi
+    primary_pmids: [28467828]
+    host_species: "Mus musculus"
+    mhc_species: "Homo sapiens"
+    is_chimeric_mhc_host: true
+    corpus_status: "unresolved_source_gap"
+    gap_reason: "Humanized HLA-DR1 transgenic mouse arm of Ooi 2017 (PMID 28467828) omitted from IEDB."
+  Saghar_9090_DQ:
+    study_prefix: Saghar
+    primary_pmids: [35154160]
+    host_species: "Homo sapiens"
+    cell_line: "AWELLS"
+    corpus_status: "unresolved_source_gap"
+    gap_reason: "IHW09090 (AWELLS) HLA-DQ IP arm of Kaabinejadian 2022 (PMID 35154160) omitted from IEDB."
+  Abelin__MAPTAC_HLA_DQB10602_DQA10102:
+    study_prefix: Abelin
+    primary_pmids: [31495665]
+    host_species: "Homo sapiens"
+    corpus_status: "unresolved_source_gap"
+    gap_reason: "MAPTAC HLA-DQA1*01:02/DQB1*06:02 arm of Abelin 2019 (PMID 31495665) not yet extracted into abelin_2019_maptac_class2.csv.gz."

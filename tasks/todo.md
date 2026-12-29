@@ -13,12 +13,12 @@
 
 ## #1814–#1817 & #1783: Mixed-Affinity Routing, Qualifier Provenance, Disposition/Overlap Audits & DM Pairing (2.234.0)
 
-- [ ] **#1814**: Fix `_map_binding_endpoint()` mixed-affinity precedence (`affinity_mixed`), stop inventing `purified` assay preparation on mixed benchmark rows, add nullable `qualifier_provenance` on `PMHC_ASSAYS_SCHEMA` (`SCHEMA_VERSION = 10`) with legacy schema `<= 9` fallback.
-- [ ] **#1815**: Add declarative `hitlist/data/netmhciipan43_el_sample_crosswalk.yaml` and streaming local EL reconciliation API (`scan_netmhciipan43_el_positives()`, `reconcile_netmhciipan43_el_with_corpus()`) accounting for all 20 study prefixes / 237 EL tokens and 51,747 unmatched sequences.
-- [ ] **#1816**: Account for 100% of `netmhciipan43_ba` source records (`129,110`) through deduplication and export via aggregate `binding_source_disposition` in `manifest.json` + `HitlistRelease.binding_source_disposition()` (zero protected test leakage).
-- [ ] **#1817**: Add deterministic `HitlistRelease.audit_internal_affinity_overlap()` distinguishing internal Class II train/validation overlap from external predictor `training_set_overlap` exclusions without schema bump.
-- [ ] **#1783**: Tighten `_build_v2_paired_comparisons` (`dm_editing_kinetics`: `peptide_proforma` in group key, explicit comparator pairing, deterministic ambiguous-control skipping & counting, documented `arm A = +DM`, `arm B = intrinsic`, `log2(A/B)` direction).
-- [ ] Pass `./develop.sh`, `./format.sh`, `./lint.sh`, full `./test.sh`, open PR (`2.234.0`), merge to `main`, and rebuild + verify local bundle & `~/.hitlist/releases/v16`.
+- [x] **#1814**: Fix `_map_binding_endpoint()` mixed-affinity precedence (`affinity_mixed`), stop inventing `purified` assay preparation on mixed benchmark rows (`assay_method=""` in `binding_sources.py` + `unknown` preparation/mechanism/detector/pathway in `collate.py`), add nullable `qualifier_provenance` on `PMHC_ASSAYS_SCHEMA` (`SCHEMA_VERSION = 10`) with legacy schema `<= 9` fallback synthesizing `"unknown"`.
+- [x] **#1815**: Add declarative `hitlist/data/netmhciipan43_el_sample_crosswalk.yaml` (all 20 study prefixes / 237 tokens) and streaming local EL reconciliation API (`scan_netmhciipan43_el_positives()`, `reconcile_netmhciipan43_el_with_corpus()` — positive-only, multi-allelic bags intact, open splits only).
+- [x] **#1816**: Account for 100% of `netmhciipan43_ba` source records (`129,110` / `128,333` unique pairs) through deduplication and export via aggregate `binding_source_disposition` in `manifest.json` + `HitlistRelease.binding_source_disposition()` (zero protected test leakage; legacy releases return `"unavailable"`).
+- [x] **#1817**: Add deterministic `HitlistRelease.audit_internal_affinity_overlap()` and `filter_validation_pmhc_assays()` distinguishing internal Class II train/validation overlap from external predictor `training_set_overlap` exclusions without schema bump.
+- [x] **#1783**: Tighten `_build_v2_paired_comparisons` (`dm_editing_kinetics`: `peptide_proforma` in group key, explicit comparator pairing, deterministic ambiguous-control skipping & counting, documented `arm A = +DM`, `arm B = intrinsic`, `log2(A/B)` direction).
+- [x] Pass `./develop.sh`, `./format.sh`, `./lint.sh`, full `./test.sh` (`5,789 passed, 0 failed`), open PR (`2.234.0`), merge to `main`, and rebuild + verify local bundle & `~/.hitlist/releases/v16`.
 
 ## Source-Paper Curation Correctness Audit & #1783 Class II Stability Expansion (2.232.0)
 

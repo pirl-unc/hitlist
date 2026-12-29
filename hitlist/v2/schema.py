@@ -48,7 +48,7 @@ import pyarrow.parquet as pq
 pc: Any = _pa_compute
 
 FORMAT_NAME: str = "hitlist-release-v2"
-SCHEMA_VERSION: int = 9
+SCHEMA_VERSION: int = 10
 
 _BASE_DIMENSION_TABLES_V1_TO_V7: tuple[str, ...] = (
     "mhc.parquet",
@@ -629,6 +629,14 @@ HUMAN_ONLY_EXPRESSION_BACKENDS: frozenset[str] = frozenset(
     }
 )
 
+#: Canonical ``paired_comparisons.comparison_type`` values (#1783, #1786).
+#:
+#: Note on ``dm_editing_kinetics`` (direct biophysical pMHC +HLA-DM vs intrinsic
+#: -HLA-DM kinetic/affinity ratios, #1783):
+#: - Arm A (``sample_id_a``, ``obs_id_a``, ``value_a``) is always ``+HLA-DM``.
+#: - Arm B (``sample_id_b``, ``obs_id_b``, ``value_b``) is always intrinsic (``-HLA-DM``).
+#: - ``delta_value`` and ``target_log2_fc`` report ``log2(value_a / value_b)`` under
+#:   ``delta_unit = f"log2_{endpoint}_ratio"`` (e.g. ``A=2, B=8 -> -2.0``; ``A=8, B=2 -> +2.0``).
 COMPARISON_TYPE_VALUES: frozenset[str] = frozenset(
     {
         "apc_perturbation",
@@ -832,6 +840,22 @@ MS_PEPTIDES_SCHEMA: pa.Schema = pa.schema(
     ]
 )
 
+#: Canonical ``pmhc_assays.qualifier_provenance`` labels (#1814, SCHEMA_VERSION = 10).
+#: Distinguishes genuinely reported exact/inequality operators from source-transform
+#: clamps and omitted interior operators (e.g. NetMHCIIpan-4.3 log50k back-transform).
+QUALIFIER_PROVENANCE_VALUES: frozenset[str] = frozenset(
+    {
+        "reported_exact",
+        "reported_inequality",
+        "reported_in_source_table",
+        "unreported_in_source_table",
+        "source_transform_omits_operator",
+        "log50k_floor_clamped_ge_50000nm",
+        "log50k_ceiling_clamped_le_1nm",
+        "unknown",
+    }
+)
+
 PMHC_ASSAYS_SCHEMA: pa.Schema = pa.schema(
     [
         *_COMMON_OBS_FIELDS,
@@ -842,6 +866,7 @@ PMHC_ASSAYS_SCHEMA: pa.Schema = pa.schema(
         pa.field("is_below_lod", pa.bool_(), nullable=False),
         pa.field("lod_value", pa.float64(), nullable=True),
         pa.field("unit_review_status", pa.string(), nullable=False),
+        pa.field("qualifier_provenance", pa.string(), nullable=True),
     ]
 )
 

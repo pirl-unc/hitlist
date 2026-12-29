@@ -22,8 +22,13 @@ from hitlist.binding_sources import (
     NETMHCIIPAN43_BA_PARTITION,
     NETMHCIIPAN43_BA_PROVENANCE_COLUMNS,
     deduplicate_netmhciipan43_ba_against_binding,
+    load_netmhciipan43_el_crosswalk,
     netmhciipan43_ba_source_contract,
+    reconcile_netmhciipan43_el_with_corpus,
+    resolve_netmhciipan43_el_token,
+    scan_netmhciipan43_ba_archive_index,
     scan_netmhciipan43_ba_binding,
+    scan_netmhciipan43_el_positives,
 )
 from hitlist.downloads import FETCHABLE_DATASETS
 from hitlist.model_training import prepare_affinity_training_data, qualify_binding_measurements
@@ -97,6 +102,8 @@ def test_netmhciipan43_ba_scan_dedup_and_benchmark_exclusion(tmp_path: Path) -> 
     assert (scanned["benchmark_partition"] == NETMHCIIPAN43_BA_PARTITION).all()
     assert (scanned["mhc_class"] == "II").all()
     assert (scanned["qualitative_measurement"] == "").all()
+    # #1814: mixed compilation must NOT fabricate assay_method / preparation
+    assert (scanned["assay_method"] == "").all()
 
     by_pep = scanned.set_index("peptide")
     # y=0.0 -> >= 50000 nM floor clamp
@@ -366,3 +373,138 @@ def test_review_binding_censoring_detects_study_negative_max_decade_bins_and_ran
         q.loc[q["pmid"] == "30828331", "measurement_granularity_status"]
         == "binned_decade_scale_unreviewed"
     ).all()
+
+
+def test_netmhciipan43_el_scan_reconciliation_and_ba_archive_index_1815_1816(
+    tmp_path: Path,
+) -> None:
+    """#1815 & #1816: EL positive-only reconciliation (zeros excluded, multi-allelic intact) + BA index."""
+    # Synthetic archive with BA + 2 EL folds + allelelist:
+    # - positive repeated across c000_el & c001_el (Racle_S1)
+    # - generated negative zero row (MUST be counted in n_zero_rows_excluded, NEVER emitted!)
+    # - unknown sample token (UnknownLab_X -> ambiguous_sample_token)
+    # - I/L-only candidate (PEPTIDEI matches corpus PEPTIDEL -> il_collapsed_candidate)
+    # - same sequence in two different samples (Racle_S1 + Ooi__DR15_mouse)
+    # - multi-allelic bag in allelelist (DRB1_0101,DRB1_1501)
+    c000_ba = "\n".join(
+        [
+            "AAFNNAIKAGTGGAY 0.0 DRB1_0901 XXXXXXXXXXXX",
+            "APEVKYTVFETALKK 1.0 HLA-DQA10501-DQB10301 XXXXXXXXXXXX",
+            "KFTVFEAAFNKAIKE 0.5 HLA-DPA10103-DPB10401 XXXXXXXXXXXX",
+        ]
+    ).encode("utf-8")
+    c001_ba = b"AAFNNAIKAGTGGAY 0.0 DRB1_0901 XXXXXXXXXXXX\n"
+    allelelist = "\n".join(
+        [
+            "Racle_S1 DRB1_0101,DRB1_1501",
+            "Ooi__DR15_mouse DRB1_1501,DRB5_0101",
+            "Saghar_9090_DQ HLA-DQA10102-DQB10602",
+        ]
+    ).encode("utf-8")
+    c000_el = "\n".join(
+        [
+            "SHAREDEXACTPEPP 1 Racle_S1",
+            "SHAREDEXACTPEPP 1 Ooi__DR15_mouse",
+            "GENERATEDNEGATZ 0 Racle_S1",
+            "ILONLYCANDIDATI 1 Saghar_9090_DQ",
+            "UNKNOWNSAMPLEPP 1 UnknownLab_X",
+            "GENUINEGAPPEPTI 1 Ooi__DR15_mouse",
+        ]
+    ).encode("utf-8")
+    c001_el = "\n".join(
+        [
+            # Repeated positive across folds (raw=2, distinct pair=1)
+            "SHAREDEXACTPEPP 1 Racle_S1",
+            "ANOTHERZEROROWW 0 Saghar_9090_DQ",
+        ]
+    ).encode("utf-8")
+
+    tar_path = tmp_path / "synthetic_el_ba.tar.gz"
+    with tarfile.open(tar_path, "w:gz") as tf:
+        for name, payload in (
+            ("NetMHCIIpan_train/c000_ba", c000_ba),
+            ("NetMHCIIpan_train/c001_ba", c001_ba),
+            ("NetMHCIIpan_train/c000_el", c000_el),
+            ("NetMHCIIpan_train/c001_el", c001_el),
+            ("NetMHCIIpan_train/allelelist", allelelist),
+        ):
+            info = tarfile.TarInfo(name=name)
+            info.size = len(payload)
+            tf.addfile(info, io.BytesIO(payload))
+
+    # 1. Crosswalk YAML loads cleanly & covers all example tokens from #1815
+    cw = load_netmhciipan43_el_crosswalk()
+    assert cw["schema_version"] == 1
+    assert len(cw["study_prefixes"]) == 20
+    for example_tok in (
+        "Ooi__DR15_mouse",
+        "Ooi__DR1_mouse",
+        "PvanBalen_DP_K562-DPB1_15:01",
+        "Saghar_9090_DQ",
+        "Abelin__MAPTAC_HLA_DQB10602_DQA10102",
+    ):
+        resolved = resolve_netmhciipan43_el_token(example_tok, cw)
+        assert resolved["mapped"] is True
+
+    # 2. BA scanner & BA archive index remain completely untouched by EL members
+    ba_df = scan_netmhciipan43_ba_binding(tar_path, verify_pinned_digest=False)
+    assert len(ba_df) == 4
+    assert "SHAREDEXACTPEPP" not in set(ba_df["peptide"])
+    ba_idx = scan_netmhciipan43_ba_archive_index(tar_path, verify_pinned_digest=False)
+    assert ba_idx["n_input_source_records"] == 4
+    assert ba_idx["n_unique_input_pairs"] == 3
+    assert ba_idx["by_fold_count"] == {"0": 3, "1": 1}
+
+    # 3. EL positive scanner separates zeros & keeps multi-allelic bags intact
+    el_scan = scan_netmhciipan43_el_positives(tar_path, verify_pinned_digest=False)
+    assert el_scan["n_positive_rows"] == 6
+    assert el_scan["n_zero_rows_excluded"] == 2
+    assert el_scan["n_distinct_peptides"] == 4
+    assert el_scan["n_distinct_peptide_sample_pairs"] == 5
+    assert el_scan["allelelist"]["Racle_S1"] == ("DRB1_0101", "DRB1_1501")
+    assert "GENERATEDNEGATZ" not in {r[2] for r in el_scan["positive_rows"]}
+
+    # 4. Reconciliation against synthetic pre-split bundle (exact PMID match + I/L candidate + gap)
+    bundle = tmp_path / "bundle_el"
+    bundle.mkdir()
+    pd.DataFrame(
+        [
+            {"peptide": "SHAREDEXACTPEPP", "pmid": 31611696},  # matches Racle primary PMID!
+            {"peptide": "ILONLYCANDIDATL", "pmid": 35154160},  # differs only at I vs L!
+        ]
+    ).to_parquet(bundle / "mhc_ligand_ms_observations.parquet", index=False)
+
+    report = reconcile_netmhciipan43_el_with_corpus(
+        tar_path,
+        bundle_dir=bundle,
+        verify_pinned_digest=False,
+    )
+    assert report["all_positives_accounted_for"] is True
+    assert report["n_positive_rows"] == 6
+    assert report["n_zero_rows_excluded"] == 2
+    assert report["n_distinct_peptide_sample_pairs"] == 5
+    assert report["n_unmatched_exact_peptides"] == 3
+    assert report["n_unmatched_il_peptides"] == 2
+    assert report["by_status"]["confirmed_primary_measurement"] == {
+        "n_positive_rows": 2,  # repeated across c000_el + c001_el!
+        "n_distinct_peptide_sample_pairs": 1,
+    }
+    assert report["by_status"]["peptide_only_exact_candidate"] == {
+        "n_positive_rows": 1,  # same peptide in Ooi__DR15_mouse without Ooi PMID match
+        "n_distinct_peptide_sample_pairs": 1,
+    }
+    assert report["by_status"]["il_collapsed_candidate"] == {
+        "n_positive_rows": 1,
+        "n_distinct_peptide_sample_pairs": 1,
+    }
+    assert report["by_status"]["ambiguous_sample_token"] == {
+        "n_positive_rows": 1,
+        "n_distinct_peptide_sample_pairs": 1,
+    }
+    assert report["by_status"]["unresolved_source_gap"] == {
+        "n_positive_rows": 1,
+        "n_distinct_peptide_sample_pairs": 1,
+    }
+    assert report["by_sample_token"]["Racle_S1"]["is_multiallelic"] is True
+    assert report["by_sample_token"]["Racle_S1"]["n_coexpressed_alleles"] == 2
+    assert report["by_sample_token"]["Racle_S1"]["alleles"] == ["DRB1_0101", "DRB1_1501"]

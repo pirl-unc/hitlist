@@ -58,6 +58,11 @@ import pyarrow.parquet as pq
 from .. import dataset as _dataset
 from .. import downloads as _downloads
 from ..binding_assay_context import review_binding_targets, review_binding_units
+from ..binding_sources import (
+    NETMHCIIPAN43_BA_DATASET,
+    netmhciipan43_ba_source_contract,
+    scan_netmhciipan43_ba_archive_index,
+)
 from ..curation import (
     canonical_binomial_species,
     load_ms_acquisition,
@@ -431,6 +436,299 @@ class _PmhcContrastRow(NamedTuple):
     condition_label: str
     value: float
     qualifier: str
+    source_record_id: str = ""
+
+
+_N43_FOLD_RE = re.compile(r":c00(\d+)_ba:line:(\d+)$")
+
+
+class _BindingSourceLinkObs(NamedTuple):
+    obs_id: int
+    sample_id: int
+    is_direct: bool
+    mhc_resolved: bool
+    exclusion_reason: str
+    fold: int | None
+    pair_key: tuple[str, str]
+
+
+class _BindingSourceDispositionTracker:
+    """Aggregate public binding archive source-record disposition tracker (#1816).
+
+    Tracks every ``netmhciipan43_ba`` public source ID (both direct retained rows
+    and reverse-linked primary IEDB/CEDAR contributors via ``netmhciipan43_source_records``)
+    across ``_stream_binding_to_pmhc`` and partitions all input records into mutually
+    exclusive aggregate outcomes once sample splits are finalized, without ever
+    emitting protected test IDs, sequences, alleles, or labels.
+    """
+
+    def __init__(self) -> None:
+        self._links_by_rid: dict[str, list[_BindingSourceLinkObs]] = defaultdict(list)
+        self._primary_obs_rids: dict[int, set[str]] = defaultdict(set)
+        self._seen_sha256: set[str] = set()
+
+    @staticmethod
+    def _parse_fold(rid: str) -> int | None:
+        m = _N43_FOLD_RE.search(rid)
+        return int(m.group(1)) if m else None
+
+    def record_direct(
+        self,
+        *,
+        rid: str,
+        obs_id: int,
+        sample_id: int,
+        mhc_resolved: bool,
+        exclusion_reason: str,
+        fold: int | None,
+        pair_key: tuple[str, str],
+        source_sha256: str = "",
+    ) -> None:
+        tok = rid.strip()
+        if not tok:
+            return
+        if source_sha256:
+            self._seen_sha256.add(source_sha256)
+        self._links_by_rid[tok].append(
+            _BindingSourceLinkObs(
+                obs_id=obs_id,
+                sample_id=sample_id,
+                is_direct=True,
+                mhc_resolved=mhc_resolved,
+                exclusion_reason=exclusion_reason,
+                fold=fold if fold is not None else self._parse_fold(tok),
+                pair_key=pair_key,
+            )
+        )
+
+    def record_redirected(
+        self,
+        *,
+        raw_link_str: str,
+        obs_id: int,
+        sample_id: int,
+        mhc_resolved: bool,
+        exclusion_reason: str,
+        pair_key: tuple[str, str],
+    ) -> None:
+        if not raw_link_str:
+            return
+        unique_rids = list(dict.fromkeys(r.strip() for r in raw_link_str.split(";") if r.strip()))
+        for tok in unique_rids:
+            self._primary_obs_rids[obs_id].add(tok)
+            self._links_by_rid[tok].append(
+                _BindingSourceLinkObs(
+                    obs_id=obs_id,
+                    sample_id=sample_id,
+                    is_direct=False,
+                    mhc_resolved=mhc_resolved,
+                    exclusion_reason=exclusion_reason,
+                    fold=self._parse_fold(tok),
+                    pair_key=pair_key,
+                )
+            )
+
+    def has_observations(self) -> bool:
+        return bool(self._links_by_rid)
+
+    def finalize(
+        self,
+        samples_table: pa.Table,
+        *,
+        netmhciipan43_tar_path: Path | None = None,
+    ) -> dict[str, Any] | None:
+        if not self._links_by_rid and netmhciipan43_tar_path is None:
+            return None
+
+        sid_to_split: dict[int, str] = {}
+        if samples_table.num_rows > 0:
+            for sid, sp in zip(
+                samples_table.column("sample_id").to_pylist(),
+                samples_table.column("split").to_pylist(),
+                strict=True,
+            ):
+                sid_to_split[int(sid)] = str(sp or "")
+
+        contract = netmhciipan43_ba_source_contract()
+        archive_sha256 = sorted(self._seen_sha256)[0] if self._seen_sha256 else ""
+        pinned_verified = archive_sha256 == str(contract["sha256"]) if archive_sha256 else False
+        expected_records: dict[str, tuple[int | None, tuple[str, str]]] = {}
+
+        if netmhciipan43_tar_path is not None and netmhciipan43_tar_path.is_file():
+            idx = scan_netmhciipan43_ba_archive_index(
+                netmhciipan43_tar_path, verify_pinned_digest=False
+            )
+            archive_sha256 = str(idx["archive_sha256"])
+            pinned_verified = bool(idx["pinned_source_verified"])
+            for rid, (fold, pair_key) in idx["source_records"].items():
+                expected_records[rid] = (int(fold), pair_key)
+        elif pinned_verified:
+            for entry in contract["ba_members"]:
+                fold = int(entry["fold"])
+                base = Path(str(entry["member"])).name
+                n_lines = int(entry["n_lines"])
+                for ln in range(1, n_lines + 1):
+                    rid = f"{NETMHCIIPAN43_BA_DATASET}:{base}:line:{ln}"
+                    obs_list = self._links_by_rid.get(rid)
+                    pk = obs_list[0].pair_key if obs_list else ("", rid)
+                    expected_records[rid] = (fold, pk)
+
+        # Ensure any observed source record ID outside the expected archive is still audited.
+        for rid, obs_list in self._links_by_rid.items():
+            if rid not in expected_records:
+                expected_records[rid] = (obs_list[0].fold, obs_list[0].pair_key)
+
+        outcomes: dict[str, int] = {
+            "represented": 0,
+            "withheld": 0,
+            "excluded": 0,
+            "unresolved": 0,
+        }
+        rep_direct = 0
+        rep_redirected = 0
+        split_train = 0
+        split_val_only = 0
+        excluded_by_reason: dict[str, int] = defaultdict(int)
+        unresolved_by_reason: dict[str, int] = defaultdict(int)
+        by_fold: dict[str, dict[str, int]] = defaultdict(
+            lambda: {
+                "n_input_source_records": 0,
+                "represented": 0,
+                "represented_direct": 0,
+                "represented_redirected_primary": 0,
+                "withheld": 0,
+                "excluded": 0,
+                "unresolved": 0,
+            }
+        )
+        pair_outcomes: dict[tuple[str, str], str] = {}
+        _rank = {"represented": 3, "withheld": 2, "excluded": 1, "unresolved": 0}
+        n_one_to_many = 0
+
+        for rid in sorted(expected_records):
+            fold, pair_key = expected_records[rid]
+            fkey = str(fold) if fold is not None else "unknown"
+            by_fold[fkey]["n_input_source_records"] += 1
+
+            obs_list = self._links_by_rid.get(rid)
+            if not obs_list:
+                outcome = "unresolved"
+                outcomes["unresolved"] += 1
+                unresolved_by_reason["missing_from_export"] += 1
+                by_fold[fkey]["unresolved"] += 1
+            else:
+                if len({o.obs_id for o in obs_list}) > 1:
+                    n_one_to_many += 1
+                released_resolved = [
+                    o
+                    for o in obs_list
+                    if sid_to_split.get(o.sample_id, "") in {"train", "validation"}
+                    and o.mhc_resolved
+                    and not o.exclusion_reason
+                ]
+                if released_resolved:
+                    # Released representation always takes precedence without disclosing
+                    # whether the same source record also links to a protected split (#1816).
+                    outcome = "represented"
+                    outcomes["represented"] += 1
+                    by_fold[fkey]["represented"] += 1
+                    if any(o.is_direct for o in released_resolved):
+                        rep_direct += 1
+                        by_fold[fkey]["represented_direct"] += 1
+                    else:
+                        rep_redirected += 1
+                        by_fold[fkey]["represented_redirected_primary"] += 1
+                    if any(sid_to_split.get(o.sample_id, "") == "train" for o in released_resolved):
+                        split_train += 1
+                    else:
+                        split_val_only += 1
+                else:
+                    withheld_resolved = [
+                        o
+                        for o in obs_list
+                        if sid_to_split.get(o.sample_id, "") == "test"
+                        and o.mhc_resolved
+                        and not o.exclusion_reason
+                    ]
+                    if withheld_resolved:
+                        outcome = "withheld"
+                        outcomes["withheld"] += 1
+                        by_fold[fkey]["withheld"] += 1
+                    else:
+                        excl_reasons = sorted(
+                            {o.exclusion_reason for o in obs_list if o.exclusion_reason}
+                        )
+                        if excl_reasons:
+                            outcome = "excluded"
+                            outcomes["excluded"] += 1
+                            excluded_by_reason[excl_reasons[0]] += 1
+                            by_fold[fkey]["excluded"] += 1
+                        else:
+                            outcome = "unresolved"
+                            outcomes["unresolved"] += 1
+                            unresolved_by_reason["failed_allele_resolution"] += 1
+                            by_fold[fkey]["unresolved"] += 1
+
+            prev_pair_out = pair_outcomes.get(pair_key)
+            if prev_pair_out is None or _rank[outcome] > _rank[prev_pair_out]:
+                pair_outcomes[pair_key] = outcome
+
+        unique_pair_outcomes = {
+            "represented": sum(1 for v in pair_outcomes.values() if v == "represented"),
+            "withheld": sum(1 for v in pair_outcomes.values() if v == "withheld"),
+            "excluded": sum(1 for v in pair_outcomes.values() if v == "excluded"),
+            "unresolved": sum(1 for v in pair_outcomes.values() if v == "unresolved"),
+        }
+        n_many_to_one = sum(1 for rids in self._primary_obs_rids.values() if len(rids) > 1)
+
+        return {
+            "schema_version": 1,
+            "counting_rules": {
+                "unit": "public_source_record_id",
+                "mutually_exclusive_precedence": [
+                    "represented",
+                    "withheld",
+                    "excluded",
+                    "unresolved",
+                ],
+                "released_splits": ["train", "validation"],
+                "protected_splits": ["test"],
+                "deduplicated_redirected_policy": (
+                    "Public source records redirected to primary IEDB/CEDAR contributors "
+                    "are counted once under outcomes.represented (representation_breakdown."
+                    "redirected_primary) regardless of link multiplicity."
+                ),
+                "protected_privacy_policy": (
+                    "When a source record links to both released and protected rows, only the "
+                    "released representation is reported; no protected record IDs, sequences, "
+                    "alleles, or labels are emitted."
+                ),
+            },
+            "sources": {
+                NETMHCIIPAN43_BA_DATASET: {
+                    "input_sha256": archive_sha256,
+                    "pinned_source_verified": pinned_verified,
+                    "n_input_source_records": len(expected_records),
+                    "n_unique_input_pairs": len(pair_outcomes),
+                    "outcomes": outcomes,
+                    "representation_breakdown": {
+                        "direct": rep_direct,
+                        "redirected_primary": rep_redirected,
+                        "n_many_to_one_primary_rows": n_many_to_one,
+                        "n_one_to_many_source_records": n_one_to_many,
+                    },
+                    "released_split_breakdown": {
+                        "train": split_train,
+                        "validation_only": split_val_only,
+                    },
+                    "excluded_by_reason": dict(sorted(excluded_by_reason.items())),
+                    "unresolved_by_reason": dict(sorted(unresolved_by_reason.items())),
+                    "by_fold": {fk: dict(by_fold[fk]) for fk in sorted(by_fold)},
+                    "unique_pair_outcomes": unique_pair_outcomes,
+                    "reconciled": outcomes["unresolved"] == 0,
+                }
+            },
+        }
 
 
 _ContrastRecord = _QmsContrastRow | _PaContrastRow | _PmhcContrastRow
@@ -4395,6 +4693,13 @@ def _map_binding_endpoint(
             return _finish("k_off", quant_val, u, "verified")
         if "on rate" in rm or "association rate" in rm:
             return _finish("k_on", quant_val, u or "nM^-1s^-1", "verified")
+        # Mixed molar affinity benchmarks (#1814: e.g. NetMHCIIpan-4.3 BA / Kim 2014
+        # "molar binding affinity (mixed IC50/EC50/KD)") MUST precede substring checks
+        # for "ic50" and "kd" so mixed compilations are never misrouted to "kd_ic50".
+        # Matches the normalized response description (not source=="netmhciipan43_ba")
+        # so primary IEDB rows with DTU contributor links retain their exact IEDB assay.
+        if "molar binding affinity" in rm or "mixed ic50" in rm:
+            return _finish("affinity_mixed", quant_val, u or "nM", "verified")
         if "ic50" in rm and "kd" in rm:
             return _finish("kd_ic50", quant_val, u or "nM", "verified")
         if "ec50" in rm and "kd" in rm:
@@ -4405,7 +4710,7 @@ def _map_binding_endpoint(
             return _finish("ec50", quant_val, u or "nM", "verified")
         if "dissociation constant" in rm or "kd" in rm:
             return _finish("kd", quant_val, u or "nM", "verified")
-        if "molar binding affinity" in rm or source == "kim2014":
+        if source == "kim2014":
             return _finish("affinity_mixed", quant_val, u or "nM", "verified")
         norm_rm = re.sub(r"\s+", "_", rm) if rm else "binding_value"
         return _finish(norm_rm, quant_val, u, ("verified" if u else "unreviewed"))
@@ -4434,6 +4739,7 @@ def _stream_binding_to_pmhc(
     peptides_by_species: dict[str, set[str]],
     ptm_cache: dict[tuple[str, str], str],
     contrast_records: list[_ContrastRecord] | None = None,
+    disposition_tracker: _BindingSourceDispositionTracker | None = None,
 ) -> int:
     """Stream 100% of ``binding.parquet`` (affinity + qualitative binding + stability) into ``pmhc_assays``."""
     if not binding_path.is_file():
@@ -4458,6 +4764,7 @@ def _stream_binding_to_pmhc(
             "submission_id",
             "reference_year",
             "source",
+            "source_sha256",
             "provenance_id",
             "assay_iri",
             "source_record_id",
@@ -4468,11 +4775,16 @@ def _stream_binding_to_pmhc(
             "measurement_units",
             "measurement_inequality",
             "raw_qualifier",
+            "qualifier_provenance",
+            "censoring_evidence_status",
             "quantitative_value",
             "raw_stability_hours",
             "qualitative_measurement",
             "benchmark_partition",
             "is_non_peptide_ligand",
+            "netmhciipan_cv_fold",
+            "netmhciipan43_source_records",
+            "netmhciipan43_overlap_status",
         )
         if c in avail
     ]
@@ -4512,6 +4824,7 @@ def _stream_binding_to_pmhc(
             else [None] * n
         )
         srcs = _df_str_col(df, "source", "iedb")
+        src_shas = _df_str_col(df, "source_sha256")
         provs = _df_str_col(df, "provenance_id")
         iris = _df_str_col(df, "assay_iri")
         srecs = _df_str_col(df, "source_record_id")
@@ -4521,6 +4834,8 @@ def _stream_binding_to_pmhc(
         munits = _df_str_col(df, "measurement_units")
         ineqs = _df_str_col(df, "measurement_inequality")
         raw_quals = _df_str_col(df, "raw_qualifier")
+        qprovs_in = _df_str_col(df, "qualifier_provenance")
+        censor_evs_in = _df_str_col(df, "censoring_evidence_status")
         qvals = (
             [_opt_float(v) for v in df["quantitative_value"].tolist()]
             if "quantitative_value" in df.columns
@@ -4533,6 +4848,17 @@ def _stream_binding_to_pmhc(
         )
         quals = _df_str_col(df, "qualitative_measurement")
         bparts = _df_str_col(df, "benchmark_partition")
+        non_peps = (
+            df["is_non_peptide_ligand"].fillna(False).astype(bool).tolist()
+            if "is_non_peptide_ligand" in df.columns
+            else [False] * n
+        )
+        n43_folds = (
+            [_opt_int(v) for v in df["netmhciipan_cv_fold"].tolist()]
+            if "netmhciipan_cv_fold" in df.columns
+            else [None] * n
+        )
+        n43_links = _df_str_col(df, "netmhciipan43_source_records")
 
         # Biophysical covariate extraction (#1783): run full stability covariate + study
         # backfill on stability/kinetic rows, and strict no-default parsing on non-stability
@@ -4598,6 +4924,7 @@ def _stream_binding_to_pmhc(
         is_blods: list[bool] = []
         lod_vals: list[float | None] = []
         rev_stats: list[str] = []
+        qual_provs_out: list[str | None] = []
 
         for i in range(n):
             pep = peps[i]
@@ -4639,17 +4966,32 @@ def _stream_binding_to_pmhc(
             sid = samples.lookup(skey)
             if sid is None:
                 yr = years[i] or (pmid_to_year.get(pm) if pm is not None else None)
-                prep, mech, det = _parse_qual_binding_method(methods[i])
-                bind_prep = prep if prep in ASSAY_PREPARATION_VALUES else "unknown"
+                method_low = methods[i].lower()
+                is_mixed_benchmark = src in {NETMHCIIPAN43_BA_DATASET, "kim2014"} or (
+                    "mixed" in method_low and "benchmark" in method_low
+                )
+                if is_mixed_benchmark:
+                    # Mixed compilations (NetMHCIIpan-4.3 BA / Kim 2014) combine cellular
+                    # and purified IEDB assays without per-row method metadata (#1814):
+                    # never fabricate preparation, mechanism, or detector.
+                    bind_prep = "unknown"
+                    mech = "unknown"
+                    det = "unknown"
+                else:
+                    prep, mech, det = _parse_qual_binding_method(methods[i])
+                    bind_prep = prep if prep in ASSAY_PREPARATION_VALUES else "unknown"
                 if is_covalent_tether:
                     bind_pw = "covalent_sct_display"
                     bind_deliv = "single_chain_trimer"
                 elif bind_prep == "cellular":
                     bind_pw = "exogenous_peptide_loading"
                     bind_deliv = "exogenous_peptide"
-                else:
+                elif bind_prep in {"purified", "cell_free", "lysate"}:
                     bind_pw = "cell_free_pmhc_loading"
                     bind_deliv = "recombinant_pmhc"
+                else:
+                    bind_pw = "unknown"
+                    bind_deliv = ""
                 sid = samples.get_or_add(
                     skey,
                     study_id=f"pmid:{pm}" if pm is not None else f"pmhc:{src}",
@@ -4687,13 +5029,30 @@ def _stream_binding_to_pmhc(
             qual = ineqs[i] or raw_quals[i] or "="
             is_blod = qual in {">", ">=", "<", "<="} and val is not None
 
+            # Preserve honest qualifier provenance (#1814, SCHEMA_VERSION = 10):
+            # keep scanner-provided provenance (e.g. source_transform_omits_operator,
+            # log50k_floor_clamped_ge_50000nm, log50k_ceiling_clamped_le_1nm) intact
+            # rather than conflating omitted interior operators with reported "=".
+            raw_qprov = qprovs_in[i] or censor_evs_in[i]
+            if raw_qprov:
+                qprov_out: str | None = raw_qprov
+            elif ineqs[i] in {">", ">=", "<", "<="} or raw_quals[i] in {">", ">=", "<", "<="}:
+                qprov_out = "reported_inequality"
+            elif ineqs[i] == "=" or raw_quals[i] == "=":
+                qprov_out = "reported_exact"
+            elif val is not None and ep != "qualitative_binding":
+                qprov_out = "unreported_in_source_table"
+            else:
+                qprov_out = None
+
             oid = next(obs_counter)
             pf_seq = _resolve_proforma_cached(pep, mods[i], ptm_cache)
+            srec_id = srecs[i] or provs[i] or iris[i] or f"bind:{oid}"
             obs_ids.append(oid)
             sample_ids.append(sid)
             proformas.append(pf_seq)
             row_mhc_ids.append(mids)
-            src_rec_ids.append(srecs[i] or provs[i] or iris[i] or f"bind:{oid}")
+            src_rec_ids.append(srec_id)
             endpoints.append(ep)
             values.append(val)
             qualifiers.append(qual)
@@ -4701,7 +5060,38 @@ def _stream_binding_to_pmhc(
             is_blods.append(is_blod)
             lod_vals.append(val if is_blod else None)
             rev_stats.append(rev)
+            qual_provs_out.append(qprov_out)
             _record_peptide_species(peptides_by_species, pep, sorgs[i], samples.row(sid))
+
+            if disposition_tracker is not None:
+                excl_reason = ""
+                if non_peps[i]:
+                    excl_reason = "non_peptide_ligand"
+                elif not pep:
+                    excl_reason = "empty_peptide"
+                elif val is None:
+                    excl_reason = "missing_quantitative_value"
+                pair_k = (pep, constructs[i] or asets[i] or mrests[i])
+                if src == NETMHCIIPAN43_BA_DATASET:
+                    disposition_tracker.record_direct(
+                        rid=srecs[i] or n43_links[i] or srec_id,
+                        obs_id=oid,
+                        sample_id=sid,
+                        mhc_resolved=bool(mids),
+                        exclusion_reason=excl_reason,
+                        fold=n43_folds[i],
+                        pair_key=pair_k,
+                        source_sha256=src_shas[i],
+                    )
+                elif n43_links[i]:
+                    disposition_tracker.record_redirected(
+                        raw_link_str=n43_links[i],
+                        obs_id=oid,
+                        sample_id=sid,
+                        mhc_resolved=bool(mids),
+                        exclusion_reason=excl_reason,
+                        pair_key=pair_k,
+                    )
 
             if (
                 contrast_records is not None
@@ -4741,6 +5131,7 @@ def _stream_binding_to_pmhc(
                         condition_label=cond_lbl,
                         value=float(val),
                         qualifier=qual,
+                        source_record_id=srec_id,
                     )
                 )
 
@@ -4761,6 +5152,7 @@ def _stream_binding_to_pmhc(
                 pa.array(is_blods, type=pa.bool_()),
                 pa.array(lod_vals, type=pa.float64()),
                 pa.array(rev_stats, type=pa.string()),
+                pa.array(qual_provs_out, type=pa.string()),
             ],
             schema=PMHC_ASSAYS_SCHEMA,
         )
@@ -5210,6 +5602,14 @@ def _stream_processing_assays(
 
         if b_pmhc["obs_id"]:
             m = len(b_pmhc["obs_id"])
+            pmhc_qprovs = [
+                (
+                    "reported_inequality"
+                    if q in {">", ">=", "<", "<="}
+                    else ("reported_exact" if q == "=" else None)
+                )
+                for q in b_pmhc["qualifier"]
+            ]
             pmhc_writer.write(
                 pa.Table.from_arrays(
                     [
@@ -5228,6 +5628,7 @@ def _stream_processing_assays(
                         pa.array(b_pmhc["is_below_lod"], type=pa.bool_()),
                         pa.array(b_pmhc["lod_value"], type=pa.float64()),
                         pa.array(b_pmhc["unit_review_status"], type=pa.string()),
+                        pa.array(pmhc_qprovs, type=pa.string()),
                     ],
                     schema=PMHC_ASSAYS_SCHEMA,
                 )
@@ -6822,8 +7223,69 @@ def _stream_vdjdb_to_receptor(
 # ── Contrasts Builder (Integer FKs into ``samples`` and Observation Tables) ──
 
 
+def _dm_record_stem(source_record_id: str) -> str:
+    """Return structured stem before the trailing arm token when >=2 colons exist (#1783)."""
+    tok = source_record_id.strip()
+    if tok.count(":") >= 2:
+        return tok.rsplit(":", 1)[0]
+    return ""
+
+
+def _select_dm_intrinsic_control(
+    ra: _PmhcContrastRow,
+    minus_list: Sequence[_PmhcContrastRow],
+) -> tuple[_PmhcContrastRow | None, bool]:
+    """Deterministically match a ``+HLA-DM`` arm to its intrinsic ``-HLA-DM`` control (#1783).
+
+    Returns ``(control_row, is_ambiguous_skip)``. Priority order:
+    1. Explicit comparator-arm prefix link (``ra.source_record_id`` starts with
+       ``f"{rb.source_record_id}:"``).
+    2. Unique shared structured ``source_record_id`` stem (e.g. ``PMC4077652:T2:QNT5:*``).
+    3. Single unambiguous intrinsic control in the matching chemical/assay group.
+    4. Multiple intrinsic controls whose ``(value, qualifier)`` agree within ``1e-9``
+       relative tolerance (deterministic sorted first).
+    5. Multiple incompatible intrinsic controls -> skip & count as ambiguous rather
+       than silently picking an arbitrary control.
+    """
+    if not minus_list:
+        return None, False
+
+    if ra.source_record_id:
+        explicit_prefix = [
+            rb
+            for rb in minus_list
+            if rb.source_record_id and ra.source_record_id.startswith(f"{rb.source_record_id}:")
+        ]
+        if len(explicit_prefix) == 1:
+            return explicit_prefix[0], False
+
+        stem_a = _dm_record_stem(ra.source_record_id)
+        if stem_a:
+            stem_matches = [
+                rb
+                for rb in minus_list
+                if rb.source_record_id and _dm_record_stem(rb.source_record_id) == stem_a
+            ]
+            if len(stem_matches) == 1:
+                return stem_matches[0], False
+
+    if len(minus_list) == 1:
+        return minus_list[0], False
+
+    ref = minus_list[0]
+    if all(
+        rb.qualifier == ref.qualifier and math.isclose(rb.value, ref.value, rel_tol=1e-9)
+        for rb in minus_list[1:]
+    ):
+        return ref, False
+
+    return None, True
+
+
 def _build_v2_paired_comparisons(
     contrast_records: Sequence[_ContrastRecord],
+    *,
+    stats_out: dict[str, int] | None = None,
 ) -> pa.Table:
     if not contrast_records:
         return empty_table("paired_comparisons.parquet")
@@ -7039,9 +7501,13 @@ def _build_v2_paired_comparisons(
             cols["q_value"].append(r.q_value)
 
     # 3. Direct biophysical pMHC +HLA-DM vs -HLA-DM kinetic/affinity pairs (#1783).
+    # Direction convention: arm A = +HLA-DM, arm B = intrinsic (-HLA-DM),
+    # delta_value / target_log2_fc = log2(value_a / value_b).
+    n_dm_emitted = 0
+    n_dm_skipped_ambiguous = 0
     if pmhc_rows:
         pmhc_groups: dict[
-            tuple[str, tuple[int, ...], str, str, str, float | None, float | None],
+            tuple[str, tuple[int, ...], str, str, str, str, float | None, float | None],
             tuple[list[_PmhcContrastRow], list[_PmhcContrastRow]],
         ] = defaultdict(lambda: ([], []))
         for rec in pmhc_rows:
@@ -7049,6 +7515,7 @@ def _build_v2_paired_comparisons(
                 rec.study_key,
                 tuple(rec.mhc_ids),
                 rec.peptide,
+                rec.peptide_proforma,
                 rec.endpoint,
                 rec.unit,
                 rec.ph_round,
@@ -7060,6 +7527,9 @@ def _build_v2_paired_comparisons(
             else:
                 minus_list.append(rec)
 
+        def _row_sort_key(r: _PmhcContrastRow) -> tuple[str, str, float, str, int]:
+            return (r.source_record_id, r.condition_label, r.value, r.qualifier, r.obs_id)
+
         for gkey in sorted(
             pmhc_groups,
             key=lambda k: (
@@ -7068,15 +7538,22 @@ def _build_v2_paired_comparisons(
                 k[2],
                 k[3],
                 k[4],
-                k[5] if k[5] is not None else -1.0,
+                k[5],
                 k[6] if k[6] is not None else -1.0,
+                k[7] if k[7] is not None else -1.0,
             ),
         ):
             plus_list, minus_list = pmhc_groups[gkey]
             if not plus_list or not minus_list:
                 continue
-            rb = minus_list[0]
-            for ra in plus_list:
+            plus_sorted = sorted(plus_list, key=_row_sort_key)
+            minus_sorted = sorted(minus_list, key=_row_sort_key)
+            for ra in plus_sorted:
+                rb, is_ambig = _select_dm_intrinsic_control(ra, minus_sorted)
+                if is_ambig or rb is None:
+                    if is_ambig:
+                        n_dm_skipped_ambiguous += 1
+                    continue
                 qa = ra.qualifier
                 qb = rb.qualifier
                 l2 = float(math.log2(ra.value / rb.value))
@@ -7118,6 +7595,11 @@ def _build_v2_paired_comparisons(
                 cols["target_log2_fc"].append(target_fc)
                 cols["p_value"].append(None)
                 cols["q_value"].append(None)
+                n_dm_emitted += 1
+
+    if stats_out is not None:
+        stats_out["n_dm_editing_kinetics_pairs"] = n_dm_emitted
+        stats_out["n_dm_skipped_ambiguous_controls"] = n_dm_skipped_ambiguous
 
     if not cols["comparison_id"]:
         return empty_table("paired_comparisons.parquet")
@@ -7233,6 +7715,7 @@ def build_v2_release(
     training_set_overlaps: Mapping[str, Path | str] | None = None,
     hlapollo_path: Path | str | None = None,
     mhcprime_path: Path | str | None = None,
+    netmhciipan43_tar_path: Path | str | None = None,
     include_monomer_chemistry: bool = False,
     prospect_ptms_dir: Path | str | None = None,
     proteome_sources: Sequence[ProteomeSourceSpec] | None = None,
@@ -7310,6 +7793,12 @@ def build_v2_release(
             f"tcr germline catalog: {len(tcr_germline_catalog.species)} species loaded from "
             f"{tcr_germline_catalog.source_path.name}"
         )
+
+    resolved_n43_tar: Path | None = (
+        Path(netmhciipan43_tar_path) if netmhciipan43_tar_path is not None else None
+    )
+    if resolved_n43_tar is None and bundle_dir is None:
+        resolved_n43_tar = _registered_asset_path(NETMHCIIPAN43_BA_DATASET)
 
     resolved_pmid_years: Path | None = (
         Path(pmid_years_path) if pmid_years_path is not None else None
@@ -7545,6 +8034,7 @@ def build_v2_release(
         contrast_records: list[_ContrastRecord] = []
 
         ts = time.perf_counter()
+        disposition_tracker = _BindingSourceDispositionTracker()
         if resolved_bundle is not None:
             n_ms = _stream_bundle_mhc_ms(
                 ms_path=resolved_bundle / "mhc_ligand_ms_observations.parquet",
@@ -7580,6 +8070,7 @@ def build_v2_release(
                 peptides_by_species=peptides_by_species,
                 ptm_cache=ptm_cache,
                 contrast_records=contrast_records,
+                disposition_tracker=disposition_tracker,
             )
             _log(f"streamed binding/stability: {n_bind:,} rows")
         timings["bundle_facts_s"] = round(time.perf_counter() - ts, 2)
@@ -7667,12 +8158,17 @@ def build_v2_release(
 
         # 6. Build paired_comparisons.parquet with integer FKs into samples & observation tables.
         ts = time.perf_counter()
-        paired_comparisons_table = _build_v2_paired_comparisons(contrast_records)
+        paired_comp_stats: dict[str, int] = {}
+        paired_comparisons_table = _build_v2_paired_comparisons(
+            contrast_records, stats_out=paired_comp_stats
+        )
         contrast_records.clear()
         timings["paired_comparisons_s"] = round(time.perf_counter() - ts, 2)
         _log(
             f"paired_comparisons.parquet: {paired_comparisons_table.num_rows:,} pairs "
-            f"({timings['paired_comparisons_s']:.2f}s)"
+            f"(dm_kinetics={paired_comp_stats.get('n_dm_editing_kinetics_pairs', 0):,}, "
+            f"skipped_ambiguous_dm={paired_comp_stats.get('n_dm_skipped_ambiguous_controls', 0):,}, "
+            f"{timings['paired_comparisons_s']:.2f}s)"
         )
 
         # 7. Assign zero-leakage lineage-grouped splits across all samples.
@@ -7687,6 +8183,19 @@ def build_v2_release(
             valid_rna_profiles=valid_rna_profs,
             valid_bulk_profiles=valid_bulk_profs,
         )
+        binding_disposition_meta = disposition_tracker.finalize(
+            samples_table,
+            netmhciipan43_tar_path=resolved_n43_tar,
+        )
+        if binding_disposition_meta is not None:
+            n43_disp = binding_disposition_meta["sources"][NETMHCIIPAN43_BA_DATASET]
+            _log(
+                f"binding_source_disposition ({NETMHCIIPAN43_BA_DATASET}): "
+                f"input={n43_disp['n_input_source_records']:,} "
+                f"pairs={n43_disp['n_unique_input_pairs']:,} "
+                f"outcomes={n43_disp['outcomes']} "
+                f"reconciled={n43_disp['reconciled']}"
+            )
         timings["samples_splits_s"] = round(time.perf_counter() - ts, 2)
         _log(
             f"samples.parquet: {samples_table.num_rows:,} samples "
@@ -7899,6 +8408,10 @@ def build_v2_release(
             metadata["peptide_properties"] = {
                 k: v for k, v in peptide_prop_meta.items() if k != "out_path"
             }
+        if binding_disposition_meta is not None:
+            metadata["binding_source_disposition"] = binding_disposition_meta
+        if paired_comp_stats:
+            metadata["paired_comparisons_summary"] = paired_comp_stats
         manifest = write_release(
             output_dir,
             {
