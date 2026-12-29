@@ -5468,3 +5468,253 @@ def test_lannan_2025_monoallelic_hladr_parser_and_v2_integration(tmp_path: Path)
     assert len(dc_s) == 2
     assert set(dc_s["capture_clone"]) == {"L243", "Tu39"}
     assert set(dc_s["mhc_capture_locus"]) == {"HLA-DR", "HLA-II"}
+
+
+def test_ptm_monomer_chemistry_and_prospect_peptide_properties_1790(tmp_path: Path) -> None:
+    """#1790: monomer_chemistry.parquet + PROSPECT peptide_properties.parquet with ±PTM ΔiRT."""
+    import pyarrow as pa
+
+    from hitlist import downloads
+    from hitlist.v2 import (
+        build_monomer_chemistry_table,
+        build_v2_release,
+        normalize_prospect_proforma,
+        verify_release_dir,
+    )
+
+    # 1. Verify FETCHABLE_DATASETS pins all 4 CC-BY 4.0 PROSPECT PTMs iRT splits.
+    for key in (
+        "prospect_ptms_irt_train",
+        "prospect_ptms_irt_val",
+        "prospect_ptms_irt_test",
+        "prospect_ptms_irt_holdout",
+    ):
+        assert key in downloads.FETCHABLE_DATASETS
+        spec = downloads.FETCHABLE_DATASETS[key]
+        assert spec["min_size_bytes"] > 0
+        assert spec["expected_size"] > 0
+        assert len(spec["expected_sha256"]) == 64
+
+    # 2. Verify monomer_chemistry table has all 20 canonical AAs + 32 UniMod PTMs.
+    chem = build_monomer_chemistry_table()
+    assert chem.num_rows == 52
+    chem_df = chem.to_pandas().set_index("monomer_id")
+    assert sum(chem_df["kind"] == "amino_acid") == 20
+    assert sum(chem_df["kind"] == "ptm") == 32
+    assert bool(chem_df.loc["UNIMOD:737", "is_isotopic_label"]) is True
+    assert int(chem_df.loc["UNIMOD:737", "delta_c13"]) == 4
+    assert int(chem_df.loc["UNIMOD:737", "delta_n15"]) == 1
+    assert chem_df.loc["UNIMOD:737", "monoisotopic_mass_delta_da"] == pytest.approx(229.162932)
+    assert chem_df.loc["UNIMOD:21", "monoisotopic_mass_delta_da"] == pytest.approx(79.966331)
+    assert chem_df.loc["UNIMOD:312", "proforma_tag"] == "Cysteinyl"
+
+    # 3. Verify PROSPECT ProForma normalization (empty terminals, multi-mod sites, TMT vs bio PTM).
+    base, pf, unimods, is_tmt, has_bio = normalize_prospect_proforma(
+        "[UNIMOD:737]-GETASK[UNIMOD:737][UNIMOD:121]C[UNIMOD:4]R-[]"
+    )
+    assert base == "GETASKCR"
+    assert pf == "[UNIMOD:737]-GETASK[UNIMOD:737][UNIMOD:121]C[UNIMOD:4]R"
+    assert unimods == ["UNIMOD:121", "UNIMOD:4", "UNIMOD:737"]
+    assert is_tmt is True
+    assert has_bio is True
+
+    base2, pf2, unimods2, is_tmt2, has_bio2 = normalize_prospect_proforma(
+        "[]-GETASKC[UNIMOD:4]R-[]"
+    )
+    assert (base2, pf2, unimods2, is_tmt2, has_bio2) == (
+        "GETASKCR",
+        "GETASKC[UNIMOD:4]R",
+        ["UNIMOD:4"],
+        False,
+        False,
+    )
+
+    # 4. Synthetic PROSPECT Parquet splits (train, val, test, holdout) with TMT + LFQ ±PTM pairs.
+    pdir = tmp_path / "prospect_ptms"
+    pdir.mkdir()
+    pd.DataFrame(
+        [
+            # LFQ unmodified (two replicates: 40.0 and 42.0 -> median 41.0 -> deterministic first tie)
+            {
+                "raw_file": "r1.raw",
+                "scan_number": 10,
+                "modified_sequence": "[]-ALFPGKSR-[]",
+                "retention_time": 25.0,
+                "indexed_retention_time": 40.0,
+                "package": "TUM_first_pool_1",
+            },
+            {
+                "raw_file": "r2.raw",
+                "scan_number": 11,
+                "modified_sequence": "[]-ALFPGKSR-[]",
+                "retention_time": 25.5,
+                "indexed_retention_time": 42.0,
+                "package": "TUM_first_pool_1",
+            },
+            # LFQ Phospho-S modified (must match LFQ unmodified, ΔiRT = 48.0 - 40.0 = +8.0)
+            {
+                "raw_file": "r3.raw",
+                "scan_number": 12,
+                "modified_sequence": "[]-ALFPGKS[UNIMOD:21]R-[]",
+                "retention_time": 29.0,
+                "indexed_retention_time": 48.0,
+                "package": "TUM_mod_pS_1",
+            },
+            # TMT unmodified (iRT 65.0) & TMT Lys-acetylated (must match TMT, NOT LFQ!)
+            {
+                "raw_file": "r4.raw",
+                "scan_number": 13,
+                "modified_sequence": "[UNIMOD:737]-ALFPGK[UNIMOD:737]SR-[]",
+                "retention_time": 35.0,
+                "indexed_retention_time": 65.0,
+                "package": "TMT_TUM_first_pool",
+            },
+            {
+                "raw_file": "r5.raw",
+                "scan_number": 14,
+                "modified_sequence": "[UNIMOD:737]-ALFPGK[UNIMOD:1]SR-[]",
+                "retention_time": 37.5,
+                "indexed_retention_time": 70.5,
+                "package": "TMT_TUM_mod_acetylated",
+            },
+            # Unpaired modified peptide (no unmodified backbone in train -> matched_unmodified_obs_id=None)
+            {
+                "raw_file": "r6.raw",
+                "scan_number": 15,
+                "modified_sequence": "[]-VVVVVTS[UNIMOD:43]K-[]",
+                "retention_time": 20.0,
+                "indexed_retention_time": 30.0,
+                "package": "TUM_mod_OGlcNAc_1",
+            },
+        ]
+    ).to_parquet(pdir / "train.parquet", index=False)
+
+    pd.DataFrame(
+        [
+            {
+                "raw_file": "v1.raw",
+                "scan_number": 20,
+                "modified_sequence": "[]-GGGGRVKL-[]",
+                "retention_time": 18.0,
+                "indexed_retention_time": 22.0,
+                "package": "TUM_HLA_1",
+            },
+            {
+                "raw_file": "v2.raw",
+                "scan_number": 21,
+                "modified_sequence": "[]-GGGGR[UNIMOD:7]VKL-[]",
+                "retention_time": 22.0,
+                "indexed_retention_time": 31.5,
+                "package": "TUM_mod_citrullination_l",
+            },
+        ]
+    ).to_parquet(pdir / "val.parquet", index=False)
+
+    pd.DataFrame(
+        [
+            {
+                "raw_file": "h1.raw",
+                "scan_number": 30,
+                "modified_sequence": "[]-ALFPGK[UNIMOD:747]SR-[]",
+                "retention_time": 31.0,
+                "indexed_retention_time": 52.0,
+            },
+        ]
+    ).to_parquet(pdir / "holdout.parquet", index=False)
+
+    # 5. End-to-end build_v2_release with prospect_ptms_dir & strict verify_release_dir.
+    sources = _build_synthetic_sources(tmp_path)
+    out_dir = tmp_path / "rel_1790"
+    manifest = build_v2_release(
+        out_dir,
+        bundle_dir=sources["bundle_dir"],
+        quantitative_ms_path=sources["qms_path"],
+        processing_assays_path=sources["pa_path"],
+        tcell_path=sources["tcell_path"],
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        prospect_ptms_dir=pdir,
+        verify=True,
+        verbose=False,
+    )
+    assert manifest["monomer_chemistry"]["n_monomers"] == 52
+    assert manifest["peptide_properties"]["n_rows"] == 9
+    assert manifest["peptide_properties"]["n_paired_ptm_rows"] == 3
+
+    rel = hitlist.open_release(out_dir, verify_hashes=True)
+    assert rel.has_monomer_chemistry is True
+    assert rel.has_peptide_properties is True
+    assert rel.monomer_chemistry.num_rows == 52
+
+    all_pp = rel.peptide_properties().to_pandas()
+    assert len(all_pp) == 9
+
+    # Check LFQ vs TMT ΔiRT isolation
+    lfq_phos = all_pp[all_pp["peptide_proforma"] == "ALFPGKS[UNIMOD:21]R"].iloc[0]
+    assert lfq_phos["delta_vs_unmodified"] == pytest.approx(8.0)
+    assert bool(lfq_phos["is_tmt_labeled"]) is False
+
+    tmt_ac = all_pp[all_pp["peptide_proforma"] == "[UNIMOD:737]-ALFPGK[UNIMOD:1]SR"].iloc[0]
+    assert tmt_ac["delta_vs_unmodified"] == pytest.approx(5.5)
+    assert bool(tmt_ac["is_tmt_labeled"]) is True
+
+    # Holdout ALFPGK[UNIMOD:747]SR must NEVER link across splits to train ALFPGKSR!
+    ho_row = rel.peptide_properties(eval_regime="zero_shot_ptm_holdout").to_pandas()
+    assert len(ho_row) == 1
+    assert ho_row.iloc[0]["split"] == "test"
+    assert pd.isna(ho_row.iloc[0]["matched_unmodified_obs_id"])
+
+    # Predicate pushdown filters work cleanly
+    paired_no_tmt = rel.peptide_properties(paired_only=True, exclude_tmt=True).to_pandas()
+    assert set(paired_no_tmt["peptide_proforma"]) == {
+        "ALFPGKS[UNIMOD:21]R",
+        "GGGGR[UNIMOD:7]VKL",
+    }
+    cit_only = rel.peptide_properties(
+        unimod_id="UNIMOD:7", columns=["peptide", "delta_vs_unmodified"]
+    )
+    assert cit_only.num_rows == 1
+    assert cit_only.column("delta_vs_unmodified").to_pylist() == [pytest.approx(9.5)]
+
+    # 6. Negative verifier checks:
+    import json
+
+    orig_chem = rel.monomer_chemistry
+    orig_pp_schema = rel.peptide_properties().schema
+
+    def _sync_manifest_size(table_name: str) -> None:
+        m_path = out_dir / "manifest.json"
+        m = json.loads(m_path.read_text(encoding="utf-8"))
+        m["files"][table_name]["size_bytes"] = (out_dir / table_name).stat().st_size
+        m_path.write_text(json.dumps(m, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    # (a) Formula-mass tamper in monomer_chemistry.parquet fails verify_release_dir().
+    bad_chem = orig_chem.to_pandas()
+    bad_chem.loc[bad_chem["monomer_id"] == "UNIMOD:21", "monoisotopic_mass_delta_da"] = 999.0
+    pq.write_table(
+        pa.Table.from_pandas(bad_chem, schema=orig_chem.schema, preserve_index=False),
+        out_dir / "monomer_chemistry.parquet",
+        compression="zstd",
+    )
+    _sync_manifest_size("monomer_chemistry.parquet")
+    with pytest.raises(ValueError, match="disagrees with monoisotopic_mass_delta_da"):
+        verify_release_dir(out_dir, check_hashes=False, check_foreign_keys=True)
+    # Restore monomer_chemistry.parquet
+    pq.write_table(orig_chem, out_dir / "monomer_chemistry.parquet", compression="zstd")
+    _sync_manifest_size("monomer_chemistry.parquet")
+
+    # (b) Cross-split matched_unmodified_obs_id fails verify_release_dir().
+    bad_pp = all_pp.copy()
+    train_unmod_oid = int(all_pp[all_pp["peptide_proforma"] == "ALFPGKSR"].iloc[0]["obs_id"])
+    bad_pp.loc[bad_pp["eval_regime"] == "zero_shot_ptm_holdout", "matched_unmodified_obs_id"] = (
+        train_unmod_oid
+    )
+    bad_pp.loc[bad_pp["eval_regime"] == "zero_shot_ptm_holdout", "delta_vs_unmodified"] = 12.0
+    pq.write_table(
+        pa.Table.from_pandas(bad_pp, schema=orig_pp_schema, preserve_index=False),
+        out_dir / "peptide_properties.parquet",
+        compression="zstd",
+    )
+    _sync_manifest_size("peptide_properties.parquet")
+    with pytest.raises(ValueError, match="crosses split boundaries"):
+        verify_release_dir(out_dir, check_hashes=False, check_foreign_keys=True)

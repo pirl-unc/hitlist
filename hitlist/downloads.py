@@ -1110,6 +1110,47 @@ FETCHABLE_DATASETS: dict[str, dict[str, Any]] = {
         "expected_size": 20_593,
         "expected_sha256": "8ec7fb380a69ff23dcd03906ff151a0f80cace899bd5ab9da61368b611c7da22",
     },
+    # CC-BY 4.0 PROSPECT PTMs retention time splits (ProteomeTools / Wilhelmlab, #1790).
+    "prospect_ptms_irt_train": {
+        "url": "https://huggingface.co/datasets/Wilhelmlab/prospect-ptms-irt/resolve/main/data/train-00000-of-00001.parquet",
+        "filename": "peptide_properties/prospect_ptms_irt/train.parquet",
+        "description": "PROSPECT PTMs iRT training split (1,042,693 synthetic unmodified + PTM peptides; CC-BY 4.0)",
+        "usage": "Optional PTM-aware peptide_properties.parquet build (#1790).",
+        "terms": "https://huggingface.co/datasets/Wilhelmlab/prospect-ptms-irt",
+        "min_size_bytes": 50_000_000,
+        "expected_size": 65_970_287,
+        "expected_sha256": "44ffcb5e1e56663fa1685747802e7e82a686138791a994fbd2449d34890070a8",
+    },
+    "prospect_ptms_irt_val": {
+        "url": "https://huggingface.co/datasets/Wilhelmlab/prospect-ptms-irt/resolve/main/data/val-00000-of-00001.parquet",
+        "filename": "peptide_properties/prospect_ptms_irt/val.parquet",
+        "description": "PROSPECT PTMs iRT validation split (299,055 peptides; zero base-peptide overlap with train; CC-BY 4.0)",
+        "usage": "Optional PTM-aware peptide_properties.parquet build (#1790).",
+        "terms": "https://huggingface.co/datasets/Wilhelmlab/prospect-ptms-irt",
+        "min_size_bytes": 15_000_000,
+        "expected_size": 18_915_869,
+        "expected_sha256": "a496a071910442dd5cbd6c43c45e835944a3f1e30777de9fdc8f7c4ef2856f75",
+    },
+    "prospect_ptms_irt_test": {
+        "url": "https://huggingface.co/datasets/Wilhelmlab/prospect-ptms-irt/resolve/main/data/test-00000-of-00001.parquet",
+        "filename": "peptide_properties/prospect_ptms_irt/test.parquet",
+        "description": "PROSPECT PTMs iRT test split (148,195 peptides; zero base-peptide overlap with train/val; CC-BY 4.0)",
+        "usage": "Optional PTM-aware peptide_properties.parquet build (#1790).",
+        "terms": "https://huggingface.co/datasets/Wilhelmlab/prospect-ptms-irt",
+        "min_size_bytes": 8_000_000,
+        "expected_size": 9_372_349,
+        "expected_sha256": "0df513b42ef3c7e8ec2bc76b3637c0299d77826018d0399e2a1c331ee6cff12d",
+    },
+    "prospect_ptms_irt_holdout": {
+        "url": "https://huggingface.co/datasets/Wilhelmlab/prospect-ptms-irt/resolve/main/holdout/test-00000-of-00001.parquet",
+        "filename": "peptide_properties/prospect_ptms_irt/holdout.parquet",
+        "description": "PROSPECT PTMs iRT zero-shot rare-PTM holdout split (45,264 peptides across 12 unseen PTM chemistries; CC-BY 4.0)",
+        "usage": "Optional PTM-aware peptide_properties.parquet zero-shot PTM evaluation (#1790).",
+        "terms": "https://huggingface.co/datasets/Wilhelmlab/prospect-ptms-irt",
+        "min_size_bytes": 1_000_000,
+        "expected_size": 1_776_929,
+        "expected_sha256": "d7b420aab1ae7ea6f060c10559fd49e0ea169de14798b2bba8a7cfca399d7d05",
+    },
 }
 
 # Immutable files from doi:10.25452/figshare.plus.27993248.v1 (CC BY 4.0).

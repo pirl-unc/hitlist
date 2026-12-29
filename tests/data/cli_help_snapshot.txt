@@ -435,7 +435,8 @@ usage: hitlist build release [-h] --output-dir OUTPUT_DIR [--bundle-dir BUNDLE_D
                              [--tcell-path TCELL_PATH] [--vdjdb-path VDJDB_PATH]
                              [--tcr-germline-path TCR_GERMLINE_PATH]
                              [--pmid-years-path PMID_YEARS_PATH]
-                             [--training-set-overlap NAME=PATH]
+                             [--training-set-overlap NAME=PATH] [--include-monomer-chemistry]
+                             [--prospect-ptms-dir PROSPECT_PTMS_DIR]
                              [--ensembl-release ENSEMBL_RELEASE] [--max-workers MAX_WORKERS]
                              [--no-verify]
 
@@ -468,6 +469,12 @@ options:
                         Override or add an external predictor training-set archive for
                         training_set_overlap flagging (repeatable, e.g.
                         netmhcpan_4_2=/path/to/NetMHCpan_train.tar.gz)
+  --include-monomer-chemistry
+                        Write optional monomer_chemistry.parquet (20 AAs + 32 UniMod PTMs, #1790)
+  --prospect-ptms-dir PROSPECT_PTMS_DIR
+                        Directory containing fetched Wilhelmlab/prospect-ptms-irt Parquet splits
+                        to emit optional peptide_properties.parquet with matched ±PTM ΔiRT pairs
+                        (#1790)
   --ensembl-release ENSEMBL_RELEASE
                         Ensembl release(s) to include in content-deduplicated proteins.parquet
                         (repeatable; default: 112)

@@ -1,5 +1,16 @@
 # Active Hitlist Tasks
 
+## #1790 Phase 1: PTM Chemical Monomer Vocabulary & PROSPECT PTMs iRT Optional v2 Tables (2.229.0)
+
+- [x] **RDKit-verified chemical monomer & PTM vocabulary (`hitlist/data/monomer_chemistry.yaml`, `hitlist/v2/peptide_properties.py`)**:
+  - Curated all 20 canonical L-amino acids (residue atomic composition = free AA minus H₂O) + 32 verified UniMod PTM chemistries spanning 100% of `Wilhelmlab/prospect-ptms-irt` (22 UniMod codes) and Hitlist MHC open-cysteine/Trp/acylation/phosphorylation/glycosylation PTMs, including explicit `13C`/`15N` heavy-isotope counts on `TMT6plex`/`TMTpro`, physiological pH 7.4 charge shifts, canonical SMILES, and precomputed RDKit descriptors (Crippen LogP, TPSA, HBD, HBA, heavy atoms, rotatable bonds) with zero runtime RDKit dependency.
+- [x] **CC-BY 4.0 PROSPECT PTMs iRT registration & streaming builder (`hitlist/downloads.py`, `hitlist/v2/peptide_properties.py`)**:
+  - Registered all 4 SHA-256-pinned HuggingFace Parquet splits (`train` 1,042,693, `val` 299,055, `test` 148,195, `holdout` 45,264 = 1,535,207 rows) as non-bundled `FETCHABLE_DATASETS`.
+  - Implemented bounded-RAM streaming `build_peptide_properties_from_prospect()` stripping PROSPECT's empty `[]-`/`-[]` terminals, linking biological-PTM observations strictly within `(split, eval_regime, is_tmt_labeled, peptide)` to median-closest unmodified reference rows (`matched_unmodified_obs_id` + `delta_vs_unmodified` `ΔiRT`), and tagging the 12 unseen rare-PTM chemistries under `eval_regime="zero_shot_ptm_holdout"`.
+- [x] **Hitlist v2 optional star-schema integration & verifier guards (`hitlist/v2/schema.py`, `hitlist/v2/release.py`, `hitlist/v2/collate.py`, `hitlist/cli_build.py`)**:
+  - Added `monomer_chemistry.parquet` and `peptide_properties.parquet` to `OPTIONAL_TABLES` (preserving `SCHEMA_VERSION = 9` and 100% backward compatibility with lean MHC-only releases), added strict IUPAC formula-mass and within-split/same-TMT self-FK checks in `verify_release_dir()`, added `HitlistRelease.monomer_chemistry` + `HitlistRelease.peptide_properties()` predicate pushdown reader, and wired `--include-monomer-chemistry` / `--prospect-ptms-dir` into `hitlist build release`.
+- [x] **Regenerate CLI help snapshot, lint, full `./test.sh`, live 1.535M PROSPECT verification (`1,535,196` rows, `124,820` matched `±PTM` `ΔiRT` pairs, `45,253` zero-shot holdout rows in `16.97s`, `64.5 MB`), and PR (`2.229.0`)**.
+
 ## #1717 / #1716: Post-2024 Monoallelic HLA-DRB1 MS (MSV000094594), MOLT-4/ERAP2i Curation & Predictor Training-Set Overlaps (2.228.0)
 
 - [x] **Lannan & Siegel 2025 (`PMID 40830406`, `PMC12365056`, *Commun Biol* Aug 2025, `MSV000094594` CC0 1.0) monoallelic HLA-DRB1 & matched moDC MAPPs (`hitlist/data/quantitative_ms.yaml`, `hitlist/quantitative_ms.py`, `hitlist/data/ms_acquisition.yaml`, `hitlist/v2/vocab.py`)**:
