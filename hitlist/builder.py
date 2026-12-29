@@ -286,8 +286,12 @@ def _source_fingerprints(paths: dict[str, Path], *, fetch_missing_assets: bool =
     mp = manifest_path()
     if mp.exists():
         fp["supplementary_manifest"] = _content_fingerprint(mp)
-        # Also fingerprint each referenced CSV so edits invalidate cache
-        from .downloads import packaged_or_cached
+        # Also fingerprint each referenced CSV so edits invalidate cache.
+        # On a cold wheel build (fetch_missing_assets=True), ensure externalized
+        # supplementary CSVs are fetched before the pre-build fingerprint so
+        # scan_supplementary() does not materialize new files mid-build and
+        # trigger a pre/post fingerprint mismatch (#1803).
+        from .downloads import EXTERNAL_DATA_ASSETS, fetch_data_asset, packaged_or_cached
 
         supp_dir = mp.parent / "supplementary"
         for entry in load_supplementary_manifest():
@@ -295,9 +299,14 @@ def _source_fingerprints(paths: dict[str, Path], *, fetch_missing_assets: bool =
                 if not asset:
                     continue
                 fname = asset["file"]
-                csv_path = packaged_or_cached(supp_dir / fname, fname)
+                local_path = supp_dir / fname
+                csv_path = packaged_or_cached(local_path, fname)
+                if csv_path is None and fetch_missing_assets and fname in EXTERNAL_DATA_ASSETS:
+                    csv_path = fetch_data_asset(fname)
                 if csv_path is not None:
                     fp[f"supplementary_csv:{fname}"] = _content_fingerprint(csv_path)
+                elif fname in EXTERNAL_DATA_ASSETS:
+                    fp[f"supplementary_csv:{fname}"] = {"missing": True}
 
     from .binding_sources import CONTRACT_PATH as binding_sources_contract
 
@@ -2735,16 +2744,22 @@ def _fill_gene_names_via_ensembl(
             if nm:
                 id2name[i] = nm
 
+    n_need_rows = int(need.sum())
     if not id2name:
         if verbose:
-            print(f"  gene_name fill: no usable Ensembl release; {len(want):,} kept blank")
+            print(
+                f"  gene_name fill: no usable Ensembl release; "
+                f"{n_need_rows:,} rows ({len(want):,} distinct Ensembl IDs) kept blank"
+            )
         return df
     filled = gid[need].map(lambda g: id2name.get(g.split(".")[0], "") if isinstance(g, str) else "")
     df.loc[need, "gene_name"] = filled.to_numpy()
     if verbose:
+        n_filled_rows = int((filled != "").sum())
         print(
-            f"  Filled {int((filled != '').sum()):,}/{len(want):,} blank gene_names "
-            f"from Ensembl IDs (releases {','.join(map(str, releases))})"
+            f"  Filled {n_filled_rows:,}/{n_need_rows:,} blank gene_name rows "
+            f"({len(id2name):,}/{len(want):,} distinct Ensembl IDs; "
+            f"releases {','.join(map(str, releases))})"
         )
     return df
 

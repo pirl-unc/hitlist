@@ -1337,3 +1337,103 @@ def test_rescue_unmapped_peptides_from_supplementary_keeps_only_matching_protein
         "PPPP",
         True,
     )
+
+
+def test_overlap_exclusions_on_schema_8_and_missing_column_1808(tmp_path):
+    """#1808: overlap exclusions detect stored schema-8 column and never silently no-op."""
+    import json
+    import shutil
+
+    import pyarrow.parquet as pq
+
+    from hitlist.v2 import open_release, write_release
+    from hitlist.v2.schema import file_sha256
+
+    v9_dir = tmp_path / "release_v9"
+    write_release(v9_dir, _sample_v2_tables(), verify=True)
+
+    # Synthesize a real schema-8 release on disk with `external_overlap_flags`.
+    v8_dir = tmp_path / "release_v8"
+    shutil.copytree(v9_dir, v8_dir)
+    manifest_v8 = json.loads((v8_dir / "manifest.json").read_text(encoding="utf-8"))
+    manifest_v8["schema_version"] = 8
+    for fname in (
+        "mhc_ms_peptides.parquet",
+        "bulk_ms_peptides.parquet",
+        "pmhc_assays.parquet",
+        "processing_assays.parquet",
+        "receptor_assays.parquet",
+    ):
+        p = v8_dir / fname
+        tbl = pq.read_table(p)
+        new_names = [
+            "external_overlap_flags" if col == "training_set_overlap" else col
+            for col in tbl.column_names
+        ]
+        pq.write_table(tbl.rename_columns(new_names), p)
+        manifest_v8["files"][fname]["size_bytes"] = p.stat().st_size
+        manifest_v8["files"][fname]["sha256"] = file_sha256(p)
+    (v8_dir / "manifest.json").write_text(json.dumps(manifest_v8, indent=2), encoding="utf-8")
+
+    rel_v8 = open_release(v8_dir)
+    assert rel_v8.manifest["schema_version"] == 8
+    for cols_factory in (
+        lambda: None,
+        lambda: ["obs_id"],
+        lambda: iter(["obs_id"]),
+        lambda: ["obs_id", "external_overlap_flags"],
+    ):
+        for kw in (
+            {"exclude_overlap_flags": ["netmhcpan_4_1"]},
+            {"exclude_training_set_overlap": ["netmhcpan_4_1"]},
+            {"exclude_overlap_flags": iter(["netmhcpan_4_1"])},
+            {"exclude_training_set_overlap": iter(["netmhcpan_4_1"])},
+        ):
+            out = rel_v8.mhc_ms_peptides(columns=cols_factory(), **kw)
+            assert out.column("obs_id").to_pylist() == [100, 101]
+
+    # Joint all_ms_peptides consumes one-shot iterators once across both tables.
+    joint_v8 = rel_v8.all_ms_peptides(
+        columns=iter(["obs_id"]),
+        exclude_overlap_flags=iter(["netmhcpan_4_1"]),
+    )
+    assert joint_v8.column("obs_id").to_pylist() == [100, 101, 200]
+
+    # Empty exclusion iterables remain no-ops cleanly.
+    assert rel_v8.mhc_ms_peptides(columns=["obs_id"], exclude_overlap_flags=iter([])).column(
+        "obs_id"
+    ).to_pylist() == [100, 101, 102]
+
+    # Schema 9 also supports both projections, both spellings, and one-shot iterators.
+    rel_v9 = open_release(v9_dir)
+    for cols in (None, ["obs_id"], iter(["obs_id"])):
+        out = rel_v9.mhc_ms_peptides(
+            columns=cols, exclude_training_set_overlap=iter(["netmhcpan_4_1"])
+        )
+        assert out.column("obs_id").to_pylist() == [100, 101]
+
+    # Bare string must not iterate characters silently.
+    with pytest.raises(TypeError, match="exclude_overlap_flags"):
+        rel_v9.mhc_ms_peptides(exclude_overlap_flags="netmhcpan_4_1")
+
+    # Table without any overlap column raises loudly instead of silently skipping.
+    with pytest.raises(ValueError, match="external_overlap_flags"):
+        rel_v9.read_table("paired_comparisons.parquet", exclude_overlap_flags=["netmhcpan_4_1"])
+
+    v7_dir = tmp_path / "release_v7"
+    shutil.copytree(v9_dir, v7_dir)
+    manifest_v7 = json.loads((v7_dir / "manifest.json").read_text(encoding="utf-8"))
+    manifest_v7["schema_version"] = 7
+    p_mhc = v7_dir / "mhc_ms_peptides.parquet"
+    tbl_no_ov = pq.read_table(p_mhc).drop(["training_set_overlap"])
+    pq.write_table(tbl_no_ov, p_mhc)
+    manifest_v7["files"]["mhc_ms_peptides.parquet"]["size_bytes"] = p_mhc.stat().st_size
+    manifest_v7["files"]["mhc_ms_peptides.parquet"]["sha256"] = file_sha256(p_mhc)
+    (v7_dir / "manifest.json").write_text(json.dumps(manifest_v7, indent=2), encoding="utf-8")
+
+    rel_v7 = open_release(v7_dir)
+    for cols in (None, ["obs_id"]):
+        with pytest.raises(ValueError, match="training_set_overlap"):
+            rel_v7.mhc_ms_peptides(columns=cols, exclude_overlap_flags=["netmhcpan_4_1"])
+        with pytest.raises(ValueError, match="training_set_overlap"):
+            rel_v7.mhc_ms_peptides(columns=cols, exclude_training_set_overlap=["netmhcpan_4_1"])
