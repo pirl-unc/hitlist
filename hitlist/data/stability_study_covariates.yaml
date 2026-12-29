@@ -42,11 +42,14 @@ studies:
     endpoints: ["thermal_stability"]
     thermal_endpoint_subtype: "tm_dsf"
     assay_protocol: "dsf_tm"
+    assay_ph: 8.0
+    salt_mm: 150.0
     catalyst_context: "none"
     source_locator: "PMC3832918 (Scally et al., J Exp Med 2013), Materials & Methods (Thermal stability assay) and Table 2"
     source_excerpt: >-
-      SYPRO orange (Invitrogen) was added to monitor unfolding, samples were
-      heated from 30 C to 95 C at 1 C/min (Table 2).
+      HLA-DR4 peptide complexes were prepared at either 10 or 20 uM in 10 mM
+      Tris, pH 8.0, 150 mM NaCl; SYPRO orange (Invitrogen) was added to monitor
+      unfolding, samples were heated from 30 C to 95 C at 1 C/min (Table 2).
 
   - study_key: "pmid_27827392_wieczorek_2016_dr1_dsf_tm"
     pmid: 27827392
@@ -61,16 +64,19 @@ studies:
       Thermal stability of HLA-DR1 complexes measured by Thermofluor (SYPRO
       Orange) differential scanning fluorimetry in PBS buffer, pH 5.8.
 
-  - study_key: "pmid_24983460_chaves_2014_dr4_kinetics"
+  - study_key: "pmid_24983460_parra_lopez_2014_dr4_kinetics"
     pmid: 24983460
+    expected_source: "iedb"
     reference_iri: "http://www.iedb.org/reference/1027963"
     endpoints: ["half_life"]
     assay_ph: 5.4
     assay_temperature_c: 37.0
-    source_locator: "PMC4077652 (PLoS One 2014), Materials & Methods (Peptide dissociation kinetics)"
+    catalyst_context: "none"
+    source_locator: "PMC4077652 (Parra-Lopez et al., PLoS One 2014), Materials & Methods (Assay of dissociation kinetics) and Table 2 (-DM column)"
     source_excerpt: >-
       Association and dissociation kinetics of DR4 complexes performed at 37 C
-      in pH 5.4 binding buffer (quenched with 1 M Tris pH 8.0).
+      in pH 5.4 citrate/phosphate binding buffer (quenched with 1 M Tris pH 8.0);
+      all 4 IEDB Table 2 half-life deposits match the intrinsic (-HLA-DM) column.
 
   - study_key: "pmid_21257290_dr4_kinetics"
     pmid: 21257290
@@ -134,11 +140,12 @@ studies:
     thermal_endpoint_subtype: "tm_dsf"
     assay_protocol: "dsf_tm"
     assay_ph: 8.0
+    salt_mm: 150.0
     catalyst_context: "none"
-    source_locator: "PMC10552778 (Front Immunol 2023), Table 1 & Methods (NanoDSF)"
+    source_locator: "PMC10552778 (Front Immunol 2023), Table 1 & Section 2.9 (NanoDSF)"
     source_excerpt: >-
       HLA-E*01:03 peptide complex melting temperatures (Tm) measured by
-      Prometheus nanoDSF in pH 8.0 buffer.
+      Prometheus nanoDSF in 20 mM Tris-HCl, pH 8.0, 150 mM NaCl.
 
   - study_key: "pmid_25002586_yin_2014_dr1_kinetics"
     pmid: 25002586

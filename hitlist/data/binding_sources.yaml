@@ -296,8 +296,9 @@ pmc_open_stability_tables:
     response_measured: "50% dissociation temperature"
     measurement_units: "°C"
     assay_method: "purified MHC/direct/fluorescence"
-    assay_comments: "Melting temperature (Tm) of HLA-E*01:03 peptide complex measured with Prometheus nanoDSF in pH 8.0 buffer."
+    assay_comments: "Melting temperature (Tm) of HLA-E*01:03 peptide complex measured with Prometheus nanoDSF in 20 mM Tris-HCl, pH 8.0, 150 mM NaCl."
     assay_ph: 8.0
+    salt_mm: 150.0
     catalyst_context: "none"
     rows:
       - peptide: "SEVENVSVNVHNPTG"
@@ -332,6 +333,10 @@ pmc_open_stability_tables:
         quantitative_value: 54.1
         measurement_inequality: "="
         source_record_id: "PMC10552778:T1:pp65_405_413_p2M_p9L"
+      - peptide: "DQDEELVTL"
+        quantitative_value: 54.9
+        measurement_inequality: "="
+        source_record_id: "PMC10552778:T1:pp65_405_413_p2Q_p9L"
 
   abualrous_2023_drb1_clip_dsf_tm:
     issue: "pirl-unc/hitlist#1783"
@@ -828,7 +833,7 @@ pmc_open_stability_tables:
         quantitative_value: 2.978e-2
         source_record_id: "PMC7062162:SF3:HA_W61A_N82A:kcat"
 
-  nguyen_2020_dr1_dr11_rq13_dsf_tm:
+  szeto_2020_dr1_dr11_rq13_dsf_tm:
     issue: "pirl-unc/hitlist#1783"
     pmid: 32992915
     pmcid: PMC7582474
@@ -839,7 +844,7 @@ pmc_open_stability_tables:
     reference_year: 2020
     license_status: cc_by_4_0
     table_id: "Table 2"
-    source_locator: "PMC7582474 Table 2 (HLA-DR1 & HLA-DR11 Gag RQ13 DSF Tm)"
+    source_locator: "PMC7582474 (Szeto, Bloom, Gras et al. 2020) Table 2 (HLA-DR1 & HLA-DR11 Gag RQ13 DSF Tm)"
     mhc_class: "II"
     mhc_species: "Homo sapiens"
     response_measured: "50% dissociation temperature"
@@ -862,7 +867,7 @@ pmc_open_stability_tables:
         quantitative_value: 64.1
         source_record_id: "PMC7582474:T2:DR11_RQ13:tm"
 
-  nguyen_2020_dr1_dr11_rq13_ic50_dm:
+  szeto_2020_dr1_dr11_rq13_ic50_dm:
     issue: "pirl-unc/hitlist#1783"
     pmid: 32992915
     pmcid: PMC7582474
@@ -873,7 +878,7 @@ pmc_open_stability_tables:
     reference_year: 2020
     license_status: cc_by_4_0
     table_id: "Table 3"
-    source_locator: "PMC7582474 Table 3 (HLA-DR1 & HLA-DR11 Gag RQ13 IC50 +/- 20 nM HLA-DM)"
+    source_locator: "PMC7582474 (Szeto, Bloom, Gras et al. 2020) Table 3 (HLA-DR1 & HLA-DR11 Gag RQ13 IC50 +/- 20 nM HLA-DM)"
     mhc_class: "II"
     mhc_species: "Homo sapiens"
     response_measured: "half maximal inhibitory concentration (IC50)"
@@ -888,8 +893,8 @@ pmc_open_stability_tables:
         catalyst_context: "none"
         assay_comments: >-
           Competitive fluorescence polarization IC50 of HIV Gag RQ13 against
-          20 nM AF488-HA306-318 on 100 nM HLA-DR1 in citrate buffer pH 5.4,
-          37 °C (24 h), without HLA-DM (PMC7582474 Table 3).
+          20 nM Alexa Fluor 488-PRFVKQNTLRLAT on 100 nM HLA-DR1 in citrate
+          buffer pH 5.4, 37 °C (24 h), without HLA-DM (PMC7582474 Table 3).
         source_record_id: "PMC7582474:T3:DR1_RQ13:ic50_no_dm"
       - peptide: "RFYKTLRAEQASQ"
         mhc_restriction: "HLA-DRA*01:01/DRB1*01:01"
@@ -898,8 +903,9 @@ pmc_open_stability_tables:
         catalyst_conc_um: 0.02
         assay_comments: >-
           Competitive fluorescence polarization IC50 of HIV Gag RQ13 against
-          20 nM AF488-HA306-318 on 100 nM HLA-DR1 in citrate buffer pH 5.4,
-          37 °C (24 h), in the presence of 20 nM HLA-DM (PMC7582474 Table 3).
+          20 nM Alexa Fluor 488-PRFVKQNTLRLAT on 100 nM HLA-DR1 in citrate
+          buffer pH 5.4, 37 °C (24 h), in the presence of 20 nM HLA-DM
+          (PMC7582474 Table 3).
         source_record_id: "PMC7582474:T3:DR1_RQ13:ic50_20nm_dm"
       - peptide: "RFYKTLRAEQASQ"
         mhc_restriction: "HLA-DRA*01:01/DRB1*11:01"
@@ -907,8 +913,8 @@ pmc_open_stability_tables:
         catalyst_context: "none"
         assay_comments: >-
           Competitive fluorescence polarization IC50 of HIV Gag RQ13 against
-          20 nM AF488-HA306-318 on 100 nM HLA-DR11 in citrate buffer pH 5.4,
-          37 °C (24 h), without HLA-DM (PMC7582474 Table 3).
+          20 nM Alexa Fluor 488-PRFVKQNTLRLAT on 100 nM HLA-DR11 in citrate
+          buffer pH 5.4, 37 °C (24 h), without HLA-DM (PMC7582474 Table 3).
         source_record_id: "PMC7582474:T3:DR11_RQ13:ic50_no_dm"
       - peptide: "RFYKTLRAEQASQ"
         mhc_restriction: "HLA-DRA*01:01/DRB1*11:01"
@@ -917,8 +923,9 @@ pmc_open_stability_tables:
         catalyst_conc_um: 0.02
         assay_comments: >-
           Competitive fluorescence polarization IC50 of HIV Gag RQ13 against
-          20 nM AF488-HA306-318 on 100 nM HLA-DR11 in citrate buffer pH 5.4,
-          37 °C (24 h), in the presence of 20 nM HLA-DM (PMC7582474 Table 3).
+          20 nM Alexa Fluor 488-PRFVKQNTLRLAT on 100 nM HLA-DR11 in citrate
+          buffer pH 5.4, 37 °C (24 h), in the presence of 20 nM HLA-DM
+          (PMC7582474 Table 3).
         source_record_id: "PMC7582474:T3:DR11_RQ13:ic50_20nm_dm"
 
   halabi_2021_chicken_bl2_dsf_tm:
@@ -934,17 +941,21 @@ pmc_open_stability_tables:
     reference_year: 2021
     license_status: cc_by_4_0
     table_id: "Figure 2"
-    source_locator: "PMC8101999 Results & Methods (chicken BL2*02 MDV peptide SYPRO Orange DSF Tm)"
+    source_locator: "PMC8101999 Results & Methods (chicken BL2*02 covalent peptide-(G4S)3-beta DSF Tm)"
     mhc_class: "II"
     mhc_species: "Gallus gallus"
     mhc_restriction: "Gaga-BLB2*02:01"
+    reported_mhc_construct: "Gaga-BLB2*02:01 covalent peptide-(G4S)3-beta single-chain construct"
     response_measured: "50% dissociation temperature"
     measurement_units: "°C"
     assay_method: "purified MHC/direct/fluorescence"
     assay_comments: >-
-      Thermal denaturation melting temperature (Tm) of chicken MHC class II
-      BL2*02:01 complexes with Marek's disease virus peptides measured by SYPRO
-      Orange DSF in 25 mM TrisCl pH 8.0 without HLA-DM (PMC8101999).
+      Thermal denaturation melting temperature (Tm) of purified chicken MHC
+      class II BL2*02:01 complexes with Marek's disease virus peptides
+      covalently tethered via an uncleaved 15-aa (G4S)3 linker to the N-terminus
+      of the BLB2*02 beta chain (C-terminal fos/jun removed by V8 protease),
+      measured by SYPRO Orange DSF in 25 mM TrisCl pH 8.0 without HLA-DM
+      (PMC8101999).
     assay_ph: 8.0
     catalyst_context: "none"
     rows:
@@ -957,3 +968,301 @@ pmc_open_stability_tables:
       - peptide: "SSEVLTSIGKPAQFIFA"
         quantitative_value: 78.0
         source_record_id: "PMC8101999:F2:MDV_UL43:tm"
+
+  parra_lopez_2014_dr4_hla_dm_kinetics:
+    issue: "pirl-unc/hitlist#1783"
+    pmid: 24983460
+    pmcid: PMC4077652
+    reference_iri: "https://pubmed.ncbi.nlm.nih.gov/24983460/"
+    reference_title: >-
+      An Unstable Th Epitope of P. falciparum Fosters Central Memory T Cells
+      and Anti-CS Antibody Responses in the HLA-DR4 Transgenic Mouse
+    reference_journal: PLoS One
+    reference_year: 2014
+    license_status: cc_by_4_0
+    table_id: "Table 2"
+    source_locator: "PMC4077652 (Parra-Lopez et al., PLoS One 2014) Table 2 (HLA-DRB1*04:01 +1 uM HLA-DM t1/2 & +/-DM Kd)"
+    mhc_class: "II"
+    mhc_species: "Homo sapiens"
+    mhc_restriction: "HLA-DRA*01:01/DRB1*04:01"
+    response_measured: "half life"
+    measurement_units: "min"
+    assay_method: "purified MHC/direct/fluorescence"
+    assay_ph: 5.4
+    assay_temperature_c: 37.0
+    rows:
+      - peptide: "YLNKIQNSLSTE"
+        quantitative_value: 294.0
+        catalyst_context: "hla_dm"
+        catalyst_conc_um: 1.0
+        assay_comments: >-
+          Paired +1 uM HLA-DM catalyzed dissociation half-life (t1/2DM) of
+          biotin-labeled T*-1 on HLA-DRB1*04:01 with 10 uM unlabeled HA
+          competitor measured by europium time-resolved fluorescence in pH 5.4
+          citrate/phosphate buffer at 37 °C in the presence of 1 uM HLA-DM
+          (PMC4077652 Table 2).
+        source_record_id: "PMC4077652:T2:Tstar1:t_half_1um_dm"
+      - peptide: "QNSLSTEWSPCSVT"
+        quantitative_value: 105.0
+        catalyst_context: "hla_dm"
+        catalyst_conc_um: 1.0
+        assay_comments: >-
+          Paired +1 uM HLA-DM catalyzed dissociation half-life (t1/2DM) of
+          biotin-labeled QNT-5 on HLA-DRB1*04:01 with 10 uM unlabeled HA
+          competitor measured by europium time-resolved fluorescence in pH 5.4
+          citrate/phosphate buffer at 37 °C in the presence of 1 uM HLA-DM
+          (PMC4077652 Table 2).
+        source_record_id: "PMC4077652:T2:QNT5:t_half_1um_dm"
+      - peptide: "PKYVKQNTLKLAT"
+        quantitative_value: 5472.6
+        catalyst_context: "hla_dm"
+        catalyst_conc_um: 1.0
+        assay_comments: >-
+          Paired +1 uM HLA-DM catalyzed dissociation half-life (t1/2DM) of
+          biotin-labeled HA306-318 on HLA-DRB1*04:01 with 10 uM unlabeled HA
+          competitor measured by europium time-resolved fluorescence in pH 5.4
+          citrate/phosphate buffer at 37 °C in the presence of 1 uM HLA-DM
+          (PMC4077652 Table 2).
+        source_record_id: "PMC4077652:T2:HA:t_half_1um_dm"
+      - peptide: "QNSYSTEWSPCSVT"
+        quantitative_value: 2589.0
+        catalyst_context: "hla_dm"
+        catalyst_conc_um: 1.0
+        assay_comments: >-
+          Paired +1 uM HLA-DM catalyzed dissociation half-life (t1/2DM) of
+          biotin-labeled QNT-Y (L335Y) on HLA-DRB1*04:01 with 10 uM unlabeled
+          HA competitor measured by europium time-resolved fluorescence in
+          pH 5.4 citrate/phosphate buffer at 37 °C in the presence of 1 uM
+          HLA-DM (PMC4077652 Table 2).
+        source_record_id: "PMC4077652:T2:QNTY:t_half_1um_dm"
+      - peptide: "EYLNKIQNSLSTEWSPCSVT"
+        response_measured: "dissociation constant KD"
+        measurement_units: "nM"
+        assay_method: "purified MHC/direct/ELISA"
+        quantitative_value: 248.0
+        catalyst_context: "none"
+        assay_comments: >-
+          Apparent equilibrium binding Kd of biotin-labeled T*326-345 on 50 nM
+          HLA-DRB1*04:01 measured by LB3.1 ELISA (72 h, 37 °C, pH 5.4) without
+          HLA-DM (PMC4077652 Table 2).
+        source_record_id: "PMC4077652:T2:Tstar:kd_no_dm"
+      - peptide: "EYLNKIQNSLSTEWSPCSVT"
+        response_measured: "dissociation constant KD"
+        measurement_units: "nM"
+        assay_method: "purified MHC/direct/ELISA"
+        quantitative_value: 123.15
+        catalyst_context: "hla_dm"
+        assay_comments: >-
+          Apparent equilibrium binding Kd of biotin-labeled T*326-345 on 50 nM
+          HLA-DRB1*04:01 measured by LB3.1 ELISA (72 h, 37 °C, pH 5.4) in the
+          presence of HLA-DM (PMC4077652 Table 2).
+        source_record_id: "PMC4077652:T2:Tstar:kd_dm"
+      - peptide: "YLNKIQNSLSTE"
+        response_measured: "dissociation constant KD"
+        measurement_units: "nM"
+        assay_method: "purified MHC/direct/ELISA"
+        quantitative_value: 42.61
+        catalyst_context: "none"
+        assay_comments: >-
+          Apparent equilibrium binding Kd of biotin-labeled T*-1 on 50 nM
+          HLA-DRB1*04:01 measured by LB3.1 ELISA (72 h, 37 °C, pH 5.4) without
+          HLA-DM (PMC4077652 Table 2).
+        source_record_id: "PMC4077652:T2:Tstar1:kd_no_dm"
+      - peptide: "YLNKIQNSLSTE"
+        response_measured: "dissociation constant KD"
+        measurement_units: "nM"
+        assay_method: "purified MHC/direct/ELISA"
+        quantitative_value: 51.59
+        catalyst_context: "hla_dm"
+        assay_comments: >-
+          Apparent equilibrium binding Kd of biotin-labeled T*-1 on 50 nM
+          HLA-DRB1*04:01 measured by LB3.1 ELISA (72 h, 37 °C, pH 5.4) in the
+          presence of HLA-DM (PMC4077652 Table 2).
+        source_record_id: "PMC4077652:T2:Tstar1:kd_dm"
+      - peptide: "QNSLSTEWSPCSVT"
+        response_measured: "dissociation constant KD"
+        measurement_units: "nM"
+        assay_method: "purified MHC/direct/ELISA"
+        quantitative_value: 504.23
+        catalyst_context: "none"
+        assay_comments: >-
+          Apparent equilibrium binding Kd of biotin-labeled QNT-5 on 50 nM
+          HLA-DRB1*04:01 measured by LB3.1 ELISA (72 h, 37 °C, pH 5.4) without
+          HLA-DM (PMC4077652 Table 2).
+        source_record_id: "PMC4077652:T2:QNT5:kd_no_dm"
+      - peptide: "QNSLSTEWSPCSVT"
+        response_measured: "dissociation constant KD"
+        measurement_units: "nM"
+        assay_method: "purified MHC/direct/ELISA"
+        quantitative_value: 714.1
+        catalyst_context: "hla_dm"
+        assay_comments: >-
+          Apparent equilibrium binding Kd of biotin-labeled QNT-5 on 50 nM
+          HLA-DRB1*04:01 measured by LB3.1 ELISA (72 h, 37 °C, pH 5.4) in the
+          presence of HLA-DM (PMC4077652 Table 2).
+        source_record_id: "PMC4077652:T2:QNT5:kd_dm"
+      - peptide: "PKYVKQNTLKLAT"
+        response_measured: "dissociation constant KD"
+        measurement_units: "nM"
+        assay_method: "purified MHC/direct/ELISA"
+        quantitative_value: 42.81
+        catalyst_context: "none"
+        assay_comments: >-
+          Apparent equilibrium binding Kd of biotin-labeled HA306-318 on 50 nM
+          HLA-DRB1*04:01 measured by LB3.1 ELISA (72 h, 37 °C, pH 5.4) without
+          HLA-DM (PMC4077652 Table 2).
+        source_record_id: "PMC4077652:T2:HA:kd_no_dm"
+      - peptide: "PKYVKQNTLKLAT"
+        response_measured: "dissociation constant KD"
+        measurement_units: "nM"
+        assay_method: "purified MHC/direct/ELISA"
+        quantitative_value: 44.77
+        catalyst_context: "hla_dm"
+        assay_comments: >-
+          Apparent equilibrium binding Kd of biotin-labeled HA306-318 on 50 nM
+          HLA-DRB1*04:01 measured by LB3.1 ELISA (72 h, 37 °C, pH 5.4) in the
+          presence of HLA-DM (PMC4077652 Table 2).
+        source_record_id: "PMC4077652:T2:HA:kd_dm"
+      - peptide: "QNSYSTEWSPCSVT"
+        response_measured: "dissociation constant KD"
+        measurement_units: "nM"
+        assay_method: "purified MHC/direct/ELISA"
+        quantitative_value: 25.47
+        catalyst_context: "none"
+        assay_comments: >-
+          Apparent equilibrium binding Kd of biotin-labeled QNT-Y on 50 nM
+          HLA-DRB1*04:01 measured by LB3.1 ELISA (72 h, 37 °C, pH 5.4) without
+          HLA-DM (PMC4077652 Table 2).
+        source_record_id: "PMC4077652:T2:QNTY:kd_no_dm"
+      - peptide: "QNSYSTEWSPCSVT"
+        response_measured: "dissociation constant KD"
+        measurement_units: "nM"
+        assay_method: "purified MHC/direct/ELISA"
+        quantitative_value: 35.67
+        catalyst_context: "hla_dm"
+        assay_comments: >-
+          Apparent equilibrium binding Kd of biotin-labeled QNT-Y on 50 nM
+          HLA-DRB1*04:01 measured by LB3.1 ELISA (72 h, 37 °C, pH 5.4) in the
+          presence of HLA-DM (PMC4077652 Table 2).
+        source_record_id: "PMC4077652:T2:QNTY:kd_dm"
+
+  ferrante_2008_dr1_ha_variants_dm_t_half:
+    issue: "pirl-unc/hitlist#1783"
+    pmid: 19005572
+    pmcid: PMC2580030
+    reference_iri: "https://pubmed.ncbi.nlm.nih.gov/19005572/"
+    reference_title: >-
+      HLA-DM Mediates Epitope Selection by a "Compare-Exchange" Mechanism when
+      a Potential Peptide Pool Is Available
+    reference_journal: PLoS One
+    reference_year: 2008
+    license_status: cc_by_4_0
+    table_id: "Table 1A"
+    source_locator: "PMC2580030 (Ferrante et al., PLoS One 2008) Table 1A (HLA-DR1 combinatorial HA306-318 variants +0.3 uM HLA-DM t1/2)"
+    mhc_class: "II"
+    mhc_species: "Homo sapiens"
+    mhc_restriction: "HLA-DRA*01:01/DRB1*01:01"
+    response_measured: "half life"
+    measurement_units: "min"
+    assay_method: "purified MHC/direct/fluorescence"
+    assay_comments: >-
+      HLA-DM mediated dissociation half-life (t1/2) of 100 nM purified HLA-DR1
+      complexes with FAM-labeled N-terminally Gly-extended HA306-318 variants
+      incubated with 100-fold excess unlabeled HA306-318 in the presence of
+      0.3 uM HLA-DM (3-fold excess) measured by fluorescence polarization at
+      37 °C in 50 mM sodium citrate/sodium phosphate buffer (pH 5.0-5.3;
+      PMC2580030 Table 1A).
+    assay_temperature_c: 37.0
+    catalyst_context: "hla_dm"
+    catalyst_conc_um: 0.3
+    rows:
+      - peptide: "GPKYVKQNTLKLAT"
+        quantitative_value: 447.74
+        source_record_id: "PMC2580030:T1A:HA:t_half_dm"
+      - peptide: "GPKYSKQNTLKLAT"
+        quantitative_value: 60.32
+        source_record_id: "PMC2580030:T1A:HAS:t_half_dm"
+      - peptide: "GPKYVKQNTPKLAT"
+        quantitative_value: 267.8
+        source_record_id: "PMC2580030:T1A:HAP:t_half_dm"
+      - peptide: "GPKYSKQNTPKLAT"
+        quantitative_value: 40.36
+        source_record_id: "PMC2580030:T1A:HASP:t_half_dm"
+      - peptide: "GPKYVKQNTLKLGT"
+        quantitative_value: 69.0
+        source_record_id: "PMC2580030:T1A:HAG:t_half_dm"
+      - peptide: "GPKYVKQNTPKLGT"
+        quantitative_value: 92.9
+        source_record_id: "PMC2580030:T1A:HAPG:t_half_dm"
+      - peptide: "GPKYVDQNTLKLAT"
+        quantitative_value: 43.78
+        source_record_id: "PMC2580030:T1A:HAD:t_half_dm"
+      - peptide: "GPKYSKQNTLKLGT"
+        quantitative_value: 11.72
+        source_record_id: "PMC2580030:T1A:HASG:t_half_dm"
+      - peptide: "GPKYSKQNTPKLGT"
+        quantitative_value: 9.9
+        source_record_id: "PMC2580030:T1A:HASPG:t_half_dm"
+      - peptide: "GPKYVDQNTPKLAT"
+        quantitative_value: 15.87
+        source_record_id: "PMC2580030:T1A:HADP:t_half_dm"
+      - peptide: "GPKYSDQNTLKLAT"
+        quantitative_value: 4.6
+        source_record_id: "PMC2580030:T1A:HASD:t_half_dm"
+      - peptide: "GPKYVDQNTLKLGT"
+        quantitative_value: 7.92
+        source_record_id: "PMC2580030:T1A:HADG:t_half_dm"
+
+  abualrous_2023_dr1_clip_kd_dmc:
+    issue: "pirl-unc/hitlist#1783"
+    pmid: 37142807
+    pmcid: PMC10522485
+    reference_iri: "https://pubmed.ncbi.nlm.nih.gov/37142807/"
+    reference_title: >-
+      MHC-II dynamics are maintained in HLA-DR allotypes to ensure catalyzed
+      peptide exchange
+    reference_journal: Nature Chemical Biology
+    reference_year: 2023
+    license_status: cc_by_4_0
+    table_id: "Supplementary Table 8"
+    source_locator: "PMC10522485 Supplementary Table 8 (HLA-DRB1*01:01/*01:02 WT & alphaN62A/betaR71A CLIP102-120 KD)"
+    mhc_class: "II"
+    mhc_species: "Homo sapiens"
+    response_measured: "dissociation constant KD"
+    measurement_units: "nM"
+    assay_method: "purified MHC/direct/fluorescence"
+    assay_comments: >-
+      Equilibrium dissociation constant (KD) of 100 nM CLIP102-120-FITC bound
+      to titrated bacterially refolded empty HLA-DR1 WT or double-mutant-cycle
+      variants measured by fluorescence polarization without HLA-DM
+      (PMC10522485 Supplementary Table 8).
+    catalyst_context: "none"
+    rows:
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*01:02"
+        quantitative_value: 324.80
+        source_record_id: "PMC10522485:ST8:DRB1_0102:kd"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*01:01"
+        quantitative_value: 414.47
+        source_record_id: "PMC10522485:ST8:DRB1_0101:kd"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01 N62A mutant/DRB1*01:02"
+        is_mutant_mhc: true
+        quantitative_value: 511.60
+        source_record_id: "PMC10522485:ST8:DRB1_0102_aN62A:kd"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01 N62A mutant/DRB1*01:01"
+        is_mutant_mhc: true
+        quantitative_value: 1111.77
+        source_record_id: "PMC10522485:ST8:DRB1_0101_aN62A:kd"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*01:02 R71A mutant"
+        is_mutant_mhc: true
+        quantitative_value: 507.70
+        source_record_id: "PMC10522485:ST8:DRB1_0102_bR71A:kd"
+      - peptide: "KPVSKMRMATPLLMQALPM"
+        mhc_restriction: "HLA-DRA*01:01/DRB1*01:01 R71A mutant"
+        is_mutant_mhc: true
+        quantitative_value: 1357.33
+        source_record_id: "PMC10522485:ST8:DRB1_0101_bR71A:kd"

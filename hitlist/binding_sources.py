@@ -1492,7 +1492,11 @@ def load_pmc_open_stability_tables(
             rec_id = str(row_spec["source_record_id"])
             allele = str(row_spec.get("mhc_restriction") or default_allele)
             is_mut = bool(row_spec.get("is_mutant_mhc", spec.get("is_mutant_mhc", False)))
-            rep_construct = row_spec.get("reported_mhc_construct") or allele
+            rep_construct = (
+                row_spec.get("reported_mhc_construct")
+                or spec.get("reported_mhc_construct")
+                or allele
+            )
             resp = str(row_spec.get("response_measured") or default_resp)
             unit = str(row_spec.get("measurement_units") or default_unit)
             method = str(row_spec.get("assay_method") or default_method)

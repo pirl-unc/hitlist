@@ -308,18 +308,21 @@ def test_thermal_subtypes_study_covariates_and_pmc_open_stability_tables() -> No
     assert len(study_reg["studies"]) >= 10
 
     pmc_df = load_pmc_open_stability_tables()
-    # 12 baseline (Baumgartner 2012 + HLA-E 2023) + 105 Class II (#1783: Abualrous 2023 36,
-    # Reyes-Vargas 2020 60, Nguyen 2020 6, Halabi 2021 3) = 117 rows.
-    assert len(pmc_df) == 117
-    assert pmc_df["evidence_row_id"].nunique() == 117
+    # 13 baseline (Baumgartner 2012 4 + HLA-E 2023 9) + 137 Class II (#1783: Abualrous 2023 36 + 6 ST8 KD,
+    # Reyes-Vargas 2020 60, Szeto 2020 6, Halabi 2021 3, Parra-Lopez 2014 14, Ferrante 2008 12) = 150 rows.
+    assert len(pmc_df) == 150
+    assert pmc_df["evidence_row_id"].nunique() == 150
     sel = prepare_stability_training_data(
         pmc_df, endpoints=KINETIC_STABILITY_ENDPOINTS, species="all"
     )
-    # 92 canonical stability/kinetic rows accepted; 25 explicitly routed to excluded
-    # (4 Nguyen IC50, 12 mutant DR1, 6 N-truncated <12-aa Class II, 3 unpaired chicken BLB2).
-    assert len(sel.accepted) == 92
+    # 109 canonical stability/kinetic rows accepted (+1 HLA-E DQDEELVTL, +4 Parra-Lopez +1uM DM t_half,
+    # +12 Ferrante 2008 +0.3uM DM HA variants); 41 explicitly routed to excluded
+    # (4 Szeto IC50, 16 Parra-Lopez/Abualrous Kd, 12 mutant DR1 k_off,
+    # 6 N-truncated <12-aa Class II, 3 unpaired chicken BLB2).
+    assert len(sel.accepted) == 109
     assert sel.summary["by_exclusion_reason"] == {
         "endpoint_not_selected:ic50": 4,
+        "endpoint_not_selected:kd": 16,
         "mutant_mhc_construct_excluded": 12,
         "short_class_ii_binding_review": 6,
         "unpaired_class_ii_chain": 3,
@@ -329,10 +332,14 @@ def test_thermal_subtypes_study_covariates_and_pmc_open_stability_tables() -> No
     assert acc.loc["PMC3471970:T2:LACK_WT", "measurement_value"] == pytest.approx(4200.0)
     assert acc.loc["PMC3471970:T2:LACK_WT", "assay_ph"] == pytest.approx(7.4)
     assert acc.loc["PMC3471970:T2:LACK_WT", "catalyst_context"] == "none"
-    # HLA-E*01:03 nanoDSF Tm rows classified as tm_dsf with pH 8.0
+    # HLA-E*01:03 nanoDSF Tm rows (all 9 Table 1 rows incl. DQDEELVTL=54.9 C) with pH 8.0, 150 mM NaCl
     assert acc.loc["PMC10552778:T1:pp65_85_99", "measurement_value"] == pytest.approx(62.1)
     assert acc.loc["PMC10552778:T1:pp65_85_99", "thermal_endpoint_subtype"] == "tm_dsf"
     assert acc.loc["PMC10552778:T1:pp65_85_99", "assay_ph"] == pytest.approx(8.0)
+    assert acc.loc["PMC10552778:T1:pp65_85_99", "salt_mm"] == pytest.approx(150.0)
+    assert acc.loc["PMC10552778:T1:pp65_405_413_p2Q_p9L", "measurement_value"] == pytest.approx(
+        54.9
+    )
     # Abualrous 2023 (PMC10522485) DSF Tm + paired k_off (min^-1 -> s^-1) across 12 DRB1 alleles
     assert acc.loc["PMC10522485:ST1:DRB1_0102:tm", "measurement_value"] == pytest.approx(87.3)
     assert acc.loc["PMC10522485:ST1:DRB1_0102:tm", "thermal_endpoint_subtype"] == "tm_dsf"
@@ -354,13 +361,77 @@ def test_thermal_subtypes_study_covariates_and_pmc_open_stability_tables() -> No
     assert acc.loc["PMC7062162:SF3:HA:kcat", "measurement_value"] == pytest.approx(3.737e-6)
     assert acc.loc["PMC7062162:SF3:HA:kcat", "catalyst_context"] == "hla_dm"
     assert acc.loc["PMC7062162:SF3:HA:kcat", "assay_ph"] == pytest.approx(5.0)
-    # Nguyen 2020 (PMC7582474) DR1 & DR11 RQ13 DSF Tm at pH 8.0
+    # Szeto 2020 (PMC7582474) DR1 & DR11 RQ13 DSF Tm at pH 8.0
     assert acc.loc["PMC7582474:T2:DR11_RQ13:tm", "measurement_value"] == pytest.approx(64.1)
     assert acc.loc["PMC7582474:T2:DR11_RQ13:tm", "thermal_endpoint_subtype"] == "tm_dsf"
-    # Halabi 2021 (PMC8101999) non-human chicken BL2*02:01 DSF Tm
+    # Parra-Lopez 2014 (PMC4077652) +1 uM HLA-DM DRB1*04:01 half-lives (pH 5.4, 37 C)
+    assert acc.loc["PMC4077652:T2:Tstar1:t_half_1um_dm", "measurement_value"] == pytest.approx(
+        294.0
+    )
+    assert acc.loc["PMC4077652:T2:Tstar1:t_half_1um_dm", "catalyst_context"] == "hla_dm"
+    assert acc.loc["PMC4077652:T2:Tstar1:t_half_1um_dm", "catalyst_conc_um"] == pytest.approx(1.0)
+    assert acc.loc["PMC4077652:T2:HA:t_half_1um_dm", "measurement_value"] == pytest.approx(5472.6)
+    # Ferrante 2008 (PMC2580030) +0.3 uM HLA-DM combinatorial HA306-318 variants (37 C)
+    assert acc.loc["PMC2580030:T1A:HA:t_half_dm", "measurement_value"] == pytest.approx(447.74)
+    assert acc.loc["PMC2580030:T1A:HASD:t_half_dm", "measurement_value"] == pytest.approx(4.6)
+    assert acc.loc["PMC2580030:T1A:HASD:t_half_dm", "catalyst_context"] == "hla_dm"
+    assert acc.loc["PMC2580030:T1A:HASD:t_half_dm", "catalyst_conc_um"] == pytest.approx(0.3)
+    # Halabi 2021 (PMC8101999) non-human chicken BL2*02:01 covalently tethered DSF Tm
     ch = pmc_df[pmc_df["evidence_row_id"].str.startswith("PMC8101999:")]
     assert len(ch) == 3
     assert set(ch["mhc_species"].tolist()) == {"Gallus gallus"}
+    assert all("covalent" in str(c).lower() for c in ch["reported_mhc_construct"])
+    # Abualrous 2023 ST8 double-mutant-cycle KD (6 rows incl. 4 alphaN62A / betaR71A mutants)
+    st8 = pmc_df[pmc_df["evidence_row_id"].str.startswith("PMC10522485:ST8:")]
+    assert len(st8) == 6
+    assert int(st8["is_mutant_mhc"].sum()) == 4
+    # Audit fixes: Scally 2013 pH=8.0/salt=150, Parra-Lopez 2014 key & catalyst_context='none',
+    # Yin 2012 Table III 18/18 (incl. 2008869/2008891), Ge 2011 Figure S1 off/on rates flagged.
+    by_key = {s["study_key"]: s for s in study_reg["studies"]}
+    assert "pmid_24983460_parra_lopez_2014_dr4_kinetics" in by_key
+    assert "pmid_24983460_chaves_2014_dr4_kinetics" not in by_key
+    assert by_key["pmid_24983460_parra_lopez_2014_dr4_kinetics"]["catalyst_context"] == "none"
+    assert by_key["pmid_24190431_scally_2013_dr4_dsf_tm"]["assay_ph"] == pytest.approx(8.0)
+    assert by_key["pmid_24190431_scally_2013_dr4_dsf_tm"]["salt_mm"] == pytest.approx(150.0)
+    assert by_key["pmid_37809084_hla_e_nanodsf_tm"]["salt_mm"] == pytest.approx(150.0)
+    rev_check = review_binding_units(
+        pd.DataFrame(
+            [
+                {
+                    "source": "iedb",
+                    "pmid": 22966084,
+                    "reference_iri": "http://www.iedb.org/reference/1026928",
+                    "assay_iri": "http://www.iedb.org/assay/2008869",
+                    "response_measured": "half life",
+                    "measurement_units": "min",
+                    "quantitative_value": 289.0,
+                },
+                {
+                    "source": "iedb",
+                    "pmid": 21257290,
+                    "reference_iri": "http://www.iedb.org/reference/1021697",
+                    "assay_iri": "http://www.iedb.org/assay/1821010",
+                    "response_measured": "off rate",
+                    "measurement_units": "1/s",
+                    "quantitative_value": 655.64,
+                },
+                {
+                    "source": "iedb",
+                    "pmid": 21257290,
+                    "reference_iri": "http://www.iedb.org/reference/1021697",
+                    "assay_iri": "http://www.iedb.org/assay/1821011",
+                    "response_measured": "on rate",
+                    "measurement_units": "nM^-1s^-1",
+                    "quantitative_value": 704.0,
+                },
+            ]
+        )
+    )
+    assert rev_check["unit_qc_flag"].tolist() == [
+        "unit_suspect_header_vs_deposit_conflict",
+        "unit_suspect_rate_scale_conflict",
+        "unit_suspect_rate_scale_conflict",
+    ]
 
 
 def test_comparator_arm_nan_evidence_row_id_regression_and_ph_dm_arms_1783() -> None:
