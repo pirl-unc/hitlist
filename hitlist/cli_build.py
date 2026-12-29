@@ -29,6 +29,17 @@ def _data_build(args: argparse.Namespace) -> None:
         fetch_missing_proteomes=not args.no_fetch_proteomes,
         use_uniprot_search=args.use_uniprot,
         build_mappings=not args.no_mappings,
+        include_line_expression=not args.no_line_expression,
+    )
+
+
+def _data_build_line_expression(args: argparse.Namespace) -> None:
+    """Build or refresh ``line_expression.parquet`` via streaming bounded-RAM writes (#1805)."""
+    from .builder import _build_line_expression_streaming
+
+    _build_line_expression_streaming(
+        verbose=True,
+        include_all_depmap_lines=args.include_all_depmap_lines,
     )
 
 
@@ -155,6 +166,16 @@ def _add_build_observations_args(p: argparse.ArgumentParser) -> None:
         help=(
             "Query UniProt REST for organisms not in the curated registry. "
             "Required to map peptides from rare/pathogen source proteomes."
+        ),
+    )
+    p.add_argument(
+        "--no-line-expression",
+        action="store_true",
+        default=False,
+        help=(
+            "Skip materializing line_expression.parquet during an MS-only bundle build (#1805). "
+            "Publishes a complete, hash-verifiable generation with an explicitly omitted 0-row "
+            "line_expression.parquet; run `hitlist build line-expression` later to add RNA-seq."
         ),
     )
     p.add_argument("--force", "-f", action="store_true", help="Rebuild even if cached")
@@ -509,6 +530,17 @@ def _build_top_level_build_parser(sub: argparse._SubParsersAction) -> None:
     _add_build_observations_args(p)
 
     p = bs.add_parser(
+        "line-expression",
+        help="Build or refresh line_expression.parquet in a streaming bounded-RAM pass (#1805)",
+    )
+    p.add_argument(
+        "--include-all-depmap-lines",
+        action="store_true",
+        default=False,
+        help="Include all DepMap gene-TPM models instead of only curated corpus anchors",
+    )
+
+    p = bs.add_parser(
         "proteomes",
         help="Auto-fetch reference proteomes for species present in MHC elution data",
     )
@@ -558,6 +590,7 @@ def _handle_build(args: argparse.Namespace) -> None:
     handlers = {
         "mhc-bundle": _data_build,
         "observations": _data_build,
+        "line-expression": _data_build_line_expression,
         "proteomes": _data_fetch_proteomes,
         "quantitative-ms": _data_build_quantitative_ms,
         "processing-assays": _data_build_processing_assays,

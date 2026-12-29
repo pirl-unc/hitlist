@@ -2557,3 +2557,124 @@ def test_gtex_par_y_ncbi_aliases_dedup_and_no_cage_in_bulk_sources_1778(tmp_path
     pkm_row = deduped[deduped["gene_id"] == "ENSG00000067225"]
     assert pkm_row["tpm"].iloc[0] == pytest.approx(150.0)
     assert pkm_row["log2_tpm"].iloc[0] == pytest.approx(float(__import__("math").log2(151.0)))
+
+
+def test_ms_only_bundle_omits_line_expression_and_upgrades_via_streaming_1805(
+    tmp_path, monkeypatch
+):
+    """#1805: --no-line-expression / include_line_expression=False publishes a complete,
+    hash-verifiable MS-only bundle without materializing line_expression, and streaming
+    build_line_expression() cleanly upgrades it without rescanning IEDB."""
+    import json
+
+    from hitlist import builder, downloads, line_expression, supplement
+    from hitlist.dataset import latest_bundle
+    from hitlist.observations import observations_cache_is_current
+    from tests.test_build_smoke import _write_synthetic_iedb
+
+    monkeypatch.setattr(downloads, "_override_data_dir", tmp_path)
+    monkeypatch.setenv("HITLIST_PARALLEL_AUX_BUILDS", "0")
+    monkeypatch.setattr(supplement, "scan_supplementary", lambda **kw: pd.DataFrame())
+
+    iedb_csv = tmp_path / "iedb_mini.csv"
+    _write_synthetic_iedb(iedb_csv)
+    downloads.register("iedb", iedb_csv)
+
+    # Guard: an MS-only build must NEVER invoke _build_line_expression_streaming or DepMap I/O.
+    def _forbid_stream(*_a, **_kw):
+        raise AssertionError("MS-only build must not run line-expression builder")
+
+    orig_stream = builder._build_line_expression_streaming
+    monkeypatch.setattr(builder, "_build_line_expression_streaming", _forbid_stream)
+
+    # Stub bulk_proteomics cleanly so the test stays fast and hermetic.
+    def _empty_bulk(verbose=False):
+        df = pd.DataFrame(
+            columns=["granularity", "line_key", "cell_line", "gene_name", "protein_accession"]
+        )
+        builder._bulk_proteomics_path().parent.mkdir(parents=True, exist_ok=True)
+        df.to_parquet(builder._bulk_proteomics_path(), index=False)
+        return df
+
+    monkeypatch.setattr(builder, "build_bulk_proteomics", _empty_bulk)
+
+    ms_path = builder.build_observations(
+        with_flanking=False,
+        build_mappings=False,
+        include_line_expression=False,
+    )
+    assert ms_path.is_file()
+    bundle_dir = latest_bundle(root=tmp_path, verify=True)
+    assert bundle_dir == ms_path.parent
+
+    # Omitted line_expression.parquet is 0-row schema-valid and explicitly stamped omitted.
+    le_path = bundle_dir / "line_expression.parquet"
+    assert le_path.is_file()
+    n_rows, n_lines, summary_df = line_expression.summarize_line_expression_index(le_path)
+    assert (n_rows, n_lines, len(summary_df)) == (0, 0, 0)
+    assert line_expression.line_expression_index_is_current(le_path) is False
+    meta = json.loads((bundle_dir / "observations_meta.json").read_text())
+    assert meta["include_line_expression"] is False
+    assert "line_expression_index" not in meta["sources"]
+
+    # MS-only cache checks pass cleanly, while require_line_expression=True reports False.
+    assert observations_cache_is_current() is True
+    assert observations_cache_is_current(require_line_expression=True) is False
+
+    # Reading line_expression from an omitted bundle warns once and falls back to packaged rows.
+    with pytest.warns(RuntimeWarning, match="--no-line-expression"):
+        fallback = line_expression.load_line_expression(line_key="HAP1")
+    assert not fallback.empty
+
+    # Upgrading via streaming build_line_expression() publishes a new verified generation
+    # without rescanning IEDB, and now require_line_expression=True is True!
+    monkeypatch.setattr(builder, "_build_line_expression_streaming", orig_stream)
+    monkeypatch.setattr(
+        line_expression,
+        "_load_packaged_union",
+        lambda: pd.DataFrame(
+            [
+                {
+                    "line_key": "K562",
+                    "source_id": "DepMap_24Q4_gene",
+                    "granularity": "gene",
+                    "gene_id": "ENSG00000141510",
+                    "gene_name": "TP53",
+                    "transcript_id": "",
+                    "profile_id": "",
+                    "tpm": 15.0,
+                    "log2_tpm": 4.0,
+                }
+            ]
+        ),
+    )
+    out_path, n_rows2, n_lines2, summary2 = builder._build_line_expression_streaming(verbose=False)
+    assert (n_rows2, n_lines2) == (1, 1)
+    assert summary2.to_dict(orient="records") == [{"line_key": "K562", "backend": "depmap_rna"}]
+    upgraded_bundle = latest_bundle(root=tmp_path, verify=True)
+    assert upgraded_bundle != bundle_dir
+    assert out_path == upgraded_bundle / "line_expression.parquet"
+    assert line_expression.line_expression_index_is_current(out_path) is True
+    assert observations_cache_is_current(require_line_expression=True) is True
+
+
+def test_iter_depmap_csv_batches_streams_cleanly_1805(tmp_path):
+    """#1805: _iter_depmap_csv_batches yields bounded cell-line batches matching _read_depmap_csv."""
+    from hitlist.builder import _iter_depmap_csv_batches, _read_depmap_csv
+
+    csv_p = tmp_path / "depmap_tx.csv"
+    csv_p.write_text(
+        ",TP53 (ENST00000269305.9),B2M (ENST00000558401.6)\n"
+        "ACH-1,3.0,5.0\n"
+        "ACH-2,1.0,4.0\n"
+        "ACH-3,2.0,6.0\n",
+        encoding="utf-8",
+    )
+    lkeys = {"ACH-1": "HELA", "ACH-2": "K562", "ACH-3": "JURKAT"}
+    batches = list(_iter_depmap_csv_batches(csv_p, "transcript", line_keys=lkeys, batch_lines=2))
+    assert len(batches) == 2
+    assert set(batches[0]["line_key"]) == {"HELA", "K562"}
+    assert set(batches[1]["line_key"]) == {"JURKAT"}
+    full = _read_depmap_csv(csv_p, "transcript", line_keys=lkeys)
+    combined = pd.concat(batches, ignore_index=True)
+    pd.testing.assert_frame_equal(combined, full)

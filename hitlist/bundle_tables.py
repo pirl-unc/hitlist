@@ -1624,15 +1624,15 @@ def build_samples_table(
     avail_line_pairs: frozenset[tuple[str, str]] | None = None
     if line_expression is not None:
         if not line_expression.empty and "line_key" in line_expression.columns:
-            lk_series = line_expression["line_key"].astype("string").fillna("").str.strip()
-            avail_line_keys = frozenset(lk_series.unique().tolist()) - {""}
             if "backend" in line_expression.columns:
-                be_series = line_expression["backend"].astype("string").fillna("").str.strip()
-                avail_line_pairs = frozenset(
-                    (k, b)
-                    for k, b in zip(lk_series.tolist(), be_series.tolist(), strict=False)
-                    if k and b
-                )
+                dedup = line_expression[["line_key", "backend"]].drop_duplicates()
+                lk_vals = dedup["line_key"].astype("string").fillna("").str.strip().tolist()
+                be_vals = dedup["backend"].astype("string").fillna("").str.strip().tolist()
+                avail_line_keys = frozenset(lk_vals) - {""}
+                avail_line_pairs = frozenset((k, b) for k, b in zip(lk_vals, be_vals) if k and b)
+            else:
+                lk_series = line_expression["line_key"].astype("string").fillna("").str.strip()
+                avail_line_keys = frozenset(lk_series.unique().tolist()) - {""}
         elif "backend" in line_expression.columns:
             avail_line_pairs = frozenset()
     bulk_pairs, bulk_lines = _bulk_proteomics_lookup(bulk_proteomics)
@@ -2726,10 +2726,11 @@ def build_bundle_tables(
         if (base / "bulk_proteomics.parquet").exists()
         else None
     )
+    from .line_expression import summarize_line_expression_index
+
+    line_expr_path = base / "line_expression.parquet"
     line_expression = (
-        pd.read_parquet(base / "line_expression.parquet")
-        if (base / "line_expression.parquet").exists()
-        else None
+        summarize_line_expression_index(line_expr_path)[2] if line_expr_path.exists() else None
     )
     mappings_file = base / "peptide_mappings.parquet"
     has_mappings = mappings_file.exists()

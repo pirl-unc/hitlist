@@ -5808,3 +5808,35 @@ def test_ptm_monomer_chemistry_and_prospect_peptide_properties_1790(tmp_path: Pa
     _sync_manifest_size("peptide_properties.parquet")
     with pytest.raises(ValueError, match="crosses split boundaries"):
         verify_release_dir(out_dir, check_hashes=False, check_foreign_keys=True)
+
+
+def test_training_set_overlap_handles_utf8_bom_csv_1813(tmp_path: Path) -> None:
+    """#1813: UTF-8 BOM-prefixed predictor CSVs (e.g. DeepTAP classification_train.csv)
+    must parse cleanly instead of silently yielding zero peptides."""
+    from hitlist.v2.collate import _load_training_set_peptides, _TrainingSetOverlapIndex
+
+    cla_csv = tmp_path / "deeptap-2023-classification_train.csv"
+    cla_csv.write_bytes(
+        "\ufeffpeptide,source,label,length,overlap\n"
+        "AAAAAAAYY,DS613,1,9,Yes\n"
+        "SIINFEKLA,DS868,0,9,No\n".encode("utf-8")
+    )
+    reg_csv = tmp_path / "deeptap-2023-regression_train.csv"
+    reg_csv.write_text(
+        "peptide,label\nSIINFEKLA,0.5\nGILGFVFTL,0.9\n",
+        encoding="utf-8",
+    )
+
+    cla_peps = _load_training_set_peptides(cla_csv, parser="tabular_all")
+    assert cla_peps == {"AAAAAAAYY", "SIINFEKLA"}
+
+    idx = _TrainingSetOverlapIndex(
+        None,
+        source_paths={"deeptap_2023": (cla_csv, reg_csv)},
+    )
+    assert idx.source_manifest["deeptap_2023"]["status"] == "loaded"
+    assert idx.source_manifest["deeptap_2023"]["n_unique_peptides"] == 3
+    assert idx.flags_for_list(["AAAAAAAYY", "GILGFVFTL"]) == [
+        ["deeptap_2023"],
+        ["deeptap_2023"],
+    ]

@@ -492,7 +492,15 @@ def publish_dataset(sources, names, build, *, root=None, options=None):
     return published
 
 
-def update_dataset(names, write, *, root=None, options=None, metadata_updates=None):
+def update_dataset(
+    names,
+    write,
+    *,
+    root=None,
+    options=None,
+    metadata_updates=None,
+    sources_updates=None,
+):
     """Publish changed sidecars with the other files from one parent generation.
 
     Internal build calls already in staging, and legacy flat standalone builds,
@@ -538,6 +546,8 @@ def update_dataset(names, write, *, root=None, options=None, metadata_updates=No
         if metadata.exists():
             value = json.loads(metadata.read_text())
             value["parquets"] = _parquet_fingerprints()
+            if sources_updates and isinstance(value.get("sources"), dict):
+                value["sources"].update(sources_updates)
             value.update(metadata_updates or {})
             metadata.write_text(json.dumps(value, indent=2) + "\n")
 

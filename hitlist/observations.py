@@ -326,7 +326,7 @@ def is_binding_built() -> bool:
 
 
 @dataset_cache_check
-def observations_cache_is_current() -> bool | None:
+def observations_cache_is_current(*, require_line_expression: bool = False) -> bool | None:
     """Whether the built MS/binding indexes are current, without building anything.
 
     :func:`is_built` only says a parquet exists. A consumer that gates on it
@@ -338,6 +338,14 @@ def observations_cache_is_current() -> bool | None:
     install has not cached yet (such an asset makes the cache read as stale,
     which is the verdict a build would reach too, since fetching it stamps a
     fresh mtime).
+
+    Parameters
+    ----------
+    require_line_expression
+        When ``True``, an MS-only bundle built with ``--no-line-expression``
+        (``include_line_expression=False``) reports ``False`` (#1805). When
+        ``False`` (default), MS-only bundles are validated against the MS/curation
+        inputs they were built with.
 
     Returns
     -------
@@ -361,7 +369,11 @@ def observations_cache_is_current() -> bool | None:
             if isinstance(stored, dict) and "ci_corpus_manifest_version" in stored:
                 return _published_bundle_is_valid(fetch_missing_assets=False)
         return None
-    return _cache_is_valid(paths, fetch_missing_assets=False)
+    return _cache_is_valid(
+        paths,
+        fetch_missing_assets=False,
+        include_line_expression=True if require_line_expression else None,
+    )
 
 
 @_index_snapshot

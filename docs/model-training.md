@@ -1773,4 +1773,32 @@ etc.) non-destructively.
   `prepare_ms_training_data().excluded`), while original outcomes, material
   labels, and contributor provenance remain intact in `other_assays.parquet` and
   `observation_contributors.parquet`.
-and split-audit contracts.
+
+## MS-only bundle refresh and streaming line-expression builds (`#1805`)
+
+For MS-focused consumers on memory- or disk-constrained machines where the
+registered RNA-seq expression matrices (e.g., DepMap 24Q4 transcript TPM) are
+unneeded during an MS rebuild:
+
+```bash
+# 1. Publish a complete, independently hash-verifiable MS bundle without
+#    materializing DepMap / GTEx / HPA / GEO line-expression tables:
+hitlist build mhc-bundle --no-line-expression
+
+# 2. (Optional, later) Materialize line_expression.parquet in a bounded-RAM
+#    streaming pass without rescanning IEDB/CEDAR:
+hitlist build line-expression
+```
+
+- `--no-line-expression` (`build_observations(include_line_expression=False)`)
+  writes a schema-valid 0-row `line_expression.parquet` explicitly stamped with
+  `omitted: true` so `latest_bundle(verify=True)` and
+  `observations_cache_is_current()` succeed cleanly while
+  `line_expression_index_is_current()` and
+  `observations_cache_is_current(require_line_expression=True)` honestly report
+  `False`.
+- Both full bundle builds and `hitlist build line-expression` stream expression
+  sources (including DepMap transcript matrices in 16-line batches) directly to
+  ZSTD Parquet with unique-key Ensembl backfill and stream only distinct
+  `(line_key, backend)` pairs into `samples.parquet`, avoiding full-table
+  in-memory reloads.
