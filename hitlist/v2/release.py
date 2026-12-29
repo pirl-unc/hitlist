@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import tempfile
@@ -42,6 +43,10 @@ from .schema import (
     empty_table,
     file_sha256,
     verify_release_dir,
+)
+from .vocab import (
+    translation_efficiency_to_multiplier,
+    validate_translation_efficiency_quantity_type,
 )
 
 pc: Any = _pa_compute
@@ -321,11 +326,17 @@ class HitlistRelease:
             pass
         raise RuntimeError("Hitlist release changed. Reopen the release before reading more data.")
 
-    def _read_current(self, name: str, columns: list[str] | None = None) -> pa.Table:
+    def _read_current(
+        self,
+        name: str,
+        columns: list[str] | None = None,
+        *,
+        filters: list[tuple[str, str, Any]] | None = None,
+    ) -> pa.Table:
         self._check_generation()
         if name not in self.manifest["files"]:
             raise ValueError(f"Undeclared release table: {name}")
-        table = pq.read_table(self.root / name, columns=columns)
+        table = pq.read_table(self.root / name, columns=columns, filters=filters)
         self._check_generation()
         return table
 
@@ -793,6 +804,1039 @@ class HitlistRelease:
             for sid, rm in zip(row_sids, row_mhc, strict=True)
         ]
         return pa.array(resolved, type=pa.list_(pa.int32()))
+
+    # ── Standardized #1802 expression, synthesis-rate & proteomics joins ─────
+
+    def _sample_expression_links(
+        self,
+        sample_ids: pa.Array | Sequence[int] | None,
+    ) -> list[tuple[int, str, int, str, str]]:
+        """Return ``(sample_id, expression_profile_id, match_tier, backend, bulk_protein_profile_id)``."""
+        s = self.samples
+        if s.num_rows == 0:
+            return []
+        if sample_ids is not None:
+            id_arr = (
+                sample_ids
+                if isinstance(sample_ids, pa.Array)
+                else pa.array([int(x) for x in sample_ids], type=pa.int32())
+            )
+            if len(id_arr) == 0:
+                return []
+            s = s.filter(pc.is_in(s.column("sample_id"), value_set=id_arr))
+            if s.num_rows == 0:
+                return []
+        names = set(s.column_names)
+        sids = s.column("sample_id").to_pylist()
+        profs = s.column("expression_profile_id").to_pylist()
+        tiers = (
+            s.column("expression_match_tier").to_pylist()
+            if "expression_match_tier" in names
+            else [6] * s.num_rows
+        )
+        backends = (
+            s.column("expression_backend").to_pylist()
+            if "expression_backend" in names
+            else ["none"] * s.num_rows
+        )
+        bp_profs = (
+            s.column("bulk_protein_profile_id").to_pylist()
+            if "bulk_protein_profile_id" in names
+            else [""] * s.num_rows
+        )
+        out: list[tuple[int, str, int, str, str]] = []
+        for sid, prof, tier, bk, bp in zip(sids, profs, tiers, backends, bp_profs, strict=True):
+            prof_s = str(prof or "")
+            bk_s = str(bk or "none")
+            bp_s = str(bp or "")
+            if not bp_s and bk_s == "bulk_protein" and prof_s:
+                bp_s = prof_s
+            out.append((int(sid), prof_s, int(tier), bk_s, bp_s))
+        return out
+
+    def sample_gene_tpm(
+        self,
+        *,
+        sample_ids: pa.Array | Sequence[int] | None = None,
+        gene_ids: Sequence[str] | None = None,
+        gene_names: Sequence[str] | None = None,
+        source_ids: Sequence[str] | None = None,
+    ) -> pa.Table:
+        """Join samples to gene-level mRNA TPM (``gene_tpm`` / ``log2_gene_tpm``, #1802)."""
+        schema = pa.schema(
+            [
+                pa.field("sample_id", pa.int32(), nullable=False),
+                pa.field("expression_profile_id", pa.string(), nullable=False),
+                pa.field("expression_match_tier", pa.int8(), nullable=False),
+                pa.field("expression_backend", pa.string(), nullable=False),
+                pa.field("source_id", pa.string(), nullable=False),
+                pa.field("quantity_type", pa.string(), nullable=False),
+                pa.field("gene_id", pa.string(), nullable=False),
+                pa.field("gene_name", pa.string(), nullable=False),
+                pa.field("gene_tpm", pa.float32(), nullable=True),
+                pa.field("log2_gene_tpm", pa.float32(), nullable=True),
+            ]
+        )
+        links = [
+            rec
+            for rec in self._sample_expression_links(sample_ids)
+            if rec[1] and rec[3] not in {"none", "bulk_protein"}
+        ]
+        if not links:
+            return pa.Table.from_arrays([pa.array([], type=f.type) for f in schema], schema=schema)
+
+        profiles = sorted({rec[1] for rec in links})
+        filters: list[tuple[str, str, Any]] = [
+            ("modality", "==", "rna_gene"),
+            ("expression_profile_id", "in", profiles),
+            ("quantity_type", "in", ["tpm", "ptpm"]),
+        ]
+        if gene_ids is not None:
+            gids = sorted({str(g).split(".", 1)[0].strip() for g in gene_ids if str(g).strip()})
+            if not gids:
+                return pa.Table.from_arrays(
+                    [pa.array([], type=f.type) for f in schema], schema=schema
+                )
+            filters.append(("gene_id", "in", gids))
+        if gene_names is not None:
+            gnames = sorted({str(g).strip() for g in gene_names if str(g).strip()})
+            if not gnames:
+                return pa.Table.from_arrays(
+                    [pa.array([], type=f.type) for f in schema], schema=schema
+                )
+            filters.append(("gene_name", "in", gnames))
+        if gene_names is not None:
+            gnames = sorted({str(g).strip() for g in gene_names if str(g).strip()})
+            if not gnames:
+                return pa.Table.from_arrays(
+                    [pa.array([], type=f.type) for f in schema], schema=schema
+                )
+            filters.append(("gene_name", "in", gnames))
+        if source_ids is not None:
+            sids = sorted({str(s).strip() for s in source_ids if str(s).strip()})
+            if not sids:
+                return pa.Table.from_arrays(
+                    [pa.array([], type=f.type) for f in schema], schema=schema
+                )
+            filters.append(("source_id", "in", sids))
+
+        expr = self._read_current(
+            "expression.parquet",
+            columns=[
+                "expression_profile_id",
+                "source_id",
+                "quantity_type",
+                "gene_id",
+                "gene_name",
+                "tpm",
+                "log2_tpm",
+            ],
+            filters=filters,
+        )
+        if expr.num_rows == 0:
+            return pa.Table.from_arrays([pa.array([], type=f.type) for f in schema], schema=schema)
+
+        by_prof: dict[str, list[tuple[str, str, str, str, float | None, float | None]]] = {}
+        for p, src, qt, gid, gname, tpm_v, l2_v in zip(
+            expr.column("expression_profile_id").to_pylist(),
+            expr.column("source_id").to_pylist(),
+            expr.column("quantity_type").to_pylist(),
+            expr.column("gene_id").to_pylist(),
+            expr.column("gene_name").to_pylist(),
+            expr.column("tpm").to_pylist(),
+            expr.column("log2_tpm").to_pylist(),
+            strict=True,
+        ):
+            by_prof.setdefault(str(p), []).append(
+                (str(src), str(qt), str(gid), str(gname), tpm_v, l2_v)
+            )
+
+        out_sid: list[int] = []
+        out_prof: list[str] = []
+        out_tier: list[int] = []
+        out_bk: list[str] = []
+        out_src: list[str] = []
+        out_qt: list[str] = []
+        out_gid: list[str] = []
+        out_gn: list[str] = []
+        out_tpm: list[float | None] = []
+        out_l2: list[float | None] = []
+        for sid, prof, tier, bk, _bp in links:
+            for src, qt, gid, gname, tpm_v, l2_v in by_prof.get(prof, ()):
+                out_sid.append(sid)
+                out_prof.append(prof)
+                out_tier.append(tier)
+                out_bk.append(bk)
+                out_src.append(src)
+                out_qt.append(qt)
+                out_gid.append(gid)
+                out_gn.append(gname)
+                out_tpm.append(tpm_v)
+                out_l2.append(l2_v)
+
+        return pa.Table.from_arrays(
+            [
+                pa.array(out_sid, type=pa.int32()),
+                pa.array(out_prof, type=pa.string()),
+                pa.array(out_tier, type=pa.int8()),
+                pa.array(out_bk, type=pa.string()),
+                pa.array(out_src, type=pa.string()),
+                pa.array(out_qt, type=pa.string()),
+                pa.array(out_gid, type=pa.string()),
+                pa.array(out_gn, type=pa.string()),
+                pa.array(out_tpm, type=pa.float32()),
+                pa.array(out_l2, type=pa.float32()),
+            ],
+            schema=schema,
+        )
+
+    def sample_transcript_tpm(
+        self,
+        *,
+        sample_ids: pa.Array | Sequence[int] | None = None,
+        transcript_ids: Sequence[str] | None = None,
+        gene_ids: Sequence[str] | None = None,
+        gene_names: Sequence[str] | None = None,
+        source_ids: Sequence[str] | None = None,
+    ) -> pa.Table:
+        """Join samples to isoform-level mRNA TPM (``transcript_tpm`` / ``log2_transcript_tpm``, #1802)."""
+        schema = pa.schema(
+            [
+                pa.field("sample_id", pa.int32(), nullable=False),
+                pa.field("expression_profile_id", pa.string(), nullable=False),
+                pa.field("expression_match_tier", pa.int8(), nullable=False),
+                pa.field("expression_backend", pa.string(), nullable=False),
+                pa.field("source_id", pa.string(), nullable=False),
+                pa.field("quantity_type", pa.string(), nullable=False),
+                pa.field("gene_id", pa.string(), nullable=False),
+                pa.field("gene_name", pa.string(), nullable=False),
+                pa.field("transcript_id", pa.string(), nullable=False),
+                pa.field("transcript_tpm", pa.float32(), nullable=True),
+                pa.field("log2_transcript_tpm", pa.float32(), nullable=True),
+            ]
+        )
+        links = [
+            rec
+            for rec in self._sample_expression_links(sample_ids)
+            if rec[1] and rec[3] not in {"none", "bulk_protein"}
+        ]
+        if not links:
+            return pa.Table.from_arrays([pa.array([], type=f.type) for f in schema], schema=schema)
+
+        profiles = sorted({rec[1] for rec in links})
+        filters: list[tuple[str, str, Any]] = [
+            ("modality", "==", "rna_transcript"),
+            ("expression_profile_id", "in", profiles),
+            ("quantity_type", "in", ["tpm", "ptpm"]),
+        ]
+        if transcript_ids is not None:
+            tids = sorted(
+                {str(t).split(".", 1)[0].strip() for t in transcript_ids if str(t).strip()}
+            )
+            if not tids:
+                return pa.Table.from_arrays(
+                    [pa.array([], type=f.type) for f in schema], schema=schema
+                )
+            filters.append(("transcript_id", "in", tids))
+        if gene_ids is not None:
+            gids = sorted({str(g).split(".", 1)[0].strip() for g in gene_ids if str(g).strip()})
+            if not gids:
+                return pa.Table.from_arrays(
+                    [pa.array([], type=f.type) for f in schema], schema=schema
+                )
+            filters.append(("gene_id", "in", gids))
+        if gene_names is not None:
+            gnames = sorted({str(g).strip() for g in gene_names if str(g).strip()})
+            if not gnames:
+                return pa.Table.from_arrays(
+                    [pa.array([], type=f.type) for f in schema], schema=schema
+                )
+            filters.append(("gene_name", "in", gnames))
+        if source_ids is not None:
+            sids = sorted({str(s).strip() for s in source_ids if str(s).strip()})
+            if not sids:
+                return pa.Table.from_arrays(
+                    [pa.array([], type=f.type) for f in schema], schema=schema
+                )
+            filters.append(("source_id", "in", sids))
+
+        expr = self._read_current(
+            "expression.parquet",
+            columns=[
+                "expression_profile_id",
+                "source_id",
+                "quantity_type",
+                "gene_id",
+                "gene_name",
+                "transcript_id",
+                "tpm",
+                "log2_tpm",
+            ],
+            filters=filters,
+        )
+        if expr.num_rows == 0:
+            return pa.Table.from_arrays([pa.array([], type=f.type) for f in schema], schema=schema)
+
+        by_prof: dict[str, list[tuple[str, str, str, str, str, float | None, float | None]]] = {}
+        for p, src, qt, gid, gname, tid, tpm_v, l2_v in zip(
+            expr.column("expression_profile_id").to_pylist(),
+            expr.column("source_id").to_pylist(),
+            expr.column("quantity_type").to_pylist(),
+            expr.column("gene_id").to_pylist(),
+            expr.column("gene_name").to_pylist(),
+            expr.column("transcript_id").to_pylist(),
+            expr.column("tpm").to_pylist(),
+            expr.column("log2_tpm").to_pylist(),
+            strict=True,
+        ):
+            by_prof.setdefault(str(p), []).append(
+                (str(src), str(qt), str(gid), str(gname), str(tid), tpm_v, l2_v)
+            )
+
+        out_sid: list[int] = []
+        out_prof: list[str] = []
+        out_tier: list[int] = []
+        out_bk: list[str] = []
+        out_src: list[str] = []
+        out_qt: list[str] = []
+        out_gid: list[str] = []
+        out_gn: list[str] = []
+        out_tid: list[str] = []
+        out_tpm: list[float | None] = []
+        out_l2: list[float | None] = []
+        for sid, prof, tier, bk, _bp in links:
+            for src, qt, gid, gname, tid, tpm_v, l2_v in by_prof.get(prof, ()):
+                out_sid.append(sid)
+                out_prof.append(prof)
+                out_tier.append(tier)
+                out_bk.append(bk)
+                out_src.append(src)
+                out_qt.append(qt)
+                out_gid.append(gid)
+                out_gn.append(gname)
+                out_tid.append(tid)
+                out_tpm.append(tpm_v)
+                out_l2.append(l2_v)
+
+        return pa.Table.from_arrays(
+            [
+                pa.array(out_sid, type=pa.int32()),
+                pa.array(out_prof, type=pa.string()),
+                pa.array(out_tier, type=pa.int8()),
+                pa.array(out_bk, type=pa.string()),
+                pa.array(out_src, type=pa.string()),
+                pa.array(out_qt, type=pa.string()),
+                pa.array(out_gid, type=pa.string()),
+                pa.array(out_gn, type=pa.string()),
+                pa.array(out_tid, type=pa.string()),
+                pa.array(out_tpm, type=pa.float32()),
+                pa.array(out_l2, type=pa.float32()),
+            ],
+            schema=schema,
+        )
+
+    def sample_protein_abundance(
+        self,
+        *,
+        sample_ids: pa.Array | Sequence[int] | None = None,
+        gene_ids: Sequence[str] | None = None,
+        gene_names: Sequence[str] | None = None,
+        protein_accessions: Sequence[str] | None = None,
+        source_ids: Sequence[str] | None = None,
+    ) -> pa.Table:
+        """Join samples strictly to steady-state MS proteomics (``modality == 'bulk_protein'``, #1802).
+
+        Reserves ``protein_abundance``, ``protein_log2_intensity``, and ``protein_ppm``
+        exclusively for measured steady-state whole-cell MS proteomics (never RNA TPM or
+        turnover-free ``protein_synthesis_rate``), preserving ``NULL`` / ``NaN`` missingness.
+        """
+        schema = pa.schema(
+            [
+                pa.field("sample_id", pa.int32(), nullable=False),
+                pa.field("bulk_protein_profile_id", pa.string(), nullable=False),
+                pa.field("source_id", pa.string(), nullable=False),
+                pa.field("quantity_type", pa.string(), nullable=False),
+                pa.field("gene_id", pa.string(), nullable=False),
+                pa.field("gene_name", pa.string(), nullable=False),
+                pa.field("protein_accession", pa.string(), nullable=False),
+                pa.field("protein_abundance", pa.float32(), nullable=True),
+                pa.field("protein_log2_intensity", pa.float32(), nullable=True),
+                pa.field("protein_ppm", pa.float32(), nullable=True),
+            ]
+        )
+        links = [rec for rec in self._sample_expression_links(sample_ids) if rec[4]]
+        if not links:
+            return pa.Table.from_arrays([pa.array([], type=f.type) for f in schema], schema=schema)
+
+        profiles = sorted({rec[4] for rec in links})
+        filters: list[tuple[str, str, Any]] = [
+            ("modality", "==", "bulk_protein"),
+            ("expression_profile_id", "in", profiles),
+        ]
+        if gene_ids is not None:
+            gids = sorted({str(g).split(".", 1)[0].strip() for g in gene_ids if str(g).strip()})
+            if not gids:
+                return pa.Table.from_arrays(
+                    [pa.array([], type=f.type) for f in schema], schema=schema
+                )
+            filters.append(("gene_id", "in", gids))
+        if gene_names is not None:
+            gnames = sorted({str(g).strip() for g in gene_names if str(g).strip()})
+            if not gnames:
+                return pa.Table.from_arrays(
+                    [pa.array([], type=f.type) for f in schema], schema=schema
+                )
+            filters.append(("gene_name", "in", gnames))
+        if protein_accessions is not None:
+            accs = sorted({str(a).strip() for a in protein_accessions if str(a).strip()})
+            if not accs:
+                return pa.Table.from_arrays(
+                    [pa.array([], type=f.type) for f in schema], schema=schema
+                )
+            filters.append(("protein_accession", "in", accs))
+        if source_ids is not None:
+            sids = sorted({str(s).strip() for s in source_ids if str(s).strip()})
+            if not sids:
+                return pa.Table.from_arrays(
+                    [pa.array([], type=f.type) for f in schema], schema=schema
+                )
+            filters.append(("source_id", "in", sids))
+
+        expr = self._read_current(
+            "expression.parquet",
+            columns=[
+                "expression_profile_id",
+                "source_id",
+                "quantity_type",
+                "gene_id",
+                "gene_name",
+                "protein_accession",
+                "value",
+                "protein_log2_intensity",
+                "protein_ppm",
+            ],
+            filters=filters,
+        )
+        if expr.num_rows == 0:
+            return pa.Table.from_arrays([pa.array([], type=f.type) for f in schema], schema=schema)
+
+        by_prof: dict[
+            str,
+            list[tuple[str, str, str, str, str, float | None, float | None, float | None]],
+        ] = {}
+        for p, src, qt, gid, gname, acc, val, l2_v, ppm_v in zip(
+            expr.column("expression_profile_id").to_pylist(),
+            expr.column("source_id").to_pylist(),
+            expr.column("quantity_type").to_pylist(),
+            expr.column("gene_id").to_pylist(),
+            expr.column("gene_name").to_pylist(),
+            expr.column("protein_accession").to_pylist(),
+            expr.column("value").to_pylist(),
+            expr.column("protein_log2_intensity").to_pylist(),
+            expr.column("protein_ppm").to_pylist(),
+            strict=True,
+        ):
+            qt_s = str(qt)
+            lin_abund = val if qt_s == "protein_abundance" else None
+            by_prof.setdefault(str(p), []).append(
+                (str(src), qt_s, str(gid), str(gname), str(acc), lin_abund, l2_v, ppm_v)
+            )
+
+        out_sid: list[int] = []
+        out_bp: list[str] = []
+        out_src: list[str] = []
+        out_qt: list[str] = []
+        out_gid: list[str] = []
+        out_gn: list[str] = []
+        out_acc: list[str] = []
+        out_pa: list[float | None] = []
+        out_l2: list[float | None] = []
+        out_ppm: list[float | None] = []
+        for sid, _prof, _tier, _bk, bp in links:
+            for src, qt, gid, gname, acc, lin_abund, l2_v, ppm_v in by_prof.get(bp, ()):
+                out_sid.append(sid)
+                out_bp.append(bp)
+                out_src.append(src)
+                out_qt.append(qt)
+                out_gid.append(gid)
+                out_gn.append(gname)
+                out_acc.append(acc)
+                out_pa.append(lin_abund)
+                out_l2.append(l2_v)
+                out_ppm.append(ppm_v)
+
+        return pa.Table.from_arrays(
+            [
+                pa.array(out_sid, type=pa.int32()),
+                pa.array(out_bp, type=pa.string()),
+                pa.array(out_src, type=pa.string()),
+                pa.array(out_qt, type=pa.string()),
+                pa.array(out_gid, type=pa.string()),
+                pa.array(out_gn, type=pa.string()),
+                pa.array(out_acc, type=pa.string()),
+                pa.array(out_pa, type=pa.float32()),
+                pa.array(out_l2, type=pa.float32()),
+                pa.array(out_ppm, type=pa.float32()),
+            ],
+            schema=schema,
+        )
+
+    def peptide_expression_features(
+        self,
+        *,
+        sample_ids: pa.Array | Sequence[int],
+        peptides: Sequence[str],
+        translation_efficiency: Mapping[str, float] | None = None,
+        translation_efficiency_quantity_type: str | None = None,
+        alpha: float = 1.0,
+        require_complete_te: bool = True,
+        bulk_protein_source_id: str | None = None,
+    ) -> pa.Table:
+        """Compute standardized ``#1802`` per-observation RNA, synthesis-rate & proteomics features.
+
+        Strictly separates:
+
+        1. **mRNA abundance** (``peptide_tpm``, ``gene_tpm``): sums ``transcript_tpm``
+           across deduplicated encoding ``proteins.transcript_ids`` when ``rna_transcript``
+           is available for the sample's profile (``peptide_tpm_resolution='transcript_isoform_sum'``),
+           falling back to summing unique encoding genes' ``gene_tpm`` (``'gene_sum'``).
+        2. **Turnover-free nascent protein synthesis rate** (``protein_synthesis_rate`` vs
+           ``relative_protein_synthesis_rate``): computed from per-transcript ``transcript_tpm``
+           multiplied by explicitly scale-prefixed translation efficiency (either supplied via
+           ``translation_efficiency`` + ``translation_efficiency_quantity_type`` or stored in
+           ``expression.parquet`` under ``modality='translation_efficiency'``). Calibrated
+           log/linear scales populate ``protein_synthesis_rate``; uncalibrated residual/MRL
+           scales populate ``relative_protein_synthesis_rate``. Missing ``NaN`` entries are
+           never coerced to ``0.0``.
+        3. **Steady-state MS proteomics** (``protein_abundance``, ``protein_log2_intensity``,
+           ``protein_ppm``): joined exclusively from ``modality='bulk_protein'`` via
+           ``samples.bulk_protein_profile_id`` and never populated from RNA or synthesis rate.
+        """
+        schema = pa.schema(
+            [
+                pa.field("sample_id", pa.int32(), nullable=False),
+                pa.field("peptide", pa.string(), nullable=False),
+                pa.field("expression_profile_id", pa.string(), nullable=False),
+                pa.field("expression_match_tier", pa.int8(), nullable=False),
+                pa.field("expression_backend", pa.string(), nullable=False),
+                pa.field("peptide_tpm", pa.float64(), nullable=True),
+                pa.field("gene_tpm", pa.float64(), nullable=True),
+                pa.field("peptide_tpm_resolution", pa.string(), nullable=False),
+                pa.field("n_encoding_transcripts", pa.int32(), nullable=False),
+                pa.field("n_tpm_transcripts", pa.int32(), nullable=False),
+                pa.field("n_te_scored_transcripts", pa.int32(), nullable=False),
+                pa.field("translation_efficiency_quantity_type", pa.string(), nullable=False),
+                pa.field("protein_synthesis_rate", pa.float64(), nullable=True),
+                pa.field("relative_protein_synthesis_rate", pa.float64(), nullable=True),
+                pa.field("bulk_protein_profile_id", pa.string(), nullable=False),
+                pa.field("protein_abundance_source_id", pa.string(), nullable=False),
+                pa.field("protein_abundance", pa.float64(), nullable=True),
+                pa.field("protein_log2_intensity", pa.float64(), nullable=True),
+                pa.field("protein_ppm", pa.float64(), nullable=True),
+            ]
+        )
+        sid_list = (
+            [int(x) for x in sample_ids.to_pylist()]
+            if isinstance(sample_ids, pa.Array)
+            else [int(x) for x in sample_ids]
+        )
+        pep_list = [str(p) for p in peptides]
+        if len(sid_list) != len(pep_list):
+            raise ValueError(
+                f"sample_ids ({len(sid_list)}) and peptides ({len(pep_list)}) must have identical length"
+            )
+        if not sid_list:
+            return pa.Table.from_arrays([pa.array([], type=f.type) for f in schema], schema=schema)
+
+        # Validate explicit translation_efficiency inputs up front (rejects abbreviated 'te').
+        explicit_te_mult: dict[str, float] | None = None
+        explicit_te_qtype: str | None = None
+        explicit_te_syn_col: str | None = None
+        if translation_efficiency is not None:
+            if translation_efficiency_quantity_type is None:
+                raise ValueError(
+                    "translation_efficiency_quantity_type is required when passing "
+                    "translation_efficiency (#1802)"
+                )
+            explicit_te_qtype = validate_translation_efficiency_quantity_type(
+                translation_efficiency_quantity_type
+            )
+            keys_raw: list[str] = []
+            vals_raw: list[float] = []
+            for k, v in translation_efficiency.items():
+                k_clean = str(k).split(".", 1)[0].strip()
+                if not k_clean:
+                    continue
+                keys_raw.append(k_clean)
+                vals_raw.append(float("nan") if v is None else float(v))
+            mult_arr, _mcol, explicit_te_syn_col = translation_efficiency_to_multiplier(
+                vals_raw, explicit_te_qtype, alpha=alpha
+            )
+            explicit_te_mult = {
+                k: float(m) for k, m in zip(keys_raw, mult_arr.tolist(), strict=True)
+            }
+        elif translation_efficiency_quantity_type is not None:
+            explicit_te_qtype = validate_translation_efficiency_quantity_type(
+                translation_efficiency_quantity_type
+            )
+
+        uniq_sids = sorted(set(sid_list))
+        uniq_peps = sorted(set(pep_list))
+
+        sample_meta: dict[int, tuple[str, int, str, str]] = {
+            sid: (prof, tier, bk, bp)
+            for sid, prof, tier, bk, bp in self._sample_expression_links(uniq_sids)
+        }
+
+        # Map each unique peptide -> deduplicated (transcript_ids, gene_ids, gene_names, accessions).
+        pm_tbl = self._read_current(
+            "peptide_mappings.parquet",
+            columns=["peptide", "protein_id"],
+            filters=[("peptide", "in", uniq_peps)],
+        )
+        pep_to_pids: dict[str, set[int]] = {}
+        needed_pids: set[int] = set()
+        if pm_tbl.num_rows > 0:
+            for pep, pid in zip(
+                pm_tbl.column("peptide").to_pylist(),
+                pm_tbl.column("protein_id").to_pylist(),
+                strict=True,
+            ):
+                pid_i = int(pid)
+                pep_to_pids.setdefault(str(pep), set()).add(pid_i)
+                needed_pids.add(pid_i)
+
+        pid_info: dict[int, tuple[str, str, str, tuple[str, ...]]] = {}
+        if needed_pids:
+            prot_schema_names = set(pq.read_schema(self.root / "proteins.parquet").names)
+            prot_cols = [
+                "protein_id",
+                "canonical_accession",
+                "gene_id",
+                "gene_name",
+                "transcript_id",
+            ]
+            if "transcript_ids" in prot_schema_names:
+                prot_cols.append("transcript_ids")
+            prot_tbl = self._read_current(
+                "proteins.parquet",
+                columns=prot_cols,
+                filters=[("protein_id", "in", sorted(needed_pids))],
+            )
+            tids_list_col = (
+                prot_tbl.column("transcript_ids").to_pylist()
+                if "transcript_ids" in prot_tbl.column_names
+                else [None] * prot_tbl.num_rows
+            )
+            for pid, acc, gid, gname, tid, tids_all in zip(
+                prot_tbl.column("protein_id").to_pylist(),
+                prot_tbl.column("canonical_accession").to_pylist(),
+                prot_tbl.column("gene_id").to_pylist(),
+                prot_tbl.column("gene_name").to_pylist(),
+                prot_tbl.column("transcript_id").to_pylist(),
+                tids_list_col,
+                strict=True,
+            ):
+                all_tids: list[str] = []
+                if tids_all:
+                    for raw_t in tids_all:
+                        t_clean = str(raw_t or "").split(".", 1)[0].strip()
+                        if t_clean:
+                            all_tids.append(t_clean)
+                t_scalar = str(tid or "").split(".", 1)[0].strip()
+                if t_scalar and t_scalar not in all_tids:
+                    all_tids.append(t_scalar)
+                pid_info[int(pid)] = (
+                    str(acc or "").strip(),
+                    str(gid or "").split(".", 1)[0].strip(),
+                    str(gname or "").strip(),
+                    tuple(dict.fromkeys(all_tids)),
+                )
+
+        pep_entities: dict[
+            str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...]]
+        ] = {}
+        all_needed_tids: set[str] = set()
+        all_needed_gids: set[str] = set()
+        all_needed_gnames: set[str] = set()
+        all_needed_accs: set[str] = set()
+        for pep in uniq_peps:
+            tids_set: set[str] = set()
+            gids_set: set[str] = set()
+            gnames_set: set[str] = set()
+            accs_set: set[str] = set()
+            for pid in pep_to_pids.get(pep, ()):
+                info = pid_info.get(pid)
+                if info is None:
+                    continue
+                acc, gid, gn, tids = info
+                if acc:
+                    accs_set.add(acc)
+                if gid:
+                    gids_set.add(gid)
+                if gn:
+                    gnames_set.add(gn)
+                tids_set.update(tids)
+            pep_entities[pep] = (
+                tuple(sorted(tids_set)),
+                tuple(sorted(gids_set)),
+                tuple(sorted(gnames_set)),
+                tuple(sorted(accs_set)),
+            )
+            all_needed_tids.update(tids_set)
+            all_needed_gids.update(gids_set)
+            all_needed_gnames.update(gnames_set)
+            all_needed_accs.update(accs_set)
+
+        rna_profiles = sorted(
+            {
+                prof
+                for prof, _tier, bk, _bp in sample_meta.values()
+                if prof and bk not in {"none", "bulk_protein"}
+            }
+        )
+        bp_profiles = sorted({bp for _prof, _tier, _bk, bp in sample_meta.values() if bp})
+
+        # Load only matched rna_transcript rows for needed (profile, transcript_id).
+        tx_tpm_by_prof: dict[str, dict[str, float]] = {}
+        if rna_profiles and all_needed_tids:
+            tx_tbl = self._read_current(
+                "expression.parquet",
+                columns=["expression_profile_id", "transcript_id", "tpm"],
+                filters=[
+                    ("modality", "==", "rna_transcript"),
+                    ("expression_profile_id", "in", rna_profiles),
+                    ("quantity_type", "in", ["tpm", "ptpm"]),
+                    ("transcript_id", "in", sorted(all_needed_tids)),
+                ],
+            )
+            for p, tid, tpm_v in zip(
+                tx_tbl.column("expression_profile_id").to_pylist(),
+                tx_tbl.column("transcript_id").to_pylist(),
+                tx_tbl.column("tpm").to_pylist(),
+                strict=True,
+            ):
+                if tpm_v is not None and math.isfinite(float(tpm_v)):
+                    t_map = tx_tpm_by_prof.setdefault(str(p), {})
+                    tid_s = str(tid).split(".", 1)[0].strip()
+                    prev = t_map.get(tid_s)
+                    val_f = float(tpm_v)
+                    if prev is None or val_f > prev:
+                        t_map[tid_s] = val_f
+
+        # Load only matched rna_gene rows for needed (profile, gene_id).
+        gene_tpm_by_prof: dict[str, dict[str, float]] = {}
+        if rna_profiles and all_needed_gids:
+            g_tbl = self._read_current(
+                "expression.parquet",
+                columns=["expression_profile_id", "gene_id", "tpm"],
+                filters=[
+                    ("modality", "==", "rna_gene"),
+                    ("expression_profile_id", "in", rna_profiles),
+                    ("quantity_type", "in", ["tpm", "ptpm"]),
+                    ("gene_id", "in", sorted(all_needed_gids)),
+                ],
+            )
+            for p, gid, tpm_v in zip(
+                g_tbl.column("expression_profile_id").to_pylist(),
+                g_tbl.column("gene_id").to_pylist(),
+                g_tbl.column("tpm").to_pylist(),
+                strict=True,
+            ):
+                if tpm_v is not None and math.isfinite(float(tpm_v)):
+                    g_map = gene_tpm_by_prof.setdefault(str(p), {})
+                    gid_s = str(gid).split(".", 1)[0].strip()
+                    prev = g_map.get(gid_s)
+                    val_f = float(tpm_v)
+                    if prev is None or val_f > prev:
+                        g_map[gid_s] = val_f
+
+        # Optional in-table translation_efficiency rows when no explicit dict was passed.
+        table_te_by_prof: dict[str, tuple[str, str, dict[str, float]]] = {}
+        if explicit_te_mult is None and rna_profiles and all_needed_tids:
+            te_filters: list[tuple[str, str, Any]] = [
+                ("modality", "==", "translation_efficiency"),
+                ("expression_profile_id", "in", rna_profiles),
+                ("transcript_id", "in", sorted(all_needed_tids)),
+            ]
+            if explicit_te_qtype is not None:
+                te_filters.append(("quantity_type", "==", explicit_te_qtype))
+            te_tbl = self._read_current(
+                "expression.parquet",
+                columns=["expression_profile_id", "quantity_type", "transcript_id", "value"],
+                filters=te_filters,
+            )
+            if te_tbl.num_rows > 0:
+                raw_by_prof: dict[str, dict[str, list[tuple[str, float]]]] = {}
+                for p, qt, tid, val in zip(
+                    te_tbl.column("expression_profile_id").to_pylist(),
+                    te_tbl.column("quantity_type").to_pylist(),
+                    te_tbl.column("transcript_id").to_pylist(),
+                    te_tbl.column("value").to_pylist(),
+                    strict=True,
+                ):
+                    raw_by_prof.setdefault(str(p), {}).setdefault(str(qt), []).append(
+                        (
+                            str(tid).split(".", 1)[0].strip(),
+                            float("nan") if val is None else float(val),
+                        )
+                    )
+                for p, qt_groups in raw_by_prof.items():
+                    if len(qt_groups) > 1:
+                        raise ValueError(
+                            f"expression.parquet profile {p!r} has multiple translation_efficiency "
+                            f"quantity_types {sorted(qt_groups)}; pass "
+                            "translation_efficiency_quantity_type to disambiguate"
+                        )
+                    qt_name, pairs = next(iter(qt_groups.items()))
+                    t_keys = [k for k, _ in pairs]
+                    t_vals = [v for _, v in pairs]
+                    mult_arr, _mcol, syn_col = translation_efficiency_to_multiplier(
+                        t_vals, qt_name, alpha=alpha
+                    )
+                    table_te_by_prof[p] = (
+                        qt_name,
+                        syn_col,
+                        {k: float(m) for k, m in zip(t_keys, mult_arr.tolist(), strict=True)},
+                    )
+
+        # Load steady-state bulk_protein rows strictly from modality == "bulk_protein".
+        # Per profile, pick one consistent source_id so incomparable scales never mix.
+        bp_by_prof: dict[
+            str,
+            tuple[
+                str,
+                dict[str, tuple[float | None, float | None, float | None]],
+                dict[str, tuple[float | None, float | None, float | None]],
+                dict[str, tuple[float | None, float | None, float | None]],
+            ],
+        ] = {}
+        if bp_profiles and (all_needed_accs or all_needed_gids or all_needed_gnames):
+            bp_filters: list[tuple[str, str, Any]] = [
+                ("modality", "==", "bulk_protein"),
+                ("expression_profile_id", "in", bp_profiles),
+            ]
+            if bulk_protein_source_id is not None:
+                bp_filters.append(("source_id", "==", str(bulk_protein_source_id)))
+            bp_tbl = self._read_current(
+                "expression.parquet",
+                columns=[
+                    "expression_profile_id",
+                    "source_id",
+                    "quantity_type",
+                    "gene_id",
+                    "gene_name",
+                    "protein_accession",
+                    "value",
+                    "protein_log2_intensity",
+                    "protein_ppm",
+                ],
+                filters=bp_filters,
+            )
+            if bp_tbl.num_rows > 0:
+                per_prof_src: dict[
+                    str,
+                    dict[
+                        str,
+                        tuple[
+                            dict[str, tuple[float | None, float | None, float | None]],
+                            dict[str, tuple[float | None, float | None, float | None]],
+                            dict[str, tuple[float | None, float | None, float | None]],
+                        ],
+                    ],
+                ] = {}
+                for p, src, qt, gid, gname, acc, val, l2_v, ppm_v in zip(
+                    bp_tbl.column("expression_profile_id").to_pylist(),
+                    bp_tbl.column("source_id").to_pylist(),
+                    bp_tbl.column("quantity_type").to_pylist(),
+                    bp_tbl.column("gene_id").to_pylist(),
+                    bp_tbl.column("gene_name").to_pylist(),
+                    bp_tbl.column("protein_accession").to_pylist(),
+                    bp_tbl.column("value").to_pylist(),
+                    bp_tbl.column("protein_log2_intensity").to_pylist(),
+                    bp_tbl.column("protein_ppm").to_pylist(),
+                    strict=True,
+                ):
+                    acc_s = str(acc or "").strip()
+                    gid_s = str(gid or "").split(".", 1)[0].strip()
+                    gn_s = str(gname or "").strip()
+                    if (
+                        acc_s not in all_needed_accs
+                        and gid_s not in all_needed_gids
+                        and gn_s not in all_needed_gnames
+                    ):
+                        continue
+                    lin_a = (
+                        float(val)
+                        if str(qt) == "protein_abundance"
+                        and val is not None
+                        and math.isfinite(float(val))
+                        else None
+                    )
+                    l2_f = float(l2_v) if l2_v is not None and math.isfinite(float(l2_v)) else None
+                    ppm_f = (
+                        float(ppm_v) if ppm_v is not None and math.isfinite(float(ppm_v)) else None
+                    )
+                    if lin_a is None and l2_f is None and ppm_f is None:
+                        continue
+                    src_bucket = per_prof_src.setdefault(str(p), {}).setdefault(
+                        str(src), ({}, {}, {})
+                    )
+                    rec_vals = (lin_a, l2_f, ppm_f)
+                    if acc_s:
+                        src_bucket[0][acc_s] = rec_vals
+                    if gid_s:
+                        src_bucket[1][gid_s] = rec_vals
+                    if gn_s:
+                        src_bucket[2][gn_s] = rec_vals
+                for p, src_map in per_prof_src.items():
+                    best_src = sorted(
+                        src_map.items(),
+                        key=lambda item: (
+                            -(len(item[1][0]) + len(item[1][1]) + len(item[1][2])),
+                            item[0],
+                        ),
+                    )[0]
+                    bp_by_prof[p] = (best_src[0], best_src[1][0], best_src[1][1], best_src[1][2])
+
+        # Compute features once per unique (sample_id, peptide) pair.
+        pair_cache: dict[tuple[int, str], tuple[Any, ...]] = {}
+        for pair in set(zip(sid_list, pep_list, strict=True)):
+            sid, pep = pair
+            prof, tier, bk, bp = sample_meta.get(sid, ("", 6, "none", ""))
+            tids, gids, gnames, accs = pep_entities.get(pep, ((), (), (), ()))
+            n_enc_tx = len(tids)
+
+            # 1. mRNA abundance (transcript_isoform_sum -> gene_sum -> missing)
+            tx_map = tx_tpm_by_prof.get(prof, {}) if prof else {}
+            g_map = gene_tpm_by_prof.get(prof, {}) if prof else {}
+
+            tx_hits = [(t, tx_map[t]) for t in tids if t in tx_map]
+            g_hits = [g_map[g] for g in gids if g in g_map]
+            gene_tpm_val: float | None = float(sum(g_hits)) if g_hits else None
+
+            if tx_hits:
+                peptide_tpm_val: float | None = float(sum(v for _, v in tx_hits))
+                pep_res = "transcript_isoform_sum"
+            elif g_hits:
+                peptide_tpm_val = float(sum(g_hits))
+                pep_res = "gene_sum"
+            else:
+                peptide_tpm_val = None
+                pep_res = "missing"
+
+            # 2. Turnover-free nascent protein synthesis rate (strictly distinct from protein_abundance)
+            te_qtype_out = ""
+            n_te_scored = 0
+            syn_rate_val: float | None = None
+            rel_syn_rate_val: float | None = None
+            if explicit_te_mult is not None and explicit_te_qtype is not None:
+                te_mult_map = explicit_te_mult
+                te_qtype_out = explicit_te_qtype
+                te_syn_col = explicit_te_syn_col
+            elif prof in table_te_by_prof:
+                te_qtype_out, te_syn_col, te_mult_map = table_te_by_prof[prof]
+            else:
+                te_mult_map = None
+                te_syn_col = None
+
+            if te_mult_map is not None and te_syn_col is not None and tx_hits:
+                scored_terms: list[float] = []
+                missing_positive_tx = False
+                for t, t_tpm in tx_hits:
+                    mult = te_mult_map.get(t)
+                    if mult is not None and math.isfinite(mult):
+                        n_te_scored += 1
+                        scored_terms.append(t_tpm * mult)
+                    elif t_tpm > 0.0:
+                        missing_positive_tx = True
+                if scored_terms and not (require_complete_te and missing_positive_tx):
+                    agg_syn = float(sum(scored_terms))
+                    if te_syn_col == "protein_synthesis_rate":
+                        syn_rate_val = agg_syn
+                    else:
+                        rel_syn_rate_val = agg_syn
+
+            # 3. Steady-state MS proteomics (modality == "bulk_protein" ONLY)
+            bp_src_out = ""
+            pa_val: float | None = None
+            l2_val: float | None = None
+            ppm_val: float | None = None
+            if bp and bp in bp_by_prof:
+                bp_src, acc_map, gid_bp_map, gn_bp_map = bp_by_prof[bp]
+                matched_recs: list[tuple[float | None, float | None, float | None]] = []
+                seen_keys: set[str] = set()
+                for acc in accs:
+                    if acc in acc_map and acc not in seen_keys:
+                        matched_recs.append(acc_map[acc])
+                        seen_keys.add(acc)
+                if not matched_recs:
+                    for gid in gids:
+                        if gid in gid_bp_map and gid not in seen_keys:
+                            matched_recs.append(gid_bp_map[gid])
+                            seen_keys.add(gid)
+                if not matched_recs:
+                    for gn in gnames:
+                        if gn in gn_bp_map and gn not in seen_keys:
+                            matched_recs.append(gn_bp_map[gn])
+                            seen_keys.add(gn)
+                if matched_recs:
+                    bp_src_out = bp_src
+                    lin_vals = [r[0] for r in matched_recs if r[0] is not None]
+                    l2_vals = [r[1] for r in matched_recs if r[1] is not None]
+                    ppm_vals = [r[2] for r in matched_recs if r[2] is not None]
+                    if lin_vals:
+                        pa_val = float(sum(lin_vals))
+                    if l2_vals:
+                        l2_val = float(max(l2_vals))
+                    if ppm_vals:
+                        ppm_val = float(sum(ppm_vals))
+
+            pair_cache[pair] = (
+                prof,
+                tier,
+                bk,
+                peptide_tpm_val,
+                gene_tpm_val,
+                pep_res,
+                n_enc_tx,
+                len(tx_hits),
+                n_te_scored,
+                te_qtype_out,
+                syn_rate_val,
+                rel_syn_rate_val,
+                bp,
+                bp_src_out,
+                pa_val,
+                l2_val,
+                ppm_val,
+            )
+
+        rows = [pair_cache[(sid, pep)] for sid, pep in zip(sid_list, pep_list, strict=True)]
+        return pa.Table.from_arrays(
+            [
+                pa.array(sid_list, type=pa.int32()),
+                pa.array(pep_list, type=pa.string()),
+                pa.array([r[0] for r in rows], type=pa.string()),
+                pa.array([r[1] for r in rows], type=pa.int8()),
+                pa.array([r[2] for r in rows], type=pa.string()),
+                pa.array([r[3] for r in rows], type=pa.float64()),
+                pa.array([r[4] for r in rows], type=pa.float64()),
+                pa.array([r[5] for r in rows], type=pa.string()),
+                pa.array([r[6] for r in rows], type=pa.int32()),
+                pa.array([r[7] for r in rows], type=pa.int32()),
+                pa.array([r[8] for r in rows], type=pa.int32()),
+                pa.array([r[9] for r in rows], type=pa.string()),
+                pa.array([r[10] for r in rows], type=pa.float64()),
+                pa.array([r[11] for r in rows], type=pa.float64()),
+                pa.array([r[12] for r in rows], type=pa.string()),
+                pa.array([r[13] for r in rows], type=pa.string()),
+                pa.array([r[14] for r in rows], type=pa.float64()),
+                pa.array([r[15] for r in rows], type=pa.float64()),
+                pa.array([r[16] for r in rows], type=pa.float64()),
+            ],
+            schema=schema,
+        )
 
 
 def open_release(path: Path | str, *, verify_hashes: bool = False) -> HitlistRelease:

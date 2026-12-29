@@ -1,5 +1,23 @@
 # Active Hitlist Tasks
 
+## #1802: Cross-Repo Biophysical Abundance & Translation-Efficiency Vocabulary Alignment (2.227.0)
+
+- [x] **Canonical vocabulary constants & transform validator (`hitlist/v2/schema.py`, `hitlist/v2/vocab.py`, `hitlist/v2/__init__.py`)**:
+  - Expanded `EXPRESSION_MODALITY_VALUES` (`rna_gene`, `rna_transcript`, `translation_efficiency`, `protein_synthesis_rate`, `bulk_protein`), `BIOPHYSICAL_QUANTITY_VALUES`, and `EXPRESSION_QUANTITY_TYPE_VALUES` with explicit scale-prefixed translation-efficiency names (`ln_translation_efficiency_residual`, `ln_translation_efficiency`, `log2_translation_efficiency`, `translation_rate`, `linear_mean_ribosome_load` — rejecting abbreviated `te`), turnover-free synthesis rates (`protein_synthesis_rate`, `relative_protein_synthesis_rate`), and steady-state MS proteomics (`protein_abundance`, `protein_log2_intensity`, `protein_ppm`).
+  - Added `TRANSLATION_EFFICIENCY_SPECS`, `validate_translation_efficiency_quantity_type()`, and `translation_efficiency_to_multiplier()` enforcing exact biophysical conversions (never exponentiating `linear_mean_ribosome_load`, rejecting `alpha != 1.0` on uncalibrated residuals/linear rates, preserving `NaN != 0.0`).
+- [x] **Strict `verify_release_dir()` modality/unit segregation & manifest provenance (`hitlist/v2/schema.py`, `hitlist/line_expression.py`, `hitlist/v2/collate.py`)**:
+  - Enforced strict modality ↔ `quantity_type` ↔ column segregation in `_check_expression_profiles()` (RNA never carries `protein_abundance` / `protein_synthesis_rate`; `bulk_protein` never carries `tpm`; `protein_log2_intensity`/`protein_ppm` NULL on non-`bulk_protein`; non-negative bounds on linear rates/abundances; per-transcript key deduplication for `translation_efficiency`/`protein_synthesis_rate`).
+  - Stamped `biophysical_quantity` (`mrna_abundance` vs `protein_abundance`) onto `manifest["expression_sources"]`.
+- [x] **First-class Hitlist v2 RNA / synthesis-rate / proteomics joins (`hitlist/v2/release.py`)**:
+  - Added predicate-pushdown `sample_gene_tpm()` (`gene_tpm`), `sample_transcript_tpm()` (`transcript_tpm`), `sample_protein_abundance()` (`protein_abundance` / `protein_log2_intensity` / `protein_ppm` strictly from `bulk_protein`), and `peptide_expression_features()` (`peptide_tpm`, `gene_tpm`, `protein_synthesis_rate`, `relative_protein_synthesis_rate`, and steady-state `protein_abundance`, preserving `NaN != 0.0`).
+- [x] **Schema dictionary & docs (`hitlist/data/parquet_schema_dictionary.yaml`, `docs/model-training.md`)**:
+  - Codified `abundance_vocabulary_1802` boundary, canonical field specs, and distinct-role rule.
+- [x] **Fixed chicken `ENSGALG...` vs human `ENSG0...` prefix collision across expression & bulk_protein backfill**:
+  - Replaced `startswith("ENSG")` with `^ENSG[0-9]` in `hitlist/v2/collate.py`, `hitlist/line_expression.py`, `hitlist/builder.py`, and `hitlist/training_corpus.py`, and prioritized primary-assembly human sources in `_write_expression_table()` so chicken orthologs and alt-haplotype scaffolds no longer wipe 72% of human `bulk_protein` `gene_id`s.
+- [x] **Tests, version bump (`2.227.0`), `./develop.sh`, `./format.sh`, `./lint.sh`, full `./test.sh` & PR**:
+  - Verified live `v16` smoke test (`0.80s` over `35.5M` expression rows; `100/100` `transcript_isoform_sum` `peptide_tpm`, `98/100` `Bekker-Jensen_2017` `protein_log2_intensity`).
+  - Added 3 comprehensive test suites in `tests/test_v2_phase2.py` (all transforms, modality/column verifier guards, `sample_*` / `peptide_expression_features` joins, chicken `ENSGALG` non-collision).
+
 ## #1788: Offload Paper-Derived CSV Data Assets to `data-assets-v1` & Slim PyPI Wheel/Sdist (2.226.0)
 
 - [x] **Audit wheel/sdist byte budget & every direct data loader**:

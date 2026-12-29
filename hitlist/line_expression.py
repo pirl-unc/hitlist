@@ -506,6 +506,7 @@ def load_expression_source_metadata() -> dict[str, dict]:
             "species": str(src.get("species") or "Homo sapiens"),
             "backend": backend,
             "modality": "rna_transcript" if gran == "transcript" else "rna_gene",
+            "biophysical_quantity": "mrna_abundance",
             "assay_type": "bulk_rna_seq",
             "quantity_type": qtype,
             "native_transform": norm,
@@ -528,6 +529,7 @@ def load_expression_source_metadata() -> dict[str, dict]:
             "species": "Homo sapiens",
             "backend": "bulk_protein",
             "modality": "bulk_protein",
+            "biophysical_quantity": "protein_abundance",
             "assay_type": "bulk_shotgun_proteomics",
             "quantity_type": "protein_log2_intensity",
             "native_transform": "log2_lfq_intensity",
@@ -550,6 +552,7 @@ def load_expression_source_metadata() -> dict[str, dict]:
             "species": "Homo sapiens",
             "backend": "bulk_protein",
             "modality": "bulk_protein",
+            "biophysical_quantity": "protein_abundance",
             "assay_type": "bulk_tmt_proteomics",
             "quantity_type": "protein_log2_intensity",
             "native_transform": "tmt_normalized_log2_ratio",
@@ -1818,7 +1821,7 @@ def _fill_gene_names_from_packaged_map(df: pd.DataFrame) -> pd.DataFrame:
     """
     gn = df["gene_name"].astype("string").fillna("")
     gid = df["gene_id"].astype("string").fillna("")
-    need = (gn.str.strip() == "") & gid.str.startswith("ENSG")
+    need = (gn.str.strip() == "") & gid.str.match(r"^ENSG[0-9]", na=False)
     if need.any():
         id2name = _gene_name_map()
         df.loc[need, "gene_name"] = (
@@ -2667,13 +2670,18 @@ def _unambiguous_symbol_to_ensg_map(
     for gid, sym in _gene_name_map().items():
         clean_gid = gid.split(".", 1)[0].strip()
         clean_sym = sym.strip()
-        if clean_gid.startswith("ENSG") and clean_sym:
+        if (
+            len(clean_gid) > 4
+            and clean_gid.startswith("ENSG")
+            and clean_gid[4].isdigit()
+            and clean_sym
+        ):
             candidates.setdefault(clean_sym, set()).add(clean_gid)
 
     if not df.empty and "gene_id" in df.columns and "gene_name" in df.columns:
         gids = _clean_id_series(df["gene_id"])
         gnames = _clean_id_series(df["gene_name"])
-        valid = gids.str.startswith("ENSG") & gnames.ne("")
+        valid = gids.str.match(r"^ENSG[0-9]", na=False) & gnames.ne("")
         if valid.any():
             pairs = (
                 pd.DataFrame(
@@ -2695,7 +2703,7 @@ def _unambiguous_symbol_to_ensg_map(
                 continue
             for raw_gid in gids_iter:
                 clean_gid = str(raw_gid or "").split(".", 1)[0].strip()
-                if clean_gid.startswith("ENSG"):
+                if len(clean_gid) > 4 and clean_gid.startswith("ENSG") and clean_gid[4].isdigit():
                     candidates.setdefault(clean_sym, set()).add(clean_gid)
 
     return {sym: next(iter(gids)) for sym, gids in candidates.items() if len(gids) == 1}

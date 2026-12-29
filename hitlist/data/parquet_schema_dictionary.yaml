@@ -72,6 +72,21 @@ boundaries:
       lod_basis) represent distinct provenance roles and must never be conflated.
       Missing values are never coerced to 0.0, and below_lod/reported_lod is
       never inferred from inequality operators without explicit scoped bounds.
+  abundance_vocabulary_1802:
+    issue: "#1802"
+    summary: >-
+      Cross-repo biophysical abundance vocabulary aligned across OpenVax / PIRL-UNC
+      (orfdata#292, isovar#1044, topiary, vaxrank#1376, tsamerge#37, oncoref#974).
+      mRNA abundance (tpm, gene_tpm, transcript_tpm, peptide_tpm, alt_tpm),
+      explicitly scale-prefixed per-transcript translation efficiency/rate
+      (ln_translation_efficiency_residual, ln_translation_efficiency,
+      log2_translation_efficiency, translation_rate, linear_mean_ribosome_load —
+      never abbreviated 'te'), turnover-free nascent protein synthesis rate
+      (protein_synthesis_rate, alt_protein_synthesis_rate,
+      relative_protein_synthesis_rate), and steady-state MS proteomics
+      (protein_abundance, protein_log2_intensity, protein_ppm — includes
+      degradation/half-life; missing NaN != 0.0) are strictly distinct biophysical
+      quantities and must never be conflated.
 
 fields:
   measurement_value:
@@ -955,6 +970,163 @@ fields:
       - tcr_alpha
       - tcr_beta
 
+  gene_tpm:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN/NULL when no matched RNA gene profile covers the gene; never coerced to 0.0 (#1802)"
+    key_scope: sample_gene_expression
+    raw_views: [line_expression.parquet]
+    exported_views: [expression.parquet]
+    read_aliases: []
+    distinct_from:
+      - transcript_tpm
+      - peptide_tpm
+      - protein_synthesis_rate
+      - protein_abundance
+
+  transcript_tpm:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN/NULL when no matched RNA transcript profile covers the isoform; never coerced to 0.0 (#1802)"
+    key_scope: sample_transcript_expression
+    raw_views: [line_expression.parquet]
+    exported_views: [expression.parquet]
+    read_aliases: []
+    distinct_from:
+      - gene_tpm
+      - peptide_tpm
+      - protein_synthesis_rate
+      - protein_abundance
+
+  peptide_tpm:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN/NULL when no matched RNA profile covers any encoding transcript or gene; linear TPM summed over encoding isoforms (#1802)"
+    key_scope: sample_peptide_expression
+    raw_views: [line_expression.parquet]
+    exported_views: [expression.parquet]
+    read_aliases: []
+    distinct_from:
+      - gene_tpm
+      - transcript_tpm
+      - protein_synthesis_rate
+      - relative_protein_synthesis_rate
+      - protein_abundance
+
+  ln_translation_efficiency_residual:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN/NULL when transcript 5' UTR/CDS is unannotated; natural-log compositional regression residual (RiboNN / SimpleTE; exp(score) -> relative_translation_weight) (#1802)"
+    key_scope: sample_transcript_translation
+    raw_views: []
+    exported_views: [expression.parquet]
+    read_aliases: []
+    distinct_from:
+      - ln_translation_efficiency
+      - log2_translation_efficiency
+      - translation_rate
+      - linear_mean_ribosome_load
+      - protein_abundance
+
+  ln_translation_efficiency:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN/NULL when unannotated; calibrated natural-log translation efficiency (UTR-LM / Cao-RF / MTtrans; exp(alpha * score) -> translation_rate) (#1802)"
+    key_scope: sample_transcript_translation
+    raw_views: []
+    exported_views: [expression.parquet]
+    read_aliases: []
+    distinct_from:
+      - ln_translation_efficiency_residual
+      - log2_translation_efficiency
+      - translation_rate
+      - linear_mean_ribosome_load
+      - protein_abundance
+
+  log2_translation_efficiency:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN/NULL when unmeasured; calibrated log2(RPF / mRNA) translation efficiency (2^(alpha * score) -> translation_rate) (#1802)"
+    key_scope: sample_transcript_translation
+    raw_views: []
+    exported_views: [expression.parquet]
+    read_aliases: []
+    distinct_from:
+      - ln_translation_efficiency_residual
+      - ln_translation_efficiency
+      - translation_rate
+      - linear_mean_ribosome_load
+      - protein_abundance
+
+  translation_rate:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN/NULL when unmeasured; linear turnover-free proteins translated per mRNA (>= 0, e.g. RPF / mRNA or pulse-SILAC) (#1802)"
+    key_scope: sample_transcript_translation
+    raw_views: []
+    exported_views: [expression.parquet]
+    read_aliases: []
+    distinct_from:
+      - linear_mean_ribosome_load
+      - protein_synthesis_rate
+      - protein_abundance
+
+  linear_mean_ribosome_load:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN/NULL when unmeasured; linear polysome mean ribosome load (ribosomes per mRNA >= 0, never exponentiated) (#1802)"
+    key_scope: sample_transcript_translation
+    raw_views: []
+    exported_views: [expression.parquet]
+    read_aliases: []
+    distinct_from:
+      - ln_translation_efficiency_residual
+      - ln_translation_efficiency
+      - log2_translation_efficiency
+      - translation_rate
+      - protein_abundance
+
+  protein_synthesis_rate:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN/NULL when encoding transcript TPM or calibrated translation rate is missing; turnover-free nascent protein production rate per unit time (sum_t transcript_tpm(t) * translation_rate(t)) (#1802)"
+    key_scope: sample_peptide_expression
+    raw_views: []
+    exported_views: [expression.parquet]
+    read_aliases: []
+    distinct_from:
+      - relative_protein_synthesis_rate
+      - protein_abundance
+      - peptide_tpm
+
+  relative_protein_synthesis_rate:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN/NULL when encoding transcript TPM or relative translation weight / MRL is missing; uncalibrated turnover-free ranking proxy (#1802)"
+    key_scope: sample_peptide_expression
+    raw_views: []
+    exported_views: [expression.parquet]
+    read_aliases: []
+    distinct_from:
+      - protein_synthesis_rate
+      - protein_abundance
+      - peptide_tpm
+
+  protein_abundance:
+    arrow_type: float64
+    nullable: true
+    missingness: "NaN/NULL when protein is absent from steady-state MS proteomics; never coerced to 0.0 and never populated from RNA TPM or nascent protein_synthesis_rate (#1802)"
+    key_scope: sample_protein_proteomics
+    raw_views: [bulk_proteomics.parquet]
+    exported_views: [bulk_proteomics.parquet, expression.parquet]
+    read_aliases: []
+    distinct_from:
+      - gene_tpm
+      - transcript_tpm
+      - peptide_tpm
+      - protein_synthesis_rate
+      - relative_protein_synthesis_rate
+
 distinct_role_rules:
   - rule_id: quantitative_ms_sample_id_vs_fk
     fields: [sample_id, ms_sample_id]
@@ -995,3 +1167,13 @@ distinct_role_rules:
       for display (resolved via alias lookup against line_expression.parquet
       before joins, e.g. Raji -> RAJI, SaOS-2 -> SAOS2), kept distinct from the
       profile key selected for the child sample.
+  - rule_id: mrna_vs_synthesis_rate_vs_steady_state_protein_abundance
+    fields: [gene_tpm, transcript_tpm, peptide_tpm, ln_translation_efficiency_residual, ln_translation_efficiency, log2_translation_efficiency, translation_rate, linear_mean_ribosome_load, protein_synthesis_rate, relative_protein_synthesis_rate, protein_abundance]
+    rationale: >-
+      Cross-repo biophysical separation (#1802): mRNA TPM measures transcript
+      abundance, explicitly prefixed translation-efficiency terms parameterize
+      per-mRNA translation (never abbreviated 'te', never exponentiating linear
+      mean ribosome load), protein_synthesis_rate measures turnover-free nascent
+      protein production driving MHC-I supply, and protein_abundance is reserved
+      strictly for steady-state MS proteomics (which folds in protein half-life
+      and degradation; missing NaN != 0.0).

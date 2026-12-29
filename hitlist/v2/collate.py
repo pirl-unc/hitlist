@@ -2377,6 +2377,18 @@ def _write_expression_table(
     # so bulk_protein rows (Bekker-Jensen / CCLE) get ENSG gene_ids hermetically without extra I/O.
     expr_sym_gid: dict[str, str] = {}
     expr_sym_ambig: set[str] = set()
+    primary_expr_sym_gid: dict[str, str] = {}
+    primary_expr_sym_ambig: set[str] = set()
+    _primary_human_sources = frozenset(
+        {
+            "DepMap_24Q4_gene",
+            "DepMap_24Q4_HAP1_gene",
+            "GTEx_v8_tissue_median_gene",
+            "HPA_v24_tissue_gene",
+            "HPA_v24_HEK293_gene",
+            "ENCODE_GM12878_polyA_rnaseq",
+        }
+    )
     total_rows = 0
 
     writer = pq.ParquetWriter(
@@ -2465,10 +2477,11 @@ def _write_expression_table(
                         tpm_arr = _b_f32("tpm")
                         l2_tpm_arr = _b_f32("log2_tpm")
                         # Harvest unique human gene_name -> ENSG mappings from gene-level rows.
+                        # Use ^ENSG[0-9] so Gallus gallus ENSGALG... IDs never collide (#1802).
                         is_human_gene = pc.and_(
                             pc.invert(is_tx),
                             pc.and_(
-                                pc.starts_with(gids_arr, "ENSG"),
+                                pc.match_substring_regex(gids_arr, "^ENSG[0-9]"),
                                 pc.greater(pc.utf8_length(gnames_arr), 0),
                             ),
                         )
@@ -2476,18 +2489,30 @@ def _write_expression_table(
                             hg_tbl = (
                                 pa.table(
                                     {
+                                        "src": pc.filter(src, is_human_gene),
                                         "gn": pc.filter(gnames_arr, is_human_gene),
                                         "gid": pc.filter(gids_arr, is_human_gene),
                                     }
                                 )
-                                .group_by(["gn", "gid"])
+                                .group_by(["src", "gn", "gid"])
                                 .aggregate([])
                             )
-                            for gn_v, gid_v in zip(
+                            for src_v, gn_v, gid_v in zip(
+                                hg_tbl.column("src").to_pylist(),
                                 hg_tbl.column("gn").to_pylist(),
                                 hg_tbl.column("gid").to_pylist(),
                                 strict=True,
                             ):
+                                if (
+                                    src_v in _primary_human_sources
+                                    and gn_v not in primary_expr_sym_ambig
+                                ):
+                                    prev_p = primary_expr_sym_gid.get(gn_v)
+                                    if prev_p is None:
+                                        primary_expr_sym_gid[gn_v] = gid_v
+                                    elif prev_p != gid_v:
+                                        primary_expr_sym_ambig.add(gn_v)
+                                        primary_expr_sym_gid.pop(gn_v, None)
                                 if gn_v in expr_sym_ambig:
                                     continue
                                 prev = expr_sym_gid.get(gn_v)
@@ -2652,7 +2677,9 @@ def _write_expression_table(
                                 if sym:
                                     sym_counts[sym] = sym_counts.get(sym, 0) + 1
                                     pkg_sym_to_gid[sym] = ensg
-                            sym_to_gid = dict(expr_sym_gid)
+                            sym_to_gid = dict(primary_expr_sym_gid)
+                            for s, g in expr_sym_gid.items():
+                                sym_to_gid.setdefault(s, g)
                             for s, g in pkg_sym_to_gid.items():
                                 if sym_counts.get(s) == 1 and s not in expr_sym_ambig:
                                     sym_to_gid.setdefault(s, g)
@@ -7705,6 +7732,7 @@ def build_v2_release(
                     "species": "unknown",
                     "backend": "unknown",
                     "modality": "rna_gene",
+                    "biophysical_quantity": "mrna_abundance",
                     "assay_type": "unknown",
                     "quantity_type": "tpm",
                     "native_transform": "tpm",

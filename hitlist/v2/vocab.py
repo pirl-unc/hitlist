@@ -19,17 +19,31 @@ without losing immunological precision.
 
 from __future__ import annotations
 
+import math
 import re
+from collections.abc import Sequence
+from typing import Any
+
+import numpy as np
 
 from .schema import (
     ANATOMICAL_TISSUE_VALUES,
     ASSAY_DETECTOR_VALUES,
     ASSAY_MECHANISM_VALUES,
+    BIOPHYSICAL_QUANTITY_VALUES,
     DIGESTION_ENZYME_VALUES,
     DISEASE_CATEGORY_VALUES,
+    EXPRESSION_MODALITY_VALUES,
     MHC_CLASS_VALUES,
+    MRNA_ABUNDANCE_COLUMNS,
     ORGAN_SYSTEM_VALUES,
     PERTURBATION_MODE_VALUES,
+    PROTEIN_ABUNDANCE_COLUMNS,
+    PROTEIN_ABUNDANCE_QUANTITY_TYPES,
+    PROTEIN_SYNTHESIS_RATE_COLUMNS,
+    PROTEIN_SYNTHESIS_RATE_QUANTITY_TYPES,
+    RNA_EXPRESSION_QUANTITY_TYPES,
+    TRANSLATION_EFFICIENCY_QUANTITY_TYPES,
 )
 
 # ── Dataset & MHC Class ──────────────────────────────────────────────────────
@@ -977,3 +991,150 @@ def normalize_assay_detector(raw: str) -> str:
     if "qualitative binding" in low or "binding" in low:
         return "qualitative_binding"
     return "other"
+
+
+# ── Cross-Repo Abundance & Translation-Efficiency Vocabulary (#1802) ─────────
+
+#: Canonical per-transcript translation efficiency / rate specifications (#1802).
+#: Aligned with ``orfdata#292``, ``isovar#1044``, ``topiary``, ``vaxrank#1376``,
+#: ``tsamerge#37``, and ``oncoref#974``.  Abbreviated ``te`` names are rejected.
+TRANSLATION_EFFICIENCY_SPECS: dict[str, dict[str, Any]] = {
+    "ln_translation_efficiency_residual": {
+        "units": "ln_compositional_regression_residual",
+        "scale": "ln_residual",
+        "neutral_value": 0.0,
+        "calibrated": False,
+        "supports_alpha": False,
+        "multiplier_column": "relative_translation_weight",
+        "synthesis_rate_column": "relative_protein_synthesis_rate",
+    },
+    "ln_translation_efficiency": {
+        "units": "ln_translation_efficiency",
+        "scale": "ln_ratio",
+        "neutral_value": 0.0,
+        "calibrated": True,
+        "supports_alpha": True,
+        "multiplier_column": "translation_rate",
+        "synthesis_rate_column": "protein_synthesis_rate",
+    },
+    "log2_translation_efficiency": {
+        "units": "log2_translation_efficiency",
+        "scale": "log2_ratio",
+        "neutral_value": 0.0,
+        "calibrated": True,
+        "supports_alpha": True,
+        "multiplier_column": "translation_rate",
+        "synthesis_rate_column": "protein_synthesis_rate",
+    },
+    "translation_rate": {
+        "units": "linear_translation_rate",
+        "scale": "linear",
+        "neutral_value": 1.0,
+        "calibrated": True,
+        "supports_alpha": False,
+        "multiplier_column": "translation_rate",
+        "synthesis_rate_column": "protein_synthesis_rate",
+    },
+    "linear_mean_ribosome_load": {
+        "units": "linear_mean_ribosome_load",
+        "scale": "linear",
+        "neutral_value": 1.0,
+        "calibrated": False,
+        "supports_alpha": False,
+        "multiplier_column": "linear_mean_ribosome_load",
+        "synthesis_rate_column": "relative_protein_synthesis_rate",
+    },
+}
+
+
+def validate_translation_efficiency_quantity_type(quantity_type: str) -> str:
+    """Validate an explicit ``#1802`` translation-efficiency quantity name.
+
+    Rejects abbreviated ``te`` / ``predicted_te`` / ``mean_te`` tokens and any
+    unrecognized scale name so log-residual, calibrated log-ratio, linear
+    ``RPF / mRNA``, and polysome MRL scales can never be silently conflated.
+    """
+    q = str(quantity_type or "").strip()
+    if q in TRANSLATION_EFFICIENCY_QUANTITY_TYPES:
+        return q
+    allowed = ", ".join(sorted(TRANSLATION_EFFICIENCY_QUANTITY_TYPES))
+    raise ValueError(
+        f"Invalid translation efficiency quantity_type {quantity_type!r}; abbreviated 'te' "
+        f"and unprefixed names are disallowed (#1802). Use one of: {allowed}"
+    )
+
+
+def translation_efficiency_to_multiplier(
+    values: Sequence[float] | np.ndarray,
+    quantity_type: str,
+    *,
+    alpha: float = 1.0,
+) -> tuple[np.ndarray, str, str]:
+    """Convert per-transcript translation efficiency scores into linear multipliers (#1802).
+
+    Returns ``(multipliers, multiplier_column, synthesis_rate_column)``:
+
+    - ``ln_translation_efficiency_residual`` -> ``exp(score)`` ->
+      ``("relative_translation_weight", "relative_protein_synthesis_rate")``
+    - ``ln_translation_efficiency`` -> ``exp(alpha * score)`` ->
+      ``("translation_rate", "protein_synthesis_rate")``
+    - ``log2_translation_efficiency`` -> ``2 ** (alpha * score)`` ->
+      ``("translation_rate", "protein_synthesis_rate")``
+    - ``translation_rate`` -> linear ``score`` (>= 0) ->
+      ``("translation_rate", "protein_synthesis_rate")``
+    - ``linear_mean_ribosome_load`` -> linear ``score`` (>= 0, never exponentiated) ->
+      ``("linear_mean_ribosome_load", "relative_protein_synthesis_rate")``
+
+    Missing ``NaN`` entries remain ``NaN`` and are never coerced to ``0.0`` or ``1.0``.
+    """
+    q = validate_translation_efficiency_quantity_type(quantity_type)
+    spec = TRANSLATION_EFFICIENCY_SPECS[q]
+    if not isinstance(alpha, (int, float)) or isinstance(alpha, bool) or not math.isfinite(alpha):
+        raise ValueError(f"alpha must be a finite positive float, got {alpha!r}")
+    alpha_f = float(alpha)
+    if alpha_f <= 0.0:
+        raise ValueError(f"alpha must be strictly positive, got {alpha!r}")
+    if not spec["supports_alpha"] and not math.isclose(alpha_f, 1.0):
+        raise ValueError(
+            f"alpha={alpha!r} is only valid for calibrated log-scale translation efficiency "
+            f"(ln_translation_efficiency, log2_translation_efficiency), not {q!r}"
+        )
+
+    arr = np.asarray(values, dtype=np.float64)
+    finite = np.isfinite(arr)
+    out = np.full(arr.shape, np.nan, dtype=np.float64)
+    if q == "ln_translation_efficiency_residual":
+        out[finite] = np.exp(arr[finite])
+    elif q == "ln_translation_efficiency":
+        out[finite] = np.exp(alpha_f * arr[finite])
+    elif q == "log2_translation_efficiency":
+        out[finite] = np.power(2.0, alpha_f * arr[finite])
+    else:
+        if bool(np.any(arr[finite] < 0.0)):
+            raise ValueError(f"{q} contains negative linear value(s); expected >= 0")
+        out[finite] = arr[finite]
+    return out, str(spec["multiplier_column"]), str(spec["synthesis_rate_column"])
+
+
+__all__ = [
+    "ANATOMICAL_TISSUE_VALUES",
+    "ASSAY_DETECTOR_VALUES",
+    "ASSAY_MECHANISM_VALUES",
+    "BIOPHYSICAL_QUANTITY_VALUES",
+    "DIGESTION_ENZYME_VALUES",
+    "DISEASE_CATEGORY_VALUES",
+    "EXPRESSION_MODALITY_VALUES",
+    "MHC_CLASS_VALUES",
+    "MRNA_ABUNDANCE_COLUMNS",
+    "ORGAN_SYSTEM_VALUES",
+    "PERTURBATION_MODE_VALUES",
+    "PROTEIN_ABUNDANCE_COLUMNS",
+    "PROTEIN_ABUNDANCE_QUANTITY_TYPES",
+    "PROTEIN_SYNTHESIS_RATE_COLUMNS",
+    "PROTEIN_SYNTHESIS_RATE_QUANTITY_TYPES",
+    "RNA_EXPRESSION_QUANTITY_TYPES",
+    "TRANSLATION_EFFICIENCY_QUANTITY_TYPES",
+    "TRANSLATION_EFFICIENCY_SPECS",
+    "translation_efficiency_to_multiplier",
+    "validate_translation_efficiency_quantity_type",
+]
