@@ -386,6 +386,8 @@ def _data_build_release(args: argparse.Namespace) -> None:
         tcr_germline_path=args.tcr_germline_path,
         pmid_years_path=args.pmid_years_path,
         training_set_overlaps=overlap_overrides,
+        include_monomer_chemistry=bool(args.include_monomer_chemistry),
+        prospect_ptms_dir=args.prospect_ptms_dir,
         ensembl_releases=ensembl_rels,
         max_workers=args.max_workers,
         verify=not args.no_verify,
@@ -450,6 +452,19 @@ def _add_build_release_args(p: argparse.ArgumentParser) -> None:
         help=(
             "Override or add an external predictor training-set archive for training_set_overlap "
             "flagging (repeatable, e.g. netmhcpan_4_2=/path/to/NetMHCpan_train.tar.gz)"
+        ),
+    )
+    p.add_argument(
+        "--include-monomer-chemistry",
+        action="store_true",
+        help="Write optional monomer_chemistry.parquet (20 AAs + 32 UniMod PTMs, #1790)",
+    )
+    p.add_argument(
+        "--prospect-ptms-dir",
+        default=None,
+        help=(
+            "Directory containing fetched Wilhelmlab/prospect-ptms-irt Parquet splits to emit "
+            "optional peptide_properties.parquet with matched ±PTM ΔiRT pairs (#1790)"
         ),
     )
     p.add_argument(
