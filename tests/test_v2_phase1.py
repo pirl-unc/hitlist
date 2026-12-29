@@ -1800,3 +1800,44 @@ def test_internal_class2_affinity_overlap_audit_and_filter_1817(tmp_path):
             mhc_class="II",
             exclude_training_set_overlap=["unloaded_predictor_x"],
         )
+
+    # Direct read_table / pmhc_assays exclusion MUST also fail closed on unfetched/unknown/empty sources (#1830)
+    rel.manifest["training_set_overlap_sources"]["mhcprime"] = {
+        "status": "not_fetched",
+        "n_unique_peptides": 0,
+    }
+    rel.manifest["training_set_overlap_sources"]["empty_loaded_tool"] = {
+        "status": "loaded",
+        "n_unique_peptides": 0,
+    }
+    rel.manifest["training_set_overlap_sources"]["weird_status_tool"] = {
+        "status": "unknown",
+        "n_unique_peptides": 50,
+    }
+    rel.manifest["training_set_overlap_sources"]["missing_count_tool"] = {
+        "status": "loaded",
+    }
+    rel.manifest["training_set_overlap_sources"]["bundle_fallback_tool"] = {
+        "status": "bundle_fallback",
+        "n_unique_peptides": 25,
+    }
+    for bad_tool in (
+        "mhcprime",
+        "unloaded_predictor_x",
+        "empty_loaded_tool",
+        "weird_status_tool",
+        "missing_count_tool",
+    ):
+        with pytest.raises(ValueError, match="unavailable/unfetched"):
+            rel.pmhc_assays(exclude_training_set_overlap=[bad_tool])
+        with pytest.raises(ValueError, match="unavailable/unfetched"):
+            rel.mhc_ms_peptides(exclude_training_set_overlap=[bad_tool])
+        bad_audit = rel.audit_internal_affinity_overlap(
+            mhc_class="II", external_predictors=[bad_tool]
+        )
+        assert bad_audit["external_comparison"]["status"] == "unavailable"
+    # Verified loaded and bundle_fallback sources with n_unique_peptides > 0 succeed cleanly
+    ok_tbl = rel.pmhc_assays(exclude_training_set_overlap=["netmhciipan_4_3"])
+    assert ok_tbl.num_rows > 0
+    ok_fb = rel.pmhc_assays(exclude_training_set_overlap=["bundle_fallback_tool"])
+    assert ok_fb.num_rows > 0

@@ -562,6 +562,31 @@ class HitlistRelease:
             )
         return s.column("sample_id").filter(mask).combine_chunks()
 
+    def _loaded_overlap_sources(self) -> set[str] | None:
+        """Return verified loaded external overlap source keys, or ``None`` if manifest lacks metadata (#1830).
+
+        Enforces positive-allowlist verification: a manifest entry counts as loaded
+        only when ``status in {"loaded", "bundle_fallback"}`` and
+        ``n_unique_peptides > 0`` (failing closed on unfetched, unknown, failed, or
+        zero-peptide sources).
+        """
+        manifest_ov = self.manifest.get("training_set_overlap_sources")
+        if not isinstance(manifest_ov, Mapping):
+            return None
+        loaded: set[str] = set()
+        for k, v in manifest_ov.items():
+            if isinstance(v, Mapping):
+                status = str(v.get("status") or "").strip().lower()
+                n_peps = v.get("n_unique_peptides")
+                if status not in {"loaded", "bundle_fallback"}:
+                    continue
+                if n_peps is None or isinstance(n_peps, bool) or int(n_peps) <= 0:
+                    continue
+                loaded.add(str(k))
+            elif v is True:
+                loaded.add(str(k))
+        return loaded
+
     def read_table(
         self,
         table_name: str,
@@ -570,6 +595,7 @@ class HitlistRelease:
         columns: Iterable[str] | None = None,
         exclude_training_set_overlap: Iterable[str] | None = None,
         exclude_overlap_flags: Iterable[str] | None = None,
+        strict_overlap_sources: bool = True,
     ) -> pa.Table:
         """Read a fact table with vectorized ``int32`` ``sample_id`` & training-set overlap filtering."""
         requested_cols = _normalize_str_values(columns, param="columns")
@@ -584,6 +610,16 @@ class HitlistRelease:
             exclude_flags.extend(excl_of)
         overlap_col: str | None = None
         if exclude_flags:
+            if strict_overlap_sources:
+                loaded_ov = self._loaded_overlap_sources()
+                if loaded_ov is not None:
+                    missing_ov = sorted(set(exclude_flags) - loaded_ov)
+                    if missing_ov:
+                        raise ValueError(
+                            f"Cannot exclude unavailable/unfetched training_set_overlap "
+                            f"predictor(s) {missing_ov!r} on {table_name!r}; loaded sources in "
+                            f"manifest: {sorted(loaded_ov)}"
+                        )
             stored_cols = self._table_columns(table_name)
             if "training_set_overlap" in stored_cols:
                 overlap_col = "training_set_overlap"
@@ -1091,15 +1127,7 @@ class HitlistRelease:
                         n_train_unresolved += 1
 
         # 2. Check external predictor index availability in manifest (#1817).
-        manifest_ov = self.manifest.get("training_set_overlap_sources")
-        loaded_ext_sources: set[str] = set()
-        if isinstance(manifest_ov, Mapping):
-            for k, v in manifest_ov.items():
-                if isinstance(v, Mapping):
-                    if v.get("status") != "not_fetched":
-                        loaded_ext_sources.add(str(k))
-                elif v:
-                    loaded_ext_sources.add(str(k))
+        loaded_ext_sources = self._loaded_overlap_sources() or set()
         missing_ext = sorted(ext_set - loaded_ext_sources) if ext_set else []
         if not ext_set:
             ext_comp_status = "not_requested"

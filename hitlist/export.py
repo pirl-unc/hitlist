@@ -5158,14 +5158,20 @@ def _apply_training_defaults(df: pd.DataFrame) -> pd.DataFrame:
     result["is_non_peptide_ligand"] = result["is_non_peptide_ligand"].astype(bool)
 
     # Common source identifier. Prefer ``assay_iri`` (assay-level, from
-    # IEDB/CEDAR's "Assay IRI" column or the synthesized supplement string
-    # — shared by per-donor observations), then fall back to ``reference_iri``
+    # IEDB/CEDAR's "Assay IRI" column or the synthesized supplement/binding string
+    # — shared by per-donor observations), then ``source_record_id`` (row-level
+    # key on packaged/external binding tables, #1826), then ``reference_iri``
     # (study-level for IEDB/CEDAR) for older parquets that predate #146,
-    # and finally to a positional ``row:{idx}`` sentinel for rows missing
-    # both identifiers.  See issue #146.
+    # and finally a positional ``row:{idx}`` sentinel for rows missing all
+    # identifiers.  See issues #146 and #1826.
     assay_series = (
         result["assay_iri"].astype("string").fillna("")
         if "assay_iri" in result.columns
+        else pd.Series([""] * len(result), index=result.index)
+    )
+    src_rec_series = (
+        result["source_record_id"].astype("string").fillna("")
+        if "source_record_id" in result.columns
         else pd.Series([""] * len(result), index=result.index)
     )
     ref_series = (
@@ -5176,9 +5182,13 @@ def _apply_training_defaults(df: pd.DataFrame) -> pd.DataFrame:
     if "evidence_kind" in result.columns:
         evidence_kind = result["evidence_kind"].astype("string").fillna("")
         ids: list[str] = []
-        for idx, (kind, assay, ref) in enumerate(zip(evidence_kind, assay_series, ref_series)):
+        for idx, (kind, assay, srec, ref) in enumerate(
+            zip(evidence_kind, assay_series, src_rec_series, ref_series)
+        ):
             if assay.strip():
                 ids.append(f"{kind}:{assay}")
+            elif srec.strip():
+                ids.append(f"{kind}:{srec}")
             elif ref.strip():
                 ids.append(f"{kind}:{ref}")
             else:

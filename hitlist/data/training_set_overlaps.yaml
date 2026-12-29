@@ -281,3 +281,111 @@ sources:
     notes: >-
       DeepTAP TAP-transport classification + regression training union (797 unique
       peptides across DS868/DS613; zjupgx/DeepTAP, Apache-2.0, 2023).
+
+  deepimmuno:
+    predictor: deepimmuno
+    version: "1.0"
+    mhc_class: "I"
+    dataset_key: deepimmuno_train
+    filename: training_set_overlap/deepimmuno-remove0123.csv
+    parser: tabular_all
+    peptide_columns:
+      - peptide
+    pmid: 34009265
+    url: https://raw.githubusercontent.com/frankligy/DeepImmuno/main/data/remove_low_negative/remove0123.csv
+    expected_size: 431326
+    expected_sha256: 641bf09734f2ad6628c6beef57cbea7d2b68d2f26683cfaf62ea9f03e4806b4d
+    notes: >-
+      DeepImmuno-CNN Class I T-cell immunogenicity training table (9,055 rows /
+      8,457 unique peptides; Li et al., Brief Bioinform 2021; frankligy/DeepImmuno).
+
+  spearmint:
+    predictor: spearmint
+    version: "1.0"
+    mhc_class: "I"
+    dataset_key: spearmint_ba_train
+    filename: training_set_overlap/spearmint-binding_affinity-train.csv
+    additional_sources:
+      - dataset_key: spearmint_stab_train
+        filename: training_set_overlap/spearmint-binding_stability-train.csv
+      - dataset_key: spearmint_stage3_train
+        filename: training_set_overlap/spearmint-stage3-train.csv
+    parser: tabular_all
+    peptide_columns:
+      - peptide_sequence
+    pmid: null
+    url: https://raw.githubusercontent.com/pirl-unc/spearmint/main/data/binding_affinity/train.csv
+    expected_size: 49917393
+    expected_sha256: 97b51189e696da1b4388bef8c1fd2eeaf8316a2f37644b032ffbd61a03876c1a
+    notes: >-
+      SPEARMINT staged Class I pMHC binding affinity + stability + assay-conditioned
+      training union (32,481 unique peptides across Stage 1-3 train.csv splits;
+      pirl-unc/spearmint, Karthikeyan et al.).
+
+  tlimmuno2:
+    predictor: tlimmuno2
+    version: "2.0"
+    mhc_class: "II"
+    dataset_key: tlimmuno2_immuno_train
+    filename: training_set_overlap/tlimmuno2-IEDB_MHCII_immuno.csv
+    additional_sources:
+      - dataset_key: tlimmuno2_ba_train
+        filename: training_set_overlap/tlimmuno2-BA_MHC_label.csv
+    parser: tabular_all
+    peptide_columns:
+      - description
+      - peptide
+    pmid: 37721330
+    url: https://raw.githubusercontent.com/XSLiuLab/TLimmuno2/main/data/IEDB_MHCII_immuno.csv
+    expected_size: 693750
+    expected_sha256: bad6c969937f353256f6e2286dd27649804e74c9a3a083fa991d1b17b2234d85
+    notes: >-
+      TLimmuno2 Class II CD4+ T-cell immunogenicity (6,408 rows / 4,353 unique peptides
+      from IEDB_MHCII_immuno.csv 'Description') + Class II BA transfer-learning base
+      (107,008 rows / 12,858 unique peptides from BA_MHC_label.csv 'peptide'; 16,528
+      unique peptides total; XSLiuLab/TLimmuno2). Explicitly scopes peptide_columns to
+      exclude the 34-mer MHC pseudosequence 'sequence' column (#1831).
+
+  bigmhc_im:
+    predictor: bigmhc_im
+    version: "1.0"
+    mhc_class: "I"
+    dataset_key: null
+    filename: training_set_overlap/bigmhc-datasets.zip
+    members:
+      - im_train.csv
+    parser: tabular_all
+    peptide_columns:
+      - pep
+      - peptide
+    pmid: 37460711
+    url: https://data.mendeley.com/datasets/dvmz6pkzvb
+    notes: >-
+      BigMHC_IM Class I T-cell immunogenicity transfer-learning training split
+      (im_train.csv inside Mendeley Data 10.17632/dvmz6pkzvb datasets.zip;
+      Albert et al., Nat Mach Intell 2023; KarchinLab/bigmhc). Mendeley direct
+      file downloads require an interactive browser download; place datasets.zip
+      at ~/.hitlist/training_set_overlap/bigmhc-datasets.zip or pass
+      --training-set-overlap bigmhc_im=PATH (#1831).
+
+  prime_2_0:
+    predictor: prime
+    version: "2.0"
+    mhc_class: "I"
+    dataset_key: null
+    filename: training_set_overlap/prime-2.0-SuppTables.zip
+    parser: tabular_all
+    peptide_columns:
+      - peptide
+      - peptides
+      - epitope
+      - mut_peptide
+    pmid: 36603583
+    url: https://data.mendeley.com/datasets/2kmmjp4tmm
+    notes: >-
+      PRIME 2.0 Class I T-cell immunogenicity training dataset (Dataset S3 /
+      SuppTables.zip on Mendeley Data 10.17632/2kmmjp4tmm; Gfeller et al.,
+      Cell Systems 2023, PMID 36603583, PMC9811684). Mendeley direct file
+      downloads require an interactive browser download; place SuppTables.zip or
+      extracted Dataset S3 CSV/XLSX at ~/.hitlist/training_set_overlap/prime-2.0-SuppTables.zip
+      or pass --training-set-overlap prime_2_0=PATH (#1831).
