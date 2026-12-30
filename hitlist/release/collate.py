@@ -1775,8 +1775,13 @@ def _is_biognosys_irt_protein(parent_protein_raw: str) -> bool:
     return bool(low) and ("biognosys" in low or "irt-kit" in low or "irt_kit" in low)
 
 
-def _aggregate_sample_ms_id_evidence(ev_set: set[str]) -> str:
-    """Aggregate per-row ``ms_id_evidence`` into an order-independent sample summary (#1855)."""
+def _aggregate_sample_ms_id_evidence(ev_set: set[str], *, has_detected: bool = False) -> str:
+    """Aggregate per-row ``ms_id_evidence`` into an order-independent sample summary (#1855).
+
+    When ``has_detected`` is True, a sample with detected observations (whose per-row
+    evidence is ``"unknown"``/unreported) mixed with missing/undetected rows must
+    NEVER collapse to ``"unobserved"``.
+    """
     if not ev_set:
         return "unknown"
     observed = ev_set - {"unobserved", "unknown", ""}
@@ -1784,6 +1789,8 @@ def _aggregate_sample_ms_id_evidence(ev_set: set[str]) -> str:
         return next(iter(observed))
     if len(observed) > 1:
         return "mixed"
+    if has_detected:
+        return "unknown"
     if "unobserved" in ev_set:
         return "unobserved"
     return "unknown"
@@ -5318,6 +5325,7 @@ def _stream_quantitative_ms(
     total_qms_rows = int(pf.metadata.num_rows)
     primary_winner_flags = bytearray(total_qms_rows)
     sample_ev_sets: dict[str, set[str]] = defaultdict(set)
+    sample_has_detected: set[str] = set()
     best_by_group: dict[bytes, tuple[tuple[int, float, int, int, str], int]] = {}
     skey_to_int: dict[str, int] = {}
     p1_ev_cache: dict[tuple[str, str, bool, bool, str], str] = {}
@@ -5408,6 +5416,8 @@ def _stream_quantitative_ms(
             g_digest = hashlib.blake2b(g_tok.encode("utf-8"), digest_size=16).digest()
 
             is_det = p1_vstats[i].strip().lower() == "observed"
+            if is_det:
+                sample_has_detected.add(skey)
             ival = p1_vals[i]
             neg_int = -ival if ival is not None else float("inf")
             pval = p1_psms[i]
@@ -5426,7 +5436,8 @@ def _stream_quantitative_ms(
         primary_winner_flags[win_gidx] = 1
     del best_by_group, skey_to_int, p1_ev_cache
     sample_agg_ev: dict[str, str] = {
-        sk: _aggregate_sample_ms_id_evidence(evs_s) for sk, evs_s in sample_ev_sets.items()
+        sk: _aggregate_sample_ms_id_evidence(evs_s, has_detected=(sk in sample_has_detected))
+        for sk, evs_s in sample_ev_sets.items()
     }
     del sample_ev_sets
 
@@ -5887,6 +5898,26 @@ def _stream_quantitative_ms(
                 else:
                     q_pw = "endogenous_mhc_presentation"
 
+                s_id_ev = sample_agg_ev.get(skey, row_id_ev)
+                if s_id_ev in {"", "unknown"} and skey in sample_has_detected:
+                    # Fall back to curated study-level or matched-bundle MS ID evidence
+                    # when detected rows carry unreported per-row evidence (#1855).
+                    reg_ev_raw = str(
+                        q_arm_ov.get("ms_id_evidence")
+                        or q_pool_ov.get("ms_id_evidence")
+                        or ("" if is_bulk else (q_reg.get("ms_id_evidence") or ""))
+                    ).strip()
+                    reg_ev = (
+                        normalize_ms_id_evidence(reg_ev_raw, value_status="observed")
+                        if reg_ev_raw
+                        else "unknown"
+                    )
+                    if reg_ev not in {"", "unknown", "unobserved"}:
+                        s_id_ev = reg_ev
+                    elif matched_row is not None:
+                        m_ev = str(matched_row.get("ms_id_evidence") or "")
+                        if m_ev not in {"", "unknown", "unobserved"}:
+                            s_id_ev = m_ev
                 sid = samples.get_or_add(
                     skey,
                     study_id=f"pmid:{pm}" if pm is not None else f"qms:{ds}",
@@ -5932,7 +5963,7 @@ def _stream_quantitative_ms(
                     ms_prep_protocol=prep_p,
                     ms_search_mode=smode,
                     ms_rescoring_method=rescore,
-                    ms_id_evidence=sample_agg_ev.get(skey, row_id_ev),
+                    ms_id_evidence=s_id_ev,
                     assay_preparation=(
                         "purified" if q_is_synth else ("lysate" if is_bulk else "cellular")
                     ),
@@ -7291,6 +7322,9 @@ def _stream_processing_assays(
         if bool(pc.any(has_ca).as_py()):
             pa_contrast_datasets = set(pc.unique(scan_tbl["dataset_id"].filter(has_ca)).to_pylist())
     allele_cache: dict[str, tuple[list[int], str, str]] = {}
+    pa_ms_sids: set[int] = set()
+    pa_sid_ev_sets: dict[int, set[str]] = defaultdict(set)
+    pa_sid_has_det: set[int] = set()
 
     for rg in range(pf.num_row_groups):
         df = pf.read_row_group(rg).to_pandas()
@@ -7583,6 +7617,8 @@ def _stream_processing_assays(
                     ph=phs[i],
                     incubation_time_min=incubs[i],
                 )
+                if is_ms_ep:
+                    pa_ms_sids.add(sid)
             sample_row = samples.row(sid)
             oid = next(obs_counter)
             pep = peps[i]
@@ -7590,6 +7626,21 @@ def _stream_processing_assays(
             val = qvals[i] if qvals[i] is not None else enr_scores[i]
             lod_v = lods[i] if lods[i] is not None else lloqs[i]
             vs_low = vstats[i].strip().lower()
+            is_det = vs_low == "observed"
+            row_pa_ev = (
+                normalize_ms_id_evidence(evs[i], value_status=vstats[i])
+                if evs[i]
+                else (
+                    "msms_direct"
+                    if (is_synth and is_det)
+                    else ("unknown" if is_det else "unobserved")
+                )
+            )
+            if sid in pa_ms_sids:
+                if evs[i] or is_synth:
+                    pa_sid_ev_sets[sid].add(row_pa_ev)
+                if is_det:
+                    pa_sid_has_det.add(sid)
             is_blod = vs_low in {"below_lod", "below_lloq"} or (
                 vs_low in {"missing", "zero_reported"} and lod_v is not None
             )
@@ -7607,7 +7658,8 @@ def _stream_processing_assays(
                 b_bulk["peptide_proforma"].append(pf_str)
                 b_bulk["source_record_id"].append(srec)
                 b_bulk["training_set_overlap"].append(ov_flags[i])
-                b_bulk["detected"].append(vs_low == "observed")
+                b_bulk["detected"].append(is_det)
+                b_bulk["ms_id_evidence"].append(row_pa_ev)
                 b_bulk["intensity"].append(val)
                 b_bulk["intensity_unit"].append(qunits[i])
                 b_bulk["is_below_lod"].append(is_blod)
@@ -7835,7 +7887,7 @@ def _stream_processing_assays(
                         pa.array(b_bulk["detected"], type=pa.bool_()),
                         pa.array([False] * m, type=pa.bool_()),
                         pa.array([False] * m, type=pa.bool_()),
-                        pa.array(["msms_direct"] * m, type=pa.string()),
+                        pa.array(b_bulk["ms_id_evidence"], type=pa.string()),
                         pa.array([""] * m, type=pa.string()),
                         pa.nulls(m, type=pa.int32()),
                         pa.nulls(m, type=pa.float32()),
@@ -7939,6 +7991,12 @@ def _stream_processing_assays(
             )
             counts["receptor"] += m
         del df
+    # Aggregate sample-level ms_id_evidence across all rows of each MS sample (#1855)
+    # so missing row 0 never leaves a sample with detected observations labeled "unobserved".
+    for sid, evs_s in pa_sid_ev_sets.items():
+        samples.row(sid)["ms_id_evidence"] = _aggregate_sample_ms_id_evidence(
+            evs_s, has_detected=(sid in pa_sid_has_det)
+        )
     return counts
 
 

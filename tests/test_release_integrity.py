@@ -247,3 +247,14 @@ def test_replace_verified_older_schema_version_and_preflight_1775(tmp_path):
     (tmp_path / ".locked_release.writer.lock").mkdir()
     with pytest.raises(FileExistsError, match="writer lock"):
         build_v2_release(locked, bundle_dir=tmp_path / "nonexistent_bundle", verbose=False)
+
+
+def test_verify_release_rejects_detected_ms_row_on_unobserved_sample_1855(tmp_path):
+    """verify_release_dir must reject detected MS rows whose sample is labeled ms_id_evidence='unobserved' (#1855)."""
+    tables = _sample_v2_tables()
+    s_tbl = tables["samples.parquet"]
+    tables["samples.parquet"] = replace_column(
+        s_tbl, "ms_id_evidence", ["unobserved"] * s_tbl.num_rows
+    )
+    with pytest.raises(ValueError, match="ms_id_evidence='unobserved'"):
+        write_release(tmp_path / "bad_unobs_release", tables)

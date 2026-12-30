@@ -23,6 +23,7 @@ from hitlist.quantitative_ms import (
 from hitlist.release.collate import (
     MhcCatalogBuilder,
     SampleRegistry,
+    _aggregate_sample_ms_id_evidence,
     _build_v2_paired_comparisons,
     _FactParquetWriter,
     _QmsContrastRow,
@@ -417,7 +418,7 @@ def test_primary_precursor_and_sample_evidence_are_row_order_and_row_group_invar
         out_df = pd.read_parquet(tmp_path / f"mhc_{tag}.parquet")
         ev_by_sid_tok = {}
         for skey, sid in sreg._key_to_id.items():
-            for tok in ("s_order", "s_mixed"):
+            for tok in ("s_order", "s_mixed", "s_unrep"):
                 if f":{tok}:" in skey:
                     ev_by_sid_tok[tok] = str(sreg.row(sid)["ms_id_evidence"])
         return out_df, ev_by_sid_tok
@@ -437,6 +438,41 @@ def test_primary_precursor_and_sample_evidence_are_row_order_and_row_group_invar
     assert ev_rev["s_order"] == "dia_direct_fragment"
     assert ev_split["s_mixed"] == "mixed"
     assert ev_rev["s_mixed"] == "mixed"
+
+    # Regression (#1855): detected rows with unreported ('unknown') per-row evidence mixed with
+    # missing ('unobserved') rows must NEVER collapse the sample to 'unobserved'.
+    assert (
+        _aggregate_sample_ms_id_evidence({"unobserved", "unknown"}, has_detected=True) == "unknown"
+    )
+    assert (
+        _aggregate_sample_ms_id_evidence({"unobserved", "unknown"}, has_detected=False)
+        == "unobserved"
+    )
+    assert _aggregate_sample_ms_id_evidence({"unobserved", "msms"}, has_detected=True) == "msms"
+
+    # End-to-end stream check: observed row with unreported evidence + missing row in same sample
+    unrep_rows = [
+        _qms_row(
+            sample_id="s_unrep",
+            measurement_id="m_miss",
+            peptide="NLVPMVATV",
+            value_status="missing",
+            quantitative_value=math.nan,
+            ms_id_evidence="unobserved",
+            quant_evidence_type="",
+        ),
+        _qms_row(
+            sample_id="s_unrep",
+            measurement_id="m_det",
+            peptide="NLVPMVATV",
+            value_status="observed",
+            quantitative_value=500.0,
+            ms_id_evidence="unreported",
+            quant_evidence_type="",
+        ),
+    ]
+    _, ev_unrep = _run_stream(unrep_rows, rg_size=1, tag="unrep")
+    assert ev_unrep["s_unrep"] == "unknown"
 
 
 def test_a375_mmc2_recovers_qvalue_rt_irt_and_true_biological_vs_technical_replicates_1856_1228(
@@ -826,3 +862,152 @@ def test_processing_assays_do_not_propagate_lcms_to_flow_cytometry_or_maldi_1858
     assert by_ds["morales_2025_hlag_hcmv"]["ms_acquisition_scheme"] == ""
     # MALDI-TOF/TOF arm is maldi_ms, NOT lc_ms_ms
     assert by_ds["hartman_2010_cell_free_class2"]["assay_detector"] == "maldi_ms"
+
+
+def test_stream_processing_assays_aggregates_ms_id_evidence_across_rows_1855(
+    tmp_path: Path,
+) -> None:
+    """Missing row 0 in a synthetic-MS processing_assays sample must not freeze ms_id_evidence='unobserved'."""
+    pa_pq = tmp_path / "pa_synth.parquet"
+    pd.DataFrame(
+        [
+            {
+                "assay_record_id": "pa:miss",
+                "dataset_id": "proteometools_ms1",
+                "pmid": 28238923,
+                "study_label": "Zolg 2017",
+                "processing_pathway": "synthetic_ms_library",
+                "active_machinery": "",
+                "absent_machinery": "",
+                "mhc_construct": "",
+                "extraction_method": "",
+                "organism_name": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "mhc_species": "",
+                "cell_line_name": "",
+                "source_tissue": "",
+                "mhc_class": "",
+                "mhc_allele_set": "",
+                "contrast_group_id": "",
+                "arm_id": "pool_1",
+                "control_arm_id": "",
+                "perturbation_target": "",
+                "perturbation_mode": "none",
+                "peptide": "SIINFEKL",
+                "peptide_modifications": "",
+                "precursor_peptide": "",
+                "substrate_uniprot": "",
+                "cleavage_site": pd.NA,
+                "endpoint": "synthetic_ms1_response",
+                "assay_method": "lc_ms_ms",
+                "quant_value": math.nan,
+                "qualifier": "=",
+                "quant_unit": "intensity",
+                "value_status": "missing",
+                "lod_value": math.nan,
+                "lloq_value": math.nan,
+                "lod_basis": "not_applicable",
+                "log2_fc_vs_control": math.nan,
+                "adj_pvalue": math.nan,
+                "instrument": "Orbitrap Fusion Lumos",
+                "acquisition_mode": "DDA",
+                "prep_protocol": "synthetic_library",
+                "search_engine": "MaxQuant",
+                "ms_id_evidence": "unreported",
+                "temperature_c": math.nan,
+                "ph": math.nan,
+                "incubation_time_min": math.nan,
+                "peptide_covalently_tethered": False,
+                "effector_receptor_family": "",
+            },
+            {
+                "assay_record_id": "pa:obs",
+                "dataset_id": "proteometools_ms1",
+                "pmid": 28238923,
+                "study_label": "Zolg 2017",
+                "processing_pathway": "synthetic_ms_library",
+                "active_machinery": "",
+                "absent_machinery": "",
+                "mhc_construct": "",
+                "extraction_method": "",
+                "organism_name": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "mhc_species": "",
+                "cell_line_name": "",
+                "source_tissue": "",
+                "mhc_class": "",
+                "mhc_allele_set": "",
+                "contrast_group_id": "",
+                "arm_id": "pool_1",
+                "control_arm_id": "",
+                "perturbation_target": "",
+                "perturbation_mode": "none",
+                "peptide": "GILGFVFTL",
+                "peptide_modifications": "",
+                "precursor_peptide": "",
+                "substrate_uniprot": "",
+                "cleavage_site": pd.NA,
+                "endpoint": "synthetic_ms1_response",
+                "assay_method": "lc_ms_ms",
+                "quant_value": 12345.0,
+                "qualifier": "=",
+                "quant_unit": "intensity",
+                "value_status": "observed",
+                "lod_value": math.nan,
+                "lloq_value": math.nan,
+                "lod_basis": "not_applicable",
+                "log2_fc_vs_control": math.nan,
+                "adj_pvalue": math.nan,
+                "instrument": "Orbitrap Fusion Lumos",
+                "acquisition_mode": "DDA",
+                "prep_protocol": "synthetic_library",
+                "search_engine": "MaxQuant",
+                "ms_id_evidence": "msms",
+                "temperature_c": math.nan,
+                "ph": math.nan,
+                "incubation_time_min": math.nan,
+                "peptide_covalently_tethered": False,
+                "effector_receptor_family": "",
+            },
+        ]
+    ).to_parquet(pa_pq, index=False)
+
+    sreg = SampleRegistry()
+    mb = MhcCatalogBuilder(catalog=object())
+    mb.finalize_table()
+    pw_pmhc = _FactParquetWriter(tmp_path / "pmhc.parquet", "pmhc_assays.parquet")
+    pw_bulk = _FactParquetWriter(tmp_path / "bulk.parquet", "bulk_ms_peptides.parquet")
+    pw_proc = _FactParquetWriter(tmp_path / "proc.parquet", "processing_assays.parquet")
+    pw_rec = _FactParquetWriter(tmp_path / "rec.parquet", "receptor_assays.parquet")
+    try:
+        _stream_processing_assays(
+            pa_path=pa_pq,
+            pmhc_writer=pw_pmhc,
+            bulk_ms_writer=pw_bulk,
+            proc_writer=pw_proc,
+            receptor_writer=pw_rec,
+            samples=sreg,
+            mhc_builder=mb,
+            pmid_to_year={},
+            overlap_index=_TrainingSetOverlapIndex(None, registry={}),
+            obs_counter=itertools.count(1),
+            peptides_by_species=defaultdict(set),
+            ptm_cache={},
+            contrast_records=[],
+            substrate_sha_to_pid={},
+        )
+    finally:
+        pw_pmhc.close()
+        pw_bulk.close()
+        pw_proc.close()
+        pw_rec.close()
+
+    samples_df = sreg.finalize_table().to_pandas()
+    assert len(samples_df) == 1
+    assert samples_df.iloc[0]["ms_id_evidence"] == "msms_direct"
+    bulk_df = pd.read_parquet(tmp_path / "bulk.parquet")
+    by_pep = {str(r["peptide"]): r for _, r in bulk_df.iterrows()}
+    assert bool(by_pep["SIINFEKL"]["detected"]) is False
+    assert by_pep["SIINFEKL"]["ms_id_evidence"] == "unobserved"
+    assert bool(by_pep["GILGFVFTL"]["detected"]) is True
+    assert by_pep["GILGFVFTL"]["ms_id_evidence"] == "msms_direct"

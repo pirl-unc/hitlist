@@ -2100,6 +2100,7 @@ def verify_release_dir(
                 "mhc_allele_set_completeness",
                 "mhc_typing_resolution",
                 "ms_scope",
+                "ms_id_evidence",
                 "ms_reduction_reagent",
                 "ms_alkylation_timing",
                 "fdr_tier",
@@ -2234,10 +2235,19 @@ def verify_release_dir(
         )
 
         # Verify all 5 observation fact tables: sample_id FK, mhc_ids FK, global obs_id uniqueness.
+        unobserved_sample_ids = pa.array(
+            pc.filter(
+                samples_tbl.column("sample_id"),
+                pc.equal(samples_tbl.column("ms_id_evidence"), "unobserved"),
+            ).to_pylist(),
+            type=pa.int32(),
+        )
         obs_id_chunks: list[np.ndarray] = []
         owner_chunks: list[np.ndarray] = []
         for fact_name in OBSERVATION_FACT_TABLES:
             cols = ["obs_id", "sample_id", "mhc_ids"]
+            if fact_name in {"mhc_ms_peptides.parquet", "bulk_ms_peptides.parquet"}:
+                cols.append("detected")
             if fact_name == "pmhc_assays.parquet":
                 cols.extend(
                     [
@@ -2272,6 +2282,21 @@ def verify_release_dir(
                 tbl.column("sample_id"), sample_ids, label=f"{fact_name}.sample_id"
             )
             _check_fk_list_int_column(tbl.column("mhc_ids"), mhc_ids, label=f"{fact_name}.mhc_ids")
+            if (
+                fact_name in {"mhc_ms_peptides.parquet", "bulk_ms_peptides.parquet"}
+                and tbl.num_rows > 0
+                and len(unobserved_sample_ids) > 0
+            ):
+                bad_unobs = pc.and_(
+                    tbl.column("detected"),
+                    pc.is_in(tbl.column("sample_id"), value_set=unobserved_sample_ids),
+                )
+                if bool(pc.any(bad_unobs).as_py()):
+                    n_bad = int(pc.sum(bad_unobs).as_py() or 0)
+                    raise ValueError(
+                        f"{fact_name}: {n_bad} detected row(s) belong to sample(s) labeled "
+                        f"ms_id_evidence='unobserved' (#1855)"
+                    )
             if fact_name == "bulk_ms_peptides.parquet" and tbl.num_rows > 0:
                 non_empty = pc.greater(pc.list_value_length(tbl.column("mhc_ids")), 0)
                 if bool(pc.any(non_empty).as_py()):
