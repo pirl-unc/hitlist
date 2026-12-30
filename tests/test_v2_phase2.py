@@ -1035,15 +1035,19 @@ def test_cli_build_release_smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     out_dir = tmp_path / "cli_out"
 
     # Inject fake MHC catalog & empty proteome sources so CLI runs offline in <0.5s.
-    import hitlist.v2.collate as collate_mod
+    import hitlist.release.collate as collate_mod
 
-    orig_build = collate_mod.build_v2_release
+    orig_build = collate_mod.build_release
+    called = False
 
     def _patched_build(*args, **kwargs):
+        nonlocal called
+        called = True
         kwargs["mhc_catalog"] = _FakeMhcCatalog()
         kwargs["proteome_sources"] = []
         return orig_build(*args, **kwargs)
 
+    monkeypatch.setattr(collate_mod, "build_release", _patched_build)
     monkeypatch.setattr(collate_mod, "build_v2_release", _patched_build)
     monkeypatch.setattr(
         "sys.argv",
@@ -1064,6 +1068,7 @@ def test_cli_build_release_smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
         ],
     )
     cli.main()
+    assert called
     assert (out_dir / "manifest.json").is_file()
     verify_release_dir(out_dir, check_hashes=True, check_foreign_keys=True)
 
