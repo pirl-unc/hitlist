@@ -1,0 +1,355 @@
+# Primary-source-verified binding affinity/stability interval and ordinal-band curations
+# (#1837, #1838, #1352, #986).
+#
+# Each panel maps figure/table-specific IEDB rows whose submitted numeric values encode
+# ordinal category edges (with blank measurement_inequality in IEDB bulk CSV) onto explicit
+# two-sided intervals, one-sided bounds, or composite non-binder ordinal categories verified
+# against the primary publication.
+#
+# Guardrails:
+# - Never infer bounds from repeated numbers alone; every panel must cite its primary paper
+#   and figure/table legend.
+# - Leave lower_inclusive / upper_inclusive null whenever the paper legend does not specify
+#   endpoint inclusivity.
+# - Distinguish genuine quantitative lower bounds from composite categories that lump
+#   ">limit" together with "no dose-dependent response".
+
+schema_version: 1
+revision: binding_intervals_2026_12_30_1838
+
+panels:
+  - panel_id: pmid_30828331_fig1_class2_delfia
+    pmid: 30828331
+    reference_id: "1034868"
+    pmcid: "PMC6384241"
+    citation_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC6384241/"
+    locations:
+      - "Figure 1"
+    mhc_classes:
+      - "II"
+    source_unit: "nM"
+    evidence: "Scholzen 2019 (PMC6384241) Fig 1 legend: very high (<0.1 uM), high (0.1-1 uM), moderate (1-10 uM), low (10-100 uM), non-binder (>100 uM or no dose-dependent response)"
+    rules:
+      - raw_operator: ""
+        raw_value: 100.0
+        measurement_relation: "upper_bound"
+        qualifier: "<"
+        value_lower: null
+        value_upper: 100.0
+        lower_inclusive: null
+        upper_inclusive: false
+        source_category: "very_high (<0.1 uM)"
+      - raw_operator: ""
+        raw_value: 1000.0
+        measurement_relation: "interval"
+        qualifier: "interval"
+        value_lower: 100.0
+        value_upper: 1000.0
+        lower_inclusive: null
+        upper_inclusive: null
+        source_category: "high (0.1-1 uM)"
+      - raw_operator: ""
+        raw_value: 10000.0
+        measurement_relation: "interval"
+        qualifier: "interval"
+        value_lower: 1000.0
+        value_upper: 10000.0
+        lower_inclusive: null
+        upper_inclusive: null
+        source_category: "moderate (1-10 uM)"
+      - raw_operator: ""
+        raw_value: 100000.0
+        measurement_relation: "interval"
+        qualifier: "interval"
+        value_lower: 10000.0
+        value_upper: 100000.0
+        lower_inclusive: null
+        upper_inclusive: null
+        source_category: "low (10-100 uM)"
+      - raw_operator: ">"
+        raw_value: 100000.0
+        measurement_relation: "ordinal"
+        qualifier: "ordinal"
+        value_lower: 100000.0
+        value_upper: null
+        lower_inclusive: false
+        upper_inclusive: null
+        source_category: "non_binder (>100 uM or no dose-dependent response)"
+
+  - panel_id: pmid_30828331_fig2_class1_fp
+    pmid: 30828331
+    reference_id: "1034868"
+    pmcid: "PMC6384241"
+    citation_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC6384241/"
+    locations:
+      - "Figure 2"
+    mhc_classes:
+      - "I"
+    source_unit: "nM"
+    evidence: "Scholzen 2019 (PMC6384241) Fig 2 legend: high (<5 uM), moderate (5-50 uM), low (50-1000 uM), no affinity (>1000 uM or no dose-dependent response)"
+    rules:
+      - raw_operator: ""
+        raw_value: 5000.0
+        measurement_relation: "upper_bound"
+        qualifier: "<"
+        value_lower: null
+        value_upper: 5000.0
+        lower_inclusive: null
+        upper_inclusive: false
+        source_category: "high (<5 uM)"
+      - raw_operator: ""
+        raw_value: 50000.0
+        measurement_relation: "interval"
+        qualifier: "interval"
+        value_lower: 5000.0
+        value_upper: 50000.0
+        lower_inclusive: null
+        upper_inclusive: null
+        source_category: "moderate (5-50 uM)"
+      - raw_operator: ""
+        raw_value: 1000000.0
+        measurement_relation: "interval"
+        qualifier: "interval"
+        value_lower: 50000.0
+        value_upper: 1000000.0
+        lower_inclusive: null
+        upper_inclusive: null
+        source_category: "low (50-1000 uM)"
+      - raw_operator: ">"
+        raw_value: 1000000.0
+        measurement_relation: "ordinal"
+        qualifier: "ordinal"
+        value_lower: 1000000.0
+        value_upper: null
+        lower_inclusive: false
+        upper_inclusive: null
+        source_category: "no_affinity (>1000 uM or no dose-dependent response)"
+
+  - panel_id: pmid_26090577_figs1_class2_delfia
+    pmid: 26090577
+    reference_id: "1029281"
+    pmcid: "PMC4635734"
+    citation_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4635734/"
+    locations:
+      - "Figure S1"
+    mhc_classes:
+      - "II"
+    source_unit: "nM"
+    # All 102 Figure S1 observations come from the same 3-concentration (1, 10, 100 uM)
+    # Benaroya L243/DELFIA IC50 assay; unify IEDB's outcome-dependent ic50 vs kd_ic50 split.
+    endpoint_override: "ic50"
+    evidence: "Liu 2015 (PMC4635734) Fig S1 & Results: 3-point assay (1, 10, 100 uM): strong (<1 uM), moderate (1 uM < IC50 < 10 uM), weak (10 uM < IC50 < 100 uM), no significant affinity (>100 uM); 18 insufficient curves excluded separately"
+    rules:
+      - raw_operator: ""
+        raw_value: 1000.0
+        measurement_relation: "upper_bound"
+        qualifier: "<"
+        value_lower: null
+        value_upper: 1000.0
+        lower_inclusive: null
+        upper_inclusive: false
+        source_category: "strong (<1 uM)"
+      - raw_operator: ""
+        raw_value: 10000.0
+        measurement_relation: "interval"
+        qualifier: "interval"
+        value_lower: 1000.0
+        value_upper: 10000.0
+        lower_inclusive: false
+        upper_inclusive: false
+        source_category: "moderate (1-10 uM)"
+      - raw_operator: ""
+        raw_value: 100000.0
+        measurement_relation: "interval"
+        qualifier: "interval"
+        value_lower: 10000.0
+        value_upper: 100000.0
+        lower_inclusive: false
+        upper_inclusive: false
+        source_category: "weak (10-100 uM)"
+      - raw_operator: ">"
+        raw_value: 100000.0
+        measurement_relation: "lower_bound"
+        qualifier: ">"
+        value_lower: 100000.0
+        value_upper: null
+        lower_inclusive: false
+        upper_inclusive: null
+        source_category: "no_significant_affinity (>100 uM)"
+
+  - panel_id: pmid_24721533_table3_class1
+    pmid: 24721533
+    reference_id: "1027629"
+    pmcid: ""
+    citation_url: "https://pubmed.ncbi.nlm.nih.gov/24721533/"
+    locations:
+      - "Table 3"
+    mhc_classes:
+      - "I"
+    source_unit: "nM"
+    evidence: "Moise 2014 (PMID 24721533) Table 3 affinity bands (#1352): high (<5 uM), moderate (5-50 uM), non-binder (>100 uM); endpoint inclusivity left null pending typeset legend check"
+    rules:
+      - raw_operator: ""
+        raw_value: 5000.0
+        measurement_relation: "upper_bound"
+        qualifier: "<"
+        value_lower: null
+        value_upper: 5000.0
+        lower_inclusive: null
+        upper_inclusive: null
+        source_category: "high (<5 uM)"
+      - raw_operator: ""
+        raw_value: 50000.0
+        measurement_relation: "interval"
+        qualifier: "interval"
+        value_lower: 5000.0
+        value_upper: 50000.0
+        lower_inclusive: null
+        upper_inclusive: null
+        source_category: "moderate (5-50 uM)"
+      - raw_operator: ">"
+        raw_value: 100000.0
+        measurement_relation: "lower_bound"
+        qualifier: ">"
+        value_lower: 100000.0
+        value_upper: null
+        lower_inclusive: false
+        upper_inclusive: null
+        source_category: "non_binder (>100 uM)"
+
+  - panel_id: pmid_24721533_table4_class2
+    pmid: 24721533
+    reference_id: "1027629"
+    pmcid: ""
+    citation_url: "https://pubmed.ncbi.nlm.nih.gov/24721533/"
+    locations:
+      - "Table 4"
+    mhc_classes:
+      - "II"
+    source_unit: "nM"
+    evidence: "Moise 2014 (PMID 24721533) Table 4 affinity bands (#1352): high (<10 uM), intermediate (10-100 uM), weak/non-binder (>100 uM); endpoint inclusivity left null pending typeset legend check"
+    rules:
+      - raw_operator: ""
+        raw_value: 10000.0
+        measurement_relation: "upper_bound"
+        qualifier: "<"
+        value_lower: null
+        value_upper: 10000.0
+        lower_inclusive: null
+        upper_inclusive: null
+        source_category: "high (<10 uM)"
+      - raw_operator: ""
+        raw_value: 100000.0
+        measurement_relation: "interval"
+        qualifier: "interval"
+        value_lower: 10000.0
+        value_upper: 100000.0
+        lower_inclusive: null
+        upper_inclusive: null
+        source_category: "intermediate (10-100 uM)"
+      - raw_operator: ">"
+        raw_value: 100000.0
+        measurement_relation: "lower_bound"
+        qualifier: ">"
+        value_lower: 100000.0
+        value_upper: null
+        lower_inclusive: false
+        upper_inclusive: null
+        source_category: "weak_or_non_binder (>100 uM)"
+
+  - panel_id: pmid_9746595_fig3_class2
+    pmid: 9746595
+    reference_id: "1000430"
+    pmcid: "PMC108606"
+    citation_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC108606/"
+    locations:
+      - "Figure 3"
+    mhc_classes:
+      - "II"
+    source_unit: "nM"
+    evidence: "Chua-Intra 1998 (PMC108606) Fig 3 legend: box-shaded IC50 ranges <10 uM, 10-100 uM, 100-1000 uM, >1000 uM (Fig 4A point measurements excluded from this panel)"
+    rules:
+      - raw_operator: ""
+        raw_value: 10000.0
+        measurement_relation: "upper_bound"
+        qualifier: "<"
+        value_lower: null
+        value_upper: 10000.0
+        lower_inclusive: null
+        upper_inclusive: false
+        source_category: "high (<10 uM)"
+      - raw_operator: ""
+        raw_value: 100000.0
+        measurement_relation: "interval"
+        qualifier: "interval"
+        value_lower: 10000.0
+        value_upper: 100000.0
+        lower_inclusive: null
+        upper_inclusive: null
+        source_category: "intermediate (10-100 uM)"
+      - raw_operator: ""
+        raw_value: 1000000.0
+        measurement_relation: "interval"
+        qualifier: "interval"
+        value_lower: 100000.0
+        value_upper: 1000000.0
+        lower_inclusive: null
+        upper_inclusive: null
+        source_category: "low (100-1000 uM)"
+      - raw_operator: ">"
+        raw_value: 1000000.0
+        measurement_relation: "lower_bound"
+        qualifier: ">"
+        value_lower: 1000000.0
+        value_upper: null
+        lower_inclusive: false
+        upper_inclusive: null
+        source_category: "non_binder (>1000 uM)"
+
+  - panel_id: pmid_10430937_table4_class2
+    pmid: 10430937
+    reference_id: "1007561"
+    pmcid: "PMC17775"
+    citation_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC17775/#T4"
+    assay_ids:
+      - "1636503"
+      - "1636506"
+      - "1636509"
+    mhc_classes:
+      - "II"
+    source_unit: "nM"
+    evidence: "PMID 10430937 (PMC17775) Table 4: 0-50 uM IC50 grade (#1392)"
+    rules:
+      - raw_operator: ""
+        raw_value: 50000.0
+        measurement_relation: "interval"
+        qualifier: "interval"
+        value_lower: 0.0
+        value_upper: 50000.0
+        lower_inclusive: null
+        upper_inclusive: null
+        source_category: "0-50 uM grade"
+
+  - panel_id: pmid_10540322_table2_halflife
+    pmid: 10540322
+    reference_id: "315559"
+    pmcid: ""
+    citation_url: "https://pubmed.ncbi.nlm.nih.gov/10540322/"
+    assay_ids:
+      - "1360415"
+      - "1360421"
+      - "1360423"
+    mhc_classes:
+      - "I"
+    source_unit: "min"
+    evidence: "PMID 10540322 Table 2: 2-4 h half-life interval (120-240 min in IEDB, #1392)"
+    rules:
+      - raw_operator: ""
+        raw_value: 240.0
+        measurement_relation: "interval"
+        qualifier: "interval"
+        value_lower: 120.0
+        value_upper: 240.0
+        lower_inclusive: null
+        upper_inclusive: null
+        source_category: "2-4 h"

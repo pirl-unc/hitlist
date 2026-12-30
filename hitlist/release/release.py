@@ -837,21 +837,41 @@ class HitlistRelease:
         exclude_training_set_overlap: Iterable[str] | None = None,
         exclude_overlap_flags: Iterable[str] | None = None,
     ) -> pa.Table:
-        """Read ``pmhc_assays.parquet`` with legacy ``qualifier_provenance`` fallback (#1814).
+        """Read ``pmhc_assays.parquet`` with backward-compatible legacy column fallbacks (#1814, #1837, #1839).
 
-        On legacy releases (``schema_version <= 9``) that lack a stored
-        ``qualifier_provenance`` column, ``qualifier_provenance`` is populated
-        with ``"unknown"`` whenever requested or when reading all columns.
+        On legacy releases (``schema_version <= 10``) that lack stored schema-10/11
+        provenance or interval columns, safe defaults (``qualifier_provenance="unknown"``,
+        ``measurement_relation="unreported"``, ``operator_review_status="unreviewed"``,
+        nullable bounds/inclusivity ``None``, empty strings for reference/protocol metadata)
+        are synthesized whenever requested or when reading all columns.
         """
         requested_cols = _normalize_str_values(columns, param="columns")
         stored_cols = self._table_columns("pmhc_assays.parquet")
-        missing_qprov = "qualifier_provenance" not in stored_cols
-        want_synth_qprov = missing_qprov and (
-            requested_cols is None or "qualifier_provenance" in requested_cols
-        )
+        legacy_defaults: dict[str, tuple[pa.DataType, Any]] = {
+            "qualifier_provenance": (pa.string(), "unknown"),
+            "measurement_relation": (pa.string(), "unreported"),
+            "value_lower": (pa.float64(), None),
+            "value_upper": (pa.float64(), None),
+            "lower_inclusive": (pa.bool_(), None),
+            "upper_inclusive": (pa.bool_(), None),
+            "raw_value": (pa.float64(), None),
+            "raw_qualifier": (pa.string(), ""),
+            "provider_qualifier": (pa.string(), ""),
+            "operator_review_status": (pa.string(), "unreviewed"),
+            "operator_review_revision": (pa.string(), ""),
+            "operator_evidence": (pa.string(), ""),
+            "source_category": (pa.string(), ""),
+            "source_reference_id": (pa.string(), ""),
+            "protocol_id": (pa.string(), ""),
+        }
+        missing_legacy = [
+            col
+            for col in legacy_defaults
+            if col not in stored_cols and (requested_cols is None or col in requested_cols)
+        ]
         read_cols = (
-            [c for c in requested_cols if c != "qualifier_provenance"]
-            if (want_synth_qprov and requested_cols is not None)
+            [c for c in requested_cols if c not in missing_legacy]
+            if (missing_legacy and requested_cols is not None)
             else requested_cols
         )
         tbl = self.read_table(
@@ -861,11 +881,16 @@ class HitlistRelease:
             exclude_training_set_overlap=exclude_training_set_overlap,
             exclude_overlap_flags=exclude_overlap_flags,
         )
-        if want_synth_qprov:
-            tbl = tbl.append_column(
-                "qualifier_provenance",
-                pa.array(["unknown"] * tbl.num_rows, type=pa.string()),
-            )
+        if missing_legacy:
+            n_rows = tbl.num_rows
+            for col in missing_legacy:
+                dtype, fill_val = legacy_defaults[col]
+                arr = (
+                    pa.nulls(n_rows, type=dtype)
+                    if fill_val is None
+                    else pa.array([fill_val] * n_rows, type=dtype)
+                )
+                tbl = tbl.append_column(col, arr)
             if requested_cols is not None:
                 tbl = tbl.select(requested_cols)
         return tbl

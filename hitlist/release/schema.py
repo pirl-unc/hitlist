@@ -49,7 +49,7 @@ pc: Any = _pa_compute
 
 FORMAT_NAME: str = "hitlist-release-v2"
 ACCEPTED_FORMAT_NAMES: frozenset[str] = frozenset({FORMAT_NAME, "hitlist-release"})
-SCHEMA_VERSION: int = 10
+SCHEMA_VERSION: int = 11
 
 _BASE_DIMENSION_TABLES_V1_TO_V7: tuple[str, ...] = (
     "mhc.parquet",
@@ -843,20 +843,54 @@ MS_PEPTIDES_SCHEMA: pa.Schema = pa.schema(
     ]
 )
 
-#: Canonical ``pmhc_assays.qualifier_provenance`` labels (#1814, SCHEMA_VERSION = 10).
-#: Distinguishes genuinely reported exact/inequality operators from source-transform
-#: clamps and omitted interior operators (e.g. NetMHCIIpan-4.3 log50k back-transform).
+#: Canonical ``pmhc_assays.qualifier_provenance`` labels (#1814, #1837, SCHEMA_VERSION >= 10).
+#: Distinguishes genuinely reported exact/inequality operators from source-reviewed
+#: bounds/intervals, source-transform clamps, and omitted interior operators.
 QUALIFIER_PROVENANCE_VALUES: frozenset[str] = frozenset(
     {
         "reported_exact",
         "reported_inequality",
         "reported_in_source_table",
         "unreported_in_source_table",
+        "source_reviewed_operator",
+        "source_reviewed_interval",
+        "conflict_unresolved",
         "source_transform_omits_operator",
         "log50k_floor_clamped_ge_50000nm",
         "log50k_ceiling_clamped_le_1nm",
         "unknown",
     }
+)
+
+#: Canonical ``pmhc_assays.measurement_relation`` semantics (#1837, #1838, SCHEMA_VERSION = 11).
+MEASUREMENT_RELATION_VALUES: frozenset[str] = frozenset(
+    {
+        "exact",
+        "upper_bound",
+        "lower_bound",
+        "interval",
+        "ordinal",
+        "unreported",
+        "conflict",
+        "unavailable",
+    }
+)
+
+#: Canonical ``pmhc_assays.operator_review_status`` values (#1837, #1392, SCHEMA_VERSION = 11).
+OPERATOR_REVIEW_STATUS_VALUES: frozenset[str] = frozenset(
+    {
+        "reviewed",
+        "provider_only",
+        "control",
+        "conflict",
+        "comparison_mismatch",
+        "unreviewed",
+    }
+)
+
+#: Allowed ``pmhc_assays.qualifier`` tokens (#1837, SCHEMA_VERSION = 11).
+PMHC_QUALIFIER_VALUES: frozenset[str] = frozenset(
+    {"", "=", "<", "<=", ">", ">=", "interval", "ordinal"}
 )
 
 PMHC_ASSAYS_SCHEMA: pa.Schema = pa.schema(
@@ -870,6 +904,24 @@ PMHC_ASSAYS_SCHEMA: pa.Schema = pa.schema(
         pa.field("lod_value", pa.float64(), nullable=True),
         pa.field("unit_review_status", pa.string(), nullable=False),
         pa.field("qualifier_provenance", pa.string(), nullable=True),
+        # Schema 11 (#1837, #1838): explicit relation, two-sided bounds, inclusivity,
+        # submitted raw value/operator, provider vs reviewed provenance, and source category.
+        pa.field("measurement_relation", pa.string(), nullable=False),
+        pa.field("value_lower", pa.float64(), nullable=True),
+        pa.field("value_upper", pa.float64(), nullable=True),
+        pa.field("lower_inclusive", pa.bool_(), nullable=True),
+        pa.field("upper_inclusive", pa.bool_(), nullable=True),
+        pa.field("raw_value", pa.float64(), nullable=True),
+        pa.field("raw_qualifier", pa.string(), nullable=False),
+        pa.field("provider_qualifier", pa.string(), nullable=False),
+        pa.field("operator_review_status", pa.string(), nullable=False),
+        pa.field("operator_review_revision", pa.string(), nullable=False),
+        pa.field("operator_evidence", pa.string(), nullable=False),
+        pa.field("source_category", pa.string(), nullable=False),
+        # Schema 11 (#1839): reference-level provenance independent of sample identity
+        # and optional source-reviewed protocol key from binding_assay_protocol_registry.json.
+        pa.field("source_reference_id", pa.string(), nullable=False),
+        pa.field("protocol_id", pa.string(), nullable=False),
     ]
 )
 
@@ -1770,6 +1822,124 @@ def _check_peptide_properties(
             )
 
 
+def _check_pmhc_assays(tbl: pa.Table) -> None:
+    """Validate pmhc_assays measurement relations, bounds, and review invariants (#1837, #1838)."""
+    for col_name, allowed in (
+        ("measurement_relation", MEASUREMENT_RELATION_VALUES),
+        ("operator_review_status", OPERATOR_REVIEW_STATUS_VALUES),
+        ("qualifier", PMHC_QUALIFIER_VALUES),
+    ):
+        bad_vals = set(pc.unique(tbl.column(col_name)).to_pylist()) - allowed
+        if bad_vals:
+            raise ValueError(
+                f"pmhc_assays.{col_name} contains invalid value(s): {sorted(bad_vals)[:5]}"
+            )
+    qp_nonnull = pc.drop_null(tbl.column("qualifier_provenance"))
+    if len(qp_nonnull) > 0:
+        bad_qp = set(pc.unique(qp_nonnull).to_pylist()) - QUALIFIER_PROVENANCE_VALUES
+        if bad_qp:
+            raise ValueError(
+                f"pmhc_assays.qualifier_provenance contains invalid value(s): {sorted(bad_qp)[:5]}"
+            )
+
+    rel = tbl.column("measurement_relation")
+    qual = tbl.column("qualifier")
+    val = tbl.column("value")
+    vlo = tbl.column("value_lower")
+    vhi = tbl.column("value_upper")
+    rev_status = tbl.column("operator_review_status")
+
+    # Reject non-finite bounds or inverted intervals (value_lower > value_upper).
+    for bcol, bname in ((vlo, "value_lower"), (vhi, "value_upper")):
+        valid_b = pc.drop_null(bcol)
+        if len(valid_b) > 0 and bool(pc.any(pc.invert(pc.is_finite(valid_b))).as_py()):
+            raise ValueError(f"pmhc_assays.{bname} contains non-finite value(s)")
+    both_bounds = pc.and_(pc.is_valid(vlo), pc.is_valid(vhi))
+    if bool(pc.any(both_bounds).as_py()):
+        lo_f = pc.filter(vlo, both_bounds)
+        hi_f = pc.filter(vhi, both_bounds)
+        if bool(pc.any(pc.greater(lo_f, hi_f)).as_py()):
+            raise ValueError(
+                "pmhc_assays contains inverted interval(s) (value_lower > value_upper)"
+            )
+
+    # Interval rows must never present an exact point value to legacy readers.
+    is_iv = pc.equal(rel, "interval")
+    if bool(pc.any(is_iv).as_py()):
+        if bool(pc.any(pc.and_(is_iv, pc.not_equal(qual, "interval"))).as_py()):
+            raise ValueError(
+                "pmhc_assays: measurement_relation='interval' requires qualifier='interval'"
+            )
+        if bool(pc.any(pc.and_(is_iv, pc.is_valid(val))).as_py()):
+            raise ValueError(
+                "pmhc_assays: measurement_relation='interval' requires null point value"
+            )
+        if bool(pc.any(pc.and_(is_iv, pc.or_(pc.is_null(vlo), pc.is_null(vhi)))).as_py()):
+            raise ValueError(
+                "pmhc_assays: measurement_relation='interval' requires both value_lower and value_upper"
+            )
+
+    # Conflict / ordinal rows must never carry qualifier='=' or point value.
+    is_conf = pc.equal(rel, "conflict")
+    if bool(pc.any(is_conf).as_py()) and bool(
+        pc.any(pc.and_(is_conf, pc.or_(pc.not_equal(qual, ""), pc.is_valid(val)))).as_py()
+    ):
+        raise ValueError(
+            "pmhc_assays: measurement_relation='conflict' requires qualifier='' and null value"
+        )
+    is_ord = pc.equal(rel, "ordinal")
+    if bool(pc.any(is_ord).as_py()) and bool(
+        pc.any(pc.and_(is_ord, pc.or_(pc.equal(qual, "="), pc.is_valid(val)))).as_py()
+    ):
+        raise ValueError(
+            "pmhc_assays: measurement_relation='ordinal' must not carry qualifier='=' or point value"
+        )
+
+    # Provider-only candidates must stay distinct: never certified '=' and never auto-promoted '<'/'<='!
+    is_prov_only = pc.equal(rev_status, "provider_only")
+    if bool(pc.any(is_prov_only).as_py()) and bool(
+        pc.any(pc.and_(is_prov_only, pc.not_equal(qual, ""))).as_py()
+    ):
+        raise ValueError(
+            "pmhc_assays: operator_review_status='provider_only' must keep qualifier='' "
+            "(do not certify equality or auto-promote unreviewed provider bounds)"
+        )
+
+    # One-sided bounds must populate their respective bound column.
+    is_ub = pc.equal(rel, "upper_bound")
+    if bool(pc.any(is_ub).as_py()) and bool(
+        pc.any(
+            pc.and_(
+                is_ub,
+                pc.or_(
+                    pc.invert(pc.is_in(qual, value_set=pa.array(["<", "<="]))),
+                    pc.is_null(vhi),
+                ),
+            )
+        ).as_py()
+    ):
+        raise ValueError(
+            "pmhc_assays: measurement_relation='upper_bound' requires qualifier in {'<', '<='} "
+            "and non-null value_upper"
+        )
+    is_lb = pc.equal(rel, "lower_bound")
+    if bool(pc.any(is_lb).as_py()) and bool(
+        pc.any(
+            pc.and_(
+                is_lb,
+                pc.or_(
+                    pc.invert(pc.is_in(qual, value_set=pa.array([">", ">="]))),
+                    pc.is_null(vlo),
+                ),
+            )
+        ).as_py()
+    ):
+        raise ValueError(
+            "pmhc_assays: measurement_relation='lower_bound' requires qualifier in {'>', '>='} "
+            "and non-null value_lower"
+        )
+
+
 def verify_release_dir(
     release_dir: Path | str,
     *,
@@ -2035,6 +2205,18 @@ def verify_release_dir(
         owner_chunks: list[np.ndarray] = []
         for fact_name in OBSERVATION_FACT_TABLES:
             cols = ["obs_id", "sample_id", "mhc_ids"]
+            if fact_name == "pmhc_assays.parquet":
+                cols.extend(
+                    [
+                        "value",
+                        "qualifier",
+                        "qualifier_provenance",
+                        "measurement_relation",
+                        "value_lower",
+                        "value_upper",
+                        "operator_review_status",
+                    ]
+                )
             if fact_name == "processing_assays.parquet":
                 cols.append("substrate_protein_id")
             if fact_name == "bulk_ms_peptides.parquet":
@@ -2067,6 +2249,8 @@ def verify_release_dir(
                     raise ValueError(
                         "bulk_ms_peptides.parquet: is_predicted_restriction must be False on bulk MS rows"
                     )
+            if fact_name == "pmhc_assays.parquet" and tbl.num_rows > 0:
+                _check_pmhc_assays(tbl)
             if fact_name == "processing_assays.parquet":
                 _check_fk_int_column(
                     tbl.column("substrate_protein_id"),

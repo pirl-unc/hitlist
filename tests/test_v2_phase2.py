@@ -1434,7 +1434,7 @@ def test_v2_alkylation_tcell_pmid_and_contrast_censoring_1757_1771(tmp_path: Pat
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 10
+    assert manifest["schema_version"] == 11
     rel = hitlist.open_release(out_dir, verify_hashes=True)
     s_df = rel.samples.to_pandas()
     qms_s = s_df[s_df["dataset_id"] == "ds_ko"]
@@ -2412,7 +2412,7 @@ def test_vdjdb_paired_tcr_and_pmid_years_cache_1780_1781(
         verbose=False,
     )
     # 1 tcell + 7 distinct VDJdb rows + 55 fixed-chain library rows = 63
-    assert manifest["schema_version"] == 10
+    assert manifest["schema_version"] == 11
     assert manifest["files"]["receptor_assays.parquet"]["n_rows"] == 63
 
     rel = open_release(out_dir)
@@ -3603,7 +3603,7 @@ def test_v2_schema_v7_vocab_multivertebrate_expression_and_insilico_filter(
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 10
+    assert manifest["schema_version"] == 11
     assert "fractionation" not in SAMPLES_SCHEMA.names
     assert "n_fractions" not in SAMPLES_SCHEMA.names
     assert {
@@ -3896,7 +3896,7 @@ def test_v2_schema_v8_chemistry_physics_splits_crystals_overlap_and_fbs(tmp_path
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 10
+    assert manifest["schema_version"] == 11
 
     rel = hitlist.open_release(out_dir, verify_hashes=True)
     s_df = rel.samples.to_pandas()
@@ -4863,7 +4863,7 @@ def test_v2_training_set_overlap_registry_parsers_and_decoy_exclusion(tmp_path: 
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 10
+    assert manifest["schema_version"] == 11
     tso_meta = manifest["training_set_overlap_sources"]
     assert tso_meta["netmhcpan_4_2"]["status"] == "loaded"
     assert tso_meta["netmhcpan_4_2"]["n_unique_peptides"] == 5
@@ -7757,3 +7757,557 @@ def test_processing_assays_row_level_preparation_priority_1840(
         assert s_unk["assay_preparation"] == "unknown"
         assert s_unk["processing_pathway"] == "unknown"
         assert s_unk["delivery_mode"] == ""
+
+
+@pytest.mark.parametrize("reverse_rows", [False, True])
+def test_pmhc_bounds_intervals_and_reference_provenance_1837_1838_1839(
+    tmp_path: Path, reverse_rows: bool
+) -> None:
+    """#1837, #1838, #1839, #1392, #1352: reviewed bounds, two-sided intervals, unit conversion,
+    panel curation, and reference-level provenance round-trip cleanly and fail closed on drift."""
+    import pyarrow as pa
+
+    import hitlist
+    from hitlist.release.release import write_release
+    from hitlist.release.schema import PMHC_ASSAYS_SCHEMA, verify_release_dir
+
+    bundle_dir = tmp_path / ("bundle_rev" if reverse_rows else "bundle_fwd")
+    bundle_dir.mkdir(parents=True)
+
+    def _brow(**kw):
+        base = {
+            "peptide": "PKYVKQNTLKLAT",
+            "peptide_modifications": "",
+            "mhc_allele_set": "HLA-DRB1*01:01",
+            "mhc_restriction": "HLA-DRB1*01:01",
+            "reported_mhc_construct": "",
+            "is_mutant_mhc": False,
+            "mhc_class": "II",
+            "mhc_species": "Homo sapiens",
+            "source_organism": "Homo sapiens",
+            "pmid": 30828331,
+            "reference_iri": "http://www.iedb.org/reference/1034868",
+            "submission_id": "",
+            "reference_year": 2019,
+            "source": "iedb",
+            "source_sha256": "",
+            "provenance_id": "",
+            "assay_iri": "",
+            "source_record_id": "",
+            "assay_method": "purified MHC/competitive/fluorescence",
+            "assay_comments": "",
+            "assay_location_in_reference": "",
+            "response_measured": "half maximal inhibitory concentration (IC50)",
+            "measurement_units": "nM",
+            "measurement_inequality": "",
+            "raw_qualifier": "",
+            "qualifier_provenance": "",
+            "censoring_evidence_status": "",
+            "quantitative_value": float("nan"),
+            "raw_stability_hours": float("nan"),
+            "qualitative_measurement": "Positive",
+            "benchmark_partition": "",
+            "is_non_peptide_ligand": False,
+            "netmhciipan_cv_fold": None,
+            "netmhciipan43_source_records": "",
+            "netmhciipan43_overlap_status": "",
+        }
+        base.update(kw)
+        return base
+
+    binding_rows = [
+        # --- #1837: Reviewed strict upper bounds (1969153, 1969154 from #1595) ---
+        _brow(
+            source_record_id="rev_1969153",
+            assay_iri="http://www.iedb.org/assay/1969153",
+            reference_iri="http://www.iedb.org/reference/1025434",
+            pmid=22944299,
+            quantitative_value=1000.0,
+            measurement_inequality="",
+            qualitative_measurement="Positive-High",
+        ),
+        _brow(
+            source_record_id="rev_1969154",
+            assay_iri="http://www.iedb.org/assay/1969154",
+            reference_iri="http://www.iedb.org/reference/1025434",
+            pmid=22944299,
+            quantitative_value=1000.0,
+            measurement_inequality="",
+            qualitative_measurement="Positive-High",
+        ),
+        # --- #1837: Drifted value on 1969153 -> comparison_mismatch / conflict ---
+        _brow(
+            source_record_id="mismatch_1969153",
+            assay_iri="http://www.iedb.org/assay/1969153",
+            reference_iri="http://www.iedb.org/reference/1025434",
+            pmid=22944299,
+            quantitative_value=999.0,
+            measurement_inequality="",
+        ),
+        # --- #1837: Provider-only candidate (1410520 <=) stays distinct ---
+        _brow(
+            source_record_id="prov_1410520",
+            assay_iri="http://www.iedb.org/assay/1410520",
+            reference_iri="http://www.iedb.org/reference/1005138",
+            pmid=11433380,
+            mhc_class="II",
+            mhc_allele_set="HLA-DRB1*01:01",
+            mhc_restriction="HLA-DRB1*01:01",
+            peptide="PKYVKQNTLKLAT",
+            response_measured="half maximal inhibitory concentration (IC50)",
+            quantitative_value=1000.0,
+            measurement_inequality="",
+        ),
+        # --- #1837: Conflict row (1621117, #1524) ---
+        _brow(
+            source_record_id="conflict_1621117",
+            assay_iri="http://www.iedb.org/assay/1621117",
+            reference_iri="http://www.iedb.org/reference/1007540",
+            pmid=11009082,
+            response_measured="half life",
+            measurement_units="min",
+            quantitative_value=4320.0,
+            measurement_inequality="",
+        ),
+        # --- #1837: Unit conversion on reviewed upper bound (1953301: <120 min -> <2.0 hours) ---
+        _brow(
+            source_record_id="unit_rev_1953301",
+            assay_iri="http://www.iedb.org/assay/1953301",
+            reference_iri="http://www.iedb.org/reference/1024956",
+            pmid=22537173,
+            mhc_class="I",
+            mhc_allele_set="HLA-A*02:01",
+            mhc_restriction="HLA-A*02:01",
+            peptide="GILGFVFTL",
+            response_measured="half life",
+            measurement_units="min",
+            quantitative_value=120.0,
+            measurement_inequality="",
+        ),
+        # --- #1837: Unit conversion on two-sided interval (1360415: 2-4 h = 120-240 min -> 2.0-4.0 hours) ---
+        _brow(
+            source_record_id="unit_iv_1360415",
+            assay_iri="http://www.iedb.org/assay/1360415",
+            reference_iri="http://www.iedb.org/reference/315559",
+            pmid=10540322,
+            mhc_class="I",
+            mhc_allele_set="HLA-A*02:01",
+            mhc_restriction="HLA-A*02:01",
+            peptide="GILGFVFTL",
+            assay_location_in_reference="Table 2",
+            response_measured="half life",
+            measurement_units="min",
+            quantitative_value=240.0,
+            measurement_inequality="",
+        ),
+        # --- #1837: Molar uM -> nM unit conversion on inclusive upper bound ---
+        _brow(
+            source_record_id="molar_conv_lte",
+            assay_iri="http://www.iedb.org/assay/9999001",
+            reference_iri="http://www.iedb.org/reference/9999001",
+            pmid=39990001,
+            measurement_units="µM",
+            quantitative_value=0.5,
+            measurement_inequality="<=",
+        ),
+        # --- #1837: Explicit exact equality, strict lower bound, and unreviewed blank ---
+        _brow(
+            source_record_id="explicit_eq",
+            assay_iri="http://www.iedb.org/assay/9999002",
+            reference_iri="http://www.iedb.org/reference/9999001",
+            pmid=39990001,
+            quantitative_value=42.5,
+            measurement_inequality="=",
+        ),
+        _brow(
+            source_record_id="strict_gt",
+            assay_iri="http://www.iedb.org/assay/9999003",
+            reference_iri="http://www.iedb.org/reference/9999001",
+            pmid=39990001,
+            quantitative_value=50000.0,
+            measurement_inequality=">",
+        ),
+        _brow(
+            source_record_id="unreviewed_blank",
+            assay_iri="http://www.iedb.org/assay/9999004",
+            reference_iri="http://www.iedb.org/reference/9999001",
+            pmid=39990001,
+            quantitative_value=500.0,
+            measurement_inequality="",
+        ),
+        # --- #1838: PMID 30828331 Fig 1 (Class II outer, intermediate, composite non-binder) ---
+        _brow(
+            source_record_id="p30828331_f1_lt100",
+            assay_iri="http://www.iedb.org/assay/95347400",
+            assay_location_in_reference="Figure 1",
+            response_measured="dissociation constant KD (~IC50)",
+            quantitative_value=100.0,
+            measurement_inequality="",
+            qualitative_measurement="Positive-High",
+        ),
+        _brow(
+            source_record_id="p30828331_f1_100_1k",
+            assay_iri="http://www.iedb.org/assay/5347498",
+            assay_location_in_reference="Figure 1",
+            response_measured="dissociation constant KD (~IC50)",
+            quantitative_value=1000.0,
+            measurement_inequality="",
+            qualitative_measurement="Positive-High",
+        ),
+        _brow(
+            source_record_id="p30828331_f1_1k_10k",
+            assay_iri="http://www.iedb.org/assay/95347401",
+            assay_location_in_reference="Figure 1",
+            response_measured="dissociation constant KD (~IC50)",
+            quantitative_value=10000.0,
+            measurement_inequality="",
+            qualitative_measurement="Positive-Intermediate",
+        ),
+        _brow(
+            source_record_id="p30828331_f1_nonbinder",
+            assay_iri="http://www.iedb.org/assay/95347402",
+            assay_location_in_reference="Figure 1",
+            response_measured="dissociation constant KD (~IC50)",
+            quantitative_value=100000.0,
+            measurement_inequality=">",
+            qualitative_measurement="Negative",
+        ),
+        # --- #1838: PMID 30828331 Fig 2 (Class I) ---
+        _brow(
+            source_record_id="p30828331_f2_5k_50k",
+            assay_iri="http://www.iedb.org/assay/95347900",
+            mhc_class="I",
+            mhc_allele_set="HLA-A*02:01",
+            mhc_restriction="HLA-A*02:01",
+            peptide="GILGFVFTL",
+            assay_location_in_reference="Figure 2",
+            response_measured="dissociation constant KD (~IC50)",
+            quantitative_value=50000.0,
+            measurement_inequality="",
+            qualitative_measurement="Positive-Intermediate",
+        ),
+        # --- #1838: PMID 26090577 Fig S1 (all 4 bands unified to endpoint='ic50'!) ---
+        _brow(
+            source_record_id="p26090577_lt1k",
+            assay_iri="http://www.iedb.org/assay/2580318",
+            reference_iri="http://www.iedb.org/reference/1029281",
+            pmid=26090577,
+            assay_location_in_reference="Figure S1",
+            response_measured="half maximal inhibitory concentration (IC50)",
+            quantitative_value=1000.0,
+            measurement_inequality="",
+            qualitative_measurement="Positive-High",
+        ),
+        _brow(
+            source_record_id="p26090577_1k_10k",
+            assay_iri="http://www.iedb.org/assay/92580319",
+            reference_iri="http://www.iedb.org/reference/1029281",
+            pmid=26090577,
+            assay_location_in_reference="Figure S1",
+            response_measured="half maximal inhibitory concentration (IC50)",
+            quantitative_value=10000.0,
+            measurement_inequality="",
+            qualitative_measurement="Positive-Intermediate",
+        ),
+        _brow(
+            source_record_id="p26090577_gt100k_neg",
+            assay_iri="http://www.iedb.org/assay/92580320",
+            reference_iri="http://www.iedb.org/reference/1029281",
+            pmid=26090577,
+            assay_location_in_reference="Figure S1",
+            response_measured="dissociation constant KD (~IC50)",
+            quantitative_value=100000.0,
+            measurement_inequality=">",
+            qualitative_measurement="Negative",
+        ),
+        # --- #1352: PMID 24721533 Table 4 regression check ---
+        _brow(
+            source_record_id="p24721533_t4_10k_100k",
+            assay_iri="http://www.iedb.org/assay/92440001",
+            reference_iri="http://www.iedb.org/reference/1027629",
+            pmid=24721533,
+            assay_location_in_reference="Table 4",
+            quantitative_value=100000.0,
+            measurement_inequality="",
+            qualitative_measurement="Positive-Intermediate",
+        ),
+        # --- #1838: PMID 9746595 Fig 3 vs Fig 4A point control ---
+        _brow(
+            source_record_id="p9746595_f3_10k_100k",
+            assay_iri="http://www.iedb.org/assay/9746001",
+            reference_iri="http://www.iedb.org/reference/1000430",
+            pmid=9746595,
+            assay_location_in_reference="Figure 3",
+            quantitative_value=100000.0,
+            measurement_inequality="",
+        ),
+        _brow(
+            source_record_id="p9746595_f4a_point_ctrl",
+            assay_iri="http://www.iedb.org/assay/9746002",
+            reference_iri="http://www.iedb.org/reference/1000430",
+            pmid=9746595,
+            assay_location_in_reference="Figure 4A",
+            quantitative_value=10000.0,
+            measurement_inequality="",
+        ),
+        # --- #1839: Two PMID-less IEDB references with identical sample metadata + multi-obs + unresolved ---
+        _brow(
+            source_record_id="nopmid_refA_1",
+            assay_iri="http://www.iedb.org/assay/8800001",
+            reference_iri="http://www.iedb.org/reference/1006442",
+            pmid=None,
+            reference_year=None,
+            quantitative_value=120.0,
+            measurement_inequality="=",
+        ),
+        _brow(
+            source_record_id="nopmid_refA_2",
+            assay_iri="http://www.iedb.org/assay/8800002",
+            reference_iri="http://www.iedb.org/reference/1006442",
+            pmid=None,
+            reference_year=None,
+            peptide="AAYVKQNTLKLAT",
+            quantitative_value=240.0,
+            measurement_inequality="=",
+        ),
+        _brow(
+            source_record_id="nopmid_refB_1",
+            assay_iri="http://www.iedb.org/assay/8800003",
+            reference_iri="http://www.iedb.org/reference/1019527",
+            pmid=None,
+            reference_year=None,
+            peptide="GGYVKQNTLKLAT",
+            quantitative_value=360.0,
+            measurement_inequality="=",
+        ),
+        _brow(
+            source_record_id="nopmid_unresolved",
+            assay_iri="http://www.iedb.org/assay/8800004",
+            reference_iri="",
+            pmid=None,
+            reference_year=None,
+            peptide="TTYVKQNTLKLAT",
+            quantitative_value=480.0,
+            measurement_inequality="=",
+        ),
+        # --- #1814 preserved: NetMHCIIpan-4.3 log50k clamp & interior ---
+        _brow(
+            source_record_id="n43_floor",
+            source="netmhciipan43_ba",
+            pmid=37874247,
+            reference_iri="",
+            assay_method="",
+            response_measured="molar binding affinity (mixed IC50/EC50/KD)",
+            quantitative_value=50000.0,
+            measurement_inequality="",
+            raw_qualifier=">=",
+            qualifier_provenance="log50k_floor_clamped_ge_50000nm",
+        ),
+        _brow(
+            source_record_id="n43_interior",
+            source="netmhciipan43_ba",
+            pmid=37874247,
+            reference_iri="",
+            assay_method="",
+            response_measured="molar binding affinity (mixed IC50/EC50/KD)",
+            quantitative_value=250.0,
+            measurement_inequality="",
+            raw_qualifier="",
+            qualifier_provenance="source_transform_omits_operator",
+        ),
+    ]
+    if reverse_rows:
+        binding_rows = list(reversed(binding_rows))
+
+    pd.DataFrame(binding_rows).to_parquet(bundle_dir / "binding.parquet", index=False)
+
+    out_dir = tmp_path / ("rel_1837_rev" if reverse_rows else "rel_1837_fwd")
+    mf = hitlist.build_release(
+        out_dir,
+        bundle_dir=bundle_dir,
+        structural_registers_path="",
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    rel = hitlist.open_release(out_dir)
+    pmhc = rel.pmhc_assays().to_pandas().set_index("source_record_id")
+    assert len(pmhc) == len(binding_rows)  # No row inflation / double counting
+
+    # 1. Reviewed strict upper bounds (1969153, 1969154)
+    for rid in ("rev_1969153", "rev_1969154"):
+        r = pmhc.loc[rid]
+        assert r["measurement_relation"] == "upper_bound"
+        assert r["qualifier"] == "<"
+        assert float(r["value"]) == 1000.0
+        assert pd.isna(r["value_lower"]) and float(r["value_upper"]) == 1000.0
+        assert pd.isna(r["lower_inclusive"]) and r["upper_inclusive"] is False
+        assert float(r["raw_value"]) == 1000.0 and r["raw_qualifier"] == ""
+        assert r["operator_review_status"] == "reviewed"
+        assert r["qualifier_provenance"] == "source_reviewed_operator"
+
+    # 2. Drift / mismatch & conflict fail closed (never point-scored)
+    for rid, exp_st in (
+        ("mismatch_1969153", "comparison_mismatch"),
+        ("conflict_1621117", "conflict"),
+    ):
+        r = pmhc.loc[rid]
+        assert r["operator_review_status"] == exp_st
+        assert r["measurement_relation"] == "conflict"
+        assert r["qualifier"] == ""
+        assert pd.isna(r["value"])
+        assert r["qualifier_provenance"] == "conflict_unresolved"
+
+    # 3. Provider-only stays distinct (neither '=' nor '<=')
+    r_prov = pmhc.loc["prov_1410520"]
+    assert r_prov["operator_review_status"] == "provider_only"
+    assert r_prov["provider_qualifier"] == "<="
+    assert r_prov["qualifier"] == ""
+    assert r_prov["measurement_relation"] == "unreported"
+    assert float(r_prov["raw_value"]) == 1000.0
+
+    # 4. Unit conversion: both bounds convert together!
+    r_urev = pmhc.loc["unit_rev_1953301"]
+    assert r_urev["unit"] == "hours"
+    assert r_urev["measurement_relation"] == "upper_bound"
+    assert float(r_urev["value"]) == pytest.approx(2.0)
+    assert float(r_urev["value_upper"]) == pytest.approx(2.0)
+    assert float(r_urev["raw_value"]) == pytest.approx(2.0)
+
+    r_uiv = pmhc.loc["unit_iv_1360415"]
+    assert r_uiv["unit"] == "hours"
+    assert r_uiv["measurement_relation"] == "interval"
+    assert r_uiv["qualifier"] == "interval"
+    assert pd.isna(r_uiv["value"])
+    assert float(r_uiv["value_lower"]) == pytest.approx(2.0)
+    assert float(r_uiv["value_upper"]) == pytest.approx(4.0)
+    assert pd.isna(r_uiv["lower_inclusive"]) and pd.isna(r_uiv["upper_inclusive"])
+    assert float(r_uiv["raw_value"]) == pytest.approx(4.0)
+
+    r_mol = pmhc.loc["molar_conv_lte"]
+    assert r_mol["unit"] == "nM"
+    assert float(r_mol["value"]) == pytest.approx(500.0)
+    assert float(r_mol["value_upper"]) == pytest.approx(500.0)
+    assert r_mol["upper_inclusive"] is True
+
+    # 5. Explicit exact, strict >, and unreviewed blank
+    assert pmhc.loc["explicit_eq", "measurement_relation"] == "exact"
+    assert pmhc.loc["strict_gt", "measurement_relation"] == "lower_bound"
+    assert float(pmhc.loc["strict_gt", "value_lower"]) == 50000.0
+    assert pmhc.loc["strict_gt", "lower_inclusive"] is False
+    assert pmhc.loc["unreviewed_blank", "measurement_relation"] == "unreported"
+    assert pmhc.loc["unreviewed_blank", "raw_qualifier"] == ""
+
+    # 6. #1838 panels: 30828331 Fig 1 & Fig 2 + protocol_id, 26090577 Fig S1 unified endpoint,
+    #    24721533 Table 4 (#1352), 9746595 Fig 3 vs Fig 4A point control
+    r_308_lt = pmhc.loc["p30828331_f1_lt100"]
+    assert r_308_lt["measurement_relation"] == "upper_bound"
+    assert r_308_lt["qualifier"] == "<"
+    assert float(r_308_lt["value_upper"]) == 100.0
+    assert r_308_lt["protocol_id"] == "iedb:pmid:30828331:binding_protocol:class_ii_delfia_trf:v1"
+    assert r_308_lt["source_reference_id"] == "http://www.iedb.org/reference/1034868"
+
+    r_308_5347498 = pmhc.loc["p30828331_f1_100_1k"]
+    assert r_308_5347498["measurement_relation"] == "interval"
+    assert float(r_308_5347498["value_lower"]) == 100.0
+    assert float(r_308_5347498["value_upper"]) == 1000.0
+    assert r_308_5347498["provider_qualifier"] == "<"
+    assert r_308_5347498["operator_review_status"] == "reviewed"
+
+    r_308_iv = pmhc.loc["p30828331_f1_1k_10k"]
+    assert r_308_iv["measurement_relation"] == "interval"
+    assert r_308_iv["qualifier"] == "interval"
+    assert pd.isna(r_308_iv["value"])
+    assert float(r_308_iv["value_lower"]) == 1000.0
+    assert float(r_308_iv["value_upper"]) == 10000.0
+    assert float(r_308_iv["raw_value"]) == 10000.0
+    assert pd.isna(r_308_iv["lower_inclusive"]) and pd.isna(r_308_iv["upper_inclusive"])
+
+    r_308_nb = pmhc.loc["p30828331_f1_nonbinder"]
+    assert r_308_nb["measurement_relation"] == "ordinal"
+    assert r_308_nb["qualifier"] == "ordinal"
+    assert pd.isna(r_308_nb["value"])
+    assert float(r_308_nb["value_lower"]) == 100000.0
+    assert "no dose-dependent response" in r_308_nb["source_category"]
+
+    r_308_f2 = pmhc.loc["p30828331_f2_5k_50k"]
+    assert r_308_f2["measurement_relation"] == "interval"
+    assert float(r_308_f2["value_lower"]) == 5000.0 and float(r_308_f2["value_upper"]) == 50000.0
+    assert r_308_f2["protocol_id"] == "iedb:pmid:30828331:binding_protocol:class_i_fp:v1"
+
+    # 26090577 Fig S1: compatible endpoint='ic50' across both positives AND >100k negative!
+    assert pmhc.loc["p26090577_lt1k", "endpoint"] == "ic50"
+    assert pmhc.loc["p26090577_1k_10k", "endpoint"] == "ic50"
+    assert pmhc.loc["p26090577_gt100k_neg", "endpoint"] == "ic50"
+    assert pmhc.loc["p26090577_1k_10k", "measurement_relation"] == "interval"
+    assert pmhc.loc["p26090577_1k_10k", "lower_inclusive"] is False
+    assert pmhc.loc["p26090577_1k_10k", "upper_inclusive"] is False
+    assert pmhc.loc["p26090577_gt100k_neg", "measurement_relation"] == "lower_bound"
+    assert float(pmhc.loc["p26090577_gt100k_neg", "value_lower"]) == 100000.0
+
+    # 24721533 Table 4 (#1352) & 9746595 Fig 3 vs Fig 4A point control
+    assert pmhc.loc["p24721533_t4_10k_100k", "measurement_relation"] == "interval"
+    assert float(pmhc.loc["p24721533_t4_10k_100k", "value_lower"]) == 10000.0
+    assert float(pmhc.loc["p24721533_t4_10k_100k", "value_upper"]) == 100000.0
+    assert pmhc.loc["p9746595_f3_10k_100k", "measurement_relation"] == "interval"
+    assert pmhc.loc["p9746595_f4a_point_ctrl", "measurement_relation"] == "unreported"
+    assert float(pmhc.loc["p9746595_f4a_point_ctrl", "value"]) == 10000.0
+
+    # 7. #1839 reference provenance without inflating samples or rows
+    assert pmhc.loc["nopmid_refA_1", "sample_id"] == pmhc.loc["nopmid_refB_1", "sample_id"]
+    assert (
+        pmhc.loc["nopmid_refA_1", "source_reference_id"] == "http://www.iedb.org/reference/1006442"
+    )
+    assert (
+        pmhc.loc["nopmid_refA_2", "source_reference_id"] == "http://www.iedb.org/reference/1006442"
+    )
+    assert (
+        pmhc.loc["nopmid_refB_1", "source_reference_id"] == "http://www.iedb.org/reference/1019527"
+    )
+    assert pmhc.loc["nopmid_unresolved", "source_reference_id"] == ""
+
+    # 8. #1814 preserved
+    assert pmhc.loc["n43_floor", "measurement_relation"] == "lower_bound"
+    assert pmhc.loc["n43_floor", "qualifier_provenance"] == "log50k_floor_clamped_ge_50000nm"
+    assert pmhc.loc["n43_interior", "measurement_relation"] == "unreported"
+    assert pmhc.loc["n43_interior", "qualifier_provenance"] == "source_transform_omits_operator"
+
+    # 9. Manifest aggregate summaries
+    assert "pmhc_measurement_resolution_summary" in mf
+    assert mf["pmhc_measurement_resolution_summary"]["n_binding_rows"] == len(binding_rows)
+    ref_meta = mf["pmhc_reference_provenance"]
+    assert ref_meta["n_missing_pmid_with_reference_iri"] == 3
+    assert ref_meta["n_distinct_missing_pmid_reference_iris"] == 2
+    assert ref_meta["n_with_protocol_id"] == 5
+
+    # 10. Negative verifier check: inverted interval MUST be rejected!
+    if not reverse_rows:
+        bad_dir = tmp_path / "bad_inverted_interval"
+        bad_pmhc = rel.pmhc_assays().to_pylist()
+        for row in bad_pmhc:
+            if row["source_record_id"] == "p30828331_f1_1k_10k":
+                row["value_lower"] = 20000.0
+                row["value_upper"] = 10000.0
+        bad_tables = {
+            t: rel.read_table(t)
+            for t in (
+                "mhc.parquet",
+                "proteins.parquet",
+                "peptide_mappings.parquet",
+                "expression.parquet",
+                "samples.parquet",
+                "structural_registers.parquet",
+                "mhc_ms_peptides.parquet",
+                "bulk_ms_peptides.parquet",
+                "processing_assays.parquet",
+                "receptor_assays.parquet",
+                "paired_comparisons.parquet",
+            )
+        }
+        bad_tables["pmhc_assays.parquet"] = pa.Table.from_pylist(
+            bad_pmhc, schema=PMHC_ASSAYS_SCHEMA
+        )
+        write_release(bad_dir, bad_tables, verify=False)
+        with pytest.raises(ValueError, match="inverted interval"):
+            verify_release_dir(bad_dir, check_hashes=True, check_foreign_keys=True)

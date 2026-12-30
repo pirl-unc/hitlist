@@ -221,13 +221,15 @@ fields:
     arrow_type: string
     nullable: false
     missingness: >-
-      Observed exact, upper_bound, lower_bound, interval, unreported, conflict
-      or unavailable. Unreported stays unreported under opt-in imputation.
+      Observed exact, upper_bound, lower_bound, interval, ordinal, unreported,
+      conflict or unavailable (#1837, #1838, SCHEMA_VERSION >= 11). Unreported
+      stays unreported under opt-in imputation.
     key_scope: fact_measurement
     raw_views: []
     exported_views:
       - binding_affinity.parquet
       - pmhc_stability.parquet
+      - pmhc_assays.parquet
     read_aliases: []
     distinct_from:
       - measurement_inequality
@@ -873,7 +875,14 @@ fields:
   qualifier_provenance:
     arrow_type: string
     nullable: true
-    missingness: "Null only on non-quantitative/qualitative rows without a numeric operator. Distinguishes reported_exact / reported_inequality / reported_in_source_table from source_transform_omits_operator, log50k_floor_clamped_ge_50000nm, log50k_ceiling_clamped_le_1nm, and unreported_in_source_table (Hitlist v2 SCHEMA_VERSION = 10, #1814). Legacy schema <= 9 releases synthesize 'unknown' in HitlistRelease.pmhc_assays()."
+    missingness: >-
+      Null only on non-quantitative/qualitative rows without a numeric operator.
+      Distinguishes reported_exact / reported_inequality / reported_in_source_table
+      and primary-source-reviewed source_reviewed_operator / source_reviewed_interval /
+      conflict_unresolved from source_transform_omits_operator,
+      log50k_floor_clamped_ge_50000nm, log50k_ceiling_clamped_le_1nm, and
+      unreported_in_source_table (SCHEMA_VERSION >= 10, extended in 11 for #1837/#1838).
+      Legacy schema <= 9 releases synthesize 'unknown' in HitlistRelease.pmhc_assays().
     key_scope: provenance
     raw_views: [binding.parquet]
     exported_views: [pmhc_assays.parquet]
@@ -881,6 +890,158 @@ fields:
     distinct_from:
       - qualifier
       - is_below_lod
+
+  value_lower:
+    arrow_type: float64
+    nullable: true
+    missingness: "Lower bound of a reviewed measurement interval or lower-bounded inequality in the same canonical unit as value; null unless measurement_relation is interval or lower_bound (#1837, #1838, SCHEMA_VERSION >= 11)."
+    key_scope: fact_measurement
+    raw_views: []
+    exported_views: [pmhc_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - value
+      - value_upper
+      - raw_value
+
+  value_upper:
+    arrow_type: float64
+    nullable: true
+    missingness: "Upper bound of a reviewed measurement interval or upper-bounded inequality in the same canonical unit as value; null unless measurement_relation is interval or upper_bound (#1837, #1838, SCHEMA_VERSION >= 11)."
+    key_scope: fact_measurement
+    raw_views: []
+    exported_views: [pmhc_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - value
+      - value_lower
+      - raw_value
+
+  lower_inclusive:
+    arrow_type: bool
+    nullable: true
+    missingness: "True for >=/[ bound, False for >/( bound, null when inclusivity is unreported by the source paper or no lower bound exists (#1837, #1838, #1352)."
+    key_scope: fact_measurement
+    raw_views: []
+    exported_views: [pmhc_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - upper_inclusive
+
+  upper_inclusive:
+    arrow_type: bool
+    nullable: true
+    missingness: "True for <=/] bound, False for </) bound, null when inclusivity is unreported by the source paper or no upper bound exists (#1837, #1838, #1352)."
+    key_scope: fact_measurement
+    raw_views: []
+    exported_views: [pmhc_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - lower_inclusive
+
+  raw_value:
+    arrow_type: float64
+    nullable: true
+    missingness: "Unmodified numeric value from the upstream source (converted to canonical unit) preserved alongside reviewed bounds/intervals when value is nulled for interval, ordinal, or conflict rows (#1837, #1838)."
+    key_scope: provenance
+    raw_views: [binding.parquet]
+    exported_views: [pmhc_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - value
+
+  raw_qualifier:
+    arrow_type: string
+    nullable: true
+    missingness: "Upstream raw inequality string from the source bulk table before operator review (empty string when absent; #1837)."
+    key_scope: provenance
+    raw_views: [binding.parquet]
+    exported_views: [pmhc_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - qualifier
+      - provider_qualifier
+
+  provider_qualifier:
+    arrow_type: string
+    nullable: true
+    missingness: "Secondary aggregator/API inequality (e.g. IEDB API delta) kept strictly separate from primary-source-reviewed qualifier so provider-only evidence is never mistaken for primary review (#1837, #1392)."
+    key_scope: provenance
+    raw_views: []
+    exported_views: [pmhc_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - qualifier
+      - raw_qualifier
+
+  operator_review_status:
+    arrow_type: string
+    nullable: false
+    missingness: "Controlled vocabulary: not_needed, reviewed, provider_only, conflict, unreviewed (#1837, #1838)."
+    key_scope: provenance
+    raw_views: []
+    exported_views: [pmhc_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - measurement_relation
+      - qualifier_provenance
+
+  operator_review_revision:
+    arrow_type: string
+    nullable: false
+    missingness: "Version/revision tag of the curation table or review entry (empty string when not_needed/unreviewed; #1837, #1838)."
+    key_scope: provenance
+    raw_views: []
+    exported_views: [pmhc_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - operator_review_status
+
+  operator_evidence:
+    arrow_type: string
+    nullable: false
+    missingness: "Primary-paper citation (PMID/figure/table) or provider audit note justifying the resolved measurement relation/bounds (empty string when not_needed; #1837, #1838)."
+    key_scope: provenance
+    raw_views: []
+    exported_views: [pmhc_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - operator_review_status
+
+  source_category:
+    arrow_type: string
+    nullable: false
+    missingness: "Original ordinal/band label reported by the source paper when an interval or ordinal band was encoded (empty string otherwise; #1838)."
+    key_scope: provenance
+    raw_views: []
+    exported_views: [pmhc_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - measurement_relation
+
+  source_reference_id:
+    arrow_type: string
+    nullable: false
+    missingness: "Per-row originating study citation (e.g. PMID:..., IEDB_REF:..., DOI:...) preserved even when multiple studies share a pooled release sample_id (#1839)."
+    key_scope: provenance
+    raw_views: [binding.parquet]
+    exported_views: [pmhc_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - sample_id
+      - source_record_id
+
+  protocol_id:
+    arrow_type: string
+    nullable: false
+    missingness: "Reviewed binding assay protocol identifier matched from hitlist/data/evidence_revisions/binding_assay_protocol_registry.json (empty string when unmapped; #1839)."
+    key_scope: provenance
+    raw_views: []
+    exported_views: [pmhc_assays.parquet]
+    read_aliases: []
+    distinct_from:
+      - assay_method
+      - source_reference_id
 
   source_log2_tpm:
     arrow_type: float32

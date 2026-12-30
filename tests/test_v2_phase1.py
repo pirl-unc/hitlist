@@ -409,6 +409,20 @@ def _sample_v2_tables() -> dict[str, pa.Table]:
                 "lod_value": None,
                 "unit_review_status": "verified",
                 "qualifier_provenance": "reported_exact",
+                "measurement_relation": "exact",
+                "value_lower": None,
+                "value_upper": None,
+                "lower_inclusive": None,
+                "upper_inclusive": None,
+                "raw_value": 45.2,
+                "raw_qualifier": "=",
+                "provider_qualifier": "",
+                "operator_review_status": "unreviewed",
+                "operator_review_revision": "",
+                "operator_evidence": "",
+                "source_category": "",
+                "source_reference_id": "pmid:24700001",
+                "protocol_id": "",
             }
         ],
         schema=PMHC_ASSAYS_SCHEMA,
@@ -1462,7 +1476,24 @@ def test_legacy_schema_9_qualifier_provenance_and_disposition_unavailable_1814_1
     manifest_v9["schema_version"] = 9
     manifest_v9.pop("binding_source_disposition", None)
     p_pmhc = v9_dir / "pmhc_assays.parquet"
-    tbl_v9 = pq.read_table(p_pmhc).drop(["qualifier_provenance"])
+    drop_v9_cols = [
+        "qualifier_provenance",
+        "measurement_relation",
+        "value_lower",
+        "value_upper",
+        "lower_inclusive",
+        "upper_inclusive",
+        "raw_value",
+        "raw_qualifier",
+        "provider_qualifier",
+        "operator_review_status",
+        "operator_review_revision",
+        "operator_evidence",
+        "source_category",
+        "source_reference_id",
+        "protocol_id",
+    ]
+    tbl_v9 = pq.read_table(p_pmhc).drop(drop_v9_cols)
     pq.write_table(tbl_v9, p_pmhc)
     manifest_v9["files"]["pmhc_assays.parquet"]["size_bytes"] = p_pmhc.stat().st_size
     manifest_v9["files"]["pmhc_assays.parquet"]["sha256"] = file_sha256(p_pmhc)
@@ -1472,9 +1503,21 @@ def test_legacy_schema_9_qualifier_provenance_and_disposition_unavailable_1814_1
     pmhc_all = rel_v9.pmhc_assays()
     assert "qualifier_provenance" in pmhc_all.column_names
     assert pmhc_all.column("qualifier_provenance").to_pylist() == ["unknown"]
-    pmhc_proj = rel_v9.pmhc_assays(columns=["obs_id", "qualifier_provenance"])
-    assert pmhc_proj.column_names == ["obs_id", "qualifier_provenance"]
+    assert pmhc_all.column("measurement_relation").to_pylist() == ["unreported"]
+    assert pmhc_all.column("operator_review_status").to_pylist() == ["unreviewed"]
+    assert pmhc_all.column("value_lower").to_pylist() == [None]
+    assert pmhc_all.column("source_reference_id").to_pylist() == [""]
+    pmhc_proj = rel_v9.pmhc_assays(
+        columns=["obs_id", "qualifier_provenance", "measurement_relation", "source_reference_id"]
+    )
+    assert pmhc_proj.column_names == [
+        "obs_id",
+        "qualifier_provenance",
+        "measurement_relation",
+        "source_reference_id",
+    ]
     assert pmhc_proj.column("qualifier_provenance").to_pylist() == ["unknown"]
+    assert pmhc_proj.column("measurement_relation").to_pylist() == ["unreported"]
 
     disp = rel_v9.binding_source_disposition()
     assert disp["status"] == "unavailable"
@@ -1603,6 +1646,24 @@ def test_internal_class2_affinity_overlap_audit_and_filter_1817(tmp_path):
             "lod_value": 100.0 if qual in {">", ">=", "<", "<="} else None,
             "unit_review_status": "verified",
             "qualifier_provenance": "reported_exact" if qual == "=" else "reported_inequality",
+            "measurement_relation": (
+                "exact"
+                if qual == "="
+                else ("upper_bound" if qual in {"<", "<="} else "lower_bound")
+            ),
+            "value_lower": 100.0 if qual in {">", ">="} else None,
+            "value_upper": 100.0 if qual in {"<", "<="} else None,
+            "lower_inclusive": (qual == ">=") if qual in {">", ">="} else None,
+            "upper_inclusive": (qual == "<=") if qual in {"<", "<="} else None,
+            "raw_value": 100.0,
+            "raw_qualifier": qual,
+            "provider_qualifier": "",
+            "operator_review_status": "unreviewed",
+            "operator_review_revision": "",
+            "operator_evidence": "",
+            "source_category": "",
+            "source_reference_id": f"http://www.iedb.org/reference/{1000 + sid}",
+            "protocol_id": "",
         }
 
     pmhc = pa.Table.from_pylist(
