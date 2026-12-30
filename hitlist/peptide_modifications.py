@@ -744,6 +744,16 @@ def _parse_inline_modified_sequence(
         if p_mod is not None:
             is_nt = pos == 0
             res_c = "" if is_nt else last_aa
+            # PEAKS 12.5 writes N-terminal acetylation after residue 1 as "A(+42.01)...".
+            if (
+                not is_nt
+                and pos == 1
+                and _FLOAT_DELTA_RE.match(p_mod.strip())
+                and 41.8 <= float(p_mod.strip()) <= 42.025
+                and ("n-term" in hint_low or res_c != "K")
+            ):
+                is_nt = True
+                res_c = ""
             ptm = _classify_ptm_descriptor(p_mod, residue=res_c, is_nterm=is_nt)
             if ptm:
                 ptms.add(ptm)
@@ -761,7 +771,7 @@ def _parse_inline_modified_sequence(
                 ptms.add("phospho_sty")
                 pos_tags.setdefault(pos, set()).add("Phospho")
             else:
-                is_nt = pos == 0
+                is_nt = pos == 0 or (pos == 1 and "n-term" in b_clean.lower())
                 res_c = "" if is_nt else last_aa
                 ptm = _classify_ptm_descriptor(b_clean, residue=res_c, is_nterm=is_nt)
                 if ptm:
@@ -908,9 +918,13 @@ def normalize_peptide_ptms(peptide: str, raw_mod: str = "") -> tuple[str, str, b
         summary_part = left.strip()
         inline_seq = right.strip()
     elif ":" in raw_s and not re.match(r"^[A-Za-z0-9_-]+:", raw_s):
-        # e.g. "Oxidation(M): M*ALSTYYAL" — never split inside ProForma "[Label:Heavy]" / "[UNIMOD:35]"
+        # e.g. "Oxidation(M): M*ALSTYYAL" — never split inside "[Label:Heavy]" or "(UniMod:28)"
         left, right = raw_s.split(":", 1)
-        if left.count("[") == left.count("]") and ("*" in right or "(" in right or "[" in right):
+        if (
+            left.count("[") == left.count("]")
+            and left.count("(") == left.count(")")
+            and ("*" in right or "(" in right or "[" in right)
+        ):
             summary_part = left.strip()
             inline_seq = right.strip()
 
