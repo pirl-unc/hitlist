@@ -2519,6 +2519,31 @@ class SampleRegistry:
             if row["study_id"]:
                 _register_token(idx, f"study:{row['study_id']}")
 
+        # 1b. Union samples linked by a curated shared synthetic peptide library in
+        #     processing_assays.yaml (e.g. Østerbye 2020 PMID 32482711 and Wendorff 2020
+        #     PMID 32903714 sharing 9,010 exact / 9,011 I/L-equivalent 13-mers, #1841)
+        #     so shared-library peptide families can never leak across train/validation/test.
+        try:
+            from ..processing_assays import load_processing_assays_registry
+
+            pmid_to_library_ids: dict[int, list[str]] = defaultdict(list)
+            for entry in load_processing_assays_registry().values():
+                lib_id = str(entry.get("shared_peptide_library_id") or "").strip()
+                lib_pmids = entry.get("shared_peptide_library_pmids") or ()
+                if lib_id and lib_pmids:
+                    for raw_pm in lib_pmids:
+                        pm_i = parse_pmid(raw_pm)
+                        if pm_i is not None and lib_id not in pmid_to_library_ids[pm_i]:
+                            pmid_to_library_ids[pm_i].append(lib_id)
+            if pmid_to_library_ids:
+                for idx, row in enumerate(self._rows):
+                    pm_val = row["pmid"]
+                    if pm_val is not None and pm_val in pmid_to_library_ids:
+                        for lib_id in pmid_to_library_ids[pm_val]:
+                            _register_token(idx, f"shared_peptide_library:{lib_id}")
+        except Exception:
+            pass
+
         # 2. Union samples sharing curated biological lineage identities
         #    (experimental_origin, specimen, donor) so reanalyses never split.
         try:
@@ -6804,14 +6829,16 @@ def _stream_processing_assays(
             if "quant_value" in df.columns
             else [None] * n
         )
+        qraws = _df_str_col(df, "quant_raw")
         enr_scores = (
             [_opt_float(v) for v in df["display_enrichment_score"].tolist()]
             if "display_enrichment_score" in df.columns
             else [None] * n
         )
         qunits = _df_str_col(df, "quant_unit")
-        quals = _df_str_col(df, "qualifier", "=")
+        quals = _df_str_col(df, "qualifier")
         vstats = _df_str_col(df, "value_status", "observed")
+        conflict_notes = _df_str_col(df, "source_conflict_note")
         lods = (
             [_opt_float(v) for v in df["lod_value"].tolist()]
             if "lod_value" in df.columns
@@ -7007,23 +7034,51 @@ def _stream_processing_assays(
                 b_rec["unit"].append(qunits[i])
             elif is_pmhc:
                 pmhc_ep = "ic50" if ep == "mhc_binding_ic50" else (ep or "cell_free_pmhc_loading")
-                q_tok = (quals[i] or "=").strip()
-                if q_tok in {"<", "<="} and val is not None:
-                    pa_rel = "upper_bound"
-                    pa_vlo, pa_vhi = None, val
-                    pa_lo_inc, pa_hi_inc = None, (q_tok == "<=")
-                elif q_tok in {">", ">="} and val is not None:
-                    pa_rel = "lower_bound"
-                    pa_vlo, pa_vhi = val, None
-                    pa_lo_inc, pa_hi_inc = (q_tok == ">="), None
-                elif val is not None:
-                    pa_rel = "exact"
-                    pa_vlo, pa_vhi = None, None
-                    pa_lo_inc, pa_hi_inc = None, None
-                else:
+                raw_q_tok = quals[i].strip()
+                raw_num = _opt_float(qraws[i])
+                if val is None:
+                    q_tok = ""
                     pa_rel = "unavailable"
                     pa_vlo, pa_vhi = None, None
                     pa_lo_inc, pa_hi_inc = None, None
+                    pa_raw_val = raw_num
+                    pa_src_cat = (
+                        vs_low
+                        if vs_low
+                        in {
+                            "failed_qc",
+                            "missing",
+                            "below_lod",
+                            "below_lloq",
+                            "non_numeric",
+                            "unsearched",
+                        }
+                        else ""
+                    )
+                    pa_qprov = (
+                        "reported_in_source_table"
+                        if (raw_num is not None or qraws[i].strip())
+                        else "unreported_in_source_table"
+                    )
+                else:
+                    q_tok = raw_q_tok or "="
+                    pa_raw_val = val
+                    pa_src_cat = "zero_reported" if vs_low == "zero_reported" else ""
+                    if q_tok in {"<", "<="}:
+                        pa_rel = "upper_bound"
+                        pa_vlo, pa_vhi = None, val
+                        pa_lo_inc, pa_hi_inc = None, (q_tok == "<=")
+                        pa_qprov = "reported_inequality"
+                    elif q_tok in {">", ">="}:
+                        pa_rel = "lower_bound"
+                        pa_vlo, pa_vhi = val, None
+                        pa_lo_inc, pa_hi_inc = (q_tok == ">="), None
+                        pa_qprov = "reported_inequality"
+                    else:
+                        pa_rel = "exact"
+                        pa_vlo, pa_vhi = None, None
+                        pa_lo_inc, pa_hi_inc = None, None
+                        pa_qprov = "reported_exact"
                 b_pmhc["obs_id"].append(oid)
                 b_pmhc["sample_id"].append(sid)
                 b_pmhc["peptide"].append(pep)
@@ -7040,13 +7095,16 @@ def _stream_processing_assays(
                 b_pmhc["is_below_lod"].append(is_blod)
                 b_pmhc["lod_value"].append(lod_v)
                 b_pmhc["unit_review_status"].append("verified")
+                b_pmhc["qualifier_provenance"].append(pa_qprov)
                 b_pmhc["measurement_relation"].append(pa_rel)
                 b_pmhc["value_lower"].append(pa_vlo)
                 b_pmhc["value_upper"].append(pa_vhi)
                 b_pmhc["lower_inclusive"].append(pa_lo_inc)
                 b_pmhc["upper_inclusive"].append(pa_hi_inc)
-                b_pmhc["raw_value"].append(val)
-                b_pmhc["raw_qualifier"].append(quals[i].strip())
+                b_pmhc["raw_value"].append(pa_raw_val)
+                b_pmhc["raw_qualifier"].append(raw_q_tok)
+                b_pmhc["operator_evidence"].append(conflict_notes[i].strip())
+                b_pmhc["source_category"].append(pa_src_cat)
                 b_pmhc["source_reference_id"].append(
                     _resolve_source_reference_id("", pmids[i], "", doi=dois[i])
                 )
@@ -7119,14 +7177,6 @@ def _stream_processing_assays(
 
         if b_pmhc["obs_id"]:
             m = len(b_pmhc["obs_id"])
-            pmhc_qprovs = [
-                (
-                    "reported_inequality"
-                    if q in {">", ">=", "<", "<="}
-                    else ("reported_exact" if q == "=" else None)
-                )
-                for q in b_pmhc["qualifier"]
-            ]
             pmhc_writer.write(
                 pa.Table.from_arrays(
                     [
@@ -7145,7 +7195,7 @@ def _stream_processing_assays(
                         pa.array(b_pmhc["is_below_lod"], type=pa.bool_()),
                         pa.array(b_pmhc["lod_value"], type=pa.float64()),
                         pa.array(b_pmhc["unit_review_status"], type=pa.string()),
-                        pa.array(pmhc_qprovs, type=pa.string()),
+                        pa.array(b_pmhc["qualifier_provenance"], type=pa.string()),
                         pa.array(b_pmhc["measurement_relation"], type=pa.string()),
                         pa.array(b_pmhc["value_lower"], type=pa.float64()),
                         pa.array(b_pmhc["value_upper"], type=pa.float64()),
@@ -7156,8 +7206,8 @@ def _stream_processing_assays(
                         pa.array([""] * m, type=pa.string()),
                         pa.array(["unreviewed"] * m, type=pa.string()),
                         pa.array([""] * m, type=pa.string()),
-                        pa.array([""] * m, type=pa.string()),
-                        pa.array([""] * m, type=pa.string()),
+                        pa.array(b_pmhc["operator_evidence"], type=pa.string()),
+                        pa.array(b_pmhc["source_category"], type=pa.string()),
                         pa.array(b_pmhc["source_reference_id"], type=pa.string()),
                         pa.array([""] * m, type=pa.string()),
                     ],
@@ -9229,6 +9279,128 @@ def _build_structural_registers_table(
     return pa.Table.from_arrays(arrays, schema=STRUCTURAL_REGISTERS_SCHEMA)
 
 
+def _summarize_shared_peptide_library_protections(
+    *,
+    samples_table: pa.Table,
+    pmhc_path: Path,
+) -> dict[str, dict[str, Any]]:
+    """Summarize aggregate split/peptide-family protections for shared synthetic libraries (#1841).
+
+    Computes exact and I/L-equivalent overlap counts across studies sharing a declared
+    ``shared_peptide_library_id`` in :file:`processing_assays.yaml` and verifies zero
+    cross-split leakage without ever exposing protected ``split == "test"`` identifiers
+    or peptide sequences.
+    """
+    if samples_table.num_rows == 0 or not pmhc_path.is_file():
+        return {}
+    try:
+        from ..processing_assays import load_processing_assays_registry
+
+        registry = load_processing_assays_registry()
+    except Exception:
+        return {}
+
+    lib_to_pmids: dict[str, set[int]] = defaultdict(set)
+    for entry in registry.values():
+        lib_id = str(entry.get("shared_peptide_library_id") or "").strip()
+        if not lib_id:
+            continue
+        for raw_pm in entry.get("shared_peptide_library_pmids") or ():
+            pm_i = parse_pmid(raw_pm)
+            if pm_i is not None:
+                lib_to_pmids[lib_id].add(pm_i)
+    if not lib_to_pmids:
+        return {}
+
+    sid_to_pmid: dict[int, int] = {}
+    sid_to_split: dict[int, str] = {}
+    pmid_to_splits: dict[int, set[str]] = defaultdict(set)
+    for sid, pm, sp in zip(
+        samples_table.column("sample_id").to_pylist(),
+        samples_table.column("pmid").to_pylist(),
+        samples_table.column("split").to_pylist(),
+        strict=True,
+    ):
+        pm_i = parse_pmid(pm)
+        if pm_i is None:
+            continue
+        sid_i = int(sid)
+        sp_s = str(sp or "")
+        sid_to_pmid[sid_i] = pm_i
+        sid_to_split[sid_i] = sp_s
+        pmid_to_splits[pm_i].add(sp_s)
+
+    active_libs = {
+        lib_id: sorted(pmids & set(pmid_to_splits))
+        for lib_id, pmids in lib_to_pmids.items()
+        if len(pmids & set(pmid_to_splits)) >= 2
+    }
+    if not active_libs:
+        return {}
+
+    tracked_pmids = {pm for pms in active_libs.values() for pm in pms}
+    tracked_sids = {sid for sid, pm in sid_to_pmid.items() if pm in tracked_pmids}
+    peps_by_pmid: dict[int, set[str]] = defaultdict(set)
+    il_by_pmid: dict[int, set[str]] = defaultdict(set)
+    splits_by_exact: dict[str, dict[str, set[str]]] = {
+        lib_id: defaultdict(set) for lib_id in active_libs
+    }
+    splits_by_il: dict[str, dict[str, set[str]]] = {
+        lib_id: defaultdict(set) for lib_id in active_libs
+    }
+    pmid_to_libs: dict[int, list[str]] = defaultdict(list)
+    for lib_id, pms in active_libs.items():
+        for pm in pms:
+            pmid_to_libs[pm].append(lib_id)
+
+    pf = pq.ParquetFile(pmhc_path)
+    for rg in range(pf.num_row_groups):
+        tbl = pf.read_row_group(rg, columns=["sample_id", "peptide"])
+        sids = tbl.column("sample_id").to_pylist()
+        peps = tbl.column("peptide").to_pylist()
+        for sid, pep in zip(sids, peps, strict=True):
+            sid_i = int(sid)
+            if sid_i not in tracked_sids:
+                continue
+            p_s = str(pep or "").strip().upper()
+            if not p_s:
+                continue
+            pm_i = sid_to_pmid[sid_i]
+            sp_s = sid_to_split[sid_i]
+            il_p = p_s.replace("I", "L")
+            peps_by_pmid[pm_i].add(p_s)
+            il_by_pmid[pm_i].add(il_p)
+            for lib_id in pmid_to_libs[pm_i]:
+                splits_by_exact[lib_id][p_s].add(sp_s)
+                splits_by_il[lib_id][il_p].add(sp_s)
+
+    summary: dict[str, dict[str, Any]] = {}
+    for lib_id, present_pmids in sorted(active_libs.items()):
+        all_splits: set[str] = set()
+        for pm in present_pmids:
+            all_splits |= pmid_to_splits[pm]
+        exact_counts: dict[str, int] = defaultdict(int)
+        il_counts: dict[str, int] = defaultdict(int)
+        for pm in present_pmids:
+            for p_s in peps_by_pmid[pm]:
+                exact_counts[p_s] += 1
+            for il_p in il_by_pmid[pm]:
+                il_counts[il_p] += 1
+        n_exact_shared = sum(1 for c in exact_counts.values() if c >= 2)
+        n_il_shared = sum(1 for c in il_counts.values() if c >= 2)
+        n_cross_exact = sum(1 for sps in splits_by_exact[lib_id].values() if len(sps) > 1)
+        n_cross_il = sum(1 for sps in splits_by_il[lib_id].values() if len(sps) > 1)
+        summary[lib_id] = {
+            "pmids_present": present_pmids,
+            "shared_single_split": len(all_splits) == 1,
+            "n_exact_shared_peptides": int(n_exact_shared),
+            "n_il_equiv_shared_peptides": int(n_il_shared),
+            "n_cross_split_exact_leaks": int(n_cross_exact),
+            "n_cross_split_il_leaks": int(n_cross_il),
+        }
+    return summary
+
+
 # ── Main Public Entry Point ───────────────────────────────────────────────────
 
 
@@ -10010,6 +10182,12 @@ def build_release(
             metadata["pmhc_reference_provenance"] = pmhc_resolution_stats["reference_provenance"]
         if paired_comp_stats:
             metadata["paired_comparisons_summary"] = paired_comp_stats
+        peptide_lib_protections = _summarize_shared_peptide_library_protections(
+            samples_table=samples_table,
+            pmhc_path=pmhc_file,
+        )
+        if peptide_lib_protections:
+            metadata["peptide_library_split_protections"] = peptide_lib_protections
         manifest = write_release(
             output_dir,
             {

@@ -856,6 +856,8 @@ def normalize_assay_mechanism(raw: str) -> str:
         return "in_vivo_challenge"
     if "structural" in low or "x-ray" in low or "cryo" in low:
         return "structural_determination"
+    if "microarray" in low or "peparray" in low:
+        return "peptide_microarray"
     if "competitive" in low or "competition" in low:
         return "competitive_binding"
     if (
