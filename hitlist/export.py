@@ -100,6 +100,7 @@ _ACQUISITION_FIELDS = (
     "alkylation_timing",
     "labeling",
     "search_engine",
+    "rescoring_method",
     "fdr",
     "fdr_level",
     "proteomics_accessions",
@@ -113,6 +114,7 @@ _UNKNOWN_DEFAULT_ACQUISITION_FIELDS: frozenset[str] = frozenset(
         "prep_protocol",
         "search_mode",
         "search_engine_family",
+        "rescoring_method",
         "alkylation_state",
         "reduction_reagent",
         "alkylation_timing",
@@ -167,6 +169,7 @@ _CATEGORICAL_EXPORT_METADATA_COLS: tuple[str, ...] = (
     "ip_antibody",
     "search_engine",
     "search_engine_family",
+    "rescoring_method",
     "fdr",
     "fdr_tier",
     "fdr_level",
@@ -368,6 +371,7 @@ _TRAINING_DEFAULTS = {
     "ip_antibody": "",
     "search_engine": "",
     "search_engine_family": "unknown",
+    "rescoring_method": "unknown",
     "fdr": "",
     "fdr_min_pct": float("nan"),
     "fdr_max_pct": float("nan"),
@@ -1420,7 +1424,9 @@ def apply_winners_vectorized(
 
 _FAMILY_TO_INSTRUMENT_TYPE: dict[str, str] = {
     "orbitrap": "Orbitrap",
+    "orbitrap_astral": "Orbitrap Astral",
     "timstof": "timsTOF",
+    "zenotof": "ZenoTOF",
     "tof": "TOF",
     "qqq": "QqQ",
     "maldi": "MALDI",
@@ -1492,6 +1498,7 @@ def _acq_record(primary: dict, fallback: dict) -> dict | None:
         "search_engine": s_eng,
         "search_engine_family": classify_search_engine_family(s_eng),
         "search_mode": _pick("search_mode", "unknown"),
+        "rescoring_method": _pick("rescoring_method", "unknown"),
         "search_modifications": s_mods,
         "alkylation_state": alk_state,
         "reduction_reagent": _pick("reduction_reagent", "unknown"),
@@ -1846,6 +1853,12 @@ def generate_ms_samples_table(
                 faims_cv_voltages=row["faims_cv_voltages"],
             )
             row["search_engine_family"] = classify_search_engine_family(row["search_engine"])
+            row["rescoring_method"] = (
+                sample.get("rescoring_method")
+                or entry.get("rescoring_method")
+                or acq_entry.get("rescoring_method")
+                or "unknown"
+            )
             explicit_alk = (
                 sample.get("alkylation_state")
                 or entry.get("alkylation_state")
@@ -2012,6 +2025,7 @@ def _run_curated_sample_attribution(
         "ip_antibody",
         "search_engine",
         "search_engine_family",
+        "rescoring_method",
         "fdr",
         "fdr_min_pct",
         "fdr_max_pct",
@@ -3524,6 +3538,7 @@ def _run_curated_sample_attribution(
             "search_engine",
             "search_engine_family",
             "search_mode",
+            "rescoring_method",
             "search_modifications",
             "alkylation_state",
             "reduction_reagent",

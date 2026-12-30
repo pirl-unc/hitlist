@@ -1324,6 +1324,7 @@ pmids:
   29115832:
     instrument: Q Exactive;Q Exactive HF
     fragmentation: HCD
+    acquisition_mode: DDA
     prep_protocol: acid_elution_ip
     search_engine: PEAKS;MaxQuant
     search_mode: database_search
@@ -2346,6 +2347,7 @@ pmids:
   33460454:
     instrument: Orbitrap Fusion;Q Exactive Plus;Q Exactive
     fragmentation: HCD
+    acquisition_mode: DDA
     prep_protocol: acid_elution_ip
     search_engine: PEAKS;MaxQuant
     search_mode: database_search
@@ -2465,6 +2467,8 @@ pmids:
   33789985:
     instrument: Orbitrap Fusion;Q Exactive;Orbitrap Fusion Lumos;Q Exactive HF
     fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: sequential_ip
     search_engine: PEAKS;MaxQuant
     search_mode: hybrid
     proteomics_accessions: PXD024053
@@ -3220,16 +3224,19 @@ pmids:
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC10159623
   37142057:
-    instrument: timsTOF Pro
-    acquisition_mode: DDA
+    instrument: timsTOF SCP;Orbitrap Exploris 480
+    fragmentation: CID;HCD
+    acquisition_mode: DDA-PASEF;DDA
     ion_mobility_mode: TIMS
-    prep_protocol: acid_elution_ip
+    prep_protocol: sequential_ip
+    ip_antibody: W6/32;TAL-1B5;EPR11226;B-K27
     search_engine: Spectrum Mill
     search_mode: database_search
     search_modifications: M:Oxidation;C:Cysteinylation;C:Carbamidomethyl
     alkylation_state: mixed
     reduction_reagent: none
     alkylation_timing: lysis_only
+    proteomics_accessions: MSV000091456
     source: europepmc_xml:PMC10326702
   37301199:
     instrument: Orbitrap Exploris 480;Q Exactive
@@ -3330,18 +3337,20 @@ pmids:
     alkylation_timing: none
     source: europepmc_xml:PMC10656517
   38043703:
-    instrument: timsTOF SCP
-    acquisition_mode: DIA;DDA
+    instrument: timsTOF Ultra
+    fragmentation: CID
+    acquisition_mode: DDA-PASEF;DIA-PASEF
     ion_mobility_mode: TIMS
-    prep_protocol: acid_elution_ip
+    prep_protocol: secreted_mhc_ip
     ip_antibody: W6/32
     search_engine: FragPipe/MSFragger;DIA-NN
-    search_mode: database_search
+    search_mode: spectral_library
     search_modifications: C:Cysteinylation;M:Oxidation
     alkylation_state: open_cysteinylation
     reduction_reagent: none
     alkylation_timing: none
     fdr: "1%"
+    proteomics_accessions: MSV000092557
     source: europepmc_xml:PMC10765297
   38117652:
     instrument: Orbitrap Exploris 480;Q Exactive
@@ -3922,17 +3931,18 @@ pmids:
     source: ncbi_pmc_xml:PMC13240811
     fdr: "5%"
   42228098:
-    instrument: ZenoTOF 7600;Orbitrap;LTQ
-    fragmentation: CID;EThcD;HCD;ETD
-    acquisition_mode: DIA;DDA
+    instrument: ZenoTOF 7600+
+    fragmentation: ExCID;CID;EAD
+    acquisition_mode: DDA;MRMhr
     prep_protocol: acid_elution_ip
-    ip_antibody: W6/32;SPV-L3
+    ip_antibody: W6/32;B7/21;SPV-L3;LB3.1
     search_engine: FragPipe/MSFragger;DIA-NN
     search_mode: hybrid
+    rescoring_method: msbooster
     search_modifications: M:Oxidation;S/T/Y:Phosphorylation;N-term:Acetylation;N/Q:Deamidation
     proteomics_accessions: PXD070374
     search_database_scope: canonical_reference
-    source: ncbi_pmc_html:PMC13277712
+    source: pride_verified:PXD070374;ncbi_pmc_html:PMC13277712
   42263117:
     instrument: Q Exactive HF
     acquisition_mode: DDA
@@ -4108,10 +4118,44 @@ pmids:
     prep_protocol: acid_elution_ip
     ip_antibody: W6/32
     search_engine: Spectronaut;DIA-NN
-    search_mode: database_search
+    search_mode: direct_dia
     fdr: "5%"
     proteomics_accessions: PXD054494;PXD054491;PXD060572;PXD060575
     source: pmc_oa_s3:PMC12136889
+  39561763:
+    instrument: Orbitrap Eclipse
+    fragmentation: HCD
+    acquisition_mode: DDA
+    ion_mobility_mode: FAIMS
+    faims_cv_voltages: "-40;-55;-70"
+    prep_protocol: acid_elution_ip
+    ip_antibody: 3D12
+    labeling: AQUA
+    search_engine: Skyline
+    search_mode: targeted
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: PXD052031
+    source: pride_verified:PXD052031
+  34391888:
+    instrument: Orbitrap Exploris 480;Orbitrap Fusion Lumos
+    fragmentation: HCD
+    acquisition_mode: DDA
+    ion_mobility_mode: FAIMS
+    prep_protocol: acid_elution_ip_brp_fractionated
+    search_engine: Spectrum Mill
+    search_mode: database_search
+    source: ncbi_pmc_xml:PMC8724927
+  34663921:
+    instrument: Q Exactive Plus;Q Exactive HF;Orbitrap Fusion Lumos
+    prep_protocol: acid_elution_ip
+    search_engine: Spectrum Mill
+    search_mode: database_search
+    fdr: "1%"
+    fdr_level: psm
+    search_database_scope: noncanonical_orf_db;canonical_reference
+    source: ncbi_pmc_xml:PMC10198624
   42064070:
     instrument: Orbitrap Fusion Lumos
     acquisition_mode: DDA

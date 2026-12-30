@@ -3962,6 +3962,9 @@ def parse_stopfer_2020_absolute_table(xlsx_path: str | Path) -> pd.DataFrame:
     return _finalize_quantitative_frame(pd.DataFrame(rows))
 
 
+_STOPFER_SKMEL5_HLA1 = "HLA-A*02:01;HLA-A*11:01;HLA-B*07:02;HLA-B*40:01;HLA-C*03:04;HLA-C*07:02"
+
+
 def _parse_stopfer_2021_sd02(
     xlsx_path: Path, *, pmid: int, study_label: str, accession: str, conflict_note: str
 ) -> list[dict[str, Any]]:
@@ -4016,8 +4019,10 @@ def _parse_stopfer_2021_sd02(
                             "run_id": "skmel5_tmt6plex",
                             "organism_name": "Homo sapiens",
                             "mhc_class": "I",
-                            "mhc_allele_set": "",
+                            "mhc_allele_set": _STOPFER_SKMEL5_HLA1,
                             "measured_pool": "hla_class_i_elution",
+                            "acquisition_mode": "DDA",
+                            "search_engine": "Proteome Discoverer",
                             "quantification_method": "TMT6plex",
                             "peptide": pep,
                             "peptide_modifications_raw": "",
@@ -4078,8 +4083,10 @@ def _parse_stopfer_2021_sd02(
                             "run_id": f"skmel5_lfq_rep{rep_num}",
                             "organism_name": "Homo sapiens",
                             "mhc_class": "I",
-                            "mhc_allele_set": "",
+                            "mhc_allele_set": _STOPFER_SKMEL5_HLA1,
                             "measured_pool": "hla_class_i_elution",
+                            "acquisition_mode": "DDA",
+                            "search_engine": "Proteome Discoverer",
                             "quantification_method": "DDA_LFQ_area",
                             "peptide": pep,
                             "peptide_modifications_raw": mods,
@@ -4150,6 +4157,8 @@ def _parse_stopfer_2021_sd04_t1(
                     "mhc_class": "I",
                     "mhc_allele_set": "",
                     "measured_pool": "primary_tumor_hla_class_i_elution",
+                    "acquisition_mode": "DDA",
+                    "search_engine": "Proteome Discoverer",
                     "quantification_method": "DDA_MS1_abundance",
                     "peptide": pep,
                     "peptide_modifications_raw": "",
@@ -4249,8 +4258,10 @@ def _parse_stopfer_2021_skyline_transitions(
                     "run_id": rep_str,
                     "organism_name": "Homo sapiens",
                     "mhc_class": "I",
-                    "mhc_allele_set": "",
+                    "mhc_allele_set": "" if is_heavy else _STOPFER_SKMEL5_HLA1,
                     "measured_pool": pool,
+                    "acquisition_mode": "SureQuant",
+                    "search_engine": "Skyline",
                     "quantification_method": "SureQuant_IsoMHC",
                     "peptide": pep,
                     "peptide_modifications_raw": mod_str if is_heavy else "",
@@ -4463,6 +4474,8 @@ def parse_stopfer_2021_quantitative_tables(source_dir: str | Path) -> pd.DataFra
                     "mhc_class": "I",
                     "mhc_allele_set": "",
                     "measured_pool": pool,
+                    "acquisition_mode": "SureQuant",
+                    "search_engine": "Skyline",
                     "quantification_method": "SureQuant_IsoMHC",
                     "peptide": pep,
                     "peptide_modifications_raw": _scalar_str(rec.get("modified_sequence")),
@@ -5433,10 +5446,10 @@ def parse_tsao_2024_erap_hlae_tables(source_dir: str | Path) -> pd.DataFrame:
                     "technical_replicate": "",
                     "run_id": raw_file,
                     "organism_name": "Homo sapiens",
-                    "mhc_class": "I",
+                    "mhc_class": "nonclassical",
                     "mhc_allele_set": "HLA-E",
                     "measured_pool": "hla_e_elution",
-                    "quantification_method": "AQUA_PRM_fmol",
+                    "quantification_method": "AQUA_DDA_MS1_fmol",
                     "peptide": pep,
                     "peptide_modifications_raw": mod_raw,
                     "parent_protein_raw": str(
@@ -11323,6 +11336,10 @@ def parse_wahle_2023_imbas_diapasef(source_dir: str | Path) -> pd.DataFrame:
 
 
 _PHULPHAGAR_A375_HLA1 = "HLA-A*01:01;HLA-A*02:01;HLA-B*44:03;HLA-B*57:01;HLA-C*06:02;HLA-C*16:01"
+# Concordant DRB1 alleles from Cellosaurus CVCL_0132 / reference_mhc_genotypes.yaml
+# (PubMed 25960936 & 26589293); exported with mhc_allele_set_completeness='partial_subset'
+# because pan-HLA-II IP also captures discordant DQ and untyped DP (#1848).
+_PHULPHAGAR_A375_HLA2_DRB1 = "HLA-DRB1*04:05;HLA-DRB1*07:01"
 
 _PHULPHAGAR_USECOLS: frozenset[str] = frozenset(
     {
@@ -11357,7 +11374,7 @@ def parse_phulphagar_2023_timstof_pasef(source_dir: str | Path) -> pd.DataFrame:
     )
 
     # Strictly timsTOF SCP tables (Exploris Tables S2/S5 are never ingested here)
-    table_specs: tuple[tuple[str, str, str, str, str, str, str, str], ...] = (
+    table_specs: tuple[tuple[str, str, str, str, str, str, str, str, str], ...] = (
         (
             "Table_S3_peptideExport.CS.1.ssv",
             "s3_a375_hla1",
@@ -11367,6 +11384,7 @@ def parse_phulphagar_2023_timstof_pasef(source_dir: str | Path) -> pd.DataFrame:
             "A-375",
             "Melanoma",
             _PHULPHAGAR_A375_HLA1,
+            "sequential_ip",
         ),
         (
             "Table_S6_peptideExport.CS.1.ssv",
@@ -11376,7 +11394,8 @@ def parse_phulphagar_2023_timstof_pasef(source_dir: str | Path) -> pd.DataFrame:
             "pan-HLA-II",
             "A-375",
             "Melanoma",
-            "",
+            _PHULPHAGAR_A375_HLA2_DRB1,
+            "sequential_ip",
         ),
         (
             "Table_S7_peptideExport.CS.1.ssv",
@@ -11386,7 +11405,8 @@ def parse_phulphagar_2023_timstof_pasef(source_dir: str | Path) -> pd.DataFrame:
             "pan-HLA-II",
             "A-375",
             "Melanoma",
-            "",
+            _PHULPHAGAR_A375_HLA2_DRB1,
+            "low_input_micro_ip",
         ),
         (
             "Table_S10_peptideExport.CS.1.ssv",
@@ -11397,11 +11417,12 @@ def parse_phulphagar_2023_timstof_pasef(source_dir: str | Path) -> pd.DataFrame:
             "",
             "Cutaneous Melanoma",
             "",
+            "low_input_micro_ip",
         ),
     )
 
     parts: list[pd.DataFrame] = []
-    for fname, tag, mhc_cls, pool, antibody, cell_line, tissue, alleles in table_specs:
+    for fname, tag, mhc_cls, pool, antibody, cell_line, tissue, alleles, prep_proto in table_specs:
         ssv_path = root / fname
         if not ssv_path.is_file():
             continue
@@ -11621,6 +11642,7 @@ def parse_phulphagar_2023_timstof_pasef(source_dir: str | Path) -> pd.DataFrame:
                     "normalization_method": "",
                     "eligibility_status": "admitted",
                     "source_conflict_note": "",
+                    "prep_protocol": prep_proto,
                     "ip_antibody": antibody,
                     "quantification_level": "precursor",
                     "is_imputed": pd.Series(False, index=agg.index, dtype="boolean"),
