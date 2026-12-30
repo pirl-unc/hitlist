@@ -35,12 +35,16 @@ def _data_build(args: argparse.Namespace) -> None:
 
 
 def _data_build_line_expression(args: argparse.Namespace) -> None:
-    """Build or refresh ``line_expression.parquet`` via streaming bounded-RAM writes (#1805)."""
-    from .builder import _build_line_expression_streaming
+    """Build or refresh the unified expression table via streaming bounded-RAM writes (#1805, #1828)."""
+    from pathlib import Path
 
-    _build_line_expression_streaming(
+    from .builder import build_expression
+
+    out_arg = getattr(args, "output", None)
+    build_expression(
         verbose=True,
         include_all_depmap_lines=args.include_all_depmap_lines,
+        out_path=Path(out_arg) if out_arg else None,
     )
 
 
@@ -329,11 +333,11 @@ def _add_build_processing_assays_args(p: argparse.ArgumentParser) -> None:
 
 
 def _data_build_bronze(args: argparse.Namespace) -> None:
-    """Ingest raw IEDB/CEDAR CSVs into raw-SHA-256-cached v2 bronze Parquet (#1740)."""
+    """Ingest raw IEDB/CEDAR CSVs into raw-SHA-256-cached bronze Parquet (#1740)."""
     from pathlib import Path
 
     from .downloads import load_manifest
-    from .v2.bronze import ingest_iedb_cedar_bronze
+    from .release.bronze import ingest_iedb_cedar_bronze
 
     sources = tuple(args.source) if args.source else ("iedb", "cedar")
     manifest = load_manifest()
@@ -394,8 +398,8 @@ def _add_build_bronze_args(p: argparse.ArgumentParser) -> None:
 
 
 def _data_build_release(args: argparse.Namespace) -> None:
-    """Build a unified, SHA-256-verified Hitlist v2 star-schema release directory (#1740)."""
-    from .v2.collate import build_v2_release
+    """Build a unified, verified Hitlist star-schema release directory (#1740, #1829)."""
+    from .release.collate import build_release
 
     ensembl_rels = tuple(int(r) for r in args.ensembl_release) if args.ensembl_release else (112,)
     overlap_overrides: dict[str, str] | None = None
@@ -408,9 +412,11 @@ def _data_build_release(args: argparse.Namespace) -> None:
                 )
             k, v = spec.split("=", 1)
             overlap_overrides[k.strip()] = v.strip()
-    manifest = build_v2_release(
+    manifest = build_release(
         args.output_dir,
         bundle_dir=args.bundle_dir,
+        expression_path=args.expression_path,
+        stream_expression_sources=bool(args.stream_expression_sources),
         quantitative_ms_path=args.quantitative_ms_path,
         processing_assays_path=args.processing_assays_path,
         tcell_path=args.tcell_path,
@@ -425,7 +431,9 @@ def _data_build_release(args: argparse.Namespace) -> None:
         verify=not args.no_verify,
         verbose=True,
     )
-    print(f"\nWrote Hitlist v2 release to {args.output_dir}:")
+    print(
+        f"\nWrote Hitlist release (schema_version={manifest.get('schema_version')}) to {args.output_dir}:"
+    )
     for fname, meta in manifest["files"].items():
         mb = meta["size_bytes"] / (1024 * 1024)
         print(f"  - {fname:28s} {meta['n_rows']:12,} rows  ({mb:7.1f} MB)")
@@ -435,12 +443,26 @@ def _add_build_release_args(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--output-dir",
         required=True,
-        help="Target release directory (e.g. ~/.hitlist/releases/v15)",
+        help="Target release directory (e.g. ~/.hitlist/releases/v17)",
     )
     p.add_argument(
         "--bundle-dir",
         default=None,
         help="Source MHC bundle directory (default: latest built bundle)",
+    )
+    p.add_argument(
+        "--expression-path",
+        default=None,
+        help="Optional explicit expression.parquet (or legacy line_expression.parquet) input (#1828)",
+    )
+    p.add_argument(
+        "--stream-expression-sources",
+        action="store_true",
+        default=False,
+        help=(
+            "Stream registered RNA expression sources directly into release expression.parquet "
+            "when the bundle omits line_expression.parquet (#1828)"
+        ),
     )
     p.add_argument(
         "--quantitative-ms-path",
@@ -541,8 +563,14 @@ def _build_top_level_build_parser(sub: argparse._SubParsersAction) -> None:
     _add_build_observations_args(p)
 
     p = bs.add_parser(
-        "line-expression",
-        help="Build or refresh line_expression.parquet in a streaming bounded-RAM pass (#1805)",
+        "expression",
+        aliases=["line-expression"],
+        help="Build or refresh the unified RNA expression table in a streaming bounded-RAM pass (#1805, #1828)",
+    )
+    p.add_argument(
+        "--output",
+        default=None,
+        help="Optional explicit output Parquet path (e.g. expression.parquet)",
     )
     p.add_argument(
         "--include-all-depmap-lines",
@@ -574,13 +602,13 @@ def _build_top_level_build_parser(sub: argparse._SubParsersAction) -> None:
 
     p = bs.add_parser(
         "bronze",
-        help="Ingest raw IEDB/CEDAR CSVs into raw-SHA-256-cached Hitlist v2 bronze Parquet (#1740)",
+        help="Ingest raw IEDB/CEDAR CSVs into cached bronze Parquet (#1740)",
     )
     _add_build_bronze_args(p)
 
     p = bs.add_parser(
         "release",
-        help="Build a unified, SHA-256-verified Hitlist v2 star-schema release directory (#1740)",
+        help="Build a unified, verified Hitlist star-schema release directory (#1740, #1829)",
     )
     _add_build_release_args(p)
 
@@ -598,9 +626,16 @@ def _handle_build(args: argparse.Namespace) -> None:
             "use 'hitlist build mhc-bundle' instead.",
             file=sys.stderr,
         )
+    if cmd == "line-expression":
+        print(
+            "Note: 'hitlist build line-expression' is deprecated; "
+            "use 'hitlist build expression' instead.",
+            file=sys.stderr,
+        )
     handlers = {
         "mhc-bundle": _data_build,
         "observations": _data_build,
+        "expression": _data_build_line_expression,
         "line-expression": _data_build_line_expression,
         "proteomes": _data_fetch_proteomes,
         "quantitative-ms": _data_build_quantitative_ms,
