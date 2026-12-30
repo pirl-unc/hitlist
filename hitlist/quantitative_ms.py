@@ -12690,7 +12690,8 @@ def parse_mhc1_tip_2026_astral_mae(source_dir: str | Path) -> pd.DataFrame:
             run_stem = str(col).replace("\\", "/").rsplit("/", 1)[-1]
             run_stem = re.sub(r"\.raw$", "", run_stem, flags=re.IGNORECASE)
             vals = pd.to_numeric(df[col], errors="coerce").astype("float64")
-            obs = vals.notna() & np.isfinite(vals) & vals.gt(0.0)
+            vals_arr = vals.to_numpy(dtype=np.float64, na_value=np.nan)
+            obs = vals.notna() & np.isfinite(vals_arr) & vals.gt(0.0)
             if not bool(obs.any()):
                 continue
             meta = _mhc1_tip_diann_run_meta(fname, run_stem)
@@ -13225,7 +13226,8 @@ def _parse_spectronaut_faims_dia_pivot(
         )
         rt_min = rt_min.where(rt_min >= 0.0, np.nan)
 
-        obs = qty.notna() & np.isfinite(qty) & qty.gt(0.0) & (qval.isna() | qval.le(0.01))
+        qty_arr = qty.to_numpy(dtype=np.float64, na_value=np.nan)
+        obs = qty.notna() & np.isfinite(qty_arr) & qty.gt(0.0) & (qval.isna() | qval.le(0.01))
         if not bool(obs.any()):
             continue
 
