@@ -6093,6 +6093,273 @@ def _stream_binding_to_pmhc(
     return n_emitted
 
 
+_SOLUBLE_MHC_CONSTRUCTS: frozenset[str] = frozenset(
+    {
+        "soluble_recombinant",
+        "disulfide_empty_recombinant",
+        "tapbpr_assisted_recombinant",
+        "uv_exchange_recombinant",
+    }
+)
+_CELLULAR_MHC_CONSTRUCTS: frozenset[str] = frozenset(
+    {
+        "cell_surface_pulsed",
+        "mhc_transfectant",
+        "mhc_transgenic",
+        "native_endogenous",
+    }
+)
+_YEAST_MHC_CONSTRUCTS: frozenset[str] = frozenset(
+    {
+        "yeast_display_single_chain",
+        "yeast_display_decoupled_peptide",
+    }
+)
+
+
+def _opt_bool(val: Any) -> bool | None:
+    if val is None:
+        return None
+    if isinstance(val, bool):
+        return val
+    try:
+        if pd.isna(val):
+            return None
+    except (TypeError, ValueError):
+        pass
+    if isinstance(val, (int, float)):
+        return bool(val)
+    text = str(val).strip().lower()
+    if text in {"true", "1", "yes"}:
+        return True
+    if text in {"false", "0", "no"}:
+        return False
+    return None
+
+
+def _resolve_processing_assay_context(
+    *,
+    is_synth: bool,
+    is_pmhc: bool,
+    is_rec: bool,
+    processing_pathway: str,
+    endpoint: str,
+    mhc_construct: str,
+    assay_method: str,
+    prep_protocol: str,
+    extraction_method: str,
+    cell_line_name: str,
+    peptide_covalently_tethered: bool | None,
+) -> tuple[str, str, str, str, str]:
+    """Resolve ``(processing_pathway, assay_preparation, delivery_mode, receptor_origin, pmhc_presentation_format)``
+    from row-level construct, endpoint, and method metadata without dataset-name heuristics (#1840).
+
+    Contradictory or uninformative row-level metadata resolves to explicit ``"unknown"``
+    rather than guessing from the dataset identifier.
+    """
+    if is_synth:
+        return (
+            "none_non_mhc",
+            "purified",
+            "synthetic_peptide_library",
+            "unspecified",
+            "unspecified",
+        )
+
+    pw = processing_pathway.strip().lower()
+    ep = endpoint.strip().lower()
+    con = mhc_construct.strip().lower()
+    am = assay_method.strip().lower()
+    pp = prep_protocol.strip().lower()
+    ext = extraction_method.strip().lower()
+    cl = cell_line_name.strip().lower()
+    method_text = f"{am} {pp}".strip()
+
+    if is_pmhc:
+        evidence_modes: set[str] = set()
+        if (
+            con in _YEAST_MHC_CONSTRUCTS
+            or ep == "yeast_display_mhc_binding"
+            or "yeast" in method_text
+        ):
+            evidence_modes.add("yeast")
+        if (
+            con in _SOLUBLE_MHC_CONSTRUCTS
+            or ep in {"mhc_binding_ic50", "ic50", "ec50", "kd", "kd_ic50", "kd_ec50"}
+            or cl == "cell_free_recombinant"
+            or any(
+                tok in method_text
+                for tok in (
+                    "fluorescence_polarization",
+                    "competition_ic50",
+                    "soluble_mhc2_fp",
+                    "surface_plasmon",
+                    "purified",
+                )
+            )
+        ):
+            evidence_modes.add("purified")
+        if (
+            con in _CELLULAR_MHC_CONSTRUCTS
+            or ep == "mhc_surface_stabilization"
+            or any(
+                tok in method_text
+                for tok in ("rma_s", "t2_", "surface_stabilization", "cell_surface")
+            )
+        ):
+            evidence_modes.add("cellular")
+        # extraction_method="purified_in_vitro" is also set on yeast-display datasets
+        # (because extraction_method has no yeast value); only use it when no primary
+        # construct/endpoint/method mode was identified.
+        if not evidence_modes and ext == "purified_in_vitro":
+            evidence_modes.add("purified")
+
+        if len(evidence_modes) != 1:
+            # Either uninformative (0 modes) or conflicting (>1 modes): fail closed to unknown.
+            return ("unknown", "unknown", "", "unspecified", "unspecified")
+
+        mode = next(iter(evidence_modes))
+        if mode == "yeast":
+            if con == "yeast_display_decoupled_peptide" or (
+                con != "yeast_display_single_chain" and peptide_covalently_tethered is False
+            ):
+                deliv = (
+                    "preformed_pmhc_multimer"
+                    if ("tetramer" in method_text or "multimer" in method_text)
+                    else "recombinant_pmhc"
+                )
+                return (
+                    "cell_free_pmhc_loading",
+                    "yeast_display",
+                    deliv,
+                    "unspecified",
+                    "unspecified",
+                )
+            return (
+                "covalent_sct_display",
+                "yeast_display",
+                "single_chain_trimer",
+                "unspecified",
+                "unspecified",
+            )
+        if mode == "cellular":
+            return (
+                "exogenous_peptide_loading",
+                "cellular",
+                "exogenous_peptide",
+                "unspecified",
+                "unspecified",
+            )
+        return (
+            "cell_free_pmhc_loading",
+            "purified",
+            "recombinant_pmhc",
+            "unspecified",
+            "unspecified",
+        )
+
+    if is_rec:
+        evidence_modes = set()
+        if con in _YEAST_MHC_CONSTRUCTS or "yeast" in method_text:
+            evidence_modes.add("yeast")
+        if ("tetramer" in method_text or "multimer" in method_text) and "yeast" not in method_text:
+            evidence_modes.add("multimer_cellular")
+        if (
+            con in _CELLULAR_MHC_CONSTRUCTS
+            or pw == "innate_receptor_activation"
+            or any(
+                tok in method_text
+                for tok in ("jurkat", "primary_nk", "cd107a", "nk_degranulation", "cell_surface")
+            )
+        ):
+            evidence_modes.add("cellular_activation")
+        if (
+            (
+                con in _SOLUBLE_MHC_CONSTRUCTS
+                or any(tok in method_text for tok in ("surface_plasmon", "spr", "bli", "purified"))
+            )
+            and "tetramer" not in method_text
+            and "multimer" not in method_text
+        ):
+            evidence_modes.add("purified_biophysical")
+        if not evidence_modes and ext == "purified_in_vitro":
+            evidence_modes.add("purified_biophysical")
+
+        if len(evidence_modes) != 1:
+            return ("unknown", "unknown", "", "unspecified", "unspecified")
+
+        mode = next(iter(evidence_modes))
+        if mode == "yeast":
+            if con == "yeast_display_decoupled_peptide" or (
+                con != "yeast_display_single_chain" and peptide_covalently_tethered is False
+            ):
+                return (
+                    "preformed_pmhc",
+                    "yeast_display",
+                    "preformed_pmhc_multimer",
+                    "yeast_display_library",
+                    "pmhc_tetramer",
+                )
+            return (
+                "covalent_sct_display",
+                "yeast_display",
+                "single_chain_trimer",
+                "yeast_display_library",
+                "yeast_sct_pmhc",
+            )
+        if mode == "multimer_cellular":
+            return (
+                "preformed_pmhc",
+                "cellular",
+                "preformed_pmhc_multimer",
+                "engineered_receptor_cell_line",
+                "pmhc_tetramer",
+            )
+        if mode == "cellular_activation":
+            return (
+                "exogenous_peptide_loading",
+                "cellular",
+                "exogenous_peptide",
+                "engineered_receptor_cell_line",
+                "pulsed_cellular_pmhc",
+            )
+        return (
+            "preformed_pmhc",
+            "purified",
+            "recombinant_pmhc",
+            "unspecified",
+            "immobilized_recombinant_pmhc",
+        )
+
+    sample_pw = (
+        "endogenous_mhc_presentation"
+        if pw == "endogenous_whole_cell"
+        else (pw if pw in PROCESSING_PATHWAY_VALUES else "unknown")
+    )
+    if sample_pw == "unknown":
+        sample_prep = "unknown"
+        sample_deliv = ""
+    elif "cell_free" in sample_pw:
+        sample_prep = "cell_free"
+        sample_deliv = "exogenous_peptide"
+    elif "purified" in sample_pw or "tapbpr" in sample_pw:
+        sample_prep = "purified"
+        sample_deliv = "exogenous_peptide"
+    else:
+        sample_prep = "cellular"
+        sample_deliv = (
+            "endogenous"
+            if sample_pw
+            in {
+                "endogenous_mhc_presentation",
+                "intracellular_proteasome_mapp",
+                "allele_chaperone_dependence",
+            }
+            else "exogenous_peptide"
+        )
+    return (sample_pw, sample_prep, sample_deliv, "unspecified", "unspecified")
+
+
 def _stream_processing_assays(
     *,
     pa_path: Path | None,
@@ -6142,6 +6409,12 @@ def _stream_processing_assays(
         act_m = _df_str_col(df, "active_machinery")
         abs_m = _df_str_col(df, "absent_machinery")
         constructs = _df_str_col(df, "mhc_construct")
+        ext_meths = _df_str_col(df, "extraction_method")
+        tethered_flags = (
+            [_opt_bool(v) for v in df["peptide_covalently_tethered"].tolist()]
+            if "peptide_covalently_tethered" in df.columns
+            else [None] * n
+        )
         orgs = (
             _df_str_col(df, "organism_name")
             if "organism_name" in df.columns
@@ -6264,81 +6537,29 @@ def _stream_processing_assays(
                 mids, res_stat, cat_cls = res
                 mhc_cls = cat_cls or _normalize_mhc_class(mclss[i])
 
-            if is_synth:
-                sample_pw = "none_non_mhc"
-                sample_prep = "purified"
-                sample_deliv = "synthetic_peptide_library"
-                rec_src_type = "unspecified"
-                rec_pmhc_fmt = "unspecified"
-            elif is_pmhc:
-                am_low = amethods[i].lower()
-                if ep == "yeast_display_mhc_binding" or "yeast" in am_low or "yeast" in ds.lower():
-                    sample_pw = "covalent_sct_display"
-                    sample_prep = "yeast_display"
-                    sample_deliv = "single_chain_trimer"
-                else:
-                    sample_pw = "cell_free_pmhc_loading"
-                    sample_prep = "purified"
-                    sample_deliv = "recombinant_pmhc"
-                rec_src_type = "unspecified"
-                rec_pmhc_fmt = "unspecified"
-            elif is_rec:
-                am_low = amethods[i].lower()
-                if "yeast" in am_low or "yeast" in ds.lower():
-                    sample_pw = "covalent_sct_display"
-                    sample_prep = "yeast_display"
-                    sample_deliv = "single_chain_trimer"
-                    rec_src_type = "yeast_display_library"
-                    rec_pmhc_fmt = "yeast_sct_pmhc"
-                elif "tetramer" in am_low or "multimer" in am_low:
-                    sample_pw = "preformed_pmhc"
-                    sample_prep = "cellular"
-                    sample_deliv = "preformed_pmhc_multimer"
-                    rec_src_type = "engineered_receptor_cell_line"
-                    rec_pmhc_fmt = "pmhc_tetramer"
-                elif "jurkat" in am_low or pw == "innate_receptor_activation":
-                    sample_pw = "exogenous_peptide_loading"
-                    sample_prep = "cellular"
-                    sample_deliv = "exogenous_peptide"
-                    rec_src_type = "engineered_receptor_cell_line"
-                    rec_pmhc_fmt = "pulsed_cellular_pmhc"
-                else:
-                    sample_pw = "preformed_pmhc"
-                    sample_prep = "purified"
-                    sample_deliv = "recombinant_pmhc"
-                    rec_src_type = "unspecified"
-                    rec_pmhc_fmt = "immobilized_recombinant_pmhc"
-            else:
-                sample_pw = (
-                    "endogenous_mhc_presentation"
-                    if pw == "endogenous_whole_cell"
-                    else (pw if pw in PROCESSING_PATHWAY_VALUES else "unknown")
-                )
-                sample_prep = (
-                    "cell_free"
-                    if "cell_free" in sample_pw
-                    else (
-                        "purified"
-                        if ("purified" in sample_pw or "tapbpr" in sample_pw)
-                        else "cellular"
-                    )
-                )
-                sample_deliv = (
-                    "endogenous"
-                    if sample_pw
-                    in {
-                        "endogenous_mhc_presentation",
-                        "intracellular_proteasome_mapp",
-                        "allele_chaperone_dependence",
-                    }
-                    else "exogenous_peptide"
-                )
-                rec_src_type = "unspecified"
-                rec_pmhc_fmt = "unspecified"
+            (
+                sample_pw,
+                sample_prep,
+                sample_deliv,
+                rec_src_type,
+                rec_pmhc_fmt,
+            ) = _resolve_processing_assay_context(
+                is_synth=is_synth,
+                is_pmhc=is_pmhc,
+                is_rec=is_rec,
+                processing_pathway=pw,
+                endpoint=ep,
+                mhc_construct=constructs[i],
+                assay_method=amethods[i],
+                prep_protocol=preps[i],
+                extraction_method=ext_meths[i],
+                cell_line_name=clines[i],
+                peptide_covalently_tethered=tethered_flags[i],
+            )
 
             skey = (
-                f"proc:{ds}:{arms[i] or cgs[i]}:{sample_pw}:{mhc_cls}:{ep}:"
-                f"{temps[i]}:{phs[i]}:{incubs[i]}"
+                f"proc:{ds}:{arms[i] or cgs[i]}:{sample_pw}:{sample_prep}:{sample_deliv}:"
+                f"{mhc_cls}:{ep}:{temps[i]}:{phs[i]}:{incubs[i]}"
             )
             sid = samples.lookup(skey)
             if sid is None:
@@ -6388,8 +6609,12 @@ def _stream_processing_assays(
                     if evs[i]
                     else "",
                     assay_preparation=sample_prep,
-                    assay_mechanism=amethods[i] or pw,
-                    assay_detector="lc_ms_ms" if (insts[i] or is_synth) else amethods[i],
+                    assay_mechanism=amethods[i] or ("unknown" if sample_prep == "unknown" else pw),
+                    assay_detector=(
+                        "lc_ms_ms"
+                        if (insts[i] or is_synth)
+                        else (amethods[i] or ("unknown" if sample_prep == "unknown" else ""))
+                    ),
                     delivery_mode=sample_deliv,
                     temperature_c=temps[i],
                     ph=phs[i],

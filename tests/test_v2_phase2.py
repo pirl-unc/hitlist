@@ -7530,3 +7530,230 @@ def test_release_namespace_and_expression_naming_cleanup_1828_1829(tmp_path: Pat
     doc["format"] = "hitlist-release"
     mf_path.write_text(json.dumps(doc), encoding="utf-8")
     hitlist.release.verify_release_dir(out_dir, check_hashes=True, check_foreign_keys=True)
+
+
+@pytest.mark.parametrize("reverse_order", [False, True])
+def test_processing_assays_row_level_preparation_priority_1840(
+    tmp_path: Path, reverse_order: bool
+) -> None:
+    """Row-level construct/endpoint/method metadata overrides dataset-name heuristics (#1840)."""
+    import hitlist
+
+    rows = [
+        # 1. Rappazzo 2020 soluble FP IC50 validation arm (NOT yeast display!)
+        {
+            "assay_record_id": "rapp_ic50_1",
+            "dataset_id": "rappazzo_2020_scmhc2_yeast",
+            "pmid": 32887877,
+            "study_label": "Rappazzo_2020",
+            "processing_pathway": "purified_mhc_binding",
+            "mhc_construct": "soluble_recombinant",
+            "peptide_covalently_tethered": False,
+            "extraction_method": "purified_in_vitro",
+            "cell_line_name": "cell_free_recombinant",
+            "mhc_class": "II",
+            "mhc_allele_set": "HLA-DRB1*04:01",
+            "arm_id": "dr401_soluble_ic50_round5",
+            "peptide": "PKYVKQNTLKLAT",
+            "endpoint": "mhc_binding_ic50",
+            "assay_method": "fluorescence_polarization_competition_ic50",
+            "prep_protocol": "soluble_mhc2_fp_competition",
+            "quant_value": 125.0,
+            "quant_unit": "nM",
+            "qualifier": "<=",
+            "value_status": "observed",
+            "source_organism": "synthetic_library",
+            "mhc_species": "Homo sapiens",
+        },
+        # 2. Rappazzo 2020 genuine single-chain MHC-II yeast display arm
+        {
+            "assay_record_id": "rapp_yeast_1",
+            "dataset_id": "rappazzo_2020_scmhc2_yeast",
+            "pmid": 32887877,
+            "study_label": "Rappazzo_2020",
+            "processing_pathway": "purified_mhc_binding",
+            "mhc_construct": "yeast_display_single_chain",
+            "peptide_covalently_tethered": True,
+            "extraction_method": "purified_in_vitro",
+            "cell_line_name": "Saccharomyces_cerevisiae_EBY100",
+            "mhc_class": "II",
+            "mhc_allele_set": "HLA-DRB1*04:01",
+            "arm_id": "dr401_9mer_minus_dm",
+            "peptide": "AAYVKQNTLKLAT",
+            "endpoint": "yeast_display_mhc_binding",
+            "assay_method": "yeast_display_scmhc2_3c_cleavage_selection",
+            "prep_protocol": "yeast_display_scmhc2_3c_cleavage_hla_dm_exchange",
+            "quant_value": 3.5,
+            "quant_unit": "enrichment",
+            "qualifier": "=",
+            "value_status": "observed",
+            "source_organism": "synthetic_library",
+            "mhc_species": "Homo sapiens",
+        },
+        # 3. Huisman 2023 decoupled linear peptide yeast display (NOT covalent SCT!)
+        {
+            "assay_record_id": "huis_decoupled_1",
+            "dataset_id": "huisman_2023_peptide_display_mhc2",
+            "pmid": 36649909,
+            "study_label": "Huisman_2023",
+            "processing_pathway": "purified_mhc_binding",
+            "mhc_construct": "yeast_display_decoupled_peptide",
+            "peptide_covalently_tethered": False,
+            "extraction_method": "purified_in_vitro",
+            "cell_line_name": "Saccharomyces_cerevisiae_EBY100",
+            "mhc_class": "II",
+            "mhc_allele_set": "HLA-DRB1*04:01",
+            "arm_id": "dr401_decoupled",
+            "peptide": "GGYVKQNTLKLAT",
+            "endpoint": "yeast_display_mhc_binding",
+            "assay_method": "yeast_display_decoupled_linear_peptide_mhc2_binding",
+            "prep_protocol": "yeast_display_linear_peptide_soluble_mhc2_tetramer",
+            "quant_value": 2.2,
+            "quant_unit": "enrichment",
+            "qualifier": "=",
+            "value_status": "observed",
+            "source_organism": "synthetic_library",
+            "mhc_species": "Homo sapiens",
+        },
+        # 4. Morales 2025 RMA-S cell-surface stabilization (cellular, NOT purified!)
+        {
+            "assay_record_id": "morales_rmas_1",
+            "dataset_id": "morales_2025_hlag_hcmv",
+            "pmid": 40100001,
+            "study_label": "Morales_2025",
+            "processing_pathway": "purified_mhc_binding",
+            "mhc_construct": "cell_surface_pulsed",
+            "peptide_covalently_tethered": False,
+            "extraction_method": "unknown",
+            "cell_line_name": "RMA-S/HLA-G1m",
+            "mhc_class": "I",
+            "mhc_allele_set": "HLA-A*02:01",
+            "arm_id": "rmas_stab",
+            "peptide": "GILGFVFTL",
+            "endpoint": "mhc_surface_stabilization",
+            "assay_method": "rma_s_surface_stabilization_flow_cytometry",
+            "prep_protocol": "",
+            "quant_value": 4.8,
+            "quant_unit": "mfi_ratio",
+            "qualifier": "=",
+            "value_status": "observed",
+            "source_organism": "Homo sapiens",
+            "mhc_species": "Homo sapiens",
+        },
+        # 5. Uninformative control under a yeast-named dataset -> explicit unknown!
+        {
+            "assay_record_id": "uninf_ctrl_1",
+            "dataset_id": "rappazzo_2020_scmhc2_yeast",
+            "pmid": 32887877,
+            "study_label": "Rappazzo_2020",
+            "processing_pathway": "purified_mhc_binding",
+            "mhc_construct": "unknown",
+            "peptide_covalently_tethered": None,
+            "extraction_method": "unknown",
+            "cell_line_name": "",
+            "mhc_class": "II",
+            "mhc_allele_set": "HLA-DRB1*04:01",
+            "arm_id": "uninformative_arm",
+            "peptide": "TTYVKQNTLKLAT",
+            "endpoint": "other",
+            "assay_method": "",
+            "prep_protocol": "",
+            "quant_value": 1.0,
+            "quant_unit": "au",
+            "qualifier": "=",
+            "value_status": "observed",
+            "source_organism": "synthetic_library",
+            "mhc_species": "Homo sapiens",
+        },
+        # 6. Contradictory construct + assay_method -> explicit unknown!
+        {
+            "assay_record_id": "conflict_ctrl_1",
+            "dataset_id": "rappazzo_2020_scmhc2_yeast",
+            "pmid": 32887877,
+            "study_label": "Rappazzo_2020",
+            "processing_pathway": "purified_mhc_binding",
+            "mhc_construct": "soluble_recombinant",
+            "peptide_covalently_tethered": False,
+            "extraction_method": "purified_in_vitro",
+            "cell_line_name": "",
+            "mhc_class": "II",
+            "mhc_allele_set": "HLA-DRB1*04:01",
+            "arm_id": "conflict_arm",
+            "peptide": "VVYVKQNTLKLAT",
+            "endpoint": "yeast_display_mhc_binding",
+            "assay_method": "yeast_display_scmhc2_3c_cleavage_selection",
+            "prep_protocol": "",
+            "quant_value": 1.0,
+            "quant_unit": "au",
+            "qualifier": "=",
+            "value_status": "observed",
+            "source_organism": "synthetic_library",
+            "mhc_species": "Homo sapiens",
+        },
+    ]
+    if reverse_order:
+        rows = list(reversed(rows))
+
+    pa_path = tmp_path / "processing_assays.parquet"
+    pd.DataFrame(rows).to_parquet(pa_path, index=False)
+
+    out_dir = tmp_path / ("rel_1840_rev" if reverse_order else "rel_1840_fwd")
+    hitlist.build_release(
+        out_dir,
+        bundle_dir=tmp_path / "empty_bundle",
+        processing_assays_path=pa_path,
+        structural_registers_path="",
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    rel = hitlist.open_release(out_dir)
+    pmhc = rel.read_table("pmhc_assays.parquet").to_pandas().set_index("source_record_id")
+    samps = rel.read_table("samples.parquet").to_pandas().set_index("sample_id")
+
+    # 1. Soluble Rappazzo IC50 arm
+    r_sol = pmhc.loc["rapp_ic50_1"]
+    s_sol = samps.loc[int(r_sol["sample_id"])]
+    assert r_sol["endpoint"] == "ic50"
+    assert float(r_sol["value"]) == 125.0
+    assert r_sol["qualifier"] == "<="
+    assert r_sol["unit"] == "nM"
+    assert s_sol["assay_preparation"] == "purified"
+    assert s_sol["processing_pathway"] == "cell_free_pmhc_loading"
+    assert s_sol["delivery_mode"] == "recombinant_pmhc"
+    assert s_sol["assay_mechanism"] == "competitive_binding"
+    assert s_sol["assay_detector"] == "fluorescence_or_luminescence"
+    assert s_sol["cell_line_name"] == "cell_free_recombinant"
+
+    # 2. Genuine Rappazzo single-chain yeast display arm (distinct sample_id!)
+    r_yd = pmhc.loc["rapp_yeast_1"]
+    s_yd = samps.loc[int(r_yd["sample_id"])]
+    assert int(r_yd["sample_id"]) != int(r_sol["sample_id"])
+    assert r_yd["endpoint"] == "yeast_display_mhc_binding"
+    assert s_yd["assay_preparation"] == "yeast_display"
+    assert s_yd["processing_pathway"] == "covalent_sct_display"
+    assert s_yd["delivery_mode"] == "single_chain_trimer"
+    assert s_yd["cell_line_name"] == "Saccharomyces_cerevisiae_EBY100"
+
+    # 3. Decoupled peptide yeast display (NOT covalent SCT!)
+    r_dec = pmhc.loc["huis_decoupled_1"]
+    s_dec = samps.loc[int(r_dec["sample_id"])]
+    assert s_dec["assay_preparation"] == "yeast_display"
+    assert s_dec["processing_pathway"] == "cell_free_pmhc_loading"
+    assert s_dec["delivery_mode"] == "preformed_pmhc_multimer"
+
+    # 4. Morales RMA-S cell-surface stabilization
+    r_cell = pmhc.loc["morales_rmas_1"]
+    s_cell = samps.loc[int(r_cell["sample_id"])]
+    assert s_cell["assay_preparation"] == "cellular"
+    assert s_cell["processing_pathway"] == "exogenous_peptide_loading"
+    assert s_cell["delivery_mode"] == "exogenous_peptide"
+
+    # 5 & 6. Uninformative & contradictory controls fail closed to explicit unknown
+    for rid in ("uninf_ctrl_1", "conflict_ctrl_1"):
+        r_unk = pmhc.loc[rid]
+        s_unk = samps.loc[int(r_unk["sample_id"])]
+        assert s_unk["assay_preparation"] == "unknown"
+        assert s_unk["processing_pathway"] == "unknown"
+        assert s_unk["delivery_mode"] == ""
